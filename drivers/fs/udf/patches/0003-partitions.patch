@@ -1,0 +1,969 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+A change to libudfread, licensed as libudfread is, under the GNU Lesser General Public License, version 2.1 or
+later; see <https://www.gnu.org/licenses/>.
+
+Every partition map of UDF 1.02 to 2.60, each block mapped through the map of its partition: physical; sparable,
+through the newest valid sparing table (UDF 2.60 2.2.12); virtual, through the VAT, found in the last block recorded
+or a few before it, as UDF 1.50's table and UDF 2.00's (2.2.11); and metadata, through all the allocation descriptors
+of the Metadata File, or of its mirror when a block of it fails (2.2.13), where libudfread mapped only the Metadata
+File's first extent. A block that does not map is an error, not a hole.
+diff --git a/src/udf_fs.c b/src/udf_fs.c
+index 9070482..a3bf0f6 100644
+--- a/src/udf_fs.c
++++ b/src/udf_fs.c
+@@ -161,80 +161,184 @@ static int _read_descriptor_block(struct udf_fs *fs, uint32_t lba, uint8_t *buf)
+ 
+ static int _partition_index(const struct udf_partitions *part, uint16_t partition_number)
+ {
+-    if (partition_number == part->p[0].number) {
+-        return 0;
+-    } else if (part->num_partition > 1 && partition_number == part->p[1].number) {
+-        return 1;
++    /* DOS64: maps are indexed by their partition reference number */
++    if (partition_number < part->num_partition && part->p[partition_number].type != UDF_PART_NONE) {
++        return partition_number;
+     }
+ 
+     return -1;
+ }
+ 
+-/* read metadata blocks. If read fails, try from mirror (if available). */
+-static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct long_ad *loc)
++/* DOS64: size of a partition in blocks, 0 = unknown */
++static uint32_t _partition_length(const struct udf_fs *fs, int part_idx)
+ {
+-    int      tag_id;
+-    uint32_t lba, i;
+-    int      got;
+-    int      part_idx;
++    const struct file_entry *meta;
++
++    switch (fs->part.p[part_idx].type) {
++        case UDF_PART_VIRTUAL:
++            return fs->part.p[part_idx].num_vat;
++        case UDF_PART_METADATA:
++            meta = fs->part.p[part_idx].meta ? fs->part.p[part_idx].meta : fs->part.p[part_idx].mirror;
++            return meta ? (uint32_t)(meta->length / fs->ecma.block_size) : 0;
++        default:
++            return fs->part.p[part_idx].length;
++    }
++}
+ 
+-    udf_trace("reading metadata from part %u lba %u\n", loc->partition, loc->lba);
++/* DOS64: the allocation descriptor holding block file_block of a file, and the block's offset in it */
++static const struct long_ad *_find_ad(const struct udf_fs *fs, const struct file_entry *fe, uint32_t file_block,
++                                      uint32_t *offset)
++{
++    unsigned int i;
+ 
+-    part_idx = _partition_index(&fs->part, loc->partition);
+-    if (part_idx < 0) {
+-        udf_error("unknown partition %u\n", loc->partition);
+-        return -1;
++    for (i = 0; i < fe->u.ads.num_ad; i++) {
++        const struct long_ad *ad = &fe->u.ads.ad[i];
++        uint32_t ad_size = (ad->length + fs->ecma.block_size - 1) / fs->ecma.block_size;
++        if (file_block < ad_size) {
++            *offset = file_block;
++            return ad;
++        }
++        file_block -= ad_size;
+     }
+ 
+-    if (fs->part.p[part_idx].length && loc->lba >= fs->part.p[part_idx].length) {
+-        udf_error("metadata block outside partition %u\n", loc->partition);
++    return NULL;
++}
++
++/*
++ * DOS64: block lba of partition reference partition as a block of the medium, through the partition's map:
++ * linear for a physical partition, the sparing table for a sparable one (UDF 2.60 2.2.12), the VAT for a virtual one
++ * (2.2.11), and the allocation descriptors of the Metadata File, or of its mirror when mirror is set, for a metadata
++ * partition (2.2.13). *contiguous is set to the number of blocks from lba on that follow it on the medium.
++ */
++static int _map_block(struct udf_fs *fs, uint16_t partition, uint32_t lba, int mirror,
++                      uint32_t *out, uint32_t *contiguous)
++{
++    const struct file_entry *meta;
++    const struct long_ad    *ad;
++    uint32_t packet, offset, i, next;
++    int      part_idx;
++
++    part_idx = _partition_index(&fs->part, partition);
++    if (part_idx < 0) {
++        udf_error("unknown partition %u\n", partition);
+         return -1;
+     }
+ 
+-    /* read first block. Parse and check tag. */
++    switch (fs->part.p[part_idx].type) {
+ 
+-    lba    = fs->part.p[part_idx].lba + loc->lba;
+-    tag_id = _read_descriptor_block(fs, lba, buf);
++    case UDF_PART_PHYSICAL:
++    case UDF_PART_SPARABLE:
++        if (fs->part.p[part_idx].length && lba >= fs->part.p[part_idx].length) {
++            udf_error("block %u outside partition %u\n", lba, partition);
++            return -1;
++        }
++        *contiguous = fs->part.p[part_idx].length ? fs->part.p[part_idx].length - lba : 1;
++
++        if (fs->part.p[part_idx].type == UDF_PART_SPARABLE) {
++            /* packets are relocated as a whole */
++            packet = lba - lba % fs->part.p[part_idx].packet_length;
++            *contiguous = fs->part.p[part_idx].packet_length - (lba - packet);
++            for (i = 0; i < fs->part.p[part_idx].num_sparing; i++) {
++                if (fs->part.p[part_idx].sparing[i].original == packet) {
++                    *out = fs->part.p[part_idx].sparing[i].mapped + (lba - packet);
++                    return 0;
++                }
++            }
++        }
+ 
+-    if (tag_id < 0) {
++        if ((uint64_t)fs->part.p[part_idx].lba + lba > (uint64_t)UINT32_MAX) {
++            udf_error("block %u outside media\n", lba);
++            return -1;
++        }
++        *out = fs->part.p[part_idx].lba + lba;
++        return 0;
+ 
+-        /* try mirror */
+-        if (fs->part.p[part_idx].mirror_lba) {
+-            udf_log("read metadata from lba %u failed, trying mirror\n", lba);
+-            lba    = fs->part.p[part_idx].mirror_lba + loc->lba;
+-            tag_id = _read_descriptor_block(fs, lba, buf);
++    case UDF_PART_VIRTUAL:
++        if (lba >= fs->part.p[part_idx].num_vat || fs->part.p[part_idx].vat[lba] == 0xffffffff) {
++            udf_error("virtual block %u not in the VAT\n", lba);
++            return -1;
+         }
++        *contiguous = 1;
++        return _map_block(fs, fs->part.p[part_idx].phys, fs->part.p[part_idx].vat[lba], 0, out, &next);
+ 
+-        if (tag_id < 0) {
+-            udf_error("read metadata from lba %u failed\n", lba);
++    case UDF_PART_METADATA:
++        meta = mirror ? fs->part.p[part_idx].mirror : fs->part.p[part_idx].meta;
++        if (!meta) {
++            return -1;
++        }
++        ad = _find_ad(fs, meta, lba, &offset);
++        if (!ad || ad->extent_type != ECMA_AD_EXTENT_NORMAL || ad->partition == partition) {
++            udf_error("metadata block %u not in the metadata file\n", lba);
+             return -1;
+         }
++        if (_map_block(fs, ad->partition, ad->lba + offset, 0, out, &next) < 0) {
++            return -1;
++        }
++        *contiguous = (ad->length + fs->ecma.block_size - 1) / fs->ecma.block_size - offset;
++        if (next < *contiguous) {
++            *contiguous = next;
++        }
++        return 0;
+     }
+ 
+-    /* read following blocks without tag parsing and checksum validation */
++    return -1;
++}
+ 
+-    for (i = 1; i <= (loc->length - 1) / fs->ecma.block_size; i++) {
++/* DOS64: whether a partition has a mirror to read a block from when its own copy fails */
++static int _has_mirror(const struct udf_fs *fs, uint16_t partition)
++{
++    int part_idx = _partition_index(&fs->part, partition);
+ 
+-        if (fs->part.p[part_idx].length && (uint64_t)loc->lba + i >= fs->part.p[part_idx].length) {
+-            udf_error("metadata extent outside partition %u\n", loc->partition);
+-            return -1;
+-        }
++    return part_idx >= 0 && fs->part.p[part_idx].type == UDF_PART_METADATA &&
++           fs->part.p[part_idx].meta && fs->part.p[part_idx].mirror;
++}
++
++/* read metadata blocks. If read fails, try from mirror (if available). */
++static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct long_ad *loc)
++{
++    int      tag_id = -1;
++    uint32_t lba, i, n, contiguous;
++    int      got;
++    int      part_idx;
+ 
+-        lba  = fs->part.p[part_idx].lba + loc->lba + i;
+-        buf += fs->ecma.block_size;
++    udf_trace("reading metadata from part %u lba %u\n", loc->partition, loc->lba);
+ 
+-        got = fs->input->read(fs->input, lba, buf, 1, 0);
+-        if (got != 1) {
+-            if (fs->part.p[part_idx].mirror_lba) {
+-                udf_log("no valid metadata block at lba %u, trying mirror\n", lba);
+-                lba = fs->part.p[part_idx].mirror_lba + loc->lba + i;
++    part_idx = _partition_index(&fs->part, loc->partition);
++    if (part_idx < 0) {
++        udf_error("unknown partition %u\n", loc->partition);
++        return -1;
++    }
++
++    n = loc->length ? (loc->length - 1) / fs->ecma.block_size + 1 : 1;
++    if (_partition_length(fs, part_idx) && (uint64_t)loc->lba + n > _partition_length(fs, part_idx)) {
++        udf_error("metadata extent outside partition %u\n", loc->partition);
++        return -1;
++    }
++
++    /* DOS64: each block mapped through the partition's map. The tag of the first block is checked. */
++
++    for (i = 0; i < n; i++, buf += fs->ecma.block_size) {
++        int mirror;
++
++        for (mirror = 0, got = 0; mirror <= _has_mirror(fs, loc->partition) && got != 1; mirror++) {
++            if (_map_block(fs, loc->partition, loc->lba + i, mirror, &lba, &contiguous) < 0) {
++                continue;
++            }
++            if (i == 0) {
++                tag_id = _read_descriptor_block(fs, lba, buf);
++                got = tag_id < 0 ? 0 : 1;
++            } else {
+                 got = fs->input->read(fs->input, lba, buf, 1, 0);
+             }
+             if (got != 1) {
+-                udf_error("no valid metadata block at lba %u\n", lba);
+-                return -1;
++                udf_log("read metadata from lba %u failed%s\n", lba, mirror ? "" : ", trying mirror");
+             }
+         }
++
++        if (got != 1) {
++            udf_error("no valid metadata block %u in partition %u\n", loc->lba + i, loc->partition);
++            return -1;
++        }
+     }
+ 
+     return tag_id;
+@@ -292,14 +396,14 @@ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+         return -1;
+     }
+ 
+-    if (fs->part.p[part_idx].length) {
+-        if (fsd_loc->lba >= fs->part.p[part_idx].length) {
++    if (_partition_length(fs, part_idx)) {
++        if (fsd_loc->lba >= _partition_length(fs, part_idx)) {
+             udf_error("File Set Descriptor outside partition\n");
+             return -1;
+         }
+-        if (num_blocks > fs->part.p[part_idx].length - fsd_loc->lba) {
++        if (num_blocks > _partition_length(fs, part_idx) - fsd_loc->lba) {
+             udf_error("File Set Descriptor partially outside partition\n");
+-            num_blocks = fs->part.p[part_idx].length - fsd_loc->lba;
++            num_blocks = _partition_length(fs, part_idx) - fsd_loc->lba;
+         }
+     }
+ 
+@@ -335,6 +439,195 @@ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+     return 0;
+ }
+ 
++/*
++ * DOS64: VAT and metadata files
++ */
++
++/* the contents of a small system file, read whole */
++static uint8_t *_read_whole_file(struct udf_fs *fs, const struct file_entry *fe, uint32_t max)
++{
++    uint8_t  *data;
++    uint32_t  blocks;
++
++    if (fe->length > max) {
++        udf_error("system file too large (%u bytes)\n", (unsigned)fe->length);
++        return NULL;
++    }
++
++    blocks = (uint32_t)((fe->length + fs->ecma.block_size - 1) / fs->ecma.block_size);
++    data = (uint8_t *)calloc(1, (size_t)(blocks ? blocks : 1) * fs->ecma.block_size);
++    if (!data) {
++        return NULL;
++    }
++
++    if (fe->content_inline) {
++        if (fe->u.data.information_length < fe->length) {
++            free(data);
++            return NULL;
++        }
++        memcpy(data, fe->u.data.content, (size_t)fe->length);
++    } else if (blocks && udf_read_file_blocks(fs, fe, data, 0, blocks, 0) != blocks) {
++        free(data);
++        return NULL;
++    }
++
++    return data;
++}
++
++/* The VAT (UDF 2.60 2.2.11, UDF 1.50 2.2.10) is the file whose File Entry is in the last block recorded. */
++static int _load_vat(struct udf_fs *fs, unsigned int idx)
++{
++    static const char vat15_id[] = "*UDF Virtual Alloc Tbl";
++
++    uint16_t phys = fs->part.p[idx].phys;
++    uint32_t last, lba;
++    struct entity_id id;
++
++    if (!fs->input->size || fs->input->size(fs->input) == 0) {
++        udf_error("VAT: size of the medium unknown\n");
++        return -1;
++    }
++    last = fs->input->size(fs->input) - 1;
++
++    /* some writers leave a few blocks after it: look a little further back */
++    for (lba = last; lba + 16 > last && lba >= fs->part.p[phys].lba; lba--) {
++        struct long_ad      icb;
++        struct file_entry  *fe;
++        uint8_t            *data;
++        uint32_t            start, entries, i;
++
++        icb.partition   = phys;
++        icb.lba         = lba - fs->part.p[phys].lba;
++        icb.length      = fs->ecma.block_size;
++        icb.extent_type = 0;
++
++        fe = udf_read_file_entry(fs, &icb);
++        if (!fe) {
++            continue;
++        }
++        if (fe->file_type != UDF_FT_VAT && fe->file_type != ECMA_FT_UNSPECIFIED) {
++            free_file_entry(&fe);
++            continue;
++        }
++
++        data = _read_whole_file(fs, fe, 64 * 1024 * 1024);
++        if (!data) {
++            free_file_entry(&fe);
++            continue;
++        }
++
++        if (fe->file_type == UDF_FT_VAT) {
++            /* UDF 2.00 and later: a header, then the entries */
++            start = fe->length >= 152 ? _get_u16(data) : 0;
++            if (start < 152 || start > fe->length) {
++                udf_error("VAT at lba %u: invalid header\n", lba);
++                free(data);
++                free_file_entry(&fe);
++                continue;
++            }
++            entries = (uint32_t)((fe->length - start) / 4);
++        } else {
++            /* UDF 1.50: the entries, then the identifier and the previous VAT's location */
++            if (fe->length < 36) {
++                free(data);
++                free_file_entry(&fe);
++                continue;
++            }
++            decode_entity_id(data + fe->length - 36, &id);
++            if (memcmp(id.identifier, vat15_id, sizeof(vat15_id) - 1)) {
++                free(data);
++                free_file_entry(&fe);
++                continue;
++            }
++            start   = 0;
++            entries = (uint32_t)((fe->length - 36) / 4);
++        }
++
++        fs->part.p[idx].vat = (uint32_t *)calloc(entries ? entries : 1, sizeof(uint32_t));
++        if (!fs->part.p[idx].vat) {
++            free(data);
++            free_file_entry(&fe);
++            return -1;
++        }
++        for (i = 0; i < entries; i++) {
++            fs->part.p[idx].vat[i] = _get_u32(data + start + 4 * i);
++        }
++        fs->part.p[idx].num_vat = entries;
++
++        udf_log("VAT at lba %u: %u entries\n", lba, entries);
++        free(data);
++        free_file_entry(&fe);
++        return 0;
++    }
++
++    udf_error("no VAT found\n");
++    return -1;
++}
++
++/* The Metadata File and its mirror (UDF 2.60 2.2.13), with all their allocation descriptors. */
++static int _load_metadata(struct udf_fs *fs, unsigned int idx)
++{
++    struct long_ad icb;
++    struct file_entry *fe;
++    int i;
++
++    for (i = 0; i < 2; i++) {
++        icb.partition   = fs->part.p[idx].phys;
++        icb.lba         = i ? fs->part.p[idx].meta_mirror_lba : fs->part.p[idx].meta_lba;
++        icb.length      = fs->ecma.block_size;
++        icb.extent_type = 0;
++
++        if (icb.lba == 0xffffffff) {
++            continue;
++        }
++
++        fe = udf_read_file_entry(fs, &icb);
++        if (!fe) {
++            udf_error("reading metadata file %d failed\n", i);
++            continue;
++        }
++
++        if (fe->content_inline || fe->file_type != (i ? UDF_FT_METADATA_MIRROR : UDF_FT_METADATA)) {
++            udf_error("invalid metadata file %d (type %u)\n", i, fe->file_type);
++            free_file_entry(&fe);
++            continue;
++        }
++
++        udf_log("metadata file %d: %u extents, %u bytes\n", i, fe->u.ads.num_ad, (unsigned)fe->length);
++        if (i) {
++            fs->part.p[idx].mirror = fe;
++        } else {
++            fs->part.p[idx].meta = fe;
++        }
++    }
++
++    if (!fs->part.p[idx].meta && fs->part.p[idx].mirror) {
++        /* failed reading primary location, must use mirror */
++        fs->part.p[idx].meta   = fs->part.p[idx].mirror;
++        fs->part.p[idx].mirror = NULL;
++    }
++
++    return fs->part.p[idx].meta ? 0 : -1;
++}
++
++int udf_load_partitions(struct udf_fs *fs)
++{
++    unsigned int i;
++
++    for (i = 0; i < fs->part.num_partition; i++) {
++        if (fs->part.p[i].type == UDF_PART_VIRTUAL && _load_vat(fs, i) < 0) {
++            return -1;
++        }
++    }
++    for (i = 0; i < fs->part.num_partition; i++) {
++        if (fs->part.p[i].type == UDF_PART_METADATA && _load_metadata(fs, i) < 0) {
++            return -1;
++        }
++    }
++
++    return 0;
++}
++
+ /*
+  * File
+  */
+@@ -440,50 +733,38 @@ struct file_entry *udf_read_file_entry(struct udf_fs *fs, const struct long_ad *
+ 
+ uint32_t udf_file_lba(struct udf_fs *fs, const struct file_entry *fe, uint32_t file_block, uint32_t *extent_length)
+ {
+-    unsigned int i;
+-    uint32_t     ad_size;
++    const struct long_ad *ad;
++    uint32_t     offset, lba, contiguous, ad_size;
+ 
+     if (fe->content_inline) {
+         udf_error("can't map lba for inline file\n");
+         return 0;
+     }
+ 
+-    for (i = 0; i < fe->u.ads.num_ad; i++) {
+-        const struct long_ad *ad = &fe->u.ads.ad[0];
+-        ad_size = (ad[i].length + fs->ecma.block_size - 1) / fs->ecma.block_size;
+-        if (file_block < ad_size) {
+-
+-            if (ad[i].extent_type != ECMA_AD_EXTENT_NORMAL) {
+-                if (ad[i].extent_type == ECMA_AD_EXTENT_AD) {
+-                    udf_error("unsupported allocation descriptor: extent type %u\n", ad[i].extent_type);
+-                }
+-                return 0;
+-            }
+-
+-            if (!ad[i].lba) {
+-                /* empty file / no allocated space */
+-                return 0;
+-            }
+-
+-            if (ad[i].partition != fs->part.p[0].number) {
+-                udf_error("file partition %u != %u\n", ad[i].partition, fs->part.p[0].number);
+-            }
++    /* DOS64: the block mapped through the map of the descriptor's partition */
+ 
+-            if (extent_length) {
+-                *extent_length = ad_size - file_block;
+-            }
++    ad = _find_ad(fs, fe, file_block, &offset);
++    if (!ad) {
++        return 0;
++    }
+ 
+-            if ((uint64_t)fs->part.p[0].lba + ad[i].lba + file_block > (uint64_t)UINT32_MAX) {
+-                udf_error("file extent outside media\n");
+-                return 0;
+-            }
+-            return fs->part.p[0].lba + ad[i].lba + file_block;
++    if (ad->extent_type != ECMA_AD_EXTENT_NORMAL) {
++        if (ad->extent_type == ECMA_AD_EXTENT_AD) {
++            udf_error("unsupported allocation descriptor: extent type %u\n", ad->extent_type);
+         }
++        return 0;
++    }
+ 
+-        file_block -= ad_size;
++    if (_map_block(fs, ad->partition, ad->lba + offset, 0, &lba, &contiguous) < 0) {
++        return 0;
+     }
+ 
+-    return 0;
++    if (extent_length) {
++        ad_size = (ad->length + fs->ecma.block_size - 1) / fs->ecma.block_size;
++        *extent_length = ad_size - offset < contiguous ? ad_size - offset : contiguous;
++    }
++
++    return lba;
+ }
+ 
+ uint32_t udf_read_file_blocks(struct udf_fs *fs, const struct file_entry *fe,
+@@ -508,7 +789,11 @@ uint32_t udf_read_file_blocks(struct udf_fs *fs, const struct file_entry *fe,
+         if (!lba) {
+             /* unallocated/unwritten block or EOF */
+             uint32_t file_blocks = (fe->length + fs->ecma.block_size - 1) / fs->ecma.block_size;
+-            if (file_block + i < file_blocks) {
++            uint32_t offset;
++            const struct long_ad *ad = _find_ad(fs, fe, file_block + i, &offset);
++            /* DOS64: a recorded block that does not map is an error, not a hole */
++            if (file_block + i < file_blocks && (!ad || ad->extent_type == ECMA_AD_EXTENT_NOT_RECORDED ||
++                                                 ad->extent_type == ECMA_AD_EXTENT_NOT_ALLOCATED)) {
+                 udf_trace("zero-fill unallocated / unwritten block %u\n", file_block + i);
+                 memset(block, 0, fs->ecma.block_size);
+                 i++;
+diff --git a/src/udf_fs.h b/src/udf_fs.h
+index 612b8c0..94bf439 100644
+--- a/src/udf_fs.h
++++ b/src/udf_fs.h
+@@ -56,6 +56,9 @@ struct udf_fs {
+ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+                       struct file_set_descriptor *fsd);
+ 
++/* DOS64: loads the VAT of virtual partitions and the Metadata Files of metadata partitions */
++int udf_load_partitions(struct udf_fs *fs);
++
+ /**
+  * Directory entries
+  */
+diff --git a/src/udf_volume.c b/src/udf_volume.c
+index 19a2ee1..0d16104 100644
+--- a/src/udf_volume.c
++++ b/src/udf_volume.c
+@@ -42,12 +42,6 @@
+ #define UDF_MAX_VDP_COUNT    100    /* max Volume Descriptor Pointers in chain */
+ #define UDF_MAX_VDS_BLOCKS   10000  /* max blocks in a Volume Descriptor Sequence */
+ 
+-/* Additional File Types (UDF 2.60, 2.3.5.2) */
+-enum udf_file_type {
+-    UDF_FT_METADATA        = 250,
+-    UDF_FT_METADATA_MIRROR = 251,
+-};
+-
+ /*
+  * Domain Identifiers, UDF 2.1.5.2
+  */
+@@ -471,87 +465,91 @@ int udf_validate_logical_volume(ecma_ctx *ecma, const struct logical_volume_desc
+  * Partitions
+  */
+ 
+-/* Interim support level: only the first allocation extent of the metadata
+- * files is mapped (full extent-list support: METADATA-PARTITION.md). */
+-static void _check_metadata_fragmentation(ecma_ctx *ecma,
+-                                          const struct file_entry *fe, unsigned int idx)
++/* DOS64: the sparing tables of a sparable partition (UDF 2.60 2.2.12). The valid copy with the highest
++ * sequence number is taken. */
++static void _read_sparing_tables(ecma_ctx *ecma, udfread_block_input *input,
++                                 const uint8_t *map, struct udf_partitions *part, unsigned int idx)
+ {
+-    if (fe->length > fe->u.ads.ad[0].length) {
+-        udf_error("unsupported: metadata file %u spans multiple allocation "
+-                  "extents, mapping only the first extent\n", idx);
+-    }
+-}
++    static const char sparing_id[] = "*UDF Sparing Table";
+ 
+-static int _map_metadata_partition(udfread_block_input *input,
+-                                   ecma_ctx *ecma,
+-                                   struct udf_partitions *part,
+-                                   uint32_t lba, uint32_t mirror_lba,
+-                                   const struct partition_descriptor *pd)
+-{
+-    struct file_entry *fe;
+-    uint8_t       buf[UDF_BLOCK_SIZE];
+-    int           tag_id;
+-    unsigned int  i;
+-    uint32_t      ext_len[2] = { 0, 0 };  /* first extent size, blocks */
++    unsigned int n_tables = _get_u8(map + 42);
++    uint32_t     size     = _get_u32(map + 44);
++    uint32_t     blocks;
++    uint32_t     best_seq = 0;
++    uint8_t     *buf;
++    unsigned int t;
++
++    if (n_tables > 4) {
++        n_tables = 4;
++    }
++    if (size < 56 || size > 65536 * 8 + 56) {
++        udf_error("invalid sparing table size %u\n", size);
++        return;
++    }
+ 
+-    /* resolve metadata partition location (it is virtual partition inside another partition) */
+-    udf_trace("Reading metadata file entry: lba %u, mirror lba %u\n", lba, mirror_lba);
++    blocks = (size + ecma->block_size - 1) / ecma->block_size;
++    buf = (uint8_t *)malloc((size_t)blocks * ecma->block_size);
++    if (!buf) {
++        return;
++    }
+ 
+-    for (i = 0; i < 2; i++) {
++    for (t = 0; t < n_tables; t++) {
++        uint32_t lba = _get_u32(map + 48 + 4 * t);
++        uint32_t i, rt_l, seq, n;
++        struct udf_sparing_entry *entries;
++        struct entity_id id;
+ 
+-        if (i == 0) {
+-            tag_id = _read_descriptor_block(ecma, input, pd->start_block + lba, buf);
+-        } else {
+-            tag_id = _read_descriptor_block(ecma, input, pd->start_block + mirror_lba, buf);
++        if (input->read(input, lba, buf, blocks, 0) != (int)blocks) {
++            udf_error("reading sparing table %u at lba %u failed\n", t, lba);
++            continue;
+         }
+-
+-        if (tag_id != ECMA_ExtendedFileEntry) {
+-            udf_error("read metadata file %u: unexpected tag %d\n", i, tag_id);
++        /* tag identifier 0: the tag is otherwise valid as an ECMA 167 one */
++        if (decode_descriptor_tag(buf, (size_t)blocks * ecma->block_size) != 0) {
++            udf_error("invalid sparing table %u at lba %u\n", t, lba);
++            continue;
++        }
++        decode_entity_id(buf + 16, &id);
++        if (_check_domain_identifier(&id, sparing_id) < 0) {
++            udf_error("sparing table %u at lba %u: unknown identifier\n", t, lba);
+             continue;
+         }
+ 
+-        fe = decode_ext_file_entry(ecma, buf, UDF_BLOCK_SIZE, pd->number);
+-        if (!fe) {
+-            udf_error("parsing metadata file entry %u failed\n", i);
++        rt_l = _get_u16(buf + 48);
++        seq  = _get_u32(buf + 52);
++        if (56 + (uint64_t)rt_l * 8 > (uint64_t)blocks * ecma->block_size) {
++            udf_error("sparing table %u at lba %u: too many entries\n", t, lba);
++            continue;
++        }
++        if (part->p[idx].sparing && seq <= best_seq) {
+             continue;
+         }
+ 
+-        if (fe->content_inline) {
+-            udf_error("invalid metadata file (content inline)\n");
+-        } else if (!fe->u.ads.num_ad) {
+-            udf_error("invalid metadata file (no allocation descriptors)\n");
+-        } else if (fe->file_type == UDF_FT_METADATA) {
+-            part->p[1].lba = pd->start_block + fe->u.ads.ad[0].lba;
+-            ext_len[0]     = fe->u.ads.ad[0].length / UDF_BLOCK_SIZE;
+-            _check_metadata_fragmentation(ecma, fe, i);
+-            udf_log("metadata file at lba %u\n", part->p[1].lba);
+-        } else if (fe->file_type == UDF_FT_METADATA_MIRROR) {
+-            part->p[1].mirror_lba = pd->start_block + fe->u.ads.ad[0].lba;
+-            ext_len[1]            = fe->u.ads.ad[0].length / UDF_BLOCK_SIZE;
+-            _check_metadata_fragmentation(ecma, fe, i);
+-            udf_log("metadata mirror file at lba %u\n", part->p[1].mirror_lba);
+-        } else {
+-            udf_error("unknown metadata file type %u\n", fe->file_type);
++        entries = (struct udf_sparing_entry *)calloc(rt_l ? rt_l : 1, sizeof(*entries));
++        if (!entries) {
++            break;
++        }
++        for (i = 0, n = 0; i < rt_l; i++) {
++            uint32_t original = _get_u32(buf + 56 + 8 * i);
++            /* #FFFFFFFF: available, #FFFFFFF0: defective, #FFFFFFF1-#FFFFFFFE: reserved */
++            if (original < 0xfffffff0) {
++                entries[n].original = original;
++                entries[n].mapped   = _get_u32(buf + 56 + 8 * i + 4);
++                n++;
++            }
+         }
+ 
+-        free_file_entry(&fe);
++        free(part->p[idx].sparing);
++        part->p[idx].sparing     = entries;
++        part->p[idx].num_sparing = n;
++        best_seq = seq;
++        udf_log("sparing table %u at lba %u: %u entries, %u in use (seq %u)\n", t, lba, rt_l, n, seq);
+     }
+ 
+-    if (!part->p[1].lba && part->p[1].mirror_lba) {
+-        /* failed reading primary location, must use mirror */
+-        part->p[1].lba        = part->p[1].mirror_lba;
+-        part->p[1].mirror_lba = 0;
+-    }
++    free(buf);
+ 
+-    /* virtual partition size: first extent only; smaller of the two files
+-     * when both are known (contents must be identical) */
+-    if (ext_len[0] && ext_len[1]) {
+-        part->p[1].length = ext_len[0] < ext_len[1] ? ext_len[0] : ext_len[1];
+-    } else {
+-        part->p[1].length = ext_len[0] + ext_len[1];
++    if (!part->p[idx].sparing) {
++        udf_error("no valid sparing table: reading without sparing\n");
+     }
+-
+-    return part->p[1].lba ? 0 : -1;
+ }
+ 
+ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+@@ -559,15 +557,20 @@ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+                              struct udf_partitions *part)
+ {
+     /* parse partition maps
+-     * There should be one type1 partition.
+-     * There may be separate metadata partition.
+-     * metadata partition is virtual partition that is mapped to metadata file.
++     * DOS64: every map of the partition of the Partition Descriptor read, type 1 (physical), and type 2:
++     * sparable, virtual and metadata. Virtual and metadata maps refer to the type 1 or sparable map of the
++     * same partition. Their VAT and metadata files are loaded by udf_load_partitions().
+      */
+ 
++    static const char sparable_id[] = "*UDF Sparable Partition";
++    static const char virtual_id[]  = "*UDF Virtual Partition";
++
+     const uint8_t *map = vds->lvd.partition_map_table;
+     const uint8_t *end = map + vds->lvd.partition_map_table_length;
+-    unsigned int   i;
+-    int            num_type1_partition = 0;
++    unsigned int   i, j;
++    int            num_phys = 0;
++
++    memset(part, 0, sizeof(*part));
+ 
+     udf_log("Partition map count: %u\n", vds->lvd.num_partition_maps);
+     if (vds->lvd.partition_map_table_length > sizeof(vds->lvd.partition_map_table)) {
+@@ -593,6 +596,16 @@ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+             break;
+         }
+ 
++        if (i >= UDF_MAX_PARTITION_MAPS) {
++            udf_error("too many partition maps, %u used\n", i);
++            break;
++        }
++
++        part->num_partition = i + 1;
++        part->p[i].number   = i;
++        part->p[i].lba      = vds->pd.start_block;
++        part->p[i].length   = vds->pd.num_blocks;
++
+         if (type == 1) {
+ 
+             /* ECMA 167 Type 1 partition map */
+@@ -605,49 +618,61 @@ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+             ref = _get_u16(map + 4);
+             udf_log("partition map: %u: type 1 partition, ref %u\n", i, ref);
+ 
+-            if (num_type1_partition) {
+-                udf_error("more than one type1 partitions not supported\n");
+-            } else if (ref != vds->pd.number) {
++            if (ref != vds->pd.number) {
+                 udf_error("Logical partition %u refers to another physical partition %u (expected %u)\n", i, ref, vds->pd.number);
+             } else {
+-                part->num_partition   = 1;
+-                part->p[0].number     = i;
+-                part->p[0].lba        = vds->pd.start_block;
+-                part->p[0].mirror_lba = 0; /* no mirror for data partition */
+-                part->p[0].length     = vds->pd.num_blocks;
+-
+-                num_type1_partition++;
++                part->p[i].type = UDF_PART_PHYSICAL;
++                num_phys++;
+             }
+ 
+         } else if (type == 2) {
+ 
+             /* Type 2 partition map, UDF 2.60 2.2.18 */
+ 
++            struct entity_id type_id;
++
+             if (len != 64) {
+                 udf_error("invalid type 2 partition map length %d\n", (int)len);
+                 break;
+             }
+ 
+-            struct entity_id type_id;
+             decode_entity_id(map + 4, &type_id);
+-            if (!_check_domain_identifier(&type_id, meta_domain_id)) {
++            ref = _get_u16(map + 38);
+ 
+-                /* Metadata Partition, UDF 2.60 2.2.10 */
++            if (ref != vds->pd.number) {
++                udf_error("partition map %u refers to another physical partition %u (expected %u)\n",
++                          i, ref, vds->pd.number);
+ 
+-                uint32_t lba, mirror_lba;
++            } else if (!_check_domain_identifier(&type_id, sparable_id)) {
+ 
+-                ref        = _get_u16(map + 38);
+-                lba        = _get_u32(map + 40);
+-                mirror_lba = _get_u32(map + 44);
+-                if (ref != vds->pd.number) {
+-                    udf_error("metadata file partition %u != %u\n", ref, vds->pd.number);
+-                }
++                /* Sparable Partition, UDF 2.60 2.2.9 */
+ 
+-                if (!_map_metadata_partition(input, ecma, part, lba, mirror_lba, &vds->pd)) {
+-                    part->num_partition = 2;
+-                    part->p[1].number   = i;
+-                    udf_log("partition map: %u: metadata partition, ref %u. lba %u, mirror %u\n", i, ref, part->p[1].lba, part->p[1].mirror_lba);
++                part->p[i].type          = UDF_PART_SPARABLE;
++                part->p[i].packet_length = (uint16_t)_get_u16(map + 40);
++                if (!part->p[i].packet_length) {
++                    part->p[i].packet_length = 32;
+                 }
++                udf_log("partition map: %u: sparable partition, ref %u, packet %u\n",
++                        i, ref, part->p[i].packet_length);
++                _read_sparing_tables(ecma, input, map, part, i);
++                num_phys++;
++
++            } else if (!_check_domain_identifier(&type_id, virtual_id)) {
++
++                /* Virtual Partition, UDF 2.60 2.2.8 */
++
++                part->p[i].type = UDF_PART_VIRTUAL;
++                udf_log("partition map: %u: virtual partition, ref %u\n", i, ref);
++
++            } else if (!_check_domain_identifier(&type_id, meta_domain_id)) {
++
++                /* Metadata Partition, UDF 2.60 2.2.10 */
++
++                part->p[i].type            = UDF_PART_METADATA;
++                part->p[i].meta_lba        = _get_u32(map + 40);
++                part->p[i].meta_mirror_lba = _get_u32(map + 44);
++                udf_log("partition map: %u: metadata partition, ref %u. lba %u, mirror %u\n",
++                        i, ref, part->p[i].meta_lba, part->p[i].meta_mirror_lba);
+ 
+             } else {
+                 udf_log("%u: unsupported type 2 partition\n", i);
+@@ -656,9 +681,35 @@ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+         map += len;
+     }
+ 
+-    if (!num_type1_partition) {
++    if (!num_phys) {
+         udf_error("no type 1 partition found\n");
+         return -1;
+     }
++
++    /* virtual and metadata partitions are recorded in the type 1 or sparable partition */
++    for (i = 0; i < part->num_partition; i++) {
++        if (part->p[i].type == UDF_PART_VIRTUAL || part->p[i].type == UDF_PART_METADATA) {
++            for (j = 0; j < part->num_partition; j++) {
++                if (part->p[j].type == UDF_PART_PHYSICAL || part->p[j].type == UDF_PART_SPARABLE) {
++                    part->p[i].phys = (uint16_t)j;
++                    break;
++                }
++            }
++        }
++    }
++
+     return 0;
+ }
++
++void udf_free_partitions(struct udf_partitions *part)
++{
++    unsigned int i;
++
++    for (i = 0; i < UDF_MAX_PARTITION_MAPS; i++) {
++        free(part->p[i].sparing);
++        free(part->p[i].vat);
++        free_file_entry(&part->p[i].meta);
++        free_file_entry(&part->p[i].mirror);
++    }
++    memset(part, 0, sizeof(*part));
++}
+diff --git a/src/udf_volume.h b/src/udf_volume.h
+index c8f7ca5..d649d05 100644
+--- a/src/udf_volume.h
++++ b/src/udf_volume.h
+@@ -56,18 +56,64 @@ int udf_validate_logical_volume(ecma_ctx *, const struct logical_volume_descript
+  */
+ 
+ /* Logical Partitions from Logical Volume Descriptor */
++
++/* DOS64: every kind of partition map of UDF 1.02 to 2.60, indexed by partition reference number */
++
++#define UDF_MAX_PARTITION_MAPS 4
++
++enum udf_partition_type {
++    UDF_PART_NONE = 0,     /* unknown or unsupported map: not used */
++    UDF_PART_PHYSICAL,     /* type 1 map, ECMA 167 3/10.7.2 */
++    UDF_PART_SPARABLE,     /* type 2 map, UDF 2.60 2.2.9 */
++    UDF_PART_VIRTUAL,      /* type 2 map, UDF 2.60 2.2.8, with the VAT of UDF 2.60 2.2.11 */
++    UDF_PART_METADATA,     /* type 2 map, UDF 2.60 2.2.10 */
++};
++
++/* Additional File Types (UDF 2.60, 2.3.5.2) */
++enum udf_file_type {
++    UDF_FT_VAT             = 248,
++    UDF_FT_METADATA        = 250,
++    UDF_FT_METADATA_MIRROR = 251,
++};
++
++struct udf_sparing_entry {
++    uint32_t original;  /* first block of the packet in the partition */
++    uint32_t mapped;    /* block of the medium it was moved to */
++};
++
++struct file_entry;
++
+ struct udf_partitions {
+-    uint32_t num_partition;
++    uint32_t num_partition;  /* number of partition maps */
+     struct {
+-        uint16_t number;
+-        uint32_t lba;
+-        uint32_t mirror_lba;
++        uint16_t number;      /* partition reference number */
++        uint8_t  type;        /* UDF_PART_* */
++        uint32_t lba;         /* first block of the partition on the medium */
++        uint32_t mirror_lba;  /* unused */
+         uint32_t length;      /* partition size in blocks, 0 = unknown */
+-    } p[2];
++        uint16_t phys;        /* virtual and metadata maps: the map of the partition they are recorded in */
++
++        /* sparable partition */
++        uint16_t packet_length;
++        uint32_t num_sparing;
++        struct udf_sparing_entry *sparing;
++
++        /* virtual partition */
++        uint32_t  num_vat;
++        uint32_t *vat;
++
++        /* metadata partition */
++        uint32_t meta_lba;         /* blocks of the File Entries of the Metadata File and its mirror, */
++        uint32_t meta_mirror_lba;  /* in the partition of map phys */
++        struct file_entry *meta;   /* the Metadata File, all its allocation descriptors */
++        struct file_entry *mirror; /* the Metadata Mirror File, or NULL */
++    } p[UDF_MAX_PARTITION_MAPS];
+ };
+ 
+ int udf_parse_partition_maps(ecma_ctx *ecma, udfread_block_input *input,
+                              const struct volume_descriptor_set *vds,
+                              struct udf_partitions *part);
+ 
++void udf_free_partitions(struct udf_partitions *part);
++
+ #endif /* UDFREAD_UDF_H_ */
+--
