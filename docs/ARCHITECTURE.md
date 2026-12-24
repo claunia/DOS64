@@ -1465,6 +1465,11 @@ sector's BPB and serial number, as DOS 4 knew it, so one taken out and put back 
 and a file is copied from A: to B: on one drive. Files of a diskette look at the drive before each use, and one changed
 for another disk gives the invalid disk change error.
 
+2026-12-24. A diskette put back with its write protection changed is mounted again instead, since its FSD learns of
+the write protection only when mounting it: the volume kept would go on refusing writes after the tab was closed, and
+Retry after "Write protect error" gave the error again. The drive's current directory stays; files left open on the
+old volume no longer reach it.
+
 USB floppy drives (the UFI command set, over the Control/Bulk/Interrupt or Bulk-Only transport) answer the same two
 operations in the USB storage driver: what the drive formats comes from READ FORMAT CAPACITIES, its largest capacity
 taken as the drive's own (a drive that does not know the command can format what it has), with `drive_type` 0; a track

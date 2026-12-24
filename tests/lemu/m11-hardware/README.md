@@ -148,8 +148,11 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    clean after the VM is closed.
 3. **Disk change.** With A: listed, `eject -f fl0` and `DIR A:` give `Not ready reading drive A` and
    `Abort, Retry, Ignore, Fail?`; `change fl0 b.img raw` to a disk of another size and `R` list the new disk.
-4. **Write protection.** `change fl0 a.img raw read-only`: `COPY C:\AUTOEXEC.BAT A:\` gives
-   `Write protect error writing drive A`; changing to a writable disk and `R` copies the file.
+4. **Write protection.** On a.img with a directory made by `mmd -i a.img ::/SUB`, after `CD A:\SUB` and `DIR A:`,
+   `change fl0 a.img raw read-only`: `COPY C:\AUTOEXEC.BAT A:` gives `Write protect error writing drive A`;
+   `change fl0 a.img raw read-write` (without `read-write`, QEMU keeps the image read-only, and `R` gives the error
+   again) and `R` copies the file to `A:\SUB`, which stays A:'s current directory. Doing it again with `CONFIG.SYS`
+   copies that file too.
 5. **One drive for A: and B:.** With one drive, the log lists `B: fd0, floppy` as well. `DIR A:` then `DIR B:` asks
    `Insert diskette for drive B: and press any key when ready`; copying a 300 KB file from A: to B:, swapping the
    images at each prompt, gives a file `cmp` finds identical.

@@ -304,15 +304,24 @@ fs_status vfs_volume(int index, unsigned short *hvpb)
             return status;
         }
 
-        // The same volume, put back, as a diskette taken out and put in again: the one there was stays.
-        if(changed && ifs_same_volume(fresh, m->hvpb))
+        // The same volume, put back, as a diskette taken out and put in again: the one there was stays, unless its
+        // write protection changed, which its FSD only learns when mounting it. Then the fresh one takes its place,
+        // with the drive's current directory, still there.
+        bool same = changed && ifs_same_volume(fresh, m->hvpb);
+
+        if(same && !((ifs_vpb_get(fresh)->fsi.vpi_flags ^ ifs_vpb_get(m->hvpb)->fsi.vpi_flags) & VPI_READONLY))
         {
             ifs_volume_removed(fresh);
             ifs_release(fresh);
         }
         else
         {
+            char directory[FS_PATH_MAX];
+
+            base_strlcpy(directory, m->directory, sizeof(directory));
+
             if(changed) retire(m);
+            if(same) base_strlcpy(m->directory, directory, sizeof(m->directory));
 
             m->hvpb   = fresh;
             m->device = d->device;
