@@ -130,9 +130,13 @@ extern "C"
     /** One entry of a directory. */
     struct ntfs_rd_dirent
     {
-        const char         *name;     /**< Its long name in UTF-8, ended by a NUL. */
-        size_t              name_len; /**< The length of the name in bytes. */
-        struct ntfs_rd_info info;     /**< What describes it. */
+        const char         *name;           /**< Its long name in UTF-8, ended by a NUL. */
+        size_t              name_len;       /**< The length of the name in bytes. */
+        const char         *short_name;     /**< Windows' short name of the long name in UTF-8, ended by a NUL: the
+                                                 name of its DOS name space in this directory, or "" when it has none,
+                                                 as when the long name is an 8.3 name or Windows made no short names. */
+        size_t              short_name_len; /**< The length of the short name in bytes. */
+        struct ntfs_rd_info info;           /**< What describes it. */
     };
 
     /**
@@ -183,7 +187,8 @@ extern "C"
 
     /**
      * Lists a directory: every name of every file in it, in the order of the directory's index, without "." and
-     * "..", without the short names Windows gives files whose names are not 8.3, and without NTFS's own files.
+     * "..", and without NTFS's own files. The short names Windows gives files whose names are not 8.3 are not entries
+     * of their own: each comes with its long name's entry.
      * @return 0, what @p fn returned to stop, or a negative error.
      */
     int ntfs_rd_list(struct ntfs_rd_file *dir, ntfs_rd_dir_fn fn, void *context);

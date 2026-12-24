@@ -141,7 +141,8 @@ protected:
         return data;
     }
 
-    std::map<std::string, ntfs_rd_info> list(const std::string &path, std::vector<std::string> *order = nullptr)
+    std::map<std::string, ntfs_rd_info> list(const std::string &path, std::vector<std::string> *order = nullptr,
+                                             std::map<std::string, std::string> *short_names = nullptr)
     {
         std::map<std::string, ntfs_rd_info> entries;
 
@@ -149,7 +150,8 @@ protected:
         {
             std::map<std::string, ntfs_rd_info> *entries;
             std::vector<std::string>            *order;
-        } context = {&entries, order};
+            std::map<std::string, std::string>  *short_names;
+        } context = {&entries, order, short_names};
 
         ntfs_rd_file *dir = open(path);
         if(!dir) return entries;
@@ -160,7 +162,9 @@ protected:
                 auto       *ctx = static_cast<Context *>(c);
                 std::string name(e->name, e->name_len);
                 EXPECT_EQ(std::strlen(e->name), e->name_len);
+                EXPECT_EQ(std::strlen(e->short_name), e->short_name_len);
                 (*ctx->entries)[name] = e->info;
+                if(ctx->short_names) (*ctx->short_names)[name] = e->short_name;
                 if(ctx->order) ctx->order->push_back(name);
                 return 0;
             },
@@ -242,7 +246,8 @@ TEST_F(NtfsRead, ReadsPiecesAcrossPagesAndUnits)
 
 TEST_F(NtfsRead, ListsTheRootWithLongNames)
 {
-    auto entries = list("");
+    std::map<std::string, std::string> short_names;
+    auto                               entries = list("", nullptr, &short_names);
     EXPECT_TRUE(entries.count("A file with a rather long name, spaces and more.text"));
     EXPECT_TRUE(entries.count("\xc3\x9c"
                               "n\xc3\xaf"
@@ -250,8 +255,12 @@ TEST_F(NtfsRead, ListsTheRootWithLongNames)
                               "d\xc3\xa9 \xe6\x97\xa5\xe6\x9c\xac.txt"));
     EXPECT_TRUE(entries.count("MixedCase.Txt"));
     EXPECT_TRUE(entries.count("README.TXT"));
-    /* Neither the short name of a long name, nor NTFS's own files, nor the dot entries. */
+    /* Neither the short name of a long name, which comes with the long name, nor NTFS's own files, nor the dot
+     * entries. */
     EXPECT_FALSE(entries.count("AFILEW~1.TEX"));
+    EXPECT_EQ(short_names["A file with a rather long name, spaces and more.text"], "AFILEW~1.TEX");
+    EXPECT_EQ(short_names["README.TXT"], "");
+    EXPECT_EQ(short_names["MixedCase.Txt"], "");
     EXPECT_FALSE(entries.count("$MFT"));
     EXPECT_FALSE(entries.count("."));
     EXPECT_FALSE(entries.count(".."));

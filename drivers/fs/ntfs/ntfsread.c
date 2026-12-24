@@ -28,6 +28,7 @@
 #include "kcompat.h"
 #include "kcompat_host.h"
 
+#include "attrib.h"
 #include "dir.h"
 #include "inode.h"
 #include "ntfs.h"
@@ -306,10 +307,41 @@ struct list_context
 {
     struct dir_context     ctx;
     struct ntfs_rd_volume *volume;
+    u64                    dir;
     ntfs_rd_dir_fn         fn;
     void                  *context;
     int                    result;
 };
+
+/* Finds the short name Windows gave a file in the directory @p dir: its $FILE_NAME of the DOS name space there. */
+static size_t short_name_of(struct inode *vi, u64 dir, char *out, size_t size)
+{
+    struct ntfs_inode           *ni  = NTFS_I(vi);
+    struct ntfs_attr_search_ctx *ctx = ntfs_attr_get_search_ctx(ni, NULL);
+    size_t                       len = 0;
+
+    out[0] = '\0';
+    if(!ctx) return 0;
+    while(!ntfs_attr_lookup(AT_FILE_NAME, NULL, 0, 0, 0, NULL, 0, ctx))
+    {
+        if(ctx->attr->non_resident) continue;
+        const struct file_name_attr *fn =
+            (const struct file_name_attr *)((const u8 *)ctx->attr + le16_to_cpu(ctx->attr->data.resident.value_offset));
+        if(fn->file_name_type != FILE_NAME_DOS || MREF_LE(fn->parent_directory) != dir) continue;
+        u8 *name = (u8 *)out;
+        int n    = ntfs_ucstonls(ni->vol, fn->file_name, fn->file_name_length, &name, (int)size);
+        if(n > 0 && (size_t)n < size)
+        {
+            out[n] = '\0';
+            len    = (size_t)n;
+        }
+        else
+            out[0] = '\0';
+        break;
+    }
+    ntfs_attr_put_search_ctx(ctx);
+    return len;
+}
 
 static bool list_actor(struct dir_context *ctx, const char *name, int len, loff_t pos, u64 ino, unsigned type)
 {
@@ -324,7 +356,9 @@ static bool list_actor(struct dir_context *ctx, const char *name, int len, loff_
         printk("ntfs: cannot read the record %llu of a directory entry\n", (unsigned long long)ino);
         return true;
     }
-    struct ntfs_rd_dirent entry = {.name = name, .name_len = (size_t)len};
+    char                  short_name[3 * 12 + 1];
+    struct ntfs_rd_dirent entry = {.name = name, .name_len = (size_t)len, .short_name = short_name};
+    entry.short_name_len        = short_name_of(vi, lc->dir, short_name, sizeof(short_name));
     describe(vi, &entry.info);
     iput(vi);
     lc->result = lc->fn(lc->context, &entry);
@@ -346,6 +380,7 @@ int ntfs_rd_list(struct ntfs_rd_file *dir, ntfs_rd_dir_fn fn, void *context)
     struct list_context lc = {
         .ctx     = {.actor = list_actor},
         .volume  = dir->volume,
+        .dir     = NTFS_I(vi)->mft_no,
         .fn      = fn,
         .context = context,
     };

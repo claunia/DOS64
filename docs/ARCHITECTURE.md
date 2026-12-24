@@ -11184,6 +11184,13 @@ and `Makefile`, GPL-2.0-only, are not. NTFS.IFS, M30's next task, puts the reade
   in one directory) and wimlib's compressors (compact files of each format), kept as `ntfs.img.xz`; `content.h` gives
   every file's bytes to both, and the tests check that the reader neither leaks memory nor logs a warning.
 
+2026-12-24. Windows' short names come with their long names: each entry `ntfs_rd_list()` gives carries the short name
+Windows gave that name, the file's `$FILE_NAME` of the DOS name space whose parent is the directory listed, read from
+the file's own MFT record, which the listing reads already; "" when it has none, as when the long name is an 8.3 name
+(Windows' WIN32_AND_DOS names), or the volume was written with short names turned off, as Windows leaves them on
+volumes other than the system's. NTFS.IFS needs them for its 8.3 aliases (D392), and listing them as entries of their
+own would show each such file twice.
+
 ### D394: ext4's reader: lwext4's lower layers under a reader of DOS64's own, writes kept in memory, journals replayed
 
 2026-12-24. EXT4.IFS (M30) reads ext2, ext3 and ext4 through lwext4 (`third_party/lwext4`, commit `b2d8fe0` of
