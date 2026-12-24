@@ -101,4 +101,32 @@ TEST(stepping, ShowsWhereTheProgramStoppedWithItsSource)
     EXPECT_NE(shown.find(std::to_string(line) + "      int sum = a->x + b->x;\n"), std::string::npos) << shown;
 }
 
+TEST(stepping, KnowsTheLinesOfAProgramWhosePdbIsBesideIt)
+{
+    // progpdb.exe's lines are in progpdb.pdb: a stop and a step find them there as they find DWARF's.
+    src_session          session{};
+    std::vector<uint8_t> image = read_image("progpdb.exe");
+    pefile               pe{};
+
+    pefile_parse(&pe, image.data(), image.size());
+    ASSERT_TRUE(src_add_image(&session, image_path("progpdb.exe").c_str(), pe.image_base));
+    ASSERT_EQ(session.images[0].found, DBG_FOUND_PDB);
+
+    uint64_t     text = 0x140001000;
+    src_position from, to;
+
+    src_position_of(&session, text, &from);
+    ASSERT_TRUE(from.has_line);
+    EXPECT_EQ(from.line.line, 54u);
+    ASSERT_NE(from.function, nullptr);
+
+    src_position_of(&session, text + 0x20, &to);
+    ASSERT_TRUE(to.has_line);
+    EXPECT_EQ(to.line.line, 57u);
+    EXPECT_TRUE(src_stops_at(&from, text + 0x20, &to));
+
+    src_clear(&session);
+    pefile_free(&pe);
+}
+
 }  // namespace

@@ -338,12 +338,12 @@ static const char *base_name(const char *path)
 /** Whether the code pane shows the instructions: asked for, or there is no source to show. */
 static bool mixed(void) { return v->mixed_forced || !v->file || !source_get(v->file); }
 
-/** The image holding @p address with its DWARF, or NULL. */
+/** The image holding @p address with its lines, from DWARF or a PDB, or NULL. */
 static const src_image *image_with_lines(uint64_t address)
 {
     const src_image *image = src_image_at(ctl_session(), address);
 
-    return image && image->info.has_dwarf ? image : NULL;
+    return image && (image->info.has_dwarf || image->info.has_pdb) ? image : NULL;
 }
 
 /** Adds a row; false when there is no room. */
@@ -366,7 +366,7 @@ static void build_rows(uint64_t around)
 
     v->row_count = 0;
 
-    if(image && image->info.has_dwarf)
+    if(image && (image->info.has_dwarf || image->info.has_pdb))
     {
         const dbg_info     *info = &image->info;
         const dbg_function *f    = dbg_function_at(info, around - image->bias);
@@ -1024,7 +1024,7 @@ static size_t line_addresses(const char *file, uint32_t line, uint64_t *out, siz
         const src_image *image = &session->images[i];
         uint32_t         found = 0;
 
-        if(!image->info.has_dwarf) continue;
+        if(!image->info.has_dwarf && !image->info.has_pdb) continue;
 
         size_t n = dbg_line_addresses(&image->info, file, line, out, max, &found);
 

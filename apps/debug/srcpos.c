@@ -36,7 +36,7 @@ void src_position_of(const src_session *session, uint64_t address, src_position 
     memset(out, 0, sizeof(*out));
     out->image = src_image_at(session, address);
 
-    if(!out->image || !out->image->info.has_dwarf) return;
+    if(!out->image || (!out->image->info.has_dwarf && !out->image->info.has_pdb)) return;
 
     uint64_t linked = address - out->image->bias;
 
