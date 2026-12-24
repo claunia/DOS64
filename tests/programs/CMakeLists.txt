@@ -123,6 +123,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(drvfail "${PROJECT_SOURCE_DIR}/tests/sdk/drvfail" DRVFAIL.SYS)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/drvfail/DRVFAIL.SYS" DESTINATION TESTS/DRVFAIL.SYS
                      DEPENDS sdk-program-drvfail)
+    dos64_add_sdk_program(resvtest "${PROJECT_SOURCE_DIR}/tests/sdk/resvtest" RESVTEST.SYS)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/resvtest/RESVTEST.SYS" DESTINATION TESTS/RESVTEST.SYS
+                     DEPENDS sdk-program-resvtest)
     dos64_add_sdk_program(testfs "${PROJECT_SOURCE_DIR}/tests/sdk/testfs" TESTFS.IFS)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/testfs/TESTFS.IFS" DESTINATION TESTS/TESTFS.IFS
                      DEPENDS sdk-program-testfs)
