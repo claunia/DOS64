@@ -20,6 +20,7 @@
  * @file devload.c
  * @brief DEVLOAD: loads a DOS64 driver from the command line, after start-up, as DEVICE= does in CONFIG.SYS.
  *
+ * A file system driver, an .IFS file, loads too, as IFS= loads it (D392): the kernel tells it by its exports.
  * Written for DOS64: FreeDOS's DEVLOAD loads real-mode drivers and is 16-bit assembly, so there was nothing to port.
  * DEVLOAD [/Q] [/H] driver [arguments]: /Q says nothing when it worked, and /H, for loading high, is accepted and
  * ignored, as DOS64 has no upper memory. The exit code is 0 when the driver loaded, 1 otherwise.
@@ -32,13 +33,15 @@
 
 static void usage(void)
 {
-    puts("Loads a device driver.\n"
+    puts("Loads a device driver, or a file system driver.\n"
          "\n"
          "DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]\n"
          "\n"
          "  /Q          Says nothing when the driver loads.\n"
          "  /H          Loads it high; accepted, as DOS64 has no upper memory.\n"
-         "  arguments   What the driver is given, as after its name on a DEVICE= line.");
+         "  driver      A .SYS driver, or an .IFS file system driver.\n"
+         "  arguments   What the driver is given, as after its name on a DEVICE= or\n"
+         "              IFS= line.");
 }
 
 static const char *reason(int64_t error)
@@ -57,6 +60,9 @@ static const char *reason(int64_t error)
             return "not enough memory";
         case DOS64_E_READ_FAULT:
             return "it cannot be read";
+        case DOS64_E_FILE_EXISTS:
+            // A file system driver of the same name, from another file.
+            return "a driver of its name is loaded already";
         case DOS64_E_DLL_INIT_FAILED:
             // DriverEntry() refused to start; the driver says why itself, above.
             return "the driver did not start";

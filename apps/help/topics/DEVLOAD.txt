@@ -1,13 +1,16 @@
 .topic DEVLOAD
 .title DEVLOAD
 Loads a DOS64 device driver from the command line, after DOS64 has started,
-as a DEVICE= line in CONFIG.SYS loads it at start-up.
+as a DEVICE= line in CONFIG.SYS loads it at start-up, or a file system
+driver, as an IFS= line does.
 
 DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]
 
   /Q          Says nothing when the driver loads.
   /H          Loads it high; accepted, as DOS64 has no upper memory.
-  arguments   What the driver is given, as after its name on a DEVICE= line.
+  driver      A .SYS driver, or an .IFS file system driver.
+  arguments   What the driver is given, as after its name on a DEVICE= or
+              IFS= line.
 .page Notes
 DOS64's drivers are .SYS files built for DOS64 (64-bit PE32+ images that run
 in the kernel), not the real-mode drivers of MS-DOS. The driver is started
@@ -17,20 +20,28 @@ followed by "loaded.", unless /Q is given.
 
 When the driver cannot be loaded, DEVLOAD shows "Bad or missing" with the
 driver's name and the reason: it is not found, it is not a DOS64 driver, it
-needs a newer DOS64, there is not enough memory, it cannot be read, or the
-driver did not start. A driver for a newer DOS64 calls a function this one
-does not have: DOS64 names it above that line, with its own driver ABI
-version. A driver that did not start says why itself, above that line too:
-one that needs a newer DOS64 says which driver ABI version it needs, and
-which this DOS64 has.
+needs a newer DOS64, there is not enough memory, it cannot be read, a file
+system driver of its name is loaded already, or the driver did not start. A
+driver for a newer DOS64 calls a function this one does not have: DOS64
+names it above that line, with its own driver ABI version. A driver that
+did not start says why itself, above that line too: one that needs a newer
+DOS64 says which driver ABI version it needs, and which this DOS64 has.
 
 The devices a driver adds come before the built-in ones of the same name,
 and its disks take the next free drive letters.
 
+A file system driver is asked about volumes after those of CONFIG.SYS's
+IFS= lines, and before DOS64's own file systems; a volume no driver read
+before is offered to it when next used. Loading the same file again with
+other arguments makes another instance of it, as another IFS= line does
+(see <IFS>): a volume an earlier instance reads is offered to it at once,
+and gets a drive of its own when it reads it. The same arguments again do
+nothing.
+
 Exit codes: 0 when the driver loaded, 1 otherwise.
 
-Related: <DEVICE>, <DEVICEHIGH>, <CONFIG.SYS>, <INSTALLHW>, <RAMDRIVE.SYS>,
-<ANSI.SYS>
+Related: <DEVICE>, <DEVICEHIGH>, <IFS>, <CONFIG.SYS>, <INSTALLHW>,
+<RAMDRIVE.SYS>, <ANSI.SYS>
 .page Examples
   DEVLOAD C:\DOS64\RAMDRIVE.SYS 1024
     Makes a 1 MiB RAM disk with the next free drive letter.
