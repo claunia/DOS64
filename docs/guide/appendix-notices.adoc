@@ -66,6 +66,7 @@ name, as the previous section tells.
 |LLVM's C and C{pp} runtime libraries |23.1.8 |Apache License 2.0 with LLVM Exceptions |DOS64
 |LLVM's C{pp} name demangler, in DEBUG |23.1.8 |Apache License 2.0 with LLVM Exceptions |DOS64
 |Mbed TLS |3.6.8 |Apache License 2.0 |DOS64
+|libudfread, in UDF.IFS |1.3.0 |GNU LGPL 2.1 or later |DOS64
 |Zstandard |1.5.7 |BSD 3-Clause License |DOS64
 |zlib |1.3.2 |zlib License |DOS64
 |bzip2 |1.0.8 |bzip2 licence |DOS64

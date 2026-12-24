@@ -16,9 +16,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The installable file systems' drivers, built with the SDK as the other loadable drivers are (D163). For now, ext4's
-# reader over lwext4 as a library, built freestanding as its driver will build it.
+# The installable file systems' drivers, built with the SDK as the other loadable drivers are (D163): UDF.IFS in
+# \DOS64, for IFS= or DEVLOAD; and ext4's reader over lwext4 as a library, built freestanding as its driver will build
+# it.
 
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(fs-ext4 "${CMAKE_CURRENT_SOURCE_DIR}/ext4" libext4read.a NO_DEBUG)
+
+    dos64_add_sdk_program(fs-udf "${CMAKE_CURRENT_SOURCE_DIR}/udf" UDF.IFS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-udf/UDF.IFS" DESTINATION DOS64/UDF.IFS
+                     DEPENDS sdk-program-fs-udf)
 endif()

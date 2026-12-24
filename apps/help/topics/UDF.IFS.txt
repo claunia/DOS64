@@ -1,0 +1,49 @@
+.topic UDF.IFS UDF
+.title UDF.IFS (UDF file system driver)
+UDF.IFS reads UDF, the Universal Disk Format: the file system of DVDs and
+Blu-ray discs, of CDs and DVDs written in packets, and of hard disks and USB
+drives that Windows, macOS or Linux formatted with it. Each UDF volume gets
+a drive letter, whose files programs read with their long names or with
+MS-DOS names. DOS64 does not write UDF.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]UDF.IFS
+
+UDF.IFS takes no parameters.
+.page Notes
+UDF.IFS reads UDF 1.02 to 2.60, on discs whose sectors have 2048 bytes and
+on disks whose sectors have 512 to 4096 bytes: discs pressed or written
+once (CD-R, DVD-R and BD-R, with their virtual allocation table), discs
+written over (CD-RW, with their spare blocks), and the metadata partition
+of UDF 2.50 and 2.60. A hard disk or USB drive may hold UDF in a partition
+or over the whole disk, without a partition table, as macOS and Linux's
+mkudffs format it. Of a disc written in several sessions, what the later
+sessions added may not be seen.
+
+Every file has its long name, as recorded, and the MS-DOS name UDF gives
+it: the long name when it is a valid 8.3 name, written in capitals, or
+else its first characters, a # and three characters made from the whole
+name, then its extension, as in HOLI#YJW.TXT for "Holiday photos.txt".
+Programs find a file by either name.
+
+The times of files are shown in local time, as TZ= sets it. Hidden files
+and directories keep their attribute, and a file that no one may write is
+read-only. Symbolic links are listed, but cannot be opened.
+
+Writing to a UDF drive, creating, deleting or renaming its files, or giving
+it a label, fails with "Write protect error".
+
+Some discs hold UDF and ISO 9660 together, so that older systems can read
+them. With UDF.IFS loaded, UDF.IFS reads them, with the long names and the
+files larger than 4 GB that ISO 9660 cannot hold; without it, DOS64 reads
+their ISO 9660 file system.
+
+Related: <IFS>, <DEVLOAD>, <DIR>, <COPY>, <XCOPY>, <TZ>
+.page Examples
+  IFS=C:\DOS64\UDF.IFS
+    In CONFIG.SYS: reads UDF discs and disks from start-up.
+
+  DEVLOAD C:\DOS64\UDF.IFS
+    Loads UDF.IFS now: a UDF disc in a CD or DVD drive is read from its
+    next use on.

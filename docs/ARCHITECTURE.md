@@ -11286,3 +11286,32 @@ table a volume when its Volume Recognition Sequence, from byte 32768, holds an N
 one (`block_scan_partitions()`): a look at the disk, as the boot sector's is, not a file system in the kernel; UDF.IFS,
 when loaded, then reads it. A UDF volume in a partition, as Windows formats one, needed nothing: MBR type 07h and GPT's
 basic data partitions get letters already. A disk empty of both stays without a letter, as before.
+
+2026-12-24. `UDF.IFS` (`drivers/fs/udf/udfifs.c`, FS_NAME "UDF", FSA_LARGEFILE and FSA_LVL7) puts the reader on the IFS
+interface, a local FSD built with the SDK like TESTFS.IFS, with the reader and libudfread's patched layers compiled in.
+What the interface's decision left to it:
+
+- **Which volumes**: FS_MOUNT reads the Volume Recognition Sequence first, 32 KiB in one FSH_DOVOLIO from byte 32768,
+  and refuses a volume without UDF's NSR descriptor there before the reader looks for anchors at four block sizes, as
+  every volume of the computer is offered to it once IFS= loads it. Its reads while mounting take DVIO_OPHARDERR, so
+  that a volume too short or unreadable is refused, never put to the program as a critical error. vpi_vid is the
+  reader's udfr_serial(), from the Volume Set Identifier.
+- **Bridge discs**, ISO 9660 and UDF together (UDF 1.02 on DVD-Video, mkisofs -udf), go to UDF.IFS when it is loaded:
+  its long names have no ISO 9660 limits, its files may pass 4 GiB, and its times have their offset from UTC. That is
+  what FS_MOUNT's order gives now, the IFS= lines before the built-in CDFS; once CDFS.IFS is loaded by an IFS= line too
+  (step 5), the line of UDF.IFS must come before it, which SETUP and CONFIGURE are to write so. Without UDF.IFS, CDFS
+  reads them as before. A disc mounted by CDFS stays CDFS's until its medium changes: DEVLOAD of UDF.IFS does not take
+  it back.
+- **8.3 names** are UDF's own, as D396 says, the reader's, given in FIL_DOS64's szShortName and matched by searches
+  beside the long names. They are not made unique in their directory as D392 asks of aliases: two long names with the
+  same first characters, extension and CRC would share one, which UDF's own rule accepts, and the reader then finds the
+  first.
+- **A cache of paths**: the reader keeps nothing between calls, so each volume keeps the entries of the last 16 paths
+  it walked, keyed on the path as given, and a walk starts from the longest leading path it has; read-only media need
+  no invalidation, and FS_FLUSHBUF's FLUSH_DISCARD empties it. Its scratch entries are the volume's, as calls are
+  serialised by the kernel (D156).
+- **Times** recorded with an offset from UTC are turned into the zone's local time with dos64k_local_time(); those
+  without one are taken as local already.
+- **Writes** of every kind answer ERROR_WRITE_PROTECT, a symbolic link's open ERROR_ACCESS_DENIED; FSCTL_FUNC_CODEPAGE
+  and FSCTL_FUNC_RECODE change nothing, as UDF's names do not depend on the code page. FS_INIT takes no parameters,
+  and refuses any.

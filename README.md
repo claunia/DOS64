@@ -91,7 +91,7 @@ DOS always did. `INSTALLHW` finds the drivers a computer's hardware needs, and a
 |----------------------|------------------------------------------------------------------------------------------------
 | Display              | Any display the firmware's graphics output protocol (GOP) drives, with the CGA, EGA, VGA and VESA modes scaled onto it
 | Storage              | SATA disks and ATAPI CD and DVD drives (AHCI), NVMe drives, USB mass storage (Bulk-Only and UAS), floppy disk controllers, RAM disks (`RAMDRIVE.SYS`)
-| File systems         | FAT12, FAT16 and FAT32 with long file names, exFAT, and ISO 9660 with Joliet and Rock Ridge; DOS64 boots from any of them
+| File systems         | FAT12, FAT16 and FAT32 with long file names, exFAT, and ISO 9660 with Joliet and Rock Ridge; DOS64 boots from any of them. UDF 1.02 to 2.60, read-only, on discs and disks (`UDF.IFS`)
 | Partitions           | MBR, with extended and logical partitions, and GPT
 | USB                  | UHCI, OHCI, EHCI and xHCI controllers and hubs; keyboards, mice, tablets and gamepads, Xbox ones among them
 | Keyboard and mouse   | PS/2 and USB, with every `KEYB` layout and the mouse wheel
