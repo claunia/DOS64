@@ -1135,39 +1135,50 @@ static bool holds_folded(const char *text, size_t length, const char *word)
     return false;
 }
 
+/** Reads the file @p path of the volume into @p text, NULL when there is none; false without memory. */
+static bool read_text(fs_volume *volume, const char *path, char **text, size_t *length)
+{
+    void *file = volume_open(volume, path);
+
+    *text   = NULL;
+    *length = 0;
+
+    if(!file) return true;
+
+    char   buffer[4096];
+    size_t done;
+
+    while(volume_read(file, buffer, sizeof(buffer), &done) && done)
+    {
+        char *grown = realloc(*text, *length + done + 1);
+
+        if(!grown)
+        {
+            free(*text);
+            *text = NULL;
+            volume_close(file);
+            return false;
+        }
+
+        *text = grown;
+        memcpy(*text + *length, buffer, done);
+        *length += done;
+    }
+
+    volume_close(file);
+    return true;
+}
+
 install_status install_first_boot(install_job *job)
 {
     fs_volume *volume = job->volume;
-    char      *old    = NULL;
-    size_t     length = 0;
-    void      *file   = volume_open(volume, INSTALL_AUTOEXEC);
+    char      *old;
+    size_t     length;
 
     job->failed[0] = '\0';
 
     // The AUTOEXEC.BAT a drive that keeps its files has already.
-    if(file)
-    {
-        char   buffer[4096];
-        size_t done;
-
-        while(volume_read(file, buffer, sizeof(buffer), &done) && done)
-        {
-            char *grown = realloc(old, length + done + 1);
-
-            if(!grown)
-            {
-                free(old);
-                volume_close(file);
-                return INSTALL_NO_MEMORY;
-            }
-
-            old = grown;
-            memcpy(old + length, buffer, done);
-            length += done;
-        }
-
-        volume_close(file);
-    }
+    if(!read_text(volume, INSTALL_AUTOEXEC, &old, &length)) return INSTALL_NO_MEMORY;
 
     // Its line goes at the end, once: a file that has it already, from an installation before, keeps it as it is.
     size_t size = length + sizeof("@ECHO OFF\r\n") + sizeof(INSTALL_FIRST_BOOT_LINE "\r\n") + 2;
@@ -1206,6 +1217,74 @@ install_status install_first_boot(install_job *job)
     if(ok && d->flush && d->flush(volume) != FS_OK) ok = false;
 
     return ok ? INSTALL_OK : fail(job, INSTALL_AUTOEXEC, INSTALL_WRITE_ERROR);
+}
+
+/** Whether @p text names the driver @p file, "FAT.IFS", not as the end of another's name, "EXFAT.IFS". */
+static bool names_driver(const char *text, size_t length, const char *file)
+{
+    size_t n = strlen(file);
+
+    for(size_t i = 0; i + n <= length; i++)
+    {
+        size_t j = 0;
+
+        while(j < n && tolower((unsigned char)text[i + j]) == tolower((unsigned char)file[j])) j++;
+
+        if(j == n && (i == 0 || !isalnum((unsigned char)text[i - 1]))) return true;
+    }
+
+    return false;
+}
+
+install_status install_file_systems(install_job *job)
+{
+    fs_volume  *volume  = job->volume;
+    bool        exfat   = !strcmp(volume->driver->name, "exFAT");
+    const char *names[] = {exfat ? "EXFAT" : "FAT", exfat ? "FAT" : "EXFAT", "UDF", "CDFS"};
+    char       *old;
+    size_t      length;
+
+    job->failed[0] = '\0';
+
+    if(!read_text(volume, INSTALL_CONFIG, &old, &length)) return INSTALL_NO_MEMORY;
+
+    // The lines go first, the drive's own file system's first of all, before the lines that may need their volumes;
+    // UDF.IFS before CDFS.IFS, so that it takes the discs both read.
+    size_t size = length + 4 * sizeof("IFS=C:\\DOS64\\EXFAT.IFS\r\n") + 1;
+    char  *text = malloc(size);
+    size_t used = 0;
+
+    if(!text)
+    {
+        free(old);
+        return INSTALL_NO_MEMORY;
+    }
+
+    for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+    {
+        char file[16];
+
+        snprintf(file, sizeof(file), "%s.IFS", names[i]);
+
+        if(old && names_driver(old, length, file)) continue;
+
+        used += (size_t)snprintf(text + used, size - used, "IFS=C:\\DOS64\\%s\r\n", file);
+    }
+
+    if(old) memcpy(text + used, old, length);
+
+    used += length;
+
+    bool ok = put_file(volume, INSTALL_CONFIG, text, used);
+
+    free(text);
+    free(old);
+
+    const fs_driver *d = volume->driver;
+
+    if(ok && d->flush && d->flush(volume) != FS_OK) ok = false;
+
+    return ok ? INSTALL_OK : fail(job, INSTALL_CONFIG, INSTALL_WRITE_ERROR);
 }
 
 const char *install_message(install_status status)

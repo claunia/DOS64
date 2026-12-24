@@ -700,6 +700,9 @@ static bool install_system(setup_state *s, progress_state *state, const install_
     // The first start runs CONFIGURE, from AUTOEXEC.BAT, while \1STBOOT is there.
     if(status == INSTALL_OK) status = install_first_boot(&job);
 
+    // The file systems' drivers, which DOS64 loads only when CONFIG.SYS names them.
+    if(status == INSTALL_OK) status = install_file_systems(&job);
+
     // What was copied is written, even when Setup stops.
     if(!close_volume(volume, cache) && status == INSTALL_OK) status = INSTALL_WRITE_ERROR;
 

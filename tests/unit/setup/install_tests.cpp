@@ -756,6 +756,53 @@ TEST_P(SetupInstallOn, FirstBoot)
     EXPECT_TRUE(GetParam() == LAYOUT_EXFAT ? fsck_exfat_clean(part) : fsck_fat_clean(part));
 }
 
+TEST_P(SetupInstallOn, FileSystems)
+{
+    Source source;
+    Read   read(source);
+
+    ASSERT_EQ(read.status, INSTALL_OK) << read.failed;
+    chosen_only(&read.set, {"DOS64"});
+
+    Installed disk(GetParam() == LAYOUT_FAT32 ? 80 : 40, GetParam());
+
+    ASSERT_EQ(disk.run(source, &read.set), INSTALL_OK);
+
+    VolumeSource from(source.volume);
+    install_job  job{};
+    fs_volume   *system = mount_any(&disk.system_device);
+
+    job.source = &from.source;
+    job.volume = system;
+
+    // A new installation: CONFIG.SYS made with the four drivers, the drive's own file system's first, UDF's before
+    // CDs'.
+    std::string lines = GetParam() == LAYOUT_EXFAT ? "IFS=C:\\DOS64\\EXFAT.IFS\r\nIFS=C:\\DOS64\\FAT.IFS\r\n"
+                                                   : "IFS=C:\\DOS64\\FAT.IFS\r\nIFS=C:\\DOS64\\EXFAT.IFS\r\n";
+
+    lines += "IFS=C:\\DOS64\\UDF.IFS\r\nIFS=C:\\DOS64\\CDFS.IFS\r\n";
+
+    ASSERT_EQ(install_file_systems(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "CONFIG.SYS"), lines);
+
+    // Once is enough.
+    ASSERT_EQ(install_file_systems(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "CONFIG.SYS"), lines);
+
+    // A drive that keeps its files keeps its CONFIG.SYS, which gets only the lines it lacks, before its own; EXFAT.IFS
+    // is not FAT.IFS.
+    ASSERT_TRUE(put(system, "CONFIG.SYS", "FILES=40\r\nIFS=D:\\EXFAT.IFS\r\n"));
+    ASSERT_EQ(install_file_systems(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "CONFIG.SYS"),
+              "IFS=C:\\DOS64\\FAT.IFS\r\nIFS=C:\\DOS64\\UDF.IFS\r\nIFS=C:\\DOS64\\CDFS.IFS\r\nFILES=40\r\n"
+              "IFS=D:\\EXFAT.IFS\r\n");
+    fs_unmount(system);
+
+    Image part = disk.disk.extract(disk.plan.system.first, disk.plan.system.sectors);
+
+    EXPECT_TRUE(GetParam() == LAYOUT_EXFAT ? fsck_exfat_clean(part) : fsck_fat_clean(part));
+}
+
 INSTANTIATE_TEST_SUITE_P(FileSystems, SetupInstallOn, ::testing::Values(LAYOUT_FAT16, LAYOUT_FAT32, LAYOUT_EXFAT),
                          [](const auto &info)
                          {
