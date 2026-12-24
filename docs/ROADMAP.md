@@ -2186,17 +2186,15 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
 - [ ] NTFS, read-only, as `NTFS.IFS`
 - [ ] ext4, read-only, as `EXT4.IFS`
 - [ ] btrfs, read-only, as `BTRFS.IFS`
-- [ ] UDF as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB drives formatted
-      UDF, as Windows and macOS format them. UDF 1.02 to 2.60 read first: its anchors and volume descriptors, partition
-      maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition), file
-      entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times; then writing, on
-      hard disks and rewritable media. Its HELP topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs`
-      makes, on a CD and a hard disk
+- [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
+      drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
+      partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
+      file entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times. Its HELP
+      topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
-names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read, and
-the hard disk written.
+names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read.
 
 ---
 
