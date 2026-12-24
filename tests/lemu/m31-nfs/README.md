@@ -1,7 +1,7 @@
 # M31: NFS exports of the host
 
-Checks NFS.IFS against exports of the host, NFSv3 and NFSv4, mapped to drives. This draft covers the host's side, the
-servers and what they export; the steps on DOS64 come with NFS.IFS.
+Checks NFS.IFS against exports of the host, mapped to drives: the servers and what they export, then NFSv3's steps on
+DOS64 (below, "DOS64's steps"). NFSv4's come with NFSv4's task.
 
 ## The servers
 
@@ -107,7 +107,67 @@ $n checklock 127.0.0.1:20490,20491 20492 /export empty.txt      # ganesha: NLM b
 $n check3 127.0.0.1:20494 /export "Long file name.txt"          # unfs3 (READDIR)
 $n check4 127.0.0.1:20496 0 /export "Sub Dir/inner.txt"         # nfs4j: NFSv4.0
 $n getport 127.0.0.1:20493 100005 3                             # ganesha's portmapper: 20048
+$n lock 127.0.0.1:20490,20491 20492 /export FILE 20 10          # an NLM lock of the host's, as another computer's
+$n unlock 127.0.0.1:20490,20491 20492 /export FILE 20 10
 ```
+
+## DOS64's steps: NFSv3 through NFS.IFS
+
+The servers built with `serve.sh build`, ganesha (through its portmapper, as a server on the network) and unfs3
+(through 10.0.2.2, the host itself, its ports given by NFS.INI) serve the folder; a disk of DOS64 holds NFS.INI with the
+host user's numbers (`id -u` and `id -g`, 1000 and 10 here):
+
+```sh
+cmake --build --preset uefi-debug --target images
+tests/lemu/m31-nfs/serve.sh start ganesha unfs3
+tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/m31-nfsifs.img
+printf '[Default]\r\nUID=1000\r\nGID=10\r\n\r\n[10.0.2.2]\r\nPort=20494\r\nMountPort=20494\r\n' > NFS.INI
+mcopy -o -i build/uefi-debug/lemu/m31-nfsifs.img@@1M NFS.INI ::/DOS64/NFS.INI
+DISK_IMAGE=build/uefi-debug/lemu/m31-nfsifs.img NET_GUESTFWD="$(tests/lemu/m31-nfs/serve.sh guestfwd)" \
+    tests/lemu/vms/run-vm.sh net -name m31-nfsifs &
+```
+
+With another `NFS_BASE_PORT`, NFS.INI's two ports are its value plus 4. `vm-wait` `m31-nfsifs`, `serial-expect` `shell
+ready` from cursor 0; type each group of commands with `type-text`, after `CLS`, and read the console with the debug
+monitor's `screen` command (`serial-write` `screen\r`).
+
+1. **No client.** `NET USE N: 10.0.2.100:/export`: `Error 280: The NFS client is not loaded: load NFS.IFS with IFS= in
+   CONFIG.SYS, or DEVLOAD.`
+2. **DEVLOAD.** `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\NFS.IFS`: `NFS.IFS: drives of NFS servers' exports,
+   NFSv3, for NET USE X: server:/export`; COM1 `file system driver NFS`.
+3. **ganesha, through rpcbind.** `NET USE N: 10.0.2.100:/export`, `NET USE` (`OK  N:  10.0.2.100:/export`), `DIR N:\`:
+   the seven directories, `Long file name.txt` and `link to Long file name.txt` of 15 bytes, `Café crème.txt`,
+   `large.bin` of 2,000,000 bytes, dated 12-24-2026 12:00 (TZ unset: UTC); volume `export`. COM1 `nfs: N: is
+   10.0.2.100:/export, NFSv3, user 1000, group 10`.
+4. **Names, links, attributes.** `DIR N:\Case` lists `Name.txt` and `NAME.TXT`; `TYPE N:\Case\NAME~1.TXT` shows `Mixed
+   case`, the alias of the one in mixed case; `TYPE "N:\link to Long file name.txt"` `Hello from NFS`; `ATTRIB
+   N:\Modes\*.*` gives `read-only.txt` R, `.hidden` H, the others A alone (private.txt is the user's own).
+   `DIR N:\Many | FIND "bytes"`: 300 files.
+5. **Copies both ways.** `COPY C:\COMMAND.COM "N:\A long copied name.com"`, `COPY "N:\A long copied name.com"
+   C:\BACK.COM`, `FC /B C:\COMMAND.COM C:\BACK.COM`: no differences. `XCOPY N:\Deep C:\DEEP /S /E /I` copies `deep.txt`
+   eight levels down, which `FC /B` of the long path against the 8.3 one finds the same; `XCOPY C:\EFI N:\EFI /S /E /I`
+   copies BOOTX64.EFI. On the host, `serve.sh pull <folder>`, then `cmp` of `A long copied name.com` and
+   `EFI/BOOT/BOOTX64.EFI` against `build/uefi-debug/stage-live`: the same.
+6. **unfs3, through NFS.INI's ports.** `NET USE U: 10.0.2.2:/export`; COM1 `10.0.2.2 has no READDIRPLUS: listing with
+   READDIR`; `DIR U:\Many | FIND "bytes"`: 300 files. `MD "U:\New folder"`, `COPY C:\COMMAND.COM "U:\New folder\Copied
+   command.com"`, `REN "U:\New folder\Copied command.com" Renamed.com`, `DIR /B "U:\New folder"` (`Renamed.com`),
+   `ATTRIB +R "U:\New folder\Renamed.com"` (R): on the host the file is `-r--r--r--` and the same as COMMAND.COM. Then
+   `ATTRIB -R`, `DEL` and `RD "U:\New folder"`: it is gone from the host's folder.
+7. **Locks and sharing.** `ECHO hello world from a shared file> N:\SHARE.TXT`; `C:\TESTS\HOLDTEST N:\SHARE.TXT 42 0 10
+   C:\TESTS\HOLDTEST N:\SHARE.TXT 42 0 10`: `open 5`, `read 10`, `lock 0`, then `open 6`, `read -33`, `lock -33`;
+   `C:\TESTS\HOLDTEST N:\SHARE.TXT 12 0 0 C:\TESTS\HOLDTEST N:\SHARE.TXT 40 0 0`: the second `open -32`. On the host,
+   `nfstool.py lock 127.0.0.1:20490,20491 20492 /export SHARE.TXT 20 10`, another computer's lock: `C:\TESTS\HOLDTEST
+   N:\SHARE.TXT 42 25 2` gives `lock -33`, the server's refusal, and `HOLDTEST N:\SHARE.TXT 42 0 10` `lock 0`; then
+   `nfstool.py unlock` with the same arguments.
+8. **UNC names and NET VIEW.** `DIR \\10.0.2.100\export\Case` lists `Name.txt` and `NAME.TXT` (COM1 `\\10.0.2.100\export
+   is 10.0.2.100:/export`); `NET VIEW \\10.0.2.100` lists `/export` (Disk), SMB.IFS not being loaded.
+9. **Disconnecting.** `DEL N:\SHARE.TXT`, `NET USE U: /DELETE`, `NET USE N: /DELETE` (each `was deleted successfully`),
+   `NET USE`: no entries. COM1 `nfs: 10.0.2.2:/export detached` and `10.0.2.100:/export detached`.
+10. `vm-power quit`, `serve.sh stop`.
+
+Expected result: NFS.IFS loads by DEVLOAD; NET USE attaches both servers' exports, through rpcbind and through
+NFS.INI's ports; long names, aliases, links and attributes show; copies come back the same both ways and the host sees
+what DOS64 wrote; DOS64's programs meet each other's sharing modes and locks, and another computer's NLM lock.
 
 ## Cleaning up
 
@@ -115,5 +175,5 @@ Once the scenario has passed, stop the servers and delete the disk and the serve
 
 ```sh
 tests/lemu/m31-nfs/serve.sh stop
-tests/lemu/vms/clean.sh m31-nfs.img nfs
+tests/lemu/vms/clean.sh m31-nfs.img m31-nfsifs.img nfs
 ```

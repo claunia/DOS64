@@ -2345,7 +2345,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [x] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
         COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
         tested on recorded exchanges
-  - [ ] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE X: server:/export` (NET sending
+  - [x] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE X: server:/export` (NET sending
         such names to "NFS"), `\\server\export` names for servers already attached, every file call over NFSv3, long
         names with 8.3 aliases, AUTH_SYS's user and groups and the ports from `NFS.INI`, the HELP topics of NFS.IFS and
         NFS.INI, and NET's and the User's Guide's network pages

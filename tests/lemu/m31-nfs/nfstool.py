@@ -33,6 +33,10 @@
 #   nfstool.py check3 HOST:PORT EXPORT FILE               MOUNT v3's EXPORT and MNT, READDIRPLUS and READ of FILE
 #   nfstool.py check4 HOST:PORT MINOR PATH FILE           NFSv4.MINOR (0, 1 or 2): READDIR of PATH, READ of FILE
 #   nfstool.py checklock HOST:PORT NLMPORT EXPORT FILE    NLM's non-monitored locks between two owners
+#   nfstool.py lock HOST:PORT NLMPORT EXPORT FILE START LENGTH
+#                                                       take an NLM lock as the owner "host", which stays
+#   nfstool.py unlock HOST:PORT NLMPORT EXPORT FILE START LENGTH
+#                                                       let that lock go
 #
 # HOST:PORT serves both MOUNT and NFS, as unfs3 does; HOST:NFSPORT,MOUNTPORT names a MOUNT on a port of its own, as
 # ganesha's is (NFSv4 needs no MOUNT, and checklock takes NLM's port apart). Requests carry AUTH_SYS with uid 0,
@@ -698,6 +702,26 @@ def checklock(address, nlm_port, export, name):
     expected = [0, 1, 1, 0, 0, 0]
     return list(results.values()) == expected
 
+def hostlock(address, nlm_port, export, name, start, length, lock):
+    """An NM_LOCK, or an UNLOCK, of LENGTH bytes from START as the owner "host": its nlm4_stats."""
+    nfs = Nfs3(address, export)
+    fh = nfs.walk(name)
+    nlm = RpcClient(f'{address.rsplit(":", 1)[0]}:{nlm_port}', NLM_PROG, 4)
+    p = Packer()
+    p.opaque(b'cookie')
+    if lock:
+        p.u32(False)
+        p.u32(True)
+    nlm_lock_args(p, b'host', fh, start, length)
+    if lock:
+        p.u32(False)
+        p.i32(0)
+    u = nlm.call(22 if lock else 4, p.data())
+    u.opaque()
+    status = u.u32()
+    print(f'{"NM_LOCK" if lock else "UNLOCK"} {start} {length}: {"granted" if status == 0 else status}')
+    return status
+
 # The portmapper and rpcbind (RFC 1833), for TCP only
 
 def serve_portmap(listen, address, mappings):
@@ -821,6 +845,8 @@ def main(argv):
             check4(args[0], int(args[1]), args[2], args[3])
         elif command == 'checklock' and len(args) == 4:
             return 0 if checklock(*args) else 1
+        elif command in ('lock', 'unlock') and len(args) == 6:
+            return 1 if hostlock(*args[:4], int(args[4]), int(args[5]), command == 'lock') else 0
         else:
             print('nfstool.py: unknown command or wrong arguments; see the header of nfstool.py', file=sys.stderr)
             return 2
