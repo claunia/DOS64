@@ -244,6 +244,9 @@ the folder (see `tests/lemu/README.md`).
 |           | `tests/lemu/m30-ext4`: `EXT4.IFS` on disks mke2fs made, an ext2 and an ext4 with inline data on MBR type
 |           | 83h and an ext3 with a dirty journal on GPT: no letters without it, DEVLOAD and `IFS=`, DIR with long
 |           | names and case twins, TYPE through aliases and a symbolic link, COPY, XCOPY /S and FC, nothing written
+|           | `tests/lemu/m30-ntfs`: `NTFS.IFS` on two NTFS partitions mkntfs made, the reader's test image and a tree
+|           | ntfs-3g filled with Windows' short names: `IFS=` and DEVLOAD, DIR with long names and aliases, TYPE,
+|           | COPY, compressed and compact files, XCOPY /S of each checked by MD5DEEP, nothing written
 
 ### Debugging with LEMU
 

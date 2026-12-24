@@ -2248,19 +2248,20 @@ first driver converted to it.
       SETUP, the disk images) changed to `IFS=`, and existing ones changed when the DOS64 package is upgraded; every
       M15, M23 printers' and sharing's, and SMB scenario passing again, its HELP topic, CONFIGURE's network pages and
       the User's Guide changed with it
-- NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
-  `fs/ntfs`, merged for Linux 7.1), whose files are GPL-2.0-or-later, and MIT for its decompression's common code, so
-  that they can be linked into DOS64: imported in `third_party/` with their origin, version and licenses, Linux's VFS,
-  page cache and block layer replaced by DOS64's `.IFS` interface; compressed files (LZNT1, and the LZX and XPRESS of
-  Windows' compact files) read:
+- [x] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
+      `fs/ntfs`, merged for Linux 7.1), whose files are GPL-2.0-or-later, and MIT for its decompression's common code,
+      so that they can be linked into DOS64: imported in `third_party/` with their origin, version and licenses, Linux's
+      VFS, page cache and block layer replaced by DOS64's `.IFS` interface; compressed files (LZNT1, and the LZX and
+      XPRESS of Windows' compact files) read:
   - [x] The import and the reader: the driver of Linux 7.4 in `third_party/linux-ntfs`, unmodified, with its origin,
         version, licenses and checksums, built read only over a layer of DOS64's own standing for Linux's VFS, page
         cache, block layer, locks and memory, freestanding, behind a small interface (`drivers/fs/ntfs/ntfsread.h`:
         mount from a sector reader, open a path, describe a file, read it, list a directory with its long names,
         attributes, sizes and times); sparse files, LZNT1 and compact files (XPRESS 4K, 8K and 16K, LZX) read; unit
         tested on a volume that ntfs-3g and wimlib wrote, kept compressed in the tests (D393)
-  - [ ] `NTFS.IFS`: the reader on DOS64's IFS interface, a local file system mounted by `FS_MOUNT`, with 8.3 aliases for
-        its long names, its HELP topic, and a LEMU scenario reading volumes that Windows and Linux formatted
+  - [x] `NTFS.IFS`: the reader on DOS64's IFS interface, a local file system mounted by `FS_MOUNT`, with 8.3 aliases for
+        its long names, its HELP topic, and a LEMU scenario reading volumes that Windows and Linux formatted (no
+        Windows-formatted volume was at hand: the scenario's two are mkntfs's, one with Windows' short names)
 - [x] ext4's reader: lwext4 (github.com/gkostka/lwext4), an ext2, ext3 and ext4 library for systems without Linux,
       imported in `third_party/` with its origin, version and licenses (BSD-3-Clause, but GPL-2.0-or-later for its
       extents), the files DOS64 builds; built freestanding with the SDK and for the host tests, with no C library but
