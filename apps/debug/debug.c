@@ -1338,7 +1338,8 @@ static void help(void)
            "U [range]                    Unassembles instructions\n"
            "W [address] [drive first count]  Writes the named file, or sectors\n"
            "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
-           ".WP [address [W|R|X] [size]] Watches memory or code, or lists watchpoints\n"
+           ".WP [address|variable [W|R|X] [size]]  Watches memory, code or a variable, or lists\n"
+           "                             watchpoints\n"
            ".WPC n|*                     Clears a watchpoint, or all\n"
            ".BP place [IF expr] [HITS n] Sets a breakpoint on a function, a file:line or an address\n"
            ".BL                          Lists the breakpoints\n"
@@ -1367,7 +1368,14 @@ static bool dot_command(const char *args)
 
     while(isalpha((unsigned char)args[length])) length++;
 
-    if(length == 2 && !dos64_strnicmp(args, "WP", 2)) return watch_command(args + 2, &dbg.registers);
+    if(length == 2 && !dos64_strnicmp(args, "WP", 2))
+    {
+        // A variable is found in the frame chosen with .F.
+        dbg_expr_env env;
+
+        stk_chosen_env(&inspect.stack, &env);
+        return watch_command(args + 2, &dbg.registers, &env, &session);
+    }
     if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
 
     return false;

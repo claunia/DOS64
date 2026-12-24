@@ -28,11 +28,16 @@
 
 #include <dos64.h>
 
+#include "expr.h"
+#include "source.h"
+
 /**
- * .WP [address [W|R|X] [1|2|4|8]]: sets a watchpoint, or lists them. The address may be a register of @p registers,
- * such as RAX. False for a syntax error.
+ * .WP [address|variable [W|R|X] [1|2|4|8]]: sets a watchpoint, or lists them. The address may be a register of
+ * @p registers, such as RAX; a variable, by its name, or any lvalue, is found in @p env, and watched whole, its size
+ * its type's; @name is a variable, or else a symbol of @p session. False for a syntax error.
  */
-bool watch_command(const char *args, const dos64_debug_registers *registers);
+bool watch_command(const char *args, const dos64_debug_registers *registers, const dbg_expr_env *env,
+                   const src_session *session);
 
 /** .WPC n|*: clears a watchpoint, or all. False for a syntax error. */
 bool watch_clear_command(const char *args);

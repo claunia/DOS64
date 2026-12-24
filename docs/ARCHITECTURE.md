@@ -9819,6 +9819,10 @@ program through callbacks so that the host's tests run them on images the SDK bu
 - **Conditions** are evaluated by `expr.c`, the evaluator of `.P`, in frame 0 of the stopped program: `bp.c` asks a
   callback, which DEBUG gives as `insp_truth()` and the tests as `dbg_expr_truth()` on an env of their own, so that
   `bp.c` needs no frames. A stop at a breakpoint shows the expressions of `.W`, as every stop does.
+- **Watched variables**: `.WP` takes a variable by its name, or any lvalue, and watches it whole, its address and size
+  from `dbg_expr_lvalue()` in the frame chosen with `.F`; `@name` is a variable, or else the address of a symbol, as
+  the single-letter commands take it. The kind and the size are the last words of the line when they follow an
+  operand, so that an expression may hold blanks.
 
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 

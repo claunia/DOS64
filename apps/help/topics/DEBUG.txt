@@ -152,14 +152,17 @@ or "start L length". A list is bytes and quoted strings.
 DOS64's own commands begin with a dot, and their numbers are decimal, or
 hexadecimal after 0x:
 
-  .WP [address [W|R|X] [size]]
+  .WP [address|variable [W|R|X] [size]]
                               Sets a watchpoint, or lists them: the program
                               stops after a write (W, the default) or a read
                               or write (R) of size bytes (1, 2, 4 or 8,
                               aligned to it; 4 by default) at the address, or
                               before the instruction at it runs (X). The
-                              address may be a register, such as RAX. There
-                              are four.
+                              address may be a register, such as RAX, or
+                              @name. A variable, by its name, or a member or
+                              an element of one (p->next, a[3]), is watched
+                              whole: a global, or a local of the chosen frame
+                              while it runs. There are four.
   .WPC n|*                    Clears watchpoint n, or all of them.
 
 Watchpoints are the processor's debug registers: they hold for the program
@@ -233,5 +236,6 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
 
   DEBUG HELLO.EXE
   -.BP greet HITS 2
+  -.WP total
   -G
-    Stops at the second call of greet.
+    Stops at the second call of greet, or when total is written first.

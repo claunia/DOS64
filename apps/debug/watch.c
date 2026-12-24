@@ -20,6 +20,10 @@
  * @file watch.c
  * @brief DEBUG's commands for the kernel's watchpoints: .WP and .WPC.
  *
+ * A watchpoint is set on an address, a register's value, or a variable by its name, or any lvalue of C or C++, which
+ * the evaluator of .P places in memory in the frame chosen: a global's address, or a local's in that frame, which it
+ * watches while the frame lasts. @name is a variable, or else a symbol's address, as in DEBUG's other commands.
+ *
  * The four watchpoints are the processor's debug registers, which the kernel loads for the debugged program. DEBUG
  * keeps its own copy, so that they hold for every program it loads, and gives them to the kernel when it sets one and
  * each time a program is loaded. Their numbers are C's, decimal or 0x hexadecimal, as in DEBUG's other commands
@@ -35,11 +39,14 @@
 
 #define WATCHES 4
 
+#define NAME_SIZE 128
+
 typedef struct
 {
     uint64_t address;
     unsigned bytes;
-    unsigned kind;  ///< DOS64_WATCH_*, DOS64_WATCH_OFF when unused.
+    unsigned kind;             ///< DOS64_WATCH_*, DOS64_WATCH_OFF when unused.
+    char     name[NAME_SIZE];  ///< The variable watched, "" for an address.
 } watch;
 
 static watch watches[WATCHES];
@@ -61,8 +68,8 @@ static void list_watches(void)
     for(unsigned i = 0; i < WATCHES; i++)
         if(watches[i].kind != DOS64_WATCH_OFF)
         {
-            printf("%u  %016llX  %u  %s\n", i, (unsigned long long)watches[i].address, watches[i].bytes,
-                   kind_name(watches[i].kind));
+            printf("%u  %016llX  %u  %s%s%s\n", i, (unsigned long long)watches[i].address, watches[i].bytes,
+                   kind_name(watches[i].kind), watches[i].name[0] ? "  " : "", watches[i].name);
             any = true;
         }
 
@@ -89,7 +96,42 @@ static const char *register_value(const char *p, const dos64_debug_registers *re
     return NULL;
 }
 
-bool watch_command(const char *args, const dos64_debug_registers *registers)
+/** A number as C writes it, the whole of the @p length characters at @p p. */
+static bool whole_number(const char *p, size_t length, uint64_t *value)
+{
+    char *end;
+
+    if(!length || !isdigit((unsigned char)*p)) return false;
+
+    *value = strtoull(p, &end, 0);
+    return (size_t)(end - p) == length;
+}
+
+/**
+ * The last word of the @p length characters at @p p, its length in *@p word: where what is before it ends, when it
+ * follows an operand, so that it is no part of an expression; 0 when it belongs to the target.
+ */
+static size_t last_word(const char *p, size_t length, size_t *word)
+{
+    size_t start = length;
+
+    while(start && p[start - 1] != ' ' && p[start - 1] != '\t' && p[start - 1] != ',') start--;
+
+    *word = length - start;
+
+    size_t before = start;
+
+    while(before && (p[before - 1] == ' ' || p[before - 1] == '\t' || p[before - 1] == ',')) before--;
+
+    // Nothing before it, or an operator: the word belongs to the target.
+    if(!before || before == start || !(isalnum((unsigned char)p[before - 1]) || strchr("_)]$", p[before - 1])))
+        return 0;
+
+    return before;
+}
+
+bool watch_command(const char *args, const dos64_debug_registers *registers, const dbg_expr_env *env,
+                   const src_session *session)
 {
     const char *p = skip(args);
 
@@ -99,39 +141,64 @@ bool watch_command(const char *args, const dos64_debug_registers *registers)
         return true;
     }
 
-    uint64_t    address;
-    const char *after = register_value(p, registers, &address);
-    char       *end;
+    size_t length = strlen(p);
 
-    if(!after)
-    {
-        address = strtoull(p, &end, 0);
+    while(length && (p[length - 1] == ' ' || p[length - 1] == '\t')) length--;
 
-        if(end == p) return false;
-
-        after = end;
-    }
-
-    p = skip(after);
-
+    // The kind and the size end the line; the target is what is before them.
     unsigned kind = DOS64_WATCH_WRITE, bytes = 0;
+    size_t   word, before                    = last_word(p, length, &word);
+    uint64_t number;
 
-    if(*p && strchr("WwRrXx", *p) && (!p[1] || p[1] == ' ' || p[1] == '\t'))
+    if(before && whole_number(p + length - word, word, &number))
     {
-        char letter = (char)toupper((unsigned char)*p);
+        if(!number || number > UINT32_MAX) return false;
 
-        kind = letter == 'W' ? DOS64_WATCH_WRITE : letter == 'R' ? DOS64_WATCH_ACCESS : DOS64_WATCH_EXECUTE;
-        p    = skip(p + 1);
+        bytes  = (unsigned)number;
+        length = before;
+        before = last_word(p, length, &word);
     }
 
-    if(*p)
+    if(before && word == 1 && strchr("WwRrXx", p[length - 1]))
     {
-        bytes = (unsigned)strtoul(p, &end, 0);
+        char letter = (char)toupper((unsigned char)p[length - 1]);
 
-        if(end == p || *skip(end)) return false;
+        kind   = letter == 'W' ? DOS64_WATCH_WRITE : letter == 'R' ? DOS64_WATCH_ACCESS : DOS64_WATCH_EXECUTE;
+        length = before;
     }
 
-    if(!bytes) bytes = kind == DOS64_WATCH_EXECUTE ? 1 : 4;
+    uint64_t    address, size = 0;
+    char        name[NAME_SIZE] = "", error[256];
+    const char *after           = register_value(p, registers, &address);
+
+    if(after && (size_t)(after - p) == length)
+        ;  // A register's value.
+    else if(whole_number(p, length, &address))
+        ;  // An address.
+    else
+    {
+        // A variable, or any lvalue: watched whole. @name is a variable, or else a symbol's address, as elsewhere.
+        const char *text  = *p == '@' ? p + 1 : p;
+        size_t      count = length - (size_t)(text - p);
+
+        if(!count || count >= sizeof(name)) return false;
+
+        memcpy(name, text, count);
+        name[count] = '\0';
+
+        if(!dbg_expr_lvalue(env, name, &address, &size, error, sizeof(error)))
+        {
+            if(*p != '@' || !src_resolve(session, name, count, &address))
+            {
+                printf("%s\n", error);
+                return true;
+            }
+
+            size = 0;
+        }
+    }
+
+    if(!bytes) bytes = kind == DOS64_WATCH_EXECUTE ? 1 : size ? (unsigned)size : 4;
 
     // The first free one, or the one already on that address.
     unsigned slot = WATCHES;
@@ -160,7 +227,9 @@ bool watch_command(const char *args, const dos64_debug_registers *registers)
     }
 
     watches[slot] = (watch){.address = address, .bytes = bytes, .kind = kind};
-    printf("Watchpoint %u: %s of %u bytes at %016llX\n", slot, kind_name(kind), bytes, (unsigned long long)address);
+    snprintf(watches[slot].name, sizeof(watches[slot].name), "%s", name);
+    printf("Watchpoint %u: %s of %u bytes at %016llX%s%s\n", slot, kind_name(kind), bytes, (unsigned long long)address,
+           name[0] ? ", " : "", name);
     return true;
 }
 
@@ -208,6 +277,8 @@ bool watch_report(const dos64_debug_event *event)
 
             printf("Watchpoint %u (%s at %016llX)", n, n < WATCHES ? kind_name(watches[n].kind) : "?",
                    (unsigned long long)event->address);
+
+            if(n < WATCHES && watches[n].name[0]) printf(" %s", watches[n].name);
 
             if(event->error_code & DOS64_DEBUG_WATCH_SYSTEM) printf(", by a system call");
 
