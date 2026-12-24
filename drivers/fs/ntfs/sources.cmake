@@ -69,5 +69,8 @@ function(dos64_ntfs_reader target)
                                              -fno-strict-overflow -fno-delete-null-pointer-checks -fno-stack-protector
                                              -Wno-pointer-sign -Wno-address-of-packed-member -Wno-gnu
                                              -Wno-unused-function)
-    target_link_libraries(${target} PRIVATE dos64_base)
+    # The C library's few functions it calls and lib/base's: dos64_base's on the host, built into the driver itself.
+    if(TARGET dos64_base)
+        target_link_libraries(${target} PRIVATE dos64_base)
+    endif()
 endfunction()

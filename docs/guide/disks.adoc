@@ -159,6 +159,8 @@ tracks and real-time video and sound files cannot be read as files.
 written in packets, and some hard disks and USB drives use it. DOS64 does not write it.
 |ext2, ext3, ext4 |indexterm:[ext4]indexterm:[ext2]indexterm:[ext3]Reads them, with their long names, once the
 file system driver EXT4.IFS is loaded. Linux uses them. DOS64 does not write them.
+|NTFS |indexterm:[NTFS]Reads it, with its long names, compressed files and Windows' compact files, once its driver,
+`NTFS.IFS`, is loaded. Windows uses it, and so do many external disks. DOS64 does not write it.
 |===
 
 Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that
@@ -216,6 +218,32 @@ each has an 8.3 name of its own, such as `README` and `README~1`; a name typed i
 them. Names that start with a dot are hidden files, as Linux's programs hide them. A symbolic link shows as the file
 or directory it points to. A name DOS cannot use, because it holds a character such as `:` or `?`, shows by its 8.3
 name.
+
+[[disks-ntfs]]
+==== NTFS Drives
+
+indexterm:[NTFS]indexterm:[NTFS.IFS]
+The disks of Windows, and many external disks, are formatted with NTFS. DOS64 reads them through a file system driver,
+`NTFS.IFS` in `C:\DOS64`, which this line of CONFIG.SYS loads at start-up (see <<config-file-systems>>):
+
+----
+IFS=C:\DOS64\NTFS.IFS
+----
+
+Each NTFS partition then gets a drive letter, after those of the drives DOS64 reads itself, and its files can be
+listed, read and copied to other drives; `DEVLOAD C:\DOS64\NTFS.IFS` gives them their letters at once, without
+starting again. Without the driver, NTFS partitions get no letters. An NTFS drive is read only: copying a file to it,
+deleting, renaming, making a directory or changing its files' attributes fails, as on a write-protected disk, and its
+files stay as Windows left them.
+
+Long names are found whatever their case, as Windows finds them. Their short 8.3 names are those Windows gave them
+where it made them, which it does only on the drive it starts from, and otherwise names DOS64 makes the way Windows
+does, such as `LONGFI~1.TXT`, which can differ from those another computer shows. Files that Windows compressed, or
+keeps as compact files, are read as they were before they were compressed. File times are shown in the local time of
+the time zone set in CONFIG.SYS, as NTFS keeps them in universal time.
+
+Some files cannot be read: those Windows encrypted, which give "Access denied", and the targets of symbolic links and
+junctions, which are not followed. A file's other data streams are not read, only its data.
 
 [[disks-format]]
 === Formatting a Disk

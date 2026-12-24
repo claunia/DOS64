@@ -38,3 +38,15 @@ dos64_add_unit_test(ntfs_tests SOURCES ntfs_tests.cpp LIBRARIES ntfs_reader_host
 target_include_directories(ntfs_tests PRIVATE images)
 target_compile_definitions(ntfs_tests PRIVATE DOS64_NTFS_IMAGE="${DOS64_NTFS_IMAGE}")
 add_dependencies(ntfs_tests ntfs_test_image)
+
+# NTFS.IFS's entry points through the kernel's router, on the same image. <dos64/ifs.h> and <dos64/driver.h> declare
+# the kernel's exports, whose __declspec the host has no use for; the test defines the FSH_* helpers as the kernel does.
+set(kernel "${PROJECT_SOURCE_DIR}/kernel")
+
+dos64_add_unit_test(ntfsifs_tests
+    SOURCES ntfsifs_tests.cpp "${PROJECT_SOURCE_DIR}/drivers/fs/ntfs/ntfsifs.c" "${kernel}/src/fs/ifs.c"
+    LIBRARIES ntfs_reader_host dos64_base dos64_fs)
+target_include_directories(ntfsifs_tests PRIVATE images "${kernel}/src" "${kernel}/include")
+target_compile_definitions(ntfsifs_tests PRIVATE DOS64_NTFS_IMAGE="${DOS64_NTFS_IMAGE}" DOS64_KERNEL_BUILD=1)
+target_compile_options(ntfsifs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
+add_dependencies(ntfsifs_tests ntfs_test_image)

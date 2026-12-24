@@ -471,6 +471,8 @@ driver is given:
 IFS=C:\DOS64\NAME.IFS
 ----
 
+DOS64 comes with `NTFS.IFS`, which reads the NTFS disks of Windows (see <<disks-ntfs>>).
+
 DOS64 never loads a file system driver by itself when you connect a disk or put a disc in: a disk whose file system no
 driver loaded reads is not readable, and DIR says `General failure "D:"`. Its drive letter is there all
 the same, and the disk is read once its driver is loaded.

@@ -17,12 +17,16 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # The installable file systems' drivers, built with the SDK as the other loadable drivers are (D163), staged in \DOS64
-# for IFS= and DEVLOAD (D392): UDF.IFS, and EXT4.IFS, ext2, ext3 and ext4 read-only.
+# for IFS= and DEVLOAD (D392): NTFS.IFS, UDF.IFS, and EXT4.IFS, ext2, ext3 and ext4 read-only.
 
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(fs-ext4 "${CMAKE_CURRENT_SOURCE_DIR}/ext4" EXT4.IFS)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-ext4/EXT4.IFS" DESTINATION DOS64/EXT4.IFS
                      DEPENDS sdk-program-fs-ext4)
+
+    dos64_add_sdk_program(fs-ntfs "${CMAKE_CURRENT_SOURCE_DIR}/ntfs" NTFS.IFS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-ntfs/NTFS.IFS" DESTINATION DOS64/NTFS.IFS
+                     DEPENDS sdk-program-fs-ntfs)
 
     dos64_add_sdk_program(fs-udf "${CMAKE_CURRENT_SOURCE_DIR}/udf" UDF.IFS)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-udf/UDF.IFS" DESTINATION DOS64/UDF.IFS

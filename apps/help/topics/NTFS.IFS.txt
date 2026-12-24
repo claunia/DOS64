@@ -1,0 +1,55 @@
+.topic NTFS.IFS NTFS
+.title NTFS.IFS (NTFS file system driver)
+NTFS.IFS reads NTFS volumes, the file system of Windows NT, 2000, XP and
+every Windows since, and of disks that Linux and other systems format for
+Windows. Each NTFS partition gets a drive letter, after those of the
+drives DOS64 reads itself, and is read only: nothing on it is ever changed.
+Without the driver, NTFS partitions get no letters.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]NTFS.IFS
+
+The driver has no parameters.
+.page Notes
+What is read:
+* Long names, up to 255 characters, in any language, found without regard
+  to case, as Windows finds them.
+* Files compressed by NTFS, and Windows' compact files (XPRESS and LZX),
+  which are read as they were before they were compressed.
+* Sparse files, whose holes read as zeros.
+* Directories of any size, and volumes of any size.
+
+What is not read: encrypted files (EFS), which cannot be opened ("Access
+denied"); the named streams and extended attributes of a file, of which
+only its data is read; and symbolic links and junctions, which show as
+empty directories or files and are not followed. NTFS's own files, such as
+$MFT, are not listed.
+
+Every name has an 8.3 alias for programs that know only short names: the
+short name Windows gave it, when it has one and the code page can write it;
+the name itself when it is an 8.3 name; else an alias made as Windows makes
+them, such as LONGFI~1.TXT. DIR shows both; either opens the file. Windows
+makes short names only on its own system volume, so the aliases of other
+volumes are DOS64's, and they can differ from those Windows shows. CHCP
+makes them again in the new code page.
+
+File times are shown in local time, as the time zone of TZ= in CONFIG.SYS
+gives it; NTFS keeps them in UTC. The attributes are the file's read-only,
+hidden, system and archive ones.
+
+Nothing can be written to an NTFS volume: copying a file to it, deleting,
+renaming, making directories or changing attributes, times or the label
+fails, as on a write-protected disk.
+
+A volume Windows left hibernated, or shut down with Fast Startup, is read
+as it was when Windows last wrote it to the disk.
+
+Related: <IFS>, <DEVLOAD>, <CONFIG.SYS>, <CHCP>
+.page Examples
+  IFS=C:\DOS64\NTFS.IFS
+    In CONFIG.SYS: reads the NTFS volumes of every disk.
+
+  DEVLOAD C:\DOS64\NTFS.IFS
+    Loads the driver now, without starting again: the NTFS volumes get
+    their drive letters at once.

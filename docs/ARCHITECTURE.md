@@ -11191,6 +11191,48 @@ the file's own MFT record, which the listing reads already; "" when it has none,
 volumes other than the system's. NTFS.IFS needs them for its 8.3 aliases (D392), and listing them as entries of their
 own would show each such file twice.
 
+2026-12-24. NTFS.IFS (`drivers/fs/ntfs/ntfsifs.c`), the reader on D392's interface: FS_NAME "NTFS", FSA_LVL7 and
+FSA_LARGEFILE, a local FSD that writes nothing, built with the SDK as the other loadable drivers are, staged in
+`\DOS64`. What D392 left to it:
+
+- **Mounting**: FS_MOUNT takes a volume whose boot sector has "NTFS    " at byte 3, of sectors of 512 to 4096 bytes,
+  and mounts it with the reader, whose sectors FSH_DOVOLIO reads. vpi_vid is the low 32 bits of NTFS's 64-bit serial
+  number, the half Windows shows, and FSIL_DOS64's ulSerial the same; vpi_text the label, cut at a character's start
+  to its 63 bytes. The label and serial come from `ntfs_rd_volume_label()`, so that mounting reads no bitmap: the
+  free clusters are counted at the first FS_FSINFO. FS_INIT takes no parameters and refuses any.
+- **Aliases**, which D392 makes the FSD's: Windows' own short names where it made them (the DOS name space, which
+  Windows writes only on its system volume, as it turns 8.3 names off on the others), when the active code page spells
+  them; then the long names that are 8.3 names, in upper case; then, for the rest, `fs_alias_make()`'s, as SMB.IFS
+  makes them, unique among all of these, in the order of the directory's index. They are made when a directory is
+  listed, with a hash table of the aliases, and kept with its listing: as the volume never changes, the last eight
+  listings of each volume stay true and are kept, and a change of code page drops them. Windows' short names are
+  preferred to aliases DOS64 would make, so that a program sees the names Windows' programs saw.
+- **Walking**: a path goes to the reader first, which finds long names and Windows' short names in each directory's
+  index, without regard to case, through the volume's $UpCase; only a name it does not find is looked for among the
+  aliases of its directory's listing, and the path walked again with that name's long name. FS_PATHINFO's FIL_DOS64
+  and FS_FILEINFO take the alias from the parent's listing, by the file's MFT record and the name given; level 7
+  gives each name as the disk has it, or its alias where the path gave its alias. FSCTL_FUNC_RECODE rewrites a path
+  to its long names, which no code page changes, where lib/fs rewrites an alias's bytes into the new code page's
+  characters.
+- **What a file shows**: sfi_fileid and ullFileId are its MFT record's number, the same for each of its names (hard
+  links); its attributes are NTFS's DOS ones (read-only, hidden, system, directory, archive), not its compressed,
+  sparse or encrypted bits, which DOS has no use for; cbFileAlloc the clusters it takes, less than its size when
+  compressed or sparse, 0 when it is resident in its MFT record; its times NTFS's, UTC, in local time through
+  `dos64k_local_time()`, with their hundredths. "." shows the directory and ".." its parent, or the directory itself
+  in a directory of the root, as the adapter's do.
+- **Refusals**: whatever changes the volume returns ERROR_WRITE_PROTECT; creating a file in a directory that is not
+  there ERROR_PATH_NOT_FOUND; FS_IOCTL's file extents and FSCTL_FUNC_DRDOS_PASSWORD ERROR_NOT_SUPPORTED, as DEFRAG
+  and DR-DOS's passwords have no use on NTFS.
+- **Memory and calls**: the reader's memory and the FSD's come from `dos64k_alloc()`; the reader keeps at most 1024
+  pages of 4 KiB, and its decompressors' buffers from their first use. The reader is not reentrant, and the kernel
+  never enters an FSD twice at once, which serialises every call. The driver links no C library: `strings.c` gives the
+  reader `strlen()`, `strcmp()` and `strncmp()` over lib/base's, and lib/base, lib/fs's names and lib/nls's code pages
+  are built in, as in SMB.SYS.
+- **Testing**: `tests/unit/ntfs/ntfsifs_tests.cpp` runs the entry points through the kernel's router on the reader's
+  test image, checking that nothing is written or leaked; `tests/lemu/m30-ntfs` reads, lists and copies two volumes
+  mkntfs formatted, one of them filled through ntfs-3g with Windows' short names, checking every file's MD5. No volume
+  formatted by Windows was at hand.
+
 ### D394: ext4's reader: lwext4's lower layers under a reader of DOS64's own, writes kept in memory, journals replayed
 
 2026-12-24. EXT4.IFS (M30) reads ext2, ext3 and ext4 through lwext4 (`third_party/lwext4`, commit `b2d8fe0` of
