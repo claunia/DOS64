@@ -385,6 +385,7 @@ static bool runs(const char *line, const char *program)
 
 static const char *const device_names[]  = {"DEVICE", "DEVICEHIGH", "HIDEVICE", NULL};
 static const char *const install_names[] = {"INSTALL", "INSTALLHIGH", NULL};
+static const char *const ifs_names[]     = {"IFS", NULL};
 
 /** What a line of CONFIG.SYS loads when it sets one of @p names: its value, or NULL when the line is not one. */
 static const char *loads(const char *line, const char *const *names)
@@ -413,6 +414,22 @@ static long find_loaded(const config_text *text, const char *const *names, const
 }
 
 long config_find_device(const config_text *text, const char *driver) { return find_loaded(text, device_names, driver); }
+
+long config_find_ifs(const config_text *text, const char *driver) { return find_loaded(text, ifs_names, driver); }
+
+bool config_set_ifs(config_text *text, const char *driver, const char *line)
+{
+    long i = config_find_ifs(text, driver);
+
+    return i >= 0 ? replace(text, (size_t)i, line) : insert(text, common_end(text), line);
+}
+
+void config_remove_ifs(config_text *text, const char *driver)
+{
+    long i;
+
+    while((i = config_find_ifs(text, driver)) >= 0) remove_line(text, (size_t)i);
+}
 
 long config_find_install(const config_text *text, const char *program)
 { return find_loaded(text, install_names, program); }

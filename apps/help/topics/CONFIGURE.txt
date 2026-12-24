@@ -126,6 +126,10 @@ COM1, COM2, COM3, COM4
                   change; RETRY= and the switches not asked for are kept.
 
 Disks:
+File systems      When C:\DOS64 has file system drivers, .IFS files: those
+                  CONFIG.SYS loads with IFS= lines. One checked gets a line
+                  without parameters; one cleared loses every line that
+                  loads it, and the lines of the others are kept.
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
                   says.

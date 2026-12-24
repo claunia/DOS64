@@ -304,6 +304,27 @@ TEST(ConfigureEdit, FindsSetsAndRemovesInstalledPrograms)
         edited(cfg, [](config_text &t) { config_set_install(&t, "LOGIN", "INSTALL=C:\\DOS64\\LOGIN.EXE C:\\DOS64"); }));
 }
 
+TEST(ConfigureEdit, FindsSetsAndRemovesFileSystemDrivers)
+{
+    // Two lines of one driver, each an instance of it; a DEVICE= line of a file of the same name is no IFS= line.
+    const std::string cfg = "DEVICE=C:\\DOS64\\TESTFS.SYS\r\nIFS=c:\\dos64\\testfs.ifs\r\nFILES=40\r\n"
+                            "ifs = C:\\DOS64\\TESTFS.IFS /ONLY:B*\r\n[NET]\r\nIFS=C:\\DOS64\\OTHER.IFS\r\n";
+    config_text       text;
+
+    ASSERT_TRUE(config_text_read(&text, cfg.data(), cfg.size()));
+    EXPECT_EQ(1, config_find_ifs(&text, "TESTFS"));
+    EXPECT_EQ(0, config_find_device(&text, "TESTFS"));
+    EXPECT_EQ(-1, config_find_ifs(&text, "OTHER"));  // Only in a block of its own.
+    config_text_free(&text);
+
+    EXPECT_EQ("DEVICE=C:\\DOS64\\TESTFS.SYS\r\nFILES=40\r\n[NET]\r\nIFS=C:\\DOS64\\OTHER.IFS\r\n",
+              edited(cfg, [](config_text &t) { config_remove_ifs(&t, "TESTFS"); }));
+    EXPECT_EQ("DEVICE=C:\\DOS64\\TESTFS.SYS\r\nIFS=c:\\dos64\\testfs.ifs\r\nFILES=40\r\n"
+              "ifs = C:\\DOS64\\TESTFS.IFS /ONLY:B*\r\nIFS=C:\\DOS64\\OTHER.IFS\r\n[NET]\r\n"
+              "IFS=C:\\DOS64\\OTHER.IFS\r\n",
+              edited(cfg, [](config_text &t) { config_set_ifs(&t, "OTHER", "IFS=C:\\DOS64\\OTHER.IFS"); }));
+}
+
 TEST(ConfigureEdit, TakesKeysAnywhereWithoutASection)
 {
     const std::string ini = "; LOADER.INI\r\nlog=screen\r\n[old]\r\nresolution=1024x768\r\n";

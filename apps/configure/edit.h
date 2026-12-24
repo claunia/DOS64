@@ -96,6 +96,18 @@ extern "C"
     /** Removes every line of the common part that loads @p driver. */
     void config_remove_device(config_text *text, const char *driver);
 
+    /**
+     * As config_find_device(), for IFS=, which loads a file system driver: its first line, as several may name the
+     * same driver, each an instance of it with other parameters.
+     */
+    long config_find_ifs(const config_text *text, const char *driver);
+
+    /** Puts @p line in the place of the first line that loads @p driver, or adds it at the end of the common part. */
+    bool config_set_ifs(config_text *text, const char *driver, const char *line);
+
+    /** Removes every IFS= line of the common part that loads @p driver. */
+    void config_remove_ifs(config_text *text, const char *driver);
+
     /** As config_find_device(), for INSTALL= and INSTALLHIGH=, which start a program: as LOGIN. */
     long config_find_install(const config_text *text, const char *program);
 

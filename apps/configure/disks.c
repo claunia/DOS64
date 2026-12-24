@@ -18,12 +18,14 @@
  */
 /**
  * @file disks.c
- * @brief CONFIGURE's Disks category: delete protection, UNDELETE.INI's and UNDELETE /LOAD's; MIRROR at start-up; XDF
- * diskettes, when the computer has a floppy controller's drive; and DR-DOS's disk security (D242), its keys set when
- * the changes are written, and LOGIN in CONFIG.SYS.
+ * @brief CONFIGURE's Disks category: the file system drivers CONFIG.SYS's IFS= lines load (D392); delete protection,
+ * UNDELETE.INI's and UNDELETE /LOAD's; MIRROR at start-up; XDF diskettes, when the computer has a floppy controller's
+ * drive; and DR-DOS's disk security (D242), its keys set when the changes are written, and LOGIN in CONFIG.SYS.
  *
  * Delete protection is chosen for a set of drives, the Delete Sentry or the Delete Tracker: UNDELETE.INI can give each
- * drive its own, which is kept until the choice here changes.
+ * drive its own, which is kept until the choice here changes. The file system drivers are the .IFS files of \DOS64,
+ * each checked when an IFS= line loads it; a driver checked gets a line without parameters, one cleared loses every
+ * line that loads it, and the lines of one that stays, with their parameters, are kept.
  */
 
 #include <ctype.h>
@@ -42,8 +44,15 @@ enum
     PROTECT_TRACKER,
 };
 
+#define FSDS 32  ///< The file system drivers offered.
+
 static struct
 {
+    char     fsd_names[FSDS][13];  ///< As "NAME.IFS".
+    char    *fsd_items[FSDS];
+    bool     fsd_checks[FSDS], was_fsd_checks[FSDS];
+    unsigned fsd_count;
+
     unsigned protect, was_protect;
     char     drives[40], was_drives[40];  ///< As typed: "C: D:".
     char     days[8], was_days[8], percent[8], was_percent[8];
@@ -178,8 +187,44 @@ static void read_mirror(void)
     drives_text(letters[0] ? letters : "C", c.mirror_drives, sizeof(c.mirror_drives));
 }
 
+static int compare_names(const void *a, const void *b) { return dos64_stricmp((const char *)a, (const char *)b); }
+
+/** The .IFS files of \DOS64, in the order of their names, each checked when an IFS= line loads it. */
+static void read_fsds(void)
+{
+    char            pattern[300];
+    dos64_find_data found;
+
+    snprintf(pattern, sizeof(pattern), "%s\\*.IFS", configure.directory);
+
+    int64_t search = dos64_find_first(pattern, 0, &found);
+
+    if(search >= 0)
+    {
+        do
+        {
+            if(c.fsd_count < FSDS && strlen(found.name) < sizeof(c.fsd_names[0]))
+                snprintf(c.fsd_names[c.fsd_count++], sizeof(c.fsd_names[0]), "%s", found.name);
+        } while(dos64_find_next(search, &found) >= 0);
+
+        dos64_find_close(search);
+    }
+
+    qsort(c.fsd_names, c.fsd_count, sizeof(c.fsd_names[0]), compare_names);
+
+    for(unsigned i = 0; i < c.fsd_count; i++)
+    {
+        char name[13];
+
+        snprintf(name, sizeof(name), "%.*s", (int)strcspn(c.fsd_names[i], "."), c.fsd_names[i]);
+        c.fsd_items[i]  = c.fsd_names[i];
+        c.fsd_checks[i] = c.was_fsd_checks[i] = config_find_ifs(configure_original(FILE_CONFIG), name) >= 0;
+    }
+}
+
 static void read(void)
 {
+    read_fsds();
     read_protection();
     read_mirror();
 
@@ -204,6 +249,19 @@ static void read(void)
     c.was_mirror = c.mirror;
     strcpy(c.was_mirror_drives, c.mirror_drives);
     c.was_xdf = c.xdf;
+}
+
+static bool have_fsds(void) { return c.fsd_count > 0; }
+
+static int fsds_page(bool first)
+{
+    return configure_check_list_page(
+        "File systems",
+        "DOS64 reads FAT, exFAT and CDs itself. Other file systems are read by drivers, .IFS files, which CONFIG.SYS "
+        "loads with IFS= lines: a disk whose file system no driver loaded reads is not readable, as DOS64 loads none "
+        "by itself. Checked are those CONFIG.SYS loads now. A driver checked is loaded without parameters; its "
+        "topic in HELP tells them, which an IFS= line written by hand gives it.",
+        "File system drivers to load:", c.fsd_items, c.fsd_checks, c.fsd_count, first);
 }
 
 static int protection_page(bool first)
@@ -462,10 +520,33 @@ static void apply_protection(void)
         config_set_command_for(configure_text(FILE_AUTOEXEC), "UNDELETE", "/LOAD", "UNDELETE /LOAD");
 }
 
+/** The IFS= lines of each driver whose check changed: a line added, or every line taken out. */
+static void apply_fsds(void)
+{
+    for(unsigned i = 0; i < c.fsd_count; i++)
+    {
+        char name[13], line[300];
+
+        if(c.fsd_checks[i] == c.was_fsd_checks[i]) continue;
+
+        snprintf(name, sizeof(name), "%.*s", (int)strcspn(c.fsd_names[i], "."), c.fsd_names[i]);
+
+        if(!c.fsd_checks[i])
+        {
+            config_remove_ifs(configure_text(FILE_CONFIG), name);
+            continue;
+        }
+
+        snprintf(line, sizeof(line), "IFS=%s\\%s", configure.directory, c.fsd_names[i]);
+        config_set_ifs(configure_text(FILE_CONFIG), name, line);
+    }
+}
+
 static void apply(void)
 {
     config_text *autoexec = configure_text(FILE_AUTOEXEC);
 
+    apply_fsds();
     apply_protection();
 
     // LOGIN asks for a key at each start while security is on.
@@ -507,6 +588,7 @@ static void apply(void)
 }
 
 static const configure_page pages[] = {
+    {         "File systems",             fsds_page,    have_fsds},
     {    "Delete protection",       protection_page,         NULL},
     {     "Protected drives", protected_drives_page,    protected},
     { "Delete Sentry's days",             days_page,       sentry},

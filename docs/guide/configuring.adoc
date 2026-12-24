@@ -481,7 +481,8 @@ before the file system of its disks. Menus, kbd:[F8] and `?` treat them as `DEVI
 A driver can be named by several `IFS` lines, each with other parameters, to show one disk as several drives: each
 line after the first makes one more instance of the driver, which gives the disks it reads a drive of their own, with
 the next free letter. Each driver's topic in HELP tells what its parameters ask for. DEVLOAD loads a file system
-driver at once, as an `IFS` line would.
+driver at once, as an `IFS` line would, and CONFIGURE's Disks category offers the drivers in `C:\DOS64` to load at
+start-up.
 
 ==== Running Programs at Start-up
 
@@ -714,7 +715,8 @@ two settings for computers whose firmware has trouble starting DOS64, and the qu
 |Network |For each network card, whether it gets its address from the network (DHCP) or has a fixed one, whether to
 load the network client, which connects other computers' shares, and whether to start the file server.
 |Serial ports |The speed and other settings of each serial port.
-|Disks |Protection of deleted files for UNDELETE, MIRROR, XDF diskettes, and the disk security that LOGIN uses.
+|Disks |The file system drivers to load, when `C:\DOS64` has any, protection of deleted files for UNDELETE, MIRROR, XDF
+diskettes, and the disk security that LOGIN uses.
 |VDM |Every setting of the virtual DOS machine that runs DOS programs.
 |COMMAND.COM |The prompt, with a preview of it, and every setting of COMMAND.INI.
 |Start-up |Loading the saved sound volumes and joystick calibrations, and starting MAXVIEW, the graphical shell, when
