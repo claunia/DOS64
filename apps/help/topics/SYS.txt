@@ -25,11 +25,16 @@ is these files:
   \DOS64.SYS             The kernel, copied to the drive.
   \COMMAND.COM           The shell, copied to the drive.
   \LOGO.SYS              The start-up logo, copied when the source has it.
+  \FAT.MFS               The mini driver of the drive's file system, which
+  \EXFAT.MFS             the loader reads beside DOS64.SYS: FAT.MFS for a
+                         FAT drive, EXFAT.MFS for an exFAT one.
+  \DOS64\FAT.IFS         The drive's file system driver, which DOS64 reads
+  \DOS64\EXFAT.IFS       through the mini driver when it starts.
   \EFI\BOOT\BOOTX64.EFI  The loader, which the firmware runs; in
                          \EFI\DOS64 when \EFI\BOOT holds another's.
 
-DOS64.SYS and LOGO.SYS are read-only, hidden and system files, as DOS's own
-system files were.
+DOS64.SYS, LOGO.SYS and the mini driver are read-only, hidden and system
+files, as DOS's own system files were.
 
 The loader goes on the EFI System partition of the drive's disk, when the
 disk has one; that partition has no drive letter, and SYS formats it as FAT

@@ -532,6 +532,10 @@ DOS64 starts through the computer's UEFI firmware. A disk that starts it holds t
 |`\DOS64.SYS` |The DOS64 kernel. It is a hidden, system and read-only file.
 |`\COMMAND.COM` |The command interpreter, which shows the prompt.
 |`\LOGO.SYS` |The picture shown as DOS64 starts, when there is one. A hidden, system and read-only file.
+|`\FAT.MFS` or `\EXFAT.MFS` |The mini driver of the drive's file system, with which DOS64 reads its driver as it
+starts. A hidden, system and read-only file.
+|`\DOS64\FAT.IFS` or `\DOS64\EXFAT.IFS` |The driver of the drive's file system, which DOS64 reads everything else
+with.
 |`\EFI\BOOT\BOOTX64.EFI` |The loader, which the firmware runs and which starts DOS64. On an EFI System partition
 that another operating system's loader already uses, it is `\EFI\DOS64\BOOTX64.EFI` instead.
 |===

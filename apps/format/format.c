@@ -743,7 +743,9 @@ static uint64_t file_size(const char *path)
 /** Clusters that /S's system files take on a volume of @p cluster_bytes clusters, with their directories. */
 static uint64_t system_clusters(uint64_t cluster_bytes)
 {
-    static const char *const files[] = {"DOS64.SYS", "COMMAND.COM", "EFI\\BOOT\\BOOTX64.EFI"};
+    // The file system's mini and full drivers are about FAT's size for exFAT too.
+    static const char *const files[] = {"DOS64.SYS", "COMMAND.COM", "EFI\\BOOT\\BOOTX64.EFI", "FAT.MFS",
+                                        "DOS64\\FAT.IFS"};
     const char              *comspec = getenv("COMSPEC");
     char                     drive   = comspec && isalpha((unsigned char)comspec[0]) ? comspec[0] : 'C';
     uint64_t                 total   = 8;

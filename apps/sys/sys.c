@@ -21,7 +21,8 @@
  * @brief SYS: copies the DOS64 system files to a volume so that it starts DOS64, and manages its UEFI boot entry.
  *
  * The system is the kernel, \DOS64.SYS, read-only, hidden and system as DOS's IO.SYS was, and the shell, \COMMAND.COM,
- * which go on the volume, with the start-up logo, \LOGO.SYS, when the source has one (D271), and the loader,
+ * which go on the volume, with the start-up logo, \LOGO.SYS, when the source has one (D271), the volume's file system
+ * driver, its mini driver beside DOS64.SYS and its full driver in \DOS64 (D392), and the loader,
  * \EFI\BOOT\BOOTX64.EFI, which goes on the EFI System partition of the volume's disk. EFI System partitions have no
  * drive letter (D039), so SYS reaches them through the drive IOCTLs of their disk and lib/fs, and formats an empty one
  * first. A FAT volume on a disk without one gets the loader itself; an exFAT volume, which the firmware cannot read,
@@ -196,6 +197,36 @@ static void usage(void)
         "formats when it is empty. An exFAT drive needs one; FDISK /ESP creates it.\n");
 }
 
+/**
+ * Copies the drive's file system driver, which DOS64.SYS needs to read the drive it starts from (D392): its mini
+ * driver, read by the loader beside DOS64.SYS, and the full driver, \DOS64\FAT.IFS or \DOS64\EXFAT.IFS, which the mini
+ * driver reads when CONFIG.SYS names no other.
+ */
+static bool copy_file_system(const char *prefix, char target, const dos64_drive_info *drive)
+{
+    const char *name = !dos64_stricmp(drive->filesystem, "exFAT") ? "EXFAT" : "FAT";
+    char        from[300], to[40];
+
+    snprintf(from, sizeof(from), "%s%s.MFS", prefix, name);
+    snprintf(to, sizeof(to), "%c:\\%s.MFS", target, name);
+
+    if(!copy_file(from, to)) return false;
+
+    dos64_set_attributes(to, SYSTEM_ATTRIBUTES);
+
+    // The full driver from the source's \DOS64, or from beside its system files.
+    snprintf(from, sizeof(from), "%sDOS64\\%s.IFS", prefix, name);
+
+    if(dos64_get_attributes(from) < 0) snprintf(from, sizeof(from), "%s%s.IFS", prefix, name);
+
+    snprintf(to, sizeof(to), "%c:\\DOS64", target);
+
+    if(dos64_get_attributes(to) < 0) dos64_mkdir(to);
+
+    snprintf(to, sizeof(to), "%c:\\DOS64\\%s.IFS", target, name);
+    return copy_file(from, to);
+}
+
 int main(int argc, char **argv)
 {
     char source_path[256] = "", target = 0;
@@ -330,6 +361,8 @@ int main(int argc, char **argv)
 
         if(system_files[i].attributes) dos64_set_attributes(to, system_files[i].attributes);
     }
+
+    if(!copy_file_system(prefix, target, &drive)) return 1;
 
     // The loader where the firmware starts it, and the entry the firmware starts it from, named after the volume.
     efiboot_placed placed;
