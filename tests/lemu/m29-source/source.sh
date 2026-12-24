@@ -26,12 +26,13 @@
 # file and its output to COM1, then switches off:
 #
 # 1. DEBUG C:\TESTS\DBGSRC.EXE SPIN: breakpoints on dbgsrc_compute, on a line of the loop with IF i == 3 and on another
-#    with HITS 5; G stops at the function, .S steps into the inlined dbgsrc_twice, .N out of it and to the call of
-#    dbgsrc_square, .S into it, .O back, .N to the call of strlen, which has no debugging information, and .S over it;
-#    G stops at the condition's line in the fourth turn of the loop, .WP dbgsrc_total watches the variable, G stops on
-#    its write, G at the fifth hit of the other line; .BD disables that one, and G runs to the loop without system
-#    calls, which the script stops with Ctrl+Break (QEMU's sendkey, once DBGSRC says it spins); E sets the variable
-#    that ends the loop, and G runs the program to its end.
+#    with HITS 5; G stops at the function, .SRC lists the lines around it and .SRC again the next ones, .S steps into
+#    the inlined dbgsrc_twice, .N out of it and to the call of dbgsrc_square, .S into it, .O back, .N to the call of
+#    strlen, which has no debugging information, and .S over it; G stops at the condition's line in the fourth turn of
+#    the loop, .WP dbgsrc_total watches the variable, G stops on its write, G at the fifth hit of the other line; .BD
+#    disables that one, .SRC DBGSRC.C:<line> lists it, and G runs to the loop without system calls, which the script
+#    stops with Ctrl+Break (QEMU's sendkey, once DBGSRC says it spins); E sets the variable that ends the loop, and G
+#    runs the program to its end.
 # 2. DEBUG alone: .BP testdll_add, pending, then N and L load DBGTEST.EXE DEBUG, with TESTDLL.DLL, where the breakpoint
 #    is found; G stops at the program's INT 3, G at the breakpoint in the DLL, .O returns to the program, and G runs it
 #    to its end.
@@ -95,8 +96,8 @@ loop_total="$(line loop-total)"
 spin="$(line spin)"
 
 printf '%s\r\n' '.BP dbgsrc_compute' ".BP DBGSRC.C:$loop_total IF i == 3" ".BP DBGSRC.C:$loop_print HITS 5" '.BL' 'G' \
-    '.S' '.N' '.N' '.S' '.O' '.N' '.S' 'G' '.WP dbgsrc_total' 'G' '.WPC 0' 'G' '.BD 3' '.BL' 'G' \
-    'E @dbgsrc_release 1' 'G' 'Q' >"$work/srccmds.txt"
+    '.SRC' '.SRC' '.S' '.N' '.N' '.S' '.O' '.N' '.S' 'G' '.WP dbgsrc_total' 'G' '.WPC 0' 'G' '.BD 3' '.BL' \
+    ".SRC DBGSRC.C:$loop_print" 'G' 'E @dbgsrc_release 1' 'G' 'Q' >"$work/srccmds.txt"
 
 printf '%s\r\n' '.BP testdll_add' '.BL' 'N C:\TESTS\DBGTEST.EXE DEBUG' 'L' '.BL' 'G' 'G' '.O' '.BC *' '.BL' 'G' 'Q' \
     >"$work/dllcmds.txt"
@@ -184,6 +185,13 @@ check 'and one with a hit count' 1 "^-*Breakpoint 3 at $at:$loop_print\$"
 check '.BL lists them' 1 "^-*2   enabled   DBGSRC\\.C:$loop_total IF i == 3  hits 0\$"
 check 'G stops at the function' 1 '^-*Breakpoint 1, hit 1$'
 check 'a stop shows the source line' 1 "^ +$compute  +int doubled = dbgsrc_twice\\(value\\);"
+check '.SRC lists the lines around the stop, marked, with its breakpoint' 1 \
+    "^-*>\\*   $compute  +int doubled = dbgsrc_twice\\(value\\);"
+check 'and starts five lines before it' 1 "^-*     $((compute - 5))  "
+check '.SRC again lists the next ten, with the breakpoints on the loop' 2 \
+    "^-* \\*   ($loop_print  +printf|$loop_total  +dbgsrc_total \\+= i;)"
+check '.SRC DBGSRC.C:line marks the program'"'"'s line and the disabled breakpoint there' 1 \
+    "^-*>-   $loop_print  +printf"
 check '.S steps into the inlined function' 1 '^ +in dbgsrc_twice, inlined into dbgsrc_compute$'
 
 # Where each stop was, in order: the function, .S into the inlined call, .N out of it and to the call, .S into

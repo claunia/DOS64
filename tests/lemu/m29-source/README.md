@@ -16,13 +16,15 @@ and its output on COM1:
 
 1. `DEBUG C:\TESTS\DBGSRC.EXE SPIN`, `DBGSRC.EXE` built by the SDK with `-g -O0` from `tests/sdk/dbgsrc`, its source
    beside it as `DBGSRC.C`: `.BP dbgsrc_compute`, `.BP DBGSRC.C:<line> IF i == 3` on the loop's second line and
-   `.BP DBGSRC.C:<line> HITS 5` on its first; `G` stops at the function; `.S` steps into the inlined `dbgsrc_twice`,
-   `.N` out of it and to the call of `dbgsrc_square`, `.S` into it, `.O` back, `.N` to the call of `strlen`, which has
-   no debugging information, and `.S` over it; `G` stops at the condition in the loop's fourth turn, `.WP
-   dbgsrc_total` watches the variable and `G` stops on its write; `G` stops at the fifth hit of the other line, `.BD 3`
-   disables it, and `G` runs to the loop without system calls. Once `DBGSRC: spinning` is in the log, the script sends
-   Ctrl+Break with QEMU's `sendkey ctrl-pause` through the monitor's socket: `Stopped by Ctrl+Break`. `E
-   @dbgsrc_release 1` ends the loop, and `G` runs the program to its end.
+   `.BP DBGSRC.C:<line> HITS 5` on its first; `G` stops at the function; `.SRC` lists the ten lines around it, the
+   line marked `>` and its breakpoint `*`, and `.SRC` again the next ten, with the loop's breakpoints; `.S` steps
+   into the inlined `dbgsrc_twice`, `.N` out of it and to the call of `dbgsrc_square`, `.S` into it, `.O` back, `.N` to
+   the call of `strlen`, which has no debugging information, and `.S` over it; `G` stops at the condition in the
+   loop's fourth turn, `.WP dbgsrc_total` watches the variable and `G` stops on its write; `G` stops at the fifth hit
+   of the other line, `.BD 3` disables it, `.SRC DBGSRC.C:<line>` lists that line marked `>-`, the program there and
+   its breakpoint disabled, and `G` runs to the loop without system calls. Once `DBGSRC: spinning` is in the log,
+   the script sends Ctrl+Break with QEMU's `sendkey ctrl-pause` through the monitor's socket: `Stopped by
+   Ctrl+Break`. `E @dbgsrc_release 1` ends the loop, and `G` runs the program to its end.
 2. `DEBUG` alone: `.BP testdll_add` is pending; `N C:\TESTS\DBGTEST.EXE DEBUG` and `L` load the program with
    `TESTDLL.DLL`, where `.BL` finds it; `G` stops at the program's INT 3, `G` at the breakpoint in the DLL, `.O` returns
    to the program, and `G` runs it to its end.
