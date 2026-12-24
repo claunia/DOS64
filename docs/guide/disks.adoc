@@ -192,8 +192,9 @@ chapter. Every file has a long name and a short 8.3 name, so that programs writt
 ==== Reading UDF Discs and Disks
 
 indexterm:[UDF]indexterm:[IFS directive]
-DOS64 reads UDF through a file system driver, UDF.IFS, which is loaded only when it is asked for. To read UDF discs and
-disks from start-up, add this line to CONFIG.SYS:
+DOS64 reads UDF through a file system driver, UDF.IFS, which is loaded only when CONFIG.SYS asks for it, as the
+CONFIG.SYS of DOS64 as Setup installs it does, before CDFS.IFS. Where it lacks the line, add it, before `CDFS.IFS`'s
+line, to read UDF discs and disks from start-up:
 
 ----
 IFS=C:\DOS64\UDF.IFS
@@ -225,7 +226,7 @@ with a line in CONFIG.SYS (see <<config-file-systems>>):
 IFS=C:\DOS64\EXT4.IFS
 ----
 
-Each partition of a Linux disk then gets a drive letter, after those of the drives DOS64 reads itself, and DIR, TYPE,
+Each partition of a Linux disk then gets a drive letter, after those of the FAT and exFAT drives, and DIR, TYPE,
 COPY and XCOPY read its files. Without the driver, Linux's partitions get no letters. To read a disk at once, without
 restarting, type `DEVLOAD C:\DOS64\EXT4.IFS`.
 
