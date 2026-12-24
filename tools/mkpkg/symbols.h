@@ -18,12 +18,14 @@
  */
 /**
  * @file symbols.h
- * @brief mkpkg's debug files (D379): the GUID and age of an image's debug directory, and its path in the symbol tree.
+ * @brief mkpkg's debug files (D379): the GUID and age of an image's debug directory, its path in the symbol tree, and
+ * the debug package of a package.
  *
  * DOS64's images are split by llvm-objcopy into the file shipped and NAME.DBG, which both keep the image's CodeView
  * (RSDS) entry. The symbol tree, \DOS64\SYMBOLS, holds each debug file at <image's file name>\<GUID><age>\<base
  * name>.DBG, the GUID as 32 hexadecimal digits (its first three fields as numbers, then its eight bytes) and the age in
- * hexadecimal without leading zeros.
+ * hexadecimal without leading zeros. The debug package of NAME is NAME-DBG, with the debug files of NAME's images,
+ * depending on NAME at exactly its version.
  */
 
 #ifndef DOS64_TOOLS_MKPKG_SYMBOLS_H
@@ -33,10 +35,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <pkg/manifest.h>
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+/// The suffix of a debug package's name.
+#define MKPKG_DEBUG_SUFFIX "-DBG"
 
 /// Where the symbol tree is on a drive, from its root.
 #define MKPKG_SYMBOL_TREE "DOS64\\SYMBOLS"
@@ -63,6 +70,15 @@ extern "C"
      * when it does not fit in @p size.
      */
     bool mkpkg_symbol_path(const char *file_name, const char *key, char separator, char *out, size_t size);
+
+    /**
+     * The manifest of @p package's debug package, without files: NAME-DBG at the same version, depending on NAME at
+     * exactly that version, with its licenses, repository, commit and sources. Its dependency list is from malloc:
+     * free it with mkpkg_debug_manifest_free(). False when the name would be too long.
+     */
+    bool mkpkg_debug_manifest(const pkg_manifest *package, pkg_manifest *debug);
+
+    void mkpkg_debug_manifest_free(pkg_manifest *debug);
 
 #ifdef __cplusplus
 }

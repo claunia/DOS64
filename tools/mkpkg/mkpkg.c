@@ -22,7 +22,7 @@
  *
  * Usage:
  *   mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version> --output <dir>
- *               [--sources <file>] [--url <url>] [--level <1-22>]
+ *               [--sources <file>] [--url <url>] [--level <1-22>] [--symbols <dir> --debug-output <dir>]
  *   mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir> [--name <file name>]
  *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
  *   mkpkg key --private <file> --public <file>
@@ -34,6 +34,10 @@
  * files, its components' license texts from --source-root in DOS64\LICENSES\NAME, and SOURCE.TXT there, saying where
  * the source is: --url, and the commits of the repository and its submodules that --sources lists, a line each, the
  * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
+ *
+ * With --symbols, the symbol tree split writes, build also makes NAME-DBG.PKG in --debug-output for each package
+ * whose images have their debug files there (D379): those files at their paths in \DOS64\SYMBOLS, the package
+ * depending on NAME at exactly its version. The debug packages are a repository of their own, indexed apart.
  *
  * split stages one file: a PE32+ image with DWARF sections and a CodeView entry is split by llvm-objcopy into
  * --output, without its debugging information, and its debug file in the symbol tree --symbols, at <name>\<GUID><age>\
@@ -367,8 +371,9 @@ static char *source_text(const pkg_manifest *m, const sources *s, const char *ur
 
 // ----- Building
 
-static void build_package(const mkpkg_definition *d, int index, const char *source_root, const sources *s,
-                          const char *url, const char *output, int level)
+/** Makes NAME.PKG in @p output of @p count files, with @p d's manifest and licenses. */
+static void build_package(const mkpkg_definition *d, staged *const *list, size_t count, const char *source_root,
+                          const sources *s, const char *url, const char *output, int level)
 {
     pkg_manifest m = d->manifest;
 
@@ -384,13 +389,11 @@ static void build_package(const mkpkg_definition *d, int index, const char *sour
     uint64_t size;
     uint8_t  digest[32];
 
-    for(size_t i = 0; i < file_count; i++)
+    for(size_t i = 0; i < count; i++)
     {
-        if(files[i].owner != index) continue;
+        hash_file(list[i]->host, &size, digest);
 
-        hash_file(files[i].host, &size, digest);
-
-        if(!pkg_manifest_add_file(&m, files[i].relative, size, digest, false)) die("not enough memory");
+        if(!pkg_manifest_add_file(&m, list[i]->relative, size, digest, false)) die("not enough memory");
     }
 
     // The license texts and SOURCE.TXT, which are the package's files too.
@@ -429,8 +432,7 @@ static void build_package(const mkpkg_definition *d, int index, const char *sour
 
     add_text(&w, PKG_MANIFEST_FILE, manifest);
 
-    for(size_t i = 0; i < file_count; i++)
-        if(files[i].owner == index) add_file(&w, files[i].relative, files[i].host);
+    for(size_t i = 0; i < count; i++) add_file(&w, list[i]->relative, list[i]->host);
 
     for(uint32_t i = 0; i < d->license_count; i++)
     {
@@ -458,7 +460,7 @@ static void build_package(const mkpkg_definition *d, int index, const char *sour
     free(m.files);
 }
 
-// ----- Splitting
+// ----- Debug packages and splitting
 
 /** The file name of @p path, after its last slash or backslash. */
 static const char *base_name(const char *path)
@@ -469,6 +471,82 @@ static const char *base_name(const char *path)
         if(*p == '/' || *p == '\\') name = p + 1;
 
     return name;
+}
+
+/**
+ * Makes NAME-DBG.PKG in @p output of the debug files in the symbol tree @p symbols of the @p count images of @p d's
+ * package, or removes an old one when they have none there.
+ */
+static void build_debug_package(const mkpkg_definition *d, staged *const *list, size_t count, const char *symbols,
+                                const char *source_root, const sources *s, const char *url, const char *output,
+                                int level)
+{
+    mkpkg_definition debug = *d;
+
+    if(!mkpkg_debug_manifest(&d->manifest, &debug.manifest)) die("%s: no debug package name fits", d->manifest.name);
+
+    staged  *debug_files = calloc(count ? count : 1, sizeof(staged));
+    staged **debug_list  = calloc(count ? count : 1, sizeof(staged *));
+    size_t   debug_count = 0;
+
+    if(!debug_files || !debug_list) die("not enough memory");
+
+    for(size_t i = 0; i < count; i++)
+    {
+        mkpkg_image image;
+        char        path[PKG_PATH_MAX], relative[PKG_PATH_MAX], *host;
+        struct stat st;
+
+        if(!mkpkg_image_read_file(list[i]->host, &image) || !image.key[0]) continue;
+
+        if(!mkpkg_symbol_path(base_name(list[i]->relative), image.key, '/', path, sizeof(path)) ||
+           asprintf(&host, "%s/%s", symbols, path) < 0)
+            die("a path is too long: %s", list[i]->relative);
+
+        if(stat(host, &st) != 0 || !S_ISREG(st.st_mode))
+        {
+            free(host);
+            continue;
+        }
+
+        mkpkg_symbol_path(base_name(list[i]->relative), image.key, '\\', path, sizeof(path));
+
+        if(snprintf(relative, sizeof(relative), "%s\\%s", MKPKG_SYMBOL_TREE, path) >= (int)sizeof(relative))
+            die("a path is too long: %s", path);
+
+        // The same image under the same name in two folders has one debug file.
+        bool twice = false;
+
+        for(size_t j = 0; j < debug_count && !twice; j++) twice = !strcasecmp(debug_files[j].relative, relative);
+
+        if(twice)
+        {
+            free(host);
+            continue;
+        }
+
+        snprintf(debug_files[debug_count].relative, sizeof(debug_files[0].relative), "%s", relative);
+        debug_files[debug_count].host = host;
+        debug_list[debug_count]       = &debug_files[debug_count];
+        debug_count++;
+    }
+
+    if(debug_count)
+        build_package(&debug, debug_list, debug_count, source_root, s, url, output, level);
+    else
+    {
+        char old[PKG_PATH_MAX * 2];
+
+        snprintf(old, sizeof(old), "%s/%s.PKG", output, debug.manifest.name);
+        unlink(old);
+        printf("mkpkg: %s has no debug files, and %s is not made\n", d->manifest.name, debug.manifest.name);
+    }
+
+    for(size_t i = 0; i < debug_count; i++) free(debug_files[i].host);
+
+    free(debug_files);
+    free(debug_list);
+    mkpkg_debug_manifest_free(&debug.manifest);
 }
 
 /** Runs @p arguments, the program first, and dies unless it ends with 0. */
@@ -651,6 +729,7 @@ static void usage(void)
 {
     fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
                     "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
+                    "                   [--symbols <dir> --debug-output <dir>]\n"
                     "       mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir>\n"
                     "                   [--name <file name>]\n"
                     "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
@@ -874,7 +953,7 @@ static int install_packages(int argc, char **argv)
 int main(int argc, char **argv)
 {
     const char *root = NULL, *definitions = NULL, *source_root = NULL, *version = NULL, *output = NULL;
-    const char *sources_file = NULL, *url = NULL;
+    const char *sources_file = NULL, *url = NULL, *symbols = NULL, *debug_output = NULL;
     int         level = 9;
 
     if(argc >= 2 && !strcmp(argv[1], "index")) return make_index(argc, argv);
@@ -909,11 +988,17 @@ int main(int argc, char **argv)
             url = v;
         else if(!strcmp(o, "--level"))
             level = atoi(v);
+        else if(!strcmp(o, "--symbols"))
+            symbols = v;
+        else if(!strcmp(o, "--debug-output"))
+            debug_output = v;
         else
             usage();
     }
 
-    if(!root || !definitions || !source_root || !version || !output || level < 1 || level > 22) usage();
+    if(!root || !definitions || !source_root || !version || !output || level < 1 || level > 22 ||
+       !symbols != !debug_output)
+        usage();
 
     const char *e = getenv("SOURCE_DATE_EPOCH");
 
@@ -979,11 +1064,16 @@ int main(int argc, char **argv)
 
     read_sources(sources_file, &s);
 
+    staged **list = malloc((file_count ? file_count : 1) * sizeof(staged *));
+
+    if(!list) die("not enough memory");
+
     for(uint32_t i = 0; i < count; i++)
     {
         size_t owned = 0;
 
-        for(size_t j = 0; j < file_count; j++) owned += files[j].owner == (int)i;
+        for(size_t j = 0; j < file_count; j++)
+            if(files[j].owner == (int)i) list[owned++] = &files[j];
 
         // A package the build staged nothing of, as TESTS in a release build, is not made, and an old one goes.
         if(!owned)
@@ -992,12 +1082,23 @@ int main(int argc, char **argv)
 
             snprintf(old, sizeof(old), "%s/%s.PKG", output, defined[i].manifest.name);
             unlink(old);
+
+            if(debug_output)
+            {
+                snprintf(old, sizeof(old), "%s/%s%s.PKG", debug_output, defined[i].manifest.name, MKPKG_DEBUG_SUFFIX);
+                unlink(old);
+            }
+
             printf("mkpkg: %s has no staged files, and is not made\n", defined[i].manifest.name);
             continue;
         }
 
-        build_package(&defined[i], (int)i, source_root, &s, url, output, level);
+        build_package(&defined[i], list, owned, source_root, &s, url, output, level);
+
+        if(symbols) build_debug_package(&defined[i], list, owned, symbols, source_root, &s, url, debug_output, level);
     }
+
+    free(list);
 
     return 0;
 }

@@ -18,7 +18,8 @@
  */
 /**
  * @file symbols.c
- * @brief mkpkg's debug files (D379): an image's GUID and age, and its debug file's path in the symbol tree.
+ * @brief mkpkg's debug files (D379): an image's GUID and age, its debug file's path in the symbol tree, and debug
+ * packages' manifests.
  */
 
 #include <stdio.h>
@@ -191,4 +192,43 @@ bool mkpkg_symbol_path(const char *file_name, const char *key, char separator, c
                      lower ? ".dbg" : ".DBG");
 
     return n >= 0 && (size_t)n < size;
+}
+
+bool mkpkg_debug_manifest(const pkg_manifest *package, pkg_manifest *debug)
+{
+    pkg_manifest_init(debug);
+
+    int n = snprintf(debug->name, sizeof(debug->name), "%s%s", package->name, MKPKG_DEBUG_SUFFIX);
+
+    if(n < 0 || (size_t)n >= sizeof(debug->name) || !pkg_name_valid(debug->name)) return false;
+
+    snprintf(debug->version, sizeof(debug->version), "%s", package->version);
+    snprintf(debug->title, sizeof(debug->title), "Debugging information for %.100s",
+             package->title[0] ? package->title : package->name);
+    snprintf(debug->description, sizeof(debug->description),
+             "The debugging information of %.31s's programs, drivers and DLLs, which DEBUG reads", package->name);
+    snprintf(debug->group, sizeof(debug->group), "%s", package->group);
+    snprintf(debug->licenses, sizeof(debug->licenses), "%s", package->licenses);
+    snprintf(debug->repository, sizeof(debug->repository), "%s", package->repository);
+    snprintf(debug->commit, sizeof(debug->commit), "%s", package->commit);
+    debug->sources      = package->sources;
+    debug->source_count = package->source_count;
+
+    // The package it was split from, at exactly its version: another build's debug files would not match.
+    debug->depends = calloc(1, sizeof(pkg_dependency));
+
+    if(!debug->depends) return false;
+
+    snprintf(debug->depends[0].name, sizeof(debug->depends[0].name), "%s", package->name);
+    snprintf(debug->depends[0].version, sizeof(debug->depends[0].version), "%s", package->version);
+    debug->depends[0].relation = PKG_EQUAL;
+    debug->depend_count        = 1;
+    return true;
+}
+
+void mkpkg_debug_manifest_free(pkg_manifest *debug)
+{
+    free(debug->depends);
+    debug->depends      = NULL;
+    debug->depend_count = 0;
 }

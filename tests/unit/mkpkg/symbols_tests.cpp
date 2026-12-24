@@ -18,7 +18,8 @@
  */
 /**
  * @file symbols_tests.cpp
- * @brief Tests of mkpkg's debug files: an image's GUID and age, and its debug file's path in the symbol tree.
+ * @brief Tests of mkpkg's debug files: an image's GUID and age, its debug file's path in the symbol tree, and debug
+ * packages' manifests.
  */
 
 #include <gtest/gtest.h>
@@ -165,7 +166,7 @@ TEST(MkpkgSymbols, ADebugDirectoryOutsideTheFileIsPassedOver)
 
 TEST(MkpkgSymbols, PathsInTheSymbolTree)
 {
-    char path[512];
+    char path[PKG_PATH_MAX];
 
     ASSERT_TRUE(mkpkg_symbol_path("FORMAT.EXE", "802DD8904EC249CE4C4C44205044422E1", '\\', path, sizeof(path)));
     EXPECT_STREQ(path, "FORMAT.EXE\\802DD8904EC249CE4C4C44205044422E1\\FORMAT.DBG");
@@ -174,4 +175,58 @@ TEST(MkpkgSymbols, PathsInTheSymbolTree)
     ASSERT_TRUE(mkpkg_symbol_path("KERNEL", "AB1", '/', path, sizeof(path)));
     EXPECT_STREQ(path, "KERNEL/AB1/KERNEL.DBG");
     EXPECT_FALSE(mkpkg_symbol_path("FORMAT.EXE", "AB1", '/', path, 12));
+}
+
+TEST(MkpkgSymbols, TheDebugPackageDependsOnItsPackageAtExactlyItsVersion)
+{
+    pkg_manifest package, debug;
+
+    pkg_manifest_init(&package);
+    std::strcpy(package.name, "DOS64");
+    std::strcpy(package.version, "0.1.0");
+    std::strcpy(package.title, "DOS64");
+    std::strcpy(package.group, "System");
+    std::strcpy(package.licenses, "GPL-3.0-or-later");
+    std::strcpy(package.commit, "0123456789abcdef0123456789abcdef01234567");
+
+    ASSERT_TRUE(mkpkg_debug_manifest(&package, &debug));
+    EXPECT_STREQ(debug.name, "DOS64-DBG");
+    EXPECT_STREQ(debug.version, "0.1.0");
+    EXPECT_STREQ(debug.title, "Debugging information for DOS64");
+    EXPECT_STREQ(debug.group, "System");
+    EXPECT_STREQ(debug.licenses, "GPL-3.0-or-later");
+    EXPECT_STREQ(debug.commit, package.commit);
+    ASSERT_EQ(debug.depend_count, 1u);
+    EXPECT_STREQ(debug.depends[0].name, "DOS64");
+    EXPECT_EQ(debug.depends[0].relation, PKG_EQUAL);
+    EXPECT_STREQ(debug.depends[0].version, "0.1.0");
+
+    // As PKG reads it back.
+    char *text = pkg_manifest_format(&debug);
+
+    ASSERT_NE(text, nullptr);
+    EXPECT_NE(std::string(text).find("Depends=DOS64 = 0.1.0"), std::string::npos);
+
+    pkg_manifest read;
+    char         error[256];
+
+    ASSERT_TRUE(pkg_manifest_parse(text, &read, error, sizeof(error))) << error;
+    EXPECT_STREQ(read.name, "DOS64-DBG");
+    ASSERT_EQ(read.depend_count, 1u);
+    EXPECT_TRUE(pkg_version_satisfies("0.1.0", &read.depends[0]));
+    EXPECT_FALSE(pkg_version_satisfies("0.1.1", &read.depends[0]));
+    pkg_manifest_free(&read);
+    free(text);
+    mkpkg_debug_manifest_free(&debug);
+}
+
+TEST(MkpkgSymbols, ANameTooLongHasNoDebugPackage)
+{
+    pkg_manifest package, debug;
+
+    pkg_manifest_init(&package);
+    std::strcpy(package.name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01");
+    std::strcpy(package.version, "1");
+    EXPECT_FALSE(mkpkg_debug_manifest(&package, &debug));
+    mkpkg_debug_manifest_free(&debug);
 }
