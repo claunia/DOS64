@@ -24,7 +24,8 @@ set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
 set(demangle "${PROJECT_SOURCE_DIR}/third_party/llvm-demangle")
 
 dos64_add_unit_test(dbginfo_tests SOURCES pefile_tests.cpp dwarf_tests.cpp lines_tests.cpp symbols_tests.cpp
-                                          source_tests.cpp types_tests.cpp "${debug}/dbgfind.c" "${debug}/source.c"
+                                          source_tests.cpp types_tests.cpp pdb_tests.cpp "${debug}/dbgfind.c"
+                                          "${debug}/source.c" "${debug}/pdb.c" "${debug}/dwexpr.c"
                                           "${debug}/dwtype.c"
                                           "${debug}/pefile.c" "${debug}/dwarf.c" "${debug}/dbginfo.c"
                                           "${debug}/dwline.c" "${debug}/dwsym.c" "${debug}/demangle.cpp"

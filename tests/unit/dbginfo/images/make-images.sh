@@ -42,4 +42,21 @@ build -g -O0 prog.c lib.dll.a -o progsplit.exe
 llvm-objcopy --only-keep-debug progsplit.exe progsplit.dbg
 llvm-objcopy --strip-debug progsplit.exe
 
+# CodeView in PDB files beside the images, which name them without a directory. CodeView's paths are the compilation
+# directory's, made /src, as is the linker's; the objects are compiled apart and named, so that no path of this
+# computer but the SDK's own is in the PDB.
+pdb() {
+    out=$1
+    shift
+    "$bin/clang" --target=x86_64-pc-dos64 -ffreestanding -nostdlib -gcodeview -fdebug-compilation-dir=/src \
+        -fcoverage-compilation-dir=/src -Xclang -object-file-name="$out.o" -c "$@" -o "$out.o"
+    build "$out.o" lib.dll.a -o "$out.exe" -Wl,--pdb="$out.pdb" -Wl,-Xlink=-pdbaltpath:"$out.pdb" \
+        -Wl,-Xlink=-pdbsourcepath:/src
+    rm -f "$out.o"
+}
+
+pdb progpdb -O0 prog.c
+pdb progpdbopt -O2 prog.c
+pdb cxxpdb -O0 -fno-exceptions -fno-rtti cxx.cpp
+
 rm -f lib.dll.a

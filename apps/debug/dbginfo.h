@@ -20,10 +20,12 @@
  * @file dbginfo.h
  * @brief The debugging information of one image as DEBUG holds it, whatever format it came from (D379).
  *
- * Every reader fills this model: DWARF's (dwline.c, dwsym.c, dwtype.c) and later CodeView's. Addresses are the
+ * Every reader fills this model: DWARF's (dwline.c, dwsym.c, dwtype.c) and CodeView's (pdb.c). Addresses are the
  * image's as linked, at its preferred base; DEBUG adds the difference to where it was loaded. Indices into the
  * model's arrays count from 0, and DBG_NONE marks none. Locations stay DWARF expressions or location lists, which
- * dwexpr.c evaluates; CodeView's are written as DWARF ones.
+ * dwexpr.c evaluates; CodeView's are written as DWARF ones: a model read from a PDB has its location lists in
+ * DWARF 5's form in dw.sections[DW_SECTION_LOCLISTS], and a unit of DWARF 5 in dw.units for each of its units, so
+ * that a list is read the same way whatever it came from. Its entries' "die" are then CodeView's type indices.
  */
 
 #ifndef DOS64_DEBUG_DBGINFO_H
@@ -250,6 +252,7 @@ extern "C"
         pefile        pe;  ///< The file the information came from: the image, or its debug file.
         uint64_t      image_base;
         bool          has_dwarf;
+        bool          has_pdb;  ///< Read from a PDB beside the image (pdb.c), the image being pe.
         dwarf         dw;
         dbg_unit     *units;
         size_t        unit_count;
@@ -323,6 +326,17 @@ extern "C"
 
     /** Reads every unit's types, and gives the functions and variables theirs (dwtype.c). */
     bool dbg_dwarf_types(dbg_info *info);
+
+    /**
+     * Reads the PDB file in @p data of @p size bytes into @p info, which holds the image it was made for, as
+     * dbg_info_load() read it: its lines, functions, inlined calls, scopes, variables and types (pdb.c), and the
+     * image's exports again. The PDB's bytes may be freed afterwards. False, and @p info unchanged, when it is no PDB
+     * or its GUID and age, in its info stream, are not the image's.
+     */
+    bool dbg_pdb_load(dbg_info *info, const void *data, size_t size);
+
+    /** Reads the PDB file at @p path with dbg_pdb_load(). */
+    bool dbg_pdb_load_file(dbg_info *info, const char *path);
 
     /** The model's file for file number @p number of unit @p unit, or DBG_NONE. */
     uint32_t dbg_unit_file(const dbg_info *info, uint32_t unit, uint64_t number);

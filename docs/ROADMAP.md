@@ -2113,7 +2113,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
       memory, and the frame base; unit tested
 - [x] Unwinding: the call frame information in `.debug_frame` and `.eh_frame` (D029), to walk the stack from any
       instruction of a function, through DLLs and into the C library; unit tested
-- [ ] CodeView and PDB: the MSF container, the DBI, TPI, IPI and module streams, their symbols, lines and types read
+- [x] CodeView and PDB: the MSF container, the DBI, TPI, IPI and module streams, their symbols, lines and types read
       into the same model as DWARF's; unit tested on PDB files lld-link writes
 
 ### Kernel

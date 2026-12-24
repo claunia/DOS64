@@ -9736,6 +9736,33 @@ wait for the user's.
   that no staged image kept DWARF, and a release has the debug repository as an asset of its own,
   `dos64-<version>-debug.zip`, to be put at `https://claunia.com/dos64/debug` as it is.
 
+2026-12-24. `pdb.c` reads CodeView in PDB files into the same model, from Microsoft's description of the format and
+LLVM's documentation of it. The PDB fills the model of its image, which keeps the image's sections, frames and exports;
+it is matched by the GUID and age of its info stream, and the PDB tried is the one beside the image of the file name
+its debug directory gives, not its path where it was linked, which may be another computer's. What CodeView has
+otherwise than DWARF:
+
+- **Units** are the DBI's modules that a compiler made (not the linker's own), their names and directories from their
+  build information, their ranges from their section contributions of code, and their file tables from their file
+  checksums. Each unit has a unit of DWARF 5 beside it in `dw.units`, which has the numbers a location list is read
+  with.
+- **Lines**: every line is a place for a breakpoint (CodeView's statement bit tells statements from expressions, and
+  clang never sets it), and there is no mark of the prologue's end unless a procedure gives one. The lines of inlined
+  calls, which CodeView keeps in their call sites' binary annotations rather than in the line table, are written into
+  the rows where the calls are, as DWARF has them; an inlined call's caller's line at its first address is its call
+  line.
+- **Locations**: `S_DEFRANGE_FRAMEPOINTER_REL` is `DW_OP_bregN` on the frame register `S_FRAMEPROC` gives for locals or
+  for parameters, `S_DEFRANGE_REGISTER_REL` and `S_REGREL32` on their register, `S_DEFRANGE_REGISTER` and `S_REGISTER`
+  are `DW_OP_regN`, globals `DW_OP_addr`. A variable in memory at one place with no gaps has an expression, as DWARF
+  writes one; any other has a location list, with its gaps left out, written in DWARF 5's form (`DW_LLE_start_length`,
+  absolute addresses) into the model's own `.debug_loclists`. Parts of structures in registers
+  (`S_DEFRANGE_SUBFIELD_REGISTER`) are not followed: such a variable has no location.
+- **Types** come from TPI, every record that refers to a declaration taking its definition; a type keeps its type
+  index in `die`. Names are CodeView's, qualified (`shapes::buffer<long,4>`), the name without its scopes being the
+  part after the last `::`; templates have no parameters. The typedefs, which CodeView has only as `S_UDT` symbols, are
+  types of their own; `LF_VFUNCTAB` is the artificial `_vptr$class`. A function's name to show is its public symbol's,
+  demangled, as the publics hold the linkage names.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

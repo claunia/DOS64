@@ -278,7 +278,8 @@ void dbg_info_free(dbg_info *info)
         info->strings = next;
     }
 
-    if(info->has_dwarf) dwarf_close(&info->dw);
+    // A PDB's units stand as DWARF's too, for their location lists.
+    if(info->has_dwarf || info->has_pdb) dwarf_close(&info->dw);
 
     pefile_free(&info->pe);
     free(info->units);
