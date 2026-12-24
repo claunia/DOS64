@@ -2153,6 +2153,12 @@ a program through the kernel's debugging system calls (D054); this milestone add
       on a function and a line, stepping in and out, the call stack, a structure and a class shown, a condition, a
       watchpoint that stops on a write, and a breakpoint in the DLL; then the same with PDB files
 
+### Book
+
+- [ ] The book "Debugging in DOS64", in the SDK book's look: building programs and DLLs with debugging information,
+      DWARF and PDB files, the debug files and debug packages of DOS64's own programs and where DEBUG finds them, and
+      DEBUG at its prompt and in its full-screen view, from MS-DOS DEBUG's commands to source-level work
+
 **Exit criteria:** in LEMU, DEBUG stops a C and a C++ program built by the SDK with debugging information at a
 function and a line, steps through their source into and out of a DLL, shows the call stack, arguments, locals,
 structures and classes in their types, stops on a condition and on a watchpoint, and does so in its full-screen view
