@@ -62,4 +62,5 @@ command, such as `HELP COPY`, or type the command with `/?`, such as `COPY /?`, 
 tells how to use HELP.
 
 Programmers have their own books: the DOS64 SDK Reference, the DOS64 C Library Reference, the DOS64 C{pp} Library
-Reference, the DOS64 Text-Mode User Interface Guide, and the DOS64 DDK Reference for those who write drivers.
+Reference, the DOS64 Text-Mode User Interface Guide, Debugging in DOS64, and the DOS64 DDK Reference for those who
+write drivers.

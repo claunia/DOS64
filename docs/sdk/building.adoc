@@ -126,3 +126,5 @@ $SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview hello.c \
 On DOS64, CLANG and CMake take the same options, and `LLVM-OBJCOPY` is in `\DEV\BIN`. The samples' makefile builds
 them with debugging information with `MAKE DEBUG=1`, kept apart in `.DBG` files with `MAKE DEBUG=split`, and in PDB
 files with `MAKE DEBUG=pdb`.
+
+The book Debugging in DOS64 tells how DEBUG uses the debugging information, and where it finds it.
