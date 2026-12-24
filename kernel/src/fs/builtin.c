@@ -51,21 +51,22 @@ static int redirector_mount(unsigned short flag, struct vpfsi *pvpfsi, struct vp
     .pathinfo = fsd_pathinfo, .processname = fsd_processname, .read = fsd_read, .rmdir = fsd_rmdir,                   \
     .shutdown = fsd_shutdown, .verifyuncname = fsd_verifyuncname, .write = fsd_write
 
-static ifs_fsd fat_fsd   = {.name = "FAT", .attribute = LOCAL, .mount = fat_mount, ADAPTER};
-static ifs_fsd exfat_fsd = {.name = "EXFAT", .attribute = LOCAL, .mount = exfat_mount, ADAPTER};
-static ifs_fsd cdfs_fsd  = {.name = "CDFS", .attribute = LOCAL, .mount = cdfs_mount, ADAPTER};
+static ifs_fsd fat_fsd   = {.name = "FAT", .attribute = LOCAL, .builtin = true, .mount = fat_mount, ADAPTER};
+static ifs_fsd exfat_fsd = {.name = "EXFAT", .attribute = LOCAL, .builtin = true, .mount = exfat_mount, ADAPTER};
+static ifs_fsd cdfs_fsd  = {.name = "CDFS", .attribute = LOCAL, .builtin = true, .mount = cdfs_mount, ADAPTER};
 
 // The kernel checks sharing modes and locks for the old redirector's shares as it did, besides their server.
 ifs_fsd builtin_redirector_fsd = {.name          = "REDIR",
                                   .attribute     = FSA_REMOTE | FSA_LOCK | LOCAL,
                                   .kernel_checks = true,
+                                  .builtin       = true,
                                   .mount         = redirector_mount,
                                   ADAPTER};
 
 void builtin_fsds_register(void)
 {
-    ifs_register(&fat_fsd);
-    ifs_register(&exfat_fsd);
-    ifs_register(&cdfs_fsd);
-    ifs_register(&builtin_redirector_fsd);
+    ifs_register(&fat_fsd, "");
+    ifs_register(&exfat_fsd, "");
+    ifs_register(&cdfs_fsd, "");
+    ifs_register(&builtin_redirector_fsd, "");
 }

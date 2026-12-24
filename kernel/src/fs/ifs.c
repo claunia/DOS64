@@ -25,18 +25,102 @@
 
 #include "fs/ifs.h"
 
-static ifs_fsd *fsds;  ///< In FS_MOUNT's poll order.
+static ifs_fsd *fsds;  ///< In the order they were registered.
 static ifs_vpb  vpbs[IFS_VPBS];
 static bool     io_failed;  ///< FSH_DOVOLIO met a device's error during the FSD's call.
 
-void ifs_register(ifs_fsd *fsd)
+/** A place in FS_MOUNT's poll: an instance of an FSD, as an IFS= line or DEVLOAD made it. */
+typedef struct
 {
+    ifs_fsd       *fsd;
+    unsigned short instance;
+    char           parms[IFS_PARMS];  ///< What it was made with, blanks around them taken away.
+} poll_entry;
+
+static poll_entry poll[IFS_INSTANCES];
+static unsigned   poll_count;
+
+/** Copies @p parms without the blanks around them. */
+static void copy_parms(char *out, const char *parms)
+{
+    if(!parms) parms = "";
+
+    while(*parms == ' ' || *parms == '\t') parms++;
+
+    base_strlcpy(out, parms, IFS_PARMS);
+
+    size_t length = base_strlen(out);
+
+    while(length && (out[length - 1] == ' ' || out[length - 1] == '\t')) out[--length] = '\0';
+}
+
+bool ifs_poll_room(void) { return poll_count < IFS_INSTANCES; }
+
+/** Puts an instance in the poll: after every other one, but before the built-in FSDs' unless it is one. */
+static bool poll_add(ifs_fsd *fsd, unsigned short instance, const char *parms)
+{
+    if(!ifs_poll_room()) return false;
+
+    unsigned at = poll_count;
+
+    if(!fsd->builtin)
+        while(at && poll[at - 1].fsd->builtin) at--;
+
+    base_memmove(&poll[at + 1], &poll[at], (poll_count - at) * sizeof(poll[0]));
+    poll[at].fsd      = fsd;
+    poll[at].instance = instance;
+    copy_parms(poll[at].parms, parms);
+    poll_count++;
+    return true;
+}
+
+bool ifs_register(ifs_fsd *fsd, const char *parms)
+{
+    if(!ifs_poll_room()) return false;
+
     ifs_fsd **link = &fsds;
 
     while(*link) link = &(*link)->next;
 
-    fsd->next = NULL;
-    *link     = fsd;
+    fsd->next      = NULL;
+    fsd->instances = 1;
+    *link          = fsd;
+    return poll_add(fsd, 0, parms);
+}
+
+int ifs_add_instance(ifs_fsd *fsd, const char *parms)
+{
+    if(!poll_add(fsd, fsd->instances, parms)) return -1;
+
+    return fsd->instances++;
+}
+
+bool ifs_has_instance(const ifs_fsd *fsd, const char *parms)
+{
+    char wanted[IFS_PARMS];
+
+    copy_parms(wanted, parms);
+
+    for(unsigned i = 0; i < poll_count; i++)
+        if(poll[i].fsd == fsd && !base_strcmp(poll[i].parms, wanted)) return true;
+
+    return false;
+}
+
+ifs_fsd *ifs_loaded_from(const char *path)
+{
+    for(ifs_fsd *f = fsds; f; f = f->next)
+        if(f->path[0] && !base_strcasecmp(f->path, path)) return f;
+
+    return NULL;
+}
+
+bool ifs_any_further_instances(void)
+{
+    for(const ifs_fsd *f = fsds; f; f = f->next)
+        if(f->instances > 1) return true;
+
+    return false;
 }
 
 const ifs_fsd *ifs_find_fsd(const char *name)
@@ -48,6 +132,114 @@ const ifs_fsd *ifs_find_fsd(const char *name)
 }
 
 const ifs_fsd *ifs_next_fsd(const ifs_fsd *fsd) { return fsd ? fsd->next : fsds; }
+
+/** An entry point an FSD exports, and where the router keeps it. */
+static const struct
+{
+    const char *name;
+    size_t      offset;
+    bool        optional;
+} entry_points[] = {
+
+#define ENTRY(export, field, optional) {export, __builtin_offsetof(ifs_fsd, field), optional}
+    ENTRY("FS_ATTACH", attach, false),
+    ENTRY("FS_CHDIR", chdir, false),
+    ENTRY("FS_CHGFILEPTRL", chgfileptrl, false),
+    ENTRY("FS_CLOSE", close, false),
+    ENTRY("FS_COMMIT", commit, false),
+    ENTRY("FS_COPY", copy, true),
+    ENTRY("FS_DELETE", delete_file, false),
+    ENTRY("FS_EXIT", exit, false),
+    ENTRY("FS_FILEATTRIBUTE", fileattribute, false),
+    ENTRY("FS_FILEINFO", fileinfo, false),
+    ENTRY("FS_FILELOCKSL", filelocksl, false),
+    ENTRY("FS_FINDCLOSE", findclose, false),
+    ENTRY("FS_FINDFIRST", findfirst, false),
+    ENTRY("FS_FINDFROMNAME", findfromname, false),
+    ENTRY("FS_FINDNEXT", findnext, false),
+    ENTRY("FS_FLUSHBUF", flushbuf, false),
+    ENTRY("FS_FSCTL", fsctl, false),
+    ENTRY("FS_FSINFO", fsinfo, false),
+    ENTRY("FS_INIT", init, false),
+    ENTRY("FS_IOCTL", ioctl, false),
+    ENTRY("FS_MKDIR", mkdir, false),
+    ENTRY("FS_MOUNT", mount, false),
+    ENTRY("FS_MOVE", move, false),
+    ENTRY("FS_NEWSIZEL", newsizel, false),
+    ENTRY("FS_OPENCREATE", opencreate, false),
+    ENTRY("FS_PATHINFO", pathinfo, false),
+    ENTRY("FS_PROCESSNAME", processname, false),
+    ENTRY("FS_READ", read, false),
+    ENTRY("FS_RMDIR", rmdir, false),
+    ENTRY("FS_SHUTDOWN", shutdown, false),
+    ENTRY("FS_VERIFYUNCNAME", verifyuncname, false),
+    ENTRY("FS_WRITE", write, false),
+#undef ENTRY
+};
+
+int ifs_fsd_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why)
+{
+    const char          *name      = lookup(context, "FS_NAME");
+    const unsigned long *attribute = lookup(context, "FS_ATTRIBUTE");
+    size_t               length    = 0;
+
+    base_memset(fsd, 0, sizeof(*fsd));
+
+    if(!name)
+    {
+        *why = "it exports no FS_NAME: it is not a file system driver";
+        return DOS64_E_BAD_FORMAT;
+    }
+
+    for(; length <= 8 && name[length]; length++)
+    {
+        char c = name[length];
+
+        if(!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) break;
+    }
+
+    if(!length || length > 8 || name[length])
+    {
+        *why = "its FS_NAME is not 1 to 8 letters and digits";
+        return DOS64_E_BAD_FORMAT;
+    }
+
+    if(!attribute)
+    {
+        *why = "it exports no FS_ATTRIBUTE";
+        return DOS64_E_BAD_FORMAT;
+    }
+
+    if(!(*attribute & FSA_LARGEFILE))
+    {
+        *why = "it does not set FSA_LARGEFILE: DOS64's sizes are 64-bit";
+        return DOS64_E_BAD_FORMAT;
+    }
+
+    if((*attribute & FSA_VERSION_MASK) != FSA_VERSION(DOS64_IFS_VERSION) || (*attribute & FSA_ADDITIONAL))
+    {
+        *why = "it is built for another version of the installable file systems' interface";
+        return DOS64_E_BAD_FORMAT;
+    }
+
+    for(size_t i = 0; i < sizeof(entry_points) / sizeof(entry_points[0]); i++)
+    {
+        void *address = lookup(context, entry_points[i].name);
+
+        if(!address && !entry_points[i].optional)
+        {
+            *why = entry_points[i].name;
+            return DOS64_E_PROC_NOT_FOUND;
+        }
+
+        base_memcpy((char *)fsd + entry_points[i].offset, &address, sizeof(address));
+    }
+
+    base_memcpy(fsd->name, name, length);
+    fsd->name[length] = '\0';
+    fsd->attribute    = *attribute;
+    return 0;
+}
 
 ifs_vpb *ifs_vpb_get(unsigned short hvpb)
 { return hvpb >= 1 && hvpb <= IFS_VPBS && vpbs[hvpb - 1].fsd ? &vpbs[hvpb - 1] : NULL; }
@@ -132,44 +324,78 @@ static unsigned short new_vpb(const ifs_fsd *fsd, int drive)
 
 unsigned short ifs_vpb_new(const ifs_fsd *fsd, int drive) { return new_vpb(fsd, drive); }
 
+/**
+ * Offers a volume to one instance with MOUNT_MOUNT, on a new VPB: FS_OK with its handle, or why not, @p stop set when
+ * no other instance is to be asked: no VPB is free, or the device failed.
+ */
+static fs_status try_mount(const ifs_fsd *f, unsigned short instance, void *device, uint32_t bsize, uint64_t sectors,
+                           uint16_t flags, int drive, const void *boot, unsigned short *hvpb, bool *stop)
+{
+    unsigned short h = new_vpb(f, drive);
+
+    *stop = !h;
+
+    if(!h) return FS_NO_MEMORY;
+
+    ifs_vpb *v          = &vpbs[h - 1];
+    v->fsi.vpi_hDEV     = device;
+    v->fsi.vpi_bsize    = bsize;
+    v->fsi.vpi_totsec   = sectors;
+    v->fsi.vpi_flags    = flags;
+    v->fsi.vpi_instance = instance;
+
+    begin();
+
+    int error = f->mount(MOUNT_MOUNT, &v->fsi, &v->fsd_part, h, (char *)boot);
+
+    if(!error)
+    {
+        *hvpb = h;
+        return FS_OK;
+    }
+
+    v->fsd = NULL;
+
+    // A device that failed is no volume of any FSD: the poll ends with its error.
+    *stop = io_failed;
+    return io_failed ? FS_IO_ERROR : ifs_status(error);
+}
+
+/** What the poll ends with when no instance took the volume. */
+static fs_status none_took(fs_status result)
+{ return result == FS_CORRUPT || result == FS_UNSUPPORTED ? FS_NOT_FS : result; }
+
 fs_status ifs_mount(void *device, uint32_t bsize, uint64_t sectors, uint16_t flags, int drive, const void *boot,
                     unsigned short *hvpb)
 {
     fs_status result = FS_NOT_FS;
 
-    for(const ifs_fsd *f = fsds; f; f = f->next)
+    for(unsigned i = 0; i < poll_count; i++)
     {
+        const ifs_fsd *f = poll[i].fsd;
+
         if((f->attribute & FSA_REMOTE) || !f->mount) continue;
 
-        unsigned short h = new_vpb(f, drive);
+        bool      stop;
+        fs_status status = try_mount(f, poll[i].instance, device, bsize, sectors, flags, drive, boot, hvpb, &stop);
 
-        if(!h) return FS_NO_MEMORY;
+        if(status == FS_OK || stop) return status;
 
-        ifs_vpb *v        = &vpbs[h - 1];
-        v->fsi.vpi_hDEV   = device;
-        v->fsi.vpi_bsize  = bsize;
-        v->fsi.vpi_totsec = sectors;
-        v->fsi.vpi_flags  = flags;
-
-        begin();
-
-        int error = f->mount(MOUNT_MOUNT, &v->fsi, &v->fsd_part, h, (char *)boot);
-
-        if(!error)
-        {
-            *hvpb = h;
-            return FS_OK;
-        }
-
-        v->fsd = NULL;
-
-        // A device that failed is no volume of any FSD: the poll ends with its error.
-        if(io_failed) return FS_IO_ERROR;
-
-        if(ifs_status(error) != FS_NOT_FS) result = ifs_status(error);
+        if(status != FS_NOT_FS) result = status;
     }
 
-    return result == FS_CORRUPT || result == FS_UNSUPPORTED ? FS_NOT_FS : result;
+    return none_took(result);
+}
+
+fs_status ifs_mount_instance(const ifs_fsd *fsd, unsigned short instance, void *device, uint32_t bsize,
+                             uint64_t sectors, uint16_t flags, int drive, const void *boot, unsigned short *hvpb)
+{
+    if(!fsd || (fsd->attribute & FSA_REMOTE) || !fsd->mount || instance >= fsd->instances) return FS_NOT_FS;
+
+    bool      stop;
+    fs_status status = try_mount(fsd, instance, device, bsize, sectors, flags, drive, boot, hvpb, &stop);
+
+    return status == FS_OK || stop ? status : none_took(status);
 }
 
 void ifs_volume_removed(unsigned short hvpb)
@@ -201,8 +427,8 @@ bool ifs_same_volume(unsigned short a, unsigned short b)
 {
     ifs_vpb *x = ifs_vpb_get(a), *y = ifs_vpb_get(b);
 
-    return x && y && x->fsd == y->fsd && x->fsi.vpi_vid == y->fsi.vpi_vid &&
-           !base_strcmp(x->fsi.vpi_text, y->fsi.vpi_text);
+    return x && y && x->fsd == y->fsd && x->fsi.vpi_instance == y->fsi.vpi_instance &&
+           x->fsi.vpi_vid == y->fsi.vpi_vid && !base_strcmp(x->fsi.vpi_text, y->fsi.vpi_text);
 }
 
 /** The FSD of a target's VPB, made ready to be called; NULL when the VPB is gone. */

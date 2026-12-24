@@ -279,8 +279,8 @@ protected:
         second_fsd.mount = fake_mount<1>;
         first_fsd.exit   = fake_exit<0>;
         second_fsd.exit  = fake_exit<1>;
-        ifs_register(&first_fsd);
-        ifs_register(&second_fsd);
+        ifs_register(&first_fsd, "");
+        ifs_register(&second_fsd, "");
     }
 
     void SetUp() override

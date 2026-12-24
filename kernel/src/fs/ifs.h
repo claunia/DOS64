@@ -20,7 +20,8 @@
  * @file ifs.h
  * @brief The IFS manager's router: file system drivers, their volumes, and the calls to their FS_* entry points (D392).
  *
- * The FSDs are polled in the order they were registered. Each mounted volume and each attached drive has a VPB,
+ * FS_MOUNT polls the FSDs' instances, each the place of the IFS= line or DEVLOAD that made it, in the order they were
+ * made, the FSDs built into DOS64.SYS after every one loaded. Each mounted volume and each attached drive has a VPB,
  * named by its handle from 1. The router calls the FSD of a VPB with the kernel's parts of its structures, and turns
  * its error codes into lib/fs's statuses, which the system calls turn into the program's DOS64_E_* codes: an error met
  * after FSH_DOVOLIO failed is the device's (FS_IO_ERROR), whatever the FSD returned. Names reach it canonical, with
@@ -40,7 +41,10 @@
 #include <fs/fs.h>
 #include <fs/path.h>
 
-#define IFS_VPBS 64  ///< Volumes and attached drives at once, those whose media went with files open included.
+#define IFS_VPBS      64   ///< Volumes and attached drives at once, those whose media went with files open included.
+#define IFS_INSTANCES 32   ///< Places in FS_MOUNT's poll: the instances of every FSD together.
+#define IFS_PARMS     256  ///< The longest parameters of an instance, its terminator included.
+#define IFS_PATH      260  ///< The longest path of an FSD's file, its terminator included.
 
 /** A file system driver: its name, attributes and entry points, as its exports give them or as built in. */
 typedef struct ifs_fsd
@@ -53,6 +57,10 @@ typedef struct ifs_fsd
      * old network redirector's, until its driver becomes an FSD (D392's step 6).
      */
     bool kernel_checks;
+
+    bool           builtin;         ///< Built into DOS64.SYS: polled after every FSD loaded from a file.
+    char           path[IFS_PATH];  ///< The file it was loaded from, canonical; "" for a built-in one.
+    unsigned short instances;       ///< Its instances made so far, numbered from 0.
 
     __typeof__(FS_ATTACH)        *attach;
     __typeof__(FS_CHDIR)         *chdir;
@@ -87,7 +95,7 @@ typedef struct ifs_fsd
     __typeof__(FS_VERIFYUNCNAME) *verifyuncname;
     __typeof__(FS_WRITE)         *write;
 
-    struct ifs_fsd *next;  ///< The next in FS_MOUNT's poll.
+    struct ifs_fsd *next;  ///< The next FSD, in the order they were registered.
 } ifs_fsd;
 
 /** A volume parameter block. */
@@ -127,8 +135,37 @@ typedef struct
     struct fsfsd   fsd;
 } ifs_search;
 
-/** Adds an FSD at the end of FS_MOUNT's poll. */
-void ifs_register(ifs_fsd *fsd);
+/**
+ * Adds an FSD with its first instance, 0, made with @p parms: at the end of FS_MOUNT's poll, but before the built-in
+ * FSDs when it is not one. False when the poll has no room.
+ */
+bool ifs_register(ifs_fsd *fsd, const char *parms);
+
+/** Adds a further instance of a registered FSD, made with @p parms, at the same place: its number, or -1 for no room.
+ */
+int ifs_add_instance(ifs_fsd *fsd, const char *parms);
+
+/** Whether the poll has room for another instance. */
+bool ifs_poll_room(void);
+
+/** Whether an instance of @p fsd was made with exactly these parameters, blanks around them aside. */
+bool ifs_has_instance(const ifs_fsd *fsd, const char *parms);
+
+/** The FSD loaded from the file @p path, compared without regard to case, or NULL. */
+ifs_fsd *ifs_loaded_from(const char *path);
+
+/** Whether any FSD has more than one instance. */
+bool ifs_any_further_instances(void);
+
+/** Looks up an export of an FSD's image by name: its address, or NULL. */
+typedef void *(*ifs_export_lookup)(void *context, const char *name);
+
+/**
+ * Fills @p fsd from an image's exports: FS_NAME, 1 to 8 letters and digits, FS_ATTRIBUTE, with FSA_LARGEFILE and this
+ * interface's version, and every FS_* entry point the kernel calls (FS_COPY may be left out). 0, or
+ * DOS64_E_BAD_FORMAT with why the image is refused in @p why.
+ */
+int ifs_fsd_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why);
 
 /** The FSD of a name, compared without regard to case, or NULL. */
 const ifs_fsd *ifs_find_fsd(const char *name);
@@ -143,11 +180,16 @@ ifs_vpb *ifs_vpb_get(unsigned short hvpb);
 const ifs_fsd *ifs_fsd_of(unsigned short hvpb);
 
 /**
- * Makes a VPB for a volume of @p sectors sectors of @p bsize bytes on @p device, and polls the local FSDs with
- * MOUNT_MOUNT, @p boot its first sector, until one takes it. FS_NOT_FS when none does.
+ * Makes a VPB for a volume of @p sectors sectors of @p bsize bytes on @p device, and polls the local FSDs' instances
+ * with MOUNT_MOUNT, @p boot its first sector, until one takes it, whose number is the VPB's vpi_instance. FS_NOT_FS
+ * when none does.
  */
 fs_status ifs_mount(void *device, uint32_t bsize, uint64_t sectors, uint16_t flags, int drive, const void *boot,
                     unsigned short *hvpb);
+
+/** As ifs_mount(), polling instance @p instance of @p fsd alone. */
+fs_status ifs_mount_instance(const ifs_fsd *fsd, unsigned short instance, void *device, uint32_t bsize,
+                             uint64_t sectors, uint16_t flags, int drive, const void *boot, unsigned short *hvpb);
 
 /** Makes a VPB that @p fsd has without mounting it, for a drive it is attached to: 0 when none is free. */
 unsigned short ifs_vpb_new(const ifs_fsd *fsd, int drive);
@@ -160,7 +202,7 @@ void ifs_release(unsigned short hvpb);
 
 /**
  * Of two VPBs of one drive, whether they are one volume, the same vpi_vid and vpi_text, as a diskette taken out and
- * put back is.
+ * put back is, mounted by the same instance of the same FSD.
  */
 bool ifs_same_volume(unsigned short a, unsigned short b);
 

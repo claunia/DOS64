@@ -152,9 +152,9 @@ protected:
         adapter(fat, "FAT", fat_mount);
         adapter(exfat, "EXFAT", exfat_mount);
         adapter(cdfs, "CDFS", cdfs_mount);
-        ifs_register(&fat);
-        ifs_register(&exfat);
-        ifs_register(&cdfs);
+        ifs_register(&fat, "");
+        ifs_register(&exfat, "");
+        ifs_register(&cdfs, "");
     }
 
     void SetUp() override

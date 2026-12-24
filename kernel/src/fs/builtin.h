@@ -34,7 +34,10 @@
 /** The old redirector's drives' FSD, which vfs_add_network() attaches them to. */
 extern ifs_fsd builtin_redirector_fsd;
 
-/** Registers FAT, EXFAT and CDFS, in that order, the first in FS_MOUNT's poll, and REDIR. */
+/**
+ * Registers FAT, EXFAT and CDFS, in that order, and REDIR: at the end of FS_MOUNT's poll, which the FSDs loaded from
+ * files go before.
+ */
 void builtin_fsds_register(void);
 
 #endif  // DOS64_KERNEL_FS_BUILTIN_H
