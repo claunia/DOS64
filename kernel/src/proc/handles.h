@@ -62,8 +62,8 @@ unsigned sft_size(void);
 /** Takes a free entry of the system file table, with one reference. NULL when the table is full. */
 open_file *sft_alloc(void);
 
-/** Drops a reference; the last one closes the file or device. */
-void sft_release(open_file *f);
+/** Drops a reference; the last one closes the file or device, and tells what its FSD could not do as it closed. */
+fs_status sft_release(open_file *f);
 
 /** The entry of system file number @p sfn, or NULL when it is free. */
 open_file *sft_entry(unsigned long sfn);
@@ -89,7 +89,10 @@ int64_t handle_install(struct process *p, open_file *f, bool inherit);
 /** The entry a handle refers to, or NULL for a handle that is not open. */
 open_file *handle_get(struct process *p, int64_t handle);
 
-/** Closes a handle. Returns 0 or a negated DOS64_E_INVALID_HANDLE. */
+/**
+ * Closes a handle. Returns 0, a negated DOS64_E_INVALID_HANDLE, or the negated error of the file's FSD as it closed, as
+ * a write fault of what it had kept to write: the handle is closed all the same.
+ */
 int64_t handle_close(struct process *p, int64_t handle);
 
 /**

@@ -516,13 +516,16 @@ static int64_t sys_flush(syscall_frame *frame)
     if(status < 0 || f->device) return status;
 
     // The file's entry goes out when it is closed; a flush writes what the volume and the cache hold.
-    ifs_commit(&f->ifs);
+    fs_status committed = ifs_commit(&f->ifs);
 
     const drive *d = drives_get(f->drive);
 
     if(d && d->device && bcache_flush(d->device) != BLOCK_OK) return SYSCALL_ERROR(DOS64_E_WRITE_FAULT);
 
-    return 0;
+    // What the FSD could not write, as a network server's write fault, is a critical error, which Retry commits again.
+    if(committed == FS_IO_ERROR) critical_note(f->drive, NULL, true, 0);
+
+    return syscall_fs_error(committed);
 }
 
 static void time_out(const fs_time *in, dos64_time *out)

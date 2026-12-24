@@ -72,9 +72,11 @@ open_file *sft_alloc(void)
     return NULL;
 }
 
-void sft_release(open_file *f)
+fs_status sft_release(open_file *f)
 {
-    if(!f || !f->references || --f->references) return;
+    fs_status status = FS_OK;
+
+    if(!f || !f->references || --f->references) return FS_OK;
 
     locks_drop_entry(f);
 
@@ -83,7 +85,7 @@ void sft_release(open_file *f)
         unsigned short hvpb = f->ifs.hvpb;
 
         // The last close of the entry: the FSD writes it, with the times the program set, and lets it go.
-        ifs_close(&f->ifs, FS_CL_FORSYS);
+        status = ifs_close(&f->ifs, FS_CL_FORSYS);
         vfs_release(hvpb);
     }
 
@@ -92,6 +94,7 @@ void sft_release(open_file *f)
 
     f->is_file = false;
     f->device  = NULL;
+    return status;
 }
 
 open_file *sft_entry(unsigned long sfn) { return sfn < file_count && files[sfn].references ? &files[sfn] : NULL; }
@@ -168,11 +171,16 @@ int64_t handle_close(process *p, int64_t handle)
     }
 
     // The FSD hears of every close; the entry's last is sft_release's.
-    if(f->is_file && f->references > 1) ifs_close(&f->ifs, still ? FS_CL_ORDINARY : FS_CL_FORPROC);
+    fs_status status = FS_OK;
 
-    sft_release(f);
+    if(f->is_file && f->references > 1) status = ifs_close(&f->ifs, still ? FS_CL_ORDINARY : FS_CL_FORPROC);
 
-    return 0;
+    fs_status last = sft_release(f);
+
+    // What the FSD could not do as it closed, as a network server's write fault of what it had kept, is the program's
+    // error, as DOS's close of a redirected file told it; the handle is closed all the same, so no critical error
+    // offers to retry it.
+    return syscall_fs_error(status != FS_OK ? status : last);
 }
 
 static bool open_device(process *p, int handle, const char *name)

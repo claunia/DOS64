@@ -174,11 +174,22 @@ int fake_read(sffsi *fsi, sffsd *fsd, char *data, unsigned long *length, unsigne
     return 0;
 }
 
-int fake_close(unsigned short type, unsigned short, sffsi *fsi, sffsd *)
+/** Whether an open file is LOST.TXT, whose server lost what was written to it. */
+bool lost(sffsd *fsd)
+{
+    const FakeFile *file;
+
+    std::memcpy(&file, fsd->sfd_work, sizeof(file));
+    return file->name == "LOST.TXT";
+}
+
+int fake_close(unsigned short type, unsigned short, sffsi *fsi, sffsd *fsd)
 {
     fake_of(fsi->sfi_hVPB)->closes[type]++;
-    return 0;
+    return type == FS_CL_FORSYS && lost(fsd) ? ERROR_WRITE_FAULT : 0;
 }
+
+int fake_commit(unsigned short, unsigned short, sffsi *, sffsd *fsd) { return lost(fsd) ? ERROR_WRITE_FAULT : 0; }
 
 /** A search: its directory's next file, in fsd_work. */
 int fake_findsome(Fake *f, fsfsd *fsd, char *data, unsigned short size, unsigned short *count, unsigned short flags)
@@ -268,6 +279,7 @@ void fill(ifs_fsd &fsd, const char *name)
     fsd.opencreate   = fake_opencreate;
     fsd.read         = fake_read;
     fsd.close        = fake_close;
+    fsd.commit       = fake_commit;
     fsd.findfirst    = fake_findfirst;
     fsd.findnext     = fake_findnext;
     fsd.findfromname = fake_findfromname;
@@ -538,6 +550,28 @@ TEST_F(Router, OpensReadsAndClosesCountingTheVolumesUsers)
     // The kernel checks a local driver's sharing modes and locks itself.
     EXPECT_FALSE(ifs_remote_shares(&file));
     EXPECT_FALSE(ifs_remote_locks(&file));
+}
+
+TEST_F(Router, TellsWhatTheFsdCouldNotWriteAsItCommitsAndCloses)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    ifs_file       file;
+
+    fakes[1].files.push_back({"LOST.TXT", {}, 10});
+    target(t, hvpb, "C:\\LOST.TXT");
+    ASSERT_EQ(
+        ifs_open(&t, DOS64_OPEN_READ_WRITE, OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW, 0, &file, nullptr),
+        FS_OK);
+
+    EXPECT_EQ(ifs_commit(&file), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), ERROR_WRITE_FAULT);
+    EXPECT_EQ(ifs_close(&file, FS_CL_ORDINARY), FS_OK);
+
+    // The file is closed all the same, its volume's user given back.
+    EXPECT_EQ(ifs_close(&file, FS_CL_FORSYS), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), ERROR_WRITE_FAULT);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 0u);
 }
 
 TEST_F(Router, SearchesAndStartsThemAgainFromWhereTheyWere)

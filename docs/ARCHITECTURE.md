@@ -11319,7 +11319,9 @@ where the calls already note one for FS_IO_ERROR. lib/fs gains no status, and th
 way. ERROR_GEN_FAILURE stays FS_CORRUPT (the same general failure, which FS_MOUNT's poll takes for a refusal), OS/2's
 ERROR_BUFFER_OVERFLOW is DOS64_E_BUFFER_TOO_SMALL, ERROR_CANNOT_COPY FS_UNSUPPORTED (the kernel copies itself), and
 the kernel's codes from 0xEE00 and each FSD's from 0xEF00 stay a general failure. An error FS_MOUNT refuses a volume
-with is a refusal as before, never the program's error.
+with is a refusal as before, never the program's error. FS_CLOSE's and FS_COMMIT's answers were dropped: a close now
+returns the FSD's error, the handle closed all the same and no critical error offered, since Retry would find it
+closed; a flush (INT 21h AH=68h) returns FS_COMMIT's, as a critical error that Retry commits again.
 
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
@@ -11940,7 +11942,7 @@ FSA_LARGEFILE), staged in `\DOS64` and so in the DOS64 package. What it settles:
 - **CONFIGURE** offers NFS.IFS on its File systems page, as D397 said, which lists every `.IFS` but SMB.IFS: no code
   changes.
 
-2026-12-24, NFS.IFS's errors through the router. A changed verifier's ERROR_WRITE_FAULT, which FS_CLOSE and FS_COMMIT
-return, is no longer the general failure, as the router passes the DOS errors lib/fs has no
+2026-12-24, NFS.IFS's errors through the router. A changed verifier's ERROR_WRITE_FAULT at a close or a flush now
+reaches the program, and its critical error handler at a flush, as the router passes the DOS errors lib/fs has no
 status for (D392's paragraph of this date). ERROR_NOT_SAME_DEVICE and ERROR_CANNOT_MAKE of `nfs3.c` still go through
 `nfsfs.c`'s lib/fs statuses and drivers/fs's adapter, which have none for them, and stay the general failure.

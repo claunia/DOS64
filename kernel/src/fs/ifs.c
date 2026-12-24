@@ -1090,14 +1090,15 @@ fs_status ifs_file_ioctl(ifs_file *file, unsigned short category, unsigned short
     return status;
 }
 
-void ifs_close(ifs_file *file, unsigned short type)
+fs_status ifs_close(ifs_file *file, unsigned short type)
 {
-    const ifs_fsd *f = fsd_of(file->hvpb);
-
-    if(f && f->close) f->close(type, 0, &file->fsi, &file->fsd);
+    const ifs_fsd *f      = fsd_of(file->hvpb);
+    fs_status      status = f && f->close ? ifs_status(f->close(type, 0, &file->fsi, &file->fsd)) : FS_OK;
 
     if(type == FS_CL_FORSYS && ifs_vpb_get(file->hvpb) && ifs_vpb_get(file->hvpb)->users)
         ifs_vpb_get(file->hvpb)->users--;
+
+    return status;
 }
 
 bool ifs_remote_shares(const ifs_file *file)

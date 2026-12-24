@@ -308,8 +308,11 @@ fs_status ifs_file_ioctl(ifs_file *file, unsigned short category, unsigned short
                          unsigned long parameters_length, void *data, unsigned long data_length,
                          unsigned long *returned);
 
-/** FS_CLOSE of @p type; the last, FS_CL_FORSYS, takes the VPB's user back. */
-void ifs_close(ifs_file *file, unsigned short type);
+/**
+ * FS_CLOSE of @p type; the last, FS_CL_FORSYS, takes the VPB's user back. The file is closed whatever the FSD answers,
+ * which is what it could not do, as a write fault of what it had not yet written.
+ */
+fs_status ifs_close(ifs_file *file, unsigned short type);
 
 /** Whether the FSD of an open file checks its sharing modes and locks itself, which the kernel then does not. */
 bool ifs_remote_shares(const ifs_file *file);
