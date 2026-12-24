@@ -20,7 +20,9 @@ the screen after each with the debug monitor's `screen` command on COM1, a few t
    runs to it.
 6. `.W dbgsrc_total` shows in the watches pane; F6 and Down choose `main`'s frame in the call stack, whose locals then
    show; `D @dbgsrc_word L 8` writes its dump to the output pane.
-7. Alt+X brings back DEBUG's prompt, and `Q` ends it; nothing faults.
+7. Shift+F6 twice gives the focus to the registers pane, and PgDn scrolls it to the vector registers: `FCW 037F`,
+   `MXCSR 1F80` and the first of XMM0, YMM0 or ZMM0, as the processor has them; PgUp brings back the general ones.
+8. Alt+X brings back DEBUG's prompt, and `Q` ends it; nothing faults.
 
 The lines are found in `dbgsrc.c` by the `L:` marks at their ends. Every screen read is kept in `screens.log`. Once
 every check has passed, the script deletes its disks in `build/<preset>/lemu/m29-view` and keeps `serial.log` and

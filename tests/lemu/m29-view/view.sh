@@ -27,7 +27,8 @@
 # monitor's "screen" command on COM1. In the view: .BP dbgsrc_compute typed on its command line; F9 runs to it; F8
 # steps over the line with the inlined call, F7 into dbgsrc_square, Alt+F8 out of it; Down three times and F2 set a
 # breakpoint on the function's last line, F9 runs to it; .W dbgsrc_total is watched; F6 goes to the call stack and Down
-# chooses main's frame; D @dbgsrc_word L 8 dumps memory in the output pane; Alt+X leaves the view, and Q ends DEBUG.
+# chooses main's frame; D @dbgsrc_word L 8 dumps memory in the output pane; Shift+F6 twice and PgDn scroll the
+# registers pane to the vector registers, PgUp back; Alt+X leaves the view, and Q ends DEBUG.
 # Each step checks the screen: the title bar's file and line, the source line marked, the call stack, the locals, the
 # watches and the output.
 #
@@ -235,6 +236,14 @@ if wait_log 'VIEW-BEGIN'; then
 
     type_line 'D @dbgsrc_word L 8'
     expect 'a one-letter command writes to the output pane' '^-D @dbgsrc_word L 8' 'debugged'
+
+    # The registers pane, two panes before the call stack, goes on with the vector registers.
+    keys shift-f6 shift-f6 pgdn
+    expect 'the registers pane scrolls to the vector registers' ' FCW +037F' ' MXCSR 1F80' \
+        ' (XMM|YMM|ZMM)0 +[0-9A-F]{16}'
+
+    keys pgup
+    expect 'and back to the general ones' ' RAX [0-9A-F]{16}'
 
     keys alt-x
     expect 'Alt+X leaves the view for the prompt' '^-$'
