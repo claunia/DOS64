@@ -157,6 +157,8 @@ write it.
 tracks and real-time video and sound files cannot be read as files.
 |UDF |indexterm:[UDF]Reads it, with its long names, once the UDF.IFS driver is loaded. DVDs, Blu-ray discs, CDs and DVDs
 written in packets, and some hard disks and USB drives use it. DOS64 does not write it.
+|ext2, ext3, ext4 |indexterm:[ext4]indexterm:[ext2]indexterm:[ext3]Reads them, with their long names, once the
+file system driver EXT4.IFS is loaded. Linux uses them. DOS64 does not write them.
 |===
 
 Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that
@@ -190,6 +192,30 @@ larger files; without it, their ISO 9660.
 
 A UDF drive is read only: copying a file to it, deleting or renaming its files, and giving it a label fail as on a
 write-protected disk.
+
+[[disks-linux]]
+==== Reading Linux Disks
+
+indexterm:[Linux,disks of]indexterm:[EXT4.IFS]
+Linux keeps its files in the ext2, ext3 and ext4 file systems, which a file system driver, EXT4.IFS, reads. Load it
+with a line in CONFIG.SYS (see <<config-file-systems>>):
+
+----
+IFS=C:\DOS64\EXT4.IFS
+----
+
+Each partition of a Linux disk then gets a drive letter, after those of the drives DOS64 reads itself, and DIR, TYPE,
+COPY and XCOPY read its files. Without the driver, Linux's partitions get no letters. To read a disk at once, without
+restarting, type `DEVLOAD C:\DOS64\EXT4.IFS`.
+
+The driver only reads: a command that would change the disk, such as DEL, MD or COPY to it, fails, as on a
+write-protected disk. A disk that Linux did not shut down cleanly is read as Linux left it, and is not changed.
+
+Linux tells upper case from lower case in names, so one directory can hold `README` and `readme`. DIR shows both, and
+each has an 8.3 name of its own, such as `README` and `README~1`; a name typed in another case finds the first of
+them. Names that start with a dot are hidden files, as Linux's programs hide them. A symbolic link shows as the file
+or directory it points to. A name DOS cannot use, because it holds a character such as `:` or `?`, shows by its 8.3
+name.
 
 [[disks-format]]
 === Formatting a Disk

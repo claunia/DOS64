@@ -1,0 +1,49 @@
+.topic EXT4.IFS EXT4
+.title EXT4.IFS (ext2, ext3 and ext4 file system driver)
+EXT4.IFS reads the disks of Linux: volumes of the ext2, ext3 and ext4 file
+systems. Each one gets a drive letter, whose files DIR lists, TYPE shows
+and COPY and XCOPY copy. It only reads: nothing is ever written to these
+disks.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]EXT4.IFS
+
+The driver takes no parameters.
+.page Notes
+A volume Linux did not shut down cleanly, whose journal holds changes not
+yet written in their places, is read as Linux left it last: the driver
+applies the journal's changes in memory as it reads the volume, and the
+disk stays as it is. Volumes of today's Linux are read, with their
+checksums, large directories and files, and small files and directories
+kept inside their inodes. Encrypted files and directories cannot be read,
+and a volume whose journal is on another disk is not read.
+
+Names are shown as Linux keeps them, long names included, and found
+without regard to case, as DOS finds them. Linux tells upper case from
+lower case, so a directory can hold names that differ only by case, such
+as README and readme: DIR shows both, each with its own 8.3 name, and a
+name typed in another case finds the first of them in the directory.
+Every file also has an 8.3 name, made as Windows makes them, for programs
+written for MS-DOS. A name DOS cannot use, with one of \ : * ? " < > | or a
+control character, a dot or a blank at its end, or bytes that are not
+UTF-8, is shown by its 8.3 name alone.
+
+A symbolic link shows as the file or directory it points to, under its own
+name; one that points nowhere, or to itself, is not shown.
+
+Attributes: names that start with a dot are hidden; files their owner may
+not write are read-only; devices, FIFOs and sockets are system files of no
+size, which cannot be opened. Times are local time. The volume's serial
+number is the first eight digits of its UUID.
+
+Related: <IFS>, <DEVLOAD>, <DIR>, <COPY>, <XCOPY>
+.page Examples
+  IFS=C:\DOS64\EXT4.IFS
+    In CONFIG.SYS: makes every Linux volume found a drive.
+
+  DEVLOAD C:\DOS64\EXT4.IFS
+    Loads the driver from the command line.
+
+  XCOPY D:\HOME\ANNA\*.* C:\ANNA /S
+    Copies a Linux user's files, read through EXT4.IFS on drive D:, to C:.

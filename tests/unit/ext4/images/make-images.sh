@@ -112,7 +112,7 @@ DEBUGFS
 make_content "$work/plain" 0
 make_content "$work/huge" 1
 
-for image in ext2 ext3 ext4 ext4-1k inline dirty dirty-csum dirty-1k; do
+for image in ext2 ext3 ext4 ext4-1k inline names dirty dirty-csum dirty-1k; do
     rm -f "$out/$image.img"
 done
 
@@ -213,6 +213,30 @@ jw -b $torn -c $work/torn.blk
 jc
 DEBUGFS
 }
+
+# Names as Linux allows them and DOS does not, for EXT4.IFS's tests: names that differ only by case, one DOS cannot
+# take for its characters, one not UTF-8, one ending in a dot, hidden and read-only files, a FIFO, a link to a
+# directory and one to nothing, and two long names whose aliases would be the same.
+names="$work/names"
+mkdir -p "$names/sub"
+printf 'upper\n' > "$names/README"
+printf 'lower\n' > "$names/readme"
+printf 'mixed\n' > "$names/ReadMe"
+printf 'colon\n' > "$names/colon:name.txt"
+printf 'dot\n' > "$names/trailing."
+printf 'hidden\n' > "$names/.profile"
+printf 'one\n' > "$names/Long File Name One.txt"
+printf 'two\n' > "$names/Long File Name Two.txt"
+printf 'inner\n' > "$names/sub/inner.txt"
+printf 'locked\n' > "$names/readonly.txt"
+chmod 444 "$names/readonly.txt"
+python3 -I -c 'import os, sys; open(os.path.join(sys.argv[1].encode(), b"bad\xff.txt"), "wb").write(b"bad\n")' "$names"
+mkfifo "$names/fifo"
+ln -s sub "$names/dirlink"
+ln -s nowhere "$names/dangling"
+rm -f "$out/names.img"
+mke2fs -q -F -t ext4 -L NAMES -d "$names" "$out/names.img" 8M
+chmod 644 "$names/readonly.txt"
 
 make_dirty "$out/dirty.img" 4096 ""
 make_dirty "$out/dirty-csum.img" 4096 "-c"

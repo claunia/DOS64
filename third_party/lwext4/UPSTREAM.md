@@ -25,7 +25,9 @@ which an indexed directory's still are; `ext4_xattr.c` (GPL-2.0-or-later), exten
 the one it needs, an inode's inline data, itself; `ext4_mkfs.c`, `ext4_mbr.c` and `ext4_partition.c`, which make file
 systems and read partition tables; `ext4_debug.c`, built with its messages off; and the tools, tests, examples,
 block devices, build files and CI. The configuration that `ext4_config.h` includes as `generated/ext4_config.h` is
-DOS64's, in `drivers/fs/ext4`.
+DOS64's, in `drivers/fs/ext4`. `NOTICES.txt` is DOS64's too, not upstream's: the licence notices of the BSD files
+built, gathered from their headers, and the extents' GPL notice, which `packages/DOS64.INI` installs with `LICENSE`
+for EXT4.IFS.
 
 | File | License | SHA-256
 |------|---------|--------

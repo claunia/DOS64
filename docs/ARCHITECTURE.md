@@ -11228,6 +11228,58 @@ as `libext4read.a`, and its unit tests read images mke2fs and debugfs make.
   when asked, the last, as Linux does, at most 40, so the driver decides how DOS shows them. Times are Linux's: 32
   signed bits of seconds and the extra epoch bits, nanoseconds, and the creation time when the inode is large enough.
 
+2026-12-24, EXT4.IFS. The reader is given D392's interface in `drivers/fs/ext4/ext4ifs.c`, which the SDK links with the
+reader, lwext4 and lib/fs's names and lib/nls's code pages into `EXT4.IFS` (FS_NAME "EXT4", FSA_LVL7 and
+FSA_LARGEFILE), staged in `\DOS64`. What D392 and the reader left to the driver:
+
+- **Mounting**: FS_MOUNT reads the superblock's magic number at byte 1080 before it mounts anything, as every volume
+  of the computer is offered to a loaded FSD before the built-in ones; a volume needing a feature the reader lacks is
+  refused, and logged. `vpi_vid` and the serial number are the UUID's first four bytes, as `blkid` writes them first,
+  so that DIR's `1B4E-28BA` is the start of the UUID Linux shows. FSIL_DOS64's file system is `ext4` where the
+  superblock has a feature ext3 lacks (an incompatible one but file types and recovery, or a read-only compatible one
+  but sparse superblocks and large files), `ext3` where it has a journal, else `ext2`, as Linux names them; its
+  clusters are blocks. FS_INIT takes no parameters, and refuses any.
+- **Listings**: names are case-sensitive on the disk and found without regard to case by DOS's programs (D392), and the
+  aliases are the FSD's, unique in their directory, so a directory is listed once, "." and ".." left out, each entry
+  with its alias, and kept: the volume, never written, cannot change under it. The eight most recently used listings
+  are kept per volume, keyed by directory inode and the code page their aliases were made in, so that a code page's
+  change makes them anew as they are used (FSCTL_FUNC_CODEPAGE needs nothing more); a search holds its listing until
+  FS_FINDCLOSE. A search's position is its index in the listing and one, "." and ".." the first two, which
+  FS_FINDFROMNAME resumes from. ".." is the directory's own, its parent on the disk.
+- **Names that differ only by case**: a name is looked up as it was given, then without regard to case
+  (`nls_utf8_casecmp()`), the first in the directory's order where several match, then as an alias. The aliases are
+  given as SMB's (smbfs.c): the names that are 8.3 names in upper case first take themselves, then each other name in
+  the directory's order its own in upper case when nobody has it, else one of `fs_alias_make()`, so of README, readme
+  and ReadMe the first is README and the others README~1 and README~2: each is reached by its exact name and by its
+  alias, and DIR shows all three. Windows' case-sensitive directories do the same.
+- **Names DOS cannot take**: Linux's names are bytes but NUL and `/`; one that is not UTF-8, holds a control character
+  or one of `\ : * ? " < > |`, or ends in a dot or a blank (which DOS64's canonical names lose), is shown by its alias
+  alone, made from the name with each such byte or character as `_`, so that every entry can be listed and opened.
+- **Symbolic links**, which D392 does not mention: a link is shown as what it points to, followed by the reader from
+  the link's directory as Linux follows it (at most 40, absolute ones from the volume's root), under the link's own
+  name and alias: a file or a directory of the target's size, times and inode, which is its file id, as two names of
+  one file share theirs. One that points nowhere or into a loop is left out, as Samba leaves out what it cannot follow.
+  Programs have no call for links, and Linux's users' disks are full of them (`lib -> usr/lib`); a link to an ancestor
+  makes an endless tree, which XCOPY /S follows until its paths are too long, as on a share Samba serves.
+- **Attributes**, which ext4 does not keep: directories 10h; regular files 20h (archive, as a file never backed up),
+  and 01h when their owner may not write them; devices, FIFOs and sockets 04h, of no size, and refused by FS_OPENCREATE
+  with ERROR_ACCESS_DENIED, as are encrypted files; names that start with a dot, which Linux's tools hide, 02h.
+- **Times**: UTC seconds through `dos64k_local_time()`, the hundredths from the nanoseconds; a year outside 1 to 9999 is
+  0, unknown. The creation time is the inode's where it is large enough to keep one, else the last write time, as an
+  ext2 or ext3 inode of 128 bytes keeps none.
+- **Paths**: FS_PATHINFO's level 7 and FSCTL_FUNC_RECODE give each name of the path as the disk shows it, or its alias
+  where the path gave the alias, as lib/fs's walk gives them; RECODE finds the aliases in listings of the path's code
+  page and writes them in the active one.
+- **Memory**: `ext4_user_*` over `dos64k_alloc()` and `dos64k_free()`, each block led by its size for
+  `ext4_user_realloc()`, which lwext4 declares though the files built do not call it.
+- **Serialised calls**: the kernel runs one operation at a time and never enters a file system while one of its
+  operations waits (D156, D392), so a volume's reader is used by one caller at a time without a lock; the driver's
+  static path buffers rely on the same.
+- **Tested** on the host through the kernel's router, the FSD made from its exports
+  (`tests/unit/ext4/ext4ifs_tests.cpp`), on the reader's images and one of names DOS cannot take, and in LEMU on disks
+  mke2fs made, partitioned as Linux partitions them, an ext3 one with a dirty journal and an ext4 one with inline data
+  (`tests/lemu/m30-ext4`).
+
 ### D395: btrfs is read by GRUB's driver, patched, behind a reader of DOS64's; the root is the default subvolume
 
 2026-12-24. M30's btrfs is GRUB 2.14's `grub-core/fs/btrfs.c` and the RAID 6 recovery it calls, imported unmodified

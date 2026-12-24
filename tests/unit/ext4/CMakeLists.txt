@@ -39,3 +39,14 @@ set_target_properties(ext4_lwext4 PROPERTIES C_STANDARD 17)
 dos64_add_unit_test(ext4_tests SOURCES ext4read_tests.cpp "${ext4}/ext4read.c" LIBRARIES ext4_lwext4)
 target_compile_definitions(ext4_tests PRIVATE DOS64_EXT4_IMAGES="${DOS64_EXT4_IMAGES}")
 add_dependencies(ext4_tests ext4_test_images)
+# EXT4.IFS through the kernel's router, made from its exports as the kernel makes a loaded FSD, on the same images; the
+# test gives the FSH_* helpers and dos64k_* functions the driver and the router call.
+set(kernel "${PROJECT_SOURCE_DIR}/kernel")
+
+dos64_add_unit_test(ext4ifs_tests
+    SOURCES ext4ifs_tests.cpp "${ext4}/ext4ifs.c" "${ext4}/ext4read.c" "${kernel}/src/fs/ifs.c"
+    LIBRARIES ext4_lwext4 dos64_base dos64_fs)
+target_include_directories(ext4ifs_tests PRIVATE "${kernel}/src" "${kernel}/include")
+target_compile_definitions(ext4ifs_tests PRIVATE DOS64_EXT4_IMAGES="${DOS64_EXT4_IMAGES}" DOS64_KERNEL_BUILD=1)
+target_compile_options(ext4ifs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
+add_dependencies(ext4ifs_tests ext4_test_images)
