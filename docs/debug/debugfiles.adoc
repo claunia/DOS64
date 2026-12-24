@@ -32,6 +32,7 @@ For each image, DEBUG takes the first of these that holds debugging information 
 
 . The image itself, built with `-g`.
 . The debug file beside it: the image's name with the extension `.DBG`, in the same directory.
+. The PDB file that the image names, beside it, in the same directory.
 . The symbol tree of DOS64, the directory `SYMBOLS` in the directory DEBUG was started from, `\DOS64\SYMBOLS`.
 . The directories that the `DBGPATH` environment variable lists, separated by semicolons. Each may be a symbol tree,
 laid out as DOS64's is, or a plain directory holding debug files by their names.
@@ -40,11 +41,42 @@ A debug file is taken only when it was made from the same build of the image, as
 not is passed over, and DEBUG goes on looking. An image for which none is found is debugged without its source: DEBUG
 still knows the names it exports.
 
-NOTE: To be written: the PDB file that an image names, which DEBUG will look for beside the image.
+indexterm:[PDB files,finding]
+An image built with a PDB file names it, with the path the linker wrote it to. DEBUG takes only the file name from
+that path and looks for it in the image's directory, as the path may be one of the computer the image was built on;
+it does not look for PDB files in the symbol tree or in the directories of `DBGPATH`. Here SHAPES.EXE and GEOM.DLL
+were built with PDB files, as Chapter 2 shows, and DEBUG reads their lines from them, stopping at a line and stepping
+to the next:
 
-`.DLL` shows what DEBUG found for each image: the program and its DLLs, where each was loaded, the file it was loaded
-from, and where its debugging information came from. Here `SHAPES.EXE` carries its own, and ``GEOM.DLL``'s is in
-`GEOM.DBG`, beside it:
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-.DLL
+00000001005A9000 0000000100624FFF  C:\SHAPES\SHAPES.EXE  C:\SHAPES\SHAPES.pdb
+0000000100628000 0000000100671FFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.pdb
+-.BP SHAPES.C:12
+Breakpoint 1 at 00000001005AA6D8  add_area+18  C:\SHAPES\SHAPES.C:12
+-G
+Breakpoint 1, hit 1
+RAX=000000000000000C  RBX=0000000100B11040  RCX=00000001005E0010  RDX=0000000100B11040
+RSI=0000000100B11010  RDI=0000000000000001  RBP=0000000100B10F50  RSP=0000000100B10EE0
+R8 =0000000100B11010  R9 =0000000000000000  R10=0000000100B11000  R11=0000000100B11030
+R12=0000000100B11053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100B11065
+RIP=00000001005AA6D8  NV UP EI PL NZ NA PE NC
+00000001005AA6D8 8B44242C             MOV     EAX,[RSP+2C]  [0000000100B10F0C]=0000000C
+00000001005AA6D8  add_area+18  C:\SHAPES\SHAPES.C:12
+   12      total += area;
+-.S
+00000001005AA6E8  add_area+28  C:\SHAPES\SHAPES.C:13
+   13      return area;
+-Q
+....
+
+A PDB file is taken, as a debug file is, only when it was made with the same build of the image.
+
+For an image built with DWARF, `.DLL` shows what DEBUG found for each image: the program and its DLLs, where each
+was loaded, the file it was loaded from, and where its debugging information came from. Here `SHAPES.EXE` carries its
+own, and ``GEOM.DLL``'s is in `GEOM.DBG`, beside it:
 
 [%autofit]
 ....

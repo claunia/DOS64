@@ -107,7 +107,29 @@ it. The samples' makefile does them with `MAKE DEBUG=split`.
 indexterm:[PDB files,making]
 `-gcodeview` makes clang write CodeView instead of DWARF, and `-Wl,--pdb=` makes the linker put it into a PDB file
 beside the program, named as the program with the extension `.pdb`; a name after the `=` gives the PDB file another
-name:
+name. On DOS64, the DLL and the program of the example are built so:
+
+....
+C:\SHAPES>CLANG -g -gcodeview -shared GEOM.C -o GEOM.DLL -Wl,--pdb=
+C:\SHAPES>CLANG -g -gcodeview SHAPES.C GEOM.DLL -o SHAPES.EXE -Wl,--pdb=
+C:\SHAPES>DIR
+ Volume in drive C is DOS64          Serial number is 0e21:2618
+ Directory of  C:\SHAPES\*
+
+12-24-2026   6:55          <DIR>  .
+12-24-2026   6:55          <DIR>  ..
+12-24-2026   6:55            178  GEOM.C
+12-24-2026   6:57         11,264  GEOM.DLL
+12-24-2026   6:55            277  GEOM.H
+12-24-2026   6:57        114,688  GEOM.pdb
+12-24-2026   6:55            456  SHAPES.C
+12-24-2026   6:57        217,088  SHAPES.EXE
+12-24-2026   6:57        172,032  SHAPES.pdb
+        515,983 bytes in 7 files and 0 dirs    528,384 bytes allocated
+  1,584,603,136 bytes free
+....
+
+On another computer, the same options are given to the SDK's clang:
 
 ----
 $SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview SHAPES.C GEOM.DLL \
@@ -117,4 +139,6 @@ $SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview SHAPES.C GEOM.DLL \
 A CMake project configured with `-DDOS64_DEBUG_FORMAT=CodeView` does both in its configurations with debugging
 information, and the samples' makefile with `MAKE DEBUG=pdb`.
 
-NOTE: To be written: how DEBUG uses the PDB files it finds.
+The program and the DLL then carry no debugging information of their own: they name their PDB files, and carry the
+same identifier as them. Keep each PDB file beside the program or the DLL it was made with, where DEBUG looks for it,
+as Chapter 3 tells; Chapter 1 tells what DEBUG shows from it.

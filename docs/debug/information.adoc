@@ -82,8 +82,51 @@ CodeView is the form of debugging information of Microsoft's compilers. The SDK'
 linker then puts it in a PDB file beside the program, which the program names. Chapter 2 tells how to build a program
 so.
 
-NOTE: To be written. This section will describe how DEBUG reads PDB files, what it takes from them, and how it finds
-the PDB file a program names.
+DEBUG reads the PDB file of a program or a DLL into the same description of it as DWARF: its lines, its functions and
+the calls inlined into them, its variables with their types and their locations, and its scopes. Every command works
+the same on a program described by a PDB file as on one described by DWARF; the program's call frames come from the
+program itself, which carries them whatever its form of debugging information. Chapter 3 tells where DEBUG finds the
+PDB file.
+
+What DEBUG shows from a PDB file differs from what it shows from DWARF in a few ways, which come from CodeView itself:
+
+* Types are named as Microsoft's compilers name them. A C structure is named without `struct`, `rect` rather than
+`struct rect`, and the arguments of a C{pp} template are written without spaces, `geo::table<long,3>` rather than
+`geo::table<long, 3>`.
+* A variable that an optimised program keeps in parts, each in a register of its own, as it may keep a small
+structure, has no location that DEBUG follows: DEBUG says it is optimized out.
+
+Here AREAS.CPP, the C{pp} program of Chapter 8, is built with a PDB file and stopped in `measure`. Its types are named
+as CodeView names them:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG AREAS.EXE
+-.BP measure
+Breakpoint 1 at 0000000100A116F9  measure+9  C:\SHAPES\AREAS.CPP:34
+-G
+Breakpoint 1, hit 1
+RAX=0000000100C18F30  RBX=0000000100D29040  RCX=0000000100C18F30  RDX=0000000000000001
+RSI=0000000100D29010  RDI=0000000000000001  RBP=0000000100C18F50  RSP=0000000100C18EA0
+R8 =0000000000000003  R9 =0000000000000004  R10=0000000100D29000  R11=0000000100D29030
+R12=0000000100D29053  R13=FFFFFFFFFFFFFFEC  R14=0000000000000014  R15=0000000100D29064
+RIP=0000000100A116F9  NV UP EI PL NZ NA PE NC
+0000000100A116F9 488B4C2430           MOV     RCX,[RSP+30]  [0000000100C18ED0]=0000000100C18F30
+0000000100A116F9  measure+9  C:\SHAPES\AREAS.CPP:34
+   34      int result = s.area();
+-.K
+>0  0000000100A116F9  measure(s={...})  C:\SHAPES\AREAS.CPP:34
+ 1  0000000100A1168A  main()  C:\SHAPES\AREAS.CPP:44
+ 2  0000000100A113D9  AREAS.EXE+13D9
+-.F 1
+>1  0000000100A1168A  main()  C:\SHAPES\AREAS.CPP:44
+-.V
+geo::rectangle r = {<geo::shape> = {_vptr$shape = 0x0000000100A55038, id = 1}, width = 3, height = 4}
+geo::table<long,3> sums = {items = {0, 0, 0}}
+-.P &sums
+(geo::table<long,3> *) 0x0000000100C18F20
+-Q
+....
 
 === Matching a Debug File to Its Program
 
