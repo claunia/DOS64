@@ -37,8 +37,9 @@
  * quarter more, and 128 MiB at least, free for the user.
  *
  * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
- * is set, so that the same files give the same images. The system files in a volume's root, DOS64.SYS and LOGO.SYS,
- * are read-only, hidden and system, as DOS's IO.SYS and MSDOS.SYS were.
+ * is set, so that the same files give the same images. The system files in a volume's root, DOS64.SYS, LOGO.SYS and
+ * the mini file system drivers the loader reads beside DOS64.SYS (FAT.MFS, EXFAT.MFS, CDFS.MFS), are read-only, hidden
+ * and system, as DOS's IO.SYS and MSDOS.SYS were.
  */
 
 #define _GNU_SOURCE
@@ -177,7 +178,11 @@ static bool check(fs_status status, const char *what, const char *path)
 }
 
 /** The system files, read-only, hidden and system in a volume's root. */
-static bool system_file(const char *name) { return !strcasecmp(name, "DOS64.SYS") || !strcasecmp(name, "LOGO.SYS"); }
+static bool system_file(const char *name)
+{
+    return !strcasecmp(name, "DOS64.SYS") || !strcasecmp(name, "LOGO.SYS") || !strcasecmp(name, "FAT.MFS") ||
+           !strcasecmp(name, "EXFAT.MFS") || !strcasecmp(name, "CDFS.MFS");
+}
 
 static bool copy_file(fs_volume *volume, const fs_entry *directory, const char *name, const char *path, bool root)
 {

@@ -114,13 +114,28 @@ EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, U
 /** Writes @p size bytes of @p data to the file @p path of @p root, made anew when it is there. */
 EFI_STATUS file_write(EFI_FILE_PROTOCOL *root, const CHAR16 *path, const void *data, UINTN size);
 
+/** The mini file system driver of the boot volume (D392): <FS_NAME>.MFS, beside DOS64.SYS. */
+typedef struct
+{
+    char  name[16];  ///< Its file's name, "FAT.MFS".
+    void *data;      ///< Its bytes, from AllocatePool.
+    UINTN size;
+} loader_mini;
+
 /**
  * Looks for a file on the volumes the firmware cannot read, through Block I/O and lib/fs: ISO9660 discs and exFAT
  * partitions. The disk the loader came from goes first. Reads the file as file_read() does; @p source gets the handle
- * whose device path tells the kernel its boot drive.
+ * whose device path tells the kernel its boot drive, and @p mini, unless NULL, the mini driver of the volume's file
+ * system, read from its root: its data NULL when the volume has none.
  * @param path The path on the volume, such as "\\DOS64.SYS".
  */
-EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source);
+EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source, loader_mini *mini);
+
+/**
+ * Reads the mini driver of a volume the firmware reads, @p handle's, from its root: EXFAT.MFS when its first sector
+ * says exFAT, else FAT.MFS. EFI_NOT_FOUND when the volume has none.
+ */
+EFI_STATUS volume_read_firmware_mini(EFI_HANDLE handle, loader_mini *mini);
 
 /**
  * Reads a file from another volume the firmware reads itself (FAT), those on the loader's disk first, and gives the

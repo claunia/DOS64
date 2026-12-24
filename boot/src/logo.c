@@ -54,7 +54,7 @@ void logo_load(EFI_FILE_PROTOCOL *root, const loader_config *config, dos64_boot_
     // Beside DOS64.SYS, wherever it is.
     if(status == EFI_NOT_FOUND) status = volume_read_firmware_file(path, &file, &size, &source);
 
-    if(status == EFI_NOT_FOUND) status = volume_read_file(name, &file, &size, &source);
+    if(status == EFI_NOT_FOUND) status = volume_read_file(name, &file, &size, &source, NULL);
 
     if(EFI_ERROR(status))
     {

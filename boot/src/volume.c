@@ -167,8 +167,17 @@ static EFI_STATUS read_from(fs_volume *volume, const char *path, void **data, UI
     return EFI_SUCCESS;
 }
 
-/** Tries to read @p path from the volume on a Block I/O device. */
-static EFI_STATUS try_device(EFI_HANDLE handle, block_device *b, const char *path, void **data, UINTN *size)
+/** The mini driver's file of a lib/fs driver's file system: its FS_NAME, as FAT.IFS, EXFAT.IFS and CDFS.IFS have. */
+static const char *mini_name(const fs_driver *driver)
+{
+    if(driver == &fs_iso9660_driver) return "CDFS.MFS";
+
+    return driver == &fs_exfat_driver ? "EXFAT.MFS" : "FAT.MFS";
+}
+
+/** Tries to read @p path, and the mini driver of its file system, from the volume on a Block I/O device. */
+static EFI_STATUS try_device(EFI_HANDLE handle, block_device *b, const char *path, void **data, UINTN *size,
+                             loader_mini *mini)
 {
     static const EFI_GUID block_io_guid = EFI_BLOCK_IO_PROTOCOL_GUID;
 
@@ -194,12 +203,23 @@ static EFI_STATUS try_device(EFI_HANDLE handle, block_device *b, const char *pat
 
     if(!EFI_ERROR(status)) log_info("found %s on the %s volume of another device", path, volume->driver->name);
 
+    if(!EFI_ERROR(status) && mini)
+    {
+        char mini_path[24] = "\\";
+
+        base_strlcpy(mini->name, mini_name(volume->driver), sizeof(mini->name));
+        base_strlcat(mini_path, mini->name, sizeof(mini_path));
+
+        // Without it, DOS64.SYS cannot read the volume it is on: the loader then stops, as without DOS64.SYS.
+        if(EFI_ERROR(read_from(volume, mini_path, &mini->data, &mini->size))) mini->data = NULL;
+    }
+
     fs_unmount(volume);
 
     return status;
 }
 
-EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source)
+EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source, loader_mini *mini)
 {
     static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
     static const EFI_GUID      block_io_guid     = EFI_BLOCK_IO_PROTOCOL_GUID;
@@ -234,7 +254,7 @@ EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HAND
 
             if(handles[i] == loaded_image->DeviceHandle || on_disk(where, boot, prefix) != (pass == 0)) continue;
 
-            status = try_device(handles[i], &b, path, data, size);
+            status = try_device(handles[i], &b, path, data, size, mini);
 
             if(status == EFI_NOT_FOUND) continue;
 
@@ -303,5 +323,46 @@ EFI_STATUS volume_read_firmware_file(const CHAR16 *path, void **data, UINTN *siz
 
     BS->FreePool(handles);
 
+    return status;
+}
+
+EFI_STATUS volume_read_firmware_mini(EFI_HANDLE handle, loader_mini *mini)
+{
+    static const EFI_GUID            block_io_guid    = EFI_BLOCK_IO_PROTOCOL_GUID;
+    static const EFI_GUID            file_system_guid = EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
+    EFI_BLOCK_IO_PROTOCOL           *io;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *file_system;
+    EFI_FILE_PROTOCOL               *root;
+    bool                             exfat = false;
+
+    // The volume's first sector tells exFAT, which some firmware reads; any other volume the firmware reads is FAT.
+    if(!EFI_ERROR(BS->HandleProtocol(handle, &block_io_guid, (void **)&io)) && io->Media->MediaPresent &&
+       io->Media->BlockSize >= 512)
+    {
+        uint8_t *sector = pool_allocate(io->Media->BlockSize);
+
+        if(sector && !EFI_ERROR(io->ReadBlocks(io, io->Media->MediaId, 0, io->Media->BlockSize, sector)))
+            exfat = !base_memcmp(sector + 3, "EXFAT   ", 8);
+
+        pool_free(sector);
+    }
+
+    base_strlcpy(mini->name, exfat ? "EXFAT.MFS" : "FAT.MFS", sizeof(mini->name));
+
+    CHAR16 path[24] = u"\\";
+    size_t at       = 1;
+
+    for(const char *c = mini->name; *c && at + 1 < sizeof(path) / sizeof(path[0]); c++) path[at++] = (CHAR16)*c;
+
+    path[at] = 0;
+
+    EFI_STATUS status = BS->HandleProtocol(handle, &file_system_guid, (void **)&file_system);
+
+    if(!EFI_ERROR(status)) status = file_system->OpenVolume(file_system, &root);
+
+    if(EFI_ERROR(status)) return status;
+
+    status = file_read(root, path, &mini->data, &mini->size);
+    root->Close(root);
     return status;
 }

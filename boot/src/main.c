@@ -115,15 +115,33 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 
+    // The mini file system driver of the volume DOS64.SYS is on, beside it, through which DOS64.SYS reads that volume
+    // until its full driver is loaded (D392).
+    loader_mini mini = {0};
+    EFI_HANDLE  from = NULL;
+
+    if(!EFI_ERROR(status))
+    {
+        static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+        EFI_LOADED_IMAGE_PROTOCOL *loaded_image;
+
+        if(!EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image)))
+            from = loaded_image->DeviceHandle;
+    }
+
     // Not on the volume the loader came from: on another FAT volume, such as the DOS partition beside the EFI System
-    // Partition the firmware started the loader from, or on one only DOS64 reads, such as the ISO9660 tree of a CD.
+    // Partition the firmware started the loader from, or on one only DOS64 reads, such as the ISO9660 tree of a CD,
+    // whose mini driver is read with it.
     if(status == EFI_NOT_FOUND)
     {
         EFI_HANDLE source;
 
         status = volume_read_firmware_file(u"\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
 
-        if(status == EFI_NOT_FOUND) status = volume_read_file("\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
+        if(!EFI_ERROR(status))
+            from = source;
+        else if(status == EFI_NOT_FOUND)
+            status = volume_read_file("\\DOS64.SYS", &kernel_file, &kernel_file_size, &source, &mini);
 
         if(!EFI_ERROR(status)) info_set_boot_device(source);
     }
@@ -135,6 +153,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     }
 
     log_info("read \\DOS64.SYS, %llu bytes", (unsigned long long)kernel_file_size);
+
+    status = from ? volume_read_firmware_mini(from, &mini) : mini.data ? EFI_SUCCESS : EFI_NOT_FOUND;
+
+    if(EFI_ERROR(status))
+    {
+        log_error("cannot read \\%s", mini.name);
+        return fail(status);
+    }
+
+    log_info("read \\%s, %llu bytes", mini.name, (unsigned long long)mini.size);
 
     status = kernel_load(kernel_file, kernel_file_size, &kernel);
     BS->FreePool(kernel_file);
@@ -206,6 +234,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     // Set first, for the squares (D077).
     info->flags = config.flags;
     base_memcpy(info->usb_storage_quirks, config.usb_storage_quirks, sizeof(info->usb_storage_quirks));
+    info->mini_fsd_physical = (uint64_t)(uintptr_t)mini.data;
+    info->mini_fsd_size     = mini.size;
 
     status = exit_boot_services(&map, info);
 

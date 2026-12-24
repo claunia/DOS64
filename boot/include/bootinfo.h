@@ -35,7 +35,7 @@
 
 /// "DOS64BI" plus a zero, little endian.
 #define DOS64_BOOTINFO_MAGIC   0x0049423436534F44ULL
-#define DOS64_BOOTINFO_VERSION 5
+#define DOS64_BOOTINFO_VERSION 6
 
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
@@ -155,6 +155,10 @@ typedef struct
 
     // Version 5.
     char usb_storage_quirks[DOS64_USB_QUIRKS_MAX];  ///< LOADER.INI's usb-storage.quirks=, as written; empty for none.
+
+    // Version 6.
+    uint64_t mini_fsd_physical;  ///< The boot volume's mini file system driver, <FS_NAME>.MFS, as read (D392).
+    uint64_t mini_fsd_size;      ///< Its bytes, in the loader's memory, which the kernel copies before taking it back.
 } dos64_boot_info;
 
 /** The kernel entry point, called with the Microsoft x64 ABI, interrupts disabled and the loader's page tables. */
