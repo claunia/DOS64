@@ -21,8 +21,8 @@
 set(nfs "${PROJECT_SOURCE_DIR}/drivers/nfs")
 
 dos64_add_unit_test(nfs_tests
-    SOURCES nfs3_tests.cpp oncrpc_tests.cpp rpcbind_tests.cpp xdr_tests.cpp "${nfs}/mount.c"
-            "${nfs}/nfs3.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c"
+    SOURCES nfs3_tests.cpp nlm_tests.cpp oncrpc_tests.cpp rpcbind_tests.cpp xdr_tests.cpp "${nfs}/mount.c"
+            "${nfs}/nfs3.c" "${nfs}/nlm.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c"
     LIBRARIES dos64_base)
 target_include_directories(nfs_tests PRIVATE "${nfs}" "${PROJECT_SOURCE_DIR}/kernel/include")
 

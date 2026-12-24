@@ -11840,3 +11840,42 @@ over and TIME-WAIT; LEMU's `m31-resvport` scenario has the test driver RESVTEST.
 while QEMU captures the network, the capture showing the connections from 1023 and 1022 and an ordinary one from
 49152 up. NFS.INI's `Secure=Yes` is thus supported, for NFS.IFS's task to take. A program's stream socket that
 `dos64_bind()` gave a port now connects from it, which `dos64_connect()` had ignored.
+
+2026-12-24, NFSv3, MOUNT, NLM and NSM. `mount.c` (MNT, UMNT, EXPORT), `nfs3.c` (every procedure NFS.IFS calls: NULL,
+GETATTR, SETATTR with its guard, LOOKUP, ACCESS, READLINK, READ, WRITE, CREATE in its three modes, MKDIR, SYMLINK,
+REMOVE, RMDIR, RENAME, READDIR, READDIRPLUS, FSSTAT, FSINFO, PATHCONF, COMMIT) and `nlm.c` (NLM v4's TEST, LOCK,
+NM_LOCK, CANCEL, UNLOCK, FREE_ALL, and NSM's SM_NOTIFY) are synchronous calls on an ONC RPC client, each giving one
+number: the server's nfsstat3 (MOUNT's mountstat3 shares its numbers) or nlm4_stats, or NFS3_E_RPC plus the
+oncrpc_status of a call that failed below them. They are unit tested on exchanges recorded with unfs3 0.11.0 (MOUNT and
+NFSv3, on a real directory), nfs-ganesha 6.5 (NLM, READDIRPLUS, a user's refusals), rpc.statd and rpcbind, all run
+without root in a network namespace of their own; each call is compared byte for byte with what the servers accepted,
+and Wireshark dissects every recorded call and reply without a fault. What the servers showed:
+
+- **Locks are NM_LOCK's, not LOCK's.** A monitored NLM_LOCK makes the server's lock manager ask its own rpc.statd to
+  watch the client; ganesha with no rpc.statd to reach answers NLM4_DENIED_NOLOCKS (recorded), and a server watches the
+  client by its address, not by the name SM_NOTIFY would give. NM_LOCK (procedure 22), the unmonitored lock PC-NFS's
+  clients took, is granted either way, so NFS.IFS locks with NM_LOCK, `block` false as before, and TEST, UNLOCK and
+  FREE_ALL. In place of SM_NOTIFY, once per boot for each server before its first lock, NFS.IFS sends NLM's FREE_ALL
+  with its caller name and the same state number, which frees the locks an earlier boot of this machine left (recorded:
+  ganesha frees an NM_LOCK on it). SM_NOTIFY stays in `nlm.c`, unused; NFS.INI's `NSMPort=` is not needed.
+- **Errors as DOS's**: NFS3ERR_PERM, ACCES, ISDIR and BADTYPE are ERROR_ACCESS_DENIED; NOENT, STALE and BADHANDLE
+  ERROR_FILE_NOT_FOUND; NOTDIR and REMOTE ERROR_PATH_NOT_FOUND; EXIST ERROR_FILE_EXISTS; XDEV ERROR_NOT_SAME_DEVICE;
+  INVAL and NOT_SYNC ERROR_INVALID_PARAMETER; FBIG, NOSPC and DQUOT ERROR_DISK_FULL; ROFS ERROR_WRITE_PROTECT; MLINK
+  ERROR_CANNOT_MAKE; NAMETOOLONG ERROR_INVALID_NAME; NOTEMPTY ERROR_DIR_NOT_EMPTY; NODEV and NOTSUPP
+  ERROR_NOT_SUPPORTED; TOOSMALL ERROR_BUFFER_OVERFLOW; NXIO and JUKEBOX ERROR_NOT_READY; IO, SERVERFAULT, BAD_COOKIE and
+  any other ERROR_GEN_FAILURE. Below NFS: a lost connection ERROR_NOT_READY, as smbfs's; AUTH_ERROR
+  ERROR_NETWORK_ACCESS_DENIED; a program, version or procedure the server has not ERROR_NOT_SUPPORTED (for NLM, the
+  server without a lock manager); a broken reply ERROR_GEN_FAILURE. NLM4_DENIED, BLOCKED, DENIED_GRACE_PERIOD (once its
+  15 seconds are spent) and DEADLCK are ERROR_LOCK_VIOLATION; DENIED_NOLOCKS ERROR_SHARING_BUFFER_EXCEEDED; ROFS
+  ERROR_WRITE_PROTECT; STALE_FH ERROR_INVALID_HANDLE; FBIG ERROR_INVALID_PARAMETER; FAILED ERROR_GEN_FAILURE. These are
+  DOS errors, not lib/fs's statuses, as lib/fs has no status for a refused access: NFS.IFS's task settles how they pass
+  through drivers/fs's adapter.
+- **unfs3 has no READDIRPLUS** (NFS3ERR_NOTSUPP, recorded): the fallback to READDIR and LOOKUP above is needed.
+- **ganesha answers a READDIR whose count holds no entry with none and eof false**: asked again it would answer the same
+  for ever, so `nfs3.c` makes such a reply NFS3ERR_TOOSMALL.
+- **unfs3 sends a file's type bits in `mode`** (040755 for a directory): only its low 12 bits are taken as the mode.
+- **No COMMIT after FILE_SYNC**: nfs4j fails COMMIT although its WRITEs answer FILE_SYNC, so NFS.IFS commits only what
+  went UNSTABLE or DATA_SYNC and was not answered FILE_SYNC; a file all of whose writes came back FILE_SYNC is not
+  committed at its close.
+- **ganesha serves MOUNT and NLM on ports of their own**, apart from NFS's, as rpcbind says or NFS.INI's `MountPort=`
+  and `NLMPort=` give.

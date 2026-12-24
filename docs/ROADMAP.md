@@ -2342,7 +2342,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [x] Connections from reserved ports for `NFS.INI`'s `Secure=Yes`: `dos64k_tcp_connect_reserved()` in
         `<dos64/driver.h>` (driver ABI 18), from a free port of 1023 down to 512, TIME-WAIT kept per peer; unit tested,
         and seen in a capture by the LEMU scenario `m31-resvport`
-  - [ ] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
+  - [x] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
         COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
         tested on recorded exchanges
   - [ ] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE X: server:/export` (NET sending
