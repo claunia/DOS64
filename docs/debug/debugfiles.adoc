@@ -129,7 +129,8 @@ debugging information that is kept apart from them, in debug files that are not 
 
 === Debug Packages
 
+[NOTE]
 indexterm:[debug packages]
-NOTE: To be written. This section will describe the debug packages that hold the debug files of DOS64's packages, the
+To be written. This section will describe the debug packages that hold the debug files of DOS64's packages, the
 repository that offers them, and how PKG adds that repository and installs, upgrades and removes them with the
 packages they belong to.
