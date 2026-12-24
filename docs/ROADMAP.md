@@ -2198,7 +2198,12 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
       given DOS64's `.IFS` one. What lwext4 lacks is written for DOS64: inline data, and the journal of a disk not
       cleanly unmounted, whose transactions are applied in memory so that its last state is read, the disk itself
       never written. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a reference
-- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic
+- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: a port of GRUB's btrfs reader (`grub-core/fs/btrfs.c`),
+      GPL-3.0-or-later, imported in `third_party/` with its origin, version and license, GRUB's disk and file
+      interfaces given DOS64's `.IFS` ones: its trees, chunks and devices (RAID 0, 1, 10, 5 and 6, a volume over
+      several disks), subvolumes, and files compressed with zlib, LZO (miniLZO, GPL-2.0-or-later) and Zstandard,
+      DOS64's own zlib and Zstandard taken for theirs. Linux's `fs/btrfs` is GPL-2.0-only, so it is only read as a
+      reference
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
