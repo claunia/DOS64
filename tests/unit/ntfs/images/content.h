@@ -42,8 +42,8 @@ enum ntfs_test_kind
 
 /** The label, the serial number and the times of the image. */
 #define NTFS_TEST_LABEL       "DOS64NTFS"
-#define NTFS_TEST_TIME_CREATE 0x01d1a94a2ae38000ull /* 2016-05-01 00:00:00 UTC */
-#define NTFS_TEST_TIME_WRITE  0x01d8bd97c7e5c000ull /* 2022-08-31 12:00:00 UTC */
+#define NTFS_TEST_TIME_CREATE 0x01d1a94a2ae38000ull /* 2016-05-08 16:53:38.268 UTC */
+#define NTFS_TEST_TIME_WRITE  0x01d8bd97c7e5c000ull /* 2022-09-01 00:14:19.886 UTC */
 #define NTFS_TEST_MANY        600                   /* The files in \MANY, MANY0000.TXT to MANY0599.TXT. */
 #define NTFS_TEST_SPARSE_RUN  65536                 /* In sparse files, a hole follows every run of data. */
 
