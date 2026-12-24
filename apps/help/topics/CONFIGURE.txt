@@ -110,9 +110,10 @@ Wi-Fi networks    With a Wi-Fi card's driver chosen: the networks DOS64
                   network; a name listed gets the new passphrase. Remove
                   takes one out, Up and Down move it. NET.CFG keeps the
                   passphrases in the clear: see <NET.CFG>.
-Network client    DEVICE=SMB.SYS in CONFIG.SYS, after the network cards'
-                  drivers: the <SMB.IFS> network client, which NET USE
-                  needs to connect other computers' shares as drives.
+Network client    IFS=SMB.IFS in CONFIG.SYS: the <SMB.IFS> network client,
+                  which NET USE needs to connect other computers' shares
+                  as drives. It takes the place of a DEVICE= line of
+                  SMB.SYS, the client of earlier DOS64s.
 File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
 

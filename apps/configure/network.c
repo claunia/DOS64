@@ -20,8 +20,8 @@
  * @file network.c
  * @brief CONFIGURE's Network category, when a network card's driver is chosen: each card's address, DHCP or fixed, in
  * \DOS64\NET.CFG's Protocol TCPIP sections; with a Wi-Fi card's driver, the Wi-Fi networks NET.CFG saves for DOS64 to
- * join (D296); the network client, SMB.SYS, in CONFIG.SYS after the cards' drivers; and the SMB server, SERVER, in
- * AUTOEXEC.BAT.
+ * join (D296); the network client, SMB.IFS, on an IFS= line of CONFIG.SYS, which takes the place of an old
+ * DEVICE= line of SMB.SYS; and the SMB server, SERVER, in AUTOEXEC.BAT.
  *
  * One card a driver chosen, at most four, as NET.CFG has four Protocol TCPIP sections. Once NET.CFG has one, a card
  * that none configures has no address, so when any card's address changes every card gets a section of its own,
@@ -67,7 +67,7 @@ static struct
     unsigned count;
     unsigned was_order[CARDS], was_count;
 
-    unsigned client, was_client;  ///< Whether CONFIG.SYS loads SMB.SYS, the network client.
+    unsigned client, was_client;  ///< Whether CONFIG.SYS loads SMB.IFS, the network client, or SMB.SYS before it.
     unsigned server, was_server;
 
     // The Wi-Fi networks of NET.CFG's section for every card, in their order.
@@ -321,7 +321,8 @@ static void read(void)
     memcpy(c.was_order, c.order, sizeof(c.order));
     c.was_count = c.count;
 
-    c.client     = config_find_device(configure_original(FILE_CONFIG), "SMB") >= 0;
+    c.client     = config_find_ifs(configure_original(FILE_CONFIG), "SMB") >= 0 ||
+                   config_find_device(configure_original(FILE_CONFIG), "SMB") >= 0;
     c.was_client = c.client;
 
     // SERVER, or NET START SERVER, starts the SMB server.
@@ -658,14 +659,14 @@ static int wifi_page(bool first)
 
 static int client_page(bool first)
 {
-    static const char *const choices[] = {"&No", "&Yes: SMB.SYS in CONFIG.SYS, after the network cards' drivers"};
+    static const char *const choices[] = {"&No", "&Yes: SMB.IFS in CONFIG.SYS"};
 
     return configure_choice_page(
         "Network client",
-        "SMB.SYS, the network client, connects the shares of other computers, Windows, Linux with Samba or another "
-        "DOS64's SERVER, as drives: NET USE F: \\\\COMPUTER\\SHARE gives one the letter F:, and NET VIEW lists a "
-        "computer's shares. It is loaded from CONFIG.SYS after the network card's driver, as the network must be up "
-        "first. Without it, NET says that the network client is not loaded.",
+        "SMB.IFS, the network client, connects the shares of other computers, Windows, Linux with Samba or another "
+        "DOS64's SERVER, as drives: NET USE F: \\\\COMPUTER\\SHARE gives one the letter F:, NET VIEW lists a "
+        "computer's shares, and DIR \\\\COMPUTER\\SHARE reaches one without a letter. It is a file system driver, "
+        "which CONFIG.SYS loads with an IFS= line. Without it, NET says that the network client is not loaded.",
         "Load the network client at start-up:", choices, 2, &c.client, first);
 }
 
@@ -758,33 +759,30 @@ static void apply_cards(void)
     }
 }
 
-/** SMB.SYS's line, after every network card's driver, which brings the network up before it. */
+/** SMB.IFS's IFS= line, which takes the place of SMB.SYS's DEVICE= line of the DOS64s before file system drivers. */
 static void apply_client(void)
 {
     config_text *config = configure_text(FILE_CONFIG);
 
     if(!c.client)
     {
-        if(c.was_client) config_remove_device(config, "SMB");
+        if(c.was_client)
+        {
+            config_remove_ifs(config, "SMB");
+            config_remove_device(config, "SMB");
+        }
 
         return;
     }
 
-    const char *names[SLOTS];
-    unsigned    count = configure_network_drivers(names, SLOTS);
-    long        smb   = config_find_device(config, "SMB");
-    bool        after = smb >= 0;
+    config_remove_device(config, "SMB");
 
-    for(unsigned k = 0; k < count; k++) after = after && config_find_device(config, names[k]) < smb;
-
-    if(after) return;
+    if(config_find_ifs(config, "SMB") >= 0) return;
 
     char line[300];
 
-    // Taken out and added again, it goes at the end of the common part, after the drivers.
-    snprintf(line, sizeof(line), "DEVICE=%s\\SMB.SYS", configure.directory);
-    config_remove_device(config, "SMB");
-    config_set_device(config, "SMB", line);
+    snprintf(line, sizeof(line), "IFS=%s\\SMB.IFS", configure.directory);
+    config_set_ifs(config, "SMB", line);
 }
 
 /** The Wi-Fi networks, when they changed, in the place of those of NET.CFG's section for every card. */

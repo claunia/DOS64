@@ -203,6 +203,9 @@ static void read_fsds(void)
     {
         do
         {
+            // The network client is the Network category's to offer, with the network.
+            if(!dos64_stricmp(found.name, "SMB.IFS")) continue;
+
             if(c.fsd_count < FSDS && strlen(found.name) < sizeof(c.fsd_names[0]))
                 snprintf(c.fsd_names[c.fsd_count++], sizeof(c.fsd_names[0]), "%s", found.name);
         } while(dos64_find_next(search, &found) >= 0);
