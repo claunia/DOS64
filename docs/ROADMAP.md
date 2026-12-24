@@ -2183,10 +2183,10 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
 
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
       or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads;
-      one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at startup
-- [ ] NTFS, read-only, as `NTFS.IFS`
-- [ ] ext4, read-only, as `EXT4.IFS`
-- [ ] btrfs, read-only, as `BTRFS.IFS`
+      `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at startup
+- [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic
+- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic
+- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
