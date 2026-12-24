@@ -137,6 +137,19 @@ int pkg_freedos_path(const pkg_state *s);
 int pkg_apps_path(const pkg_state *s);
 
 /**
+ * The lines of @p size bytes of @p text, CONFIG.SYS's or with @p autoexec AUTOEXEC.BAT's, with those that load a
+ * driver an upgrade renamed (SMB.SYS, now SMB.IFS, D392) rewritten to load the new one, from malloc; @p changed gets
+ * how many were. NULL when there is no memory.
+ */
+char *pkg_rename_drivers(const char *text, size_t size, bool autoexec, size_t *out_size, unsigned *changed);
+
+/**
+ * Rewrites DOS64's CONFIG.SYS and AUTOEXEC.BAT as pkg_rename_drivers() says, after DOS64 is installed: @p results gets
+ * for each the lines changed, 0 for none, or -1 when it cannot be read or written. True when any was changed.
+ */
+int pkg_renamed_drivers(const pkg_state *s, int results[2]);
+
+/**
  * The text of the file at @p location, a path or an http:// or https:// address, from malloc; NULL, having said why
  * when it could not be fetched, when it cannot be had.
  */

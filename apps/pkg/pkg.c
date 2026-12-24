@@ -411,6 +411,24 @@ static void search_paths(void)
     path_changed(pkg_apps_path(&s), "APPS\\BIN");
 }
 
+/**
+ * After DOS64 is installed: the lines of CONFIG.SYS and AUTOEXEC.BAT that load a driver it renamed load the new one,
+ * SMB.SYS's IFS=...\SMB.IFS (D392).
+ */
+static void renamed_drivers(void)
+{
+    static const char *const files[2] = {"CONFIG.SYS", "AUTOEXEC.BAT"};
+    int                      results[2];
+
+    pkg_renamed_drivers(&s, results);
+
+    for(int i = 0; i < 2; i++)
+        if(results[i] > 0)
+            pkg_out("%c:\\%s now loads SMB.IFS, the network client, in place of SMB.SYS\n", s.drive, files[i]);
+        else if(results[i] < 0)
+            pkg_out("%c:\\%s cannot be written: make its lines of SMB.SYS load SMB.IFS\n", s.drive, files[i]);
+}
+
 /** Removes the installed package @p name, saying how it went. */
 static bool remove_one(const char *name)
 {
@@ -542,6 +560,8 @@ static int install_names(const char *const *wanted, uint32_t count)
     for(uint32_t i = 0; i < orphan_count && ok; i++) ok = remove_one(gone[i]);
 
     if(ok && placed_dos64) place_loader();
+
+    if(ok && placed_dos64) renamed_drivers();
 
     search_paths();
 

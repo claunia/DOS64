@@ -631,6 +631,10 @@ DOS64.
 To load it at once, without restarting, type `DEVLOAD C:\DOS64\SMB.IFS`. When SMB.IFS is not loaded, the NET commands
 that use other computers' shares say that the network client is not loaded.
 
+Earlier versions of DOS64 had the network client as a device driver, SMB.SYS, loaded by a DEVICE line. When DOS64 is
+upgraded with PKG, PKG changes that line of CONFIG.SYS, and a DEVLOAD of SMB.SYS in AUTOEXEC.BAT, to load SMB.IFS, and
+says so.
+
 ==== Logging On
 
 indexterm:[NET LOGON]
