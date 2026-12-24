@@ -82,6 +82,11 @@
 #               virtio-net-pci)
 #   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
 #   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
+#   NET_GUESTFWD
+#               net variant: more of the guest's addresses that reach the host's servers, as ADDRESS:PORT-HOSTPORT,
+#               separated by blanks: each connection the guest opens to ADDRESS:PORT gets a netcat to the host's
+#               127.0.0.1:HOSTPORT, as 10.0.2.100:445 does, such as the NFS servers' of tests/lemu/m31-nfs/serve.sh
+#               guestfwd
 #   AUDIO       sound for any variant, one or more of: hda (Intel HDA with a duplex codec), ac97, pcspk (the PC
 #               speaker) and usb (QEMU's usb-audio, a USB Audio Class 1 speaker, on the variant's USB controller:
 #               xHCI, OHCI, UHCI or EHCI, or an xHCI controller of its own), separated by blanks; what they play goes
@@ -343,6 +348,9 @@ case "$variant" in
         # -device of its own: one -nic makes has no MSI-X (QEMU gives a -nic virtio card no vectors).
         # NET_HOSTFWD, such as tcp:127.0.0.1:4450-:445, lets the host reach a server in the guest.
         forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}${NET_HOSTFWD:+,hostfwd=$NET_HOSTFWD}"
+        for guestfwd in ${NET_GUESTFWD:-}; do
+            forward+=",guestfwd=tcp:${guestfwd%-*}-cmd:nc 127.0.0.1 ${guestfwd##*-}"
+        done
         # QEMU's rocker takes its front-panel ports as a list, which only -device's JSON form can give: one port.
         nic="${NIC_MODEL:-virtio-net-pci},netdev=net0"
         [ "${NIC_MODEL:-}" = rocker ] && nic='{"driver":"rocker","name":"sw1","ports":["net0"]}'
