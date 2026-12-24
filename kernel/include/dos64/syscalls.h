@@ -143,6 +143,13 @@ extern "C"
  */
 #define DOS64_SYS_DEBUG_MODULE 0x0047
 
+/**
+ * (dos64_debug_vectors *, 1 to write or 0 to read): the debugged program's x87, SSE, AVX and AVX-512 registers as it
+ * stopped, or its initial ones before it first runs. A write sets all those the processor has, as the structure gives
+ * them, to take effect when the program runs on; DOS64_E_INVALID_DATA for an MXCSR with bits the processor lacks.
+ */
+#define DOS64_SYS_DEBUG_VECTORS 0x0048
+
 #define DOS64_DEBUG_STEP 0x01  ///< Runs one instruction.
 
 /// What stopped the program.
@@ -168,6 +175,12 @@ extern "C"
 #define DOS64_DEBUG_DR6_STEP     0x4000  ///< In a watchpoint's error code: a step ended at the same instruction.
 /** In a watchpoint's error code: the system touched the memory during a system call; RIP is after the syscall. */
 #define DOS64_DEBUG_WATCH_SYSTEM (1ULL << 32)
+
+/// The registers a dos64_debug_vectors holds (DOS64_SYS_DEBUG_VECTORS): those of the processor and DOS64.
+#define DOS64_VECTORS_X87    0x01  ///< The x87 control, status and tag words, pointers and ST(0) to ST(7).
+#define DOS64_VECTORS_SSE    0x02  ///< MXCSR and XMM0 to XMM15.
+#define DOS64_VECTORS_AVX    0x04  ///< The upper halves of YMM0 to YMM15.
+#define DOS64_VECTORS_AVX512 0x08  ///< The upper halves of ZMM0 to ZMM15, ZMM16 to ZMM31 and K0 to K7.
 
     // Group 0x01: console, through the standard handles.
 
@@ -2267,6 +2280,21 @@ extern "C"
         uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
         uint64_t rip, rflags;
     } dos64_debug_registers;
+
+    /** A debugged program's vector registers (DOS64_SYS_DEBUG_VECTORS); those not present are zero. */
+    typedef struct
+    {
+        uint32_t present;  ///< DOS64_VECTORS_*.
+        uint32_t mxcsr;
+        uint16_t fcw, fsw;  ///< The x87 control and status words.
+        uint8_t  ftw;       ///< The x87 tags as FXSAVE gives them: bit n set when physical register n is not empty.
+        uint8_t  reserved;
+        uint16_t fop;          ///< The last x87 instruction's opcode.
+        uint64_t fip, fdp;     ///< The last x87 instruction's address and its operand's.
+        uint8_t  st[8][16];    ///< ST(0) to ST(7), 10 bytes each; an MMX register is its low 8 bytes.
+        uint64_t k[8];         ///< The opmask registers.
+        uint8_t  zmm[32][64];  ///< ZMM0 to ZMM31, little-endian: XMMn is its first 16 bytes, YMMn its first 32.
+    } dos64_debug_vectors;
 
     /** Why a debugged program stopped. */
     typedef struct
