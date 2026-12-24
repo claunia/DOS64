@@ -421,7 +421,7 @@ To see a disk's label and serial number, type `VOL` and the drive letter:
 
 ----
 C:\>VOL A:
- Volume in drive A is WORK           Serial number is 2a1f:0c33
+ Volume in drive A is WORK           Serial number is 2A1F:0C33
 ----
 
 VOL alone shows those of the current drive. A drive without a label is shown as `unlabeled`.

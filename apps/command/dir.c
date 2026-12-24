@@ -755,7 +755,7 @@ static void list_name(dir_state *state, const char *name)
         if(state->any) line(state, "%s", "");
 
         if(known)
-            line(state, " Volume in drive %c is %-12s   Serial number is %04x:%04x", 'A' + drive,
+            line(state, " Volume in drive %c is %-12s   Serial number is %04X:%04X", 'A' + drive,
                  info.label[0] ? info.label : "unlabeled", (unsigned)(info.serial >> 16),
                  (unsigned)(info.serial & 0xFFFF));
 

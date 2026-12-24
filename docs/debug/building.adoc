@@ -113,7 +113,7 @@ name. On DOS64, the DLL and the program of the example are built so:
 C:\SHAPES>CLANG -g -gcodeview -shared GEOM.C -o GEOM.DLL -Wl,--pdb=
 C:\SHAPES>CLANG -g -gcodeview SHAPES.C GEOM.DLL -o SHAPES.EXE -Wl,--pdb=
 C:\SHAPES>DIR
- Volume in drive C is DOS64          Serial number is 0e21:2618
+ Volume in drive C is DOS64          Serial number is 0E21:2618
  Directory of  C:\SHAPES\*
 
 12-24-2026   6:55          <DIR>  .

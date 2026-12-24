@@ -339,7 +339,7 @@ To list the files of the current directory, type:
 
 ----
 C:\LETTERS>DIR
- Volume in drive C is DOS64           Serial number is 0df6:2b15
+ Volume in drive C is DOS64           Serial number is 0DF6:2B15
  Directory of  C:\LETTERS\*
 
 12-21-2026   7:04          <DIR>  .

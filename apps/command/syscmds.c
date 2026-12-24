@@ -620,7 +620,7 @@ static bool show_volume(int drive, dos64_drive_info *info)
         return false;
     }
 
-    out_print(" Volume in drive %c is %-12s   Serial number is %04x:%04x\n", 'A' + drive - 1,
+    out_print(" Volume in drive %c is %-12s   Serial number is %04X:%04X\n", 'A' + drive - 1,
               info->label[0] ? info->label : "unlabeled", (unsigned)(info->serial >> 16),
               (unsigned)(info->serial & 0xFFFF));
     return true;
