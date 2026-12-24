@@ -411,6 +411,40 @@ int64_t dos64_join_path(int drive, char *buffer, size_t size)
 
 int64_t dos64_xdf(int setting) { return dos64_syscall(DOS64_SYS_XDF, (uint64_t)(int64_t)(setting), 0, 0, 0, 0, 0); }
 
+int64_t dos64_fs_attach(const char *device, const char *fsd, const void *data, size_t size, int flag)
+{
+    return dos64_syscall(DOS64_SYS_FS_ATTACH, (uint64_t)(device), (uint64_t)(fsd), (uint64_t)(data), (uint64_t)(size),
+                         (uint64_t)(int64_t)(flag), 0);
+}
+
+int64_t dos64_fs_query_attach(const char *device, unsigned ordinal, unsigned level, dos64_fs_attach_info *info)
+{
+    return dos64_syscall(DOS64_SYS_FS_QUERY_ATTACH, (uint64_t)(device), (uint64_t)(ordinal), (uint64_t)(level),
+                         (uint64_t)(info), 0, 0);
+}
+
+int64_t dos64_fs_ctl(void *data, uint32_t data_size, uint32_t *data_length, void *parameters, uint32_t parameters_size,
+                     uint32_t *parameters_length, uint32_t function, const char *route, int64_t handle, uint32_t method)
+{
+    dos64_fs_ctl_request request = {.size              = sizeof(request),
+                                    .function          = function,
+                                    .method            = method,
+                                    .handle            = handle,
+                                    .route             = route,
+                                    .parameters        = parameters,
+                                    .parameters_size   = parameters_size,
+                                    .parameters_length = parameters_length ? *parameters_length : 0,
+                                    .data              = data,
+                                    .data_size         = data_size,
+                                    .data_length       = data_length ? *data_length : 0};
+    int64_t              result  = dos64_syscall(DOS64_SYS_FS_CTL, (uint64_t)(&request), 0, 0, 0, 0, 0);
+
+    if(parameters_length) *parameters_length = request.parameters_length;
+    if(data_length) *data_length = request.data_length;
+
+    return result;
+}
+
 int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                 size_t size)
 {

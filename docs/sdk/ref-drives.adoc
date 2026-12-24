@@ -591,3 +591,127 @@ The setting before.
 
 Systems::
 DOS64
+
+[.function]
+=== dos64_fs_attach
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_fs_attach(const char *device, const char *fsd, const void *data, size_t size, int flag);
+----
+
+Description::
++
+--
+The `dos64_fs_attach` function attaches the drive `device`, as `"X:"`, or the device `"\DEV\name"`, to the remote
+installable file system whose driver is named `fsd`, with `flag` `DOS64_FS_ATTACH`, as OS/2's `DosFSAttach` does: the
+driver is given the `size` bytes of `data`, whose layout is its own, as a server's name and a user's. With
+`DOS64_FS_DETACH` it detaches the drive or device, and `fsd` names its driver; `data` may be NULL.
+
+Local file systems, as FAT's, take their volumes by themselves, and their drives are never attached.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_REDIRECTOR` when no remote file system driver named `fsd` is loaded, as none is in this version of DOS64;
+`DOS64_E_ALREADY_ASSIGNED` when the drive or device is in use; `DOS64_E_INVALID_DRIVE` when the drive to detach is
+not attached; `DOS64_E_SHARING_VIOLATION` while files are open on it.
+
+See Also::
+`dos64_fs_query_attach`, `dos64_net_map`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_fs_query_attach
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_fs_query_attach(const char *device, unsigned ordinal, unsigned level, dos64_fs_attach_info *info);
+----
+
+Description::
++
+--
+The `dos64_fs_query_attach` function describes a drive or a device in `info`, as OS/2's `DosQueryFSAttach` does:
+with `level` `DOS64_FSAIL_QUERYNAME`, the one named `device`, as `"C:"` or `"\DEV\LPT1"`; with
+`DOS64_FSAIL_DRVNUMBER` the `ordinal` th drive, and with `DOS64_FSAIL_DEVNUMBER` the `ordinal` th device, counted from
+1, `device` then NULL. `info->size` is set first.
+
+`dos64_fs_attach_info` gives its `type`: `DOS64_FSAT_LOCALDRV` for a drive of a volume a file system driver mounted,
+`DOS64_FSAT_REMOTEDRV` for a network drive, `DOS64_FSAT_CHARDEV` for a character device and `DOS64_FSAT_PSEUDODEV` for
+a device a file system driver attached; its `name`, the name of the file system driver in `fsd_name`, as `"FAT"`, and
+what that driver says of an attached drive or device, `data_length` bytes of `data`. A SUBST or joined drive is told as
+the drive it is on.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last drive or device; `DOS64_E_INVALID_DRIVE` for a drive there is not, or whose
+volume no file system driver takes; `DOS64_E_NOT_READY` for a drive without a medium.
+
+See Also::
+`dos64_fs_attach`, `dos64_get_drive_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_fs_ctl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_fs_ctl(void *data, uint32_t data_size, uint32_t *data_length, void *parameters,
+                     uint32_t parameters_size, uint32_t *parameters_length, uint32_t function, const char *route,
+                     int64_t handle, uint32_t method);
+----
+
+Description::
++
+--
+The `dos64_fs_ctl` function sends `function` to an installable file system's driver, as OS/2's `DosFSCtl` does. The
+driver is the one of the open file `handle`, with `method` `DOS64_FSCTL_HANDLE`, of the path `route`, with
+`DOS64_FSCTL_PATHNAME`, or the one named `route`, as `"FAT"`, with `DOS64_FSCTL_FSDNAME`.
+
+The parameters, `parameters`, of `parameters_size` bytes, go to the driver and may come back changed; the data,
+`data`, of `data_size` bytes, comes back. `*parameters_length` and `*data_length` are the bytes given, and are set to
+the bytes returned; either pointer may be NULL, for none. The function passes all of them to the kernel in a
+`dos64_fs_ctl_request`, whose `parameters_length` and `data_length` the kernel sets.
+
+Function 1 gives the text of one of the driver's own error codes, from 0xEF00 to 0xFEFF, given as an `unsigned short`
+in the parameters; function 2 the sizes of the largest extended attribute and list of them, two `unsigned short`, 0 as
+DOS64 has no extended attributes. 3 to 0x7FFF are each driver's own, as its documentation describes them. From 0x8000
+the functions are DOS64's, which its kernel sends, and a program cannot.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_SUPPORTED` when the driver has no such function; `DOS64_E_INVALID_FUNCTION` for a function of DOS64's or
+a method there is not; `DOS64_E_INVALID_DRIVE` for no driver of that name; `DOS64_E_INVALID_HANDLE` for a handle that is
+not an open file's; `DOS64_E_BUFFER_TOO_SMALL` when what the driver returns does not fit, and the lengths say what it
+needed; or the driver's own error.
+
+See Also::
+`dos64_fs_query_attach`
+
+Systems::
+DOS64

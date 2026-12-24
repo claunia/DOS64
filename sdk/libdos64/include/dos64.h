@@ -383,6 +383,21 @@ extern "C"
     int64_t        dos64_join_path(int drive, char *buffer, size_t size);
     /** XDF's view of the floppy drives: 1 on, 0 off, -1 to ask; returns the old setting (D228). */
     int64_t        dos64_xdf(int setting);
+    /**
+     * Attaches the drive "X:" or the device "\\DEV\\name" to the remote file system driver @p fsd, giving it @p size
+     * bytes of @p data, or detaches it, with DOS64_FS_ATTACH or DOS64_FS_DETACH, as OS/2's DosFSAttach (D392).
+     */
+    int64_t        dos64_fs_attach(const char *device, const char *fsd, const void *data, size_t size, int flag);
+    /** What a drive or device is and which file system driver has it, by name or by ordinal (DOS64_FSAIL_*). */
+    int64_t dos64_fs_query_attach(const char *device, unsigned ordinal, unsigned level, dos64_fs_attach_info *info);
+    /**
+     * Sends @p function to a file system driver, routed by @p method (DOS64_FSCTL_*): the open file @p handle, the
+     * path @p route or the driver's name @p route, as OS/2's DosFSCtl. The lengths are the bytes given in, and the
+     * bytes returned out; either may be NULL.
+     */
+    int64_t dos64_fs_ctl(void *data, uint32_t data_size, uint32_t *data_length, void *parameters,
+                         uint32_t parameters_size, uint32_t *parameters_length, uint32_t function, const char *route,
+                         int64_t handle, uint32_t method);
     /** Reads a UEFI variable; returns its size. */
     int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                     size_t size);
