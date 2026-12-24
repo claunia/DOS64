@@ -49,6 +49,9 @@ repositories have, of the packages named or of all of them. REMOVE removes a
 package unless another needs it; DOS64 itself is upgraded, but never
 removed. When DOS64 is installed or upgraded, PKG also puts its new loader
 on the EFI System partition and updates its UEFI boot entry, as SYS does.
+An upgrade from a DOS64 that read FAT, exFAT and CDs itself adds to
+CONFIG.SYS the IFS= lines of FAT.IFS, EXFAT.IFS, UDF.IFS and CDFS.IFS that
+it lacks, as DOS64 now reads those file systems through their drivers.
 
 A package's files are its own: PKG refuses a package with files of another
 package, or with files that belong to no package and differ from its own,

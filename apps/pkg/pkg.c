@@ -381,6 +381,17 @@ static void place_loader(void)
     }
 }
 
+/** Says what @p status, pkg_file_systems()'s, did to CONFIG.SYS. */
+static void file_systems_added(int status)
+{
+    if(status > 0)
+        pkg_out("%c:\\CONFIG.SYS now loads FAT.IFS, EXFAT.IFS, UDF.IFS and CDFS.IFS, which read its disks\n", s.drive);
+    else if(status < 0)
+        pkg_out(
+            "%c:\\CONFIG.SYS cannot be written: add IFS= lines for %c:\\DOS64\\FAT.IFS, EXFAT.IFS, UDF.IFS, CDFS.IFS\n",
+            s.drive, s.drive);
+}
+
 /** Says what @p status, pkg_freedos_path's or pkg_apps_path's, did to AUTOEXEC.BAT's line for @p directory. */
 static void path_changed(int status, const char *directory)
 {
@@ -543,6 +554,10 @@ static int install_names(const char *const *wanted, uint32_t count)
 
     bool ok = true, system = false, placed_dos64 = false;
 
+    // A DOS64 installed before its file systems became drivers: CONFIG.SYS gets their lines once it is upgraded.
+    const pkg_record *before   = pkg_db_find(&s.db, PKG_SYSTEM);
+    bool              no_ifses = before && !pkg_manifest_find_file(&before->manifest, "DOS64\\FAT.IFS");
+
     for(uint32_t i = 0; i < order_count && ok; i++)
     {
         const pkg_index_entry *e = to_install[i].entry;
@@ -562,6 +577,8 @@ static int install_names(const char *const *wanted, uint32_t count)
     if(ok && placed_dos64) place_loader();
 
     if(ok && placed_dos64) renamed_drivers();
+
+    if(ok && placed_dos64 && no_ifses) file_systems_added(pkg_file_systems(&s));
 
     search_paths();
 

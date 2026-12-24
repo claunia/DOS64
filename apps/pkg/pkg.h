@@ -150,6 +150,13 @@ char *pkg_rename_drivers(const char *text, size_t size, bool autoexec, size_t *o
 int pkg_renamed_drivers(const pkg_state *s, int results[2]);
 
 /**
+ * Adds to CONFIG.SYS the IFS= lines of FAT.IFS, EXFAT.IFS, UDF.IFS and CDFS.IFS that it lacks, at its start, the
+ * drive's own file system's first, once DOS64 is upgraded from a version that read those file systems itself (D392): 1
+ * when lines were added, 0 when it had them all, -1 when it cannot be written.
+ */
+int pkg_file_systems(const pkg_state *s);
+
+/**
  * The text of the file at @p location, a path or an http:// or https:// address, from malloc; NULL, having said why
  * when it could not be fetched, when it cannot be had.
  */

@@ -28,6 +28,7 @@ add_executable(pkg
     autoexec.c
     config.c
     fdnpkg.c
+    filesys.c
     http.c
     pkg.c
     repository.c
