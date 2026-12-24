@@ -262,8 +262,12 @@ does, such as `LONGFI~1.TXT`, which can differ from those another computer shows
 keeps as compact files, are read as they were before they were compressed. File times are shown in the local time of
 the time zone set in CONFIG.SYS, as NTFS keeps them in universal time.
 
-Some files cannot be read: those Windows encrypted, which give "Access denied", and the targets of symbolic links and
-junctions, which are not followed. A file's other data streams are not read, only its data.
+Symbolic links and junctions show as the files and directories they point to, under their own names. A link whose
+target names another drive letter is followed from the root of its own drive, as Windows' links on the drive it starts
+from name its drive `C:`; a link to another volume or to a network path, or to nothing, is not listed.
+
+Files that Windows encrypted cannot be read: they give "Access denied". A file's other data streams are not read, only
+its data.
 
 [[disks-btrfs]]
 ==== Reading btrfs Disks

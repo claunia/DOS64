@@ -19,12 +19,16 @@ What is read:
   which are read as they were before they were compressed.
 * Sparse files, whose holes read as zeros.
 * Directories of any size, and volumes of any size.
+* Symbolic links and junctions, which show as the files and directories
+  they point to, under their own names. A target on another drive letter
+  is looked for from the root of the link's own drive, as the links of
+  Windows' own drive name it C:. A link to another volume, to a network
+  path or to nothing is not listed.
 
 What is not read: encrypted files (EFS), which cannot be opened ("Access
-denied"); the named streams and extended attributes of a file, of which
-only its data is read; and symbolic links and junctions, which show as
-empty directories or files and are not followed. NTFS's own files, such as
-$MFT, are not listed.
+denied"); and the named streams and extended attributes of a file, of
+which only its data is read. NTFS's own files, such as $MFT, are not
+listed.
 
 Every name has an 8.3 alias for programs that know only short names: the
 short name Windows gave it, when it has one and the code page can write it;

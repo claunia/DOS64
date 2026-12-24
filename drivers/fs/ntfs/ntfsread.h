@@ -30,9 +30,9 @@
  * NTFS_RD_E* below. The reader is not reentrant: one call at a time, for all volumes together.
  *
  * Read: files resident or not, sparse, compressed by NTFS (LZNT1) or by Windows' compact files (WOF: XPRESS 4K, 8K
- * and 16K, and LZX), directories of any size, with their long names. Not read: encrypted files (EFS), the named
- * streams of a file (only its unnamed data), extended attributes, and reparse points, which are reported but not
- * followed.
+ * and 16K, and LZX), directories of any size, with their long names. Symbolic links and junctions are followed, on
+ * the volume: a link is what it names. Not read: encrypted files (EFS), the named streams of a file (only its unnamed
+ * data), extended attributes, and the other reparse points, which are reported but not followed.
  */
 
 #ifndef DOS64_NTFS_NTFSREAD_H
@@ -174,6 +174,11 @@ extern "C"
      * @param path Its path from the root directory, in UTF-8, its names separated by backslashes or slashes; empty
      *             or a lone separator for the root directory. Names are compared without case; "." names are skipped
      *             and ".." names are refused, as the path must be canonical.
+     *
+     * Symbolic links and junctions on the way and at the end are followed, at most 40 for a path: a relative target
+     * from the link's directory, an absolute one ("\??\C:\path", "C:\path" or "\path") from the volume's root,
+     * whatever drive letter it names. A link to another volume or to nothing, a loop, and WSL's devices, FIFOs and
+     * sockets are NTFS_RD_ENOENT.
      * @return 0 with @p *file set, or a negative error.
      */
     int ntfs_rd_open(struct ntfs_rd_volume *volume, const char *path, struct ntfs_rd_file **file);
@@ -194,7 +199,8 @@ extern "C"
     /**
      * Lists a directory: every name of every file in it, in the order of the directory's index, without "." and
      * "..", and without NTFS's own files. The short names Windows gives files whose names are not 8.3 are not entries
-     * of their own: each comes with its long name's entry.
+     * of their own: each comes with its long name's entry. A symbolic link or junction is described as what it names,
+     * followed as ntfs_rd_open() follows it, under its own names; one that ntfs_rd_open() cannot follow is left out.
      * @return 0, what @p fn returned to stop, or a negative error.
      */
     int ntfs_rd_list(struct ntfs_rd_file *dir, ntfs_rd_dir_fn fn, void *context);

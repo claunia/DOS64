@@ -229,9 +229,89 @@ static int lookup(struct ntfs_rd_volume *volume, struct inode *dir, const char *
 
 static bool is_separator(char c) { return c == '\\' || c == '/'; }
 
-int ntfs_rd_open(struct ntfs_rd_volume *volume, const char *path, struct ntfs_rd_file **file)
+/* The most links a path may go through, as Linux follows at most 40. */
+#define MAX_LINKS 40
+
+static int walk(struct ntfs_rd_volume *volume, struct inode *start, const char *path, bool dots, int *links,
+                struct inode **out);
+
+/* Gives a directory's parent, read from its $FILE_NAME; the root is its own parent. */
+static int parent_of(struct ntfs_rd_volume *volume, struct inode *dir, struct inode **out)
 {
-    struct inode *vi = igrab(NTFS_SB(volume->sb)->root_ino);
+    struct ntfs_inode           *ni  = NTFS_I(dir);
+    struct ntfs_attr_search_ctx *ctx = ntfs_attr_get_search_ctx(ni, NULL);
+    u64                          parent;
+    bool                         found = false;
+
+    if(!ctx) return NTFS_RD_ENOMEM;
+    while(!found && !ntfs_attr_lookup(AT_FILE_NAME, NULL, 0, 0, 0, NULL, 0, ctx))
+    {
+        if(ctx->attr->non_resident) continue;
+        const struct file_name_attr *fn =
+            (const struct file_name_attr *)((const u8 *)ctx->attr + le16_to_cpu(ctx->attr->data.resident.value_offset));
+        parent = MREF_LE(fn->parent_directory);
+        found  = true;
+    }
+    ntfs_attr_put_search_ctx(ctx);
+    if(!found) return NTFS_RD_EIO;
+    struct inode *vi = ntfs_iget(volume->sb, parent);
+    if(IS_ERR(vi)) return (int)PTR_ERR(vi);
+    *out = vi;
+    return 0;
+}
+
+/*
+ * Follows a symbolic link or junction found in @p dir, replacing @p *vi by what it names, followed to its end. As
+ * Linux's driver resolves them: a relative target from the link's directory; an absolute one ("\??\C:\path", "C:\path"
+ * or "\path") from the volume's root, whatever its drive letter was, as Windows' system volume is the drive its own
+ * links name. A target on another volume (a UNC path, a volume's GUID), one that names nothing, and a loop are ENOENT.
+ */
+static int follow(struct ntfs_rd_volume *volume, struct inode *dir, struct inode **vi, int *links)
+{
+    while(S_ISLNK((*vi)->i_mode))
+    {
+        struct ntfs_inode *ni     = NTFS_I(*vi);
+        const char        *target = ni->target;
+        struct inode      *start  = dir;
+        if(++*links > MAX_LINKS || !target || !*target) return NTFS_RD_ENOENT;
+        bool absolute = ni->reparse_tag == IO_REPARSE_TAG_MOUNT_POINT ||
+                        (ni->reparse_tag == IO_REPARSE_TAG_SYMLINK && !(ni->reparse_flags & SYMLINK_FLAG_RELATIVE));
+        if(absolute)
+        {
+            if(is_separator(target[0]) && is_separator(target[1]) && !(target[2] == '?' && is_separator(target[3])))
+                return NTFS_RD_ENOENT;
+            if(is_separator(target[0]) &&
+               ((target[1] == '?' && target[2] == '?') || (is_separator(target[1]) && target[2] == '?')) &&
+               is_separator(target[3]))
+                target += 4;
+            if(((target[0] | 0x20) >= 'a' && (target[0] | 0x20) <= 'z') && target[1] == ':')
+            {
+                if(target[2] && !is_separator(target[2])) return NTFS_RD_ENOENT;
+                target += 2;
+            }
+            else if(!is_separator(target[0]))
+                return NTFS_RD_ENOENT;
+            start = NTFS_SB(volume->sb)->root_ino;
+        }
+        else if(is_separator(target[0]))
+            return NTFS_RD_ENOENT; /* A WSL link's absolute target is a Linux path. */
+        struct inode *to;
+        int           err = walk(volume, start, target, true, links, &to);
+        if(err) return err == NTFS_RD_ENOMEM || err == NTFS_RD_EIO ? err : NTFS_RD_ENOENT;
+        iput(*vi);
+        *vi = to;
+    }
+    return 0;
+}
+
+/*
+ * Walks @p path from the directory @p start, following the links on the way and at its end. ".." names go to the
+ * parent when @p dots, as links' targets have them, and are refused otherwise.
+ */
+static int walk(struct ntfs_rd_volume *volume, struct inode *start, const char *path, bool dots, int *links,
+                struct inode **out)
+{
+    struct inode *vi = igrab(start);
     if(!vi) return NTFS_RD_EIO;
 
     while(*path)
@@ -240,22 +320,43 @@ int ntfs_rd_open(struct ntfs_rd_volume *volume, const char *path, struct ntfs_rd
         int len = 0;
         while(path[len] && !is_separator(path[len])) len++;
         if(!len) break;
+        struct inode *child;
+        int           err;
         if(len == 1 && path[0] == '.')
         {
             path += len;
             continue;
         }
         if(len == 2 && path[0] == '.' && path[1] == '.')
+            err = dots ? parent_of(volume, vi, &child) : NTFS_RD_EINVAL;
+        else
         {
-            iput(vi);
-            return NTFS_RD_EINVAL;
+            err = lookup(volume, vi, path, len, &child);
+            if(!err)
+            {
+                err = follow(volume, vi, &child, links);
+                if(err) iput(child);
+            }
         }
-        struct inode *child;
-        int           err = lookup(volume, vi, path, len, &child);
         iput(vi);
         if(err) return err;
         vi = child;
         path += len;
+    }
+    *out = vi;
+    return 0;
+}
+
+int ntfs_rd_open(struct ntfs_rd_volume *volume, const char *path, struct ntfs_rd_file **file)
+{
+    struct inode *vi;
+    int           links = 0;
+    int           err   = walk(volume, NTFS_SB(volume->sb)->root_ino, path, false, &links, &vi);
+    if(err) return err;
+    if(!S_ISDIR(vi->i_mode) && !S_ISREG(vi->i_mode))
+    {
+        iput(vi);
+        return NTFS_RD_ENOENT;
     }
 
     struct ntfs_rd_file *f = kzalloc(sizeof(*f), GFP_KERNEL);
@@ -317,6 +418,7 @@ struct list_context
     struct dir_context     ctx;
     struct ntfs_rd_volume *volume;
     u64                    dir;
+    struct inode          *dir_inode;
     ntfs_rd_dir_fn         fn;
     void                  *context;
     int                    result;
@@ -368,6 +470,14 @@ static bool list_actor(struct dir_context *ctx, const char *name, int len, loff_
     char                  short_name[3 * 12 + 1];
     struct ntfs_rd_dirent entry = {.name = name, .name_len = (size_t)len, .short_name = short_name};
     entry.short_name_len        = short_name_of(vi, lc->dir, short_name, sizeof(short_name));
+    /* A link is listed as what it names, under its own names; one that names nothing is left out, as are Linux's
+     * devices, FIFOs and sockets that WSL keeps. */
+    int links                   = 0;
+    if(follow(lc->volume, lc->dir_inode, &vi, &links) || (!S_ISDIR(vi->i_mode) && !S_ISREG(vi->i_mode)))
+    {
+        iput(vi);
+        return true;
+    }
     describe(vi, &entry.info);
     iput(vi);
     lc->result = lc->fn(lc->context, &entry);
@@ -387,11 +497,12 @@ int ntfs_rd_list(struct ntfs_rd_file *dir, ntfs_rd_dir_fn fn, void *context)
         .f_mode    = FMODE_READ,
     };
     struct list_context lc = {
-        .ctx     = {.actor = list_actor},
-        .volume  = dir->volume,
-        .dir     = NTFS_I(vi)->mft_no,
-        .fn      = fn,
-        .context = context,
+        .ctx       = {.actor = list_actor},
+        .volume    = dir->volume,
+        .dir       = NTFS_I(vi)->mft_no,
+        .dir_inode = vi,
+        .fn        = fn,
+        .context   = context,
     };
     int err = 0;
     if(vi->i_fop->open) err = vi->i_fop->open(vi, &f);

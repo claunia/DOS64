@@ -11399,6 +11399,22 @@ FSA_LARGEFILE, a local FSD that writes nothing, built with the SDK as the other 
   mkntfs formatted, one of them filled through ntfs-3g with Windows' short names, checking every file's MD5. No volume
   formatted by Windows was at hand.
 
+2026-12-24. A volume Windows 11 25H2 formatted and filled (diskpart, `compact`, `fsutil`, `mklink`) is read: names,
+Windows' short names (which `format` leaves off on volumes other than the system's, so the test turned them on with
+`fsutil 8dot3name set`), LZNT1, every compact format, sparse files to 4.5 GiB, attribute lists of 120 named streams, a
+file in 39 fragments, clusters of 4 and 64 KiB, every file's MD5 the same as Get-FileHash gave on Windows. What it
+found: symbolic links and junctions, which Linux's driver makes symlink inodes, were listed as files and read as
+whatever their unnamed data gave (a junction as 63 bytes of other data, a link as zeros), where they were to show as
+empty. They are now followed, as EXT4.IFS and BTRFS.IFS follow Linux's links and as Windows does: the reader resolves
+a link where it is listed or walked (at most 40 for a path), a relative target from the link's directory, through
+".." by each directory's `$FILE_NAME` parent, and an absolute one ("\??\C:\path", "C:\path", "\path": junctions,
+and links without SYMLINK_FLAG_RELATIVE) from the volume's root whatever its drive letter, as Linux's driver and
+ntfs-3g resolve them, since the links of Windows' system volume name it C:. A link is listed under its own names with
+what it names described, its file id the target's MFT record; one to another volume (a volume GUID or UNC path), to
+nothing or into a loop, and WSL's devices, FIFOs and sockets are left out and cannot be opened. `tests/unit/ntfs`
+reads `windows.img.xz`, a 19 MB volume Windows made with `make-windows-image.ps1` (115 KB compressed), which
+`tests/lemu/m30-ntfs` also reads; the larger volume of that scenario is not kept.
+
 ### D394: ext4's reader: lwext4's lower layers under a reader of DOS64's own, writes kept in memory, journals replayed
 
 2026-12-24. EXT4.IFS (M30) reads ext2, ext3 and ext4 through lwext4 (`third_party/lwext4`, commit `b2d8fe0` of
