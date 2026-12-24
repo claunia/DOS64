@@ -433,11 +433,17 @@ protected:
 };
 }  // namespace
 
-TEST_F(NfsIfs, IsARemoteFsdWithLocksAndUncNames)
+TEST_F(NfsIfs, IsARemoteFsdWithLocksAndNoUncNames)
 {
     EXPECT_STREQ(FS_NAME, "NFS");
     EXPECT_EQ(FS_ATTRIBUTE & (FSA_REMOTE | FSA_UNC | FSA_LOCK | FSA_LARGEFILE),
-              (unsigned long)(FSA_REMOTE | FSA_UNC | FSA_LOCK | FSA_LARGEFILE));
+              (unsigned long)(FSA_REMOTE | FSA_LOCK | FSA_LARGEFILE));
+
+    // UNC names are SMB's alone: NFS.IFS takes none.
+    char name[] = "\\\\nas\\export";
+
+    EXPECT_NE(nfs.verifyuncname(VUN_PASS1, name), 0);
+    EXPECT_NE(nfs.verifyuncname(VUN_PASS2, name), 0);
 
     // A drive is attached, never mounted.
     EXPECT_EQ(nfs.mount(MOUNT_MOUNT, nullptr, nullptr, 0, nullptr), ERROR_NOT_SUPPORTED);
@@ -449,10 +455,10 @@ TEST_F(NfsIfs, AttachesWithRpcbindsPortsAndDetachesWithUmnt)
     EXPECT_STREQ(ifs_vpb_get(hvpb)->attached, "X:");
 
     // Version=Auto asked for NFSv4 on port 2049 first, which this server has not; then rpcbind gave MOUNT's port and
-    // NFS's; EXPORT and MNT, then the drive's own connection to NFS.
+    // NFS's; MNT, then the drive's own connection to NFS.
     EXPECT_EQ(count("RPCBIND GETPORT 100005"), 1u);
     EXPECT_EQ(count("RPCBIND GETPORT 100003"), 1u);
-    EXPECT_EQ(count("MOUNT EXPORT"), 1u);
+    EXPECT_EQ(count("MOUNT EXPORT"), 0u);
     EXPECT_EQ(count("MOUNT MNT /export"), 1u);
     EXPECT_EQ(fake.connected, (std::vector<uint16_t>{2049, 111, 111, 20048, 2049}));
     EXPECT_EQ(std::count(fake.reserved.begin(), fake.reserved.end(), true), 0);
@@ -1009,74 +1015,29 @@ TEST_F(NfsIfs, ConnectsAgainWhenTheServerDroppedTheConnection)
     EXPECT_EQ(std::count(fake.connected.begin(), fake.connected.end(), FakeNfsServer::kNfsPort), 3);
 }
 
-TEST_F(NfsIfs, UncNamesReachServersAlreadyAttached)
+TEST_F(NfsIfs, AttachesNfsUrlsAndNoUncNames)
 {
-    // FS_VERIFYUNCNAME may end the name where the export's path does.
-    auto verify = [this](unsigned short flag, const char *name)
-    {
-        char copy[260];
+    // nfs://server/export is server:/export.
+    ASSERT_EQ(attach("nfs://nas/export/"), 0);
+    EXPECT_EQ(count("MOUNT MNT /export"), 1u);
+    EXPECT_EQ(read("X:\\Sub Dir\\inner.txt"), "inner");
 
-        std::snprintf(copy, sizeof(copy), "%s", name);
+    dos64_net_use_info use_info;
+    unsigned short     length = sizeof(use_info);
 
-        int error = nfs.verifyuncname(flag, copy);
+    ASSERT_EQ(ifs_attach_info(hvpb, &use_info, &length), 0);
+    EXPECT_STREQ(use_info.unc, "nas:/export");
+    ifs_release(hvpb);
+    hvpb = 0;
 
-        return error ? std::to_string(error) : std::string(copy);
-    };
+    EXPECT_EQ(attach("NFS://10.0.2.100/export"), 0);
+    ifs_release(hvpb);
+    hvpb = 0;
 
-    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\export\\a.txt"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
-    ASSERT_EQ(attach(), 0);
-
-    EXPECT_EQ(verify(VUN_PASS1, "\\\\NAS\\export\\Sub Dir"), "\\\\NAS\\export");
-    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\other"), "\\\\nas\\other");
-    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\none"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
-    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\exported"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
-    EXPECT_EQ(verify(VUN_PASS2, "\\\\nas\\export"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
-
-    // The kernel attaches the share by its UNC name.
-    unsigned short share = 0;
-
-    ASSERT_EQ(ifs_unc_share(&nfs, "\\\\nas\\export\\Sub Dir\\inner.txt"), std::strlen("\\\\nas\\export"));
-    ASSERT_EQ(attach("\\\\nas\\export", "\\\\nas\\export", &share), 0);
-
-    ifs_target t;
-    fs_entry   entry;
-
-    target(t, "\\\\nas\\export\\Sub Dir\\inner.txt", share);
-    t.cdfsi.cdi_end = (unsigned short)std::strlen("\\\\nas\\export");
-    std::strcpy(t.cdfsi.cdi_curdir, "\\\\nas\\export\\");
-    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
-    EXPECT_EQ(entry.size, 5u);
-    ifs_release(share);
-}
-
-TEST_F(NfsIfs, UncNamesReachTheLongestExportWhosePathHoldsSeveralNames)
-{
-    fake.exports     = {"/srv", "/srv/nfs", "/srv/nfs/docs/"};
-    fake.export_path = "/srv/nfs/docs";
-    ASSERT_EQ(attach("nas:/srv/nfs/docs"), 0);
-
-    // The share is the longest export the name is in, the whole name included.
-    const char *name = "\\\\nas\\srv\\nfs\\docs\\Sub Dir\\inner.txt";
-
-    EXPECT_EQ(ifs_unc_share(&nfs, name), std::strlen("\\\\nas\\srv\\nfs\\docs"));
-    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfs\\docs"), std::strlen("\\\\nas\\srv\\nfs\\docs"));
-    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfs\\other\\a.txt"), std::strlen("\\\\nas\\srv\\nfs"));
-    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfsx\\a.txt"), std::strlen("\\\\nas\\srv"));
-
-    unsigned short share = 0;
-
-    ASSERT_EQ(attach("\\\\nas\\srv\\nfs\\docs", "\\\\nas\\srv\\nfs\\docs", &share), 0);
-    EXPECT_EQ(count("MOUNT MNT /srv/nfs/docs"), 2u);
-
-    ifs_target t;
-    fs_entry   entry;
-
-    target(t, name, share);
-    t.cdfsi.cdi_end = (unsigned short)std::strlen("\\\\nas\\srv\\nfs\\docs");
-    std::strcpy(t.cdfsi.cdi_curdir, "\\\\nas\\srv\\nfs\\docs\\");
-    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
-    EXPECT_EQ(entry.size, 5u);
-    ifs_release(share);
+    // A port in the URL, no export, or a UNC name are refused.
+    EXPECT_EQ(attach("nfs://nas:2049/export"), DOS64_E_BAD_NETWORK_PATH);
+    EXPECT_EQ(attach("nfs://nas"), DOS64_E_BAD_NETWORK_PATH);
+    EXPECT_EQ(attach("\\\\nas\\export"), DOS64_E_BAD_NETWORK_PATH);
 }
 
 TEST_F(NfsIfs, NetViewListsTheExports)
@@ -1085,7 +1046,7 @@ TEST_F(NfsIfs, NetViewListsTheExports)
 
     std::memset(&use, 0, sizeof(use));
     use.size = sizeof(use);
-    std::strcpy(use.unc, "\\\\nas");
+    std::strcpy(use.unc, "nas:");
 
     dos64_net_share shares[4];
     unsigned long   length = 0;
@@ -1096,6 +1057,14 @@ TEST_F(NfsIfs, NetViewListsTheExports)
     EXPECT_STREQ(shares[0].remark, "10.0.2.0/24");
     EXPECT_EQ(shares[0].type, (uint32_t)DOS64_SHARE_DISK);
     EXPECT_STREQ(shares[1].name, "/other");
+
+    // nfs://server names the server too; \\server is SMB's.
+    for(const char *server : {"nfs://nas", "nfs://nas/", "nas"})
+    {
+        std::strcpy(use.unc, server);
+        EXPECT_EQ(ifs_fsctl_fsd(&nfs, FSCTL_FUNC_NET_VIEW, &use, sizeof(use), shares, sizeof(shares), &length), 0)
+            << server;
+    }
 
     EXPECT_EQ(ifs_fsctl_fsd(&nfs, FSCTL_FUNC_NET_SERVER_TIME, (void *)"nas", 4, shares, 8, &length),
               ERROR_NOT_SUPPORTED);
@@ -1152,13 +1121,6 @@ TEST_P(NfsIfs4, AttachesWithoutMountOrRpcbindAndLetsTheClientGo)
     // The lease, 30 seconds, is renewed every 10.
     ASSERT_NE(timer_function, nullptr);
     EXPECT_EQ(timer_milliseconds, 10000u);
-
-    // \\nas\export is the export's own UNC name, ended where the export's path is.
-    char inside[] = "\\\\nas\\export\\Sub Dir", other[] = "\\\\nas\\other";
-
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, inside), 0);
-    EXPECT_STREQ(inside, "\\\\nas\\export");
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, other), DOS64_E_BAD_NETWORK_PATH);
 
     ifs_release(hvpb);
     hvpb = 0;

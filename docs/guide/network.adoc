@@ -853,9 +853,9 @@ When the export is connected, NET says:
 The command completed successfully.
 ----
 
-NET USE alone lists the export with the shares, and `NET USE N: /DELETE` disconnects it. To see what a server
-exports, type NET VIEW and its name, after two backslashes, as `NET VIEW \\NAS`: when SMB.IFS is not loaded, or the
-computer does not share with SMB, NET VIEW lists its exports.
+The export can also be named as a URL: `NET USE N: nfs://nas/srv/nfs` connects the same export. NET USE alone lists
+the export with the shares, and `NET USE N: /DELETE` disconnects it. To see what a server exports, type NET VIEW, its
+name and a colon, as `NET VIEW NAS:`.
 
 Notes:
 
@@ -866,9 +866,8 @@ ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back 
 * A symbolic link on the server shows as the file or directory it points to, when that is in the export.
 * Programs on other computers meet the locks of DOS64's programs. They meet their sharing modes too with NFS version
 4, which keeps them on the server, but not with version 3, which does not have them.
-* Once an export of a server is connected, names such as `\\NAS\SRV\NFS\FILE.TXT` reach that server's exports
-without a drive letter, the export's path written with backslashes, here /srv/nfs. When the name is in more than one
-export, as /srv/nfs and /srv/nfs/docs for `\\NAS\SRV\NFS\DOCS\FILE.TXT`, the longest is taken.
+* An export is reached by its drive letter: names that start with two backslashes are the shares of Windows servers
+alone.
 
 === Sharing Your Files with Other Computers
 

@@ -3,7 +3,8 @@
 NFS.IFS is DOS64's NFS client, a file system driver: it connects the
 exports of NFS servers, such as Linux, the BSDs, macOS and network storage
 boxes, as drives. NET USE gives an export a drive letter, naming it as Unix
-does, server:/export; NET VIEW lists a server's exports.
+does, server:/export, or as a URL, nfs://server/export; NET VIEW lists a
+server's exports.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -17,9 +18,10 @@ network only when an export is connected.
 .page Notes
 NET USE X: server:/export connects an export: the server by its name, which
 DNS resolves, or by its IPv4 address, then a colon and the export's path,
-as the server names it, upper and lower case as they are. A path below an
-export is connected as itself where the server allows it. NFS.IFS reads
-NFS.INI again at each NET USE, so a change counts from the next one.
+as the server names it, upper and lower case as they are; NET USE X:
+nfs://server/export is the same export. A path below an export is
+connected as itself where the server allows it. NFS.IFS reads NFS.INI
+again at each NET USE, so a change counts from the next one.
 
 Each drive has its own connection. NFS version 4 goes straight to the
 server's port 2049, or NFS.INI's Port=, and finds the export there. NFS
@@ -88,14 +90,12 @@ Sharing and locks:
   DOS64 makes itself known to it again, but files open then fail until
   they are opened again.
 
-Names such as \\SERVER\EXPORT\PATH reach an export without a drive letter
-once an export of that server is connected, the export's name being its path
-with backslashes for slashes: \\NAS\SRV\NFS\DOCS\FILE.TXT is FILE.TXT of
-the export /srv/nfs/docs. Of the server's exports, the longest the name is in
-is taken.
+An export is reached by its drive letter alone: names such as
+\\SERVER\SHARE are SMB's, the shares of Windows servers, never NFS exports.
 
-NET VIEW \\SERVER lists a server's exports, each with the computers it is
-offered to as its comment. NET TIME and NET PASSWORD are not supported.
+NET VIEW SERVER: (or nfs://SERVER) lists a server's exports, each with the
+computers it is offered to as its comment. NET TIME and NET PASSWORD are not
+supported.
 
 Related: <NFS.INI>, <NET>, <SMB.IFS>, <NETDRIVERS>, <IFS>, <DEVLOAD>,
 <SHARING>
@@ -114,7 +114,10 @@ Related: <NFS.INI>, <NET>, <SMB.IFS>, <NETDRIVERS>, <IFS>, <DEVLOAD>,
     Connects an export by the server's address, with the highest free
     letter.
 
-  NET VIEW \\NAS
+  NET USE N: nfs://nas.example.org/srv/nfs
+    Connects the same export, named as a URL.
+
+  NET VIEW NAS:
     Lists the exports of NAS.
 
   NET USE N: /DELETE

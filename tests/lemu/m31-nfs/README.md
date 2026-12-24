@@ -27,9 +27,8 @@ Each exports `/export`, AUTH_SYS only, `no_root_squash`:
   rpc.statd for the non-monitored locks (`NLM4_NM_LOCK`), as PC-NFS took them; monitored ones (`NLM4_LOCK`) get
   `NLM4_DENIED_NOLOCKS`, as ganesha cannot reach a statd.
 - **unfs3** serves the folder itself, so the host sees at once what DOS64 writes; it runs in a chroot that shows the
-  folder as `/export`. It also exports `/export/Case`, an export whose path holds two names within the first, for UNC
-  names that must reach the longest export they are in. It has no NLM and no READDIRPLUS: it answers `NFS3ERR_NOTSUPP`
-  (10004), and the client must then list with READDIR. As it cannot change users, every file is the user's.
+  folder as `/export`. It has no NLM and no READDIRPLUS: it answers `NFS3ERR_NOTSUPP` (10004), and the client must
+  then list with READDIR. As it cannot change users, every file is the user's.
 - **nfs4j**'s basic server serves the folder too, NFSv4 included, on one port. It is an example server: COMMIT fails,
   which a client avoids as every WRITE comes back `FILE_SYNC`; it has no NLM. It reads the folder's tree when it starts.
 
@@ -160,13 +159,9 @@ monitor's `screen` command (`serial-write` `screen\r`).
    `nfstool.py lock 127.0.0.1:20490,20491 20492 /export SHARE.TXT 20 10`, another computer's lock: `C:\TESTS\HOLDTEST
    N:\SHARE.TXT 42 25 2` gives `lock -33`, the server's refusal, and `HOLDTEST N:\SHARE.TXT 42 0 10` `lock 0`; then
    `nfstool.py unlock` with the same arguments.
-8. **UNC names and NET VIEW.** `DIR \\10.0.2.100\export\Case` lists `Name.txt` and `NAME.TXT` (COM1 `\\10.0.2.100\export
-   is 10.0.2.100:/export`); `NET VIEW \\10.0.2.100` lists `/export` (Disk), SMB.IFS not being loaded. unfs3's two
-   exports: `DIR \\10.0.2.2\export\Case` lists `Name.txt` and `NAME.TXT` through the longest export, COM1
-   `\\10.0.2.2\export\Case is 10.0.2.2:/export/Case`; `TYPE \\10.0.2.2\export\Case\NAME~1.TXT` shows `Mixed case`;
-   `COPY C:\COMMAND.COM \\10.0.2.2\export\Case\CMD.COM` and `FC /B C:\COMMAND.COM U:\Case\CMD.COM`: no differences,
-   then `DEL \\10.0.2.2\export\Case\CMD.COM`. `DIR \\10.0.2.2\export\Many | FIND "bytes"` gives 300 files through
-   `/export`, COM1 `\\10.0.2.2\export is 10.0.2.2:/export`.
+8. **NFS's URL and NET VIEW.** `NET USE V: nfs://10.0.2.100/export`, `DIR V:\Case` lists `Name.txt` and `NAME.TXT`,
+   `NET USE V: /DELETE`; `NET VIEW 10.0.2.100:` lists `/export` (Disk). `DIR \\10.0.2.100\export` is refused (`Error
+   53`): UNC names are SMB's alone.
 9. **Disconnecting.** `DEL N:\SHARE.TXT`, `NET USE U: /DELETE`, `NET USE N: /DELETE` (each `was deleted successfully`),
    `NET USE`: no entries. COM1 `nfs: 10.0.2.2:/export detached` and `10.0.2.100:/export detached`.
 10. `vm-power quit`, `serve.sh stop`.

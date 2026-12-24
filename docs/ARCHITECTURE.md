@@ -12046,3 +12046,15 @@ attachment with ERROR_NOT_SUPPORTED where the server has not it; `Version=3` nev
 failure), it gives the adapter FS_IO_ERROR and keeps the error, which `nfsfs_take_error()` hands to NFS.IFS's entry
 points: each forgets an earlier one, calls the adapter, and returns the kept error in place of the adapter's
 ERROR_GEN_FAILURE, which the router then passes to the program. lib/fs and drivers/fs gain nothing.
+
+2026-12-24, NET USE's names of NFS exports, as the user decided. `NET USE` takes six forms of names alone: SMB's
+`\\SERVER\SHARE` and `smb://server.domain/share`, NFS's `server:/var/log` and `nfs://server.domain/share`, AFP's
+`server:share` and `afp://server.domain/share`. `\\SERVER\SHARE` is SMB's alone, in NET USE and in every file call, so
+an NFS export is reached by its drive letter alone. NFS.IFS therefore has no FSA_UNC: its FS_VERIFYUNCNAME refuses every
+name, as a local file system's driver does, the longest export of the paragraph on UNC names above and the export lists
+kept for it are gone, and MOUNT's EXPORT is asked only by NET VIEW. The kernel's way of asking a server's FSD where a
+share's name ends stays, for SMB. `nfs://server/export` is `server:/export`: NET sends it to "NFS", and NFS.IFS takes
+the server (a name, an IPv4 address or an IPv6 one in brackets; a port in the URL is refused, NFS.INI's `Port=` giving
+it) and the path after it, the drive listed as `server:/export`. NET VIEW asks SMB.IFS for `\\computer` alone, and
+NFS.IFS for `server:` or `nfs://server`, where it had asked NFS.IFS when SMB.IFS could not reach the computer; SMB's
+`smb://` and AFP's forms are another task's.

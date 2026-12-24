@@ -18,26 +18,25 @@
  */
 /**
  * @file nfs.c
- * @brief NFS.IFS: servers' NFS exports as drives, by NFSv3 over TCP, as an installable file system (D392, D397).
+ * @brief NFS.IFS: servers' NFS exports as drives, by NFSv3 or NFSv4 over TCP, as an installable file system (D392,
+ * D397).
  *
- * A remote file system driver (FSA_REMOTE, FSA_UNC, FSA_LOCK), loaded by IFS= or DEVLOAD: the kernel attaches a drive
- * to it with FS_ATTACH for `NET USE X: server:/export`, NET's dos64_net_use naming the export in its unc, its user,
+ * A remote file system driver (FSA_REMOTE, FSA_LOCK), loaded by IFS= or DEVLOAD: the kernel attaches a drive to it
+ * with FS_ATTACH for `NET USE X: server:/export` or `nfs://server/export`, NET's dos64_net_use naming the export in its
+ * unc, its user,
  * password and domain not used, as AUTH_SYS has none. The protocols' sources beside it, drivers/fs's adapter from the
  * FS_* calls to lib/fs's volumes, and the parts of lib/fs, lib/nls and lib/base they need are built into it.
  *
  * An attachment reads NFS.INI, beside the driver, for the export: AUTH_SYS's user, groups and machine name, and the
- * ports, which the server's rpcbind gives where NFS.INI does not. MOUNT's EXPORT lists the server's exports, which
- * `\\server\export` names and NET VIEW use; its MNT gives the export's root and the flavours the server takes. Each
- * drive then has a connection of its own to the server's NFS port, which nfsfs makes a volume of and the adapter
- * serves, connected again when the server dropped it, and one to its lock manager, made at the first lock, which
- * first frees with FREE_ALL what an earlier boot of this machine left locked on that server. FSA_DETACH lets the volume
- * go, and ends with UMNT.
+ * ports, which the server's rpcbind gives where NFS.INI does not. NFSv4 finds the export from the server's root;
+ * NFSv3's MOUNT gives the export's root and the flavours the server takes. Each drive then has a connection of its own
+ * to the server's NFS port, which nfsfs makes a volume of and the adapter serves, connected again when the server
+ * dropped it, and one to its lock manager, made at the first lock, which first frees with FREE_ALL what an earlier boot
+ * of this machine left locked on that server. FSA_DETACH lets the volume go, and ends with UMNT.
  *
- * FS_VERIFYUNCNAME's first pass takes `\\server\export\below` for a server one of whose exports is attached already,
- * where `/export` is the longest of the exports MOUNT listed that the path is in, and ends the name there, so that the
- * kernel attaches `\\server\export`, whose path may hold several names; the second never does, as an export's name
- * cannot be told from the path below it without asking every server a UNC name names. NET VIEW lists a server's exports
- * as its disk shares; NET TIME and NET PASSWORD are not supported, as NFS has neither.
+ * UNC names, `\\server\share`, are SMB's alone, as the user decided: NFS.IFS has no FSA_UNC, and its drives are reached
+ * by their letters. NET VIEW `server:` lists a server's exports from MOUNT's EXPORT, as disk shares; NET TIME and NET
+ * PASSWORD are not supported, as NFS has neither.
  *
  * The adapter returns lib/fs's statuses as DOS's errors, which nfsfs chooses so that a refused access is
  * ERROR_ACCESS_DENIED (FS_LOCKED); what lib/fs has no status for, the write fault of a commit, NFS.IFS returns itself
@@ -63,8 +62,7 @@
 #define BUFFER      (TRANSFER + 1024)
 #define NLM_BUFFER  4096
 #define INI_MAX     65536
-#define EXPORTS_MAX 8192  ///< Bytes of a server's exports' paths kept, for UNC names.
-#define SERVERS     32    ///< Servers whose locks were freed in this boot.
+#define SERVERS     32  ///< Servers whose locks were freed in this boot.
 
 /** A TCP connection, as a transport's context. */
 typedef struct
@@ -88,8 +86,7 @@ typedef struct
     oncrpc_client    nfs, nlm;
     uint8_t         *buffers;  ///< The NFS client's send and receive buffers, then the NLM client's.
     bool             nlm_tried, nlm_ready;
-    char            *exports;  ///< The server's exports, each ended by a NUL, an empty one after the last.
-    bool             is_v4;    ///< Spoken to in NFSv4, through @c v4.
+    bool             is_v4;  ///< Spoken to in NFSv4, through @c v4.
     nfs4_client      v4;
     int              lease_timer;  ///< The timer that renews NFSv4's lease, or -1.
 } mount;
@@ -107,7 +104,7 @@ static uint8_t boot_verifier[NFS4_VERIFIER];
 
 DOS64_FSD_EXPORT char          FS_NAME[] = "NFS";
 DOS64_FSD_EXPORT unsigned long FS_ATTRIBUTE =
-    FSA_REMOTE | FSA_UNC | FSA_LOCK | FSA_LVL7 | FSA_LARGEFILE | FSA_VERSION(DOS64_IFS_VERSION);
+    FSA_REMOTE | FSA_LOCK | FSA_LVL7 | FSA_LARGEFILE | FSA_VERSION(DOS64_IFS_VERSION);
 
 static bool link_send(void *context, const void *data, size_t length)
 {
@@ -212,10 +209,50 @@ static void read_settings(const char *server, const char *export_path, nfsini_se
     dos64k_free(text);
 }
 
-/** Splits "server:/export": false when it is not one (a server of one character is a drive's letter). */
+/**
+ * Splits "server:/export", or "nfs://server/export": false when it is neither (a server of one character is a drive's
+ * letter).
+ */
 static bool parse_export(const char *name, char *server, size_t server_size, char *export_path, size_t export_size)
 {
     const char *colon;
+
+    // nfs://server/export, the server a name, an IPv4 address or an IPv6 one in brackets.
+    if(!base_strncasecmp(name, "nfs://", 6))
+    {
+        const char *host = name + 6, *slash;
+        size_t      length;
+
+        if(host[0] == '[')
+        {
+            const char *close = base_strchr(host, ']');
+
+            if(!close || close[1] != '/') return false;
+
+            host++;
+            slash  = close + 1;
+            length = (size_t)(close - host);
+        }
+        else
+        {
+            slash  = base_strchr(host, '/');
+            length = slash ? (size_t)(slash - host) : 0;
+
+            // A port in the URL is not taken: NFS.INI's Port= gives it.
+            if(base_memchr(host, ':', length)) return false;
+        }
+
+        if(!slash || !length || length >= server_size || base_strlen(slash) >= export_size) return false;
+
+        base_memcpy(server, host, length);
+        server[length] = '\0';
+        base_strlcpy(export_path, slash, export_size);
+
+        for(size_t end = base_strlen(export_path); end > 1 && export_path[end - 1] == '/'; end--)
+            export_path[end - 1] = '\0';
+
+        return true;
+    }
 
     if(name[0] == '[')
     {
@@ -249,41 +286,6 @@ static bool parse_export(const char *name, char *server, size_t server_size, cha
     for(size_t end = base_strlen(export_path); end > 1 && export_path[end - 1] == '/'; end--)
         export_path[end - 1] = '\0';
 
-    return true;
-}
-
-/** The server of "\\server\..." in @p server: false when it has none. */
-static bool unc_server(const char *name, char *server, size_t size)
-{
-    if((name[0] != '\\' && name[0] != '/') || (name[1] != '\\' && name[1] != '/')) return false;
-
-    name += 2;
-
-    size_t length = 0;
-
-    while(name[length] && name[length] != '\\' && name[length] != '/') length++;
-
-    if(!length || length >= size) return false;
-
-    base_memcpy(server, name, length);
-    server[length] = '\0';
-    return true;
-}
-
-/** "\\server\export\below" as "server" and "/export/below". */
-static bool parse_unc(const char *name, char *server, size_t server_size, char *export_path, size_t export_size)
-{
-    if(!unc_server(name, server, server_size)) return false;
-
-    const char *rest = name + 2 + base_strlen(server);
-
-    if(!*rest || !rest[1] || base_strlen(rest) >= export_size) return false;
-
-    size_t i = 0;
-
-    for(; rest[i]; i++) export_path[i] = rest[i] == '\\' ? '/' : rest[i];
-
-    export_path[i] = '\0';
     return true;
 }
 
@@ -436,8 +438,6 @@ static void end(mount *m)
 
     if(m->buffers) dos64k_free(m->buffers);
 
-    if(m->exports) dos64k_free(m->exports);
-
     base_memset(m, 0, sizeof(*m));
     m->nfs_link.tcp = -1;
     m->nlm_link.tcp = -1;
@@ -500,51 +500,7 @@ static int use_of(const void *pParm, unsigned short length, dos64_net_use *use)
     return 0;
 }
 
-typedef struct
-{
-    char  *out;
-    size_t at, size;
-} export_list;
-
-static bool keep_export(void *context, const char *path, const char *groups)
-{
-    export_list *l      = context;
-    size_t       length = base_strlen(path) + 1;
-
-    (void)groups;
-
-    // One more NUL ends the list.
-    if(l->at + length + 1 > l->size) return false;
-
-    base_memcpy(l->out + l->at, path, length);
-    l->at += length;
-    l->out[l->at] = '\0';
-    return true;
-}
-
-/**
- * The length of the longest of the exports @p m's server listed that @p path, "/export/below", is in: the export itself
- * or a path below it. 0 for none.
- */
-static size_t longest_export(const mount *m, const char *path)
-{
-    size_t longest = 0;
-
-    for(const char *e = m->exports; e && *e; e += base_strlen(e) + 1)
-    {
-        size_t length = base_strlen(e);
-
-        // "/srv/nfs/" is "/srv/nfs"; "/" itself has no name to be a share's.
-        while(length > 1 && e[length - 1] == '/') length--;
-
-        if(length > 1 && length > longest && !base_strncmp(e, path, length) && (!path[length] || path[length] == '/'))
-            longest = length;
-    }
-
-    return longest;
-}
-
-/** MOUNT: the server's exports, then MNT of the export, whose root and flavours @p result gets. */
+/** MOUNT's MNT of the export, whose root and flavours @p result gets. */
 static int mount_and_list(mount *m, mount_result *result)
 {
     link             l         = {-1};
@@ -555,16 +511,6 @@ static int mount_and_list(mount *m, mount_result *result)
     if(error) return error;
 
     oncrpc_init(&client, &transport, &m->cred, m->buffers, BUFFER, m->buffers + BUFFER, BUFFER, random_xid());
-
-    // The list of exports, for UNC names; a server that keeps it to itself still mounts.
-    if((m->exports = dos64k_alloc(EXPORTS_MAX)) != NULL)
-    {
-        export_list list = {m->exports, 0, EXPORTS_MAX};
-
-        m->exports[0] = '\0';
-
-        if(mount_export(&client, keep_export, &list) != NFS3_OK && !list.at) m->exports[0] = '\0';
-    }
 
     uint32_t status = mount_mnt(&client, m->export_path, result);
 
@@ -795,7 +741,7 @@ static void transfer_sizes(mount *m, const nfs3_fh *root, nfsfs_options *options
     if(most_write && most_write < options->write_size) options->write_size = (uint32_t)most_write;
 }
 
-/** Attaches a drive, or a share for UNC names: the export mounted, its volume the VPB @p pvpfsd's. */
+/** Attaches a drive: the export mounted, its volume the VPB @p pvpfsd's. */
 static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *use)
 {
     mount *m = free_mount();
@@ -804,9 +750,8 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
 
     if(!pvpfsd) return ERROR_INVALID_PARAMETER;
 
-    // "server:/export", or "\\server\export" for a server whose exports the driver knows.
-    if(!parse_export(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)) &&
-       !parse_unc(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)))
+    // "server:/export", or "nfs://server/export".
+    if(!parse_export(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)))
         return DOS64_E_BAD_NETWORK_PATH;
 
     base_snprintf(m->name, sizeof(m->name), base_strchr(m->server, ':') ? "[%s]:%s" : "%s:%s", m->server,
@@ -838,13 +783,6 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
     {
         end(m);
         return error;
-    }
-
-    // NFSv4 has no MOUNT to list the exports: the export is the one its UNC names take.
-    if(m->is_v4 && (m->exports = dos64k_alloc(base_strlen(m->export_path) + 2)) != NULL)
-    {
-        base_strlcpy(m->exports, m->export_path, base_strlen(m->export_path) + 1);
-        m->exports[base_strlen(m->export_path) + 1] = '\0';
     }
 
     nfsfs_options options;
@@ -929,7 +867,7 @@ DOS64_FSD_EXPORT int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pv
 
     if(!pDev) return ERROR_INVALID_PARAMETER;
 
-    // An export is a drive, or a share for UNC names; NFS has no printers.
+    // An export is a drive; NFS has no printers.
     if(!base_strncasecmp(pDev, "\\DEV\\", 5)) return ERROR_NOT_SUPPORTED;
 
     switch(flag)
@@ -960,35 +898,8 @@ DOS64_FSD_EXPORT int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pv
     }
 }
 
-DOS64_FSD_EXPORT int FS_VERIFYUNCNAME(unsigned short flag, char *pName)
-{
-    char server[256], path[NFSFS_PATH_MAX];
-
-    if(!pName || !unc_server(pName, server, sizeof(server))) return ERROR_INVALID_NAME;
-
-    // The network is never asked: an export's name cannot be told from the path below it without asking MOUNT.
-    if(flag != VUN_PASS1) return flag == VUN_PASS2 ? DOS64_E_BAD_NETWORK_PATH : ERROR_INVALID_PARAMETER;
-
-    // "\\server\export\below": a server one of whose exports is attached, "/export" being the longest of those it
-    // listed that the path is in.
-    if(!parse_unc(pName, server, sizeof(server), path, sizeof(path))) return DOS64_E_BAD_NETWORK_PATH;
-
-    size_t longest = 0;
-
-    for(int i = 0; i < MOUNTS; i++)
-        if(mounts[i].used && !base_strcasecmp(mounts[i].server, server))
-        {
-            size_t length = longest_export(&mounts[i], path);
-
-            if(length > longest) longest = length;
-        }
-
-    if(!longest) return DOS64_E_BAD_NETWORK_PATH;
-
-    // The share's name ends where the export's path does, which the kernel attaches; the rest is the path below it.
-    pName[2 + base_strlen(server) + longest] = '\0';
-    return 0;
-}
+/** UNC names are SMB's alone: NFS.IFS, without FSA_UNC, takes none, as a local file system's driver does. */
+DOS64_FSD_EXPORT int FS_VERIFYUNCNAME(unsigned short flag, char *pName) { return fsd_verifyuncname(flag, pName); }
 
 // FS_FSCTL's redirector functions: NET VIEW lists the exports.
 
@@ -1023,11 +934,22 @@ static int view_server(mount *m, const dos64_net_use *use, char *pData, unsigned
     base_memset(m, 0, sizeof(*m));
     m->nfs_link.tcp = m->nlm_link.tcp = -1;
 
-    // "\\server", or "server".
-    if(!unc_server(use->unc, m->server, sizeof(m->server)))
-        base_strlcpy(m->server, use->unc[0] == '\\' ? use->unc + 2 : use->unc, sizeof(m->server));
+    // "server:", "nfs://server" or "server"; an IPv6 address in brackets loses them.
+    const char *name   = !base_strncasecmp(use->unc, "nfs://", 6) ? use->unc + 6 : use->unc;
+    const char *close  = name[0] == '[' ? base_strchr(name, ']') : NULL;
+    size_t      length = close ? (size_t)(close - name - 1) : base_strlen(name);
 
-    if(!m->server[0] || base_strchr(m->server, '\\')) return DOS64_E_BAD_NETWORK_PATH;
+    if(close)
+        name++;
+    else
+        while(length && (name[length - 1] == '/' || name[length - 1] == ':')) length--;
+
+    if(!length || length >= sizeof(m->server)) return DOS64_E_BAD_NETWORK_PATH;
+
+    base_memcpy(m->server, name, length);
+    m->server[length] = '\0';
+
+    if(base_strchr(m->server, '\\') || base_strchr(m->server, '/')) return DOS64_E_BAD_NETWORK_PATH;
 
     read_settings(m->server, "", &m->settings);
     base_strlcpy(m->machine, m->settings.machine[0] ? m->settings.machine : dos64k_host_name(), sizeof(m->machine));

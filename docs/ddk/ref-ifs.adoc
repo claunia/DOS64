@@ -318,10 +318,10 @@ remembers which one took the server for its later names and NET's calls. `pName`
 may change.
 
 For a name in a file call, the kernel then asks the server's FSD with `VUN_PASS1` where the name of the share ends,
-`pName` being the whole name with a backslash after it. An FSD whose shares' names may hold more than one name, as
-NFS.IFS's exports, whose paths are their names, ends `pName` there, writing a NUL in place of the backslash that
-follows the share's name, and returns 0. When it leaves `pName` whole, refuses, or ends it inside the server's name or
-the share's first name, the share is the first name after the server, as an SMB share is.
+`pName` being the whole name with a backslash after it. An FSD whose shares' names may hold more than one name ends
+`pName` there, writing a NUL in place of the backslash that follows the share's name, and returns 0. When it leaves
+`pName` whole, refuses, or ends it inside the server's name or the share's first name, the share is the first name
+after the server, as an SMB share is.
 --
 
 Returns::

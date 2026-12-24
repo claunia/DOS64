@@ -24,8 +24,7 @@
 #            FSAL_VFS needs CAP_DAC_READ_SEARCH), filled from the folder when it starts; files keep 2 MiB at most.
 #            "serve.sh pull" copies it back to the host.
 #   unfs3    unfs3: NFSv3 and MOUNT on one port, serving the folder itself, from a chroot that shows it as /export.
-#            No NLM, and no READDIRPLUS (it answers NFS3ERR_NOTSUPP). It also exports /export/Case, an export whose
-#            path holds two names, within the first, for UNC names that must reach the longest export.
+#            No NLM, and no READDIRPLUS (it answers NFS3ERR_NOTSUPP).
 #   nfs4j    nfs4j's basic server: NFSv3, MOUNT and NFSv4.0, 4.1 and 4.2 on one port, serving the folder itself as
 #            /export. No NLM; COMMIT is refused (its writes are all FILE_SYNC).
 #
@@ -170,8 +169,7 @@ start_unfs3() {
     local chroot="$dir/unfs3/root"
     mkdir -p "$chroot"/{usr,etc,export,run,opt}
     for link in lib lib64 bin sbin; do ln -sfn "usr/$link" "$chroot/$link"; done
-    printf '%s\n' "/export 127.0.0.1(rw,no_root_squash,insecure)" "/export/Case 127.0.0.1(rw,no_root_squash,insecure)" \
-        > "$dir/unfs3/exports"
+    echo "/export 127.0.0.1(rw,no_root_squash,insecure)" > "$dir/unfs3/exports"
     rm -f "$dir/unfs3/unfsd.pid"
     unshare -U --map-current-user -m --keep-caps --propagation private sh -c '
         mount --rbind /usr "$1/usr" && mount --bind /etc "$1/etc" && mount --bind "$2" "$1/export" &&

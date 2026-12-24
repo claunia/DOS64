@@ -191,18 +191,31 @@ void ask_password(const char *prompt, char *password, size_t size)
     puts("");
 }
 
+/** Whether @p name starts with "nfs://", NFS's URL. */
+static bool is_nfs_url(const char *name) { return !dos64_strnicmp(name, "nfs://", 6); }
+
 /**
- * Whether @p name is an NFS export, server:/export: a server of more than one character (a name, an IPv4 address, or an
- * IPv6 one in brackets), a colon, and a slash, where "C:/" is a drive's path.
+ * Whether @p name is an NFS export: server:/export, a server of more than one character (a name, an IPv4 address, or
+ * an IPv6 one in brackets), a colon, and a slash, where "C:/" is a drive's path; or nfs://server/export.
  */
 static bool is_export(const char *name)
 {
+    if(is_nfs_url(name)) return name[6] && name[6] != '/' && strchr(name + 6, '/');
+
     const char *colon = name[0] == '[' ? strchr(name, ']') : name;
 
     if(!colon) return false;
 
     colon = strchr(colon, ':');
     return colon && colon - name > 1 && colon[1] == '/' && name[0] != '\\' && name[0] != '/';
+}
+
+/** Whether @p name is an NFS server for NET VIEW: server:, of more than one character, or nfs://server. */
+static bool is_nfs_server(const char *name)
+{
+    size_t length = strlen(name);
+
+    return is_nfs_url(name) ? name[6] && name[6] != '/' : length > 2 && name[length - 1] == ':' && name[0] != '\\';
 }
 
 /** The printer LPTn or LPTn: names, 1 for LPT1, or 0 when it names none. */
@@ -279,7 +292,7 @@ static int use(int argc, char **argv)
             puts("Error: the syntax of this command is\n"
                  "NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
                  "        [/USER:[domain\\]name]\n"
-                 "NET USE [drive: | *] server:/export\n"
+                 "NET USE [drive: | *] server:/export | nfs://server/export\n"
                  "NET USE drive: | LPTn: /DELETE");
             return 1;
         }
@@ -605,13 +618,15 @@ static int view(int argc, char **argv)
     request.size = sizeof(request);
 
     for(int i = 0; i < argc; i++)
-        if(argv[i][0] == '\\')
+        if(argv[i][0] == '\\' || is_nfs_server(argv[i]))
             server = argv[i];
         else if(option(argv[i], "USER"))
             user_of(strchr(argv[i], ':') ? strchr(argv[i], ':') + 1 : "", &request);
         else if(!option(argv[i], "YES") && !option(argv[i], "Y"))
         {
-            printf("Error: the syntax of this command is NET VIEW \\\\computer [/USER:[domain\\]name]\n");
+            puts("Error: the syntax of this command is\n"
+                 "NET VIEW \\\\computer [/USER:[domain\\]name]\n"
+                 "NET VIEW server: | nfs://server");
             return 1;
         }
 
@@ -628,24 +643,13 @@ static int view(int argc, char **argv)
     static dos64_net_share first_shares[256];
     dos64_net_share       *shares = first_shares;
     uint32_t               length = 0;
-    const char            *fsd    = SMB_FSD;
-    int64_t                r =
+    // \\computer is an SMB server's alone; server: and nfs://server are an NFS server's, whose exports NFS.IFS lists.
+    const char            *fsd    = server[0] == '\\' ? SMB_FSD : NFS_FSD;
+
+    client = fsd == NFS_FSD ? "NFS.IFS" : "SMB.IFS";
+
+    int64_t r =
         fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
-
-    // A computer SMB.IFS cannot reach, or with SMB.IFS not loaded, may be an NFS server: NFS.IFS lists its exports.
-    if(r == -DOS64_E_NO_REDIRECTOR || r == -DOS64_E_BAD_NETWORK_PATH)
-    {
-        int64_t nfs = fsd_fsctl(NFS_FSD, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares,
-                                sizeof(first_shares), &length);
-
-        if(nfs != -DOS64_E_NO_REDIRECTOR || r == -DOS64_E_NO_REDIRECTOR)
-        {
-            fsd = NFS_FSD;
-            r   = nfs;
-        }
-
-        if(r == -DOS64_E_NO_REDIRECTOR) client = "SMB.IFS or NFS.IFS";
-    }
 
     if(r == -DOS64_E_BUFFER_TOO_SMALL && length > sizeof(first_shares))
     {
@@ -1174,13 +1178,13 @@ static void help(const char *command)
     if(command && !dos64_stricmp(command, "USE"))
         puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
              "        [/USER:[domain\\]name]\n"
-             "NET USE [drive: | *] server:/export\n"
+             "NET USE [drive: | *] server:/export | nfs://server/export\n"
              "NET USE drive: | LPTn: /DELETE\n"
              "\n"
              "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:,\n"
              "disconnects one, or alone lists them. Without /USER:, the user NET LOGON gave\n"
-             "is used. server:/export connects an NFS export, through NFS.IFS, as the user\n"
-             "NFS.INI gives.");
+             "is used. server:/export or nfs://server/export connects an NFS export,\n"
+             "through NFS.IFS, as the user NFS.INI gives.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
@@ -1215,10 +1219,10 @@ static void help(const char *command)
              "be running (NET START SERVER); what changes is kept in \\DOS64\\SERVER.INI.");
     else if(command && !dos64_stricmp(command, "VIEW"))
         puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
+             "NET VIEW server: | nfs://server\n"
              "\n"
              "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.\n"
-             "A computer SMB.IFS cannot reach, or with SMB.IFS not loaded, is asked by\n"
-             "NFS.IFS for its NFS exports.");
+             "server: or nfs://server lists an NFS server's exports, through NFS.IFS.");
     else if(command && !dos64_stricmp(command, "PASSWORD"))
         puts("NET PASSWORD [oldpassword [newpassword]]\n"
              "NET PASSWORD \\\\computer [[domain\\]user [oldpassword [newpassword]]]\n"
