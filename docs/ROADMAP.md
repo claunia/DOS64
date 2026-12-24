@@ -2190,7 +2190,12 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
       and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`
       with their origin, version and licenses, Linux's VFS, page cache and block layer replaced by DOS64's `.IFS`
       interface; compressed files (LZNT1, and the LZX and XPRESS of Windows' compact files) read
-- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic
+- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic: a port of lwext4 (github.com/gkostka/lwext4), an ext2, ext3
+      and ext4 library for systems without Linux, BSD-3-Clause but for its extents and extended attributes, which are
+      GPL-2.0-or-later, imported in `third_party/` with its origin, version and licenses, its block device interface
+      given DOS64's `.IFS` one. What lwext4 lacks is written for DOS64: inline data, and the journal of a disk not
+      cleanly unmounted, whose transactions are applied in memory so that its last state is read, the disk itself
+      never written. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a reference
 - [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
