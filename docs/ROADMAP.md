@@ -2202,17 +2202,16 @@ first driver converted to it.
       and `MFSH_*` helpers did; the names of the drivers of FAT and exFAT once out of the kernel; and how `NET USE`
       attaches SMB's drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does (D392)
 - [ ] The kernel's IFS manager (D392): file system drivers as `.IFS` files, loaded by a new `IFS=` directive in
-      CONFIG.SYS, with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a
-      file system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
-      changes, `FS_ATTACH` for redirected drives, every file call of INT 21h and of DOS64's system calls routed to the
-      driver of its drive or UNC name, and the `FSH_*` helpers
-  - [ ] `<dos64/ifs.h>`, once the user has approved it: the structures, the `FS_*` and `MFS_*` declarations, the
-        `FSH_*` helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, the `FSCTL` functions and the `.fsids`
-        records; and `<dos64/driver.h>`'s ABI 17, which removes the redirector's functions (in a commit of its own,
-        with SMB.SYS's change to SMB.IFS, as SMB.SYS is their only user). The DDK Reference's chapter on installable
-        file systems, and the reference tests' list. The system calls `DOS64_SYS_FS_ATTACH`,
-        `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with `dos64_fs_attach()`, `dos64_fs_query_attach()` and
-        `dos64_fs_ctl()` and their SDK Reference entries
+      CONFIG.SYS, with `FS_INIT` given the rest of the line, and only by it (or DEVLOAD), never by the kernel when it
+      finds a disk; `FS_MOUNT` polled for each volume and again when its medium changes, `FS_ATTACH` for redirected
+      drives, every file call of INT 21h and of DOS64's system calls routed to the driver of its drive or UNC name, and
+      the `FSH_*` helpers
+  - [ ] `<dos64/ifs.h>`, once the user has approved it: the structures, the `FS_*` and `MFS_*` declarations, the `FSH_*`
+        helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, and the `FSCTL` functions; and `<dos64/driver.h>`'s
+        ABI 17, which removes the redirector's functions (in a commit of its own, with SMB.SYS's change to SMB.IFS, as
+        SMB.SYS is their only user). The DDK Reference's chapter on installable file systems, and the reference tests'
+        list. The system calls `DOS64_SYS_FS_ATTACH`, `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with
+        `dos64_fs_attach()`, `dos64_fs_query_attach()` and `dos64_fs_ctl()` and their SDK Reference entries
   - [ ] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
         `sfi_fileid`, the searches (their resumption with `FS_FINDFROMNAME`, `FS_EXIT`), canonical names with
         `iCurDirEnd`, the share set and the locks for local drivers, time stamps with `sfi_tstamp`, the critical
@@ -2222,7 +2221,7 @@ first driver converted to it.
         before and every test passes; unit tests of the router with a fake driver on the host, and of the adapter on
         lib/fs's test images
   - [ ] Loading `.IFS` files: `IFS=` in CONFIG.SYS (in order with `DEVICE=`, menus, F8 and `?`), DEVLOAD and
-        `DOS64_SYS_LOAD_DRIVER`, the `.fsids` section and the kernel loading a driver for a volume no loaded one takes;
+        `DOS64_SYS_LOAD_DRIVER`;
         one driver named by several `IFS=` lines, an instance for each with its parameters and its own drives;
         `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at
         startup; a test driver loaded in LEMU
@@ -2309,7 +2308,7 @@ first driver converted to it.
       and a hard disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
-their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
+their drivers loaded by `IFS=`, and `DIR` and `COPY` read their files, long
 names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read. DOS64
 boots from FAT, exFAT and an ISO 9660 CD through their mini drivers, its kernel without a file system of its own, and
 SMB's shares are mapped and used through its installable file system.

@@ -10584,8 +10584,8 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
 
 - `<dos64/ifs.h>`, a new header of the DDK (Apache-2.0 WITH LLVM-exception as `<dos64/driver.h>` is, which it
   includes): the structures, the constants, the FS_* entry points an FSD defines, the FSH_* helpers DOS64.SYS exports
-  (through `dos64krnl.lib`, as the `dos64k_*` functions), the MFS_* entry points of a mini driver, the `.fsids`
-  section's records, and `DOS64_FSD_EXPORT` (`__declspec(dllexport)`). Its chapter in the DDK Reference comes with it.
+  (through `dos64krnl.lib`, as the `dos64k_*` functions), the MFS_* entry points of a mini driver, and
+  `DOS64_FSD_EXPORT` (`__declspec(dllexport)`). Its chapter in the DDK Reference comes with it.
 - **An `.IFS` file is a driver** (D031): a PE32+ image of the native subsystem, laid out in the driver area, bound to
   DOS64.SYS's exports, run in ring 0 without the vector registers or a C library. It may use every `dos64k_*` function
   of `<dos64/driver.h>` besides the FSH_* helpers, as OS/2's FSDs used DevHelp: memory, the log, files, TCP. It is
@@ -10606,14 +10606,9 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
   was built for, 1 for M30's; bit 31, OS/2's "additional attributes", is 0. The kernel refuses an FSD without
   FSA_LARGEFILE, as all of DOS64's sizes are 64-bit, or of another version; FSA_REMOTE without FSA_LOCK is allowed, as
   in OS/2, which advised the two together.
-- **What it recognizes**, for the kernel to load it by itself: a section `.fsids` of records, as `.hwids` declares a
-  hardware driver's devices (D175), read from the file without loading it. A record is `{unsigned long long offset;
-  unsigned char length; unsigned char group; unsigned char reserved[6]; unsigned char bytes[16];}`: `length` bytes at
-  byte `offset` of the volume; a volume matches when every record of one group matches, a zero `length` ending the
-  list. FAT: "FAT12   " or "FAT16   " at 54, or "FAT32   " at 82, each with 0x55 0xAA at 510; exFAT: "EXFAT   " at 3;
-  ISO 9660: "CD001" at 32769; NTFS "NTFS    " at 3; ext4 0x53 0xEF at 1080; btrfs "_BHRfS_M" at 65600; UDF "NSR02" or
-  "NSR03" in the volume recognition sequence from 32769; a remote FSD has none. OS/2 had no such thing: its FSDs were
-  only loaded by IFS=.
+- **Only CONFIG.SYS loads an FSD**, or DEVLOAD when asked, as in OS/2: the kernel never loads one by itself when it
+  finds a disk or a medium is put in, which is more plug and play than DOS is. A volume whose file system no loaded FSD
+  reads is not readable: IFS= names every file system the computer reads (the user's rule).
 
 **Loading.**
 
@@ -10625,18 +10620,14 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
 - **DEVLOAD and `DOS64_SYS_LOAD_DRIVER`** load an `.IFS` too, as they loaded SMB.SYS: the kernel tells an FSD by its
   `FS_NAME` export, so no system call changes. A DEVICE= line naming an `.IFS` is refused: the directive says what is
   loaded, as in OS/2.
-- **By the kernel, when it finds a volume no loaded FSD takes**: after the poll below fails, it reads the `.fsids` of
-  each `\DOS64\*.IFS` of the boot drive not loaded yet (gathered once, after the boot drive's own FSD is loaded, and
-  again after a DEVLOAD or a package's install), loads the first whose records match the volume, in the order of
-  their names, with FS_INIT given no parameters, and polls it. A volume no FSD takes is "not a DOS disk" (the
-  General failure DOS64 gives today for lib/fs's FS_NOT_FS), and FORMAT still formats it, through the drive's IOCTLs
-  (D037). OS/2 gave a volume no FSD recognized to its FAT FSD, its last and default, for FORMAT; DOS64's FORMAT needs
-  no file system mounted. Drivers are never unloaded (D279), so an FSD loaded by the kernel stays, as one loaded by
-  DEVLOAD does.
+- **A volume no FSD takes** is "not a DOS disk" (the General failure DOS64 gives today for lib/fs's FS_NOT_FS), and
+  FORMAT still formats it, through the drive's IOCTLs (D037). OS/2 gave a volume no FSD recognized to its FAT FSD, its
+  last and default, for FORMAT; DOS64's FORMAT needs no file system mounted. Drivers are never unloaded (D279), so an
+  FSD DEVLOAD loaded stays.
 - **FS_INIT** may call the `dos64k_*` functions, as OS/2's FS_INIT could make some Dos* calls, but no FSH_* helper,
   as OS/2 says.
-- **The order of FS_MOUNT's poll** is the order of the IFS= lines, then of the FSDs the kernel or DEVLOAD loaded, in
-  the order they were; the boot volume's FSD takes its IFS= line's place, the first one without a line (below).
+- **The order of FS_MOUNT's poll** is the order of the IFS= lines, then of the FSDs DEVLOAD loaded, in the order they
+  were; the boot volume's FSD takes its IFS= line's place, the first one without a line (below).
 - **One FSD, several IFS= lines**, so that one driver serves a volume more than once with different parameters, as
   BTRFS.IFS shows several subvolumes of one disk: the image is loaded once, by its first line, and each further IFS=
   line naming the same FSD calls its FS_INIT again with that line's parameters, an instance of the FSD, numbered from
@@ -10984,7 +10975,7 @@ printers' functions of driver ABI 9 and 12) goes, as `<dos64/driver.h>` changes 
 **What changes in the public headers**, which the user approves before they are written:
 
 - **`<dos64/ifs.h>`**, new, all of the above: the structures, FS_* and MFS_* declarations, FSH_* imports, constants,
-  levels and their structures, FSCTL functions, `.fsids` records; the FSH_* functions exported by DOS64.SYS and in
+  levels and their structures, FSCTL functions; the FSH_* functions exported by DOS64.SYS and in
   `dos64krnl.lib`; its DDK Reference chapter and the reference tests' list (`tests/unit/sdkdocs/`).
 - **`<dos64/driver.h>`**: `DOS64_DRIVER_ABI` 17, which removes `dos64_redirector`, `dos64k_redirector_register()`,
   `dos64k_network_drive_add()`, `dos64k_network_drive_remove()`, `dos64k_network_drive()`,
@@ -11010,7 +11001,7 @@ printers' functions of driver ABI 9 and 12) goes, as `<dos64/driver.h>` changes 
    FSH_* helpers, with `drivers/fs`'s adapter compiled into the kernel for a while as built-in FSDs of FAT, exFAT and
    ISO 9660, so that DOS64 behaves as before; unit tests of the router with a fake FSD on the host, and of the adapter
    on lib/fs's test images.
-3. Loading `.IFS` files: IFS=, DEVLOAD, `.fsids` and the kernel's own loading, FS_INIT; a test FSD loaded in LEMU.
+3. Loading `.IFS` files: IFS= and DEVLOAD, FS_INIT; a test FSD loaded in LEMU.
 4. Booting through mini drivers: the loader's part, BootInfo 6, stage 2 and the hand-over; a LEMU scenario booting
    from FAT, exFAT and an ISO 9660 CD.
 5. FAT, exFAT and ISO 9660 out: `FAT.IFS`, `EXFAT.IFS`, `CDFS.IFS`, the built-in copy of the adapter removed, the
@@ -11034,7 +11025,7 @@ who relicenses the port under GPL-3.0-or-later) into `lib/fs/src/iso9660.c`, its
 - **Which**: the volume descriptor set from block 16 holds ISO 9660's "CD001", High Sierra's "CDROM" (at byte 9, after
   the descriptor's own block number, both endians) or CD-i's "CD-I "; ISO 9660's primary descriptor wins on a disc
   with more than one. `fs_volume_info.type` says `ISO9660`, `High Sierra` or `CD-i`, which DOS64_SYS_GET_DRIVE_INFO
-  passes on. CDFS.IFS's `.fsids` gets two more groups when it is built: "CDROM" at 32777 and "CD-I " at 32769.
+  passes on.
 - **High Sierra**: ISO 9660's records with the flags at byte 24 and six-byte dates without the offset from GMT; the
   descriptor's root record, or, when its "." record does not name the same extent, the big-endian path table's first
   entry (start, extended attribute length, name length, parent), as Aaru falls back. Names in the code page, as ISO
