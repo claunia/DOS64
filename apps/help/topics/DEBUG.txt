@@ -133,6 +133,45 @@ pointer is in, arrays, structures and classes with their members (a class's
 bases first, between < and >), and char arrays as strings. A variable the
 compiler kept nowhere at that point is said to be optimized out or not
 available.
+.page View
+The command .VIEW shows DEBUG on the whole screen, until Alt+X brings back
+its prompt:
+
+  - the source around the line where the program stopped, marked with a
+    triangle, and its breakpoints, marked with a square (an empty one when
+    disabled); or the instructions, with the source lines they come from;
+  - the call stack, and the arguments and locals of the frame chosen in it;
+  - memory, from the stack pointer, eight bytes a line;
+  - the output of DEBUG's commands;
+  - the registers, those the last command changed highlighted, and the
+    flags as R shows them;
+  - the expressions of .W;
+  - DEBUG's command line, where any of its commands is typed and run.
+
+Its keys type DEBUG's commands for you, and each is shown in the output:
+
+  F7       Steps a line into calls (.S); among the instructions, T.
+  F8       Steps a line over calls (.N); among the instructions, P.
+  Alt+F8   Steps out of the function (.O).
+  Alt+F7   Steps one instruction (T).
+  F9       Runs the program (G).
+  F4       Runs it to the line or instruction of the cursor.
+  F2       Sets a breakpoint at the cursor, or clears the one there.
+  F3       Shows the source, or the instructions mixed with it.
+  F5       Shows the pane alone on the screen, or all the panes again.
+  F6, Tab  Goes to the next pane; Shift+F6 or Shift+Tab, the one before.
+  Ctrl+G   Shows an address, a name or a file:line in the code or memory.
+  Alt+F5   Shows the program's screen until a key is pressed.
+  F1       Lists the keys.
+  Alt+X    Leaves the view for DEBUG's prompt.
+
+Up, Down, PgUp and PgDn move in the pane with the focus, whose title is
+highlighted: the cursor in the code, the frame chosen in the call stack.
+Characters go to the command line; Enter runs it and Esc empties it. While
+the program runs, its own screen is shown. A, E without a list and R with a
+register ask for their input at the prompt's screen, and come back to the
+view. The view needs a screen of 80 columns and 25 rows, and uses more rows
+when the screen has them.
 .page Notes
 Addresses are 64-bit and every number is hexadecimal. An address below 10000h
 is an offset in the work area, as DEBUG's addresses were offsets in its
@@ -254,6 +293,14 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
   -.O
     Runs to line 20 of HELLO.C when count is 3, steps over the line, into
     the next one's call, and back out of it.
+
+  DEBUG HELLO.EXE
+  -.BP main
+  -G
+  -.VIEW
+    Runs a program built with -g to its function main, and follows it in the
+    full-screen view: F8 steps over a line, F2 sets a breakpoint, F9 runs
+    to it.
 
   DEBUG HELLO.EXE
   -.BP greet HITS 2

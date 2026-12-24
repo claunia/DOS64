@@ -44,6 +44,7 @@
 #include "source.h"
 #include "srcpos.h"
 #include "step.h"
+#include "view.h"
 #include "watch.h"
 #include "x86.h"
 
@@ -444,7 +445,7 @@ static bool ensure_program(void)
 
     dos64_debug_registers registers;
 
-    if(dos64_debug_load(NULL, dbg.arguments, &registers) < 0)
+    if(view_debug_load(NULL, dbg.arguments, &registers) < 0)
     {
         printf("Cannot make a program to run the code in\n");
         return false;
@@ -570,6 +571,18 @@ const src_session *ctl_session(void) { return &session; }
 size_t ctl_read(uint64_t address, void *buffer, size_t bytes) { return read_memory(address, buffer, bytes); }
 
 void ctl_stopped(void) { inspect_stopped(); }
+
+bp_table *ctl_breakpoints(void) { return &breakpoints; }
+
+dbg_inspect *ctl_inspect(void)
+{
+    inspect_sync();
+    return &inspect;
+}
+
+bool ctl_loaded(void) { return dbg.running; }
+
+bool ctl_quitting(void) { return dbg.quit; }
 
 /** A breakpoint's condition, in frame 0 of the program where it stopped. */
 static bool condition_truth(void *user, const char *text, bool *truth, char *error, size_t error_size)
@@ -1106,7 +1119,7 @@ static void load_file(uint64_t address)
 
         const char *rest = dbg.arguments + strcspn(dbg.arguments, " \t");
 
-        if(dos64_debug_load(dbg.name, rest, &dbg.registers) < 0)
+        if(view_debug_load(dbg.name, rest, &dbg.registers) < 0)
         {
             printf("Cannot load %s\n", dbg.name);
             dbg.running = false;
@@ -1379,6 +1392,7 @@ static void help(void)
            ".W expr                      Shows an expression at every stop\n"
            ".WL                          Lists the expressions shown at every stop\n"
            ".WC n|*                      Stops showing an expression, or all\n"
+           ".VIEW                        Shows the full-screen view: source, registers, stack, memory\n"
            "Numbers are hexadecimal; a range is start end, or start L length. An address may be\n"
            "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n"
            "Ctrl+Break stops the program while it runs.\n");
@@ -1400,6 +1414,7 @@ static bool dot_command(const char *args)
         return watch_command(args + 2, &dbg.registers, &env, &session);
     }
     if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
+    if(length == 4 && !dos64_strnicmp(args, "VIEW", 4)) return view_command(args + 4);
 
     return false;
 }
@@ -1506,6 +1521,8 @@ static void execute(const char *line)
     if(!ok) error_at(line, p);
 }
 
+void ctl_execute(const char *line) { execute(line); }
+
 /** True when @p path is a DOS program the VDM runs: an MZ program that is not a 64-bit one, or any other .COM file. */
 static bool is_dos_program(const char *path)
 {
@@ -1584,7 +1601,9 @@ int main(int argc, char **argv)
                "debugging information is taken from the program, from a .DBG or PDB file\n"
                "beside it, from \\DOS64\\SYMBOLS, or from the directories DBGPATH lists.\n"
                "Stopped in it, DEBUG shows its call stack, its variables and C and C++\n"
-               "expressions in their types, and sets them.\n"
+               "expressions in their types, and sets them. Its command .VIEW shows the\n"
+               "source, the registers, the stack, the variables and memory on one screen,\n"
+               "with keys to step and to set breakpoints.\n"
                "Type ? at the - prompt for the list of commands.\n");
         return 0;
     }

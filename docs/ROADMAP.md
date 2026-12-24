@@ -2147,10 +2147,13 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Full-screen view
 
-- [ ] A full-screen text view on `lib/tui`: the source with the current line and the breakpoints, the disassembly
+- [x] A full-screen text view on `lib/tui`: the source with the current line and the breakpoints, the disassembly
       mixed with source lines, the registers with the vector ones, memory, the call stack, locals and watched
       expressions, and DEBUG's command line below them, with keys for stepping and breakpoints; DEBUG's single-letter
       commands still work in it and without it
+      (DEBUG's `.VIEW`, `apps/debug/view.c`, its layout and command line unit tested in `tests/unit/dbgview`, in the
+      LEMU scenario `tests/lemu/m29-view`. The vector registers are not shown: the kernel's debugging calls give a
+      debugger only the general registers, RIP and RFLAGS.)
 
 ### Testing
 

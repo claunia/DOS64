@@ -19,7 +19,7 @@
 /**
  * @file control.h
  * @brief What DEBUG's source-level commands ask of the debugger (debug.c): the stopped program's registers and memory,
- * its images, and running it, with the breakpoints.
+ * its images, and running it, with the breakpoints; and for the full-screen view, its commands, breakpoints and frames.
  */
 
 #ifndef DOS64_DEBUG_CONTROL_H
@@ -31,6 +31,8 @@
 
 #include <dos64.h>
 
+#include "bp.h"
+#include "inspect.h"
 #include "source.h"
 
 /** How a run of the program ended. */
@@ -59,5 +61,20 @@ void ctl_stopped(void);
  * whose hits have not reached their count, let it run on.
  */
 ctl_result ctl_run(bool step, const uint64_t *breaks, size_t count);
+
+/** Runs a line of DEBUG's commands, as typed at its prompt. */
+void ctl_execute(const char *line);
+
+/** The breakpoints of .BP. */
+bp_table *ctl_breakpoints(void);
+
+/** The frames and the expressions of .W, given the program's registers as they are now. */
+dbg_inspect *ctl_inspect(void);
+
+/** Whether a program, loaded or empty, waits to run. */
+bool ctl_loaded(void);
+
+/** Whether Q was given: DEBUG ends. */
+bool ctl_quitting(void);
 
 #endif

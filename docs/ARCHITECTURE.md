@@ -9837,6 +9837,31 @@ program through callbacks so that the host's tests run them on images the SDK bu
   the single-letter commands take it. The kind and the size are the last words of the line when they follow an
   operand, so that an expression may hold blanks.
 
+2026-12-24. **The full-screen view** (`.VIEW`; `view.c` on `lib/tui`, its layout, the kinds of its command lines, its
+command line and its panes' lines in `viewlay.c`, unit tested):
+
+- **A face of DEBUG's commands, not a debugger of its own**: its keys type them, as Turbo Debugger's keys are known
+  to DOS's users (F7 `.S`, F8 `.N`, Alt+F8 `.O`, F9 `G`, F4 `G` with the cursor's addresses, F2 `.BP` or `.BC`;
+  among the instructions F7 `T` and F8 `P`), each echoed in the output pane, and its command line runs any command
+  through `ctl_execute()`, as the prompt does. F3 switches the source and the instructions mixed with it (CodeView's
+  key), F5 zooms a pane, F6 and Tab go through them, Ctrl+G shows a place, Alt+F5 the program's screen, Alt+X
+  leaves. The breakpoints, the frame chosen and the expressions of `.W` are DEBUG's own, kept when the view is left.
+- **Output to its pane**: while a command runs, standard output (handle 1) is a temporary file in `TEMP`, `TMP` or the
+  root, as COMMAND.COM's pipes, which the pane reads back. A program loaded meanwhile would inherit that handle, so
+  `view_debug_load()`, which debug.c calls in place of `dos64_debug_load()`, gives it the console for the load. The
+  panes made of DEBUG's text (`.K`, `.V`, `.W`) are written by its functions into a second temporary file, as LLVM
+  libc has no stream in memory. The output file is opened not to be inherited.
+- **Screens swapped**: the program's screen is the screen as it was before the view, put back by closing the view
+  while the program runs (G, P, T, the steps), as debuggers of DOS swap screens, and taken again when it stops. `A`,
+  `E` without a list and `R` with a register read lines of their own, so they run at that screen too.
+- **Layout**: 80 x 25 at least; the panes take the rows between the title bar and DEBUG's command line and keys. The
+  left column holds the code, the call stack beside the locals, memory and the output, the right one (23 columns,
+  as `RAX 0000000000000000` and `R`'s flags line need) the registers and the watches; a taller screen gives the code
+  half of its extra rows. The mouse is not used.
+- **No vector registers**: `DOS64_SYS_DEBUG_*` give a debugger the general registers, RIP and RFLAGS only, so the
+  view shows those; showing XMM, YMM and ZMM needs a debugging call of the kernel that reads the program's saved
+  extended state, not added here.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64
