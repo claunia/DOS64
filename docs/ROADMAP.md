@@ -2184,7 +2184,11 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
       or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads;
       `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at startup
-- [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic
+- [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
+      `fs/ntfs`, merged for Linux 7.1, from its `ntfs-next` tree on git.kernel.org), whose files are GPL-2.0-or-later,
+      and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`
+      with their origin, version and licenses, Linux's VFS, page cache and block layer replaced by DOS64's `.IFS`
+      interface; compressed files (LZNT1, and the LZX and XPRESS of Windows' compact files) read
 - [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic
 - [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
