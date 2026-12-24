@@ -64,12 +64,12 @@ PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 printf '%s\r\n' 'G' '.WP RAX W 8' '.WP RCX X' '.WP RBX R 4' '.WP' 'G' 'T' 'G' 'G' 'G' 'G' '.DLL' 'G' '.WPC *' '.WP' \
     'G' 'Q' >"$commands"
 
-# PDBTEST.EXE, built with CodeView in PDBTEST.PDB beside it: its symbols and lines, a stop at its function, then at a
-# line of it, with its variable shown by its name.
+# PDBTEST.EXE, built with CodeView in PDBTEST.PDB beside it: its symbols and lines, a stop at its function, after its
+# prologue where a breakpoint on it is, which .BL shows, then at a line of it, with its variable shown by its name.
 pdb_commands="$work/pdbcmds.txt"
 
-printf '%s\r\n' '.DLL' '.SYM pdbtest_*' '.LINE pdbtest_add' '.LINE pdbtest.c:44' 'G @pdbtest_add' 'G @pdbtest.c:44' \
-    'D @pdbtest_tally L 8' 'G' 'Q' >"$pdb_commands"
+printf '%s\r\n' '.DLL' '.SYM pdbtest_*' '.LINE pdbtest_add' '.LINE pdbtest.c:44' '.BP pdbtest_add' '.BL' '.BC *' \
+    'G @pdbtest_add' 'G @pdbtest.c:44' 'D @pdbtest_tally L 8' 'G' 'Q' >"$pdb_commands"
 
 printf '%s\r\n' 'PATH C:\DOS64' 'ECHO DBG-BEGIN > AUX' 'CD \TESTS' 'ECHO == alone > AUX' 'DBGTEST' \
     'ECHO EXIT %? > AUX' 'ECHO == debugged > AUX' 'DEBUG C:\TESTS\DBGTEST.EXE DEBUG < C:\DBGCMDS.TXT > AUX' \
@@ -160,13 +160,16 @@ check 'PDBTEST passes under DEBUG' 1 'PDBTEST\.EXE: all passed'
 
 pdb="$(sed -n '/== pdb/,$p' <<<"$out")"
 entry="$(grep -oE '^-?[0-9A-F]{16}  function  pdbtest_add$' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
+body="$(grep -oE '^ +[0-9A-F]{16}  pdbtest_add\+[0-9A-F]+' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
 line="$(grep -oE 'pdbtest\.c:44  [0-9A-F]{16}' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
 stops="$(grep -oE 'RIP=[0-9A-F]{16}' <<<"$pdb" | cut -d= -f2 | tr '\n' ' ')"
 
-if [ -n "$entry" ] && [ -n "$line" ] && [ "$stops" = "$entry $line " ]; then
-    echo "PASS: G @pdbtest_add and G @pdbtest.c:44 stop at the function and the line ($stops)"
+if [ -n "$entry" ] && [ -n "$body" ] && [ "$body" != "$entry" ] && [ -n "$line" ] && [ "$stops" = "$body $line " ]
+then
+    echo "PASS: G @pdbtest_add and G @pdbtest.c:44 stop after the function's prologue and at the line ($stops)"
 else
-    echo "FAIL: G @pdbtest_add and G @pdbtest.c:44 stop at the function and the line ($entry $line: $stops)"
+    echo "FAIL: G @pdbtest_add and G @pdbtest.c:44 stop after the function's prologue and at the line" \
+        "($entry $body $line: $stops)"
     failed=$((failed + 1))
 fi
 

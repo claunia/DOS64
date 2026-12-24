@@ -61,12 +61,14 @@ symbols="$root/build/$preset/symbols"
 mmd -i "$boot@@1M" ::/DOS64/SYMBOLS 2>/dev/null
 mcopy -s -o -i "$boot@@1M" "$symbols/DBGEXPR.EXE" "$symbols/DBGEXPRX.EXE" "$symbols/TESTDLL.DLL" ::/DOS64/SYMBOLS/
 
-# Each program runs to testdll_add, whose prologue three T go through; then its stack, frames and expressions, a
-# variable set, an expression watched at the next stop, and G to the end, where the program prints the variable.
-printf '%s\r\n' 'G @testdll_add' 'T' 'T' 'T' '.K' '.F 1' '.V' '.P *p' '.P p->colour' '.P p->label' '.F 2' '.V' \
+# Each program runs to testdll_add, after its prologue; then its stack, frames and expressions, a variable set,
+# watchpoints on a variable by @name and on an element, an expression watched at the next stop, and G to the end,
+# where the program prints the variable.
+printf '%s\r\n' 'G @testdll_add' '.K' '.F 1' '.V' '.P *p' '.P p->colour' '.P p->label' '.F 2' '.V' \
     '.P origin' '.P primes' '.P greeting' '.P primes[2] * 10 + origin.y' '.P (enum colour)6' '.P nosuch' \
-    '.P counter = 42' '.W counter' '.W total' '.WL' 'T' '.WC *' 'G' 'Q' >"$c_commands"
-printf '%s\r\n' 'G @testdll_add' 'T' 'T' 'T' '.K' '.F 1' '.V' '.P *this' '.P width * height' '.P id' '.F 2' \
+    '.P counter = 42' '.WP @counter W 4' '.WP primes[2]' '.WP' '.WPC *' '.W counter' '.W total' '.WL' 'T' '.WC *' \
+    'G' 'Q' >"$c_commands"
+printf '%s\r\n' 'G @testdll_add' '.K' '.F 1' '.V' '.P *this' '.P width * height' '.P id' '.F 2' \
     '.P s' '.F 3' '.V' '.P r' '.P numbers' '.P numbers.items[1] = 25' '.P shapes::kind::square' 'G' 'Q' \
     >"$cxx_commands"
 
@@ -129,6 +131,9 @@ check 'C: arithmetic' "$c" '^-?\(int\) 52$'
 check 'C: flags of an enumeration' "$c" '^-?\(enum colour\) \(GREEN \| BLUE\)$'
 check 'C: an unknown name' "$c" '^-?No symbol "nosuch" in the current context$'
 check 'C: a variable set' "$c" '^-?\(int\) 42$'
+check 'C: .WP takes @name' "$c" "^-?Watchpoint 0: write of 4 bytes at $a, counter$"
+check 'C: and an element of an array, its size its type'"'"'s' "$c" \
+    "^-?Watchpoint 1: write of 4 bytes at $a, primes\[2\]$"
 check 'C: .WL lists the watched expressions' "$c" '^-?0: counter = \(int\) 42$'
 check 'C: and shows them at a stop' "$c" '^1: total = '
 check 'C: the program sees the variable set' "$c" '^-*DBGEXPR 14 42$'
