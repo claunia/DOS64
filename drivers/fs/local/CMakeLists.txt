@@ -19,7 +19,8 @@
 # FAT.IFS, EXFAT.IFS and CDFS.IFS, the installable file systems of the volumes lib/fs reads, and their mini drivers
 # FAT.MFS, EXFAT.MFS and CDFS.MFS, which boot DOS64 from them (D392): each local.c and drivers/fs's adapter over that
 # file system's lib/fs driver, with the parts of lib/fs, lib/nls and lib/base it needs built in, without SIMD, as
-# drivers are. A mini driver is the same sources built with FSD_MINI, which leaves out what writes.
+# drivers are. A mini driver is the same sources built with FSD_MINI and FS_READ_ONLY_BUILD, which leave out of the
+# adapter and of lib/fs's drivers everything that writes.
 
 cmake_minimum_required(VERSION 3.25)
 project(fs_local LANGUAGES C)
@@ -58,7 +59,7 @@ function(fs_local_driver target name driver)
         target_link_options(${t} PRIVATE "-Wl,-Xlink=-opt:ref")
 
         if(kind STREQUAL "MFS")
-            target_compile_definitions(${t} PRIVATE FSD_MINI)
+            target_compile_definitions(${t} PRIVATE FSD_MINI FS_READ_ONLY_BUILD)
             set_target_properties(${t} PROPERTIES SUFFIX ".MFS")
         endif()
     endforeach()

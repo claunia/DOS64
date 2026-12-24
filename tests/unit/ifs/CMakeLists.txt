@@ -60,9 +60,23 @@ set_source_files_properties("${nls_dbcs}" DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}
                             COMPILE_DEFINITIONS NLS_DBCS_SYSTEM)
 add_dependencies(ifs_dbcs_tests fs_test_images dos64_dbcs_sys)
 
+# The mini drivers' build: the adapter with FSD_MINI and lib/fs's drivers with FS_READ_ONLY_BUILD, which take the place
+# of the library's.
+set(lib_fs "${PROJECT_SOURCE_DIR}/lib/fs/src")
+
+dos64_add_unit_test(ifs_mini_tests
+    SOURCES mini_tests.cpp "${kernel}/src/fs/ifs.c" "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c" "${lib_fs}/fat.c"
+            "${lib_fs}/exfat.c" "${lib_fs}/iso9660.c"
+    LIBRARIES dos64_base dos64_fs)
+target_include_directories(ifs_mini_tests PRIVATE "${kernel}/src" "${kernel}/include" "${PROJECT_SOURCE_DIR}/drivers/fs"
+                                                  "${PROJECT_SOURCE_DIR}/tests/unit/fs")
+target_compile_definitions(ifs_mini_tests PRIVATE DOS64_FS_IMAGES="${CMAKE_CURRENT_BINARY_DIR}/../fs/images" FSD_MINI
+                                                  FS_READ_ONLY_BUILD)
+add_dependencies(ifs_mini_tests fs_test_images)
+
 # <dos64/ifs.h> and <dos64/driver.h> declare the kernel's exports, whose __declspec the host has no use for; the tests
 # define the FSH_* helpers as the kernel does.
-foreach(test ifs_router_tests ifs_instance_tests ifs_adapter_tests ifs_netctl_tests ifs_dbcs_tests)
+foreach(test ifs_router_tests ifs_instance_tests ifs_adapter_tests ifs_netctl_tests ifs_dbcs_tests ifs_mini_tests)
     target_compile_definitions(${test} PRIVATE DOS64_KERNEL_BUILD=1)
     target_compile_options(${test} PRIVATE -fdeclspec -Wno-ignored-attributes)
 endforeach()

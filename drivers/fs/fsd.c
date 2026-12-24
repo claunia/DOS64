@@ -449,6 +449,7 @@ int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, 
 
     o->volume->driver->file_close(o->file);
 
+#ifndef FSD_MINI
     // The times the program set go to the entry after it closed, as closing stamps a written file.
     unsigned char kept = psffsi->sfi_tstamp & (ST_PCREAT | ST_PWRITE | ST_PREAD);
 
@@ -459,6 +460,9 @@ int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, 
         o->volume->driver->set_times(o->volume, &o->entry, (kept & ST_PCREAT) ? &c : NULL,
                                      (kept & ST_PWRITE) ? &w : NULL, (kept & ST_PREAD) ? &a : NULL);
     }
+#else
+    (void)psffsi;
+#endif
 
     dos64k_free(o);
     *open_of(psffsd) = NULL;
@@ -580,6 +584,10 @@ int fsd_fileinfo(unsigned short flag, struct sffsi *psffsi, struct sffsd *psffsd
 
     if(flag != FI_SET) return ERROR_INVALID_FUNCTION;
 
+#ifdef FSD_MINI
+    // A mini driver changes nothing.
+    return ERROR_WRITE_PROTECT;
+#else
     base_memcpy(&fs, pData, sizeof(fs));
 
     int error = set_status(o->volume, &o->entry, &fs);
@@ -590,6 +598,7 @@ int fsd_fileinfo(unsigned short flag, struct sffsi *psffsi, struct sffsd *psffsd
     if(!error && fs.ftLastAccess.year) o->entry.accessed = time_in(&fs.ftLastAccess);
 
     return error;
+#endif
 }
 
 int fsd_filelocksl(struct sffsi *psffsi, struct sffsd *psffsd, struct filelockl *pUnLockRange,
@@ -1195,9 +1204,13 @@ int fsd_opencreate(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsi
             error = ERROR_FILE_EXISTS;
         else if(writing && (o->entry.attributes & FS_ATTR_READ_ONLY))
             error = ERROR_ACCESS_DENIED;
+#ifndef FSD_MINI
         else if((usOpenFlag & 0x0F) == OPEN_ACTION_REPLACE_IF_EXISTS)
             action = FILE_TRUNCATED;
+#endif
     }
+#ifndef FSD_MINI
+    // A mini driver creates and truncates nothing: it opens existing files to read them.
     else if(error == ERROR_FILE_NOT_FOUND && (usOpenFlag & 0xF0) == OPEN_ACTION_CREATE_IF_NEW)
     {
         fs_entry    dir;
@@ -1213,11 +1226,15 @@ int fsd_opencreate(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsi
 
         action = FILE_CREATED;
     }
+#else
+    (void)usAttr;
+#endif
 
     if(!error && writing && !v->driver->file_write) error = ERROR_ACCESS_DENIED;
 
     if(!error) error = fsd_error(open_entry(v, &o->entry, ulOpenMode, &o->file));
 
+#ifndef FSD_MINI
     if(!error && action == FILE_TRUNCATED)
     {
         error = v->driver->file_truncate ? fsd_error(v->driver->file_truncate(o->file, 0)) : ERROR_WRITE_PROTECT;
@@ -1227,6 +1244,7 @@ int fsd_opencreate(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsi
         else
             o->entry.size = 0;
     }
+#endif
 
     if(error)
     {

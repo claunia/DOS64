@@ -11202,9 +11202,8 @@ design left open, or what these steps do otherwise:
   from one `local.c` of FS_* exports over the adapter, each with its own lib/fs driver and lib/fs's, lib/nls's and
   lib/base's sources it needs compiled in. A mini driver is the same sources with `FSD_MINI`: its FS_MOUNT sets
   VPI_READONLY, its device has no write function, its FS_OPENCREATE opens existing files to read and nothing else, it
-  exports nothing else, and `/opt:ref` leaves what no export reaches out of it. lib/fs's drivers keep their writing
-  code in a mini driver, which the read-only mount never reaches; leaving it out would take a build switch through
-  lib/fs's drivers for some tens of KB of a file read once.
+  exports nothing else, and `/opt:ref` leaves what no export reaches out of it. lib/fs's drivers kept their writing
+  code in a mini driver, which the read-only mount never reaches; it is left out since (below).
 - **What a mini driver imports**: the FSH_* helpers, `dos64k_alloc()`, `dos64k_free()`, `dos64k_log()`, and the
   `memcpy()`, `memmove()`, `memset()` and `memcmp()` that the compiler calls, which DOS64.SYS exports to every driver.
   The kernel refuses one that imports anything else, and answers its entry points other than its own seven with
@@ -11289,6 +11288,21 @@ changed the logon's user's, and calls FS_FSCTL routed by name. The rules for pro
   shares), where DOS64_SYS_NET_VIEW wrote the first ones and returned how many there were.
 
 NET's own system calls stay, for the programs that use them; the VDM's INT 21h AX=5Fxxh takes only NET USE's.
+
+2026-12-24, mini drivers without writing code (the user's rule: a mini driver contains no write functions). lib/fs's
+FAT and exFAT drivers built with `FS_READ_ONLY_BUILD` leave out everything that writes: the sector writes, the FAT's
+and the allocation bitmap's changes and their syncing, allocation, entries made, changed and deleted, labels, serial
+numbers, flushing and exFAT's saving of the aliases a listing gives (`EXFAT.NAM`'s records stay in memory); the
+`fs_driver` entry points that change a volume are NULL, as ISO 9660's always were, and a file's close and a volume's
+unmount write nothing. The switch is `#ifndef FS_READ_ONLY_BUILD` around that code in `fat.c` and `exfat.c`, not
+read-only sources apart, which would split each driver's on-disk structures over two files; FS_READ_ONLY is lib/fs's
+status of a read-only volume, hence the name. The adapter built with FSD_MINI leaves out its creating and truncating
+in FS_OPENCREATE, the times FS_CLOSE writes and FS_FILEINFO's FI_SET. `drivers/fs/local` builds the `.MFS` files with
+both; the `.IFS` files are unchanged (the same symbols and sizes). `llvm-nm` of the `.MFS` images shows no function
+that writes, and `tests/unit/ifs/mini_tests.cpp` builds the adapter and the three drivers so, finds their writing
+entry points NULL and reads the filesystem tests' images. Sizes as the images have them, before and after: FAT.MFS
+101,376 and 78,336 bytes, EXFAT.MFS 116,736 and 88,064, CDFS.MFS 85,504 and 83,456 (ISO 9660 had no writing code:
+only the adapter's went); FAT.IFS 114,688, EXFAT.IFS 130,560 and CDFS.IFS 98,816 before and after.
 
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
