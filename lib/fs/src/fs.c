@@ -116,13 +116,26 @@ fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *na
     uint8_t typed[FS_SHORT_NAME];
     bool    short_typed = fs_short_name_parse(name, volume->device.codepage, typed);
 
-    // A long name wins over another entry's short name, which after a code page change may read the same.
-    fs_entry by_short;
-    bool     found_short = false;
+    // A long name wins over another entry's short name, which after a code page change may read the same. On a file
+    // system whose names are case-sensitive, a server's, of two names that differ only in case the one written as
+    // given wins, the first otherwise.
+    fs_entry by_short, by_long;
+    bool     found_short = false, found_long = false;
 
     while((status = volume->driver->dir_read(dir, entry)) == FS_OK)
     {
-        if(!nls_utf8_casecmp(entry->name, name)) break;
+        if(!nls_utf8_casecmp(entry->name, name))
+        {
+            if(!base_strcmp(entry->name, name)) break;
+
+            if(!found_long)
+            {
+                by_long    = *entry;
+                found_long = true;
+            }
+
+            continue;
+        }
 
         if(!found_short && ((entry->short_name[0] && !nls_utf8_casecmp(entry->short_name, name)) ||
                             (short_typed && same_short(entry, typed, volume->device.codepage))))
@@ -134,9 +147,9 @@ fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *na
 
     volume->driver->dir_close(dir);
 
-    if(status == FS_END && found_short)
+    if(status == FS_END && (found_long || found_short))
     {
-        *entry = by_short;
+        *entry = found_long ? by_long : by_short;
         return FS_OK;
     }
 
