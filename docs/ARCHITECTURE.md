@@ -11239,6 +11239,32 @@ design left open, or what these steps do otherwise:
   with the replacement character for their double-byte characters, where the built-in drivers read them. Giving FSDs
   the kernel's tables needs a change to `<dos64/ifs.h>` or `<dos64/driver.h>`, left for the user's approval.
 
+2026-12-24. **Programs send the network's FS_FSCTL functions**, as the user chose: DOS64_SYS_FS_CTL takes 0x8100 to
+0x81FF from programs, the rest of DOS64's (from 0x8000) staying the kernel's alone, and NET VIEW, NET PASSWORD and NET
+TIME call `dos64_fs_ctl()` with FS_NAME "SMB", as NET USE calls `dos64_fs_attach()`; step 6's paragraph above, that they
+stay on NET's own calls, is undone, and `<dos64/syscalls.h>` and `<dos64/ifs.h>` say so in a commit of their own, the
+functions' numbers given to programs as DOS64_FSCTL_FUNC_NET_VIEW, DOS64_FSCTL_FUNC_NET_PASSWORD and
+DOS64_FSCTL_FUNC_NET_SERVER_TIME, which ifs.h's FSCTL_FUNC_NET_* name: NET cannot include `<dos64/ifs.h>`, whose
+`<dos64/driver.h>` declares Wi-Fi's structures as NET's own code does. Both
+paths meet in `net/core/netctl.c`: DOS64_SYS_FS_CTL hands it the program's parameters in the kernel's memory, NET's
+own calls (DOS64_SYS_NET_VIEW, DOS64_SYS_NET_PASSWORD, DOS64_SYS_NET_SERVER_TIME) the FSD they found by
+FS_VERIFYUNCNAME, and it checks them as those calls did (the structures' `size`, their strings ended, a user for NET
+PASSWORD), puts NET LOGON's logon in them where they name no user, gives the logon NET PASSWORD's new password when it
+changed the logon's user's, and calls FS_FSCTL routed by name. The rules for programs:
+
+- **By name only, to a remote FSD**: a network function routed by a handle or a path is DOS64_E_INVALID_FUNCTION, as
+  the functions name their server themselves; an FSD that is not loaded or lacks FSA_REMOTE is DOS64_E_NO_REDIRECTOR,
+  as DOS64_SYS_FS_ATTACH's is, so that NET explains it alike. A function of the range the kernel does not know is
+  DOS64_E_NOT_SUPPORTED, never passed on unchecked: the kernel decides what of the logon each one gets.
+- **No parameters come back**: the logon put in them is the kernel's, so the program's are never written back, and the
+  kernel's copy is wiped. FSCTL_FUNC_NET_SERVER_TIME's server may be given as `\\server` or `server`; the FSD still
+  gets it without backslashes.
+- **NET VIEW's shares that do not fit** fail with DOS64_E_BUFFER_TOO_SMALL, `data_length` the bytes all of them take,
+  as any FS_CTL whose answer does not fit: NET asks again with that much (at most the 64 KiB FS_CTL passes, 309
+  shares), where DOS64_SYS_NET_VIEW wrote the first ones and returned how many there were.
+
+NET's own system calls stay, for the programs that use them; the VDM's INT 21h AX=5Fxxh takes only NET USE's.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

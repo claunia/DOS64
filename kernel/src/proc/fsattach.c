@@ -23,11 +23,13 @@
  * A drive is attached to a remote FSD that FS_ATTACH takes it for, and so is a printer, \DEV\LPTn, whose print jobs
  * then go to the FSD (D266). NET's structure given to an FSD that answers UNC names gets NET LOGON's logon, as NET
  * USE's does. FS_CTL passes a program's function to the FSD of an open file, a path or a name, the functions from
- * 0x8000 being the kernel's own.
+ * 0x8000 being the kernel's own but for the network's, 0x8100 to 0x81FF, which go to a remote FSD by name through
+ * netctl.c, as NET's own calls send them.
  */
 
 #include <base/string.h>
 
+#include "core/netctl.h"
 #include "core/printers.h"
 #include "core/redirect.h"
 #include "core/syscall.h"
@@ -268,8 +270,11 @@ static int64_t sys_fs_ctl(syscall_frame *frame)
 
     if(request.size < sizeof(request)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    // DOS64's functions are its kernel's to send.
-    if(request.function >= 0x8000 || request.function > 0xFFFF) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    // DOS64's functions are its kernel's to send, but for the network's, which NET sends as any program may.
+    bool network = netctl_function(request.function);
+
+    if(request.function > 0xFFFF || (request.function >= 0x8000 && !network))
+        return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
     if(request.parameters_size > CTL_BYTES_MAX || request.data_size > CTL_BYTES_MAX ||
        request.parameters_length > request.parameters_size || request.data_length > request.data_size)
@@ -322,7 +327,9 @@ static int64_t sys_fs_ctl(syscall_frame *frame)
         {
             if((status = user_string(route, request.route, sizeof(route))) < 0) return status;
 
-            if(!(fsd = ifs_find_fsd(route))) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+            // The network's functions find no redirector, as NET USE's DOS64_SYS_FS_ATTACH does.
+            if(!(fsd = ifs_find_fsd(route)))
+                return SYSCALL_ERROR(network ? DOS64_E_NO_REDIRECTOR : DOS64_E_INVALID_DRIVE);
 
             arg.fsdname.pName = (char *)fsd->name;
             type              = FSCTL_ARG_NULL;
@@ -339,7 +346,7 @@ static int64_t sys_fs_ctl(syscall_frame *frame)
 
     if((request.parameters_size && !parameters) || (request.data_size && !data))
         error = ERROR_NOT_ENOUGH_MEMORY;
-    else if(!fsd || !fsd->fsctl)
+    else if(!network && (!fsd || !fsd->fsctl))
         error = ERROR_NOT_SUPPORTED;
 
     unsigned long parameters_io = request.parameters_length, data_io = request.data_length;
@@ -349,7 +356,14 @@ static int64_t sys_fs_ctl(syscall_frame *frame)
 
     if(!error && request.data_length && status >= 0) status = user_read(data, request.data, request.data_length);
 
-    if(!error && status >= 0)
+    // The network's are checked as NET's calls check them, given NET LOGON's logon, and give no parameters back.
+    if(!error && status >= 0 && network)
+    {
+        error = netctl_send(fsd, type, (unsigned short)request.function, parameters, request.parameters_length, data,
+                            request.data_size, &data_io);
+        parameters_io = 0;
+    }
+    else if(!error && status >= 0)
         error = fsd->fsctl(&arg, type, (unsigned short)request.function, (char *)parameters, request.parameters_size,
                            &parameters_io, (char *)data, request.data_size, &data_io);
 
@@ -366,6 +380,9 @@ static int64_t sys_fs_ctl(syscall_frame *frame)
 
     request.parameters_length = (uint32_t)parameters_io;
     request.data_length       = (uint32_t)data_io;
+
+    // A password the parameters held goes with them.
+    if(parameters) base_memset(parameters, 0, request.parameters_size);
 
     kfree(parameters);
     kfree(data);

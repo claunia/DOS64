@@ -739,7 +739,9 @@ A function of the FSD, routed by an open file (`FSCTL_ARG_FILEINSTANCE`), a path
 (`FSCTL_ARG_NULL`), with parameters in `pParm` and data in `pData`, their lengths in and out. OS/2's are
 `FSCTL_FUNC_NEW_INFO`, the text of one of the FSD's error codes, and `FSCTL_FUNC_EASIZE`, answered with sizes of 0.
 3 to 0x7FFF are each FSD's own, which programs send with `dos64_fs_ctl`. 0x8000 and up are DOS64's, which the kernel
-sends:
+sends; programs send the network's too, from 0x8100 to 0x81FF, by the FSD's name, to an FSD with `FSA_REMOTE`, but the
+kernel checks their parameters first, puts NET LOGON's logon in them as NET's own calls do, and gives the program no
+parameters back, so that an FSD gets them alike from NET's calls and from `dos64_fs_ctl`:
 
 [horizontal,labelwidth=28]
 `FSCTL_FUNC_CODEPAGE`:: By name: the active code page changed to the `unsigned short` in `pParm`; short names are

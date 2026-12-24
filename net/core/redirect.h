@@ -36,6 +36,15 @@ void redirect_syscalls_init(void);
 /** Puts NET LOGON's user, domain and password in @p use when it names no user. */
 void redirect_fill_logon(dos64_net_use *use);
 
+/** Puts NET LOGON's user and domain in @p user and @p domain, of 64 bytes each: false, and nothing put, without one. */
+bool redirect_logon_user(char *user, char *domain);
+
+/** Whether @p user is NET LOGON's user. */
+bool redirect_is_logon_user(const char *user);
+
+/** Gives NET LOGON's logon the password @p password, when there is one. */
+void redirect_set_logon_password(const char *password);
+
 /**
  * The VPB of the share a canonical UNC name names, "\\server\share\...", attaching it to its server's FSD when it is
  * not yet, with NET LOGON's logon; @p root gets the length of its "\\server\share". FS_NOT_DIRECTORY when no FSD takes

@@ -707,20 +707,37 @@ the bytes returned; either pointer may be NULL, for none. The function passes al
 Function 1 gives the text of one of the driver's own error codes, from 0xEF00 to 0xFEFF, given as an `unsigned short`
 in the parameters; function 2 the sizes of the largest extended attribute and list of them, two `unsigned short`, 0 as
 DOS64 has no extended attributes. 3 to 0x7FFF are each driver's own, as its documentation describes them. From 0x8000
-the functions are DOS64's, which its kernel sends, and a program cannot.
+the functions are DOS64's, which its kernel sends, and a program cannot, but for the network's, from 0x8100 to 0x81FF,
+which `<dos64/syscalls.h>` defines. A program sends them to a network client's driver by its name, as `"SMB"`, with
+`DOS64_FSCTL_FSDNAME`; the kernel checks their parameters and gives them the user, domain and password of NET LOGON
+when they name no user, and gives no parameters back:
+
+[horizontal,labelwidth=34]
+`DOS64_FSCTL_FUNC_NET_VIEW`:: Lists a server's shares, as NET VIEW does. The parameters are a `dos64_net_use`, whose
+`unc` is `"\\server"` and whose `user`, `password` and `domain` log on; the data gets as many `dos64_net_share` as fit,
+and `*data_length` the bytes all the server's shares take. When they do not fit the function fails with
+`DOS64_E_BUFFER_TOO_SMALL`, `*data_length` saying how many bytes to give.
+`DOS64_FSCTL_FUNC_NET_PASSWORD`:: Changes a user's password on a server, as NET PASSWORD does. The parameters are a
+`dos64_net_password`; when it names the user of NET LOGON, or none, the logon takes the new password.
+`DOS64_FSCTL_FUNC_NET_SERVER_TIME`:: The server's clock, as NET TIME shows it. The parameters are the server's name,
+ended, as `"\\server"` or `"server"`; the data gets its clock, 8 bytes, as Windows' FILETIME.
 --
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_NOT_SUPPORTED` when the driver has no such function; `DOS64_E_INVALID_FUNCTION` for a function of DOS64's or
-a method there is not; `DOS64_E_INVALID_DRIVE` for no driver of that name; `DOS64_E_INVALID_HANDLE` for a handle that is
+`DOS64_E_NOT_SUPPORTED` when the driver has no such function; `DOS64_E_INVALID_FUNCTION` for a function of DOS64's
+that is not the network's, a network function sent by a handle or a path, or a method there is not;
+`DOS64_E_INVALID_DRIVE` for no driver of that name; `DOS64_E_NO_REDIRECTOR` for a network function to a driver that is
+not loaded or is not a network client's; `DOS64_E_INVALID_PARAMETER` for its parameters short or their `size` too
+small, or a password change that names no user without a NET LOGON; `DOS64_E_BAD_NETWORK_PATH` when the server cannot
+be reached; `DOS64_E_INVALID_HANDLE` for a handle that is
 not an open file's; `DOS64_E_BUFFER_TOO_SMALL` when what the driver returns does not fit, and the lengths say what it
 needed; or the driver's own error.
 
 See Also::
-`dos64_fs_query_attach`
+`dos64_fs_query_attach`, `dos64_net_view`, `dos64_net_change_password`, `dos64_net_server_time`
 
 Systems::
 DOS64

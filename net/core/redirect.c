@@ -25,8 +25,9 @@
  * systems' calls as OS/2's DosFSAttach and DosFSCtl are: a server's FSD is found by FS_VERIFYUNCNAME, polling the FSDs
  * with FSA_UNC, and remembered; NET USE attaches a drive to it with FS_ATTACH, or a printer as the device \DEV\LPTn,
  * whose print jobs, in printers.c, are FS_OPENCREATE, FS_WRITE and FS_CLOSE on it; NET VIEW, NET PASSWORD and NET TIME
- * are FS_FSCTL's redirector functions. The kernel keeps NET LOGON's logon, and puts it in what NET USE gives an FSD
- * when it names no user. Without an FSD with FSA_UNC, NET's calls fail with DOS64_E_NO_REDIRECTOR, which NET explains.
+ * are FS_FSCTL's network functions, sent through netctl.c as a program's DOS64_SYS_FS_CTL sends them. The kernel
+ * keeps NET LOGON's logon, and puts it in what NET USE gives an FSD when it names no user. Without an FSD with FSA_UNC,
+ * NET's calls fail with DOS64_E_NO_REDIRECTOR, which NET explains.
  *
  * A UNC name in a file call, "\\server\share\DIR", reaches its share through a VPB of its own, which the share is
  * attached to without a letter, as Windows connects a share it is given by name: made as the share is first named, with
@@ -41,6 +42,7 @@
 #include "core/clock.h"
 #include "core/ipstack.h"
 #include "core/log.h"
+#include "core/netctl.h"
 #include "core/printers.h"
 #include "core/redirect.h"
 #include "core/startup.h"
@@ -162,6 +164,22 @@ void redirect_fill_logon(dos64_net_use *use)
     base_strlcpy(use->domain, logon.domain, sizeof(use->domain));
 
     if(!use->password[0]) base_strlcpy(use->password, logon.password, sizeof(use->password));
+}
+
+bool redirect_logon_user(char *user, char *domain)
+{
+    if(!logon.user[0]) return false;
+
+    base_strlcpy(user, logon.user, sizeof(logon.user));
+    base_strlcpy(domain, logon.domain, sizeof(logon.domain));
+    return true;
+}
+
+bool redirect_is_logon_user(const char *user) { return logon.user[0] && !base_strcasecmp(user, logon.user); }
+
+void redirect_set_logon_password(const char *password)
+{
+    if(logon.user[0]) base_strlcpy(logon.password, password, sizeof(logon.password));
 }
 
 /** Reads the caller's dos64_net_use, its strings ended. */
@@ -619,18 +637,10 @@ static int64_t sys_server_time(syscall_frame *frame)
 
     if(!fsd) return SYSCALL_ERROR(no_fsd_error());
 
-    // The server's name alone, "SERVER" of "\\SERVER".
-    char name[256];
+    int error = netctl_send(fsd, FSCTL_ARG_NULL, FSCTL_FUNC_NET_SERVER_TIME, server, base_strlen(server) + 1, &time,
+                            sizeof(time), &n);
 
-    if(!server_of(server, name, sizeof(name))) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
-
-    int error = ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_SERVER_TIME, name, base_strlen(name) + 1, &time, sizeof(time), &n);
-
-    if(error) return SYSCALL_ERROR(error);
-
-    if(n != sizeof(time)) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
-
-    return user_write((void *)SYSCALL_ARG1(frame), &time, sizeof(time));
+    return error ? SYSCALL_ERROR(error) : user_write((void *)SYSCALL_ARG1(frame), &time, sizeof(time));
 }
 
 static int64_t sys_view(syscall_frame *frame)
@@ -642,20 +652,26 @@ static int64_t sys_view(syscall_frame *frame)
 
     const ifs_fsd *fsd = server_fsd(use.unc);
 
-    if(!fsd) return SYSCALL_ERROR(no_fsd_error());
+    if(!fsd)
+    {
+        base_memset(use.password, 0, sizeof(use.password));
+        return SYSCALL_ERROR(no_fsd_error());
+    }
 
     uint64_t         max    = SYSCALL_ARG2(frame) < SHARES_MAX ? SYSCALL_ARG2(frame) : SHARES_MAX;
     size_t           bytes  = sizeof(dos64_net_share) * (max ? max : 1);
     dos64_net_share *shares = kmalloc(bytes);
     unsigned long    needed = 0;
 
-    if(!shares) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
-
-    redirect_fill_logon(&use);
+    if(!shares)
+    {
+        base_memset(use.password, 0, sizeof(use.password));
+        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    }
 
     // The FSD writes the shares that fit, and tells how many bytes all of them take.
-    int error =
-        ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_VIEW, &use, sizeof(use), shares, max * sizeof(dos64_net_share), &needed);
+    int error = netctl_send(fsd, FSCTL_ARG_NULL, FSCTL_FUNC_NET_VIEW, &use, sizeof(use), shares,
+                            max * sizeof(dos64_net_share), &needed);
 
     base_memset(use.password, 0, sizeof(use.password));
 
@@ -686,33 +702,11 @@ static int64_t sys_password(syscall_frame *frame)
 
     if((r = user_read(&change, (const void *)SYSCALL_ARG0(frame), sizeof(change))) < 0) return r;
 
-    change.server[sizeof(change.server) - 1]             = '\0';
-    change.user[sizeof(change.user) - 1]                 = '\0';
-    change.domain[sizeof(change.domain) - 1]             = '\0';
-    change.old_password[sizeof(change.old_password) - 1] = '\0';
-    change.new_password[sizeof(change.new_password) - 1] = '\0';
+    change.server[sizeof(change.server) - 1] = '\0';
 
     const ifs_fsd *fsd = server_fsd(change.server);
-
-    if(!fsd)
-    {
-        base_memset(&change, 0, sizeof(change));
-        return SYSCALL_ERROR(no_fsd_error());
-    }
-
-    // The logon's user, whose password the logon then takes.
-    bool own = !change.user[0] || !base_strcasecmp(change.user, logon.user);
-
-    if(!change.user[0])
-    {
-        base_strlcpy(change.user, logon.user, sizeof(change.user));
-        base_strlcpy(change.domain, logon.domain, sizeof(change.domain));
-    }
-
-    int error = change.user[0] ? ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL)
-                               : DOS64_E_INVALID_PARAMETER;
-
-    if(!error && own && logon.user[0]) base_strlcpy(logon.password, change.new_password, sizeof(logon.password));
+    int error = fsd ? netctl_send(fsd, FSCTL_ARG_NULL, FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL)
+                    : no_fsd_error();
 
     base_memset(&change, 0, sizeof(change));
     return error ? SYSCALL_ERROR(error) : 0;

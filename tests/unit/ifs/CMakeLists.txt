@@ -18,7 +18,8 @@
 #
 # Unit tests of the IFS manager (D392): the kernel's router (kernel/src/fs/ifs.c) with a fake file system driver, its
 # FSDs loaded from files and their instances, and drivers/fs's adapter from the FS_* entry points to lib/fs on the
-# filesystem tests' images, with the FSH_* helpers the tests give it.
+# filesystem tests' images, with the FSH_* helpers the tests give it; and DOS64's network FS_FSCTL functions as the
+# kernel passes them (net/core/netctl.c).
 
 set(kernel "${PROJECT_SOURCE_DIR}/kernel")
 
@@ -38,9 +39,13 @@ target_include_directories(ifs_adapter_tests PRIVATE "${kernel}/src" "${kernel}/
 target_compile_definitions(ifs_adapter_tests PRIVATE DOS64_FS_IMAGES="${CMAKE_CURRENT_BINARY_DIR}/../fs/images")
 add_dependencies(ifs_adapter_tests fs_test_images)
 
+dos64_add_unit_test(ifs_netctl_tests SOURCES netctl_tests.cpp "${kernel}/src/fs/ifs.c"
+                    "${PROJECT_SOURCE_DIR}/net/core/netctl.c" LIBRARIES dos64_base dos64_fs)
+target_include_directories(ifs_netctl_tests PRIVATE "${kernel}/src" "${kernel}/include" "${PROJECT_SOURCE_DIR}/net")
+
 # <dos64/ifs.h> and <dos64/driver.h> declare the kernel's exports, whose __declspec the host has no use for; the tests
 # define the FSH_* helpers as the kernel does.
-foreach(test ifs_router_tests ifs_instance_tests ifs_adapter_tests)
+foreach(test ifs_router_tests ifs_instance_tests ifs_adapter_tests ifs_netctl_tests)
     target_compile_definitions(${test} PRIVATE DOS64_KERNEL_BUILD=1)
     target_compile_options(${test} PRIVATE -fdeclspec -Wno-ignored-attributes)
 endforeach()
