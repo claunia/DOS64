@@ -16,9 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for AFP.IFS's protocols (drivers/afp), built for the host.
+# Unit tests for AFP.IFS's protocols (drivers/afp): CAST-128, DSI, FPGetSrvrInfo and the logons, built for the host.
 
 set(afp "${PROJECT_SOURCE_DIR}/drivers/afp")
 
-dos64_add_unit_test(afp_tests SOURCES cast128_tests.cpp "${afp}/cast128.c" LIBRARIES dos64_base)
+dos64_add_unit_test(afp_tests
+    SOURCES afpsrv_tests.cpp cast128_tests.cpp dhx_tests.cpp dsi_tests.cpp logon_tests.cpp "${afp}/afpsrv.c"
+            "${afp}/cast128.c" "${afp}/dsi.c" "${afp}/logon.c"
+    LIBRARIES dos64_base dos64_smb)
 target_include_directories(afp_tests PRIVATE "${afp}")

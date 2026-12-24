@@ -2391,7 +2391,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         license allows it (afpfs-ng's checked); how `NET USE` names a volume (`server:volume` and `afp://server/volume`,
         no UNC names), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code page) with 8.3 aliases, what
         becomes of resource forks and Finder information (kept, never shown as files), attributes, times and locks
-  - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
+  - [x] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
         the server's information (FPGetSrvrInfo), and the logons: No User Authent (guest), Cleartxt Passwrd, Randnum
         Exchange and 2-Way Randnum exchange (DES, as AppleShare's, lib/smb's), DHCAST128 (DHX) and DHX2
         (Diffie-Hellman on mbedTLS's bignum, with CAST-128, which DOS64's mbedTLS lacks, written from RFC 2144);

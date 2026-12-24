@@ -12260,3 +12260,26 @@ Guide's chapter on Macintosh servers.
 **Left to the user**: whether Cleartxt Passwrd should be taken automatically when it is all a server offers (above:
 yes, logged) or only when `;AUTH=` names it; and whether AppleShare's volume passwords (FPOpenVol's, for volumes
 FPGetSrvrParms marks HasPassword) should be NET USE's password, its first eight bytes, which this decision assumes.
+
+2026-12-24, DSI, FPGetSrvrInfo and the logons. `dsi.c`, `afpsrv.c`, `cast128.c` and `logon.c` are written, DES and
+MD5 taken from lib/smb and the numbers from libmbedcrypto_driver, which gains mbedTLS's bignum as this decision said.
+They are unit tested on RFC 2144's vectors and its full maintenance test, on FIPS 46-3's DES examples, and on exchanges
+recorded with Netatalk 4.6.2's afpd, run without root in a network namespace of its own, every UAM logging on with
+FPLoginExt on AFP3.3 and with FPLogin on AFP2.2, a wrong password refused, and Randnum Exchange's password change; the
+client's random bytes in the recordings come from a counter, so that the tests make the same requests byte for byte.
+What the server showed:
+
+- **AppleShare's spellings of the UAMs**: Netatalk offers "Randnum exchange" and "2-Way Randnum exchange", as
+  AppleShare named them, where the reference has "Randnum Exchange" and "2-Way Randnum". Both are recognised, and
+  FPLogin sends the UAM as the server spelled it, which FPGetSrvrInfo's reading keeps (Netatalk takes either).
+- **The UTF-8 server name** is a 16-bit length and UTF-8, without the AFPName's text encoding hint the reference
+  gives; the reading takes that, and the reference's form where the first reading would run past the reply.
+- **FPChangePassword's user name begins at an even offset**, a zero byte after the UAM where it ends odd, as Inside
+  AppleTalk draws the request; without it Netatalk read the name one byte late on AFP 2 and refused the change.
+- **FPLoginExt** as written (the user's name UTF-8 of type 3, an empty path of type 3, a pad byte to an even offset,
+  then the UAM's data without the name) is taken by every UAM; DHX2's key is MD5 of the shared number padded with
+  zeros to the prime's length.
+- **Netatalk changes passwords only with Randnum Exchange** (after a logon with it or with 2-Way Randnum, and only
+  with `set password = yes`); its other UAMs answer FPChangePassword with kFPBadUAM. DHCAST128's and DHX2's changes
+  are tested against a server the test plays, which computes its side from the client's known random bytes and
+  decrypts what the client sent: the nonce plus one, the new password, then the old.
