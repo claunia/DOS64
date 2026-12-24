@@ -2174,6 +2174,8 @@ a program through the kernel's debugging system calls (D054); this milestone add
 function and a line, steps through their source into and out of a DLL, shows the call stack, arguments, locals,
 structures and classes in their types, stops on a condition and on a watchpoint, and does so in its full-screen view
 as well as at its prompt.
+Met on 2026-12-24, as the user decided: `tests/lemu/m29-exit` shows every part, with DWARF and with PDB files, at the
+prompt and in the full-screen view, beside the other M29 scenarios.
 
 ---
 
