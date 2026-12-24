@@ -65,8 +65,11 @@ Sharing and locks:
   programs, those of every drive of the server's, but programs of other
   computers do not meet them.
 * Locks are the server's lock manager's, NLM's, so programs of other
-  computers meet them. Each belongs to the program that took it, and goes
-  when the program closes the file. At its first lock on a server after
+  computers meet them when they lock. Each belongs to the program that took
+  it, and goes when the program closes the file. A read or write of bytes
+  another program of this computer locked is a lock violation; NFS servers
+  never refuse one for a lock, so another computer's locks keep only its
+  locks out. At its first lock on a server after
   each start, DOS64 frees the locks it left there before it started. DOS64
   runs no status monitor, so a server that restarts forgets DOS64's locks
   without telling it. A server without a lock manager refuses every lock.

@@ -1358,12 +1358,37 @@ static fs_status nfsfs_file_open_shared(fs_volume *volume, const fs_entry *entry
                                         fs_file **file)
 { return open_file(volume, entry, access, sharing, file); }
 
+/** The process that calls. */
+static uint64_t caller(const nfs_volume *v) { return v->host.process ? v->host.process(v->host.context) : 0; }
+
+/**
+ * Whether @p file may read or write @p length bytes from @p start: not while another owner, another open or another
+ * process, holds a lock on any of them. NLM's locks are advisory, so servers never refuse a READ or a WRITE: DOS64's
+ * own programs meet each other's locks here, as the kernel's locks.c makes them meet on a local disk.
+ */
+static bool unlocked(const fs_file *file, uint64_t start, uint64_t length)
+{
+    const share_entry *s = file->share;
+
+    if(!s || !s->locks || !length) return true;
+
+    uint64_t process = caller(file->volume);
+
+    for(const lock_entry *l = s->locks; l; l = l->next)
+        if((l->file != file || l->owner != process) && start < l->start + l->length && l->start < start + length)
+            return false;
+
+    return true;
+}
+
 static fs_status nfsfs_file_read(fs_file *file, uint64_t offset, void *buffer, size_t length, size_t *done)
 {
     nfs_volume *v  = file->volume;
     uint8_t    *at = buffer;
 
     *done = 0;
+
+    if(!unlocked(file, offset, length)) return FS_LOCK_VIOLATION;
 
     while(length)
     {
@@ -1392,6 +1417,9 @@ static fs_status nfsfs_file_write(fs_file *file, uint64_t offset, const void *bu
     uint32_t       stable = file->write_through ? NFS3_FILE_SYNC : NFS3_UNSTABLE;
 
     *done = 0;
+
+    if(!unlocked(file, offset, length)) return FS_LOCK_VIOLATION;
+
     forget_parent(v, v->nodes[file->node - 1].path);
 
     while(length)
@@ -1815,7 +1843,7 @@ static fs_status nfsfs_file_lock(fs_file *file, uint64_t start, uint64_t length,
 {
     nfs_volume  *v     = file->volume;
     share_entry *s     = file->share;
-    uint64_t     owner = v->host.process ? v->host.process(v->host.context) : 0;
+    uint64_t     owner = caller(v);
 
     // NLM's length 0 runs to the end of the file; DOS's locks nothing.
     if(!s || !length) return FS_OK;
@@ -1826,7 +1854,7 @@ static fs_status nfsfs_file_lock(fs_file *file, uint64_t start, uint64_t length,
         {
             lock_entry *l = *link;
 
-            if(l->file != file || l->start != start || l->length != length) continue;
+            if(l->file != file || l->owner != owner || l->start != start || l->length != length) continue;
 
             oncrpc_client *client = v->host.lock_manager ? v->host.lock_manager(v->host.context) : NULL;
 

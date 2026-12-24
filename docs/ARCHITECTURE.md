@@ -11909,7 +11909,11 @@ FSA_LARGEFILE), staged in `\DOS64` and so in the DOS64 package. What it settles:
 - **Locks**: before NLM is asked, a range is checked against every lock DOS64 holds on the file, through any drive and
   by any process, as DOS refuses an overlapping range where NLM would merge two of one owner; an unlock names a range
   locked through the same open. FREE_ALL is sent when the lock manager is first connected in a boot for its server,
-  before the first lock. A length of 0 locks nothing, as NLM's 0 would lock to the end of the file.
+  before the first lock. A length of 0 locks nothing, as NLM's 0 would lock to the end of the file. NLM's locks are
+  advisory, servers refusing no READ or WRITE for them, while D392 has an FSD with FSA_LOCK check every read and write
+  itself: NFS.IFS refuses a read or write of bytes another owner (open and process, as `locks.c` has them) of DOS64's
+  holds locked, so that DOS64's programs meet each other's locks as on a local disk; other computers' locks refuse
+  only locks.
 - **Sharing modes** are kept by server name and file handle for every volume of the driver, compatibility mode
   sharing as deny none, as the adapter gives it to every remote FSD.
 - **A connection the server dropped** (Linux closes idle ones) is made again and the call sent again once.

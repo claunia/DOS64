@@ -875,6 +875,39 @@ TEST_F(NfsIfs, LocksAreNlmsFreedOnceAServerAndGoWithTheirOwner)
     EXPECT_EQ(fake.freed.size(), 1u);
 }
 
+TEST_F(NfsIfs, ReadsAndWritesMeetTheLocksOfDos64sOtherOwners)
+{
+    ASSERT_EQ(attach(), 0);
+
+    ifs_file a, b;
+    char     buffer[16];
+    size_t   done = 0;
+
+    ASSERT_EQ(open("X:\\big.bin", a, DOS64_OPEN_READ_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    ASSERT_EQ(open("X:\\big.bin", b, DOS64_OPEN_READ_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    ASSERT_EQ(ifs_file_lock(&a, 0, 10, true), FS_OK);
+
+    // The owner, the open and the process that locked, reads and writes; the others do not, as NLM never refuses.
+    EXPECT_EQ(ifs_read(&a, buffer, sizeof(buffer), &done), FS_OK);
+    EXPECT_EQ(done, sizeof(buffer));
+    EXPECT_EQ(ifs_read(&b, buffer, sizeof(buffer), &done), FS_LOCK_VIOLATION);
+    process             = 0x500000006ull;
+    a.fsi.sfi_positionl = 0;
+    EXPECT_EQ(ifs_write(&a, "x", 1, &done), FS_LOCK_VIOLATION);
+    EXPECT_EQ(ifs_file_lock(&a, 0, 10, false), FS_LOCK_VIOLATION);  // Not this process's lock.
+
+    // Past the locked range anyone may.
+    b.fsi.sfi_positionl = 10;
+    EXPECT_EQ(ifs_read(&b, buffer, sizeof(buffer), &done), FS_OK);
+
+    process = 0x100000002ull;
+    ASSERT_EQ(ifs_file_lock(&a, 0, 10, false), FS_OK);
+    b.fsi.sfi_positionl = 0;
+    EXPECT_EQ(ifs_read(&b, buffer, sizeof(buffer), &done), FS_OK);
+    ifs_close(&b, FS_CL_FORSYS);
+    ifs_close(&a, FS_CL_FORSYS);
+}
+
 TEST_F(NfsIfs, AServerWithoutALockManagerSupportsNoLocks)
 {
     fake.nlm = false;
