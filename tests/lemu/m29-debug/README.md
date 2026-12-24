@@ -18,7 +18,9 @@ It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs, 
    watch them, and each `G` stops at the next event: `Watchpoint 0 (write at ...)`, then a step with `T`, `Watchpoint 1
    (execution at ...)` with RIP at the function, `Watchpoint 2 (read or write at ...), by a system call` as the kernel
    reads the program's file into the buffer, the same twice as the program reads it, then `.DLL` lists the program and
-   `TESTDLL.DLL` with their paths, and the variable's second write, and `Program terminated normally (0)`.
+   `TESTDLL.DLL` with their paths, and the variable's second write, and `Program terminated normally (0)`. After the
+   end, `G`, `T`, `P`, `.S`, `.N`, `.O` and `.P $rax` say `No program is running`, and `.K` and `.V` `No program is
+   stopped`, with no fault; `L` loads the program again, `G` stops at its INT 3 and the next `G` runs it to its end.
 3. `DEBUG C:\TESTS\PDBTEST.EXE`, its commands from `C:\PDBCMDS.TXT`: `PDBTEST.EXE` is built with `-gcodeview`, its
    debugging information in `PDBTEST.PDB` beside it. `.DLL` names the PDB as where its debugging information came from,
    `.SYM pdbtest_*` finds its function and its variable, `.LINE` gives the function's file and line and line 44's

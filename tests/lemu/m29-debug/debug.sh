@@ -28,7 +28,9 @@
 # writes of 4 bytes), and the program stops on its write, after a step T makes, at the function, when the kernel reads
 # its own file into the buffer, when it reads two bytes of it, and on its last write; .DLL lists the program and
 # TESTDLL.DLL. DBGTEST alone also runs DBGTEST STEP, whose step MOV SS holds back into the kernel's syscall entry: it
-# ends by a debug exception, and the system goes on. Prints the log between DBG-BEGIN and DBG-END, then a line for
+# ends by a debug exception, and the system goes on. Once DBGTEST has ended under DEBUG, G, T, P, .S, .N, .O and .P say
+# that no program is running and .K and .V that none is stopped, without a fault, and L loads it again to run it once
+# more. Prints the log between DBG-BEGIN and DBG-END, then a line for
 # each check, and exits with the number that failed.
 # Its files are in build/<preset>/lemu/m29-debug: once every check has passed, only serial.log stays there.
 #
@@ -60,9 +62,10 @@ commands="$work/dbgcmds.txt"
 
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 
-# Each G runs to the next stop, the last one to the end; T steps once with the watchpoints set.
+# Each G runs to the next stop, the last one to the end; T steps once with the watchpoints set. After the end, the
+# commands that run the program or look into it say that none is running, until L loads it again.
 printf '%s\r\n' 'G' '.WP RAX W 8' '.WP RCX X' '.WP RBX R 4' '.WP' 'G' 'T' 'G' 'G' 'G' 'G' '.DLL' 'G' '.WPC *' '.WP' \
-    'G' 'Q' >"$commands"
+    'G' 'G' 'T' 'P' '.S' '.N' '.O' '.P $rax' '.K' '.V' 'L' 'G' 'G' 'Q' >"$commands"
 
 # PDBTEST.EXE, built with CodeView in PDBTEST.PDB beside it: its symbols and lines, a stop at its function, after its
 # prologue where a breakpoint on it is, which .BL shows, then at a line of it, with its variable shown by its name.
@@ -124,7 +127,7 @@ register_after()
     sed -n "/$2/,\$p" <<<"$out" | grep -oE "$1=[0-9A-F]{16}" | head -1 | cut -d= -f2
 }
 
-check 'DBGTEST alone, and under DEBUG, passes' 2 'DBGTEST\.EXE: all passed'
+check 'DBGTEST alone, and under DEBUG, passes, and again after L' 3 'DBGTEST\.EXE: all passed'
 check 'the three watchpoints are set' 3 '^-*Watchpoint [0-2]: (write|execution|read or write) of [148] bytes at'
 check 'the program stops on its write' 2 'Watchpoint 0 \(write at [0-9A-F]{16}\)$'
 check 'and before the function runs' 1 'Watchpoint 1 \(execution at [0-9A-F]{16}\)$'
@@ -135,7 +138,19 @@ check 'and when the program reads the buffer, twice' 2 'Watchpoint 2 \(read or w
 check 'it stops 8 times: the INT 3, a step and six watchpoints' 8 '^-?RIP=[0-9A-F]{16}'
 check 'the program ends normally under DEBUG' 1 'Program terminated normally \(0\)'
 check '.WPC * clears them' 1 '^-*No watchpoints$'
+check 'after its end, G, T, P, .S, .N, .O and .P say no program is running' 7 '^-*No program is running$'
+check 'and .K and .V that none is stopped' 2 '^-*No program is stopped$'
 none 'nothing faults' 'Exception [0-9A-F]{2}|panic|PANIC'
+
+# L loads DBGTEST again after its end: G stops at its INT 3, and the next G runs it to its end once more.
+ends="$(sed -n '/== debugged/,/== pdb/p' <<<"$out" | grep -c 'Program terminated normally (0)')"
+
+if [ "$ends" -eq 2 ]; then
+    echo "PASS: L loads DBGTEST again after its end, and it runs to its end once more"
+else
+    echo "FAIL: L loads DBGTEST again after its end, and it runs to its end once more ($ends ends)"
+    failed=$((failed + 1))
+fi
 
 # The execution watchpoint stops with RIP at the function RCX gave.
 mark="$(register_after RCX '== debugged')"

@@ -212,3 +212,19 @@ Program terminated normally (0)
 -Q
 C:\SHAPES>
 ....
+
+Once the program has ended, there is none to run or to look into: `G`, `T`, `P`, the steps and `.P` say so. `L`
+loads the program again, stopped at its first instruction, to run it once more:
+
+....
+-G
+No program is running
+-L
+-G
+Shape 0: 12
+Shape 1: 20
+Shape 2: 25
+Total: 57
+
+Program terminated normally (0)
+....

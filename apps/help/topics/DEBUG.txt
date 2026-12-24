@@ -106,6 +106,9 @@ that cannot be evaluated stops the program, saying why.
 
 Ctrl+Break stops the program while it runs, wherever it is, even in a loop
 that calls nothing, to go on from there with G or a step.
+
+Once the program has ended, G, T, P, the steps and .P say that no program is
+running: L loads it again, and G =address runs the work area's code instead.
 .page Expressions
 The commands .P and .W, and the conditions of .BP, take expressions as C
 writes them:

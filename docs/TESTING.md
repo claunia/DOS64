@@ -185,8 +185,9 @@ the folder (see `tests/lemu/README.md`).
 | M29       | `tests/lemu/m29-debug/debug.sh`: `DBGTEST.EXE`, linked with `TESTDLL.DLL`, calls it, and a step held
 |           | back into the kernel by MOV SS ends it, not the system; DEBUG on it, its commands from a file, stops on
 |           | a write, after a step, before a function, on a file the kernel reads into a watched buffer and on the
-|           | program's reads of it, and `.DLL` lists the program and the DLL. The debug registers need KVM with
-|           | `-cpu host` (the default) or TCG.
+|           | program's reads of it, and `.DLL` lists the program and the DLL; after its end, the commands that run
+|           | it or look into it say no program is running, until `L` loads it again. The debug registers need KVM
+|           | with `-cpu host` (the default) or TCG.
 |           | `tests/lemu/m29-debug/symbols.sh`: DEBUG finds the shipped FORMAT.EXE's debug file in
 |           | `\DOS64\SYMBOLS`, the build's symbol tree, and reads its symbols and lines; a debug file of another
 |           | build put there as LABEL.EXE's is passed over.

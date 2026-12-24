@@ -192,8 +192,9 @@ Description::
 Runs the program, from the address after `=` or from RIP, until it reaches one of the addresses given, at most 16,
 or stops by itself: at an `INT 3`, at a watchpoint, at a fault, or at its end. DEBUG then shows the registers. The
 addresses are breakpoints for this `G` only, taken away when the program stops; the program stops before the
-instruction at one of them, and after an `INT 3` of its own. Here it runs the instructions of the example of `A` to
-their `INT 3`.
+instruction at one of them, and after an `INT 3` of its own. Once the program has ended, `G`, `P` and `T` say that no
+program is running, until `L` loads it again; ``G =``__address__ runs the work area's code from the address instead.
+Here it runs the instructions of the example of `A` to their `INT 3`.
 
 Example::
 +

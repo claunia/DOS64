@@ -59,6 +59,7 @@ typedef struct
     dos64_debug_registers registers;
     bool                  running;     ///< A program, loaded or empty, waits to run.
     bool                  executable;  ///< It came from an executable file: W does not write it back.
+    bool                  ended;       ///< A program ended: none runs until L, or G =address.
     char                  name[260];   ///< N's file name.
     char                  arguments[256];
     uint64_t              dump_at, unassemble_at, assemble_at;
@@ -523,6 +524,7 @@ static bool report(int64_t kind, const dos64_debug_event *event)
 
         dbg.running       = false;
         dbg.executable    = false;
+        dbg.ended         = true;
         dbg.registers.rip = 0;
         return false;
     }
@@ -595,6 +597,13 @@ static bool condition_truth(void *user, const char *text, bool *truth, char *err
 
 ctl_result ctl_run(bool step, const uint64_t *breaks, size_t count)
 {
+    // After the program's end, L loads it again, or G =address runs the work area's code in a new empty program.
+    if(dbg.ended)
+    {
+        printf("No program is running\n");
+        return CTL_GONE;
+    }
+
     if(!ensure_program()) return CTL_GONE;
 
     uint64_t *all = malloc((count + BP_MAX * BP_PLACES) * sizeof(*all));
@@ -687,6 +696,7 @@ static bool start_address(const char **p)
     if(!parse_address(&s, &address)) return false;
 
     dbg.registers.rip = address;
+    dbg.ended         = false;
     *p                = s;
     return true;
 }
@@ -1128,6 +1138,7 @@ static void load_file(uint64_t address)
 
         dbg.running       = true;
         dbg.executable    = true;
+        dbg.ended         = false;
         dbg.unassemble_at = dbg.assemble_at = dbg.registers.rip;
         watch_apply();
 
@@ -1430,6 +1441,13 @@ static void execute(const char *line)
     if(*p == '.')
     {
         inspect_sync();
+
+        // The ended program's variables are gone with its memory.
+        if(dbg.ended && toupper((unsigned char)p[1]) == 'P' && (!p[2] || p[2] == ' ' || p[2] == '\t'))
+        {
+            printf("No program is running\n");
+            return;
+        }
 
         if(!dot_command(p + 1) && !src_command(&session, p, stdout) && !insp_command(&inspect, p, stdout) &&
            !bp_command(&breakpoints, &session, p, stdout) && !step_command(p))
