@@ -65,4 +65,13 @@ pdb progpdb -O0 prog.c
 pdb progpdbopt -O2 prog.c
 pdb cxxpdb -O0 -fno-exceptions -fno-rtti cxx.cpp
 
+# The C program again with an object of C++ without debugging information, as the C library's are: every object has
+# a compiler's record in the PDB, which says C++ for it.
+"$bin/clang" --target=x86_64-pc-dos64 -ffreestanding -nostdlib -c other.cpp -o other.o
+"$bin/clang" --target=x86_64-pc-dos64 -ffreestanding -nostdlib -gcodeview -fdebug-compilation-dir=/src \
+    -fcoverage-compilation-dir=/src -Xclang -object-file-name=progpdbmix.o -O0 -c prog.c -o progpdbmix.o
+build progpdbmix.o other.o lib.dll.a -o progpdbmix.exe -Wl,--pdb=progpdbmix.pdb \
+    -Wl,-Xlink=-pdbaltpath:progpdbmix.pdb -Wl,-Xlink=-pdbsourcepath:/src
+rm -f other.o progpdbmix.o
+
 rm -f lib.dll.a

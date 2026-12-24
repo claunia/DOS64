@@ -2658,8 +2658,6 @@ static bool describe_module(pdb_reader *r, const uint8_t *data, size_t size, dbg
             unit->language = language_of(flags);
             unit->producer = keep_name(r, &rec);
             compiled       = true;
-
-            if(unit->language == DW_LANG_C_plus_plus_14) r->any_cxx = true;
         }
         else if(kind == S_BUILDINFO)
         {
@@ -2798,6 +2796,10 @@ static void read_modules(pdb_reader *r, const uint8_t *modules, size_t size)
                 if(pass == 1 && kind == DEBUG_S_INLINEELINES) read_inlinee_lines(r, body);
             }
         }
+
+        // The types are C++'s when a module with source in the program is C++. Every object has a compiler's
+        // record, those without debugging information too (as the C library's), which says nothing of the types.
+        if(unit.language == DW_LANG_C_plus_plus_14 && r->module_file_count) r->any_cxx = true;
 
         unit_ranges(r, module, &unit);
 

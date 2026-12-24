@@ -452,6 +452,19 @@ TEST_F(pdb_test, ReadsCTypes)
     EXPECT_EQ(text_of(dbg_type_at_die(&info, 0x1006)), "int (const struct point *, const struct point *)");
 }
 
+TEST_F(pdb_test, KeepsCTypesBesideCxxWithoutDebuggingInformation)
+{
+    // The C program linked with an object of C++ that has no debugging information, as the C library's are: its
+    // module says C++, but has no source in the program, and the types stay C's.
+    load("progpdbmix.exe", "progpdbmix.pdb");
+
+    const dbg_variable *origin = dbg_variable_named(&info, "origin");
+
+    ASSERT_NE(origin, nullptr);
+    EXPECT_EQ(text_of(origin->type, "origin"), "struct point origin");
+    EXPECT_FALSE(info.types[dbg_type_named(&info, "point")].cxx);
+}
+
 TEST_F(pdb_test, ReadsCxxClasses)
 {
     load("cxxpdb.exe", "cxxpdb.pdb");

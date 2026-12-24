@@ -9764,7 +9764,9 @@ otherwise than DWARF:
   index in `die`. Names are CodeView's, qualified (`shapes::buffer<long,4>`), the name without its scopes being the
   part after the last `::`; templates have no parameters. The typedefs, which CodeView has only as `S_UDT` symbols, are
   types of their own; `LF_VFUNCTAB` is the artificial `_vptr$class`. A function's name to show is its public symbol's,
-  demangled, as the publics hold the linkage names.
+  demangled, as the publics hold the linkage names. TPI's types belong to no module: they are C++'s when a module with
+  source in the program is C++, the compiler's record that every object has (also one without debugging information,
+  as the C library's, which says C++) not counting.
 
 2026-12-24, PKG's side of debug packages. `PKG.INI` lists repositories of debug packages in a section of their own,
 `[Debug repositories]`, as `name=location` as in `[Repositories]`, which PKG before it ignores; `PKG REPO ADD /DEBUG`
