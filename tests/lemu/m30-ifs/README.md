@@ -5,7 +5,7 @@ exports checked, `FS_INIT` given the rest of the line, several lines of one driv
 one instance takes offered to the later ones, which give it drives of their own, a line the same as an earlier one
 loading nothing, and the refusals: an `FS_INIT` that fails, a driver on the wrong line.
 
-`C:\TESTS\TESTFS.IFS` (`tests/sdk/testfs`) reads a small volume format of its own, which no built-in file system
+`C:\TESTS\TESTFS.IFS` (`tests/sdk/testfs`) reads a small volume format of its own, which no other file system driver
 reads. Its parameters: `/ONLY:pattern` shows only the files whose names match; `/LABEL:label` takes only volumes of
 that label; `/FAIL` and any unknown parameter make `FS_INIT` fail. It says on the console what each `FS_INIT` is
 given: `TESTFS.IFS: instance N, parameters "..."`.

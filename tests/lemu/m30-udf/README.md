@@ -2,9 +2,9 @@
 
 Checks that `UDF.IFS` reads UDF volumes made by `mkudffs` and filled by Linux's UDF driver: a CD-ROM in an AHCI CD-ROM
 drive and the same disc in a USB CD drive, and a hard disk formatted over the whole disk, without a partition table;
-and a bridge disc of ISO 9660 and UDF 1.02 made by `mkisofs`, read by the built-in CDFS without the driver and by
-`UDF.IFS` with it. `DIR` lists long names, `TYPE` and `COPY` read files, and `XCOPY /S` copies whole trees that
-`MD5DEEP` checks against the hashes the host wrote on each disc.
+and a bridge disc of ISO 9660 and UDF 1.02 made by `mkisofs`, read by `CDFS.IFS` without the driver and by `UDF.IFS`
+with it, loaded before `CDFS.IFS`. `DIR` lists long names, `TYPE` and `COPY` read files, and `XCOPY /S` copies whole
+trees that `MD5DEEP` checks against the hashes the host wrote on each disc.
 
 ## Setup
 
@@ -49,7 +49,7 @@ screen stable) before typing the next, as keys typed meanwhile may be lost.
 
 ## Steps
 
-1. **Without the driver.** Put a CONFIG.SYS of `TZ=Europe/Madrid` alone on the disk
+1. **Without the driver.** Put a CONFIG.SYS of `TZ=Europe/Madrid` and `IFS=C:\DOS64\CDFS.IFS` on the disk
    (`mcopy -o -i $L/m30-udf.img@@1M CONFIG.SYS ::/CONFIG.SYS`) and start the VM. COM1: `[block] hd1: no partition
    table, one volume`, then `D: hd1, fixed, 32 MiB`, `E: cd0, CD-ROM`, `F: cd1, CD-ROM` and `G: usb0, CD-ROM`. The
    monitor's `vol D`, `vol E` and `vol G` answer `vol: unknown filesystem`; `vol F` answers `F: ISO9660, label
@@ -72,11 +72,11 @@ screen stable) before typing the next, as keys typed meanwhile may be lost.
    `DIR /X /B D:\DATA\*.txt` lists `ALON#ME8.TXT`, `EMPTY.TXT`, `README.TXT` and `_AND#8I-.TXT`;
    `CD /D D:\DATA\PHOT#1F-` changes D:'s directory by its MS-DOS name, and `TRUENAME D:holid*1.jpe*` answers
    `D:\DATA\Photos from the summer\holid*1.jpe*`, the directory by its recorded name.
-7. **IFS= and the bridge disc.** `vm-power quit`, put `TZ=Europe/Madrid` and `IFS=C:\DOS64\UDF.IFS` in CONFIG.SYS and
-   start the VM again. Before `kernel ready`, COM1 has `file system driver UDF` and `UDF.IFS: instance 0`. `vol F`
-   answers `UDF.IFS: UDF 1.02 volume DOS64BRIDGE` and `F: UDF, label "DOS64BRIDGE"`: UDF.IFS, loaded before the
-   built-in CDFS is asked, takes the bridge disc. The monitor's `dir F:\DATA` lists each entry's MS-DOS name, size,
-   time (13:00) and long name, `_AND#8I-.TXT` for `Ñandú en español.txt`.
+7. **IFS= and the bridge disc.** `vm-power quit`, put `TZ=Europe/Madrid`, `IFS=C:\DOS64\UDF.IFS` and
+   `IFS=C:\DOS64\CDFS.IFS`, in that order, in CONFIG.SYS and start the VM again. Before `kernel ready`, COM1 has
+   `file system driver UDF` and `UDF.IFS: instance 0`. `vol F` answers `UDF.IFS: UDF 1.02 volume DOS64BRIDGE` and
+   `F: UDF, label "DOS64BRIDGE"`: UDF.IFS, loaded before CDFS.IFS, takes the bridge disc. The monitor's `dir F:\DATA`
+   lists each entry's MS-DOS name, size, time (13:00) and long name, `_AND#8I-.TXT` for `Ñandú en español.txt`.
 8. `XCOPY /S /E /Q F:\DATA C:\BRCOPY\` and `XCOPY /S /E /Q D:\DATA C:\HDCOPY\` answer `209 File(s) copied` each;
    `MD5DEEP -k F:\HASHES.MD5 -m -r C:\BRCOPY | FIND /C "BRCOPY"` and the same for `C:\HDCOPY` with `D:\HASHES.MD5`
    answer `209`, `MD5DEEP -k F:\HASHES.MD5 -x -r C:\BRCOPY` writes nothing and `ECHO %?` answers `0`.
