@@ -1219,6 +1219,11 @@ TEST_P(NfsIfs4, ReadsAndWritesThroughTheOpensState)
     EXPECT_TRUE(fake.unstable.empty());
     EXPECT_TRUE(fake.opens4.empty());
     EXPECT_EQ(read("X:\\A new file.txt"), "written over NFSv4");
+
+    // A server that answers a READ past the end with zeros and eof: the file ends where its size says.
+    fake.pad_past_end = true;
+    EXPECT_EQ(read("X:\\Long file name.txt"), "Hello from NFS");
+    EXPECT_EQ(read("X:\\big.bin"), fake.nodes[big_id].data);
 }
 
 TEST_P(NfsIfs4, SharingModesAreTheServersReservations)

@@ -85,6 +85,7 @@ public:
     std::map<uint64_t, std::string> unstable;   ///< What was written to each file and not committed yet.
     unsigned                        commits = 0, file_sync_writes = 0, unstable_writes = 0;
     uint32_t                        rename_status = NFS3_OK;  ///< What NFSv3's RENAME answers, where not NFS3_OK.
+    bool pad_past_end = false;  ///< READ gives every byte asked for, zeros past the end, as nfs4j does.
 
     FakeNfsServer()
     {
@@ -693,10 +694,12 @@ private:
 
                 std::string part = offset < n.data.size() ? n.data.substr(offset, count) : "";
 
+                if(pad_past_end && part.size() < count) part.resize(count, '\0');
+
                 xdr_put_u32(w, NFS3_OK);
                 PostOp(w, id);
                 xdr_put_u32(w, (uint32_t)part.size());
-                xdr_put_bool(w, offset + part.size() >= n.data.size());
+                xdr_put_bool(w, offset + part.size() >= n.data.size() || pad_past_end);
                 xdr_put_opaque(w, part.data(), part.size());
                 return true;
             }
@@ -1629,8 +1632,10 @@ private:
 
                     std::string part = offset < n->data.size() ? n->data.substr(offset, count) : "";
 
+                    if(pad_past_end && part.size() < count) part.resize(count, '\0');
+
                     xdr_put_u32(w, NFS4_OK);
-                    xdr_put_bool(w, offset + part.size() >= n->data.size());
+                    xdr_put_bool(w, offset + part.size() >= n->data.size() || pad_past_end);
                     xdr_put_opaque(w, part.data(), part.size());
                     return true;
                 }

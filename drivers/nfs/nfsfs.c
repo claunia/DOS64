@@ -1639,6 +1639,11 @@ static fs_status nfsfs_file_read(fs_file *file, uint64_t offset, void *buffer, s
 
         if(status != NFS3_OK) return *done ? FS_OK : nfsfs_status(status);
 
+        // nfs4j answers a READ past the end with all the bytes asked for, and eof: the file ends where its size,
+        // revalidated at the open and moved on by its own writes, says.
+        if(eof && offset + got > file->attr.size)
+            got = offset < file->attr.size ? (uint32_t)(file->attr.size - offset) : 0;
+
         *done += got;
         at += got;
         offset += got;
@@ -1692,6 +1697,8 @@ static fs_status nfsfs_file_write(fs_file *file, uint64_t offset, const void *bu
 
             file->unstable = true;
         }
+
+        if(offset + written > file->attr.size) file->attr.size = offset + written;
 
         *done += written;
         at += written;
