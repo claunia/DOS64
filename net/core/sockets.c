@@ -288,7 +288,11 @@ static int64_t sys_connect(syscall_frame *frame)
 
     if(net_route(s, address, &next_hop) < 0) return SYSCALL_ERROR(DOS64_E_HOST_UNREACHABLE);
 
-    if((k->tcp = net_tcp_connect(s, address, port)) < 0) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    // From the port dos64_bind() gave it, when it did.
+    if(k->port && !net_tcp_port_free(s, k->port, address, port)) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
+
+    if((k->tcp = k->port ? net_tcp_connect_port(s, address, port, k->port) : net_tcp_connect(s, address, port)) < 0)
+        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     k->remote      = address;
     k->remote_port = port;

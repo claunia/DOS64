@@ -491,13 +491,16 @@ int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);
 
 Description::
 The `dos64_connect` function connects a stream socket to the server at `address` and `port`, waiting until it answers;
-for a datagram socket, it sets where `dos64_send` sends.
+for a datagram socket, it sets where `dos64_send` sends. A stream socket that `dos64_bind` gave a port connects from
+that port, and from one the system chooses otherwise.
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_CONNECTION_REFUSED`, `DOS64_E_TIMED_OUT`, and `DOS64_E_HOST_UNREACHABLE` when no interface reaches the address.
+`DOS64_E_CONNECTION_REFUSED`, `DOS64_E_TIMED_OUT`, `DOS64_E_HOST_UNREACHABLE` when no interface reaches the address,
+and `DOS64_E_ADDRESS_IN_USE` when the bound port has a connection already, or one to the same server and port that has
+not yet waited out its closing.
 
 See Also::
 `dos64_socket`, `dos64_net_resolve`
