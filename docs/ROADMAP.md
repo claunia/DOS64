@@ -2332,7 +2332,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
 - [ ] NFS client, `NFS.IFS`: NFS shares as drive letters attached through `FS_ATTACH`, as SMB's are (NFSv3 over TCP,
       with MOUNT and the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user
       and group
-  - [ ] A decision on NFS.IFS: written from the RFCs or ported from a library (libnfs, LGPL-2.1-or-later, its files'
+  - [x] A decision on NFS.IFS: written from the RFCs or ported from a library (libnfs, LGPL-2.1-or-later, its files'
         licenses checked), as DOS64's other ports are, without a POSIX layer; how `NET USE` names an export
         (`server:/export` through `DOS64_SYS_FS_ATTACH` with the driver's name, and `\\server\export` through
         `FS_VERIFYUNCNAME`), AUTH_SYS's user and group and where they are set, Unix modes as DOS attributes, case and
@@ -2342,10 +2342,12 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [ ] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
         COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
         tested on recorded exchanges
-  - [ ] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE`, every file call over NFSv3,
-        long names with 8.3 aliases, its HELP topic, and NET's and the User's Guide's network pages
+  - [ ] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE X: server:/export` (NET sending
+        such names to "NFS"), `\\server\export` names for servers already attached, every file call over NFSv3, long
+        names with 8.3 aliases, AUTH_SYS's user and groups and the ports from `NFS.INI`, the HELP topics of NFS.IFS and
+        NFS.INI, and NET's and the User's Guide's network pages
   - [ ] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
-        `user@domain`, the version chosen by `NET USE` or the highest the server offers
+        `user@domain`, the version chosen by `NFS.INI` or the highest the server offers
   - [ ] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
         and NFSv4, mapped to a drive: `DIR`, `COPY` and `XCOPY` both ways with long names, locks between two
         programs

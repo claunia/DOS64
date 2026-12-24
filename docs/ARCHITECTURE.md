@@ -11671,3 +11671,156 @@ What the interface's decision left to it:
 - **Writes** of every kind answer ERROR_WRITE_PROTECT, a symbolic link's open ERROR_ACCESS_DENIED; FSCTL_FUNC_CODEPAGE
   and FSCTL_FUNC_RECODE change nothing, as UDF's names do not depend on the code page. FS_INIT takes no parameters,
   and refuses any.
+
+### D397: NFS.IFS is written from the RFCs, attaches `server:/export`, and takes its user and groups from NFS.INI
+
+2026-12-24. M31's NFS client is `NFS.IFS` (FS_NAME "NFS"), a remote FSD on D392's interface, as SMB.IFS is. The
+user decided three things: the client is written from the RFCs, not ported; an export is named `server:/export`; and
+AUTH_SYS's user and groups are set in NFS.INI. The rest follows from them and from SMB.IFS.
+
+- **Written from the RFCs, as the user decided**: XDR (RFC 4506), ONC RPC (RFC 5531), the portmapper and rpcbind
+  (RFC 1833), NFSv3 and MOUNT v3 (RFC 1813), NLM v4 and NSM (The Open Group's XNFS, version 3W), NFSv4.0 (RFC 7530) and
+  4.1 (RFC 8881). libnfs was weighed: its library (`lib/`, `include/`) is LGPL-2.1-or-later, its `.x` protocol
+  definitions and the XDR code generated from them simplified BSD, its examples, tests and utilities GPL-3.0-or-later
+  (some tests LGPL or without a header), its servers, TLS glue and Windows compatibility MIT or LGPL; all of it could be
+  linked with DOS64. It is not taken because it is built on what a kernel driver has not: non-blocking BSD sockets and
+  `poll()`, `getaddrinfo()`, `struct stat`, `errno`'s values, `malloc()`, threads; its socket layer would be rewritten
+  whole, and the C library it leans on is a POSIX layer by another name (D109, D111). DOS64's kernel gives drivers
+  blocking TCP (`dos64k_tcp_*`) and runs one operation at a time (D156), on which a synchronous client of a few
+  calls is small, as SMB.IFS's is. libnfs's documentation may be read to learn how servers behave, never its code.
+- **Where the code lives**: `drivers/nfs`, freestanding, each protocol a source of its own that the host's unit tests
+  compile, as `drivers/smb`'s are (no library in `lib/`, as only NFS.IFS uses it, D154): `xdr.c`, `oncrpc.c` (messages,
+  record marking, AUTH_NONE and AUTH_SYS, over a transport of send and receive callbacks, as smb2.c's), `rpcbind.c`,
+  then `mount.c`, `nfs3.c`, `nlm.c` (NLM and NSM), `nfs4.c`, `nfsini.c`, `nfsfs.c` (the export as a lib/fs volume, as
+  smbfs.c makes a share one, served by drivers/fs's adapter) and `nfs.c`, the entry points.
+- **Only TCP.** RPC runs over TCP alone, NFS, MOUNT, NLM, NSM and rpcbind alike, as every server since NFSv3 offers
+  them on TCP; DOS64's drivers have no UDP. The ports are asked of the server's rpcbind on TCP port 111 with the
+  portmapper's GETPORT (version 2), and with rpcbind's GETADDR (version 4, then 3) where version 2 is refused, its
+  universal address of netid "tcp" read; NFSv4 needs no rpcbind and goes to 2049. NFS.INI may give each port, so that
+  servers that run without root on ports of their own, unregistered, are reached (below).
+- **The source port** is the stack's own, above 49151. Linux's NFS server refuses ports above 1023 unless the export
+  says `insecure`, and its mountd by default too; nfs-ganesha takes them unless told not to. **Header change needed,
+  not made**: a `dos64k_tcp_connect_reserved()` in `<dos64/driver.h>`, a connection from a free port between 1023 and
+  512, as BSD's `bindresvport()` gives (driver ABI raised), which NFS.IFS would take where NFS.INI's `Secure=Yes`
+  asks. It waits for the user's approval; until then an export must take unprivileged ports.
+
+**Naming an export**
+
+- **`server:/export`, as the user decided**, through DOS64_SYS_FS_ATTACH with the FSD's name "NFS": `NET USE X:
+  server:/export`, the name in `dos64_net_use`'s `unc`, its user, password and domain ignored, as AUTH_SYS has none.
+  NET tells it from a UNC name by the colon after a server of more than one character (an IPv4 address, a host name,
+  or an IPv6 one in brackets) and the slash after it, and sends it to "NFS" where a UNC name goes to "SMB"; NET USE's
+  /DELETE and listing take the FSD that has the drive from DOS64_SYS_FS_QUERY_ATTACH. FS_ATTACH asks MOUNT for the
+  export's root (MNT, the path as given, case-sensitive) and keeps the server's list of flavours: AUTH_SYS where
+  offered, AUTH_NONE where it alone is, and a server that wants RPCSEC_GSS only (Kerberos) is refused with
+  DOS64_E_NETWORK_ACCESS_DENIED and logged. FSA_DETACH ends with UMNT. A path below the export (`server:/export/dir`)
+  is mounted as itself when the server allows it, as Linux's mountd does, and refused otherwise.
+- **`\\server\export` is offered too, through pass 1 only**: FSA_UNC is set, and FS_VERIFYUNCNAME's VUN_PASS1 takes a
+  UNC name whose server has an export attached already, the export found as the longest of that server's exports
+  (MOUNT's EXPORT list, read at the attachment) that begins the name with its slashes as backslashes:
+  `\\nas\srv\nfs\docs\a.txt` is `a.txt` of `nas:/srv/nfs/docs` when that is exported. VUN_PASS2 always answers
+  DOS64_E_BAD_NETWORK_PATH: an export's name cannot be told from the path below it without asking MOUNT, and asking
+  every server a UNC name names on rpcbind and MOUNT would delay every SMB server's names and take the names of servers
+  that offer both; so NFS's UNC names reach a server only once `server:/export` has attached one of its exports.
+- **NET VIEW `\\server`** (FSCTL_FUNC_NET_VIEW) lists the server's exports from MOUNT's EXPORT, as disk shares, each
+  name its path (cut at `dos64_net_share`'s 79 characters, the remark the groups allowed); NET TIME and NET PASSWORD
+  answer ERROR_NOT_SUPPORTED, as NFS has neither.
+
+**NFS.INI: the user, the groups and the rest, as the user decided**
+
+- **The file** is `NFS.INI` beside `NFS.IFS` (`\DOS64\NFS.INI`, from `dos64_driver_info`'s path), read with
+  `dos64k_read_file()` at each FSA_ATTACH, so that a change takes effect at the next `NET USE` without a restart. Its
+  syntax is the other INI files' (MIXER.INI, PKG.INI): `[Section]`, `Key=Value`, blanks around `=` dropped, `;`
+  comments, names of sections and keys compared without regard to case. A missing file, section or key takes the
+  default; an unknown key or a bad value is logged and ignored; FS_INIT takes no parameters, and refuses any.
+- **Sections, the most particular first**: `[server:/export]` (the server as `NET USE` named it, without regard to
+  case, the export as written, compared exactly), then `[server]`, then `[Default]`; each key is taken from the first
+  of them that has it. A server named by its address and by its name are two servers.
+- **Keys**:
+  - `UID=` and `GID=`: AUTH_SYS's user and primary group, 0 to 4294967295; default 65534 and 65534, Linux's `nobody`
+    and `nogroup`, so that an export is read as a stranger until NFS.INI says who the user is.
+  - `Groups=`: the supplementary groups, numbers separated by commas, at most 16 as AUTH_SYS carries; default none.
+  - `MachineName=`: AUTH_SYS's machine name and NLM's and NSM's caller name, at most 255 bytes; default the computer's
+    name, CONFIG.SYS's HOSTNAME (D390).
+  - `Version=`: `3`, `4.0`, `4.1`, or `Auto` (the default: 4.1, then 4.0, then 3, the first the server takes). In
+    place of the ROADMAP's version chosen by NET USE, whose `dos64_net_use` has no field for it.
+  - `Port=`, `MountPort=`, `NLMPort=`, `NSMPort=`: a service's TCP port, skipping rpcbind; `RpcbindPort=` (111) where
+    rpcbind itself is elsewhere.
+  - `Domain=`: NFSv4's domain of `user@domain` names, and `User=` and `Group=` the names that mean UID and GID in
+    owners; default none, numeric owners alone being recognised (NFSv4's task settles the rest).
+  - `HideDotFiles=`: Yes (the default) or No, whether names that start with a dot are hidden.
+  - `Sync=`: No (the default) or Yes, every write stable (FILE_SYNC), not committed later.
+  - `Secure=`: No (the default) or Yes, the reserved source port of the header change above; refused with a log line
+    until it exists.
+- NFS.INI gets its HELP topic and the User's Guide's network pages with NFS.IFS's task; CONFIGURE offers NFS.IFS on its
+  File systems page, as every `.IFS` (no page of its own, the user's rule for M30), and NFS.INI is edited by hand.
+
+**Files as DOS sees them**
+
+- **Attributes** from the mode bits, which READDIRPLUS and GETATTR give: directories 10h; regular files 20h (archive);
+  read-only 01h when the user of NFS.INI may not write it by its mode: the owner's `w` where UID is the owner, else the
+  group's where GID or one of the groups is the file's group, else the others' (UID 0 counts as an owner of every file
+  only where the server does not squash root, which the client cannot know, so it is not assumed); hidden 02h for
+  names that start with a dot (but `.` and `..`), as `HideDotFiles=` says; devices, FIFOs and sockets 04h, of no size,
+  refused by FS_OPENCREATE with ERROR_ACCESS_DENIED, as EXT4.IFS's. Setting read-only takes `w` from all three
+  (`a-w`), clearing it gives the owner's (`u+w`), through SETATTR; hidden, system and archive are not kept by NFS, so
+  setting them succeeds and changes nothing, as on a server without DOS attributes. ACCESS is not called for listings,
+  as one call a file would make DIR slow; a write the server refuses fails with ERROR_ACCESS_DENIED all the same.
+- **Names** are UTF-8 on the wire (NFSv4 requires it; NFSv3's bytes are taken as UTF-8, as Linux servers keep them),
+  case-sensitive on the server and found without regard to case by DOS's programs (D392), with aliases unique in their
+  directory, made as EXT4.IFS makes them (D394): an exact LOOKUP first, then the directory's listing without regard to
+  case, then the aliases; names that differ only in case each get one; a name DOS cannot take is shown by its alias
+  alone. A name created where another differs from it only in case opens that one, as DOS expects.
+- **Listings** come from READDIRPLUS (names, attributes and file handles in one call), and READDIR with LOOKUP where a
+  server answers NFS3ERR_NOTSUPP. A listing is kept, with its aliases, while the directory's change time is the one it
+  was read at, checked with a GETATTR when a search starts, and dropped when NFS.IFS changes the directory; aliases can
+  change only when the directory does, as smbfs's do.
+- **Times** are UTC seconds and nanoseconds, made local with `dos64k_local_time()`, the hundredths from the
+  nanoseconds; set as the client's time through `dos64k_utc_time()`. NFSv3 has no creation time: the last write time
+  stands for it, as on ext2; NFSv4's `time_create` where the server has it.
+- **Sizes and offsets** are 64-bit in both versions: FSA_LARGEFILE.
+- **Symbolic links** are followed by NFS.IFS, as EXT4.IFS follows them (D394), since NFSv3's server never does:
+  READLINK, relative targets from the link's directory, at most 40, and absolute ones only where they begin with the
+  export's own path, from its root; a link that leaves the export, points nowhere or loops is left out of listings,
+  as Samba leaves out what it cannot follow. A link is shown as what it points to, under its own name.
+- **Free space** is FSSTAT's (NFSv4's `space_avail` and `space_total`): the bytes available to the user, the total;
+  the volume label the export's last name, its serial number made from the root's fsid; clusters of 4096 bytes, as
+  DOS64 counts space on a share.
+
+**Caching and writes**
+
+- Close-to-open consistency, as Unix clients keep it: an open revalidates the file with GETATTR (NFSv4: OPEN gives
+  it), and a close commits what the file wrote. No data is kept between opens; a read takes the server's `rtmax`.
+- Writes are UNSTABLE, at most `wtmax` each, and COMMIT at FS_COMMIT, at the last close, and at shutdown (FS_SHUTDOWN's
+  commits); the write verifier of the first unstable write is compared with COMMIT's, and a change (the server
+  restarted and lost what it had not written) fails the close or the commit with ERROR_WRITE_FAULT and is logged, as
+  the data are no longer at hand to send again. `Sync=Yes`, and OPEN_FLAGS_WRITE_THROUGH on a file, write FILE_SYNC.
+
+**Locks and sharing modes**
+
+- **NFSv3's byte-range locks are NLM v4's** (FSA_LOCK), over TCP to the server's NLM: NLM_LOCK exclusive with `block`
+  false, as DOS64's locks never wait (D392), so the server has no NLM_GRANTED to send back and NFS.IFS needs no port
+  of its own to listen on, which DOS64's drivers cannot open; NLM_UNLOCK, and NLM_TEST nowhere. The owner is the
+  process: `svid` the low 32 bits of its id (FSH_QSYSINFO's QSI_PROCID), `oh` the machine name and the whole id, the
+  caller name NFS.INI's MachineName. A process's locks on a file go with its last handle of it, and every lock with
+  FSA_DETACH; a denial is ERROR_LOCK_VIOLATION, NLM4_DENIED_GRACE_PERIOD tried again for up to 15 seconds. A server
+  that runs no NLM gives every lock ERROR_NOT_SUPPORTED, logged once.
+- **NSM**: once per boot for each server, before its first lock, NFS.IFS sends the server's statd SM_NOTIFY with the
+  machine name and a state number, odd, from the seconds since 1970 (so it grows from boot to boot without being
+  kept), so that locks a previous boot of this machine left are freed, as a restarted client's statd frees them.
+  DOS64 runs no statd for the server to call, so a server that restarts loses the client's locks without telling it,
+  and they are not reclaimed: said in HELP.
+- **NFSv4's locks** are its own (LOCK, LOCKU, with the open's state), and NLM is not used.
+- **Sharing modes**: D392 leaves them to a remote FSD. NFSv4.x's OPEN carries share reservations: DOS's deny modes
+  become `share_deny` (deny none, read, write, both; compatibility mode as deny write, as SMB.IFS sends it) and its
+  access `share_access`, so programs on other computers meet them. NFSv3 has none: NFS.IFS checks deny modes among
+  DOS64's own opens through it, keyed by file handle and server (so two drives of one export meet), and other
+  computers' clients are not seen, as with every NFSv3 client.
+
+**NFSv4** is a later task of M31: COMPOUND, 4.1's sessions without a back channel, 4.0's SETCLIENTID with a callback
+address of none, so that no server gives delegations, which would need a callback NFS.IFS cannot listen for.
+
+**The order of the work**: this decision; ONC RPC (XDR, messages, record marking, AUTH_NONE and AUTH_SYS, rpcbind),
+unit tested on vectors and on exchanges recorded with a real rpcbind; NFSv3, MOUNT, NLM and NSM, unit tested on
+recorded exchanges; NFS.IFS on the IFS interface with NFS.INI, NET's `server:/export`, the HELP topics of NFS.IFS and
+NFS.INI and the guide's pages; NFSv4.0 and 4.1; the LEMU scenario.
