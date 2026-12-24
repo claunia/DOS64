@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The DDK's book: the kinds of drivers, character and block devices, console filters, network cards, Wi-Fi
-// devices, audio devices, USB device drivers, and network redirectors and printers.
+// devices, audio devices, USB device drivers, and network drives and printers.
 
 == Kinds of Drivers
 
@@ -38,12 +38,11 @@ structure of `<dos64/driver.h>`, which the driver fills in with its functions, a
 |Audio device |`dos64_audio_device` |`dos64k_audio_register()`
 |USB device driver |`dos64_usb_driver` |`dos64k_usb_register()`
 |Bluetooth controller setup |`dos64_bluetooth_setup` |`dos64k_bluetooth_setup_register()`
-|Network redirector |a `dos64_redirector` function |`dos64k_redirector_register()`
-|Network printer |`dos64_network_printer` |`dos64k_network_printer_add()`
 |===
 
-One driver may give several devices, and of several kinds: SMB.SYS is the network redirector, and gives network drives
-and network printers.
+One driver may give several devices, and of several kinds: a card's driver may give a network card and a Wi-Fi device.
+File systems, network drives and network printers among them, are given by installable file system drivers, which
+the chapter on them describes.
 
 The kernel keeps the pointer to each structure it is given, and calls the functions in it for as long as DOS64 runs:
 the structure stays where it is, in the driver's static data or in memory from `dos64k_alloc()`, and is never freed. A
@@ -1108,147 +1107,15 @@ int DriverEntry(const dos64_driver_info *info)
 }
 ----
 
-=== Network Redirectors and Printers
+=== Network Drives and Printers
 
-NET's calls, `NET USE`, `NET VIEW`, `NET LOGON` and the others, are system calls of the kernel's, but the kernel has
-no network file system of its own: it passes them to the network redirector a driver registered, and without one they
-fail with `DOS64_E_NO_REDIRECTOR`, which NET explains. SMB.SYS is DOS64's redirector, for Windows' and Samba's shares.
-There is one redirector, for good, as drivers are never unloaded: `dos64k_redirector_register()` gives
-`-DOS64_E_ACCESS_DENIED` when another driver is it already, and a driver calls it last in its entry point.
-
-The redirector is a function, which the kernel calls with the call's number, from `DOS64_SYS_NET_USE` to
-`DOS64_SYS_NET_PASSWORD`, and its six arguments as the program gave them. It returns the call's result, or a negated
-`DOS64_E_*` code, as each call's description in the SDK says. It runs in the program's system call, and may wait: it
-connects to servers with the kernel's TCP, `dos64k_tcp_connect()`, `dos64k_tcp_send()`, `dos64k_tcp_receive()` and
-`dos64k_tcp_close()`, which wait as the kernel's own calls do. The arguments that are pointers point into the
-program's memory, which the redirector reaches only through `dos64k_user_read()`, `dos64k_user_write()` and
-`dos64k_user_string()`, as these check it.
-
-A share connected as a drive is a volume of the kernel's file system interface, the table of functions through which the
-kernel's file calls reach a file system: SMB.SYS builds its volumes with the kernel's file system library, which the DDK
-does not describe yet. `dos64k_network_drive_add()` gives the volume its drive letter, the one asked for or, when the
-index is negative, the highest free one up to `LASTDRIVE=`, as `NET USE *` does. `dos64k_network_drive_remove()` takes
-it away, refusing while files are open on it unless forced, and `dos64k_network_drive()` tells whether a drive is a
-network drive, and which share it is. The kernel unmounts the volume when its drive is taken away and its last file
-closes, and the redirector ends the connection then.
-
-A printer share takes LPT1, LPT2 or LPT3: what programs print there goes into print jobs on the server.
-`dos64k_network_printer_add()` gives the kernel the job's three functions, in a `dos64_network_printer`, with a
-context for them:
-
-`begin`:: Begins a job, named after the program that prints: 0, or a negated `DOS64_E_*` code, which the program's
-write gets.
-`write`:: Adds bytes to the job: how many it took, or a negated `DOS64_E_*` code.
-`end`:: Ends the job, which the server then prints.
-
-The kernel does the rest, as DOS's network printing did: it begins a job when a program prints, sends the setup string a
-program set first, expands tabs in text mode, and ends the job when the handle that printed closes, when the program
-ends, when a program flushes the printer, or when `dos64k_network_printer_remove()` gives the port back. A job whose
-`write` fails ends too, and the next byte printed begins another. It calls the three functions in the system call of the
-program that prints, or that ends, and they may wait.
-
-This redirector does printers only, and sends LPT1's jobs to a network printer's raw port, 9100, after
-`+NET USE LPT1: \\PRINTER\RAW+`; NET's other calls fail with `DOS64_E_INVALID_FUNCTION`:
-
-[source,c]
-----
-#include <dos64/driver.h>
-#include <dos64/syscalls.h>
-
-// RAWPRINT.SYS: NET USE LPT1: \\host\RAW sends LPT1's jobs to a
-// printer's port 9100.
-typedef struct
-{
-    char    host[64];
-    int64_t tcp;
-} printer;
-
-static printer printers[3];
-
-static int64_t job_begin(void *context, const char *name)
-{
-    printer *p = context;
-
-    (void)name;
-    p->tcp = dos64k_tcp_connect(p->host, 9100, 5000);
-    return p->tcp < 0 ? p->tcp : 0;
-}
-
-static int64_t job_write(void *context, const void *data, size_t length)
-{
-    printer *p = context;
-
-    return dos64k_tcp_send(p->tcp, data, length, 30000)
-               ? (int64_t)length
-               : -DOS64_E_WRITE_FAULT;
-}
-
-static void job_end(void *context)
-{
-    dos64k_tcp_close(((printer *)context)->tcp);
-}
-
-static const dos64_network_printer jobs = {job_begin, job_write,
-                                           job_end};
-
-static int64_t use(const void *argument)
-{
-    dos64_net_use u;
-    int64_t       r = dos64k_user_read(&u, argument, sizeof(u));
-
-    if(r < 0) return r;
-
-    if(u.drive || u.printer < 1 || u.printer > 3)
-        return -DOS64_E_INVALID_PARAMETER;
-
-    if(dos64k_network_printer(u.printer - 1, NULL, 0))
-        return -DOS64_E_ALREADY_ASSIGNED;
-
-    // "\\host\share": the host, up to its backslash.
-    printer *p = &printers[u.printer - 1];
-    size_t   n = 0;
-
-    u.unc[sizeof(u.unc) - 1] = '\0';
-
-    if(u.unc[0] != '\\' || u.unc[1] != '\\')
-        return -DOS64_E_BAD_NETWORK_PATH;
-
-    for(; n < sizeof(p->host) - 1 && u.unc[n + 2] &&
-          u.unc[n + 2] != '\\'; n++)
-        p->host[n] = u.unc[n + 2];
-
-    p->host[n] = '\0';
-    r          = dos64k_network_printer_add(u.printer - 1, u.unc,
-                                            &jobs, p);
-    return r < 0 ? r : u.printer;
-}
-
-static int64_t redirect(void *context, uint32_t number,
-                        const uint64_t args[6])
-{
-    (void)context;
-
-    switch(number)
-    {
-        case DOS64_SYS_NET_USE:
-            return use((const void *)args[0]);
-        case DOS64_SYS_NET_UNUSE:  // (0, force, printer)
-            if(args[0] || args[2] < 1 || args[2] > 3)
-                return -DOS64_E_INVALID_DRIVE;
-
-            return dos64k_network_printer_remove((int)args[2] - 1);
-        default:
-            return -DOS64_E_INVALID_FUNCTION;
-    }
-}
-
-int DriverEntry(const dos64_driver_info *info)
-{
-    (void)info;
-
-    return dos64k_redirector_register("RAWPRINT", redirect, NULL);
-}
-----
+NET's calls, `NET USE`, `NET VIEW`, `NET LOGON` and the others, are system calls of the kernel's, made on the
+installable file systems' interface: a network's file system driver, a remote one, such as SMB.IFS for Windows' and
+Samba's shares, is given the drives and printers that NET USE connects with `FS_ATTACH`, the names of shares with
+`FS_VERIFYUNCNAME`, and NET VIEW, NET PASSWORD and NET TIME with `FS_FSCTL`. Without one loaded, NET's calls fail with
+`DOS64_E_NO_REDIRECTOR`, which NET explains. Such a driver talks to its servers with the kernel's TCP,
+`dos64k_tcp_connect()`, `dos64k_tcp_send()`, `dos64k_tcp_receive()` and `dos64k_tcp_close()`, which wait as the
+kernel's own calls do.
 
 === Bluetooth Controller Setups
 

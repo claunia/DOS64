@@ -109,7 +109,7 @@ controller; the USB host controllers, xHCI, EHCI, OHCI and UHCI, and the USB key
 PS/2 keyboard and mouse; and the serial ports. The drives of the disks have their letters already.
 
 The lines of `CONFIG.SYS` then run in their order, each driver loaded at its line. A driver may rely on the drivers
-loaded above it, as `SMB.SYS`, the network redirector, relies on the network card's driver, which comes first; a disk a
+loaded above it, as a file system driver relies on the driver of the disk whose volumes it reads; a disk a
 driver adds takes the next free drive letter up to `LASTDRIVE`, after those of the lines above it, or A: or B: for a
 removable disk when one of them is free. The `INSTALL` programs follow, then the
 shell, and `DEVLOAD` may load more drivers at any time after.

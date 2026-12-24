@@ -492,34 +492,6 @@ static void count_audio_unregister(dos64_audio_device *device)
     dos64k_audio_unregister(device);
 }
 
-static int count_redirector_register(const char *name, dos64_redirector handler, void *context)
-{ return counted(MINE, dos64k_redirector_register(name, handler, context)); }
-
-static int64_t count_network_drive_add(int index, const char *unc, void *volume)
-{ return counted64(MINE, dos64k_network_drive_add(index, unc, volume)); }
-
-static int64_t count_network_drive_remove(int index, bool force)
-{
-    int64_t result = dos64k_network_drive_remove(index, force);
-
-    if(result >= 0) taken(MINE);
-
-    return result;
-}
-
-static int64_t count_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
-                                         void *context)
-{ return counted64(MINE, dos64k_network_printer_add(index, unc, printer, context)); }
-
-static int64_t count_network_printer_remove(int index)
-{
-    int64_t result = dos64k_network_printer_remove(index);
-
-    if(result >= 0) taken(MINE);
-
-    return result;
-}
-
 static int count_bluetooth_register(dos64_bluetooth_client *client)
 { return counted(MINE, dos64k_bluetooth_register(client)); }
 
@@ -571,11 +543,6 @@ static const counted_export counted_exports[] = {
     COUNTED(usb_listen),
     COUNTED(audio_register),
     COUNTED(audio_unregister),
-    COUNTED(redirector_register),
-    COUNTED(network_drive_add),
-    COUNTED(network_drive_remove),
-    COUNTED(network_printer_add),
-    COUNTED(network_printer_remove),
     COUNTED(set_console_filter),
     COUNTED(wifi_register),
     COUNTED(wifi_unregister),

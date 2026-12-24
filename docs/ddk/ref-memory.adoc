@@ -282,8 +282,8 @@ Description::
 The `dos64k_user_read` function copies `bytes` bytes from the program's memory at `user` to the driver's at `to`, and
 `dos64k_user_write` copies `bytes` bytes from the driver's memory at `from` to the program's at `user`.
 
-The program is the one whose system call the kernel is running, as when it calls the network redirector's handler, whose
-arguments point into the program's memory. Each function first checks that every page of the range is the program's, and
+The program is the one whose system call the kernel is running, as when it calls a file system driver's `FS_FSCTL`
+with a program's packet, which may hold pointers into the program's memory. Each function first checks that every page of the range is the program's, and
 readable, or writable to write it, so that a wrong pointer of a program gives an error, and not a page fault in ring 0;
 it then copies nothing. A length of 0 copies nothing, and succeeds.
 
@@ -304,32 +304,49 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/driver.h>
-#include <dos64/syscalls.h>
+#include <dos64/ifs.h>
 
-// Asks the server for its clock: the redirector's own work.
-extern int64_t server_time(const char *server, uint64_t *time);
-
-int64_t redirector(void *context, uint32_t number,
-                   const uint64_t args[6])
+// A function of the FSD's own, 3, which a program sends
+// with dos64_fs_ctl: its packet points to a name, in the
+// program's memory, and to where the answer goes.
+typedef struct
 {
-    char     server[64];
-    uint64_t time;
-    int64_t  r;
+    const char *name;
+    uint64_t   *answer;
+} lookup_packet;
 
-    (void)context;
+extern int64_t look_up(const char *name, uint64_t *answer);
 
-    if(number != DOS64_SYS_NET_SERVER_TIME)
-        return -DOS64_E_INVALID_FUNCTION;
+DOS64_FSD_EXPORT int FS_FSCTL(union argdat *pArgDat,
+                              unsigned short iArgType,
+                              unsigned short func, char *pParm,
+                              unsigned long lenParm,
+                              unsigned long *plenParmIO,
+                              char *pData, unsigned long lenData,
+                              unsigned long *plenDataIO)
+{
+    lookup_packet packet;
+    char          name[64];
+    uint64_t      answer;
+    int64_t       r;
 
-    r = dos64k_user_string(server, (const char *)args[0],
-                           sizeof(server));
+    (void)pArgDat, (void)iArgType, (void)plenParmIO;
+    (void)pData, (void)lenData, (void)plenDataIO;
 
-    if(r < 0) return r;
+    if(func != 3) return ERROR_NOT_SUPPORTED;
 
-    if((r = server_time(server, &time)) < 0) return r;
+    if(lenParm < sizeof(packet)) return ERROR_INVALID_PARAMETER;
 
-    return dos64k_user_write((void *)args[1], &time, sizeof(time));
+    packet = *(const lookup_packet *)(const void *)pParm;
+    r      = dos64k_user_string(name, packet.name, sizeof(name));
+
+    if(r < 0) return (int)-r;
+
+    if((r = look_up(name, &answer)) < 0) return (int)-r;
+
+    r = dos64k_user_write(packet.answer, &answer, sizeof(answer));
+
+    return r < 0 ? (int)-r : 0;
 }
 ----
 

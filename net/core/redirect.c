@@ -786,59 +786,6 @@ void redirect_syscalls_init(void)
     syscall_register(DOS64_SYS_NET_PRINTER, net_printer);
 }
 
-// The network redirector's functions of driver ABI 9 and 12, which SMB.SYS used: SMB.IFS, an FSD, takes their place.
-
-DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context)
-{
-    (void)handler, (void)context;
-
-    klog("net", "%s cannot be a network redirector: file system drivers are", name && *name ? name : "a driver");
-    return -DOS64_E_NOT_SUPPORTED;
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume)
-{
-    (void)index, (void)unc, (void)volume;
-
-    return -DOS64_E_NOT_SUPPORTED;
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_drive_remove(int index, bool force)
-{
-    (void)index, (void)force;
-
-    return -DOS64_E_INVALID_DRIVE;
-}
-
-DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy)
-{
-    (void)index, (void)unc, (void)size, (void)busy;
-
-    return false;
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
-                                                    void *context)
-{
-    (void)index, (void)unc, (void)printer, (void)context;
-
-    return -DOS64_E_NOT_SUPPORTED;
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index)
-{
-    (void)index;
-
-    return -DOS64_E_INVALID_DRIVE;
-}
-
-DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size)
-{
-    (void)index, (void)unc, (void)size;
-
-    return false;
-}
-
 DOS64_KERNEL_API int64_t dos64k_user_read(void *to, const void *user, size_t bytes)
 { return user_read(to, user, bytes); }
 

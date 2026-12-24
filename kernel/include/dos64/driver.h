@@ -52,7 +52,9 @@ extern "C"
 /// clients and a device's own volume changes (D378), by Bluetooth controllers' vendor setups (D377), by the vector
 /// registers' sections, LE Audio's isochronous channels and ATT for Bluetooth's clients (D386), and by RFCOMM, DOS64's
 /// SDP records and SCO links (D383).
-#define DOS64_DRIVER_ABI 16
+/// 17: the network redirector's functions of ABI 9 and 12 removed: network drives and printers are installable file
+/// systems' (D392).
+#define DOS64_DRIVER_ABI 17
 
     /** What DriverEntry is told. */
     typedef struct
@@ -955,22 +957,7 @@ extern "C"
     /** Hands @p frames 16-bit stereo frames recorded to the streams that record. */
     DOS64_KERNEL_API void dos64k_audio_captured(dos64_audio_device *device, const int16_t *in, uint32_t frames);
 
-    /// A loadable network redirector (ABI 9): a driver, such as SMB.SYS, that gives servers' shares drive letters.
-
-    /**
-     * Handles NET's system call @p number (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) with the program's @p args,
-     * which point into the program's memory: dos64k_user_read() and its kin reach it. Returns the call's result, or a
-     * negated DOS64_E_* code.
-     */
-    typedef int64_t (*dos64_redirector)(void *context, uint32_t number, const uint64_t args[6]);
-
-    /**
-     * Makes @p handler the network redirector, which NET's system calls go to; without one they fail with
-     * DOS64_E_NO_REDIRECTOR. 0, or DOS64_E_ACCESS_DENIED negated when another driver is the redirector. @p name,
-     * such as "SMB", goes in the kernel's log. It is for good: drivers are never unloaded, so there is no call to undo
-     * it, and a driver calls it last, when nothing else can make its DriverEntry() fail.
-     */
-    DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context);
+    /// The calling program's memory, for drivers that serve its calls, as file system drivers' packets point into it.
 
     /** Copies from and to the calling program's memory: 0, or DOS64_E_BAD_POINTER negated. */
     DOS64_KERNEL_API int64_t dos64k_user_read(void *to, const void *user, size_t bytes);
@@ -978,57 +965,6 @@ extern "C"
 
     /** Copies a NUL-terminated string of the program's: its length, or a negated DOS64_E_* code. */
     DOS64_KERNEL_API int64_t dos64k_user_string(char *to, const char *user, size_t size);
-
-    /**
-     * Gives @p volume, lib/fs's fs_volume of a share named @p unc, which the kernel's file calls go through, drive @p
-     * index (0 for A:), or the highest free letter when it is negative, as NET USE * does: the drive's index, or a
-     * negated DOS64_E_* code: DOS64_E_INVALID_DRIVE for A:, B: or a letter past LASTDRIVE, DOS64_E_ALREADY_ASSIGNED
-     * for a letter in use, DOS64_E_NO_MORE_FILES when no letter is free, DOS64_E_INVALID_PARAMETER for a @p unc of
-     * 512 bytes or more. The volume's unmounting, when the drive goes and its last file is closed, is the
-     * redirector's to clean up after.
-     */
-    DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume);
-
-    /**
-     * Takes network drive @p index away: 0, or DOS64_E_SHARING_VIOLATION negated while files are open on it, unless
-     * @p force, which unmounts it when its last file closes; DOS64_E_INVALID_DRIVE when it is not a network drive.
-     */
-    DOS64_KERNEL_API int64_t dos64k_network_drive_remove(int index, bool force);
-
-    /**
-     * Whether drive @p index is a network drive: its share's name in @p unc, and in @p busy whether files are open
-     * on it. Either may be NULL.
-     */
-    DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy);
-
-    /**
-     * A network printer's print jobs (ABI 12, D266): the kernel gathers what LPTn prints, adds the setup string and
-     * expands tabs, and decides when a job ends; the redirector's job is the server's. Each is called in the program
-     * that prints, and may wait.
-     */
-    typedef struct
-    {
-        /** Begins a job named @p name, the program's, on the server: 0, or a negated DOS64_E_* code. */
-        int64_t (*begin)(void *context, const char *name);
-        /** Adds bytes to the job: how many it took, or a negated DOS64_E_* code. */
-        int64_t (*write)(void *context, const void *data, size_t length);
-        /** Ends the job, which the server then prints. */
-        void (*end)(void *context);
-    } dos64_network_printer;
-
-    /**
-     * Sends LPTn's output, @p index 0 for LPT1, to a printer share named @p unc through @p printer: 0, or
-     * DOS64_E_ALREADY_ASSIGNED negated when it is a network printer already, DOS64_E_INVALID_PARAMETER negated for a
-     * @p unc of 260 bytes or more. When @p printer's write fails, the job ends, and the next output begins another.
-     */
-    DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc,
-                                                        const dos64_network_printer *printer, void *context);
-
-    /** Gives LPTn back to its port, the job begun printed first: 0, or DOS64_E_INVALID_DRIVE negated. */
-    DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index);
-
-    /** Whether LPTn, @p index 0 for LPT1, is a network printer: its share's name in @p unc, which may be NULL. */
-    DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size);
 
     /// The kernel's TCP, for drivers: calls wait, the program waiting with them, as the kernel's own do.
 
