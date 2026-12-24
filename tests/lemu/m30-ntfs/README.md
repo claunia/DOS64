@@ -54,10 +54,10 @@ on one screen.
    Compressed Logs`, `EMPTYF~1.TXT Empty file.txt` and `UPPER.TXT`; `DIR /X E:\DOCUME~1\AUSER~1\MYDOCU~1`, a path of
    Windows' names and DOS64's aliases, lists `.`, `..`, `PHOTOS~1 Photos 2026`, `BUDGET~1.CSV` and `LETTER~2.TXT Letter
    to the editor.txt`, the name Windows gave and not the `~1` DOS64 would make.
-4. **Every file read right, on the volume and copied.** `D:`, `MD5DEEP -k C:\KNOWN1.TXT -a -v -r -l *`: `Audit
-   passed`, 622 files matched (the compressed, compact, sparse and fragmented ones and the 600 of `MANY` among them);
-   `XCOPY D:\ C:\N1\ /S /E`, then in `C:\N1` the same audit: passed, 622. `E:` and `MD5DEEP -k C:\KNOWN2.TXT -a -v -r -l
-   *`: passed, 70 matched; `XCOPY E:\ C:\N2\ /S /E` and the audit in `C:\N2`: passed, 70.
+4. **Every file read right, on the volume and copied.** `D:`, `MD5DEEP -k C:\KNOWN1.TXT -a -v -r -l *`: `Audit passed`,
+   623 files matched (the compressed, compact, sparse and fragmented ones and the 600 of `MANY` among them); `XCOPY D:\
+   C:\N1\ /S /E /H`, then in `C:\N1` the same audit: passed, 623. `E:` and `MD5DEEP -k C:\KNOWN2.TXT -a -v -r -l *`:
+   passed, 70 matched; `XCOPY E:\ C:\N2\ /S /E /H` and the audit in `C:\N2`: passed, 70.
 5. **TYPE and COPY.** `TYPE D:\DEEP\ER\AND\DEEPER\LEAF.TXT` and `TYPE D:\COMPRE~1\SMALL.TXT` (compressed) show their
    lines, `s0016 L0000000000 of this file.` and on; `COPY D:\wof\lzx.txt C:\` and `COPY "E:\Program Files\DOS64 Test
    Suite\Read Me First.txt" C:\` say `1 file copied`.
@@ -75,11 +75,11 @@ Run on 2026-12-24 with the uefi-debug build: every step as written.
 ## A volume Windows made
 
 `tests/unit/ntfs/images/windows.img.xz` is an NTFS volume of 19 MB that Windows 11 25H2 formatted and filled
-(`make-windows-image.ps1` there says what it holds): Windows' short names, turned on for it, as Windows leaves them
-off on volumes other than its system's; a folder NTFS compresses; compact files; a sparse file; a named stream; a
-hard link; and symbolic links and a junction, relative, absolute, broken and looping. `windows-known.txt` holds the
-MD5s Windows' Get-FileHash gave its files, its links' entries with their targets' (the hidden `Hidden.txt`, which
-MD5DEEP passes over, left out). Put the volume in a partition of a disk of its own, and give the FAT disk the hashes:
+(`make-windows-image.ps1` there says what it holds): Windows' short names, turned on for it, as Windows leaves them off
+on volumes other than its system's; a folder NTFS compresses; compact files; a sparse file; a named stream; a hard link;
+and symbolic links and a junction, relative, absolute, broken and looping. `windows-known.txt` holds the MD5s Windows'
+Get-FileHash gave its files, its links' entries with their targets', the hidden `Hidden.txt` among them. Put the volume
+in a partition of a disk of its own, and give the FAT disk the hashes:
 
 ```sh
 cd build/uefi-debug/lemu
@@ -107,8 +107,8 @@ With CONFIG.SYS's `IFS=` line, COM1 says `NTFS.IFS: volume "WINSMALL" mounted` a
     (`UPDIR~1`); not `broken.txt` nor `loop`, which name nothing. `TYPE D:\LINKS\RELATIVE.TXT` shows `target line
     000000 of a file Windows wrote.` and on; `DIR /B D:\LINKS\UPDIR~1` the six `Long File Name` files of `Similar`;
     `DIR /B "D:\Links\root junction\Level one"` `Level two`; `TYPE D:\LINKS\BROKEN.TXT` `File not found`.
-12. **Every file read right.** `D:`, `MD5DEEP -k C:\KNOWNW.TXT -a -v -r -l *`: `Audit passed`, 26 files matched;
-    `XCOPY D:\ C:\W3\ /S /E`, then the same audit in `C:\W3`: passed, 26.
+12. **Every file read right.** `D:`, `MD5DEEP -k C:\KNOWNW.TXT -a -v -r -l *`: `Audit passed`, 27 files matched;
+    `XCOPY D:\ C:\W3\ /S /E /H`, then the same audit in `C:\W3`: passed, 27.
 13. `vm-power quit`.
 
 Run on 2026-12-24 with the uefi-debug build: every step as written.

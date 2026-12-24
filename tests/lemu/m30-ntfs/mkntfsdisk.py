@@ -29,7 +29,7 @@
 #   them, one that DOS64 would not make (LETTER~2.TXT), a directory whose files NTFS compresses, and a file of 3 MiB.
 #
 # Writes <disk>, and KNOWN1.TXT and KNOWN2.TXT beside it: hashdeep's MD5 hashes of each partition's files, with paths
-# relative to its root, but for partition 1's hidden MixedCase.Txt.
+# relative to its root, partition 1's hidden and system MixedCase.Txt among them.
 #
 # Usage: mkntfsdisk.py <disk>
 # Needs mkntfs (MKNTFS, else from PATH), ntfs-3g and fusermount, setfattr, hashdeep and a C compiler (CC, else cc).
@@ -131,8 +131,6 @@ def main():
         run(os.environ.get("CC", "cc"), "-O1", "-o", tool, os.path.join(HERE, "ntfsref.c"),
             "-I" + os.path.join(ROOT, "tests/unit/ntfs/images"))
         run(tool, os.path.join(work, "ref1"))
-        # MixedCase.Txt is hidden and system on the volume, which MD5DEEP and XCOPY pass over, as DOS's do.
-        os.remove(os.path.join(work, "ref1", "MixedCase.Txt"))
         known(os.path.join(work, "ref1"), os.path.join(out, "KNOWN1.TXT"))
 
         # Partition 2: formatted by mkntfs, filled through ntfs-3g.

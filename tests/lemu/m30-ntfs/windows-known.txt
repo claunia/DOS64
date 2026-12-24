@@ -5,6 +5,7 @@
 ## 
 132000,c91bc23613c04d2a4caf1491471e1a08,Compressed\text.txt
 172,1ea9ac487d57f4390004d915531e49a2,Deep\Level one\Level two\Level three\leaf.txt
+90,ef8a69475e22045f0ce344f5ef9e3679,Hidden.txt
 225,ed6f56b78d267eb8b268221b65337c05,Letter to the editor.txt
 1800,5585429766cec210918b24398e1be326,Links\absolute.txt
 315,7f9d287c13db6514902b683beaaa1fed,Links\hard link.txt
