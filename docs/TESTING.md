@@ -61,6 +61,11 @@ mkudffs does not make.
 
 Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
 
+The IFS manager's tests (`tests/unit/ifs/`) run the kernel's router on the host twice: with a fake file system driver
+that records how it is called (`router_tests.cpp`), and with `drivers/fs`'s adapter on the filesystem tests' images
+(`adapter_tests.cpp`), the test giving the `FSH_*` helpers the adapter calls, FSH_DOVOLIO reading and writing the image
+in memory.
+
 The btrfs reader's tests (`tests/unit/btrfs/`) read volumes that `tests/unit/btrfs/images/make-images.sh` makes with
 `mkfs.btrfs --rootdir`, uncompressed, compressed with each of zlib, LZO and Zstandard, and with subvolumes; without
 `mkfs.btrfs` they are skipped. `mkfs.btrfs` cannot fill a volume over several devices, so the RAID 0, 1, 10, 5 and 6
