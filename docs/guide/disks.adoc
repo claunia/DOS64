@@ -152,6 +152,9 @@ A file system is the way a disk keeps its files and directories. DOS64 reads and
 memory cards often have.
 |ISO 9660 |indexterm:[ISO 9660]Reads it, with its Joliet and Rock Ridge long names. CDs and DVDs use it. DOS64 does not
 write it.
+|High Sierra |indexterm:[High Sierra]Reads it. The first CDs, of 1986 to 1988, used it before ISO 9660 replaced it.
+|CD-i |indexterm:[CD-i]Reads the file system of CD-i discs, Philips' interactive CDs, and their data files. Their audio
+tracks and real-time video and sound files cannot be read as files.
 |===
 
 Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that

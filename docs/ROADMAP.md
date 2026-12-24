@@ -2232,7 +2232,7 @@ first driver converted to it.
       (the one CONFIG.SYS's `IFS=` line names, or `\DOS64\<name>.IFS`) and hands the volume to it at once, CONFIG.SYS
       then carried out by the full driver; SYS, SETUP and mkimage copy the mini driver with DOS64.SYS; a LEMU scenario
       booting from FAT, exFAT and an ISO 9660 CD
-- [ ] High Sierra and CD-i in lib/fs's CD file system, beside ISO 9660: the High Sierra Format's volume descriptors,
+- [x] High Sierra and CD-i in lib/fs's CD file system, beside ISO 9660: the High Sierra Format's volume descriptors,
       directory records and path tables, and the CD-i file system's disc label and directories (Green Book, Mode 2
       sectors), ported from Aaru's ISO 9660 file system (`Aaru.Filesystems/ISO9660`, C#, LGPL-2.1-or-later, by DOS64's
       author), with its origin and version recorded; unit tested on images of both, the loader and the host tools

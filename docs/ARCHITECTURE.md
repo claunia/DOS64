@@ -11025,6 +11025,32 @@ Sources besides IBM's document: the large-file additions of OS/2 4.5 (FS_CHGFILE
 only by those who wrote FSDs for them, such as Netlabs' FAT32.IFS; FS_FILELOCKSL is OS/2 4.5's lock call of 64-bit
 ranges, DosSetFileLocksL's. Where IBM's numbers for a constant are not found, the header gives DOS64's, said there.
 
+2026-12-24, CDFS's other formats. lib/fs's CD driver (`fs_iso9660_driver`, still named "ISO9660" for the adapter) is
+one reader of three formats, ported from Aaru's ISO9660 filesystem (`Aaru.Filesystems/ISO9660`: `Super.cs`, `Dir.cs`,
+`PathTable.cs`, `Date.cs`, `File.cs`, `Mode2.cs`, `Consts/HighSierra.cs`, `Consts/CDi.cs`, `Structs/HighSierra.cs`,
+`Structs/CDi.cs`; commit `408813240dad16e580fb807e81ac3b3722a20eed`, LGPL-2.1-or-later, written by DOS64's author,
+who relicenses the port under GPL-3.0-or-later) into `lib/fs/src/iso9660.c`, its interface unchanged:
+
+- **Which**: the volume descriptor set from block 16 holds ISO 9660's "CD001", High Sierra's "CDROM" (at byte 9, after
+  the descriptor's own block number, both endians) or CD-i's "CD-I "; ISO 9660's primary descriptor wins on a disc
+  with more than one. `fs_volume_info.type` says `ISO9660`, `High Sierra` or `CD-i`, which DOS64_SYS_GET_DRIVE_INFO
+  passes on. CDFS.IFS's `.fsids` gets two more groups when it is built: "CDROM" at 32777 and "CD-I " at 32769.
+- **High Sierra**: ISO 9660's records with the flags at byte 24 and six-byte dates without the offset from GMT; the
+  descriptor's root record, or, when its "." record does not name the same extent, the big-endian path table's first
+  entry (start, extended attribute length, name length, parent), as Aaru falls back. Names in the code page, as ISO
+  9660's (D052); no Joliet or Rock Ridge.
+- **CD-i** (the Green Book): big-endian fields only; no root record in the descriptor, so the path table's first entry
+  (ISO 9660's layout) is the root, its "." record giving the size; the flags byte has only the hidden bit, and the
+  system area after the name (group, owner, attributes) tells directories (0x8000) and CD-DA files (0x4000); names and
+  label are ISO 8859-1, as Aaru reads them. Directories are listed from their records, not the path table.
+- **Mode 2**: every CD driver of DOS64 reads 2048-byte sectors (READ(10)), which are a Mode 2 Form 1 sector's user
+  data: the disc label, path table, directories and data files of a CD-i disc read so. Form 2 sectors (2324 bytes, CD-i
+  real-time files) and CD-DA sectors cannot: opening a CD-DA file fails with FS_UNSUPPORTED, and reading a real-time
+  file fails with the drive's error. Raw 2352- or 2336-byte sectors, through which Aaru reads Form 2, are not taken: no
+  DOS64 device gives them, and READ CD stays CD audio's (D267) alone.
+- The loader, which reads CDs through lib/fs, and the host tools get the same reading; nothing writes these formats.
+  The unit tests write their own images of both (`tests/unit/fs/cdimage.h`), as no tool of today makes them.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

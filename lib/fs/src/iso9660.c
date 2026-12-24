@@ -18,12 +18,27 @@
  */
 /**
  * @file iso9660.c
- * @brief The ISO9660 filesystem, read only.
+ * @brief The CD filesystems, read only: ISO9660, the High Sierra Format before it, and CD-i's.
  *
- * Volumes are found through the primary volume descriptor. Entry ids are the first logical block of a file or
- * directory's data, after any extended attribute record, and an entry's position is the byte offset of its directory
- * record in the parent directory. Directory sizes travel in the entries, as the records hold them. Names lose their
- * ";1" version and a trailing dot. Associated files are skipped; interleaved files are not supported.
+ * Volumes are found through the volume descriptor set from block 16: ISO9660's primary volume descriptor ("CD001"),
+ * which wins when a disc has more than one kind, High Sierra's ("CDROM", eight bytes further on) or CD-i's file
+ * structure volume descriptor ("CD-I "). Entry ids are the first logical block of a file or directory's data, after any
+ * extended attribute record, and an entry's position is the byte offset of its directory record in the parent
+ * directory. Directory sizes travel in the entries, as the records hold them. Names lose their ";1" version and a
+ * trailing dot. Associated files are skipped; interleaved files are not supported.
+ *
+ * High Sierra's directory records are ISO9660's but for their flags, one byte earlier, and their dates, without the
+ * offset from GMT; its root directory is the one its descriptor names, or, when that record is wrong, its path
+ * table's first. CD-i's (the Green Book's) records are big endian only, their flags hold only the hidden bit, and the
+ * system area after the name gives the attributes, which tell directories; its descriptor names no root directory,
+ * found as the first entry of its path table, and its names and label are ISO 8859-1. CD-i discs are Mode 2: the
+ * device's 2048-byte sectors are the user data of Form 1 sectors, which hold the disc label, the path table, the
+ * directories and data files. Form 2 sectors, of real-time files, cannot be read as 2048-byte sectors, and CD-DA files
+ * are audio, not data: opening one fails.
+ *
+ * The High Sierra and CD-i reading is ported from Aaru's ISO9660 filesystem (Aaru.Filesystems/ISO9660: Super.cs,
+ * Dir.cs, PathTable.cs, Date.cs, File.cs, Mode2.cs, Consts/HighSierra.cs, Consts/CDi.cs, Structs/HighSierra.cs and
+ * Structs/CDi.cs, at commit 408813240dad16e580fb807e81ac3b3722a20eed), LGPL-2.1-or-later, by the same author.
  */
 
 #include <base/string.h>
@@ -40,14 +55,28 @@
 #define FLAG_ASSOCIATED 0x04
 #define FLAG_MORE       0x80  ///< More extents of the same file follow.
 
+#define CDI_ATTR_AUDIO     0x4000  ///< CD-i: the file is CD-DA audio, not data.
+#define CDI_ATTR_DIRECTORY 0x8000
+
 #define MULTI_EXTENT_ID (1ull << 32)  ///< In entry ids: the file has more than one extent.
+#define AUDIO_ID        (1ull << 33)  ///< In entry ids: a CD-i CD-DA file, which cannot be read as data.
 #define EXTENTS_MAX     65536
 
 #define RECORD_MIN 34  ///< A directory record with a one-byte name.
 
+/** What a volume descriptor set describes. */
+typedef enum
+{
+    FORMAT_ISO9660,
+    FORMAT_HIGH_SIERRA,
+    FORMAT_CDI
+} cd_format;
+
 typedef struct
 {
     fs_volume common;
+
+    cd_format format;
 
     uint32_t device_per_block;  ///< Device sectors in a logical block.
     uint32_t blocks;            ///< Volume space size.
@@ -94,6 +123,11 @@ struct fs_file
 static uint32_t get32(const uint8_t *p)
 { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
+static uint32_t get32_be(const uint8_t *p)
+{ return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | (uint32_t)p[3]; }
+
+static uint16_t get16_be(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+
 static void *allocate(iso_volume *v, size_t size) { return v->common.device.allocate(size); }
 
 static void release(iso_volume *v, void *p) { v->common.device.free(p); }
@@ -126,7 +160,10 @@ static fs_status cache_block(iso_volume *v, uint8_t *buffer, uint32_t *cached, u
     return FS_OK;
 }
 
-/** Recording dates are local time at the place of recording, with its offset from GMT; DOS shows them as they are. */
+/**
+ * Recording dates are local time at the place of recording, with ISO9660's offset from GMT in a seventh byte, which
+ * High Sierra and CD-i do not have; DOS shows them as they are, so the six bytes all three share are enough.
+ */
 static void decode_time(const uint8_t *p, fs_time *t)
 {
     base_memset(t, 0, sizeof(*t));
@@ -141,9 +178,53 @@ static void decode_time(const uint8_t *p, fs_time *t)
     t->second = p[5];
 }
 
+/** Where the System Use field of a directory record starts: after the name and its padding byte. */
+static uint32_t system_use_start(const uint8_t *r) { return 33 + r[32] + (r[32] % 2 == 0 ? 1 : 0); }
+
+/** Where a directory record's data starts, before any extended attribute record. */
+static uint32_t record_extent(const iso_volume *v, const uint8_t *r)
+{ return v->format == FORMAT_CDI ? get32_be(r + 6) : get32(r + 2); }
+
+static uint32_t record_size(const iso_volume *v, const uint8_t *r)
+{ return v->format == FORMAT_CDI ? get32_be(r + 14) : get32(r + 10); }
+
+/** CD-i's attributes, in the system area after the name: group, owner, then the attributes; 0 when it is missing. */
+static uint16_t cdi_attributes(const uint8_t *r)
+{
+    uint32_t start = system_use_start(r);
+
+    return start + 6 <= r[0] ? get16_be(r + start + 4) : 0;
+}
+
+/** A directory record's flags, as ISO9660 has them. */
+static uint8_t record_flags(const iso_volume *v, const uint8_t *r)
+{
+    switch(v->format)
+    {
+        case FORMAT_HIGH_SIERRA:
+            return r[24];
+        case FORMAT_CDI:
+            return (uint8_t)((r[25] & FLAG_HIDDEN) | (cdi_attributes(r) & CDI_ATTR_DIRECTORY ? FLAG_DIRECTORY : 0));
+        default:
+            return r[25];
+    }
+}
+
 /** Converts bytes in the code page to UTF-8. */
 static void bytes_to_text(const iso_volume *v, const uint8_t *in, size_t length, char *out, size_t size)
 { nls_codepage_to_utf8(v->common.device.codepage, (const char *)in, length, out, size); }
+
+/** Converts ISO 8859-1, CD-i's characters, to UTF-8. */
+static void latin1_to_text(const uint8_t *in, size_t length, char *out, size_t size)
+{
+    uint16_t units[255];
+
+    if(length > 255) length = 255;
+
+    for(size_t i = 0; i < length; i++) units[i] = in[i];
+
+    if(nls_utf16_to_utf8(units, length, out, size) == (size_t)-1) base_strlcpy(out, "_", size);
+}
 
 /** The name of a directory record: "." and ".." for the special ones, otherwise without version and trailing dot. */
 static void record_name(const iso_volume *v, const uint8_t *r, char *out, size_t size)
@@ -168,7 +249,11 @@ static void record_name(const iso_volume *v, const uint8_t *r, char *out, size_t
     {
         if(length > 1 && name[length - 1] == '.') length--;
 
-        bytes_to_text(v, name, length, out, size);
+        if(v->format == FORMAT_CDI)
+            latin1_to_text(name, length, out, size);
+        else
+            bytes_to_text(v, name, length, out, size);
+
         return;
     }
 
@@ -196,18 +281,20 @@ static void fill_entry(const iso_volume *v, const uint8_t *r, fs_entry *e)
     record_name(v, r, e->name, sizeof(e->name));
     e->attributes = FS_ATTR_READ_ONLY;
 
-    if(r[25] & FLAG_DIRECTORY) e->attributes |= FS_ATTR_DIRECTORY;
-    if(r[25] & FLAG_HIDDEN) e->attributes |= FS_ATTR_HIDDEN;
+    uint8_t flags = record_flags(v, r);
 
-    e->id   = get32(r + 2) + r[1];
-    e->size = get32(r + 10);
+    if(flags & FLAG_DIRECTORY) e->attributes |= FS_ATTR_DIRECTORY;
+    if(flags & FLAG_HIDDEN) e->attributes |= FS_ATTR_HIDDEN;
+
+    e->id   = record_extent(v, r) + r[1];
+    e->size = record_size(v, r);
+
+    if(v->format == FORMAT_CDI && !(flags & FLAG_DIRECTORY) && cdi_attributes(r) & CDI_ATTR_AUDIO) e->id |= AUDIO_ID;
+
     decode_time(r + 18, &e->modified);
     e->created  = e->modified;
     e->accessed = e->modified;
 }
-
-/** Where the System Use field of a directory record starts: after the name and its padding byte. */
-static uint32_t system_use_start(const uint8_t *r) { return 33 + r[32] + (r[32] % 2 == 0 ? 1 : 0); }
 
 /** What the Rock Ridge entries of a directory record say. */
 typedef struct
@@ -371,7 +458,7 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
             return status;
         }
 
-        d->size = get32(d->block + 10);
+        d->size = record_size(v, d->block);
     }
 
     *dir = d;
@@ -472,7 +559,9 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
 
         if((status = next_record(d, &r, &position)) != FS_OK) return status;
 
-        if(r[25] & FLAG_ASSOCIATED) continue;
+        uint8_t flags = record_flags(d->volume, r);
+
+        if(flags & FLAG_ASSOCIATED) continue;
 
         // The root directory shows no "." and "..", as on DOS.
         if(d->extent == d->volume->root_extent && r[32] == 1 && r[33] <= 1) continue;
@@ -480,13 +569,13 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
         if((status = describe(d, r, position, entry, &shown)) != FS_OK) return status;
 
         // The records of the further extents of a file follow its first one; the entry stands for all of them.
-        if(r[25] & FLAG_MORE) entry->id |= MULTI_EXTENT_ID;
+        if(flags & FLAG_MORE) entry->id |= MULTI_EXTENT_ID;
 
-        while(r[25] & FLAG_MORE)
+        while(record_flags(d->volume, r) & FLAG_MORE)
         {
             if((status = next_record(d, &r, &position)) != FS_OK) return status == FS_END ? FS_CORRUPT : status;
 
-            entry->size += get32(r + 10);
+            entry->size += record_size(d->volume, r);
         }
 
         if(shown) return FS_OK;
@@ -531,10 +620,10 @@ static fs_status gather_extents(fs_file *f, const fs_entry *entry)
             f->extents = more;
         }
 
-        f->extents[f->count].block = get32(r + 2) + r[1];
-        f->extents[f->count].size  = get32(r + 10);
+        f->extents[f->count].block = record_extent(f->volume, r) + r[1];
+        f->extents[f->count].size  = record_size(f->volume, r);
         total += f->extents[f->count++].size;
-    } while(r[25] & FLAG_MORE);
+    } while(record_flags(f->volume, r) & FLAG_MORE);
 
     f->cached = UINT32_MAX;
 
@@ -549,12 +638,15 @@ static fs_status iso_file_open(fs_volume *volume, const fs_entry *entry, fs_file
 
     if(entry->attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
 
+    // A CD-DA file's sectors are audio, which a CD-ROM drive's 2048-byte reads cannot give.
+    if(entry->id & AUDIO_ID) return FS_UNSUPPORTED;
+
     fs_file *f = allocate(v, sizeof(*f));
 
     if(!f) return FS_NO_MEMORY;
 
     f->volume       = v;
-    f->single.block = (uint32_t)entry->id;
+    f->single.block = (uint32_t)entry->id;  // Without the flags above bit 31.
     f->single.size  = (uint32_t)entry->size;
     f->extents      = &f->single;
     f->count        = 1;
@@ -654,7 +746,11 @@ static fs_status iso_info(fs_volume *volume, fs_volume_info *info)
     iso_volume *v = (iso_volume *)volume;
 
     base_memset(info, 0, sizeof(*info));
-    base_strlcpy(info->type, "ISO9660", sizeof(info->type));
+    base_strlcpy(info->type,
+                 v->format == FORMAT_HIGH_SIERRA ? "High Sierra"
+                 : v->format == FORMAT_CDI       ? "CD-i"
+                                                 : "ISO9660",
+                 sizeof(info->type));
     if(v->label_length)
         bytes_to_text(v, v->label_bytes, v->label_length, info->label, sizeof(info->label));
     else
@@ -687,6 +783,25 @@ static bool is_joliet(const uint8_t *descriptor)
            (descriptor[90] == 0x40 || descriptor[90] == 0x43 || descriptor[90] == 0x45);
 }
 
+/** Keeps a label of 32 bytes without its trailing spaces: in the code page, or, on CD-i, ISO 8859-1. */
+static void keep_label(iso_volume *v, const uint8_t *label)
+{
+    size_t length = 32;
+
+    while(length && (label[length - 1] == ' ' || label[length - 1] == 0)) length--;
+
+    if(v->format == FORMAT_CDI)
+    {
+        latin1_to_text(label, length, v->label, sizeof(v->label));
+        v->label_length = 0;
+        return;
+    }
+
+    base_memcpy(v->label_bytes, label, length);
+    v->label_length = (uint8_t)length;
+    v->label[0]     = '\0';
+}
+
 /** Takes what the volume needs from the primary or the Joliet volume descriptor. */
 static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
 {
@@ -696,6 +811,7 @@ static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
 
     if(root[0] < RECORD_MIN || !(root[25] & FLAG_DIRECTORY)) return false;
 
+    v->format      = FORMAT_ISO9660;
     v->blocks      = get32(pvd + 80);
     v->root_extent = get32(root + 2) + root[1];
     v->root_size   = get32(root + 10);
@@ -717,17 +833,96 @@ static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
         v->label_length = 0;
     }
     else
-    {
-        size_t length = 32;
-
-        while(length && (pvd[40 + length - 1] == ' ' || pvd[40 + length - 1] == 0)) length--;
-
-        base_memcpy(v->label_bytes, pvd + 40, length);
-        v->label_length = (uint8_t)length;
-        v->label[0]     = '\0';
-    }
+        keep_label(v, pvd + 40);
 
     return v->root_extent < v->blocks || !v->blocks;
+}
+
+/**
+ * Whether a directory starting at @p extent, after @p xattr blocks of extended attributes, is one: its first record is
+ * its "." record, which names the same extent. Gives the directory's size from it.
+ */
+static bool directory_at(iso_volume *v, uint8_t *block, uint32_t extent, uint32_t xattr, uint32_t *size)
+{
+    if((v->blocks && extent + xattr >= v->blocks) || !read_blocks(v, extent + xattr, 1, block)) return false;
+
+    const uint8_t *r = block;
+
+    if(r[0] < RECORD_MIN || r[32] != 1 || r[33] != 0 || record_extent(v, r) != extent) return false;
+
+    *size = record_size(v, r);
+
+    return *size != 0;
+}
+
+/**
+ * The root directory as the first entry of a big-endian path table of @p size bytes at block @p table: High Sierra's
+ * entries start with the extent, ISO9660's and CD-i's with the name's length. The root's entry has a one-byte name,
+ * 0, and is its own parent, 1.
+ */
+static bool path_table_root(iso_volume *v, uint8_t *block, uint32_t table, uint32_t size)
+{
+    if(size < 9 || (v->blocks && table >= v->blocks) || !read_blocks(v, table, 1, block)) return false;
+
+    bool     high_sierra = v->format == FORMAT_HIGH_SIERRA;
+    uint32_t extent      = high_sierra ? get32_be(block) : get32_be(block + 2);
+    uint32_t xattr       = high_sierra ? block[4] : block[1];
+    uint32_t name_length = high_sierra ? block[5] : block[0];
+
+    if(name_length != 1 || get16_be(block + 6) != 1 || block[8] != 0) return false;
+
+    if(!directory_at(v, block, extent, xattr, &v->root_size)) return false;
+
+    v->root_extent = extent + xattr;
+
+    return true;
+}
+
+/**
+ * Takes what the volume needs from High Sierra's standard file structure volume descriptor: its fields are ISO9660's
+ * eight bytes further on, after the descriptor's own block number, and its root directory record has the flags at 24.
+ * A root record that does not lead to the root directory gives way to the path table's.
+ */
+static bool use_high_sierra(iso_volume *v, const uint8_t *hsvd, uint8_t *block)
+{
+    const uint8_t *root = hsvd + 180;
+
+    if((hsvd[136] | hsvd[137] << 8) != BLOCK_SIZE) return false;
+
+    if(root[0] < RECORD_MIN || !(root[24] & FLAG_DIRECTORY)) return false;
+
+    v->format      = FORMAT_HIGH_SIERRA;
+    v->blocks      = get32(hsvd + 88);
+    v->root_extent = get32(root + 2) + root[1];
+    v->root_size   = get32(root + 10);
+    v->serial      = descriptor_serial(hsvd);
+    v->joliet      = false;
+    keep_label(v, hsvd + 48);
+
+    uint32_t table      = get32_be(hsvd + 164);  // The mandatory big-endian path table.
+    uint32_t table_size = get32(hsvd + 140);
+    uint32_t size;
+
+    if(directory_at(v, block, get32(root + 2), root[1], &size)) return true;
+
+    return path_table_root(v, block, table, table_size);
+}
+
+/**
+ * Takes what the volume needs from CD-i's file structure volume descriptor, big endian, which names no root directory:
+ * the first entry of its path table is it.
+ */
+static bool use_cdi(iso_volume *v, const uint8_t *fsvd, uint8_t *block)
+{
+    if(get16_be(fsvd + 130) != BLOCK_SIZE) return false;
+
+    v->format = FORMAT_CDI;
+    v->blocks = get32_be(fsvd + 84);
+    v->serial = descriptor_serial(fsvd);
+    v->joliet = false;
+    keep_label(v, fsvd + 40);
+
+    return path_table_root(v, block, get32_be(fsvd + 148), get32_be(fsvd + 136));
 }
 
 /** Looks for Rock Ridge in the System Use field of the root directory's "." record. */
@@ -770,9 +965,20 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
         return FS_NO_MEMORY;
     }
 
-    // The volume descriptor set starts at block 16 and ends with a terminator. Joliet names win over the primary ones.
-    fs_status  status = FS_NOT_FS;
-    iso_volume primary;
+    /*
+     * The volume descriptor set starts at block 16 and ends with a terminator. Joliet names win over the primary ones.
+     * ISO9660's primary descriptor wins over High Sierra's and CD-i's, which a disc of two kinds may also have.
+     */
+    fs_status  status = FS_NOT_FS, other_status = FS_NOT_FS;
+    iso_volume primary, other;
+    uint8_t   *scratch = allocate(v, BLOCK_SIZE);
+
+    if(!scratch)
+    {
+        release(v, block);
+        release(v, v);
+        return FS_NO_MEMORY;
+    }
 
     for(uint32_t at = 16; at < 16 + 64; at++)
     {
@@ -780,6 +986,36 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
         {
             status = at == 16 ? FS_NOT_FS : FS_IO_ERROR;
             break;
+        }
+
+        if(!base_memcmp(block + 9, "CDROM", 5) && block[14] == 1)
+        {
+            if(block[8] == 255) break;
+
+            if(block[8] == 1 && other_status == FS_NOT_FS)
+            {
+                iso_volume found = *v;
+
+                other_status = use_high_sierra(&found, block, scratch) ? FS_OK : FS_CORRUPT;
+                other        = found;
+            }
+
+            continue;
+        }
+
+        if(!base_memcmp(block + 1, "CD-I ", 5) && block[6] == 1)
+        {
+            if(block[0] == 255) break;
+
+            if(block[0] == 1 && other_status == FS_NOT_FS)
+            {
+                iso_volume found = *v;
+
+                other_status = use_cdi(&found, block, scratch) ? FS_OK : FS_CORRUPT;
+                other        = found;
+            }
+
+            continue;
         }
 
         if(base_memcmp(block + 1, "CD001", 5) || block[6] != 1 || block[0] == 255) break;
@@ -793,8 +1029,15 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
         if(status == FS_OK && !v->joliet && is_joliet(block) && !use_descriptor(v, block)) *v = primary;
     }
 
+    release(v, scratch);
+
+    if(status == FS_NOT_FS && other_status != FS_NOT_FS)
+    {
+        *v     = other;
+        status = other_status;
+    }
     // Rock Ridge names, in the primary tree, win over Joliet ones: they are longer and keep their case.
-    if(status == FS_OK)
+    else if(status == FS_OK)
     {
         iso_volume chosen = *v;
 

@@ -37,8 +37,8 @@ commands, drivers, keyboard layouts and country data.
 
 Where the loader finds DOS64.SYS: first on its own volume; then on the other
 volumes the firmware can read (FAT), those of the loader's own disk first;
-then on every other disk and partition, read with DOS64's own exFAT and
-ISO9660 readers. So DOS64 starts from:
+then on every other disk and partition, read with DOS64's own exFAT and CD
+(ISO9660, High Sierra and CD-i) readers. So DOS64 starts from:
 
   FAT12, FAT16, FAT32  The firmware starts the loader from the disk's EFI
                        System partition, or, on a disk without one, from the

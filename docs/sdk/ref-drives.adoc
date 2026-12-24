@@ -69,7 +69,7 @@ Description::
 The `dos64_get_drive_info` function describes `drive`, 1 for A:, or 0 for the current one, in the `dos64_drive_info` at
 `info`. The fields are:
 
-`filesystem`::: Its file system's name, as `FAT32`, `exFAT` or `ISO9660`.
+`filesystem`::: Its file system's name, as `FAT32`, `exFAT` or `ISO9660`; `High Sierra` and `CD-i` for CDs with those.
 
 `label`, `serial`::: Its label, in UTF-8, empty when it has none, and its serial number.
 

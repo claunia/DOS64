@@ -140,7 +140,7 @@ extern "C"
 
     typedef struct
     {
-        char     type[16];   ///< "FAT12", "FAT16", "FAT32", "exFAT", "ISO9660".
+        char     type[16];   ///< "FAT12", "FAT16", "FAT32", "exFAT", "ISO9660", "High Sierra", "CD-i".
         char     label[64];  ///< Volume label, UTF-8; empty when there is none.
         uint32_t serial;
         uint32_t cluster_size;
@@ -280,7 +280,7 @@ extern "C"
     /** The FAT filesystem driver: FAT12, FAT16 and FAT32 with VFAT long names. */
     extern const fs_driver fs_fat_driver;
 
-    /** The ISO9660 filesystem driver, read only. */
+    /** The CD filesystem driver, read only: ISO9660, with Joliet and Rock Ridge, High Sierra and CD-i. */
     extern const fs_driver fs_iso9660_driver;
 
     /** The exFAT filesystem driver. */

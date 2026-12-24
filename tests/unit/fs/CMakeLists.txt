@@ -33,6 +33,7 @@ add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
 
 dos64_add_unit_test(fs_tests
     SOURCES
+        cdfs_tests.cpp
         check_tests.cpp
         codepage_tests.cpp
         cross_tests.cpp
@@ -55,3 +56,6 @@ target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}"
 
 # The tests of short names in double-byte code pages read the DBCS.SYS the build makes.
 add_dependencies(fs_tests fs_test_images dos64_dbcs_sys)
+
+# Writes the High Sierra and CD-i images tests/lemu/m30-cdfs reads on DOS64.
+add_executable(cdimage_write cdimage_write.cpp)
