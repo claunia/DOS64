@@ -121,6 +121,12 @@ extern "C"
     /** .F [n]: chooses frame @p n, or shows the chosen one without it. False for a frame there is not. */
     bool stk_choose(dbg_stack *stack, const char *args, FILE *out);
 
+    /**
+     * The file and line of frame @p index, of those walked: where it stopped or calls, or for an inlined call's caller,
+     * the call. False without debugging information there.
+     */
+    bool stk_frame_position(const dbg_stack *stack, size_t index, const char **file, uint32_t *line);
+
     /** .V: the arguments and locals of the frame chosen. */
     void stk_locals(dbg_stack *stack, FILE *out);
 

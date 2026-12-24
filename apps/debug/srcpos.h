@@ -62,6 +62,10 @@ extern "C"
      */
     void src_show(const src_session *session, uint64_t address, FILE *out);
 
+    /** Opens the source file @p path to read: as it is, else its name beside the program, else in the current
+     * directory. */
+    FILE *src_open_source(const src_session *session, const char *path);
+
 #ifdef __cplusplus
 }
 #endif

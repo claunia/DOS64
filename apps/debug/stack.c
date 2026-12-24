@@ -322,8 +322,7 @@ static void short_name(const dbg_function *f, char *out, size_t size)
     }
 }
 
-/** The file and line of frame @p index: where it stopped or calls, or for an inlined call's caller, the call. */
-static bool frame_position(const dbg_stack *stack, size_t index, const char **file, uint32_t *line)
+bool stk_frame_position(const dbg_stack *stack, size_t index, const char **file, uint32_t *line)
 {
     const stk_frame *f = &stack->frames[index];
 
@@ -394,7 +393,7 @@ void stk_show_frame(dbg_stack *stack, size_t index, FILE *out)
         const char *file;
         uint32_t    line;
 
-        if(frame_position(stack, index, &file, &line)) fprintf(out, "  %s:%u", file ? file : "?", (unsigned)line);
+        if(stk_frame_position(stack, index, &file, &line)) fprintf(out, "  %s:%u", file ? file : "?", (unsigned)line);
     }
     else if(src_symbolize(stack->session, f->frame.pc, text, sizeof(text)))
         fprintf(out, "%s  %s", text, f->image ? base_name(f->image->path) : "");

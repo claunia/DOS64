@@ -70,8 +70,7 @@ bool src_inlined_into(const dbg_info *info, const dbg_function *function, const 
 
 // ----- Showing the source
 
-/** Opens the source file @p path: as it is, else its name beside the program, else in the current directory. */
-static FILE *open_source(const src_session *session, const char *path)
+FILE *src_open_source(const src_session *session, const char *path)
 {
     FILE *file = fopen(path, "r");
 
@@ -105,7 +104,7 @@ static FILE *open_source(const src_session *session, const char *path)
 
 static void show_text(const src_session *session, const char *path, uint32_t line, FILE *out)
 {
-    FILE *file = path ? open_source(session, path) : NULL;
+    FILE *file = path ? src_open_source(session, path) : NULL;
 
     if(!file) return;
 
