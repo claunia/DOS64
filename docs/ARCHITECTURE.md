@@ -9709,7 +9709,7 @@ wait for the user's.
   single-letter commands take a symbol where they take an address, written `@name` or `@file:line` (`U @main`,
   `G @hello.c:12`), as a bare word could be a hexadecimal number.
 
-2026-12-24. How the build splits DOS64's files:
+2026-12-24. How the build splits DOS64's files and makes the debug packages:
 
 - **Compiled with `-g` in every configuration**: the target's own targets (the loader, the kernel, the test programs)
   through `toolchain-uefi.cmake`'s flags, the programs and drivers built with the SDK through Release's flags with `-g`
@@ -9726,6 +9726,15 @@ wait for the user's.
   GUIDs' directories of that name go, so that the tree holds only what the build staged. The tree is beside the
   staged files, outside every package and image. A debug build's DOS64.SYS goes from 4.4 MB, its DWARF inside, to
   1.7 MB.
+- **Debug packages**: `mkpkg build --symbols <tree> --debug-output <dir>` makes, beside each package whose images have
+  debug files in the tree, `NAME-DBG.PKG` with them at `DOS64\SYMBOLS\<file name>\<GUID><age>\<base name>.DBG`, its
+  manifest NAME's with `Depends=NAME = <version>`, its licenses and `SOURCE.TXT` in `DOS64\LICENSES\NAME-DBG` so that
+  they never meet NAME's, and the same group, title "Debugging information for <title>". A package without images,
+  as DOCS, has none. The build writes them to `<build>/packages-debug` and indexes that directory on its own,
+  `INDEX.INI` titled "DOS64 <version> debugging information", signed with the key that signs the packages. The images
+  take only `<build>/packages`. GitHub's build checks that no debug package is among the packages or on the images and
+  that no staged image kept DWARF, and a release has the debug repository as an asset of its own,
+  `dos64-<version>-debug.zip`, to be put at `https://claunia.com/dos64/debug` as it is.
 
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 

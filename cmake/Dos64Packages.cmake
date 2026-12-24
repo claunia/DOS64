@@ -21,6 +21,10 @@
 # the repository's index, INDEX.INI, signed in INDEX.SIG, and each package in NAME.PKG.SIG, with DOS64_PACKAGE_KEY when
 # it is set: by default ~/dos64-packages.pem, when there is one. SETUP.INI, from apps/setup, goes beside them, signed
 # in SETUP.INI.SIG: which packages SETUP requires, chooses at first or only offers.
+#
+# Each package's debug package, NAME-DBG, of the debug files its images were split from (Dos64Images, D379), goes to
+# <build>/packages-debug, a repository of its own with its own INDEX.INI, signed as the other: the debug repository,
+# published beside the packages' and never in it.
 
 include_guard(GLOBAL)
 
@@ -28,6 +32,8 @@ include(Dos64HostTools)
 include(Dos64Images)
 
 set(DOS64_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages")
+# The debug packages' repository (D379), beside the packages' and never in it, nor on the images.
+set(DOS64_DEBUG_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages-debug")
 set(DOS64_SOURCE_URL "https://github.com/claunia/DOS64"
     CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
 set(DOS64_PACKAGE_LEVEL 9 CACHE STRING "Zstandard's level for the packages, 1 to 22")
@@ -82,10 +88,15 @@ function(dos64_add_packages_target)
         VERBATIM)
 
     add_custom_command(OUTPUT "${stamp}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_DEBUG_PACKAGES_DIR}" "${DOS64_SYMBOLS_DIR}"
+        # NAME-DBG beside each NAME, of its images' debug files in the symbol tree, in a repository of their own.
         COMMAND "${DOS64_MKPKG}" build --root "${DOS64_STAGE_DIR}" --definitions "${PROJECT_SOURCE_DIR}/packages"
                 --source-root "${PROJECT_SOURCE_DIR}" --version "${PROJECT_VERSION}" --output "${DOS64_PACKAGES_DIR}"
                 --sources "${sources}" --url "${DOS64_SOURCE_URL}" --level "${DOS64_PACKAGE_LEVEL}"
+                --symbols "${DOS64_SYMBOLS_DIR}" --debug-output "${DOS64_DEBUG_PACKAGES_DIR}"
         COMMAND "${DOS64_MKPKG}" index --directory "${DOS64_PACKAGES_DIR}" --title "DOS64 ${PROJECT_VERSION}" ${sign}
+        COMMAND "${DOS64_MKPKG}" index --directory "${DOS64_DEBUG_PACKAGES_DIR}"
+                --title "DOS64 ${PROJECT_VERSION} debugging information" ${sign}
         # What SETUP offers of them, signed as the index is.
         COMMAND "${CMAKE_COMMAND}" -E copy "${choices}" "${DOS64_PACKAGES_DIR}/SETUP.INI"
         ${sign_choices}
@@ -93,7 +104,7 @@ function(dos64_add_packages_target)
         # The files, not the targets that always run, which would make the packages again on every build: mkpkg and
         # the commits are only written when they change.
         DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions} "${choices}" ${key_file}
-        COMMENT "Making DOS64's packages and their index"
+        COMMENT "Making DOS64's packages, their debug packages and their indexes"
         VERBATIM)
 
     add_custom_target(packages ALL DEPENDS "${stamp}")

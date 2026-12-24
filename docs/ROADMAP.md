@@ -2087,7 +2087,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [x] DOS64's build splits its files' debugging information (D379): the kernel, drivers, programs and DLLs it ships
       compiled with `-g`, linked unstripped, then split by `llvm-objcopy` into the file shipped, without it, and its
       `NAME.DBG`, staged in a symbol tree beside the staged files, outside every package
-- [ ] Debug packages (D379): `mkpkg` makes `NAME-DBG` for each package, with its images' debug files at their paths
+- [x] Debug packages (D379): `mkpkg` makes `NAME-DBG` for each package, with its images' debug files at their paths
       in `\DOS64\SYMBOLS`, depending on `NAME` at its version, signed, and indexed in a repository of their own that
       the build publishes beside the normal one, never in it
 - [ ] PKG and debug repositories (D379): `PKG REPO ADD /DEBUG`, its packages kept out of the normal lists,

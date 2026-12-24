@@ -20,8 +20,9 @@
 # (D123, D124); the SDK, with LLVM libc and libdos64; the loader and the kernel; the programs and drivers built with
 # the SDK; the manuals; the demos, third-party programs staged as they are; and the packages and the two images. It
 # publishes no artifact. Every build is the release build, optimized and without the test programs or the debug
-# monitor (D308). A tag, and only a tag, makes a release: its packages signed, its USB and DVD images and manuals the
-# release's assets, with the commits since the tag before it as its notes.
+# monitor (D308). A tag, and only a tag, makes a release: its packages signed, its USB and DVD images, manuals and
+# debug repository (the debug packages and their index, D379) the release's assets, with the commits since the tag
+# before it as its notes.
 
 name: Build
 
@@ -212,6 +213,29 @@ jobs:
             exit 1
           fi
 
+      # The debug packages are a repository of their own, beside the packages' (D379): none may be among the packages
+      # or on the images, and the images' files are shipped without their debugging information.
+      - name: Check that the debug packages are apart
+        run: |
+          build="build/$PRESET"
+
+          if ls "$build/packages/"*-DBG.PKG >/dev/null 2>&1 || [ -e "$build/stage-live/DOS64/SYMBOLS" ]; then
+            echo "::error::A debug package reached the packages or the images"
+            exit 1
+          fi
+
+          if [ ! -e "$build/packages-debug/INDEX.INI" ] || [ ! -e "$build/packages-debug/DOS64-DBG.PKG" ]; then
+            echo "::error::The debug repository was not made"
+            exit 1
+          fi
+
+          for image in "$build/stage/DOS64.SYS" "$build/stage/COMMAND.COM" "$build/stage/DOS64/"*.{EXE,SYS,DLL}; do
+            if llvm-objdump -h "$image" 2>/dev/null | grep -q ' \.debug_'; then
+              echo "::error::$image was staged with its debugging information"
+              exit 1
+            fi
+          done
+
       - name: Remove the packages' key
         if: always()
         run: rm -f "$RUNNER_TEMP/dos64-packages.pem"
@@ -228,6 +252,8 @@ jobs:
           for manual in GUIDE SDK CLIB CPPLIB DDK TUI RBASIC; do
             cp "build/$PRESET/docs/$manual.pdf" "release/dos64-$version-${manual,,}.pdf"
           done
+          # The debug repository as it is published, its index and packages signed.
+          (cd "build/$PRESET/packages-debug" && zip -q -r "$GITHUB_WORKSPACE/release/dos64-$version-debug.zip" .)
           ls -l release
 
       - name: Keep the release's files
