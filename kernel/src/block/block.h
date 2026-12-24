@@ -261,7 +261,8 @@ block_device *block_add_partition(block_device *parent, uint32_t number, uint64_
 
 /**
  * Reads the partition table of a disk and registers its partitions, named <disk>p<number>. Disks without a table
- * but with a filesystem boot sector in sector 0, or a UDF volume over the whole disk, are marked whole_volume.
+ * but with a filesystem boot sector in sector 0, or a UDF or btrfs volume over the whole disk, are marked
+ * whole_volume.
  */
 void block_scan_partitions(block_device *disk);
 

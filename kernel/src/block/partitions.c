@@ -80,6 +80,22 @@ static bool udf_at_start(block_device *disk)
     return found;
 }
 
+/** True when a btrfs volume covers the disk, as `mkfs.btrfs /dev/sdb` makes one: its superblock at byte 65536. */
+static bool btrfs_at_start(block_device *disk)
+{
+    uint32_t size  = disk->sector_size > 4096 ? disk->sector_size : 4096;
+    uint8_t *super = disk->sector_size && disk->sector_size <= 4096 ? kmalloc(size) : NULL;
+    bool     found = false;
+
+    if(super && (65536 + size) / disk->sector_size <= disk->sectors &&
+       bcache_read(disk, 65536 / disk->sector_size, size / disk->sector_size, super) == BLOCK_OK)
+        found = !base_memcmp(super + 0x40, "_BHRfS_M", 8);
+
+    kfree(super);
+
+    return found;
+}
+
 void block_scan_partitions(block_device *disk)
 {
     part_table  table;
@@ -108,7 +124,7 @@ void block_scan_partitions(block_device *disk)
 
     if(table.scheme == PART_SCHEME_NONE)
     {
-        disk->whole_volume = boot_sector_at_start(disk) || udf_at_start(disk);
+        disk->whole_volume = boot_sector_at_start(disk) || udf_at_start(disk) || btrfs_at_start(disk);
         klog("block", "%s: no partition table%s", disk->name, disk->whole_volume ? ", one volume" : "");
     }
     else

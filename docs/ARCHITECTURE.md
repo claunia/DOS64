@@ -11365,6 +11365,13 @@ in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
   find_path() start from a directory given once, so that a symbolic link listed in a directory is resolved as Linux
   resolves it, a relative target from that directory and an absolute one from the root.
 
+2026-12-24. A disk btrfs covers, as `mkfs.btrfs /dev/sdb` formats one and as the devices of a volume over several disks
+usually are, has no partition table: its first 64 KiB are empty. The block layer now gives such a disk a volume when its
+superblock, at byte 65536, has btrfs's magic `_BHRfS_M` (`block_scan_partitions()`), as it does for UDF: a look at the
+disk, not a file system in the kernel. Like a FAT volume it gets its letter as the drives get theirs, and is not
+readable until BTRFS.IFS is loaded. A btrfs partition of Linux's type gets its letter when BTRFS.IFS takes it, as
+the other systems' partitions do (D392).
+
 ### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
 
 2026-12-24. M30's `UDF.IFS` reads UDF with VideoLAN's libudfread (`third_party/libudfread`, 1.3.0 as prepared for
