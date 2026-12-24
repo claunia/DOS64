@@ -2248,6 +2248,10 @@ first driver converted to it.
       SETUP, the disk images) changed to `IFS=`, and existing ones changed when the DOS64 package is upgraded; every
       M15, M23 printers' and sharing's, and SMB scenario passing again, its HELP topic, CONFIGURE's network pages and
       the User's Guide changed with it
+- [x] NET VIEW, NET PASSWORD and NET TIME through `dos64_fs_ctl()` (D392), as NET USE goes through
+      `dos64_fs_attach()`: DOS64_SYS_FS_CTL takes the network's functions, 0x8100 to 0x81FF, from programs, by the
+      FSD's name, checked and given NET LOGON's logon as NET's own system calls, which stay, give it, in a commit of
+      their own for `<dos64/syscalls.h>`; unit tested, and the SMB scenario with NET VIEW, NET TIME and NET PASSWORD
 - [x] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
       `fs/ntfs`, merged for Linux 7.1), whose files are GPL-2.0-or-later, and MIT for its decompression's common code,
       so that they can be linked into DOS64: imported in `third_party/` with their origin, version and licenses, Linux's

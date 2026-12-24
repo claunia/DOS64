@@ -23,14 +23,14 @@
  * NET USE lists the network drives; NET USE drive: \\server\share [password | ?] [/USER:[domain\]name] connects one,
  * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one: each a drive, or a
  * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
- * kernel gives NET LOGON's logon. NET LOGON gives the
- * user NET USE connects as when it names none, and NET LOGOFF disconnects everything. NET TIME shows a server's clock
- * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
- * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
- * TSR that NET runs and asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of
- * that server, which keeps them in SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join
- * and leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their
- * numbers.
+ * kernel gives NET LOGON's logon. NET LOGON gives the user NET USE connects as when it names none, and NET LOGOFF
+ * disconnects everything. NET VIEW lists a server's shares, NET PASSWORD changes a password on it, and NET TIME shows
+ * its clock and sets this one's, each a function of SMB.IFS sent with OS/2's DosFSCtl, given NET LOGON's logon too.
+ * NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which is the kernel's and
+ * always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and
+ * asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of that server, which
+ * keeps them in SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi
+ * networks (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their numbers.
  */
 
 #include <dos64/dos64.h>
@@ -450,6 +450,21 @@ static void date_of(uint64_t filetime, dos64_time *t)
 }
 
 /** The server of the first network drive, as "\\\\server" in @p out: NULL when there is none. */
+/**
+ * Sends one of DOS64's network functions to SMB.IFS by its name, as OS/2's DosFSCtl, which the kernel gives NET LOGON's
+ * logon; @p *data_length, when given, gets the bytes the answer takes.
+ */
+static int64_t net_fsctl(uint32_t function, void *parameters, uint32_t parameters_size, void *data, uint32_t data_size,
+                         uint32_t *data_length)
+{
+    uint32_t given = parameters_size;
+
+    if(data_length) *data_length = 0;
+
+    return dos64_fs_ctl(data, data_size, data_length, parameters, parameters_size, &given, function, SMB_FSD, 0,
+                        DOS64_FSCTL_FSDNAME);
+}
+
 static const char *first_server(char *out, size_t size)
 {
     dos64_net_use_info info = {.size = sizeof(info)};
@@ -489,8 +504,13 @@ static int net_time(int argc, char **argv)
         return 1;
     }
 
+    char     name[260];
     uint64_t filetime;
-    int64_t  r = dos64_net_server_time(server, &filetime);
+
+    snprintf(name, sizeof(name), "%s", server);
+
+    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_SERVER_TIME, name, (uint32_t)strlen(name) + 1, &filetime,
+                          sizeof(filetime), NULL);
 
     if(r < 0) return error(r);
 
@@ -544,17 +564,38 @@ static int view(int argc, char **argv)
 
     snprintf(request.unc, sizeof(request.unc), "%s", server);
 
-    static dos64_net_share shares[256];
-    int64_t                count = dos64_net_view(&request, shares, 256);
+    // 256 shares at first, and all of them when the server has more.
+    static dos64_net_share first_shares[256];
+    dos64_net_share       *shares = first_shares;
+    uint32_t               length = 0;
+    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
 
-    if(count < 0) return error(count);
+    if(r == -DOS64_E_BUFFER_TOO_SMALL && length > sizeof(first_shares))
+    {
+        uint32_t size = length;
+
+        r = (shares = malloc(size))
+                ? net_fsctl(DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, size, &length)
+                : -DOS64_E_NO_MEMORY;
+    }
+
+    memset(request.password, 0, sizeof(request.password));
+
+    if(r < 0)
+    {
+        if(shares != first_shares) free(shares);
+
+        return error(r);
+    }
+
+    size_t count = length / sizeof(dos64_net_share);
 
     printf("Shared resources at %s\n\n"
            "Sharename    Type    Comment\n"
            "-------------------------------------------------------------------------------\n",
            server);
 
-    for(int64_t i = 0; i < count && i < 256; i++)
+    for(size_t i = 0; i < count; i++)
     {
         static const char *const types[] = {"Disk", "Print", "Comm", "IPC"};
         const dos64_net_share   *share   = &shares[i];
@@ -566,6 +607,8 @@ static int view(int argc, char **argv)
 
         printf("%-12s %-7s %s\n", share->name, type < 4 ? types[type] : "", share->remark);
     }
+
+    if(shares != first_shares) free(shares);
 
     puts("The command completed successfully.");
     return 0;
@@ -641,7 +684,7 @@ static int password(int argc, char **argv)
         }
     }
 
-    int64_t r = dos64_net_change_password(&change);
+    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL);
 
     memset(&change, 0, sizeof(change));
 
