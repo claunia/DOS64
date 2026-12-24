@@ -168,6 +168,15 @@ int ntfs_rd_volume_info(struct ntfs_rd_volume *volume, struct ntfs_rd_volume_inf
     return 0;
 }
 
+void ntfs_rd_volume_label(struct ntfs_rd_volume *volume, char *label, size_t size, uint64_t *serial)
+{
+    struct ntfs_volume *vol = NTFS_SB(volume->sb);
+
+    if(size) label[0] = '\0';
+    if(vol->volume_label && size) strscpy(label, (const char *)vol->volume_label, size);
+    *serial = vol->serial_no;
+}
+
 static u64 ntfs_time(struct timespec64 ts) { return le64_to_cpu(utc2ntfs(ts)); }
 
 static void describe(struct inode *vi, struct ntfs_rd_info *info)

@@ -164,6 +164,12 @@ extern "C"
     int ntfs_rd_volume_info(struct ntfs_rd_volume *volume, struct ntfs_rd_volume_info *info);
 
     /**
+     * Gives a volume's label, in UTF-8 and cut to @p size bytes, and its serial number, without counting its free
+     * clusters as the first ntfs_rd_volume_info() does: what telling volumes apart needs as each is mounted.
+     */
+    void ntfs_rd_volume_label(struct ntfs_rd_volume *volume, char *label, size_t size, uint64_t *serial);
+
+    /**
      * Opens a file or directory.
      * @param path Its path from the root directory, in UTF-8, its names separated by backslashes or slashes; empty
      *             or a lone separator for the root directory. Names are compared without case; "." names are skipped

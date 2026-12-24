@@ -177,8 +177,14 @@ protected:
 
 TEST_F(NtfsRead, DescribesTheVolume)
 {
+    char     label[8];
+    uint64_t serial = 0;
+    ntfs_rd_volume_label(volume, label, sizeof(label), &serial);
+    EXPECT_STREQ(label, "DOS64NT");
+
     struct ntfs_rd_volume_info info;
     ASSERT_EQ(ntfs_rd_volume_info(volume, &info), 0);
+    EXPECT_EQ(info.serial, serial);
     EXPECT_STREQ(info.label, NTFS_TEST_LABEL);
     EXPECT_EQ(info.cluster_size, 4096u);
     EXPECT_EQ(info.major_version, 3);
