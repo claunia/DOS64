@@ -2329,6 +2329,23 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
 - [ ] NFS client, `NFS.IFS`: NFS shares as drive letters attached through `FS_ATTACH`, as SMB's are (NFSv3 over TCP,
       with MOUNT and the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user
       and group
+  - [ ] A decision on NFS.IFS: written from the RFCs or ported from a library (libnfs, LGPL-2.1-or-later, its files'
+        licenses checked), as DOS64's other ports are, without a POSIX layer; how `NET USE` names an export
+        (`server:/export` through `DOS64_SYS_FS_ATTACH` with the driver's name, and `\\server\export` through
+        `FS_VERIFYUNCNAME`), AUTH_SYS's user and group and where they are set, Unix modes as DOS attributes, case and
+        8.3 aliases, times, and locks (NLM for NFSv3, NFSv4's own)
+  - [ ] ONC RPC over TCP: XDR (RFC 4506), RPC's messages and record marking (RFC 5531), AUTH_NONE and AUTH_SYS, and
+        the portmapper and rpcbind (RFC 1833); unit tested
+  - [ ] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
+        COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
+        tested on recorded exchanges
+  - [ ] `NFS.IFS` on the IFS interface, a remote driver: drives attached by `NET USE`, every file call over NFSv3,
+        long names with 8.3 aliases, its HELP topic, and NET's and the User's Guide's network pages
+  - [ ] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
+        `user@domain`, the version chosen by `NET USE` or the highest the server offers
+  - [ ] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
+        and NFSv4, mapped to a drive: `DIR`, `COPY` and `XCOPY` both ways with long names, locks between two
+        programs
 - [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
       later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. QUIC (RFC 9000, 9001) is not written
       from scratch: it is Microsoft's msquic (MIT), ported to DOS64 as its own platforms are, through its platform
@@ -2350,6 +2367,25 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         certificate's checks and acceptance above
 - [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
+  - [ ] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
+        license allows it (afpfs-ng's checked); how `NET USE` names a volume (`\\server\volume` through
+        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Mac Roman) with 8.3 aliases, what
+        becomes of resource forks and Finder information (kept, never shown as files), attributes, times and locks
+  - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
+        the server's information (FPGetSrvrInfo), and the logons: guest, cleartext, DHX and DHX2 (Diffie-Hellman with
+        CAST-128, which DOS64's mbedTLS lacks, written or imported under a license that allows it); unit tested
+  - [ ] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
+        by directory ID, AFP 3's UTF-8 names; files: FPOpenFork on the data fork, FPReadExt and FPWriteExt with 64-bit
+        offsets, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename, FPByteRangeLockExt; unit tested on recorded
+        exchanges
+  - [ ] AFP 2.x for AppleShare and older Mac OS servers: Mac Roman names, 32-bit offsets and the calls before the
+        Ext ones, chosen by the version the server offers
+  - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE`, every file call over AFP,
+        resource forks and Finder information kept as the decision says, its HELP topic, and NET's and the User's
+        Guide's network pages
+  - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
+        DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
+        left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
 
 **Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4), a Samba share over QUIC and a Netatalk
 volume are each mapped to a drive letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names
