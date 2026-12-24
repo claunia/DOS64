@@ -90,6 +90,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sharetest "${PROJECT_SOURCE_DIR}/tests/sdk/sharetest" SHARETEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sharetest/SHARETEST.EXE" DESTINATION TESTS/SHARETEST.EXE
                      DEPENDS sdk-program-sharetest)
+    dos64_add_sdk_program(ifstest "${PROJECT_SOURCE_DIR}/tests/sdk/ifstest" IFSTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/ifstest/IFSTEST.EXE" DESTINATION TESTS/IFSTEST.EXE
+                     DEPENDS sdk-program-ifstest)
     dos64_add_sdk_program(floptest "${PROJECT_SOURCE_DIR}/tests/sdk/floptest" FLOPTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/floptest/FLOPTEST.EXE" DESTINATION TESTS/FLOPTEST.EXE
                      DEPENDS sdk-program-floptest)

@@ -121,6 +121,7 @@ dos64_add_kernel_image(kernel
     src/proc/exec.c
     src/proc/modules.c
     src/proc/files.c
+    src/proc/fsattach.c
     src/proc/handles.c
     src/proc/locks.c
     src/proc/sharing.c

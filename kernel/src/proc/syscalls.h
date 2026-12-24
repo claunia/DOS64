@@ -30,6 +30,9 @@ void console_syscalls_init(void);
 /** Takes the keyboard out of raw mode when the program that put it there ends. */
 void console_process_ended(uint64_t process_id);
 
+/** The installable file systems' attaching and functions: FS_ATTACH, FS_QUERY_ATTACH and FS_CTL (fsattach.c). */
+void fsattach_syscalls_init(void);
+
 /** Current drive, drive information and labels (drive.c). */
 void drive_syscalls_init(void);
 

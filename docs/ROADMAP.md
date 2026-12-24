@@ -2206,12 +2206,12 @@ first driver converted to it.
       finds a disk; `FS_MOUNT` polled for each volume and again when its medium changes, `FS_ATTACH` for redirected
       drives, every file call of INT 21h and of DOS64's system calls routed to the driver of its drive or UNC name, and
       the `FSH_*` helpers
-  - [ ] `<dos64/ifs.h>`, once the user has approved it: the structures, the `FS_*` and `MFS_*` declarations, the `FSH_*`
-        helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, and the `FSCTL` functions; and `<dos64/driver.h>`'s
-        ABI 17, which removes the redirector's functions (in a commit of its own, with SMB.SYS's change to SMB.IFS, as
-        SMB.SYS is their only user). The DDK Reference's chapter on installable file systems, and the reference tests'
-        list. The system calls `DOS64_SYS_FS_ATTACH`, `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with
-        `dos64_fs_attach()`, `dos64_fs_query_attach()` and `dos64_fs_ctl()` and their SDK Reference entries
+  - [x] `<dos64/ifs.h>`, once the user has approved it: the structures, the `FS_*` and `MFS_*` declarations, the `FSH_*`
+        helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, and the `FSCTL` functions (`<dos64/driver.h>`'s ABI
+        17, which removes the redirector's functions, goes with SMB.SYS's change to SMB.IFS, below, as SMB.SYS is their
+        only user). The DDK Reference's chapter on installable file systems, and the reference tests' list. The system
+        calls `DOS64_SYS_FS_ATTACH`, `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with `dos64_fs_attach()`,
+        `dos64_fs_query_attach()` and `dos64_fs_ctl()` and their SDK Reference entries
   - [x] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
         `sfi_fileid`, the searches (their resumption with `FS_FINDFROMNAME`, `FS_EXIT`), canonical names with
         `iCurDirEnd`, the share set and the locks for local drivers, time stamps with `sfi_tstamp`, the critical
@@ -2240,13 +2240,14 @@ first driver converted to it.
       installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
       adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
       again, the kernel's size before and after said, and their HELP topics
-- [ ] SMB.SYS converted to an installable file system, `SMB.IFS` (D392): a remote driver (`FSA_REMOTE`, `FSA_UNC`,
-      `FSA_LOCK`) whose drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with
-      `FS_VERIFYUNCNAME`, NET VIEW, NET PASSWORD and NET TIME as `FS_FSCTL`, network printers as attached `\DEV\LPTn`
-      devices, in place of the kernel's redirector, which is removed; the CONFIG.SYS lines that load SMB.SYS
-      (CONFIGURE's network pages, SETUP, the disk images) changed to `IFS=`, and existing ones changed when the DOS64
-      package is upgraded; every M15, M23 printers' and sharing's, and SMB scenario passing again, its HELP topic,
-      CONFIGURE's network pages and the User's Guide changed with it
+- [ ] SMB.SYS converted to an installable file system, `SMB.IFS` (D392), with `<dos64/driver.h>`'s ABI 17, which removes
+      the redirector's functions, in a commit of its own: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`) whose
+      drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with `FS_VERIFYUNCNAME`,
+      NET VIEW, NET PASSWORD and NET TIME as `FS_FSCTL`, network printers as attached `\DEV\LPTn` devices, in place of
+      the kernel's redirector, which is removed; the CONFIG.SYS lines that load SMB.SYS (CONFIGURE's network pages,
+      SETUP, the disk images) changed to `IFS=`, and existing ones changed when the DOS64 package is upgraded; every
+      M15, M23 printers' and sharing's, and SMB scenario passing again, its HELP topic, CONFIGURE's network pages and
+      the User's Guide changed with it
 - NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
   `fs/ntfs`, merged for Linux 7.1), whose files are GPL-2.0-or-later, and MIT for its decompression's common code, so
   that they can be linked into DOS64: imported in `third_party/` with their origin, version and licenses, Linux's VFS,

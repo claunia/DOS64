@@ -621,7 +621,8 @@ Returns::
 Errors::
 `DOS64_E_NO_REDIRECTOR` when no remote file system driver named `fsd` is loaded, as none is in this version of DOS64;
 `DOS64_E_ALREADY_ASSIGNED` when the drive or device is in use; `DOS64_E_INVALID_DRIVE` when the drive to detach is
-not attached; `DOS64_E_SHARING_VIOLATION` while files are open on it.
+not attached; `DOS64_E_SHARING_VIOLATION` while files are open on it; `DOS64_E_NOT_SUPPORTED` for a device, which
+this version of DOS64 does not attach yet.
 
 See Also::
 `dos64_fs_query_attach`, `dos64_net_map`
