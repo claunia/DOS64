@@ -11359,6 +11359,8 @@ in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
   mounted; a patch (`0006-missing-devices.patch`) makes it look for the device again at each read that needs it, as
   `BTRFS.IFS` finds a volume's devices as the kernel mounts their drives, one after another, and a device's reads
   fail until its drive is mounted.
+- **Subvolumes' IDs**: a listing's entry that is a subvolume's root gives that subvolume's ID (`btrfs_entry`'s
+  `subvolume`), by which a subvolume named by its path is mounted.
 
 ### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
 

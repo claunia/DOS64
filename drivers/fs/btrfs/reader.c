@@ -537,15 +537,17 @@ btrfs_status btrfs_list(btrfs_volume *volume, const btrfs_node *directory, uint6
         *cursor = key_out.offset + 1;
 
         // A subvolume's entry leads to the root directory of its tree; one whose subvolume is gone is left out.
-        uint64_t tree  = directory->tree;
-        uint64_t inode = item_entry->key.object_id;
+        uint64_t tree      = directory->tree;
+        uint64_t inode     = item_entry->key.object_id;
+        uint64_t subvolume = 0;
 
         if(item_entry->key.type == ITEM_ROOT)
         {
             btrfs_status status = subvolume_tree(volume, item_entry->key.object_id, &tree);
             if(status == BTRFS_NOT_FOUND) continue;
             if(status != BTRFS_OK) return status;
-            inode = ROOT_DIR;
+            inode     = ROOT_DIR;
+            subvolume = item_entry->key.object_id;
         }
         else if(item_entry->key.type != ITEM_INODE)
             return BTRFS_CORRUPT;
@@ -553,6 +555,7 @@ btrfs_status btrfs_list(btrfs_volume *volume, const btrfs_node *directory, uint6
         __builtin_memcpy(entry->name, item_entry->name, length);
         entry->name[length] = 0;
         entry->length       = length;
+        entry->subvolume    = subvolume;
         return fill_node(volume, tree, inode, entry->name, length, &entry->node);
     }
 }

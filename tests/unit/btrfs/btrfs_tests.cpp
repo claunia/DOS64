@@ -507,6 +507,8 @@ TEST(BtrfsReader, ShowsTheDefaultSubvolume)
     ASSERT_EQ(entries.count("nested"), 1u);
     EXPECT_EQ(entries["nested"].node.type, BTRFS_TYPE_DIRECTORY);
     EXPECT_NE(entries["nested"].node.tree, root.tree);
+    EXPECT_GT(entries["nested"].subvolume, 255u);
+    EXPECT_EQ(entries["inside.txt"].subvolume, 0u);
 
     EXPECT_EQ(lookup_and_read(v.volume, "inside.txt"), "Inside.\n");
     EXPECT_EQ(lookup_and_read(v.volume, "nested/n.txt"), "Nested.\n");
@@ -542,10 +544,20 @@ TEST(BtrfsReader, ReachesOtherSubvolumesByTheirID)
     btrfs_get_info(top.volume, &info);
     EXPECT_EQ(info.subvolume, 5u);
 
+    // Each subvolume's entry gives its ID: the default one's is the volume's default.
+    EXPECT_EQ(entries["@"].subvolume, info.default_subvolume);
+    EXPECT_GT(entries["@home"].subvolume, 255u);
+    EXPECT_EQ(entries["plain"].subvolume, 0u);
+
     Volume chosen;
     ASSERT_TRUE(chosen.open({"subvol.img"}));
     ASSERT_EQ(chosen.mount(info.default_subvolume), BTRFS_OK);
     EXPECT_EQ(lookup_and_read(chosen.volume, "inside.txt"), "Inside.\n");
+
+    Volume home;
+    ASSERT_TRUE(home.open({"subvol.img"}));
+    ASSERT_EQ(home.mount(entries["@home"].subvolume), BTRFS_OK);
+    EXPECT_EQ(lookup_and_read(home.volume, "home.txt"), "Home.\n");
 
     Volume missing;
     ASSERT_TRUE(missing.open({"subvol.img"}));

@@ -125,6 +125,7 @@ extern "C"
     {
         char       name[256];  ///< NUL-terminated.
         uint16_t   length;     ///< The name's length in bytes, 1 to 255.
+        uint64_t   subvolume;  ///< The ID of the subvolume whose root directory the entry is, 0 for any other entry.
         btrfs_node node;
     } btrfs_entry;
 
