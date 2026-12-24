@@ -39,8 +39,8 @@ line end after each) and read the console with the debug monitor's `screen` comm
    answers `General failure "D:"`: DOS64 loads no file system driver by itself.
 2. **An FS_INIT that fails unloads the driver.** `DEVLOAD C:\TESTS\TESTFS.IFS /FAIL`: the console shows
    `TESTFS.IFS: instance 0, parameters "/FAIL"`, `TESTFS.IFS: /FAIL: FS_INIT fails` and `Bad or missing
-   C:\TESTS\TESTFS.IFS: the driver did not start`; COM1 `[driver] C:\TESTS\TESTFS.IFS at 0xffffffffa0000000: file
-   system driver TESTFS` and `FS_INIT failed (87)`.
+   C:\TESTS\TESTFS.IFS: the driver did not start`; COM1 `[driver] C:\TESTS\TESTFS.IFS at 0xffffffffa0039000: file
+   system driver TESTFS`, after the boot drive's FAT.IFS, and `FS_INIT failed (87)`.
 3. **DEVLOAD loads it.** `DEVLOAD C:\TESTS\TESTFS.IFS`, `DIR D:` and `TYPE D:\BRAVO.TXT`: `C:\TESTS\TESTFS.IFS
    loaded.`, the volume `TESTFS VOL`, serial `1234:abcd`, its four files dated 12-24-2026 12:00, 1,395 bytes in 4
    files; BRAVO.TXT's 24 lines. COM1: `TESTFS.IFS: instance 0 mounts volume TESTFS VOL, 4 files`.
