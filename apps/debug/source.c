@@ -137,7 +137,7 @@ static bool file_line(const char *text, size_t length, char *file, size_t size, 
     return *file != 0;
 }
 
-bool src_resolve(const src_session *session, const char *text, size_t length, uint64_t *address)
+static bool resolve(const src_session *session, const char *text, size_t length, uint64_t *address, bool entry)
 {
     char     name[TEXT_SIZE], file[TEXT_SIZE];
     uint32_t line;
@@ -170,7 +170,7 @@ bool src_resolve(const src_session *session, const char *text, size_t length, ui
 
         if(f)
         {
-            *address = f->entry + image->bias;
+            *address = (entry ? f->entry : dbg_function_body(&image->info, f)) + image->bias;
             return true;
         }
 
@@ -192,6 +192,12 @@ bool src_resolve(const src_session *session, const char *text, size_t length, ui
 
     return false;
 }
+
+bool src_resolve(const src_session *session, const char *text, size_t length, uint64_t *address)
+{ return resolve(session, text, length, address, false); }
+
+bool src_resolve_entry(const src_session *session, const char *text, size_t length, uint64_t *address)
+{ return resolve(session, text, length, address, true); }
 
 bool src_symbolize(const src_session *session, uint64_t address, char *out, size_t size)
 {
@@ -359,7 +365,8 @@ static bool command_line(const src_session *session, const char *p, FILE *out)
     if(c_number(p, length, &address)) return line_of_address(session, address, out);
     if(file_line(p, length, file, sizeof(file), &line)) return addresses_of_line(session, file, line, out);
 
-    if(!src_resolve(session, p, length, &address))
+    // A function's line is its first instruction's.
+    if(!src_resolve_entry(session, p, length, &address))
     {
         fprintf(out, "No symbol of that name\n");
         return true;

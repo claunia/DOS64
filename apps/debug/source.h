@@ -76,10 +76,14 @@ extern "C"
     const src_image *src_image_at(const src_session *session, uint64_t address);
 
     /**
-     * The address of the @p length characters at @p text: a function's entry, a variable's address or an export, by
-     * name, or a line's first address, as file:line. False when nothing has that name.
+     * The address of the @p length characters at @p text: where a function's body starts, after its prologue, as a
+     * breakpoint on it stops, so that its arguments are in place; a variable's address or an export, by name; or a
+     * line's first address, as file:line. False when nothing has that name.
      */
     bool src_resolve(const src_session *session, const char *text, size_t length, uint64_t *address);
+
+    /** As src_resolve(), but a function's first instruction, before its prologue: where U unassembles it from. */
+    bool src_resolve_entry(const src_session *session, const char *text, size_t length, uint64_t *address);
 
     /** Writes @p address as name+offset into @p out, of @p size bytes; false when no symbol holds it. */
     bool src_symbolize(const src_session *session, uint64_t address, char *out, size_t size);

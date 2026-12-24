@@ -292,7 +292,10 @@ TEST_F(source_test, FollowsAMovedImage)
 
     ASSERT_TRUE(src_resolve(&session, "counter", 7, &address));
     EXPECT_EQ(address, 0x7000004000u);
+    // A function: where its body starts, after its prologue, as a breakpoint on it; its entry for U.
     ASSERT_TRUE(src_resolve(&session, "count_down", 10, &address));
+    EXPECT_EQ(address, 0x70000010C8u);
+    ASSERT_TRUE(src_resolve_entry(&session, "count_down", 10, &address));
     EXPECT_EQ(address, 0x70000010C0u);
     ASSERT_TRUE(src_resolve(&session, "prog.c:80 and more", 9, &address));
     EXPECT_EQ(address, 0x7000001087u);
@@ -316,6 +319,8 @@ TEST_F(source_test, FindsSymbols)
     uint64_t address;
 
     ASSERT_TRUE(src_resolve(&session, "lib_scale", 9, &address));
+    EXPECT_EQ(address, 0x180001008u);
+    ASSERT_TRUE(src_resolve_entry(&session, "lib_scale", 9, &address));
     EXPECT_EQ(address, 0x180001000u);
 
     char name[64];

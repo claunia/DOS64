@@ -32,9 +32,11 @@ names it exports.
 Stopped in such a program, DEBUG shows its call stack, its variables and C
 and C++ expressions in their types, and sets them (see Expressions).
 
-Where a command takes an address, @name gives a function's entry or a
-variable's address, and @file:line the first address of a line:
-"U @main", "G @hello.c:12".
+Where a command takes an address, @name gives a variable's address, or where
+a function's body starts, after its prologue, as a breakpoint on it stops,
+with its arguments in place (U starts at its first instruction); and
+@file:line gives the first address of a line: "G @main", "U @main",
+"G @hello.c:12".
 
 The source-level commands are a dot and a word. Their numbers are C's:
 decimal, or hexadecimal after 0x.

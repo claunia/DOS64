@@ -138,6 +138,12 @@ static bool number(const char **p, uint64_t *value)
 static bool at_end(const char *p) { return !*skip(p); }
 
 /**
+ * Whether @name gives a function's first instruction, for U, which shows its prologue too; elsewhere it gives the end
+ * of its prologue, as a breakpoint on it stops, where its arguments are in place.
+ */
+static bool resolve_entries;
+
+/**
  * An address: below 10000h, where DOS64 maps nothing, an offset in the work area, as DEBUG's addresses were offsets
  * in its segment; any other value is the address itself.
  */
@@ -150,7 +156,10 @@ static bool parse_address(const char **p, uint64_t *value)
     {
         size_t length = strcspn(s + 1, " \t,");
 
-        if(!src_resolve(&session, s + 1, length, value)) return false;
+        bool found = resolve_entries ? src_resolve_entry(&session, s + 1, length, value)
+                                     : src_resolve(&session, s + 1, length, value);
+
+        if(!found) return false;
 
         *p = s + 1 + length;
         return true;
@@ -1309,7 +1318,13 @@ static bool command_unassemble(const char *args)
 {
     uint64_t start, count;
 
-    if(!range(&args, &start, &count, dbg.unassemble_at, 0x20) || !at_end(args)) return false;
+    resolve_entries = true;
+
+    bool parsed = range(&args, &start, &count, dbg.unassemble_at, 0x20) && at_end(args);
+
+    resolve_entries = false;
+
+    if(!parsed) return false;
 
     uint64_t address = start;
 
