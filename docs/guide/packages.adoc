@@ -185,9 +185,11 @@ PKG shows its progress as it works, then what it did.
 
 . From the File menu, choose `Repositories`.
 +
-The Repositories dialog lists them, with whether each is signed, unsigned or unusable.
+The Repositories dialog lists them, with whether each is signed, unsigned or unusable, and `debug` beside those of
+debug packages.
 . To add one, choose `Add`, type its name and its location, and choose `OK`. The location is a directory, such as
-`D:\PACKAGES`, or an address starting with `http://` or `https://`.
+`D:\PACKAGES`, or an address starting with `http://` or `https://`. Check `Debug packages` for a repository of debug
+packages.
 . To remove one, select it and choose `Remove`.
 . Choose `Close`.
 
@@ -312,6 +314,40 @@ with `PKG INSTALL` and the `/FORCE` switch puts its files back.
 
 To list the files a package installed, type `PKG FILES` and its name. To find which package a file belongs to, type
 `PKG OWNER` and the file's name.
+
+==== Installing debug packages
+
+indexterm:[PKG,debug packages]
+indexterm:[debug packages]
+DOS64's programs, drivers and libraries come without the information a debugger needs to show their source. Each of
+DOS64's packages has a ((debug package)) that holds it, named after the package with `-DBG` added, such as
+`DEMOS-DBG`, which puts its files in `\DOS64\SYMBOLS`, where DEBUG looks for them. You need them only to debug DOS64's
+own programs. They come from a repository of their own, apart from the other packages, which PKG never lists with
+them.
+
+To install the debug package of an installed package:
+
+. Add the repository of debug packages, once, with the `/DEBUG` switch. DOS64's is on the Internet:
++
+----
+C:\>PKG REPO ADD /DEBUG DOS64-DBG https://claunia.com/dos64/debug
+----
+. Type `PKG INSTALL /DEBUG` and the package's name. For example:
++
+----
+C:\>PKG INSTALL /DEBUG DEMOS
+Debug packages to install:
+  DEMOS-DBG        0.1.0          2 MB
+Install them, 2 MB to read (Y/N)?
+----
++
+PKG takes the debug package made for the version of the package you have installed: a debug package of another
+version does not match its files.
+. Type `Y` and press kbd:[Enter].
+
+A debug package follows its package. `PKG UPGRADE` upgrades it with its package; if the repository has no debug
+package for the new version, PKG removes the old one, which no longer matches. `PKG REMOVE` removes it with its
+package.
 
 === Installing FreeDOS's Packages
 

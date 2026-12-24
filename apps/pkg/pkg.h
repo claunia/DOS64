@@ -32,7 +32,10 @@
 
 #define MAX_REPOSITORIES 32
 
-/// PKG's settings, on the drive DOS64 started from: the repositories, as "name=location" in [Repositories].
+/**
+ * PKG's settings, on the drive DOS64 started from: the repositories, as "name=location" in [Repositories], and those of
+ * debug packages in [Debug repositories].
+ */
 #define PKG_SETTINGS "DOS64\\PKG.INI"
 
 /// The public keys PKG trusts to sign repositories.
@@ -59,6 +62,7 @@ typedef struct
     bool      verified;                ///< Its index's signature was verified; false when unsigned and allowed.
     bool      freedos;                 ///< A FreeDOS repository, with index.gz rather than INDEX.INI.
     bool      files;                   ///< The packages named by their files on the command line, not a repository.
+    bool      debug;                   ///< Of debug packages, NAME-DBG, which are not offered with the others.
     pkg_index index;
 } repository;
 
@@ -79,6 +83,8 @@ typedef struct
     int        repository_count;
     offer     *offers;
     uint32_t   offer_count;
+    offer     *debug_offers;  ///< The debug repositories' packages, apart from the offers.
+    uint32_t   debug_offer_count;
 
     // Switches.
     bool yes;             ///< /Y: does not ask.
@@ -86,6 +92,7 @@ typedef struct
     bool force;           ///< /FORCE.
     bool sources;         ///< /SOURCES: FreeDOS's sources too.
     bool refresh;         ///< UPDATE: the network repositories' indexes are fetched again.
+    bool debug;           ///< /DEBUG: INSTALL installs debug packages, REPO ADD adds a repository of them.
 } pkg_state;
 
 /** The target that installs on @p drive through DOS64's system calls. */
@@ -151,10 +158,10 @@ void pkg_show_progress(const char *what, uint64_t done, uint64_t total);
 extern void (*pkg_progress_hook)(const char *what, uint64_t done, uint64_t total);
 
 /**
- * Adds the repository @p name at @p location to PKG.INI, or with an FDNPKG.CFG every repository it names, as
- * @p name-GROUP; false, having said why, when it cannot.
+ * Adds the repository @p name at @p location to PKG.INI, with @p debug as one of debug packages, or with an FDNPKG.CFG
+ * every repository it names, as @p name-GROUP; false, having said why, when it cannot.
  */
-bool pkg_add_repository(const char *name, const char *location);
+bool pkg_add_repository(const char *name, const char *location, bool debug);
 
 /** Takes the repository @p name out of PKG.INI; false, having said why, when it cannot. */
 bool pkg_remove_repository(const char *name);

@@ -64,7 +64,7 @@ static char *read_all(const char *path, size_t *size)
 }
 
 static void add_repository(pkg_state *s, const char *name, size_t name_length, const char *location,
-                           size_t location_length)
+                           size_t location_length, bool debug)
 {
     if(s->repository_count == MAX_REPOSITORIES || name_length >= PKG_NAME_MAX || location_length >= PKG_PATH_MAX)
         return;
@@ -74,6 +74,7 @@ static void add_repository(pkg_state *s, const char *name, size_t name_length, c
     memset(r, 0, sizeof(*r));
     memcpy(r->name, name, name_length);
     memcpy(r->location, location, location_length);
+    r->debug = debug;
 
     // Without the separator at its end.
     for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
@@ -87,7 +88,7 @@ static void read_settings(pkg_state *s)
     pkg_full_path(s, PKG_SETTINGS, path, sizeof(path));
 
     char *text = read_all(path, NULL);
-    bool  in   = false;
+    bool  in = false, debug = false;
 
     if(!text) return;
 
@@ -96,7 +97,10 @@ static void read_settings(pkg_state *s)
         while(*line == ' ' || *line == '\t') line++;
 
         if(*line == '[')
-            in = !dos64_strnicmp(line, "[Repositories]", 14);
+        {
+            debug = !dos64_strnicmp(line, "[Debug repositories]", 20);
+            in    = debug || !dos64_strnicmp(line, "[Repositories]", 14);
+        }
         else if(in && *line != ';')
         {
             char *equals = strchr(line, '=');
@@ -115,7 +119,7 @@ static void read_settings(pkg_state *s)
 
             while(l && (location[l - 1] == ' ' || location[l - 1] == '\t')) l--;
 
-            if(n && l) add_repository(s, line, n, location, l);
+            if(n && l) add_repository(s, line, n, location, l, debug);
         }
     }
 
@@ -133,10 +137,21 @@ bool pkg_save_repositories(const pkg_state *s)
     if(!out) return false;
 
     fprintf(out, "; PKG's repositories, as \"name=location\": a directory, as E:\\PACKAGES, or an http:// or\n"
-                 "; https:// address.\n[Repositories]\n");
+                 "; https:// address; those of debug packages in [Debug repositories].\n[Repositories]\n");
 
     for(int i = 0; i < s->repository_count; i++)
-        fprintf(out, "%s=%s\n", s->repositories[i].name, s->repositories[i].location);
+        if(!s->repositories[i].debug) fprintf(out, "%s=%s\n", s->repositories[i].name, s->repositories[i].location);
+
+    bool any = false;
+
+    for(int i = 0; i < s->repository_count; i++)
+        if(s->repositories[i].debug)
+        {
+            if(!any) fprintf(out, "[Debug repositories]\n");
+
+            any = true;
+            fprintf(out, "%s=%s\n", s->repositories[i].name, s->repositories[i].location);
+        }
 
     return fclose(out) == 0;
 }
@@ -157,12 +172,12 @@ static void find_repositories(pkg_state *s)
         if(dos64_get_attributes(path) < 0) continue;
 
         snprintf(path, sizeof(path), "%c:\\PACKAGES", name[0]);
-        add_repository(s, name, 1, path, strlen(path));
+        add_repository(s, name, 1, path, strlen(path), false);
     }
 
     // And DOS64's own, when the network is set up.
     if(http_network_up())
-        add_repository(s, PKG_DEFAULT_NAME, strlen(PKG_DEFAULT_NAME), PKG_DEFAULT_URL, strlen(PKG_DEFAULT_URL));
+        add_repository(s, PKG_DEFAULT_NAME, strlen(PKG_DEFAULT_NAME), PKG_DEFAULT_URL, strlen(PKG_DEFAULT_URL), false);
 }
 
 // ----- Network repositories
@@ -579,12 +594,14 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
     free(signature);
 }
 
-/** Whether a repository before the @p before-th offers @p e's version of its package. */
+/** Whether a repository before the @p before-th, of the same kind, offers @p e's version of its package. */
 static bool offered_before(const pkg_state *s, int before, const pkg_index_entry *e)
 {
     for(int k = 0; k < before; k++)
     {
         const repository *r = &s->repositories[k];
+
+        if(r->debug != s->repositories[before].debug) continue;
 
         for(uint32_t j = 0; r->loaded && j < r->index.count; j++)
             if(!pkg_name_compare(r->index.entries[j].name, e->name) &&
@@ -613,12 +630,15 @@ void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes)
             // only from the first of them.
             if(offered_before(s, i, &r->index.entries[j])) continue;
 
-            offer *bigger = realloc(s->offers, (s->offer_count + 1) * sizeof(offer));
+            // A debug repository's packages are kept apart, never offered with the others.
+            offer   **list   = r->debug ? &s->debug_offers : &s->offers;
+            uint32_t *count  = r->debug ? &s->debug_offer_count : &s->offer_count;
+            offer    *bigger = realloc(*list, (*count + 1) * sizeof(offer));
 
             if(!bigger) break;
 
-            s->offers                   = bigger;
-            s->offers[s->offer_count++] = (offer){&r->index.entries[j], r};
+            *list              = bigger;
+            bigger[(*count)++] = (offer){&r->index.entries[j], r};
         }
     }
 }
@@ -644,10 +664,13 @@ void pkg_reload(pkg_state *s, bool refresh)
     for(int i = 0; i < s->repository_count; i++) pkg_index_free(&s->repositories[i].index);
 
     free(s->offers);
-    s->offers           = NULL;
-    s->offer_count      = 0;
-    s->repository_count = 0;
-    s->refresh          = refresh;
+    free(s->debug_offers);
+    s->offers            = NULL;
+    s->offer_count       = 0;
+    s->debug_offers      = NULL;
+    s->debug_offer_count = 0;
+    s->repository_count  = 0;
+    s->refresh           = refresh;
     pkg_load_repositories(s, false, true);
     s->refresh = false;
 

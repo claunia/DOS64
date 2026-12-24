@@ -682,25 +682,28 @@ static void add_repository(ui *u)
          .row    = 5,
          .column = 2,
          .label  = "A directory, an http:// or https:// address, or FreeDOS's FDNPKG.CFG"},
-        {.kind = TUI_BUTTON, .row = 7, .column = 22, .label = "OK", .id = 1, .is_default = true},
-        {.kind = TUI_BUTTON, .row = 7, .column = 36, .label = "Cancel", .id = 2, .is_cancel = true},
+        {.kind = TUI_CHECK, .row = 7, .column = 2, .label = "&Debug packages, installed with PKG INSTALL /DEBUG"},
+        {.kind = TUI_BUTTON, .row = 9, .column = 22, .label = "OK", .id = 1, .is_default = true},
+        {.kind = TUI_BUTTON, .row = 9, .column = 36, .label = "Cancel", .id = 2, .is_cancel = true},
     };
     tui_dialog dialog = {.title    = "Add a Repository",
                          .row      = -1,
                          .column   = -1,
-                         .rows     = 10,
+                         .rows     = 12,
                          .columns  = 72,
                          .controls = controls,
-                         .count    = 7,
+                         .count    = 8,
                          .focus    = 1};
 
     if(tui_dialog_run(&u->screen, &dialog) != 1) return;
+
+    bool debug = controls[5].checked;
 
     u->log_used = 0;
 
     if(u->log) u->log[0] = '\0';
 
-    if(!pkg_add_repository(name, location)) show_log(u, "Not added");
+    if(!pkg_add_repository(name, location, debug)) show_log(u, "Not added");
 }
 
 static void repositories(ui *u)
@@ -715,11 +718,11 @@ static void repositories(ui *u)
         {
             const repository *r = &s->repositories[i];
 
-            snprintf(texts[i], sizeof(texts[i]), "%-14s %-9s %s", r->name,
+            snprintf(texts[i], sizeof(texts[i]), "%-14s %-9s %-5s %s", r->name,
                      !r->loaded    ? "unusable"
                      : r->verified ? "signed"
                                    : "unsigned",
-                     r->location);
+                     r->debug ? "debug" : "", r->location);
             items[i] = texts[i];
         }
 

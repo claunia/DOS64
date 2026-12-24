@@ -123,13 +123,14 @@ static pkg_info *installed_infos(void)
     return infos;
 }
 
-static pkg_info *offered_infos(void)
+/** What resolving sees of @p count offers. */
+static pkg_info *infos_of(const offer *offers, uint32_t count)
 {
-    pkg_info *infos = calloc(s.offer_count + 1, sizeof(pkg_info));
+    pkg_info *infos = calloc(count + 1, sizeof(pkg_info));
 
-    for(uint32_t i = 0; infos && i < s.offer_count; i++)
+    for(uint32_t i = 0; infos && i < count; i++)
     {
-        const pkg_index_entry *e = s.offers[i].entry;
+        const pkg_index_entry *e = offers[i].entry;
 
         snprintf(infos[i].name, sizeof(infos[i].name), "%s", e->name);
         snprintf(infos[i].version, sizeof(infos[i].version), "%s", e->version);
@@ -141,6 +142,8 @@ static pkg_info *offered_infos(void)
 
     return infos;
 }
+
+static pkg_info *offered_infos(void) { return infos_of(s.offers, s.offer_count); }
 
 // ----- Installing one package from its repository
 
@@ -408,6 +411,19 @@ static void search_paths(void)
     path_changed(pkg_apps_path(&s), "APPS\\BIN");
 }
 
+/** Removes the installed package @p name, saying how it went. */
+static bool remove_one(const char *name)
+{
+    pkg_report report;
+    pkg_status status = pkg_remove(&s.target, &s.db, name, NULL, &report);
+
+    pkg_out("Removing %s: %s%s%s\n", name, status == PKG_OK ? "done" : pkg_message(status),
+            report.failed[0] ? ": " : "", report.failed);
+    list_paths("These files you changed are kept:", &report.kept);
+    pkg_report_free(&report);
+    return status == PKG_OK;
+}
+
 /** Resolves and installs @p wanted, after asking. */
 static int install_names(const char *const *wanted, uint32_t count)
 {
@@ -432,6 +448,38 @@ static int install_names(const char *const *wanted, uint32_t count)
         return PKG_EXIT_ERROR;
     }
 
+    // The debug packages installed follow their packages to the versions they get, or go when no debug repository
+    // has those.
+    pkg_info *installing  = calloc(order_count + 1, sizeof(pkg_info)),
+             *debug       = infos_of(s.debug_offers, s.debug_offer_count);
+    uint32_t *debug_order = calloc(order_count + 1, sizeof(uint32_t)), debug_count = 0;
+    uint32_t *orphans = calloc(order_count + 1, sizeof(uint32_t)), orphan_count = 0;
+    offer    *to_install       = calloc(order_count * 2 + 1, sizeof(offer));
+    char (*gone)[PKG_NAME_MAX] = calloc(order_count + 1, PKG_NAME_MAX);
+
+    if(!installing || !debug || !debug_order || !orphans || !to_install || !gone)
+    {
+        free(installing), free(debug), free(debug_order), free(orphans), free(to_install), free(gone);
+        pkg_out("There is not enough memory\n");
+        return PKG_EXIT_ERROR;
+    }
+
+    for(uint32_t i = 0; i < order_count; i++)
+    {
+        installing[i] = available[order[i]];
+        to_install[i] = s.offers[order[i]];
+    }
+
+    pkg_resolve_debug(installed, s.db.count, installing, order_count, debug, s.debug_offer_count, debug_order,
+                      &debug_count, orphans, &orphan_count);
+
+    for(uint32_t i = 0; i < debug_count; i++) to_install[order_count + i] = s.debug_offers[debug_order[i]];
+
+    for(uint32_t i = 0; i < orphan_count; i++)
+        snprintf(gone[i], PKG_NAME_MAX, "%s", s.db.records[orphans[i]].manifest.name);
+
+    order_count += debug_count;
+
     uint64_t total   = 0;
     bool     unknown = false;
 
@@ -439,7 +487,7 @@ static int install_names(const char *const *wanted, uint32_t count)
 
     for(uint32_t i = 0; i < order_count; i++)
     {
-        const pkg_index_entry *e   = s.offers[order[i]].entry;
+        const pkg_index_entry *e   = to_install[i].entry;
         const pkg_record      *was = pkg_db_find(&s.db, e->name);
 
         // An upgrade from the version installed, or the same version again, as /FORCE does.
@@ -454,6 +502,13 @@ static int install_names(const char *const *wanted, uint32_t count)
         unknown = unknown || e->crc_only;
     }
 
+    if(orphan_count)
+    {
+        pkg_out("Debug packages to remove, as no debug repository has them for the new versions:\n");
+
+        for(uint32_t i = 0; i < orphan_count; i++) pkg_out("  %s\n", gone[i]);
+    }
+
     char question[80];
 
     // The amount to read is known only when every index gave each package's size.
@@ -462,21 +517,29 @@ static int install_names(const char *const *wanted, uint32_t count)
     else
         snprintf(question, sizeof(question), "Install them, %s to read", amount(total));
 
-    if(!ask(question)) return PKG_EXIT_STOPPED;
+    if(!ask(question))
+    {
+        free(installing), free(debug), free(debug_order), free(orphans), free(to_install), free(gone);
+        return PKG_EXIT_STOPPED;
+    }
 
     bool ok = true, system = false, placed_dos64 = false;
 
     for(uint32_t i = 0; i < order_count && ok; i++)
     {
-        placed_dos64 = placed_dos64 || !pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM);
+        const pkg_index_entry *e = to_install[i].entry;
+
+        placed_dos64 = placed_dos64 || !pkg_name_compare(e->name, PKG_SYSTEM);
 
         // DOS64 upgraded to a newer version, not installed for the first time or again.
         const pkg_record *was = pkg_db_find(&s.db, PKG_SYSTEM);
 
-        system = system || (!pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM) && was &&
-                            pkg_version_compare(s.offers[order[i]].entry->version, was->manifest.version) > 0);
-        ok     = install_offer(&s.offers[order[i]]);
+        system = system || (!pkg_name_compare(e->name, PKG_SYSTEM) && was &&
+                            pkg_version_compare(e->version, was->manifest.version) > 0);
+        ok     = install_offer(&to_install[i]);
     }
+
+    for(uint32_t i = 0; i < orphan_count && ok; i++) ok = remove_one(gone[i]);
 
     if(ok && placed_dos64) place_loader();
 
@@ -487,6 +550,7 @@ static int install_names(const char *const *wanted, uint32_t count)
     free(available);
     free(installed);
     free(order);
+    free(installing), free(debug), free(debug_order), free(orphans), free(to_install), free(gone);
     return ok ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
 }
 
@@ -634,6 +698,89 @@ static bool offer_files(char **names, int count, char (*held)[PKG_NAME_MAX])
 
 // ----- The commands
 
+/** PKG INSTALL /DEBUG: the debug packages of the installed packages @p names, matching their versions. */
+static int install_debug(char **names, int count)
+{
+    pkg_info *debug  = infos_of(s.debug_offers, s.debug_offer_count);
+    offer    *list   = calloc((size_t)count + 1, sizeof(offer));
+    uint32_t  n      = 0;
+    uint64_t  total  = 0;
+    int       result = PKG_EXIT_DONE;
+
+    if(!debug || !list)
+    {
+        free(debug), free(list);
+        pkg_out("There is not enough memory\n");
+        return PKG_EXIT_ERROR;
+    }
+
+    for(int i = 0; i < count && result == PKG_EXIT_DONE; i++)
+    {
+        // The package, or its debug package by its name.
+        char        base[PKG_NAME_MAX], name[PKG_NAME_MAX];
+        const char *package = names[i];
+
+        if(!pkg_db_find(&s.db, package) && pkg_is_debug(package, base, sizeof(base))) package = base;
+
+        const pkg_record *r = pkg_db_find(&s.db, package);
+
+        if(!r)
+        {
+            pkg_out("%s is not installed: install it first, then its debug package\n", package);
+            result = PKG_EXIT_ERROR;
+            break;
+        }
+
+        if(!pkg_debug_name(r->manifest.name, name, sizeof(name)))
+        {
+            pkg_out("%s has no debug package\n", r->manifest.name);
+            result = PKG_EXIT_ERROR;
+            break;
+        }
+
+        const pkg_record *was   = pkg_db_find(&s.db, name);
+        long              found = pkg_debug_find(debug, s.debug_offer_count, r->manifest.name, r->manifest.version);
+
+        if(was && was->complete && !pkg_version_compare(was->manifest.version, r->manifest.version) && !s.force)
+        {
+            pkg_out("%s %s is installed already\n", was->manifest.name, was->manifest.version);
+            continue;
+        }
+
+        if(found < 0)
+        {
+            pkg_out("No debug repository has %s %s, for the version of %s installed\n", name, r->manifest.version,
+                    r->manifest.name);
+            result = PKG_EXIT_ERROR;
+            break;
+        }
+
+        list[n++] = s.debug_offers[found];
+        total += s.debug_offers[found].entry->size;
+    }
+
+    if(result == PKG_EXIT_DONE && n)
+    {
+        pkg_out("Debug packages to install:\n");
+
+        for(uint32_t i = 0; i < n; i++)
+            pkg_out("  %-16s %-12s %8s\n", list[i].entry->name, list[i].entry->version, size_of(list[i].entry));
+
+        char question[80];
+
+        snprintf(question, sizeof(question), "Install them, %s to read", amount(total));
+
+        if(!ask(question))
+            result = PKG_EXIT_STOPPED;
+        else
+            for(uint32_t i = 0; i < n && result == PKG_EXIT_DONE; i++)
+                if(!install_offer(&list[i])) result = PKG_EXIT_ERROR;
+    }
+
+    free(debug), free(list);
+    return result;
+}
+
 static int cmd_install(char **names, int count)
 {
     if(!count)
@@ -641,6 +788,8 @@ static int cmd_install(char **names, int count)
         pkg_out("Give the packages to install\n");
         return PKG_EXIT_SYNTAX;
     }
+
+    if(s.debug) return install_debug(names, count);
 
     char (*held)[PKG_NAME_MAX] = calloc((size_t)count, PKG_NAME_MAX);
 
@@ -657,6 +806,14 @@ static int cmd_install(char **names, int count)
     {
         const offer      *o   = pkg_find_offer(&s, names[i]);
         const pkg_record *was = pkg_db_find(&s.db, names[i]);
+
+        char base[PKG_NAME_MAX];
+
+        if(!o && pkg_is_debug(names[i], base, sizeof(base)))
+        {
+            pkg_out("%s is a debug package: PKG INSTALL /DEBUG %s installs it\n", names[i], base);
+            return PKG_EXIT_ERROR;
+        }
 
         if(!o)
         {
@@ -715,59 +872,73 @@ static int cmd_upgrade(char **names, int count)
 
 static int cmd_remove(char **names, int count)
 {
-    pkg_info *installed = installed_infos();
-    int       result    = PKG_EXIT_DONE;
-
     if(!count)
     {
         pkg_out("Give the packages to remove\n");
         return PKG_EXIT_SYNTAX;
     }
 
+    // Each package with its debug package, when that is installed and not named already: it goes first.
+    pkg_info    *installed      = installed_infos();
+    const char **list           = calloc((size_t)count * 2 + 1, sizeof(char *));
+    char (*debug)[PKG_NAME_MAX] = calloc((size_t)count + 1, PKG_NAME_MAX);
+    uint32_t n                  = 0;
+
+    if(!installed || !list || !debug)
+    {
+        free(installed), free(list), free(debug);
+        pkg_out("There is not enough memory\n");
+        return PKG_EXIT_ERROR;
+    }
+
     for(int i = 0; i < count; i++)
     {
-        pkg_problem problem;
-        char        message[300];
+        bool named = false;
 
-        pkg_resolve_status status = pkg_resolve_remove(installed, s.db.count, names[i], &problem);
+        if(pkg_debug_name(names[i], debug[i], PKG_NAME_MAX) && pkg_db_find(&s.db, debug[i]))
+            for(int j = 0; j < count && !named; j++) named = !pkg_name_compare(names[j], debug[i]);
+        else
+            named = true;
 
-        if(status != PKG_RESOLVE_OK)
-        {
-            pkg_resolve_message(status, &problem, message, sizeof(message));
-            pkg_out("%s\n", message);
-            free(installed);
-            return PKG_EXIT_ERROR;
-        }
+        if(!named) list[n++] = debug[i];
+
+        list[n++] = names[i];
+    }
+
+    pkg_problem problem;
+    char        message[300];
+
+    pkg_resolve_status status = pkg_resolve_remove_list(installed, s.db.count, list, n, &problem);
+
+    free(installed);
+
+    if(status != PKG_RESOLVE_OK)
+    {
+        pkg_resolve_message(status, &problem, message, sizeof(message));
+        pkg_out("%s\n", message);
+        free(list), free(debug);
+        return PKG_EXIT_ERROR;
     }
 
     pkg_out("Packages to remove:");
 
-    for(int i = 0; i < count; i++) pkg_out(" %s", names[i]);
+    for(uint32_t i = 0; i < n; i++) pkg_out(" %s", list[i]);
 
     pkg_out("\n");
 
+    int result = PKG_EXIT_DONE;
+
     if(!ask("Remove them"))
+        result = PKG_EXIT_STOPPED;
+    else
     {
-        free(installed);
-        return PKG_EXIT_STOPPED;
+        for(uint32_t i = 0; i < n && result == PKG_EXIT_DONE; i++)
+            if(!remove_one(list[i])) result = PKG_EXIT_ERROR;
+
+        search_paths();
     }
 
-    free(installed);
-
-    for(int i = 0; i < count && result == PKG_EXIT_DONE; i++)
-    {
-        pkg_report report;
-        pkg_status status = pkg_remove(&s.target, &s.db, names[i], NULL, &report);
-
-        pkg_out("Removing %s: %s%s%s\n", names[i], status == PKG_OK ? "done" : pkg_message(status),
-                report.failed[0] ? ": " : "", report.failed);
-        list_paths("These files you changed are kept:", &report.kept);
-        pkg_report_free(&report);
-
-        if(status != PKG_OK) result = PKG_EXIT_ERROR;
-    }
-
-    search_paths();
+    free(list), free(debug);
     return result;
 }
 
@@ -1056,13 +1227,21 @@ static bool save_repositories(void)
     return false;
 }
 
-bool pkg_add_repository(const char *name, const char *location)
+bool pkg_add_repository(const char *name, const char *location, bool debug)
 {
     size_t length = strlen(location);
 
-    // FreeDOS's FDNPKG.CFG: the repositories its REPO lines name, as NAME-GROUP.
+    // FreeDOS's FDNPKG.CFG: the repositories its REPO lines name, as NAME-GROUP, none of debug packages.
     if(length > 4 && !dos64_stricmp(location + length - 4, ".CFG"))
+    {
+        if(debug)
+        {
+            pkg_out("FreeDOS's repositories have no debug packages\n");
+            return false;
+        }
+
         return add_fdnpkg(name, location) && save_repositories();
+    }
 
     if(s.repository_count == MAX_REPOSITORIES || !name[0] || strlen(name) >= PKG_NAME_MAX || !location[0] ||
        length >= PKG_PATH_MAX)
@@ -1083,6 +1262,7 @@ bool pkg_add_repository(const char *name, const char *location)
     memset(r, 0, sizeof(*r));
     snprintf(r->name, sizeof(r->name), "%s", name);
     snprintf(r->location, sizeof(r->location), "%s", location);
+    r->debug = debug;
 
     // Without the separator at its end, as PKG.INI's are read.
     for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
@@ -1119,10 +1299,11 @@ static int cmd_repositories(char **words, int count)
         {
             const repository *r = &s.repositories[i];
 
-            pkg_out("%-16s %-40s %s\n", r->name, r->location,
+            pkg_out("%-16s %-40s %s%s\n", r->name, r->location,
                     !r->loaded    ? "not usable"
                     : r->verified ? "signed"
-                                  : "unsigned");
+                                  : "unsigned",
+                    r->debug ? ", debug packages" : "");
         }
 
         return PKG_EXIT_DONE;
@@ -1131,12 +1312,12 @@ static int cmd_repositories(char **words, int count)
     bool ok;
 
     if(!dos64_stricmp(words[0], "ADD") && count == 3)
-        ok = pkg_add_repository(words[1], words[2]);
+        ok = pkg_add_repository(words[1], words[2], s.debug);
     else if(!dos64_stricmp(words[0], "REMOVE") && count == 2)
         ok = pkg_remove_repository(words[1]);
     else
     {
-        pkg_out("PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
+        pkg_out("PKG REPO [LIST | ADD [/DEBUG] name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
         return PKG_EXIT_SYNTAX;
     }
 
@@ -1151,7 +1332,9 @@ static int cmd_update(void)
     {
         const repository *r = &s.repositories[i];
 
-        if(r->loaded) pkg_out("%-16s %u packages, %s\n", r->name, r->index.count, r->verified ? "signed" : "unsigned");
+        if(r->loaded)
+            pkg_out("%-16s %u %spackages, %s\n", r->name, r->index.count, r->debug ? "debug " : "",
+                    r->verified ? "signed" : "unsigned");
     }
 
     for(uint32_t i = 0; i < s.db.count; i++)
@@ -1170,6 +1353,7 @@ static void usage(void)
     pkg_out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
             "PKG [/UNSIGNED]\n"
             "PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
+            "PKG INSTALL /DEBUG package... [/Y] [/FORCE] [/UNSIGNED]\n"
             "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
             "PKG REMOVE package... [/Y]\n"
             "PKG LIST [/AVAILABLE | /UPGRADES]\n"
@@ -1179,13 +1363,16 @@ static void usage(void)
             "PKG FILES package...\n"
             "PKG OWNER file...\n"
             "PKG UPDATE\n"
-            "PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n\n"
+            "PKG REPO [LIST | ADD [/DEBUG] name location | ADD prefix FDNPKG.CFG |\n"
+            "          REMOVE name]\n\n"
             "  /Y          Does not ask before installing or removing.\n"
             "  /FORCE      Writes over files of no package, and installs again.\n"
             "  /SOURCES    Installs a FreeDOS package's sources too.\n"
             "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
             "  /AVAILABLE  Lists the packages the repositories offer.\n"
-            "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
+            "  /UPGRADES   Lists the installed packages that have upgrades.\n"
+            "  /DEBUG      Installs the debug packages of installed packages, for their\n"
+            "              versions; with REPO ADD, adds a repository of debug packages.\n\n"
             "Without a command, PKG opens its screens, to look through the packages, mark\n"
             "them, and install, upgrade or remove them together.\n"
             "A package may be named by its file, as D:\\DEBUG.ZIP, to install it from there.\n"
@@ -1193,7 +1380,8 @@ static void usage(void)
             "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
             "that have it, as DOS64's CD does, and when the network is set up, DOS64's own\n"
             "repository. UPDATE fetches the network repositories' indexes again. DOS64\n"
-            "itself is upgraded, but never removed.\n");
+            "itself is upgraded, but never removed. Debug packages, NAME-DBG, are upgraded\n"
+            "and removed with their packages.\n");
 }
 
 int main(int argc, char **argv)
@@ -1233,6 +1421,8 @@ int main(int argc, char **argv)
             available = true;
         else if(!dos64_stricmp(a, "/UPGRADES"))
             upgrades = true;
+        else if(!dos64_stricmp(a, "/DEBUG"))
+            s.debug = true;
         else if(a[0] == '/')
         {
             pkg_out("Invalid switch - %s\n", a);

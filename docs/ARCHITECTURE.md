@@ -9763,6 +9763,19 @@ otherwise than DWARF:
   types of their own; `LF_VFUNCTAB` is the artificial `_vptr$class`. A function's name to show is its public symbol's,
   demangled, as the publics hold the linkage names.
 
+2026-12-24, PKG's side of debug packages. `PKG.INI` lists repositories of debug packages in a section of their own,
+`[Debug repositories]`, as `name=location` as in `[Repositories]`, which PKG before it ignores; `PKG REPO ADD /DEBUG`
+adds one there, and PKG's screens have a check box for it. Their packages are kept apart from the offers: never listed
+by `PKG LIST /AVAILABLE`, searched or shown in the screens until installed. `PKG INSTALL /DEBUG NAME` (or `NAME-DBG`)
+installs the first debug repository's `NAME-DBG` whose version is the installed `NAME`'s and that needs `NAME` at
+exactly that version (`=`), a looser need not making it `NAME`'s debug package; `NAME` not installed is an error, not a
+reason to install it. An installed debug package never holds its package back: the resolver ignores its need of `NAME`
+when `NAME` is upgraded, and `lib/pkg`'s `pkg_resolve_debug()` then picks the debug package of the new version,
+installed after `NAME`, or, when no debug repository has it, removes the old one after asking with the rest, as a debug
+package of another version is of no use. Removing `NAME` removes an installed `NAME-DBG` first; removing resolves the
+list of packages together (`pkg_resolve_remove_list()`), so that a package removed with the one it needs is no longer
+refused.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64
