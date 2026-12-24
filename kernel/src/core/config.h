@@ -66,6 +66,7 @@ extern "C"
         CONFIG_RTC,       ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
         CONFIG_MOUSE,     ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
         CONFIG_HOSTNAME,  ///< HOSTNAME=name: the computer's name on networks (D390).
+        CONFIG_IFS,       ///< IFS=file parameters: a file system driver, in order with DEVICE= (D392).
 
         // DR-DOS's: labels, jumps and subroutines, messages, and choices.
         CONFIG_LABEL,  ///< :name, its name in name.

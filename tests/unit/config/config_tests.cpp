@@ -180,6 +180,33 @@ TEST(Config, ReadsQuestionMarks)
     EXPECT_TRUE(line.ask);
 }
 
+TEST(Config, ReadsFileSystemDrivers)
+{
+    // IFS= is a line of its own, which the menus' blocks, F8 and ? take as they take DEVICE=.
+    config_line line = parse("IFS=C:\\DOS64\\BTRFS.IFS /SUBVOL:@home");
+
+    EXPECT_EQ(line.directive, CONFIG_IFS);
+    EXPECT_FALSE(line.ask);
+    EXPECT_EQ(value(line), "C:\\DOS64\\BTRFS.IFS /SUBVOL:@home");
+
+    line = parse("ifs?=C:\\TESTS\\TESTFS.IFS");
+    EXPECT_EQ(line.directive, CONFIG_IFS);
+    EXPECT_TRUE(line.ask);
+    EXPECT_EQ(value(line), "C:\\TESTS\\TESTFS.IFS");
+
+    line = parse("?\"Read the test volumes\" IFS C:\\TESTS\\TESTFS.IFS /ONLY:B*");
+    EXPECT_EQ(line.directive, CONFIG_IFS);
+    EXPECT_TRUE(line.ask);
+    EXPECT_EQ(value(line), "C:\\TESTS\\TESTFS.IFS /ONLY:B*");
+
+    EXPECT_EQ(parse("IFSX=1").directive, CONFIG_UNKNOWN);
+
+    std::string text = "[MENU]\nMENUITEM=A\nMENUITEM=B\n[A]\nIFS=A.IFS\nDEVICE=D.SYS\nIFS=A.IFS /X\n[B]\nIFS=B.IFS\n";
+
+    EXPECT_EQ(walk(text, "A"), (std::vector<std::string>{"IFS=A.IFS", "DEVICE=D.SYS", "IFS=A.IFS /X"}));
+    EXPECT_EQ(walk(text, "B"), (std::vector<std::string>{"IFS=B.IFS"}));
+}
+
 TEST(Config, ReadsBlockHeaders)
 {
     config_line line = parse("[ Common ]");

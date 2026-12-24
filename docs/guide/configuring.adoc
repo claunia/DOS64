@@ -243,6 +243,8 @@ writes on the screen (`BREAK=OFF`).
 |`DEVICE` |Loads a driver. See <<config-drivers>>.
 |`FILES` |How many files all programs together can have open at once.
 |`HOSTNAME` |Your computer's name on the network. See <<network-name>>.
+|`IFS` |Loads a file system driver, which reads disks of a kind DOS64 does not read itself. See
+<<config-file-systems>>.
 |`INSTALL` |Runs a program once CONFIG.SYS has been read, before the command interpreter starts.
 |`LASTDRIVE` |The last drive letter drivers and commands such as SUBST can use.
 |`MOUSE` |How fast the mouse moves the pointer.
@@ -445,8 +447,8 @@ set up the memory of the DOS programs DOS64 runs; the chapter on memory and spee
 ==== Loading a Driver Without Restarting
 
 indexterm:[DEVLOAD]
-DEVLOAD loads a driver at once, from the command line, as a `DEVICE` line would at start-up. Use it to try a driver
-before you add it to CONFIG.SYS, or to load one you need only now. For example:
+DEVLOAD loads a driver at once, from the command line, as a `DEVICE` line, or an `IFS` line, would at start-up. Use it
+to try a driver before you add it to CONFIG.SYS, or to load one you need only now. For example:
 
 ----
 C:\>DEVLOAD C:\DOS64\RAMDRIVE.SYS 4096
@@ -456,6 +458,30 @@ C:\DOS64\RAMDRIVE.SYS loaded.
 
 The driver stays loaded until DOS64 restarts. When it cannot be loaded, DEVLOAD says `Bad or missing`, with the
 driver's name and why.
+
+[[config-file-systems]]
+==== Loading File System Drivers
+
+indexterm:[IFS]indexterm:[file systems,drivers]
+DOS64 reads disks of FAT and exFAT, and CDs, itself. A disk of another ((file system)) is read by a file system
+driver, an `.IFS` file, which an `IFS` line of CONFIG.SYS loads, with the driver's path and, after it, what the
+driver is given:
+
+----
+IFS=C:\DOS64\NAME.IFS
+----
+
+DOS64 never loads a file system driver by itself when you connect a disk or put a disc in: a disk whose file system no
+driver loaded reads is not readable, and DIR says `General failure "D:"`. Its drive letter is there all
+the same, and the disk is read once its driver is loaded.
+
+`IFS` lines are carried out in their order among the `DEVICE` lines, so that the driver of a disk controller comes
+before the file system of its disks. Menus, kbd:[F8] and `?` treat them as `DEVICE` lines.
+
+A driver can be named by several `IFS` lines, each with other parameters, to show one disk as several drives: each
+line after the first makes one more instance of the driver, which gives the disks it reads a drive of their own, with
+the next free letter. Each driver's topic in HELP tells what its parameters ask for. DEVLOAD loads a file system
+driver at once, as an `IFS` line would.
 
 ==== Running Programs at Start-up
 

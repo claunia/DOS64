@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The DDK's book: how DOS64 loads drivers, from CONFIG.SYS, from DEVLOAD and with INSTALLHW, and what a driver
-// declares, documents and says for them.
+// declares, documents and says for them; file system drivers by IFS= and their instances.
 
 == Loading a Driver
 
@@ -46,9 +46,44 @@ before the file's name, are passed over, so that lines written by `MEMMAKER` loa
 `CONFIG.SYS` syntax applies to the lines that load drivers too: `DEVICE?=` asks before the line, and so does every
 line after kbd:[F8] at start-up; kbd:[F5] skips `CONFIG.SYS`; and the blocks of a boot menu choose which lines run.
 
+=== IFS= in CONFIG.SYS
+
+A file system driver, an `.IFS` file, is loaded by an `IFS=` line, which is written as a `DEVICE=` line is, the rest
+of the line given to the driver's `FS_INIT` as its parameters:
+
+----
+IFS=C:\DOS64\NAME.IFS
+IFS=C:\DOS64\NAME.IFS /OPTION
+----
+
+`IFS=` and `DEVICE=` lines are carried out together, in the order they are written, so that the driver of a disk may
+come before the file system driver of its volumes, and a driver after it be loaded from them. `IFS?=`, kbd:[F8], the
+boot menu's blocks and `CHAIN` treat `IFS=` lines as they treat `DEVICE=` lines. The kernel tells a file system driver
+by its `FS_NAME` export: a `DEVICE=` line that names one, or an `IFS=` line that names any other driver, is refused
+with "Bad or missing", and the kernel says on the console why.
+
+The kernel lays the image out as any driver's, checks its exports, `FS_NAME`, `FS_ATTRIBUTE` and every `FS_*` entry
+point it calls, and calls `FS_INIT`, never `DriverEntry`. An `FS_INIT` that returns an error code, as a driver that
+does not start, has its image taken away, unless it left something registered.
+
+Several `IFS=` lines may name the same file, with other parameters: the image is loaded once, by the first line, and
+each line after it calls `FS_INIT` again, an instance of the driver, its number in `usInstance`, 0 for the first line.
+A line the same as an earlier one, its parameters included, does nothing. Each instance takes its own line's place in
+the order in which the volumes are offered to the drivers, below. A volume that an instance took is offered too to the
+later instances of the same driver, never to another driver, and each that takes it gives it a drive of its own,
+with the next free letter, and a VPB of its own, whose `vpi_instance` tells the driver which instance it is: so one
+disk shows as several drives, as several subvolumes of one disk would. An instance refuses, from `FS_MOUNT`, the
+volumes its parameters do not ask for. The volumes of the fixed disks are offered to the further instances once the
+lines of `CONFIG.SYS` are carried out, so that their drives have letters before the first program runs; a removable
+medium's, when it is first read.
+
+DOS64 never loads a file system driver by itself, when it finds a disk or a medium is put in: a volume whose file
+system no driver loaded reads is not readable.
+
 === DEVLOAD
 
-`DEVLOAD` loads a driver from the command line, after DOS64 has started, as a `DEVICE=` line does:
+`DEVLOAD` loads a driver from the command line, after DOS64 has started, as a `DEVICE=` line does, or a file system
+driver, as an `IFS=` line does:
 
 ----
 DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]
@@ -63,7 +98,9 @@ DEVLOAD /Q C:\DOS64\RAMDRIVE.SYS 1024 /Q
 ----
 
 `DEVLOAD` loads the driver through a system call, so `DriverEntry()` runs in that call: what the driver prints comes
-before the message of `DEVLOAD`. The exit code is 0 when the driver loaded, 1 when it did not.
+before the message of `DEVLOAD`. The exit code is 0 when the driver loaded, 1 when it did not. A file system driver
+loaded again with other arguments makes another instance of it, which the volumes its earlier instances took are
+offered to at once.
 
 === The Order of Loading
 
@@ -76,6 +113,11 @@ loaded above it, as `SMB.SYS`, the network redirector, relies on the network car
 driver adds takes the next free drive letter up to `LASTDRIVE`, after those of the lines above it, or A: or B: for a
 removable disk when one of them is free. The `INSTALL` programs follow, then the
 shell, and `DEVLOAD` may load more drivers at any time after.
+
+A volume is offered to the file system drivers when it is first used, and again when its medium changes, in this
+order: the instances of the `IFS=` lines, in the order of their lines; then those `DEVLOAD` made, in the order they
+were made; then DOS64's own file systems, FAT, exFAT and those of CDs, built into `DOS64.SYS`. The first that takes
+it reads it. A volume none took is offered again when next used, to the drivers loaded since.
 
 A USB driver registers as it loads, and is offered at once every USB interface no driver has taken, then each one
 plugged in later. A PCI driver walks the PCI functions in `DriverEntry()`, and claims those it drives with
@@ -308,12 +350,16 @@ It is for a newer DOS64 than this one, of driver ABI 14.
 Bad or missing MYDRV.SYS: it needs a newer DOS64
 ----
 
-The reasons are those of the DOS64 Drivers chapter: the file is not found; it is not a DOS64 driver, as a program, a
-DLL or an MS-DOS driver is not; it needs a newer DOS64, as it calls a kernel function this DOS64 does not have, which
-the kernel names above, with its own driver ABI version, on a `DEVICE=` line too; there is not the memory for it; it
-cannot be read; or `DriverEntry()` returned an error, whatever its code, `the driver did not start`. As both
-messages are short, the driver says what went wrong itself, with `dos64k_print()`, before it returns: the user then
-reads, above DOS64's message, which argument was wrong or which hardware was not there.
+The reasons are those of the DOS64 Drivers chapter: the file is not found; it is not a DOS64 driver, as a program, a DLL
+or an MS-DOS driver is not; it needs a newer DOS64, as it calls a kernel function this DOS64 does not have, which the
+kernel names above, with its own driver ABI version, on a `DEVICE=` line too; there is not the memory for it; it cannot
+be read; a file system driver of the same `FS_NAME`, from another file, is loaded already; or `DriverEntry()`, or a file
+system driver's `FS_INIT`, returned an error, whatever its code, `the driver did not start`. A file system driver on a
+`DEVICE=` line, another driver on an `IFS=` line, and a file system driver whose exports are not those of this
+interface, its name, its attributes or an entry point, are not DOS64 drivers of that line, which the kernel says above,
+as `MYFS.IFS: lacks FS_FINDFROMNAME, which every file system driver exports.` As both messages are short, the driver
+says what went wrong itself, with `dos64k_print()`, before it returns: the user then reads, above DOS64's message, which
+argument was wrong or which hardware was not there.
 
 The kernel's log tells more. It names the driver as it loads, with the address it was loaded at; a function it needs
 and the kernel does not export; a module other than `DOS64.SYS` it imports from; and the code `DriverEntry()`

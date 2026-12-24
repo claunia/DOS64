@@ -25,6 +25,7 @@ Directives:
   <GOSUB>        Carries out the lines after a label, then comes back.
   <GOTO>         Goes on from a label.
   <HOSTNAME>     The computer's name on networks.
+  <IFS>          Loads a file system driver.
   <INCLUDE>      Carries out the lines of another block.
   <INSTALL>      Runs a program once CONFIG.SYS is read. INSTALLHIGH and
                  HIINSTALL are the same.
@@ -54,8 +55,8 @@ ends the file. A line with an error is reported as "Error in CONFIG.SYS
 line n", and the rest of the file still applies. Lines may be written in
 UTF-8, or in the code page of the COUNTRY line that applies.
 
-Order: the lines are carried out in the order they come. Drivers are
-loaded as their DEVICE lines are reached. The programs of INSTALL lines,
+Order: the lines are carried out in the order they come. Drivers are loaded
+as their DEVICE and IFS lines are reached. The programs of INSTALL lines,
 and of DEVICE lines that name a program, run once the whole file is read,
 in the order of their lines. The country is selected before the first line
 is carried out, so that file names are read in its code page. The shell

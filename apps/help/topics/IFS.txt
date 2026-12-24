@@ -1,0 +1,53 @@
+.topic IFS
+.title IFS (CONFIG.SYS)
+Loads an installable file system driver, which reads a kind of volume.
+
+  IFS=[drive:][path]filename [parameters]
+
+  filename     A file system driver, an .IFS file.
+  parameters   What the driver is given, as written. Each driver's topic
+               tells its parameters.
+
+DOS64 reads only the volumes of the file systems its drivers read: a disk
+whose file system no driver loaded reads is not readable. DOS64 never
+loads a file system driver by itself when a disk or a disc is found or
+put in: IFS= loads each one the computer needs.
+.page Notes
+IFS= and DEVICE= lines are carried out together, in the order they are
+written, so that the driver of a disk can come before the file system of
+its volumes, and a driver after them can be loaded from those volumes.
+IFS= follows the menu's blocks, ? and F8 as DEVICE= does.
+
+When a volume is first used, and again when its medium changes, DOS64
+asks the file system drivers, in the order of their IFS= lines and then of
+those DEVLOAD loaded, which of them reads it; FAT, exFAT and the file
+systems of CDs, which DOS64 has itself, are asked last.
+
+Several IFS= lines may name the same driver, with different parameters:
+the driver is loaded once, and each line makes one more instance of it,
+asked in its line's place. A volume that one instance reads is also
+offered to the instances of the lines after it, and each that reads it
+gives it a drive of its own, with the next free letter: one disk can show
+as several drives. An instance reads only what its parameters ask for. A
+line the same as an earlier one, parameters included, does nothing.
+
+A DEVICE= line cannot load a file system driver, nor an IFS= line any
+other driver: DOS64 says the file is not a driver of that kind, then "Bad
+or missing filename" and "Error in CONFIG.SYS line n". So it says when the
+driver is for another version of DOS64, lacks something every file system
+driver has, or has the name of one already loaded, and when the driver
+refuses to start.
+
+DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
+offers the file system drivers in C:\DOS64 to load at start-up.
+
+Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>
+.page Examples
+  IFS=C:\DOS64\NAME.IFS
+    Loads the file system driver NAME.IFS, whose volumes get drive letters
+    as DOS64 gives them to its own.
+
+  IFS=C:\DOS64\NAME.IFS
+  IFS=C:\DOS64\NAME.IFS /OPTION
+    Loads NAME.IFS once, as two instances: a volume both read shows as two
+    drives, the second with what /OPTION asks of the driver.

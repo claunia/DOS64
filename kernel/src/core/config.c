@@ -51,6 +51,7 @@ static const struct
     {     "HIDEVICE",      CONFIG_DEVICE},
     {        "HIDOS",         CONFIG_DOS},
     {    "HIINSTALL",     CONFIG_INSTALL},
+    {          "IFS",         CONFIG_IFS},
     {       "RETURN",      CONFIG_RETURN},
     {       "SWITCH",      CONFIG_SWITCH},
     {      "TIMEOUT",     CONFIG_TIMEOUT},

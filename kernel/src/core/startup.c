@@ -45,6 +45,7 @@
 #include "dev/mouse.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/ifs.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/break.h"
@@ -503,6 +504,7 @@ static bool apply(void *context, const config_line *line)
 
             break;
         case CONFIG_DEVICE:
+        case CONFIG_IFS:
         {
             // The driver's path, then what it is given.
             size_t path_length = 0;
@@ -523,7 +525,7 @@ static bool apply(void *context, const config_line *line)
 
             // A program, rather than a driver: DOS64's HIMEM, EMM386 and DPMS configure the VDM, and run with the
             // INSTALL lines.
-            if(is_program(path))
+            if(line->directive == CONFIG_DEVICE && is_program(path))
             {
                 if(install_count == INSTALL_MAX)
                     error_at(line);
@@ -536,8 +538,9 @@ static bool apply(void *context, const config_line *line)
                 break;
             }
 
+            // IFS= loads file system drivers, DEVICE= the others (D392).
             if(!path_length || vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK ||
-               driver_load(canonical, arguments) != 0)
+               driver_load(canonical, arguments, line->directive == CONFIG_IFS ? DRIVER_FSD : DRIVER_DEVICE) != 0)
             {
                 say("Bad or missing %s", path);
                 error_at(line);
@@ -928,6 +931,10 @@ void startup_config(void)
         say("Invalid country code or code page");
         say("Error in CONFIG.SYS line %u", country_line);
     }
+
+    // The further instances of the FSDs IFS= loaded are polled with the volumes their earlier ones take, so that their
+    // drives have letters before the first program runs (D392).
+    if(ifs_any_further_instances()) vfs_mount_instances();
 
     // F5 during the confirmation bypasses what is left, INSTALL lines included.
     if(settings.start != DOS64_START_BYPASS) run_installs();

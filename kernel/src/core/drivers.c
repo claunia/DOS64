@@ -42,6 +42,7 @@
 #include "dev/chardev.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/ifs.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
@@ -683,8 +684,170 @@ static void protect(const pe_image *image, uint64_t base, uint64_t pages)
     }
 }
 
-static int64_t load(const char *path, const char *arguments)
+/** The file's name, without its directory, as the console's messages give it. */
+static const char *file_name(const char *path)
 {
+    const char *name = base_strrchr(path, '\\');
+
+    return name ? name + 1 : path;
+}
+
+/** The driver's information, copies it may keep: they stay until the next driver loads. */
+static const dos64_driver_info *driver_info(const char *path, const char *arguments)
+{
+    static char              saved_path[PATH_BYTES];
+    static char              saved_arguments[ARGUMENTS_BYTES];
+    static dos64_driver_info info;
+
+    base_snprintf(saved_path, sizeof(saved_path), "%s", path);
+    base_snprintf(saved_arguments, sizeof(saved_arguments), "%s", arguments ? arguments : "");
+    info = (dos64_driver_info){sizeof(info), DOS64_DRIVER_ABI, saved_path, saved_arguments};
+    return &info;
+}
+
+static bool instance_added;  ///< A further instance of an FSD was made since the flag was last cleared.
+
+/** An FSD's image laid out, whose exports are looked up. */
+typedef struct
+{
+    const pe_image *image;
+    uint8_t        *memory;
+} fsd_image;
+
+static void *fsd_export(void *context, const char *name)
+{
+    const fsd_image *f = context;
+    uint32_t         rva;
+    const char      *forwarder;
+
+    if(pe_find_export(f->image, f->memory, name, 0, 0, &rva, &forwarder) != PE_OK || forwarder ||
+       rva >= f->image->image_size)
+        return NULL;
+
+    return f->memory + rva;
+}
+
+/** Calls FS_INIT for instance @p instance, with the line's parameters, in a copy the FSD may change. */
+static int fsd_init(const ifs_fsd *fsd, const char *path, const char *arguments, unsigned short instance)
+{
+    char parms[IFS_PARMS];
+
+    base_snprintf(parms, sizeof(parms), "%s", arguments ? arguments : "");
+    return fsd->init(parms, driver_info(path, arguments), NULL, instance);
+}
+
+/**
+ * A further IFS= line, or DEVLOAD, naming the file of an FSD loaded: another instance, made by FS_INIT with its
+ * parameters, the image not loaded again; a line the same as an earlier one makes none.
+ */
+static int64_t fsd_instance(ifs_fsd *fsd, const char *path, const char *arguments)
+{
+    if(ifs_has_instance(fsd, arguments))
+    {
+        klog("driver", "%s %s: an instance of %s made already", path, arguments ? arguments : "", fsd->name);
+        return 0;
+    }
+
+    if(!ifs_poll_room())
+    {
+        dos64k_print("%s: no room for another file system driver.", file_name(path));
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    unsigned short instance = fsd->instances;
+    int            error    = fsd_init(fsd, path, arguments, instance);
+
+    if(error)
+    {
+        klog("driver", "%s: FS_INIT of instance %u failed (%d)", path, instance, error);
+        return -DOS64_E_DLL_INIT_FAILED;
+    }
+
+    ifs_add_instance(fsd, arguments);
+    instance_added = true;
+    klog("driver", "%s: instance %u of %s", path, instance, fsd->name);
+    return 0;
+}
+
+/**
+ * Starts the FSD whose image is laid out at @p base: its exports checked, its first instance made by FS_INIT, and the
+ * FSD put in FS_MOUNT's poll. 0, or why not; @p started tells whether FS_INIT ran.
+ */
+static int64_t fsd_start(const pe_image *image, uint64_t base, uint64_t pages, const char *path, const char *arguments,
+                         bool *started)
+{
+    fsd_image   context = {image, (uint8_t *)base};
+    ifs_fsd    *fsd     = kzalloc(sizeof(*fsd));
+    const char *why     = NULL;
+
+    if(!fsd) return -DOS64_E_NO_MEMORY;
+
+    int error = ifs_fsd_from_exports(fsd, fsd_export, &context, &why);
+
+    if(error)
+    {
+        if(error == DOS64_E_PROC_NOT_FOUND)
+            dos64k_print("%s: lacks %s, which every file system driver exports.", file_name(path), why);
+        else
+            dos64k_print("%s: %s.", file_name(path), why);
+
+        // Not one this DOS64 lacks a function for: the file is no file system driver of this interface.
+        kfree(fsd);
+        return -DOS64_E_BAD_FORMAT;
+    }
+
+    if(ifs_find_fsd(fsd->name))
+    {
+        dos64k_print("%s: a file system driver named %s is loaded already.", file_name(path), fsd->name);
+        kfree(fsd);
+        return -DOS64_E_FILE_EXISTS;
+    }
+
+    if(!ifs_poll_room())
+    {
+        dos64k_print("%s: no room for another file system driver.", file_name(path));
+        kfree(fsd);
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    base_strlcpy(fsd->path, path, sizeof(fsd->path));
+
+    klog("driver", "%s at %p: file system driver %s", path, (void *)base, fsd->name);
+    held             = 0;
+    console_filtered = false;
+    *started         = true;
+    starting_base    = base;
+    starting_end     = base + pages * PAGE_SIZE;
+    error            = fsd_init(fsd, path, arguments, 0);
+    starting_base = starting_end = 0;
+
+    if(error)
+    {
+        klog("driver", "%s: FS_INIT failed (%d)", path, error);
+        kfree(fsd);
+        return -DOS64_E_DLL_INIT_FAILED;
+    }
+
+    ifs_register(fsd, arguments);
+    return 0;
+}
+
+static int64_t load(const char *path, const char *arguments, driver_kind kind)
+{
+    // A file an FSD was loaded from: another IFS= line of it.
+    ifs_fsd *loaded_fsd = ifs_loaded_from(path);
+
+    if(loaded_fsd)
+    {
+        if(kind == DRIVER_DEVICE)
+        {
+            dos64k_print("%s: a file system driver, which IFS= loads, not DEVICE=.", file_name(path));
+            return -DOS64_E_BAD_FORMAT;
+        }
+
+        return fsd_instance(loaded_fsd, path, arguments);
+    }
+
     fs_entry  entry;
     fs_status found = vfs_lookup(path, &entry);
 
@@ -707,7 +870,7 @@ static int64_t load(const char *path, const char *arguments)
     bool     started = false;
 
     // Drivers are linked for the native subsystem; programs and DLLs, which would run in ring 0 here, are not.
-    if(pe_parse(&image, file, done) != PE_OK || !image.entry_rva || image.subsystem != PE_SUBSYSTEM_NATIVE)
+    if(pe_parse(&image, file, done) != PE_OK || image.subsystem != PE_SUBSYSTEM_NATIVE)
     {
         klog("driver", "%s is not a DOS64 driver", path);
         kfree(file);
@@ -729,6 +892,32 @@ static int64_t load(const char *path, const char *arguments)
 
     uint8_t  *memory = (uint8_t *)base;
     pe_status laid   = pe_load(&image, memory, pages * PAGE_SIZE);
+    bool      fsd    = false;
+
+    if(laid == PE_OK)
+    {
+        uint32_t    rva;
+        const char *forwarder;
+
+        // An FSD exports FS_NAME, and needs no entry point, which the kernel never calls (D392).
+        fsd = pe_find_export(&image, memory, "FS_NAME", 0, 0, &rva, &forwarder) == PE_OK;
+
+        if(!fsd && !image.entry_rva)
+        {
+            klog("driver", "%s is not a DOS64 driver", path);
+            laid = PE_BAD_LAYOUT;
+        }
+        else if(fsd && kind == DRIVER_DEVICE)
+        {
+            dos64k_print("%s: a file system driver, which IFS= loads, not DEVICE=.", file_name(path));
+            laid = PE_BAD_LAYOUT;
+        }
+        else if(!fsd && kind == DRIVER_FSD)
+        {
+            dos64k_print("%s: not a file system driver, which IFS= loads.", file_name(path));
+            laid = PE_BAD_LAYOUT;
+        }
+    }
 
     if(laid == PE_OK) laid = pe_relocate(&image, memory, base);
 
@@ -738,25 +927,24 @@ static int64_t load(const char *path, const char *arguments)
     {
         protect(&image, base, pages);
 
-        static char              saved_path[PATH_BYTES];
-        static char              saved_arguments[ARGUMENTS_BYTES];
-        static dos64_driver_info info;
+        if(fsd)
+            result = fsd_start(&image, base, pages, path, arguments, &started);
+        else
+        {
+            const dos64_driver_info *info = driver_info(path, arguments);
 
-        // Copies the driver may keep: they stay until the next driver loads.
-        base_snprintf(saved_path, sizeof(saved_path), "%s", path);
-        base_snprintf(saved_arguments, sizeof(saved_arguments), "%s", arguments ? arguments : "");
-        info = (dos64_driver_info){sizeof(info), DOS64_DRIVER_ABI, saved_path, saved_arguments};
+            int (*entry_point)(const dos64_driver_info *) =
+                (int (*)(const dos64_driver_info *))(base + image.entry_rva);
 
-        int (*entry_point)(const dos64_driver_info *) = (int (*)(const dos64_driver_info *))(base + image.entry_rva);
-
-        klog("driver", "%s at %p", path, (void *)base);
-        held             = 0;
-        console_filtered = false;
-        started          = true;
-        starting_base    = base;
-        starting_end     = base + pages * PAGE_SIZE;
-        result           = entry_point(&info);
-        starting_base = starting_end = 0;
+            klog("driver", "%s at %p", path, (void *)base);
+            held             = 0;
+            console_filtered = false;
+            started          = true;
+            starting_base    = base;
+            starting_end     = base + pages * PAGE_SIZE;
+            result           = entry_point(info);
+            starting_base = starting_end = 0;
+        }
     }
 
     kfree(file);
@@ -786,9 +974,7 @@ static int64_t load(const char *path, const char *arguments)
 
     if(record)
     {
-        const char *name = base_strrchr(path, '\\');
-
-        base_snprintf(record->name, sizeof(record->name), "%s", name ? name + 1 : path);
+        base_snprintf(record->name, sizeof(record->name), "%s", file_name(path));
         base_snprintf(record->path, sizeof(record->path), "%s", path);
         base_snprintf(record->arguments, sizeof(record->arguments), "%s", arguments ? arguments : "");
         record->base  = base;
@@ -800,11 +986,11 @@ static int64_t load(const char *path, const char *arguments)
     return result;
 }
 
-int64_t driver_load(const char *path, const char *arguments)
+int64_t driver_load(const char *path, const char *arguments, driver_kind kind)
 {
     loading++;
 
-    int64_t result = load(path, arguments);
+    int64_t result = load(path, arguments, kind);
 
     loading--;
     return result;
@@ -884,7 +1070,11 @@ static int64_t sys_load_driver(syscall_frame *frame)
 
         fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
 
-        result = resolved == FS_OK ? driver_load(canonical, arguments) : syscall_fs_error(resolved);
+        instance_added = false;
+        result         = resolved == FS_OK ? driver_load(canonical, arguments, DRIVER_ANY) : syscall_fs_error(resolved);
+
+        // A further instance of an FSD is polled at once with the volumes its earlier ones took.
+        if(result == 0 && instance_added) vfs_mount_instances();
     }
 
     kfree(path);

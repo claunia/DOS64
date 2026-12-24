@@ -84,7 +84,18 @@ kernel checks none.
 `FSA_LARGEFILE`:: 64-bit sizes and positions. The kernel loads no FSD without it.
 
 DOS64's own file systems, FAT, exFAT and those of CDs, are FSDs on this interface built into `DOS64.SYS`, polled for
-each volume as a loaded FSD would be. This version of DOS64 loads no `.IFS` file yet.
+each volume after every FSD loaded from a file. An `.IFS` file is loaded by an `IFS=` line of `CONFIG.SYS`, or by
+`DEVLOAD`, as the chapter on loading drivers says: each line that names it makes an instance, whose `FS_INIT` is given
+the line's parameters and its number, `usInstance`, and whose number each VPB it mounts keeps in `vpi_instance`.
+
+The SDK's platform module links a `MODULE` library as an FSD with `dos64_fsd()`, which gives it no entry point and
+the `.IFS` suffix:
+
+[source,cmake]
+----
+add_library(example MODULE example.c)
+dos64_fsd(example)
+----
 
 === The Structures
 

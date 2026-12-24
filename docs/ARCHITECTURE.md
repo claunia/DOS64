@@ -11097,6 +11097,35 @@ FS_MOUNT, in that order in the poll. What the design left open, or what step 2 d
   before the IFS manager, 1,769,984 with it, about 44 KB more code: the router, the helpers, the adapter and the system
   calls, lib/fs's drivers staying linked until step 5.
 
+2026-12-24. Loading `.IFS` files (step 3): `IFS=` lines, DEVLOAD and `DOS64_SYS_LOAD_DRIVER` load FSDs, the image laid
+out and bound as a driver's (`core/drivers.c`), its exports read into the router's `ifs_fsd` (`ifs_fsd_from_exports()`).
+What the design left open, or what step 3 does otherwise:
+
+- **The built-in FSDs come last** in FS_MOUNT's poll, after every instance of the IFS= lines and of DEVLOAD, which are
+  put before them as they are made, so that a loaded FSD may take a volume FAT, EXFAT or CDFS would read too, as FAT.IFS
+  and its kin will be loaded before any other once they leave the kernel (step 5). Without an IFS= line nothing changes.
+- **Which line makes an instance**: an IFS= line, or a DEVLOAD, naming the file an FSD was loaded from, its canonical
+  path compared without regard to case, makes another instance with FS_INIT, the image not read again; a line whose
+  parameters, blanks around them aside, are those of an earlier instance of that FSD, makes none and succeeds. A
+  different file of an FS_NAME already loaded is refused with DOS64_E_FILE_EXISTS. An instance whose FS_INIT fails is
+  not made, and its number is the next line's; the image stays, for the instances it has. The poll holds 32 instances.
+- **When the further instances are polled**: a volume is offered to the later instances of the FSD that took it as it
+  is mounted, each that takes it getting the next free letter from C:, of the same kind, bound to that instance alone,
+  which alone mounts it again after a change of medium. As volumes are mounted when first used, the kernel mounts the
+  fixed disks' volumes once CONFIG.SYS's lines are carried out, when an FSD has more than one instance, and again after
+  DEVLOAD makes a further instance, so that their drives have letters before a program looks for them; removable
+  media's further drives come as the medium is first read. They are not polled mid-file, so that a volume is not
+  mounted before a later IFS= line's FSD could take it. Two instances' VPBs of one volume are never one volume
+  (`ifs_same_volume()` compares vpi_instance too), and a drive of one is not locked while another instance's drive of
+  the same volume is mounted.
+- **The refusals**: an image of the native subsystem with an `FS_NAME` export is an FSD and needs no entry point; on a
+  DEVICE= line it is refused, as another driver is on an IFS= line, with DOS64_E_BAD_FORMAT and a line on the console
+  saying why. An FSD without FSA_LARGEFILE, of another interface version, with FSA_ADDITIONAL, a name not of 1 to 8
+  letters and digits, or lacking an entry point the kernel calls (FS_COPY may be missing) is DOS64_E_BAD_FORMAT too,
+  the kernel naming what is wrong: none of them is a function this DOS64 lacks, which DOS64_E_PROC_NOT_FOUND would say.
+- **The SDK** links an FSD with `dos64_fsd()` of its platform module: no entry point (`--entry=` and lld-link's
+  `-noentry`) and the `.IFS` suffix; the driver rule's entry point now comes before the target's link flags, so that
+  they can override it.
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
