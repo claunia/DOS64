@@ -624,6 +624,32 @@ INSTANTIATE_TEST_SUITE_P(Profiles, BtrfsRaid,
                          [](const testing::TestParamInfo<RaidCase> &info)
                          { return std::string(info.param.name) + "_missing" + std::to_string(info.param.missing); });
 
+TEST(BtrfsReader, FindsADeviceThatComesLater)
+{
+    // RAID 1's first device fails at first, as a drive not mounted yet: the volume is read from the second, which it is
+    // mounted from, after the first was tried.
+    Volume v;
+    OPEN_OR_SKIP(v, {"raid1-2.img", "raid1-1.img"});
+    v.devices[1]->broken = true;
+    ASSERT_EQ(v.mount(), BTRFS_OK);
+
+    btrfs_node node;
+    ASSERT_EQ(btrfs_lookup(v.volume, "stripes.bin", &node), BTRFS_OK);
+    std::vector<char> buffer(node.size);
+    size_t            done = 0;
+    ASSERT_EQ(btrfs_read(v.volume, &node, 0, buffer.data(), buffer.size(), &done), BTRFS_OK);
+
+    EXPECT_GT(v.devices[1]->reads, 0);
+    // Then the first comes and the second fails: the data is read from the first, which is looked for again.
+    v.devices[1]->broken = false;
+    v.devices[0]->broken = true;
+    std::fill(buffer.begin(), buffer.end(), 0);
+    ASSERT_EQ(btrfs_read(v.volume, &node, 0, buffer.data(), buffer.size(), &done), BTRFS_OK);
+    EXPECT_EQ(done, buffer.size());
+    EXPECT_EQ(std::string(buffer.data(), 8), "S000000\n");
+    EXPECT_EQ(std::string(buffer.data() + buffer.size() - 8, 8), "S0007ff\n");
+}
+
 TEST(BtrfsReader, GivesBackAllItsMemory)
 {
     {

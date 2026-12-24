@@ -11353,6 +11353,13 @@ in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
   volumes with the raid-stripe tree or extent tree v2, which the mount refuses. Only one call runs at a time, for all
   volumes: GRUB keeps its last error in a global.
 
+2026-12-24, what `BTRFS.IFS` needs of the reader:
+
+- **A device that comes later**: GRUB remembered a device it did not find as missing for as long as the volume was
+  mounted; a patch (`0006-missing-devices.patch`) makes it look for the device again at each read that needs it, as
+  `BTRFS.IFS` finds a volume's devices as the kernel mounts their drives, one after another, and a device's reads
+  fail until its drive is mounted.
+
 ### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
 
 2026-12-24. M30's `UDF.IFS` reads UDF with VideoLAN's libudfread (`third_party/libudfread`, 1.3.0 as prepared for

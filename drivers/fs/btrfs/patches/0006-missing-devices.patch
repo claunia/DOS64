@@ -1,0 +1,18 @@
+Lets a volume's device that was missing come later: find_device() remembered a device it did not find as missing
+for as long as the volume was mounted; it now looks for it again each time, as DOS64 finds a volume's devices as their
+drives are mounted, one after another.
+
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -620,6 +620,10 @@
+ 
+   grub_device_iterate (find_device_iter, &ctx);
+ 
++  /* DOS64: a device not found is looked for again the next time, as it may come later.  */
++  if (!ctx.dev_found)
++    return NULL;
++
+   data->n_devices_attached++;
+   if (data->n_devices_attached > data->n_devices_allocated)
+     {

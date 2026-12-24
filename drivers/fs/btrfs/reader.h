@@ -152,7 +152,8 @@ extern "C"
     /**
      * Mounts the volume on @p devices, @p count of them. The first is the one probed; the others are the volume's
      * other devices, in any order, and devices of other volumes among them are ignored. A device missing from a
-     * volume over several is only an error when what is read is on it alone. @p options may be NULL.
+     * volume over several is only an error when what is read is on it alone, and is looked for again among them at
+     * each such read: one whose reads fail at first may come later. @p options may be NULL.
      */
     btrfs_status btrfs_mount(const btrfs_device *devices, unsigned count, const btrfs_options *options,
                              btrfs_volume **volume);
