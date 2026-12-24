@@ -164,7 +164,7 @@ extern "C"
  */
 #define DOS64_DEBUG_EVENT_WATCHPOINT 5
 /** Ctrl+Break was pressed while the program ran: it stopped where it was, to run on from there. */
-#define DOS64_DEBUG_EVENT_BREAK 6
+#define DOS64_DEBUG_EVENT_BREAK      6
 
 /// What a watchpoint watches (DOS64_SYS_DEBUG_WATCH).
 #define DOS64_WATCH_OFF     0
@@ -1199,7 +1199,8 @@ extern "C"
  */
 #define DOS64_SYS_HOST_NAME 0x081A
 
-/** (path, arguments or NULL): loads a driver into the kernel, as DEVICE= does. DEVLOAD uses it. */
+/** (path, arguments or NULL): loads a driver into the kernel, as DEVICE= does, or an installable file system, as IFS=
+ *  does. DEVLOAD uses it. */
 #define DOS64_SYS_LOAD_DRIVER 0x0819
 
 /** (): restarts the computer. */
