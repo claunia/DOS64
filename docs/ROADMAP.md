@@ -2164,19 +2164,10 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Book
 
-- [ ] The book "Debugging in DOS64", in the SDK book's look: building programs and DLLs with debugging information,
+- [x] The book "Debugging in DOS64", in the SDK book's look: building programs and DLLs with debugging information,
       DWARF and PDB files, the debug files and debug packages of DOS64's own programs and where DEBUG finds them, and
       DEBUG at its prompt and in its full-screen view, from MS-DOS DEBUG's commands to source-level work
-      (Started in `docs/debug`, target `manual_debug`, `DEBUG.pdf` in the DOCS package. Written, with examples run on
-      DOS64: the frame (About This Book, three parts, the index), debugging information, building with it, debug
-      files and where DEBUG finds them (the image, `NAME.DBG`, the symbol tree, `DBGPATH`), starting DEBUG, a first
-      session (`.DLL`, `.SYM`, `.LINE`, `@` addresses, `G` to a line, a watchpoint, into a DLL), watchpoints and
-      watching variables by name, stepping and breakpoints (`.S`, `.N`, `.O`, Ctrl+Break, `.BP` with conditions and
-      counts, `.BL`, `.BC`, `.BD`, `.BE`), the call stack, variables and expressions in C and C++ (`.K`, `.F`, `.V`,
-      `.P`, `.W`, `.WL`, `.WC`), the full-screen view, PDB files (building with them, where DEBUG finds them and how
-      what it shows from them differs), DOS64's own debug files in the symbol tree, debug packages, and the reference
-      of MS-DOS DEBUG's commands and of every dot command. Still to be written: the full-screen view's vector
-      registers and `.SRC`'s entry, with the work that adds them.)
+      (`docs/debug`, target `manual_debug`, `DEBUG.pdf` in the DOCS package, its examples run on DOS64)
 
 **Exit criteria:** in LEMU, DEBUG stops a C and a C++ program built by the SDK with debugging information at a
 function and a line, steps through their source into and out of a DLL, shows the call stack, arguments, locals,
