@@ -49,6 +49,18 @@ foreach(program dlltest dllloop nodll dbgtest)
     dos64_stage_file(TARGET ${program} DESTINATION TESTS/${name}.EXE)
 endforeach()
 
+# CodeView in a PDB beside the program, instead of DWARF, for DEBUG's reader of PDB files.
+dos64_add_program(pdbtest crt0.c pdbtest.c)
+set_target_properties(pdbtest PROPERTIES OUTPUT_NAME PDBTEST)
+target_include_directories(pdbtest PRIVATE "${PROJECT_SOURCE_DIR}/kernel/include")
+target_compile_options(pdbtest PRIVATE -g -gcodeview)
+target_link_options(pdbtest PRIVATE "LINKER:--pdb=${CMAKE_CURRENT_BINARY_DIR}/PDBTEST.PDB")
+# The link writes the PDB: Ninja learns it from there.
+add_custom_command(TARGET pdbtest POST_BUILD BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/PDBTEST.PDB"
+                   COMMAND "${CMAKE_COMMAND}" -E true)
+dos64_stage_file(TARGET pdbtest DESTINATION TESTS/PDBTEST.EXE)
+dos64_stage_file(FILE "${CMAKE_CURRENT_BINARY_DIR}/PDBTEST.PDB" DESTINATION TESTS/PDBTEST.PDB DEPENDS pdbtest)
+
 dos64_link_library(dlltest testdll)
 dos64_link_library(dbgtest testdll)
 dos64_link_library(nodll gonedll)

@@ -2099,10 +2099,11 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [x] PE32+ sections with long names (the string table's `/n` names) and the DWARF sections in them, in programs and
       DLLs; the compilation units, their abbreviations and strings, of DWARF 4 and 5; unit tested on images the SDK
       builds
-- [ ] Finding debug files (D379): DWARF in the image, `NAME.DBG` or the PDB beside it, the symbol tree and
+- [x] Finding debug files (D379): DWARF in the image, `NAME.DBG` or the PDB beside it, the symbol tree and
       `DBGPATH`, matched by the debug directory's GUID and age, never by name alone; unit tested
-      (Written and unit tested for DWARF: the image, `NAME.DBG`, the tree and `DBGPATH`, and DEBUG's `.LINE`, `.SYM`,
-      `.DLL` and `@` addresses run on DOS64. Left: the PDB beside the image, with the CodeView reader.)
+      (The image, `NAME.DBG`, the PDB beside the image by the file name its debug directory gives, the tree and
+      `DBGPATH`, and DEBUG's `.LINE`, `.SYM`, `.DLL` and `@` addresses run on DOS64, also on `PDBTEST.EXE` and its PDB
+      in `tests/lemu/m29-debug`.)
 - [x] Line tables: from an address to its file and line and back, with the statement and prologue marks; unit tested
 - [x] Symbols: functions and global variables with their address ranges, from DWARF and from the export tables,
       inlined functions, and C++ names demangled (LLVM's Itanium demangler, Apache-2.0 WITH LLVM-exception); unit

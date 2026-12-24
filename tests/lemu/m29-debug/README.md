@@ -19,6 +19,11 @@ It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs, 
    (execution at ...)` with RIP at the function, `Watchpoint 2 (read or write at ...), by a system call` as the kernel
    reads the program's file into the buffer, the same twice as the program reads it, then `.DLL` lists the program and
    `TESTDLL.DLL` with their paths, and the variable's second write, and `Program terminated normally (0)`.
+3. `DEBUG C:\TESTS\PDBTEST.EXE`, its commands from `C:\PDBCMDS.TXT`: `PDBTEST.EXE` is built with `-gcodeview`, its
+   debugging information in `PDBTEST.PDB` beside it. `.DLL` names the PDB as where its debugging information came from,
+   `.SYM pdbtest_*` finds its function and its variable, `.LINE` gives the function's file and line and line 44's
+   address; `G @pdbtest_add` stops at the function, `G @pdbtest.c:44` at that line, where `D @pdbtest_tally L 8` shows
+   the variable's members, the count 1 and the total 0, and the program then ends normally.
 
 The log between `DBG-BEGIN` and `DBG-END` is printed, then a `PASS` or `FAIL` line for each check. Once every check has
 passed, the script deletes its disks in `build/<preset>/lemu/m29-debug` and keeps `serial.log` there; after a failure,

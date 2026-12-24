@@ -64,12 +64,21 @@ PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 printf '%s\r\n' 'G' '.WP RAX W 8' '.WP RCX X' '.WP RBX R 4' '.WP' 'G' 'T' 'G' 'G' 'G' 'G' '.DLL' 'G' '.WPC *' '.WP' \
     'G' 'Q' >"$commands"
 
+# PDBTEST.EXE, built with CodeView in PDBTEST.PDB beside it: its symbols and lines, a stop at its function, then at a
+# line of it, with its variable shown by its name.
+pdb_commands="$work/pdbcmds.txt"
+
+printf '%s\r\n' '.DLL' '.SYM pdbtest_*' '.LINE pdbtest_add' '.LINE pdbtest.c:44' 'G @pdbtest_add' 'G @pdbtest.c:44' \
+    'D @pdbtest_tally L 8' 'G' 'Q' >"$pdb_commands"
+
 printf '%s\r\n' 'PATH C:\DOS64' 'ECHO DBG-BEGIN > AUX' 'CD \TESTS' 'ECHO == alone > AUX' 'DBGTEST' \
     'ECHO EXIT %? > AUX' 'ECHO == debugged > AUX' 'DEBUG C:\TESTS\DBGTEST.EXE DEBUG < C:\DBGCMDS.TXT > AUX' \
-    'ECHO EXIT %? > AUX' 'ECHO DBG-END > AUX' 'REBOOT /P' >"$batch"
+    'ECHO EXIT %? > AUX' 'ECHO == pdb > AUX' 'DEBUG C:\TESTS\PDBTEST.EXE < C:\PDBCMDS.TXT > AUX' 'ECHO EXIT %? > AUX' \
+    'ECHO DBG-END > AUX' 'REBOOT /P' >"$batch"
 
 mcopy -o -i "$boot@@1M" "$batch" ::/AUTOEXEC.BAT
 mcopy -o -i "$boot@@1M" "$commands" ::/DBGCMDS.TXT
+mcopy -o -i "$boot@@1M" "$pdb_commands" ::/PDBCMDS.TXT
 
 rm -f "$log"
 # shellcheck disable=SC2086
@@ -136,6 +145,28 @@ if [ -n "$mark" ] && [ "$mark" = "$at" ]; then
     echo "PASS: the execution watchpoint stops at the function ($at)"
 else
     echo "FAIL: the execution watchpoint stops at the function (RCX $mark, RIP $at)"
+    failed=$((failed + 1))
+fi
+
+# PDBTEST.EXE and its PDB.
+check '.DLL names the PDB beside the program' 1 \
+    '^-?[0-9A-F]{16} [0-9A-F]{16}  C:\\TESTS\\PDBTEST\.EXE  C:\\TESTS\\PDBTEST\.PDB$'
+check '.SYM finds its function in the PDB' 1 '^-?[0-9A-F]{16}  function  pdbtest_add$'
+check 'and its variable' 1 '^-?[0-9A-F]{16}  data      pdbtest_tally$'
+check '.LINE gives the function'"'"'s file and line' 1 '^-?[0-9A-F]{16}  pdbtest_add  .*pdbtest\.c:40$'
+check 'and the address of line 44' 1 'pdbtest\.c:44  [0-9A-F]{16}  pdbtest_add\+[0-9A-F]+$'
+check 'D @pdbtest_tally shows its count 1 and total 0 there' 1 '^-?[0-9A-F]{16}  01 00 00 00 00 00 00 00 '
+check 'PDBTEST passes under DEBUG' 1 'PDBTEST\.EXE: all passed'
+
+pdb="$(sed -n '/== pdb/,$p' <<<"$out")"
+entry="$(grep -oE '^-?[0-9A-F]{16}  function  pdbtest_add$' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
+line="$(grep -oE 'pdbtest\.c:44  [0-9A-F]{16}' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
+stops="$(grep -oE 'RIP=[0-9A-F]{16}' <<<"$pdb" | cut -d= -f2 | tr '\n' ' ')"
+
+if [ -n "$entry" ] && [ -n "$line" ] && [ "$stops" = "$entry $line " ]; then
+    echo "PASS: G @pdbtest_add and G @pdbtest.c:44 stop at the function and the line ($stops)"
+else
+    echo "FAIL: G @pdbtest_add and G @pdbtest.c:44 stop at the function and the line ($entry $line: $stops)"
     failed=$((failed + 1))
 fi
 
