@@ -61,14 +61,59 @@ bool passwords_split(const char *path, char *clean, size_t size, passwords_given
                      bool (*exists)(void *context, const char *path), void *context);
 
 /**
- * Whether @p path, from the root of @p volume ("\\DIR\\NAME"), may be used: its directories gone through, and its last
- * name, if it exists, for @p needs (FS_DRDOS_NEEDS_*, 0 for nothing; reading a directory is going into it, which its
- * current directory needs no password for). The directories take the passwords @p given after their names, the last
- * name @p last, which the caller gives when that name was typed last, and every one @p global, the global password;
- * any may be NULL. @p current is the drive's current directory. FS_BAD_PASSWORD when a password is needed and was not
- * given, FS_OK otherwise: a name that is not there is left to the caller, which looks for it anyway.
+ * A volume as the passwords reach it: through the file system's driver, whatever it is. Paths are from the volume's
+ * root, "\\DIR\\NAME".
  */
-fs_status passwords_check(fs_volume *volume, const char *path, const char *current, uint16_t needs,
+typedef struct
+{
+    void *context;
+    bool  drdos;  ///< The volume keeps DR-DOS's passwords in its entries, rather than in FS_PASSWORD_FILE.
+
+    /** Finds the entry of a path, with its long and short names as the disk has them; the root is a directory. */
+    fs_status (*lookup)(void *context, const char *path, fs_entry *entry);
+
+    /** Reads a whole file into memory @c release frees: FS_NOT_FOUND when there is none. */
+    fs_status (*read)(void *context, const char *path, uint8_t **data, size_t *size);
+
+    /** Writes a whole file, made hidden and system when new; @p size 0 deletes it. */
+    fs_status (*write)(void *context, const char *path, const uint8_t *data, size_t size);
+
+    /** Gives an entry DR-DOS's password: its hash and rights, 0 removing it. */
+    fs_status (*set_drdos)(void *context, const char *path, uint16_t hash, uint16_t rights);
+
+    void *(*allocate)(size_t size);
+    void (*release)(void *pointer);
+} passwords_volume;
+
+/**
+ * Whether @p path, from the root of @p volume ("\\DIR\\NAME"), may be used: its directories gone through, and its
+ * last name, if it exists, for @p needs (FS_DRDOS_NEEDS_*, 0 for nothing; reading a directory is going into it, which
+ * its current directory needs no password for). The directories take the passwords @p given after their names, the
+ * last name @p last, which the caller gives when that name was typed last, and every one @p global, the global
+ * password; any may be NULL. @p current is the drive's current directory. FS_BAD_PASSWORD when a password is needed
+ * and was not given, FS_OK otherwise: a name that is not there is left to the caller, which looks for it anyway.
+ */
+fs_status passwords_check(const passwords_volume *volume, const char *path, const char *current, uint16_t needs,
                           const passwords_given *given, const char *last, const char *global);
+
+/** The password of what @p path names; rights 0 when it has none, as the root never has. */
+fs_status passwords_get(const passwords_volume *volume, const char *path, fs_password *out);
+
+/**
+ * Gives what @p path names @p password with @p rights, or removes its password with rights 0; @p salt, random, is
+ * used where the volume keeps salted hashes. FS_NAME_INVALID for a blank password, the root and FS_PASSWORD_FILE.
+ */
+fs_status passwords_set(const passwords_volume *volume, const char *path, uint16_t rights, const char *password,
+                        const uint8_t salt[FS_PASSWORD_SALT]);
+
+/** Gives the password of what @p path names the level @p rights; FS_NOT_FOUND when it has none. */
+fs_status passwords_set_level(const passwords_volume *volume, const char *path, uint16_t rights);
+
+/**
+ * Moves the password of the entry @p name of directory @p from to @p new_name of directory @p to, as it was renamed or
+ * moved; with @p to NULL forgets it, as it was deleted. On volumes with DR-DOS's fields the entry took it along.
+ */
+fs_status passwords_move(const passwords_volume *volume, const char *from, const char *name, const char *to,
+                         const char *new_name);
 
 #endif  // DOS64_KERNEL_FS_PASSWORDS_H

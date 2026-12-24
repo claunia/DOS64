@@ -2212,7 +2212,7 @@ first driver converted to it.
         SMB.SYS is their only user). The DDK Reference's chapter on installable file systems, and the reference tests'
         list. The system calls `DOS64_SYS_FS_ATTACH`, `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with
         `dos64_fs_attach()`, `dos64_fs_query_attach()` and `dos64_fs_ctl()` and their SDK Reference entries
-  - [ ] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
+  - [x] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
         `sfi_fileid`, the searches (their resumption with `FS_FINDFROMNAME`, `FS_EXIT`), canonical names with
         `iCurDirEnd`, the share set and the locks for local drivers, time stamps with `sfi_tstamp`, the critical
         errors of `FSH_DOVOLIO` and `FSH_CRITERROR`, and the `FSH_*` helpers; DR-DOS's passwords, delete protection,

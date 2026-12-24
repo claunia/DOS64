@@ -87,15 +87,14 @@ static bool read_config(netcfg *config, netcfg_error error, bool log)
 
     if(boot < 0) return false;
 
-    char       path[] = "?:\\DOS64\\NET.CFG";
-    fs_volume *volume;
-    fs_entry   entry;
-    size_t     length;
-    bool       read = false;
+    char     path[] = "?:\\DOS64\\NET.CFG";
+    fs_entry entry;
+    size_t   length;
+    bool     read = false;
 
     path[0] = (char)('A' + boot);
 
-    if(vfs_lookup(path, &volume, &entry) != FS_OK || entry.size > NETCFG_MAX_BYTES)
+    if(vfs_lookup(path, &entry) != FS_OK || entry.size > NETCFG_MAX_BYTES)
     {
         if(log) klog("net", "no %s: every card, by DHCP", path);
 

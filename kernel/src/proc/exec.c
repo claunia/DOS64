@@ -118,9 +118,8 @@ exec_type exec_detect(const uint8_t *file, size_t size, const char *path)
 
 int64_t exec_read_file(const char *path, uint64_t owner, uint64_t *region, size_t *size)
 {
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  status = vfs_lookup(path, &volume, &entry);
+    fs_entry  entry;
+    fs_status status = vfs_lookup(path, &entry);
 
     if(status != FS_OK) return syscall_fs_error(status);
 
@@ -207,13 +206,12 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
         path = typed;
     }
 
-    fs_status  resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
-    fs_volume *volume;
-    fs_entry   found;
-    char       appended[PATH_MAX_BYTES];
+    fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_entry  found;
+    char      appended[PATH_MAX_BYTES];
 
     // With APPEND /X, a program that is not there is looked for in its directories (D179).
-    if(resolved == FS_OK && vfs_lookup(canonical, &volume, &found) == FS_NOT_FOUND && parent &&
+    if(resolved == FS_OK && vfs_lookup(canonical, &found) == FS_NOT_FOUND && parent &&
        append_find(path, true, appended, sizeof(appended)))
         resolved = vfs_resolve(appended, &drive, canonical, sizeof(canonical));
 

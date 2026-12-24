@@ -18,7 +18,12 @@
  */
 /**
  * @file vfs.c
- * @brief The virtual filesystem: drives, their mounted volumes and current directories.
+ * @brief The virtual filesystem: drives, their volumes' VPBs and current directories, over the IFS manager (D392).
+ *
+ * A drive's volume is mounted by polling the file system drivers with FS_MOUNT. When removable media changes, the
+ * volume in the drive is mounted afresh; a volume of the same number and label is the one there was, which keeps its
+ * VPB and its open files, as a diskette taken out and put back does. One that went with files open on it is told so
+ * (MOUNT_VOL_REMOVED) and stays, without reaching a disk, until they are closed.
  */
 
 #include <base/format.h>
@@ -29,38 +34,23 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "dev/rtc.h"
+#include "fs/builtin.h"
 #include "fs/drives.h"
 #include "fs/security.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/critical.h"
+#include "proc/handles.h"
 #include "proc/hooks.h"
-
-#define IDENTITY_BYTES 90  ///< The boot sector's jump, OEM name, BPB, serial number and label.
 
 typedef struct
 {
-    fs_volume    *volume;
-    block_device *device;      ///< What the volume was mounted on.
-    uint32_t      generation;  ///< Media generation at mount.
-    uint32_t      users;       ///< Open files on the volume.
-    char          directory[FS_PATH_MAX];
-    uint64_t      locked_by;   ///< The process that locked the volume, or 0.
-    bool          identified;  ///< A diskette's volume, with its boot sector's identity kept.
-    uint8_t       identity[IDENTITY_BYTES];
+    unsigned short hvpb;        ///< The volume's VPB, 0 while none is mounted.
+    block_device  *device;      ///< What the volume was mounted on.
+    uint32_t       generation;  ///< Media generation at mount.
+    char           directory[FS_PATH_MAX];
+    uint64_t       locked_by;  ///< The process that locked the volume, or 0.
 } mounted_drive;
-
-/** A volume whose media went away while files were open on it; it is freed when they are closed. */
-typedef struct retired
-{
-    fs_volume      *volume;
-    uint32_t        users;
-    struct retired *next;
-} retired;
-
-static retired *retired_volumes;
-
-static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_exfat_driver, &fs_iso9660_driver, NULL};
 
 static mounted_drive       mounts[DRIVE_COUNT];
 static int                 current_drive;
@@ -86,18 +76,10 @@ static const nls_codepage *active_codepage(void) { return codepage ? codepage : 
  */
 static block_status io_failure = BLOCK_ERROR;
 
-static bool device_done(block_status status)
+void vfs_io_failed(block_status status)
 {
     if(status != BLOCK_OK) io_failure = status;
-
-    return status == BLOCK_OK;
 }
-
-static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
-{ return device_done(bcache_read(context, sector, count, buffer)); }
-
-static bool device_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
-{ return device_done(bcache_write(context, sector, count, buffer)); }
 
 void vfs_io_forget(void) { io_failure = BLOCK_ERROR; }
 
@@ -110,39 +92,24 @@ uint16_t vfs_io_error(void)
     return error;
 }
 
-static void device_now(fs_time *time)
-{
-    rtc_time now;
-
-    base_memset(time, 0, sizeof(*time));
-    clock_local(&now, NULL);
-
-    *time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
-}
+const nls_codepage *vfs_codepage(void) { return active_codepage(); }
 
 static void unmount(mounted_drive *m)
 {
-    if(m->volume)
-    {
-        if(m->volume->driver->flush) m->volume->driver->flush(m->volume);
+    if(m->hvpb) ifs_release(m->hvpb);
 
-        fs_unmount(m->volume);
-    }
-
-    m->volume = NULL;
+    m->hvpb = 0;
 }
 
 /** Lets a drive's volume go, as its media did: open files keep it, without reaching the disk, until they are closed. */
 static void retire(mounted_drive *m)
 {
-    retired *r = m->users ? kmalloc(sizeof(*r)) : NULL;
+    ifs_vpb *v = ifs_vpb_get(m->hvpb);
 
-    if(r)
+    if(v && v->users)
     {
-        *r              = (retired){m->volume, m->users, retired_volumes};
-        retired_volumes = r;
-        m->volume       = NULL;
-        m->users        = 0;
+        ifs_volume_removed(m->hvpb);
+        m->hvpb = 0;
     }
     else
         unmount(m);
@@ -152,6 +119,8 @@ static void retire(mounted_drive *m)
 
 void vfs_init(void)
 {
+    builtin_fsds_register();
+
     for(int i = 0; i < DRIVE_COUNT; i++) base_strlcpy(mounts[i].directory, "\\", sizeof(mounts[i].directory));
 
     current_drive = drives_boot() >= 0 ? drives_boot() : 2;
@@ -162,37 +131,6 @@ static const char *directory_of(void *context, int drive)
     (void)context;
 
     return mounts[drive].directory;
-}
-
-/** Reads the identity of the diskette in the drive: its boot sector's start, without the labels. */
-static bool identify(block_device *device, uint8_t identity[IDENTITY_BYTES])
-{
-    uint8_t *sector = kmalloc(device->sector_size);
-    bool     read   = sector && bcache_read(device, 0, 1, sector) == BLOCK_OK;
-
-    if(read)
-    {
-        base_memcpy(identity, sector, IDENTITY_BYTES);
-
-        // LABEL changes the boot sector's copy of the label, of FAT12 and FAT16 or of FAT32, not the disk.
-        base_memset(identity + 43, 0, 11);
-        base_memset(identity + 71, 0, 11);
-    }
-
-    kfree(sector);
-    return read;
-}
-
-/**
- * True when the diskette in the drive is the one @p m's volume was mounted from, as DOS 4 and later told by the
- * volume serial number: its volume stays, open files and all, when it was taken out and put back, as one floppy
- * drive for A: and B: needs.
- */
-static bool same_diskette(const mounted_drive *m, block_device *device)
-{
-    uint8_t identity[IDENTITY_BYTES];
-
-    return m->identified && identify(device, identity) && !base_memcmp(identity, m->identity, IDENTITY_BYTES);
 }
 
 /**
@@ -255,7 +193,39 @@ bool vfs_set_floppy_letter(int index)
     return true;
 }
 
-fs_status vfs_volume(int index, fs_volume **volume)
+/** Mounts the volume of drive @p d, @p index, on a VPB: the FSDs are polled with its first sector. */
+static fs_status mount(int index, const drive *d, unsigned short *hvpb)
+{
+    block_device *device = d->device;
+    uint8_t      *boot   = kmalloc(device->sector_size);
+
+    if(!boot) return FS_NO_MEMORY;
+
+    block_status read = bcache_read(device, 0, 1, boot);
+    fs_status    status;
+
+    if(read != BLOCK_OK)
+    {
+        vfs_io_failed(read);
+        status = FS_IO_ERROR;
+    }
+    else
+    {
+        const block_device *disk  = device;
+        uint16_t            flags = device->read_only ? VPI_READONLY : 0;
+
+        while(disk->parent) disk = disk->parent;
+
+        if(disk->removable) flags |= VPI_REMOVABLE;
+
+        status = ifs_mount(device, device->sector_size, device->sectors, flags, index, boot, hvpb);
+    }
+
+    kfree(boot);
+    return status;
+}
+
+fs_status vfs_volume(int index, unsigned short *hvpb)
 {
     const drive *d = drives_get(index);
 
@@ -271,14 +241,14 @@ fs_status vfs_volume(int index, fs_volume **volume)
     if(!d) return FS_NOT_FOUND;
 
     // A SUBST drive's files are its host's.
-    if(d->kind == DRIVE_SUBST) return vfs_volume(d->host, volume);
+    if(d->kind == DRIVE_SUBST) return vfs_volume(d->host, hvpb);
 
-    // A network drive's volume is made when the share is connected, and stays until it is disconnected.
+    // A network drive's volume is attached when the share is connected, and stays until it is disconnected.
     if(d->kind == DRIVE_NETWORK)
     {
-        if(!mounts[index].volume) return FS_NOT_READY;
+        if(!mounts[index].hvpb) return FS_NOT_READY;
 
-        *volume = mounts[index].volume;
+        *hvpb = mounts[index].hvpb;
         return FS_OK;
     }
 
@@ -296,18 +266,19 @@ fs_status vfs_volume(int index, fs_volume **volume)
     if(d->kind == DRIVE_FLOPPY) switch_floppy_letter(index, d, true);
 
     // Removable media is checked first; a changed one is mounted afresh.
+    bool changed = false;
+
     if(disk->removable)
     {
         block_check_media(disk);
 
-        // Open files keep the old volume, which no longer reaches the disk; it goes when they are closed. A diskette
-        // taken out and put back keeps its volume.
-        if(m->volume && (m->device != d->device || m->generation != disk->generation || !disk->media_present))
+        changed = m->hvpb && (m->device != d->device || m->generation != disk->generation || !disk->media_present);
+
+        // Open files keep the old volume, which no longer reaches the disk; it goes when they are closed.
+        if(changed && (m->device != d->device || !disk->media_present))
         {
-            if(m->device == d->device && disk->media_present && same_diskette(m, d->device))
-                m->generation = disk->generation;
-            else
-                retire(m);
+            retire(m);
+            changed = false;
         }
 
         // DOS's "Not ready reading drive A", for the critical-error handler.
@@ -318,51 +289,122 @@ fs_status vfs_volume(int index, fs_volume **volume)
         }
     }
 
-    if(!m->volume)
+    if(!m->hvpb || changed)
     {
-        fs_device device = {.sector_size = d->device->sector_size,
-                            .sectors     = d->device->sectors,
-                            .read_only   = d->device->read_only,
-                            .read        = device_read,
-                            .write       = device_write,
-                            .context     = d->device,
-                            .allocate    = kmalloc,
-                            .free        = kfree,
-                            .codepage    = active_codepage(),
-                            .now         = device_now};
-
-        fs_status status = fs_mount(&device, drivers, &m->volume);
+        unsigned short fresh  = 0;
+        fs_status      status = mount(index, d, &fresh);
 
         if(status != FS_OK)
         {
             // A boot sector that cannot be read is DOS's "Not ready reading drive A", or its "General failure".
             if(status == FS_IO_ERROR) critical_note(index, NULL, false, 0);
 
-            m->volume = NULL;
+            if(changed) retire(m);
+
             return status;
         }
 
-        m->device     = d->device;
+        // The same volume, put back, as a diskette taken out and put in again: the one there was stays.
+        if(changed && ifs_same_volume(fresh, m->hvpb))
+        {
+            ifs_volume_removed(fresh);
+            ifs_release(fresh);
+        }
+        else
+        {
+            if(changed) retire(m);
+
+            m->hvpb   = fresh;
+            m->device = d->device;
+        }
+
         m->generation = disk->generation;
-        m->identified = d->kind == DRIVE_FLOPPY && identify(d->device, m->identity);
     }
 
-    *volume = m->volume;
+    *hvpb = m->hvpb;
 
+    return FS_OK;
+}
+
+fs_status vfs_volume_info(int drive, fs_volume_info *info)
+{
+    unsigned short hvpb;
+    fs_status      status = vfs_volume(drive, &hvpb);
+
+    return status == FS_OK ? ifs_volume_info(hvpb, info) : status;
+}
+
+/** A name for the FSD of drive @p drive's volume @p hvpb, with the drive's current directory. */
+static void fill_target(int drive, unsigned short hvpb, const char *canonical, ifs_target *t)
+{
+    base_memset(&t->cdfsi, 0, sizeof(t->cdfsi));
+    base_memset(&t->cdfsd, 0, sizeof(t->cdfsd));
+    t->drive = drive;
+    t->hvpb  = hvpb;
+    base_strlcpy(t->name, canonical, sizeof(t->name));
+
+    t->cdfsi.cdi_hVPB      = hvpb;
+    t->cdfsi.cdi_end       = 2;
+    t->cdfsi.cdi_curdir[0] = (char)('A' + drive);
+    t->cdfsi.cdi_curdir[1] = ':';
+    base_strlcpy(t->cdfsi.cdi_curdir + 2, mounts[drive].directory, sizeof(t->cdfsi.cdi_curdir) - 2);
+    t->cdfsi.cdi_flags = (char)(CDI_ISCURRENT | (!base_strcmp(mounts[drive].directory, "\\") ? CDI_ISROOT : 0));
+
+    // Where the current directory ends in the name, when the name starts with it.
+    size_t length = base_strlen(t->cdfsi.cdi_curdir);
+
+    t->cur_end = 0xFFFF;
+
+    if(!base_strncasecmp(t->name, t->cdfsi.cdi_curdir, length) && (t->name[length] == '\\' || !t->name[length]))
+        t->cur_end = (unsigned short)length;
+}
+
+fs_status vfs_target(const char *path, ifs_target *target)
+{
+    char      canonical[FS_PATH_MAX];
+    int       drive;
+    fs_status status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+
+    if(status != FS_OK) return status;
+
+    unsigned short hvpb;
+
+    if((status = vfs_volume(drive, &hvpb)) != FS_OK) return status;
+
+    fill_target(drive, hvpb, canonical, target);
     return FS_OK;
 }
 
 /** Writes @p path ("\\DIR") of drive @p index anew for the new code page; the root when it is no longer there. */
 static void recode_directory(int index, const nls_codepage *from, const char *path, char *out, size_t size)
 {
-    fs_volume *volume = mounts[index].volume;
+    unsigned short hvpb = mounts[index].hvpb;
+    char           name[FS_PATH_MAX];
+    ifs_target    *t      = hvpb && base_strcmp(path, "\\") ? kmalloc(sizeof(*t)) : NULL;
+    fs_status      status = FS_NOT_FOUND;
 
-    if(!base_strcmp(path, "\\") || !volume || fs_walk_recode(volume, from, path, out, size) != FS_OK)
+    if(t)
     {
-        if(base_strcmp(path, "\\") && volume) klog("vfs", "%c:%s is not found in the new code page", 'A' + index, path);
+        name[0] = (char)('A' + index);
+        name[1] = ':';
+        base_strlcpy(name + 2, path, sizeof(name) - 2);
+        fill_target(index, hvpb, name, t);
 
-        base_strlcpy(out, volume ? "\\" : path, size);
+        uint16_t number = from->number;
+
+        status = ifs_fsctl_path(t, FSCTL_FUNC_RECODE, &number, sizeof(number), name, sizeof(name), NULL);
+        kfree(t);
     }
+
+    if(status != FS_OK)
+    {
+        if(base_strcmp(path, "\\") && hvpb) klog("vfs", "%c:%s is not found in the new code page", 'A' + index, path);
+
+        base_strlcpy(out, hvpb ? "\\" : path, size);
+        return;
+    }
+
+    base_strlcpy(out, name, size);
 }
 
 /** The part of @p path below the first @p skip names: "\\SUB" for "\\DIR\\SUB" and 1. */
@@ -391,10 +433,9 @@ void vfs_set_codepage(const nls_codepage *new_codepage)
     codepage = new_codepage;
 
     // Short names are bytes on disk: the volumes read them in the new code page from now on, as DOS did.
-    for(int i = 0; i < DRIVE_COUNT; i++)
-        if(mounts[i].volume) fs_set_codepage(mounts[i].volume, new_codepage);
+    uint16_t number = new_codepage->number;
 
-    for(retired *r = retired_volumes; r; r = r->next) fs_set_codepage(r->volume, new_codepage);
+    ifs_fsctl_all(FSCTL_FUNC_CODEPAGE, &number, sizeof(number));
 
     // The directories kept as text: a name given by its short name's bytes takes the characters they have now.
     char path[FS_PATH_MAX];
@@ -454,7 +495,7 @@ fs_status vfs_lock(int index, uint64_t owner)
     if(m->locked_by) return m->locked_by == owner ? FS_OK : FS_LOCKED;
 
     // Files open on it would be written to a volume that is changing under them.
-    if(m->users) return FS_LOCKED;
+    if(ifs_vpb_get(m->hvpb) && ifs_vpb_get(m->hvpb)->users) return FS_LOCKED;
 
     // The program that locks B: on A:'s drive asks for its diskette itself, as with DOS's IOCTL 440Fh.
     if(d->kind == DRIVE_FLOPPY) switch_floppy_letter(index, d, false);
@@ -487,7 +528,9 @@ fs_status vfs_remove_disk(block_device *disk)
 {
     // All or nothing: a volume in use keeps the whole disk.
     for(int i = 0; i < DRIVE_COUNT; i++)
-        if(on_disk(drives_get(i), disk) && (mounts[i].users || mounts[i].locked_by)) return FS_LOCKED;
+        if(on_disk(drives_get(i), disk) &&
+           ((ifs_vpb_get(mounts[i].hvpb) && ifs_vpb_get(mounts[i].hvpb)->users) || mounts[i].locked_by))
+            return FS_LOCKED;
 
     for(int i = 0; i < DRIVE_COUNT; i++)
         if(on_disk(drives_get(i), disk))
@@ -503,14 +546,7 @@ fs_status vfs_remove_disk(block_device *disk)
 bool vfs_locked_by(int index, uint64_t owner)
 { return index >= 0 && index < DRIVE_COUNT && owner && mounts[index].locked_by == owner; }
 
-void vfs_flush_all(void)
-{
-    for(int i = 0; i < DRIVE_COUNT; i++)
-        if(mounts[i].volume && mounts[i].volume->driver->flush) mounts[i].volume->driver->flush(mounts[i].volume);
-
-    for(retired *r = retired_volumes; r; r = r->next)
-        if(r->volume->driver->flush) r->volume->driver->flush(r->volume);
-}
+void vfs_flush_all(void) { ifs_shutdown(sft_commit_all); }
 
 void vfs_process_ended(uint64_t owner)
 {
@@ -518,47 +554,19 @@ void vfs_process_ended(uint64_t owner)
         if(mounts[i].locked_by == owner) vfs_unlock(i, owner);
 }
 
-void vfs_hold(fs_volume *volume)
+void vfs_release(unsigned short hvpb)
 {
-    for(int i = 0; i < DRIVE_COUNT; i++)
-        if(mounts[i].volume == volume)
-        {
-            mounts[i].users++;
-            return;
-        }
+    ifs_vpb *v = ifs_vpb_get(hvpb);
+
+    // Its media is gone, and with its last user so is it: nothing is written back.
+    if(v && v->removed && !v->users) ifs_release(hvpb);
 }
 
-void vfs_release(fs_volume *volume)
+bool vfs_valid(unsigned short hvpb)
 {
-    for(int i = 0; i < DRIVE_COUNT; i++)
-        if(mounts[i].volume == volume)
-        {
-            if(mounts[i].users) mounts[i].users--;
+    ifs_vpb *v = ifs_vpb_get(hvpb);
 
-            return;
-        }
-
-    for(retired **link = &retired_volumes; *link; link = &(*link)->next)
-        if((*link)->volume == volume)
-        {
-            retired *r = *link;
-
-            if(--r->users) return;
-
-            // Its media is gone: nothing is written back.
-            fs_unmount(r->volume);
-            *link = r->next;
-            kfree(r);
-            return;
-        }
-}
-
-bool vfs_valid(fs_volume *volume)
-{
-    for(retired *r = retired_volumes; r; r = r->next)
-        if(r->volume == volume) return false;
-
-    return true;
+    return v && !v->removed;
 }
 
 fs_status vfs_device(const char *path, char device[9])
@@ -600,38 +608,10 @@ fs_status vfs_device(const char *path, char device[9])
         base_strlcpy(directory + 2, "\\", sizeof(directory) - 2);
     }
 
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  status = vfs_lookup(directory, &volume, &entry);
+    fs_entry  entry;
+    fs_status status = vfs_lookup(directory, &entry);
 
     return status == FS_OK && (entry.attributes & FS_ATTR_DIRECTORY) ? FS_OK : FS_NOT_DIRECTORY;
-}
-
-fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry *directory, char *name, size_t size)
-{
-    char      canonical[FS_PATH_MAX];
-    fs_status status = vfs_resolve(path, drive, canonical, sizeof(canonical));
-
-    if(status != FS_OK) return status;
-
-    // "C:" has no last name; otherwise it follows the last backslash.
-    char *last = base_strrchr(canonical, '\\');
-
-    if(!last || !last[1]) return FS_NAME_INVALID;
-
-    if(base_strlen(last + 1) >= size) return FS_NAME_INVALID;
-
-    base_strlcpy(name, last + 1, size);
-    last[last == canonical + 2 ? 1 : 0] = '\0';
-
-    if((status = vfs_volume(*drive, volume)) != FS_OK) return status;
-
-    status = fs_walk(*volume, canonical + 2, directory);
-
-    if(status == FS_OK && !(directory->attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
-
-    // A missing directory on the way is DOS's "path not found".
-    return status == FS_NOT_FOUND ? FS_NOT_DIRECTORY : status;
 }
 
 int vfs_current_drive(void) { return current_drive; }
@@ -841,18 +821,46 @@ bool vfs_subst_in_use(int host, const char *canonical)
     return false;
 }
 
-fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry)
+fs_status vfs_lookup(const char *path, fs_entry *entry)
 {
-    char      canonical[FS_PATH_MAX];
-    int       drive;
-    fs_status status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    ifs_target *t = kmalloc(sizeof(*t));
 
-    if(status == FS_OK) status = vfs_volume(drive, volume);
+    if(!t) return FS_NO_MEMORY;
 
-    // The canonical path is "C:\...": the part from the backslash names the entry on the volume.
-    if(status == FS_OK) status = fs_walk(*volume, canonical + 2, entry);
+    fs_status status = vfs_target(path, t);
 
+    if(status == FS_OK) status = ifs_info(t, entry);
+
+    kfree(t);
     return status;
+}
+
+bool vfs_current_prefix(const char *canonical)
+{
+    if(!canonical[0] || canonical[1] != ':') return false;
+
+    int    host   = (canonical[0] | 0x20) - 'a';
+    size_t length = base_strlen(canonical);
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+        char         current[FS_PATH_MAX];
+        int          at = i;
+
+        if(!d || d->kind == DRIVE_NETWORK) continue;
+
+        current[0] = (char)('A' + i);
+        current[1] = ':';
+        base_strlcpy(current + 2, mounts[i].directory, sizeof(current) - 2);
+
+        // A SUBST drive's current directory, and its own directory, are its host's.
+        if(follow_subst(&at, current, sizeof(current)) != FS_OK || at != host) continue;
+
+        if(!base_strncasecmp(current, canonical, length) && (current[length] == '\\' || !current[length])) return true;
+    }
+
+    return false;
 }
 
 /** Number of names in a canonical directory: 0 for "\\", 2 for "\\DIR\\SUB". */
@@ -868,13 +876,12 @@ static int depth(const char *directory)
 
 fs_status vfs_change_directory(const char *path)
 {
-    char       canonical[FS_PATH_MAX];
-    int        written, drive;
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  status = resolve_written(path, &written, canonical, sizeof(canonical));
-    char       at[FS_PATH_MAX];
-    int        host;
+    char           canonical[FS_PATH_MAX];
+    int            written, drive;
+    unsigned short hvpb;
+    fs_status      status = resolve_written(path, &written, canonical, sizeof(canonical));
+    char           at[FS_PATH_MAX];
+    int            host;
 
     if(status == FS_OK && vfs_joined(written)) status = FS_NOT_FOUND;
 
@@ -885,12 +892,32 @@ fs_status vfs_change_directory(const char *path)
     host = drive;
 
     if(status == FS_OK) status = follow_join(&drive, canonical, sizeof(canonical), at, sizeof(at));
-    if(status == FS_OK) status = vfs_volume(drive, &volume);
-    // The directory is kept with its names as the disk has them, whatever case they were given in.
-    char named[FS_PATH_MAX];
+    if(status == FS_OK) status = vfs_volume(drive, &hvpb);
 
-    if(status == FS_OK) status = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
-    if(status == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
+    // The directory is kept with its names as the disk has them, whatever case they were given in.
+    char        named[FS_PATH_MAX];
+    ifs_target *t = status == FS_OK ? kmalloc(sizeof(*t)) : NULL;
+
+    if(status == FS_OK && !t) status = FS_NO_MEMORY;
+
+    if(status == FS_OK)
+    {
+        fill_target(drive, hvpb, canonical, t);
+
+        // The root is always there; another directory is checked by its FSD.
+        if(base_strcmp(canonical + 2, "\\")) status = ifs_chdir(t);
+
+        if(status == FS_OK) status = ifs_named(t, named, sizeof(named));
+
+        // The FSD's name has the drive, which the directory kept does not.
+        if(status == FS_OK) base_memmove(named, named + 2, base_strlen(named + 2) + 1);
+
+        if(status == FS_OK && !named[0]) base_strlcpy(named, "\\", sizeof(named));
+
+        if(status == FS_NOT_FOUND) status = FS_NOT_DIRECTORY;
+    }
+
+    kfree(t);
 
     if(status != FS_OK) return status;
 
@@ -929,16 +956,84 @@ fs_status vfs_add_network(int index, fs_volume *volume)
 {
     const drive *d = drives_get(index);
 
-    if(!d || d->kind != DRIVE_NETWORK || mounts[index].volume) return FS_EXISTS;
+    if(!d || d->kind != DRIVE_NETWORK || mounts[index].hvpb) return FS_EXISTS;
 
-    mounts[index].volume = volume;
-    mounts[index].users  = 0;
+    // The old redirector's share, until its driver is an FSD of its own, is a drive attached to a built-in one.
+    unsigned short hvpb = ifs_vpb_new(&builtin_redirector_fsd, index);
+
+    if(!hvpb) return FS_NO_MEMORY;
+
+    if(fsd_adopt(volume, &ifs_vpb_get(hvpb)->fsd_part, hvpb))
+    {
+        ifs_vpb_get(hvpb)->fsd = NULL;
+        return FS_NO_MEMORY;
+    }
+
+    mounts[index].hvpb = hvpb;
     base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
-    fs_set_codepage(volume, active_codepage());
     return FS_OK;
 }
 
-bool vfs_network_busy(int index) { return index >= 0 && index < DRIVE_COUNT && mounts[index].users; }
+fs_status vfs_attach_drive(int index, const ifs_fsd *fsd, void *data, unsigned short length)
+{
+    char name[3] = {(char)('A' + index), ':', '\0'};
+
+    if(index < 0 || index >= DRIVE_COUNT || drives_get(index) || mounts[index].hvpb) return FS_EXISTS;
+
+    if(drives_add_network(index, fsd->name) < 0) return FS_EXISTS;
+
+    unsigned short hvpb = ifs_vpb_new(fsd, index);
+    struct cdfsd   cdfsd;
+    int            error = hvpb ? 0 : ERROR_NOT_ENOUGH_MEMORY;
+
+    base_memset(&cdfsd, 0, sizeof(cdfsd));
+
+    if(!error)
+        error = fsd->attach ? fsd->attach(FSA_ATTACH, name, &ifs_vpb_get(hvpb)->fsd_part, &cdfsd, data, &length)
+                            : ERROR_NOT_SUPPORTED;
+
+    if(error)
+    {
+        if(hvpb) ifs_vpb_get(hvpb)->fsd = NULL;
+
+        drives_remove_network(index);
+        return ifs_status(error);
+    }
+
+    mounts[index].hvpb = hvpb;
+    base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
+    return FS_OK;
+}
+
+fs_status vfs_detach_drive(int index)
+{
+    const drive   *d       = drives_get(index);
+    ifs_vpb       *v       = d && d->kind == DRIVE_NETWORK ? ifs_vpb_get(mounts[index].hvpb) : NULL;
+    char           name[3] = {(char)('A' + index), ':', '\0'};
+    struct cdfsd   cdfsd;
+    unsigned short length = 0;
+
+    if(!v || v->fsd->kernel_checks) return FS_NOT_FOUND;
+
+    if(v->users) return FS_SHARING_VIOLATION;
+
+    base_memset(&cdfsd, 0, sizeof(cdfsd));
+
+    int error = v->fsd->attach ? v->fsd->attach(FSA_DETACH, name, &v->fsd_part, &cdfsd, NULL, &length) : 0;
+
+    if(error) return ifs_status(error);
+
+    vfs_drive_gone(index);
+    drives_remove_network(index);
+    return FS_OK;
+}
+
+bool vfs_network_busy(int index)
+{
+    ifs_vpb *v = index >= 0 && index < DRIVE_COUNT ? ifs_vpb_get(mounts[index].hvpb) : NULL;
+
+    return v && v->users;
+}
 
 fs_status vfs_remove_network(int index, bool force)
 {
@@ -947,7 +1042,7 @@ fs_status vfs_remove_network(int index, bool force)
     if(!d || d->kind != DRIVE_NETWORK) return FS_NOT_FOUND;
 
     // Files open on the share keep its volume until they are closed, when that is wanted.
-    if(mounts[index].users && !force) return FS_LOCKED;
+    if(vfs_network_busy(index) && !force) return FS_LOCKED;
 
     vfs_drive_gone(index);
     return FS_OK;
@@ -957,7 +1052,7 @@ void vfs_drive_gone(int index)
 {
     if(index < 0 || index >= DRIVE_COUNT) return;
 
-    if(mounts[index].volume) retire(&mounts[index]);
+    if(mounts[index].hvpb) retire(&mounts[index]);
 
     mounts[index].locked_by = 0;
     vfs_drive_ended(index);
@@ -985,48 +1080,121 @@ void vfs_drive_ended(int index)
 
 fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context)
 {
-    fs_volume *volume;
-    fs_entry   directory, entry;
-    fs_dir    *dir;
-    fs_status  status = vfs_lookup(path, &volume, &directory);
+    char        pattern[FS_PATH_MAX];
+    ifs_target *t      = kmalloc(sizeof(*t));
+    fs_entry   *entry  = kmalloc(sizeof(*entry));
+    size_t      length = base_strlen(path);
+    fs_status   status = t && entry ? FS_OK : FS_NO_MEMORY;
 
-    if(status != FS_OK) return status;
+    // Every entry of the directory: "DIR\*".
+    if(status == FS_OK && length + 3 > sizeof(pattern)) status = FS_NAME_INVALID;
 
-    if(!(directory.attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+    if(status == FS_OK)
+    {
+        base_strlcpy(pattern, path, sizeof(pattern));
 
-    status = volume->driver->dir_open(volume, &directory, &dir);
+        if(length && pattern[length - 1] != '\\' && pattern[length - 1] != '/' && pattern[length - 1] != ':')
+            base_strlcat(pattern, "\\", sizeof(pattern));
 
-    if(status != FS_OK) return status;
+        base_strlcat(pattern, "*", sizeof(pattern));
+        status = vfs_target(pattern, t);
+    }
 
-    while((status = volume->driver->dir_read(dir, &entry)) == FS_OK)
-        if(!visit(context, &entry)) break;
+    if(status == FS_OK)
+    {
+        ifs_search search;
+        uint64_t   position;
 
-    volume->driver->dir_close(dir);
+        status = ifs_find_first(t, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | FS_ATTR_DIRECTORY, &search, entry, &position);
 
-    return status == FS_END ? FS_OK : status;
+        while(status == FS_OK && visit(context, entry)) status = ifs_find_next(&search, entry, &position);
+
+        if(search.hvpb)
+        {
+            unsigned short hvpb = search.hvpb;
+
+            ifs_find_close(&search);
+            vfs_release(hvpb);
+        }
+
+        if(status == FS_END) status = FS_OK;
+    }
+
+    kfree(entry);
+    kfree(t);
+    return status;
+}
+
+/** Opens a file of a path for the kernel, through its FSD: existing, or made with @p attributes when @p create. */
+static fs_status open_path(const char *path, uint32_t mode, bool create, uint8_t attributes, ifs_file *file)
+{
+    ifs_target *t = kmalloc(sizeof(*t));
+
+    if(!t) return FS_NO_MEMORY;
+
+    fs_status status = vfs_target(path, t);
+
+    if(status == FS_OK)
+        status = ifs_open(t, mode,
+                          create ? OPEN_ACTION_REPLACE_IF_EXISTS | OPEN_ACTION_CREATE_IF_NEW
+                                 : OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW,
+                          attributes, file, NULL);
+
+    kfree(t);
+    return status;
+}
+
+static void close_file(ifs_file *file)
+{
+    unsigned short hvpb = file->hvpb;
+
+    ifs_close(file, FS_CL_FORSYS);
+    vfs_release(hvpb);
 }
 
 fs_status vfs_read_file(const char *path, void *buffer, size_t size, size_t *done)
 {
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_file   *file;
-    fs_status  status = vfs_lookup(path, &volume, &entry);
+    ifs_file  file;
+    fs_status status = open_path(path, DOS64_OPEN_READ, false, 0, &file);
 
     *done = 0;
 
-    if(status != FS_OK) return status;
+    if(status != FS_OK) return status == FS_LOCKED ? FS_IS_DIRECTORY : status;
 
-    if(entry.attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
-
-    status = volume->driver->file_open(volume, &entry, &file);
-
-    if(status != FS_OK) return status;
-
-    status = volume->driver->file_read(file, 0, buffer, size, done);
-    volume->driver->file_close(file);
+    status = ifs_read(&file, buffer, size, done);
+    close_file(&file);
 
     return status;
+}
+
+fs_status vfs_write_file(const char *path, const void *data, size_t size, uint8_t attributes)
+{
+    ifs_file  file;
+    size_t    done   = 0;
+    fs_status status = open_path(path, DOS64_OPEN_READ_WRITE, true, attributes, &file);
+
+    if(status != FS_OK) return status;
+
+    status = ifs_write(&file, data, size, &done);
+
+    if(status == FS_OK && done != size) status = FS_NO_SPACE;
+
+    close_file(&file);
+    return status;
+}
+
+fs_status vfs_delete_file(const char *path)
+{
+    ifs_target *t = kmalloc(sizeof(*t));
+
+    if(!t) return FS_NO_MEMORY;
+
+    fs_status status = vfs_target(path, t);
+
+    if(status == FS_OK) status = ifs_delete(t);
+
+    kfree(t);
+    return status == FS_NOT_FOUND ? FS_OK : status;
 }
 
 static bool log_name(void *context, const fs_entry *entry)
@@ -1041,14 +1209,11 @@ static bool log_name(void *context, const fs_entry *entry)
 void vfs_show_boot_drive(void)
 {
     int            drive = drives_boot();
-    fs_volume     *volume;
     fs_volume_info info;
 
     if(drive < 0) return;
 
-    fs_status status = vfs_volume(drive, &volume);
-
-    if(status == FS_OK) status = volume->driver->info(volume, &info);
+    fs_status status = vfs_volume_info(drive, &info);
 
     if(status != FS_OK)
     {
@@ -1074,10 +1239,9 @@ static bool path_exists(void *context, const char *path)
 {
     (void)context;
 
-    fs_volume *volume;
-    fs_entry   entry;
+    fs_entry entry;
 
-    return vfs_lookup(path, &volume, &entry) == FS_OK;
+    return vfs_lookup(path, &entry) == FS_OK;
 }
 
 bool vfs_take_passwords(char *path, size_t size, passwords_given *given)
@@ -1090,23 +1254,159 @@ bool vfs_take_passwords(char *path, size_t size, passwords_given *given)
     return true;
 }
 
+/** A name of a drive's volume, "X:" and @p path from its root. */
+static void drive_name(const vfs_passwords *v, const char *path, char *name, size_t size)
+{
+    name[0] = (char)('A' + v->drive);
+    name[1] = ':';
+    base_strlcpy(name + 2, path, size - 2);
+}
+
+static fs_status pw_lookup(void *context, const char *path, fs_entry *entry)
+{
+    vfs_passwords *v = context;
+
+    if(!base_strcmp(path, "\\"))
+    {
+        base_memset(entry, 0, sizeof(*entry));
+        entry->attributes = FS_ATTR_DIRECTORY;
+        return FS_OK;
+    }
+
+    ifs_target *t = kmalloc(sizeof(*t));
+
+    if(!t) return FS_NO_MEMORY;
+
+    // A search for the name gives it with both its names, as the disk has them.
+    drive_name(v, path, t->name, sizeof(t->name));
+    fill_target(v->drive, v->hvpb, t->name, t);
+
+    const char *name = base_strrchr(path, '\\') + 1;
+    ifs_search  search;
+    uint64_t    position;
+    fs_status   status =
+        ifs_find_first(t, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | FS_ATTR_DIRECTORY, &search, entry, &position);
+
+    while(status == FS_OK && nls_utf8_casecmp(entry->name, name) &&
+          !(entry->short_name[0] && !nls_utf8_casecmp(entry->short_name, name)))
+        status = ifs_find_next(&search, entry, &position);
+
+    if(search.hvpb)
+    {
+        ifs_find_close(&search);
+        vfs_release(v->hvpb);
+    }
+
+    kfree(t);
+    return status == FS_END ? FS_NOT_FOUND : status;
+}
+
+static fs_status pw_read(void *context, const char *path, uint8_t **data, size_t *size)
+{
+    vfs_passwords *v = context;
+    char           name[FS_PATH_MAX];
+    ifs_file       file;
+    ifs_target    *t = kmalloc(sizeof(*t));
+
+    *data = NULL;
+    *size = 0;
+
+    if(!t) return FS_NO_MEMORY;
+
+    drive_name(v, path, name, sizeof(name));
+    fill_target(v->drive, v->hvpb, name, t);
+
+    fs_status status =
+        ifs_open(t, DOS64_OPEN_READ, OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW, 0, &file, NULL);
+
+    kfree(t);
+
+    if(status != FS_OK) return status;
+
+    size_t length = file.fsi.sfi_sizel > 0x100000 ? 0 : (size_t)file.fsi.sfi_sizel, done = 0;
+
+    if(!length || !(*data = kmalloc(length)))
+        status = length ? FS_NO_MEMORY : FS_CORRUPT;
+    else if((status = ifs_read(&file, *data, length, &done)) == FS_OK && done != length)
+        status = FS_CORRUPT;
+
+    if(status != FS_OK)
+    {
+        kfree(*data);
+        *data = NULL;
+    }
+    else
+        *size = length;
+
+    close_file(&file);
+    return status;
+}
+
+static fs_status pw_write(void *context, const char *path, const uint8_t *data, size_t size)
+{
+    vfs_passwords *v = context;
+    char           name[FS_PATH_MAX];
+
+    drive_name(v, path, name, sizeof(name));
+
+    return size ? vfs_write_file(name, data, size, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM) : vfs_delete_file(name);
+}
+
+/** FSCTL_FUNC_DRDOS_PASSWORD on @p path: rights and hash, or with the root whether the volume keeps them. */
+static fs_status drdos_password(const vfs_passwords *v, const char *path, uint16_t hash, uint16_t rights)
+{
+    ifs_target          *t        = kmalloc(sizeof(*t));
+    FSCTL_DRDOS_PASSWORD password = {rights, hash};
+
+    if(!t) return FS_NO_MEMORY;
+
+    drive_name(v, path, t->name, sizeof(t->name));
+    fill_target(v->drive, v->hvpb, t->name, t);
+
+    fs_status status = ifs_fsctl_path(t, FSCTL_FUNC_DRDOS_PASSWORD, &password, sizeof(password), NULL, 0, NULL);
+
+    kfree(t);
+    return status;
+}
+
+static fs_status pw_set_drdos(void *context, const char *path, uint16_t hash, uint16_t rights)
+{ return drdos_password(context, path, hash, rights); }
+
+void vfs_passwords_of(int drive, unsigned short hvpb, vfs_passwords *out)
+{
+    out->drive         = drive;
+    out->hvpb          = hvpb;
+    out->ops.context   = out;
+    out->ops.lookup    = pw_lookup;
+    out->ops.read      = pw_read;
+    out->ops.write     = pw_write;
+    out->ops.set_drdos = pw_set_drdos;
+    out->ops.allocate  = kmalloc;
+    out->ops.release   = kfree;
+    out->ops.drdos     = drdos_password(out, "\\", 0, 0) == FS_OK;
+}
+
 fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_given *given, bool typed_last,
                               bool pattern)
 {
-    char       canonical[FS_PATH_MAX];
-    int        drive;
-    fs_volume *volume;
+    char           canonical[FS_PATH_MAX];
+    int            drive;
+    unsigned short hvpb;
 
     // What cannot be resolved or mounted fails as it is used.
-    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK || vfs_volume(drive, &volume) != FS_OK)
+    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK || vfs_volume(drive, &hvpb) != FS_OK)
         return FS_OK;
 
     // A share's server keeps its own rights.
     if(drives_get(drive) && drives_get(drive)->kind == DRIVE_NETWORK) return FS_OK;
 
+    vfs_passwords volume;
+
+    vfs_passwords_of(drive, hvpb, &volume);
+
     char *last = base_strrchr(canonical, '\\');
 
-    if(last && last[1] && fs_password_is_file(last + 1) && !fs_password_drdos_volume(volume)) return FS_NOT_FOUND;
+    if(last && last[1] && fs_password_is_file(last + 1) && !volume.ops.drdos) return FS_NOT_FOUND;
 
     if(pattern)
     {
@@ -1118,6 +1418,6 @@ fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_
         typed_last                          = false;
     }
 
-    return passwords_check(volume, canonical + 2, vfs_current_directory(drive), needs, given,
+    return passwords_check(&volume.ops, canonical + 2, vfs_current_directory(drive), needs, given,
                            typed_last && given ? given->last : NULL, global_password[0] ? global_password : NULL);
 }

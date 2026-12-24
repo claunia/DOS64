@@ -34,6 +34,7 @@
 #include <fs/fs.h>
 
 #include "dev/chardev.h"
+#include "fs/ifs.h"
 #include "proc/sharing.h"
 
 #define PROCESS_HANDLES 256
@@ -45,18 +46,11 @@ typedef struct open_file
     uint32_t           mode;        ///< DOS64_OPEN_* flags.
     const char_device *device;      ///< For a device; NULL for a file.
 
-    // A file.
-    fs_volume *volume;
-    fs_file   *file;
-    fs_entry   entry;
-    int        drive;
-    uint64_t   position;
-    uint64_t   size;  ///< As this entry's writes left it.
-
-    // Times DOS64_SYS_SET_FILE_TIMES gave: created, modified, accessed. Closing a file that was written to stamps it,
-    // so they are put back after it closes.
-    bool    times_given[3];
-    fs_time times[3];
+    // A file: its entry's kernel's part and FSD's part, with its position, size and times (D392).
+    bool     is_file;
+    int      drive;
+    ifs_file ifs;
+    char     name[FS_PATH_MAX];  ///< Canonical, as it was opened, for FSH_NAMEFROMSFN.
 } open_file;
 
 struct process;
@@ -71,14 +65,23 @@ open_file *sft_alloc(void);
 /** Drops a reference; the last one closes the file or device. */
 void sft_release(open_file *f);
 
-/** True when a file open in the system file table is @p entry of @p volume: deleting or renaming it is refused. */
-bool sft_entry_open(const fs_volume *volume, const fs_entry *entry);
+/** The entry of system file number @p sfn, or NULL when it is free. */
+open_file *sft_entry(unsigned long sfn);
 
 /**
- * Whether @p entry of @p volume may be opened with the DOS64_OPEN_* @p mode, as the sharing modes of the entries of the
- * system file table that have it open allow (D264).
+ * True when a file open in the system file table is the file @p file_id of the volume @p hvpb: deleting or renaming it
+ * is refused (D261).
  */
-share_answer sft_share_check(const fs_volume *volume, const fs_entry *entry, uint32_t mode, bool read_only);
+bool sft_entry_open(unsigned short hvpb, uint64_t file_id);
+
+/**
+ * Whether the file @p file_id of the volume @p hvpb may be opened with the DOS64_OPEN_* @p mode, as the sharing modes
+ * of the entries of the system file table that have it open allow (D264).
+ */
+share_answer sft_share_check(unsigned short hvpb, uint64_t file_id, uint32_t mode, bool read_only);
+
+/** FS_COMMIT_ALL for every open file, as buffers are committed and at shutdown. */
+void sft_commit_all(void);
 
 /** Gives @p f the lowest free handle of @p p. Returns it, or a negated DOS64_E_TOO_MANY_OPEN. */
 int64_t handle_install(struct process *p, open_file *f, bool inherit);

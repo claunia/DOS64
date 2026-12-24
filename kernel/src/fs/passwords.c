@@ -22,6 +22,7 @@
  */
 
 #include <base/string.h>
+#include <fs/path.h>
 #include <nls/codepage.h>
 
 #include "fs/passwords.h"
@@ -135,12 +136,95 @@ static bool next_name(const char **at, char *name, size_t size)
     return true;
 }
 
-fs_status passwords_check(fs_volume *volume, const char *path, const char *current, uint16_t needs,
+/** Writes @p directory, a path from the root, and @p name joined to @p out. */
+static bool join(const char *directory, const char *name, char *out, size_t size)
+{
+    size_t length = base_strlen(directory);
+
+    if(length + base_strlen(name) + 2 > size) return false;
+
+    base_strlcpy(out, directory, size);
+
+    if(!length || out[length - 1] != '\\') base_strlcat(out, "\\", size);
+
+    base_strlcat(out, name, size);
+    return true;
+}
+
+/** Splits a path from the root into its directory and its last name; false for the root. */
+static bool split_path(const char *path, char *directory, size_t size, const char **name)
+{
+    const char *last = base_strrchr(path, '\\');
+
+    if(!last || !last[1]) return false;
+
+    size_t length = last == path ? 1 : (size_t)(last - path);
+
+    if(length >= size) return false;
+
+    base_memcpy(directory, path, length);
+    directory[length] = '\0';
+    *name             = last + 1;
+    return true;
+}
+
+/** The password file of a directory: its bytes, none when it is not there. */
+static fs_status load(const passwords_volume *v, const char *directory, uint8_t **data, size_t *size)
+{
+    char path[FS_PATH_MAX];
+
+    *data = NULL;
+    *size = 0;
+
+    if(!join(directory, FS_PASSWORD_FILE, path, sizeof(path))) return FS_NAME_INVALID;
+
+    fs_status status = v->read(v->context, path, data, size);
+
+    return status == FS_NOT_FOUND ? FS_OK : status;
+}
+
+/** Writes the password file of a directory anew, or deletes it when no record is left. */
+static fs_status store(const passwords_volume *v, const char *directory, const uint8_t *data, size_t size)
+{
+    char path[FS_PATH_MAX];
+
+    if(!join(directory, FS_PASSWORD_FILE, path, sizeof(path))) return FS_NAME_INVALID;
+
+    return v->write(v->context, path, data, size);
+}
+
+/** The password of @p entry, in @p directory. */
+static fs_status password_of(const passwords_volume *v, const char *directory, const fs_entry *entry, fs_password *out)
+{
+    base_memset(out, 0, sizeof(*out));
+
+    if(entry->drdos_rights)
+    {
+        out->rights     = entry->drdos_rights;
+        out->drdos      = true;
+        out->drdos_hash = entry->drdos_hash;
+        return FS_OK;
+    }
+
+    if(v->drdos) return FS_OK;
+
+    uint8_t  *data;
+    size_t    size;
+    fs_status status = load(v, directory, &data, &size);
+
+    if(status == FS_OK) status = fs_password_file_find(data, size, entry->name, out);
+
+    if(data) v->release(data);
+
+    return status;
+}
+
+fs_status passwords_check(const passwords_volume *volume, const char *path, const char *current, uint16_t needs,
                           const passwords_given *given, const char *last, const char *global)
 {
-    fs_entry  directory, entry;
-    char      name[FS_NAME_MAX], here[FS_NAME_MAX];
-    fs_status status = volume->driver->root(volume, &directory);
+    fs_entry  entry;
+    char      name[FS_NAME_MAX], here[FS_NAME_MAX], directory[FS_PATH_MAX] = "\\", walked[FS_PATH_MAX];
+    fs_status status = FS_OK;
 
     // Whether the names so far are those of the current directory, or of one above it.
     bool on_current = current != NULL;
@@ -150,7 +234,8 @@ fs_status passwords_check(fs_volume *volume, const char *path, const char *curre
         const char *rest    = path;
         bool        is_last = !next_name(&rest, here, sizeof(here));
 
-        if(fs_lookup(volume, &directory, name, &entry) != FS_OK) return FS_OK;
+        if(!join(directory, name, walked, sizeof(walked)) || volume->lookup(volume->context, walked, &entry) != FS_OK)
+            return FS_OK;
 
         if(on_current)
             on_current = next_name(&current, here, sizeof(here)) &&
@@ -165,7 +250,7 @@ fs_status passwords_check(fs_volume *volume, const char *path, const char *curre
         {
             fs_password kept;
 
-            if((status = fs_password_get(volume, &directory, &entry, &kept)) != FS_OK) return status;
+            if((status = password_of(volume, directory, &entry, &kept)) != FS_OK) return status;
 
             if((kept.rights & wanted) && !(is_last && fs_password_matches(&kept, last)) &&
                !fs_password_matches(&kept, given_for(given, &entry)) && !fs_password_matches(&kept, global))
@@ -176,8 +261,123 @@ fs_status passwords_check(fs_volume *volume, const char *path, const char *curre
 
         if(!(entry.attributes & FS_ATTR_DIRECTORY)) return FS_OK;
 
-        directory = entry;
+        base_strlcpy(directory, walked, sizeof(directory));
     }
 
     return status;
+}
+
+fs_status passwords_get(const passwords_volume *volume, const char *path, fs_password *out)
+{
+    char        directory[FS_PATH_MAX];
+    const char *name;
+    fs_entry    entry;
+
+    base_memset(out, 0, sizeof(*out));
+
+    // The root has no entry, and so no password.
+    if(!split_path(path, directory, sizeof(directory), &name)) return FS_OK;
+
+    fs_status status = volume->lookup(volume->context, path, &entry);
+
+    return status == FS_OK ? password_of(volume, directory, &entry, out) : status;
+}
+
+/** Rewrites a directory's password file: without @p name's record, with @p record's for @p new_name. */
+static fs_status edit(const passwords_volume *v, const char *directory, const char *name, const char *new_name,
+                      const fs_password *record)
+{
+    uint8_t  *data, *made;
+    size_t    size, made_size;
+    fs_status status = load(v, directory, &data, &size);
+
+    if(status == FS_OK)
+        status = fs_password_file_edit(data, size, name, new_name, record, v->allocate, v->release, &made, &made_size);
+
+    // Nothing was there, nor is: the file is not written.
+    if(status == FS_OK && (size || made_size)) status = store(v, directory, made, made_size);
+
+    if(status == FS_OK && made) v->release(made);
+
+    if(data) v->release(data);
+
+    return status;
+}
+
+fs_status passwords_set(const passwords_volume *volume, const char *path, uint16_t rights, const char *password,
+                        const uint8_t salt[FS_PASSWORD_SALT])
+{
+    char        directory[FS_PATH_MAX];
+    const char *name;
+    fs_entry    entry;
+    fs_password made;
+    uint8_t     field[FS_DRDOS_PASSWORD_LENGTH];
+
+    if(!split_path(path, directory, sizeof(directory), &name) || fs_password_is_file(name)) return FS_NAME_INVALID;
+
+    if(rights && !fs_drdos_password_field(password, field)) return FS_NAME_INVALID;
+
+    fs_status status = volume->lookup(volume->context, path, &entry);
+
+    if(status != FS_OK) return status;
+
+    if(volume->drdos)
+        return volume->set_drdos(volume->context, path, rights ? fs_drdos_password_hash(field) : 0, rights);
+
+    if(rights && (status = fs_password_make(rights, password, salt, &made)) != FS_OK) return status;
+
+    return edit(volume, directory, entry.name, entry.name, rights ? &made : NULL);
+}
+
+fs_status passwords_set_level(const passwords_volume *volume, const char *path, uint16_t rights)
+{
+    char        directory[FS_PATH_MAX];
+    const char *name;
+    fs_entry    entry;
+    fs_password kept;
+
+    if(!rights) return FS_NAME_INVALID;
+
+    if(!split_path(path, directory, sizeof(directory), &name)) return FS_NOT_FOUND;
+
+    fs_status status = volume->lookup(volume->context, path, &entry);
+
+    if(status != FS_OK) return status;
+
+    if(entry.drdos_rights) return volume->set_drdos(volume->context, path, entry.drdos_hash, rights);
+
+    if(volume->drdos) return FS_NOT_FOUND;
+
+    if((status = password_of(volume, directory, &entry, &kept)) != FS_OK) return status;
+
+    if(!kept.rights) return FS_NOT_FOUND;
+
+    kept.rights = rights;
+    return edit(volume, directory, entry.name, entry.name, &kept);
+}
+
+fs_status passwords_move(const passwords_volume *volume, const char *from, const char *name, const char *to,
+                         const char *new_name)
+{
+    if(volume->drdos || fs_password_is_file(name)) return FS_OK;
+
+    uint8_t    *data;
+    size_t      size;
+    fs_password kept;
+    fs_status   status = load(volume, from, &data, &size);
+
+    if(status == FS_OK) status = fs_password_file_find(data, size, name, &kept);
+
+    if(data) volume->release(data);
+
+    // Nothing to move: the file is not even written.
+    if(status != FS_OK || !kept.rights) return status;
+
+    bool same = to && !nls_utf8_casecmp(from, to);
+
+    status = edit(volume, from, name, same ? new_name : NULL, same ? &kept : NULL);
+
+    if(status != FS_OK || !to || same) return status;
+
+    return edit(volume, to, new_name, new_name, &kept);
 }

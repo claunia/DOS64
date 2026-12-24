@@ -81,7 +81,10 @@ dos64_add_kernel_image(kernel
     src/core/work.c
     src/dev/chardev.c
     src/dev/framebuffer.c
+    src/fs/builtin.c
     src/fs/drives.c
+    src/fs/fsh.c
+    src/fs/ifs.c
     src/fs/passwords.c
     src/fs/security.c
     src/fs/vfs.c
@@ -135,7 +138,8 @@ dos64_add_kernel_image(kernel
     src/proc/umem.c
     src/proc/lowmem.c
     src/proc/dpmi.c
-    src/proc/video.c)
+    src/proc/video.c
+    ../drivers/fs/fsd.c)
 # The built-in code page 437 fonts, from the FreeDOS CPIDOS package.
 set(DOS64_EGA_CPI "${PROJECT_SOURCE_DIR}/third_party/cpidos/decompressed/EGA.CPI")
 
@@ -159,7 +163,8 @@ foreach(cpi EGA EGA2 EGA3 EGA4 EGA5 EGA6 EGA7 EGA8 EGA9 EGA10 EGA11 EGA12 EGA13 
                      DESTINATION DOS64/${cpi}.CPI)
 endforeach()
 
-target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
+target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include"
+                                          "${PROJECT_SOURCE_DIR}/drivers/fs")
 
 # The functions <dos64/driver.h> declares are exported, and dos64krnl.lib lets drivers import them.
 target_compile_definitions(kernel PRIVATE DOS64_KERNEL_BUILD=1)

@@ -152,10 +152,9 @@ DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes)
 
 DOS64_KERNEL_API void *dos64k_read_file(const char *path, size_t max, size_t *size, int *error)
 {
-    char       full[FS_PATH_MAX];
-    fs_volume *volume;
-    fs_entry   entry;
-    int        boot = drives_boot();
+    char     full[FS_PATH_MAX];
+    fs_entry entry;
+    int      boot = drives_boot();
 
     *size = 0;
 
@@ -172,7 +171,7 @@ DOS64_KERNEL_API void *dos64k_read_file(const char *path, size_t max, size_t *si
         path = full;
     }
 
-    fs_status status = vfs_lookup(path, &volume, &entry);
+    fs_status status = vfs_lookup(path, &entry);
 
     if(status != FS_OK || (entry.attributes & FS_ATTR_DIRECTORY))
     {
@@ -686,9 +685,8 @@ static void protect(const pe_image *image, uint64_t base, uint64_t pages)
 
 static int64_t load(const char *path, const char *arguments)
 {
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  found = vfs_lookup(path, &volume, &entry);
+    fs_entry  entry;
+    fs_status found = vfs_lookup(path, &entry);
 
     if(found != FS_OK) return syscall_fs_error(found);
     if(entry.size < 64 || entry.size > DRIVER_MAX_BYTES) return -DOS64_E_BAD_FORMAT;

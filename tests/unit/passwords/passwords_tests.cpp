@@ -21,6 +21,7 @@
  * @brief Unit tests for the kernel's checks of passwords, as DR DOS 6 made them, on FAT16 and FAT32 images.
  */
 
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <string>
@@ -109,6 +110,79 @@ TEST(Passwords, SplitKeepsNamesWithTheirOwnSemicolon)
 
 namespace
 {
+/** The passwords' view of a lib/fs volume, as the kernel's is of a volume through its FSD. */
+fs_status lookup(void *context, const char *path, fs_entry *entry)
+{ return fs_walk(static_cast<fs_volume *>(context), path, entry); }
+
+fs_status read_file(void *context, const char *path, uint8_t **data, size_t *size)
+{
+    auto    *v = static_cast<fs_volume *>(context);
+    fs_entry entry;
+    fs_file *file;
+    size_t   done = 0;
+
+    *data = nullptr;
+    *size = 0;
+
+    fs_status status = fs_walk(v, path, &entry);
+
+    if(status != FS_OK) return status;
+
+    *data = static_cast<uint8_t *>(malloc(entry.size ? entry.size : 1));
+
+    if((status = v->driver->file_open(v, &entry, &file)) != FS_OK) return status;
+
+    status = v->driver->file_read(file, 0, *data, entry.size, &done);
+    v->driver->file_close(file);
+    *size = done;
+    return status;
+}
+
+fs_status write_file(void *context, const char *path, const uint8_t *data, size_t size)
+{
+    auto       *v = static_cast<fs_volume *>(context);
+    fs_entry    entry, directory;
+    std::string dir(path), name;
+    size_t      slash = dir.rfind('\\');
+
+    name = dir.substr(slash + 1);
+    dir  = slash ? dir.substr(0, slash) : "\\";
+
+    bool exists = fs_walk(v, path, &entry) == FS_OK;
+
+    if(!size) return exists ? v->driver->remove(v, &entry) : FS_OK;
+
+    if(!exists)
+    {
+        EXPECT_EQ(fs_walk(v, dir.c_str(), &directory), FS_OK);
+        EXPECT_EQ(v->driver->create(v, &directory, name.c_str(), FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, &entry), FS_OK);
+    }
+
+    fs_file *file;
+    size_t   done = 0;
+
+    EXPECT_EQ(v->driver->file_open(v, &entry, &file), FS_OK);
+    v->driver->file_truncate(file, 0);
+
+    fs_status status = v->driver->file_write(file, 0, data, size, &done);
+
+    v->driver->file_close(file);
+    return status;
+}
+
+fs_status set_drdos(void *context, const char *path, uint16_t hash, uint16_t rights)
+{
+    auto    *v = static_cast<fs_volume *>(context);
+    fs_entry entry;
+
+    fs_status status = fs_walk(v, path, &entry);
+
+    return status == FS_OK ? v->driver->set_drdos_password(v, &entry, hash, rights) : status;
+}
+
+passwords_volume view(fs_volume *v)
+{ return {v, fs_password_drdos_volume(v), lookup, read_file, write_file, set_drdos, malloc, free}; }
+
 class Checks : public ::testing::TestWithParam<const char *>
 {
 protected:
@@ -171,7 +245,9 @@ protected:
     {
         Split s = split(written);
 
-        return passwords_check(volume, s.clean.c_str(), current, needs, &s.given, s.given.last, global);
+        passwords_volume v = view(volume);
+
+        return passwords_check(&v, s.clean.c_str(), current, needs, &s.given, s.given.last, global);
     }
 };
 }  // namespace
@@ -242,4 +318,44 @@ TEST_P(Checks, TheGlobalPasswordOpensEverythingItIs)
     EXPECT_EQ(check("\\P\\Q", FS_DRDOS_NEEDS_READ, "\\", "fpw"), FS_BAD_PASSWORD);
     EXPECT_EQ(check("\\P\\Q", FS_DRDOS_NEEDS_READ, "\\", "dpw"), FS_OK);
     EXPECT_EQ(check("\\T\\R.TXT", FS_DRDOS_NEEDS_READ, "\\", ""), FS_BAD_PASSWORD);
+}
+
+TEST_P(Checks, PasswordsAreSetMovedAndForgottenThroughTheVolume)
+{
+    passwords_volume v = view(volume);
+    fs_password      kept;
+
+    // PASSWORD /W:NEW, then /R keeping it.
+    ASSERT_EQ(passwords_set(&v, "\\T\\PLAIN.TXT", FS_DRDOS_LEVEL_WRITE, "new", salt), FS_OK);
+    ASSERT_EQ(passwords_get(&v, "\\T\\PLAIN.TXT", &kept), FS_OK);
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_WRITE);
+    EXPECT_TRUE(fs_password_matches(&kept, "new"));
+    EXPECT_EQ(check("\\T\\PLAIN.TXT", FS_DRDOS_NEEDS_READ), FS_OK);
+    EXPECT_EQ(passwords_set_level(&v, "\\T\\PLAIN.TXT", FS_DRDOS_LEVEL_READ), FS_OK);
+    EXPECT_EQ(check("\\T\\PLAIN.TXT", FS_DRDOS_NEEDS_READ), FS_BAD_PASSWORD);
+    EXPECT_EQ(check("\\T\\PLAIN.TXT;new", FS_DRDOS_NEEDS_READ), FS_OK);
+
+    // lib/fs reads what the kernel wrote, as PASSWORD and the kernel share the volume.
+    fs_entry t, plain;
+
+    ASSERT_EQ(fs_walk(volume, "\\T", &t), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\T\\PLAIN.TXT", &plain), FS_OK);
+    ASSERT_EQ(fs_password_get(volume, &t, &plain, &kept), FS_OK);
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_READ);
+
+    // Moved to \P as MOVED.TXT, it keeps its password.
+    fs_entry p, moved;
+
+    ASSERT_EQ(fs_walk(volume, "\\P", &p), FS_OK);
+    ASSERT_EQ(volume->driver->rename(volume, &plain, &p, "MOVED.TXT", &moved), FS_OK);
+    ASSERT_EQ(passwords_move(&v, "\\T", "PLAIN.TXT", "\\P", "MOVED.TXT"), FS_OK);
+    EXPECT_EQ(check("\\P;dpw\\MOVED.TXT", FS_DRDOS_NEEDS_READ), FS_BAD_PASSWORD);
+    EXPECT_EQ(check("\\P;dpw\\MOVED.TXT;new", FS_DRDOS_NEEDS_READ), FS_OK);
+
+    // Removed, its password goes; the root has none to give.
+    ASSERT_EQ(passwords_set(&v, "\\P\\MOVED.TXT", 0, "", salt), FS_OK);
+    ASSERT_EQ(passwords_get(&v, "\\P\\MOVED.TXT", &kept), FS_OK);
+    EXPECT_EQ(kept.rights, 0);
+    EXPECT_EQ(passwords_set(&v, "\\", FS_DRDOS_LEVEL_READ, "x", salt), FS_NAME_INVALID);
+    EXPECT_EQ(passwords_set_level(&v, "\\T\\D.TXT", FS_DRDOS_LEVEL_READ), FS_OK);
 }

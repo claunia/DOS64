@@ -83,7 +83,7 @@ static int64_t sys_console_status(syscall_frame *frame)
 
     if(f->device) return f->device->input_ready(f->device) ? 1 : 0;
 
-    return f->position < f->size ? 1 : 0;
+    return f->ifs.fsi.sfi_positionl < f->ifs.fsi.sfi_sizel ? 1 : 0;
 }
 
 static int64_t sys_console_write(syscall_frame *frame)
@@ -208,7 +208,7 @@ static int64_t sys_console_line(syscall_frame *frame)
         {
             open_file *f = handle_get(process_current(), DOS64_STDIN);
 
-            if(f) f->position--;
+            if(f && f->is_file) f->ifs.fsi.sfi_positionl--;
         }
     }
 

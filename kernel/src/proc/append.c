@@ -109,8 +109,7 @@ bool append_find(const char *path, bool searching, char *found, size_t size)
 
         if(n && n + base_strlen(name) + 2 <= size)
         {
-            fs_volume *volume;
-            fs_entry   entry;
+            fs_entry entry;
 
             base_strlcpy(found, d, size);
 
@@ -121,7 +120,7 @@ bool append_find(const char *path, bool searching, char *found, size_t size)
             // A wildcard is searched for where it is; a name must be there.
             if(base_strchr(name, '*') || base_strchr(name, '?')) return true;
 
-            if(vfs_lookup(found, &volume, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) return true;
+            if(vfs_lookup(found, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) return true;
         }
 
         if(!end) break;

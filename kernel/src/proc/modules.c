@@ -324,10 +324,9 @@ static bool try_directory(const char *directory, size_t length, const char *name
 
     base_memcpy(path + at, name, base_strlen(name) + 1);
 
-    fs_volume *volume;
-    fs_entry   entry;
+    fs_entry entry;
 
-    return vfs_lookup(path, &volume, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY);
+    return vfs_lookup(path, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY);
 }
 
 /** Looks for a DLL in the program's directory, \DOS64 on the boot drive, then the PATH. */

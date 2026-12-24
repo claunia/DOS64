@@ -613,15 +613,14 @@ static bool apply(void *context, const config_line *line)
         case CONFIG_CHAIN:
         {
             // DR-DOS's: the rest is another file's, when there is one; without it, this one goes on (D244).
-            char       path[sizeof(chained)];
-            fs_volume *volume;
-            fs_entry   entry;
+            char     path[sizeof(chained)];
+            fs_entry entry;
 
             copy_value(path, sizeof(path), line->value, line->value_length);
 
             if(!line->value_length)
                 error_at(line);
-            else if(vfs_lookup(path, &volume, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY))
+            else if(vfs_lookup(path, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY))
             {
                 base_strlcpy(chained, path, sizeof(chained));
                 return false;
@@ -713,10 +712,9 @@ static int64_t sys_config_info(syscall_frame *frame)
 /** Reads a CONFIG.SYS file, or gives NULL when there is none. */
 static char *read_config_file(const char *path, size_t *length)
 {
-    fs_volume *volume;
-    fs_entry   entry;
+    fs_entry entry;
 
-    if(vfs_lookup(path, &volume, &entry) != FS_OK || entry.size == 0 || entry.size > CONFIG_MAX_BYTES)
+    if(vfs_lookup(path, &entry) != FS_OK || entry.size == 0 || entry.size > CONFIG_MAX_BYTES)
     {
         klog("config", "no %s", path);
         return NULL;

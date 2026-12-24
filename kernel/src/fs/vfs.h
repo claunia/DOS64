@@ -18,11 +18,12 @@
  */
 /**
  * @file vfs.h
- * @brief The virtual filesystem: drives, their mounted volumes and current directories.
+ * @brief The virtual filesystem: drives, their volumes' VPBs and current directories, over the IFS manager (D392).
  *
- * Each drive's volume is mounted the first time it is used, with whichever filesystem driver recognises it, and
- * mounted again when removable media changes. Paths are UTF-8 and resolved like DOS does, against the current drive
- * and each drive's current directory.
+ * Each drive's volume is mounted the first time it is used, by polling the file system drivers with FS_MOUNT, and
+ * mounted again when removable media changes; a volume found again, the same number and label, keeps its VPB and its
+ * open files. Paths are UTF-8 and resolved like DOS does, against the current drive and each drive's current
+ * directory, and reach the FSDs canonical, through the router (fs/ifs.h).
  */
 
 #ifndef DOS64_KERNEL_FS_VFS_H
@@ -32,9 +33,13 @@
 #include <fs/path.h>
 
 #include "block/block.h"
+#include "fs/ifs.h"
 #include "fs/passwords.h"
 
-/** Sets the current drive to the boot drive and every current directory to the root. */
+/**
+ * Registers the built-in file system drivers, FAT's, exFAT's and CDs', on lib/fs, and sets the current drive to the
+ * boot drive and every current directory to the root.
+ */
 void vfs_init(void);
 
 /**
@@ -44,8 +49,14 @@ void vfs_init(void);
  */
 void vfs_set_codepage(const nls_codepage *codepage);
 
-/** The volume of a drive, mounting it if needed. */
-fs_status vfs_volume(int drive, fs_volume **volume);
+/** The active code page, 437 until CHCP or COUNTRY sets another. */
+const nls_codepage *vfs_codepage(void);
+
+/** The VPB of a drive's volume, mounting it if needed. */
+fs_status vfs_volume(int drive, unsigned short *hvpb);
+
+/** What a drive's volume is: its file system, label, serial number and clusters. */
+fs_status vfs_volume_info(int drive, fs_volume_info *info);
 
 /**
  * The DOS error for the FS_IO_ERROR a filesystem returned: why the last sector read or write it asked for failed, as
@@ -55,6 +66,9 @@ uint16_t vfs_io_error(void);
 
 /** Forgets why a sector failed before: each system call starts without a reason recorded. */
 void vfs_io_forget(void);
+
+/** Records why a sector an FSD asked for failed, for vfs_io_error(). */
+void vfs_io_failed(block_status status);
 
 /** Whether A: and B: are one floppy drive. */
 bool vfs_single_floppy(void);
@@ -117,7 +131,6 @@ void vfs_drive_gone(int index);
 /** Forgets the current directory of a drive that went away, such as a SUBST drive. */
 void vfs_drive_ended(int index);
 
-/** Counts an open file on a volume, so that a media change keeps the volume for it. */
 /**
  * Locks drive @p index for process @p owner: the volume is dismounted, and until it is unlocked no program can use
  * its files. FS_LOCKED when another process holds it or files are open on it.
@@ -145,13 +158,14 @@ void vfs_process_ended(uint64_t owner);
  */
 void vfs_flush_all(void);
 
-void vfs_hold(fs_volume *volume);
-
-/** Undoes vfs_hold(); a volume whose media went away is freed with its last open file. */
-void vfs_release(fs_volume *volume);
+/** After an open file or a search of a VPB closed: a volume whose media went away is let go with its last. */
+void vfs_release(unsigned short hvpb);
 
 /** False for a volume whose media went away: its files must not be used. */
-bool vfs_valid(fs_volume *volume);
+bool vfs_valid(unsigned short hvpb);
+
+/** Whether @p canonical ("C:\DIR") is a drive's current directory or a SUBST drive's directory, or above one. */
+bool vfs_current_prefix(const char *canonical);
 
 /**
  * Whether a path names a character device, as DOS did: in any directory that exists, and in \\DEV, "NUL",
@@ -161,13 +175,13 @@ bool vfs_valid(fs_volume *volume);
 fs_status vfs_device(const char *path, char device[9]);
 
 /**
- * Finds the directory a path's last name would go in, for creating it: the drive, the volume, the directory entry and
- * the name. FS_NOT_DIRECTORY when the directory does not exist.
+ * Makes a path a name for its FSD: resolved to its drive and canonical form, its drive's volume mounted, and the
+ * drive's current directory with it.
  */
-fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry *directory, char *name, size_t size);
+fs_status vfs_target(const char *path, ifs_target *target);
 
 /** Finds what a path names. */
-fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry);
+fs_status vfs_lookup(const char *path, fs_entry *entry);
 
 /**
  * Takes the passwords a program gave after names out of @p path (D239), in place: what is left is the path vfs's other
@@ -185,11 +199,31 @@ bool vfs_take_passwords(char *path, size_t size, passwords_given *given);
 fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_given *given, bool typed_last,
                               bool pattern);
 
+/** A drive's volume as the passwords reach it, through its FSD. */
+typedef struct
+{
+    passwords_volume ops;
+    int              drive;
+    unsigned short   hvpb;
+} vfs_passwords;
+
+/** Makes @p out the passwords' view of drive @p drive's volume @p hvpb. */
+void vfs_passwords_of(int drive, unsigned short hvpb, vfs_passwords *out);
+
 /** Sets the global password (D239), tried for every file and directory; NULL or "" removes it. */
 void vfs_set_global_password(const char *password);
 
 /** Gives network drive @p index the volume of its share, which is unmounted when the drive goes (D131). */
 fs_status vfs_add_network(int index, fs_volume *volume);
+
+/**
+ * Attaches drive @p index to the remote FSD @p fsd with FS_ATTACH, giving it @p length bytes of @p data, as OS/2's
+ * DosFSAttach: FS_EXISTS when the letter is in use, or the FSD's error.
+ */
+fs_status vfs_attach_drive(int index, const ifs_fsd *fsd, void *data, unsigned short length);
+
+/** Detaches a drive vfs_attach_drive() attached: FS_SHARING_VIOLATION while files or searches are open on it. */
+fs_status vfs_detach_drive(int index);
 
 /** Whether files are open on network drive @p index. */
 bool vfs_network_busy(int index);
@@ -202,6 +236,12 @@ fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry
 
 /** Reads a whole file, up to @p size bytes, into @p buffer. */
 fs_status vfs_read_file(const char *path, void *buffer, size_t size, size_t *done);
+
+/** Writes a whole file, made when it is not there, with @p attributes, and emptied first when it is. */
+fs_status vfs_write_file(const char *path, const void *data, size_t size, uint8_t attributes);
+
+/** Deletes a file; FS_OK when it is not there. */
+fs_status vfs_delete_file(const char *path);
 
 /** Logs the boot drive's volume and the names in its root directory. */
 void vfs_show_boot_drive(void);

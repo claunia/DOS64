@@ -26,11 +26,13 @@
 
 #include <fs/fs.h>
 
+#include "fs/ifs.h"
+
 /**
- * Deletes @p victim, the file @p path names ("C:\DIR\NAME.TXT"), from @p volume, the volume of drive @p index (0 for
+ * Deletes @p victim, the file @p path names ("C:\DIR\NAME.TXT") and @p target is for its FSD, of drive @p index (0 for
  * A:), as the drive's protection says: the Sentry moves it into \SENTRY, the Tracker records where it was first.
  */
-fs_status protect_remove(int index, fs_volume *volume, const fs_entry *victim, const char *path);
+fs_status protect_remove(int index, ifs_target *target, const fs_entry *victim, const char *path);
 
 /** Registers DOS64_SYS_SET_PROTECTION, DOS64_SYS_GET_PROTECTION and DOS64_SYS_PURGE_SENTRY. */
 void protect_syscalls_init(void);

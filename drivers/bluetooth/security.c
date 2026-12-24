@@ -150,15 +150,14 @@ static void keys_path(char path[24])
 /** Reads BLUETOOTH.INI: false when the boot drive is not there yet, to try again later. */
 static bool read_keys(void)
 {
-    char       path[24];
-    fs_volume *volume;
-    fs_entry   entry;
+    char     path[24];
+    fs_entry entry;
 
     if(drives_boot() < 0) return false;
 
     keys_path(path);
 
-    if(vfs_lookup(path, &volume, &entry) != FS_OK) return true;
+    if(vfs_lookup(path, &entry) != FS_OK) return true;
 
     if(entry.size > KEYS_FILE_MAX)
     {
@@ -206,24 +205,13 @@ static bool read_keys(void)
 /** Writes BLUETOOTH.INI, or removes it when no device is paired. */
 static fs_status write_keys(void)
 {
-    char       path[24], name[FS_NAME_MAX];
-    int        drive;
-    fs_volume *volume;
-    fs_entry   directory, entry;
+    char path[24];
 
     if(drives_boot() < 0) return FS_NOT_READY;
 
     keys_path(path);
 
-    fs_status status = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
-
-    if(status != FS_OK) return status;
-
-    bool exists = fs_lookup(volume, &directory, name, &entry) == FS_OK;
-
-    if(!bond_count) return exists && volume->driver->remove ? volume->driver->remove(volume, &entry) : FS_OK;
-
-    if(!volume->driver->create || !volume->driver->file_write) return FS_READ_ONLY;
+    if(!bond_count) return vfs_delete_file(path);
 
     size_t size = bt_keys_write(bonds, bond_count, NULL, 0);
     char  *text = kmalloc(size);
@@ -232,23 +220,11 @@ static fs_status write_keys(void)
 
     bt_keys_write(bonds, bond_count, text, size);
 
-    if(!exists) status = volume->driver->create(volume, &directory, name, 0, &entry);
-
-    fs_file *file;
-    size_t   done = 0;
-
-    if(status == FS_OK && (status = volume->driver->file_open(volume, &entry, &file)) == FS_OK)
-    {
-        status = volume->driver->file_truncate(file, 0);
-
-        if(status == FS_OK) status = volume->driver->file_write(file, 0, text, size, &done);
-
-        volume->driver->file_close(file);
-    }
+    fs_status status = vfs_write_file(path, text, size, 0);
 
     base_memset(text, 0, size);
     kfree(text);
-    return status == FS_OK && done != size ? FS_NO_SPACE : status;
+    return status;
 }
 
 static void save_now(void)

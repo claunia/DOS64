@@ -26,6 +26,7 @@
 #include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "mm/kheap.h"
 #include "proc/syscalls.h"
 
 /** Drive letters, A: to Z:, until LASTDRIVE= says otherwise. */
@@ -73,11 +74,8 @@ static int64_t sys_drive_info(syscall_frame *frame)
 
     if(!d) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    fs_volume     *volume;
     fs_volume_info info;
-    fs_status      status = vfs_volume(index, &volume);
-
-    if(status == FS_OK) status = volume->driver->info(volume, &info);
+    fs_status      status = vfs_volume_info(index, &info);
 
     if(status != FS_OK) return syscall_fs_error(status);
 
@@ -106,11 +104,11 @@ static int64_t sys_drive_info(syscall_frame *frame)
 
 static int64_t sys_set_label(syscall_frame *frame)
 {
-    char       label[64];
-    int        asked = SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
-    int        drive = drive_of(SYSCALL_ARG0(frame));
-    fs_volume *volume;
-    int64_t    status = user_string(label, (const char *)SYSCALL_ARG1(frame), sizeof(label));
+    char           label[64];
+    int            asked = SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
+    int            drive = drive_of(SYSCALL_ARG0(frame));
+    unsigned short hvpb;
+    int64_t        status = user_string(label, (const char *)SYSCALL_ARG1(frame), sizeof(label));
 
     if(status < 0) return status;
 
@@ -119,22 +117,46 @@ static int64_t sys_set_label(syscall_frame *frame)
     // A SUBST drive has no label of its own, nor an assigned letter (D177).
     if(drives_get(drive)->kind == DRIVE_SUBST || asked != drive) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    fs_status result = vfs_volume(drive, &volume);
+    fs_status result = vfs_volume(drive, &hvpb);
 
-    if(result == FS_OK && !volume->driver->set_label) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
-
-    if(result == FS_OK) result = volume->driver->set_label(volume, label);
+    if(result == FS_OK) result = ifs_set_label(hvpb, label);
 
     return syscall_fs_error(result);
 }
 
+/**
+ * The directory @p path names, as the disk names it ("\\DIR"), on drive @p host: FS_NOT_DIRECTORY when it is no
+ * directory.
+ */
+static fs_status named_directory(const char *path, int *host, char *named, size_t size)
+{
+    ifs_target *t      = kmalloc(sizeof(*t));
+    fs_entry   *e      = kmalloc(sizeof(*e));
+    fs_status   result = t && e ? vfs_target(path, t) : FS_NO_MEMORY;
+
+    if(result == FS_OK) result = ifs_info(t, e);
+    if(result == FS_OK && !(e->attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
+    if(result == FS_OK) result = ifs_named(t, named, size);
+
+    // Without its drive.
+    if(result == FS_OK)
+    {
+        *host = t->drive;
+        base_memmove(named, named + 2, base_strlen(named + 2) + 1);
+
+        if(!named[0]) base_strlcpy(named, "\\", size);
+    }
+
+    kfree(t);
+    kfree(e);
+    return result;
+}
+
 static int64_t sys_subst(syscall_frame *frame)
 {
-    char       path[FS_PATH_MAX], canonical[FS_PATH_MAX], named[FS_PATH_MAX];
-    int        index = (int)SYSCALL_ARG0(frame) - 1, host;
-    fs_volume *volume;
-    fs_entry   entry;
-    int64_t    status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
+    char    path[FS_PATH_MAX], named[FS_PATH_MAX];
+    int     index = (int)SYSCALL_ARG0(frame) - 1, host = 0;
+    int64_t status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
 
     if(status < 0) return status;
 
@@ -142,11 +164,7 @@ static int64_t sys_subst(syscall_frame *frame)
     if(index < 0 || index >= last_drive || drives_get(index)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     // The directory where it really is, with its names as the disk has them.
-    fs_status result = vfs_resolve(path, &host, canonical, sizeof(canonical));
-
-    if(result == FS_OK) result = vfs_volume(host, &volume);
-    if(result == FS_OK) result = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
-    if(result == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
+    fs_status result = named_directory(path, &host, named, sizeof(named));
 
     if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);
 
@@ -205,11 +223,9 @@ static bool joinable(int index)
 
 static int64_t sys_join(syscall_frame *frame)
 {
-    char       path[FS_PATH_MAX], canonical[FS_PATH_MAX], named[FS_PATH_MAX];
-    int        index = (int)SYSCALL_ARG0(frame) - 1, host, entries = 0;
-    fs_volume *volume;
-    fs_entry   entry;
-    int64_t    status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
+    char    path[FS_PATH_MAX], canonical[FS_PATH_MAX], named[FS_PATH_MAX];
+    int     index = (int)SYSCALL_ARG0(frame) - 1, host, entries = 0;
+    int64_t status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
 
     if(status < 0) return status;
 
@@ -229,9 +245,7 @@ static int64_t sys_join(syscall_frame *frame)
     if(result == FS_OK && (!joinable(host) || host == index || !base_strcmp(canonical + 2, "\\")))
         return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    if(result == FS_OK) result = vfs_volume(host, &volume);
-    if(result == FS_OK) result = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
-    if(result == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
+    if(result == FS_OK) result = named_directory(canonical, &host, named, sizeof(named));
     if(result == FS_OK) result = vfs_list(canonical, count_entry, &entries);
 
     if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);

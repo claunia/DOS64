@@ -571,26 +571,25 @@ static int64_t file_extents(open_file *f, void *argument)
 
     if(status < 0) return status;
 
-    if(f->device || !f->file) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
-
-    if(!f->volume->driver->file_extents) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+    if(f->device || !f->is_file) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
     if(request.max > 4096) request.max = 4096;
 
     if(request.max && !user_access(request.extents, request.max * sizeof(dos64_extent), true))
         return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
-    fs_extent *found = request.max ? kmalloc(request.max * sizeof(fs_extent)) : NULL;
-    size_t     count = 0;
+    // The FSD's FS_IOCTL: the first run in the parameters, the runs, each a dos64_extent, in the data.
+    dos64_extent *found = request.max ? kmalloc(request.max * sizeof(dos64_extent)) : NULL;
+    unsigned long bytes = 0;
+    uint64_t      first = request.first;
 
     if(request.max && !found) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
-    fs_status result = request.max
-                           ? f->volume->driver->file_extents(f->file, (size_t)request.first, found, request.max, &count)
-                           : FS_OK;
+    fs_status result = ifs_file_ioctl(&f->ifs, IOCTL_CAT_DOS64, DOS64_IOCTL_FILE_EXTENTS, &first, sizeof(first), found,
+                                      request.max * sizeof(dos64_extent), &bytes);
+    size_t    count  = bytes / sizeof(dos64_extent);
 
-    for(size_t i = 0; result == FS_OK && i < count; i++)
-        request.extents[i] = (dos64_extent){found[i].sector, found[i].count};
+    for(size_t i = 0; result == FS_OK && i < count; i++) request.extents[i] = found[i];
 
     kfree(found);
 
@@ -629,7 +628,7 @@ static int64_t sys_ioctl(syscall_frame *frame)
         case DOS64_IOCTL_INPUT:
             if(f->device) return f->device->input_ready(f->device) ? 1 : 0;
 
-            return f->position < f->size ? 1 : 0;
+            return f->ifs.fsi.sfi_positionl < f->ifs.fsi.sfi_sizel ? 1 : 0;
 
         case DOS64_IOCTL_OUTPUT:
             return 1;

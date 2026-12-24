@@ -33,6 +33,7 @@
 #include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "mm/kheap.h"
 #include "proc/append.h"
 #include "proc/critical.h"
 #include "proc/files.h"
@@ -85,58 +86,40 @@ static bool on_floppy(int index)
 static unsigned share_retries = 3, share_pause = 1;
 
 /** Whether the file may be opened as @p mode asks, trying again as the retry count says. */
-static share_answer may_share(const fs_volume *volume, const fs_entry *entry, uint32_t mode)
+static share_answer may_share(unsigned short hvpb, const fs_entry *entry, uint32_t mode)
 {
     bool         read_only = entry->attributes & FS_ATTR_READ_ONLY;
-    share_answer answer    = sft_share_check(volume, entry, mode, read_only);
+    share_answer answer    = sft_share_check(hvpb, entry->id, mode, read_only);
 
     for(unsigned i = 0; answer != SHARE_ALLOWED && i < share_retries; i++)
     {
         timer_sleep(share_pause);
-        answer = sft_share_check(volume, entry, mode, read_only);
+        answer = sft_share_check(hvpb, entry->id, mode, read_only);
     }
 
     return answer;
 }
 
-/**
- * Opens a file through its volume's driver. A filesystem others share, as a server's, is told the access and the
- * sharing, from DOS's sharing mode: compatibility mode, which other computers do not know, shares as deny none does,
- * as Windows' OpenFile has it. Its refusal is tried again as DOS64's own are.
- */
-static fs_status open_entry(fs_volume *volume, const fs_entry *entry, uint32_t mode, fs_file **file)
+/** Whether the kernel checks the sharing modes of a volume's files: a remote FSD's server checks them itself. */
+static bool kernel_shares(unsigned short hvpb)
 {
-    const fs_driver *d = volume->driver;
+    const ifs_fsd *fsd = ifs_fsd_of(hvpb);
 
-    if(!d->file_open_shared) return d->file_open(volume, entry, file);
+    return fsd && (!(fsd->attribute & FSA_REMOTE) || fsd->kernel_checks);
+}
 
-    uint32_t access  = mode & DOS64_OPEN_ACCESS;
-    unsigned wants   = access == DOS64_OPEN_READ    ? FS_OPEN_READ
-                       : access == DOS64_OPEN_WRITE ? FS_OPEN_WRITE
-                                                    : (unsigned)(FS_OPEN_READ | FS_OPEN_WRITE);
-    unsigned sharing = 0;
-
-    switch(mode & DOS64_OPEN_SHARE)
-    {
-        case DOS64_OPEN_SHARE_DENY_ALL:
-            break;
-        case DOS64_OPEN_SHARE_DENY_WRITE:
-            sharing = FS_SHARE_READ;
-            break;
-        case DOS64_OPEN_SHARE_DENY_READ:
-            sharing = FS_SHARE_WRITE;
-            break;
-        default:
-            sharing = FS_SHARE_READ | FS_SHARE_WRITE;
-            break;
-    }
-
-    fs_status status = d->file_open_shared(volume, entry, wants, sharing, file);
+/**
+ * Opens a file through its FSD. A remote FSD's server checks the sharing modes, and its refusal is tried again as
+ * DOS64's own are.
+ */
+static fs_status open_entry(ifs_target *t, uint32_t mode, unsigned short open_flag, uint8_t attributes, ifs_file *file)
+{
+    fs_status status = ifs_open(t, mode, open_flag, attributes, file, NULL);
 
     for(unsigned i = 0; status == FS_SHARING_VIOLATION && i < share_retries; i++)
     {
         timer_sleep(share_pause);
-        status = d->file_open_shared(volume, entry, wants, sharing, file);
+        status = ifs_open(t, mode, open_flag, attributes, file, NULL);
     }
 
     return status;
@@ -171,86 +154,100 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
 
     if(allowed != FS_OK) return syscall_fs_error(allowed);
 
-    char canonical[PATH_BYTES];
-    int  drive;
+    ifs_target *t      = kmalloc(sizeof(*t));
+    fs_entry   *entry  = kmalloc(sizeof(*entry));
+    int64_t     result = 0;
 
-    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) drive = -1;
+    if(!t || !entry)
+    {
+        kfree(t);
+        kfree(entry);
+        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    }
 
-    bool       writing = (mode & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  status = vfs_lookup(path, &volume, &entry);
-    bool       made   = false;
+    bool      writing = (mode & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
+    fs_status status  = vfs_target(path, t);
+    int       drive   = status == FS_OK ? t->drive : -1;
+    bool      made    = false;
+
+    if(status == FS_OK) status = ifs_info(t, entry);
 
     if(status == FS_OK)
     {
-        if(entry.attributes & FS_ATTR_DIRECTORY) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+        share_answer shared = SHARE_ALLOWED;
 
-        if((mode & DOS64_OPEN_CREATE) && (mode & DOS64_OPEN_EXCLUSIVE)) return SYSCALL_ERROR(DOS64_E_FILE_EXISTS);
-
-        if(writing && (entry.attributes & FS_ATTR_READ_ONLY)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-        // Files open already may refuse it; compatibility mode meeting another mode is a critical error.
-        share_answer shared = may_share(volume, &entry, mode);
-
-        if(shared == SHARE_CRITICAL) critical_note_sharing(drive, writing);
-
-        if(shared != SHARE_ALLOWED) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
-    }
-    else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE))
-    {
-        fs_entry directory;
-        char     name[FS_NAME_MAX];
-
-        status = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
-
-        if(status == FS_OK && !volume->driver->create) status = FS_READ_ONLY;
-
-        if(status == FS_OK)
+        if(entry->attributes & FS_ATTR_DIRECTORY)
+            result = SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+        else if((mode & DOS64_OPEN_CREATE) && (mode & DOS64_OPEN_EXCLUSIVE))
+            result = SYSCALL_ERROR(DOS64_E_FILE_EXISTS);
+        else if(writing && (entry->attributes & FS_ATTR_READ_ONLY))
+            result = SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+        else if(kernel_shares(t->hvpb))
         {
-            status = volume->driver->create(volume, &directory, name,
-                                            attributes & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM), &entry);
+            // Files open already may refuse it; compatibility mode meeting another mode is a critical error.
+            shared = may_share(t->hvpb, entry, mode);
+
+            if(shared == SHARE_CRITICAL) critical_note_sharing(drive, writing);
+
+            if(shared != SHARE_ALLOWED) result = SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+        }
+    }
+    else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE) && drive >= 0)
+        made = true;
+    else if(status == FS_NOT_DIRECTORY)
+        result = SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    open_file *f = NULL;
+
+    if(!result && (status == FS_OK || made))
+    {
+        if(!(f = sft_alloc()))
+            result = SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+        else
+        {
+            unsigned short flag = made ? OPEN_ACTION_CREATE_IF_NEW | OPEN_ACTION_FAIL_IF_EXISTS
+                                       : OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW;
+
+            status = open_entry(t, mode, flag,
+                                (uint8_t)(attributes & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM)), &f->ifs);
 
             // The device failed as the entry was made: its own critical error, as "Write protect error writing
             // drive A".
-            if(status == FS_IO_ERROR) critical_note(drive, NULL, true, 0);
+            if(made && status == FS_IO_ERROR) critical_note(drive, NULL, true, 0);
         }
-
-        made = status == FS_OK;
     }
-    else if(status == FS_NOT_DIRECTORY)
-        return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
-    // A write-protected diskette is DOS's critical "Write protect error writing drive A".
-    if(status == FS_READ_ONLY && on_floppy(drive)) critical_note(drive, NULL, true, 0);
-
-    if(status != FS_OK) return syscall_fs_error(status);
-
-    if(writing && !volume->driver->file_write) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    open_file *f = sft_alloc();
-
-    if(!f) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
-
-    if((status = open_entry(volume, &entry, mode, &f->file)) != FS_OK)
+    if(!result)
     {
-        sft_release(f);
-        return syscall_fs_error(status);
+        // A write-protected diskette is DOS's critical "Write protect error writing drive A".
+        if(status == FS_READ_ONLY && on_floppy(drive)) critical_note(drive, NULL, true, 0);
+
+        if(status != FS_OK) result = syscall_fs_error(status);
     }
 
-    f->volume = volume;
-    f->drive  = drive;
-    f->entry  = entry;
-    f->mode   = mode;
-    f->size   = entry.size;
-    vfs_hold(volume);
+    if(result)
+    {
+        // The entry was never opened: it is free again.
+        if(f) f->references = 0;
+
+        kfree(t);
+        kfree(entry);
+        return result;
+    }
+
+    f->is_file = true;
+    f->drive   = drive;
+    f->mode    = mode;
+    base_strlcpy(f->name, t->name, sizeof(f->name));
+    kfree(t);
+    kfree(entry);
 
     // Truncating a file just made is a no-op; an existing one needs write access, which the read-only check above
     // already required. An existing empty file opened to be written is truncated too, so that it gets the time it
     // was made again, as DOS's create gives it: programs such as ninja take the time of a file they make anew.
-    if((mode & DOS64_OPEN_TRUNCATE) && !made && (entry.size || writing))
+    if((mode & DOS64_OPEN_TRUNCATE) && !made && (f->ifs.fsi.sfi_sizel || writing))
     {
-        if(!writing || (status = volume->driver->file_truncate(f->file, 0)) != FS_OK)
+        if(!writing || (status = ifs_new_size(&f->ifs, 0)) != FS_OK)
         {
             sft_release(f);
 
@@ -259,8 +256,6 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
 
             return writing ? syscall_fs_error(status) : SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
         }
-
-        f->size = 0;
     }
 
     *out = f;
@@ -332,38 +327,41 @@ static int64_t usable(int64_t handle, open_file **out)
 
     // A file of a diskette: B: on A:'s drive asks for its diskette, and the diskette is looked at, so that its volume
     // goes when it was changed for another.
-    if(f->file && on_floppy(f->drive))
+    if(f->is_file && on_floppy(f->drive))
     {
-        fs_volume *volume;
+        unsigned short hvpb;
 
-        if(vfs_volume(f->drive, &volume) == FS_NOT_READY) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+        if(vfs_volume(f->drive, &hvpb) == FS_NOT_READY) return SYSCALL_ERROR(DOS64_E_NOT_READY);
     }
 
-    if(f->file && !vfs_valid(f->volume)) return SYSCALL_ERROR(E_INVALID_DISK_CHANGE);
+    if(f->is_file && !vfs_valid(f->ifs.hvpb)) return SYSCALL_ERROR(E_INVALID_DISK_CHANGE);
 
     *out = f;
 
     return 0;
 }
 
-/** The file an entry has open, as locks know it. */
-static lock_file lock_file_of(const open_file *f) { return (lock_file){f->volume, f->entry.parent, f->entry.position}; }
+/** The file an entry has open, as locks know it: its volume and its id on it. */
+static lock_file lock_file_of(const open_file *f)
+{ return (lock_file){(const void *)(uintptr_t)f->ifs.hvpb, 0, f->ifs.fsi.sfi_fileid}; }
 
-/**
- * Whether the running program may read or write @p length bytes of @p f at its position: no other's lock covers them.
- * A file in compatibility mode meets a lock as a critical error, as DOS had it.
- */
 /** A read or write met another's lock: a critical error for a file in compatibility mode. */
 static void lock_met(const open_file *f, bool writing)
 {
     if((f->mode & DOS64_OPEN_SHARE) == DOS64_OPEN_SHARE_COMPAT) critical_note_sharing(f->drive, writing);
 }
 
+/**
+ * Whether the running program may read or write @p length bytes of @p f at its position: no other's lock covers them.
+ * An FSD that holds the locks itself checks them as it reads and writes.
+ */
 static int64_t check_locks(open_file *f, size_t length, bool writing)
 {
     lock_file file = lock_file_of(f);
 
-    if(locks_allow(&file, (lock_owner){f, process_current()->id}, f->position, length)) return 0;
+    if(ifs_remote_locks(&f->ifs)) return 0;
+
+    if(locks_allow(&file, (lock_owner){f, process_current()->id}, (uint64_t)f->ifs.fsi.sfi_positionl, length)) return 0;
 
     lock_met(f, writing);
 
@@ -391,9 +389,7 @@ int64_t files_read(int64_t handle, void *buffer, size_t length)
     if((status = check_locks(f, length, false)) < 0) return status;
 
     size_t    done = 0;
-    fs_status read = f->volume->driver->file_read(f->file, f->position, buffer, length, &done);
-
-    f->position += done;
+    fs_status read = ifs_read(&f->ifs, buffer, length, &done);
 
     if(read == FS_IO_ERROR) critical_note(f->drive, NULL, false, (int64_t)done);
 
@@ -420,28 +416,20 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
         return written;
     }
 
-    const fs_driver *d = f->volume->driver;
-
-    if(f->mode & DOS64_OPEN_APPEND) f->position = f->size;
+    if(f->mode & DOS64_OPEN_APPEND) f->ifs.fsi.sfi_positionl = f->ifs.fsi.sfi_sizel;
 
     if((status = check_locks(f, length, true)) < 0) return status;
 
     // Nothing to write: the file ends at the position, as DOS has it.
     if(!length)
     {
-        fs_status truncated = d->file_truncate(f->file, f->position);
-
-        if(truncated == FS_OK) f->size = f->position;
+        fs_status truncated = ifs_new_size(&f->ifs, (uint64_t)f->ifs.fsi.sfi_positionl);
 
         return truncated == FS_OK ? 0 : syscall_fs_error(truncated);
     }
 
     size_t    done    = 0;
-    fs_status written = d->file_write(f->file, f->position, buffer, length, &done);
-
-    f->position += done;
-
-    if(f->position > f->size) f->size = f->position;
+    fs_status written = ifs_write(&f->ifs, buffer, length, &done);
 
     if(written == FS_IO_ERROR || written == FS_READ_ONLY) critical_note(f->drive, NULL, true, (int64_t)done);
 
@@ -489,10 +477,10 @@ static int64_t sys_seek(syscall_frame *frame)
             base = 0;
             break;
         case DOS64_SEEK_CURRENT:
-            base = (int64_t)f->position;
+            base = f->ifs.fsi.sfi_positionl;
             break;
         case DOS64_SEEK_END:
-            base = (int64_t)f->size;
+            base = f->ifs.fsi.sfi_sizel;
             break;
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
@@ -500,9 +488,9 @@ static int64_t sys_seek(syscall_frame *frame)
 
     if((offset < 0 && base + offset < 0) || (offset > 0 && base + offset < base)) return SYSCALL_ERROR(DOS64_E_SEEK);
 
-    f->position = (uint64_t)(base + offset);
+    f->ifs.fsi.sfi_positionl = base + offset;
 
-    return (int64_t)f->position;
+    return f->ifs.fsi.sfi_positionl;
 }
 
 static int64_t sys_truncate(syscall_frame *frame)
@@ -516,11 +504,7 @@ static int64_t sys_truncate(syscall_frame *frame)
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    fs_status truncated = f->volume->driver->file_truncate(f->file, f->position);
-
-    if(truncated == FS_OK) f->size = f->position;
-
-    return syscall_fs_error(truncated);
+    return syscall_fs_error(ifs_new_size(&f->ifs, (uint64_t)f->ifs.fsi.sfi_positionl));
 }
 
 static int64_t sys_flush(syscall_frame *frame)
@@ -531,7 +515,7 @@ static int64_t sys_flush(syscall_frame *frame)
     if(status < 0 || f->device) return status;
 
     // The file's entry goes out when it is closed; a flush writes what the volume and the cache hold.
-    if(f->volume->driver->flush) f->volume->driver->flush(f->volume);
+    ifs_commit(&f->ifs);
 
     const drive *d = drives_get(f->drive);
 
@@ -553,14 +537,23 @@ static int64_t sys_file_info(syscall_frame *frame)
 
     base_memset(&info, 0, sizeof(info));
 
-    if(f->file)
+    fs_entry *entry = f->is_file ? kmalloc(sizeof(*entry)) : NULL;
+
+    if(f->is_file && (!entry || ifs_file_info(&f->ifs, entry) != FS_OK))
     {
-        info.size       = f->size;
-        info.attributes = f->entry.attributes;
+        kfree(entry);
+        return SYSCALL_ERROR(entry ? DOS64_E_GENERAL_FAILURE : DOS64_E_NO_MEMORY);
+    }
+
+    if(entry)
+    {
+        info.size       = (uint64_t)f->ifs.fsi.sfi_sizel;
+        info.attributes = entry->attributes;
         info.drive      = (uint8_t)f->drive;
-        time_out(&f->entry.created, &info.created);
-        time_out(&f->entry.modified, &info.modified);
-        time_out(&f->entry.accessed, &info.accessed);
+        time_out(&entry->created, &info.created);
+        time_out(&entry->modified, &info.modified);
+        time_out(&entry->accessed, &info.accessed);
+        kfree(entry);
     }
     else
         info.drive = 0xFF;
@@ -589,12 +582,16 @@ static int64_t sys_lock(syscall_frame *frame)
 
     if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
 
-    if(!f->file || SYSCALL_ARG3(frame) > DOS64_UNLOCK_RANGE) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    if(!f->is_file || SYSCALL_ARG3(frame) > DOS64_UNLOCK_RANGE) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
-    lock_file   file  = lock_file_of(f);
-    lock_owner  owner = {f, p->id};
-    bool        lock  = SYSCALL_ARG3(frame) == DOS64_LOCK_RANGE;
-    uint64_t    start = SYSCALL_ARG1(frame), length = SYSCALL_ARG2(frame);
+    lock_file  file  = lock_file_of(f);
+    lock_owner owner = {f, p->id};
+    bool       lock  = SYSCALL_ARG3(frame) == DOS64_LOCK_RANGE;
+    uint64_t   start = SYSCALL_ARG1(frame), length = SYSCALL_ARG2(frame);
+
+    // An FSD that holds the locks itself, as a server for its clients, is the only one that keeps them (FSA_LOCK).
+    if(ifs_remote_locks(&f->ifs)) return syscall_fs_error(ifs_file_lock(&f->ifs, start, length, lock));
+
     lock_status status = lock ? locks_add(&file, owner, start, length) : locks_remove(&file, owner, start, length);
 
     if(status == LOCK_FULL) return SYSCALL_ERROR(DOS64_E_SHARING_BUFFER_FULL);
@@ -602,11 +599,11 @@ static int64_t sys_lock(syscall_frame *frame)
     if(status != LOCK_OK) return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
 
     // A server's other clients are kept out too; what it refuses, DOS64 does not keep.
-    if(f->volume->driver->file_lock)
+    if(ifs_tells_locks(&f->ifs))
     {
-        fs_status remote = f->volume->driver->file_lock(f->file, start, length, lock);
+        fs_status remote = ifs_file_lock(&f->ifs, start, length, lock);
 
-        if(remote != FS_OK && lock)
+        if(remote != FS_OK && remote != FS_UNSUPPORTED && lock)
         {
             locks_remove(&file, owner, start, length);
             return syscall_fs_error(remote);
@@ -624,25 +621,21 @@ static int64_t sys_set_file_times(syscall_frame *frame)
     dos64_time times[3];
 
     if(status < 0) return status;
-    if(!f->file) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
-    if(!f->volume->driver->set_times) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
+    if(!f->is_file) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
 
-    for(int i = 0; i < 3; i++)
-        if(from[i] && (status = user_read(&times[i], (const void *)from[i], sizeof(times[i]))) < 0) return status;
+    fs_time given[3];
 
     for(int i = 0; i < 3; i++)
         if(from[i])
         {
-            time_in(&times[i], &f->times[i]);
-            f->times_given[i] = true;
+            if((status = user_read(&times[i], (const void *)from[i], sizeof(times[i]))) < 0) return status;
 
-            if(i == 0) f->entry.created = f->times[i];
-            if(i == 1) f->entry.modified = f->times[i];
-            if(i == 2) f->entry.accessed = f->times[i];
+            time_in(&times[i], &given[i]);
         }
 
-    return syscall_fs_error(f->volume->driver->set_times(f->volume, &f->entry, from[0] ? &f->times[0] : NULL,
-                                                         from[1] ? &f->times[1] : NULL, from[2] ? &f->times[2] : NULL));
+    // The entry keeps them, and the FSD writes them again after it stamps the file as it closes.
+    return syscall_fs_error(ifs_set_file_times(&f->ifs, from[0] ? &given[0] : NULL, from[1] ? &given[1] : NULL,
+                                               from[2] ? &given[2] : NULL));
 }
 
 void files_init(void)

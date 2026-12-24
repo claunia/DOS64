@@ -64,7 +64,8 @@ open_file *sft_alloc(void)
         if(!files[i].references)
         {
             base_memset(&files[i], 0, sizeof(files[i]));
-            files[i].references = 1;
+            files[i].references          = 1;
+            files[i].ifs.fsi.sfi_selfsfn = i;
             return &files[i];
         }
 
@@ -77,40 +78,39 @@ void sft_release(open_file *f)
 
     locks_drop_entry(f);
 
-    if(f->file)
+    if(f->is_file)
     {
-        f->volume->driver->file_close(f->file);
+        unsigned short hvpb = f->ifs.hvpb;
 
-        if((f->times_given[0] || f->times_given[1] || f->times_given[2]) && f->volume->driver->set_times)
-            f->volume->driver->set_times(f->volume, &f->entry, f->times_given[0] ? &f->times[0] : NULL,
-                                         f->times_given[1] ? &f->times[1] : NULL,
-                                         f->times_given[2] ? &f->times[2] : NULL);
-
-        vfs_release(f->volume);
+        // The last close of the entry: the FSD writes it, with the times the program set, and lets it go.
+        ifs_close(&f->ifs, FS_CL_FORSYS);
+        vfs_release(hvpb);
     }
 
     // A device's own end of the entry, as a network printer's job printing.
     if(f->device && f->device->close) f->device->close(f->device);
 
-    f->file   = NULL;
-    f->device = NULL;
+    f->is_file = false;
+    f->device  = NULL;
 }
 
-bool sft_entry_open(const fs_volume *volume, const fs_entry *entry)
+open_file *sft_entry(unsigned long sfn) { return sfn < file_count && files[sfn].references ? &files[sfn] : NULL; }
+
+bool sft_entry_open(unsigned short hvpb, uint64_t file_id)
 {
     for(unsigned i = 0; i < file_count; i++)
-        if(files[i].references && files[i].file && files[i].volume == volume &&
-           files[i].entry.parent == entry->parent && files[i].entry.position == entry->position)
+        if(files[i].references && files[i].is_file && files[i].ifs.hvpb == hvpb &&
+           files[i].ifs.fsi.sfi_fileid == file_id)
             return true;
 
     return false;
 }
 
-share_answer sft_share_check(const fs_volume *volume, const fs_entry *entry, uint32_t mode, bool read_only)
+share_answer sft_share_check(unsigned short hvpb, uint64_t file_id, uint32_t mode, bool read_only)
 {
     for(unsigned i = 0; i < file_count; i++)
-        if(files[i].references && files[i].file && files[i].volume == volume &&
-           files[i].entry.parent == entry->parent && files[i].entry.position == entry->position)
+        if(files[i].references && files[i].is_file && files[i].ifs.hvpb == hvpb &&
+           files[i].ifs.fsi.sfi_fileid == file_id)
         {
             share_answer answer = share_check(files[i].mode, mode, read_only);
 
@@ -118,6 +118,17 @@ share_answer sft_share_check(const fs_volume *volume, const fs_entry *entry, uin
         }
 
     return SHARE_ALLOWED;
+}
+
+void sft_commit_all(void)
+{
+    for(unsigned i = 0; i < file_count; i++)
+        if(files[i].references && files[i].is_file && vfs_valid(files[i].ifs.hvpb))
+        {
+            const ifs_fsd *fsd = ifs_fsd_of(files[i].ifs.hvpb);
+
+            if(fsd && fsd->commit) fsd->commit(FS_COMMIT_ALL, 0, &files[i].ifs.fsi, &files[i].ifs.fsd);
+        }
 }
 
 int64_t handle_install(process *p, open_file *f, bool inherit)
@@ -149,21 +160,24 @@ int64_t handle_close(process *p, int64_t handle)
 
     for(int h = 0; h < PROCESS_HANDLES && !still; h++) still = p->handles[h] == f;
 
-    if(!still && f->file)
+    if(!still && f->is_file)
     {
         lock_owner owner = {f, p->id};
 
-        // A server holds them too, while another process keeps the entry open; closing it ends them all there.
-        if(f->references > 1 && f->volume->driver->file_lock)
+        // An FSD that holds the locks, as a server, has them too, while another process keeps the entry open; closing
+        // it ends them all there.
+        if(f->references > 1 && ifs_tells_locks(&f->ifs))
         {
             uint64_t start, length;
 
-            for(unsigned at = 0; locks_next(owner, &at, &start, &length);)
-                f->volume->driver->file_lock(f->file, start, length, false);
+            for(unsigned at = 0; locks_next(owner, &at, &start, &length);) ifs_file_lock(&f->ifs, start, length, false);
         }
 
         locks_drop(owner);
     }
+
+    // The FSD hears of every close; the entry's last is sft_release's.
+    if(f->is_file && f->references > 1) ifs_close(&f->ifs, still ? FS_CL_ORDINARY : FS_CL_FORPROC);
 
     sft_release(f);
 

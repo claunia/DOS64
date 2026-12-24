@@ -94,13 +94,12 @@ const char *security_directory(void)
 
 bool security_set_directory(const char *path)
 {
-    char       canonical[FS_PATH_MAX];
-    int        drive;
-    fs_volume *volume;
-    fs_entry   entry;
+    char     canonical[FS_PATH_MAX];
+    int      drive;
+    fs_entry entry;
 
     if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) return false;
-    if(vfs_lookup(canonical, &volume, &entry) != FS_OK || !(entry.attributes & FS_ATTR_DIRECTORY)) return false;
+    if(vfs_lookup(canonical, &entry) != FS_OK || !(entry.attributes & FS_ATTR_DIRECTORY)) return false;
 
     base_strlcpy(directory, canonical, sizeof(directory));
     return true;
@@ -180,20 +179,11 @@ static void retype(part_mbr_slot *slots, uint32_t count, bool on)
 /** Writes USER.SYS with the User Key, or removes it. */
 static fs_status write_users(const char *user)
 {
-    char       path[FS_PATH_MAX], name[FS_NAME_MAX];
-    int        drive;
-    fs_volume *volume;
-    fs_entry   dir, entry;
+    char path[FS_PATH_MAX];
 
     users_path(path, sizeof(path));
 
-    fs_status status = vfs_parent(path, &drive, &volume, &dir, name, sizeof(name));
-
-    if(status != FS_OK) return status;
-
-    bool exists = fs_lookup(volume, &dir, name, &entry) == FS_OK;
-
-    if(!user) return exists && volume->driver->remove ? volume->driver->remove(volume, &entry) : FS_OK;
+    if(!user) return vfs_delete_file(path);
 
     uint8_t            data[USERS_SIZE];
     part_security_user users[1] = {
@@ -201,21 +191,7 @@ static fs_status write_users(const char *user)
     };
     size_t length = part_security_write_users(users, 1, data, sizeof(data));
 
-    if(!volume->driver->create || !volume->driver->file_write) return FS_READ_ONLY;
-
-    if(!exists && (status = volume->driver->create(volume, &dir, name, 0, &entry)) != FS_OK) return status;
-
-    fs_file *file;
-    size_t   done = 0;
-
-    if((status = volume->driver->file_open(volume, &entry, &file)) != FS_OK) return status;
-
-    status = volume->driver->file_truncate(file, 0);
-
-    if(status == FS_OK) status = volume->driver->file_write(file, 0, data, length, &done);
-
-    volume->driver->file_close(file);
-    return status == FS_OK && done != length ? FS_NO_SPACE : status;
+    return vfs_write_file(path, data, length, 0);
 }
 
 /** Secures, or unsecures, the basic data partitions of a GPT: their type GUID. */

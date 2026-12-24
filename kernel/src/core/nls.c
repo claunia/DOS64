@@ -99,9 +99,8 @@ uint16_t nls_named_country(void) { return named_country; }
 /** Reads a whole file into the kernel heap; NULL when it cannot. */
 static uint8_t *read_file(const char *path, size_t max, size_t *size, int64_t *error)
 {
-    fs_volume *volume;
-    fs_entry   entry;
-    fs_status  status = vfs_lookup(path, &volume, &entry);
+    fs_entry  entry;
+    fs_status status = vfs_lookup(path, &entry);
 
     if(status != FS_OK || entry.size == 0 || entry.size > max)
     {

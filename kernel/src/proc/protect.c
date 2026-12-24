@@ -30,7 +30,9 @@
 
 #include <base/format.h>
 #include <base/string.h>
+#include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <ioctl.h>
 #include <undelete/undelete.h>
 
 #include "core/syscall.h"
@@ -48,53 +50,92 @@
 
 static dos64_delete_protection drives[DRIVE_COUNT];
 
-/** Finds @p name in @p directory, creating it with @p attributes when @p create and it is not there. */
-static fs_status find(fs_volume *v, const fs_entry *directory, const char *name, uint8_t attributes, bool create,
-                      fs_entry *out)
+/** A name for the FSD of drive @p drive's volume: "X:" and @p path. */
+static fs_status target_of(int drive, const char *path, ifs_target *t)
 {
-    fs_status status = fs_lookup(v, directory, name, out);
+    char name[FS_PATH_MAX];
 
-    if(status == FS_NOT_FOUND && create) status = v->driver->create(v, directory, name, attributes, out);
+    name[0] = (char)('A' + drive);
+    name[1] = ':';
+    base_strlcpy(name + 2, path, sizeof(name) - 2);
+    return vfs_target(name, t);
+}
+
+/** Makes the file @p path of drive @p drive, with @p attributes, when it is not there. */
+static fs_status make_file(int drive, const char *path, uint8_t attributes, ifs_target *t)
+{
+    ifs_file  file;
+    fs_status status = target_of(drive, path, t);
+
+    if(status == FS_OK)
+        status = ifs_open(t, DOS64_OPEN_READ_WRITE, OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_CREATE_IF_NEW, attributes,
+                          &file, NULL);
+
+    if(status == FS_OK)
+    {
+        ifs_close(&file, FS_CL_FORSYS);
+        vfs_release(file.hvpb);
+    }
 
     return status;
 }
 
-/** Reads or writes @p length bytes of a file at @p offset; the entry is looked up again first, for its size. */
-static fs_status file_io(fs_volume *v, const fs_entry *directory, const char *name, uint64_t offset, void *buffer,
-                         size_t length, bool write)
+/** Reads or writes @p length bytes of the file @p path of drive @p drive at @p offset. */
+static fs_status file_io(int drive, const char *path, uint64_t offset, void *buffer, size_t length, bool write)
 {
-    fs_entry  entry;
-    fs_file  *file;
-    size_t    done   = 0;
-    fs_status status = fs_lookup(v, directory, name, &entry);
+    ifs_target *t = kmalloc(sizeof(*t));
+    ifs_file    file;
+    size_t      done   = 0;
+    fs_status   status = t ? target_of(drive, path, t) : FS_NO_MEMORY;
 
-    if(status == FS_OK) status = v->driver->file_open(v, &entry, &file);
+    if(status == FS_OK)
+        status = ifs_open(t, write ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_READ,
+                          OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW, 0, &file, NULL);
+
+    kfree(t);
 
     if(status != FS_OK) return status;
 
-    status = write ? v->driver->file_write(file, offset, buffer, length, &done)
-                   : v->driver->file_read(file, offset, buffer, length, &done);
-    v->driver->file_close(file);
+    file.fsi.sfi_positionl = (long long)offset;
+    status                 = write ? ifs_write(&file, buffer, length, &done) : ifs_read(&file, buffer, length, &done);
+    ifs_close(&file, FS_CL_FORSYS);
+    vfs_release(file.hvpb);
 
     return status == FS_OK && done != length ? FS_IO_ERROR : status;
 }
 
-static void now(fs_volume *v, fs_time *time)
+static void now(fs_time *time)
 {
+    dos64_date_time clock;
+
     base_memset(time, 0, sizeof(*time));
 
-    if(v->device.now) v->device.now(time);
+    if(dos64k_date_time(&clock))
+        *time = (fs_time){clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second, 0};
 }
 
-/** The Tracker: records where the file's data is before it is deleted. Failing leaves the delete to go on. */
-static void track(const dos64_delete_protection *p, fs_volume *v, const fs_entry *victim, const char *path)
+/** The bytes of a target's volume. */
+static uint64_t volume_bytes(const ifs_target *t)
 {
-    fs_entry root, tracker;
-    uint8_t *bytes = kmalloc(UNDELETE_RECORD);
+    ifs_vpb *v = ifs_vpb_get(t->hvpb);
 
-    if(!bytes || v->driver->root(v, &root) != FS_OK ||
-       find(v, &root, TRACKER_FILE, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, true, &tracker) != FS_OK)
+    return v ? v->fsi.vpi_totsec * v->fsi.vpi_bsize : 0;
+}
+
+#define TRACKER_PATH "\\" TRACKER_FILE
+#define SENTRY_PATH  "\\" SENTRY_DIR
+#define CONTROL_PATH "\\" SENTRY_DIR "\\" CONTROL_FILE
+
+/** The Tracker: records where the file's data is before it is deleted. Failing leaves the delete to go on. */
+static void track(const dos64_delete_protection *p, ifs_target *victim_target, const fs_entry *victim, const char *path)
+{
+    int         drive = victim_target->drive;
+    ifs_target *t     = kmalloc(sizeof(*t));
+    uint8_t    *bytes = kmalloc(UNDELETE_RECORD);
+
+    if(!t || !bytes || make_file(drive, TRACKER_PATH, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, t) != FS_OK)
     {
+        kfree(t);
         kfree(bytes);
         return;
     }
@@ -102,40 +143,44 @@ static void track(const dos64_delete_protection *p, fs_volume *v, const fs_entry
     undelete_header header;
     uint8_t         head[UNDELETE_HEADER];
 
-    if(file_io(v, &root, TRACKER_FILE, 0, head, sizeof(head), false) != FS_OK ||
+    if(file_io(drive, TRACKER_PATH, 0, head, sizeof(head), false) != FS_OK ||
        !undelete_header_read(head, UNDELETE_TRACKER, &header) || !header.capacity)
-    {
-        uint64_t bytes_of = v->device.sectors * v->device.sector_size;
-
-        header =
-            (undelete_header){UNDELETE_TRACKER, p->entries ? p->entries : undelete_tracker_entries(bytes_of), 0, 0};
-    }
+        header = (undelete_header){
+            UNDELETE_TRACKER, p->entries ? p->entries : undelete_tracker_entries(volume_bytes(victim_target)), 0, 0};
 
     undelete_record *record = kmalloc(sizeof(undelete_record));
-    fs_file         *file;
+    ifs_file         file;
 
     if(record)
     {
         base_memset(record, 0, sizeof(*record));
-        now(v, &record->deleted);
+        now(&record->deleted);
         record->size       = victim->size;
         record->attributes = victim->attributes;
         base_strlcpy(record->path, path + 2, sizeof(record->path));
 
         // The runs of its data, one more than a record keeps to tell when there are more.
-        if(v->driver->file_extents && v->driver->file_open(v, victim, &file) == FS_OK)
+        if(ifs_open(victim_target, DOS64_OPEN_READ, OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW, 0, &file,
+                    NULL) == FS_OK)
         {
-            fs_extent runs[UNDELETE_EXTENTS + 1];
-            size_t    count = 0;
+            dos64_extent  runs[UNDELETE_EXTENTS + 1];
+            uint64_t      first = 0;
+            unsigned long got   = 0;
 
-            if(v->driver->file_extents(file, 0, runs, UNDELETE_EXTENTS + 1, &count) == FS_OK)
+            if(ifs_file_ioctl(&file, IOCTL_CAT_DOS64, DOS64_IOCTL_FILE_EXTENTS, &first, sizeof(first), runs,
+                              sizeof(runs), &got) == FS_OK)
             {
+                size_t count = got / sizeof(dos64_extent);
+
                 record->more         = count > UNDELETE_EXTENTS;
                 record->extent_count = (uint32_t)(record->more ? UNDELETE_EXTENTS : count);
-                base_memcpy(record->extents, runs, record->extent_count * sizeof(fs_extent));
+
+                for(uint32_t i = 0; i < record->extent_count; i++)
+                    record->extents[i] = (fs_extent){runs[i].sector, runs[i].count};
             }
 
-            v->driver->file_close(file);
+            ifs_close(&file, FS_CL_FORSYS);
+            vfs_release(file.hvpb);
         }
 
         uint32_t index = header.next % header.capacity;
@@ -144,12 +189,13 @@ static void track(const dos64_delete_protection *p, fs_volume *v, const fs_entry
         header.next = (index + 1) % header.capacity;
         undelete_header_write(head, &header);
 
-        if(file_io(v, &root, TRACKER_FILE, undelete_record_offset(index), bytes, UNDELETE_RECORD, true) == FS_OK)
-            file_io(v, &root, TRACKER_FILE, 0, head, sizeof(head), true);
+        if(file_io(drive, TRACKER_PATH, undelete_record_offset(index), bytes, UNDELETE_RECORD, true) == FS_OK)
+            file_io(drive, TRACKER_PATH, 0, head, sizeof(head), true);
     }
 
     kfree(record);
     kfree(bytes);
+    kfree(t);
 }
 
 /** The records of \SENTRY\CONTROL.FIL, read whole. */
@@ -166,14 +212,14 @@ static void control_free(control *c)
     kfree(c->used);
 }
 
-static fs_status control_read(fs_volume *v, const fs_entry *sentry, control *c)
+static fs_status control_read(int drive, control *c)
 {
     uint8_t head[UNDELETE_HEADER];
 
     c->records = NULL;
     c->used    = NULL;
 
-    if(file_io(v, sentry, CONTROL_FILE, 0, head, sizeof(head), false) != FS_OK ||
+    if(file_io(drive, CONTROL_PATH, 0, head, sizeof(head), false) != FS_OK ||
        !undelete_header_read(head, UNDELETE_SENTRY, &c->header) || c->header.capacity > SENTRY_RECORDS)
         c->header = (undelete_header){UNDELETE_SENTRY, 0, 0, 1};
 
@@ -191,25 +237,23 @@ static fs_status control_read(fs_volume *v, const fs_entry *sentry, control *c)
     }
 
     for(uint32_t i = 0; i < slots; i++)
-        c->used[i] =
-            i < c->header.capacity &&
-            file_io(v, sentry, CONTROL_FILE, undelete_record_offset(i), bytes, UNDELETE_RECORD, false) == FS_OK &&
-            undelete_record_read(bytes, &c->records[i]);
+        c->used[i] = i < c->header.capacity &&
+                     file_io(drive, CONTROL_PATH, undelete_record_offset(i), bytes, UNDELETE_RECORD, false) == FS_OK &&
+                     undelete_record_read(bytes, &c->records[i]);
 
     kfree(bytes);
     return FS_OK;
 }
 
-static fs_status control_write_header(fs_volume *v, const fs_entry *sentry, const control *c)
+static fs_status control_write_header(int drive, const control *c)
 {
     uint8_t head[UNDELETE_HEADER];
 
     undelete_header_write(head, &c->header);
-    return file_io(v, sentry, CONTROL_FILE, 0, head, sizeof(head), true);
+    return file_io(drive, CONTROL_PATH, 0, head, sizeof(head), true);
 }
 
-static fs_status control_write_record(fs_volume *v, const fs_entry *sentry, uint32_t index,
-                                      const undelete_record *record)
+static fs_status control_write_record(int drive, uint32_t index, const undelete_record *record)
 {
     uint8_t  *bytes = kmalloc(UNDELETE_RECORD);
     fs_status status;
@@ -221,27 +265,28 @@ static fs_status control_write_record(fs_volume *v, const fs_entry *sentry, uint
     else
         undelete_record_clear(bytes);
 
-    status = file_io(v, sentry, CONTROL_FILE, undelete_record_offset(index), bytes, UNDELETE_RECORD, true);
+    status = file_io(drive, CONTROL_PATH, undelete_record_offset(index), bytes, UNDELETE_RECORD, true);
     kfree(bytes);
     return status;
 }
 
 /** Deletes the files \SENTRY keeps that are too old or too many, or all of them; returns how many. */
-static uint32_t purge(const dos64_delete_protection *p, fs_volume *v, const fs_entry *sentry, bool all)
+static uint32_t purge(const dos64_delete_protection *p, int drive, uint64_t bytes_of, bool all)
 {
     control c;
 
-    if(control_read(v, sentry, &c) != FS_OK) return 0;
+    if(control_read(drive, &c) != FS_OK) return 0;
 
-    uint32_t count = c.header.capacity, purged = 0;
-    bool    *gone = kmalloc((count + 1) * sizeof(bool));
+    uint32_t    count = c.header.capacity, purged = 0;
+    bool       *gone = kmalloc((count + 1) * sizeof(bool));
+    ifs_target *t    = kmalloc(sizeof(*t));
 
-    if(gone)
+    if(gone && t)
     {
         fs_time  today;
-        uint64_t limit = v->device.sectors * v->device.sector_size / 100 * p->percent;
+        uint64_t limit = bytes_of / 100 * p->percent;
 
-        now(v, &today);
+        now(&today);
 
         if(all)
             for(uint32_t i = 0; i < count; i++) gone[i] = c.used[i];
@@ -250,39 +295,54 @@ static uint32_t purge(const dos64_delete_protection *p, fs_volume *v, const fs_e
 
         for(uint32_t i = 0; i < count; i++)
         {
+            char kept[FS_PATH_MAX];
+
             if(!gone[i]) continue;
 
-            fs_entry kept;
+            base_snprintf(kept, sizeof(kept), SENTRY_PATH "\\%s", c.records[i].kept);
 
-            if(fs_lookup(v, sentry, c.records[i].kept, &kept) == FS_OK) v->driver->remove(v, &kept);
+            if(target_of(drive, kept, t) == FS_OK) ifs_delete(t);
 
-            control_write_record(v, sentry, i, NULL);
+            control_write_record(drive, i, NULL);
             purged++;
         }
     }
 
+    kfree(t);
     kfree(gone);
     control_free(&c);
     return purged;
 }
 
 /** The Sentry: moves the file into \SENTRY and records it. FS_OK when it is kept, else the caller deletes it. */
-static fs_status keep(const dos64_delete_protection *p, fs_volume *v, const fs_entry *victim, const char *path)
+static fs_status keep(const dos64_delete_protection *p, ifs_target *victim_target, const fs_entry *victim,
+                      const char *path)
 {
-    uint64_t limit = v->device.sectors * v->device.sector_size / 100 * p->percent;
-    fs_entry root, sentry, renamed;
+    int         drive    = victim_target->drive;
+    uint64_t    bytes_of = volume_bytes(victim_target);
+    uint64_t    limit    = bytes_of / 100 * p->percent;
+    ifs_target *t        = kmalloc(sizeof(*t));
+    fs_entry   *e        = kmalloc(sizeof(*e));
+    fs_status   status   = t && e ? FS_OK : FS_NO_MEMORY;
 
-    if(victim->size > limit || !v->driver->rename) return FS_NO_SPACE;
+    if(status == FS_OK && victim->size > limit) status = FS_NO_SPACE;
 
-    fs_status status = v->driver->root(v, &root);
+    // \SENTRY, hidden, made when it is not there.
+    if(status == FS_OK) status = target_of(drive, SENTRY_PATH, t);
 
-    if(status == FS_OK) status = find(v, &root, SENTRY_DIR, FS_ATTR_DIRECTORY | FS_ATTR_HIDDEN, true, &sentry);
-
-    if(status != FS_OK) return status;
+    if(status == FS_OK && ifs_info(t, e) == FS_NOT_FOUND && (status = ifs_mkdir(t)) == FS_OK)
+        ifs_set_attributes(t, FS_ATTR_HIDDEN);
 
     control c;
 
-    if((status = control_read(v, &sentry, &c)) != FS_OK) return status;
+    if(status == FS_OK) status = control_read(drive, &c);
+
+    if(status != FS_OK)
+    {
+        kfree(t);
+        kfree(e);
+        return status;
+    }
 
     // The first free record, or a new one.
     uint32_t index = 0;
@@ -292,21 +352,25 @@ static fs_status keep(const dos64_delete_protection *p, fs_volume *v, const fs_e
     if(index == SENTRY_RECORDS)
     {
         control_free(&c);
+        kfree(t);
+        kfree(e);
         return FS_NO_SPACE;
     }
 
-    fs_entry         control_entry;
     undelete_record *record = &c.records[index];
+    char             kept[FS_PATH_MAX];
 
     base_memset(record, 0, sizeof(*record));
     base_snprintf(record->kept, sizeof(record->kept), "D%07X.DEL", c.header.serial & 0xFFFFFFF);
+    base_snprintf(kept, sizeof(kept), SENTRY_PATH "\\%s", record->kept);
 
-    if((status = find(v, &sentry, CONTROL_FILE, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, true, &control_entry)) == FS_OK)
-        status = v->driver->rename(v, victim, &sentry, record->kept, &renamed);
+    if((status = make_file(drive, CONTROL_PATH, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, t)) == FS_OK &&
+       (status = target_of(drive, kept, t)) == FS_OK)
+        status = ifs_move(victim_target, t);
 
     if(status == FS_OK)
     {
-        now(v, &record->deleted);
+        now(&record->deleted);
         record->size       = victim->size;
         record->attributes = victim->attributes;
         base_strlcpy(record->path, path + 2, sizeof(record->path));
@@ -315,12 +379,14 @@ static fs_status keep(const dos64_delete_protection *p, fs_volume *v, const fs_e
 
         c.header.serial++;
 
-        if(control_write_record(v, &sentry, index, record) == FS_OK) control_write_header(v, &sentry, &c);
+        if(control_write_record(drive, index, record) == FS_OK) control_write_header(drive, &c);
     }
 
     control_free(&c);
+    kfree(t);
+    kfree(e);
 
-    if(status == FS_OK) purge(p, v, &sentry, false);
+    if(status == FS_OK) purge(p, drive, bytes_of, false);
 
     return status;
 }
@@ -334,7 +400,7 @@ static bool own_file(const char *path)
            !base_strcasecmp(name, "\\" TRACKER_FILE);
 }
 
-fs_status protect_remove(int index, fs_volume *volume, const fs_entry *victim, const char *path)
+fs_status protect_remove(int index, ifs_target *target, const fs_entry *victim, const char *path)
 {
     const dos64_delete_protection *p = index >= 0 && index < DRIVE_COUNT ? &drives[index] : NULL;
 
@@ -345,13 +411,13 @@ fs_status protect_remove(int index, fs_volume *volume, const fs_entry *victim, c
         name = name ? name + 1 : path;
 
         if(p->mode == DOS64_PROTECT_SENTRY && undelete_wanted(p->patterns, name) &&
-           keep(p, volume, victim, path) == FS_OK)
+           keep(p, target, victim, path) == FS_OK)
             return FS_OK;
 
-        if(p->mode == DOS64_PROTECT_TRACKER) track(p, volume, victim, path);
+        if(p->mode == DOS64_PROTECT_TRACKER) track(p, target, victim, path);
     }
 
-    return volume->driver->remove(volume, victim);
+    return ifs_delete(target);
 }
 
 static int64_t sys_set_protection(syscall_frame *frame)
@@ -390,19 +456,27 @@ static int64_t sys_get_protection(syscall_frame *frame)
 
 static int64_t sys_purge_sentry(syscall_frame *frame)
 {
-    uint64_t   drive = SYSCALL_ARG0(frame);
-    fs_volume *v;
-    fs_entry   root, sentry;
+    uint64_t    drive = SYSCALL_ARG0(frame);
+    ifs_target *t;
+    fs_entry   *e;
 
     if(drive < 1 || drive > DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    fs_status status = vfs_volume((int)drive - 1, &v);
+    unsigned short hvpb;
+    fs_status      status = vfs_volume((int)drive - 1, &hvpb);
 
     if(status != FS_OK) return syscall_fs_error(status);
 
-    if(v->driver->root(v, &root) != FS_OK || fs_lookup(v, &root, SENTRY_DIR, &sentry) != FS_OK) return 0;
+    t = kmalloc(sizeof(*t));
+    e = kmalloc(sizeof(*e));
 
-    return purge(&drives[drive - 1], v, &sentry, true);
+    bool     there = t && e && target_of((int)drive - 1, SENTRY_PATH, t) == FS_OK && ifs_info(t, e) == FS_OK;
+    uint64_t bytes = there ? volume_bytes(t) : 0;
+
+    kfree(t);
+    kfree(e);
+
+    return there ? purge(&drives[drive - 1], (int)drive - 1, bytes, true) : 0;
 }
 
 void protect_syscalls_init(void)

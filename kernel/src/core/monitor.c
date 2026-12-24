@@ -286,11 +286,8 @@ static void command_vol(const char *argument)
 
     int drive = *argument ? base_toupper((unsigned char)*argument) - 'A' : vfs_current_drive();
 
-    fs_volume     *volume;
     fs_volume_info info;
-    fs_status      status = vfs_volume(drive, &volume);
-
-    if(status == FS_OK) status = volume->driver->info(volume, &info);
+    fs_status      status = vfs_volume_info(drive, &info);
 
     if(status != FS_OK)
     {

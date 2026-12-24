@@ -11044,6 +11044,54 @@ who relicenses the port under GPL-3.0-or-later) into `lib/fs/src/iso9660.c`, its
 - The loader, which reads CDs through lib/fs, and the host tools get the same reading; nothing writes these formats.
   The unit tests write their own images of both (`tests/unit/fs/cdimage.h`), as no tool of today makes them.
 
+2026-12-24. The IFS manager (step 2): the kernel's file calls go through the router (`kernel/src/fs/ifs.c`) to FS_*
+entry points; FAT, EXFAT and CDFS are built into DOS64.SYS for now, each `drivers/fs/fsd.c`'s adapter with its own
+FS_MOUNT, in that order in the poll. What the design left open, or what step 2 does otherwise:
+
+- **The old redirector's shares** (SMB.SYS until step 6) are drives attached to a fourth built-in FSD, REDIR
+  (FSA_REMOTE, FSA_LOCK, FSA_LVL7), the same adapter over the volume SMB.SYS gives `dos64k_network_drive_add()`. For it
+  alone the kernel checks the sharing modes and the locks as it did, besides the server, so that nothing changes before
+  step 6. DOS64_SYS_FS_ATTACH never attaches to it: NET USE does.
+- **A directory missing on the way** to a name is ERROR_FILE_NOT_FOUND from the adapter, as lib/fs's walk tells it
+  and as the kernel answered before; only a name to be made in a missing directory is ERROR_PATH_NOT_FOUND. OS/2's
+  FSDs answered ERROR_PATH_NOT_FOUND to both; DOS64's programs, and its tests, expect what DOS64 did.
+- **FIL_DOS64 of FS_PATHINFO** gives the 8.3 alias but not the long name, which the FSD's search records carry: where
+  the kernel needs a name as the disk has it, for the passwords' records of FS_PASSWORD_FILE, it asks FS_FINDFIRST
+  for that name. Level 7 gives the path with its drive, `C:\DOS\Edit.com`. An FSD without FSA_LVL7 has the name as it
+  was given.
+- **sfi_fileid**, the adapter's: its entry's directory in the high 32 bits and its place in it in the low, or the two
+  hashed where either needs more, the identity `fs_entry` gave the kernel before (its parent and position).
+- **"." and ".."**: the adapter returns those the disk keeps (FAT's, ISO 9660's) and makes them where it keeps none
+  (exFAT's), "." from the directory's entry and ".." from its parent's.
+- **FS_IOCTL's DOS64_IOCTL_FILE_EXTENTS**: `pParm` the index of the first run, an `unsigned long long`; `pData` the
+  runs, each a `dos64_extent`. **FSCTL_FUNC_RECODE**: `pParm` the code page the path was written in, an `unsigned
+  short`; `pData` the canonical path, rewritten in place from the volume's root. **FSCTL_FUNC_DRDOS_PASSWORD** asks
+  whether the volume can keep the passwords when routed by the volume's root, `C:\`, rather than by no path.
+- **FSH_DOVOLIO** keeps the block cache coherent: DVIO_OPBYPASS and DVIO_OPWRTHRU write through it, and DVIO_OPNCACHE
+  fills it all the same. **FSH_DOVOLIO2 and FSH_DEVIOCTL** answer ERROR_NOT_SUPPORTED until an FSD needs a drive's IOCTL
+  (geometry, a disc's table of contents), which the DDK says.
+- **Searches**: the kernel keeps 64, as before, and of a process's searches 16 open in their FSDs at once; the one it
+  used longest ago is closed there (FS_FINDCLOSE) to make room and, when the program goes on with it, started again
+  with FS_FINDFIRST and FS_FINDFROMNAME from the position FF_GETPOS gave its last entry. A search for attribute 08h
+  alone answers the volume's label from FS_FSINFO (FSIL_DOS64), as the design says.
+- **A volume found again**, the same vpi_vid and vpi_text after its medium changed, keeps its VPB and its open files
+  on every removable drive, where the kernel did it only for diskettes; FAT.IFS's vpi_vid is the boot sector's hash
+  without the labels, the others' their serial number, or their first sector's hash without one.
+- **The system calls' structures**: DOS64_SYS_FS_QUERY_ATTACH fills a `dos64_fs_attach_info`, with a size of its own as
+  DOS64's other structures have and fixed fields, rather than OS/2's FSQBUFFER2 of names packed one after another; its
+  data is what was attached, a share's name for REDIR's drives. DOS64_SYS_FS_CTL takes a `dos64_fs_ctl_request`, as
+  DosFSCtl's ten arguments do not fit the six of a system call; `dos64_fs_ctl()` keeps DosFSCtl's order. FS_ATTACH
+  attaches drives; devices (`\DEV\name`) come with the first remote FSD that attaches them, SMB.IFS's printers (step 6),
+  and are refused with DOS64_E_NOT_SUPPORTED until then.
+- **Instances**: the router keeps vpi_instance, 0 for the built-in FSDs, which have one each; polling an FSD's further
+  instances comes with IFS= (step 3).
+- **The passwords of FS_PASSWORD_FILE** are read and written by the kernel through FS_* calls (`kernel/src/fs/
+  passwords.c`), with lib/fs's functions for the file's records in memory (`fs_password_file_find()`,
+  `fs_password_file_edit()`, `fs_password_make()`), which lib/fs's own functions for a volume take too.
+- **DOS64.SYS's size**: 4,468,736 bytes before the IFS manager, 4,441,088 with it (uefi-debug): the kernel no longer
+  links lib/fs's code for passwords of a volume, nor vfs.c's mounting through `fs_mount()`, and the router, the
+  helpers and the adapter take less.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
