@@ -351,8 +351,8 @@ static void hash_path(const char *path)
     if(strpbrk(path, "*?"))
     {
         dos64_find_data data;
-        int64_t         search = dos64_find_first(path, DOS64_ATTR_DIRECTORY, &data);
-        const char     *base   = path;
+        int64_t search   = dos64_find_first(path, DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM, &data);
+        const char *base = path;
 
         if(search < 0)
         {
