@@ -47,6 +47,9 @@ int fsd_mount(const fs_driver *driver, unsigned short flag, struct vpfsi *pvpfsi
  */
 int fsd_adopt(fs_volume *volume, struct vpfsd *pvpfsd, unsigned short hVPB);
 
+/** The lib/fs file of an open the adapter made, for an FSD's own calls on it: NULL for none. */
+fs_file *fsd_file_of(struct sffsd *psffsd);
+
 int  fsd_attach(unsigned short flag, char *pDev, struct vpfsd *pvpfsd, struct cdfsd *pcdfsd, void *pParm,
                 unsigned short *pLen);
 int  fsd_chdir(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pDir, unsigned short iCurDirEnd);

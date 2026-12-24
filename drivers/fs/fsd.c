@@ -137,6 +137,13 @@ static fs_volume *volume_of(unsigned short hVPB)
 
 static fsd_open **open_of(struct sffsd *psffsd) { return (fsd_open **)(void *)psffsd->sfd_work; }
 
+fs_file *fsd_file_of(struct sffsd *psffsd)
+{
+    fsd_open *o = psffsd ? *open_of(psffsd) : NULL;
+
+    return o ? o->file : NULL;
+}
+
 static fsd_search **search_of(struct fsfsd *pfsfsd) { return (fsd_search **)(void *)pfsfsd->fsd_work; }
 
 /** The length of a UNC name's "\\\\server\\share", or 0 for a name with a drive. */
