@@ -9887,6 +9887,12 @@ for as long as the program is still where it was when they were listed: once it 
 new place. The file is found as a stop's line is (`src_open_source()`), and `dbg_file_named()` gives the debugging
 information's path of a file named by its name, as `.BP` and `.LINE` take it.
 
+2026-12-24. The paths in DOS64's own debugging information are relative to the source tree: the target's files and the
+SDK's programs that the build compiles with `-g` take `-ffile-prefix-map=<source tree>/=`, so that their debug files,
+in the debug packages, name `apps/fc/fc.c` rather than the computer and the folder that built them, and `__FILE__` does
+the same. The same files built in another folder or worktree are the same, which ccache's results shared between them
+rely on.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

@@ -83,6 +83,10 @@ else()
     include(Dos64Help)
     include(Dos64Docs)
 
+    # The paths in the debugging information and in __FILE__ are relative to the source tree, as apps/fc/fc.c, never
+    # naming the computer and the folder that built them (D379).
+    add_compile_options("-ffile-prefix-map=${PROJECT_SOURCE_DIR}/=")
+
     add_subdirectory(lib)
     add_subdirectory(boot)
     add_subdirectory(kernel)

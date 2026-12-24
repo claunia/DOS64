@@ -426,10 +426,10 @@ function(dos64_add_sdk_program name directory output)
     set(build_command "")
     set(debug "")
 
-    # Release's flags, as CMake gives them for clang, with -g.
+    # Release's flags, as CMake gives them for clang, with -g, the paths relative to the source tree, as DOS64's own.
     if(NOT program_NO_DEBUG)
         foreach(lang C CXX ASM)
-            list(APPEND debug "-DCMAKE_${lang}_FLAGS_RELEASE=-O3 -DNDEBUG -g")
+            list(APPEND debug "-DCMAKE_${lang}_FLAGS_RELEASE=-O3 -DNDEBUG -g -ffile-prefix-map=${PROJECT_SOURCE_DIR}/=")
         endforeach()
     endif()
 
