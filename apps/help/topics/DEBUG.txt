@@ -41,8 +41,10 @@ with its arguments in place (U starts at its first instruction); and
 The source-level commands are a dot and a word. Their numbers are C's:
 decimal, or hexadecimal after 0x.
 
-  .LINE address|file:line     Shows an address's function, file and line,
-                              and the calls inlined there; or the addresses
+  .LINE address|name|file:line
+                              Shows an address's function, file and line,
+                              and the calls inlined there, or those of a
+                              function's first instruction; or the addresses
                               where a line's code starts.
   .SRC [file:line|name|address]
                               Lists ten source lines around the line of the
@@ -76,9 +78,10 @@ decimal, or hexadecimal after 0x.
   .K                          Shows the call stack: each frame's address,
                               its function with its arguments, and its file
                               and line; frames without debugging information
-                              by the name before them and their DLL. A call
-                              the compiler inlined is a frame of its own. The
-                              chosen frame is marked with ">".
+                              by the name before them and their image, or by
+                              their offset in it. A call the compiler inlined
+                              is a frame of its own. The chosen frame is
+                              marked with ">".
   .F [n]                      Chooses frame n, whose locals .V, .P and .W
                               see; or shows the chosen frame. Each stop
                               chooses frame 0, where the program stopped.
@@ -181,7 +184,8 @@ Its keys type DEBUG's commands for you, and each is shown in the output:
 Up, Down, PgUp and PgDn move in the pane with the focus, whose title is
 highlighted: the cursor in the code, the frame chosen in the call stack,
 the vector registers below the others in the registers pane.
-Characters go to the command line; Enter runs it and Esc empties it. While
+Characters go to the command line, where Left, Right, Home, End, Backspace
+and Del edit them; Enter runs it and Esc empties it. Q there ends DEBUG. While
 the program runs, its own screen is shown. A, E without a list and R with a
 register ask for their input at the prompt's screen, and come back to the
 view. The view needs a screen of 80 columns and 25 rows, and uses more rows
