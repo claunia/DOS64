@@ -38,6 +38,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include "inspect.h"
 #include "source.h"
 #include "watch.h"
 #include "x86.h"
@@ -64,6 +65,9 @@ static debugger dbg;
 /** The program's images and their debugging information, for the dot commands and @ symbols (D379). */
 static src_session session;
 
+/** The stopped program's frames and the expressions shown at each stop: .K, .F, .V, .P and .W (D379). */
+static dbg_inspect inspect;
+
 /**
  * The debugging information's images: the program and the DLLs it was linked with, by the paths and bases the kernel
  * lists, read when the program is loaded, so that .DLL, .SYM and @ names cover them.
@@ -72,6 +76,7 @@ static void sync_images(void)
 {
     dos64_module_info info;
 
+    insp_images_changed(&inspect);
     src_clear(&session);
 
     for(uint64_t i = 0; dos64_debug_module(i, &info) >= 0; i++) src_add_image(&session, info.path, info.address);
@@ -238,6 +243,72 @@ static size_t read_memory(uint64_t address, void *buffer, size_t bytes)
 
 static bool write_memory(uint64_t address, const void *buffer, size_t bytes)
 { return dos64_debug_write(address, buffer, bytes) == (int64_t)bytes; }
+
+// ----- Frames and expressions
+
+// DWARF's numbers of the general registers and RIP (dwexpr.h) to their slots in dos64_debug_registers.
+static const int dwarf_slots[] = {0, 3, 2, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+static void inspect_registers(cfi_regs *regs)
+{
+    const uint64_t *slots = &dbg.registers.rax;
+
+    memset(regs, 0, sizeof(*regs));
+
+    for(unsigned reg = 0; reg < sizeof(dwarf_slots) / sizeof(dwarf_slots[0]); reg++)
+        cfi_regs_set(regs, reg, slots[dwarf_slots[reg]]);
+}
+
+static bool inspect_read(void *user, uint64_t address, void *buffer, size_t size)
+{
+    (void)user;
+    return dos64_debug_read(address, buffer, size) == (int64_t)size;
+}
+
+static bool inspect_write(void *user, uint64_t address, const void *buffer, size_t size)
+{
+    (void)user;
+    return dos64_debug_write(address, buffer, size) == (int64_t)size;
+}
+
+static bool inspect_set_register(void *user, unsigned reg, uint64_t value)
+{
+    (void)user;
+
+    if(reg >= sizeof(dwarf_slots) / sizeof(dwarf_slots[0])) return false;
+
+    (&dbg.registers.rax)[dwarf_slots[reg]] = value;
+    return true;
+}
+
+/**
+ * Gives the frames the program's registers before a command uses them: none without a program, and those R changed
+ * since the stop, which choose frame 0 again.
+ */
+static void inspect_sync(void)
+{
+    cfi_regs regs;
+
+    if(!dbg.running)
+    {
+        insp_ended(&inspect);
+        return;
+    }
+
+    inspect_registers(&regs);
+
+    if(!inspect.stack.stopped || memcmp(&regs, &inspect.stack.registers, sizeof(regs)))
+        stk_stopped(&inspect.stack, &regs);
+}
+
+/** The program stopped: its frames are walked again, and the expressions of .W shown. */
+static void inspect_stopped(void)
+{
+    cfi_regs regs;
+
+    inspect_registers(&regs);
+    insp_stopped(&inspect, &regs, stdout);
+}
 
 // ----- Registers
 
@@ -729,7 +800,11 @@ static bool command_go(const char *args, bool step, bool proceed)
             count++;
         }
 
-        if(run(false, breaks, count)) show_registers();
+        if(run(false, breaks, count))
+        {
+            show_registers();
+            inspect_stopped();
+        }
 
         return true;
     }
@@ -752,6 +827,7 @@ static bool command_go(const char *args, bool step, bool proceed)
         if(!alive) break;
 
         show_registers();
+        inspect_stopped();
     }
 
     return true;
@@ -1156,6 +1232,14 @@ static void help(void)
            ".LINE address|file:line      Shows the source line of an address, or a line's addresses\n"
            ".SYM name|address            Finds symbols, with * and ?, or the symbol at an address\n"
            ".DLL                         Lists the program's images and their debugging information\n"
+           ".K                           Shows the call stack\n"
+           ".F [n]                       Chooses frame n of the call stack, or shows the chosen one\n"
+           ".V                           Shows the arguments and locals of the chosen frame\n"
+           ".P expr                      Shows a C or C++ expression in its type\n"
+           ".P lvalue = expr             Sets a variable, a member, an element or a register\n"
+           ".W expr                      Shows an expression at every stop\n"
+           ".WL                          Lists the expressions shown at every stop\n"
+           ".WC n|*                      Stops showing an expression, or all\n"
            "Numbers are hexadecimal; a range is start end, or start L length. An address may be\n"
            "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n");
 }
@@ -1183,7 +1267,10 @@ static void execute(const char *line)
     // then the debugging information's.
     if(*p == '.')
     {
-        if(!dot_command(p + 1) && !src_command(&session, p, stdout)) error_at(line, p);
+        inspect_sync();
+
+        if(!dot_command(p + 1) && !src_command(&session, p, stdout) && !insp_command(&inspect, p, stdout))
+            error_at(line, p);
 
         return;
     }
@@ -1348,6 +1435,8 @@ int main(int argc, char **argv)
                "A program built with debugging information is followed by its source: its\n"
                "debugging information is taken from the program, from a .DBG or PDB file\n"
                "beside it, from \\DOS64\\SYMBOLS, or from the directories DBGPATH lists.\n"
+               "Stopped in it, DEBUG shows its call stack, its variables and C and C++\n"
+               "expressions in their types, and sets them.\n"
                "Type ? at the - prompt for the list of commands.\n");
         return 0;
     }
@@ -1372,6 +1461,7 @@ int main(int argc, char **argv)
 
     session.tree   = symbol_tree[0] ? symbol_tree : NULL;
     session.search = getenv("DBGPATH");
+    insp_init(&inspect, &session, NULL, inspect_read, inspect_write, inspect_set_register);
 
     uint64_t origin      = (uint64_t)dbg.work + LOAD_OFFSET;
     dbg.dump_at          = origin;
@@ -1407,6 +1497,7 @@ int main(int argc, char **argv)
 
     if(dbg.running) dos64_debug_end();
 
+    insp_images_changed(&inspect);
     src_clear(&session);
 
     return 0;
