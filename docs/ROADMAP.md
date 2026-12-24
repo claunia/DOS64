@@ -2127,10 +2127,13 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Debugger
 
-- [ ] Source stepping: step by line, step over, step into and step out, through inlined functions and over calls
+- [x] Source stepping: step by line, step over, step into and step out, through inlined functions and over calls
       that have no debugging information, with `Ctrl+Break` stopping a running program
-- [ ] Breakpoints on functions, on a file's lines and on addresses, with conditions and hit counts, enabled,
+      (DEBUG's .S, .N and .O, and DOS64_DEBUG_EVENT_BREAK; in the LEMU scenario `tests/lemu/m29-source`)
+- [x] Breakpoints on functions, on a file's lines and on addresses, with conditions and hit counts, enabled,
       disabled and listed, kept when a DLL is loaded later; watchpoints on variables and on memory
+      (DEBUG's .BP, .BL, .BC, .BD, .BE and .WP on a variable or any lvalue; conditions by the expressions' evaluator;
+      in `tests/lemu/m29-source`)
 - [x] The call stack with each frame's function, arguments, file and line, moving between frames, and the locals of
       the frame chosen
       (DEBUG's .K, .F and .V, through DLLs and the C library, inlined calls as frames; in `tests/lemu/m29-inspect`)

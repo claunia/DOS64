@@ -189,10 +189,15 @@ the folder (see `tests/lemu/README.md`).
 |           | `-cpu host` (the default) or TCG.
 |           | `tests/lemu/m29-debug/symbols.sh`: DEBUG finds the shipped FORMAT.EXE's debug file in
 |           | `\DOS64\SYMBOLS`, the build's symbol tree, and reads its symbols and lines; a debug file of another
-|           | build put there as LABEL.EXE's is passed over
+|           | build put there as LABEL.EXE's is passed over.
 |           | `tests/lemu/m29-debug/pkgdebug.sh`: PKG's repositories of debug packages, made with `mkpkg`: never
 |           | offered, `PKG INSTALL /DEBUG` takes the one of the installed version, `PKG UPGRADE` takes them along or
-|           | removes those without a new version, and `PKG REMOVE` removes them with their packages
+|           | removes those without a new version, and `PKG REMOVE` removes them with their packages.
+|           | `tests/lemu/m29-source/source.sh`: DEBUG on `DBGSRC.EXE`, built by the SDK with `-g`, steps by line
+|           | into an inlined call, over and out of calls and over the C library's, stops at a function, at lines
+|           | with a condition and a hit count, on the write of a variable it watches by name and on Ctrl+Break
+|           | (QEMU's `sendkey`) in a loop without system calls; and a breakpoint set before `DBGTEST.EXE` is loaded
+|           | waits for `TESTDLL.DLL` and stops in it
 
 ### Debugging with LEMU
 
