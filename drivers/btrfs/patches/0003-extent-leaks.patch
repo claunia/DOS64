@@ -1,0 +1,70 @@
+Fixes grub_btrfs_extent_read()'s leaks and dangling pointer: the leaf iterator of each extent looked up was never
+freed, data->extent was left pointing to freed memory when the lookup failed, and two failures returned a positive
+error code where -1 means failure.
+
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+index 49ab65e..eb9fe5f 100644
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -1523,6 +1523,7 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	  grub_size_t elemsize;
+ 
+ 	  grub_free (data->extent);
++	  data->extent = NULL;
+ 	  key_in.object_id = ino;
+ 	  key_in.type = GRUB_BTRFS_ITEM_TYPE_EXTENT_ITEM;
+ 	  key_in.offset = grub_cpu_to_le64 (pos);
+@@ -1536,12 +1537,14 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	  if (key_out.object_id != ino
+ 	      || key_out.type != GRUB_BTRFS_ITEM_TYPE_EXTENT_ITEM)
+ 	    {
++	      free_iterator (&desc);
+ 	      grub_error (GRUB_ERR_BAD_FS, "extent not found");
+ 	      return -1;
+ 	    }
+ 	  if ((grub_ssize_t) elemsize < ((char *) &data->extent->inl
+ 					 - (char *) data->extent))
+ 	    {
++	      free_iterator (&desc);
+ 	      grub_error (GRUB_ERR_BAD_FS, "extent descriptor is too short");
+ 	      return -1;
+ 	    }
+@@ -1551,12 +1554,20 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	  data->extino = ino;
+ 	  data->exttree = tree;
+ 	  if (!data->extent)
+-	    return grub_errno;
++	    {
++	      free_iterator (&desc);
++	      return -1;
++	    }
+ 
+ 	  err = grub_btrfs_read_logical (data, elemaddr, data->extent,
+ 					 elemsize, 0);
+ 	  if (err)
+-	    return err;
++	    {
++	      free_iterator (&desc);
++	      grub_free (data->extent);
++	      data->extent = NULL;
++	      return -1;
++	    }
+ 
+ 	  data->extend = data->extstart + grub_le_to_cpu64 (data->extent->size);
+ 	  if (data->extent->type == GRUB_BTRFS_EXTENT_REGULAR
+@@ -1587,6 +1598,7 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	  if (data->extend <= pos)
+ 	    {
+ 	      err = next (data, &desc, &elemaddr, &elemsize, &key_out);
++	      free_iterator (&desc);
+ 	      if (err < 0)
+ 		return -1;
+ 	      /* No next item for the inode, we hit the end. */
+@@ -1604,6 +1616,7 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	      len -= csize;
+ 	      continue;
+ 	    }
++	  free_iterator (&desc);
+ 	}
+       csize = data->extend - pos;
+       extoff = pos - data->extstart;

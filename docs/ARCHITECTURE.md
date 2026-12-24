@@ -11012,3 +11012,27 @@ Sources besides IBM's document: the large-file additions of OS/2 4.5 (FS_CHGFILE
 0x20, sffsi's sfi_sizel and sfi_positionl, FIL_STANDARDL, FIL_QUERYEASIZEL and FIL_QUERYEASFROMLISTL) are documented
 only by those who wrote FSDs for them, such as Netlabs' FAT32.IFS; FS_FILELOCKSL is OS/2 4.5's lock call of 64-bit
 ranges, DosSetFileLocksL's. Where IBM's numbers for a constant are not found, the header gives DOS64's, said there.
+
+### D395: btrfs is read by GRUB's driver, patched, behind a reader of DOS64's; the root is the default subvolume
+
+2026-12-24. M30's btrfs is GRUB 2.14's `grub-core/fs/btrfs.c` and the RAID 6 recovery it calls, imported unmodified
+in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
+
+- **How it is built**: like the imported programs, from a copy with DOS64's patches applied
+  (`drivers/btrfs/patches`): one makes the files include `grub_compat.h`, DOS64's thin layer of GRUB's types, errors,
+  memory, strings, disks and devices, which `compat.c` and `reader.c` define freestanding (memory from
+  `btrfs_allocate()`, zlib and Zstandard DOS64's own); one lets the reader choose the root's subvolume; two fix GRUB's
+  faults (leaks and a dangling pointer in its extent lookups, and files beginning with a hole on volumes with
+  NO_HOLES, which it could not read). `reader.c` compiles the patched `btrfs.c` into itself, to call its static
+  functions, and gives the `.IFS` driver a small interface (`reader.h`): mount from sector-read callbacks for one or
+  several devices, look up a path, list a directory, read a file.
+- **Listings**: through the directory's DIR_INDEX items, not GRUB's DIR_ITEMs, so that entries come one at a time in
+  the order they were made in and a search resumes from a number, as `FS_FINDNEXT` needs; each entry's whole inode is
+  read, for DOS's attributes (directory; read-only when no one may write it; hidden when its name begins with a dot),
+  its size and its four times.
+- **Subvolumes**: the root is the default subvolume (`btrfs subvolume set-default`, the top level when none was set),
+  as Linux mounts it; subvolumes inside it are directories; any other is shown by mounting with its ID (5 for the top
+  level), which `BTRFS.IFS` lets its user choose.
+- **What it does not do**, as GRUB does not: verify the checksums of trees and data, read encrypted extents, or read
+  volumes with the raid-stripe tree or extent tree v2, which the mount refuses. Only one call runs at a time, for all
+  volumes: GRUB keeps its last error in a global.

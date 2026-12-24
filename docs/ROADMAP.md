@@ -2252,12 +2252,18 @@ first driver converted to it.
       given DOS64's `.IFS` one. What lwext4 lacks is written for DOS64: inline data, and the journal of a disk not
       cleanly unmounted, whose transactions are applied in memory so that its last state is read, the disk itself
       never written. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a reference
-- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: a port of GRUB's btrfs reader (`grub-core/fs/btrfs.c`),
-      GPL-3.0-or-later, imported in `third_party/` with its origin, version and license, GRUB's disk and file
-      interfaces given DOS64's `.IFS` ones: its trees, chunks and devices (RAID 0, 1, 10, 5 and 6, a volume over
-      several disks), subvolumes, and files compressed with zlib, LZO (miniLZO, GPL-2.0-or-later) and Zstandard,
-      DOS64's own zlib and Zstandard taken for theirs. Linux's `fs/btrfs` is GPL-2.0-only, so it is only read as a
-      reference
+- [x] btrfs's reader: GRUB's btrfs reader (`grub-core/fs/btrfs.c`, GRUB 2.14), GPL-3.0-or-later, imported in
+      `third_party/` with its origin, version and license, and miniLZO (GPL-2.0-or-later) for its LZO, GRUB's disks,
+      memory and errors given by a layer written for DOS64 and DOS64's own zlib and Zstandard taken for theirs: a
+      volume mounted from one or several devices read in sectors, paths looked up, directories listed with their
+      entries' names, attributes, sizes and times, files read, holes included. Its trees, chunks and devices (RAID 0, 1,
+      10, 5 and 6, a volume over several disks, a missing disk rebuilt from its copies or parity), subvolumes (the
+      default one as the root, nested ones as directories, any other by its ID), and files compressed with zlib, LZO
+      and Zstandard; unit tested with volumes `mkfs.btrfs` makes and RAID volumes Linux filled. Linux's `fs/btrfs` is
+      GPL-2.0-only, so it is only read as a reference
+- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: the reader on DOS64's `.IFS` interface, with zlib,
+      Zstandard and miniLZO built for drivers, case-insensitive names with 8.3 aliases, the times in local time, the
+      choice of the subvolume to show, and a LEMU scenario reading a btrfs disk Linux wrote
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),

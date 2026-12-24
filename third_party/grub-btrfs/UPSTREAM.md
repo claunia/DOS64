@@ -27,5 +27,5 @@ memory and errors, its own zlib and Zstandard, and miniLZO (`third_party/minilzo
 | `COPYING`                          | `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`
 
 The files are unmodified, in the directories they have in GRUB's tree. DOS64's changes are patches in
-`drivers/btrfs/patches`, applied to a copy of them when building. GRUB's other headers are not imported: the reader
-gives the files the declarations they need from headers of its own, in `drivers/btrfs/grub`.
+`drivers/btrfs/patches`, applied to a copy of them when building: the first makes them include
+`drivers/btrfs/grub_compat.h` in place of GRUB's other headers, which are not imported.

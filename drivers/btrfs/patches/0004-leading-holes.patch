@@ -1,0 +1,64 @@
+Reads files that begin with a hole on volumes with NO_HOLES: their first extent item is past offset 0, and a file
+made only of holes has none; GRUB failed with "extent not found". Also keeps next()'s negative result in an int,
+where grub_err_t, an unsigned enumeration, lost its sign.
+
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+index eb9fe5f..758a3d7 100644
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -1514,6 +1514,7 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+       grub_err_t err;
+       grub_off_t extoff;
+       struct grub_btrfs_leaf_descriptor desc;
++      int found;
+ 
+       if (!data->extent || data->extstart > pos || data->extino != ino
+ 	  || data->exttree != tree || data->extend <= pos)
+@@ -1537,9 +1538,29 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	  if (key_out.object_id != ino
+ 	      || key_out.type != GRUB_BTRFS_ITEM_TYPE_EXTENT_ITEM)
+ 	    {
++	      /*
++	       * DOS64: with NO_HOLES, a file that begins with a hole has no
++	       * extent item before its first data, and one made only of holes
++	       * has none at all: skip to the first item of the inode, if any.
++	       */
++	      found = next (data, &desc, &elemaddr, &elemsize, &key_out);
+ 	      free_iterator (&desc);
+-	      grub_error (GRUB_ERR_BAD_FS, "extent not found");
+-	      return -1;
++	      if (found < 0)
++		return -1;
++	      if (found == 0 || key_out.object_id != ino
++		  || key_out.type != GRUB_BTRFS_ITEM_TYPE_EXTENT_ITEM
++		  || grub_le_to_cpu64 (key_out.offset) <= pos)
++		return pos - pos0;
++
++	      csize = grub_le_to_cpu64 (key_out.offset) - pos;
++	      if (csize > len)
++		csize = len;
++
++	      grub_memset (buf, 0, csize);
++	      buf += csize;
++	      pos += csize;
++	      len -= csize;
++	      continue;
+ 	    }
+ 	  if ((grub_ssize_t) elemsize < ((char *) &data->extent->inl
+ 					 - (char *) data->extent))
+@@ -1597,12 +1618,12 @@ grub_btrfs_extent_read (struct grub_btrfs_data *data,
+ 	   */
+ 	  if (data->extend <= pos)
+ 	    {
+-	      err = next (data, &desc, &elemaddr, &elemsize, &key_out);
++	      found = next (data, &desc, &elemaddr, &elemsize, &key_out);
+ 	      free_iterator (&desc);
+-	      if (err < 0)
++	      if (found < 0)
+ 		return -1;
+ 	      /* No next item for the inode, we hit the end. */
+-	      if (err == 0 || key_out.object_id != ino ||
++	      if (found == 0 || key_out.object_id != ino ||
+ 		  key_out.type != GRUB_BTRFS_ITEM_TYPE_EXTENT_ITEM)
+ 		      return pos - pos0;
+ 

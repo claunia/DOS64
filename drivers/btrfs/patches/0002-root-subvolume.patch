@@ -1,0 +1,34 @@
+Lets the reader choose the subvolume shown as the root: get_root() gives the tree in data->root_tree when it is
+set, the top level's otherwise.
+
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+index 13c1e66..49ab65e 100644
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -109,6 +109,9 @@ struct grub_btrfs_data
+   grub_uint64_t exttree;
+   grub_size_t extsize;
+   struct grub_btrfs_extent_data *extent;
++
++  /* DOS64: the tree of the subvolume shown as the root, or 0 for the top level's.  */
++  grub_uint64_t root_tree;
+ };
+ 
+ struct grub_btrfs_chunk_item
+@@ -1751,6 +1754,16 @@ get_root (struct grub_btrfs_data *data, struct grub_btrfs_key *key,
+   struct grub_btrfs_key key_out, key_in;
+   struct grub_btrfs_root_item ri;
+ 
++  if (data->root_tree)
++    {
++      key->type = GRUB_BTRFS_ITEM_TYPE_DIR_ITEM;
++      key->offset = 0;
++      key->object_id = grub_cpu_to_le64_compile_time (GRUB_BTRFS_OBJECT_ID_CHUNK);
++      *tree = data->root_tree;
++      *type = GRUB_BTRFS_DIR_ITEM_TYPE_DIRECTORY;
++      return GRUB_ERR_NONE;
++    }
++
+   key_in.object_id = grub_cpu_to_le64_compile_time (GRUB_BTRFS_ROOT_VOL_OBJECTID);
+   key_in.offset = 0;
+   key_in.type = GRUB_BTRFS_ITEM_TYPE_ROOT_ITEM;

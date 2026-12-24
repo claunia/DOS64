@@ -1,0 +1,49 @@
+Makes GRUB's btrfs driver and RAID 6 recovery include DOS64's grub_compat.h in place of GRUB's headers.
+
+diff --git a/grub-core/disk/raid6_recover.c b/grub-core/disk/raid6_recover.c
+index 75fe464..d337ba0 100644
+--- a/grub-core/disk/raid6_recover.c
++++ b/grub-core/disk/raid6_recover.c
+@@ -17,13 +17,7 @@
+  *  along with GRUB.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
+-#include <grub/dl.h>
+-#include <grub/disk.h>
+-#include <grub/mm.h>
+-#include <grub/err.h>
+-#include <grub/misc.h>
+-#include <grub/diskfilter.h>
+-#include <grub/crypto.h>
++#include "grub_compat.h"
+ 
+ GRUB_MOD_LICENSE ("GPLv3+");
+ 
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+index 61dd167..13c1e66 100644
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -25,22 +25,10 @@
+  */
+ #define ZSTD_STATIC_LINKING_ONLY
+ 
+-#include <grub/err.h>
+-#include <grub/file.h>
+-#include <grub/mm.h>
+-#include <grub/misc.h>
+-#include <grub/disk.h>
+-#include <grub/dl.h>
+-#include <grub/types.h>
+-#include <grub/lib/crc.h>
+-#include <grub/deflate.h>
++#include "grub_compat.h"
+ #include <minilzo.h>
+ #include <zstd.h>
+-#include <grub/i18n.h>
+ #include <grub/btrfs.h>
+-#include <grub/crypto.h>
+-#include <grub/diskfilter.h>
+-#include <grub/safemath.h>
+ 
+ GRUB_MOD_LICENSE ("GPLv3+");
+ 

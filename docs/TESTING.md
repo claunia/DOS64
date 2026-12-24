@@ -55,6 +55,12 @@ directions:
 
 Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
 
+The btrfs reader's tests (`tests/unit/btrfs/`) read volumes that `tests/unit/btrfs/images/make-images.sh` makes with
+`mkfs.btrfs --rootdir`, uncompressed, compressed with each of zlib, LZO and Zstandard, and with subvolumes; without
+`mkfs.btrfs` they are skipped. `mkfs.btrfs` cannot fill a volume over several devices, so the RAID 0, 1, 10, 5 and 6
+volumes are filled once by Linux, mounted through loop devices with sudo (`make-raid-images.sh`), and kept as
+`raid.img.xz`. The images are sparse files: mostly holes, they take a few megabytes on the disk.
+
 ### AML test tables
 
 The AML interpreter's tests (`tests/unit/acpi/`) run tables that `iasl`, from the ACPI Component Architecture,
