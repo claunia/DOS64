@@ -780,6 +780,30 @@ TEST_F(NfsIfs, CreatesRenamesAndDeletes)
     EXPECT_EQ(fake.Find("LONG FILE NAME.TXT"), 0u);
 }
 
+TEST_F(NfsIfs, ErrorsLibFsHasNoStatusForReachTheProgram)
+{
+    ASSERT_EQ(attach(), 0);
+
+    ifs_target t, to;
+
+    // The server's NFS3ERR_XDEV and NFS3ERR_MLINK are DOS's errors, not the adapter's general failure.
+    target(t, "X:\\empty.txt");
+    target(to, "X:\\Sub Dir\\moved.txt");
+    fake.rename_status = NFS3ERR_XDEV;
+    EXPECT_EQ(ifs_move(&t, &to), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), ERROR_NOT_SAME_DEVICE);
+    fake.rename_status = NFS3ERR_MLINK;
+    EXPECT_EQ(ifs_move(&t, &to), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), ERROR_CANNOT_MAKE);
+
+    // A general failure stays one, the error kept before forgotten.
+    fake.rename_status = NFS3ERR_IO;
+    EXPECT_EQ(ifs_move(&t, &to), ifs_status(ERROR_GEN_FAILURE));
+    EXPECT_EQ(ifs_error(), 0);
+    fake.rename_status = NFS3_OK;
+    ASSERT_EQ(ifs_move(&t, &to), FS_OK);
+}
+
 TEST_F(NfsIfs, RefusedAccessIsAccessDenied)
 {
     ASSERT_EQ(attach(), 0);

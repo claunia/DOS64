@@ -1104,6 +1104,20 @@ DOS64_FSD_EXPORT int FS_FSCTL(union argdat *pArgDat, unsigned short iArgType, un
 
 // The entry points: the adapter's, but for what an open, a close and a commit add.
 
+/**
+ * @p error, the adapter's, or the DOS error nfsfs could not give it where it is the general failure the adapter made of
+ * it: ERROR_NOT_SAME_DEVICE, ERROR_CANNOT_MAKE... Called with the adapter's call, after nfsfs_take_error() forgot an
+ * earlier one.
+ */
+static int passed(int error)
+{
+    int kept = nfsfs_take_error();
+
+    return error == ERROR_GEN_FAILURE && kept ? kept : error;
+}
+
+#define PASSED(call) (nfsfs_take_error(), passed(call))
+
 DOS64_FSD_EXPORT int FS_OPENCREATE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
                                    struct sffsi *psffsi, struct sffsd *psffsd, unsigned long ulOpenMode,
                                    unsigned short usOpenFlag, unsigned short *pusAction, unsigned short usAttr,
@@ -1116,8 +1130,8 @@ DOS64_FSD_EXPORT int FS_OPENCREATE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, c
 
     nfsfs_write_through_next((ulOpenMode & OPEN_FLAGS_WRITE_THROUGH) != 0);
 
-    int error = fsd_opencreate(pcdfsi, pcdfsd, pName, iCurDirEnd, psffsi, psffsd, ulOpenMode, usOpenFlag, pusAction,
-                               usAttr, pcEABuf, pfgenflag);
+    int error = PASSED(fsd_opencreate(pcdfsi, pcdfsd, pName, iCurDirEnd, psffsi, psffsd, ulOpenMode, usOpenFlag,
+                                      pusAction, usAttr, pcEABuf, pfgenflag));
 
     nfsfs_write_through_next(false);
 
@@ -1166,11 +1180,11 @@ DOS64_FSD_EXPORT int FS_COMMIT(unsigned short type, unsigned short IOflag, struc
 
 DOS64_FSD_EXPORT int FS_READ(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen,
                              unsigned short IOflag)
-{ return fsd_read(psffsi, psffsd, pData, pLen, IOflag); }
+{ return PASSED(fsd_read(psffsi, psffsd, pData, pLen, IOflag)); }
 
 DOS64_FSD_EXPORT int FS_WRITE(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen,
                               unsigned short IOflag)
-{ return fsd_write(psffsi, psffsd, pData, pLen, IOflag); }
+{ return PASSED(fsd_write(psffsi, psffsd, pData, pLen, IOflag)); }
 
 DOS64_FSD_EXPORT int FS_CHGFILEPTRL(struct sffsi *psffsi, struct sffsd *psffsd, long long offset, unsigned short type,
                                     unsigned short IOflag)
@@ -1178,15 +1192,15 @@ DOS64_FSD_EXPORT int FS_CHGFILEPTRL(struct sffsi *psffsi, struct sffsd *psffsd, 
 
 DOS64_FSD_EXPORT int FS_FILEINFO(unsigned short flag, struct sffsi *psffsi, struct sffsd *psffsd, unsigned short level,
                                  char *pData, unsigned short cbData, unsigned short IOflag)
-{ return fsd_fileinfo(flag, psffsi, psffsd, level, pData, cbData, IOflag); }
+{ return PASSED(fsd_fileinfo(flag, psffsi, psffsd, level, pData, cbData, IOflag)); }
 
 DOS64_FSD_EXPORT int FS_NEWSIZEL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned long long len,
                                  unsigned short IOflag)
-{ return fsd_newsizel(psffsi, psffsd, len, IOflag); }
+{ return PASSED(fsd_newsizel(psffsi, psffsd, len, IOflag)); }
 
 DOS64_FSD_EXPORT int FS_FILELOCKSL(struct sffsi *psffsi, struct sffsd *psffsd, struct filelockl *pUnLockRange,
                                    struct filelockl *pLockRange, unsigned long timeout, unsigned long flags)
-{ return fsd_filelocksl(psffsi, psffsd, pUnLockRange, pLockRange, timeout, flags); }
+{ return PASSED(fsd_filelocksl(psffsi, psffsd, pUnLockRange, pLockRange, timeout, flags)); }
 
 DOS64_FSD_EXPORT int FS_IOCTL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned short cat, unsigned short func,
                               char *pParm, unsigned long lenMaxParm, unsigned long *plenInOutParm, char *pData,
@@ -1207,14 +1221,14 @@ DOS64_FSD_EXPORT int FS_CHDIR(unsigned short flag, struct cdfsi *pcdfsi, struct 
 { return fsd_chdir(flag, pcdfsi, pcdfsd, pDir, iCurDirEnd); }
 
 DOS64_FSD_EXPORT int FS_DELETE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pFile, unsigned short iCurDirEnd)
-{ return fsd_delete(pcdfsi, pcdfsd, pFile, iCurDirEnd); }
+{ return PASSED(fsd_delete(pcdfsi, pcdfsd, pFile, iCurDirEnd)); }
 
 DOS64_FSD_EXPORT void FS_EXIT(unsigned short uid, unsigned long long pid, unsigned short pdb)
 { fsd_exit(uid, pid, pdb); }
 
 DOS64_FSD_EXPORT int FS_FILEATTRIBUTE(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
                                       unsigned short iCurDirEnd, unsigned short *pAttr)
-{ return fsd_fileattribute(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, pAttr); }
+{ return PASSED(fsd_fileattribute(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, pAttr)); }
 
 DOS64_FSD_EXPORT int FS_FINDCLOSE(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd) { return fsd_findclose(pfsfsi, pfsfsd); }
 
@@ -1285,24 +1299,24 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
 
 DOS64_FSD_EXPORT int FS_MKDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
                               char *pEABuf, unsigned short flags)
-{ return fsd_mkdir(pcdfsi, pcdfsd, pName, iCurDirEnd, pEABuf, flags); }
+{ return PASSED(fsd_mkdir(pcdfsi, pcdfsd, pName, iCurDirEnd, pEABuf, flags)); }
 
 DOS64_FSD_EXPORT int FS_MOVE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned short iSrcCurDirEnd,
                              char *pDst, unsigned short iDstCurDirEnd, unsigned short flags)
-{ return fsd_move(pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, flags); }
+{ return PASSED(fsd_move(pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, flags)); }
 
 DOS64_FSD_EXPORT int FS_PATHINFO(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
                                  unsigned short iCurDirEnd, unsigned short level, char *pData, unsigned short cbData)
-{ return fsd_pathinfo(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, level, pData, cbData); }
+{ return PASSED(fsd_pathinfo(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, level, pData, cbData)); }
 
 DOS64_FSD_EXPORT int FS_PROCESSNAME(char *pNameBuf) { return fsd_processname(pNameBuf); }
 
 DOS64_FSD_EXPORT int FS_RMDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd)
-{ return fsd_rmdir(pcdfsi, pcdfsd, pName, iCurDirEnd); }
+{ return PASSED(fsd_rmdir(pcdfsi, pcdfsd, pName, iCurDirEnd)); }
 
 DOS64_FSD_EXPORT int FS_SHUTDOWN(unsigned short type, unsigned long reserved) { return fsd_shutdown(type, reserved); }
 
 DOS64_FSD_EXPORT int FS_COPY(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc,
                              unsigned short iSrcCurDirEnd, char *pDst, unsigned short iDstCurDirEnd,
                              unsigned short nameType)
-{ return fsd_copy(flag, pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, nameType); }
+{ return PASSED(fsd_copy(flag, pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, nameType)); }

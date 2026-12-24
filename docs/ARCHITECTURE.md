@@ -12040,3 +12040,9 @@ attachment with ERROR_NOT_SUPPORTED where the server has not it; `Version=3` nev
   fail with ERROR_INVALID_HANDLE until they are opened again. NFS4ERR_DELAY and GRACE are asked again for 15 seconds.
 - **NET CONFIG** says NFS.IFS speaks NFSv3, NFSv4.0 and 4.1; NFS.INI's `Domain=`, `User=` and `Group=` are taken,
   and `NSMPort=` is not used.
+
+2026-12-24, NFS.IFS's own DOS errors past the adapter. The general failure the previous paragraphs left is gone: where
+`nfsfs.c` meets a DOS error lib/fs has no status for (ERROR_NOT_SAME_DEVICE, ERROR_CANNOT_MAKE, any but the general
+failure), it gives the adapter FS_IO_ERROR and keeps the error, which `nfsfs_take_error()` hands to NFS.IFS's entry
+points: each forgets an earlier one, calls the adapter, and returns the kept error in place of the adapter's
+ERROR_GEN_FAILURE, which the router then passes to the program. lib/fs and drivers/fs gain nothing.

@@ -201,9 +201,22 @@ static void tell(nfs_volume *v, const char *format, ...)
     v->host.log(v->host.context, message);
 }
 
+/** The DOS error of the last call that lib/fs has no status for, kept for nfsfs_take_error(). */
+static int pending_error;
+
+int nfsfs_take_error(void)
+{
+    int error = pending_error;
+
+    pending_error = 0;
+    return error;
+}
+
 fs_status nfsfs_status(uint32_t status)
 {
-    switch(nfs4_error(status))
+    int error = nfs4_error(status);
+
+    switch(error)
     {
         case 0:
             return FS_OK;
@@ -233,7 +246,12 @@ fs_status nfsfs_status(uint32_t status)
             return FS_UNSUPPORTED;
         case ERROR_NOT_READY:
             return FS_NOT_READY;
+        case ERROR_GEN_FAILURE:
+            return FS_IO_ERROR;
         default:
+            // ERROR_NOT_SAME_DEVICE, ERROR_CANNOT_MAKE and the rest: the adapter's general failure, which NFS.IFS's
+            // entry points make this error again.
+            pending_error = error;
             return FS_IO_ERROR;
     }
 }

@@ -107,6 +107,12 @@ extern "C"
     fs_status nfsfs_status(uint32_t status);
 
     /**
+     * The DOS error the volume's last call failed with that lib/fs has no status for, such as ERROR_NOT_SAME_DEVICE,
+     * which it gave drivers/fs's adapter as FS_IO_ERROR, then forgotten: 0 for none.
+     */
+    int nfsfs_take_error(void);
+
+    /**
      * Commits what @p file wrote unstably: 0, or a DOS error, ERROR_WRITE_FAULT when the server's write verifier
      * changed since the first such write (it restarted and lost what it had not written).
      */

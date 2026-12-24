@@ -84,6 +84,7 @@ public:
     std::vector<bool>               reserved;   ///< Whether each connection came from a reserved port.
     std::map<uint64_t, std::string> unstable;   ///< What was written to each file and not committed yet.
     unsigned                        commits = 0, file_sync_writes = 0, unstable_writes = 0;
+    uint32_t                        rename_status = NFS3_OK;  ///< What NFSv3's RENAME answers, where not NFS3_OK.
 
     FakeNfsServer()
     {
@@ -811,7 +812,9 @@ private:
                 uint64_t    found     = Child(id, from_name);
                 uint32_t    status    = NFS3_OK;
 
-                if(!found)
+                if(rename_status != NFS3_OK)
+                    status = rename_status;
+                else if(!found)
                     status = NFS3ERR_NOENT;
                 else if(!nodes.count(to))
                     status = NFS3ERR_STALE;
