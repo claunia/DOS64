@@ -10928,11 +10928,9 @@ DOS64's cache stays where it is, for every FSD.
 - **A mini driver** is an `.IFS` that only reads: a PE32+ image as an FSD, whose `FS_NAME` and `FS_ATTRIBUTE` are its
   full FSD's exactly (OS/2's rule), importing only the FSH_* helpers and `dos64k_alloc()`, `dos64k_free()` and
   `dos64k_log()`. It exports `int MFS_INIT(void *pBootData, char *pBoot, void **pMiniFSD)` and `int MFS_TERM(void)`,
-  and FS_INIT, FS_MOUNT, FS_CHDIR, FS_OPENCREATE (existing files, to read), FS_READ, FS_CHGFILEPTRL, FS_CLOSE,
-  FS_COMMIT, FS_FILEINFO, FS_PATHINFO, FS_FINDFIRST, FS_FINDNEXT, FS_FINDFROMNAME, FS_FINDCLOSE, FS_FSINFO,
-  FS_PROCESSNAME, FS_SHUTDOWN and FS_EXIT; the others return ERROR_WRITE_PROTECT or ERROR_NOT_SUPPORTED. OS/2's stage
-  2 list, with what DOS64.SYS reads at start-up: searches and file information besides opens and reads. FAT's, exFAT's
-  and ISO 9660's are built from their full FSD's sources, without what writes.
+  and FS_INIT, FS_MOUNT, FS_OPENCREATE (existing files, to read), FS_READ, FS_CHGFILEPTRL, FS_CLOSE and FS_FILEINFO:
+  what reading one file needs, the full driver's; the others return ERROR_NOT_SUPPORTED. FAT's, exFAT's and ISO 9660's
+  are built from their full FSD's sources, without what writes.
 - **Stage 1 is gone**: OS/2's kernel read its base drivers before it had file systems, through MFS_OPEN, MFS_READ,
   MFS_CHGFILEPTR and MFS_CLOSE over the BIOS; DOS64's disk drivers are built into DOS64.SYS and running before the
   first file is read, so the mini driver goes into the FSD chain at once and is read through FS_*. Those four, and the
@@ -10943,17 +10941,17 @@ DOS64's cache stays where it is, for every FSD.
   `pBoot` the boot volume's first sector in place of its BPB, and `*pMiniFSD` what FS_INIT of the full FSD is given;
   OS/2's reserved drives, IPL vector and dump routine are left out with remote IPL and stand-alone dumps.
 - **DOS64.SYS** lays the mini driver out as a driver, calls MFS_INIT, makes it the only FSD (stage 2), calls its FS_INIT
-  with no parameters, and mounts the boot drive with it, found from BootInfo's boot device path as today: CONFIG.SYS,
-  the country's files, the zone's and the `.IFS` drivers are read through it. C: is read-only until the hand-over.
-- **The hand-over** comes before CONFIG.SYS's first DEVICE= or IFS= line is carried out: the kernel loads the boot
-  volume's full FSD from the IFS= line that names `<FS_NAME>.IFS` (the one the walk would reach for the menu item
-  chosen, as HOSTNAME's line is taken early, D390), with that line's parameters, or from `\DOS64\<FS_NAME>.IFS` with
-  none when CONFIG.SYS has no such line, and calls its FS_INIT with `pMiniFSD`. OS/2 required that FSD's IFS= line to
-  be CONFIG.SYS's first; DOS64 finds it wherever it is, and does without it, so that a CONFIG.SYS written by hand
-  cannot leave C: read-only. No file is open then, and no search: the kernel releases the mini driver's volumes
-  (MOUNT_RELEASE), calls MFS_TERM, frees the mini driver, puts the full FSD in its place and polls those volumes again,
-  their hVPBs and drives kept. OS/2's FSD inherited the mini-FSD's open files and volumes; DOS64's hands over with
-  none open, so the full FSD needs nothing of the mini driver's.
+  with no parameters, and mounts the boot drive with it, found from BootInfo's boot device path as today. **The mini
+  driver reads only the full driver**: CONFIG.SYS's IFS= line that names `<FS_NAME>.IFS` gives its path and
+  parameters, as OS/2's first line of CONFIG.SYS did, read through the mini driver too; without one the full driver
+  is `\DOS64\<FS_NAME>.IFS`, with no parameters.
+- **The hand-over** comes at once, before anything else is read: the kernel loads the full FSD, calls its FS_INIT with
+  that line's parameters and `pMiniFSD`, releases the mini driver's volume (MOUNT_RELEASE), calls MFS_TERM, frees the
+  mini driver, puts the full FSD in its place and polls the volume again, its hVPB and drive kept. No file is open
+  then. CONFIG.SYS, the country's files, the zone's and every other driver are read by the full FSD, as CONFIG.SYS is
+  carried out; its IFS= line of the boot volume's FSD, usually its first, loads nothing again, as that FSD is loaded.
+  OS/2's FSD inherited the mini-FSD's open files and volumes; DOS64's hands over with none open, so the full FSD needs
+  nothing of the mini driver's.
 - OS/2's FSD utility DLLs (U<fsdname>.DLL for FORMAT, CHKDSK, SYS and RECOVER) are left out: DOS64's FORMAT, CHKDSK,
   SCANDISK and SYS link lib/fs for the file systems they format and repair, and DOS64 programs load no DLL at run time.
 

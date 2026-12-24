@@ -2227,9 +2227,10 @@ first driver converted to it.
         startup; a test driver loaded in LEMU
 - [ ] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
       loads that file system's mini driver (`FAT.MFS`, `EXFAT.MFS`, `ISO9660.MFS`) from beside DOS64.SYS and gives it
-      to DOS64.SYS in BootInfo version 6, which mounts the boot volume with it, reads CONFIG.SYS and the `.IFS` drivers
-      through it, and hands the volume to the full driver before CONFIG.SYS's first `DEVICE=` or `IFS=` line; SYS,
-      SETUP and mkimage copy the mini driver with DOS64.SYS; a LEMU scenario booting from FAT, exFAT and an ISO 9660 CD
+      to DOS64.SYS in BootInfo version 6, which mounts the boot volume with it, reads through it only the full driver
+      (the one CONFIG.SYS's `IFS=` line names, or `\DOS64\<name>.IFS`) and hands the volume to it at once, CONFIG.SYS
+      then carried out by the full driver; SYS, SETUP and mkimage copy the mini driver with DOS64.SYS; a LEMU scenario
+      booting from FAT, exFAT and an ISO 9660 CD
 - [ ] FAT, exFAT and ISO 9660 out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `ISO9660.IFS` (D392): each an
       installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
       adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
