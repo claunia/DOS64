@@ -277,7 +277,7 @@ static unsigned long hash_bytes(const uint8_t *bytes, size_t length)
 static unsigned long volume_id(const fs_driver *driver, const fs_volume_info *info, const uint8_t *boot,
                                unsigned long size)
 {
-    if(driver == &fs_fat_driver && size >= 90)
+    if(driver && !base_strcmp(driver->name, "FAT") && size >= 90)
     {
         uint8_t identity[90];
 
