@@ -1,0 +1,30 @@
+.topic EXFAT.IFS EXFAT.MFS EXFAT
+.title EXFAT.IFS (exFAT file system driver)
+EXFAT.IFS reads and writes the volumes of the exFAT file system, as large
+USB sticks, SDXC memory cards and DOS64's own USB image have. Without it
+loaded, DOS64 cannot read any of them.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]EXFAT.IFS
+
+The driver takes no parameters.
+.page Notes
+DOS64 starts from an exFAT volume through EXFAT.MFS, the driver's mini
+driver, which the loader reads beside DOS64.SYS in the root of the volume.
+EXFAT.MFS only reads: through it DOS64 reads EXFAT.IFS alone, the file the
+first IFS= line of CONFIG.SYS naming EXFAT.IFS gives, with that line's
+parameters, or \DOS64\EXFAT.IFS of the boot drive when CONFIG.SYS has no
+such line. EXFAT.IFS then reads everything, CONFIG.SYS first. That IFS=
+line, when CONFIG.SYS is carried out, loads nothing again.
+
+exFAT keeps long names only: each file gets an 8.3 alias, made as Windows
+makes them, for the programs that take short names.
+
+SYS copies EXFAT.MFS with DOS64.SYS, and EXFAT.IFS too when it makes an
+exFAT disk bootable.
+
+Related: <IFS>, <FAT.IFS>, <CDFS.IFS>, <DEVLOAD>, <SYS>, <FORMAT>
+.page Examples
+  IFS=C:\DOS64\EXFAT.IFS
+    Loads the exFAT file system driver: exFAT volumes get drive letters.

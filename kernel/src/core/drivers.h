@@ -28,7 +28,11 @@
 #ifndef DOS64_KERNEL_CORE_DRIVERS_H
 #define DOS64_KERNEL_CORE_DRIVERS_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include "fs/ifs.h"
 
 /** A driver that stayed loaded, as MEM lists it. */
 typedef struct loaded_driver
@@ -56,6 +60,33 @@ typedef enum
  * code, which a driver of another kind than @p kind is refused with: DOS64_E_BAD_FORMAT.
  */
 int64_t driver_load(const char *path, const char *arguments, driver_kind kind);
+
+/**
+ * Loads the boot volume's full file system driver at the hand-over (D392), from its file's @p size bytes at @p file,
+ * read through the mini driver: its first instance's FS_INIT is given @p arguments and @p mini, what MFS_INIT left. The
+ * FSD registered, or NULL when it did not load.
+ */
+ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini);
+
+/** A mini file system driver laid out (D392): its FSD, its MFS_* entry points, and its memory. */
+typedef struct
+{
+    ifs_fsd fsd;
+    int (*init)(void *pBootData, char *pBoot, void **pMiniFSD);
+    int (*term)(void);
+    uint64_t base;
+    uint64_t physical;
+    uint64_t pages;
+} driver_mini;
+
+/**
+ * Lays out the mini driver whose file is the @p size bytes at @p file, which may import only the FSH_* helpers,
+ * dos64k_alloc(), dos64k_free(), dos64k_log() and the memory functions. Neither MFS_INIT nor FS_INIT is called.
+ */
+bool driver_load_mini(const void *file, size_t size, driver_mini *mini);
+
+/** Frees a mini driver's memory, once its volume is released and MFS_TERM called. */
+void driver_unload_mini(driver_mini *mini);
 
 /** Driver @p index of those loaded, in the order they were loaded; NULL past the last. */
 const loaded_driver *driver_at(unsigned index);

@@ -11195,6 +11195,50 @@ otherwise:
   each DEVLOAD of SMB.SYS in AUTOEXEC.BAT as one of SMB.IFS, every other line and line end left as it was, and says
   what it changed; a table of renamed drivers holds the one rename, for others to come.
 
+2026-12-24. Booting through mini drivers, and FAT, exFAT and ISO 9660 out of the kernel (steps 4 and 5). What the
+design left open, or what these steps do otherwise:
+
+- **The drivers**: `drivers/fs/local` builds FAT.IFS, EXFAT.IFS and CDFS.IFS, and FAT.MFS, EXFAT.MFS and CDFS.MFS, all
+  from one `local.c` of FS_* exports over the adapter, each with its own lib/fs driver and lib/fs's, lib/nls's and
+  lib/base's sources it needs compiled in. A mini driver is the same sources with `FSD_MINI`: its FS_MOUNT sets
+  VPI_READONLY, its device has no write function, its FS_OPENCREATE opens existing files to read and nothing else, it
+  exports nothing else, and `/opt:ref` leaves what no export reaches out of it. lib/fs's drivers keep their writing
+  code in a mini driver, which the read-only mount never reaches; leaving it out would take a build switch through
+  lib/fs's drivers for some tens of KB of a file read once.
+- **What a mini driver imports**: the FSH_* helpers, `dos64k_alloc()`, `dos64k_free()`, `dos64k_log()`, and the
+  `memcpy()`, `memmove()`, `memset()` and `memcmp()` that the compiler calls, which DOS64.SYS exports to every driver.
+  The kernel refuses one that imports anything else, and answers its entry points other than its own seven with
+  ERROR_NOT_SUPPORTED, whether it exports them or not.
+- **When the hand-over runs**: once the drives are known (`drives_init()`), before the console, CONFIG.SYS, the country
+  or anything else is read. The kernel copies the mini driver from the loader's memory right after its heap starts,
+  before that memory is taken back. A boot without a boot drive found mounts nothing, as before.
+- **The full driver's line**: the first IFS= line of CONFIG.SYS, as written, whatever menu block it is in, whose file
+  name is `<FS_NAME>.IFS`; a line naming a file on another drive, which the mini driver cannot read, is passed over,
+  and `\DOS64\<FS_NAME>.IFS` loaded. When the line is carried out, it makes no instance, being the same as the first,
+  and moves the boot FSD's instance to its own place in the poll; a line with other parameters, or of another file,
+  is what it would be for any loaded FSD.
+- **Failures stop DOS64**, with a message naming the file: a mini driver that does not load, fails MFS_INIT or cannot
+  mount the boot drive; a full driver that cannot be read, does not start or has another FS_NAME. DOS64 cannot go on
+  reading its boot drive read-only through the mini driver, which finds no file and lists no directory.
+- **The mini driver is not found by its name** (`ifs_find_fsd()`), so that its full driver, of the same name, loads
+  while it is still the boot drive's FSD.
+- **The configuration**: SETUP gives the CONFIG.SYS it installs the IFS= lines of FAT.IFS, EXFAT.IFS, UDF.IFS and
+  CDFS.IFS that it lacks, the installed volume's own first and UDF.IFS before CDFS.IFS (D396); PKG does the same when
+  it upgrades a DOS64 whose package had no FAT.IFS; the USB image's CONFIG.SYS has the four, EXFAT.IFS first, the
+  DVD's FAT.IFS, EXFAT.IFS, UDF.IFS and CDFS.IFS, its own driver last as UDF.IFS must come before it. SYS copies the
+  target's mini driver and its full driver to `\DOS64`. CONFIGURE's File systems page keeps the boot drive's driver
+  checked, as it is loaded with or without its line, and puts a new UDF.IFS line before CDFS.IFS's. The kernel still
+  never loads an FSD by itself, but the boot drive's.
+- **What the kernel keeps**: no FSD is built in, REDIR having gone with step 6, so the adapter is no longer compiled
+  into the kernel (`builtin.c` goes), which links lib/fs's names, paths and password hash, and none of its file
+  systems. DOS64.SYS, as the images have it, without its debugging information (uefi-debug): 1,790,464 bytes before
+  this step, 1,689,600 after, 100,864 less; FAT.IFS is 114,688 bytes, EXFAT.IFS 130,560, CDFS.IFS 98,816, FAT.MFS
+  100,864, EXFAT.MFS 116,224 and CDFS.MFS 84,992, each with lib/nls's single-byte code pages built in.
+- **Double-byte code pages**: an FSD has its own copy of lib/nls, without the DBCS.SYS tables the kernel registers when
+  a double-byte code page is selected, so FAT's and ISO 9660's short names in code pages 932, 936, 949 and 950 read
+  with the replacement character for their double-byte characters, where the built-in drivers read them. Giving FSDs
+  the kernel's tables needs a change to `<dos64/ifs.h>` or `<dos64/driver.h>`, left for the user's approval.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

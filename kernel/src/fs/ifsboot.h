@@ -17,23 +17,22 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file builtin.h
- * @brief The file system drivers built into DOS64.SYS for now: FAT, EXFAT and CDFS on lib/fs.
- *
- * D392's step 2: drivers/fs's adapter compiled into the kernel, so that DOS64 reads its volumes as before through the
- * IFS manager, until FAT.IFS, EXFAT.IFS and CDFS.IFS take their place.
+ * @file ifsboot.h
+ * @brief Booting from an installable file system: the mini driver, then the hand-over to the full driver (D392).
  */
 
-#ifndef DOS64_KERNEL_FS_BUILTIN_H
-#define DOS64_KERNEL_FS_BUILTIN_H
+#ifndef DOS64_KERNEL_FS_IFSBOOT_H
+#define DOS64_KERNEL_FS_IFSBOOT_H
 
-#include "fs/ifs.h"
-#include "fsd.h"
+#include <bootinfo.h>
+
+/** Copies the mini driver the loader read, before the kernel takes the loader's memory back. */
+void ifs_boot_take(const dos64_boot_info *info);
 
 /**
- * Registers FAT, EXFAT and CDFS, in that order: at the end of FS_MOUNT's poll, which the FSDs loaded from files go
- * before.
+ * Mounts the boot drive with the mini driver, reads its full driver through it, and hands the drive over to the full
+ * driver, which reads everything from then on: once the drives are known, before anything else is read.
  */
-void builtin_fsds_register(void);
+void ifs_boot(void);
 
-#endif  // DOS64_KERNEL_FS_BUILTIN_H
+#endif  // DOS64_KERNEL_FS_IFSBOOT_H

@@ -142,6 +142,12 @@ void vfs_mount_instances(void);
 void vfs_mount_other_systems(block_device *disk);
 
 /**
+ * Lets drive @p drive's volume go, MOUNT_RELEASE: the next use mounts it again, polling the FSDs as they are then. The
+ * hand-over from the boot volume's mini driver to its full one (D392), when no file is open on it.
+ */
+void vfs_unmount(int drive);
+
+/**
  * Lets go of the volume of a drive whose device went away, as when its media is removed (files open on it fail until
  * they are closed), and forgets its current directory. Called at a safe point (work_defer_safe()).
  */

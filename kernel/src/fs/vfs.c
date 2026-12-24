@@ -37,7 +37,6 @@
 #include "core/log.h"
 #include "core/redirect.h"
 #include "dev/rtc.h"
-#include "fs/builtin.h"
 #include "fs/drives.h"
 #include "fs/security.h"
 #include "fs/vfs.h"
@@ -127,8 +126,6 @@ static void retire(mounted_drive *m)
 
 void vfs_init(void)
 {
-    builtin_fsds_register();
-
     for(int i = 0; i < DRIVE_COUNT; i++) base_strlcpy(mounts[i].directory, "\\", sizeof(mounts[i].directory));
 
     current_drive = drives_boot() >= 0 ? drives_boot() : 2;
@@ -289,6 +286,14 @@ static void further_instances(int index)
         base_strlcpy(mounts[letter].directory, "\\", sizeof(mounts[letter].directory));
         klog("vfs", "%c: instance %u of %s, on the volume of %c:", 'A' + letter, i, f->name, 'A' + index);
     }
+}
+
+void vfs_unmount(int drive)
+{
+    if(drive < 0 || drive >= DRIVE_COUNT) return;
+
+    unmount(&mounts[drive]);
+    mounts[drive].generation = 0;
 }
 
 void vfs_mount_instances(void)

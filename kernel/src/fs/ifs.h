@@ -53,7 +53,12 @@ typedef struct ifs_fsd
     char          name[9];    ///< FS_NAME.
     unsigned long attribute;  ///< FS_ATTRIBUTE.
 
-    bool           builtin;         ///< Built into DOS64.SYS: polled after every FSD loaded from a file.
+    bool builtin;  ///< Built into DOS64.SYS: polled after every FSD loaded from a file.
+    bool mini;     ///< A mini driver, which boots from the volume until its full driver is loaded.
+
+    /** The boot volume's FSD, loaded before CONFIG.SYS: its IFS= line, when one comes, gives its place in the poll. */
+    bool boot_line_pending;
+
     char           path[IFS_PATH];  ///< The file it was loaded from, canonical; "" for a built-in one.
     unsigned short instances;       ///< Its instances made so far, numbered from 0.
 
@@ -143,6 +148,15 @@ bool ifs_register(ifs_fsd *fsd, const char *parms);
  */
 int ifs_add_instance(ifs_fsd *fsd, const char *parms);
 
+/** Takes an FSD, and its instances, out of the FSDs and the poll: a mini driver, at the hand-over. */
+void ifs_unregister(ifs_fsd *fsd);
+
+/**
+ * Moves the instance of @p fsd made with @p parms to the end of the poll, before the built-in FSDs, as though it were
+ * made now: the boot volume's FSD, when its IFS= line comes.
+ */
+void ifs_poll_requeue(ifs_fsd *fsd, const char *parms);
+
 /** Whether the poll has room for another instance. */
 bool ifs_poll_room(void);
 
@@ -164,6 +178,13 @@ typedef void *(*ifs_export_lookup)(void *context, const char *name);
  * DOS64_E_BAD_FORMAT with why the image is refused in @p why.
  */
 int ifs_fsd_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why);
+
+/**
+ * Fills @p fsd from a mini driver's exports (D392): FS_NAME and FS_ATTRIBUTE as ifs_fsd_from_exports() checks them,
+ * and FS_INIT, FS_MOUNT, FS_OPENCREATE, FS_READ, FS_CHGFILEPTRL, FS_CLOSE and FS_FILEINFO; every other entry point
+ * answers ERROR_NOT_SUPPORTED, whether the mini driver exports it or not.
+ */
+int ifs_mini_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why);
 
 /** The FSD of a name, compared without regard to case, or NULL. */
 const ifs_fsd *ifs_find_fsd(const char *name);

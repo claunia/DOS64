@@ -17,15 +17,17 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # The installable file systems' drivers, built with the SDK as the other loadable drivers are (D163), staged in \DOS64
-# for IFS= and DEVLOAD (D392): NTFS.IFS, UDF.IFS, EXT4.IFS, ext2, ext3 and ext4 read-only, and BTRFS.IFS, btrfs
-# read-only; and FAT.IFS, EXFAT.IFS and CDFS.IFS, with their mini drivers FAT.MFS, EXFAT.MFS and CDFS.MFS beside
-# DOS64.SYS, whose loader reads the boot volume's.
+# for IFS= and DEVLOAD (D392): FAT.IFS, EXFAT.IFS and CDFS.IFS, with their mini drivers FAT.MFS, EXFAT.MFS and
+# CDFS.MFS beside DOS64.SYS, whose loader reads the boot volume's; NTFS.IFS, UDF.IFS, EXT4.IFS, ext2, ext3 and ext4
+# read-only, and BTRFS.IFS, btrfs read-only.
 
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(fs-local "${CMAKE_CURRENT_SOURCE_DIR}/local" FAT.IFS EXFAT.IFS CDFS.IFS FAT.MFS EXFAT.MFS
                           CDFS.MFS)
 
     foreach(name FAT EXFAT CDFS)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-local/${name}.IFS" DESTINATION DOS64/${name}.IFS
+                         DEPENDS sdk-program-fs-local)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-local/${name}.MFS" DESTINATION ${name}.MFS
                          DEPENDS sdk-program-fs-local)
     endforeach()

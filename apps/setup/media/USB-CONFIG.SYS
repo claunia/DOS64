@@ -19,8 +19,15 @@
 ;
 ; The CONFIG.SYS of DOS64's USB image, which is live and installs DOS64 too:
 ; its menu starts DOS64 from the stick, or SETUP, which installs it on a disk
-; of the computer. LIVE is chosen when ten seconds pass without a key.
+; of the computer. LIVE is chosen when ten seconds pass without a key. The
+; file systems' drivers come first: exFAT's, the stick's own, then FAT's,
+; UDF's and CDs', for the disks, diskettes, sticks and discs of the
+; computer; UDF.IFS before CDFS.IFS, to take the discs both read.
 
+IFS=C:\DOS64\EXFAT.IFS
+IFS=C:\DOS64\FAT.IFS
+IFS=C:\DOS64\UDF.IFS
+IFS=C:\DOS64\CDFS.IFS
 [MENU]
 MENUITEM=LIVE, Start live demonstration
 MENUITEM=INSTALL, Start installation

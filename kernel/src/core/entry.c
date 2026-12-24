@@ -78,6 +78,7 @@
 #include "dev/serial.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/ifsboot.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
@@ -222,6 +223,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     vmm_init();
     framebuffer_map_write_combining();
     kheap_init();
+    ifs_boot_take(boot_info);  // Before the loader's memory is taken back.
     callback_init();
     acpi_init();
     irq_init();
@@ -266,6 +268,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     drives_init();
     vfs_init();
+    ifs_boot();  // The boot drive's file system driver, before anything else is read (D392).
     vfs_show_boot_drive();
 
     // With log=screen the log goes on in the console's text, so that a start-up that stops in CONFIG.SYS, in loading

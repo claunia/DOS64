@@ -168,6 +168,23 @@ BTRFS.IFS is loaded. Many Linux distributions use it. DOS64 does not write it.
 Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that
 computer allows.
 
+indexterm:[file systems,drivers]
+DOS64 reads each file system through its driver, which CONFIG.SYS loads with an `IFS` line: `FAT.IFS` for FAT12,
+FAT16 and FAT32, `EXFAT.IFS` for exFAT, `UDF.IFS` for UDF, and `CDFS.IFS` for ISO 9660, High Sierra and CD-i. DOS64
+as Setup installs it, and its USB flash drive and DVD, load all four, `UDF.IFS` before `CDFS.IFS`, so that a disc with
+both file systems is read as UDF:
+
+----
+IFS=C:\DOS64\FAT.IFS
+IFS=C:\DOS64\EXFAT.IFS
+IFS=C:\DOS64\UDF.IFS
+IFS=C:\DOS64\CDFS.IFS
+----
+
+A disk whose file system no driver loaded reads is not readable: take its `IFS` line out of CONFIG.SYS, and DOS64 no
+longer reads that file system. The driver of the drive DOS64 starts from is loaded whether CONFIG.SYS names it or not.
+See <<config-file-systems>>.
+
 FAT12, FAT16, FAT32 and exFAT drives can be formatted, checked, repaired and defragmented with the programs of this
 chapter. Every file has a long name and a short 8.3 name, so that programs written for MS-DOS find it too.
 

@@ -765,8 +765,27 @@ Returns::
 A mini driver, `<FS_NAME>.MFS`, starts DOS64 from a volume of its file system: the loader reads it beside
 `DOS64.SYS`, and the kernel reads the full FSD with it, and puts the full FSD in its place before anything else is
 read. It is a driver as an FSD is, with the full FSD's `FS_NAME` and `FS_ATTRIBUTE`, importing only the `FSH_*`
-helpers, `dos64k_alloc`, `dos64k_free` and `dos64k_log`, and exporting `MFS_INIT`, `MFS_TERM`, `FS_INIT`, `FS_MOUNT`,
-`FS_OPENCREATE`, for existing files and reading, `FS_READ`, `FS_CHGFILEPTRL`, `FS_CLOSE` and `FS_FILEINFO`.
+helpers, `dos64k_alloc`, `dos64k_free` and `dos64k_log`, and the `memcpy`, `memmove`, `memset` and `memcmp` the
+compiler calls, and exporting `MFS_INIT`, `MFS_TERM`, `FS_INIT`, `FS_MOUNT`, `FS_OPENCREATE`, for existing files and
+reading, `FS_READ`, `FS_CHGFILEPTRL`, `FS_CLOSE` and `FS_FILEINFO`. The kernel refuses a mini driver that imports
+anything else, and answers every other entry point with `ERROR_NOT_SUPPORTED` while the mini driver is loaded, whether
+it exports them or not. A mini driver writes nothing.
+
+Starting goes so:
+
+. The kernel lays the mini driver out, calls `MFS_INIT`, makes it the only FSD, calls its `FS_INIT` with no parameters
+and mounts the boot drive with it.
+. Through it, the kernel reads `CONFIG.SYS` for the first `IFS=` line naming `<FS_NAME>.IFS`, which gives the full
+FSD's file and parameters; without one, the full FSD is `\DOS64\<FS_NAME>.IFS` of the boot drive, without
+parameters. Then it reads that file.
+. The kernel loads the full FSD, whose `FS_INIT` gets that line's parameters and what `MFS_INIT` left in `pMiniFSD`;
+releases the mini driver's volume (`MOUNT_RELEASE`); calls `MFS_TERM`; frees the mini driver; and mounts the boot drive
+again with the full FSD. No file is open then, so the full FSD takes nothing over from the mini driver.
+. `CONFIG.SYS` is carried out by the full FSD. Its `IFS=` line naming the full FSD loads nothing again, and gives it
+its place in the order volumes are offered to FSDs.
+
+The kernel stops with a message when the mini driver does not start or cannot read the boot drive, when the full FSD
+cannot be read or does not start, and when its `FS_NAME` is not the mini driver's.
 
 [.function]
 ==== MFS_INIT, MFS_TERM

@@ -95,6 +95,45 @@ int ifs_add_instance(ifs_fsd *fsd, const char *parms)
     return fsd->instances++;
 }
 
+void ifs_unregister(ifs_fsd *fsd)
+{
+    for(ifs_fsd **link = &fsds; *link; link = &(*link)->next)
+        if(*link == fsd)
+        {
+            *link = fsd->next;
+            break;
+        }
+
+    unsigned kept = 0;
+
+    for(unsigned i = 0; i < poll_count; i++)
+        if(poll[i].fsd != fsd) poll[kept++] = poll[i];
+
+    poll_count = kept;
+}
+
+void ifs_poll_requeue(ifs_fsd *fsd, const char *parms)
+{
+    char wanted[IFS_PARMS];
+
+    copy_parms(wanted, parms);
+
+    for(unsigned i = 0; i < poll_count; i++)
+        if(poll[i].fsd == fsd && !base_strcmp(poll[i].parms, wanted))
+        {
+            poll_entry moved = poll[i];
+            unsigned   at    = poll_count - 1;
+
+            base_memmove(&poll[i], &poll[i + 1], (poll_count - i - 1) * sizeof(poll[0]));
+
+            while(at && poll[at - 1].fsd->builtin) at--;
+
+            base_memmove(&poll[at + 1], &poll[at], (poll_count - 1 - at) * sizeof(poll[0]));
+            poll[at] = moved;
+            return;
+        }
+}
+
 bool ifs_has_instance(const ifs_fsd *fsd, const char *parms)
 {
     char wanted[IFS_PARMS];
@@ -125,8 +164,9 @@ bool ifs_any_further_instances(void)
 
 const ifs_fsd *ifs_find_fsd(const char *name)
 {
+    // A mini driver, which its full driver of the same name replaces, is not found by its name.
     for(const ifs_fsd *f = fsds; f; f = f->next)
-        if(!base_strcasecmp(f->name, name)) return f;
+        if(!f->mini && !base_strcasecmp(f->name, name)) return f;
 
     return NULL;
 }
@@ -177,13 +217,70 @@ static const struct
 #undef ENTRY
 };
 
+/** FS_NAME and FS_ATTRIBUTE, checked: 0, or DOS64_E_BAD_FORMAT with why in @p why. */
+static int name_and_attribute(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why);
+
 int ifs_fsd_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why)
+{
+    base_memset(fsd, 0, sizeof(*fsd));
+
+    int error = name_and_attribute(fsd, lookup, context, why);
+
+    if(error) return error;
+
+    for(size_t i = 0; i < sizeof(entry_points) / sizeof(entry_points[0]); i++)
+    {
+        void *address = lookup(context, entry_points[i].name);
+
+        if(!address && !entry_points[i].optional)
+        {
+            *why = entry_points[i].name;
+            return DOS64_E_PROC_NOT_FOUND;
+        }
+
+        base_memcpy((char *)fsd + entry_points[i].offset, &address, sizeof(address));
+    }
+
+    return 0;
+}
+
+/** What a mini driver's entry points but its own answer: its arguments, whichever they are, are not looked at. */
+static int mini_not_supported(void) { return ERROR_NOT_SUPPORTED; }
+
+int ifs_mini_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why)
+{
+    static const char *const own[] = {"FS_INIT",        "FS_MOUNT", "FS_OPENCREATE", "FS_READ",
+                                      "FS_CHGFILEPTRL", "FS_CLOSE", "FS_FILEINFO"};
+
+    base_memset(fsd, 0, sizeof(*fsd));
+
+    int error = name_and_attribute(fsd, lookup, context, why);
+
+    if(error) return error;
+
+    for(size_t i = 0; i < sizeof(entry_points) / sizeof(entry_points[0]); i++)
+    {
+        void *address = (void *)mini_not_supported;
+
+        for(size_t j = 0; j < sizeof(own) / sizeof(own[0]); j++)
+            if(!base_strcmp(entry_points[i].name, own[j]) && !(address = lookup(context, own[j])))
+            {
+                *why = own[j];
+                return DOS64_E_PROC_NOT_FOUND;
+            }
+
+        base_memcpy((char *)fsd + entry_points[i].offset, &address, sizeof(address));
+    }
+
+    fsd->mini = true;
+    return 0;
+}
+
+static int name_and_attribute(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, const char **why)
 {
     const char          *name      = lookup(context, "FS_NAME");
     const unsigned long *attribute = lookup(context, "FS_ATTRIBUTE");
     size_t               length    = 0;
-
-    base_memset(fsd, 0, sizeof(*fsd));
 
     if(!name)
     {
@@ -220,19 +317,6 @@ int ifs_fsd_from_exports(ifs_fsd *fsd, ifs_export_lookup lookup, void *context, 
     {
         *why = "it is built for another version of the installable file systems' interface";
         return DOS64_E_BAD_FORMAT;
-    }
-
-    for(size_t i = 0; i < sizeof(entry_points) / sizeof(entry_points[0]); i++)
-    {
-        void *address = lookup(context, entry_points[i].name);
-
-        if(!address && !entry_points[i].optional)
-        {
-            *why = entry_points[i].name;
-            return DOS64_E_PROC_NOT_FOUND;
-        }
-
-        base_memcpy((char *)fsd + entry_points[i].offset, &address, sizeof(address));
     }
 
     base_memcpy(fsd->name, name, length);

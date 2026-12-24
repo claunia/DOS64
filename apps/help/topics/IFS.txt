@@ -20,8 +20,14 @@ IFS= follows the menu's blocks, ? and F8 as DEVICE= does.
 
 When a volume is first used, and again when its medium changes, DOS64
 asks the file system drivers, in the order of their IFS= lines and then of
-those DEVLOAD loaded, which of them reads it; FAT, exFAT and the file
-systems of CDs, which DOS64 has itself, are asked last.
+those DEVLOAD loaded, which of them reads it. DOS64 has no file system of
+its own: FAT.IFS, EXFAT.IFS and CDFS.IFS read FAT, exFAT and CDs.
+
+The driver of the drive DOS64 starts from is loaded before CONFIG.SYS is
+read, through its mini driver, an .MFS file beside DOS64.SYS: from the
+file and with the parameters of the first IFS= line naming it, or from
+\DOS64 of the boot drive when CONFIG.SYS has none. Its IFS= line then
+loads nothing again, and gives it its place among the others.
 
 Several IFS= lines may name the same driver, with different parameters:
 the driver is loaded once, and each line makes one more instance of it,
@@ -46,11 +52,20 @@ DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
 offers the file system drivers in C:\DOS64 to load at start-up, and the
 network client with the network.
 
-Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>, <SMB.IFS>
+Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>, <SMB.IFS>,
+<FAT.IFS>, <EXFAT.IFS>, <CDFS.IFS>
 .page Examples
+  IFS=C:\DOS64\FAT.IFS
+  IFS=C:\DOS64\EXFAT.IFS
+  IFS=C:\DOS64\UDF.IFS
+  IFS=C:\DOS64\CDFS.IFS
+    Loads the drivers of FAT, exFAT, UDF and CDs, as a computer needs them
+    for its disks, diskettes, USB sticks and discs: UDF.IFS before
+    CDFS.IFS, so that a disc with both file systems is read as UDF.
+
   IFS=C:\DOS64\NAME.IFS
     Loads the file system driver NAME.IFS, whose volumes get drive letters
-    as DOS64 gives them to its own.
+    as the others' do.
 
   IFS=C:\DOS64\NAME.IFS
   IFS=C:\DOS64\NAME.IFS /OPTION

@@ -2225,7 +2225,7 @@ first driver converted to it.
         one driver named by several `IFS=` lines, an instance for each with its parameters and its own drives;
         `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at
         startup; a test driver loaded in LEMU
-- [ ] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
+- [x] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
       loads that file system's mini driver (`FAT.MFS`, `EXFAT.MFS`, `CDFS.MFS`) from beside DOS64.SYS and gives it
       to DOS64.SYS in BootInfo version 6, which mounts the boot volume with it, reads through it only the full driver
       (the one CONFIG.SYS's `IFS=` line names, or `\DOS64\<name>.IFS`) and hands the volume to it at once, CONFIG.SYS
@@ -2236,7 +2236,7 @@ first driver converted to it.
       sectors), ported from Aaru's ISO 9660 file system (`Aaru.Filesystems/ISO9660`, C#, LGPL-2.1-or-later, by DOS64's
       author), with its origin and version recorded; unit tested on images of both, the loader and the host tools
       reading them too
-- [ ] FAT, exFAT and the CD file systems out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `CDFS.IFS` (D392): each an
+- [x] FAT, exFAT and the CD file systems out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `CDFS.IFS` (D392): each an
       installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
       adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
       again, the kernel's size before and after said, and their HELP topics

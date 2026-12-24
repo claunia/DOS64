@@ -1,0 +1,34 @@
+.topic CDFS.IFS CDFS.MFS CDFS
+.title CDFS.IFS (CD file system driver)
+CDFS.IFS reads the file systems of CDs and DVDs: ISO 9660, with Joliet's
+and Rock Ridge's long names, and the older High Sierra and CD-i formats.
+Without it loaded, DOS64 cannot read the files of any disc. Nothing is
+ever written to a disc.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]CDFS.IFS
+
+The driver takes no parameters.
+.page Notes
+DOS64 starts from a CD or DVD through CDFS.MFS, the driver's mini driver,
+which the loader reads beside DOS64.SYS in the root of the disc. CDFS.MFS
+reads only CDFS.IFS, the file the first IFS= line of CONFIG.SYS naming
+CDFS.IFS gives, with that line's parameters, or \DOS64\CDFS.IFS of the
+disc when CONFIG.SYS has no such line. CDFS.IFS then reads everything,
+CONFIG.SYS first. That IFS= line, when CONFIG.SYS is carried out, loads
+nothing again.
+
+Many DVDs and Blu-ray discs hold UDF beside ISO 9660: give UDF.IFS's IFS=
+line before CDFS.IFS's, so that UDF.IFS, which reads them fully, takes
+them.
+
+Every file gets an 8.3 alias, made as Windows makes them, for the
+programs that take short names. The audio tracks of a disc are played
+through the drive, not read as files.
+
+Related: <IFS>, <FAT.IFS>, <EXFAT.IFS>, <UDF.IFS>, <DEVLOAD>
+.page Examples
+  IFS=C:\DOS64\CDFS.IFS
+    Loads the CD file system driver: discs in CD and DVD drives can be
+    read.

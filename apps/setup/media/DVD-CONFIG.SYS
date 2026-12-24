@@ -21,8 +21,15 @@
 ; its menu starts DOS64 from the disc, or SETUP, which installs it on a disk
 ; of the computer. LIVE is chosen when ten seconds pass without a key. The
 ; disc cannot be written, so a RAM drive of 32 MB holds the temporary files,
-; and AUTOEXEC.BAT points TEMP and TMP at it.
+; and AUTOEXEC.BAT points TEMP and TMP at it. The file systems' drivers come
+; first, for the disks, diskettes, sticks and discs of the computer: CDs'
+; last, after UDF's, so that UDF.IFS takes the discs both read; DOS64 starts
+; from the disc through CDFS.IFS all the same.
 
+IFS=C:\DOS64\FAT.IFS
+IFS=C:\DOS64\EXFAT.IFS
+IFS=C:\DOS64\UDF.IFS
+IFS=C:\DOS64\CDFS.IFS
 [MENU]
 MENUITEM=LIVE, Start live demonstration
 MENUITEM=INSTALL, Start installation

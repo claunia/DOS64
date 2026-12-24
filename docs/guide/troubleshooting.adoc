@@ -30,7 +30,8 @@ to do about it.
 === When DOS64 Does Not Start
 
 DOS64 starts in two stages. First the computer's UEFI firmware runs the DOS64 loader, which reads the kernel,
-DOS64.SYS, from the disk. Then the kernel starts its drivers, carries out ((CONFIG.SYS)) and runs COMMAND.COM, which
+DOS64.SYS, and the mini driver of the disk's file system from the disk. Then the kernel reads the disk's file system
+driver with the mini driver, starts its drivers, carries out ((CONFIG.SYS)) and runs COMMAND.COM, which
 carries out ((AUTOEXEC.BAT)). A problem in the first stage stops DOS64 before you see its prompt; a problem in the
 second usually only shows a message and DOS64 goes on.
 
@@ -49,6 +50,10 @@ that you can read it, and gives the computer back to its firmware, which may try
 the firmware's boot order. If it is, the system files are missing or damaged: start DOS64 from its installation disc
 and use `SYS` to copy them to the disk again.
 
+|`DOS64 loader error: cannot read \FAT.MFS` (or `\EXFAT.MFS`, `\CDFS.MFS`)
+|The disk has DOS64.SYS but not the mini driver of its file system, which DOS64 needs to read the disk as it starts.
+Copy the system files again with `SYS`, as above.
+
 |`DOS64 loader error: DOS64.SYS is not a valid kernel`
 |DOS64.SYS is damaged. Copy the system files again with `SYS`, as above.
 
@@ -60,6 +65,13 @@ the firmware's settings do not reserve most of it for something else, such as th
 |The firmware refused to hand the computer over to DOS64. Restart the computer and try again; if it happens every time,
 update the computer's firmware.
 |===
+
+indexterm:[file systems,drivers]
+Once the loader has started DOS64, DOS64 stops at once with a message such as `C:\DOS64\FAT.IFS cannot be read:
+DOS64 cannot read drive C: without it` when the driver of the file system it starts from is missing or damaged: the
+file the first `IFS` line of CONFIG.SYS naming it gives, or else `\DOS64\FAT.IFS`, `\DOS64\EXFAT.IFS` or
+`\DOS64\CDFS.IFS`. Start DOS64 from its installation disc and copy the driver to the disk again, or correct the
+`IFS` line.
 
 ==== When the Screen Stays Still
 

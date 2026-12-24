@@ -1,0 +1,33 @@
+.topic FAT.IFS FAT.MFS FAT
+.title FAT.IFS (FAT file system driver)
+FAT.IFS reads and writes the volumes of the FAT file system: FAT12, FAT16
+and FAT32, with long file names, as diskettes, most USB sticks, memory
+cards, EFI System partitions and the disks of MS-DOS and Windows 9x have.
+Without it loaded, DOS64 cannot read any of them.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]FAT.IFS
+
+The driver takes no parameters.
+.page Notes
+DOS64 starts from a FAT volume through FAT.MFS, the driver's mini driver,
+which the loader reads beside DOS64.SYS in the root of the volume. FAT.MFS
+only reads: through it DOS64 reads FAT.IFS alone, the file the first IFS=
+line of CONFIG.SYS naming FAT.IFS gives, with that line's parameters, or
+\DOS64\FAT.IFS of the boot drive when CONFIG.SYS has no such line. FAT.IFS
+then reads everything, CONFIG.SYS first. That IFS= line, when CONFIG.SYS
+is carried out, loads nothing again, as FAT.IFS is loaded already.
+
+A FAT volume's 8.3 names are its short names, in the active code page, and
+its long names are those Windows 95 and later write. FAT12 and FAT16
+volumes keep DR-DOS's file passwords. A diskette taken out and put back is
+known again, with its open files, by its boot sector.
+
+SYS copies FAT.MFS with DOS64.SYS, and FAT.IFS too when it makes a FAT
+disk bootable.
+
+Related: <IFS>, <EXFAT.IFS>, <CDFS.IFS>, <DEVLOAD>, <SYS>, <FORMAT>
+.page Examples
+  IFS=C:\DOS64\FAT.IFS
+    Loads the FAT file system driver: FAT volumes get drive letters.

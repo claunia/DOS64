@@ -525,29 +525,14 @@ typedef struct
 #define COUNTED(name) {(uint64_t)dos64k_##name, (uint64_t)count_##name}
 
 static const counted_export counted_exports[] = {
-    COUNTED(pci_interrupt),
-    COUNTED(pci_interrupt_free),
-    COUNTED(isa_interrupt),
-    COUNTED(isa_interrupt_free),
-    COUNTED(vector_interrupt),
-    COUNTED(vector_interrupt_free),
-    COUNTED(gsi_interrupt),
-    COUNTED(gsi_interrupt_free),
-    COUNTED(defer),
-    COUNTED(timer_add),
-    COUNTED(timer_remove),
-    COUNTED(net_register),
-    COUNTED(net_unregister),
-    COUNTED(usb_register),
-    COUNTED(usb_unregister),
-    COUNTED(usb_listen),
-    COUNTED(audio_register),
-    COUNTED(audio_unregister),
-    COUNTED(set_console_filter),
-    COUNTED(wifi_register),
-    COUNTED(wifi_unregister),
-    COUNTED(bluetooth_register),
-    COUNTED(bluetooth_unregister),
+    COUNTED(pci_interrupt),      COUNTED(pci_interrupt_free),   COUNTED(isa_interrupt),
+    COUNTED(isa_interrupt_free), COUNTED(vector_interrupt),     COUNTED(vector_interrupt_free),
+    COUNTED(gsi_interrupt),      COUNTED(gsi_interrupt_free),   COUNTED(defer),
+    COUNTED(timer_add),          COUNTED(timer_remove),         COUNTED(net_register),
+    COUNTED(net_unregister),     COUNTED(usb_register),         COUNTED(usb_unregister),
+    COUNTED(usb_listen),         COUNTED(audio_register),       COUNTED(audio_unregister),
+    COUNTED(set_console_filter), COUNTED(wifi_register),        COUNTED(wifi_unregister),
+    COUNTED(bluetooth_register), COUNTED(bluetooth_unregister),
 };
 
 /** What an import of the kernel's function at @p address is bound to: its counter, or the function itself. */
@@ -578,8 +563,27 @@ static void kernel_image(pe_image *image)
     }
 }
 
-/** Binds the driver's imports, which may only name DOS64.SYS. */
-static int64_t bind(const pe_image *image, uint8_t *memory, const char *path)
+/**
+ * What a mini file system driver may import (D392): the FSH_* helpers, dos64k_alloc(), dos64k_free() and dos64k_log(),
+ * and the memory functions the compiler calls.
+ */
+static bool mini_may_import(const char *name)
+{
+    static const char *const allowed[] = {"dos64k_alloc", "dos64k_free", "dos64k_log", "memcpy",
+                                          "memmove",      "memset",      "memcmp"};
+
+    if(!name) return false;
+
+    if(!base_strncmp(name, "FSH_", 4)) return true;
+
+    for(size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++)
+        if(!base_strcmp(name, allowed[i])) return true;
+
+    return false;
+}
+
+/** Binds the driver's imports, which may only name DOS64.SYS, and only what a mini driver may when @p mini. */
+static int64_t bind(const pe_image *image, uint8_t *memory, const char *path, bool mini)
 {
     pe_image         kernel;
     pe_import_module module;
@@ -601,6 +605,12 @@ static int64_t bind(const pe_image *image, uint8_t *memory, const char *path)
         {
             uint32_t    rva;
             const char *forwarder;
+
+            if(mini && !mini_may_import(import.name))
+            {
+                klog("driver", "%s imports %s, which a mini driver cannot", path, import.name ? import.name : "?");
+                return -DOS64_E_BAD_FORMAT;
+            }
 
             if(pe_find_export(&kernel, __ImageBase, import.name, import.hint, import.ordinal, &rva, &forwarder) !=
                    PE_OK ||
@@ -695,13 +705,22 @@ static void *fsd_export(void *context, const char *name)
     return f->memory + rva;
 }
 
-/** Calls FS_INIT for instance @p instance, with the line's parameters, in a copy the FSD may change. */
+/// What the boot volume's mini driver left for its full driver, which the hand-over loads (D392); NULL otherwise.
+static void *boot_mini_data;
+
+/// The FSD the hand-over loaded, which the kernel then marks as the boot volume's.
+static ifs_fsd *boot_fsd_loaded;
+
+/**
+ * Calls FS_INIT for instance @p instance, with the line's parameters, in a copy the FSD may change; the first instance
+ * of the boot volume's full driver is given what its mini driver left.
+ */
 static int fsd_init(const ifs_fsd *fsd, const char *path, const char *arguments, unsigned short instance)
 {
     char parms[IFS_PARMS];
 
     base_snprintf(parms, sizeof(parms), "%s", arguments ? arguments : "");
-    return fsd->init(parms, driver_info(path, arguments), NULL, instance);
+    return fsd->init(parms, driver_info(path, arguments), instance == 0 ? boot_mini_data : NULL, instance);
 }
 
 /**
@@ -713,6 +732,14 @@ static int64_t fsd_instance(ifs_fsd *fsd, const char *path, const char *argument
     if(ifs_has_instance(fsd, arguments))
     {
         klog("driver", "%s %s: an instance of %s made already", path, arguments ? arguments : "", fsd->name);
+
+        // The boot volume's FSD, loaded before CONFIG.SYS was read, takes its IFS= line's place in the poll.
+        if(fsd->boot_line_pending)
+        {
+            fsd->boot_line_pending = false;
+            ifs_poll_requeue(fsd, arguments);
+        }
+
         return 0;
     }
 
@@ -797,9 +824,12 @@ static int64_t fsd_start(const pe_image *image, uint64_t base, uint64_t pages, c
     }
 
     ifs_register(fsd, arguments);
-    fsd_added = true;
+    fsd_added       = true;
+    boot_fsd_loaded = fsd;
     return 0;
 }
+
+static int64_t load_image(const char *path, const char *arguments, driver_kind kind, uint8_t *file, size_t done);
 
 static int64_t load(const char *path, const char *arguments, driver_kind kind)
 {
@@ -834,6 +864,12 @@ static int64_t load(const char *path, const char *arguments, driver_kind kind)
         return -DOS64_E_READ_FAULT;
     }
 
+    return load_image(path, arguments, kind, file, done);
+}
+
+/** Lays out, binds and starts the driver whose file, @p done bytes at @p file from kmalloc(), it frees. */
+static int64_t load_image(const char *path, const char *arguments, driver_kind kind, uint8_t *file, size_t done)
+{
     pe_image image;
     int64_t  result  = -DOS64_E_BAD_FORMAT;
     bool     started = false;
@@ -890,7 +926,7 @@ static int64_t load(const char *path, const char *arguments, driver_kind kind)
 
     if(laid == PE_OK) laid = pe_relocate(&image, memory, base);
 
-    result = laid == PE_OK ? bind(&image, memory, path) : -DOS64_E_BAD_FORMAT;
+    result = laid == PE_OK ? bind(&image, memory, path, false) : -DOS64_E_BAD_FORMAT;
 
     if(result == 0)
     {
@@ -963,6 +999,93 @@ int64_t driver_load(const char *path, const char *arguments, driver_kind kind)
 
     loading--;
     return result;
+}
+
+ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini)
+{
+    uint8_t *copy = size >= 64 && size <= DRIVER_MAX_BYTES ? kmalloc(size) : NULL;
+
+    if(!copy) return NULL;
+
+    base_memcpy(copy, file, size);
+    loading++;
+    boot_mini_data  = mini;
+    boot_fsd_loaded = NULL;
+
+    int64_t  result = load_image(path, arguments, DRIVER_FSD, copy, size);
+    ifs_fsd *fsd    = result == 0 ? boot_fsd_loaded : NULL;
+
+    boot_mini_data = NULL;
+    loading--;
+    return fsd;
+}
+
+bool driver_load_mini(const void *file, size_t size, driver_mini *mini)
+{
+    pe_image image;
+
+    base_memset(mini, 0, sizeof(*mini));
+
+    if(pe_parse(&image, file, size) != PE_OK || image.subsystem != PE_SUBSYSTEM_NATIVE)
+    {
+        klog("driver", "the mini file system driver is not a DOS64 driver");
+        return false;
+    }
+
+    uint64_t pages    = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t physical = pmm_alloc(pages);
+    uint64_t base     = area_next;
+
+    if(!physical || base + pages * PAGE_SIZE > DRIVER_AREA_BASE + DRIVER_AREA_SIZE ||
+       !vmm_map(base, physical, pages, VMM_WRITE))
+    {
+        if(physical) pmm_free(physical, pages);
+
+        return false;
+    }
+
+    uint8_t  *memory  = (uint8_t *)base;
+    fsd_image context = {&image, memory};
+    pe_status laid    = pe_load(&image, memory, pages * PAGE_SIZE);
+
+    if(laid == PE_OK) laid = pe_relocate(&image, memory, base);
+
+    const char *why   = NULL;
+    bool        bound = laid == PE_OK && bind(&image, memory, "the mini file system driver", true) == 0;
+
+    if(bound)
+    {
+        protect(&image, base, pages);
+        mini->init = (__typeof__(mini->init))fsd_export(&context, "MFS_INIT");
+        mini->term = (__typeof__(mini->term))fsd_export(&context, "MFS_TERM");
+    }
+
+    if(!bound || !mini->init || !mini->term || ifs_mini_from_exports(&mini->fsd, fsd_export, &context, &why))
+    {
+        klog("driver", "the mini file system driver cannot be used: %s",
+             why     ? why
+             : bound ? "it lacks MFS_INIT or MFS_TERM"
+                     : "it does not load");
+        vmm_unmap(base, pages);
+        pmm_free(physical, pages);
+        return false;
+    }
+
+    mini->base     = base;
+    mini->physical = physical;
+    mini->pages    = pages;
+    area_next      = base + (pages + 1) * PAGE_SIZE;  // A guard page between drivers.
+    klog("driver", "mini file system driver %s at %p", mini->fsd.name, (void *)base);
+    return true;
+}
+
+void driver_unload_mini(driver_mini *mini)
+{
+    if(!mini->pages) return;
+
+    vmm_unmap(mini->base, mini->pages);
+    pmm_free(mini->physical, mini->pages);
+    mini->pages = 0;
 }
 
 const loaded_driver *driver_at(unsigned index)

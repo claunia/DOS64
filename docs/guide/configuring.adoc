@@ -243,8 +243,7 @@ writes on the screen (`BREAK=OFF`).
 |`DEVICE` |Loads a driver. See <<config-drivers>>.
 |`FILES` |How many files all programs together can have open at once.
 |`HOSTNAME` |Your computer's name on the network. See <<network-name>>.
-|`IFS` |Loads a file system driver, which reads disks of a kind DOS64 does not read itself. See
-<<config-file-systems>>.
+|`IFS` |Loads a file system driver, which reads disks of a kind of file system. See <<config-file-systems>>.
 |`INSTALL` |Runs a program once CONFIG.SYS has been read, before the command interpreter starts.
 |`LASTDRIVE` |The last drive letter drivers and commands such as SUBST can use.
 |`MOUSE` |How fast the mouse moves the pointer.
@@ -463,12 +462,14 @@ driver's name and why.
 ==== Loading File System Drivers
 
 indexterm:[IFS]indexterm:[file systems,drivers]
-DOS64 reads disks of FAT and exFAT, and CDs, itself. A disk of another ((file system)) is read by a file system
-driver, an `.IFS` file, which an `IFS` line of CONFIG.SYS loads, with the driver's path and, after it, what the
-driver is given:
+DOS64 reads every ((file system)) through a file system driver, an `.IFS` file, which an `IFS` line of CONFIG.SYS
+loads, with the driver's path and, after it, what the driver is given. DOS64's own are `FAT.IFS`, `EXFAT.IFS` and
+`CDFS.IFS`, for FAT, exFAT and CDs:
 
 ----
-IFS=C:\DOS64\NAME.IFS
+IFS=C:\DOS64\FAT.IFS
+IFS=C:\DOS64\EXFAT.IFS
+IFS=C:\DOS64\CDFS.IFS
 ----
 
 DOS64 comes with `NTFS.IFS`, which reads the NTFS disks of Windows (see <<disks-ntfs>>).
@@ -479,6 +480,12 @@ the same, and the disk is read once its driver is loaded.
 
 `IFS` lines are carried out in their order among the `DEVICE` lines, so that the driver of a disk controller comes
 before the file system of its disks. Menus, kbd:[F8] and `?` treat them as `DEVICE` lines.
+
+The driver of the drive DOS64 starts from is the exception: DOS64 needs it to read CONFIG.SYS at all. DOS64 loads it
+first, through its mini driver, an `.MFS` file beside `DOS64.SYS` in the root of that drive, which can only read: from
+the file and with the parameters of the first `IFS` line naming it, or from `\DOS64` of that drive when CONFIG.SYS has
+none. Its `IFS` line then loads nothing again. If that driver cannot be read or does not start, DOS64 stops with a
+message naming it.
 
 A driver can be named by several `IFS` lines, each with other parameters, to show one disk as several drives: each
 line after the first makes one more instance of the driver, which gives the disks it reads a drive of their own, with
