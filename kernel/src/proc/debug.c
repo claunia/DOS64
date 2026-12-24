@@ -36,6 +36,7 @@
 #include "arch/cpu.h"
 #include "arch/fpu.h"
 #include "arch/user.h"
+#include "arch/xstate.h"
 #include "console/con.h"
 #include "console/keyboard.h"
 #include "core/kernel.h"
@@ -418,6 +419,44 @@ static int64_t sys_debug_module(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
 }
 
+static int64_t sys_debug_vectors(syscall_frame *frame)
+{
+    if(!session || debugger != process_current()) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    dos64_debug_vectors *user  = (dos64_debug_vectors *)SYSCALL_ARG0(frame);
+    bool                 write = SYSCALL_ARG1(frame) != 0;
+
+    if(!user_access(user, sizeof(*user), !write)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    // Before the program first stops, the initial state it starts with: kept from now on, so that a write holds.
+    if(!session->fpu)
+    {
+        if(!(session->fpu = fpu_alloc_state())) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+        xstate_initial(fpu_layout(), session->fpu);
+    }
+
+    dos64_debug_vectors *copy   = kmalloc(sizeof(*copy));
+    int64_t              status = 0;
+
+    if(!copy) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    if(write)
+    {
+        base_memcpy(copy, user, sizeof(*copy));
+
+        if(!xstate_write(fpu_layout(), session->fpu, copy)) status = SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+    }
+    else
+    {
+        xstate_read(fpu_layout(), session->fpu, copy);
+        base_memcpy(user, copy, sizeof(*copy));
+    }
+
+    kfree(copy);
+    return status;
+}
+
 void debug_process_ended(struct process *p)
 {
     // A debugger that ends takes its program with it.
@@ -436,4 +475,5 @@ void debug_syscalls_init(void)
     syscall_register(DOS64_SYS_DEBUG_PORT, sys_debug_port);
     syscall_register(DOS64_SYS_DEBUG_WATCH, sys_debug_watch);
     syscall_register(DOS64_SYS_DEBUG_MODULE, sys_debug_module);
+    syscall_register(DOS64_SYS_DEBUG_VECTORS, sys_debug_vectors);
 }

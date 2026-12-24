@@ -25,6 +25,7 @@
 
 #include "arch/cpu.h"
 #include "arch/fpu.h"
+#include "arch/xstate.h"
 #include "core/log.h"
 #include "mm/kheap.h"
 
@@ -37,21 +38,13 @@
 #define CR4_OSXMMEXCPT (1ULL << 10)
 #define CR4_OSXSAVE    (1ULL << 18)
 
-/// XCR0 state components.
-#define XSTATE_X87       0x01
-#define XSTATE_SSE       0x02
-#define XSTATE_AVX       0x04
-#define XSTATE_OPMASK    0x20
-#define XSTATE_ZMM_HI256 0x40
-#define XSTATE_HI16_ZMM  0x80
-#define XSTATE_AVX512    (XSTATE_OPMASK | XSTATE_ZMM_HI256 | XSTATE_HI16_ZMM)
-
 #define FXSAVE_SIZE 512
 
-static unsigned features;
-static uint64_t xstate;  ///< XCR0, or 0 without XSAVE.
-static size_t   state_size = FXSAVE_SIZE;
-static uint8_t  initial[FXSAVE_SIZE] __attribute__((aligned(64)));  ///< For FXRSTOR without XSAVE.
+static unsigned      features;
+static uint64_t      xstate;  ///< XCR0, or 0 without XSAVE.
+static size_t        state_size = FXSAVE_SIZE;
+static uint8_t       initial[FXSAVE_SIZE] __attribute__((aligned(64)));  ///< For FXRSTOR without XSAVE.
+static xstate_layout layout;  ///< Where a saved state keeps each register, for a debugger.
 
 static inline uint64_t read_cr0(void)
 {
@@ -121,15 +114,20 @@ void fpu_init(void)
 
         xsetbv(0, xstate);
 
-        // With XCR0 set, EBX gives the size of the state it enables.
+        // With XCR0 set, EBX gives the size of the state it enables; each component's subleaf, its offset.
         cpuid(0xD, 0, &a, &size, &c, &d);
-        state_size = size;
+        state_size        = size;
+        layout.components = xstate;
+
+        for(unsigned i = 2; i < 8; i++)
+            if(xstate & (1ULL << i)) cpuid(0xD, i, &a, &layout.offset[i], &c, &d);
     }
 
     // The initial state FXRSTOR loads without XSAVE: what FNINIT and the default MXCSR give.
     uint32_t mxcsr = 0x1F80;
 
     __asm__ volatile("fninit\nldmxcsr %1\nfxsave64 %0" : "=m"(initial) : "m"(mxcsr) : "memory");
+    base_memcpy(&layout.mxcsr_mask, initial + 28, sizeof(layout.mxcsr_mask));
 
     klog("cpu", "SSE%s%s%s for programs, %u bytes of state%s", features & FPU_AVX ? ", AVX" : "",
          features & FPU_AVX2 ? ", AVX2" : "", features & FPU_AVX512 ? ", AVX-512" : "", (unsigned)state_size,
@@ -139,6 +137,8 @@ void fpu_init(void)
 unsigned fpu_features(void) { return features; }
 
 size_t fpu_state_size(void) { return state_size; }
+
+const xstate_layout *fpu_layout(void) { return &layout; }
 
 void *fpu_alloc_state(void)
 {

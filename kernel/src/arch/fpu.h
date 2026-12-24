@@ -47,6 +47,11 @@ unsigned fpu_features(void);
 /** Bytes of a saved state; the area must be aligned to 64 bytes. */
 size_t fpu_state_size(void);
 
+struct xstate_layout;
+
+/** Where a saved state keeps each register, as xstate.c reads and writes them. */
+const struct xstate_layout *fpu_layout(void);
+
 /** Allocates a state area from the kernel heap, aligned as needed. Free it with fpu_free_state(). */
 void *fpu_alloc_state(void);
 

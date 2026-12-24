@@ -9919,6 +9919,18 @@ program stopped (its deferred work run, then `con_check_break`), so that the deb
 Ctrl+Break pressed while the debugger waited is dropped before the program runs. Ctrl+C, a key in the buffer, stays
 the program's, as D054 says. A new event rather than an exception of a made-up vector: the program raised nothing.
 
+2026-12-24. **The vector registers**: `DOS64_SYS_DEBUG_VECTORS` (0048h) reads, or writes, the debugged program's x87,
+SSE, AVX and AVX-512 registers in a `dos64_debug_vectors`: the x87 words and pointers, ST(0) to ST(7), MXCSR, ZMM0 to
+ZMM31 (XMM and YMM being their low halves and quarters, so that one array serves every processor) and K0 to K7, with
+`present`, the `DOS64_VECTORS_*` the processor and the kernel have (`fpu.c` enables AVX-512 only whole), the others
+zero. They are the XSAVE (or FXSAVE) area the trap hook saves as the program stops, so they are as of the stop; before
+it first runs, an area in the initial state every program starts with is made then, and kept, so that a write before
+the first run holds. A write takes every register present, marks every component in use in XSTATE_BV and leaves the
+rest of the header zero, as XRSTOR needs, so that it cannot fault in the kernel; an MXCSR with bits outside the mask
+FXSAVE gives (FFBFh without one) is refused for the same reason. One call with a flag to write, as `DEBUG_PORT` has,
+rather than a pair: the structure is read, changed and written back whole. `arch/xstate.c` reads and writes the area's
+standard layout, the components' offsets from CPUID 0Dh, pure and unit tested (`tests/unit/xstate`).
+
 ### D381: DEBUG's locations and unwinding: readers of bytes and callbacks, apart from the program's model
 
 2026-12-23. M29's DWARF expressions, location lists and call frame information are read in `apps/debug` (`dwexpr.c`,

@@ -46,6 +46,7 @@ dos64_add_kernel_image(kernel
     src/arch/syscall.S
     src/arch/user.c
     src/arch/watch.c
+    src/arch/xstate.c
     src/block/bcache.c
     src/block/cache.c
     src/block/cdaudio.c
