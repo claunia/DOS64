@@ -511,4 +511,27 @@ TEST_F(pdb_test, ReadsCxxClasses)
     EXPECT_EQ(text_of(s->type, "s"), "const shapes::shape &s");
 }
 
+TEST_F(pdb_test, FindsTheBodyOfAFunctionOnOneLine)
+{
+    load("cxxpdb.exe", "cxxpdb.pdb");
+
+    // area() and measure() are each written on one line: CodeView gives them one row and no end of their prologue.
+    // Their bodies start where this and s are in place, after the prologue that stores them.
+    const dbg_function *area    = dbg_function_named(&info, "shapes::rectangle::area");
+    const dbg_function *measure = dbg_function_named(&info, "measure");
+
+    ASSERT_NE(area, nullptr);
+    ASSERT_NE(measure, nullptr);
+    EXPECT_EQ(area->entry, text + 0x220);
+    EXPECT_EQ(dbg_function_body(&info, area), text + 0x229);
+    EXPECT_EQ(measure->entry, text + 0x70);
+    EXPECT_EQ(dbg_function_body(&info, measure), text + 0x79);
+
+    // A function of several lines still starts at its second.
+    const dbg_function *sum = dbg_function_named(&info, "shapes::buffer<long, 4>::sum");
+
+    ASSERT_NE(sum, nullptr);
+    EXPECT_NE(dbg_function_body(&info, sum), sum->entry);
+}
+
 }  // namespace

@@ -450,7 +450,11 @@ uint64_t dbg_function_body(const dbg_info *info, const dbg_function *function)
             second = row->address;
     }
 
-    return second ? second : function->entry;
+    // A function written on one line has one row and, in CodeView, no mark: its body is where the ranges of its
+    // arguments and locals begin, after the prologue that put them in place.
+    if(second) return second;
+
+    return function->body > function->entry && function->body < range->high ? function->body : function->entry;
 }
 
 const dbg_variable *dbg_variable_named(const dbg_info *info, const char *name)

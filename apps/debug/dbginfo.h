@@ -106,6 +106,7 @@ extern "C"
         uint32_t     first_range;
         uint32_t     range_count;
         uint64_t     entry;  ///< Its entry: DW_AT_entry_pc, or its first range's start.
+        uint64_t     body;   ///< Where its own variables are first in place, from CodeView's ranges; 0 when unknown.
         uint32_t     unit;
         uint32_t     decl_file;  ///< Index in the files, or DBG_NONE.
         uint32_t     decl_line;
@@ -363,7 +364,10 @@ extern "C"
     /** The function named @p name: its name, its linkage name or its name as shown. Not an inlined call. */
     const dbg_function *dbg_function_named(const dbg_info *info, const char *name);
 
-    /** Where a breakpoint on @p function goes: the end of its prologue, as the line table marks it. */
+    /**
+     * Where a breakpoint on @p function goes: the end of its prologue, as the line table marks it; else its second
+     * line; else, for a function on one line, where its variables are first in place, as CodeView's ranges give it.
+     */
     uint64_t dbg_function_body(const dbg_info *info, const dbg_function *function);
 
     /** Whether @p function's ranges hold @p address. */

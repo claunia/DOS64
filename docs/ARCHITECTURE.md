@@ -9747,7 +9747,10 @@ otherwise than DWARF:
   checksums. Each unit has a unit of DWARF 5 beside it in `dw.units`, which has the numbers a location list is read
   with.
 - **Lines**: every line is a place for a breakpoint (CodeView's statement bit tells statements from expressions, and
-  clang never sets it), and there is no mark of the prologue's end unless a procedure gives one. The lines of inlined
+  clang never sets it), and there is no mark of the prologue's end unless a procedure gives one (clang's give none). A
+  breakpoint on a function then goes to its second line; a function written on one line has a single row, and its
+  body is taken to start where the ranges of its own arguments and locals first begin, after the prologue that stored
+  them (`dbg_function.body`), not at its entry, before the frame is made. The lines of inlined
   calls, which CodeView keeps in their call sites' binary annotations rather than in the line table, are written into
   the rows where the calls are, as DWARF has them; an inlined call's caller's line at its first address is its call
   line.

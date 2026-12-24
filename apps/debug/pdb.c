@@ -1874,6 +1874,14 @@ static void read_range(pdb_reader *r, pending_variable *p, dw_cursor *c, const u
 
     if(c->error || !begin) return;
 
+    // The first place of the procedure's own variables, not an inlined call's: where its prologue has put them.
+    if(p->where.function != DBG_NONE && p->where.function == p->where.procedure)
+    {
+        dbg_function *f = &r->info->functions[p->where.function];
+
+        if(begin >= f->entry && (!f->body || begin < f->body)) f->body = begin;
+    }
+
     // One place with no gaps for a variable in memory is an expression, as DWARF writes one.
     bool memory = size && ((expression[0] >= OP_breg0 && expression[0] < OP_breg0 + 32) || expression[0] == OP_bregx);
     bool first  = !p->count;
