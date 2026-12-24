@@ -146,7 +146,7 @@ def expand_lists(topics, usage, directives, errors):
     are the topics of no other kind that the page links to nowhere else."""
     commands = {t.names[0] for t in topics if any(n in usage for n in t.names)}
     configs = {t.names[0] for t in topics if any(n in directives for n in t.names)} - commands
-    drivers = {t.names[0] for t in topics if any(n.endswith(".SYS") for n in t.names)}
+    drivers = {t.names[0] for t in topics if any(n.endswith((".SYS", ".IFS")) for n in t.names)}
     for t in topics:
         for page, lines in t.pages:
             if not any(l.startswith(".list ") for l in lines):
