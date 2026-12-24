@@ -54,9 +54,14 @@ int main(dos64_pib *pib)
 
     if(DOS64_CALL2(DOS64_SYS_CONSOLE_WRITE, text, sizeof(text) - 1) != sizeof(text) - 1) failed |= 1 << 9;
 
-    // Modes and the type-ahead buffer.
-    if(DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, DOS64_CONSOLE_RAW) != 0) failed |= 1 << 10;
+    // Modes and the type-ahead buffer. The mode is CON's, not the program's: a shell waiting at its prompt has it
+    // raw, so the checks start from cooked mode and give the mode back as they found it.
+    int64_t mode = DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, 0);
+
+    if(mode < 0 || DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, DOS64_CONSOLE_RAW) != 0) failed |= 1 << 10;
     if(DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, 0) != DOS64_CONSOLE_RAW) failed |= 1 << 11;
+
+    DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, mode > 0 ? DOS64_CONSOLE_RAW : 0);
     if(DOS64_CALL0(DOS64_SYS_CONSOLE_FLUSH) != 0) failed |= 1 << 12;
 
     DOS64_CALL1(DOS64_SYS_CLOSE, h);

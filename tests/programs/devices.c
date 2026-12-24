@@ -21,6 +21,9 @@
  * @brief Checks the character devices and IOCTL; the failure mask goes to AUX.
  *
  * COM2 must be present, as the test VM's second serial port, and COM4 absent, which is a critical error.
+ *
+ * CON's raw mode belongs to the device, not to the program: a shell waiting at its prompt has it on, so the test
+ * starts in cooked mode and gives the mode back as it found it.
  */
 
 #include <ioctl.h>
@@ -56,7 +59,9 @@ int main(dos64_pib *pib)
 
     DOS64_CALL1(DOS64_SYS_CLOSE, h);
 
-    // CON: the standard handles, and raw mode.
+    // CON: the standard handles, and raw mode, from cooked mode.
+    int64_t mode = DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, 0);
+
     if(DOS64_CALL3(DOS64_SYS_IOCTL, DOS64_STDIN, DOS64_IOCTL_GET_INFO, 0) !=
        (DOS64_DEVICE_CHAR | DOS64_DEVICE_STDIN | DOS64_DEVICE_STDOUT))
         failed |= 1 << 3;
@@ -64,6 +69,8 @@ int main(dos64_pib *pib)
        !(DOS64_CALL3(DOS64_SYS_IOCTL, DOS64_STDOUT, DOS64_IOCTL_GET_INFO, 0) & DOS64_DEVICE_RAW) ||
        DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, 0) != DOS64_CONSOLE_RAW)
         failed |= 1 << 4;
+
+    DOS64_CALL1(DOS64_SYS_CONSOLE_MODE, mode > 0 ? DOS64_CONSOLE_RAW : 0);
 
     // A file: its drive, and input until its end.
     h = DOS64_CALL2(DOS64_SYS_CREATE, "C:\\TESTS\\IOCTL.TMP", 0);
