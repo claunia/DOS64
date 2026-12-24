@@ -49,6 +49,37 @@ static bool boot_sector_at_start(block_device *disk)
     return found;
 }
 
+/**
+ * True when a UDF volume covers the disk, as macOS and mkudffs format a whole one: a Volume Recognition Sequence from
+ * byte 32768 with an NSR descriptor after a BEA01 one, every 2048 bytes or every sector where sectors are larger. Its
+ * sector 0 is empty, or holds mkudffs's MBR of one partition from sector 0, which is no partition table.
+ */
+static bool udf_at_start(block_device *disk)
+{
+    uint32_t step  = disk->sector_size > 2048 ? disk->sector_size : 2048;
+    uint32_t count = 16 * step / disk->sector_size;
+    uint8_t *vrs   = disk->sector_size && disk->sector_size <= 4096 ? kmalloc(16 * step) : NULL;
+    bool     found = false, extended = false;
+
+    if(vrs && 32768 / disk->sector_size + count <= disk->sectors &&
+       bcache_read(disk, 32768 / disk->sector_size, count, vrs) == BLOCK_OK)
+        for(uint32_t i = 0; i < 16 && !found; i++)
+        {
+            const uint8_t *d = vrs + i * step;
+
+            if(!base_memcmp(d + 1, "BEA01", 5))
+                extended = true;
+            else if(extended && (!base_memcmp(d + 1, "NSR02", 5) || !base_memcmp(d + 1, "NSR03", 5)))
+                found = true;
+            else if(!base_memcmp(d + 1, "TEA01", 5))
+                extended = false;
+        }
+
+    kfree(vrs);
+
+    return found;
+}
+
 void block_scan_partitions(block_device *disk)
 {
     part_table  table;
@@ -77,7 +108,7 @@ void block_scan_partitions(block_device *disk)
 
     if(table.scheme == PART_SCHEME_NONE)
     {
-        disk->whole_volume = boot_sector_at_start(disk);
+        disk->whole_volume = boot_sector_at_start(disk) || udf_at_start(disk);
         klog("block", "%s: no partition table%s", disk->name, disk->whole_volume ? ", one volume" : "");
     }
     else

@@ -204,7 +204,7 @@ struct block_device
 
     // Disks only, filled by block_scan_partitions().
     uint8_t  scheme;        ///< A part_scheme: none, MBR or GPT.
-    bool     whole_volume;  ///< No partition table, but a filesystem starts in sector 0.
+    bool     whole_volume;  ///< No partition table, but a filesystem covers the disk.
     uint32_t mbr_signature;
     uint8_t  disk_guid[16];
     uint32_t security_master;  ///< DR-DOS's system security: the Master Key's hash in the MBR, or 0 (D241).
@@ -261,7 +261,7 @@ block_device *block_add_partition(block_device *parent, uint32_t number, uint64_
 
 /**
  * Reads the partition table of a disk and registers its partitions, named <disk>p<number>. Disks without a table
- * but with a filesystem boot sector in sector 0 are marked whole_volume.
+ * but with a filesystem boot sector in sector 0, or a UDF volume over the whole disk, are marked whole_volume.
  */
 void block_scan_partitions(block_device *disk);
 

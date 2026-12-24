@@ -11277,3 +11277,12 @@ not depend on the IFS interface, and is unit tested on the host.
   named streams and extended attributes; symbolic links, listed but not followed; earlier VATs; and the last session
   of a disc of several: the reader looks for the anchor in block 256 and at the end of what the device gives it, not
   from the start of the last session.
+
+2026-12-24. A hard disk or USB drive formatted UDF over the whole disk, as macOS and Linux's mkudffs format one, has no
+partition table: its sector 0 is empty, or holds mkudffs's MBR of one partition starting at sector 0, which lib/part
+rightly takes for no table. The block layer gave such a disk a volume only when sector 0 starts like a FAT or exFAT boot
+sector, so it got no drive letter and no FSD was ever asked about it. It now also gives a disk without a partition
+table a volume when its Volume Recognition Sequence, from byte 32768, holds an NSR02 or NSR03 descriptor after a BEA01
+one (`block_scan_partitions()`): a look at the disk, as the boot sector's is, not a file system in the kernel; UDF.IFS,
+when loaded, then reads it. A UDF volume in a partition, as Windows formats one, needed nothing: MBR type 07h and GPT's
+basic data partitions get letters already. A disk empty of both stays without a letter, as before.
