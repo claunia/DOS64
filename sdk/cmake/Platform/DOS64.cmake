@@ -32,7 +32,8 @@ set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
 # clang links programs with crt1.o and DLLs with dllcrt1.o, from the C library, and both with the runtime libraries
 # (D123). MODULE libraries are drivers: they start at DriverEntry, import from the kernel through dos64krnl.lib, and get
-# neither the C library, which makes syscalls and uses the vector registers, nor its start-up code.
+# neither the C library, which makes syscalls and uses the vector registers, nor its start-up code. The entry point
+# comes before the target's own link flags, which dos64_fsd() gives a file system driver to have none.
 set(CMAKE_SHARED_MODULE_SUFFIX ".sys")
 
 foreach(lang C CXX)
@@ -40,9 +41,8 @@ foreach(lang C CXX)
                   "<CMAKE_${lang}_COMPILER> <CMAKE_SHARED_LIBRARY_${lang}_FLAGS> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> "
                   "-shared -o <TARGET> -Wl,--out-implib,<TARGET_IMPLIB> <OBJECTS> <LINK_LIBRARIES>")
     string(CONCAT CMAKE_${lang}_CREATE_SHARED_MODULE
-                  "<CMAKE_${lang}_COMPILER> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> -shared -nostdlib "
-                  "-Wl,--entry,DriverEntry -Wl,--subsystem,native -o <TARGET> <OBJECTS> <LINK_LIBRARIES> "
-                  "-ldos64krnl")
+                  "<CMAKE_${lang}_COMPILER> <LANGUAGE_COMPILE_FLAGS> -shared -nostdlib -Wl,--entry,DriverEntry "
+                  "-Wl,--subsystem,native <LINK_FLAGS> -o <TARGET> <OBJECTS> <LINK_LIBRARIES> -ldos64krnl")
 endforeach()
 
 # Debugging information (D379): DWARF in the image by default, with -g in the Debug and RelWithDebInfo configurations,
@@ -81,4 +81,13 @@ function(dos64_split_debug target)
         COMMAND "${CMAKE_OBJCOPY}" --strip-debug "${image}"
         COMMENT "Splitting the debugging information of ${target}"
         VERBATIM)
+endfunction()
+
+# Makes a MODULE library an installable file system driver (D392), NAME.IFS: a driver without an entry point, as the
+# kernel calls its FS_INIT and never DriverEntry, whose FS_NAME, FS_ATTRIBUTE and FS_* entry points are exports.
+#
+#   dos64_fsd(<target>)
+function(dos64_fsd target)
+    set_target_properties(${target} PROPERTIES SUFFIX ".IFS")
+    target_link_options(${target} PRIVATE "-Wl,--entry=" "-Wl,-Xlink=-noentry")
 endfunction()

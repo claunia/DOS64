@@ -196,6 +196,17 @@ driver's own for a library function. `-mno-stack-arg-probe` lets a function have
 calling the stack probe routine, which drivers do not have; such a frame is still best avoided, as the kernel's stack
 is small.
 
+A file system driver, an `.IFS` file, is a `MODULE` library too, which `dos64_fsd()`, of the SDK's platform module,
+links without an entry point, as the kernel calls its `FS_INIT` and never `DriverEntry`, and names with the `.IFS`
+suffix:
+
+[source,cmake]
+----
+add_library(myfsd MODULE myfsd.c)
+set_target_properties(myfsd PROPERTIES OUTPUT_NAME MYFSD)
+dos64_fsd(myfsd)
+----
+
 A driver that uses mbedTLS's primitives links the SDK's library for drivers and compiles with its configuration:
 
 [source,cmake]
@@ -229,7 +240,8 @@ $SDK/bin/clang --sysroot=$SDK/sysroot -mgeneral-regs-only \
 |Links neither DOS64's start-up code nor the C library nor the compiler's runtime.
 
 |`-Wl,--entry,DriverEntry`
-|Makes `DriverEntry()` the entry point.
+|Makes `DriverEntry()` the entry point. A file system driver has none: `-Wl,--entry= -Wl,-Xlink=-noentry` instead,
+and its file is named `.IFS`.
 
 |`-Wl,--subsystem,native`
 |Marks the image as a driver, which is the only image DOS64 loads into the kernel.
