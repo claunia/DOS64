@@ -84,7 +84,8 @@ them loading clang to try the compiler.
 
 NOTE: DOS64 runs one program at a time and has no links. Each of LLVM's tools is there once, under the name it is run
 by, and its other names are batch files: `CLANG{pp}.BAT` runs clang as clang{pp}, and `LLD-LINK.BAT` runs lld as
-lld-link.
+lld-link. A batch file that runs them runs them with `CALL`, as it runs any other batch file, `CALL CLANG{pp}
+HELLOCPP.CPP -o HELLOCPP.EXE`: without it, the batch file ends with them, and its commands after them never run.
 
 === Debugging Information
 

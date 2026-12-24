@@ -39,7 +39,13 @@ Each file carries its own debugging information: the DLL's describes `GEOM.C`, t
 without `-g` can still be used by a program built with it, and the other way round; DEBUG then follows by its source
 only the files that have debugging information.
 
-C{pp} is built the same way, with `CLANG{pp}`, and the same options.
+C{pp} is built the same way, with `CLANG{pp}`, and the same options. `CLANG{pp}` is a batch file, which runs clang
+as clang{pp}: a batch file that builds a program with it runs it with `CALL`, as it runs any other batch file, or it
+ends there and its commands after it never run:
+
+....
+CALL CLANG++ -g AREAS.CPP -o AREAS.EXE
+....
 
 === On Another Computer
 
