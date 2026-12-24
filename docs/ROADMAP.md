@@ -2367,10 +2367,11 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         certificate's checks and acceptance above
 - [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
-  - [ ] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
+  - [ ] decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
         license allows it (afpfs-ng's checked); how `NET USE` names a volume (`\\server\volume` through
-        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code page) with 8.3 aliases, what
-        becomes of resource forks and Finder information (kept, never shown as files), attributes, times and locks
+        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code
+        page) with 8.3 aliases, what becomes of resource forks and Finder information (kept, never shown as files),
+        attributes, times and locks
   - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
         the server's information (FPGetSrvrInfo), and the logons: guest, cleartext, DHX and DHX2 (Diffie-Hellman with
         CAST-128, which DOS64's mbedTLS lacks, written or imported under a license that allows it); unit tested
