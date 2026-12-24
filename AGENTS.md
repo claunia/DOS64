@@ -241,6 +241,7 @@ The manuals in `docs/` describe what DOS64 is now, so they change with it, in th
 | C++ Library Reference          | `docs/cpplib/` | libc++, libunwind, compiler-rt, their patches or options change    |
 | DDK Reference                  | `docs/ddk/`    | `<dos64/driver.h>`, the driver ABI or how drivers load change      |
 | Text-Mode User Interface Guide | `docs/tui/`    | `lib/tui` changes                                                  |
+| Debugging in DOS64             | `docs/debug/`  | DEBUG, the SDK's debugging options or the debug files change       |
 | User's Guide                   | `docs/guide/`  | a program, a setting, a screen or a message it describes changes   |
 
 - A new function in a public header gets its entry in the reference, or a line in the manual's `pending.txt` until it
@@ -251,8 +252,8 @@ The manuals in `docs/` describe what DOS64 is now, so they change with it, in th
   around it.
 - They follow [docs/style/STYLE.adoc](docs/style/STYLE.adoc), and never cite decision numbers, repository files or
   patches.
-- The manual's target (`manual_sdk`, `manual_clib`, `manual_cpplib`, `manual_ddk`, `manual_tui` or `manual_guide`)
-  builds without warnings.
+- The manual's target (`manual_sdk`, `manual_clib`, `manual_cpplib`, `manual_ddk`, `manual_tui`, `manual_debug` or
+  `manual_guide`) builds without warnings.
 
 ## Commit Guidelines
 
