@@ -2227,12 +2227,17 @@ first driver converted to it.
         `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at
         startup; a test driver loaded in LEMU
 - [ ] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
-      loads that file system's mini driver (`FAT.MFS`, `EXFAT.MFS`, `ISO9660.MFS`) from beside DOS64.SYS and gives it
+      loads that file system's mini driver (`FAT.MFS`, `EXFAT.MFS`, `CDFS.MFS`) from beside DOS64.SYS and gives it
       to DOS64.SYS in BootInfo version 6, which mounts the boot volume with it, reads through it only the full driver
       (the one CONFIG.SYS's `IFS=` line names, or `\DOS64\<name>.IFS`) and hands the volume to it at once, CONFIG.SYS
       then carried out by the full driver; SYS, SETUP and mkimage copy the mini driver with DOS64.SYS; a LEMU scenario
       booting from FAT, exFAT and an ISO 9660 CD
-- [ ] FAT, exFAT and ISO 9660 out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `ISO9660.IFS` (D392): each an
+- [ ] High Sierra and CD-i in lib/fs's CD file system, beside ISO 9660: the High Sierra Format's volume descriptors,
+      directory records and path tables, and the CD-i file system's disc label and directories (Green Book, Mode 2
+      sectors), ported from Aaru's ISO 9660 file system (`Aaru.Filesystems/ISO9660`, C#, LGPL-2.1-or-later, by DOS64's
+      author), with its origin and version recorded; unit tested on images of both, the loader and the host tools
+      reading them too
+- [ ] FAT, exFAT and the CD file systems out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `CDFS.IFS` (D392): each an
       installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
       adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
       again, the kernel's size before and after said, and their HELP topics

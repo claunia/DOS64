@@ -10596,8 +10596,9 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
 - **Its name**: `FS_NAME` is 1 to 8 characters, letters and digits, compared without regard to case, unique among the
   loaded FSDs (a second FSD of a name already loaded is refused); the file is `<FS_NAME>.IFS`, in `\DOS64` with the
   other drivers. FAT's is `FAT.IFS` (FS_NAME "FAT", FAT12, FAT16 and FAT32 with VFAT names), exFAT's `EXFAT.IFS`
-  ("EXFAT"), ISO 9660's `ISO9660.IFS` ("ISO9660"), SMB's `SMB.IFS` ("SMB"); M30's others `NTFS.IFS`, `EXT4.IFS`,
-  `BTRFS.IFS` and `UDF.IFS`, as M31's and M32's are named. OS/2's own were named so: HPFS.IFS, CDFS.IFS, JFS.IFS.
+  ("EXFAT"), CDs' `CDFS.IFS` ("CDFS", ISO 9660, High Sierra and CD-i, as OS/2's CDFS.IFS was named), SMB's `SMB.IFS`
+  ("SMB"); M30's others `NTFS.IFS`, `EXT4.IFS`, `BTRFS.IFS` and `UDF.IFS`, as M31's and M32's are named. OS/2's own were
+  named so: HPFS.IFS, CDFS.IFS, JFS.IFS.
 - **`FS_ATTRIBUTE`**: OS/2's bits. FSA_REMOTE (0x01: attached with FS_ATTACH, never mounted), FSA_UNC (0x02: answers
   FS_VERIFYUNCNAME), FSA_LOCK (0x04: does its own record locking, see below), FSA_LVL7 (0x08: answers FS_PATHINFO's
   level 7), FSA_PSVR (0x10, remote pipes: defined, set by none, as DOS64 has no named pipes), FSA_LARGEFILE (0x20, OS/2
@@ -10932,7 +10933,7 @@ DOS64's cache stays where it is, for every FSD.
 - **The loader is DOS64's micro-FSD**: it reads DOS64.SYS from the boot volume through the firmware (FAT) or lib/fs
   (exFAT, ISO 9660), as today. It finds which file system that volume has: the lib/fs driver that read it, or, for a
   volume the firmware read, its first sector (exFAT's "EXFAT   ", else FAT). It reads that file system's mini driver,
-  `<FS_NAME>.MFS` (`FAT.MFS`, `EXFAT.MFS`, `ISO9660.MFS`), beside DOS64.SYS on the boot volume, the same way, so that
+  `<FS_NAME>.MFS` (`FAT.MFS`, `EXFAT.MFS`, `CDFS.MFS`), beside DOS64.SYS on the boot volume, the same way, so that
   a mini driver always matches the kernel it boots, which SYS, SETUP and mkimage copy with it; without it the loader
   stops with its error, as without DOS64.SYS.
 - **BootInfo version 6** appends `mini_fsd_physical` and `mini_fsd_size`: the file's bytes, in the loader's memory,
@@ -10968,7 +10969,7 @@ DOS64's cache stays where it is, for every FSD.
 - OS/2's FSD utility DLLs (U<fsdname>.DLL for FORMAT, CHKDSK, SYS and RECOVER) are left out: DOS64's FORMAT, CHKDSK,
   SCANDISK and SYS link lib/fs for the file systems they format and repair, and DOS64 programs load no DLL at run time.
 
-**FAT, exFAT and ISO 9660 out of the kernel.** `FAT.IFS`, `EXFAT.IFS` and `ISO9660.IFS`, local FSDs, and their mini
+**FAT, exFAT and ISO 9660 out of the kernel.** `FAT.IFS`, `EXFAT.IFS` and `CDFS.IFS`, local FSDs, and their mini
 drivers, are built in `drivers/fs/`: one adapter from the FS_* calls to lib/fs's `fs_driver` interface (paths walked
 with `fs_walk()`, entries' places kept in the FSD's parts of the structures, the aliases lib/fs makes), compiled with
 each file system's lib/fs sources, freestanding, as SMB.SYS compiles lib/fs's names today (D147). lib/fs stays what the
@@ -11012,7 +11013,7 @@ printers' functions of driver ABI 9 and 12) goes, as `<dos64/driver.h>` changes 
 3. Loading `.IFS` files: IFS=, DEVLOAD, `.fsids` and the kernel's own loading, FS_INIT; a test FSD loaded in LEMU.
 4. Booting through mini drivers: the loader's part, BootInfo 6, stage 2 and the hand-over; a LEMU scenario booting
    from FAT, exFAT and an ISO 9660 CD.
-5. FAT, exFAT and ISO 9660 out: `FAT.IFS`, `EXFAT.IFS`, `ISO9660.IFS`, the built-in copy of the adapter removed, the
+5. FAT, exFAT and ISO 9660 out: `FAT.IFS`, `EXFAT.IFS`, `CDFS.IFS`, the built-in copy of the adapter removed, the
    kernel's size before and after measured; every lib/fs, kernel and file test, M4, M5, M19's lost drive and every
    scenario that boots, passing again.
 6. SMB.SYS to SMB.IFS, NET USE through FS_ATTACH, UNC names, the kernel's redirector removed; M15's, M23's printers'
