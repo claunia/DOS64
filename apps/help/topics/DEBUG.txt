@@ -44,6 +44,13 @@ decimal, or hexadecimal after 0x.
   .LINE address|file:line     Shows an address's function, file and line,
                               and the calls inlined there; or the addresses
                               where a line's code starts.
+  .SRC [file:line|name|address]
+                              Lists ten source lines around the line of the
+                              chosen frame, marked with ">", or around a
+                              place; each is numbered, and "*" marks one
+                              with a breakpoint ("-" when disabled). .SRC
+                              again lists the next ten lines, until the
+                              program stops elsewhere.
   .SYM name|address           Lists the symbols matching a name, which may
                               have * and ?; or names the symbol at an
                               address, with the offset into it.
@@ -312,6 +319,13 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
   -.VR XMM0
     Runs SQUARES.EXE, built with -g, to line 11 and shows XMM0 in
     hexadecimal and as floats and doubles.
+
+  DEBUG HELLO.EXE
+  -G @count_words
+  -.SRC
+  -.SRC
+    Runs to count_words and lists its source, the line where the program
+    stopped marked with ">", then the next ten lines.
 
   DEBUG HELLO.EXE
   -.BP main

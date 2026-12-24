@@ -354,6 +354,9 @@ extern "C"
     size_t dbg_line_addresses(const dbg_info *info, const char *file, uint32_t line, uint64_t *out, size_t max,
                               uint32_t *found);
 
+    /** The model's full path of the file @p name, named as dbg_line_addresses() takes it; NULL when it has none. */
+    const char *dbg_file_named(const dbg_info *info, const char *name);
+
     /** The innermost function or inlined call holding @p address, or NULL. */
     const dbg_function *dbg_function_at(const dbg_info *info, uint64_t address);
 

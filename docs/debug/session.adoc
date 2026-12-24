@@ -119,6 +119,42 @@ RIP=00000001007846D8  NV UP EI PL NZ NA PE NC
 The program stopped before line 12. `geom_area` has returned the first rectangle's area, 12, which is 0Ch in RAX and
 in the local variable `area`, on the stack at `0000000100950F0C`.
 
+=== Reading the Source
+
+indexterm:[.SRC]
+indexterm:[source, listing]
+`.SRC` lists the source around the line where the program stopped, ten lines with their numbers, that line marked
+with `>`. `.SRC` again lists the ten lines after them, until the file ends:
+
+[%autofit]
+....
+-.SRC
+      7
+      8  static int add_area(const struct rect *r)
+      9  {
+     10      int area = geom_area(r);
+     11
+>    12      total += area;
+     13      return area;
+     14  }
+     15
+     16  int main(void)
+-.SRC
+     17  {
+     18      for(int i = 0; i < 3; i++)
+     19          printf("Shape %d: %d\n", i, add_area(&shapes[i]));
+     20
+     21      printf("Total: %d\n", total);
+     22      return 0;
+     23  }
+-.SRC
+No more lines
+....
+
+The lines are read from SHAPES.C, which DEBUG finds where the compiler was given it, or beside the program. A
+breakpoint's line is marked too, as <<stepping>> shows, and `.SRC` takes a place as `.LINE` does: `.SRC GEOM.C:7`
+lists the DLL's function, `.SRC main` the lines around where `main` begins.
+
 === Looking at Variables
 
 `D` shows memory, here the global variables by their names: `total`, an `int` of 4 bytes, still 0, and `shapes`,

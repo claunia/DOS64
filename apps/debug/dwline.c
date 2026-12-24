@@ -534,6 +534,14 @@ static bool path_matches(const char *path, const char *name)
     return n == p || is_separator(path[p - n - 1]) || is_separator(name[0]);
 }
 
+const char *dbg_file_named(const dbg_info *info, const char *name)
+{
+    for(size_t f = 0; f < info->file_count; f++)
+        if(path_matches(info->files[f], name)) return info->files[f];
+
+    return NULL;
+}
+
 static int compare_addresses(const void *a, const void *b)
 {
     uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;

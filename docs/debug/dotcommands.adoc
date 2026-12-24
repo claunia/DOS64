@@ -416,6 +416,58 @@ See Also::
 `.N`, `.O`, `.BP`
 
 [.function]
+=== .SRC
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.SRC
+.SRC file:line
+.SRC name
+.SRC address
+....
+
+Description::
+indexterm:[.SRC]
+Lists ten lines of source, each with its number: around the line of the frame chosen, where the program stopped
+unless `.F` chose another, or around the line given, or the line where a function or a variable begins, or an
+address's line. The frame chosen's line is marked with `>`; a line with a breakpoint is marked with `*`, or with `-`
+when its breakpoints are disabled. `.SRC` alone again lists the next ten lines, as `U` goes on, until the program
+stops elsewhere: then it lists around its new place. In the example, SHAPES.EXE has a breakpoint on `geom_area` and
+a disabled one on line 19 of SHAPES.C, and `.F 1` chose `main`'s frame, stopped on line 19.
+
+Example::
++
+[%autofit]
+....
+-.SRC GEOM.C:7
+      2  #define GEOM_DLL
+      3  #include "GEOM.H"
+      4
+      5  int geom_area(const struct rect *r)
+      6  {
+ *    7      int area = r->width * r->height;
+      8
+      9      return area;
+     10  }
+-.SRC SHAPES.C:19
+     14  }
+     15
+     16  int main(void)
+     17  {
+     18      for(int i = 0; i < 3; i++)
+>-   19          printf("Shape %d: %d\n", i, add_area(&shapes[i]));
+     20
+     21      printf("Total: %d\n", total);
+     22      return 0;
+     23  }
+....
+
+See Also::
+`.LINE`, `.BP`, `.F`
+
+[.function]
 === .SYM
 
 [horizontal.entry,labelwidth=18]

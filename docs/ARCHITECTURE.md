@@ -9879,6 +9879,14 @@ command line and its panes' lines in `viewlay.c`, unit tested):
   x87 registers and MXCSR at once; a line that changed since the last command is highlighted, as a register is. This
   ends the bullet "No vector registers" above.
 
+2026-12-24. **`.SRC [file:line|name|address]`** (`srclist.c`, unit tested) lists ten lines of source: around the line of
+the frame chosen, which `.K` marks with `>` and `.F` changes, or around a place given as `.LINE` takes it; each line
+as `MB nnnnn  text`, M being `>` on the frame chosen's line and B `*` on a line with an enabled breakpoint, `-` when
+its breakpoints are all disabled. `.SRC` alone again lists the ten lines after the last ones, as `U` and `D` go on,
+for as long as the program is still where it was when they were listed: once it has moved, `.SRC` lists around its
+new place. The file is found as a stop's line is (`src_open_source()`), and `dbg_file_named()` gives the debugging
+information's path of a file named by its name, as `.BP` and `.LINE` take it.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

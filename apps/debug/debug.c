@@ -42,6 +42,7 @@
 #include "control.h"
 #include "inspect.h"
 #include "source.h"
+#include "srclist.h"
 #include "srcpos.h"
 #include "step.h"
 #include "view.h"
@@ -77,6 +78,9 @@ static dbg_inspect inspect;
 
 /** The breakpoints of .BP, found again in the images each time a program is loaded. */
 static bp_table breakpoints;
+
+/** What .SRC listed last, for the next .SRC to go on from. */
+static src_listing listing;
 
 /**
  * The debugging information's images: the program and the DLLs it was linked with, by the paths and bases the kernel
@@ -1394,6 +1398,7 @@ static void help(void)
            ".S [n], .N [n]               Steps a source line, into calls (S) or over them (N)\n"
            ".O                           Steps out of the function, to its caller\n"
            ".LINE address|file:line      Shows the source line of an address, or a line's addresses\n"
+           ".SRC [file:line|name]        Lists source lines where the program is, or at a place\n"
            ".SYM name|address            Finds symbols, with * and ?, or the symbol at an address\n"
            ".DLL                         Lists the program's images and their debugging information\n"
            ".K                           Shows the call stack\n"
@@ -1437,6 +1442,25 @@ static bool vector_command(const char *args)
     return true;
 }
 
+/** .SRC [place]: the source around the chosen frame's line, or a place, or after the lines listed last. */
+static bool list_command(const char *args)
+{
+    dbg_stack *stack  = &inspect.stack;
+    size_t     frames = dbg.running && stack->stopped ? stk_walk(stack) : 0;
+    src_here   here   = {0};
+
+    if(frames)
+    {
+        size_t chosen = stack->chosen < frames ? stack->chosen : 0;
+
+        here.address = stack->frames[chosen].frame.pc;
+
+        if(!stk_frame_position(stack, chosen, &here.file, &here.line)) here.file = NULL;
+    }
+
+    return src_list_command(&listing, &session, &breakpoints, &here, args, stdout);
+}
+
 /** The commands beginning with a dot: a word, then its arguments. */
 static bool dot_command(const char *args)
 {
@@ -1454,6 +1478,7 @@ static bool dot_command(const char *args)
     }
     if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
     if(length == 2 && !dos64_strnicmp(args, "VR", 2)) return vector_command(args + 2);
+    if(length == 3 && !dos64_strnicmp(args, "SRC", 3)) return list_command(args + 3);
     if(length == 4 && !dos64_strnicmp(args, "VIEW", 4)) return view_command(args + 4);
 
     return false;
