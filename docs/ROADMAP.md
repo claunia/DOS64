@@ -2373,8 +2373,17 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         page) with 8.3 aliases, what becomes of resource forks and Finder information (kept, never shown as files),
         attributes, times and locks
   - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
-        the server's information (FPGetSrvrInfo), and the logons: guest, cleartext, DHX and DHX2 (Diffie-Hellman with
-        CAST-128, which DOS64's mbedTLS lacks, written or imported under a license that allows it); unit tested
+        the server's information (FPGetSrvrInfo), and the logons: No User Authent (guest), Cleartxt Passwrd, Randnum
+        Exchange and 2-Way Randnum exchange (DES, as AppleShare's), DHCAST128 (DHX) and DHX2 (Diffie-Hellman with
+        CAST-128, which DOS64's mbedTLS lacks, written or imported under a license that allows it); the strongest one
+        both the server and AFP.IFS know taken, or the one `NET USE` names; unit tested
+  - [ ] Microsoft's UAMs, those Windows' Services for Macintosh offers (Microsoft V1.0, V2.0 and V3.0): learned from
+        their exchanges, as DOS64 learns DOS, by capturing the logons and password changes between Mac clients with
+        Microsoft's UAM, installed from the server's Microsoft UAM Volume, and Windows servers with Services for
+        Macintosh, with known passwords, in VMs of the user's (Windows NT 3.1 Advanced Server, Windows 2000 Server,
+        Windows Server 2003; Mac OS 7.6 to 9.2.2 and Mac OS X 10.0 to 10.4); the binaries read only where the
+        exchanges leave a question, never their code copied; what was learned recorded in a decision; then written in
+        AFP.IFS and tested against those servers
   - [ ] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
         by directory ID, AFP 3's UTF-8 names; files: FPOpenFork on the data fork, FPReadExt and FPWriteExt with 64-bit
         offsets, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename, FPByteRangeLockExt; unit tested on recorded
@@ -2387,6 +2396,9 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE`, every file call over AFP,
         resource forks and Finder information kept as the decision says, its HELP topic, and NET's and the User's
         Guide's network pages
+  - [ ] LEMU scenario: Windows 2000 Server's and Windows Server 2003's Services for Macintosh, AFP 2's servers, with
+        the Microsoft UAM and with Randnum, in VMs beside DOS64's: a volume mapped to a drive, `DIR`, `COPY` and
+        `XCOPY` both ways with names in the code page's Macintosh encoding
   - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
         DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
         left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
