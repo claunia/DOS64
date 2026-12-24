@@ -11968,3 +11968,40 @@ an export ending in `/` taken without it and `/` itself never, and ends `pName` 
 paragraph of this date), so `\\nas\srv\nfs\docs\file` attaches `\\nas\srv\nfs\docs` when the server exports
 both /srv/nfs and /srv/nfs/docs. Names are compared case-sensitively, as NFS's are. The second pass still never takes
 a server.
+
+2026-12-24, NFSv4.0 and 4.1's calls. `nfs4.c` makes each call NFS.IFS needs one COMPOUND (two where 4.0's OPEN asks for
+OPEN_CONFIRM, or a delegation given anyway is returned with DELEGRETURN): the client's establishment (4.0's SETCLIENTID
+and SETCLIENTID_CONFIRM with a callback of program 0x40000000 at `0.0.0.0.0.0`, which reaches nothing; 4.1's
+EXCHANGE_ID without state protection, CREATE_SESSION of one slot, no back channel and the client's buffers as its
+largest request and reply, and RECLAIM_COMPLETE), its end (4.1's DESTROY_SESSION and DESTROY_CLIENTID), RENEW or a
+lone SEQUENCE, PUTROOTFH and LOOKUP for the export's path in place of MOUNT, GETATTR, LOOKUP, READLINK, READDIR asking
+each entry's handle and attributes, OPEN (CLAIM_NULL by name, 4.1's CLAIM_FH by handle, created UNCHECKED or GUARDED
+with a mode, 4.1's asking no delegation), CLOSE, READ, WRITE, COMMIT, CREATE of directories, REMOVE, RENAME through
+SAVEFH, SETATTR of the mode, size and times with a stateid or the anonymous one, LOCK, LOCKU, LOCKT, and 4.0's
+RELEASE_LOCKOWNER or 4.1's FREE_STATEID once a lock owner holds no lock. Each gives an nfsstat4, whose numbers are
+NFSv3's where both versions have the error, so that one table makes both DOS's: NFS4ERR_SHARE_DENIED and FILE_OPEN
+ERROR_SHARING_VIOLATION; DENIED, LOCKED, DEADLOCK and LOCK_RANGE ERROR_LOCK_VIOLATION; LOCK_NOTSUPP and ATTRNOTSUPP
+ERROR_NOT_SUPPORTED; DELAY and GRACE (once tried again) ERROR_NOT_READY; OPENMODE, SYMLINK and WRONG_TYPE
+ERROR_ACCESS_DENIED; FHEXPIRED ERROR_FILE_NOT_FOUND; MOVED ERROR_PATH_NOT_FOUND; WRONGSEC and WRONG_CRED
+ERROR_NETWORK_ACCESS_DENIED; BADNAME and BADCHAR ERROR_INVALID_NAME; BADOWNER and BAD_RANGE ERROR_INVALID_PARAMETER;
+EXPIRED, the stale and bad stateids and client ids, ADMIN_REVOKED, BADSESSION, DEADSESSION and DELEG_REVOKED
+ERROR_INVALID_HANDLE; the rest as NFSv3's. Attributes are read into NFSv3's structure, the volume's, the change time
+from time_metadata, time_create where the server has it, and owners made numbers: a number as servers without names
+send it, NFS.INI's `User=` and `Group=` in its `Domain=` (in any domain where it gives none, the domain compared
+without regard to case, the name exactly) as UID and GID, anything else a number that is neither. 4.0's open and lock
+owners count their seqids as RFC 7530 says (not after the errors its section 9.1.7 lists, nor when no reply came, as
+the server answers the same seqid again with the reply it kept). Unit tested on exchanges recorded with nfs-ganesha
+6.5 (4.1 and 4.0) and nfs4j 0.28.5 (4.0 and 4.1, on a real folder), replayed in order, each call compared byte for
+byte. What the servers showed:
+
+- **A COMPOUND failed without SEQUENCE's result may have used the slot.** nfs4j answers COMMIT, and a SETATTR of times,
+  with NFS4ERR_SERVERFAULT and no result at all, having counted the slot's sequence id, and takes the next COMPOUND for
+  a retry of it (NFS4ERR_RETRY_UNCACHED_REP): the client then moves to the next sequence id and sends the COMPOUND
+  again, once, with a new transaction id.
+- **A write lock needs an open that writes**: both servers refuse WRITE_LT through a read-only open
+  (NFS4ERR_OPENMODE) and take READ_LT, so NFS.IFS asks a read lock where the file is open for reading alone.
+- **A 4.0 lock owner refused its first lock** may be kept by the server with the seqid the refusal took, which the
+  client cannot know: the next first lock is another owner, its last byte counted on.
+- **4.0's servers both ask for OPEN_CONFIRM** at an owner's first OPEN.
+- ganesha sends owners as names (`root@localdomain`), nfs4j as numbers; nfs4j has time_create and space, ganesha's
+  FSAL_MEM neither; nfs4j's GUARDED OPEN takes a file that exists, and its WRITEs all come back FILE_SYNC.

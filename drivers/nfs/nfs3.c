@@ -74,6 +74,7 @@ void nfs3_get_fattr(xdr_reader *r, nfs3_fattr *attr)
     get_time(r, &attr->atime);
     get_time(r, &attr->mtime);
     get_time(r, &attr->ctime);
+    attr->has_create = false;
 
     // A type outside ftype3 would read as attributes left out.
     if(attr->type < NF3REG || attr->type > NF3FIFO) r->failed = true;

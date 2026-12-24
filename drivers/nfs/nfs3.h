@@ -47,6 +47,7 @@ extern "C"
 #define NFS3_PORT    2049
 
 #define NFS3_FHSIZE     64    ///< A file handle, at most.
+#define NFS_FH_MAX      128   ///< A file handle of NFSv3 or of NFSv4, whose are up to 128 bytes.
 #define NFS3_COOKIEVERF 8     ///< READDIR's cookie verifier.
 #define NFS3_CREATEVERF 8     ///< CREATE EXCLUSIVE's verifier.
 #define NFS3_WRITEVERF  8     ///< WRITE's and COMMIT's verifier.
@@ -150,11 +151,11 @@ extern "C"
 #define FSF3_HOMOGENEOUS 0x0008
 #define FSF3_CANSETTIME  0x0010
 
-    /** A file handle: opaque bytes of the server's, of length 0 where a reply left it out. */
+    /** A file handle: opaque bytes of the server's, of length 0 where a reply left it out; NFSv4's too. */
     typedef struct
     {
         uint32_t length;
-        uint8_t  data[NFS3_FHSIZE];
+        uint8_t  data[NFS_FH_MAX];
     } nfs3_fh;
 
     /** nfstime3: seconds and nanoseconds since 1970, UTC. */
@@ -176,6 +177,8 @@ extern "C"
         uint64_t  fsid;
         uint64_t  fileid;
         nfs3_time atime, mtime, ctime;
+        nfs3_time create;      ///< NFSv4's time_create, where @c has_create.
+        bool      has_create;  ///< Never in NFSv3's.
     } nfs3_fattr;
 
     /** sattr3: what SETATTR, CREATE, MKDIR and SYMLINK set, each item where its set_ flag is true. */
