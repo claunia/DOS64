@@ -2351,6 +2351,12 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         NFS.INI, and NET's and the User's Guide's network pages
   - [ ] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
         `user@domain`, the version chosen by `NFS.INI` or the highest the server offers
+  - [ ] The User's Guide's chapter on connecting to UNIX servers, beside its chapter on Windows servers: what an
+        NFS server's exports are, asking the server's administrator for an export DOS64 may use (on Linux, the line of
+        `/etc/exports`, `insecure` or `Secure=Yes`), who DOS64 is to the server (NFS.INI's user and groups, Unix
+        permissions as DOS attributes), connecting with `NET USE X: server:/export`, NFSv3 and NFSv4, what differs from
+        a Windows server's share (names in two cases, links, locks lost when the server restarts), and what goes wrong
+        and how to tell
   - [ ] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
         and NFSv4, mapped to a drive: `DIR`, `COPY` and `XCOPY` both ways with long names, locks between two
         programs
@@ -2409,6 +2415,11 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         `XCOPY` both ways with names in the code page's Macintosh encoding; and Mac OS 9.1's own File Sharing, an AFP 2
         server over TCP, installed in Japanese, Spanish and Italian from the user's Developer CD Series of March 2001,
         its names read in Mac Japanese with code page 932 and in Mac Roman with 850
+  - [ ] The User's Guide's chapter on connecting to Macintosh servers, beside its chapters on Windows and UNIX
+        servers: AppleShare, Mac OS's File Sharing, Mac OS X and macOS servers, Netatalk and Windows' Services for
+        Macintosh; naming a volume with `NET USE`, the logon methods and which one is taken, what becomes of resource
+        forks and Finder information, names in AFP 2's Macintosh encodings and the code page, and what goes wrong and
+        how to tell
   - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
         DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
         left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
