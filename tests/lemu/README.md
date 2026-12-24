@@ -118,3 +118,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [shell](shell/)             | M9: COMMAND.COM: every internal command, against an expected transcript
 | [m10-utilities](m10-utilities/) | M10: the essential utilities and the drive IOCTLs they use
 | [m11-hardware](m11-hardware/) | M11: USB, and the other drivers of more hardware
+| [m30-cdfs](m30-cdfs/)       | M30: High Sierra and CD-i discs read beside ISO 9660

@@ -226,6 +226,9 @@ the folder (see `tests/lemu/README.md`).
 |           | prompt and in its full-screen view: breakpoints on a function, a method written on one line and a
 |           | line, stepping into and out of the DLL, the call stack with its arguments, the locals, a structure and
 |           | a class with its base, a condition, a watchpoint stopping on a write, and a breakpoint in the DLL
+| M30       | `tests/lemu/m30-cdfs`: a High Sierra and a CD-i disc, written by the host's `cdimage_write`, in two
+|           | CD-ROM drives: their labels, directories and files through the debug monitor and DIR, and a CD-i CD-DA
+|           | file refused
 
 ### Debugging with LEMU
 
