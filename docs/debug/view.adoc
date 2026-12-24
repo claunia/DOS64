@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on DEBUG's full-screen view, still to be written.
+
+== The Full-Screen View
+
+indexterm:[full-screen view]
+NOTE: To be written. This chapter will describe DEBUG's full-screen view, as it is finished: its windows, its keys,
+and how DEBUG's commands work in it.
+
+=== Starting the View
+
+NOTE: To be written. This section will describe entering the full-screen view and leaving it for the prompt.
+
+=== Its Windows
+
+NOTE: To be written. This section will describe the source with the current line and the breakpoints, the
+instructions mixed with the source lines, the registers with the vector ones, memory, the call stack, the local
+variables and the expressions watched.
+
+=== Its Keys
+
+NOTE: To be written. This section will describe the keys that step through the program and set breakpoints.
+
+=== Commands in the View
+
+NOTE: To be written. This section will describe typing DEBUG's commands on the view's command line.

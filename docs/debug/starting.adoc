@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on starting DEBUG: its command line, its prompt, numbers, addresses and ranges, the registers,
+// the end of the program, and DOS programs.
+
+== Starting DEBUG
+
+indexterm:[DEBUG,starting]
+DEBUG is started from the command prompt, with the program to debug and the command line to give it:
+
+....
+DEBUG [[drive:][path]filename [parameters]]
+DEBUG /16 [[drive:][path]filename [parameters]]
+....
+
+DEBUG loads a DOS64 program, with the DLLs it was linked with, and stops it at its first instruction, before it has
+run any of its own code. It then reads the debugging information of the program and of each DLL, as Chapter 3
+describes, and shows its prompt, a hyphen:
+
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-
+....
+
+Any other file is loaded into DEBUG's work area, to be looked at and changed, as MS-DOS DEBUG loaded files into its
+segment. Without a file, DEBUG starts with its work area empty, in which instructions may be assembled and run.
+
+=== The Prompt and the Commands
+
+At the prompt, DEBUG takes one command a line. MS-DOS DEBUG's commands are a letter followed by their parameters,
+such as `D 200 L 20`; DEBUG's own begin with a dot and a word, such as `.DLL`. `?` lists the commands, and `Q`
+quits DEBUG, ending the program being debugged.
+
+A command that DEBUG cannot read is answered with `^ Error` under it, and does nothing; here a range has `L` without
+its length:
+
+....
+-D 200 L
+ ^ Error
+....
+
+Part 3 describes each command.
+
+=== Numbers, Addresses and Ranges
+
+indexterm:[addresses]
+MS-DOS DEBUG's commands take every number in hexadecimal, without a suffix: `100` is 256. An address is 64 bits. An
+address below `10000` is an offset in DEBUG's work area, as MS-DOS DEBUG's addresses were offsets in its segment;
+any other value is the address itself. So `D 100` shows the work area at its offset 100h, and `D 100711100` the
+memory at that address.
+
+indexterm:[@ addresses]
+A program built with debugging information gives addresses names. Where a command takes an address, `@`_name_ gives
+the address of a function or a variable, and `@`_file_`:`_line_ the first address of a line's code: `U @main`,
+`G @SHAPES.C:12`. The `@` tells a name from a hexadecimal number, as `add` could be either.
+
+A _range_ is two addresses, its first and its last, or an address followed by `L` and a length: `D 200 2FF` and
+`D 200 L 100` show the same 256 bytes. A _list_ is bytes and strings, the strings in quotes: `41 42 'DOS64' 0`.
+
+DEBUG's own commands, those that begin with a dot, take numbers as C writes them: `16` is sixteen, and `0x10` is
+sixteen in hexadecimal.
+
+=== The Registers
+
+indexterm:[registers]
+DEBUG shows and changes the program's general registers, `RAX` to `R15`, its instruction pointer, `RIP`, and its
+flags, `RFL`, which it shows by MS-DOS DEBUG's names:
+
+[cols="1,1,3"]
+|===
+|Set |Clear |Flag
+
+|`OV` |`NV` |Overflow
+|`DN` |`UP` |Direction
+|`EI` |`DI` |Interrupts enabled
+|`NG` |`PL` |Sign
+|`ZR` |`NZ` |Zero
+|`AC` |`NA` |Auxiliary carry
+|`PE` |`PO` |Parity
+|`CY` |`NC` |Carry
+|===
+
+Each time the program stops, DEBUG shows its registers, then the instruction at which it stopped. An instruction that
+reads or writes memory is followed by the address it uses and the value there.
+
+=== When the Program Ends
+
+When the program being debugged ends, DEBUG says how, with the exit code it gave, and takes commands again:
+
+....
+Program terminated normally (0)
+....
+
+A program ended by kbd:[Ctrl+C] gives `Program terminated by Ctrl-C`, and one that stayed resident `Program
+terminated and stayed resident`. A program that faults is stopped at the instruction that faulted, which has not run,
+with the exception's number and, for the common ones, what went wrong. Here the empty work area's first instruction,
+two bytes of zeros, writes to the address in RAX, which is 0:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG
+-U 100 L 2
+0000000100462100 0000                 ADD     [RAX],AL
+-G
+Exception 0E (page fault at 0000000000000000, error 6)
+RAX=0000000000000000  RBX=0000000000000000  RCX=0000000000000000  RDX=0000000000000000
+RSI=0000000000000000  RDI=0000000000000000  RBP=0000000000000000  RSP=00000001006E6FD8
+R8 =0000000000000000  R9 =0000000000000000  R10=0000000000000000  R11=0000000000000000
+R12=0000000000000000  R13=0000000000000000  R14=0000000000000000  R15=0000000000000000
+RIP=0000000100462100  NV UP EI PL NZ NA PO NC
+0000000100462100 0000                 ADD     [RAX],AL
+....
+
+The work area's code runs in a program of its own, so that a fault stops it and not DEBUG.
+
+=== DOS Programs
+
+indexterm:[DEBUG16]
+DEBUG debugs DOS64's own 64-bit programs. A DOS program, a 16-bit one or one that runs under DPMI, is given to the
+16-bit DEBUG, which runs in the VDM with the commands and registers that such programs were written for; `/16` starts
+it with or without a program. This book describes DOS64's DEBUG only.

@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on stepping through the source and on breakpoints, still to be written.
+
+== Stepping and Breakpoints
+
+indexterm:[stepping]
+indexterm:[breakpoints]
+NOTE: To be written. This chapter will describe following a program by its source lines and stopping it where it
+matters, as DEBUG's commands for them are finished.
+
+=== Stepping by Lines
+
+NOTE: To be written. This section will describe running the program one source line at a time, into the functions a
+line calls.
+
+=== Stepping over Calls and out of Functions
+
+NOTE: To be written. This section will describe running a line without stopping in the functions it calls, running
+on until the current function returns, how inlined functions are stepped, and calls into code that has no debugging
+information.
+
+=== Stopping a Running Program
+
+NOTE: To be written. This section will describe stopping a program that runs on with kbd:[Ctrl+Break].
+
+=== Breakpoints on Functions, Lines and Addresses
+
+NOTE: To be written. This section will describe setting breakpoints by a function's name, a file and a line, or an
+address, in the program and in its DLLs, and listing them.
+
+=== Conditions and Counts
+
+NOTE: To be written. This section will describe breakpoints that stop the program only when a condition holds, or
+only after they have been reached a number of times.
+
+=== Disabling, Enabling and Clearing Breakpoints
+
+NOTE: To be written. This section will describe disabling a breakpoint without losing it, enabling it again, and
+clearing one or all of them.

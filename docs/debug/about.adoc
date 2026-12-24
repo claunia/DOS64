@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's preface: who it is for, how it is organized, its conventions, its example, and DOS64's other books.
+
+[preface]
+== About This Book
+
+This book tells how to find what goes wrong in a program for DOS64. It shows how a program and its DLLs are built
+with debugging information, where that information is kept, and how DEBUG, the debugger that comes with DOS64, uses
+it: from the one-letter commands of MS-DOS DEBUG, which look at memory, registers and instructions, to the commands
+that follow a program by its source, its functions and its variables.
+
+It is written for programmers who build programs for DOS64 with the SDK, in C or in C{pp}, on another computer or on
+DOS64 itself. It does not teach C, nor the x86-64 instruction set, nor how to install and use the SDK, which the DOS64
+SDK Reference describes.
+
+=== How This Book Is Organized
+
+The book has three parts and an index.
+
+Part 1, Preparing Programs, tells what debugging information is and which forms DEBUG reads, how the SDK builds
+programs and DLLs with it, and where it is kept: in the program, in a file of its own beside it, or in the debug
+packages of DOS64's own programs, and how DEBUG finds it.
+
+Part 2, Using DEBUG, starts DEBUG and takes it through a session: loading a program, looking at its memory and its
+code, finding its functions and its lines, running it to a line and stopping it when it writes a variable. Its last
+chapters cover stepping through the source, breakpoints, the call stack, variables and expressions, and DEBUG's
+full-screen view.
+
+Part 3, Command Reference, describes each of DEBUG's commands in an entry of its own: MS-DOS DEBUG's one-letter
+commands first, then the commands that DOS64's DEBUG adds, which begin with a dot.
+
+NOTE: This book is being written as DEBUG gains its source-level commands. A section that says it is still to be
+written covers a part of DEBUG that is not finished; it tells what the section will describe.
+
+=== Conventions
+
+This book uses these conventions:
+
+* What you type is shown in Courier, such as `DEBUG SHAPES.EXE`. Commands may be typed in capital or small letters.
+Press kbd:[Enter] after each one.
+* Words in italics in a command's synopsis, such as `D` _range_, stand for what you type in their place. What is in
+brackets may be left out.
+* A session is shown as it appears on the screen: the prompt of COMMAND.COM, `C:\SHAPES>`, or DEBUG's own, a hyphen,
+followed by what was typed, then what DEBUG answered.
+* Addresses in the examples are those that DOS64 gave the example program when the session was run. Yours may be
+others.
+
+=== The Example Program
+
+The examples use a small program, SHAPES.EXE, and a DLL it uses, GEOM.DLL, built on DOS64 with the SDK. Every session
+shown was run on DOS64, and its output copied from there. Chapter 2 builds them; their sources are these three files,
+in a directory `C:\SHAPES`.
+
+`GEOM.H`, what the DLL gives the programs that use it:
+
+[source,c]
+----
+/* GEOM.H: what GEOM.DLL gives the programs that use it. */
+struct rect
+{
+    int width;
+    int height;
+};
+
+#ifdef GEOM_DLL
+#define GEOM_API __declspec(dllexport)
+#else
+#define GEOM_API __declspec(dllimport)
+#endif
+
+GEOM_API int geom_area(const struct rect *r);
+----
+
+`GEOM.C`, the DLL, whose line 7 computes an area:
+
+[source,c]
+----
+/* GEOM.C: a DLL of one function. */
+#define GEOM_DLL
+#include "GEOM.H"
+
+int geom_area(const struct rect *r)
+{
+    int area = r->width * r->height;
+
+    return area;
+}
+----
+
+`SHAPES.C`, the program, whose line 12 adds an area to the total:
+
+[source,c]
+----
+/* SHAPES.C: adds up the areas of three rectangles. */
+#include <stdio.h>
+#include "GEOM.H"
+
+static struct rect shapes[] = {{3, 4}, {10, 2}, {5, 5}};
+int total;
+
+static int add_area(const struct rect *r)
+{
+    int area = geom_area(r);
+
+    total += area;
+    return area;
+}
+
+int main(void)
+{
+    for(int i = 0; i < 3; i++)
+        printf("Shape %d: %d\n", i, add_area(&shapes[i]));
+
+    printf("Total: %d\n", total);
+    return 0;
+}
+----
+
+Run, it produces the following:
+
+....
+C:\SHAPES>SHAPES
+Shape 0: 12
+Shape 1: 20
+Shape 2: 25
+Total: 57
+....
+
+=== Other DOS64 Documentation
+
+The DOS64 SDK Reference describes the SDK: installing it, building programs, and the functions of `<dos64.h>`, among
+them those with which a debugger loads, runs and stops a program. The DOS64 C Library Reference and the DOS64 C{pp}
+Library Reference describe the libraries programs are linked with. The DOS64 User's Guide tells how to use DOS64
+itself. DEBUG's own help is in HELP: type `HELP DEBUG`, or `DEBUG /?` for a summary of how it is started.

@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's reference of the commands DOS64's DEBUG adds, which begin with a dot, an entry each.
+
+== DEBUG's Own Commands
+
+indexterm:[DEBUG,dot commands]
+The commands that DOS64's DEBUG adds to MS-DOS DEBUG's begin with a dot and a word, which no command of MS-DOS DEBUG
+begins with. They may be typed in capital or small letters. Their numbers are C's: decimal, or hexadecimal after
+`0x`. The examples are those of SHAPES.EXE, in <<session>>.
+
+NOTE: To be written: the entries of the commands that step through the source, set breakpoints, show the call stack,
+the variables and expressions, and start the full-screen view.
+
+[.function]
+=== .DLL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.DLL
+....
+
+Description::
+indexterm:[.DLL]
+Lists the images of the program being debugged: the program first, then the DLLs it was linked with, in the order
+they were loaded. Each line gives the image's first and last addresses, the file it was loaded from, and where its
+debugging information came from: `in the image`, the debug file DEBUG found for it, or `no debugging information`.
+
+Example::
++
+[%autofit]
+....
+-.DLL
+0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
+....
+
+See Also::
+`.SYM`
+
+[.function]
+=== .LINE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.LINE address
+.LINE name
+.LINE file:line
+....
+
+Description::
+indexterm:[.LINE]
+Given an address or the name of a function or variable, shows the address, the function it is in with the offset
+into it, and its file, line and column; then, for each call inlined there, innermost first, the function inlined and
+the line it was called from. Given a file and a line, shows each address where the line's code begins, with the
+function there; the file may be named without its directory. A line that has no code of its own gives the next line
+that has.
+
+Example::
++
+[%autofit]
+....
+-.LINE add_area
+00000001007116C0  add_area  C:\SHAPES\SHAPES.C:9
+-.LINE SHAPES.C:12
+C:\SHAPES\SHAPES.C:12  00000001007116D8  add_area+18
+-.LINE 0x1007116E8
+00000001007116E8  add_area+28  C:\SHAPES\SHAPES.C:13:12
+....
+
+See Also::
+`.SYM`, `U`
+
+[.function]
+=== .SYM
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.SYM name
+.SYM address
+....
+
+Description::
+indexterm:[.SYM]
+Given a name, lists the symbols that match it, with `*` for any characters and `?` for one, in any case: each with
+its address, and `function`, `data` or `export` for a name a DLL or a program exports. Given an address, names the
+symbol it is in, with the offset into it.
+
+Example::
++
+....
+-.SYM *area*
+00000001007116C0  function  add_area
+0000000100794150  function  geom_area
+-.SYM 0x100794150
+0000000100794150  geom_area
+....
+
+See Also::
+`.LINE`
+
+[.function]
+=== .WP
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.WP
+.WP address [W|R|X] [size]
+....
+
+Description::
+indexterm:[.WP]
+Sets a watchpoint, one of four: the program stops after it writes (`W`, the default) or reads or writes (`R`) the
+_size_ bytes at the address, 1, 2, 4 or 8, aligned to their size, 4 unless given; or before it runs the instruction at
+the address (`X`). The address may be a register, which gives the address it holds. Alone, `.WP` lists the
+watchpoints set.
+
+Example::
++
+....
+-.WP 0x1007472E0 W 4
+Watchpoint 0: write of 4 bytes at 00000001007472E0
+-.WP
+0  00000001007472E0  4  write
+....
+
+See Also::
+`.WPC`, `G`
+
+[.function]
+=== .WPC
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.WPC n
+.WPC *
+....
+
+Description::
+indexterm:[.WPC]
+Clears watchpoint _n_, or all of them with `*`.
+
+See Also::
+`.WP`

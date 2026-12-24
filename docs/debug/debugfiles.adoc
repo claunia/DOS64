@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on debug files: where DEBUG looks for an image's debugging information, the symbol tree,
+// DBGPATH, and the debug files and debug packages of DOS64's own programs.
+
+== Debug Files
+
+DEBUG takes the debugging information of each image it loads, the program and each of its DLLs, on its own: one may
+carry it, another have it in a debug file, and a third have none. This chapter tells where DEBUG looks, and how DOS64's
+own programs give theirs.
+
+=== Where DEBUG Looks
+
+indexterm:[debug files,finding]
+For each image, DEBUG takes the first of these that holds debugging information for it:
+
+. The image itself, built with `-g`.
+. The debug file beside it: the image's name with the extension `.DBG`, in the same directory.
+. The symbol tree of DOS64, the directory `SYMBOLS` in the directory DEBUG was started from, `\DOS64\SYMBOLS`.
+. The directories that the `DBGPATH` environment variable lists, separated by semicolons. Each may be a symbol tree,
+laid out as DOS64's is, or a plain directory holding debug files by their names.
+
+A debug file is taken only when it was made from the same build of the image, as its identifier tells; one that was
+not is passed over, and DEBUG goes on looking. An image for which none is found is debugged without its source: DEBUG
+still knows the names it exports.
+
+NOTE: To be written: the PDB file that an image names, which DEBUG will look for beside the image.
+
+`.DLL` shows what DEBUG found for each image: the program and its DLLs, where each was loaded, the file it was loaded
+from, and where its debugging information came from. Here `SHAPES.EXE` carries its own, and `GEOM.DLL`'s is in
+`GEOM.DBG`, beside it:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-.DLL
+0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
+....
+
+=== The Symbol Tree
+
+indexterm:[symbol tree]
+indexterm:[\DOS64\SYMBOLS]
+A symbol tree keeps the debug files of many images, and of many builds of each, side by side, so that none takes the
+place of another. Each debug file is at a path made of three names:
+
+....
+\DOS64\SYMBOLS\image\identifier\name.DBG
+....
+
+where _image_ is the image's file name, such as `FORMAT.EXE`; _identifier_ is the identifier the linker wrote into the
+image, as 32 hexadecimal digits followed by its age, in hexadecimal; and _name_ is the image's name without its
+extension. The debug file of a `FORMAT.EXE` whose identifier is `802DD8904EC249CE4C4C44205044422E` and whose age is 1
+is:
+
+....
+\DOS64\SYMBOLS\FORMAT.EXE\802DD8904EC249CE4C4C44205044422E1\FORMAT.DBG
+....
+
+The debug packages of DOS64's own programs put their debug files in `\DOS64\SYMBOLS`; a directory of `DBGPATH` laid
+out the same way keeps the debug files of other programs.
+
+=== DBGPATH
+
+indexterm:[DBGPATH]
+`DBGPATH` names more directories where DEBUG looks for debug files, as `PATH` names those where COMMAND.COM looks for
+programs. Here `GEOM.DBG` has moved to `C:\SYMS`, and DEBUG no longer finds it, until `DBGPATH` names that directory:
+
+[%autofit]
+....
+C:\SHAPES>MD \SYMS
+C:\SHAPES>MOVE GEOM.DBG \SYMS
+C:\SHAPES\GEOM.DBG -> C:\SYMS\GEOM.DBG
+     1 file moved
+C:\SHAPES>DEBUG SHAPES.EXE
+-.DLL
+0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  no debugging information
+-.SYM geom*
+0000000100794150  export    geom_area
+-Q
+C:\SHAPES>SET DBGPATH=C:\SYMS
+C:\SHAPES>DEBUG SHAPES.EXE
+-.DLL
+0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  C:\SYMS\GEOM.DBG
+....
+
+Without its debug file, `GEOM.DLL` is still known by the function it exports, `geom_area`, which `.SYM` lists as an
+export.
+
+=== When the Debug File Is Not the Image's
+
+indexterm:[debug files,matching]
+When the DLL is built again, its identifier changes, and the debug file made from the earlier build no longer matches
+it. Here `GEOM.DLL` is built again, with optimisation and without `-g`, and DEBUG passes over `C:\SYMS\GEOM.DBG`,
+which `DBGPATH` still names:
+
+[%autofit]
+....
+C:\SHAPES>CLANG -O2 -shared GEOM.C -o GEOM.DLL
+C:\SHAPES>DEBUG SHAPES.EXE
+-.DLL
+0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  no debugging information
+....
+
+=== The Debug Files of DOS64's Own Programs
+
+NOTE: To be written. This section will tell how DOS64's own system, drivers, programs and DLLs are built with
+debugging information that is kept apart from them, in debug files that are not installed with them.
+
+=== Debug Packages
+
+indexterm:[debug packages]
+NOTE: To be written. This section will describe the debug packages that hold the debug files of DOS64's packages, the
+repository that offers them, and how PKG adds that repository and installs, upgrades and removes them with the
+packages they belong to.

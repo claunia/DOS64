@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on watchpoints: the processor's debug registers set on the debugged program's memory and code.
+
+[[watchpoints]]
+== Watchpoints
+
+indexterm:[watchpoints]
+A watchpoint stops the program when it touches a place in memory: when it writes there, when it reads or writes
+there, or when it runs the instruction there. It is how to find which instruction changes a variable that should not
+change, or which call fills a buffer. Watchpoints are the processor's own debug registers, so the program runs at its
+full speed while they are set, and stops only on the access watched.
+
+=== Setting a Watchpoint
+
+`.WP` sets one, given the address, what to watch for and how many bytes:
+
+....
+.WP address [W|R|X] [size]
+....
+
+`W`, the default, stops the program after an instruction writes any of the bytes; `R` after it reads or writes them;
+`X` before the instruction at the address runs. The size is 1, 2, 4 or 8 bytes, 4 unless given, and the address must
+be a multiple of it; an execution watchpoint is of 1 byte. Its numbers are C's: `0x` before a hexadecimal address.
+The address may be a register instead, such as `RAX`, which gives the address the register holds.
+
+The address of a variable is the one `.SYM` gives. The program has four watchpoints, numbered 0 to 3; `.WP` takes the
+first that is free, and says which:
+
+....
+-.SYM total
+00000001007472E0  data      total
+-.WP 0x1007472E0 W 4
+Watchpoint 0: write of 4 bytes at 00000001007472E0
+....
+
+`.WP` alone lists the watchpoints set: their numbers, addresses, sizes and kinds.
+
+....
+-.WP
+0  00000001007472E0  4  write
+....
+
+=== When a Watchpoint Stops the Program
+
+The program runs on with `G`, `T` or `P` as before. When it touches the memory watched, it stops, and DEBUG says which
+watchpoint stopped it, then shows the registers, as <<session>> showed:
+
+....
+Watchpoint 0 (write at 00000001007472E0)
+....
+
+A watchpoint on a write or a read stops the program after the instruction that touched the memory, at the next one;
+an execution watchpoint stops it before the instruction watched, and the program runs on through it when it goes on.
+
+The system's own reads and writes for the program are watched too: when the program asks DOS64 to read a file into a
+watched buffer, it stops as the call returns, and DEBUG adds `, by a system call` to what it says.
+
+=== Clearing Watchpoints
+
+`.WPC` clears a watchpoint by its number, or all of them with `*`. Watchpoints stay set for every program DEBUG loads
+until they are cleared. They hold for the program being debugged and its DLLs, but not for the programs it starts.
+
+=== Watching Variables by Their Names
+
+NOTE: To be written. This section will describe watching a variable, a member or an element of an array by its name
+or an expression, with the size of its type, instead of by an address.

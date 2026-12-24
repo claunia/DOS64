@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on the call stack, the variables and expressions, still to be written.
+
+[[variables]]
+== The Call Stack, Variables and Expressions
+
+indexterm:[call stack]
+indexterm:[expressions]
+NOTE: To be written. This chapter will describe where the program is in its calls, and its variables in their C and
+C{pp} types, as DEBUG's commands for them are finished.
+
+=== The Call Stack
+
+NOTE: To be written. This section will describe listing the calls that led to the current line, each with its
+function, its arguments, its file and its line, through the program's DLLs and the C library.
+
+=== Choosing a Frame
+
+NOTE: To be written. This section will describe moving between the calls of the stack, so that the variables shown
+are those of the call chosen.
+
+=== Arguments and Local Variables
+
+NOTE: To be written. This section will describe showing the arguments and the local variables of the call chosen.
+
+=== Expressions
+
+NOTE: To be written. This section will describe the C and C{pp} expressions DEBUG evaluates: variables, members,
+indexing, pointers, casts, arithmetic, comparisons and registers.
+
+=== Values in Their Types
+
+NOTE: To be written. This section will describe how values are shown: structures and classes with their members,
+arrays, strings, enumerations by their names, and pointers.
+
+=== Changing a Variable
+
+NOTE: To be written. This section will describe setting a variable or a member to the value of an expression.
+
+=== Expressions Shown at Every Stop
+
+NOTE: To be written. This section will describe keeping expressions that DEBUG shows each time the program stops, and
+listing and clearing them.
+
+=== C{pp} Programs
+
+NOTE: To be written. This section will describe what is particular to C{pp} programs: their names as written,
+classes with their bases, references, and templates.

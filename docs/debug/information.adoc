@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on debugging information: what it holds, DWARF and PDB, and how a debug file is matched to its
+// program.
+
+== Debugging Information
+
+indexterm:[debugging information]
+A program is machine code: when it stops, DEBUG sees an address, registers and bytes of memory. The compiler knows
+more, and can write it down beside the code: which source line each instruction came from, where each function begins
+and ends, what each variable is called, what type it has and where it is kept. That is the program's _debugging
+information_. DEBUG reads it to show the program as it was written, by its functions and its lines.
+
+The debugging information is not part of what the program runs. A program built with it runs the same instructions as
+one built without it, given the same options; it is only larger, by what it carries for the debugger.
+
+=== What It Holds
+
+The debugging information that the SDK's compilers write describes:
+
+Lines::
+indexterm:[line table]
+For each instruction, its source file, line and column; and for each line, where its code begins. A line may give
+code in several places, as a loop's test does, and a place in the code may belong to no line, as code the compiler
+adds does.
+
+Functions and Variables::
+Each function, with its name, the range of addresses of its code and the line where it is declared, and each global
+or static variable, with its address. A function the compiler copied into its callers, an _inlined_ function, is
+described at each place it was copied to, with the line it was called from.
+
+Types::
+The types of the variables, the arguments and the functions: the base types, pointers, arrays, enumerations,
+structures and unions with their members, typedefs, and C{pp} classes with their bases.
+
+Locations::
+Where each argument and local variable is while its function runs: in a register, on the stack, or in memory, and
+from which instruction to which.
+
+Call Frames::
+How to find the caller of a function from any of its instructions: where its return address is, and where it saved
+the registers it uses. DOS64's programs always carry this part, as C{pp} exceptions need it, with or without the rest.
+
+Names exported by a program or a DLL are known without debugging information, as the export table lists them: DEBUG
+uses them for a DLL that has none.
+
+=== DWARF
+
+indexterm:[DWARF]
+DWARF is the form of debugging information that the SDK's clang writes by default, version 5 unless asked for version
+4. It is kept in the program's or the DLL's own file, in sections whose names begin with `.debug`, such as
+`.debug_info`, `.debug_line` and `.debug_str`. A PE32+ file gives a section a name of eight characters; these longer
+names are kept in the file's table of strings, where DEBUG reads them.
+
+DWARF may also be kept in a file of its own, a _debug file_, which holds the program's headers and its `.debug`
+sections without its code. Chapter 2 tells how to make one, and Chapter 3 where DEBUG looks for it. DOS64's own
+programs keep their debugging information so.
+
+DEBUG reads DWARF versions 4 and 5, from programs and DLLs and from their debug files.
+
+=== CodeView and PDB Files
+
+indexterm:[CodeView]
+indexterm:[PDB files]
+CodeView is the form of debugging information of Microsoft's compilers. The SDK's clang writes it when asked, and the
+linker then puts it in a PDB file beside the program, which the program names. Chapter 2 tells how to build a program
+so.
+
+NOTE: To be written. This section will describe how DEBUG reads PDB files, what it takes from them, and how it finds
+the PDB file a program names.
+
+=== Matching a Debug File to Its Program
+
+indexterm:[debug files,matching]
+A debug file describes one build of one program: the addresses it gives are those of that build. When the linker
+writes a program, it puts an identifier in it, made from the program's contents, which changes whenever the program
+does; a debug file made from the program carries the same identifier. DEBUG uses a debug file only when its
+identifier is the program's, whatever its name, so that an old debug file never describes a program built since.
+
+A program linked with `-s`, which strips it, carries no identifier, and no debug file can be matched to it.
+
+=== Optimised Programs
+
+A program compiled with optimisation, `-O1`, `-O2` or above, can be debugged, but its code no longer follows its
+source line by line: the compiler moves code, joins lines, keeps variables in registers only while they are needed and
+copies small functions into their callers. Its lines then come in an order that is not the source's, some variables
+cannot be shown where they are no longer kept, and an inlined function has no address of its own. For the closest
+view of the source, debug a program compiled without optimisation, `-O0`, which is clang's default.

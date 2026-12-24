@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's chapter on building programs and DLLs with debugging information, with the SDK on DOS64 and on another
+// computer, with CMake and with make, and on keeping it in a file of its own.
+
+== Building with Debugging Information
+
+indexterm:[-g]
+One option of the compiler, `-g`, gives a program or a DLL its debugging information: clang writes it into each
+object file, and the linker gathers it into the program. Every way of building with the SDK takes it.
+
+=== On DOS64
+
+With the SDK package installed and `\DEV\DEVVARS` run, CLANG builds the example of this book in `C:\SHAPES`. The first
+command builds the DLL, `-shared`, the second the program, linked with the DLL:
+
+....
+C:\SHAPES>CLANG -g -shared GEOM.C -o GEOM.DLL
+C:\SHAPES>CLANG -g SHAPES.C GEOM.DLL -o SHAPES.EXE
+....
+
+Each file carries its own debugging information: the DLL's describes `GEOM.C`, the program's `SHAPES.C`. A DLL built
+without `-g` can still be used by a program built with it, and the other way round; DEBUG then follows by its source
+only the files that have debugging information.
+
+C{pp} is built the same way, with `CLANG{pp}`, and the same options.
+
+=== On Another Computer
+
+The SDK's clang takes `-g` on another computer as on DOS64, given the SDK's sysroot:
+
+----
+$SDK/bin/clang --sysroot=$SDK/sysroot -g -shared GEOM.C -o GEOM.DLL
+$SDK/bin/clang --sysroot=$SDK/sysroot -g SHAPES.C GEOM.DLL -o SHAPES.EXE
+----
+
+The program and the DLL are then copied to DOS64 with their sources, as DEBUG shows the source lines it finds.
+
+=== With CMake
+
+indexterm:[CMake,configurations]
+The CMake configurations `Debug` and `RelWithDebInfo` compile with `-g`, with the SDK's toolchain file on another
+computer and with CMake on DOS64 alike. `Debug` compiles without optimisation, `RelWithDebInfo` with it:
+
+----
+cmake -S shapes -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Debug
+----
+
+The configurations `Release` and `MinSizeRel` build without debugging information.
+
+=== With Make
+
+In a makefile, `-g` goes in `CFLAGS` and `CXXFLAGS`. The SDK's samples, in `\DEV\SAMPLES`, are built with debugging
+information by `MAKE DEBUG=1`, without optimisation.
+
+=== The Version of DWARF
+
+clang writes DWARF version 5. `-gdwarf-4` writes version 4 instead, which DEBUG reads as well.
+
+=== Keeping the Information Apart
+
+indexterm:[debug files,making]
+indexterm:[LLVM-OBJCOPY]
+Debugging information makes a program larger, and a program given to others need not carry it. `LLVM-OBJCOPY`, in
+`\DEV\BIN`, takes it out into a debug file of its own, named as the program with the extension `.DBG`. The first
+command writes the debug file; the second removes the information from the DLL itself:
+
+....
+C:\SHAPES>LLVM-OBJCOPY --only-keep-debug GEOM.DLL GEOM.DBG
+C:\SHAPES>LLVM-OBJCOPY --strip-debug GEOM.DLL
+....
+
+`GEOM.DLL` is then as small as one built without `-g`, and DEBUG finds `GEOM.DBG` beside it. Both carry the same
+identifier, which the linker wrote, so DEBUG uses `GEOM.DBG` for this `GEOM.DLL` only: a debug file kept from an
+earlier build is never taken for the program built since. Keep each debug file with the build it was made from.
+
+On another computer, `llvm-objcopy` is the host's own, from its LLVM. In a CMake project,
+`dos64_split_debug()`, given a target, does both steps after each link of the target, and puts the debug file beside
+it. The samples' makefile does them with `MAKE DEBUG=split`.
+
+=== PDB Files
+
+indexterm:[PDB files,making]
+`-gcodeview` makes clang write CodeView instead of DWARF, and `-Wl,--pdb=` makes the linker put it into a PDB file
+beside the program, named as the program with the extension `.pdb`; a name after the `=` gives the PDB file another
+name:
+
+----
+$SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview SHAPES.C GEOM.DLL \
+    -o SHAPES.EXE -Wl,--pdb=
+----
+
+A CMake project configured with `-DDOS64_DEBUG_FORMAT=CodeView` does both in its configurations with debugging
+information, and the samples' makefile with `MAKE DEBUG=pdb`.
+
+NOTE: To be written: how DEBUG uses the PDB files it finds.

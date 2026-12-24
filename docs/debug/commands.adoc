@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The book's reference of MS-DOS DEBUG's one-letter commands, as DOS64's DEBUG has them, an entry each.
+
+== MS-DOS DEBUG's Commands
+
+indexterm:[DEBUG,commands]
+DOS64's DEBUG keeps the commands of MS-DOS DEBUG, a letter each, with the parameters they had, for 64-bit programs:
+the registers are the 64-bit ones, addresses have 64 bits, and the work area takes the place of DEBUG's segment.
+Their numbers are hexadecimal. An address below `10000` is an offset in the work area; `@`_name_ and
+`@`_file_`:`_line_ give the addresses of a program's functions, variables and lines.
+
+The examples of this chapter use the work area of DEBUG started without a file. Where one needs what another did
+first, it says so.
+
+[.function]
+=== ? (Help)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+?
+....
+
+Description::
+Lists DEBUG's commands with their parameters, one a line, and how numbers and addresses are written.
+
+[.function]
+=== A (Assemble)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+A [address]
+....
+
+Description::
+Assembles x86-64 instructions into memory, one a line, from the address given, or from where the last `A` stopped, or
+the program's first instruction. DEBUG shows the address of each instruction before it is typed; an empty line ends.
+A jump or call to a number below `10000` goes to that offset of the work area. An instruction DEBUG cannot assemble
+is marked with `^ Error` and asked for again.
+
+Example::
++
+....
+-A 100
+0000000100462100 MOV EAX,2A
+0000000100462105 ADD EAX,EAX
+0000000100462107 INT 3
+0000000100462108
+-
+....
+
+See Also::
+`U`, `G`, `T`
+
+[.function]
+=== C (Compare)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+C range address
+....
+
+Description::
+Compares the bytes of the range with as many from the address, and shows each pair that differs: the address in the
+range, its byte, the other byte, and its address. Nothing is shown when the two are the same.
+
+Example::
++
+....
+-F 200 L 20 41 42 43
+-C 200 L 8 208
+0000000100462200  41  43  0000000100462208
+0000000100462201  42  41  0000000100462209
+0000000100462202  43  42  000000010046220A
+0000000100462203  41  43  000000010046220B
+0000000100462204  42  41  000000010046220C
+0000000100462205  43  42  000000010046220D
+0000000100462206  41  43  000000010046220E
+0000000100462207  42  41  000000010046220F
+....
+
+See Also::
+`D`, `S`
+
+[.function]
+=== D (Dump)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+D [range]
+....
+
+Description::
+Shows memory, 16 bytes a line: the address, the bytes in hexadecimal, a hyphen between the eighth and the ninth, and
+the same bytes as characters, a full stop for those that are not printable. Without a range, `D` shows the 128 bytes
+after the last it showed. A byte that cannot be read is shown as `??`.
+
+Example::
++
+[%autofit]
+....
+-F 200 L 20 41 42 43
+-D 200 L 20
+0000000100462200  41 42 43 41 42 43 41 42-43 41 42 43 41 42 43 41   ABCABCABCABCABCA
+0000000100462210  42 43 41 42 43 41 42 43-41 42 43 41 42 43 41 42   BCABCABCABCABCAB
+....
+
+See Also::
+`E`, `F`, `U`
+
+[.function]
+=== E (Enter)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+E address [list]
+....
+
+Description::
+Writes the bytes and strings of the list into memory from the address, into a program's code as well. Without a list,
+`E` shows the byte at the address and takes a line of new bytes, written from there, then shows the byte after them;
+a hyphen goes back one byte, and an empty line ends.
+
+Example::
++
+....
+-E 210 'DOS64' 0
+....
+
+See Also::
+`D`, `F`
+
+[.function]
+=== F (Fill)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+F range list
+....
+
+Description::
+Fills the range with the list's bytes, again and again until the range is full.
+
+Example::
++
+....
+-F 200 L 20 41 42 43
+....
+
+See Also::
+`D`, `E`
+
+[.function]
+=== G (Go)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+G [=address] [addresses]
+....
+
+Description::
+Runs the program, from the address after `=` or from RIP, until it reaches one of the addresses given, at most 16,
+or stops by itself: at an `INT 3`, at a watchpoint, at a fault, or at its end. DEBUG then shows the registers. The
+addresses are breakpoints for this `G` only, taken away when the program stops; the program stops before the
+instruction at one of them, and after an `INT 3` of its own. Here it runs the instructions of the example of `A` to
+their `INT 3`.
+
+Example::
++
+[%autofit]
+....
+-G =100
+RAX=0000000000000054  RBX=0000000000000000  RCX=0000000000000000  RDX=0000000000000000
+RSI=0000000000000000  RDI=0000000000000000  RBP=0000000000000000  RSP=00000001006E6FD8
+R8 =0000000000000000  R9 =0000000000000000  R10=0000000000000000  R11=0000000000000000
+R12=0000000000000000  R13=0000000000000000  R14=0000000000000000  R15=0000000000000000
+RIP=0000000100462108  NV UP EI PL NZ AC PO NC
+0000000100462108 0000                 ADD     [RAX],AL
+....
+
+See Also::
+`P`, `T`, `.WP`
+
+[.function]
+=== H (Hexadecimal)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+H value1 value2
+....
+
+Description::
+Shows the sum of the two numbers and their difference, the first less the second, in 64 bits.
+
+Example::
++
+....
+-H 1A 3
+000000000000001D  0000000000000017
+....
+
+[.function]
+=== I (Input)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+I port
+....
+
+Description::
+Reads a byte from an I/O port and shows it, here the keyboard controller's status.
+
+Example::
++
+....
+-I 64
+1C
+....
+
+See Also::
+`O`
+
+[.function]
+=== L (Load)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+L [address] [drive first count]
+....
+
+Description::
+Loads the file that `N` named into memory at the address, or at offset 100h of the work area, and puts its size in
+RCX. When the file is a DOS64 program, `L` loads it again as DEBUG loads a program, stopped at its first instruction,
+which starts a program that has ended once more. With a drive, the number of its first sector and a count, `L` reads
+sectors of the drive instead, A: being 0.
+
+Example::
++
+[%autofit]
+....
+-F 200 L 20 0
+-L 300
+-D 300 L 20
+0000000100462300  44 4F 53 36 34 44 4F 53-36 34 44 4F 53 36 34 44   DOS64DOS64DOS64D
+0000000100462310  4F 53 36 34 44 4F 53 36-34 44 4F 53 36 34 44 4F   OS64DOS64DOS64DO
+....
++
+This loads `TEST.BIN`, which the example of `W` wrote.
+
+See Also::
+`N`, `W`
+
+[.function]
+=== M (Move)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+M range address
+....
+
+Description::
+Copies the bytes of the range to the address, as they were before the copy began, so that the two may overlap.
+Here it copies the string that the example of `E` wrote.
+
+Example::
++
+[%autofit]
+....
+-M 210 L 6 300
+-D 300 L 10
+0000000100462300  44 4F 53 36 34 00 00 00-00 00 00 00 00 00 00 00   DOS64...........
+....
+
+See Also::
+`F`
+
+[.function]
+=== N (Name)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+N [pathname] [arglist]
+....
+
+Description::
+Names the file that `L` loads and `W` writes, and the command line a program loaded with `L` is given.
+
+See Also::
+`L`, `W`
+
+[.function]
+=== O (Output)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+O port byte
+....
+
+Description::
+Writes a byte to an I/O port. A wrong byte to a wrong port can stop the computer: write only to a port whose
+device you know.
+
+See Also::
+`I`
+
+[.function]
+=== P (Proceed)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+P [=address] [number]
+....
+
+Description::
+Runs one instruction, or the number given, as `T` does, but runs a call, an interrupt, a repeated string instruction
+or a loop through to the instruction after it, without stopping inside.
+
+Example::
++
+[%autofit]
+....
+-P
+RAX=0000000000000054  RBX=0000000000000000  RCX=0000000000000000  RDX=0000000000000000
+RSI=0000000000000000  RDI=0000000000000000  RBP=0000000000000000  RSP=00000001006E6FD8
+R8 =0000000000000000  R9 =0000000000000000  R10=0000000000000000  R11=0000000000000000
+R12=0000000000000000  R13=0000000000000000  R14=0000000000000000  R15=0000000000000000
+RIP=0000000100462108  NV UP EI PL NZ AC PO NC
+0000000100462108 0000                 ADD     [RAX],AL
+....
++
+After the example of `T` and one more `T`, `P` ran the `INT 3` at `0000000100462107` through.
+
+See Also::
+`T`, `G`
+
+[.function]
+=== Q (Quit)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+Q
+....
+
+Description::
+Quits DEBUG, ending the program being debugged if it has not ended.
+
+[.function]
+=== R (Register)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+R [register]
+....
+
+Description::
+Without a register, shows them all and the next instruction. With a register's name, shows its value and takes a new
+one; kbd:[Enter] alone keeps it. `R F` shows the flags by their names and takes the names of those to change, such as
+`ZR` or `CY`.
+
+Example::
++
+[%autofit]
+....
+-R RAX
+RAX 0000000000000054
+:1234
+-R
+RAX=0000000000001234  RBX=0000000000000000  RCX=0000000000000000  RDX=0000000000000000
+RSI=0000000000000000  RDI=0000000000000000  RBP=0000000000000000  RSP=00000001006E6FD8
+R8 =0000000000000000  R9 =0000000000000000  R10=0000000000000000  R11=0000000000000000
+R12=0000000000000000  R13=0000000000000000  R14=0000000000000000  R15=0000000000000000
+RIP=0000000100462108  NV UP EI PL NZ AC PO NC
+0000000100462108 0000                 ADD     [RAX],AL
+-R F
+NV UP EI PL NZ AC PO NC  -
+....
+
+See Also::
+`T`, `G`
+
+[.function]
+=== S (Search)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+S range list
+....
+
+Description::
+Searches the range for the bytes of the list, and shows the address of each place where they are.
+
+Example::
++
+....
+-E 210 'DOS64' 0
+-S 200 L 20 'DOS'
+0000000100462210
+....
+
+See Also::
+`C`, `D`
+
+[.function]
+=== T (Trace)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+T [=address] [number]
+....
+
+Description::
+Runs one instruction, or the number given, from the address after `=` or from RIP, and shows the registers after
+each. `T` goes into calls and interrupts; `P` goes over them. Here it runs the first instruction of the example of
+`A`.
+
+Example::
++
+[%autofit]
+....
+-T =100
+RAX=000000000000002A  RBX=0000000000000000  RCX=0000000000000000  RDX=0000000000000000
+RSI=0000000000000000  RDI=0000000000000000  RBP=0000000000000000  RSP=00000001006E6FD8
+R8 =0000000000000000  R9 =0000000000000000  R10=0000000000000000  R11=0000000000000000
+R12=0000000000000000  R13=0000000000000000  R14=0000000000000000  R15=0000000000000000
+RIP=0000000100462105  NV UP EI PL NZ AC PO NC
+0000000100462105 01C0                 ADD     EAX,EAX
+....
+
+See Also::
+`P`, `G`
+
+[.function]
+=== U (Unassemble)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+U [range]
+....
+
+Description::
+Shows the instructions in the range, each with its address and its bytes. Without a range, `U` goes on from the
+last instruction it showed.
+
+Example::
++
+[%autofit]
+....
+-U 100 L 8
+0000000100462100 B82A000000           MOV     EAX,0000002A
+0000000100462105 01C0                 ADD     EAX,EAX
+0000000100462107 CC                   INT     3
+....
+
+See Also::
+`A`, `.LINE`
+
+[.function]
+=== W (Write)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+W [address] [drive first count]
+....
+
+Description::
+Writes RCX bytes from the address, or from offset 100h of the work area, to the file that `N` named. A DOS64
+program loaded by DEBUG cannot be written back. With a drive, the number of its first sector and a count, `W` writes
+sectors of the drive instead, A: being 0: what it writes replaces what was on the disk, and can destroy its files.
+
+Example::
++
+....
+-F 200 L 20 'DOS64'
+-N TEST.BIN
+-R RCX
+RCX 0000000000000000
+:20
+-W 200
+Writing 0000000000000020 bytes
+....
+
+See Also::
+`L`, `N`
+
+[.function]
+=== XA, XD, XM, XS (Expanded Memory)
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+XA
+XD
+XM
+XS
+....
+
+Description::
+MS-DOS DEBUG's commands for expanded memory. DOS64 has none, so they only say so.
+
+Example::
++
+....
+-XA
+EMS not installed
+....
