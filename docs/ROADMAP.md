@@ -2181,8 +2181,8 @@ prompt and in the full-screen view, beside the other M29 scenarios.
 
 ## M30. Installable file systems
 
-File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
-the kernel has built in, so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read. DOS never had
+File systems as drivers loaded only when they are needed, those the kernel has built in today too (FAT, exFAT and
+ISO 9660), so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read. DOS never had
 an interface of its own for file systems: each redirector took INT 21h's calls its own way, as SMB.SYS does today.
 DOS64's is OS/2's Installable File System interface, local file systems and redirectors alike, and SMB.SYS is the
 first driver converted to it.
@@ -2197,10 +2197,10 @@ first driver converted to it.
       of arguments, flags, levels and error codes; 64-bit pointers and the C calling convention for 16:16 pointers and
       Pascal's; what DOS64 needs that OS/2 3.0 lacked added as OS/2 itself later added it, as new levels and `L`
       variants (64-bit sizes and offsets as OS/2 4.5's `FS_CHGFILEPTRL`, `FS_NEWSIZEL` and `FIL_STANDARDL`), long names
-      through the non-8.3 bit and level 7; what DOS64 has no use for left out (paging and swap files, segments, mini
-      file systems for booting), each said; whether the kernel's FAT, exFAT and ISO 9660 are reached through the same
-      interface, as OS/2's FAT was the last driver polled; and SMB.SYS's new name and how `NET USE` attaches its drives
-      through `FS_ATTACH`, as OS/2's `DosFSAttach` does
+      through the non-8.3 bit and level 7; what DOS64 has no use for left out (paging and swap files, segments), each
+      said; the mini file systems that boot from a volume of an installable file system, as OS/2's `MFS_*` entry points
+      and `MFSH_*` helpers did; the names of the drivers of FAT, exFAT and ISO 9660 once out of the kernel; and
+      SMB.SYS's new name and how `NET USE` attaches its drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does
 - [ ] The kernel's IFS manager: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
       with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a file
       system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
@@ -2208,6 +2208,13 @@ first driver converted to it.
       driver of its drive or UNC name, and the `FSH_*` helpers; its header in the DDK with its DDK Reference chapter,
       unit tests with a driver on a host, `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing
       every `.IFS` driver to load at startup
+- [ ] Booting from an installable file system: the bootloader finds which file system the boot volume has, loads
+      that file system's mini driver from the EFI system partition beside DOS64.SYS and gives it to DOS64.SYS, which
+      mounts the boot volume with it, reads CONFIG.SYS and the `.IFS` drivers through it, and hands the volume to the
+      full driver once it is loaded; a LEMU scenario booting from FAT, exFAT and an ISO 9660 CD
+- [ ] FAT, exFAT and ISO 9660 out of the kernel: each an installable file system, local (`FS_MOUNT`), with its mini
+      driver for booting, the kernel keeping none; every file system unit test and LEMU scenario passing again, the
+      kernel's size before and after said, and their HELP topics
 - [ ] SMB.SYS converted to an installable file system: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`) whose
       drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with `FS_VERIFYUNCNAME`,
       in place of the kernel's redirector, which is removed; every M15 and SMB scenario passing again, its HELP topic,
@@ -2242,7 +2249,9 @@ first driver converted to it.
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
-names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read.
+names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read. DOS64
+boots from FAT, exFAT and an ISO 9660 CD through their mini drivers, its kernel without a file system of its own, and
+SMB's shares are mapped and used through its installable file system.
 
 ---
 
