@@ -335,6 +335,8 @@ def server_info(host, port):
     s = Session(host, port)
     code, data = s.dsi(DSI_GETSTATUS, bytes([15, 0]))
     s.sock.close()
+    if code != 0 or len(data) < 11:
+        raise AfpError("FPGetSrvrInfo: no answer", code)
     machine_off, versions_off, uams_off, _, flags = struct.unpack(">HHHHH", data[:10])
 
     def pstrings(off):
@@ -345,7 +347,7 @@ def server_info(host, port):
         return out
 
     info = {
-        "name": data[11:11 + data[10]].decode("mac_roman"),
+        "name": data[11:11 + data[10]].decode(os.environ.get("AFP_ENCODING", "mac_roman"), "replace"),
         "machine": data[machine_off + 1:machine_off + 1 + data[machine_off]].decode("mac_roman"),
         "versions": pstrings(versions_off),
         "uams": pstrings(uams_off),
