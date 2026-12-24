@@ -11025,6 +11025,47 @@ Sources besides IBM's document: the large-file additions of OS/2 4.5 (FS_CHGFILE
 only by those who wrote FSDs for them, such as Netlabs' FAT32.IFS; FS_FILELOCKSL is OS/2 4.5's lock call of 64-bit
 ranges, DosSetFileLocksL's. Where IBM's numbers for a constant are not found, the header gives DOS64's, said there.
 
+### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
+
+2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
+`v7.4`), the last release when it was imported: mainline has held the remake since 7.1, and a release is what was
+reviewed. Its `.c` and `.h` files are GPL-2.0-or-later, its decompression's common code MIT, and they are imported
+unmodified in `third_party/linux-ntfs` with an `UPSTREAM.md` (origin, version, licenses, checksums); its `Kconfig`
+and `Makefile`, GPL-2.0-only, are not. NTFS.IFS, M30's next task, puts the reader on the IFS interface.
+
+- **The layer**: `drivers/ifs/ntfs/compat/` stands for the kernel. Linux's headers and the code behind them (the VFS,
+  the page cache, the block layer, iomap) are GPL-2.0-only, so none is copied: the layer is written from what each
+  interface does, and the build generates every `<linux/...>` header the driver includes as a line that includes
+  `kcompat.h`. Memory comes from the host's allocator; a folio is one 4 KiB page, and the page cache keeps each
+  mapping's in a hash table, with a limit of 1024 pages for all of them, the least recently used freed first; inodes
+  live in a list of their super block and go with their last reference; the device is read through the host's sector
+  reader, any offset and length; bios read synchronously, and writes fail. The reader runs one call at a time, so the
+  locks are empty and the work the driver defers (counting the free clusters) runs when something waits for it.
+  Updating the driver is replacing its files: the compiler names what the layer lacks.
+- **What is not built**: `aops.c`, `iomap.c` and `bdev-io.c` read through iomap and bios, and `file.c`, `namei.c`,
+  `named_stream.c` and `sysctl.c` are the VFS's operations. `kglue.c` gives the rest of the driver what it needs of
+  them: the address space operations, whose `read_folio()` reads a folio from the attribute's runlist (holes, and what
+  lies past the initialised size, read as zeros) or from its resident value, and hands compressed and compact files to
+  the driver's own `compress.c` and `wof.c`, so that no iomap is written.
+- **Mounting**: through the driver's own file system context, as Linux's mount, read only, with the driver's
+  defaults but for names, compared without case through the volume's `$UpCase`, as Windows compares them. Names are
+  UTF-8, the driver's NLS path for it; an unpaired surrogate of an NTFS name becomes a three-byte sequence and back.
+- **The interface** (`ntfsread.h`), small so that NTFS.IFS only translates: a host (allocator and log), mount from a
+  sector reader, the volume's label, serial, clusters and free clusters, open a canonical path (`\` or `/`), describe
+  a file (size, allocated size, NTFS's attributes, the four NTFS times), read its unnamed data, list a directory. A
+  listing gives each file once, by its long name, without Windows' short names of long names, NTFS's own files or the
+  dot entries, and describes each from its own MFT record, not from the directory's copy, which Windows lets go
+  stale. Compact files are plain files to it, their reparse point and empty data hidden, as Windows hides them.
+  Encrypted files fail with `NTFS_RD_EACCES`; named streams, extended attributes and reparse points' targets are not
+  read. Errors are negative errno values, each named in the header.
+- **Freestanding**: the reader is built with `-ffreestanding` and Linux's own options that change C
+  (`-funsigned-char`, `-fno-strict-aliasing`, `-fno-strict-overflow`, `-fno-delete-null-pointer-checks`), and it builds
+  for a bare x86-64 without vector registers, as drivers are.
+- **Testing**: `tests/unit/ntfs` reads a 16 MiB volume that `mkntfs` formatted and `mkntfsimg.c` filled through
+  libntfs-3g (LZNT1-compressed, sparse and fragmented files, an attribute list, named streams, a short name, 600 files
+  in one directory) and wimlib's compressors (compact files of each format), kept as `ntfs.img.xz`; `content.h` gives
+  every file's bytes to both, and the tests check that the reader neither leaks memory nor logs a warning.
+
 ### D394: ext4's reader: lwext4's lower layers under a reader of DOS64's own, writes kept in memory, journals replayed
 
 2026-12-24. EXT4.IFS (M30) reads ext2, ext3 and ext4 through lwext4 (`third_party/lwext4`, commit `b2d8fe0` of
