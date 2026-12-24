@@ -75,6 +75,7 @@ typedef struct user_context
     const watch_set     *watch;  ///< A debugged program's watchpoints, loaded while it runs and nothing else; or NULL.
     uint64_t             debug_status;   ///< DR6's conditions, WATCH_DR6_*, at its last debug exception in ring 3.
     uint64_t             debug_pending;  ///< The watchpoints the kernel set off while working for it, to report.
+    bool                 debug_break;    ///< It stops because Ctrl+Break was pressed, for user_debug_trap.
 } user_context;
 
 /** The user registers on entry to a syscall, in the order syscall.S pushes them. */
@@ -112,6 +113,12 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
  * debugging syscalls.
  */
 extern void (*user_debug_trap)(user_context *context, interrupt_frame *frame);
+
+/**
+ * Asked as an interrupt or a system call returns to a debugged program: true when Ctrl+Break was pressed, and it is to
+ * stop there, user_debug_trap() seeing debug_break set. Set by the debugging syscalls.
+ */
+extern bool (*user_debug_break)(user_context *context);
 
 /**
  * Runs a DPMI client from @p registers, segments included, with its vector registers from @p fpu (NULL for their
@@ -156,8 +163,8 @@ user_context *user_current(void);
 
 /**
  * Called as a system call returns to its program: a debugged program whose watchpoint the kernel set off while working
- * for it stops there, after the syscall instruction. Watchpoints are loaded only while their program runs, not the
- * programs it starts, and stay set while the kernel works for it.
+ * for it, or for which Ctrl+Break was pressed, stops there, after the syscall instruction. Watchpoints are loaded only
+ * while their program runs, not the programs it starts, and stay set while the kernel works for it.
  */
 void user_syscall_return(syscall_frame *frame);
 

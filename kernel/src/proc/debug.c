@@ -36,9 +36,12 @@
 #include "arch/cpu.h"
 #include "arch/fpu.h"
 #include "arch/user.h"
+#include "console/con.h"
+#include "console/keyboard.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/syscall.h"
+#include "core/work.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -101,7 +104,13 @@ static void trap(user_context *context, interrupt_frame *frame)
 
     unsigned hits = (unsigned)(context->debug_status & WATCH_DR6_HITS);
 
-    if(frame->vector == VECTOR_DEBUG && hits)
+    if(context->debug_break)
+    {
+        // Ctrl+Break, as an interrupt or a system call returned to it: it runs on from there.
+        context->debug_break = false;
+        s->event             = (dos64_debug_event){.kind = DOS64_DEBUG_EVENT_BREAK};
+    }
+    else if(frame->vector == VECTOR_DEBUG && hits)
     {
         unsigned first = (unsigned)__builtin_ctz(hits);
 
@@ -123,6 +132,14 @@ static void trap(user_context *context, interrupt_frame *frame)
 
         if(frame->vector == VECTOR_PAGE_FAULT) s->event.address = read_cr2();
     }
+}
+
+/** Whether Ctrl+Break was pressed while the debugged program ran: it stops. */
+static bool take_break(user_context *context)
+{
+    (void)context;
+
+    return keyboard_take_break_key();
 }
 
 static void end_session(void)
@@ -250,6 +267,8 @@ static int64_t sys_debug_run(syscall_frame *frame)
 
     if(s->stepping) entry.rflags |= FLAG_TF;
 
+    // A Ctrl+Break pressed while the debugger waited is not for the program.
+    keyboard_take_break_key();
     process_set_current(s->program.child);
 
     uint64_t code = user_resume(&s->program.child->context, &entry, s->fpu);
@@ -259,6 +278,14 @@ static int64_t sys_debug_run(syscall_frame *frame)
         process_set_current(self);
         base_memcpy(registers, &s->registers, sizeof(*registers));
         base_memcpy(event, &s->event, sizeof(*event));
+
+        // The break stopped the program: the debugger does not take it too, as ^C, once its own work has run.
+        if(s->event.kind == DOS64_DEBUG_EVENT_BREAK)
+        {
+            work_run_pending();
+            con_check_break();
+        }
+
         return s->event.kind;
     }
 
@@ -399,7 +426,8 @@ void debug_process_ended(struct process *p)
 
 void debug_syscalls_init(void)
 {
-    user_debug_trap = trap;
+    user_debug_trap  = trap;
+    user_debug_break = take_break;
     syscall_register(DOS64_SYS_DEBUG_LOAD, sys_debug_load);
     syscall_register(DOS64_SYS_DEBUG_RUN, sys_debug_run);
     syscall_register(DOS64_SYS_DEBUG_READ, sys_debug_read);

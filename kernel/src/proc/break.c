@@ -27,6 +27,7 @@
 
 #include "proc/break.h"
 #include "console/con.h"
+#include "console/keyboard.h"
 #include "core/syscall.h"
 #include "proc/callback.h"
 #include "proc/files.h"
@@ -40,6 +41,9 @@ void break_take(bool shown)
     process *p = process_current();
 
     if(!p) return;
+
+    // Ctrl+Break stops a debugged program for its debugger, as its system call returns, rather than ending it.
+    if(p->context.debug && keyboard_break_key_pending()) return;
 
     // A TSR's Ctrl-C hook may take the break for itself.
     if(hooks_ctrl_c()) return;

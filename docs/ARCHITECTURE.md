@@ -9852,6 +9852,15 @@ DEBUG the program stops on a write of 8 bytes, a step with the watchpoints set, 
 file the kernel reads into a buffer watched for reads and writes of 4 bytes, and the program's own reads of it, and
 `.DLL` lists the program and TESTDLL.DLL; under TCG too.
 
+2026-12-24. **Ctrl+Break stops a running debugged program** (M29's source stepping): `DOS64_DEBUG_EVENT_BREAK`. The
+keyboard sets a flag as the key comes, in its interrupt, beside the break it defers to the console; as an interrupt
+or a system call returns to a debugged program, `user_debug_break` takes that flag and the program stops there, as
+for a watchpoint the kernel set off, so that a loop that makes no system call stops too. `break_take` leaves a
+debugged program's Ctrl+Break to that stop instead of ending it, and `DEBUG_RUN` swallows the console's break once the
+program stopped (its deferred work run, then `con_check_break`), so that the debugger does not end by it as `^C`; a
+Ctrl+Break pressed while the debugger waited is dropped before the program runs. Ctrl+C, a key in the buffer, stays
+the program's, as D054 says. A new event rather than an exception of a made-up vector: the program raised nothing.
+
 ### D381: DEBUG's locations and unwinding: readers of bytes and callbacks, apart from the program's model
 
 2026-12-23. M29's DWARF expressions, location lists and call frame information are read in `apps/debug` (`dwexpr.c`,

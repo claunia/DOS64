@@ -74,6 +74,7 @@ static int                    pending_dead = -1;  ///< A dead key waiting for th
 static uint8_t                pending_scan;       ///< Its scan code.
 static volatile uint32_t      flags;
 static keyboard_break_handler break_handler;
+static volatile bool          break_key;   ///< Ctrl+Break was pressed, for a debugger: set at once, not deferred.
 static uint32_t               alt_number;  ///< Character code typed on the keypad while Alt is held.
 static bool                   alt_number_active;
 
@@ -390,6 +391,7 @@ static void process_key(kbd_event event)
         // Like the BIOS: whatever was typed ahead is discarded and a zero key word is stored.
         buffer_head = buffer_tail;
         deliver(0x0000);
+        break_key = true;
         work_defer(break_work, NULL);
         return;
     }
@@ -1022,6 +1024,10 @@ void keyboard_get_typematic(uint32_t *rate, uint32_t *delay)
 }
 
 void keyboard_on_break(keyboard_break_handler handler) { break_handler = handler; }
+
+bool keyboard_break_key_pending(void) { return break_key; }
+
+bool keyboard_take_break_key(void) { return __atomic_exchange_n(&break_key, false, __ATOMIC_SEQ_CST); }
 
 static keyboard_filter_function filter;
 static uint32_t                 filtered;  ///< Words before this one have been through the filter.

@@ -190,6 +190,7 @@ uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint
 #define FLAG_IF    0x200
 
 void (*user_debug_trap)(user_context *context, interrupt_frame *frame);
+bool (*user_debug_break)(user_context *context);
 
 uint64_t user_resume(user_context *context, const user_registers *registers, const void *fpu)
 {
@@ -216,6 +217,7 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
     context->ending        = USER_EXITED;
     context->debug_status  = 0;
     context->debug_pending = 0;
+    context->debug_break   = false;
     current                = context;
     load_watch(context);
 
@@ -319,17 +321,30 @@ uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registe
     return code;
 }
 
-/** Stops a debugged program whose watchpoint the kernel set off, at @p frame, which returns to it. */
+/**
+ * Stops a debugged program at @p frame, which returns to it: for Ctrl+Break, or for the watchpoints the kernel set off
+ * while working for it, which wait for the next stop when both come together.
+ */
 static void report_pending(interrupt_frame *frame)
 {
-    if(!current || !current->debug || !current->debug_pending || !user_debug_trap) return;
+    if(!current || !current->debug || !user_debug_trap) return;
+
+    bool broken = user_debug_break && user_debug_break(current);
+
+    if(!broken && !current->debug_pending) return;
 
     interrupt_frame stop = *frame;
 
-    stop.vector            = VECTOR_DEBUG;
-    stop.error_code        = 0;
-    current->debug_status  = current->debug_pending | WATCH_SYSTEM;
-    current->debug_pending = 0;
+    stop.vector          = VECTOR_DEBUG;
+    stop.error_code      = 0;
+    current->debug_break = broken;
+
+    if(!broken)
+    {
+        current->debug_status  = current->debug_pending | WATCH_SYSTEM;
+        current->debug_pending = 0;
+    }
+
     user_debug_trap(current, &stop);
     current->ending = USER_DEBUG_STOP;
     user_leave(current, 0);
@@ -337,7 +352,7 @@ static void report_pending(interrupt_frame *frame)
 
 void user_syscall_return(syscall_frame *frame)
 {
-    if(!current || !current->debug || !current->debug_pending) return;
+    if(!current || !current->debug) return;
 
     // As the syscall instruction leaves them: RCX the return address, R11 the flags.
     interrupt_frame stop = {

@@ -171,4 +171,13 @@ typedef void (*keyboard_break_handler)(void);
 
 void keyboard_on_break(keyboard_break_handler handler);
 
+/**
+ * Whether Ctrl+Break was pressed since keyboard_take_break_key() last cleared it. Set as the key comes, from the
+ * interrupt, so that a debugger stops a program that never makes a system call (D380).
+ */
+bool keyboard_break_key_pending(void);
+
+/** Clears what keyboard_break_key_pending() says, and gives it. Safe from interrupt handlers. */
+bool keyboard_take_break_key(void);
+
 #endif  // DOS64_KERNEL_CONSOLE_KEYBOARD_H

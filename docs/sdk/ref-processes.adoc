@@ -772,8 +772,11 @@ the address a page fault accessed; for a watchpoint, as `dos64_debug_watch` desc
 
 Returns::
 The event's kind: `DOS64_DEBUG_EVENT_STEP`, `DOS64_DEBUG_EVENT_BREAKPOINT` (an INT 3, RIP past it),
-`DOS64_DEBUG_EVENT_EXCEPTION`, `DOS64_DEBUG_EVENT_WATCHPOINT` (see `dos64_debug_watch`), or
-`DOS64_DEBUG_EVENT_ENDED`, after which the program is gone.
+`DOS64_DEBUG_EVENT_EXCEPTION`, `DOS64_DEBUG_EVENT_WATCHPOINT` (see `dos64_debug_watch`),
+`DOS64_DEBUG_EVENT_BREAK`, when Ctrl+Break was pressed while the program ran, or `DOS64_DEBUG_EVENT_ENDED`, after which
+the program is gone. Ctrl+Break stops the program where it is, also in a loop that makes no system call, and it runs on
+from there; it neither ends the program nor reaches the debugger as a break of its own. Ctrl+C, a key like the others,
+is still the program's.
 
 Errors::
 `DOS64_E_INVALID_FUNCTION` when no program is being debugged.
