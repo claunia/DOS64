@@ -948,6 +948,54 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_debug_vector_registers
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_debug_vector_registers(dos64_debug_vectors *vectors,
+                                     int write);
+----
+
+Description::
++
+--
+The `dos64_debug_vector_registers` function reads, with `write` 0, the x87, SSE, AVX and AVX-512 registers of the
+program being debugged into the `dos64_debug_vectors` at `vectors`, as they were when it stopped, or as it starts
+before it first runs; with `write` 1 it sets them from there, and the program runs on with them.
+
+`present` says which registers the processor has, and DOS64 with it: `DOS64_VECTORS_X87` and `DOS64_VECTORS_SSE`
+always, `DOS64_VECTORS_AVX` for the upper halves of YMM0 to YMM15, and `DOS64_VECTORS_AVX512` for the upper halves of
+ZMM0 to ZMM15, ZMM16 to ZMM31 and the opmask registers. Those it lacks read as zeros and are not written.
+
+The x87 unit's are `fcw`, its control word, `fsw`, its status word, whose bits 11 to 13 are the top of its stack,
+`ftw`, its tags as FXSAVE gives them, bit _n_ set when physical register _n_ holds a value, `fop`, the opcode of its
+last instruction, and `fip` and `fdp`, the addresses of that instruction and of its operand. `st` holds ST(0) to
+ST(7), 10 bytes each, an 80-bit number with its sign and exponent in the last two; MMX register _n_ is the low 8 bytes
+of physical register _n_, ST((_n_ - top) mod 8). `mxcsr` is the SSE control and status register. `zmm` holds ZMM0
+to ZMM31, 64 bytes each, little-endian as in memory: XMM _n_ is the first 16 bytes of `zmm[n]` and YMM _n_ the first
+32. `k` holds K0 to K7.
+
+A write takes every register `present` names, as the structure gives them, ignoring `present` itself.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when no program is being debugged, `DOS64_E_INVALID_DATA` when a write gives `mxcsr` bits
+that the processor does not have, which leaves the registers as they were.
+
+See Also::
+`dos64_debug_run`, `dos64_debug_load`
+
+Systems::
+DOS64
+
+[.function]
 === dos64_expand_arguments
 
 [horizontal.entry,labelwidth=18]

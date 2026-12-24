@@ -421,6 +421,8 @@ extern "C"
     int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes, unsigned kind);
     /** Module @p index of the program being debugged: the program, then its DLLs in the order they were loaded. */
     int64_t dos64_debug_module(uint64_t index, dos64_module_info *info);
+    /** Reads (@p write 0) or writes the x87, SSE, AVX and AVX-512 registers of the program being debugged. */
+    int64_t dos64_debug_vector_registers(dos64_debug_vectors *vectors, int write);
     /** How much memory there is, how much is free, and what uses the rest. */
     int64_t dos64_get_memory_info(dos64_memory_info *info);
     /** Region @p index of the firmware's memory map; DOS64_E_NO_MORE_FILES past the last. */

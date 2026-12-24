@@ -475,6 +475,9 @@ int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes, unsi
 int64_t dos64_debug_module(uint64_t index, dos64_module_info *info)
 { return dos64_syscall(DOS64_SYS_DEBUG_MODULE, index, (uint64_t)info, 0, 0, 0, 0); }
 
+int64_t dos64_debug_vector_registers(dos64_debug_vectors *vectors, int write)
+{ return dos64_syscall(DOS64_SYS_DEBUG_VECTORS, (uint64_t)vectors, (uint64_t)write, 0, 0, 0, 0); }
+
 int64_t dos64_get_memory_info(dos64_memory_info *info)
 { return dos64_syscall(DOS64_SYS_MEMORY_INFO, (uint64_t)(info), 0, 0, 0, 0, 0); }
 
