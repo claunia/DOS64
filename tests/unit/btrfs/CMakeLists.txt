@@ -17,8 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests for the btrfs reader (drivers/fs/btrfs), built for the host: GRUB's btrfs driver from
-# third_party/grub-btrfs with DOS64's patches, miniLZO, and the host's builds of DOS64's zlib and Zstandard. The tests
-# read images make-images.sh builds with mkfs.btrfs.
+# third_party/grub-btrfs with DOS64's patches, miniLZO, and the host's builds of DOS64's zlib and Zstandard; and of
+# BTRFS.IFS's lib/fs file system over it (btrfsfs.c). The tests read images make-images.sh builds with mkfs.btrfs.
 
 set(btrfs "${PROJECT_SOURCE_DIR}/drivers/fs/btrfs")
 
@@ -45,8 +45,9 @@ set(minilzo "${PROJECT_SOURCE_DIR}/third_party/minilzo/minilzo.c")
 set(raid6 "${DESTINATION}/grub-core/disk/raid6_recover.c")
 
 dos64_add_unit_test(btrfs_tests
-    SOURCES btrfs_tests.cpp "${btrfs}/reader.c" "${btrfs}/compat.c" "${raid6}" "${minilzo}"
-    LIBRARIES dos64_zlib dos64_zstd)
+    SOURCES btrfs_tests.cpp btrfsfs_tests.cpp "${btrfs}/reader.c" "${btrfs}/compat.c" "${btrfs}/btrfsfs.c" "${raid6}"
+            "${minilzo}"
+    LIBRARIES dos64_zlib dos64_zstd dos64_fs dos64_nls dos64_base)
 target_include_directories(btrfs_tests PRIVATE "${btrfs}" "${DESTINATION}" "${DESTINATION}/include"
                                                "${PROJECT_SOURCE_DIR}/third_party/minilzo")
 target_compile_definitions(btrfs_tests PRIVATE DOS64_BTRFS_IMAGES="${DOS64_BTRFS_IMAGES}")

@@ -11372,6 +11372,47 @@ disk, not a file system in the kernel. Like a FAT volume it gets its letter as t
 readable until BTRFS.IFS is loaded. A btrfs partition of Linux's type gets its letter when BTRFS.IFS takes it, as
 the other systems' partitions do (D392).
 
+2026-12-24. `BTRFS.IFS` (`drivers/fs/btrfs/btrfsifs.c`, FS_NAME "BTRFS", FSA_LVL7 and FSA_LARGEFILE), a local FSD
+built with the SDK, read only:
+
+- **On the adapter**: its FS_MOUNT is its own, every other entry point `drivers/fs/fsd.c`'s, over `btrfsfs.c`, btrfs
+  as one of lib/fs's file systems on the reader, compiled in with lib/fs's walk and names, lib/nls's code pages, GRUB's
+  patched files, miniLZO, and the inflate of zlib and decompressor of Zstandard, freestanding and without the vector
+  registers (`Z_SOLO`, `ZSTD_NO_INTRINSICS`, no assembly or legacy formats); Zstandard's fallback `malloc()` and
+  `free()`, which the reader never reaches as it gives Zstandard its allocator, are the kernel's. So lookups find names
+  without regard to case and by their aliases, as lib/fs's `fs_lookup()` does, and FS_FINDFROMNAME resumes from a
+  position. An entry's id is its tree and inode, the tree's logical address kept in a table of the volume whose index
+  is above the inode's 48 bits; its position is its DIR_INDEX number, and the adapter makes the file's `sfi_fileid` of
+  its directory's id and that number.
+- **Directories are read whole** when first opened and kept, eight at a time, the one longest unused dropped unless a
+  search still lists it: lookups walk each name's directory from its start, and the reader reads each entry's inode.
+- **Aliases** are made as Windows makes them, by `fs_alias_make()`, the names already 8.3 first, then the others in
+  the order they were made in, so a directory's aliases stay the same, made again in the new code page after a CHCP.
+  Two names differing only in case, which btrfs allows, each have an alias: a name given finds the first of them.
+- **Symbolic links** are shown as what they name, resolved where they are with `btrfs_lookup_from()`: a file with its
+  target's size, a directory to walk into; a link that names nothing, devices, FIFOs and sockets are left out. A link
+  to a directory above it repeats the tree below until the path is too long.
+- **Attributes and times**: read-only when no one may write it, hidden when its name begins with a dot, as the reader
+  gives them; the creation time is the inode's otime, or its modification time on volumes that keep none; times in
+  local time through `dos64k_local_time()`, to the hundredth. `szFileSystem` is "btrfs"; the serial number the UUID's
+  four 32-bit words XORed; the cluster the sector size; the free space the total less the bytes used.
+- **Instances choose the subvolume**: no parameter shows the default one; `/SUBVOL:path`, as Linux's subvol= option,
+  the subvolume of that path from the top level (found by mounting the top level, walking the path without regard to
+  case, and taking the ID the listing gives, `btrfs_entry`'s `subvolume`); `/SUBVOLID:n` one by its ID, as subvolid=.
+  An instance refuses a volume that has not its subvolume, so each IFS= line gives the disks that have it a drive.
+- **Volumes over several devices**: the kernel gives an FSD no list of the system's disks, only the volumes it offers
+  to FS_MOUNT, so the devices of a volume are found among them. Each VPB holding a btrfs device is a member, kept by
+  the volume's UUID and its device ID while the VPB is; a volume's other devices are given to the reader as devices
+  whose reads go to whichever member of that UUID is not the volume's own device and not taken by another of them,
+  found at their first read, and fail while none is. Every device of the volume is mounted and shows the whole volume,
+  as Linux mounts it from any device: refusing one would free its VPB, and with it the way to read it. A volume whose
+  devices are not all members yet, offered to the instance of the default subvolume, is taken all the same, its mount
+  put off to its first use and tried at each use until it succeeds (`btrfsfs_options`'s `put_off`), its label and UUID
+  read from the superblock; an instance naming a subvolume refuses it, as it cannot tell whether it is there, and
+  takes the volume on the drive of its last device. With GRUB looking again for a missing device (above), a drive whose
+  volume needed a device not mounted yet reads it once that device's drive is used; at start-up every fixed drive is
+  mounted when an FSD has several instances (D392).
+
 ### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
 
 2026-12-24. M30's `UDF.IFS` reads UDF with VideoLAN's libudfread (`third_party/libudfread`, 1.3.0 as prepared for

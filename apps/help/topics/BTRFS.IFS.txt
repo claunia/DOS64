@@ -1,0 +1,71 @@
+.topic BTRFS.IFS BTRFS
+.title BTRFS.IFS (btrfs file system)
+BTRFS.IFS reads btrfs volumes, the file system of many Linux computers, and
+gives each a drive letter. It only reads: nothing on a btrfs volume can be
+changed, made or deleted from DOS64.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]BTRFS.IFS [/SUBVOL:path | /SUBVOLID:n]
+
+  (none)        Shows the volume's default subvolume, the one Linux shows
+                when it mounts the volume.
+  /SUBVOL:path  Shows the subvolume of that path from the volume's top
+                level, as Linux's subvol= option names it, such as @home.
+                Its names may be separated by / or \, and are found
+                without regard to case.
+  /SUBVOLID:n   Shows the subvolume whose ID is n; 5 is the top level,
+                which holds every other subvolume.
+
+Each IFS= line that names BTRFS.IFS shows one subvolume of every btrfs
+volume that has it: several lines give one disk a drive for each
+subvolume they name.
+.page Notes
+A btrfs partition of Linux's type gets a drive letter once BTRFS.IFS
+reads it, after the drives DOS64 reads itself; one of a DOS type, and a
+whole disk btrfs covers without a partition table, have their letter
+already, and are read once BTRFS.IFS is loaded.
+
+Names are found without regard to case, as DOS finds them, though Linux
+tells "Notes" from "notes". Every long name has an 8.3 alias for programs
+that know only those, made as Windows makes them, the same each time the
+directory is read. Files whose names start with a dot are hidden; files no
+one may write to are read-only. Times are shown in local time.
+
+Subvolumes inside the subvolume shown are directories in it, as in Linux.
+A symbolic link is shown as the file or directory it names; links that
+name nothing are not shown, nor are devices, pipes and sockets. Files
+btrfs compressed, with zlib, LZO or Zstandard, read as they were written,
+and sparse files read their holes as zeros.
+
+A volume over several disks, with any of btrfs's ways of keeping data
+(single, DUP, RAID 0, 1, 1C3, 1C4, 10, 5 and 6), shows on the drive of
+each of its disks. Its disks are found as their drives are first used,
+or all at start-up when CONFIG.SYS has two IFS= lines of BTRFS.IFS: a
+drive whose volume needs another disk not found yet answers "General
+failure" until that disk's drive is used, as with DIR. Data whose copies
+or parity are on the disks found is read even when a disk is missing.
+
+An instance that names a subvolume a volume lacks does not read that
+volume. An unknown parameter, or /SUBVOL: and /SUBVOLID: together, stop
+the line with a message. BTRFS.IFS does not check the checksums of data,
+and does not read encrypted files or volumes with the raid-stripe tree or
+version 2 of the extent tree.
+
+Related: <IFS>, <DEVLOAD>, <CONFIG.SYS>, <DIR>, <COPY>
+.page Examples
+  IFS=C:\DOS64\BTRFS.IFS
+    Shows the default subvolume of each btrfs volume.
+
+  IFS=C:\DOS64\BTRFS.IFS
+  IFS=C:\DOS64\BTRFS.IFS /SUBVOL:@home
+    Shows each btrfs volume as two drives: its default subvolume, and the
+    subvolume @home, where Linux keeps the users' files.
+
+  IFS=C:\DOS64\BTRFS.IFS /SUBVOLID:5
+    Shows the top level of each btrfs volume, with every subvolume in it
+    as a directory.
+
+  DEVLOAD C:\DOS64\BTRFS.IFS
+    Loads BTRFS.IFS from the command line: the btrfs volumes that had no
+    drive letter get one.

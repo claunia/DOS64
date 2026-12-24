@@ -161,6 +161,8 @@ written in packets, and some hard disks and USB drives use it. DOS64 does not wr
 file system driver EXT4.IFS is loaded. Linux uses them. DOS64 does not write them.
 |NTFS |indexterm:[NTFS]Reads it, with its long names, compressed files and Windows' compact files, once its driver,
 `NTFS.IFS`, is loaded. Windows uses it, and so do many external disks. DOS64 does not write it.
+|btrfs |indexterm:[btrfs]Reads it, with its long names, subvolumes and compressed files, once the file system driver
+BTRFS.IFS is loaded. Many Linux distributions use it. DOS64 does not write it.
 |===
 
 Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that
@@ -244,6 +246,46 @@ the time zone set in CONFIG.SYS, as NTFS keeps them in universal time.
 
 Some files cannot be read: those Windows encrypted, which give "Access denied", and the targets of symbolic links and
 junctions, which are not followed. A file's other data streams are not read, only its data.
+
+[[disks-btrfs]]
+==== Reading btrfs Disks
+
+indexterm:[btrfs]indexterm:[BTRFS.IFS]indexterm:[subvolumes]
+Many Linux computers keep their files in btrfs, which the file system driver BTRFS.IFS reads. Load it with a line in
+CONFIG.SYS (see <<config-file-systems>>):
+
+----
+IFS=C:\DOS64\BTRFS.IFS
+----
+
+A btrfs partition of a Linux disk then gets a drive letter, after those of the drives DOS64 reads itself, and DIR,
+TYPE, COPY and XCOPY read its files. A disk that btrfs covers whole, without a partition table, has its letter from the
+start, and is read once the driver is loaded. To read a disk at once, without restarting, type
+`DEVLOAD C:\DOS64\BTRFS.IFS`.
+
+A btrfs volume is divided in subvolumes, which Linux mounts one at a time: often `@` for the system and `@home` for the
+users' files. The drive shows the volume's default subvolume, the one Linux shows; the subvolumes inside it are
+directories. To show another subvolume as a drive of its own, add a line for it, naming it by its path from the top of
+the volume or by its number:
+
+----
+IFS=C:\DOS64\BTRFS.IFS
+IFS=C:\DOS64\BTRFS.IFS /SUBVOL:@home
+----
+
+With these two lines, the disk has two drives: its default subvolume, and `@home`. `/SUBVOLID:5` shows the top of the
+volume, with every subvolume in it as a directory.
+
+Files that btrfs keeps compressed, with zlib, LZO or Zstandard, read as they were written. Names are found whatever
+their case, and each has an 8.3 name for older programs, such as `LONGFI~1.TXT` for `Long File Name.txt`; names that
+start with a dot are hidden files, and a symbolic link shows as the file or directory it points to. File times are
+shown in the computer's time zone. The driver only reads: a command that would change the disk fails, as on a
+write-protected disk.
+
+A btrfs volume can span several disks, as RAID does. Each of its disks then shows the whole volume on a drive of its
+own, once DOS64 has found all of them, which it does as their drives are first used: a drive whose files are partly on
+a disk not found yet answers `General failure` until you use that disk's drive too, for example with DIR. When a disk
+of the volume is missing, the files whose copies are on the others are still read.
 
 [[disks-format]]
 === Formatting a Disk
