@@ -203,6 +203,8 @@ TEST_P(UdfImage, Volume)
     EXPECT_STREQ(udfr_label(m.volume), "DOS64UDF");
     EXPECT_EQ(udfr_revision(m.volume), GetParam().revision);
     EXPECT_EQ(udfr_block_size(m.volume), GetParam().block_size);
+    // mkudffs's --uuid=0123456789abcdef: 01234567h exclusive-ored with 89ABCDEFh.
+    EXPECT_EQ(udfr_serial(m.volume), 0x88888888u);
 }
 
 TEST_P(UdfImage, RootDirectory)
@@ -238,6 +240,26 @@ TEST_P(UdfImage, ManyFiles)
 
     std::vector<uint8_t> data = m.read_all("MANY\\Entry number 0123 of many.txt");
     EXPECT_EQ(std::string(data.begin(), data.end()), "123\r\n");
+}
+
+TEST_P(UdfImage, DirectorySeek)
+{
+    udfr_entry directory, entry, third;
+    udfr_dir  *dir = nullptr;
+
+    ASSERT_EQ(udfr_find(m.volume, "MANY", &directory), UDFR_OK);
+    ASSERT_EQ(udfr_dir_open(m.volume, &directory, &dir), UDFR_OK);
+    for(int i = 0; i < 3; i++) ASSERT_EQ(udfr_dir_read(dir, &third), UDFR_OK);
+    while(udfr_dir_read(dir, &entry) == UDFR_OK) {}
+
+    // Back to the third entry, as a search started again goes on from where it was.
+    udfr_dir_seek(dir, third.position);
+    ASSERT_EQ(udfr_dir_read(dir, &entry), UDFR_OK);
+    EXPECT_STREQ(entry.name, third.name);
+    EXPECT_EQ(entry.position, third.position);
+    udfr_dir_seek(dir, 300);
+    EXPECT_EQ(udfr_dir_read(dir, &entry), UDFR_END);
+    udfr_dir_close(dir);
 }
 
 TEST_P(UdfImage, Files)

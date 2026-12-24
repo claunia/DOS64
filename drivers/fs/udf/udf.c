@@ -43,6 +43,7 @@ struct udfr_volume
     uint32_t            sectors_per_block;
     uint32_t            blocks;  // 0 when not known.
     uint16_t            revision;
+    uint32_t            serial;
     struct long_ad      root;
     char                label[UDFR_NAME_MAX];
 };
@@ -461,6 +462,39 @@ static udfr_status make_entry(udfr_volume *volume, const struct udf_file_identif
 
 // The volume.
 
+/**
+ * A number for the volume from its Volume Set Identifier, whose first 16 characters UDF asks to be the hexadecimal
+ * digits of a unique number (UDF 2.60 2.2.2.5): its two halves exclusive-ored, or, when they are not hexadecimal
+ * digits, the identifier's bytes hashed with FNV-1a.
+ */
+static uint32_t volume_serial(const struct primary_volume_descriptor *pvd)
+{
+    uint16_t units[128];
+    size_t   length = pvd->volume_set_identifier[127];
+    size_t   count  = cs0_units(pvd->volume_set_identifier, length < 127 ? length : 127, units);
+    uint64_t number = 0;
+    size_t   i      = 0;
+
+    for(; i < 16 && i < count; i++)
+    {
+        uint16_t c = units[i];
+        uint32_t digit;
+
+        if(c >= '0' && c <= '9')
+            digit = c - '0';
+        else if((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+            digit = (c | 0x20) - 'a' + 10;
+        else
+            break;
+        number = number << 4 | digit;
+    }
+    if(i == 16) return (uint32_t)(number >> 32) ^ (uint32_t)number;
+
+    uint32_t hash = 2166136261u;
+    for(i = 0; i < 128; i++) hash = (hash ^ pvd->volume_set_identifier[i]) * 16777619u;
+    return hash;
+}
+
 udfr_status udfr_mount(const udfr_device *device, udfr_volume **out)
 {
     if(!device || !device->read || !out || !device->sector_size || device->sector_size > 4096 ||
@@ -510,6 +544,7 @@ udfr_status udfr_mount(const udfr_device *device, udfr_volume **out)
         size_t   count = cs0_units(vds->pvd.volume_identifier, vds->pvd.volume_identifier_length, units);
         units_utf8(units, count, volume->label, sizeof(volume->label));
     }
+    volume->serial = volume_serial(&vds->pvd);
 
     status = UDFR_CORRUPT;
     if(udf_parse_partition_maps(&volume->fs.ecma, &volume->input, vds, &volume->fs.part) < 0) goto fail;
@@ -541,6 +576,8 @@ const char *udfr_label(const udfr_volume *volume) { return volume->label; }
 uint16_t udfr_revision(const udfr_volume *volume) { return volume->revision; }
 
 uint32_t udfr_block_size(const udfr_volume *volume) { return volume->fs.ecma.block_size; }
+
+uint32_t udfr_serial(const udfr_volume *volume) { return volume->serial; }
 
 udfr_status udfr_root(udfr_volume *volume, udfr_entry *entry)
 {
@@ -667,6 +704,8 @@ udfr_status udfr_dir_read(udfr_dir *dir, udfr_entry *entry)
     uint32_t i = dir->next++;
     return make_entry(dir->volume, &dir->entries.files[i], i, entry);
 }
+
+void udfr_dir_seek(udfr_dir *dir, uint32_t position) { dir->next = position; }
 
 void udfr_dir_close(udfr_dir *dir)
 {

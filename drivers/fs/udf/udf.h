@@ -126,6 +126,11 @@ extern "C"
     uint16_t    udfr_revision(const udfr_volume *volume);
     /** Its logical block size in bytes. */
     uint32_t    udfr_block_size(const udfr_volume *volume);
+    /**
+     * A number for the volume, for telling media apart: the two halves of the 16 hexadecimal digits that start its
+     * Volume Set Identifier, exclusive-ored, or the identifier hashed when it does not start so.
+     */
+    uint32_t    udfr_serial(const udfr_volume *volume);
 
     /** The root directory. */
     udfr_status udfr_root(udfr_volume *volume, udfr_entry *entry);
@@ -140,6 +145,8 @@ extern "C"
     /** Lists @p directory: udfr_dir_read() gives each entry in turn, then UDFR_END. */
     udfr_status udfr_dir_open(udfr_volume *volume, const udfr_entry *directory, udfr_dir **dir);
     udfr_status udfr_dir_read(udfr_dir *dir, udfr_entry *entry);
+    /** Makes udfr_dir_read() give next the entry at @p position, an entry's udfr_entry.position. */
+    void        udfr_dir_seek(udfr_dir *dir, uint32_t position);
     void        udfr_dir_close(udfr_dir *dir);
 
     /** Opens file @p entry to read it. */
