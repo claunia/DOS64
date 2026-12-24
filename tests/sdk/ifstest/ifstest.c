@@ -25,7 +25,9 @@
  * On a drive of a built-in file system driver: FS_QUERY_ATTACH tells it a local drive of FAT, EXFAT or CDFS, the first
  * drive and the first device; FS_CTL sends OS/2's EA sizes function to the driver by its name, by the drive's root
  * and by an open file's handle, and refuses DOS64's own functions and ones the driver has not; FS_ATTACH finds no
- * remote driver to attach to. Ends with "IFSTEST: passed", exit code 0, or "IFSTEST: FAILED", exit code 1.
+ * remote driver to attach to. Twenty-four searches of the drive's root, left open as DOS programs leave theirs, each go
+ * on where they were, though the kernel keeps only so many open in their driver. Ends with "IFSTEST: passed", exit
+ * code 0, or "IFSTEST: FAILED", exit code 1.
  */
 
 #include <stdio.h>
@@ -116,6 +118,46 @@ int main(int argc, char *argv[])
     check("a driver there is not", dos64_fs_ctl(NULL, 0, NULL, NULL, 0, NULL, 2, "NOSUCH", 0, DOS64_FSCTL_FSDNAME),
           -DOS64_E_INVALID_DRIVE);
     check("attach to a local driver", dos64_fs_attach("Y:", fsd, NULL, 0, DOS64_FS_ATTACH), -DOS64_E_NO_REDIRECTOR);
+
+    // Searches left open: each goes on with the entries a search alone gives, in their order.
+    enum
+    {
+        SEARCHES = 24
+    };
+
+    static dos64_find_data alone[3], data;
+    int64_t                searches[SEARCHES];
+    char                   pattern[8];
+    int                    wrong = 0;
+
+    snprintf(pattern, sizeof(pattern), "%c:\\*", argv[1][0]);
+
+    int64_t one = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY, &alone[0]);
+
+    if(one >= 0 && dos64_find_next(one, &alone[1]) == 0 && dos64_find_next(one, &alone[2]) == 0)
+    {
+        dos64_find_close(one);
+
+        for(int i = 0; i < SEARCHES; i++)
+        {
+            searches[i] = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY, &data);
+
+            if(searches[i] < 0 || strcmp(data.name, alone[0].name)) wrong++;
+        }
+
+        for(int step = 1; step < 3; step++)
+            for(int i = 0; i < SEARCHES; i++)
+                if(searches[i] >= 0 &&
+                   (dos64_find_next(searches[i], &data) != 0 || strcmp(data.name, alone[step].name)))
+                    wrong++;
+
+        for(int i = 0; i < SEARCHES; i++)
+            if(searches[i] >= 0) dos64_find_close(searches[i]);
+
+        check("searches left open going on", wrong, 0);
+    }
+    else
+        check_true("a root with three entries to search", 0);
 
     puts(failures ? "IFSTEST: FAILED" : "IFSTEST: passed");
     return failures ? 1 : 0;
