@@ -12058,3 +12058,9 @@ the server (a name, an IPv4 address or an IPv6 one in brackets; a port in the UR
 it) and the path after it, the drive listed as `server:/export`. NET VIEW asks SMB.IFS for `\\computer` alone, and
 NFS.IFS for `server:` or `nfs://server`, where it had asked NFS.IFS when SMB.IFS could not reach the computer; SMB's
 `smb://` and AFP's forms are another task's.
+
+2026-12-24, network drives without UNC names. The kernel took a network drive for one of an FSD with FSA_UNC, and the
+redirector for loaded only where one was: without its FSA_UNC, NFS.IFS's drives were no longer listed by NET USE,
+disconnected by NET LOGOFF, nor shown by their names, and NET CONFIG said no client was loaded. A network drive is now
+one of a remote FSD (FSA_REMOTE), NET LOGON, LOGOFF and WHO need one loaded, and DOS64_SYS_FS_ATTACH shows a remote
+FSD's drive by NET's name of it; only an FSD with FSA_UNC gets NET LOGON's logon and UNC names.

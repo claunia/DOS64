@@ -106,18 +106,21 @@ static int64_t sys_fs_attach(syscall_frame *frame)
         return status;
     }
 
-    // NET's structure, to an FSD that answers UNC names, gets NET LOGON's logon when it names no user, as NET USE's.
+    // NET's structure, to a remote FSD, names the drive's server and share, as the drive is shown; one that answers UNC
+    // names gets NET LOGON's logon when it names no user, as NET USE's. NFS.IFS's names are no UNC names.
     dos64_net_use *use   = (dos64_net_use *)data;
-    bool           unc   = (fsd->attribute & FSA_UNC) && size >= sizeof(*use) && use->size >= sizeof(*use);
+    bool           net   = (fsd->attribute & FSA_REMOTE) && size >= sizeof(*use) && use->size >= sizeof(*use);
     const char    *shown = NULL;
 
-    if(unc)
+    if(net)
     {
         use->unc[sizeof(use->unc) - 1]           = '\0';
         use->user[sizeof(use->user) - 1]         = '\0';
         use->password[sizeof(use->password) - 1] = '\0';
         use->domain[sizeof(use->domain) - 1]     = '\0';
-        redirect_fill_logon(use);
+
+        if(fsd->attribute & FSA_UNC) redirect_fill_logon(use);
+
         shown = use->unc;
     }
 

@@ -26,8 +26,9 @@
  * with FSA_UNC, and remembered; NET USE attaches a drive to it with FS_ATTACH, or a printer as the device \DEV\LPTn,
  * whose print jobs, in printers.c, are FS_OPENCREATE, FS_WRITE and FS_CLOSE on it; NET VIEW, NET PASSWORD and NET TIME
  * are FS_FSCTL's network functions, sent through netctl.c as a program's DOS64_SYS_FS_CTL sends them. The kernel
- * keeps NET LOGON's logon, and puts it in what NET USE gives an FSD when it names no user. Without an FSD with FSA_UNC,
- * NET's calls fail with DOS64_E_NO_REDIRECTOR, which NET explains.
+ * keeps NET LOGON's logon, and puts it in what NET USE gives an FSD when it names no user. Without a remote FSD
+ * (FSA_REMOTE), NET's calls fail with DOS64_E_NO_REDIRECTOR, which NET explains; UNC names reach only those with
+ * FSA_UNC, as NFS.IFS has not. A network drive is a drive attached to a remote FSD, whichever names its servers take.
  *
  * A UNC name in a file call, "\\server\share\DIR", reaches its share through a VPB of its own, which the share is
  * attached to without a letter, as Windows connects a share it is given by name: made as the share is first named, with
@@ -100,6 +101,15 @@ static bool any_unc_fsd(void)
 {
     for(const ifs_fsd *f = ifs_next_fsd(NULL); f; f = ifs_next_fsd(f))
         if(f->attribute & FSA_UNC) return true;
+
+    return false;
+}
+
+/** Whether any remote FSD is loaded, a network client, whether or not it answers UNC names. */
+static bool any_remote_fsd(void)
+{
+    for(const ifs_fsd *f = ifs_next_fsd(NULL); f; f = ifs_next_fsd(f))
+        if(f->attribute & FSA_REMOTE) return true;
 
     return false;
 }
@@ -439,8 +449,8 @@ static void drop_unc_shares(bool force)
 
 // NET's system calls.
 
-/** Whether drive @p index is attached to an FSD that answers UNC names: a network drive NET USE gives. */
-static bool unc_drive(int index, unsigned short *hvpb)
+/** Whether drive @p index is attached to a remote FSD: a network drive NET USE gives. */
+static bool network_drive(int index, unsigned short *hvpb)
 {
     const drive   *d = drives_get(index);
     unsigned short h;
@@ -449,7 +459,7 @@ static bool unc_drive(int index, unsigned short *hvpb)
 
     const ifs_fsd *fsd = ifs_fsd_of(h);
 
-    if(!fsd || !(fsd->attribute & FSA_UNC)) return false;
+    if(!fsd || !(fsd->attribute & FSA_REMOTE)) return false;
 
     if(hvpb) *hvpb = h;
 
@@ -516,7 +526,7 @@ static int64_t sys_unuse(syscall_frame *frame)
 
     int index = (int)drive - 1;
 
-    if(!unc_drive(index, NULL)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    if(!network_drive(index, NULL)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     fs_status status = vfs_detach_drive(index, force != 0);
 
@@ -539,7 +549,7 @@ static int64_t sys_use_info(syscall_frame *frame)
     {
         unsigned short hvpb, length = sizeof(info);
 
-        if(!unc_drive(i, &hvpb) || n++ != wanted) continue;
+        if(!network_drive(i, &hvpb) || n++ != wanted) continue;
 
         base_memset(&info, 0, sizeof(info));
         ifs_attach_info(hvpb, &info, &length);
@@ -574,7 +584,7 @@ static int64_t sys_logon(syscall_frame *frame)
 
     if(r < 0) return r;
 
-    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+    if(!any_remote_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
 
     base_strlcpy(logon.user, use.user, sizeof(logon.user));
     base_strlcpy(logon.password, use.password, sizeof(logon.password));
@@ -590,15 +600,15 @@ static int64_t sys_logoff(syscall_frame *frame)
 {
     bool force = SYSCALL_ARG0(frame) != 0;
 
-    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+    if(!any_remote_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
 
     // Every drive goes, or none: files open on one keep them all, unless forced.
     if(!force)
         for(int i = 0; i < DRIVE_COUNT; i++)
-            if(unc_drive(i, NULL) && vfs_network_busy(i)) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+            if(network_drive(i, NULL) && vfs_network_busy(i)) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
 
     for(int i = 0; i < DRIVE_COUNT; i++)
-        if(unc_drive(i, NULL)) vfs_detach_drive(i, true);
+        if(network_drive(i, NULL)) vfs_detach_drive(i, true);
 
     for(int i = 0; i < PRINTERS; i++)
         if(printer_devices[i].fsd) redirect_detach_printer(i);
@@ -615,7 +625,7 @@ static int64_t sys_who(syscall_frame *frame)
 
     if(r < 0) return r;
 
-    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+    if(!any_remote_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
 
     base_strlcpy(use.user, logon.user, sizeof(use.user));
     base_strlcpy(use.domain, logon.domain, sizeof(use.domain));
