@@ -1159,13 +1159,24 @@ extern "C"
 /**
  * (dos64_fs_ctl_request *): sends a function to a file system driver, routed by an open file, a path or the FSD's
  * name, as OS/2's DosFSCtl: 1 and 2 are OS/2's, 3 to 0x7FFF each FSD's own; DOS64's own, from 0x8000, are the
- * kernel's alone. DOS64_E_INVALID_FUNCTION for those, DOS64_E_NOT_SUPPORTED when the FSD has no such function.
+ * kernel's alone, but for the network's, 0x8100 to 0x81FF (DOS64_FSCTL_FUNC_NET_*), which programs send to a remote
+ * FSD by its name, NET LOGON's logon given as NET's calls give it. DOS64_E_INVALID_FUNCTION for the kernel's, or a
+ * network function routed otherwise, DOS64_E_NO_REDIRECTOR for one to an FSD that is not remote, DOS64_E_NOT_SUPPORTED
+ * when the FSD has no such function.
  */
 #define DOS64_SYS_FS_CTL 0x0792
 
 #define DOS64_FSCTL_HANDLE   1  ///< dos64_fs_ctl_request.method: routed by the open file of @c handle.
 #define DOS64_FSCTL_PATHNAME 2  ///< Routed by the path @c route.
 #define DOS64_FSCTL_FSDNAME  3  ///< Routed by the FSD's name, @c route.
+
+/// dos64_fs_ctl_request.function, by name to a network client's FSD: NET VIEW, a dos64_net_use naming the server in its
+/// parameters, as many dos64_net_share as fit in its data, and in data_length the bytes all of them take.
+#define DOS64_FSCTL_FUNC_NET_VIEW        0x8100
+/// NET PASSWORD: a dos64_net_password in its parameters.
+#define DOS64_FSCTL_FUNC_NET_PASSWORD    0x8101
+/// NET TIME: the server's name in its parameters, ended; its clock, as Windows' FILETIME, in its data.
+#define DOS64_FSCTL_FUNC_NET_SERVER_TIME 0x8102
 
     // Group 0x08: system.
 

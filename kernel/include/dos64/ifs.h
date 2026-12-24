@@ -455,7 +455,8 @@ extern "C"
         unsigned long long cClustersAvail;
     } FSINFO_DOS64;
 
-    // FS_FSCTL's functions: 3 to 0x7FFF are each FSD's own, and 0x8000 to 0xFFFF DOS64's.
+    // FS_FSCTL's functions: 3 to 0x7FFF are each FSD's own, and 0x8000 to 0xFFFF DOS64's, which the kernel sends, but
+    // for the network's, 0x8100 to 0x81FF, which programs may send too, by the FSD's name.
 
 #define FSCTL_FUNC_NONE            0x0000
 #define FSCTL_FUNC_NEW_INFO        0x0001  ///< The text of the FSD's error code in pParm: into pData.
@@ -463,9 +464,9 @@ extern "C"
 #define FSCTL_FUNC_CODEPAGE        0x8000  ///< By name: pParm the new active code page, an unsigned short.
 #define FSCTL_FUNC_RECODE          0x8001  ///< By path: pParm the path's code page, an unsigned short; pData the path.
 #define FSCTL_FUNC_DRDOS_PASSWORD  0x8002  ///< By path: pParm FSCTL_DRDOS_PASSWORD; no path asks if the volume can.
-#define FSCTL_FUNC_NET_VIEW        0x8100  ///< By name: NET VIEW, with dos64_net_use and dos64_net_share.
-#define FSCTL_FUNC_NET_PASSWORD    0x8101  ///< By name: NET PASSWORD, with dos64_net_password.
-#define FSCTL_FUNC_NET_SERVER_TIME 0x8102  ///< By name: NET TIME, the server's name in pParm, a FILETIME in pData.
+#define FSCTL_FUNC_NET_VIEW        DOS64_FSCTL_FUNC_NET_VIEW         ///< By name: NET VIEW, as syscalls.h says.
+#define FSCTL_FUNC_NET_PASSWORD    DOS64_FSCTL_FUNC_NET_PASSWORD     ///< By name: NET PASSWORD.
+#define FSCTL_FUNC_NET_SERVER_TIME DOS64_FSCTL_FUNC_NET_SERVER_TIME  ///< By name: NET TIME, pParm without backslashes.
 
     /** FSCTL_FUNC_DRDOS_PASSWORD's parameters: DR-DOS's rights word and hash; rights 0 remove the password. */
     typedef struct
