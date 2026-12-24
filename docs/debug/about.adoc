@@ -46,9 +46,6 @@ full-screen view.
 Part 3, Command Reference, describes each of DEBUG's commands in an entry of its own: MS-DOS DEBUG's one-letter
 commands first, then the commands that DOS64's DEBUG adds, which begin with a dot.
 
-NOTE: This book is being written as DEBUG gains its source-level commands. A section that says it is still to be
-written covers a part of DEBUG that is not finished; it tells what the section will describe.
-
 === Conventions
 
 This book uses these conventions:

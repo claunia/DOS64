@@ -99,11 +99,11 @@ place of another. Each debug file is at a path made of three names:
 
 where _image_ is the image's file name, such as `FORMAT.EXE`; _identifier_ is the identifier the linker wrote into the
 image, as 32 hexadecimal digits followed by its age, in hexadecimal; and _name_ is the image's name without its
-extension. The debug file of a `FORMAT.EXE` whose identifier is `802DD8904EC249CE4C4C44205044422E` and whose age is 1
+extension. The debug file of a `FORMAT.EXE` whose identifier is `284FDF1C85EC07B54C4C44205044422E` and whose age is 1
 is:
 
 ....
-\DOS64\SYMBOLS\FORMAT.EXE\802DD8904EC249CE4C4C44205044422E1\FORMAT.DBG
+\DOS64\SYMBOLS\FORMAT.EXE\284FDF1C85EC07B54C4C44205044422E1\FORMAT.DBG
 ....
 
 The debug packages of DOS64's own programs put their debug files in `\DOS64\SYMBOLS`; a directory of `DBGPATH` laid
@@ -156,13 +156,79 @@ C:\SHAPES>DEBUG SHAPES.EXE
 
 === The Debug Files of DOS64's Own Programs
 
-NOTE: To be written. This section will tell how DOS64's own system, drivers, programs and DLLs are built with
-debugging information that is kept apart from them, in debug files that are not installed with them.
+indexterm:[debug files,DOS64's]
+DOS64 itself, its drivers, its programs and its DLLs are built with debugging information, but they are installed
+without it: each one's debugging information is taken out into a debug file when DOS64 is built, as Chapter 2 tells,
+and the file installed keeps only its identifier. Their debug files are not installed with them. They come in debug
+packages, which put each in the symbol tree, `\DOS64\SYMBOLS`, at the path its image's file name and identifier give,
+and DEBUG finds them there by themselves: DOS64's programs are debugged as they were installed, from `C:\DOS64`, and
+their debug files need not be beside them, nor named by `DBGPATH`.
+
+A program that has more than one name, as `BZIP2.EXE`, `BUNZIP2.EXE` and `BZCAT.EXE` are one program, has a debug file
+under each name, as DEBUG looks for it by the name it was started by.
+
+Here the debug package of DOS64 is installed, and DEBUG finds the debug file of `FC.EXE` in the symbol tree. DEBUG
+knows its functions, such as `main`, though `FC.EXE` carries no debugging information of its own:
+
+[%autofit]
+....
+C:\>DIR /S /B \DOS64\SYMBOLS\FC.EXE
+C:\DOS64\SYMBOLS\FC.EXE\5520E7715E553A234C4C44205044422E1
+C:\DOS64\SYMBOLS\FC.EXE\5520E7715E553A234C4C44205044422E1\FC.DBG
+C:\>DEBUG \DOS64\FC.EXE
+-.DLL
+0000000100A10000 0000000100AD5FFF  C:\DOS64\FC.EXE  C:\DOS64\SYMBOLS\FC.EXE\5520E7715E553A234C4C44205044422E1\FC.DBG
+-.SYM main
+0000000100A11640  function  main
+-Q
+....
+
+The debug files name the source files of DOS64 as they were where DOS64 was built. The sources are not installed with
+DOS64, so DEBUG gives the file and line of each place but cannot show the line's text.
 
 === Debug Packages
 
-[NOTE]
 indexterm:[debug packages]
-To be written. This section will describe the debug packages that hold the debug files of DOS64's packages, the
-repository that offers them, and how PKG adds that repository and installs, upgrades and removes them with the
-packages they belong to.
+indexterm:[PKG,debug packages]
+Each of DOS64's packages that holds DOS64's own programs, drivers or DLLs has a debug package that holds their debug
+files, named after it with `-DBG` added: `DOS64-DBG` holds those of the `DOS64` package. A debug package is made with
+its package, by the same build, and is of use only with the version of the package it was made with, whose debug
+files it holds.
+
+Debug packages are kept in a repository of their own, apart from DOS64's packages, which PKG never lists with them;
+DOS64's is at `https://claunia.com/dos64/debug`. PKG installs a debug package only when asked, as only who debugs needs
+it:
+
+. Add the repository of debug packages, once, with the `/DEBUG` switch:
++
+....
+C:\>PKG REPO ADD /DEBUG DOS64-DBG https://claunia.com/dos64/debug
+....
+. Install the debug package of an installed package with `PKG INSTALL /DEBUG` and the package's name. PKG takes the
+debug package made for the version installed:
++
+....
+C:\>PKG INSTALL /DEBUG DOS64
+Debug packages to install:
+  DOS64-DBG        0.1.0           32 MB
+Install them, 32 MB to read (Y/N)? Y
+Installing DOS64-DBG 0.1.0: done
+....
+
+PKG then lists the debug package with the packages installed:
+
+....
+C:\>PKG LIST
+DEMOS            0.1.0        DOS64 demos
+DOCS             0.1.0        DOS64 manuals
+DOS64            0.1.0        DOS64
+SDK              0.1.0        DOS64 SDK
+TESTS            0.1.0        DOS64 test programs
+DOS64-DBG        0.1.0        Debugging information for DOS64
+....
+
+A debug package follows its package: `PKG UPGRADE` upgrades it with its package, to the debug package of the new
+version, or removes it when the repository has none, as it no longer matches; `PKG REMOVE` removes it with its
+package. A copy of the repository on a disk serves as well as the one on the Internet: `PKG REPO ADD /DEBUG` takes a
+directory, such as `D:\DEBUG`, as `PKG REPO ADD` does. The DOS64 User's Guide tells more about PKG and its
+repositories.
