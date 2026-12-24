@@ -11088,9 +11088,9 @@ FS_MOUNT, in that order in the poll. What the design left open, or what step 2 d
 - **The passwords of FS_PASSWORD_FILE** are read and written by the kernel through FS_* calls (`kernel/src/fs/
   passwords.c`), with lib/fs's functions for the file's records in memory (`fs_password_file_find()`,
   `fs_password_file_edit()`, `fs_password_make()`), which lib/fs's own functions for a volume take too.
-- **DOS64.SYS's size**: 4,468,736 bytes before the IFS manager, 4,441,088 with it (uefi-debug): the kernel no longer
-  links lib/fs's code for passwords of a volume, nor vfs.c's mounting through `fs_mount()`, and the router, the
-  helpers and the adapter take less.
+- **DOS64.SYS's size**, as the images have it, without its debugging information (uefi-debug): 1,717,760 bytes
+  before the IFS manager, 1,769,984 with it, about 44 KB more code: the router, the helpers, the adapter and the system
+  calls, lib/fs's drivers staying linked until step 5.
 
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
