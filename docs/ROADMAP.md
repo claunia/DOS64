@@ -2199,8 +2199,8 @@ first driver converted to it.
       variants (64-bit sizes and offsets as OS/2 4.5's `FS_CHGFILEPTRL`, `FS_NEWSIZEL` and `FIL_STANDARDL`), long names
       through the non-8.3 bit and level 7; what DOS64 has no use for left out (paging and swap files, segments), each
       said; the mini file systems that boot from a volume of an installable file system, as OS/2's `MFS_*` entry points
-      and `MFSH_*` helpers did; the names of the drivers of FAT, exFAT and ISO 9660 once out of the kernel; and
-      SMB.SYS's new name and how `NET USE` attaches its drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does
+      and `MFSH_*` helpers did; the names of the drivers of FAT and exFAT once out of the kernel; and how `NET USE`
+      attaches SMB's drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does
 - [ ] The kernel's IFS manager: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
       with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a file
       system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
@@ -2212,13 +2212,13 @@ first driver converted to it.
       that file system's mini driver from the EFI system partition beside DOS64.SYS and gives it to DOS64.SYS, which
       mounts the boot volume with it, reads CONFIG.SYS and the `.IFS` drivers through it, and hands the volume to the
       full driver once it is loaded; a LEMU scenario booting from FAT, exFAT and an ISO 9660 CD
-- [ ] FAT, exFAT and ISO 9660 out of the kernel: each an installable file system, local (`FS_MOUNT`), with its mini
-      driver for booting, the kernel keeping none; every file system unit test and LEMU scenario passing again, the
-      kernel's size before and after said, and their HELP topics
-- [ ] SMB.SYS converted to an installable file system: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`) whose
-      drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with `FS_VERIFYUNCNAME`,
-      in place of the kernel's redirector, which is removed; every M15 and SMB scenario passing again, its HELP topic,
-      CONFIGURE's network pages and the User's Guide changed with it
+- [ ] FAT, exFAT and ISO 9660 out of the kernel, ISO 9660's as `ISO9660.IFS`: each an installable file system, local
+      (`FS_MOUNT`), with its mini driver for booting, the kernel keeping none; every file system unit test and LEMU
+      scenario passing again, the kernel's size before and after said, and their HELP topics
+- [ ] SMB.SYS converted to an installable file system, `SMB.IFS`: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`)
+      whose drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with
+      `FS_VERIFYUNCNAME`, in place of the kernel's redirector, which is removed; every M15 and SMB scenario passing
+      again, its HELP topic, CONFIGURE's network pages and the User's Guide changed with it
 - [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
       `fs/ntfs`, merged for Linux 7.1, from its `ntfs-next` tree on git.kernel.org), whose files are GPL-2.0-or-later,
       and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`
@@ -2268,18 +2268,18 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
       from scratch: it is Microsoft's msquic (MIT), ported to DOS64 as its own platforms are, through its platform
       abstraction layer, and not through a POSIX shim (D109, D111). The server's certificate is checked as
       `<dos64/tls.h>` checks one, against the root certificates and the imported CAs, and taken when it matches an
-      acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE`
+      acceptance in `ACCEPTED.TXT` (SMB.IFS reads it with `sdk/tls/store.c`); SMB.IFS cannot ask the user, so `NET USE`
       shows the refused certificate and asks whether to accept it once or always, then tries again
   - [ ] Add msquic as a `third_party/msquic` submodule; document the pinned version, its license and its own
-        submodules' licenses. First a decision in the log: where QUIC runs, inside SMB.SYS with a platform layer on
+        submodules' licenses. First a decision in the log: where QUIC runs, inside SMB.IFS with a platform layer on
         the kernel's driver interface (as Windows' msquic.sys runs in its kernel) or elsewhere, and which of msquic's
         TLS backends it takes: they are Schannel and OpenSSL's QUIC API (OpenSSL 3.5's, or the quictls fork), not
         mbedTLS, which DOS64's TLS uses
   - [ ] The TLS backend msquic needs: OpenSSL ported to DOS64's API with its QUIC TLS API (the port ClamAV's task
         lists too), or a backend of msquic's on mbedTLS if mbedTLS has gained what QUIC's handshake needs
-  - [ ] msquic's DOS64 platform layer: its datapath on DOS64's UDP (the kernel's for SMB.SYS), its threads, locks,
+  - [ ] msquic's DOS64 platform layer: its datapath on DOS64's UDP (the kernel's for SMB.IFS), its threads, locks,
         events and timers on DOS64's, its random numbers and time, and its crypto through the TLS backend chosen
-  - [ ] SMB.SYS's QUIC transport: SMB2's messages over a QUIC stream, as Windows and Samba carry them, beside its TCP
+  - [ ] SMB.IFS's QUIC transport: SMB2's messages over a QUIC stream, as Windows and Samba carry them, beside its TCP
         one, chosen by `NET USE \\server\share /TRANSPORT:QUIC` or when port 445 cannot be reached, with the
         certificate's checks and acceptance above
 - [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
