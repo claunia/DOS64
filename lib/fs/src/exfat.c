@@ -18,7 +18,7 @@
  */
 /**
  * @file exfat.c
- * @brief The exFAT filesystem, read only.
+ * @brief The exFAT filesystem.
  *
  * Mounting checks the main boot region and its checksum, or the backup region's when the main one is damaged, which
  * mounts the volume read only; then it finds the allocation bitmap, the up-case table and the label in the root
