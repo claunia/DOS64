@@ -30,8 +30,9 @@
 # TESTDLL.DLL. DBGTEST alone also runs DBGTEST STEP, whose step MOV SS holds back into the kernel's syscall entry: it
 # ends by a debug exception, and the system goes on. Once DBGTEST has ended under DEBUG, G, T, P, .S, .N, .O and .P say
 # that no program is running and .K and .V that none is stopped, without a fault, and L loads it again to run it once
-# more. Prints the log between DBG-BEGIN and DBG-END, then a line for
-# each check, and exits with the number that failed.
+# more. DEBUG on VECTEST.EXE, stopped at an INT 3 with known values in its vector registers, shows them with .VR, as the
+# processor has them (AVX and AVX-512 or not). Prints the log between DBG-BEGIN and DBG-END, then a line for each
+# check, and exits with the number that failed.
 # Its files are in build/<preset>/lemu/m29-debug: once every check has passed, only serial.log stays there.
 #
 # The debug registers need a CPU that has them in the guest: KVM with -cpu host, or TCG.
@@ -77,11 +78,20 @@ printf '%s\r\n' '.DLL' '.SYM pdbtest_*' '.LINE pdbtest_add' '.LINE pdbtest.c:44'
 printf '%s\r\n' 'PATH C:\DOS64' 'ECHO DBG-BEGIN > AUX' 'CD \TESTS' 'ECHO == alone > AUX' 'DBGTEST' \
     'ECHO EXIT %? > AUX' 'ECHO == debugged > AUX' 'DEBUG C:\TESTS\DBGTEST.EXE DEBUG < C:\DBGCMDS.TXT > AUX' \
     'ECHO EXIT %? > AUX' 'ECHO == pdb > AUX' 'DEBUG C:\TESTS\PDBTEST.EXE < C:\PDBCMDS.TXT > AUX' 'ECHO EXIT %? > AUX' \
+    'ECHO == vectors > AUX' 'DEBUG C:\TESTS\VECTEST.EXE < C:\VECCMDS.TXT > AUX' 'ECHO EXIT %? > AUX' \
     'ECHO DBG-END > AUX' 'REBOOT /P' >"$batch"
+
+# VECTEST.EXE stops at an INT 3 with known values in its vector registers, RAX saying whether there are AVX (1) and
+# AVX-512 (2) ones: .VR shows them all, then XMM15 with its floats, YMM1, ST0 and MXCSR alone; it checks them after.
+vec_commands="$work/veccmds.txt"
+
+printf '%s\r\n' 'G' '.VR' '.VR XMM15' '.VR YMM1' '.VR ZMM2' '.VR K1' '.VR ST0' '.VR MM7' '.VR MXCSR' '.VR RAX' 'G' \
+    'Q' >"$vec_commands"
 
 mcopy -o -i "$boot@@1M" "$batch" ::/AUTOEXEC.BAT
 mcopy -o -i "$boot@@1M" "$commands" ::/DBGCMDS.TXT
 mcopy -o -i "$boot@@1M" "$pdb_commands" ::/PDBCMDS.TXT
+mcopy -o -i "$boot@@1M" "$vec_commands" ::/VECCMDS.TXT
 
 rm -f "$log"
 # shellcheck disable=SC2086
@@ -173,7 +183,7 @@ check 'and the address of line 44' 1 'pdbtest\.c:44  [0-9A-F]{16}  pdbtest_add\+
 check 'D @pdbtest_tally shows its count 1 and total 0 there' 1 '^-?[0-9A-F]{16}  01 00 00 00 00 00 00 00 '
 check 'PDBTEST passes under DEBUG' 1 'PDBTEST\.EXE: all passed'
 
-pdb="$(sed -n '/== pdb/,$p' <<<"$out")"
+pdb="$(sed -n '/== pdb/,/== vectors/p' <<<"$out")"
 entry="$(grep -oE '^-?[0-9A-F]{16}  function  pdbtest_add$' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
 body="$(grep -oE '^ +[0-9A-F]{16}  pdbtest_add\+[0-9A-F]+' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
 line="$(grep -oE 'pdbtest\.c:44  [0-9A-F]{16}' <<<"$pdb" | grep -oE '[0-9A-F]{16}')"
@@ -187,6 +197,51 @@ else
         "($entry $body $line: $stops)"
     failed=$((failed + 1))
 fi
+
+# VECTEST.EXE's vector registers, as the processor has them.
+vectors="$(sed -n '/== vectors/,$p' <<<"$out")"
+found="$(register_after RAX '== vectors')"
+found="$((16#${found:-0}))"
+
+vector_check()
+{
+    if grep -Eq -- "$2" <<<"$vectors"; then
+        echo "PASS: $1"
+    else
+        echo "FAIL: $1"
+        failed=$((failed + 1))
+    fi
+}
+
+vector_check '.VR shows the x87 words' '^-?FCW 037F  FSW 3800  FTW 80  FOP [0-9A-F]{4}$'
+vector_check 'and ST0, 1.5' '^-?ST0   3FFF C000000000000000  1\.5$'
+vector_check 'and MXCSR' '^-?MXCSR 9F80$'
+vector_check 'and XMM0, as XMM, YMM or ZMM' '0F0E0D0C 0B0A0908 07060504 03020100$'
+vector_check '.VR XMM15 shows its floats' '^  float  4 3 2 1$'
+vector_check '.VR MM7 shows physical register 7, ST0' '^-?MM7   C000000000000000$'
+vector_check '.VR RAX is refused' '^-? *\^ Error$'
+
+if [ $((found & 1)) -ne 0 ]; then
+    vector_check '.VR shows YMM1 with AVX' \
+        '^-?YMM1  2F2E2D2C 2B2A2928 27262524 23222120 1F1E1D1C 1B1A1918 17161514 13121110$'
+else
+    vector_check '.VR YMM1 says there is no AVX' '^-?The processor has no YMM registers$'
+fi
+
+if [ $((found & 2)) -ne 0 ]; then
+    vector_check '.VR shows ZMM2 with AVX-512' '^-?ZMM2  7F7E7D7C 7B7A7978 77767574 73727170'
+    vector_check 'and K1' '^-?K1    000000000000A5A5$'
+else
+    vector_check '.VR ZMM2 says there is no AVX-512' '^-?The processor has no ZMM registers$'
+    vector_check '.VR K1 too' '^-?The processor has no K registers$'
+fi
+
+vector_check 'VECTEST passes under DEBUG, its registers kept' 'VECTEST\.EXE: all passed'
+case "$found" in
+    0) echo "VECTEST found neither AVX nor AVX-512" ;;
+    1) echo "VECTEST found AVX" ;;
+    *) echo "VECTEST found AVX and AVX-512" ;;
+esac
 
 # Once every check has passed, the disks go and the log stays (see tests/lemu/vms/clean.sh).
 [ "$failed" -ne 0 ] || PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m29-debug

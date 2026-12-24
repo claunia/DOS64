@@ -27,6 +27,13 @@ It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs, 
    address; `.BP pdbtest_add` and `.BL` show where its prologue ends, and `G @pdbtest_add` stops there, after the
    function's first instruction; `G @pdbtest.c:44` stops at that line, where `D @pdbtest_tally L 8` shows
    the variable's members, the count 1 and the total 0, and the program then ends normally.
+4. `DEBUG C:\TESTS\VECTEST.EXE`, its commands from `C:\VECCMDS.TXT`: `VECTEST.EXE` sets ST0 to 1.5, MXCSR to 9F80h,
+   XMM0 to the bytes 00h to 0Fh, XMM15 to the floats 1 to 4, and, where the processor has them, YMM1, ZMM2 and K1, and
+   stops at an INT 3 with RAX saying which it has (1 for AVX, 2 for AVX-512). `.VR` shows the x87 words, ST0, MXCSR
+   and XMM0 among the widest registers; `.VR XMM15` its floats, `.VR MM7` the MMX register under ST0, `.VR YMM1` its
+   bytes with AVX or that there are none, `.VR ZMM2` and `.VR K1` theirs with AVX-512 or that there are none; `.VR
+   RAX` is an error. Run on, the program finds its registers unchanged. With `ACCEL="-accel tcg"` (QEMU's default
+   processor, without AVX) the same checks take the paths without AVX.
 
 The log between `DBG-BEGIN` and `DBG-END` is printed, then a `PASS` or `FAIL` line for each check. Once every check has
 passed, the script deletes its disks in `build/<preset>/lemu/m29-debug` and keeps `serial.log` there; after a failure,
