@@ -2303,7 +2303,7 @@ first driver converted to it.
       Unit tests on the host with images `mkudffs` makes, for hard disks, CDs, DVDs, CD-RWs (sparable), CD-Rs, DVD-Rs
       and BD-Rs (VAT), UDF 1.02 to 2.60, filled by Linux or by the tests' own script, and with metadata partitions made
       of them
-- [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
+- [x] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them: the reader on DOS64's IFS interface, its MS-DOS names
       given as the interface's decision says. Its HELP topic, and a LEMU scenario with images `mkudffs` makes, on a CD
       and a hard disk

@@ -237,6 +237,10 @@ the folder (see `tests/lemu/README.md`).
 |           | file refused
 |           | `tests/lemu/m30-ifs`: `TESTFS.IFS`, a test file system driver, loaded by DEVLOAD and by `IFS=` lines:
 |           | its instances, a second one giving the same volume a drive of its own, and the lines refused
+|           | `tests/lemu/m30-udf`: `UDF.IFS` on `mkudffs` media filled by Linux, a CD in an AHCI and a USB CD drive
+|           | and a hard disk without a partition table, and an ISO 9660 and UDF bridge disc: DEVLOAD and `IFS=`,
+|           | DIR with long names, TYPE, COPY, and XCOPY /S checked by MD5DEEP; the bridge disc CDFS's without the
+|           | driver and UDF.IFS's with it
 
 ### Debugging with LEMU
 
