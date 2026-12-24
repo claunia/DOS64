@@ -23,14 +23,16 @@
  * NET USE lists the network drives; NET USE drive: \\server\share [password | ?] [/USER:[domain\]name] connects one,
  * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one: each a drive, or a
  * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
- * kernel gives NET LOGON's logon. NET LOGON gives the user NET USE connects as when it names none, and NET LOGOFF
- * disconnects everything. NET VIEW lists a server's shares, NET PASSWORD changes a password on it, and NET TIME shows
- * its clock and sets this one's, each a function of SMB.IFS sent with OS/2's DosFSCtl, given NET LOGON's logon too.
- * NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which is the kernel's and
- * always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and
- * asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of that server, which
- * keeps them in SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi
- * networks (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their numbers.
+ * kernel gives NET LOGON's logon. NET USE drive: server:/export attaches an NFS export to NFS.IFS instead, and /DELETE
+ * detaches a drive from the driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as when it
+ * names none, and NET LOGOFF disconnects everything. NET VIEW lists a server's shares, or its NFS exports where SMB.IFS
+ * cannot, NET PASSWORD changes a password on it, and NET TIME shows its clock and sets this one's, each a function of
+ * SMB.IFS sent with OS/2's DosFSCtl, given NET LOGON's logon too. NET CONFIG shows the workstation; NET START and NET
+ * STOP start and stop the workstation, which is the kernel's and always there, and NET START SERVER and NET STOP SERVER
+ * the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and asks to unload through its multiplex service; NET SHARE
+ * lists, adds and removes the shares of that server, which keeps them in SERVER.INI, and NET USER its accounts. NET
+ * SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the
+ * Network Client tells them, with their numbers.
  */
 
 #include <dos64/dos64.h>
@@ -66,6 +68,9 @@ void print_wrapped(const char *line)
     printf("%s\n", line);
 }
 
+/** The network client a command needed, for the message that it is not loaded. */
+static const char *client = "SMB.IFS";
+
 static int error(int64_t code)
 {
     const char *text;
@@ -94,7 +99,11 @@ static int error(int64_t code)
             text = "The server asks for what this client does not do, such as an SMB 1 dialect older than NT LM 0.12.";
             break;
         case DOS64_E_NO_REDIRECTOR:
-            text = "The network client is not loaded: load SMB.IFS with IFS= in CONFIG.SYS, or DEVLOAD.";
+            text = !strcmp(client, "NFS.IFS") ? "The NFS client is not loaded: load NFS.IFS with IFS= in CONFIG.SYS, "
+                                                "or DEVLOAD."
+                   : !strcmp(client, "SMB.IFS")
+                       ? "The network client is not loaded: load SMB.IFS with IFS= in CONFIG.SYS, or DEVLOAD."
+                       : "No network client is loaded: load SMB.IFS or NFS.IFS with IFS= in CONFIG.SYS, or DEVLOAD.";
             break;
         default:
             text = "An error occurred.";
@@ -182,6 +191,20 @@ void ask_password(const char *prompt, char *password, size_t size)
     puts("");
 }
 
+/**
+ * Whether @p name is an NFS export, server:/export: a server of more than one character (a name, an IPv4 address, or an
+ * IPv6 one in brackets), a colon, and a slash, where "C:/" is a drive's path.
+ */
+static bool is_export(const char *name)
+{
+    const char *colon = name[0] == '[' ? strchr(name, ']') : name;
+
+    if(!colon) return false;
+
+    colon = strchr(colon, ':');
+    return colon && colon - name > 1 && colon[1] == '/' && name[0] != '\\' && name[0] != '/';
+}
+
 /** The printer LPTn or LPTn: names, 1 for LPT1, or 0 when it names none. */
 static unsigned printer_of(const char *name)
 {
@@ -247,7 +270,7 @@ static int use(int argc, char **argv)
         }
         else if(!drive && !unc && (!strcmp(a, "*") || (a[1] == ':' && a[2] == '\0') || printer_of(a)))
             drive = a;
-        else if(!unc && a[0] == '\\')
+        else if(!unc && (a[0] == '\\' || is_export(a)))
             unc = a;
         else if(unc && !password)
             password = a;
@@ -256,6 +279,7 @@ static int use(int argc, char **argv)
             puts("Error: the syntax of this command is\n"
                  "NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
                  "        [/USER:[domain\\]name]\n"
+                 "NET USE [drive: | *] server:/export\n"
                  "NET USE drive: | LPTn: /DELETE");
             return 1;
         }
@@ -276,7 +300,14 @@ static int use(int argc, char **argv)
     {
         if(!drive || *drive == '*') return error(-DOS64_E_INVALID_DRIVE);
 
-        int64_t r = dos64_fs_attach(device, SMB_FSD, NULL, 0, DOS64_FS_DETACH);
+        // The driver that has the drive or the printer, which may be SMB.IFS's or NFS.IFS's.
+        dos64_fs_attach_info attached = {.size = sizeof(attached)};
+
+        if(dos64_fs_query_attach(device, 0, DOS64_FSAIL_QUERYNAME, &attached) < 0 || !attached.fsd_name[0] ||
+           (attached.type != DOS64_FSAT_REMOTEDRV && attached.type != DOS64_FSAT_PSEUDODEV))
+            return error(-DOS64_E_INVALID_DRIVE);
+
+        int64_t r = dos64_fs_attach(device, attached.fsd_name, NULL, 0, DOS64_FS_DETACH);
 
         if(r < 0) return error(r);
 
@@ -285,6 +316,18 @@ static int use(int argc, char **argv)
     }
 
     if(!unc) return error(-DOS64_E_BAD_NETWORK_PATH);
+
+    // An NFS export goes to NFS.IFS, a UNC name to SMB.IFS.
+    bool        nfs = is_export(unc);
+    const char *fsd = nfs ? NFS_FSD : SMB_FSD;
+
+    client = nfs ? "NFS.IFS" : "SMB.IFS";
+
+    if(nfs && printer)
+    {
+        puts("Error: an NFS export cannot be a printer.");
+        return 1;
+    }
 
     request.drive   = drive && *drive != '*' && !printer ? (uint8_t)((drive[0] | 0x20) - 'a' + 1) : 0;
     request.printer = (uint8_t)printer;
@@ -300,7 +343,7 @@ static int use(int argc, char **argv)
     int64_t r;
 
     if(drive && *drive != '*')
-        r = dos64_fs_attach(device, SMB_FSD, &request, sizeof(request), DOS64_FS_ATTACH);
+        r = dos64_fs_attach(device, fsd, &request, sizeof(request), DOS64_FS_ATTACH);
     else
     {
         // NET USE *: the highest letter free, the letters in use and those past LASTDRIVE passed over.
@@ -310,7 +353,7 @@ static int use(int argc, char **argv)
         {
             snprintf(device, sizeof(device), "%c:", letter);
 
-            int64_t tried = dos64_fs_attach(device, SMB_FSD, &request, sizeof(request), DOS64_FS_ATTACH);
+            int64_t tried = dos64_fs_attach(device, fsd, &request, sizeof(request), DOS64_FS_ATTACH);
 
             if(tried == -DOS64_E_ALREADY_ASSIGNED || tried == -DOS64_E_INVALID_DRIVE) continue;
 
@@ -449,27 +492,44 @@ static void date_of(uint64_t filetime, dos64_time *t)
     t->hundredths = (uint8_t)(filetime / 100000 % 100);
 }
 
-/** The server of the first network drive, as "\\\\server" in @p out: NULL when there is none. */
 /**
- * Sends one of DOS64's network functions to SMB.IFS by its name, as OS/2's DosFSCtl, which the kernel gives NET LOGON's
- * logon; @p *data_length, when given, gets the bytes the answer takes.
+ * Sends one of DOS64's network functions to the network client @p fsd by its name, as OS/2's DosFSCtl, which the kernel
+ * gives NET LOGON's logon; @p *data_length, when given, gets the bytes the answer takes.
  */
-static int64_t net_fsctl(uint32_t function, void *parameters, uint32_t parameters_size, void *data, uint32_t data_size,
-                         uint32_t *data_length)
+static int64_t fsd_fsctl(const char *fsd, uint32_t function, void *parameters, uint32_t parameters_size, void *data,
+                         uint32_t data_size, uint32_t *data_length)
 {
     uint32_t given = parameters_size;
 
     if(data_length) *data_length = 0;
 
-    return dos64_fs_ctl(data, data_size, data_length, parameters, parameters_size, &given, function, SMB_FSD, 0,
+    return dos64_fs_ctl(data, data_size, data_length, parameters, parameters_size, &given, function, fsd, 0,
                         DOS64_FSCTL_FSDNAME);
 }
 
+/** The same, to SMB.IFS. */
+static int64_t net_fsctl(uint32_t function, void *parameters, uint32_t parameters_size, void *data, uint32_t data_size,
+                         uint32_t *data_length)
+{ return fsd_fsctl(SMB_FSD, function, parameters, parameters_size, data, data_size, data_length); }
+
+/** Whether the network client @p fsd is loaded: DosFSCtl finds a redirector of its name. */
+static bool client_loaded(const char *fsd)
+{ return fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_SERVER_TIME, NULL, 0, NULL, 0, NULL) != -DOS64_E_NO_REDIRECTOR; }
+
+/** The server of the first SMB network drive, as "\\\\server" in @p out: NULL when there is none. */
 static const char *first_server(char *out, size_t size)
 {
     dos64_net_use_info info = {.size = sizeof(info)};
 
-    if(dos64_net_mapping(0, &info) < 0) return NULL;
+    // An SMB server's, "\\server\share": an NFS export, server:/export, has no clock or password to ask.
+    for(unsigned n = 0;; n++)
+    {
+        info.size = sizeof(info);
+
+        if(dos64_net_mapping(n, &info) < 0) return NULL;
+
+        if(info.unc[0] == '\\') break;
+    }
 
     strncpy(out, info.unc, size - 1);
     out[size - 1] = '\0';
@@ -568,14 +628,31 @@ static int view(int argc, char **argv)
     static dos64_net_share first_shares[256];
     dos64_net_share       *shares = first_shares;
     uint32_t               length = 0;
-    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
+    const char            *fsd    = SMB_FSD;
+    int64_t                r =
+        fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
+
+    // A computer SMB.IFS cannot reach, or with SMB.IFS not loaded, may be an NFS server: NFS.IFS lists its exports.
+    if(r == -DOS64_E_NO_REDIRECTOR || r == -DOS64_E_BAD_NETWORK_PATH)
+    {
+        int64_t nfs = fsd_fsctl(NFS_FSD, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares,
+                                sizeof(first_shares), &length);
+
+        if(nfs != -DOS64_E_NO_REDIRECTOR || r == -DOS64_E_NO_REDIRECTOR)
+        {
+            fsd = NFS_FSD;
+            r   = nfs;
+        }
+
+        if(r == -DOS64_E_NO_REDIRECTOR) client = "SMB.IFS or NFS.IFS";
+    }
 
     if(r == -DOS64_E_BUFFER_TOO_SMALL && length > sizeof(first_shares))
     {
         uint32_t size = length;
 
         r = (shares = malloc(size))
-                ? net_fsctl(DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, size, &length)
+                ? fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, size, &length)
                 : -DOS64_E_NO_MEMORY;
     }
 
@@ -710,8 +787,14 @@ static int config(void)
     printf("User name                   %s\n", who.user[0] ? who.user : "(none)");
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
     puts("Workstation root directory  C:\\DOS64");
-    puts(has_redirector ? "Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)"
-                        : "Redirector                  None: SMB.IFS is not loaded");
+    bool smb = has_redirector && client_loaded(SMB_FSD), nfs = has_redirector && client_loaded(NFS_FSD);
+
+    if(smb) puts("Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)");
+
+    if(nfs) printf("%s NFS.IFS: NFSv3\n", smb ? "                           " : "Redirector                 ");
+
+    if(!smb && !nfs) puts("Redirector                  None: neither SMB.IFS nor NFS.IFS is loaded");
+
     puts("The command completed successfully.");
     return 0;
 }
@@ -1089,11 +1172,13 @@ static void help(const char *command)
     if(command && !dos64_stricmp(command, "USE"))
         puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
              "        [/USER:[domain\\]name]\n"
+             "NET USE [drive: | *] server:/export\n"
              "NET USE drive: | LPTn: /DELETE\n"
              "\n"
              "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:,\n"
              "disconnects one, or alone lists them. Without /USER:, the user NET LOGON gave\n"
-             "is used.");
+             "is used. server:/export connects an NFS export, through NFS.IFS, as the user\n"
+             "NFS.INI gives.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
@@ -1129,7 +1214,9 @@ static void help(const char *command)
     else if(command && !dos64_stricmp(command, "VIEW"))
         puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
              "\n"
-             "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.");
+             "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.\n"
+             "A computer SMB.IFS cannot reach, or with SMB.IFS not loaded, is asked by\n"
+             "NFS.IFS for its NFS exports.");
     else if(command && !dos64_stricmp(command, "PASSWORD"))
         puts("NET PASSWORD [oldpassword [newpassword]]\n"
              "NET PASSWORD \\\\computer [[domain\\]user [oldpassword [newpassword]]]\n"

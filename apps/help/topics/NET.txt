@@ -1,34 +1,38 @@
 .topic NET
 .title NET
 Connects drive letters and printers to the shares of other computers, and
-runs DOS64's SMB server: its shares, its accounts, starting and stopping
-it. It also logs on, changes passwords and reads a server's clock, and
-finds, joins and leaves Wi-Fi networks.
+drive letters to NFS servers' exports, and runs DOS64's SMB server: its
+shares, its accounts, starting and stopping it. It also logs on, changes
+passwords and reads a server's clock, and finds, joins and leaves Wi-Fi
+networks.
 
 NET command [options]
 NET HELP [command]
 NET command /?
 
-Client commands, which need the network client, SMB.IFS:
+Client commands, which need the network client, SMB.IFS, or for NFS
+exports the NFS client, NFS.IFS:
   NET USE [drive: | * | LPTn:] [\\computer\share [password | ?]]
           [/USER:[domain\]name]
+  NET USE [drive: | *] server:/export
   NET USE drive: | LPTn: /DELETE
       Connects a share to a drive letter, or a printer share to LPT1: to
-      LPT3:, disconnects one, or alone lists them. * takes the highest free
-      letter.
+      LPT3:, or an NFS export to a drive letter, disconnects one, or alone
+      lists them. * takes the highest free letter.
   NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
       Gives the user NET USE connects as.
   NET LOGOFF [/YES]
       Disconnects every network drive and printer, and forgets the user.
   NET VIEW \\computer [/USER:[domain\]name]
-      Lists a computer's shares.
+      Lists a computer's shares, or its NFS exports.
   NET PASSWORD [oldpassword [newpassword]]
   NET PASSWORD \\computer [[domain\]user [oldpassword [newpassword]]]
       Changes a password on a computer.
   NET TIME [\\computer] [/SET [/YES]]
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
-      Shows the workstation's settings and its redirector, SMB.IFS.
+      Shows the workstation's settings and its redirectors, SMB.IFS and
+      NFS.IFS.
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
@@ -83,6 +87,13 @@ connects to servers by name, which DNS resolves, or by IPv4 address, on
 TCP port 445. It speaks SMB 1 (NT LM 0.12), SMB 2 and SMB 3, with signing
 and encryption when the server asks for them, and logs on with NTLMv2.
 
+NET USE drive: server:/export connects an export of an NFS server through
+<NFS.IFS>: the server's name or address, a colon, and the export's path as
+the server names it, as NET USE N: nas:/srv/nfs. NFS has no logon: the
+user and groups the server trusts are those of <NFS.INI>, and NET USE's
+password and /USER: are not used. NET USE alone lists the export as
+server:/export, and NET USE N: /DELETE disconnects it, as a share.
+
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
 alone lists the network drives and printers. Disconnecting a drive with
@@ -107,8 +118,11 @@ the drives; /YES answers yes. NET STOP disconnects every drive and printer
 but keeps the logon.
 
 NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
-NET PASSWORD and NET TIME use the computer of the first network drive when
-none is named. NET TIME /SET asks before setting the clock, unless /YES
+When SMB.IFS is not loaded, or cannot reach the computer, NET VIEW asks
+NFS.IFS for the computer's NFS exports, each listed by its path with the
+computers it is offered to. NET PASSWORD and NET TIME, which NFS does not
+have, use the computer of the first network drive connected to a share
+when none is named. NET TIME /SET asks before setting the clock, unless /YES
 is given; DOS64 has no time zone and takes the server's time as it is.
 
 The server:
@@ -213,7 +227,8 @@ a parameter is wrong. NET FORGET ends with 0 when the network is taken
 out, 1 when NET.CFG cannot be read or written or a parameter is wrong, and
 2 when NET.CFG does not save the network.
 
-Related: <SERVER>, <SMB.IFS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
+Related: <SERVER>, <SMB.IFS>, <NFS.IFS>, <NFS.INI>, <IPCONFIG>, <NET.CFG>,
+<PING>, <DEVLOAD>
 .page Examples
   NET USE F: \\FILESRV\PUBLIC
     Connects the share PUBLIC of the computer FILESRV as drive F:.
@@ -228,6 +243,9 @@ Related: <SERVER>, <SMB.IFS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
 
   NET USE F: /DELETE
     Disconnects drive F:.
+
+  NET USE N: nas:/srv/nfs
+    Connects the NFS export /srv/nfs of NAS as drive N:, through NFS.IFS.
 
   NET USE LPT1: \\FILESRV\LASER
     Prints what goes to LPT1 and PRN on the printer share LASER.

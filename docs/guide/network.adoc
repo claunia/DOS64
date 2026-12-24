@@ -28,7 +28,7 @@ cable joining two computers' serial ports.
 Through the network, you can:
 
 * Use the files of another computer, a Windows computer, a Linux computer running Samba, a file server or another
-DOS64, as a drive of your own, such as F:.
+DOS64, as a drive of your own, such as F:, and the exports of NFS servers.
 * Print on a printer that another computer shares.
 * Share your own directories with the other computers of the network.
 * Send and receive files with FTP, and download them from the Web with WGET.
@@ -51,7 +51,8 @@ network. "`Installing the Network Card's Driver`" lists the cards. A Wi-Fi card 
 office's, that gives one: then you have nothing to set. Otherwise, the network's administrator gives you a fixed
 address, with the network's other settings.
 * For the files and printers of other computers, the network client, SMB.IFS, and a user name and password that
-those computers accept.
+those computers accept; for the exports of NFS servers, the NFS client, NFS.IFS, and the numbers of your user and
+groups on them.
 
 === Installing the Network Card's Driver
 
@@ -789,6 +790,84 @@ NET USE LPT1: /DELETE
 DOS programs print on the network printer too, when they print on LPT1 or PRN.
 
 For NET's other commands and switches, type `HELP NET`.
+
+=== Using the Exports of NFS Servers
+
+indexterm:[NFS]
+indexterm:[NFS.IFS]
+indexterm:[export]
+Linux, the BSDs, macOS and many network storage boxes share their directories with NFS, the file sharing of Unix.
+Each shared directory, an export, is named by its path on the server: `nas:/srv/nfs` is the export /srv/nfs of the
+computer NAS. DOS64 connects an export to a drive letter, as it connects a share, with its NFS client, NFS.IFS, and
+you then use it as any other drive.
+
+DOS64 speaks NFS version 3, the version every NFS server offers, over TCP.
+
+==== Loading the NFS Client
+
+The NFS client is a file system driver, loaded by an IFS line of CONFIG.SYS:
+
+----
+IFS=C:\DOS64\NFS.IFS
+----
+
+CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it
+at once, without restarting, type `DEVLOAD C:\DOS64\NFS.IFS`.
+
+==== Telling the Server Who You Are
+
+indexterm:[NFS.INI]
+NFS has no logon: the server trusts the numbers of the user and of the groups the client says it acts for, and
+checks each file's permissions against them, as it does for its own users. Those numbers are the server's: ask the
+server's administrator, or type `id` on the server. DOS64 takes them from NFS.INI, a file beside the driver,
+`C:\DOS64\NFS.INI`, which you write with EDIT. Without it, DOS64 is the user nobody, who may read only what everybody
+may.
+
+For example, to act as user 1000 of group 1000, also a member of groups 27 and 100, on every server:
+
+----
+[Default]
+UID=1000
+GID=1000
+Groups=27,100
+----
+
+A section named for a server, as `[nas]`, or for one export, as `[nas:/srv/nfs]`, gives settings for that server or
+that export alone. Many servers, Linux's among them, take only connections from the ports below 1024, which only the
+administrator may use on Unix: for them, add `Secure=Yes`. DOS64 reads NFS.INI each time it connects an export, so a
+change counts from the next NET USE. For every setting, type `HELP NFS.INI`.
+
+==== Connecting an Export
+
+To connect an export as a drive, type NET USE, the drive letter, the server's name or address, a colon and the
+export's path. The path is written as the server names it, with its upper and lower case. For example, to connect
+the export /srv/nfs of NAS as drive N:, type:
+
+----
+NET USE N: nas:/srv/nfs
+----
+
+When the export is connected, NET says:
+
+----
+The command completed successfully.
+----
+
+NET USE alone lists the export with the shares, and `NET USE N: /DELETE` disconnects it. To see what a server
+exports, type NET VIEW and its name, after two backslashes, as `NET VIEW \\NAS`: when SMB.IFS is not loaded, or the
+computer does not share with SMB, NET VIEW lists its exports.
+
+Notes:
+
+* Names on the server are case-sensitive, and may be longer than 8.3: DOS64 finds them whatever their case, and gives
+each an 8.3 alias for DOS programs. Two names that differ only in case each get one.
+* A file is read-only when its permissions do not let you write it, and names that start with a dot are hidden files.
+ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back to the file's owner.
+* A symbolic link on the server shows as the file or directory it points to, when that is in the export.
+* Programs on other computers meet the locks of DOS64's programs, but not their sharing modes, which NFS version 3
+does not have.
+* Once an export of a server is connected, names such as `\\NAS\EXPORT\FILE.TXT` reach that server's exports whose
+path is one name, here /export, without a drive letter.
 
 === Sharing Your Files with Other Computers
 

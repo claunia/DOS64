@@ -593,6 +593,17 @@ computer's address instead of its name.
 |NET says `The network client is not loaded`.
 |Load SMB.IFS, the network client, with an IFS line in CONFIG.SYS, or with DEVLOAD.
 
+|NET says `The NFS client is not loaded`.
+|Load NFS.IFS, the NFS client, with an IFS line in CONFIG.SYS, or with DEVLOAD.
+
+|NET USE of an NFS export says `The computer name specified in the network path cannot be located.`
+|The server cannot be reached, or it refused the connection. Many servers take only connections from the ports below
+1024: add `Secure=Yes` to its section of \DOS64\NFS.INI. Type `HELP NFS.INI`.
+
+|Files on an NFS export are read-only, or cannot be read.
+|The server checks the permissions of the user NFS.INI names, or of the user nobody without one. Give your user's and
+groups' numbers on the server in \DOS64\NFS.INI. Type `HELP NFS.INI`.
+
 |NET says `The computer name specified in the network path cannot be located.`
 |The computer cannot be found or reached. Check its name, and that PING reaches it.
 
