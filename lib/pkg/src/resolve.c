@@ -206,8 +206,14 @@ static pkg_resolve_status check(resolver *r)
 
         if(chosen_named(r, staying->name)) continue;
 
+        char base[PKG_NAME_MAX];
+        bool debug = pkg_is_debug(staying->name, base, sizeof(base));
+
         for(uint32_t j = 0; j < staying->depend_count; j++)
         {
+            // A debug package follows its package to its new version, or goes.
+            if(debug && !pkg_name_compare(staying->depends[j].name, base)) continue;
+
             const pkg_info *upgraded = chosen_named(r, staying->depends[j].name);
 
             if(upgraded && !pkg_version_satisfies(upgraded->version, &staying->depends[j]))
@@ -256,33 +262,153 @@ pkg_resolve_status pkg_resolve_install(const pkg_info *available, uint32_t avail
     return status;
 }
 
+/** Whether @p name is one of @p names. */
+static bool listed(const char *const *names, uint32_t count, const char *name)
+{
+    for(uint32_t i = 0; i < count; i++)
+        if(!pkg_name_compare(names[i], name)) return true;
+
+    return false;
+}
+
+pkg_resolve_status pkg_resolve_remove_list(const pkg_info *installed, uint32_t installed_count,
+                                           const char *const *names, uint32_t name_count, pkg_problem *problem)
+{
+    memset(problem, 0, sizeof(*problem));
+
+    for(uint32_t n = 0; n < name_count; n++)
+    {
+        const char *name = names[n];
+
+        set_problem(problem, name, NULL, NULL);
+
+        if(!pkg_name_compare(name, PKG_SYSTEM)) return PKG_RESOLVE_PROTECTED;
+
+        bool found = false;
+
+        for(uint32_t i = 0; i < installed_count; i++) found = found || !pkg_name_compare(installed[i].name, name);
+
+        if(!found) return PKG_RESOLVE_NOT_INSTALLED;
+    }
+
+    // Needed by a package that stays; one removed with it may need it.
+    for(uint32_t n = 0; n < name_count; n++)
+    {
+        const char *name = names[n];
+
+        for(uint32_t i = 0; i < installed_count; i++)
+        {
+            if(listed(names, name_count, installed[i].name)) continue;
+
+            for(uint32_t j = 0; j < installed[i].depend_count; j++)
+                if(!pkg_name_compare(installed[i].depends[j].name, name))
+                {
+                    set_problem(problem, name, installed[i].name, &installed[i].depends[j]);
+                    return PKG_RESOLVE_NEEDED;
+                }
+        }
+    }
+
+    memset(problem, 0, sizeof(*problem));
+    return PKG_RESOLVE_OK;
+}
+
 pkg_resolve_status pkg_resolve_remove(const pkg_info *installed, uint32_t installed_count, const char *name,
                                       pkg_problem *problem)
 {
-    memset(problem, 0, sizeof(*problem));
-    set_problem(problem, name, NULL, NULL);
+    pkg_resolve_status status = pkg_resolve_remove_list(installed, installed_count, &name, 1, problem);
 
-    if(!pkg_name_compare(name, PKG_SYSTEM)) return PKG_RESOLVE_PROTECTED;
+    // What is named, as before, though nothing stands in the way.
+    if(status == PKG_RESOLVE_OK) set_problem(problem, name, NULL, NULL);
 
-    bool found = false;
+    return status;
+}
 
-    for(uint32_t i = 0; i < installed_count; i++) found = found || !pkg_name_compare(installed[i].name, name);
+// ----- Debug packages
 
-    if(!found) return PKG_RESOLVE_NOT_INSTALLED;
+bool pkg_debug_name(const char *name, char *out, size_t size)
+{
+    size_t length = strlen(name);
 
-    for(uint32_t i = 0; i < installed_count; i++)
+    if(!length || length + sizeof(PKG_DEBUG_SUFFIX) > PKG_NAME_MAX || length + sizeof(PKG_DEBUG_SUFFIX) > size)
+        return false;
+
+    memcpy(out, name, length);
+    memcpy(out + length, PKG_DEBUG_SUFFIX, sizeof(PKG_DEBUG_SUFFIX));
+    return true;
+}
+
+bool pkg_is_debug(const char *name, char *base, size_t size)
+{
+    size_t length = strlen(name), suffix = sizeof(PKG_DEBUG_SUFFIX) - 1;
+
+    if(length <= suffix || pkg_name_compare(name + length - suffix, PKG_DEBUG_SUFFIX)) return false;
+
+    if(base)
     {
-        if(!pkg_name_compare(installed[i].name, name)) continue;
+        if(length - suffix >= size) return false;
 
-        for(uint32_t j = 0; j < installed[i].depend_count; j++)
-            if(!pkg_name_compare(installed[i].depends[j].name, name))
-            {
-                set_problem(problem, name, installed[i].name, &installed[i].depends[j]);
-                return PKG_RESOLVE_NEEDED;
-            }
+        memcpy(base, name, length - suffix);
+        base[length - suffix] = '\0';
     }
 
-    return PKG_RESOLVE_OK;
+    return true;
+}
+
+bool pkg_debug_matches(const pkg_info *debug, const char *name, const char *version)
+{
+    char wanted[PKG_NAME_MAX];
+
+    if(!pkg_debug_name(name, wanted, sizeof(wanted)) || pkg_name_compare(debug->name, wanted) ||
+       pkg_version_compare(debug->version, version))
+        return false;
+
+    for(uint32_t i = 0; i < debug->depend_count; i++)
+        if(!pkg_name_compare(debug->depends[i].name, name) && debug->depends[i].relation == PKG_EQUAL &&
+           pkg_version_satisfies(version, &debug->depends[i]))
+            return true;
+
+    return false;
+}
+
+long pkg_debug_find(const pkg_info *debug, uint32_t count, const char *name, const char *version)
+{
+    for(uint32_t i = 0; i < count; i++)
+        if(pkg_debug_matches(&debug[i], name, version)) return (long)i;
+
+    return -1;
+}
+
+void pkg_resolve_debug(const pkg_info *installed, uint32_t installed_count, const pkg_info *installing,
+                       uint32_t installing_count, const pkg_info *debug, uint32_t debug_count, uint32_t *order,
+                       uint32_t *order_count, uint32_t *orphans, uint32_t *orphan_count)
+{
+    *order_count = *orphan_count = 0;
+
+    for(uint32_t i = 0; i < installing_count; i++)
+    {
+        const pkg_info *p = &installing[i];
+        char            name[PKG_NAME_MAX];
+
+        if(!pkg_debug_name(p->name, name, sizeof(name))) continue;
+
+        for(uint32_t j = 0; j < installed_count; j++)
+        {
+            if(pkg_name_compare(installed[j].name, name)) continue;
+
+            // Matching already, as when the same version is installed again.
+            if(!pkg_version_compare(installed[j].version, p->version)) break;
+
+            long found = pkg_debug_find(debug, debug_count, p->name, p->version);
+
+            if(found >= 0)
+                order[(*order_count)++] = (uint32_t)found;
+            else
+                orphans[(*orphan_count)++] = j;
+
+            break;
+        }
+    }
 }
 
 void pkg_resolve_message(pkg_resolve_status status, const pkg_problem *p, char *out, size_t size)

@@ -197,3 +197,100 @@ TEST(PkgResolve, Removing)
     EXPECT_EQ(pkg_resolve_remove(installed.infos.data(), 4, "DEMOS", &p), PKG_RESOLVE_OK);
     EXPECT_EQ(pkg_resolve_remove(installed.infos.data(), 4, "NONE", &p), PKG_RESOLVE_NOT_INSTALLED);
 }
+
+TEST(PkgResolve, RemovingTogether)
+{
+    Set         installed{"DOS64 0.01", "SDK 0.01 : DOS64", "TOOLS 1 : SDK >= 0.01", "MORE 1 : TOOLS"};
+    pkg_problem p;
+
+    // One may need another that goes with it, but not one that stays.
+    const char *both[] = {"SDK", "TOOLS"};
+
+    EXPECT_EQ(pkg_resolve_remove_list(installed.infos.data(), 4, both, 2, &p), PKG_RESOLVE_NEEDED);
+    EXPECT_STREQ(p.package, "TOOLS");
+    EXPECT_STREQ(p.by, "MORE");
+
+    const char *three[] = {"tools", "SDK", "MORE"};
+
+    EXPECT_EQ(pkg_resolve_remove_list(installed.infos.data(), 4, three, 3, &p), PKG_RESOLVE_OK);
+
+    const char *system[] = {"SDK", "DOS64"};
+
+    EXPECT_EQ(pkg_resolve_remove_list(installed.infos.data(), 4, system, 2, &p), PKG_RESOLVE_PROTECTED);
+    EXPECT_STREQ(p.package, "DOS64");
+}
+
+TEST(PkgResolve, DebugNames)
+{
+    char name[PKG_NAME_MAX], base[PKG_NAME_MAX];
+
+    EXPECT_TRUE(pkg_debug_name("DEMOS", name, sizeof(name)));
+    EXPECT_STREQ(name, "DEMOS-DBG");
+    EXPECT_FALSE(pkg_debug_name("ABCDEFGHIJKLMNOPQRSTUVWXYZ01", name, sizeof(name)));
+    EXPECT_TRUE(pkg_debug_name("ABCDEFGHIJKLMNOPQRSTUVWXYZ0", name, sizeof(name)));
+    EXPECT_FALSE(pkg_debug_name("", name, sizeof(name)));
+    EXPECT_FALSE(pkg_debug_name("DEMOS", name, 9));
+
+    EXPECT_TRUE(pkg_is_debug("demos-dbg", base, sizeof(base)));
+    EXPECT_STREQ(base, "demos");
+    EXPECT_TRUE(pkg_is_debug("SDK-DBG", nullptr, 0));
+    EXPECT_FALSE(pkg_is_debug("-DBG", base, sizeof(base)));
+    EXPECT_FALSE(pkg_is_debug("DEMOS", base, sizeof(base)));
+    EXPECT_FALSE(pkg_is_debug("DEMOSDBG", base, sizeof(base)));
+}
+
+TEST(PkgResolve, DebugMatches)
+{
+    Set debug{"DEMOS-DBG 1.0 : DEMOS = 1.0", "DEMOS-DBG 1.1 : DEMOS = 1.1", "SDK-DBG 2 : SDK >= 2", "TOOLS-DBG 3",
+              "TOOLS-DBG 4 : TOOLS = 4"};
+
+    EXPECT_TRUE(pkg_debug_matches(&debug.infos[0], "demos", "1.0"));
+    EXPECT_FALSE(pkg_debug_matches(&debug.infos[0], "DEMOS", "1.1"));
+    EXPECT_FALSE(pkg_debug_matches(&debug.infos[0], "SDK", "1.0"));
+
+    // Only a need of exactly that version makes it the debug package of that version.
+    EXPECT_FALSE(pkg_debug_matches(&debug.infos[2], "SDK", "2"));
+    EXPECT_FALSE(pkg_debug_matches(&debug.infos[3], "TOOLS", "3"));
+
+    EXPECT_EQ(pkg_debug_find(debug.infos.data(), 5, "DEMOS", "1.1"), 1);
+    EXPECT_EQ(pkg_debug_find(debug.infos.data(), 5, "DEMOS", "1.2"), -1);
+    EXPECT_EQ(pkg_debug_find(debug.infos.data(), 5, "TOOLS", "4"), 4);
+}
+
+TEST(PkgResolve, DebugPackagesFollowTheirs)
+{
+    Set available{"DEMOS 2 : DOS64", "DOS64 2", "SDK 2 : DOS64"};
+    Set installed{"DOS64 1", "DEMOS 1 : DOS64",    "DEMOS-DBG 1 : DEMOS = 1", "DOS64-DBG 1 : DOS64 = 1",
+                  "SDK 1",   "SDK-DBG 1 : SDK = 1"};
+    Set debug{"DEMOS-DBG 1 : DEMOS = 1", "DEMOS-DBG 2 : DEMOS = 2", "SDK-DBG 2 : SDK = 2"};
+
+    // An installed debug package does not hold its package back.
+    EXPECT_EQ(install(available, installed, {"DEMOS", "DOS64", "SDK"}), "DEMOS-2 DOS64-2 SDK-2");
+
+    // But a debug package still needs what else it needs.
+    Set         odd{"DEMOS 1", "DEMOS-DBG 1 : DEMOS = 1, DOS64 < 2", "DOS64 1"};
+    pkg_problem p;
+
+    install(available, odd, {"DOS64"}, PKG_RESOLVE_VERSION, &p);
+    EXPECT_STREQ(p.by, "DEMOS-DBG");
+
+    // DEMOS-DBG and SDK-DBG follow, DOS64-DBG has no version 2 and goes.
+    Set      installing{"DEMOS 2", "DOS64 2", "SDK 2"};
+    uint32_t order[3], orphans[3], order_count, orphan_count;
+
+    pkg_resolve_debug(installed.infos.data(), 6, installing.infos.data(), 3, debug.infos.data(), 3, order, &order_count,
+                      orphans, &orphan_count);
+    ASSERT_EQ(order_count, 2u);
+    EXPECT_EQ(order[0], 1u);
+    EXPECT_EQ(order[1], 2u);
+    ASSERT_EQ(orphan_count, 1u);
+    EXPECT_STREQ(installed.infos[orphans[0]].name, "DOS64-DBG");
+
+    // The same version again: the debug package installed matches it.
+    Set again{"DEMOS 1"};
+
+    pkg_resolve_debug(installed.infos.data(), 6, again.infos.data(), 1, debug.infos.data(), 3, order, &order_count,
+                      orphans, &orphan_count);
+    EXPECT_EQ(order_count, 0u);
+    EXPECT_EQ(orphan_count, 0u);
+}
