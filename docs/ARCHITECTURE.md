@@ -12064,3 +12064,199 @@ redirector for loaded only where one was: without its FSA_UNC, NFS.IFS's drives 
 disconnected by NET LOGOFF, nor shown by their names, and NET CONFIG said no client was loaded. A network drive is now
 one of a remote FSD (FSA_REMOTE), NET LOGON, LOGOFF and WHO need one loaded, and DOS64_SYS_FS_ATTACH shows a remote
 FSD's drive by NET's name of it; only an FSD with FSA_UNC gets NET LOGON's logon and UNC names.
+
+### D398: AFP.IFS is written from Apple's documentation, attaches `server:volume`, and opens data forks only
+
+2026-12-24. M31's AFP client is `AFP.IFS` (FS_NAME "AFP"), a remote FSD on D392's interface beside SMB.IFS and NFS.IFS
+(D397). It speaks AFP over TCP, through DSI, to AppleShare, Mac OS's File Sharing, Mac OS X and macOS servers, Netatalk
+and Windows' Services for Macintosh.
+
+- **Written from Apple's documentation**: the AFP Programming Guide (its chapters on concepts, security and DSI), the
+  AFP Reference (every command's request and reply, the constants and result codes; Apple's archive has dropped it,
+  and its 2013 copy at the Internet Archive is the text read), and Inside AppleTalk, second edition, for AFP 2's calls
+  and their AFP 2.x forms; CAST-128 from RFC 2144, DES from FIPS 46-3 (lib/smb's, below). afpfs-ng 0.8.2 (the only
+  free AFP client, its last fork's commit of 2015) was weighed, its files' licenses read one by one: `COPYING` is the
+  GPL version 2; of its 73 C sources and headers, 41 carry no notice at all, 24 only a copyright line (Alex deVries
+  2006 to 2008, Derrik Pates 2007), five say "can be distributed under the terms of the GNU GPL. See the file
+  COPYING", with no version (`fuse/fuse_int.c` among them, made from FUSE's example, Miklos Szeredi's), `lib/unicode.c`
+  and `.h` are GPL-2.0-or-later (Roland Krause, Michael Ulbrich), and `cmdline/cmdline_main.c` is readline's example
+  (the FSF's, its license unstated); its README says "distributed under the GPL". With no version stated, the
+  GPL version 2's section 9 lets its recipient choose any version, so it could be linked with GPL-3.0-or-later code,
+  but only by reading the authors' silence. It is not ported, for the reasons libnfs was not (D397): it is built on
+  threads, BSD sockets and `select()`, libgcrypt for DES, CAST-128 and its numbers, iconv-like conversions and FUSE,
+  its names only UTF-8 or bytes passed through (no Macintosh encoding but Mac Roman's ASCII), and Apple's documents say
+  more than its code. Only its license notices were read.
+- **Where the code lives**: `drivers/afp`, freestanding, each layer a source the host's unit tests compile, as
+  `drivers/nfs`'s are: `dsi.c` (DSI over a transport of send and receive callbacks), `afpsrv.c` (FPGetSrvrInfo's reply
+  and the choice of version and UAM), `cast128.c` (RFC 2144, ECB and CBC), `logon.c` (the UAMs, FPLogin, FPLoginExt,
+  FPLoginCont, FPLogout, FPChangePassword), then `afpcall.c` (the volume, directory, file and fork commands),
+  `afpfs.c` (a volume as a lib/fs volume, served by drivers/fs's adapter) and `afp.c`, the entry points. DES and MD5
+  are lib/smb's (`smb_des_encrypt()`, `smb_md5()`), which SMB.IFS builds in already, so AFP.IFS links
+  libmbedcrypto_driver as SMB.IFS does; Diffie-Hellman's modular exponentiation is mbedTLS's bignum
+  (`mbedtls_mpi_exp_mod()`), which `<mbedtls/driver_config.h>` gains (MBEDTLS_BIGNUM_C, with MBEDTLS_NO_UDBL_DIVISION
+  as `driver_tls_config.h` has it, as drivers link no compiler runtime), libmbedcrypto_driver and the host's
+  `dos64_mbedcrypto` gaining `bignum.c` and `bignum_core.c`. CAST-128 is written: mbedTLS has none.
+- **Only TCP**, port 548 or the one the name gives (below); DOS64 has no AppleTalk, so ASP is not spoken, and AFP 2.0,
+  which only ASP carried, is not either. DSI's session: DSIOpenSession with the client's attention quantum (option 1,
+  four bytes), the server's request quantum read from its reply (option 0); requests and writes at most that quantum
+  and AFP.IFS's buffer of 128 KiB, 4624 bytes (ASP's quantum) when the server gives none. One request is outstanding at
+  a time, as the kernel runs one operation at a time (D156), its ID the next of a sequence from 0, which
+  DSIOpenSession's carries. While a reply is awaited, the server's DSITickle is taken as a sign of life, its
+  DSIAttention acknowledged with an empty reply of its ID and kept for after the call, a reply of another ID dropped,
+  and its DSICloseSession ends the connection.
+- **Tickles**: a timer of the kernel's (`dos64k_timer_add()`, every 30 seconds, from deferred work) sends DSITickle on a
+  connection that sent nothing for 30 seconds, never while a call is running on it, so that servers, which close a
+  session silent for two minutes, keep an idle drive's. A server that drops it anyway is reconnected (below).
+
+**Naming a volume, as the user decided**
+
+- **`server:volume` and `afp://server/volume`**, the user's forms for `NET USE` (M31's task on NET USE's names), through
+  DOS64_SYS_FS_ATTACH with the FSD's name "AFP": NET tells `server:volume` from NFS's `server:/export` by the colon
+  followed by no slash, and from a drive by a server of more than one character; a name beginning `afp://` (without
+  regard to case) is AFP's too. The server is a name, an IPv4 address or an IPv6 one in brackets. The URL is Apple's
+  AFP URL, `afp://[user[;AUTH=uam]@]server[:port]/volume`: `%XX` escapes are decoded, giving UTF-8, which is how a
+  volume or user name DOS cannot type is given; the port lets a server running without root on a port of its own be
+  reached (Netatalk's tests); `;AUTH=` names the UAM (below), without regard to case, spaces as `%20` or as they are. A
+  password in the URL (`user:password@`) is refused with ERROR_INVALID_PARAMETER: NET USE's list shows the name. A
+  path after the volume (`server:volume/dir`, `afp://server/volume/dir`) attaches that directory as the drive's root.
+- **No UNC names, as the user decided**: `\\SERVER\SHARE` is SMB's alone, in NET USE and in every file call, and the
+  six forms of M31's task are NET USE's only names (SMB's `\\SERVER\SHARE` and `smb://`, NFS's `server:/path` and
+  `nfs://`, AFP's `server:share` and `afp://`). AFP.IFS does not set FSA_UNC and takes no name in FS_VERIFYUNCNAME:
+  an AFP volume is reached only through a drive attached with `server:volume` or `afp://server/volume`.
+- **NET VIEW** of an AFP server (FSCTL_FUNC_NET_VIEW to "AFP") lists the server's volumes from FPGetSrvrParms after a
+  logon with NET LOGON's user or as the guest; **NET TIME** is answered from FPGetSrvrParms' ServerTime; **NET
+  PASSWORD** is FPChangePassword (below), where the server's flags have kSupportsChgPwd. How NET names an AFP server in
+  those three commands is settled with NET's task on the names, among the user's forms.
+
+**The logon**
+
+- **Who**: the user and password of `dos64_net_use`: the URL's user, else NET USE's /USER, else NET LOGON's (the kernel
+  gives it when NET USE names none, D131); the domain is ignored. Without a user, the guest (No User Authent) where the
+  server offers it, else ERROR_NETWORK_ACCESS_DENIED. The password is kept with the attachment, for reconnecting, and
+  wiped at FSA_DETACH.
+- **Which UAM**: the one `;AUTH=` names, refused with ERROR_NOT_SUPPORTED when the server does not offer it or AFP.IFS
+  does not know it; else the strongest of those the server offers and AFP.IFS knows, in this order: DHX2, DHCAST128,
+  Microsoft's (their place settled with their task), 2-Way Randnum, Randnum Exchange, Cleartxt Passwrd (logged, as the
+  password crosses the network as it is). A UAM whose password limit the password exceeds (8 bytes for Cleartxt and
+  both Randnums, 64 for DHCAST128, 256 for DHX2) is passed over, or refused with ERROR_INVALID_PASSWORD when named,
+  as truncating would let a shorter password in. kFPBadUAM moves to the next UAM; any other refusal ends the logon,
+  as a failed logon counts against the account. Kerberos ("Client Krb v2"), Recon1 and Netatalk's SRP are not taken.
+- **Its form**: AFP 3 logs on with FPLoginExt, the user's name UTF-8 (type 3) and an empty Open Directory path; AFP 2
+  with FPLogin, the name a Pascal string in the Macintosh encoding nearest the code page (below). Passwords are
+  converted from the code page as the names are: UTF-8, precomposed (NFC) as the user typed it, for AFP 3, the
+  Macintosh encoding for AFP 2. Randnum Exchange encrypts the server's eight bytes with DES, the password (padded with
+  zeros to eight bytes) as key; 2-Way Randnum with each password byte shifted left one bit, sends eight random bytes
+  of its own and checks the server's encryption of them, failing with ERROR_NETWORK_ACCESS_DENIED, logged, when the
+  server does not know the password. DHCAST128 and DHX2 as Apple's guide gives them: DHCAST128 with its fixed 128-bit
+  prime and generator 7, a 256-bit random exponent, CAST-128 in CBC with the fixed IVs, the server's signature taken as
+  16 zero bytes (as Apple's note says); DHX2 with the server's prime (at least 512 bits, at most 4096 here) and
+  generator, an exponent as long as the prime, MD5 of the shared secret as key, and both nonces checked.
+- **After it**: FPGetUserInfo (ThisUser), which tells kFPPwdExpiredErr or kFPPwdNeedsChangeErr (the attachment then
+  fails with ERROR_NETWORK_ACCESS_DENIED, logged with the reason); FPGetSrvrParms, for the volumes and the server's
+  clock; on AFP 3.1 and later servers with kSupportsReconnect, FPGetSessionToken (kLoginWithTimeAndID, the ID the
+  attachment's own, the time the boot's), whose token reconnects.
+- **AFP's version**: the highest both know: AFP3.3, AFP3.2, AFP3.1, AFPX03 (3.0), AFP2.3, AFP2.2, AFPVersion 2.1.
+  AFP3.4, which Apple's reference does not describe, is not taken. AFP 3 uses the Ext commands (64-bit offsets,
+  FPEnumerateExt2 from 3.1, FPEnumerateExt on 3.0) and UTF-8 names; AFP 2 the commands before them, 32-bit offsets
+  and Long Names.
+- **FPChangePassword** (NET PASSWORD) uses the session's UAM: Cleartxt Passwrd's old and new passwords, Randnum
+  Exchange's (for a 2-Way Randnum session too, as Apple's guide says) each encrypted with the other, DHCAST128's and
+  DHX2's exchanges of two and three messages; the user's name two zero bytes on AFP 3, as the reference says. The guest
+  has none: ERROR_NOT_SUPPORTED.
+- **Reconnecting**: a call that finds the connection lost connects again, logs on with the same UAM, and sends
+  FPDisconnectOldSession with the token, which hands the old session's open forks and locks to the new one, then sends
+  the call again once; without a token, or when the server refuses it, the volume is opened again and the forks opened
+  without deny modes or locks are opened again, the others' handles failing with ERROR_NOT_READY, as Apple's guide
+  describes a secondary reconnect. DSIAttention's codes: a shutdown (its minutes logged), a server message (fetched
+  with FPGetSrvrMsg and logged), and the don't-reconnect bit, after which a lost connection is not made again.
+
+**Names**
+
+- **AFP 3** names (path type 3, an AFPName: a text encoding hint, the Macintosh encoding nearest the code page's
+  number, then UTF-8) are decomposed, as Mac OS X and macOS keep them and Apple's client sends them: AFP.IFS decomposes
+  every name it sends by Unicode's canonical decompositions, leaving out U+2000 to U+2FFF, U+F900 to U+FAFF and
+  U+2F800 to U+2FAFF as HFS Plus does, from a table lib/nls gains of the decompositions of every character DOS64's code
+  pages and double-byte tables hold (Hangul syllables by Unicode's algorithm), and composes every name it receives
+  before it converts it to the code page, so that `CAFÉ.TXT` written on DOS64 is the name a Mac shows, and a name a
+  Mac wrote decomposed is found by its precomposed spelling. Netatalk converts names to its volume's encoding itself
+  and takes decomposed ones as Apple's clients send them. lib/nls's encoder takes a letter and its combining marks
+  into one byte already (D059); the composition gives the double-byte code pages the same (kana and U+3099 or U+309A).
+  A name is at most 255 characters.
+- **AFP 2** names are Long Names (path type 2) in the Macintosh encoding nearest the active DOS code page, as the
+  roadmap lists them, a table in lib/nls with AFP 2's task; at most 31 bytes each, a longer name refused with
+  ERROR_FILENAME_EXCED_RANGE. The server's Short Names are not used: AFP 3 servers have none, and lib/fs's aliases
+  give every server the same.
+- **What DOS cannot take**: a colon cannot be in a Macintosh name (it is HFS's separator) nor a DOS one; a name with a
+  slash, a backslash, `*?"<>|`, a control character (the Finder's `Icon\r`), a trailing dot or space, or a character
+  the code page lacks is shown by its alias alone, as NFS.IFS shows one (D397).
+- **8.3 aliases** are lib/fs's, unique in their directory, made as NFS.IFS's are; names are found with lib/fs's
+  `fs_lookup()`, the name as written over another that differs only in case.
+- **Case**: HFS, HFS Plus and NTFS under Services for Macintosh find names without regard to case, and Netatalk on a
+  Linux file system with regard to it (its volume says kCaseSensitive): either way DOS's programs find them without
+  regard to case, as on an NFS export, and a file created where another differs only in case opens that one.
+- **Catalog nodes**: a volume with fixed directory IDs (its signature 2) is addressed by directory ID and one name, the
+  root's ID 2; a flat volume (1) or one with variable IDs (3) is refused with ERROR_NOT_SUPPORTED, logged, as no
+  server over TCP has them. Entries are lib/fs's numbers of paths, as NFS.IFS's, each directory keeping its ID.
+
+**Forks, Finder information and files**
+
+- **Only data forks are opened** (FPOpenFork with the resource flag clear); a file's size is its data fork's
+  (kFPExtDataForkLenBit on AFP 3). The resource fork, the Finder information (type, creator, flags) and the comment are
+  never shown, neither as files nor as streams, and DOS's calls keep them:
+  - **Writing** keeps them: a create or open that replaces an existing file truncates its data fork in place (FPOpenFork
+    and FPSetForkParms' data fork length 0), so that the resource fork, the Finder information and the creation date
+    stay; FPCreateFile's hard create, which would make a new file, is never used on an existing one.
+  - **A new file** is FPCreateFile's soft create: the server gives its type and creator (Netatalk from its extension
+    map), and AFP.IFS sets none.
+  - **Deleting** (FPDelete) removes the whole file, both forks, as deleting it on a Macintosh does.
+  - **Renaming and moving** (FPMoveAndRename) keep both forks.
+  - **Copying** off the server, to a DOS disk or another share, copies the data fork alone: the resource fork and the
+    Finder information are lost, as they are copying from a Macintosh to any DOS disk; so are they when a program saves
+    by writing a new file and renaming it over the old. The User's Guide says so.
+  - A file with only a resource fork (a classic Macintosh application or font) shows with a size of 0.
+- **Attributes**: directories 10h; files archive 20h always (AFP's backup bit is obsolete), setting it succeeds and
+  changes nothing, as on NFS; hidden 02h from kFPInvisibleBit (the Finder's invisible flag, which the attributes carry)
+  and for names beginning with a dot, which the Finder hides too; system 04h from kFPSystemBit; read-only 01h for a
+  file with kFPWriteInhibitBit, on a volume with kReadOnly, or, on an AFP 3 volume with UNIX privileges, one the user
+  may not write by the user's rights FPUnixPrivs gives. Setting read-only sets write, rename and delete inhibit
+  together, as the Finder's Locked does, and clearing it clears the three; setting hidden or system sets the
+  attribute through FPSetFileDirParms. Netatalk's own `.AppleDouble`, `.AppleDB` and `.AppleDesktop` are hidden by the
+  server itself.
+- **Times**: AFP's are signed seconds since 1 January 2000 00:00 GMT, of the server's clock (the reference's bitmaps
+  say 1904, its concepts chapter and every server 2000, which the recorded exchanges check). At the logon the
+  offset of the server's clock from DOS64's UTC is taken from FPGetSrvrParms' ServerTime, every time read has it taken
+  away and every time written added, and they are made local with `dos64k_local_time()`. 0x80000000 (never) is no time,
+  shown as DOS's earliest; the creation time is kFPCreateDateBit's, the last access the modification time.
+- **Free space** is FPGetVolParms' 64-bit bytes free and total (AFP 2.2 and later), the 32-bit ones before; clusters of
+  4096 bytes, as DOS64 counts a share's; the label the volume's name, the serial number made from its creation date.
+
+**Locks and sharing modes**
+
+- **Byte-range locks** (FSA_LOCK) are FPByteRangeLockExt on AFP 3 and FPByteRangeLock on AFP 2, whose 32-bit offsets
+  refuse a range beyond 4 GB with ERROR_LOCK_VIOLATION, on the fork's open, from the fork's start, never waiting.
+  AFP's locks are enforced by the server, against reads and writes through other forks, of other computers and of
+  DOS64's own opens, each of which is a fork of its own; AFP.IFS checks DOS64's own locks before it asks, as NFS.IFS
+  does, so that DOS's rules (an overlapping range refused, an unlock naming a locked range) hold whatever the server.
+  kFPLockErr and kFPRangeOverlap are ERROR_LOCK_VIOLATION, kFPNoMoreLocks ERROR_SHARING_BUFFER_EXCEEDED,
+  kFPRangeNotLocked ERROR_NOT_LOCKED; a length of 0 locks nothing; a fork's locks go with its close.
+- **Sharing modes** are FPOpenFork's deny modes, which the server enforces against every open, DOS64's included: deny
+  read is DenyRead, deny write DenyWrite, deny both both, deny none neither, compatibility mode as the adapter gives
+  it to a remote FSD; kFPDenyConflict is ERROR_SHARING_VIOLATION.
+- **Errors**: kFPAccessDenied and kFPObjectLocked ERROR_ACCESS_DENIED (as lib/fs's FS_LOCKED, as NFS.IFS passes it);
+  kFPObjectNotFound ERROR_FILE_NOT_FOUND, kFPDirNotFound ERROR_PATH_NOT_FOUND; kFPObjectExists ERROR_FILE_EXISTS;
+  kFPDiskFull and kFPDiskQuotaExceeded ERROR_DISK_FULL; kFPVolLocked ERROR_WRITE_PROTECT; kFPDirNotEmpty
+  ERROR_DIR_NOT_EMPTY; kFPTooManyFilesOpen ERROR_TOO_MANY_OPEN_FILES; kFPParamErr ERROR_INVALID_PARAMETER;
+  kFPCallNotSupported ERROR_NOT_SUPPORTED; at the logon kFPUserNotAuth and kFPParamErr
+  ERROR_NETWORK_ACCESS_DENIED, kFPNoMoreSessions ERROR_REQ_NOT_ACCEP; a lost connection ERROR_NOT_READY; any other
+  ERROR_GEN_FAILURE, logged.
+
+**The order of the work**, which the roadmap's tasks now follow: this decision; DSI, FPGetSrvrInfo and the logons, unit
+tested on RFC 2144's and DES's vectors and on exchanges recorded with Netatalk; AFP 3's volumes, directories, files and
+forks with the decomposition table of lib/nls, unit tested on recorded exchanges; AFP.IFS on the IFS interface with
+NET's `server:volume` and `afp://` and HELP; the LEMU scenario of Netatalk (M31's exit criteria); AFP 2 with the
+Macintosh encodings; Microsoft's UAMs from captures; the scenarios of Services for Macintosh and Mac OS 9; the User's
+Guide's chapter on Macintosh servers.
+
+**Left to the user**: whether Cleartxt Passwrd should be taken automatically when it is all a server offers (above:
+yes, logged) or only when `;AUTH=` names it; and whether AppleShare's volume passwords (FPOpenVol's, for volumes
+FPGetSrvrParms marks HasPassword) should be NET USE's password, its first eight bytes, which this decision assumes.

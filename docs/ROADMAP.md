@@ -2387,16 +2387,35 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         certificate's checks and acceptance above
 - [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
-  - [ ] decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
-        license allows it (afpfs-ng's checked); how `NET USE` names a volume (`\\server\volume` through
-        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code
-        page) with 8.3 aliases, what becomes of resource forks and Finder information (kept, never shown as files),
-        attributes, times and locks
+  - [x] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
+        license allows it (afpfs-ng's checked); how `NET USE` names a volume (`server:volume` and `afp://server/volume`,
+        no UNC names), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code page) with 8.3 aliases, what
+        becomes of resource forks and Finder information (kept, never shown as files), attributes, times and locks
   - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
         the server's information (FPGetSrvrInfo), and the logons: No User Authent (guest), Cleartxt Passwrd, Randnum
-        Exchange and 2-Way Randnum exchange (DES, as AppleShare's), DHCAST128 (DHX) and DHX2 (Diffie-Hellman with
-        CAST-128, which DOS64's mbedTLS lacks, written or imported under a license that allows it); the strongest one
-        both the server and AFP.IFS know taken, or the one `NET USE` names; unit tested
+        Exchange and 2-Way Randnum exchange (DES, as AppleShare's, lib/smb's), DHCAST128 (DHX) and DHX2
+        (Diffie-Hellman on mbedTLS's bignum, with CAST-128, which DOS64's mbedTLS lacks, written from RFC 2144);
+        FPLogin, FPLoginExt, FPLoginCont, FPLogout and FPChangePassword; the strongest one both the server and AFP.IFS
+        know taken, or the one `NET USE` names; unit tested on RFC 2144's and DES's vectors and on exchanges recorded
+        with Netatalk
+  - [ ] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
+        by directory ID, AFP 3's UTF-8 names, decomposed going out and composed coming in by a table of lib/nls's of
+        the decompositions of the characters DOS64's code pages hold; files: FPOpenFork on the data fork, FPReadExt and
+        FPWriteExt with 64-bit offsets, FPSetForkParms, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename,
+        FPByteRangeLockExt; FPGetSrvrParms' clock and volumes, FPGetVolParms' free space; unit tested on recorded
+        exchanges
+  - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE X: server:volume` and
+        `afp://server/volume` (NET sending such names to "AFP"; no UNC names, which are SMB's alone), every file call
+        over AFP, tickles and reconnection, resource forks and Finder information kept as the decision says, NET VIEW,
+        NET TIME and NET PASSWORD, its HELP topic, and NET's and the User's Guide's network pages
+  - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
+        DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
+        left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
+  - [ ] AFP 2.x for AppleShare and older Mac OS servers: 32-bit offsets and the calls before the Ext ones, chosen by
+        the version the server offers; names in the Macintosh encoding nearest to the active DOS code page (Mac
+        Cyrillic for code page 866, Mac Central European for 852, Mac Greek for 737 and 869, Mac Turkish for 857,
+        Mac Icelandic for 861, Mac Hebrew and Mac Arabic for theirs, Mac Japanese, Chinese and Korean for the
+        double-byte ones, Mac Roman for 437, 850 and the others), a table of them in lib/nls
   - [ ] Microsoft's UAMs, those Windows' Services for Macintosh offers (Microsoft V1.0, V2.0 and V3.0): learned from
         their exchanges, as DOS64 learns DOS, by capturing the logons and password changes between Mac clients with
         Microsoft's UAM, installed from the server's Microsoft UAM Volume, and Windows servers with Services for
@@ -2404,18 +2423,6 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         Windows Server 2003; Mac OS 7.6 to 9.2.2 and Mac OS X 10.0 to 10.4); the binaries read only where the
         exchanges leave a question, never their code copied; what was learned recorded in a decision; then written in
         AFP.IFS and tested against those servers
-  - [ ] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
-        by directory ID, AFP 3's UTF-8 names; files: FPOpenFork on the data fork, FPReadExt and FPWriteExt with 64-bit
-        offsets, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename, FPByteRangeLockExt; unit tested on recorded
-        exchanges
-  - [ ] AFP 2.x for AppleShare and older Mac OS servers: 32-bit offsets and the calls before the Ext ones, chosen by
-        the version the server offers; names in the Macintosh encoding nearest to the active DOS code page (Mac
-        Cyrillic for code page 866, Mac Central European for 852, Mac Greek for 737 and 869, Mac Turkish for 857,
-        Mac Icelandic for 861, Mac Hebrew and Mac Arabic for theirs, Mac Japanese, Chinese and Korean for the
-        double-byte ones, Mac Roman for 437, 850 and the others), a table of them in lib/nls
-  - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE`, every file call over AFP,
-        resource forks and Finder information kept as the decision says, its HELP topic, and NET's and the User's
-        Guide's network pages
   - [ ] LEMU scenario: Windows 2000 Server's and Windows Server 2003's Services for Macintosh, AFP 2's servers, with
         the Microsoft UAM and with Randnum, in VMs beside DOS64's: a volume mapped to a drive, `DIR`, `COPY` and
         `XCOPY` both ways with names in the code page's Macintosh encoding; and Mac OS 9.1's own File Sharing, an AFP 2
@@ -2426,9 +2433,6 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         Macintosh; naming a volume with `NET USE`, the logon methods and which one is taken, what becomes of resource
         forks and Finder information, names in AFP 2's Macintosh encodings and the code page, and what goes wrong and
         how to tell
-  - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
-        DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
-        left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
 
 **Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4), a Samba share over QUIC and a Netatalk
 volume are each mapped to a drive letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names
