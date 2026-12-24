@@ -53,6 +53,12 @@ directions:
   is the Linux kernel, reached through udisks, which needs a desktop session; set `DOS64_TEST_UDISKS=1` to run that
   test.
 
+UDF's images are made the same way, once, by `tests/unit/udf/images/make-udf-images.sh`, and kept compressed in the
+repository: mkudffs makes empty volumes for each medium and UDF revision it knows; Linux's UDF driver, through udisks,
+fills those it writes, and `udfimage.py` beside the script fills discs written once with their VAT, which Linux does
+not write, moves a packet of a CD-RW to its spare area, and turns volumes into ones with a metadata partition, which
+mkudffs does not make.
+
 Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
 
 The btrfs reader's tests (`tests/unit/btrfs/`) read volumes that `tests/unit/btrfs/images/make-images.sh` makes with

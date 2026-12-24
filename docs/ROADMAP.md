@@ -2291,16 +2291,22 @@ first driver converted to it.
       Zstandard and miniLZO built for drivers, case-insensitive names with 8.3 aliases, the times in local time, the
       subvolume to show chosen by `IFS=`'s parameters, several subvolumes of one disk as drives of their own through
       several `IFS=` lines, and a LEMU scenario reading a btrfs disk Linux wrote
-- [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
-      drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
-      partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
-      file entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times. A port of
+- [x] UDF's reader, `drivers/fs/udf`, the part of `UDF.IFS` that does not depend on the IFS interface: UDF 1.02 to
+      2.60, its anchors and volume descriptors, partition maps (physical, sparable, virtual with its VAT for discs
+      written once, and 2.50's metadata partition), file entries and extended file entries, long names in OSTA's
+      Unicode with UDF's own MS-DOS names, attributes and times, logical blocks of 512 to 4096 bytes. A port of
       VideoLAN's libudfread, the reader VLC takes DVDs and Blu-ray discs with, LGPL-2.1-or-later, imported in
-      `third_party/` with its origin, version and license, its block input given DOS64's `.IFS` interface; what it
-      lacks is written for DOS64: sparable and virtual partitions with the VAT, metadata files of more than one extent,
-      and the 8.3 aliases. GRUB's UDF reads only physical partitions, and Linux's `fs/udf` is GPL-2.0-only, so it is
-      only read as a reference. Its HELP topic, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard
-      disk
+      `third_party/` with its origin, version and license, its block input given sectors; what it lacks written for
+      DOS64 as patches to it: blocks other than 2048 bytes, sparable and virtual partitions with the VATs of UDF 1.50
+      and 2.00, metadata files and directories of more than one extent, attributes and times, and no C library. GRUB's
+      UDF reads only physical partitions, and Linux's `fs/udf` is GPL-2.0-only, so it is only read as a reference.
+      Unit tests on the host with images `mkudffs` makes, for hard disks, CDs, DVDs, CD-RWs (sparable), CD-Rs, DVD-Rs
+      and BD-Rs (VAT), UDF 1.02 to 2.60, filled by Linux or by the tests' own script, and with metadata partitions made
+      of them
+- [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
+      drives formatted UDF, as Windows and macOS format them: the reader on DOS64's IFS interface, its MS-DOS names
+      given as the interface's decision says. Its HELP topic, and a LEMU scenario with images `mkudffs` makes, on a CD
+      and a hard disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
