@@ -84,9 +84,11 @@ add_custom_command(OUTPUT "${ioctl_header}"
     DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h"
     VERBATIM)
 
-# What drivers build against: the driver interface, the hardware IDs it declares and the kernel's import library.
+# What drivers build against: the driver interface, the hardware IDs it declares, the installable file systems'
+# interface (D392) and the kernel's import library.
 set(driver_header "${DOS64_SYSROOT}/include/dos64/driver.h")
 set(hwids_header "${DOS64_SYSROOT}/include/dos64/hwids.h")
+set(ifs_header "${DOS64_SYSROOT}/include/dos64/ifs.h")
 set(kernel_import_library "${DOS64_SYSROOT}/lib/dos64krnl.lib")
 
 add_custom_command(OUTPUT "${driver_header}"
@@ -99,6 +101,11 @@ add_custom_command(OUTPUT "${hwids_header}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/kernel/include/dos64/hwids.h"
             "${hwids_header}"
     DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/hwids.h"
+    VERBATIM)
+
+add_custom_command(OUTPUT "${ifs_header}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/kernel/include/dos64/ifs.h" "${ifs_header}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/ifs.h"
     VERBATIM)
 
 add_custom_command(OUTPUT "${kernel_import_library}"
@@ -122,6 +129,7 @@ add_custom_command(OUTPUT "${syscalls_include}"
     VERBATIM)
 
 add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${ioctl_header}" "${driver_header}" "${hwids_header}"
+                                      "${ifs_header}"
                                       "${kernel_import_library}" "${syscalls_include}")
 
 # clang and lld for the host, which know DOS64's triple, x86_64-pc-dos64 (D123): cmake/Dos64Toolchain.cmake makes

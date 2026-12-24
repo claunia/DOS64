@@ -38,7 +38,8 @@
 This book describes the DOS64 DDK: how drivers for DOS64 are written, built and loaded, and the interface the kernel
 gives them. Its first chapters are the guide: what a DOS64 driver is, how one is built with the SDK, how DOS64 loads
 it, and the kinds of drivers there are, from character devices to network cards. The reference that follows describes
-each function of `<dos64/driver.h>`, the drivers' interface to the kernel, in an entry of its own.
+each function of `<dos64/driver.h>`, the drivers' interface to the kernel, in an entry of its own, and the installable
+file systems' interface of `<dos64/ifs.h>`.
 
 It is written for programmers who know C and have written drivers for DOS or another system. Programs for DOS64 are
 described in the DOS64 SDK Reference.
@@ -74,3 +75,5 @@ include::ref-usb.adoc[]
 include::ref-bluetooth.adoc[]
 
 include::ref-btsetup.adoc[]
+
+include::ref-ifs.adoc[]

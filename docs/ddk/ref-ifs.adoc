@@ -1,0 +1,983 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: installable file systems, <dos64/ifs.h>: what a file system driver is, its structures, names and
+// levels, the FS_* entry points it exports, the FSH_* helpers the kernel gives it and the MFS_* ones of a mini driver.
+
+== Installable File Systems
+
+A file system driver, an FSD, reads and writes the volumes of one file system, or reaches a server's files as a
+network redirector does, for the kernel, which routes every file call of INT 21h and of DOS64's system calls to the
+FSD of its drive. DOS never had an interface for that: each redirector took INT 21h's calls its own way. DOS64's is
+the Installable File System interface of OS/2, from IBM's "Installable File Systems for OS/2 Version 3.0", kept as
+close to it as DOS64 allows: the same entry points, helpers, structures, flags, levels and error codes, with their
+OS/2 names. An FSD written for OS/2 is not a DOS64 driver, but its code moves to DOS64 with few changes. Its header is
+`<dos64/ifs.h>`, which includes `<dos64/driver.h>`.
+
+What differs from OS/2:
+
+* An FSD is a PE32+ driver image of 64 bits, with the Microsoft x64 calling convention of every DOS64 image, where
+  OS/2's were 16-bit and `far pascal`. Pointers are 64-bit; OS/2's types keep their spelling and size: `unsigned
+  short` is 16 bits, `unsigned long` 32 and `long long` 64. Counts of bytes read, written or passed are `unsigned
+  long`, where OS/2 had 64 KiB at most.
+* Sizes and positions are 64-bit, through OS/2 4.5's large-file entry points, `FS_CHGFILEPTRL`, `FS_NEWSIZEL` and
+  `FS_FILELOCKSL`, which take the place of the 32-bit ones; every FSD sets `FSA_LARGEFILE`.
+* Names are UTF-8, as all of DOS64's are. Their case is kept, as the program wrote them, and they are compared
+  without regard to it: an FSD finds a name in any case. Short names stay bytes of the active code page on the disk,
+  which `FSH_QSYSINFO` tells.
+* Every file has a long name and an 8.3 alias, which is the FSD's to make, unique in its directory: those the disk
+  keeps, or made as Windows makes them. An FSD finds a file by either.
+* Times are `dos64_time`, with years past 2107 and hundredths of a second, in local time.
+* The kernel runs one operation at a time and is never preempted: nothing enters an FSD while one of its operations
+  waits. OS/2's semaphores, threads, segments, swapping and paging have no place, and neither have the entry points
+  and helpers for them.
+* Extended attributes are not supported: the EA buffers are always NULL and the EA levels are never asked.
+
+=== The File
+
+An FSD is a driver, built as a DLL of the native subsystem without an entry point, as the SDK's `MODULE` libraries
+are, and linked against `dos64krnl.lib`. Its file is named after it, `<FS_NAME>.IFS`, in `\DOS64` with the other
+drivers: `FAT.IFS`, `EXFAT.IFS`, `CDFS.IFS`. It exports, by name and in upper case:
+
+* `FS_NAME`, a `char` array with the FSD's name, 1 to 8 letters and digits, `"FAT"`, which no other FSD loaded has;
+* `FS_ATTRIBUTE`, an `unsigned long` of `FSA_*` bits, with `FSA_VERSION(DOS64_IFS_VERSION)`, the version of
+  `<dos64/ifs.h>` it was built for;
+* every `FS_*` entry point the kernel calls, those it does not support returning `ERROR_NOT_SUPPORTED`, and those
+  that would change a volume returning `ERROR_WRITE_PROTECT` in an FSD that only reads.
+
+`DOS64_FSD_EXPORT` declares them so. The kernel calls `FS_INIT`, never `DriverEntry`. An FSD may call every
+`dos64k_*` function of `<dos64/driver.h>` besides the `FSH_*` helpers: memory, the log, timers, TCP.
+
+[source,c]
+----
+#include <dos64/ifs.h>
+
+DOS64_FSD_EXPORT char          FS_NAME[]    = "EXAMPLE";
+DOS64_FSD_EXPORT unsigned long FS_ATTRIBUTE = FSA_LARGEFILE | FSA_LVL7 | FSA_VERSION(DOS64_IFS_VERSION);
+----
+
+`FS_ATTRIBUTE`'s bits:
+
+[horizontal,labelwidth=22]
+`FSA_REMOTE`:: A redirector: its drives are attached with `FS_ATTACH`, never mounted. The kernel checks no sharing
+modes for it: its server does.
+`FSA_UNC`:: It answers `FS_VERIFYUNCNAME`, for names of the form `\\server\share`.
+`FSA_LOCK`:: It locks byte ranges itself, through `FS_FILELOCKSL`, and checks every read and write against them; the
+kernel checks none.
+`FSA_LVL7`:: It answers `FS_PATHINFO`'s level 7, the path with each name as the disk has it.
+`FSA_PSVR`:: Remote named pipes, which DOS64 does not have. No FSD sets it.
+`FSA_LARGEFILE`:: 64-bit sizes and positions. The kernel loads no FSD without it.
+
+DOS64's own file systems, FAT, exFAT and those of CDs, are FSDs on this interface built into `DOS64.SYS`, polled for
+each volume as a loaded FSD would be. This version of DOS64 loads no `.IFS` file yet.
+
+=== The Structures
+
+Each of the kernel's structures for a volume, a current directory, an open file and a search is split in two, as in
+OS/2: the kernel's part, whose name ends in `fsi`, which an FSD reads and in places writes, and the FSD's part, whose
+name ends in `fsd`, a work area of its own that the kernel never reads. Their places may move: an FSD keeps no pointer
+to either, and finds them in its arguments each time. The FSD's parts are aligned on 8 bytes, so that they may hold
+pointers to what the FSD allocates.
+
+`struct vpfsi` and `struct vpfsd`:: The volume parameter block, a VPB, one for each volume mounted and each drive
+attached, named by an `unsigned short` handle, `hVPB`. The kernel fills in its size, sectors and device; the FSD's
+`FS_MOUNT` fills in `vpi_vid`, the volume's serial number, or a number of its own making for a medium without one,
+and `vpi_text`, its label. Two VPBs of one drive with the same number and label are one volume: the newer is released
+and the older kept, which is how a diskette taken out and put back keeps its open files. `vpi_flags` has
+`VPI_REMOVABLE` and `VPI_READONLY`; `vpi_instance` tells which instance of the FSD mounted it.
+
+`struct cdfsi` and `struct cdfsd`:: A drive's current directory, kept by the kernel: `cdi_curdir`, the canonical
+path, and `cdi_hVPB`, its volume. `CCHMAXPATH`, 512, is the longest path in bytes.
+
+`struct sffsi` and `struct sffsd`:: An open file, an entry of the system file table: its mode, as `DOS64_OPEN_*`'s
+access and sharing bits, its volume, times, size and position, the process that opened it and its attributes.
+`sfi_fileid` is what `FS_OPENCREATE` says the file is on its volume, the same for each of its names, by which the
+kernel tells two opens of one file apart, checks sharing modes and locks, and keeps an open file from being deleted
+or renamed. `sfi_tstamp`'s `ST_S*` bits ask the FSD to stamp a time with the current one, and its `ST_P*` bits to
+write that time to the disk when the file is closed or committed.
+
+`struct fsfsi` and `struct fsfsd`:: A search.
+
+`union argdat`:: What `FS_FSCTL` is routed by: an open file (`sf`), a path (`cd`) or the FSD's name (`fsdname`).
+
+=== Names
+
+The kernel makes every name a full, canonical one before an FSD sees it: the drive and current directory put in
+front, `SUBST`, `JOIN` and `ASSIGN` followed, `/` made `\`, `.` and `..` resolved, the case kept: `C:\DOS\Edit.com`,
+or `\\server\share\dir\file`. Devices are the kernel's, in every directory, before any FSD's. An `iCurDirEnd` argument
+is where the drive's current directory ends in the name when the name starts with it, and 0xFFFF when it does not.
+
+The FSD makes the 8.3 aliases of its files. `FS_FINDFIRST` returns a file when its long name or its alias matches
+the pattern, as `FSH_WILDMATCH` matches; `.` and `..` are returned in every directory but the root, and volume labels
+never. The bit `FILE_NON83`, 0x0040, in its attributes lets names that are not 8.3 ones be returned, which the kernel
+always sets, and in `FS_MKDIR`'s and `FS_MOVE`'s flags says that the new name is not an 8.3 name.
+
+=== Information Levels
+
+The kernel asks DOS64's levels, which carry what DOS64's programs get: both names of a file, times with hundredths,
+64-bit sizes and DR-DOS's password. OS/2's levels are defined with OS/2's layouts and never asked. A level an FSD does
+not know gets `ERROR_NOT_SUPPORTED`.
+
+`FIL_DOS64`, 0x40:: `FILESTATUS_DOS64`, of `FS_FINDFIRST` and its kin, `FS_FILEINFO` and `FS_PATHINFO`, retrieved and
+set: times, size and space taken, the file's id (`sfi_fileid`'s), attributes, DR-DOS's rights word and hash on FAT12
+and FAT16, and the 8.3 alias. In `FS_FINDFIRST`'s records it is followed by the long name, as `FINDBUF_DOS64`, whose
+size `FINDBUF_DOS64_SIZE` gives, and led by an `unsigned long long` position when `FF_GETPOS` asks for one. When set,
+the size never changes, and a time whose year is 0 is left as it is.
+
+`FIL_CASEPRESERVED`, 7:: `FS_PATHINFO`'s path with each name as the disk has it, for FSDs with `FSA_LVL7`.
+
+`FIL_STANDARD`, `FIL_QUERYEASIZE`, `FIL_STANDARDL`, `FIL_QUERYEASIZEL`:: OS/2's `FILESTATUS3`, `FILESTATUS4`,
+`FILESTATUS3L` and `FILESTATUS4L`, their dates and times packed in `FDATE` and `FTIME`.
+
+`FSIL_DOS64`, 0x40:: `FSINFO_DOS64`, of `FS_FSINFO`: the file system's name, the label, the serial number, the sizes
+of a sector and a cluster, and the clusters there are and free. Set, it sets the label.
+
+`FSIL_ALLOC`, `FSIL_VOLSER`:: OS/2's `FSALLOCATE` and `FSINFO`, with its `VOLUMELABEL`.
+
+=== Error Codes
+
+Entry points and helpers return 0, or an error code: DOS's, which the `DOS64_E_*` codes of `<dos64/syscalls.h>` are,
+which `<dos64/ifs.h>` names as OS/2 does, `ERROR_FILE_NOT_FOUND` for `DOS64_E_FILE_NOT_FOUND`, 2, and those of OS/2
+that DOS64 did not have: `ERROR_BUFFER_OVERFLOW`, `ERROR_CANNOT_COPY`, `ERROR_VOLUME_NOT_MOUNTED`,
+`ERROR_UNCERTAIN_MEDIA`, `ERROR_VOLUME_CHANGED`, `ERROR_NO_META_MATCH`, `ERROR_CHAR_NOT_FOUND` and
+`ERROR_ATOMIC_LOCK_NOT_SUPPORTED`. Codes from 0xEF00 to 0xFEFF are each FSD's own, whose text `FS_FSCTL`'s
+`FSCTL_FUNC_NEW_INFO` gives. The kernel turns the code into the `DOS64_E_*` the program gets.
+
+=== Volume and Attach Entry Points
+
+[.function]
+==== FS_MOUNT
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_MOUNT(unsigned short flag, struct vpfsi *pvpfsi, struct vpfsd *pvpfsd, unsigned short hVPB, char *pBoot);
+----
+
+Description::
++
+--
+The kernel polls the local FSDs with `MOUNT_MOUNT` when a volume is first used, and again when its medium changes, in
+the order they were loaded, until one returns 0. `pBoot` is the volume's first sector. The FSD that recognizes the
+volume fills in `vpi_vid` and `vpi_text` and keeps what it needs in `pvpfsd`, reading the volume with `FSH_DOVOLIO`;
+one that does not returns `ERROR_VOLUME_NOT_MOUNTED`.
+
+`MOUNT_VOL_REMOVED` says that the volume's medium went away with files open on it: the FSD writes nothing more to it.
+`MOUNT_RELEASE` says that the last reference to the volume went: the FSD frees what it kept. `MOUNT_ACCEPT` is never
+called, as `FORMAT` needs no FSD.
+--
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_ATTACH
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pvpfsd, struct cdfsd *pcdfsd, void *pParm,
+              unsigned short *pLen);
+----
+
+Description::
+A remote FSD's drive, `"X:"`, or device, `"\DEV\name"`, `pDev`, is attached with `FSA_ATTACH`, given what the
+program gave in `pParm`, `*pLen` bytes; for a device, `pcdfsd` points to a `void *` the FSD keeps. `FSA_DETACH`
+detaches it, and `FSA_ATTACH_INFO` writes what was attached to `pParm`, at most `*pLen` bytes, and their number to
+`*pLen`.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_FSINFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FSINFO(unsigned short flag, unsigned short hVPB, char *pData, unsigned short cbData, unsigned short level);
+----
+
+Description::
+With `INFO_RETRIEVE`, writes the volume's information at `level` to `pData`, `cbData` bytes; with `INFO_SET`, sets
+it. The kernel asks `FSIL_DOS64`, and sets the label with it.
+
+Returns::
+0, `ERROR_BUFFER_OVERFLOW` when `cbData` is too small, or an error code.
+
+[.function]
+==== FS_FLUSHBUF
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FLUSHBUF(unsigned short hVPB, unsigned short flag);
+----
+
+Description::
+Writes what the FSD keeps of the volume in memory to it; with `FLUSH_DISCARD` the FSD keeps nothing of it after.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_SHUTDOWN
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_SHUTDOWN(unsigned short type, unsigned long reserved);
+----
+
+Description::
+Before the computer is turned off or restarted, the kernel calls `FS_SHUTDOWN` with `SD_BEGIN`, then `FS_COMMIT` for
+every open file and `FS_FLUSHBUF` for every volume, then `FS_SHUTDOWN` with `SD_COMPLETE`. `reserved` is 0.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_VERIFYUNCNAME
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_VERIFYUNCNAME(unsigned short flag, char *pName);
+----
+
+Description::
+Asks an FSD with `FSA_UNC` whether it serves the server of `pName`, `\\server\share\...`: with `VUN_PASS1` from what
+it knows already, with `VUN_PASS2` asking the network.
+
+Returns::
+0 when it does, or an error code.
+
+=== Directory and Name Entry Points
+
+[.function]
+==== FS_CHDIR
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_CHDIR(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pDir, unsigned short iCurDirEnd);
+----
+
+Description::
+With `CD_EXPLICIT`, checks that `pDir` is a directory the drive may change to; with `CD_VERIFY`, that the current
+directory of `pcdfsi` is still there after its medium may have changed; with `CD_FREE`, the kernel lets the current
+directory go. Roots are never passed.
+
+Returns::
+0, `ERROR_PATH_NOT_FOUND`, or an error code.
+
+[.function]
+==== FS_MKDIR, FS_RMDIR
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_MKDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd, char *pEABuf,
+             unsigned short flags);
+int FS_RMDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd);
+----
+
+Description::
+`FS_MKDIR` makes the directory `pName`; `flags` has `FILE_NON83` when its name is not an 8.3 one, and `pEABuf` is
+NULL. `FS_RMDIR` removes the empty directory `pName`.
+
+Returns::
+0, `ERROR_FILE_EXISTS` when the name is taken, `ERROR_DIR_NOT_EMPTY`, or an error code.
+
+[.function]
+==== FS_DELETE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_DELETE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pFile, unsigned short iCurDirEnd);
+----
+
+Description::
+Deletes the file `pFile`, which has no wildcards: the kernel finds the files a pattern names, and checks that none is
+open.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_MOVE, FS_COPY
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_MOVE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned short iSrcCurDirEnd, char *pDst,
+            unsigned short iDstCurDirEnd, unsigned short flags);
+int FS_COPY(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned short iSrcCurDirEnd,
+            char *pDst, unsigned short iDstCurDirEnd, unsigned short nameType);
+----
+
+Description::
+`FS_MOVE` renames or moves a file or directory, on its volume; `flags` has `FILE_NON83` when the new name is not an
+8.3 one. `FS_COPY` copies a file; the kernel does not call it yet, and an FSD may return `ERROR_CANNOT_COPY` or leave
+it out.
+
+Returns::
+0, `ERROR_FILE_EXISTS` when the new name is taken, or an error code.
+
+[.function]
+==== FS_FILEATTRIBUTE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FILEATTRIBUTE(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
+                     unsigned short iCurDirEnd, unsigned short *pAttr);
+----
+
+Description::
+With `FA_RETRIEVE`, writes the attributes of `pName` to `*pAttr`; with `FA_SET`, sets its read-only, hidden, system
+and archive attributes to `*pAttr`'s.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_PATHINFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_PATHINFO(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
+                unsigned short iCurDirEnd, unsigned short level, char *pData, unsigned short cbData);
+----
+
+Description::
+With `PI_RETRIEVE`, writes the information of `pName` at `level` to `pData`, `cbData` bytes; with `PI_SET`, sets it.
+The kernel asks `FIL_DOS64`, sets times with it, and asks `FIL_CASEPRESERVED` of FSDs with `FSA_LVL7`.
+
+Returns::
+0, `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`, `ERROR_BUFFER_OVERFLOW`, or an error code.
+
+[.function]
+==== FS_PROCESSNAME
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_PROCESSNAME(char *pNameBuf);
+----
+
+Description::
+Called with every canonical name before it is used, for the FSD to change it in place as its file system needs. An
+FSD with nothing to do returns 0.
+
+Returns::
+0, or an error code.
+
+=== File Entry Points
+
+[.function]
+==== FS_OPENCREATE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_OPENCREATE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
+                  struct sffsi *psffsi, struct sffsd *psffsd, unsigned long ulOpenMode, unsigned short usOpenFlag,
+                  unsigned short *pusAction, unsigned short usAttr, char *pcEABuf, unsigned short *pfgenflag);
+----
+
+Description::
++
+--
+Opens or creates the file `pName`. `ulOpenMode` is the mode of `DosOpen`: the access, sharing and no-inherit bits of
+`DOS64_OPEN_*`, which are INT 21h's, `OPEN_ACCESS_EXECUTE` when a program is loaded from the file,
+`OPEN_FLAGS_WRITE_THROUGH` and `OPEN_FLAGS_NO_CACHE`. `usOpenFlag` says what to do when the file exists,
+`OPEN_ACTION_FAIL_IF_EXISTS`, `OPEN_ACTION_OPEN_IF_EXISTS` or `OPEN_ACTION_REPLACE_IF_EXISTS`, and when it does not,
+`OPEN_ACTION_FAIL_IF_NEW` or `OPEN_ACTION_CREATE_IF_NEW`; a new file gets the attributes `usAttr`. `*pusAction` gets
+`FILE_EXISTED`, `FILE_CREATED` or `FILE_TRUNCATED`. `pcEABuf` is NULL and `*pfgenflag` 0.
+
+The FSD fills in `psffsi`'s size, times, attributes and `sfi_fileid`, and keeps what it needs in `psffsd`. The kernel
+checks the sharing modes of a local FSD's files itself; a remote FSD checks them with its server. Appending is the
+kernel's, which moves the position to the end before each write.
+--
+
+Returns::
+0, `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`, `ERROR_FILE_EXISTS`, `ERROR_ACCESS_DENIED`, or an error code.
+
+[.function]
+==== FS_READ, FS_WRITE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_READ(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen, unsigned short IOflag);
+int FS_WRITE(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen, unsigned short IOflag);
+----
+
+Description::
+Read or write `*pLen` bytes at `sfi_positionl`, moving it on and changing `*pLen` to the bytes read or written;
+`FS_WRITE` grows `sfi_sizel`. `IOflag` may have `IOFL_WRITETHRU` and `IOFL_NOCACHE`. The kernel checks the program's
+buffer before, and splits larger transfers.
+
+Returns::
+0, even when fewer bytes were read at the end of the file; `ERROR_DISK_FULL`, `ERROR_LOCK_VIOLATION`, or an error
+code.
+
+[.function]
+==== FS_CHGFILEPTRL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_CHGFILEPTRL(struct sffsi *psffsi, struct sffsd *psffsd, long long offset, unsigned short type,
+                   unsigned short IOflag);
+----
+
+Description::
+Moves `sfi_positionl` to `offset` from the start of the file (`CFP_RELBEGIN`), the position (`CFP_RELCUR`) or the end
+(`CFP_RELEND`). The kernel moves the position of open files itself, and refuses negative positions; a mini driver is
+asked.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_NEWSIZEL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_NEWSIZEL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned long long len, unsigned short IOflag);
+----
+
+Description::
+Makes the open file `len` bytes long, and `sfi_sizel` with it.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_FILEINFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FILEINFO(unsigned short flag, struct sffsi *psffsi, struct sffsd *psffsd, unsigned short level, char *pData,
+                unsigned short cbData, unsigned short IOflag);
+----
+
+Description::
+With `FI_RETRIEVE`, writes the open file's information at `level` to `pData`; with `FI_SET`, sets it, times and
+attributes at `FIL_DOS64`.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_COMMIT, FS_CLOSE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_COMMIT(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd);
+int FS_CLOSE(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd);
+----
+
+Description::
+`FS_COMMIT` writes what the FSD keeps of the open file to its volume, its directory entry with its size and the times
+`sfi_tstamp` says: `FS_COMMIT_ONE` for one file, `FS_COMMIT_ALL` for each file as buffers are committed or at
+shutdown. `FS_CLOSE` is called on every close of a handle: `FS_CL_ORDINARY` when others remain, `FS_CL_FORPROC` for
+the process's last handle of the open, and `FS_CL_FORSYS` for the last of the entry, which commits the file and frees
+what the FSD kept of it.
+
+Returns::
+0, or an error code.
+
+[.function]
+==== FS_FILELOCKSL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FILELOCKSL(struct sffsi *psffsi, struct sffsd *psffsd, struct filelockl *pUnLockRange,
+                  struct filelockl *pLockRange, unsigned long timeout, unsigned long flags);
+----
+
+Description::
+Called only for FSDs with `FSA_LOCK`: unlocks the range `pUnLockRange`, or locks `pLockRange`, each a
+`struct filelockl` of an offset and a length, the other NULL.
+`timeout` and `flags` are 0: locks never wait, and are exclusive.
+
+Returns::
+0, `ERROR_LOCK_VIOLATION`, or an error code.
+
+[.function]
+==== FS_IOCTL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_IOCTL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned short cat, unsigned short func, char *pParm,
+             unsigned long lenMaxParm, unsigned long *plenInOutParm, char *pData, unsigned long lenMaxData,
+             unsigned long *plenInOutData);
+----
+
+Description::
+An IOCTL on an open file that is not the kernel's own: `cat` `IOCTL_CAT_DOS64` and `func` a `DOS64_IOCTL_*` function
+of `<ioctl.h>`, as `DOS64_IOCTL_FILE_EXTENTS`, whose request is in `pParm` and whose runs go to `pData`. The lengths
+are in and out.
+
+Returns::
+0, `ERROR_NOT_SUPPORTED`, or an error code.
+
+=== Search Entry Points
+
+[.function]
+==== FS_FINDFIRST, FS_FINDNEXT, FS_FINDFROMNAME, FS_FINDCLOSE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FINDFIRST(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
+                 unsigned short attr, struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData, unsigned short cbData,
+                 unsigned short *pcMatch, unsigned short level, unsigned short flags);
+int FS_FINDNEXT(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData, unsigned short cbData,
+                unsigned short *pcMatch, unsigned short level, unsigned short flags);
+int FS_FINDFROMNAME(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData, unsigned short cbData,
+                    unsigned short *pcMatch, unsigned short level, unsigned long long position, char *pName,
+                    unsigned short flags);
+int FS_FINDCLOSE(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd);
+----
+
+Description::
++
+--
+`FS_FINDFIRST` starts a search for the pattern `pName`, whose last name may have wildcards, returning up to
+`*pcMatch` records at `level` in `pData`, `cbData` bytes, and their number in `*pcMatch`. `attr`'s low byte is the
+attributes a file may have besides the normal ones, hidden, system and directory, with `FILE_NON83`; its high byte
+those it must have. With `FF_GETPOS` in `flags`, each record is led by an `unsigned long long` position, which
+`FS_FINDFROMNAME` takes.
+
+`FS_FINDNEXT` goes on. `FS_FINDFROMNAME` goes on from after the entry at `position`, named `pName`: the kernel calls
+it to resume a search it closed, as DOS programs never close theirs and the kernel keeps only so many open.
+`FS_FINDCLOSE` ends it.
+--
+
+Returns::
+0, `ERROR_NO_MORE_FILES` when nothing more matches, `ERROR_BUFFER_OVERFLOW` when not even one record fits, or an
+error code.
+
+[.function]
+==== FS_EXIT
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+void FS_EXIT(unsigned short uid, unsigned long long pid, unsigned short pdb);
+----
+
+Description::
+Called when the process `pid` ends, after the kernel closed its searches. `uid` and `pdb` are 0.
+
+=== Control Entry Points
+
+[.function]
+==== FS_INIT
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD, unsigned short usInstance);
+----
+
+Description::
+Called when the FSD is loaded, with the rest of the line that loaded it in `szParm`, the driver's file and the
+kernel's driver ABI in `pInfo`, and what its mini driver left, or NULL, in `pMiniFSD`. Each further `IFS=` line that
+names the FSD calls it again with its own parameters, and `usInstance` counts them from 0: the volumes an instance
+mounts have it in `vpi_instance`. `FS_INIT` may call the `dos64k_*` functions, but no `FSH_*` helper.
+
+Returns::
+0, or an error code, which unloads an FSD at its first instance.
+
+[.function]
+==== FS_FSCTL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FS_FSCTL(union argdat *pArgDat, unsigned short iArgType, unsigned short func, char *pParm, unsigned long lenParm,
+             unsigned long *plenParmIO, char *pData, unsigned long lenData, unsigned long *plenDataIO);
+----
+
+Description::
++
+--
+A function of the FSD, routed by an open file (`FSCTL_ARG_FILEINSTANCE`), a path (`FSCTL_ARG_CURNAME`) or its name
+(`FSCTL_ARG_NULL`), with parameters in `pParm` and data in `pData`, their lengths in and out. OS/2's are
+`FSCTL_FUNC_NEW_INFO`, the text of one of the FSD's error codes, and `FSCTL_FUNC_EASIZE`, answered with sizes of 0.
+3 to 0x7FFF are each FSD's own, which programs send with `dos64_fs_ctl`. 0x8000 and up are DOS64's, which the kernel
+sends:
+
+[horizontal,labelwidth=28]
+`FSCTL_FUNC_CODEPAGE`:: By name: the active code page changed to the `unsigned short` in `pParm`; short names are
+read in it from then on.
+`FSCTL_FUNC_RECODE`:: By path: `pData`, a path written while the code page in `pParm` was active, is rewritten in place
+to name the same directories in the active code page.
+`FSCTL_FUNC_DRDOS_PASSWORD`:: By path: sets DR-DOS's rights and hash of a file, `FSCTL_DRDOS_PASSWORD`; with the
+volume's root, says whether the volume can keep them.
+`FSCTL_FUNC_NET_VIEW`, `FSCTL_FUNC_NET_PASSWORD`, `FSCTL_FUNC_NET_SERVER_TIME`:: By name, to a remote FSD: NET VIEW,
+NET PASSWORD and NET TIME, with NET's structures.
+--
+
+Returns::
+0, `ERROR_NOT_SUPPORTED`, or an error code.
+
+=== Mini Driver Entry Points
+
+A mini driver, `<FS_NAME>.MFS`, starts DOS64 from a volume of its file system: the loader reads it beside
+`DOS64.SYS`, and the kernel reads the full FSD with it, and puts the full FSD in its place before anything else is
+read. It is a driver as an FSD is, with the full FSD's `FS_NAME` and `FS_ATTRIBUTE`, importing only the `FSH_*`
+helpers, `dos64k_alloc`, `dos64k_free` and `dos64k_log`, and exporting `MFS_INIT`, `MFS_TERM`, `FS_INIT`, `FS_MOUNT`,
+`FS_OPENCREATE`, for existing files and reading, `FS_READ`, `FS_CHGFILEPTRL`, `FS_CLOSE` and `FS_FILEINFO`.
+
+[.function]
+==== MFS_INIT, MFS_TERM
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int MFS_INIT(void *pBootData, char *pBoot, void **pMiniFSD);
+int MFS_TERM(void);
+----
+
+Description::
+`MFS_INIT` is called first, with the boot volume's first sector in `pBoot`; `pBootData` is NULL. What the mini driver
+writes to `*pMiniFSD` is given to the full FSD's `FS_INIT`. `MFS_TERM` is called when the full FSD takes its place,
+after its volumes were released: it frees what it kept.
+
+Returns::
+0, or an error code.
+
+=== Helpers
+
+The `FSH_*` helpers are exported by `DOS64.SYS` and imported through `dos64krnl.lib`. Those OS/2 had for segments,
+semaphores, threads, priorities and paging are left out.
+
+[.function]
+==== FSH_DOVOLIO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_DOVOLIO(unsigned short operation, unsigned short fAllowed, unsigned short hVPB, void *pData,
+                unsigned long *pcSec, unsigned long long iSec);
+----
+
+Description::
++
+--
+Reads (`DVIO_OPREAD`) or writes (`DVIO_OPWRITE`) `*pcSec` sectors of the volume `hVPB` from sector `iSec`, through the
+kernel's cache, and sets `*pcSec` to those done. `DVIO_OPBYPASS` goes around the cache, `DVIO_OPNCACHE` leaves it
+unfilled, `DVIO_OPVERIFY` reads back what was written and `DVIO_OPWRTHRU` writes through.
+
+A hard error, as a drive not ready, is noted for the program, whose critical error handler is asked when the system
+call that met it returns, and Retry runs the call again; the FSD returns the error. With `DVIO_OPHARDERR` the error is
+only returned.
+--
+
+Returns::
+0, or an error code: `ERROR_NOT_READY`, `ERROR_WRITE_PROTECT`, `ERROR_SEEK`, `ERROR_READ_FAULT`, `ERROR_WRITE_FAULT`,
+`ERROR_GEN_FAILURE`.
+
+[.function]
+==== FSH_DOVOLIO2, FSH_DEVIOCTL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_DOVOLIO2(void *hDev, unsigned long sfn, unsigned short cat, unsigned short func, void *pParm,
+                 unsigned long cbParm, void *pData, unsigned long cbData);
+int FSH_DEVIOCTL(unsigned short flag, void *hDev, unsigned long sfn, unsigned short cat, unsigned short func,
+                 void *pParm, unsigned long cbParm, void *pData, unsigned long cbData);
+----
+
+Description::
+Send an IOCTL to the device `hDev`, a VPB's `vpi_hDEV`: `cat` `IOCTL_CAT_DISK` and `func` a `DOS64_IOCTL_*` drive
+function of `<ioctl.h>`. `sfn` and `flag` are not used. This version of DOS64 answers none of them yet.
+
+Returns::
+0, `ERROR_NOT_SUPPORTED`, or an error code.
+
+[.function]
+==== FSH_GETVOLPARM, FSH_FINDDUPHVPB, FSH_SETVOLUME
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_GETVOLPARM(unsigned short hVPB, struct vpfsi **ppVPBfsi, struct vpfsd **ppVPBfsd);
+int FSH_FINDDUPHVPB(unsigned short hVPB, unsigned short *phVPB);
+int FSH_SETVOLUME(unsigned short hVPB, unsigned short fControl);
+----
+
+Description::
+`FSH_GETVOLPARM` gives the two parts of the VPB `hVPB`, valid until the FSD returns. `FSH_FINDDUPHVPB` finds another
+VPB of the same volume, of the same number and label, in `*phVPB`. `FSH_SETVOLUME` makes sure the volume's medium is
+in its drive, asking for the diskette when one floppy drive is A: and B:; `fControl` is 0.
+
+Returns::
+0, `ERROR_NO_MORE_FILES` when `FSH_FINDDUPHVPB` finds none, or an error code.
+
+[.function]
+==== FSH_ADDSHARE, FSH_REMOVESHARE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_ADDSHARE(char *pName, unsigned short mode, unsigned short hVPB, unsigned long long *phShare);
+int FSH_REMOVESHARE(unsigned long long hShare);
+----
+
+Description::
+`FSH_ADDSHARE` adds the name `pName` of the volume `hVPB`, opened with the sharing mode `mode`, to the kernel's set of
+names whose sharing modes it checks, compared without regard to case, and gives its handle in `*phShare`;
+`FSH_REMOVESHARE` takes it out.
+
+Returns::
+0, `ERROR_SHARING_VIOLATION`, `ERROR_SHARING_BUFFER_EXCEEDED`, or an error code.
+
+[.function]
+==== FSH_CANONICALIZE, FSH_ISCURDIRPREFIX, FSH_NAMEFROMSFN
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_CANONICALIZE(char *pPathName, unsigned short cbPathBuf, char *pPathBuf, unsigned short *pFlags);
+int FSH_ISCURDIRPREFIX(char *pName);
+int FSH_NAMEFROMSFN(unsigned long sfn, char *pName, unsigned short *pcbName);
+----
+
+Description::
+`FSH_CANONICALIZE` makes `pPathName` a canonical name in `pPathBuf`, `cbPathBuf` bytes, as the kernel makes them, for
+names in `FS_FSCTL`'s data; `*pFlags` gets `FILE_NON83` when a name of it is not an 8.3 one. `FSH_ISCURDIRPREFIX` says
+whether `pName` is a drive's current directory, a SUBST drive's directory, or above one. `FSH_NAMEFROMSFN` gives the
+name of the open file of system file number `sfn`, `*pcbName` bytes at most, and its length.
+
+Returns::
+0, `ERROR_CURRENT_DIRECTORY` from `FSH_ISCURDIRPREFIX` when it is, `ERROR_BUFFER_OVERFLOW`, or an error code.
+
+[.function]
+==== FSH_WILDMATCH, FSH_UPPERCASE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_WILDMATCH(char *pPat, char *pStr);
+int FSH_UPPERCASE(char *szPathName, unsigned short cbPathBuf, char *pPathBuf);
+----
+
+Description::
+`FSH_WILDMATCH` matches the name `pStr` against the pattern `pPat` as DOS64 matches every search, `dos64_match_name`'s
+way, without regard to case. `FSH_UPPERCASE` writes `szPathName` in capitals of the active code page to `pPathBuf`.
+
+Returns::
+0, `ERROR_NO_META_MATCH` when the name does not match, `ERROR_BUFFER_OVERFLOW`.
+
+[.function]
+==== FSH_LOADCHAR, FSH_STORECHAR, FSH_PREVCHAR, FSH_FINDCHAR
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+void FSH_LOADCHAR(char **ppStr, unsigned long *pChar);
+void FSH_STORECHAR(unsigned long ch, char **ppStr);
+void FSH_PREVCHAR(char *pBeg, char **ppStr);
+int FSH_FINDCHAR(unsigned short nChars, char *pChars, char **ppStr);
+----
+
+Description::
+They step through UTF-8, a character a Unicode code point. `FSH_LOADCHAR` reads the character at `*ppStr` and moves
+past it; `FSH_STORECHAR` writes `ch` there and moves past it; `FSH_PREVCHAR` moves `*ppStr` back one character, not
+before `pBeg`; `FSH_FINDCHAR` moves `*ppStr` to the first of the `nChars` characters `pChars` has.
+
+Returns::
+`FSH_FINDCHAR`: 0, or `ERROR_CHAR_NOT_FOUND`, with `*ppStr` at the end of the string.
+
+[.function]
+==== FSH_QSYSINFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_QSYSINFO(unsigned short index, void *pData, unsigned short cbData);
+----
+
+Description::
+Writes to `pData`: with `QSI_SECSIZE`, the largest sector, 4096, an `unsigned short`; `QSI_PROCID`, the running
+process, `QSI_PROCID_INFO`; `QSI_THREADNO`, 1; `QSI_VERIFY`, VERIFY's setting, an `unsigned char`; `QSI_CODEPAGE`, the
+active code page, an `unsigned short`.
+
+Returns::
+0, `ERROR_INVALID_PARAMETER`, or `ERROR_BUFFER_OVERFLOW`.
+
+[.function]
+==== FSH_PROBEBUF, FSH_STACKSPACE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_PROBEBUF(unsigned short operation, void *pData, unsigned long cbData);
+int FSH_STACKSPACE(unsigned long long *pStackSpace);
+----
+
+Description::
+`FSH_PROBEBUF` checks that the program may read (`PB_OPREAD`) or write (`PB_OPWRITE`) `cbData` bytes at `pData`, a
+pointer inside the data a program gave, which stays valid until the FSD returns; the buffers the kernel passes are
+checked already, and a `cbData` of 0 checks nothing. `FSH_STACKSPACE` gives the bytes of kernel stack left.
+
+Returns::
+0, or `ERROR_INVALID_ADDRESS` for memory the program cannot use.
+
+[.function]
+==== FSH_CRITERROR, FSH_INTERR, FSH_YIELD
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/ifs.h>
+int FSH_CRITERROR(unsigned short cbMessage, char *pMessage, unsigned short nSubs, char *pSubs,
+                  unsigned short fAllowed);
+void FSH_INTERR(char *pMsg, unsigned short cbMsg);
+void FSH_YIELD(void);
+----
+
+Description::
+`FSH_CRITERROR` notes a critical error, which the program's handler is asked about when its system call returns;
+Retry runs the call again. `FSH_INTERR` stops DOS64 with the message, for an error the FSD cannot go on from.
+`FSH_YIELD` runs the kernel's deferred work, in a long operation.
+
+Returns::
+`FSH_CRITERROR`: `CE_RETFAIL`, and the FSD returns its error.

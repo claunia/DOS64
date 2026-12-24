@@ -50,11 +50,11 @@ std::string read(const std::filesystem::path &path)
 std::set<std::string> header_functions()
 {
     static const std::regex declaration(
-        R"(^\s+(?:static\s+inline\s+)?(?:_Noreturn\s+)?[A-Za-z_][\w\s\*]*?\b(dos64k_\w+)\s*\()");
+        R"(^\s+(?:static\s+inline\s+)?(?:_Noreturn\s+)?[A-Za-z_][\w\s\*]*?\b(dos64k_\w+|FSH?_[A-Z]\w+|MFS_\w+)\s*\()");
     std::set<std::string> names;
     std::smatch           match;
 
-    for(const char *header : {DOS64_DRIVER_HEADER})
+    for(const char *header : {DOS64_DRIVER_HEADER, DOS64_IFS_HEADER})
     {
         std::istringstream lines(read(header));
 
@@ -133,6 +133,9 @@ TEST(DdkReference, FindsTheHeaderFunctions)
     EXPECT_TRUE(functions.count("dos64k_alloc"));
     EXPECT_TRUE(functions.count("dos64k_pci_read"));
     EXPECT_TRUE(functions.count("dos64k_timer_add"));
+    EXPECT_TRUE(functions.count("FS_MOUNT"));
+    EXPECT_TRUE(functions.count("FSH_DOVOLIO"));
+    EXPECT_TRUE(functions.count("MFS_INIT"));
 }
 
 TEST(DdkReference, EveryFunctionHasAnEntryOrIsPending)
@@ -147,13 +150,15 @@ TEST(DdkReference, EveryFunctionHasAnEntryOrIsPending)
 
     for(const auto &name : waiting)
     {
-        EXPECT_TRUE(functions.count(name)) << name << " in pending.txt is not a function of <dos64/driver.h>";
+        EXPECT_TRUE(functions.count(name))
+            << name << " in pending.txt is not a function of <dos64/driver.h> or <dos64/ifs.h>";
         EXPECT_FALSE(entries.count(name)) << name << " has an entry: take it out of pending.txt";
     }
 
     for(const auto &name : entries)
     {
-        EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of <dos64/driver.h>";
+        EXPECT_TRUE(functions.count(name))
+            << "the entry " << name << " is not a function of <dos64/driver.h> or <dos64/ifs.h>";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
 }
@@ -179,4 +184,33 @@ TEST(DdkReference, EveryStructureIsNamed)
     }
 
     EXPECT_GT(count, 30u);
+}
+
+TEST(DdkReference, EveryFileSystemStructureIsNamed)
+{
+    // <dos64/ifs.h>'s structures, OS/2's lower-case ones and its typedefs in capitals.
+    static const std::regex structure(R"(^\s*(?:struct\s+([a-z]\w+)\s*$|\}\s*([A-Z][A-Z0-9_]+)\s*;))");
+    std::string             docs;
+    std::istringstream      lines(read(DOS64_IFS_HEADER));
+    std::smatch             match;
+    size_t                  count = 0;
+
+    for(const auto &file : std::filesystem::directory_iterator(DOS64_DDK_DOCS))
+        if(file.path().extension() == ".adoc") docs += read(file.path());
+
+    for(std::string line; std::getline(lines, line);)
+    {
+        if(!std::regex_search(line, match, structure)) continue;
+
+        const std::string name = match[1].matched ? "struct " + match[1].str() : match[2].str();
+        const std::string bare = match[1].matched ? match[1].str() : name;
+
+        count++;
+        EXPECT_TRUE(docs.find("`" + name + "`") != std::string::npos ||
+                    docs.find("`" + bare + "`") != std::string::npos ||
+                    docs.find("(`" + bare + "`)") != std::string::npos)
+            << bare << " of <dos64/ifs.h> is not named in docs/ddk";
+    }
+
+    EXPECT_GT(count, 20u);
 }
