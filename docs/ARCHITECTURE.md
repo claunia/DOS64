@@ -11698,11 +11698,11 @@ AUTH_SYS's user and groups are set in NFS.INI. The rest follows from them and fr
   portmapper's GETPORT (version 2), and with rpcbind's GETADDR (version 4, then 3) where version 2 is refused, its
   universal address of netid "tcp" read; NFSv4 needs no rpcbind and goes to 2049. NFS.INI may give each port, so that
   servers that run without root on ports of their own, unregistered, are reached (below).
-- **The source port** is the stack's own, above 49151. Linux's NFS server refuses ports above 1023 unless the export
-  says `insecure`, and its mountd by default too; nfs-ganesha takes them unless told not to. **Header change needed,
-  not made**: a `dos64k_tcp_connect_reserved()` in `<dos64/driver.h>`, a connection from a free port between 1023 and
-  512, as BSD's `bindresvport()` gives (driver ABI raised), which NFS.IFS would take where NFS.INI's `Secure=Yes`
-  asks. It waits for the user's approval; until then an export must take unprivileged ports.
+- **The source port** is the stack's own, above 49151, unless NFS.INI's `Secure=Yes` asks for a reserved one. Linux's
+  NFS server refuses ports above 1023 unless the export says `insecure`, and its mountd by default too; nfs-ganesha
+  takes them unless told not to. With `Secure=Yes` every connection NFS.IFS opens to the server (rpcbind, MOUNT, NFS,
+  NLM and NSM) comes from a free port between 1023 and 512, as BSD's `bindresvport()` gives one, through
+  `dos64k_tcp_connect_reserved()` in `<dos64/driver.h>` (driver ABI 18), which the user approved (below).
 
 **Naming an export**
 
@@ -11750,8 +11750,9 @@ AUTH_SYS's user and groups are set in NFS.INI. The rest follows from them and fr
     owners; default none, numeric owners alone being recognised (NFSv4's task settles the rest).
   - `HideDotFiles=`: Yes (the default) or No, whether names that start with a dot are hidden.
   - `Sync=`: No (the default) or Yes, every write stable (FILE_SYNC), not committed later.
-  - `Secure=`: No (the default) or Yes, the reserved source port of the header change above; refused with a log line
-    until it exists.
+  - `Secure=`: No (the default) or Yes, connections from a reserved source port (above), for servers that take only
+    those; `DOS64_E_ADDRESS_IN_USE` from `dos64k_tcp_connect_reserved()` (every one of the 512 taken) fails the
+    attachment with DOS64_E_BAD_NETWORK_PATH and is logged.
 - NFS.INI gets its HELP topic and the User's Guide's network pages with NFS.IFS's task; CONFIGURE offers NFS.IFS on its
   File systems page, as every `.IFS` (no page of its own, the user's rule for M30), and NFS.INI is edited by hand.
 
@@ -11824,3 +11825,18 @@ address of none, so that no server gives delegations, which would need a callbac
 unit tested on vectors and on exchanges recorded with a real rpcbind; NFSv3, MOUNT, NLM and NSM, unit tested on
 recorded exchanges; NFS.IFS on the IFS interface with NFS.INI, NET's `server:/export`, the HELP topics of NFS.IFS and
 NFS.INI and the guide's pages; NFSv4.0 and 4.1; the LEMU scenario.
+
+2026-12-24, the reserved source port. The user approved the header change this decision asked for, and it is made:
+`<dos64/driver.h>` gains `int64_t dos64k_tcp_connect_reserved(const char *host, uint16_t port, uint32_t milliseconds)`,
+and DOS64_DRIVER_ABI is 18 (a driver that calls it does not load on an older kernel, which lacks it). It connects as
+`dos64k_tcp_connect()` does, waiting as it waits and failing as it fails, from the first free port going down from below
+the one it gave last, 1023 after 512, so that a port a server still holds in TIME-WAIT from a connection it closed
+first is the last taken again; DOS64_E_ADDRESS_IN_USE when none of the 512 is free. The stack's TCP
+(`net_tcp_connect_reserved()`, on `net_tcp_connect_port()`, a connection from a port the caller chooses) passes over a
+port a listener, a live connection or a program's bound socket has; a port whose connection waits out TIME-WAIT is free
+for another peer, which segments' addresses tell apart, and not for the same one until TIME-WAIT ends (RFC 1122), as
+its late segments would reach the new connection. The host's unit tests check the order, the wrap, the ports passed
+over and TIME-WAIT; LEMU's `m31-resvport` scenario has the test driver RESVTEST.SYS connect to a server on the host
+while QEMU captures the network, the capture showing the connections from 1023 and 1022 and an ordinary one from
+49152 up. NFS.INI's `Secure=Yes` is thus supported, for NFS.IFS's task to take. A program's stream socket that
+`dos64_bind()` gave a port now connects from it, which `dos64_connect()` had ignored.

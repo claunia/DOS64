@@ -2339,6 +2339,9 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         8.3 aliases, times, and locks (NLM for NFSv3, NFSv4's own)
   - [x] ONC RPC over TCP: XDR (RFC 4506), RPC's messages and record marking (RFC 5531), AUTH_NONE and AUTH_SYS, and
         the portmapper and rpcbind (RFC 1833); unit tested
+  - [x] Connections from reserved ports for `NFS.INI`'s `Secure=Yes`: `dos64k_tcp_connect_reserved()` in
+        `<dos64/driver.h>` (driver ABI 18), from a free port of 1023 down to 512, TIME-WAIT kept per peer; unit tested,
+        and seen in a capture by the LEMU scenario `m31-resvport`
   - [ ] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
         COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
         tested on recorded exchanges
