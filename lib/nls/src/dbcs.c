@@ -132,7 +132,11 @@ const nls_dbcs *nls_dbcs_registered(uint16_t codepage)
     for(unsigned i = 0; i < REGISTERED_MAX; i++)
         if(registered[i] && registered[i]->codepage == codepage) return registered[i];
 
+#ifdef NLS_DBCS_SYSTEM
+    return nls_dbcs_system(codepage);
+#else
     return NULL;
+#endif
 }
 
 uint32_t nls_dbcs_to_unicode(const nls_dbcs *dbcs, uint8_t lead, uint8_t trail)

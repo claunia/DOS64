@@ -11236,8 +11236,33 @@ design left open, or what these steps do otherwise:
   100,864, EXFAT.MFS 116,224 and CDFS.MFS 84,992, each with lib/nls's single-byte code pages built in.
 - **Double-byte code pages**: an FSD has its own copy of lib/nls, without the DBCS.SYS tables the kernel registers when
   a double-byte code page is selected, so FAT's and ISO 9660's short names in code pages 932, 936, 949 and 950 read
-  with the replacement character for their double-byte characters, where the built-in drivers read them. Giving FSDs
-  the kernel's tables needs a change to `<dos64/ifs.h>` or `<dos64/driver.h>`, left for the user's approval.
+  with the replacement character for their double-byte characters, where the built-in drivers read them. Fixed below.
+
+2026-12-24, FSDs and double-byte code pages (approved by the user as a change to `<dos64/ifs.h>`). FSH_QSYSINFO gains
+a level of DOS64's beside QSI_CODEPAGE, QSI_DBCS (0x81): the FSD names a code page in `QSI_DBCS_INFO`'s `usCodePage`,
+or 0 for the active one, and gets the tables of its pairs the kernel read from DBCS.SYS (`nls_dbcs_registered()`):
+the lead and trail bytes covered, the table to Unicode, the table from Unicode and its count, which stay as long as
+DOS64 runs, as the kernel never lets them go; ERROR_NOT_SUPPORTED for a single-byte code page or one whose pairs are
+not read yet. The level reads `pData` as well as writing it, where OS/2's levels only wrote it.
+
+- **An FSH_* level, not a `dos64k_*` function**: OS/2 kept the DBCS environment in the kernel and gave FSDs what they
+  needed of it through FSH_* helpers (FSH_LOADCHAR, FSH_PREVCHAR and FSH_UPPERCASE step and fold by it), and
+  FSH_QSYSINFO already tells DOS64's FSDs the code page their short names are in. A level adds no export: the mini
+  drivers, which may import only the FSH_* helpers and four `dos64k_*` functions, keep their list, and
+  `<dos64/driver.h>`, which every driver includes, does not change.
+- **The tables, not helpers that convert**: lib/fs converts names everywhere through lib/nls's functions, as it did
+  in the kernel; given the tables it reads and makes short names as the built-in drivers did, with no call into the
+  kernel for each character. The lead bytes are not given: every copy of lib/nls has each code page's
+  (`nls_codepage.lead_bytes`), the same the kernel's lib/fs used, and the table of INT 21h AX=6507h, from COUNTRY.SYS,
+  is the programs', not the names'.
+- **In the drivers**: lib/nls built with `NLS_DBCS_SYSTEM` asks `nls_dbcs_system()` for the pairs of a code page none
+  were registered for, and `drivers/fs/dbcs.c` gives the kernel's, asked once and kept, and asked again while the
+  kernel has none. FAT.IFS, EXFAT.IFS, CDFS.IFS, their mini drivers, NTFS.IFS, EXT4.IFS, BTRFS.IFS and SMB.IFS are
+  built so; UDF.IFS and TESTFS.IFS have no lib/nls, as their names are Unicode. The kernel and programs are built
+  without it and keep their own registry (EDIT registers the pairs it reads).
+- **Tested** by `tests/unit/ifs/dbcs_tests.cpp`: the adapter on a FAT image whose 8.3 name is two pairs of code page
+  932 reads U+FFFD for them while FSH_QSYSINFO has no pairs, and the name, and the file by it, once it gives the
+  pairs; a new 8.3 name of pairs is written in the code page's bytes.
 
 2026-12-24. **Programs send the network's FS_FSCTL functions**, as the user chose: DOS64_SYS_FS_CTL takes 0x8100 to
 0x81FF from programs, the rest of DOS64's (from 0x8000) staying the kernel's alone, and NET VIEW, NET PASSWORD and NET

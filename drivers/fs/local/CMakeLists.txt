@@ -28,6 +28,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib")
 
 set(common
     local.c
+    ../dbcs.c
     ../fsd.c
     "${lib}/base/src/format.c"
     "${lib}/base/src/string.c"
@@ -50,7 +51,7 @@ function(fs_local_driver target name driver)
                                                 "${lib}/nls/include")
         target_compile_options(${t} PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe
                                             -ffunction-sections -fdata-sections)
-        target_compile_definitions(${t} PRIVATE "FSD_NAME=\"${name}\"" "FSD_DRIVER=${driver}")
+        target_compile_definitions(${t} PRIVATE "FSD_NAME=\"${name}\"" "FSD_DRIVER=${driver}" NLS_DBCS_SYSTEM)
         set_target_properties(${t} PROPERTIES OUTPUT_NAME ${name} C_STANDARD 17)
         dos64_fsd(${t})
         # What no export reaches, the writing of a mini driver among it, is left out of the image.

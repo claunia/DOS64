@@ -38,7 +38,8 @@ set(DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/grub")
 include("${root}/cmake/PrepareImportedSource.cmake")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches} "${SOURCE}/UPSTREAM.md")
 
-set(own_sources btrfsifs.c btrfsfs.c reader.c compat.c "${CMAKE_CURRENT_SOURCE_DIR}/../fsd.c")
+set(own_sources btrfsifs.c btrfsfs.c reader.c compat.c "${CMAKE_CURRENT_SOURCE_DIR}/../dbcs.c"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../fsd.c")
 set(imported_sources
     "${DESTINATION}/grub-core/disk/raid6_recover.c"
     "${minilzo}/minilzo.c"
@@ -75,7 +76,7 @@ target_compile_options(btrfs PRIVATE -O2 -ffreestanding -mgeneral-regs-only -mno
 # zlib without its own allocator, which would need the C library's: the reader gives it one. Zstandard's decompressor
 # alone, in C, without its legacy formats or the processor's vector instructions.
 target_compile_definitions(btrfs PRIVATE Z_SOLO ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT=0 ZSTD_NO_INTRINSICS
-                                         DYNAMIC_BMI2=0)
+                                         DYNAMIC_BMI2=0 NLS_DBCS_SYSTEM)
 set_source_files_properties(${own_sources} ${lib_sources} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 set_source_files_properties(${imported_sources} PROPERTIES COMPILE_OPTIONS "-w")
 set_target_properties(btrfs PROPERTIES OUTPUT_NAME BTRFS C_STANDARD 17)

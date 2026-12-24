@@ -36,6 +36,7 @@ target_compile_options(ntfsread PRIVATE ${driver_options} -w)
 add_library(ntfs MODULE
     ntfsifs.c
     strings.c
+    ../dbcs.c
     "${lib}/base/src/format.c"
     "${lib}/base/src/string.c"
     "${lib}/fs/src/names.c"
@@ -45,6 +46,7 @@ add_library(ntfs MODULE
 target_include_directories(ntfs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${lib}/base/include" "${lib}/fs/include"
                                         "${lib}/nls/include")
 target_compile_options(ntfs PRIVATE -Wall -Wextra ${driver_options})
+target_compile_definitions(ntfs PRIVATE NLS_DBCS_SYSTEM)
 target_link_libraries(ntfs PRIVATE ntfsread)
 set_target_properties(ntfs PROPERTIES OUTPUT_NAME NTFS C_STANDARD 17)
 dos64_fsd(ntfs)

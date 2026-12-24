@@ -34,6 +34,7 @@ add_library(smb MODULE
     smb1.c
     smb2.c
     smbfs.c
+    "${fsd}/dbcs.c"
     "${fsd}/fsd.c"
     "${lib}/base/src/format.c"
     "${lib}/base/src/string.c"
@@ -49,7 +50,7 @@ add_library(smb MODULE
 target_include_directories(smb PRIVATE "${fsd}" "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                        "${lib}/smb/include")
 target_compile_options(smb PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
-target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>")
+target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>" NLS_DBCS_SYSTEM)
 target_link_libraries(smb PRIVATE mbedcrypto_driver)
 set_target_properties(smb PROPERTIES OUTPUT_NAME SMB C_STANDARD 17)
 dos64_fsd(smb)

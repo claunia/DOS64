@@ -32,6 +32,7 @@ file(GLOB lwext4_sources "${lwext4}/src/*.c")
 set(dos64_sources
     ext4ifs.c
     ext4read.c
+    ../dbcs.c
     "${lib}/base/src/string.c"
     "${lib}/fs/src/names.c"
     "${lib}/nls/src/codepages.c"
@@ -42,6 +43,7 @@ add_library(ext4 MODULE ${dos64_sources} ${lwext4_sources})
 target_include_directories(ext4 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${lwext4}/include" "${lib}/base/include"
                                         "${lib}/fs/include" "${lib}/nls/include")
 target_compile_options(ext4 PRIVATE -O2 -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
+target_compile_definitions(ext4 PRIVATE NLS_DBCS_SYSTEM)
 set_source_files_properties(${dos64_sources} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 set_source_files_properties(${lwext4_sources} PROPERTIES COMPILE_OPTIONS "-w")
 set_target_properties(ext4 PROPERTIES OUTPUT_NAME EXT4 C_STANDARD 17)

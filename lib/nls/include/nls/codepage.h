@@ -190,8 +190,18 @@ extern "C"
      */
     void nls_dbcs_register(uint16_t codepage, const nls_dbcs *dbcs);
 
-    /** The pairs registered for a code page, or NULL. */
+    /**
+     * The pairs registered for a code page, or NULL. Built with NLS_DBCS_SYSTEM, the pairs of a code page none were
+     * registered for are nls_dbcs_system's.
+     */
     const nls_dbcs *nls_dbcs_registered(uint16_t codepage);
+
+    /**
+     * The pairs of a code page as the system has them, for code that has a copy of this library of its own and no
+     * DBCS.SYS: an installable file system's, which asks the kernel. Defined by the component built with
+     * NLS_DBCS_SYSTEM; NULL when the system has none. The structure must stay.
+     */
+    const nls_dbcs *nls_dbcs_system(uint16_t codepage);
 
     /**
      * Decodes one character of text in a code page: a byte, or a lead byte and its trail byte. @p dbcs may be NULL,
