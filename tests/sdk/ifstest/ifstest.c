@@ -20,14 +20,17 @@
  * @file ifstest.c
  * @brief IFSTEST.EXE: checks the installable file systems' system calls (D392).
  *
- *     IFSTEST drive:
+ *     IFSTEST drive: [\\server]
  *
  * On a drive of a built-in file system driver: FS_QUERY_ATTACH tells it a local drive of FAT, EXFAT or CDFS, the first
  * drive and the first device; FS_CTL sends OS/2's EA sizes function to the driver by its name, by the drive's root
  * and by an open file's handle, and refuses DOS64's own functions and ones the driver has not; FS_ATTACH finds no
  * remote driver to attach to. Twenty-four searches of the drive's root, left open as DOS programs leave theirs, each go
- * on where they were, though the kernel keeps only so many open in their driver. Ends with "IFSTEST: passed", exit
- * code 0, or "IFSTEST: FAILED", exit code 1.
+ * on where they were, though the kernel keeps only so many open in their driver. The network's FSCTL functions are
+ * refused by a path, to a local driver and to none. With a server, which SMB.IFS reaches as NET LOGON's user, they go
+ * to SMB.IFS by its name and answer as NET's own system calls do: the server's clock and shares, too many of them for
+ * one share's room, and the logon never given back. Ends with "IFSTEST: passed", exit code 0, or "IFSTEST: FAILED",
+ * exit code 1.
  */
 
 #include <stdio.h>
@@ -62,14 +65,58 @@ static void ea_sizes(const char *what, const char *route, int64_t handle, uint32
     check_true("  four bytes of zeros", length == 4 && !sizes[0] && !sizes[1]);
 }
 
+/** The network's functions to SMB.IFS, by its name, beside NET's own system calls, as NET LOGON's user. */
+static void network(const char *server)
+{
+    uint64_t time = 0, by_ctl = 0;
+    uint32_t length = 0, given = (uint32_t)strlen(server) + 1;
+    char     name[260];
+
+    snprintf(name, sizeof(name), "%s", server);
+    check("the server's clock by NET's call", dos64_net_server_time(server, &time), 0);
+    check("the server's clock by FS_CTL",
+          dos64_fs_ctl(&by_ctl, sizeof(by_ctl), &length, name, given, &given, DOS64_FSCTL_FUNC_NET_SERVER_TIME, "SMB",
+                       0, DOS64_FSCTL_FSDNAME),
+          0);
+
+    // Read a moment apart: within a minute, in FILETIME's steps of 100 ns.
+    check_true("  8 bytes, the same clock", length == 8 && time && by_ctl >= time && by_ctl - time < 600000000ull);
+
+    static dos64_net_share shares[16];
+    dos64_net_use          use = {.size = sizeof(use)};
+
+    snprintf(use.unc, sizeof(use.unc), "%s", server);
+
+    int64_t count = dos64_net_view(&use, shares, 16);
+
+    check_true("the shares by NET's call", count >= 2);
+
+    given  = sizeof(use);
+    length = 0;
+    check("the shares by FS_CTL",
+          dos64_fs_ctl(shares, sizeof(shares), &length, &use, sizeof(use), &given, DOS64_FSCTL_FUNC_NET_VIEW, "SMB", 0,
+                       DOS64_FSCTL_FSDNAME),
+          0);
+    check_true("  as many", count >= 0 && length == (uint64_t)count * sizeof(dos64_net_share));
+    check_true("  the logon not given back", given == 0 && !use.user[0] && !use.password[0]);
+
+    given  = sizeof(use);
+    length = 0;
+    check("the shares in one share's room",
+          dos64_fs_ctl(shares, sizeof(shares[0]), &length, &use, sizeof(use), &given, DOS64_FSCTL_FUNC_NET_VIEW, "SMB",
+                       0, DOS64_FSCTL_FSDNAME),
+          -DOS64_E_BUFFER_TOO_SMALL);
+    check_true("  the room all of them take", count >= 0 && length == (uint64_t)count * sizeof(dos64_net_share));
+}
+
 int main(int argc, char *argv[])
 {
     dos64_fs_attach_info info;
     char                 root[4];
 
-    if(argc != 2 || strlen(argv[1]) != 2 || argv[1][1] != ':')
+    if(argc < 2 || argc > 3 || strlen(argv[1]) != 2 || argv[1][1] != ':')
     {
-        puts("IFSTEST drive:");
+        puts("IFSTEST drive: [\\\\server]");
         return 2;
     }
 
@@ -118,6 +165,26 @@ int main(int argc, char *argv[])
     check("a driver there is not", dos64_fs_ctl(NULL, 0, NULL, NULL, 0, NULL, 2, "NOSUCH", 0, DOS64_FSCTL_FSDNAME),
           -DOS64_E_INVALID_DRIVE);
     check("attach to a local driver", dos64_fs_attach("Y:", fsd, NULL, 0, DOS64_FS_ATTACH), -DOS64_E_NO_REDIRECTOR);
+
+    // The network's functions: by name, to a network client's driver alone.
+    char server[] = "SERVER";
+
+    check("a network function by a path",
+          dos64_fs_ctl(NULL, 0, NULL, server, sizeof(server), NULL, DOS64_FSCTL_FUNC_NET_SERVER_TIME, root, 0,
+                       DOS64_FSCTL_PATHNAME),
+          -DOS64_E_INVALID_FUNCTION);
+    check("a network function to a local driver",
+          dos64_fs_ctl(NULL, 0, NULL, server, sizeof(server), NULL, DOS64_FSCTL_FUNC_NET_SERVER_TIME, fsd, 0,
+                       DOS64_FSCTL_FSDNAME),
+          -DOS64_E_NO_REDIRECTOR);
+    check("a network function to no driver",
+          dos64_fs_ctl(NULL, 0, NULL, server, sizeof(server), NULL, DOS64_FSCTL_FUNC_NET_VIEW, "NOSUCH", 0,
+                       DOS64_FSCTL_FSDNAME),
+          -DOS64_E_NO_REDIRECTOR);
+    check("a function of DOS64's past the network's",
+          dos64_fs_ctl(NULL, 0, NULL, NULL, 0, NULL, 0x8200, fsd, 0, DOS64_FSCTL_FSDNAME), -DOS64_E_INVALID_FUNCTION);
+
+    if(argc == 3) network(argv[2]);
 
     // Searches left open: each goes on with the entries a search alone gives, in their order.
     enum

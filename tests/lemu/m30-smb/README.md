@@ -2,8 +2,9 @@
 
 Checks SMB.IFS, the SMB client as a remote file system driver (D392): loaded by `IFS=` and DEVLOAD, drives that
 `NET USE` attaches with `FS_ATTACH`, shares named by UNC names without a letter, NET VIEW, NET TIME and NET PASSWORD
-through `FS_FSCTL`, printers attached as `\DEV\LPTn`, and sharing modes and locks that the server checks for DOS64's
-own programs too. M15's network steps 5 to 8 and 12, and M23's printers, cover the rest.
+through `FS_FSCTL`, which NET sends with `dos64_fs_ctl()`, printers attached as `\DEV\LPTn`, and sharing modes and
+locks that the server checks for DOS64's own programs too. M15's network steps 5 to 8 and 12, and M23's printers, cover
+the rest.
 
 ## Setup
 
@@ -51,11 +52,13 @@ below is the host's user name, whose Samba password is `Dos64Test!`.
    passed`, and `C:\TESTS\NETPRINT` gives M23's step 6 output, its `5F03 Y:` and `5F04 Y:` through NET's own system
    calls (`5F03 Y: error 0055` when Y: is still connected from an earlier step).
 8. **NET's other commands.** `NET VIEW \\10.0.2.100` lists `share` (Disk) and `printer` (Print); `NET TIME
-   \\10.0.2.100` the host's clock. `NET USE Y: \\10.0.2.100\share wrong /USER:name` gives error 65,
-   `\\10.0.2.100\nothing` error 67, `NET USE Q: \\10.0.2.99\share` error 53; `NET USE * \\10.0.2.100\share` connects
-   Z:. `NET PASSWORD wrong New64Pass!` gives error 65; `NET PASSWORD \\10.0.2.100 name Dos64Test! New64Pass!`, `NET USE
-   Y: \\10.0.2.100\share New64Pass! /USER:name` and `NET PASSWORD \\10.0.2.100 name New64Pass! Dos64Test!` each
-   complete successfully.
+   \\10.0.2.100` the host's clock: both through `dos64_fs_ctl()`. `C:\TESTS\IFSTEST C: \\10.0.2.100` ends with
+   `IFSTEST: passed`, NET's own system calls and `dos64_fs_ctl()` giving the same clock and shares as NET LOGON's user,
+   and the network functions refused by a path or to FAT. `NET USE Y: \\10.0.2.100\share wrong /USER:name` gives error
+   65, `\\10.0.2.100\nothing` error 67, `NET USE Q: \\10.0.2.99\share` error 53; `NET USE * \\10.0.2.100\share`
+   connects Z:. `NET PASSWORD wrong New64Pass!` gives error 65; `NET PASSWORD \\10.0.2.100 name Dos64Test! New64Pass!`,
+   `NET USE Y: \\10.0.2.100\share New64Pass! /USER:name` and `NET PASSWORD \\10.0.2.100 name New64Pass! Dos64Test!`
+   each complete successfully.
 9. **Sharing and locks through the server.** `ECHO hello world from a shared file> X:\SHARE.TXT`, then
    `C:\TESTS\HOLDTEST X:\SHARE.TXT 12 0 0 C:\TESTS\HOLDTEST X:\SHARE.TXT 40 0 0`: `open 5`, `read 10`, `open -32`;
    `C:\TESTS\HOLDTEST X:\SHARE.TXT 42 2 3 C:\TESTS\HOLDTEST X:\SHARE.TXT 42 3 1`: `lock 0`, then `open 6`, `read -33`,
