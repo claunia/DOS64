@@ -148,16 +148,16 @@ if(NOT host_target STREQUAL DOS64_TOOLCHAIN_DIR)
     file(REMOVE "${DOS64_SDK_HOST}")
     file(CREATE_LINK "${DOS64_TOOLCHAIN_DIR}" "${DOS64_SDK_HOST}" SYMBOLIC)
 endif()
-find_program(DOS64_CCACHE ccache)
 
 # ccache, where there is one, speeds up the builds the SDK makes again: its runtimes', its programs' and LLVM's for
 # DOS64. LLVM's build takes it through LLVM_CCACHE_BUILD, the others through the compiler launcher. LLVM's precompiled
 # headers are left out then: its ccache settings (pch_defines) let a precompiled header made in one build folder be
 # given back to another, where it names the first one's files and the compiler refuses it, as CI's cache did when its
 # builds moved from uefi-debug to uefi-release.
-if(DOS64_CCACHE)
+if(DOS64_CCACHE_LAUNCHER)
     set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON)
-    set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE}")
+    set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE_LAUNCHER}"
+                   "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE_LAUNCHER}")
 else()
     set(host_llvm_ccache "")
     set(sdk_ccache "")
