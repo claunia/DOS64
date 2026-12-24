@@ -251,6 +251,9 @@ the folder (see `tests/lemu/README.md`).
 |           | Zstandard and LZO and a RAID 0 volume over two whole disks: two `IFS=` lines showing the default
 |           | subvolume and `@home` as two drives, DIR with aliases, TYPE, COPY, XCOPY /S checked by MD5DEEP, nothing
 |           | written
+|           | `tests/lemu/m30-smb`: SMB.IFS with a private Samba: NET USE of drives and printers, UNC names in DIR,
+|           | COPY, REN, DEL, RD and a program run from a share, NET VIEW, TIME and PASSWORD, sharing and locks met
+|           | through the server, IFS= and SMB1
 
 ### Debugging with LEMU
 

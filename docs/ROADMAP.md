@@ -2240,7 +2240,7 @@ first driver converted to it.
       installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
       adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
       again, the kernel's size before and after said, and their HELP topics
-- [ ] SMB.SYS converted to an installable file system, `SMB.IFS` (D392), with `<dos64/driver.h>`'s ABI 17, which removes
+- [x] SMB.SYS converted to an installable file system, `SMB.IFS` (D392), with `<dos64/driver.h>`'s ABI 17, which removes
       the redirector's functions, in a commit of its own: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`) whose
       drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with `FS_VERIFYUNCNAME`,
       NET VIEW, NET PASSWORD and NET TIME as `FS_FSCTL`, network printers as attached `\DEV\LPTn` devices, in place of

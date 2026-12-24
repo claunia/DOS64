@@ -123,3 +123,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m30-ext4](m30-ext4/)       | M30: EXT4.IFS reading ext2, ext3 and ext4 disks Linux made, a dirty one among them
 | [m30-ntfs](m30-ntfs/)       | M30: NTFS.IFS reading NTFS partitions, compressed and compact files among them
 | [m30-btrfs](m30-btrfs/)     | M30: BTRFS.IFS reading btrfs disks mkfs.btrfs made, subvolumes and a RAID 0 volume
+| [m30-smb](m30-smb/)         | M30: SMB.IFS, the SMB client as a file system driver: drives, UNC names, printers
