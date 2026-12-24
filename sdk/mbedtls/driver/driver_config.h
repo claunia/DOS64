@@ -11,9 +11,10 @@
  * @brief mbedTLS's configuration for loadable drivers: libmbedcrypto_driver's primitives, without SIMD.
  *
  * Drivers run in the kernel, built with -mgeneral-regs-only and without a C library: this configuration has only the
- * primitives a driver such as SMB.SYS needs (hashes, AES and its modes, CMAC, through the md and cipher layers), no
- * PSA, no AES-NI or other vector code, and memory from the kernel through mbedTLS's platform layer. A driver compiles
- * with -DMBEDTLS_CONFIG_FILE="<mbedtls/driver_config.h>" and links libmbedcrypto_driver.
+ * primitives a driver such as SMB.SYS needs (hashes, AES and its modes, CMAC, through the md and cipher layers, and
+ * the big numbers of AFP.IFS's Diffie-Hellman logons), no PSA, no AES-NI or other vector code, and memory from the
+ * kernel through mbedTLS's platform layer. A driver compiles with -DMBEDTLS_CONFIG_FILE="<mbedtls/driver_config.h>"
+ * and links libmbedcrypto_driver.
  */
 
 #ifndef DOS64_MBEDTLS_DRIVER_CONFIG_H
@@ -33,6 +34,10 @@
 #define MBEDTLS_SHA256_C
 #define MBEDTLS_SHA384_C
 #define MBEDTLS_SHA512_C
+
+// Big numbers, for AFP.IFS's Diffie-Hellman logons (D398).
+#define MBEDTLS_BIGNUM_C
+#define MBEDTLS_NO_UDBL_DIVISION  // No 128-bit division: drivers link no compiler runtime.
 
 // Memory from the kernel; no stdio, no time.
 #define MBEDTLS_PLATFORM_C

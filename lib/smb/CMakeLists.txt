@@ -16,17 +16,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# lib/smb: SMB's hashes and ciphers, and NTLMv2 in SPNEGO, which SMB.SYS's client and SERVER.EXE share; both compile
-# its sources, and the host builds it for the tests.
+# lib/smb: SMB's hashes and ciphers, and NTLMv2 in SPNEGO, which SMB.SYS's client and SERVER.EXE share, and whose DES
+# and MD5 AFP.IFS's logons use (D398); each compiles its sources, and the host builds it for the tests.
 
 # mbedTLS's primitives, as SMB.SYS links them from the SDK (libmbedcrypto_driver), built for the host's tests with the
-# same configuration (D148).
+# same configuration (D148), big numbers among them for AFP.IFS's Diffie-Hellman logons (D398).
 set(mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
 set(mbedtls_driver "${PROJECT_SOURCE_DIR}/sdk/mbedtls/driver")
 
 add_library(dos64_mbedcrypto STATIC
     src/mbedtls_host.c
     "${mbedtls}/library/aes.c"
+    "${mbedtls}/library/bignum.c"
+    "${mbedtls}/library/bignum_core.c"
     "${mbedtls}/library/ccm.c"
     "${mbedtls}/library/cipher.c"
     "${mbedtls}/library/cipher_wrap.c"

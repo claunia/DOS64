@@ -340,8 +340,9 @@ each wait.
 
 The SDK holds mbedTLS's primitives built for drivers, without the vector registers and with the kernel's memory:
 `libmbedcrypto_driver.a`, configured by `<mbedtls/driver_config.h>`. It has AES, in CBC, CTR, GCM and CCM modes,
-CMAC, MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512, and mbedTLS's cipher and message digest layers over them.
-It has no random generator, for which a driver calls `dos64k_random()`, and no public key cryptography.
+CMAC, MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512, mbedTLS's cipher and message digest layers over them, and
+its big numbers, with which a driver computes a Diffie-Hellman key exchange (`mbedtls_mpi_exp_mod()`). It has no
+random generator, for which a driver calls `dos64k_random()`, and no public key cryptography of its own.
 
 A driver compiles with that configuration, which every source including mbedTLS's headers must see, and links the
 library before the kernel's:

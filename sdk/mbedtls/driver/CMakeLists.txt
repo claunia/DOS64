@@ -18,6 +18,8 @@ add_library(mbedcrypto_driver STATIC
     platform.c
     string.c
     "${library}/aes.c"
+    "${library}/bignum.c"
+    "${library}/bignum_core.c"
     "${library}/ccm.c"
     "${library}/cipher.c"
     "${library}/cipher_wrap.c"
