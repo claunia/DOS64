@@ -197,7 +197,12 @@ the folder (see `tests/lemu/README.md`).
 |           | into an inlined call, over and out of calls and over the C library's, stops at a function, at lines
 |           | with a condition and a hit count, on the write of a variable it watches by name and on Ctrl+Break
 |           | (QEMU's `sendkey`) in a loop without system calls; and a breakpoint set before `DBGTEST.EXE` is loaded
-|           | waits for `TESTDLL.DLL` and stops in it
+|           | waits for `TESTDLL.DLL` and stops in it.
+|           | `tests/lemu/m29-inspect/inspect.sh`: DEBUG stops `DBGEXPR.EXE` (C) and `DBGEXPRX.EXE` (C++) in
+|           | `TESTDLL.DLL` and shows the call stack through the DLL, the programs and the C library, each frame's
+|           | arguments and locals, structures, a class with its base, a template's instance, arrays, strings and
+|           | enumerations, sets variables that the programs then print, watches a variable by `@name` and an element
+|           | of an array, and shows expressions at a stop
 
 ### Debugging with LEMU
 
