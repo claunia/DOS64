@@ -35,8 +35,8 @@ with where each was loaded and where its debugging information came from:
 ....
 C:\SHAPES>DEBUG SHAPES.EXE
 -.DLL
-0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
-0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
+0000000100783000 0000000100805FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100806000 000000010084FFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
 ....
 
 The addresses are those at which DOS64 loaded the images this time. The program's debugging information gives its
@@ -50,10 +50,10 @@ its address and whether it is a function, data, or a name a DLL exports:
 
 ....
 -.SYM *area*
-00000001007116C0  function  add_area
-0000000100794150  function  geom_area
+00000001007846C0  function  add_area
+0000000100807150  function  geom_area
 -.SYM total
-00000001007472E0  data      total
+00000001007BA2E0  data      total
 ....
 
 `add_area` is a static function of SHAPES.EXE, which no table but its debugging information names; `geom_area` is
@@ -66,11 +66,11 @@ indexterm:[lines]
 
 ....
 -.LINE add_area
-00000001007116C0  add_area  C:\SHAPES\SHAPES.C:9
+00000001007846C0  add_area  C:\SHAPES\SHAPES.C:9
 -.LINE SHAPES.C:12
-C:\SHAPES\SHAPES.C:12  00000001007116D8  add_area+18
+C:\SHAPES\SHAPES.C:12  00000001007846D8  add_area+18
 -.LINE GEOM.C:7
-C:\SHAPES\GEOM.C:7  0000000100794159  geom_area+9
+C:\SHAPES\GEOM.C:7  0000000100807159  geom_area+9
 ....
 
 `add_area` begins on line 9, its opening brace; line 12, `total += area;`, begins 18h bytes into it. The file is
@@ -85,17 +85,21 @@ MS-DOS DEBUG's commands take `@` and a name where they take an address. `U` show
 [%autofit]
 ....
 -U @add_area L 20
-00000001007116C0 4883EC38             SUB     RSP,+38
-00000001007116C4 48894C2430           MOV     [RSP+30],RCX
-00000001007116C9 488B4C2430           MOV     RCX,[RSP+30]
-00000001007116CE FF15443D0300         CALL    QWORD PTR [0000000100745418]
-00000001007116D4 8944242C             MOV     [RSP+2C],EAX
-00000001007116D8 8B44242C             MOV     EAX,[RSP+2C]
-00000001007116DC 0305FE5B0300         ADD     EAX,[00000001007472E0]
+00000001007846C0 4883EC38             SUB     RSP,+38
+00000001007846C4 48894C2430           MOV     [RSP+30],RCX
+00000001007846C9 488B4C2430           MOV     RCX,[RSP+30]
+00000001007846CE FF15443D0300         CALL    QWORD PTR [00000001007B8418]
+00000001007846D4 8944242C             MOV     [RSP+2C],EAX
+00000001007846D8 8B44242C             MOV     EAX,[RSP+2C]
+00000001007846DC 0305FE5B0300         ADD     EAX,[00000001007BA2E0]
 ....
 
-The call through `[0000000100745418]` is the call of `geom_area`, in the DLL, through the program's table of
-imports. Line 12 begins at `00000001007116D8`, as `.LINE` said, and adds `total`, at `00000001007472E0`, to the area.
+The call through `[00000001007B8418]` is the call of `geom_area`, in the DLL, through the program's table of
+imports. Line 12 begins at `00000001007846D8`, as `.LINE` said, and adds `total`, at `00000001007BA2E0`, to the area.
+
+`U` takes a function from its first instruction, so that its prologue shows: the two instructions that make room on
+the stack and keep the argument there. Every other command takes `@add_area` as the end of that prologue,
+`00000001007846C9`, where the function's own code begins.
 
 === Running to a Line
 
@@ -104,16 +108,16 @@ imports. Line 12 begins at `00000001007116D8`, as `.LINE` said, and adds `total`
 [%autofit]
 ....
 -G @SHAPES.C:12
-RAX=000000000000000C  RBX=00000001008DE040  RCX=0000000100747010  RDX=00000001008DE040
-RSI=00000001008DE010  RDI=0000000000000001  RBP=00000001008DDF50  RSP=00000001008DDEE0
-R8 =00000001008DE010  R9 =0000000000000000  R10=00000001008DE000  R11=00000001008DE030
-R12=00000001008DE053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=00000001008DE065
-RIP=00000001007116D8  NV UP EI PL NZ NA PE NC
-00000001007116D8 8B44242C             MOV     EAX,[RSP+2C]  [00000001008DDF0C]=0000000C
+RAX=000000000000000C  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846D8  NV UP EI PL NZ NA PE NC
+00000001007846D8 8B44242C             MOV     EAX,[RSP+2C]  [0000000100950F0C]=0000000C
 ....
 
 The program stopped before line 12. `geom_area` has returned the first rectangle's area, 12, which is 0Ch in RAX and
-in the local variable `area`, on the stack at `00000001008DDF0C`.
+in the local variable `area`, on the stack at `0000000100950F0C`.
 
 === Looking at Variables
 
@@ -123,10 +127,10 @@ three rectangles of two `int` each:
 [%autofit]
 ....
 -D @total L 4
-00000001007472E0  00 00 00 00                                       ....
+00000001007BA2E0  00 00 00 00                                       ....
 -D @shapes L 18
-0000000100747010  03 00 00 00 04 00 00 00-0A 00 00 00 02 00 00 00   ................
-0000000100747020  05 00 00 00 05 00 00 00                           ........
+00000001007BA010  03 00 00 00 04 00 00 00-0A 00 00 00 02 00 00 00   ................
+00000001007BA020  05 00 00 00 05 00 00 00                           ........
 ....
 
 The bytes are read in the processor's order, the lowest first: the rectangles are 3 by 4, 10 by 2 and 5 by 5.
@@ -135,70 +139,67 @@ Showing variables in their own types is the subject of <<variables>>.
 === Stopping When a Variable Changes
 
 `.WP` sets a watchpoint: the program stops when it writes the memory watched. Here it watches the 4 bytes of `total`,
-at the address `.SYM` gave, and `G` runs on until line 12 writes them; `.LINE` then tells where the program is:
+at the address `.SYM` gave, and `G` runs on until line 12 writes them. DEBUG says which watchpoint stopped the
+program, shows the registers, and then the line it stopped in, with its text when it finds the source file:
 
 [%autofit]
 ....
--.WP 0x1007472E0 W 4
-Watchpoint 0: write of 4 bytes at 00000001007472E0
+-.WP 0x1007BA2E0 W 4
+Watchpoint 0: write of 4 bytes at 00000001007BA2E0
 -G
-Watchpoint 0 (write at 00000001007472E0)
-RAX=000000000000000C  RBX=00000001008DE040  RCX=0000000100747010  RDX=00000001008DE040
-RSI=00000001008DE010  RDI=0000000000000001  RBP=00000001008DDF50  RSP=00000001008DDEE0
-R8 =00000001008DE010  R9 =0000000000000000  R10=00000001008DE000  R11=00000001008DE030
-R12=00000001008DE053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=00000001008DE065
-RIP=00000001007116E8  NV UP EI PL NZ NA PE NC
-00000001007116E8 8B44242C             MOV     EAX,[RSP+2C]  [00000001008DDF0C]=0000000C
--.LINE 0x1007116E8
-00000001007116E8  add_area+28  C:\SHAPES\SHAPES.C:13:12
+Watchpoint 0 (write at 00000001007BA2E0)
+RAX=000000000000000C  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846E8  NV UP EI PL NZ NA PE NC
+00000001007846E8 8B44242C             MOV     EAX,[RSP+2C]  [0000000100950F0C]=0000000C
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13
+   13      return area;
+-.LINE 0x1007846E8
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13:12
 -.WPC *
 ....
 
 A watchpoint stops the program after the instruction that wrote, so it stands at the next one, which is line 13's,
-`return area;`; the 12 after the colon is the column. `.WPC *` clears the watchpoint. <<watchpoints>> tells
+`return area;`. `.LINE` gives the column too, 12 after the colon. `.WPC *` clears the watchpoint. <<watchpoints>> tells
 more of them.
 
 === Into the DLL
 
 A name in the DLL is an address as good as one in the program. `G @geom_area` runs to the DLL's function, which the
-program calls again for the second rectangle, after printing the first:
+program calls again for the second rectangle, after printing the first. As for every command but `U`, `@geom_area` is
+where the function's body begins, after its prologue, so that its argument is where its debugging information says:
 
 [%autofit]
 ....
 -G @geom_area
 Shape 0: 12
-RAX=0000000000000008  RBX=00000001008DE040  RCX=0000000100747018  RDX=00000001007434F0
-RSI=00000001008DE010  RDI=0000000000000001  RBP=00000001008DDF50  RSP=00000001008DDED8
-R8 =00000001008DDA8C  R9 =00000001007242AF  R10=0000000000000000  R11=0000000000000246
-R12=00000001008DE053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=00000001008DE065
-RIP=0000000100794150  NV UP EI PL NZ NA PO NC
-0000000100794150 4883EC10             SUB     RSP,+10
--.SYM 0x100794150
-0000000100794150  geom_area
+RAX=0000000000000008  RBX=0000000100951040  RCX=00000001007BA018  RDX=00000001007B64F0
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100950A8C  R9 =00000001007972AF  R10=0000000000000000  R11=0000000000000246
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=0000000100807159  NV UP EI PL NZ NA PO NC
+0000000100807159 488B442408           MOV     RAX,[RSP+08]  [0000000100950ED0]=00000001007BA018
+-.SYM 0x100807159
+0000000100807159  geom_area+9
 ....
 
-RCX holds the function's argument, `r`: the address of the second rectangle, `0000000100747018`, 8 bytes past the
-first. `T` runs one instruction, and `P` the next, which it would step over if it were a call:
+`geom_area+9` is the first instruction of line 7 of GEOM.C, as `.LINE GEOM.C:7` gave. RCX still holds the
+function's argument, `r`: the address of the second rectangle, `00000001007BA018`, 8 bytes past the first. `T` runs
+one instruction, which loads `r` into RAX; `P` would run one too, stepping over a call:
 
 [%autofit]
 ....
 -T
-RAX=0000000000000008  RBX=00000001008DE040  RCX=0000000100747018  RDX=00000001007434F0
-RSI=00000001008DE010  RDI=0000000000000001  RBP=00000001008DDF50  RSP=00000001008DDEC8
-R8 =00000001008DDA8C  R9 =00000001007242AF  R10=0000000000000000  R11=0000000000000246
-R12=00000001008DE053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=00000001008DE065
-RIP=0000000100794154  NV UP EI PL NZ NA PO NC
-0000000100794154 48894C2408           MOV     [RSP+08],RCX  [00000001008DDED0]=0000000100747250
--P
-RAX=0000000000000008  RBX=00000001008DE040  RCX=0000000100747018  RDX=00000001007434F0
-RSI=00000001008DE010  RDI=0000000000000001  RBP=00000001008DDF50  RSP=00000001008DDEC8
-R8 =00000001008DDA8C  R9 =00000001007242AF  R10=0000000000000000  R11=0000000000000246
-R12=00000001008DE053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=00000001008DE065
-RIP=0000000100794159  NV UP EI PL NZ NA PO NC
-0000000100794159 488B442408           MOV     RAX,[RSP+08]  [00000001008DDED0]=0000000100747018
+RAX=00000001007BA018  RBX=0000000100951040  RCX=00000001007BA018  RDX=00000001007B64F0
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100950A8C  R9 =00000001007972AF  R10=0000000000000000  R11=0000000000000246
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=000000010080715E  NV UP EI PL NZ NA PO NC
+000000010080715E 8B00                 MOV     EAX,[RAX]  [00000001007BA018]=0000000A
 ....
 
-The program is now at `0000000100794159`, the first instruction of line 7 of GEOM.C, as `.LINE GEOM.C:7` gave.
 `G` without an address runs it to its end:
 
 ....

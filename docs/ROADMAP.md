@@ -2167,10 +2167,12 @@ a program through the kernel's debugging system calls (D054); this milestone add
       (Started in `docs/debug`, target `manual_debug`, `DEBUG.pdf` in the DOCS package. Written, with examples run on
       DOS64: the frame (About This Book, three parts, the index), debugging information, building with it, debug
       files and where DEBUG finds them (the image, `NAME.DBG`, the symbol tree, `DBGPATH`), starting DEBUG, a first
-      session (`.DLL`, `.SYM`, `.LINE`, `@` addresses, `G` to a line, a watchpoint, into a DLL), watchpoints, and the
-      reference of MS-DOS DEBUG's commands and of `.DLL`, `.LINE`, `.SYM`, `.WP` and `.WPC`. Outlines marked "to be
-      written": PDB files, DOS64's own debug files, debug packages, stepping and breakpoints, the call stack, variables
-      and expressions, watching variables by name, the full-screen view, and the reference entries of their commands.)
+      session (`.DLL`, `.SYM`, `.LINE`, `@` addresses, `G` to a line, a watchpoint, into a DLL), watchpoints and
+      watching variables by name, stepping and breakpoints (`.S`, `.N`, `.O`, Ctrl+Break, `.BP` with conditions and
+      counts, `.BL`, `.BC`, `.BD`, `.BE`), the call stack, variables and expressions in C and C++ (`.K`, `.F`, `.V`,
+      `.P`, `.W`, `.WL`, `.WC`), and the reference of MS-DOS DEBUG's commands and of every dot command. Outlines
+      marked "to be written": PDB files, DOS64's own debug files, debug packages, the full-screen view and its
+      command's entry.)
 
 **Exit criteria:** in LEMU, DEBUG stops a C and a C++ program built by the SDK with debugging information at a
 function and a line, steps through their source into and out of a DLL, shows the call stack, arguments, locals,

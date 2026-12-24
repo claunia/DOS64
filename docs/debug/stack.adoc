@@ -16,50 +16,355 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The book's chapter on the call stack, the variables and expressions, still to be written.
+// The book's chapter on the call stack, the variables and expressions: .K, .F, .V, .P, .W, .WL and .WC.
 
 [[variables]]
 == The Call Stack, Variables and Expressions
 
 indexterm:[call stack]
 indexterm:[expressions]
-NOTE: To be written. This chapter will describe where the program is in its calls, and its variables in their C and
-C{pp} types, as DEBUG's commands for them are finished.
+Stopped in a program built with debugging information, DEBUG tells which calls led to where the program is, and
+shows the variables of each call in their C and C{pp} types: numbers as numbers, structures with their members,
+strings as text. This chapter stops SHAPES.EXE in `geom_area` and looks around.
 
 === The Call Stack
 
-NOTE: To be written. This section will describe listing the calls that led to the current line, each with its
-function, its arguments, its file and its line, through the program's DLLs and the C library.
+indexterm:[.K]
+`.K` lists the calls that led to where the program stopped, the _call stack_, one _frame_ for each call: its number,
+the address where the program is in it, its function with its arguments, and its file and line. Frame 0 is where the
+program stopped; frame 1 is the call that called it, and so on to the program's start. The frame chosen is marked
+with `>`:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-G @geom_area
+RAX=0000000000000000  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=0000000100807159  NV UP EI PL NZ NA PO NC
+0000000100807159 488B442408           MOV     RAX,[RSP+08]  [0000000100950ED0]=00000001007BA010
+-.K
+>0  0000000100807159  geom_area(r=0x00000001007BA010)  C:\SHAPES\GEOM.C:7
+ 1  00000001007846D4  add_area(r=0x00000001007BA010)  C:\SHAPES\SHAPES.C:10
+ 2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+ 3  00000001007843D9  SHAPES.EXE+13D9
+....
+
+`geom_area`, in GEOM.DLL, was called by `add_area`, in SHAPES.EXE, at line 10, which `main` called at line 19. The
+address of a caller's frame is where the program goes on in it once the call returns, and its line is the call's.
+Frame 3 is the C library's start of the program, which has no debugging information: it is named by its place in
+the program. The stack is followed through the program, its DLLs and the C library, by the call frame information
+the compiler writes into every image; a function the compiler inlined has a frame of its own, above the one of the
+function it was inlined into, as in the source.
+
+Arguments are shown briefly in `.K`: a pointer by its address, a structure or an array as `{...}`.
 
 === Choosing a Frame
 
-NOTE: To be written. This section will describe moving between the calls of the stack, so that the variables shown
-are those of the call chosen.
+indexterm:[.F]
+The variables seen are those of one frame, the one chosen. Each stop chooses frame 0. `.F` and a number chooses
+another; `.F` alone shows the frame chosen:
+
+....
+-.F 1
+>1  00000001007846D4  add_area(r=0x00000001007BA010)  C:\SHAPES\SHAPES.C:10
+-.F 2
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.F
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.F 0
+>0  0000000100807159  geom_area(r=0x00000001007BA010)  C:\SHAPES\GEOM.C:7
+....
+
+The registers of a frame other than 0 are those the call keeps, which the call frame information gives: the stack
+pointer, the frame pointer, and the registers a function saves for its caller. A variable that the compiler kept in
+another register cannot be shown there: DEBUG says that the register is not known in this frame.
 
 === Arguments and Local Variables
 
-NOTE: To be written. This section will describe showing the arguments and the local variables of the call chosen.
+indexterm:[.V]
+`.V` shows the arguments and the local variables of the frame chosen, each as C declares it, with its value:
+
+....
+-.V
+const struct rect *r = 0x00000001007BA010
+int area = 1
+-.F 1
+>1  00000001007846D4  add_area(r=0x00000001007BA010)  C:\SHAPES\SHAPES.C:10
+-.V
+const struct rect *r = 0x00000001007BA010
+int area = 1
+-.F 2
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.V
+int i = 0
+....
+
+`area` is 1 in `geom_area`, which has not yet run its line 7, and in `add_area`, which is still in the call of line
+10: a variable has a value only once the program has stored one, and until then shows what its place held. A local
+variable of a block is shown only while the program is in the block. A variable that the compiler kept nowhere at
+that point of an optimised program is said to be optimized out, or not available there.
 
 === Expressions
 
-NOTE: To be written. This section will describe the C and C{pp} expressions DEBUG evaluates: variables, members,
-indexing, pointers, casts, arithmetic, comparisons and registers.
+indexterm:[.P]
+`.P` evaluates an expression as C writes it, in the frame chosen, and shows its value in its type:
+
+....
+-.P *r
+(const struct rect) {width = 3, height = 4}
+-.P r->width * r->height
+(int) 12
+-.F 2
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.P shapes
+(struct rect [3]) {{width = 3, height = 4}, {width = 10, height = 2}, {width = 5, height = 5}}
+-.P shapes[1]
+(struct rect) {width = 10, height = 2}
+-.P &shapes[2]
+(struct rect *) 0x00000001007BA020
+-.P shapes[i].height + 1
+(int) 5
+-.P (char)('A' + i)
+(char) 65 'A'
+-.P $rip
+(void (*)(void)) 0x000000010078467E <main+3E>
+-.P nosuch
+No symbol "nosuch" in the current context
+-.F 0
+>0  0000000100807159  geom_area(r=0x00000001007BA010)  C:\SHAPES\GEOM.C:7
+-.P rcx
+(long long) 4303069200
+-.P $rsp
+(void *) 0x0000000100950EC8
+....
+
+In frame 0, `geom_area`'s, `r` is its argument; in frame 2, `main`'s, `i` is its loop's variable, and `shapes` the
+program's static array. `$rip` in frame 2 is where `main` goes on once `add_area` returns, a pointer to code; `rcx`,
+with no variable of that name, is the register, in frame 0, where it is known: 4303069200 is 1007BA010h, the address
+`r` holds.
+
+An expression has:
+
+* variables, by their names: the frame's locals and arguments, the innermost block's first, then the static
+  variables of its source file, then the global variables of the program and of its DLLs;
+* members, `a.b` and `p\->b`, elements, `a[i]`, and `*` and `&`;
+* casts to the program's types and to C's own: `(struct rect *)p`, `(unsigned char)c`, `(long long)x`;
+* C's arithmetic, its comparisons and its logical operators, with its precedence and conversions, the right of
+  `&&` and `||` evaluated only when the left does not decide;
+* numbers as C writes them, `10`, `0x1F`, `017`, `10u`, `1.5`, and characters, `'A'`;
+* registers: `$rax` to `$r15` and `$rip`, or their names alone where no variable has them.
+
+The operators are those of C:
+
+....
++  -  *  /  %  <<  >>  &  |  ^  ~  !  <  >  <=  >=  ==  !=  &&  ||  =
+....
+
+Types are those of the program, and C's own for numbers and registers, with DOS64's sizes: an `int` and a `long`
+have 4 bytes, a `long long` and a pointer 8. A name that is no variable, no function and no register is said to be
+no symbol, as `nosuch` above.
 
 === Values in Their Types
 
-NOTE: To be written. This section will describe how values are shown: structures and classes with their members,
-arrays, strings, enumerations by their names, and pointers.
+Each value is shown after its type in parentheses:
+
+* integers in decimal, and characters with their character, `(char) 65 'A'`;
+* enumerations by the name of their value, and a value made of several names as `(A | B)`;
+* pointers in hexadecimal, with the string a `char` pointer points to, or the function a pointer to code is in,
+  `<main+3E>`;
+* structures and classes with their members, between braces, and arrays with their elements, at most 100 of them;
+* `char` arrays as strings.
 
 === Changing a Variable
 
-NOTE: To be written. This section will describe setting a variable or a member to the value of an expression.
+`.P` with an assignment, `=`, sets a variable, a member, an element, what a pointer points to, or a register of frame
+0, to the value of the expression on the right, converted to its type as C converts it, and shows its new value:
+
+....
+-.P total
+(int) 0
+-.P total = 100
+(int) 100
+....
+
+The program goes on with the new value: run to its end, it adds the areas to 100 instead of 0.
 
 === Expressions Shown at Every Stop
 
-NOTE: To be written. This section will describe keeping expressions that DEBUG shows each time the program stops, and
-listing and clearing them.
+indexterm:[.W]
+indexterm:[.WL]
+indexterm:[.WC]
+`.W` keeps an expression, which DEBUG then shows at every stop, in the frame of the stop, after the line where the
+program stopped. `.WL` lists the expressions kept, with their numbers and their values; `.WC` clears one by its
+number, or all of them with `*`:
+
+[%autofit]
+....
+-.W total
+0: total = (int) 100
+-.W *r
+1: *r = (const struct rect) {width = 3, height = 4}
+-.WL
+0: total = (int) 100
+1: *r = (const struct rect) {width = 3, height = 4}
+-.N
+000000010080716D  geom_area+1D  C:\SHAPES\GEOM.C:9
+    9      return area;
+0: total = (int) 100
+1: *r = (const struct rect) {width = 3, height = 4}
+-.WC 1
+-.WL
+0: total = (int) 100
+-.WC *
+-G
+Shape 0: 12
+Shape 1: 20
+Shape 2: 25
+Total: 157
+
+Program terminated normally (0)
+-Q
+....
 
 === C{pp} Programs
 
-NOTE: To be written. This section will describe what is particular to C{pp} programs: their names as written,
-classes with their bases, references, and templates.
+indexterm:[C{pp}]
+A C{pp} program is debugged as a C program is, with what C{pp} adds: names in namespaces and classes, written as in the
+source, `this` and its members, base classes, references and templates. AREAS.CPP, built with `CLANG{pp} -g`, measures
+a rectangle, a class derived from another:
+
+[source,cpp]
+----
+// AREAS.CPP: the areas of shapes, with classes.
+#include <cstdio>
+
+namespace geo
+{
+enum class kind { square, oblong };
+
+class shape
+{
+public:
+    explicit shape(int id) : id(id) {}
+    virtual ~shape() = default;
+    virtual int area() const = 0;
+    int id;
+};
+
+class rectangle : public shape
+{
+public:
+    rectangle(int id, int width, int height) : shape(id), width(width), height(height) {}
+    int area() const override { return width * height; }
+    kind form() const { return width == height ? kind::square : kind::oblong; }
+    int width, height;
+};
+
+template <typename T, int N> struct table
+{
+    T items[N];
+};
+}
+
+static int measure(const geo::shape &s)
+{
+    int result = s.area();
+
+    return result;
+}
+
+int main()
+{
+    geo::rectangle      r(1, 3, 4);
+    geo::table<long, 3> sums = {{0, 0, 0}};
+
+    sums.items[0] = measure(r);
+    std::printf("Area: %ld\n", sums.items[0]);
+    return 0;
+}
+----
+
+A breakpoint takes a function by its qualified name, and `.K` names the functions so:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG AREAS.EXE
+-.BP geo::rectangle::area
+Breakpoint 1 at 000000010082F7F9  geo::rectangle::area() const+9  C:\SHAPES\AREAS.CPP:21
+-.BL
+1   enabled   geo::rectangle::area  hits 0
+      000000010082F7F9  geo::rectangle::area() const+9  C:\SHAPES\AREAS.CPP:21
+-G
+Breakpoint 1, hit 1
+RAX=0000000100873038  RBX=0000000100B4F040  RCX=0000000100A3EF30  RDX=0000000000000001
+RSI=0000000100B4F010  RDI=0000000000000001  RBP=0000000100A3EF50  RSP=0000000100A3EE90
+R8 =0000000000000003  R9 =0000000000000004  R10=0000000100B4F000  R11=0000000100B4F030
+R12=0000000100B4F053  R13=FFFFFFFFFFFFFFEC  R14=0000000000000014  R15=0000000100B4F064
+RIP=000000010082F7F9  NV UP EI PL NZ NA PE NC
+000000010082F7F9 8B410C               MOV     EAX,[RCX+0C]  [0000000100A3EF3C]=00000003
+000000010082F7F9  geo::rectangle::area() const+9  C:\SHAPES\AREAS.CPP:21
+   21      int area() const override { return width * height; }
+-.K
+>0  000000010082F7F9  geo::rectangle::area(this=0x0000000100A3EF30)  C:\SHAPES\AREAS.CPP:21
+ 1  000000010082F704  measure(s={...})  C:\SHAPES\AREAS.CPP:34
+ 2  000000010082F68A  main()  C:\SHAPES\AREAS.CPP:44
+ 3  000000010082F3D9  AREAS.EXE+13D9
+....
+
+In a member function, the members of `this` are found by their names, as in the source, and those of its bases too.
+A class is shown with its bases first, each as `<`_base_`> = {...}`, and the hidden pointer to its virtual functions'
+table, `_vptr$shape`:
+
+[%autofit]
+....
+-.P *this
+(const geo::rectangle) {<geo::shape> = {_vptr$shape = 0x0000000100873038, id = 1}, width = 3, height = 4}
+-.P width * height
+(int) 12
+-.P id
+(int) 1
+-.P this->height
+(int) 4
+....
+
+A reference is shown as what it refers to, with its own type. `a::b` names what is in a namespace, a class or an
+enumeration, and an enumerator of an `enum class` takes its enumeration's name; `::name` names a global variable:
+
+[%autofit]
+....
+-.F 1
+>1  000000010082F704  measure(s={...})  C:\SHAPES\AREAS.CPP:34
+-.V
+const geo::shape &s = {_vptr$shape = 0x0000000100873038, id = 1}
+int result = 1
+-.P s
+(const geo::shape &) {_vptr$shape = 0x0000000100873038, id = 1}
+-.F 2
+>2  000000010082F68A  main()  C:\SHAPES\AREAS.CPP:44
+-.V
+geo::rectangle r = {<geo::shape> = {_vptr$shape = 0x0000000100873038, id = 1}, width = 3, height = 4}
+geo::table<long, 3> sums = {items = {0, 0, 0}}
+-.P sums
+(geo::table<long, 3>) {items = {0, 0, 0}}
+-.P geo::kind::square
+(geo::kind) square
+-.P sums.items[1] = 7
+(long) 7
+-.O
+000000010082F704  measure(geo::shape const&)+14  C:\SHAPES\AREAS.CPP:34
+   34      int result = s.area();
+-.V
+const geo::shape &s = {_vptr$shape = 0x0000000100873038, id = 1}
+int result = 1
+-G
+Area: 12
+
+Program terminated normally (0)
+-Q
+....
+
+The program printed the area that `measure` returned, 12, into `sums.items[0]`; `sums.items[1]`, set to 7, is not
+printed.

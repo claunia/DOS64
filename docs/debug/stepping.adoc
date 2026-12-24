@@ -16,41 +16,245 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The book's chapter on stepping through the source and on breakpoints, still to be written.
+// The book's chapter on stepping through the source and on breakpoints: .S, .N and .O, Ctrl+Break, and .BP, .BL,
+// .BC, .BD and .BE.
 
+[[stepping]]
 == Stepping and Breakpoints
 
 indexterm:[stepping]
 indexterm:[breakpoints]
-NOTE: To be written. This chapter will describe following a program by its source lines and stopping it where it
-matters, as DEBUG's commands for them are finished.
-
-=== Stepping by Lines
-
-NOTE: To be written. This section will describe running the program one source line at a time, into the functions a
-line calls.
-
-=== Stepping over Calls and out of Functions
-
-NOTE: To be written. This section will describe running a line without stopping in the functions it calls, running
-on until the current function returns, how inlined functions are stepped, and calls into code that has no debugging
-information.
-
-=== Stopping a Running Program
-
-NOTE: To be written. This section will describe stopping a program that runs on with kbd:[Ctrl+Break].
+A program built with debugging information can be followed by its source lines instead of its instructions, and
+stopped where something in the source happens: at a function, at a line, at a line when a condition holds. This
+chapter follows SHAPES.EXE so, in new sessions of DEBUG.
 
 === Breakpoints on Functions, Lines and Addresses
 
-NOTE: To be written. This section will describe setting breakpoints by a function's name, a file and a line, or an
-address, in the program and in its DLLs, and listing them.
+indexterm:[.BP]
+A breakpoint stops the program each time it reaches a place. `.BP` sets one, given the name of a function, a file
+and a line, or an address:
+
+....
+.BP function
+.BP file:line
+.BP address
+....
+
+A function's breakpoint is where its body begins, after the prologue that sets up its frame, where its arguments can
+be looked at; in a program built with optimisation, it is also on each place the function was inlined. A line's is on
+each place where its code begins. The file may be named without its directory, in capital or small letters. An
+address is a number as C writes it, `0x` before a hexadecimal one, or `@` and a name.
+
+DEBUG says where it put the breakpoint, with the function, file and line there, and `.BL` lists the breakpoints:
+each with its number, whether it is enabled, the place as it was written and the times it was reached, then the
+addresses it is on.
+
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-.BP add_area
+Breakpoint 1 at 00000001007846C9  add_area+9  C:\SHAPES\SHAPES.C:10
+-.BL
+1   enabled   add_area  hits 0
+      00000001007846C9  add_area+9  C:\SHAPES\SHAPES.C:10
+-G
+Breakpoint 1, hit 1
+RAX=0000000000000000  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846C9  NV UP EI PL NZ NA PO NC
+00000001007846C9 488B4C2430           MOV     RCX,[RSP+30]  [0000000100950F10]=00000001007BA010
+00000001007846C9  add_area+9  C:\SHAPES\SHAPES.C:10
+   10      int area = geom_area(r);
+....
+
+`add_area` begins at line 9, its opening brace, and its prologue takes its first 9 bytes, as `U @add_area` showed in
+<<session>>: the breakpoint is on line 10, the function's first. `G` runs the program to it. DEBUG says which
+breakpoint stopped it and how many times it has been reached, shows the registers, and then the line where the
+program is, with its text, as every source command does when it finds the source file: at the path the debugging
+information gives, beside the program, or in the current directory.
+
+A breakpoint is kept as it was written. Each time DEBUG loads a program, it finds the place again in the program and
+the DLLs loaded with it. One set before a program is loaded, or on a function of a DLL that is not loaded, waits:
+`.BL` shows it as `pending`, and it takes its place when an image that has it is loaded.
+
+DEBUG puts its breakpoints in the program only while the program runs, so that `D` and `U` show the program's own
+bytes. `G`, `P` and the steps of this chapter stop at them. A program's own `INT 3` stops it too.
+
+=== Stepping by Lines
+
+indexterm:[.S]
+`.S` runs the program to the next line: it stops where the code of a line other than the one it started on begins.
+When the line calls a function that has debugging information, `.S` goes into it, and stops at the first line of
+its body. Each stop shows the address, the function, the file and the line, and the line's text:
+
+....
+-.S
+0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+    7      int area = r->width * r->height;
+-.N
+000000010080716D  geom_area+1D  C:\SHAPES\GEOM.C:9
+    9      return area;
+....
+
+From line 10 of SHAPES.C, `.S` went into `geom_area`, in GEOM.DLL, whose debugging information is in GEOM.DBG: its
+first line, line 7 of GEOM.C. `.N` then ran line 7, to line 9.
+
+A number after `.S` or `.N` takes that many steps, showing each.
+
+=== Stepping over Calls and out of Functions
+
+indexterm:[.N]
+indexterm:[.O]
+`.N` runs the line as `.S` does, but runs the functions it calls to their return without stopping in them. `.O` runs
+the program until the function it is in returns, and stops in the function that called it:
+
+....
+-.O
+00000001007846D4  add_area+14  C:\SHAPES\SHAPES.C:10
+   10      int area = geom_area(r);
+-.N
+00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+   12      total += area;
+-.N
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13
+   13      return area;
+-.O
+000000010078467E  main+3E  C:\SHAPES\SHAPES.C:19
+   19          printf("Shape %d: %d\n", i, add_area(&shapes[i]));
+....
+
+`.O` returned from `geom_area` into `add_area`, in the middle of line 10: the call has returned, but its result is
+not stored yet in `area`. `.N` then ran the rest of line 10, line 12 and line 13; the second `.O` returned into
+`main`, in the middle of line 19, whose `printf` is still to come.
+
+A step that leaves the function by its return stops in the caller, as `.O` does. A call of a function that has no
+debugging information, as those of the C library and of a DLL built without it, is run to its return by `.S` too,
+since it has no line to stop at.
+
+A function that the compiler inlined has no call: its code is in the middle of its caller's. DEBUG follows it as if
+it were called. `.S` goes into it, and each stop names the inlined function with `in` _function_`, inlined into`
+_caller_; `.N` runs it as it runs a call, and `.O` runs until the program leaves it.
+
+A breakpoint, a watchpoint or the end of the program stop a step where they are, as they stop `G`. `G` runs on from
+here to the next call of `add_area`, where the breakpoint stops it again:
+
+....
+-G
+Shape 0: 12
+Breakpoint 1, hit 2
+RAX=0000000000000008  RBX=0000000100951040  RCX=00000001007BA018  RDX=00000001007B64F0
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100950A8C  R9 =00000001007972AF  R10=0000000000000000  R11=0000000000000246
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846C9  NV UP EI PL NZ NA PO NC
+00000001007846C9 488B4C2430           MOV     RCX,[RSP+30]  [0000000100950F10]=00000001007BA018
+00000001007846C9  add_area+9  C:\SHAPES\SHAPES.C:10
+   10      int area = geom_area(r);
+....
+
+=== Stopping a Running Program
+
+indexterm:[Ctrl+Break]
+kbd:[Ctrl+Break] stops the program that DEBUG runs, wherever it is: in a loop that never calls DOS64, as well as in a
+call that waits. DEBUG says so, shows the registers and the line, and takes commands again:
+
+....
+Stopped by Ctrl+Break
+....
+
+The program goes on from there with `G` or a step, as after a breakpoint.
 
 === Conditions and Counts
 
-NOTE: To be written. This section will describe breakpoints that stop the program only when a condition holds, or
-only after they have been reached a number of times.
+A breakpoint can stop the program only when a condition holds. `IF` and an expression after the place give the
+condition, as C writes it, with the variables of the place where the program stopped, as <<variables>> describes
+them; it holds when its value is not 0. `HITS` and a number make the breakpoint stop the program only at that hit and
+each one after it. A hit counts only when the condition holds.
+
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-.BP geom_area HITS 3
+Breakpoint 1 at 0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+-.BP SHAPES.C:12 IF area > 15
+Breakpoint 2 at 00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+-.BL
+1   enabled   geom_area HITS 3  hits 0
+      0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+2   enabled   SHAPES.C:12 IF area > 15  hits 0
+      00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+-G
+Shape 0: 12
+Breakpoint 2, hit 1
+RAX=0000000000000014  RBX=0000000100951040  RCX=00000001007BA018  RDX=00000001007B64F0
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100950A8C  R9 =00000001007972AF  R10=0000000000000000  R11=0000000000000246
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846D8  NV UP EI PL NZ NA PE NC
+00000001007846D8 8B44242C             MOV     EAX,[RSP+2C]  [0000000100950F0C]=00000014
+00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+   12      total += area;
+-G
+Shape 1: 20
+Breakpoint 1, hit 3
+RAX=0000000000000010  RBX=0000000100951040  RCX=00000001007BA020  RDX=00000001007B64F0
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100950A8C  R9 =00000001007972AF  R10=0000000000000000  R11=0000000000000246
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=0000000100807159  NV UP EI PL NZ NA PO NC
+0000000100807159 488B442408           MOV     RAX,[RSP+08]  [0000000100950ED0]=00000001007BA020
+0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+    7      int area = r->width * r->height;
+....
+
+Breakpoint 2 let the first rectangle, of area 12, pass, and stopped at the second, of area 20, 14h in RAX.
+Breakpoint 1 counted each call of `geom_area`, and stopped the program at the third. A condition that cannot be
+evaluated, as one that names a variable the place does not have, stops the program, and DEBUG says why.
 
 === Disabling, Enabling and Clearing Breakpoints
 
-NOTE: To be written. This section will describe disabling a breakpoint without losing it, enabling it again, and
-clearing one or all of them.
+indexterm:[.BD]
+indexterm:[.BE]
+indexterm:[.BC]
+`.BD` disables a breakpoint by its number, or all of them with `*`: it stays in the list, with its condition and its
+count of hits, but does not stop the program until `.BE` enables it again. Going on from the third call of
+`geom_area`, the program then runs to its end:
+
+[%autofit]
+....
+-.BL
+1   enabled   geom_area HITS 3  hits 3
+      0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+2   enabled   SHAPES.C:12 IF area > 15  hits 1
+      00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+-.BD 2
+-.BL
+1   enabled   geom_area HITS 3  hits 3
+      0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+2   disabled  SHAPES.C:12 IF area > 15  hits 1
+      00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+-G
+Shape 2: 25
+Total: 57
+
+Program terminated normally (0)
+-Q
+....
+
+`.BC` clears a breakpoint by its number, or all of them with `*`. In the first session of this chapter, stopped at
+`add_area` again, it clears the breakpoint, and the program runs to its end:
+
+....
+-.BC *
+-.BL
+No breakpoints
+-G
+Shape 1: 20
+Shape 2: 25
+Total: 57
+
+Program terminated normally (0)
+-Q
+....

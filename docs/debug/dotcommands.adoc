@@ -25,8 +25,147 @@ The commands that DOS64's DEBUG adds to MS-DOS DEBUG's begin with a dot and a wo
 begins with. They may be typed in capital or small letters. Their numbers are C's: decimal, or hexadecimal after
 `0x`. The examples are those of SHAPES.EXE, in <<session>>.
 
-NOTE: To be written: the entries of the commands that step through the source, set breakpoints, show the call stack,
-the variables and expressions, and start the full-screen view.
+[.function]
+=== .BC
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.BC n
+.BC *
+....
+
+Description::
+indexterm:[.BC]
+Clears breakpoint _n_, or all of them with `*`.
+
+Example::
++
+....
+-.BC *
+-.BL
+No breakpoints
+....
+
+See Also::
+`.BP`, `.BD`
+
+[.function]
+=== .BD
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.BD n
+.BD *
+....
+
+Description::
+indexterm:[.BD]
+Disables breakpoint _n_, or all of them with `*`: it stays in the list with its place, its condition and its
+count of hits, but does not stop the program until `.BE` enables it again.
+
+Example::
++
+[%autofit]
+....
+-.BD 2
+-.BL
+1   enabled   geom_area HITS 3  hits 3
+      0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+2   disabled  SHAPES.C:12 IF area > 15  hits 1
+      00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+....
+
+See Also::
+`.BE`, `.BL`
+
+[.function]
+=== .BE
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.BE n
+.BE *
+....
+
+Description::
+indexterm:[.BE]
+Enables breakpoint _n_, or all of them with `*`, which `.BD` disabled.
+
+See Also::
+`.BD`, `.BL`
+
+[.function]
+=== .BL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.BL
+....
+
+Description::
+indexterm:[.BL]
+Lists the breakpoints: each with its number, `enabled` or `disabled`, its place as it was written with its
+condition and its count, the times it was reached, and `pending` while no image loaded has its place; then each
+address it is on, with the function, file and line there.
+
+Example::
++
+[%autofit]
+....
+-.BL
+1   enabled   geom_area HITS 3  hits 0
+      0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+2   enabled   SHAPES.C:12 IF area > 15  hits 0
+      00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+....
+
+See Also::
+`.BP`
+
+[.function]
+=== .BP
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.BP function [IF expression] [HITS n]
+.BP file:line [IF expression] [HITS n]
+.BP address [IF expression] [HITS n]
+....
+
+Description::
+indexterm:[.BP]
+Sets a breakpoint, which stops the program each time it reaches a place: a function, where its body begins after
+its prologue, and each place the compiler inlined it; a file's line, where its code begins, the file named with or
+without its directory; or an address, a number as C writes it or `@` and a name. With `IF`, a hit counts only when
+the expression, evaluated where the program stopped, is not 0; with `HITS`, the breakpoint stops the program at the
+_n_th hit and each one after it. A condition that cannot be evaluated stops the program, saying why.
+
+A breakpoint is kept as written, and found again in the program and its DLLs each time DEBUG loads a program: one
+whose place is in no image loaded waits, pending. `G`, `P`, `.S`, `.N` and `.O` stop at the breakpoints, and DEBUG
+says which stopped the program and its count of hits.
+
+Example::
++
+[%autofit]
+....
+-.BP geom_area HITS 3
+Breakpoint 1 at 0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+-.BP SHAPES.C:12 IF area > 15
+Breakpoint 2 at 00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+....
+
+See Also::
+`.BL`, `.BC`, `.BD`, `.BE`, `G`
 
 [.function]
 === .DLL
@@ -49,12 +188,72 @@ Example::
 [%autofit]
 ....
 -.DLL
-0000000100710000 0000000100792FFF  C:\SHAPES\SHAPES.EXE  in the image
-0000000100793000 00000001007DCFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
+0000000100783000 0000000100805FFF  C:\SHAPES\SHAPES.EXE  in the image
+0000000100806000 000000010084FFFF  C:\SHAPES\GEOM.DLL  C:\SHAPES\GEOM.DBG
 ....
 
 See Also::
 `.SYM`
+
+[.function]
+=== .F
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.F
+.F n
+....
+
+Description::
+indexterm:[.F]
+Chooses frame _n_ of the call stack, as `.K` numbers them, whose variables `.V`, `.P`, `.W` and `.WP` see; alone,
+shows the frame chosen. Each stop chooses frame 0, where the program stopped.
+
+Example::
++
+....
+-.F 1
+>1  00000001007846D4  add_area(r=0x00000001007BA010)  C:\SHAPES\SHAPES.C:10
+-.F
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.F 0
+>0  0000000100807159  geom_area(r=0x00000001007BA010)  C:\SHAPES\GEOM.C:7
+....
+
+See Also::
+`.K`, `.V`
+
+[.function]
+=== .K
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.K
+....
+
+Description::
+indexterm:[.K]
+Shows the call stack: each frame's number, the address where the program is in it, its function with its
+arguments, and its file and line; a frame without debugging information by the name before its address, or by its
+place in its image. A call the compiler inlined is a frame of its own. The frame chosen is marked with `>`.
+
+Example::
++
+[%autofit]
+....
+-.K
+>0  0000000100807159  geom_area(r=0x00000001007BA010)  C:\SHAPES\GEOM.C:7
+ 1  00000001007846D4  add_area(r=0x00000001007BA010)  C:\SHAPES\SHAPES.C:10
+ 2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+ 3  00000001007843D9  SHAPES.EXE+13D9
+....
+
+See Also::
+`.F`, `.V`
 
 [.function]
 === .LINE
@@ -81,15 +280,140 @@ Example::
 [%autofit]
 ....
 -.LINE add_area
-00000001007116C0  add_area  C:\SHAPES\SHAPES.C:9
+00000001007846C0  add_area  C:\SHAPES\SHAPES.C:9
 -.LINE SHAPES.C:12
-C:\SHAPES\SHAPES.C:12  00000001007116D8  add_area+18
--.LINE 0x1007116E8
-00000001007116E8  add_area+28  C:\SHAPES\SHAPES.C:13:12
+C:\SHAPES\SHAPES.C:12  00000001007846D8  add_area+18
+-.LINE 0x1007846E8
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13:12
 ....
 
 See Also::
 `.SYM`, `U`
+
+[.function]
+=== .N
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.N [n]
+....
+
+Description::
+indexterm:[.N]
+Runs the program to the next source line, or _n_ lines, running the functions the line calls, and the calls
+inlined into it, to their return; a return from the function stops in its caller. Each stop shows the address, the
+function, the file and the line, and the line's text, then the expressions of `.W`. A breakpoint, a watchpoint or
+the program's end stop it before.
+
+Example::
++
+....
+-.O
+00000001007846D4  add_area+14  C:\SHAPES\SHAPES.C:10
+   10      int area = geom_area(r);
+-.N
+00000001007846D8  add_area+18  C:\SHAPES\SHAPES.C:12
+   12      total += area;
+-.N
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13
+   13      return area;
+....
+
+See Also::
+`.S`, `.O`
+
+[.function]
+=== .O
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.O
+....
+
+Description::
+indexterm:[.O]
+Runs the program until the function it is in returns, and stops in its caller, in the middle of the line that
+called it; in a call the compiler inlined, until the program leaves the inlined code.
+
+Example::
++
+....
+-.O
+000000010078467E  main+3E  C:\SHAPES\SHAPES.C:19
+   19          printf("Shape %d: %d\n", i, add_area(&shapes[i]));
+....
+
+See Also::
+`.S`, `.N`
+
+[.function]
+=== .P
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.P expression
+.P lvalue = expression
+....
+
+Description::
+indexterm:[.P]
+Evaluates a C or C{pp} expression in the frame chosen and shows its value after its type, in parentheses:
+variables, members, elements, pointers, casts, C's operators, numbers, characters and registers, `$rax` to `$rip`.
+With `=`, sets the variable, member, element, what a pointer points to, or register of frame 0 on its left to the
+value on its right, converted to its type, and shows its new value.
+
+Example::
++
+....
+-.P *r
+(const struct rect) {width = 3, height = 4}
+-.P r->width * r->height
+(int) 12
+-.P total
+(int) 0
+-.P total = 100
+(int) 100
+....
+
+See Also::
+`.V`, `.W`
+
+[.function]
+=== .S
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.S [n]
+....
+
+Description::
+indexterm:[.S]
+Runs the program to the next source line, or _n_ lines, into the functions the line calls that have debugging
+information, to the first line of their body; the others, as the C library's, run to their return. A return from
+the function stops in its caller. Each stop shows the address, the function, the file and the line, and the line's
+text, then the expressions of `.W`.
+
+Example::
++
+....
+-.S
+0000000100807159  geom_area+9  C:\SHAPES\GEOM.C:7
+    7      int area = r->width * r->height;
+-.N
+000000010080716D  geom_area+1D  C:\SHAPES\GEOM.C:9
+    9      return area;
+....
+
+See Also::
+`.N`, `.O`, `.BP`
 
 [.function]
 === .SYM
@@ -112,14 +436,118 @@ Example::
 +
 ....
 -.SYM *area*
-00000001007116C0  function  add_area
-0000000100794150  function  geom_area
--.SYM 0x100794150
-0000000100794150  geom_area
+00000001007846C0  function  add_area
+0000000100807150  function  geom_area
+-.SYM 0x100807150
+0000000100807150  geom_area
 ....
 
 See Also::
 `.LINE`
+
+[.function]
+=== .V
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.V
+....
+
+Description::
+indexterm:[.V]
+Shows the arguments and the local variables of the frame chosen, each as C declares it, with its value.
+
+Example::
++
+....
+-.F 2
+>2  000000010078467E  main()  C:\SHAPES\SHAPES.C:19
+-.V
+int i = 0
+....
+
+See Also::
+`.F`, `.P`
+
+[.function]
+=== .W
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.W expression
+....
+
+Description::
+indexterm:[.W]
+Keeps an expression, which DEBUG shows with its value at every stop, in the frame of the stop, numbered from 0;
+shows it at once when the program is stopped.
+
+Example::
++
+....
+-.W total
+0: total = (int) 100
+-.W *r
+1: *r = (const struct rect) {width = 3, height = 4}
+....
+
+See Also::
+`.WL`, `.WC`, `.P`
+
+[.function]
+=== .WC
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.WC n
+.WC *
+....
+
+Description::
+indexterm:[.WC]
+Stops showing expression _n_ of `.W`, or all of them with `*`.
+
+Example::
++
+....
+-.WC 1
+-.WL
+0: total = (int) 100
+....
+
+See Also::
+`.W`, `.WL`
+
+[.function]
+=== .WL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.WL
+....
+
+Description::
+indexterm:[.WL]
+Lists the expressions of `.W`, each with its number and its value in the frame chosen.
+
+Example::
++
+....
+-.WL
+0: total = (int) 100
+1: *r = (const struct rect) {width = 3, height = 4}
+....
+
+See Also::
+`.W`, `.WC`
 
 [.function]
 === .WP
@@ -130,22 +558,31 @@ Synopsis::
 ....
 .WP
 .WP address [W|R|X] [size]
+.WP variable [W|R|X] [size]
 ....
 
 Description::
 indexterm:[.WP]
 Sets a watchpoint, one of four: the program stops after it writes (`W`, the default) or reads or writes (`R`) the
 _size_ bytes at the address, 1, 2, 4 or 8, aligned to their size, 4 unless given; or before it runs the instruction at
-the address (`X`). The address may be a register, which gives the address it holds. Alone, `.WP` lists the
-watchpoints set.
+the address (`X`). The address may be a register, which gives the address it holds, or `@` and a name. In a program
+built with debugging information, a variable by its name, or a member, an element or what a pointer points to, is
+watched whole, its size its type's unless a size is given, as the frame chosen with `.F` sees it. Alone, `.WP` lists
+the watchpoints set.
 
 Example::
 +
 ....
--.WP 0x1007472E0 W 4
-Watchpoint 0: write of 4 bytes at 00000001007472E0
+-.WP 0x1007BA2E0 W 4
+Watchpoint 0: write of 4 bytes at 00000001007BA2E0
+-.WPC *
+-.WP r->width R
+Watchpoint 0: read or write of 4 bytes at 00000001007BA010, r->width
+-.WP total
+Watchpoint 1: write of 4 bytes at 00000001007BA2E0, total
 -.WP
-0  00000001007472E0  4  write
+0  00000001007BA010  4  read or write  r->width
+1  00000001007BA2E0  4  write  total
 ....
 
 See Also::

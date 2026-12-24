@@ -45,25 +45,26 @@ first that is free, and says which:
 
 ....
 -.SYM total
-00000001007472E0  data      total
--.WP 0x1007472E0 W 4
-Watchpoint 0: write of 4 bytes at 00000001007472E0
+00000001007BA2E0  data      total
+-.WP 0x1007BA2E0 W 4
+Watchpoint 0: write of 4 bytes at 00000001007BA2E0
 ....
 
 `.WP` alone lists the watchpoints set: their numbers, addresses, sizes and kinds.
 
 ....
 -.WP
-0  00000001007472E0  4  write
+0  00000001007BA2E0  4  write
 ....
 
 === When a Watchpoint Stops the Program
 
 The program runs on with `G`, `T` or `P` as before. When it touches the memory watched, it stops, and DEBUG says which
-watchpoint stopped it, then shows the registers, as <<session>> showed:
+watchpoint stopped it, then shows the registers and, after `G`, the source line where the program is, as
+<<session>> showed:
 
 ....
-Watchpoint 0 (write at 00000001007472E0)
+Watchpoint 0 (write at 00000001007BA2E0)
 ....
 
 A watchpoint on a write or a read stops the program after the instruction that touched the memory, at the next one;
@@ -79,5 +80,80 @@ until they are cleared. They hold for the program being debugged and its DLLs, b
 
 === Watching Variables by Their Names
 
-NOTE: To be written. This section will describe watching a variable, a member or an element of an array by its name
-or an expression, with the size of its type, instead of by an address.
+indexterm:[watchpoints,on variables]
+In a program built with debugging information, `.WP` takes a variable by its name instead of an address, or a member
+of a structure, an element of an array, or what a pointer points to: any expression of <<variables>> that names a
+place in memory. The variable is watched whole, its size its type's, unless a size is given; a member or an element
+is watched alone. `@`_name_ gives a variable's address, as in MS-DOS DEBUG's commands, watched as an address is, 4
+bytes unless a size is given.
+
+The names are those of the frame chosen with `.F`: a local variable or an argument is watched where it is while its
+call lasts, and a global one wherever it is. The kind and the size, when they are given, are the last words of the
+line, after the expression.
+
+Here SHAPES.EXE is stopped in `geom_area`, and its argument `r` points to the first rectangle. `.WP r\->width R` stops
+the program when it reads that rectangle's width, and `.WP total` when it writes the global variable `total`. The list
+and each stop name what is watched:
+
+[%autofit]
+....
+C:\SHAPES>DEBUG SHAPES.EXE
+-G @geom_area
+RAX=0000000000000000  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=0000000100807159  NV UP EI PL NZ NA PO NC
+0000000100807159 488B442408           MOV     RAX,[RSP+08]  [0000000100950ED0]=00000001007BA010
+-.WP r->width R
+Watchpoint 0: read or write of 4 bytes at 00000001007BA010, r->width
+-.WP total
+Watchpoint 1: write of 4 bytes at 00000001007BA2E0, total
+-.WP
+0  00000001007BA010  4  read or write  r->width
+1  00000001007BA2E0  4  write  total
+-G
+Watchpoint 0 (read or write at 00000001007BA010) r->width
+RAX=0000000000000003  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EC8
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=0000000100807160  NV UP EI PL NZ NA PO NC
+0000000100807160 488B4C2408           MOV     RCX,[RSP+08]  [0000000100950ED0]=00000001007BA010
+0000000100807160  geom_area+10  C:\SHAPES\GEOM.C:7
+    7      int area = r->width * r->height;
+-.WPC 0
+-G
+Watchpoint 1 (write at 00000001007BA2E0) total
+RAX=000000000000000C  RBX=0000000100951040  RCX=00000001007BA010  RDX=0000000100951040
+RSI=0000000100951010  RDI=0000000000000001  RBP=0000000100950F50  RSP=0000000100950EE0
+R8 =0000000100951010  R9 =0000000000000000  R10=0000000100951000  R11=0000000100951030
+R12=0000000100951053  R13=FFFFFFFFFFFFFFEB  R14=0000000000000000  R15=0000000100951065
+RIP=00000001007846E8  NV UP EI PL NZ NA PE NC
+00000001007846E8 8B44242C             MOV     EAX,[RSP+2C]  [0000000100950F0C]=0000000C
+00000001007846E8  add_area+28  C:\SHAPES\SHAPES.C:13
+   13      return area;
+....
+
+The first stop is in line 7, which reads `r\->width`; the second in `add_area`, after line 12 wrote `total`. The same
+`total` by `@`, and the last of the rectangles, a structure of two `int`, 8 bytes:
+
+....
+-.WPC *
+-.WP @total W 4
+Watchpoint 0: write of 4 bytes at 00000001007BA2E0, total
+-.WP shapes[2]
+Watchpoint 1: write of 8 bytes at 00000001007BA020, shapes[2]
+-.WP
+0  00000001007BA2E0  4  write  total
+1  00000001007BA020  8  write  shapes[2]
+-.WPC *
+-G
+Shape 0: 12
+Shape 1: 20
+Shape 2: 25
+Total: 57
+
+Program terminated normally (0)
+-Q
+....
