@@ -30,6 +30,7 @@ add_library(nfs MODULE
     nfs.c
     mount.c
     nfs3.c
+    nfs4.c
     nfsfs.c
     nfsini.c
     nlm.c

@@ -2355,7 +2355,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         such names to "NFS"), `\\server\export` names for servers already attached, every file call over NFSv3, long
         names with 8.3 aliases, AUTH_SYS's user and groups and the ports from `NFS.INI`, the HELP topics of NFS.IFS and
         NFS.INI, and NET's and the User's Guide's network pages
-  - [ ] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
+  - [x] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
         `user@domain`, the version chosen by `NFS.INI` or the highest the server offers
   - [ ] The User's Guide's chapter on connecting to UNIX servers, beside its chapter on Windows servers: what an
         NFS server's exports are, asking the server's administrator for an export DOS64 may use (on Linux, the line of

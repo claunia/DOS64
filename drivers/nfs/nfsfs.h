@@ -18,13 +18,14 @@
  */
 /**
  * @file nfsfs.h
- * @brief An NFSv3 export as a DOS64 volume: lib/fs's driver interface on an NFS client, for drivers/fs's adapter
- * (D397).
+ * @brief An NFSv3 or NFSv4 export as a DOS64 volume: lib/fs's driver interface on an NFS client, for drivers/fs's
+ * adapter (D397).
  *
  * The volume is given a client connected to the server's NFS port and the export's root handle, and makes each call of
- * lib/fs's interface NFSv3's: names found without regard to case in the directories' listings, with 8.3 aliases,
- * attributes from the modes and the user and groups of NFS.INI, symbolic links followed within the export, unstable
- * writes committed at each file's close, NLM's locks, and DOS's sharing modes among the opens of DOS64's own.
+ * lib/fs's interface NFSv3's, or NFSv4.0's or 4.1's: names found without regard to case in the directories' listings,
+ * with 8.3 aliases, attributes from the modes and the user and groups of NFS.INI, symbolic links followed within the
+ * export, unstable writes committed at each file's close, NLM's locks or NFSv4's own, and DOS's sharing modes among the
+ * opens of DOS64's own and, in NFSv4, as the server's share reservations.
  */
 
 #ifndef DOS64_NFS_NFSFS_H
@@ -32,7 +33,7 @@
 
 #include <fs/fs.h>
 
-#include "nfs3.h"
+#include "nfs4.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -74,28 +75,35 @@ extern "C"
     /** The export, and what NFS.INI said of it. */
     typedef struct
     {
-        const char *server;       ///< As NET USE named it: the key of the sharing modes, with the file's handle.
-        const char *export_path;  ///< As MOUNT named it, from which symbolic links' absolute targets start.
-        const char *machine;      ///< NLM's caller name, and its owners'.
-        nfs3_fh     root;
-        uint32_t    uid, gid;
-        uint32_t    groups[ONCRPC_GROUPS_MAX];
-        uint32_t    group_count;
-        bool        hide_dot_files;
-        bool        sync;        ///< Every write FILE_SYNC.
-        uint32_t    read_size;   ///< The most a READ asks for: FSINFO's rtmax, as the client's buffers allow.
-        uint32_t    write_size;  ///< The most a WRITE sends: FSINFO's wtmax, as the buffers allow.
-        int32_t     state;       ///< NLM's state number: odd, growing from boot to boot.
+        const char  *server;       ///< As NET USE named it: the key of the sharing modes, with the file's handle.
+        const char  *export_path;  ///< As MOUNT named it, from which symbolic links' absolute targets start.
+        const char  *machine;      ///< NLM's caller name, and its owners'.
+        nfs3_fh      root;
+        uint32_t     uid, gid;
+        uint32_t     groups[ONCRPC_GROUPS_MAX];
+        uint32_t     group_count;
+        bool         hide_dot_files;
+        bool         sync;        ///< Every write FILE_SYNC.
+        uint32_t     read_size;   ///< The most a READ asks for: FSINFO's rtmax, as the client's buffers allow.
+        uint32_t     write_size;  ///< The most a WRITE sends: FSINFO's wtmax, as the buffers allow.
+        int32_t      state;       ///< NLM's state number: odd, growing from boot to boot.
+        nfs4_client *v4;          ///< NFSv4's client, established, on the volume's connection: NULL for NFSv3.
     } nfsfs_options;
 
     /** The NFS driver: its mount() is not used, as volumes are made by nfsfs_mount(). */
     extern const fs_driver nfsfs_driver;
 
-    /** Makes a volume of the export @p options names on @p client, which it keeps using until it is unmounted. */
+    /**
+     * Makes a volume of the export @p options names on @p client, which it keeps using until it is unmounted: NFSv3's
+     * calls on it, or NFSv4's through @p options's v4, whose rpc it is.
+     */
     fs_status nfsfs_mount(oncrpc_client *client, const nfsfs_options *options, const nfsfs_host *host,
                           fs_volume **volume);
 
-    /** The fs_status of @p status, an nfsstat3 or NFS3_E_RPC plus an oncrpc_status: FS_LOCKED for a refused access. */
+    /**
+     * The fs_status of @p status, an nfsstat3 or nfsstat4 or NFS3_E_RPC plus an oncrpc_status: FS_LOCKED for a refused
+     * access.
+     */
     fs_status nfsfs_status(uint32_t status);
 
     /**

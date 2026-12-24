@@ -18,8 +18,8 @@
  */
 /**
  * @file fake_nfs_server.h
- * @brief A fake NFS server for the tests of NFS.IFS: rpcbind, MOUNT v3, NFSv3 and NLM v4 over the kernel's TCP calls,
- * answering from a tree in memory.
+ * @brief A fake NFS server for the tests of NFS.IFS: rpcbind, MOUNT v3, NFSv3, NLM v4, and NFSv4.0 and 4.1 where a test
+ * asks, over the kernel's TCP calls, answering from a tree in memory.
  *
  * Written from RFC 1813, RFC 1833 and XNFS as the client is, with drivers/nfs's XDR code to read the calls and write
  * the replies. Its files have owners and modes, which it checks against each call's AUTH_SYS credential as a server
@@ -31,6 +31,7 @@
 #ifndef DOS64_TESTS_NFS_FAKE_NFS_SERVER_H
 #define DOS64_TESTS_NFS_FAKE_NFS_SERVER_H
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -41,7 +42,7 @@
 extern "C"
 {
 #include "mount.h"
-#include "nfs3.h"
+#include "nfs4.h"
 #include "nlm.h"
 #include "rpcbind.h"
 }
@@ -431,6 +432,8 @@ private:
             known = Mount(procedure, &r, &w);
         else if(program == NFS3_PROGRAM && version == 3)
             known = Nfs(procedure, &r, &w, cred);
+        else if(program == NFS4_PROGRAM && version == 4 && v4_minors)
+            known = Nfs4(procedure, &r, &w, cred);
         else if(program == NLM_PROGRAM && version == 4 && nlm)
             known = Nlm(procedure, &r, &w, xid);
         else
@@ -929,6 +932,987 @@ private:
             default:
                 return false;
         }
+    }
+
+    // NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUNDs on the same tree, with share reservations and byte-range locks
+    // of the server's own. Seqids are not checked; sessions' sequence ids are.
+
+public:
+    uint32_t v4_minors = 0;      ///< The minor versions NFSv4 takes: bit 0 for 4.0, bit 1 for 4.1; 0, no NFSv4.
+    bool     v4_names  = false;  ///< Owners as names: user 1000 "dos@example.org", group 1000 "staff@example.org".
+    unsigned renewals  = 0;      ///< RENEWs and lone SEQUENCEs.
+
+    struct Open4
+    {
+        uint64_t    file;
+        uint32_t    access, deny;
+        std::string owner;
+    };
+
+    struct Lock4
+    {
+        uint64_t    file;
+        std::string owner;
+        uint64_t    offset, length;
+        bool        exclusive;
+    };
+
+    std::map<std::string, Open4> opens4;  ///< By their stateids' other bytes.
+    std::vector<Lock4>           locks4;
+
+    /** Forgets every client and session, as a server that restarted. */
+    void ForgetClients()
+    {
+        clients4.clear();
+        sessions4.clear();
+        opens4.clear();
+        locks4.clear();
+    }
+
+private:
+    static constexpr uint64_t kPseudoRoot = 0x7FFFFFFFFFFFull;
+
+    std::map<uint64_t, bool>           clients4;        ///< Client ids, and whether confirmed.
+    std::map<std::string, uint32_t>    sessions4;       ///< Session ids, and their slot's last sequence id.
+    std::map<std::string, std::string> lock_stateids4;  ///< Lock stateids' other bytes: their owner and file.
+    uint64_t                           next_client4 = 0x100, next_state4 = 1;
+
+    static std::string Other(const uint8_t other[12]) { return std::string((const char *)other, 12); }
+
+    std::string NewOther()
+    {
+        uint8_t other[12] = {};
+
+        for(int i = 0; i < 8; i++) other[i] = (uint8_t)(next_state4 >> (8 * i));
+
+        next_state4++;
+        return Other(other);
+    }
+
+    static void PutStateid(xdr_writer *w, uint32_t seqid, const std::string &other)
+    {
+        xdr_put_u32(w, seqid);
+        xdr_put_fixed(w, other.data(), 12);
+    }
+
+    static std::string GetStateid(xdr_reader *r)
+    {
+        uint8_t other[12];
+
+        xdr_get_u32(r);
+        xdr_get_fixed(r, other, 12);
+        return Other(other);
+    }
+
+    static std::string GetOwner(xdr_reader *r)
+    {
+        size_t         length;
+        uint64_t       client = xdr_get_u64(r);
+        const uint8_t *bytes  = xdr_get_opaque(r, 1024, &length);
+
+        return std::to_string(client) + ":" + std::string((const char *)bytes, length);
+    }
+
+    std::string OwnerName(uint32_t id, bool group) const
+    {
+        if(v4_names && id == 1000) return group ? "staff@example.org" : "dos@example.org";
+
+        return std::to_string(id);
+    }
+
+    static void PutTime4(xdr_writer *w, const nfs3_time &t)
+    {
+        xdr_put_u64(w, t.seconds);
+        xdr_put_u32(w, t.nseconds);
+    }
+
+    /** fattr4 of @p id: the attributes @p words ask that the fake has, in the order of their numbers. */
+    void PutAttr4(xdr_writer *w, uint64_t id, const uint32_t words[3])
+    {
+        static const uint32_t supported[3] = {
+            1u << FATTR4_TYPE | 1u << FATTR4_SIZE | 1u << FATTR4_FSID | 1u << FATTR4_LEASE_TIME |
+                1u << FATTR4_RDATTR_ERROR | 1u << FATTR4_FILEHANDLE | 1u << FATTR4_FILEID | 1u << FATTR4_MAXREAD |
+                1u << FATTR4_MAXWRITE,
+            1u << (FATTR4_MODE - 32) | 1u << (FATTR4_NUMLINKS - 32) | 1u << (FATTR4_OWNER - 32) |
+                1u << (FATTR4_OWNER_GROUP - 32) | 1u << (FATTR4_SPACE_AVAIL - 32) | 1u << (FATTR4_SPACE_FREE - 32) |
+                1u << (FATTR4_SPACE_TOTAL - 32) | 1u << (FATTR4_TIME_ACCESS - 32) | 1u << (FATTR4_TIME_METADATA - 32) |
+                1u << (FATTR4_TIME_MODIFY - 32),
+            0};
+        uint32_t give[3];
+
+        for(int i = 0; i < 3; i++) give[i] = words[i] & supported[i];
+
+        xdr_put_u32(w, 2);
+        xdr_put_u32(w, give[0]);
+        xdr_put_u32(w, give[1]);
+
+        std::vector<uint8_t> values(4096);
+        xdr_writer           v;
+        Node                &n = nodes[id];
+
+        xdr_writer_init(&v, values.data(), values.size());
+
+        for(uint32_t bit = 0; bit < 64; bit++)
+        {
+            if(!(give[bit / 32] & 1u << (bit % 32))) continue;
+
+            switch(bit)
+            {
+                case FATTR4_TYPE:
+                    xdr_put_u32(&v, id == kPseudoRoot ? NF3DIR : n.type);
+                    break;
+                case FATTR4_SIZE:
+                    xdr_put_u64(&v, n.type == NF3REG || n.type == NF3LNK ? n.data.size() : 4096);
+                    break;
+                case FATTR4_FSID:
+                    xdr_put_u64(&v, 0x12);
+                    xdr_put_u64(&v, 0x34);
+                    break;
+                case FATTR4_LEASE_TIME:
+                    xdr_put_u32(&v, 30);
+                    break;
+                case FATTR4_RDATTR_ERROR:
+                    xdr_put_u32(&v, 0);
+                    break;
+                case FATTR4_FILEHANDLE:
+                    PutFh(&v, id);
+                    break;
+                case FATTR4_FILEID:
+                    xdr_put_u64(&v, id);
+                    break;
+                case FATTR4_MAXREAD:
+                case FATTR4_MAXWRITE:
+                    xdr_put_u64(&v, 8192);
+                    break;
+                case FATTR4_MODE:
+                    xdr_put_u32(&v, n.mode);
+                    break;
+                case FATTR4_NUMLINKS:
+                    xdr_put_u32(&v, 1);
+                    break;
+                case FATTR4_OWNER:
+                    xdr_put_string(&v, OwnerName(n.uid, false).c_str());
+                    break;
+                case FATTR4_OWNER_GROUP:
+                    xdr_put_string(&v, OwnerName(n.gid, true).c_str());
+                    break;
+                case FATTR4_SPACE_AVAIL:
+                    xdr_put_u64(&v, 40ull << 20);
+                    break;
+                case FATTR4_SPACE_FREE:
+                    xdr_put_u64(&v, 60ull << 20);
+                    break;
+                case FATTR4_SPACE_TOTAL:
+                    xdr_put_u64(&v, 100ull << 20);
+                    break;
+                case FATTR4_TIME_ACCESS:
+                    PutTime4(&v, n.atime);
+                    break;
+                case FATTR4_TIME_METADATA:
+                    PutTime4(&v, n.ctime);
+                    break;
+                case FATTR4_TIME_MODIFY:
+                    PutTime4(&v, n.mtime);
+                    break;
+            }
+        }
+
+        xdr_put_opaque(w, values.data(), v.at);
+    }
+
+    static void GetBitmap(xdr_reader *r, uint32_t words[3])
+    {
+        uint32_t count = xdr_get_u32(r);
+
+        words[0] = words[1] = words[2] = 0;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            uint32_t word = xdr_get_u32(r);
+
+            if(i < 3) words[i] = word;
+        }
+    }
+
+    /** fattr4 of a SETATTR, CREATE or OPEN: its size, mode and times. */
+    static void GetSattr4(xdr_reader *r, nfs3_sattr *s)
+    {
+        uint32_t words[3];
+
+        std::memset(s, 0, sizeof(*s));
+        GetBitmap(r, words);
+
+        size_t         length;
+        const uint8_t *values = xdr_get_opaque(r, 4096, &length);
+        xdr_reader     v;
+
+        xdr_reader_init(&v, values, length);
+
+        if(words[0] & 1u << FATTR4_SIZE)
+        {
+            s->set_size = true;
+            s->size     = xdr_get_u64(&v);
+        }
+
+        if(words[1] & 1u << (FATTR4_MODE - 32))
+        {
+            s->set_mode = true;
+            s->mode     = xdr_get_u32(&v);
+        }
+
+        for(uint32_t bit : {FATTR4_TIME_ACCESS_SET, FATTR4_TIME_MODIFY_SET})
+        {
+            if(!(words[1] & 1u << (bit - 32))) continue;
+
+            uint32_t  how = xdr_get_u32(&v) == 1 ? NFS3_SET_TO_CLIENT_TIME : NFS3_SET_TO_SERVER_TIME;
+            nfs3_time t{0, 0};
+
+            if(how == NFS3_SET_TO_CLIENT_TIME)
+            {
+                t.seconds  = (uint32_t)xdr_get_u64(&v);
+                t.nseconds = xdr_get_u32(&v);
+            }
+
+            if(bit == FATTR4_TIME_ACCESS_SET)
+            {
+                s->set_atime = how;
+                s->atime     = t;
+            }
+            else
+            {
+                s->set_mtime = how;
+                s->mtime     = t;
+            }
+        }
+    }
+
+    static void PutChangeInfo(xdr_writer *w)
+    {
+        xdr_put_bool(w, true);
+        xdr_put_u64(w, 1);
+        xdr_put_u64(w, 2);
+    }
+
+    /** The lock that refuses @p owner's of @p length bytes from @p offset on @p file, or NULL. */
+    const Lock4 *Conflict4(uint64_t file, const std::string &owner, uint64_t offset, uint64_t length, bool exclusive)
+    {
+        for(const Lock4 &l : locks4)
+            if(l.file == file && l.owner != owner && (exclusive || l.exclusive) && offset < l.offset + l.length &&
+               l.offset < offset + length)
+                return &l;
+
+        return nullptr;
+    }
+
+    /** One operation of a COMPOUND, its result written: false ends the COMPOUND. */
+    bool Op4(uint32_t op, xdr_reader *r, xdr_writer *w, const Cred &cred, uint32_t minor, uint64_t &cfh,
+             uint64_t &saved, bool first)
+    {
+        static const std::map<uint32_t, const char *> names = {
+            {              OP_CLOSE,               "CLOSE"},
+            {             OP_COMMIT,              "COMMIT"},
+            {             OP_CREATE,              "CREATE"},
+            {            OP_GETATTR,             "GETATTR"},
+            {              OP_GETFH,               "GETFH"},
+            {               OP_LOCK,                "LOCK"},
+            {              OP_LOCKT,               "LOCKT"},
+            {              OP_LOCKU,               "LOCKU"},
+            {             OP_LOOKUP,              "LOOKUP"},
+            {               OP_OPEN,                "OPEN"},
+            {       OP_OPEN_CONFIRM,        "OPEN_CONFIRM"},
+            {              OP_PUTFH,               "PUTFH"},
+            {          OP_PUTROOTFH,           "PUTROOTFH"},
+            {               OP_READ,                "READ"},
+            {            OP_READDIR,             "READDIR"},
+            {           OP_READLINK,            "READLINK"},
+            {             OP_REMOVE,              "REMOVE"},
+            {             OP_RENAME,              "RENAME"},
+            {              OP_RENEW,               "RENEW"},
+            {             OP_SAVEFH,              "SAVEFH"},
+            {            OP_SETATTR,             "SETATTR"},
+            {        OP_SETCLIENTID,         "SETCLIENTID"},
+            {OP_SETCLIENTID_CONFIRM, "SETCLIENTID_CONFIRM"},
+            {              OP_WRITE,               "WRITE"},
+            {  OP_RELEASE_LOCKOWNER,   "RELEASE_LOCKOWNER"},
+            {        OP_EXCHANGE_ID,         "EXCHANGE_ID"},
+            {     OP_CREATE_SESSION,      "CREATE_SESSION"},
+            {    OP_DESTROY_SESSION,     "DESTROY_SESSION"},
+            {       OP_FREE_STATEID,        "FREE_STATEID"},
+            {           OP_SEQUENCE,            "SEQUENCE"},
+            {   OP_DESTROY_CLIENTID,    "DESTROY_CLIENTID"},
+            {   OP_RECLAIM_COMPLETE,    "RECLAIM_COMPLETE"},
+        };
+        auto name = names.find(op);
+
+        calls.push_back(std::string("NFS4 ") + (name != names.end() ? name->second : "?"));
+        xdr_put_u32(w, op);
+
+        auto fail = [&](uint32_t status)
+        {
+            xdr_put_u32(w, status);
+            return false;
+        };
+
+        // 4.1's operations but those that make a session come after SEQUENCE.
+        if(minor && first && op != OP_SEQUENCE && op != OP_EXCHANGE_ID && op != OP_CREATE_SESSION &&
+           op != OP_DESTROY_SESSION && op != OP_DESTROY_CLIENTID)
+            return fail(NFS4ERR_OP_NOT_IN_SESSION);
+
+        bool needs_fh = op != OP_PUTFH && op != OP_PUTROOTFH && op != OP_SEQUENCE && op != OP_EXCHANGE_ID &&
+                        op != OP_CREATE_SESSION && op != OP_DESTROY_SESSION && op != OP_DESTROY_CLIENTID &&
+                        op != OP_RECLAIM_COMPLETE && op != OP_SETCLIENTID && op != OP_SETCLIENTID_CONFIRM &&
+                        op != OP_RENEW && op != OP_RELEASE_LOCKOWNER && op != OP_FREE_STATEID;
+
+        if(needs_fh && !cfh) return fail(NFS4ERR_NOFILEHANDLE);
+
+        Node *n = needs_fh && cfh != kPseudoRoot ? &nodes[cfh] : nullptr;
+
+        switch(op)
+        {
+            case OP_SEQUENCE:
+            {
+                uint8_t session[16];
+
+                xdr_get_fixed(r, session, 16);
+
+                uint32_t sequence = xdr_get_u32(r), slot = xdr_get_u32(r), highest = xdr_get_u32(r);
+
+                xdr_get_bool(r);
+
+                auto found = sessions4.find(std::string((const char *)session, 16));
+
+                if(found == sessions4.end()) return fail(NFS4ERR_BADSESSION);
+
+                if(sequence != found->second + 1) return fail(NFS4ERR_SEQ_MISORDERED);
+
+                found->second = sequence;
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_fixed(w, session, 16);
+                xdr_put_u32(w, sequence);
+                xdr_put_u32(w, slot);
+                xdr_put_u32(w, highest);
+                xdr_put_u32(w, highest);
+                xdr_put_u32(w, 0);
+                return true;
+            }
+            case OP_EXCHANGE_ID:
+            {
+                size_t length;
+
+                xdr_skip(r, 8);
+                xdr_get_opaque(r, 1024, &length);
+                xdr_get_u32(r);
+                xdr_get_u32(r);
+
+                if(xdr_get_u32(r))
+                {
+                    xdr_get_opaque(r, 1024, &length);
+                    xdr_get_opaque(r, 1024, &length);
+                    xdr_skip(r, 12);
+                }
+
+                uint64_t client = next_client4++;
+
+                clients4[client] = false;
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_u64(w, client);
+                xdr_put_u32(w, 1);
+                xdr_put_u32(w, 0);
+                xdr_put_u32(w, 0);
+                xdr_put_u64(w, 0);
+                xdr_put_opaque(w, "fake", 4);
+                xdr_put_opaque(w, "fake", 4);
+                xdr_put_u32(w, 0);
+                return true;
+            }
+            case OP_CREATE_SESSION:
+            {
+                uint64_t client = xdr_get_u64(r);
+                uint32_t fore[6], back[6];
+
+                xdr_get_u32(r);
+                xdr_get_u32(r);
+
+                for(uint32_t *channel : {fore, back})
+                {
+                    for(int i = 0; i < 6; i++) channel[i] = xdr_get_u32(r);
+
+                    xdr_skip(r, 4 * xdr_get_u32(r));
+                }
+
+                xdr_get_u32(r);
+
+                uint32_t count = xdr_get_u32(r);
+
+                for(uint32_t i = 0; i < count; i++)
+                    if(xdr_get_u32(r) != ONCRPC_AUTH_NONE) return fail(NFS3ERR_INVAL);
+
+                if(!clients4.count(client)) return fail(NFS4ERR_STALE_CLIENTID);
+
+                std::string session(16, '\0');
+
+                session[0]         = 'S';
+                session[1]         = (char)sessions4.size();
+                session[15]        = (char)client;
+                sessions4[session] = 0;
+                clients4[client]   = true;
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_fixed(w, session.data(), 16);
+                xdr_put_u32(w, 1);
+                xdr_put_u32(w, 0);
+                fore[1] = std::min(fore[1], 70000u);
+                fore[2] = std::min(fore[2], 70000u);
+
+                for(uint32_t *channel : {fore, back})
+                {
+                    for(int i = 0; i < 6; i++) xdr_put_u32(w, channel[i]);
+
+                    xdr_put_u32(w, 0);
+                }
+
+                return true;
+            }
+            case OP_DESTROY_SESSION:
+            {
+                uint8_t session[16];
+
+                xdr_get_fixed(r, session, 16);
+                sessions4.erase(std::string((const char *)session, 16));
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            }
+            case OP_DESTROY_CLIENTID:
+                clients4.erase(xdr_get_u64(r));
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_RECLAIM_COMPLETE:
+                xdr_get_bool(r);
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_SETCLIENTID:
+            {
+                size_t length;
+
+                xdr_skip(r, 8);
+                xdr_get_opaque(r, 1024, &length);
+                xdr_get_u32(r);
+                xdr_get_opaque(r, 1024, &length);
+                xdr_get_opaque(r, 1024, &length);
+                xdr_get_u32(r);
+
+                uint64_t client = next_client4++;
+
+                clients4[client] = false;
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_u64(w, client);
+                xdr_put_fixed(w, "confirm!", 8);
+                return true;
+            }
+            case OP_SETCLIENTID_CONFIRM:
+            {
+                uint64_t client = xdr_get_u64(r);
+
+                xdr_skip(r, 8);
+
+                if(!clients4.count(client)) return fail(NFS4ERR_STALE_CLIENTID);
+
+                clients4[client] = true;
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            }
+            case OP_RENEW:
+                renewals++;
+
+                if(!clients4.count(xdr_get_u64(r))) return fail(NFS4ERR_STALE_CLIENTID);
+
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_PUTROOTFH:
+                cfh = kPseudoRoot;
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_PUTFH:
+            {
+                size_t         length = 0;
+                const uint8_t *bytes  = xdr_get_opaque(r, NFS4_FHSIZE, &length);
+                uint64_t       id     = 0;
+
+                for(size_t i = 0; i < 8 && length == 8; i++) id |= (uint64_t)bytes[i] << (8 * i);
+
+                if(!nodes.count(id)) return fail(NFS3ERR_STALE);
+
+                cfh = id;
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            }
+            case OP_SAVEFH:
+                saved = cfh;
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_GETFH:
+                xdr_put_u32(w, NFS4_OK);
+                PutFh(w, cfh);
+                return true;
+            case OP_LOOKUP:
+            {
+                std::string looked = Name(r);
+                uint64_t    found  = 0;
+
+                if(cfh == kPseudoRoot)
+                    found = "/" + looked == export_path ? Root() : 0;
+                else if(n->type != NF3DIR)
+                    return fail(NFS3ERR_NOTDIR);
+                else
+                    found = Child(cfh, looked);
+
+                if(!found) return fail(NFS3ERR_NOENT);
+
+                cfh = found;
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            }
+            case OP_GETATTR:
+            {
+                uint32_t words[3];
+
+                GetBitmap(r, words);
+                xdr_put_u32(w, NFS4_OK);
+                PutAttr4(w, cfh, words);
+                return true;
+            }
+            case OP_READLINK:
+                if(n->type != NF3LNK) return fail(NFS3ERR_INVAL);
+
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_string(w, n->data.c_str());
+                return true;
+            case OP_READDIR:
+            {
+                uint64_t cookie = xdr_get_u64(r);
+                uint32_t words[3];
+
+                xdr_skip(r, 8);
+                xdr_get_u32(r);
+                xdr_get_u32(r);
+                GetBitmap(r, words);
+
+                if(n->type != NF3DIR) return fail(NFS3ERR_NOTDIR);
+
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_fixed(w, "verifier", 8);
+
+                // Cookies 0 to 2 are reserved: the first entry's is 3.
+                uint64_t at = cookie < 3 ? 0 : cookie - 2;
+
+                for(unsigned sent = 0; at < n->children.size() && sent < per_reply; at++, sent++)
+                {
+                    xdr_put_bool(w, true);
+                    xdr_put_u64(w, at + 3);
+                    xdr_put_string(w, n->children[at].first.c_str());
+                    PutAttr4(w, n->children[at].second, words);
+                }
+
+                xdr_put_bool(w, false);
+                xdr_put_bool(w, at >= n->children.size());
+                return true;
+            }
+            case OP_OPEN:
+            {
+                xdr_get_u32(r);
+
+                uint32_t    access = xdr_get_u32(r) & OPEN4_SHARE_ACCESS_BOTH, deny = xdr_get_u32(r);
+                std::string owner = GetOwner(r);
+
+                if(!clients4.count(std::stoull(owner))) return fail(NFS4ERR_STALE_CLIENTID);
+                bool       create = xdr_get_u32(r) != 0;
+                bool       guard  = false;
+                nfs3_sattr s{};
+
+                if(create)
+                {
+                    guard = xdr_get_u32(r) != 0;
+                    GetSattr4(r, &s);
+                }
+
+                uint32_t claim = xdr_get_u32(r);
+                uint64_t file  = 0;
+
+                if(claim == 0)
+                {
+                    std::string opened = Name(r);
+
+                    if(n->type != NF3DIR) return fail(NFS3ERR_NOTDIR);
+
+                    file = Child(cfh, opened);
+
+                    if(file && create && guard) return fail(NFS3ERR_EXIST);
+
+                    if(!file && !create) return fail(NFS3ERR_NOENT);
+
+                    if(!file)
+                    {
+                        if(!May(cred, cfh, 3)) return fail(NFS3ERR_ACCES);
+
+                        file = Add(cfh, opened, NF3REG, s.set_mode ? s.mode : 0644, "", cred.uid, cred.gid);
+                    }
+                    else if(!May(cred, file, (access & 1 ? 4 : 0) | (access & 2 ? 2 : 0)))
+                        return fail(NFS3ERR_ACCES);
+                }
+                else if(claim == 4 && minor)
+                    file = cfh;
+                else
+                    return fail(NFS3ERR_NOTSUPP);
+
+                if(nodes[file].type == NF3DIR) return fail(NFS3ERR_ISDIR);
+
+                if(nodes[file].type == NF3LNK) return fail(NFS4ERR_SYMLINK);
+
+                for(auto &o : opens4)
+                    if(o.second.file == file && o.second.owner != owner &&
+                       ((access & o.second.deny) || (deny & o.second.access)))
+                        return fail(NFS4ERR_SHARE_DENIED);
+
+                std::string other = NewOther();
+
+                opens4[other] = Open4{file, access, deny, owner};
+                cfh           = file;
+                xdr_put_u32(w, NFS4_OK);
+                PutStateid(w, 1, other);
+                PutChangeInfo(w);
+                xdr_put_u32(w, minor ? 0 : 2);  // 4.0's opens are confirmed.
+                xdr_put_u32(w, 0);
+                xdr_put_u32(w, 0);  // no delegation
+                return true;
+            }
+            case OP_OPEN_CONFIRM:
+            {
+                std::string other = GetStateid(r);
+
+                xdr_get_u32(r);
+
+                if(!opens4.count(other)) return fail(NFS4ERR_BAD_STATEID);
+
+                xdr_put_u32(w, NFS4_OK);
+                PutStateid(w, 2, other);
+                return true;
+            }
+            case OP_CLOSE:
+            {
+                xdr_get_u32(r);
+
+                std::string other = GetStateid(r);
+
+                if(!opens4.count(other)) return fail(NFS4ERR_BAD_STATEID);
+
+                opens4.erase(other);
+                xdr_put_u32(w, NFS4_OK);
+                PutStateid(w, 3, other);
+                return true;
+            }
+            case OP_READ:
+            case OP_WRITE:
+            {
+                std::string other  = GetStateid(r);
+                uint64_t    offset = xdr_get_u64(r);
+
+                if(other != std::string(12, '\0') && !opens4.count(other) && !lock_stateids4.count(other))
+                    return fail(NFS4ERR_BAD_STATEID);
+
+                if(op == OP_READ)
+                {
+                    uint32_t count = xdr_get_u32(r);
+
+                    if(!May(cred, cfh, 4)) return fail(NFS3ERR_ACCES);
+
+                    std::string part = offset < n->data.size() ? n->data.substr(offset, count) : "";
+
+                    xdr_put_u32(w, NFS4_OK);
+                    xdr_put_bool(w, offset + part.size() >= n->data.size());
+                    xdr_put_opaque(w, part.data(), part.size());
+                    return true;
+                }
+
+                uint32_t       stable = xdr_get_u32(r);
+                size_t         length = 0;
+                const uint8_t *data   = xdr_get_opaque(r, 1u << 20, &length);
+
+                if(opens4.count(other) && !(opens4[other].access & OPEN4_SHARE_ACCESS_WRITE))
+                    return fail(NFS4ERR_OPENMODE);
+
+                if(!May(cred, cfh, 2)) return fail(NFS3ERR_ACCES);
+
+                if(n->data.size() < offset + length) n->data.resize(offset + length);
+
+                std::memcpy(&n->data[offset], data, length);
+                Touch(cfh);
+
+                if(stable == NFS3_UNSTABLE)
+                {
+                    unstable_writes++;
+                    unstable[cfh] += std::string((const char *)data, length);
+                }
+                else
+                    file_sync_writes++;
+
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_u32(w, (uint32_t)length);
+                xdr_put_u32(w, stable == NFS3_UNSTABLE ? NFS3_UNSTABLE : NFS3_FILE_SYNC);
+                xdr_put_fixed(w, verifier, 8);
+                return true;
+            }
+            case OP_COMMIT:
+                xdr_get_u64(r);
+                xdr_get_u32(r);
+                commits++;
+                unstable.erase(cfh);
+                xdr_put_u32(w, NFS4_OK);
+                xdr_put_fixed(w, verifier, 8);
+                return true;
+            case OP_CREATE:
+            {
+                uint32_t    type = xdr_get_u32(r);
+                std::string link;
+
+                if(type == NF3LNK) link = Name(r);
+
+                std::string made_name = Name(r);
+                nfs3_sattr  s;
+
+                GetSattr4(r, &s);
+
+                if(n->type != NF3DIR) return fail(NFS3ERR_NOTDIR);
+
+                if(!May(cred, cfh, 3)) return fail(NFS3ERR_ACCES);
+
+                if(Child(cfh, made_name)) return fail(NFS3ERR_EXIST);
+
+                cfh = Add(cfh, made_name, type, s.set_mode ? s.mode : 0755, link, cred.uid, cred.gid);
+                xdr_put_u32(w, NFS4_OK);
+                PutChangeInfo(w);
+                xdr_put_u32(w, 0);
+                return true;
+            }
+            case OP_REMOVE:
+            {
+                std::string gone  = Name(r);
+                uint64_t    found = Child(cfh, gone);
+
+                if(!found) return fail(NFS3ERR_NOENT);
+
+                if(!May(cred, cfh, 3)) return fail(NFS3ERR_ACCES);
+
+                if(nodes[found].type == NF3DIR && !nodes[found].children.empty()) return fail(NFS3ERR_NOTEMPTY);
+
+                Remove(cfh, gone);
+                nodes.erase(found);
+                xdr_put_u32(w, NFS4_OK);
+                PutChangeInfo(w);
+                return true;
+            }
+            case OP_RENAME:
+            {
+                std::string from_name = Name(r), to_name = Name(r);
+                uint64_t    found = saved ? Child(saved, from_name) : 0;
+
+                if(!found) return fail(NFS3ERR_NOENT);
+
+                if(!May(cred, saved, 3) || !May(cred, cfh, 3)) return fail(NFS3ERR_ACCES);
+
+                uint64_t replaced = Child(cfh, to_name);
+
+                Remove(saved, from_name);
+
+                if(replaced && replaced != found)
+                {
+                    Remove(cfh, to_name);
+                    nodes.erase(replaced);
+                }
+
+                nodes[cfh].children.emplace_back(to_name, found);
+                nodes[found].parent = cfh;
+                Touch(cfh);
+                xdr_put_u32(w, NFS4_OK);
+                PutChangeInfo(w);
+                PutChangeInfo(w);
+                return true;
+            }
+            case OP_SETATTR:
+            {
+                nfs3_sattr s;
+
+                GetStateid(r);
+                GetSattr4(r, &s);
+
+                bool allowed = (cred.uid == n->uid || (cred.uid == 0 && !squash_root)) ||
+                               (!s.set_mode && s.set_size && May(cred, cfh, 2));
+
+                xdr_put_u32(w, allowed ? NFS4_OK : NFS3ERR_PERM);
+                xdr_put_u32(w, 0);
+
+                if(allowed) Apply(cfh, s);
+
+                return allowed;
+            }
+            case OP_LOCK:
+            case OP_LOCKT:
+            {
+                uint32_t type = xdr_get_u32(r);
+
+                if(op == OP_LOCK) xdr_get_bool(r);
+
+                uint64_t    offset = xdr_get_u64(r), length = xdr_get_u64(r);
+                std::string owner, open_other, lock_other;
+                bool        exclusive = type == 2 || type == 4;
+
+                if(op == OP_LOCKT)
+                    owner = GetOwner(r);
+                else if(xdr_get_bool(r))
+                {
+                    xdr_get_u32(r);
+                    open_other = GetStateid(r);
+                    xdr_get_u32(r);
+                    owner = GetOwner(r);
+
+                    if(!opens4.count(open_other)) return fail(NFS4ERR_BAD_STATEID);
+                }
+                else
+                {
+                    lock_other = GetStateid(r);
+                    xdr_get_u32(r);
+
+                    if(!lock_stateids4.count(lock_other)) return fail(NFS4ERR_BAD_STATEID);
+
+                    owner      = lock_stateids4[lock_other];
+                    open_other = owner.substr(owner.rfind('#') + 1);
+                    owner      = owner.substr(0, owner.rfind('#'));
+                }
+
+                if(op == OP_LOCK && exclusive && opens4.count(open_other) &&
+                   !(opens4[open_other].access & OPEN4_SHARE_ACCESS_WRITE))
+                    return fail(NFS4ERR_OPENMODE);
+
+                if(const Lock4 *l = Conflict4(cfh, owner, offset, length, exclusive))
+                {
+                    xdr_put_u32(w, NFS4ERR_DENIED);
+                    xdr_put_u64(w, l->offset);
+                    xdr_put_u64(w, l->length);
+                    xdr_put_u32(w, l->exclusive ? 2 : 1);
+                    xdr_put_u64(w, 0);
+                    xdr_put_opaque(w, l->owner.data(), l->owner.size());
+                    return false;
+                }
+
+                xdr_put_u32(w, NFS4_OK);
+
+                if(op == OP_LOCKT) return true;
+
+                locks4.push_back(Lock4{cfh, owner, offset, length, exclusive});
+
+                if(lock_other.empty())
+                {
+                    lock_other                 = NewOther();
+                    lock_stateids4[lock_other] = owner + "#" + open_other;
+                }
+
+                PutStateid(w, 1, lock_other);
+                return true;
+            }
+            case OP_LOCKU:
+            {
+                xdr_get_u32(r);
+                xdr_get_u32(r);
+
+                std::string other  = GetStateid(r);
+                uint64_t    offset = xdr_get_u64(r), length = xdr_get_u64(r);
+
+                if(!lock_stateids4.count(other)) return fail(NFS4ERR_BAD_STATEID);
+
+                std::string owner = lock_stateids4[other].substr(0, lock_stateids4[other].rfind('#'));
+
+                for(size_t i = 0; i < locks4.size(); i++)
+                    if(locks4[i].file == cfh && locks4[i].owner == owner && locks4[i].offset == offset &&
+                       locks4[i].length == length)
+                    {
+                        locks4.erase(locks4.begin() + (long)i);
+                        break;
+                    }
+
+                xdr_put_u32(w, NFS4_OK);
+                PutStateid(w, 2, other);
+                return true;
+            }
+            case OP_RELEASE_LOCKOWNER:
+                GetOwner(r);
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            case OP_FREE_STATEID:
+                lock_stateids4.erase(GetStateid(r));
+                xdr_put_u32(w, NFS4_OK);
+                return true;
+            default:
+                return fail(NFS4ERR_OP_ILLEGAL);
+        }
+    }
+
+    /** NFSv4's NULL and COMPOUND. */
+    bool Nfs4(uint32_t procedure, xdr_reader *r, xdr_writer *w, const Cred &cred)
+    {
+        xdr_put_u32(w, ONCRPC_SUCCESS);
+
+        if(procedure == NFS4PROC_NULL) return true;
+
+        if(procedure != NFS4PROC_COMPOUND) return false;
+
+        size_t length;
+
+        xdr_get_opaque(r, 1024, &length);
+
+        uint32_t minor = xdr_get_u32(r), count = xdr_get_u32(r);
+        size_t   status_at = w->at;
+
+        xdr_put_u32(w, NFS4_OK);
+        xdr_put_string(w, "");
+
+        size_t count_at = w->at;
+
+        xdr_put_u32(w, 0);
+
+        if(minor > 1 || !(v4_minors & (1u << minor)))
+        {
+            w->data[status_at + 2] = (uint8_t)(NFS4ERR_MINOR_VERS_MISMATCH >> 8);
+            w->data[status_at + 3] = (uint8_t)NFS4ERR_MINOR_VERS_MISMATCH;
+            return true;
+        }
+
+        uint64_t cfh = 0, saved = 0;
+        uint32_t done = 0, status = NFS4_OK;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            uint32_t op = xdr_get_u32(r);
+            size_t   at = w->at;
+            bool     ok = Op4(op, r, w, cred, minor, cfh, saved, i == 0);
+
+            done++;
+
+            // A lone SEQUENCE renews 4.1's lease.
+            if(op == OP_SEQUENCE && count == 1 && ok) renewals++;
+
+            if(!ok)
+            {
+                status = (uint32_t)w->data[at + 4] << 24 | (uint32_t)w->data[at + 5] << 16 |
+                         (uint32_t)w->data[at + 6] << 8 | w->data[at + 7];
+                break;
+            }
+        }
+
+        for(int i = 0; i < 4; i++)
+        {
+            w->data[status_at + i] = (uint8_t)(status >> (24 - 8 * i));
+            w->data[count_at + i]  = (uint8_t)(done >> (24 - 8 * i));
+        }
+
+        return true;
     }
 };
 

@@ -32,18 +32,23 @@ it cannot take, is noted in the log and ignored.
   MachineName=name  The name the server is told this computer has, and its
                     locks' owner; HOSTNAME's of CONFIG.SYS by default.
   Version=3|4.0|4.1|Auto
-                    The version of NFS. Auto, the default, is version 3,
-                    the only one NFS.IFS speaks yet; 4.0 and 4.1 refuse the
-                    connection.
-  Port=number       NFS's TCP port, not asked of the server's rpcbind.
+                    The version of NFS. Auto, the default, takes 4.1, 4.0
+                    or 3, the highest the server offers; another is
+                    refused where the server does not offer it.
+  Port=number       NFS's TCP port: version 4's, 2049 by default, and
+                    version 3's, not asked of the server's rpcbind.
   MountPort=number  MOUNT's TCP port, not asked of rpcbind.
   NLMPort=number    The lock manager's TCP port, not asked of rpcbind.
-  NSMPort=number    The status monitor's TCP port, not used yet.
+  NSMPort=number    The status monitor's TCP port, not used.
   RpcbindPort=number
                     rpcbind's TCP port; 111 by default.
-  Domain=name       NFS version 4's domain of names, not used yet.
-  User=name         NFS version 4's name of the user, not used yet.
-  Group=name        NFS version 4's name of the group, not used yet.
+  Domain=name       NFS version 4's domain of owners' names, user@domain,
+                    as the server's idmapd.conf sets it; without it, User=
+                    and Group= count in every domain.
+  User=name         NFS version 4's name of the user UID= is, which shows
+                    whose files are the user's own; owners given as numbers
+                    are compared with UID= itself.
+  Group=name        NFS version 4's name of the group GID= is.
   HideDotFiles=Yes|No
                     Whether names that start with a dot are hidden files;
                     Yes by default.
@@ -77,7 +82,18 @@ Related: <NFS.IFS>, <NET>, <HOSTNAME>
     /srv/backup as root, which the server allows only where it does not
     squash root.
 
+  [nas]
+  Domain=example.org
+  User=alice
+  Group=staff
+    Tells NFS version 4's owner alice@example.org as the user UID= is.
+
+  [oldnas]
+  Version=3
+    Speaks NFS version 3 to OLDNAS, whatever else it offers.
+
   [10.0.2.2]
+  Version=3
   Port=20490
   MountPort=20491
   NLMPort=20492

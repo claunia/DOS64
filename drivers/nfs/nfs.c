@@ -89,6 +89,9 @@ typedef struct
     uint8_t         *buffers;  ///< The NFS client's send and receive buffers, then the NLM client's.
     bool             nlm_tried, nlm_ready;
     char            *exports;  ///< The server's exports, each ended by a NUL, an empty one after the last.
+    bool             is_v4;    ///< Spoken to in NFSv4, through @c v4.
+    nfs4_client      v4;
+    int              lease_timer;  ///< The timer that renews NFSv4's lease, or -1.
 } mount;
 
 static mount mounts[MOUNTS];
@@ -98,6 +101,9 @@ static char freed[SERVERS][256];
 
 /** NFS.INI's path, beside the driver's file. */
 static char ini_path[260];
+
+/** NFSv4's verifier of this boot, which tells servers that a client of an earlier boot lost its state. */
+static uint8_t boot_verifier[NFS4_VERIFIER];
 
 DOS64_FSD_EXPORT char          FS_NAME[] = "NFS";
 DOS64_FSD_EXPORT unsigned long FS_ATTRIBUTE =
@@ -287,9 +293,15 @@ static bool reconnect(void *context)
 {
     mount *m = context;
 
+    // The lease's timer leaves the connection alone while it is made.
+    m->v4.busy = true;
     link_close(&m->nfs_link);
 
-    if(link_open(&m->nfs_link, m->server, m->nfs_port, m->settings.secure)) return false;
+    bool failed = link_open(&m->nfs_link, m->server, m->nfs_port, m->settings.secure) != 0;
+
+    m->v4.busy = false;
+
+    if(failed) return false;
 
     dos64k_log("nfs: %s connected again", m->name);
     return true;
@@ -417,6 +429,8 @@ static void unmount_export(mount *m)
 /** Ends a drive's connections, and frees what it kept. */
 static void end(mount *m)
 {
+    if(m->lease_timer >= 0) dos64k_timer_remove(m->lease_timer);
+
     link_close(&m->nfs_link);
     link_close(&m->nlm_link);
 
@@ -427,14 +441,23 @@ static void end(mount *m)
     base_memset(m, 0, sizeof(*m));
     m->nfs_link.tcp = -1;
     m->nlm_link.tcp = -1;
+    m->lease_timer  = -1;
 }
 
-/** The volume was unmounted: the export is unmounted and the connections go. */
+/** The volume was unmounted: the export is unmounted, or NFSv4's client let go, and the connections go. */
 static void unmounted(void *context)
 {
     mount *m = context;
 
-    unmount_export(m);
+    if(m->is_v4)
+    {
+        if(m->lease_timer >= 0) dos64k_timer_remove(m->lease_timer);
+
+        m->lease_timer = -1;
+        nfs4_release(&m->v4);
+    }
+    else
+        unmount_export(m);
     dos64k_log("nfs: %s detached", m->name);
     end(m);
 }
@@ -449,6 +472,7 @@ static mount *free_mount(void)
             base_memset(m, 0, sizeof(*m));
             m->nfs_link.tcp = -1;
             m->nlm_link.tcp = -1;
+            m->lease_timer  = -1;
             return m;
         }
 
@@ -564,43 +588,132 @@ static int mount_and_list(mount *m, mount_result *result)
     }
 }
 
-/** Attaches a drive, or a share for UNC names: the export mounted, its volume the VPB @p pvpfsd's. */
-static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *use)
+/** Renews NFSv4's lease, from the kernel's timer, unless a call of the drive's is on the wire. */
+static void renew_lease(void *context)
 {
-    mount *m = free_mount();
+    mount *m = context;
 
-    if(!m) return ERROR_TOO_MANY_OPEN_FILES;
+    if(!m->used || !m->is_v4 || m->v4.busy || !m->v4.established) return;
 
-    if(!pvpfsd) return ERROR_INVALID_PARAMETER;
+    uint32_t status = nfs4_renew(&m->v4);
 
-    // "server:/export", or "\\server\export" for a server whose exports the driver knows.
-    if(!parse_export(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)) &&
-       !parse_unc(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)))
-        return DOS64_E_BAD_NETWORK_PATH;
+    // A connection the server dropped is made again, which 4.1's session takes as its own at its next SEQUENCE.
+    if(status == NFS3_E_RPC + ONCRPC_E_TRANSPORT && reconnect(m)) status = nfs4_renew(&m->v4);
 
-    base_snprintf(m->name, sizeof(m->name), base_strchr(m->server, ':') ? "[%s]:%s" : "%s:%s", m->server,
-                  m->export_path);
-    read_settings(m->server, m->export_path, &m->settings);
-
-    // NFSv4 comes with a later task: until then a server is spoken to in NFSv3, and only Version=3 or Auto take it.
-    if(m->settings.version != NFSINI_VERSION_AUTO && m->settings.version != NFSINI_VERSION_3)
+    if(nfs4_lost_client(status))
     {
-        dos64k_log("nfs: %s: NFS.INI asks for NFSv4, which this NFS.IFS does not speak yet", m->name);
+        dos64k_log("nfs: %s forgot this client (%s): it is made known again", m->name, nfs4_status_name(status));
+        status = nfs4_establish(&m->v4);
+    }
+
+    if(status != NFS4_OK) dos64k_log("nfs: %s: the lease was not renewed, %s", m->name, nfs4_status_name(status));
+}
+
+/** The DOS64 error of an attachment @p status refused. */
+static int refused(uint32_t status)
+{
+    switch(status)
+    {
+        case NFS3ERR_NOENT:
+        case NFS3ERR_NOTDIR:
+            return DOS64_E_BAD_NETWORK_NAME;
+        case NFS3ERR_PERM:
+        case NFS3ERR_ACCES:
+        case NFS4ERR_WRONGSEC:
+        case NFS3_E_RPC + ONCRPC_E_AUTH_ERROR:
+            return DOS64_E_NETWORK_ACCESS_DENIED;
+        default:
+            return DOS64_E_BAD_NETWORK_PATH;
+    }
+}
+
+/**
+ * NFSv4, straight on port 2049 or NFS.INI's Port=: the client made known to the server, 4.1 then 4.0 where Version=
+ * leaves the choice, and the export's root from the server's. @p absent is set where the server speaks no NFSv4, or
+ * neither minor version asked, for Version=Auto to try NFSv3.
+ */
+static int attach_v4(mount *m, nfs3_fh *root, bool *absent)
+{
+    uint16_t port  = m->settings.port ? m->settings.port : NFS4_PORT;
+    int      error = link_open(&m->nfs_link, m->server, port, m->settings.secure);
+
+    *absent = true;
+
+    if(error) return error;
+
+    m->nfs_port      = port;
+    m->nfs_transport = (oncrpc_transport){link_send, link_receive, &m->nfs_link};
+    oncrpc_init(&m->nfs, &m->nfs_transport, &m->cred, m->buffers, BUFFER, m->buffers + BUFFER, BUFFER, random_xid());
+
+    uint32_t status = nfs4_null(&m->nfs);
+
+    if(status != NFS4_OK)
+    {
+        link_close(&m->nfs_link);
+
+        if(status == NFS3_E_RPC + ONCRPC_E_PROG_MISMATCH || status == NFS3_E_RPC + ONCRPC_E_PROG_UNAVAIL)
+        {
+            dos64k_log("nfs: %s speaks no NFSv4 on port %u", m->server, port);
+            return ERROR_NOT_SUPPORTED;
+        }
+
+        dos64k_log("nfs: %s: NFSv4's NULL failed, %s", m->name, nfs4_status_name(status));
+        return DOS64_E_BAD_NETWORK_PATH;
+    }
+
+    // Owners' names: NFS.INI's, a number that is neither the user nor the group standing for any other.
+    uint32_t   nobody = NFSINI_DEFAULT_ID - 1;
+    char       id[sizeof(m->v4.id)];
+    nfs4_names names;
+
+    while(nobody == m->settings.uid || nobody == m->settings.gid) nobody--;
+
+    names =
+        (nfs4_names){m->settings.domain, m->settings.user, m->settings.group, m->settings.uid, m->settings.gid, nobody};
+    base_snprintf(id, sizeof(id), "DOS64 %s %u", m->machine, (unsigned)(m - mounts));
+
+    uint32_t first = m->settings.version == NFSINI_VERSION_40 ? 0 : 1;
+    uint32_t last  = m->settings.version == NFSINI_VERSION_41 ? 1 : 0;
+
+    for(uint32_t minor = first;; minor--)
+    {
+        nfs4_init(&m->v4, &m->nfs, minor, &names, id, boot_verifier);
+        status = nfs4_establish(&m->v4);
+
+        if(status != NFS4ERR_MINOR_VERS_MISMATCH || minor == last) break;
+    }
+
+    if(status == NFS4ERR_MINOR_VERS_MISMATCH)
+    {
+        dos64k_log("nfs: %s takes no NFSv4.%u", m->server, (unsigned)m->v4.minor);
+        link_close(&m->nfs_link);
         return ERROR_NOT_SUPPORTED;
     }
 
-    base_strlcpy(m->machine, m->settings.machine[0] ? m->settings.machine : dos64k_host_name(), sizeof(m->machine));
+    *absent = false;
 
-    uint32_t stamp = random_xid();
+    nfs3_fattr attr;
 
-    if(!oncrpc_cred_sys(&m->cred, stamp, m->machine, m->settings.uid, m->settings.gid, m->settings.groups,
-                        m->settings.group_count))
-        return ERROR_INVALID_PARAMETER;
+    if(status == NFS4_OK) status = nfs4_lookup_path(&m->v4, m->export_path, root, &attr);
 
-    if(!(m->buffers = dos64k_alloc(2 * BUFFER + 2 * NLM_BUFFER))) return ERROR_NOT_ENOUGH_MEMORY;
+    if(status != NFS4_OK)
+    {
+        dos64k_log("nfs: %s: NFSv4.%u refused, %s", m->name, (unsigned)m->v4.minor, nfs4_status_name(status));
 
-    m->used = true;  // From here, end() lets it go.
+        if(status == NFS4ERR_WRONGSEC) dos64k_log("nfs: %s takes only RPCSEC_GSS (Kerberos)", m->name);
 
+        nfs4_release(&m->v4);
+        link_close(&m->nfs_link);
+        return refused(status);
+    }
+
+    m->is_v4 = true;
+    return 0;
+}
+
+/** NFSv3: MOUNT's export list and MNT, from rpcbind's ports or NFS.INI's, and the drive's connection to NFS. */
+static int attach_v3(mount *m, nfs3_fh *root)
+{
     m->mount_port = m->settings.mount_port ? m->settings.mount_port : ask_rpcbind(m, MOUNT_PROGRAM, MOUNT_VERSION);
     m->nfs_port   = m->settings.port ? m->settings.port : ask_rpcbind(m, NFS3_PROGRAM, NFS3_VERSION);
 
@@ -609,7 +722,6 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
     if(!m->mount_port)
     {
         dos64k_log("nfs: %s: no MOUNT port, from rpcbind or NFS.INI", m->name);
-        end(m);
         return DOS64_E_BAD_NETWORK_PATH;
     }
 
@@ -632,14 +744,108 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
 
     if(!error) error = link_open(&m->nfs_link, m->server, m->nfs_port, m->settings.secure);
 
+    if(error) return error;
+
+    m->nfs_transport = (oncrpc_transport){link_send, link_receive, &m->nfs_link};
+    oncrpc_init(&m->nfs, &m->nfs_transport, &m->cred, m->buffers, BUFFER, m->buffers + BUFFER, BUFFER, random_xid());
+    *root = result.root;
+    return 0;
+}
+
+/** The largest READ and WRITE the server takes, up to what the buffers hold, in @p options. */
+static void transfer_sizes(mount *m, const nfs3_fh *root, nfsfs_options *options)
+{
+    uint64_t most_read = 0, most_write = 0;
+
+    if(m->is_v4)
+    {
+        nfs4_fs_info info;
+
+        if(nfs4_fs_info_of(&m->v4, root, &info) == NFS4_OK)
+        {
+            most_read  = info.max_read;
+            most_write = info.max_write;
+
+            // The lease is renewed three times in its time.
+            uint32_t lease = info.lease_time ? info.lease_time : 90;
+
+            m->lease_timer = dos64k_timer_add(lease * 1000 / 3, renew_lease, m);
+        }
+
+        // A session's requests and replies, besides their data.
+        if(m->v4.max_response > 1024 && (!most_read || most_read > m->v4.max_response - 1024))
+            most_read = m->v4.max_response - 1024;
+
+        if(m->v4.max_request > 1024 && (!most_write || most_write > m->v4.max_request - 1024))
+            most_write = m->v4.max_request - 1024;
+    }
+    else
+    {
+        nfs3_fsinfo_result info;
+
+        if(nfs3_fsinfo(&m->nfs, root, &info) == NFS3_OK)
+        {
+            most_read  = info.rtmax;
+            most_write = info.wtmax;
+        }
+    }
+
+    if(most_read && most_read < options->read_size) options->read_size = (uint32_t)most_read;
+
+    if(most_write && most_write < options->write_size) options->write_size = (uint32_t)most_write;
+}
+
+/** Attaches a drive, or a share for UNC names: the export mounted, its volume the VPB @p pvpfsd's. */
+static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *use)
+{
+    mount *m = free_mount();
+
+    if(!m) return ERROR_TOO_MANY_OPEN_FILES;
+
+    if(!pvpfsd) return ERROR_INVALID_PARAMETER;
+
+    // "server:/export", or "\\server\export" for a server whose exports the driver knows.
+    if(!parse_export(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)) &&
+       !parse_unc(use->unc, m->server, sizeof(m->server), m->export_path, sizeof(m->export_path)))
+        return DOS64_E_BAD_NETWORK_PATH;
+
+    base_snprintf(m->name, sizeof(m->name), base_strchr(m->server, ':') ? "[%s]:%s" : "%s:%s", m->server,
+                  m->export_path);
+    read_settings(m->server, m->export_path, &m->settings);
+    base_strlcpy(m->machine, m->settings.machine[0] ? m->settings.machine : dos64k_host_name(), sizeof(m->machine));
+
+    uint32_t stamp = random_xid();
+
+    if(!oncrpc_cred_sys(&m->cred, stamp, m->machine, m->settings.uid, m->settings.gid, m->settings.groups,
+                        m->settings.group_count))
+        return ERROR_INVALID_PARAMETER;
+
+    if(!(m->buffers = dos64k_alloc(2 * BUFFER + 2 * NLM_BUFFER))) return ERROR_NOT_ENOUGH_MEMORY;
+
+    m->used = true;  // From here, end() lets it go.
+
+    // NFSv4 where NFS.INI asks for it or leaves the choice; NFSv3 where it asks for it, or the server has no NFSv4.
+    nfs3_fh root;
+    bool    absent = true;
+    int     error  = 0;
+
+    if(m->settings.version != NFSINI_VERSION_3) error = attach_v4(m, &root, &absent);
+
+    if(m->settings.version == NFSINI_VERSION_3 || (m->settings.version == NFSINI_VERSION_AUTO && absent))
+        error = attach_v3(m, &root);
+
     if(error)
     {
         end(m);
         return error;
     }
 
-    m->nfs_transport = (oncrpc_transport){link_send, link_receive, &m->nfs_link};
-    oncrpc_init(&m->nfs, &m->nfs_transport, &m->cred, m->buffers, BUFFER, m->buffers + BUFFER, BUFFER, random_xid());
+    // NFSv4 has no MOUNT to list the exports: the export is the one its UNC names take.
+    if(m->is_v4 && (m->exports = dos64k_alloc(base_strlen(m->export_path) + 2)) != NULL)
+    {
+        base_strlcpy(m->exports, m->export_path, base_strlen(m->export_path) + 1);
+        m->exports[base_strlen(m->export_path) + 1] = '\0';
+    }
 
     nfsfs_options options;
 
@@ -647,7 +853,7 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
     options.server         = m->server;
     options.export_path    = m->export_path;
     options.machine        = m->machine;
-    options.root           = result.root;
+    options.root           = root;
     options.uid            = m->settings.uid;
     options.gid            = m->settings.gid;
     options.group_count    = m->settings.group_count;
@@ -656,17 +862,9 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
     options.read_size      = TRANSFER;
     options.write_size     = TRANSFER;
     options.state          = state_number();
+    options.v4             = m->is_v4 ? &m->v4 : NULL;
     base_memcpy(options.groups, m->settings.groups, sizeof(uint32_t) * m->settings.group_count);
-
-    // Reads and writes as large as the server prefers, up to what the buffers hold.
-    nfs3_fsinfo_result info;
-
-    if(nfs3_fsinfo(&m->nfs, &result.root, &info) == NFS3_OK)
-    {
-        if(info.rtmax && info.rtmax < options.read_size) options.read_size = info.rtmax;
-
-        if(info.wtmax && info.wtmax < options.write_size) options.write_size = info.wtmax;
-    }
+    transfer_sizes(m, &root, &options);
 
     nfsfs_host host = {dos64k_alloc, dos64k_free, dos64k_local_time, dos64k_utc_time, reconnect, lock_manager,
                        process_of,   wait_ms,     log_message,       unmounted,       m};
@@ -676,7 +874,12 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
     if(status != FS_OK)
     {
         dos64k_log("nfs: %s: the export's root cannot be read", m->name);
-        unmount_export(m);
+
+        if(m->is_v4)
+            nfs4_release(&m->v4);
+        else
+            unmount_export(m);
+
         end(m);
         return status == FS_LOCKED ? DOS64_E_NETWORK_ACCESS_DENIED : DOS64_E_BAD_NETWORK_NAME;
     }
@@ -690,8 +893,12 @@ static int attach_volume(char *pDev, struct vpfsd *pvpfsd, const dos64_net_use *
         return ERROR_NOT_ENOUGH_MEMORY;
     }
 
-    dos64k_log("nfs: %s is %s, NFSv3, user %lu, group %lu%s", pDev, m->name, (unsigned long)m->settings.uid,
-               (unsigned long)m->settings.gid, m->cred.flavor == ONCRPC_AUTH_NONE ? ", AUTH_NONE" : "");
+    dos64k_log("nfs: %s is %s, NFSv%s, user %lu, group %lu%s", pDev, m->name,
+               !m->is_v4     ? "3"
+               : m->v4.minor ? "4.1"
+                             : "4.0",
+               (unsigned long)m->settings.uid, (unsigned long)m->settings.gid,
+               m->cred.flavor == ONCRPC_AUTH_NONE ? ", AUTH_NONE" : "");
     return 0;
 }
 
@@ -706,7 +913,7 @@ static int attach_info(const mount *m, void *pParm, unsigned short *pLen)
     info.size = sizeof(info);
     base_strlcpy(info.unc, m->name, sizeof(info.unc));
     info.connected = 1;  // A connection the server dropped is made again at the next call.
-    info.dialect   = 0x0300;
+    info.dialect   = !m->is_v4 ? 0x0300 : m->v4.minor ? 0x0401 : 0x0400;
 
     if(*pLen < sizeof(info)) return ERROR_BUFFER_OVERFLOW;
 
@@ -1062,9 +1269,16 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
         base_strlcpy(name, "NFS.INI", sizeof(ini_path) - (size_t)(name - ini_path));
     }
 
-    for(int i = 0; i < MOUNTS; i++) mounts[i].nfs_link.tcp = mounts[i].nlm_link.tcp = -1;
+    for(int i = 0; i < MOUNTS; i++)
+    {
+        mounts[i].nfs_link.tcp = mounts[i].nlm_link.tcp = -1;
+        mounts[i].lease_timer                           = -1;
+    }
 
-    if(!usInstance) dos64k_print("NFS.IFS: drives of NFS servers' exports, NFSv3, for NET USE X: server:/export");
+    dos64k_random(boot_verifier, sizeof(boot_verifier));
+
+    if(!usInstance)
+        dos64k_print("NFS.IFS: drives of NFS servers' exports, NFSv3 and NFSv4, for NET USE X: server:/export");
 
     return 0;
 }

@@ -114,6 +114,14 @@ typedef struct lock_entry
     uint64_t           start, length;
 } lock_entry;
 
+/** NFSv4's lock owner of a process, on one open of a file: its stateid once it locked. */
+typedef struct v4_lock
+{
+    struct v4_lock *next;
+    uint64_t        process;
+    nfs4_lock_state state;
+} v4_lock;
+
 /** A file DOS64 has open, by one or more opens: their sharing and the locks taken through them. */
 typedef struct share_entry
 {
@@ -168,9 +176,14 @@ struct fs_file
     bool            verified;  ///< @c verifier is the first unstable write's.
     bool            lost;      ///< The verifier changed: what was written unstably may be lost.
     uint8_t         verifier[NFS3_WRITEVERF];
+    nfs4_owner      owner;     ///< NFSv4's open owner, the open's own.
+    nfs4_stateid    stateid;   ///< NFSv4's state of the open.
+    bool            opened;    ///< NFSv4's OPEN succeeded: it is closed with CLOSE.
+    v4_lock        *v4_locks;  ///< NFSv4's lock owners, one for each process that locked through the open.
 };
 
 static share_entry *shares;         ///< Every file DOS64 has open through the driver.
+static uint32_t     owners;         ///< NFSv4's open and lock owners made in this boot, so that none is made twice.
 static bool         write_through;  ///< The next open's, from nfsfs_write_through_next().
 
 static void tell(nfs_volume *v, const char *format, ...) __attribute__((format(printf, 2, 3)));
@@ -190,10 +203,14 @@ static void tell(nfs_volume *v, const char *format, ...)
 
 fs_status nfsfs_status(uint32_t status)
 {
-    switch(nfs3_error(status))
+    switch(nfs4_error(status))
     {
         case 0:
             return FS_OK;
+        case ERROR_SHARING_VIOLATION:
+            return FS_SHARING_VIOLATION;
+        case ERROR_LOCK_VIOLATION:
+            return FS_LOCK_VIOLATION;
         case ERROR_FILE_NOT_FOUND:
             return FS_NOT_FOUND;
         case ERROR_PATH_NOT_FOUND:
@@ -221,10 +238,35 @@ fs_status nfsfs_status(uint32_t status)
     }
 }
 
-/** Whether a call that lost its connection is to be made again: once, after connecting again. */
+#define TRIED_CONNECTION 1  ///< The connection was made again.
+#define TRIED_CLIENT     2  ///< NFSv4's client was made known again.
+#define TRIED_WAIT       4  ///< Counts the waits of a busy server.
+
+/**
+ * Whether a call is to be made again: once after connecting again where the connection was lost; once after making
+ * NFSv4's client known again where the server forgot it, as when it restarted; and for up to 15 seconds while NFSv4's
+ * server is busy or in its grace period.
+ */
 static bool again(nfs_volume *v, uint32_t status, int *tries)
 {
-    if(!v->host.reconnect || *tries) return false;
+    nfs4_client *v4 = v->options.v4;
+
+    if(v4 && nfs4_lost_client(status) && !(*tries & TRIED_CLIENT))
+    {
+        *tries |= TRIED_CLIENT;
+        tell(v, "nfs: %s forgot this client (%s): it is made known again", v->server, nfs4_status_name(status));
+        return nfs4_establish(v4) == NFS4_OK;
+    }
+
+    if(v4 && (status == NFS4ERR_DELAY || status == NFS4ERR_GRACE) && v->host.wait &&
+       *tries / TRIED_WAIT < GRACE_MS / GRACE_RETRY_MS)
+    {
+        *tries += TRIED_WAIT;
+        v->host.wait(v->host.context, GRACE_RETRY_MS);
+        return true;
+    }
+
+    if(!v->host.reconnect || (*tries & TRIED_CONNECTION)) return false;
 
     // A reply too large for the buffers left the connection unusable: the next call has a new one.
     if(status == NFS3_E_RPC + ONCRPC_E_TOO_LARGE)
@@ -235,7 +277,7 @@ static bool again(nfs_volume *v, uint32_t status, int *tries)
 
     if(status != NFS3_E_RPC + ONCRPC_E_TRANSPORT) return false;
 
-    (*tries)++;
+    *tries |= TRIED_CONNECTION;
     return v->host.reconnect(v->host.context);
 }
 
@@ -542,12 +584,13 @@ static bool dos_name(const char *name)
     return true;
 }
 
-/** Fills @p a, of length 0 attributes, by GETATTR of @p fh. */
+/** Fills @p a by GETATTR of @p fh. */
 static uint32_t attributes(nfs_volume *v, const nfs3_fh *fh, nfs3_fattr *a)
 {
-    uint32_t status;
+    nfs4_client *v4 = v->options.v4;
+    uint32_t     status;
 
-    NFS_CALL(v, status, nfs3_getattr(v->client, fh, a));
+    NFS_CALL(v, status, v4 ? nfs4_getattr(v4, fh, a) : nfs3_getattr(v->client, fh, a));
     return status;
 }
 
@@ -556,8 +599,10 @@ static uint32_t look_up(nfs_volume *v, const nfs3_fh *dir, const char *name, nfs
 {
     uint32_t status;
 
+    nfs4_client *v4 = v->options.v4;
+
     a->type = NFS3_NONE;
-    NFS_CALL(v, status, nfs3_lookup(v->client, dir, name, fh, a));
+    NFS_CALL(v, status, v4 ? nfs4_lookup(v4, dir, name, fh, a) : nfs3_lookup(v->client, dir, name, fh, a));
 
     if(status == NFS3_OK && a->type == NFS3_NONE) status = attributes(v, fh, a);
 
@@ -649,9 +694,10 @@ typedef struct
 
 /**
  * Walks @p path, below the export, from its root by LOOKUP, following the symbolic links on the way and at its end:
- * the handle and attributes of what it names. @p links counts the links followed, at most LINKS_MAX.
+ * the handle and attributes of what it names, and in @p final, where given, of NFSFS_PATH_MAX bytes, its own path.
+ * @p links counts the links followed, at most LINKS_MAX.
  */
-static uint32_t resolve(nfs_volume *v, const char *path, unsigned *links, nfs3_fh *fh, nfs3_fattr *a)
+static uint32_t resolve(nfs_volume *v, const char *path, unsigned *links, nfs3_fh *fh, nfs3_fattr *a, char *final)
 {
     resolve_scratch *s      = v->host.allocate(sizeof(*s));
     uint32_t         status = NFS3_OK;
@@ -705,7 +751,11 @@ restart:
                 break;
             }
 
-            NFS_CALL(v, status, nfs3_readlink(v->client, fh, s->target, sizeof(s->target)));
+            nfs4_client *v4 = v->options.v4;
+
+            NFS_CALL(v, status,
+                     v4 ? nfs4_readlink(v4, fh, s->target, sizeof(s->target))
+                        : nfs3_readlink(v->client, fh, s->target, sizeof(s->target)));
 
             if(status != NFS3_OK) break;
 
@@ -723,6 +773,8 @@ restart:
 
         base_strlcat(s->walked, name, sizeof(s->walked));
     }
+
+    if(final && status == NFS3_OK) base_strlcpy(final, s->walked, NFSFS_PATH_MAX);
 
     v->host.free(s);
     return status;
@@ -747,7 +799,7 @@ static uint32_t directory_of(nfs_volume *v, const char *path, nfs3_fh *fh)
         return NFS3_OK;
     }
 
-    return resolve(v, parent, &links, fh, &a);
+    return resolve(v, parent, &links, fh, &a, NULL);
 }
 
 /** A raw entry of a directory, as the server listed it. */
@@ -829,6 +881,20 @@ static uint32_t read_directory(nfs_volume *v, const nfs3_fh *dir, raw_list *l, n
     uint32_t           status = NFS3_OK;
 
     base_memset(&state, 0, sizeof(state));
+
+    // NFSv4's READDIR gives every entry's handle and attributes.
+    if(v->options.v4)
+    {
+        while(!state.eof)
+        {
+            NFS_CALL(v, status, nfs4_readdir(v->options.v4, dir, &state, count, add_raw, l));
+
+            if(status != NFS3_OK || l->failed) return status;
+        }
+
+        *dir_attr = state.dir_attr;
+        return status;
+    }
 
     while(!v->no_readdirplus && !state.eof)
     {
@@ -955,7 +1021,7 @@ static listing *build(nfs_volume *v, uint32_t id, raw_list *raw, const nfs3_fatt
             unsigned links = 0;
 
             // One that leaves the export, points nowhere or loops is left out.
-            if(resolve(v, path, &links, &fh, &attr) != NFS3_OK) continue;
+            if(resolve(v, path, &links, &fh, &attr, NULL) != NFS3_OK) continue;
 
             link = true;
         }
@@ -978,7 +1044,12 @@ static listing *build(nfs_volume *v, uint32_t id, raw_list *raw, const nfs3_fatt
         it->size       = attr.type == NF3REG ? attr.size : 0;
         time_of(v, &attr.mtime, &it->modified);
         time_of(v, &attr.atime, &it->accessed);
-        it->created      = it->modified;  // NFSv3 has no creation time: the last write stands for it, as on ext2.
+        // NFSv3 has no creation time: the last write stands for it, as on ext2; NFSv4's server may have it.
+        if(attr.has_create)
+            time_of(v, &attr.create, &it->created);
+        else
+            it->created = it->modified;
+
         usable[l->count] = dos_name(r->name);
         shown[l->count]  = r->name;
         l->count++;
@@ -1122,7 +1193,12 @@ static void entry_from(nfs_volume *v, uint32_t id, uint32_t parent, const char *
     e->size       = a->type == NF3REG ? a->size : 0;
     time_of(v, &a->mtime, &e->modified);
     time_of(v, &a->atime, &e->accessed);
-    e->created  = e->modified;
+
+    if(a->has_create)
+        time_of(v, &a->create, &e->created);
+    else
+        e->created = e->modified;
+
     e->id       = id;
     e->parent   = parent;
     e->position = id;
@@ -1138,6 +1214,7 @@ static fs_status nfsfs_mount_device(const fs_device *device, fs_volume **volume)
 
 static void unlock_all(nfs_volume *v, fs_file *f, bool any_owner, uint64_t owner);
 static void share_release(nfs_volume *v, fs_file *f);
+static void close_v4(nfs_volume *v, fs_file *f);
 
 static void nfsfs_unmount(fs_volume *volume)
 {
@@ -1150,6 +1227,9 @@ static void nfsfs_unmount(fs_volume *volume)
 
         v->files = f->next;
         unlock_all(v, f, true, 0);
+
+        if(v->options.v4) close_v4(v, f);
+
         share_release(v, f);
         v->host.free(f);
     }
@@ -1175,7 +1255,17 @@ static fs_status nfsfs_info(fs_volume *volume, fs_volume_info *info)
     nfs3_fsstat_result stat;
     uint32_t           status;
 
-    NFS_CALL(v, status, nfs3_fsstat(v->client, &v->options.root, &stat));
+    if(v->options.v4)
+    {
+        nfs4_fs_info fs;
+
+        NFS_CALL(v, status, nfs4_fs_info_of(v->options.v4, &v->options.root, &fs));
+        base_memset(&stat, 0, sizeof(stat));
+        stat.tbytes = fs.space_total;
+        stat.abytes = fs.space_avail;
+    }
+    else
+        NFS_CALL(v, status, nfs3_fsstat(v->client, &v->options.root, &stat));
 
     if(status != NFS3_OK) return nfsfs_status(status);
 
@@ -1306,6 +1396,107 @@ static void share_release(nfs_volume *v, fs_file *f)
     v->host.free(s);
 }
 
+/** NFSv4's owner @p kind of number @p number, for @p process: its bytes the client's to tell apart. */
+static void make_owner(nfs4_owner *owner, char kind, uint32_t number, uint64_t process)
+{
+    base_memset(owner, 0, sizeof(*owner));
+    owner->data[0] = (uint8_t)kind;
+
+    for(int i = 0; i < 4; i++) owner->data[1 + i] = (uint8_t)(number >> (8 * i));
+
+    for(int i = 0; i < 8; i++) owner->data[5 + i] = (uint8_t)(process >> (8 * i));
+
+    owner->length = 13;
+}
+
+/**
+ * NFSv4's OPEN of @p f, its access and DOS's sharing as share reservations: 4.1's by the file's handle, 4.0's by its
+ * name in its directory, a symbolic link's by its target's. Each open has an open owner of its own, so that the server
+ * meets two opens of one program as DOS meets them.
+ */
+static fs_status open_v4(nfs_volume *v, fs_file *f, unsigned access, unsigned sharing)
+{
+    nfs4_client     *v4 = v->options.v4;
+    node            *n  = &v->nodes[f->node - 1];
+    nfs4_open_args   args;
+    nfs4_open_result opened;
+    nfs3_fh          dir;
+    uint32_t         status = NFS3_OK;
+
+    base_memset(&args, 0, sizeof(args));
+    args.access = ((access & FS_OPEN_WRITE) ? OPEN4_SHARE_ACCESS_WRITE : 0) |
+                  ((access & FS_OPEN_READ) || !(access & FS_OPEN_WRITE) ? OPEN4_SHARE_ACCESS_READ : 0);
+    args.deny   = ((sharing & FS_SHARE_READ) ? 0 : OPEN4_SHARE_DENY_READ) |
+                  ((sharing & FS_SHARE_WRITE) ? 0 : OPEN4_SHARE_DENY_WRITE);
+    args.create = NFS4_OPEN_EXISTING;
+    args.owner  = &f->owner;
+    make_owner(&f->owner, 'O', ++owners, 0);
+
+    char *path = NULL;
+
+    if(v4->minor)
+        args.fh = &f->fh;
+    else
+    {
+        const char *at = n->path;
+
+        if(n->link)
+        {
+            nfs3_fattr attr;
+            nfs3_fh    target;
+            unsigned   links = 0;
+
+            if(!(path = v->host.allocate(NFSFS_PATH_MAX))) return FS_NO_MEMORY;
+
+            status = resolve(v, n->path, &links, &target, &attr, path);
+            at     = path;
+        }
+
+        if(status == NFS3_OK) status = directory_of(v, at, &dir);
+
+        args.dir  = &dir;
+        args.name = base_strrchr(at, '/') ? base_strrchr(at, '/') + 1 : at;
+    }
+
+    if(status == NFS3_OK) NFS_CALL(v, status, nfs4_open(v4, &args, &opened));
+
+    if(path) v->host.free(path);
+
+    if(status != NFS3_OK) return nfsfs_status(status);
+
+    f->stateid = opened.stateid;
+    f->attr    = opened.attr;
+    f->opened  = true;
+
+    if(opened.fh.length) f->fh = opened.fh;
+
+    return FS_OK;
+}
+
+/** Lets NFSv4's lock owners of @p f go, then CLOSE of its open. */
+static void close_v4(nfs_volume *v, fs_file *f)
+{
+    nfs4_client *v4 = v->options.v4;
+    uint32_t     status;
+
+    while(f->v4_locks)
+    {
+        v4_lock *l = f->v4_locks;
+
+        f->v4_locks = l->next;
+        NFS_CALL(v, status, nfs4_release_lock_state(v4, &l->state));
+        v->host.free(l);
+    }
+
+    if(!f->opened) return;
+
+    f->opened = false;
+    NFS_CALL(v, status, nfs4_close(v4, &f->fh, &f->owner, &f->stateid));
+
+    if(status != NFS4_OK)
+        tell(v, "nfs: %s: CLOSE of %s failed, %s", v->server, v->nodes[f->node - 1].path, nfs4_status_name(status));
+}
+
 static fs_status open_file(fs_volume *volume, const fs_entry *entry, unsigned access, unsigned sharing, fs_file **file)
 {
     nfs_volume *v       = (nfs_volume *)volume;
@@ -1331,13 +1522,16 @@ static fs_status open_file(fs_volume *volume, const fs_entry *entry, unsigned ac
     f->fh            = n->fh;
     f->write_through = through || v->options.sync;
 
-    // Close-to-open consistency: the open asks the server what the file is now.
-    uint32_t  status = attributes(v, &f->fh, &f->attr);
+    // Close-to-open consistency: the open asks the server what the file is now, which NFSv4's OPEN tells.
+    uint32_t  status = v->options.v4 ? NFS3_OK : attributes(v, &f->fh, &f->attr);
     fs_status result = nfsfs_status(status);
 
-    if(result == FS_OK && f->attr.type != NF3REG) result = FS_LOCKED;
+    if(result == FS_OK && !v->options.v4 && f->attr.type != NF3REG) result = FS_LOCKED;
 
     if(result == FS_OK) result = share_add(v, f, access, sharing);
+
+    // NFSv4's server keeps the sharing too, so that other computers' programs meet it.
+    if(result == FS_OK && v->options.v4 && (result = open_v4(v, f, access, sharing)) != FS_OK) share_release(v, f);
 
     if(result != FS_OK)
     {
@@ -1360,6 +1554,32 @@ static fs_status nfsfs_file_open_shared(fs_volume *volume, const fs_entry *entry
 
 /** The process that calls. */
 static uint64_t caller(const nfs_volume *v) { return v->host.process ? v->host.process(v->host.context) : 0; }
+
+/** NFSv4's lock owner of @p process on @p f, made where @p make asks: NULL where it has none. */
+static v4_lock *lock_owner_of(nfs_volume *v, fs_file *f, uint64_t process, bool make)
+{
+    for(v4_lock *l = f->v4_locks; l; l = l->next)
+        if(l->process == process) return l;
+
+    v4_lock *l = make ? v->host.allocate(sizeof(v4_lock)) : NULL;
+
+    if(!l) return NULL;
+
+    base_memset(l, 0, sizeof(*l));
+    l->process = process;
+    make_owner(&l->state.owner, 'L', ++owners, process);
+    l->next     = f->v4_locks;
+    f->v4_locks = l;
+    return l;
+}
+
+/** The stateid NFSv4's READ and WRITE carry: the calling process's locks', where it locked, else the open's. */
+static const nfs4_stateid *io_stateid(nfs_volume *v, fs_file *f)
+{
+    v4_lock *l = lock_owner_of(v, f, caller(v), false);
+
+    return l && l->state.has_state ? &l->state.stateid : &f->stateid;
+}
 
 /**
  * Whether @p file may read or write @p length bytes from @p start: not while another owner, another open or another
@@ -1395,7 +1615,9 @@ static fs_status nfsfs_file_read(fs_file *file, uint64_t offset, void *buffer, s
         uint32_t count = length < v->options.read_size ? (uint32_t)length : v->options.read_size, got = 0, status;
         bool     eof = false;
 
-        NFS_CALL(v, status, nfs3_read(v->client, &file->fh, offset, count, at, &got, &eof, NULL));
+        NFS_CALL(v, status,
+                 v->options.v4 ? nfs4_read(v->options.v4, &file->fh, io_stateid(v, file), offset, count, at, &got, &eof)
+                               : nfs3_read(v->client, &file->fh, offset, count, at, &got, &eof, NULL));
 
         if(status != NFS3_OK) return *done ? FS_OK : nfsfs_status(status);
 
@@ -1429,7 +1651,10 @@ static fs_status nfsfs_file_write(fs_file *file, uint64_t offset, const void *bu
         uint8_t  verifier[NFS3_WRITEVERF];
 
         NFS_CALL(v, status,
-                 nfs3_write(v->client, &file->fh, offset, at, count, stable, &written, &committed, verifier, NULL));
+                 v->options.v4 ? nfs4_write(v->options.v4, &file->fh, io_stateid(v, file), offset, at, count, stable,
+                                            &written, &committed, verifier)
+                               : nfs3_write(v->client, &file->fh, offset, at, count, stable, &written, &committed,
+                                            verifier, NULL));
 
         if(status != NFS3_OK) return nfsfs_status(status);
 
@@ -1469,7 +1694,9 @@ static fs_status nfsfs_file_truncate(fs_file *file, uint64_t size)
     set.set_size = true;
     set.size     = size;
     forget_parent(v, v->nodes[file->node - 1].path);
-    NFS_CALL(v, status, nfs3_setattr(v->client, &file->fh, &set, NULL, NULL));
+    NFS_CALL(v, status,
+             v->options.v4 ? nfs4_setattr(v->options.v4, &file->fh, file->opened ? &file->stateid : NULL, &set)
+                           : nfs3_setattr(v->client, &file->fh, &set, NULL, NULL));
 
     if(status == NFS3_OK) file->attr.size = size;
 
@@ -1485,12 +1712,14 @@ int nfsfs_commit(fs_file *file)
     uint8_t  verifier[NFS3_WRITEVERF];
     uint32_t status;
 
-    NFS_CALL(v, status, nfs3_commit(v->client, &file->fh, 0, 0, verifier));
+    NFS_CALL(v, status,
+             v->options.v4 ? nfs4_commit(v->options.v4, &file->fh, 0, 0, verifier)
+                           : nfs3_commit(v->client, &file->fh, 0, 0, verifier));
 
     if(status != NFS3_OK)
     {
-        tell(v, "nfs: %s: COMMIT of %s failed, %s", v->server, v->nodes[file->node - 1].path, nfs3_status_name(status));
-        return nfs3_error(status);
+        tell(v, "nfs: %s: COMMIT of %s failed, %s", v->server, v->nodes[file->node - 1].path, nfs4_status_name(status));
+        return nfs4_error(status);
     }
 
     bool lost = file->lost || (file->verified && base_memcmp(file->verifier, verifier, NFS3_WRITEVERF));
@@ -1513,7 +1742,11 @@ void nfsfs_attributes(fs_file *file, uint64_t *size, fs_time *created, fs_time *
     *size = file->attr.size;
     time_of(file->volume, &file->attr.mtime, modified);
     time_of(file->volume, &file->attr.atime, accessed);
-    *created = *modified;
+
+    if(file->attr.has_create)
+        time_of(file->volume, &file->attr.create, created);
+    else
+        *created = *modified;
 }
 
 void nfsfs_write_through_next(bool through) { write_through = through; }
@@ -1525,6 +1758,9 @@ static void nfsfs_file_close(fs_file *file)
     // NFS.IFS committed the file before, to tell a failure; this commits what is left after a failed one.
     nfsfs_commit(file);
     unlock_all(v, file, true, 0);
+
+    if(v->options.v4) close_v4(v, file);
+
     share_release(v, file);
 
     for(fs_file **link = &v->files; *link; link = &(*link)->next)
@@ -1535,6 +1771,31 @@ static void nfsfs_file_close(fs_file *file)
         }
 
     v->host.free(file);
+}
+
+/** NFSv4 creates a file by a GUARDED OPEN, closed at once: the file is opened again as DOS opens it. */
+static uint32_t create_v4(nfs_volume *v, const nfs3_fh *dir, const char *name, uint32_t mode, nfs3_fh *fh,
+                          nfs3_fattr *attr)
+{
+    nfs4_client     *v4 = v->options.v4;
+    nfs4_owner       owner;
+    nfs4_open_result opened;
+    uint32_t         status, closed;
+
+    make_owner(&owner, 'C', ++owners, 0);
+
+    nfs4_open_args args = {dir,  name,  NULL, OPEN4_SHARE_ACCESS_READ, OPEN4_SHARE_DENY_NONE, NFS4_OPEN_GUARDED,
+                           mode, &owner};
+
+    NFS_CALL(v, status, nfs4_open(v4, &args, &opened));
+
+    if(status != NFS4_OK) return status;
+
+    *fh   = opened.fh;
+    *attr = opened.attr;
+    NFS_CALL(v, closed, nfs4_close(v4, &opened.fh, &owner, &opened.stateid));
+    (void)closed;
+    return NFS4_OK;
 }
 
 static fs_status nfsfs_create(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
@@ -1561,12 +1822,18 @@ static fs_status nfsfs_create(fs_volume *volume, const fs_entry *directory, cons
     if(attributes & FS_ATTR_DIRECTORY)
     {
         set.mode = MODE_DIRECTORY;
-        NFS_CALL(v, status, nfs3_mkdir(v->client, &dir->fh, name, &set, &fh, &attr));
+        NFS_CALL(v, status,
+                 v->options.v4 ? nfs4_mkdir(v->options.v4, &dir->fh, name, set.mode, &fh, &attr)
+                               : nfs3_mkdir(v->client, &dir->fh, name, &set, &fh, &attr));
     }
     else
     {
         set.mode = (attributes & FS_ATTR_READ_ONLY) ? MODE_READ_ONLY : MODE_FILE;
-        NFS_CALL(v, status, nfs3_create(v->client, &dir->fh, name, NFS3_GUARDED, &set, NULL, &fh, &attr));
+
+        if(v->options.v4)
+            status = create_v4(v, &dir->fh, name, set.mode, &fh, &attr);
+        else
+            NFS_CALL(v, status, nfs3_create(v->client, &dir->fh, name, NFS3_GUARDED, &set, NULL, &fh, &attr));
     }
 
     if(status != NFS3_OK) return nfsfs_status(status);
@@ -1607,8 +1874,14 @@ static fs_status nfsfs_remove(fs_volume *volume, const fs_entry *entry)
 
     forget_parent(v, n->path);
 
-    // A symbolic link goes itself, never what it points to.
-    if(n->type == NF3DIR && !n->link)
+    // A symbolic link goes itself, never what it points to. NFSv4's REMOVE takes files and directories alike.
+    if(v->options.v4)
+    {
+        NFS_CALL(v, status, nfs4_remove(v->options.v4, &dir, name));
+
+        if(n->type == NF3DIR && !n->link) forget(v, (uint32_t)entry->id);
+    }
+    else if(n->type == NF3DIR && !n->link)
     {
         NFS_CALL(v, status, nfs3_rmdir(v->client, &dir, name));
         forget(v, (uint32_t)entry->id);
@@ -1683,7 +1956,9 @@ static fs_status nfsfs_rename(fs_volume *volume, const fs_entry *entry, const fs
 
     to_fh = to->fh;
     base_strlcpy(old_path, n->path, sizeof(old_path));
-    NFS_CALL(v, status, nfs3_rename(v->client, &from_fh, old_name, &to_fh, name));
+    NFS_CALL(v, status,
+             v->options.v4 ? nfs4_rename(v->options.v4, &from_fh, old_name, &to_fh, name)
+                           : nfs3_rename(v->client, &from_fh, old_name, &to_fh, name));
 
     if(status != NFS3_OK) return nfsfs_status(status);
 
@@ -1737,7 +2012,9 @@ static fs_status nfsfs_set_attributes(fs_volume *volume, const fs_entry *entry, 
     set.mode =
         (wanted & FS_ATTR_READ_ONLY) ? (attr.mode & 07777 & ~MODE_ALL_WRITE) : ((attr.mode & 07777) | MODE_OWNER_WRITE);
     forget_parent(v, n->path);
-    NFS_CALL(v, status, nfs3_setattr(v->client, &n->fh, &set, NULL, NULL));
+    NFS_CALL(v, status,
+             v->options.v4 ? nfs4_setattr(v->options.v4, &n->fh, NULL, &set)
+                           : nfs3_setattr(v->client, &n->fh, &set, NULL, NULL));
     return nfsfs_status(status);
 }
 
@@ -1770,7 +2047,9 @@ static fs_status nfsfs_set_times(fs_volume *volume, const fs_entry *entry, const
     }
 
     forget_parent(v, n->path);
-    NFS_CALL(v, status, nfs3_setattr(v->client, &n->fh, &set, NULL, NULL));
+    NFS_CALL(v, status,
+             v->options.v4 ? nfs4_setattr(v->options.v4, &n->fh, NULL, &set)
+                           : nfs3_setattr(v->client, &n->fh, &set, NULL, NULL));
     return nfsfs_status(status);
 }
 
@@ -1811,10 +2090,27 @@ static uint32_t nlm_call(nfs_volume *v, oncrpc_client *client, const fs_file *f,
     return lock ? nlm_nm_lock(client, &range, true, false, false, v->options.state) : nlm_unlock(client, &range);
 }
 
+/** Lets the server's lock of @p length bytes from @p start go: NFSv4's LOCKU by the process's owner, or NLM's. */
+static void unlock_range(nfs_volume *v, fs_file *f, uint64_t process, uint64_t start, uint64_t length)
+{
+    if(v->options.v4)
+    {
+        v4_lock *l = lock_owner_of(v, f, process, false);
+        uint32_t status;
+
+        if(l && l->state.has_state) NFS_CALL(v, status, nfs4_locku(v->options.v4, &f->fh, &l->state, start, length));
+
+        return;
+    }
+
+    oncrpc_client *client = v->host.lock_manager ? v->host.lock_manager(v->host.context) : NULL;
+
+    if(client) nlm_call(v, client, f, process, start, length, false);
+}
+
 static void unlock_all(nfs_volume *v, fs_file *f, bool any_owner, uint64_t owner)
 {
-    share_entry   *s      = f->share;
-    oncrpc_client *client = NULL;
+    share_entry *s = f->share;
 
     if(!s) return;
 
@@ -1828,16 +2124,44 @@ static void unlock_all(nfs_volume *v, fs_file *f, bool any_owner, uint64_t owner
             continue;
         }
 
-        if(!client && v->host.lock_manager) client = v->host.lock_manager(v->host.context);
-
-        if(client) nlm_call(v, client, f, l->owner, l->start, l->length, false);
-
+        unlock_range(v, f, l->owner, l->start, l->length);
         *link = l->next;
         v->host.free(l);
     }
 }
 
 void nfsfs_unlock_process(fs_file *file, uint64_t process) { unlock_all(file->volume, file, false, process); }
+
+/**
+ * NFSv4's LOCK of @p length bytes from @p start for @p process: exclusive where the file is open for writing, shared
+ * where it is open for reading alone, as servers take a write lock only through an open that writes.
+ */
+static fs_status lock_v4(nfs_volume *v, fs_file *f, uint64_t process, uint64_t start, uint64_t length)
+{
+    v4_lock    *l = lock_owner_of(v, f, process, true);
+    nfs4_denied denied;
+    uint32_t    status;
+
+    if(!l) return FS_NO_MEMORY;
+
+    NFS_CALL(v, status,
+             nfs4_lock(v->options.v4, &f->fh, &l->state, &f->owner, &f->stateid, (f->access & FS_OPEN_WRITE) != 0,
+                       start, length, &denied));
+
+    if(status == NFS4_OK) return FS_OK;
+
+    fs_status result = nfsfs_status(status);
+
+    if(result == FS_UNSUPPORTED && !v->told_no_locks)
+    {
+        tell(v, "nfs: %s takes no locks: locks are not supported", v->server);
+        v->told_no_locks = true;
+    }
+    else if(result != FS_LOCK_VIOLATION)
+        tell(v, "nfs: %s: a lock on %s failed, %s", v->server, v->nodes[f->node - 1].path, nfs4_status_name(status));
+
+    return result;
+}
 
 static fs_status nfsfs_file_lock(fs_file *file, uint64_t start, uint64_t length, bool lock)
 {
@@ -1856,10 +2180,7 @@ static fs_status nfsfs_file_lock(fs_file *file, uint64_t start, uint64_t length,
 
             if(l->file != file || l->owner != owner || l->start != start || l->length != length) continue;
 
-            oncrpc_client *client = v->host.lock_manager ? v->host.lock_manager(v->host.context) : NULL;
-
-            if(client) nlm_call(v, client, file, l->owner, start, length, false);
-
+            unlock_range(v, file, l->owner, start, length);
             *link = l->next;
             v->host.free(l);
             return FS_OK;
@@ -1871,6 +2192,25 @@ static fs_status nfsfs_file_lock(fs_file *file, uint64_t start, uint64_t length,
     // A range that overlaps one DOS64 has locked already is refused here, as NLM would merge two of one owner.
     for(lock_entry *l = s->locks; l; l = l->next)
         if(start < l->start + l->length && l->start < start + length) return FS_LOCK_VIOLATION;
+
+    if(v->options.v4)
+    {
+        fs_status locked = lock_v4(v, file, owner, start, length);
+
+        if(locked != FS_OK) return locked;
+
+        lock_entry *l = v->host.allocate(sizeof(*l));
+
+        if(!l)
+        {
+            unlock_range(v, file, owner, start, length);
+            return FS_NO_MEMORY;
+        }
+
+        *l       = (lock_entry){s->locks, file, owner, start, length};
+        s->locks = l;
+        return FS_OK;
+    }
 
     oncrpc_client *client = v->host.lock_manager ? v->host.lock_manager(v->host.context) : NULL;
 

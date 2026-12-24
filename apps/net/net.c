@@ -791,7 +791,9 @@ static int config(void)
 
     if(smb) puts("Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)");
 
-    if(nfs) printf("%s NFS.IFS: NFSv3\n", smb ? "                           " : "Redirector                 ");
+    if(nfs)
+        printf("%s NFS.IFS: NFSv3, NFSv4.0 and 4.1\n",
+               smb ? "                           " : "Redirector                 ");
 
     if(!smb && !nfs) puts("Redirector                  None: neither SMB.IFS nor NFS.IFS is loaded");
 

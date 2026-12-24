@@ -21,20 +21,26 @@ as the server names it, upper and lower case as they are. A path below an
 export is connected as itself where the server allows it. NFS.IFS reads
 NFS.INI again at each NET USE, so a change counts from the next one.
 
-Each drive has its own connection. The server's rpcbind, on TCP port 111,
-gives the ports of its MOUNT and NFS services, unless NFS.INI gives them;
-MOUNT gives the export, and the drive's connection goes to NFS, usually on
-port 2049. A connection the server closes is made again at the next call.
-The drive and its connection go when NET USE disconnects it, and the
-server is told the export is no longer mounted.
+Each drive has its own connection. NFS version 4 goes straight to the
+server's port 2049, or NFS.INI's Port=, and finds the export there. NFS
+version 3 asks the server's rpcbind, on TCP port 111, for the ports of its
+MOUNT and NFS services, unless NFS.INI gives them; MOUNT gives the export,
+and the drive's connection goes to NFS, usually on port 2049. A connection
+the server closes is made again at the next call. The drive and its
+connection go when NET USE disconnects it, and the server is told.
 
 Protocol:
-* NFS version 3 over TCP, with MOUNT version 3, the portmapper and rpcbind,
-  and the lock manager, NLM version 4. NFS version 4 is not spoken yet.
+* NFS version 4.1, 4.0 or 3, over TCP: the highest the server offers,
+  unless NFS.INI's Version= chooses one. Version 4 keeps a lease, which
+  DOS64 renews while the drive is connected, and offers the server no way
+  to call back, so it gives no delegations. Version 3 comes with MOUNT
+  version 3, the portmapper and rpcbind, and the lock manager, NLM
+  version 4.
 * AUTH_SYS: NFS has no logon. The server trusts the user and group numbers
   NFS.INI gives, 65534 (nobody) without them; the user name, password and
   domain of NET USE and NET LOGON are not used. A server that takes only
-  Kerberos is refused.
+  Kerberos is refused. Version 4 names files' owners as user@domain, which
+  NFS.INI's Domain=, User= and Group= tell from other users'.
 * A READ or a WRITE moves at most 64 KB, less where the server wants less.
 
 Files:
@@ -48,8 +54,9 @@ Files:
   otherwise; devices, FIFOs and sockets are system files (S) of no size,
   which cannot be opened. ATTRIB +R takes the write permission from
   everybody, -R gives it back to the owner; H, S and A are not kept.
-* Times are taken as local time, in the time zone TZ sets. NFS keeps no
-  creation time: the last write's stands for it.
+* Times are taken as local time, in the time zone TZ sets. NFS version 3
+  keeps no creation time, and the last write's stands for it; version 4
+  gives it where the server keeps it.
 * A symbolic link is shown as what it points to, under its own name, when
   that is inside the export; one that leaves it, points nowhere, or loops,
   is not shown. Deleting or renaming it deletes or renames the link.
@@ -61,18 +68,25 @@ Files:
   size and times are asked of the server each time it is opened.
 
 Sharing and locks:
-* NFS version 3 has no sharing modes: DOS64 checks them among its own
-  programs, those of every drive of the server's, but programs of other
-  computers do not meet them.
-* Locks are the server's lock manager's, NLM's, so programs of other
-  computers meet them when they lock. Each belongs to the program that took
-  it, and goes when the program closes the file. A read or write of bytes
-  another program of this computer locked is a lock violation; NFS servers
-  never refuse one for a lock, so another computer's locks keep only its
-  locks out. At its first lock on a server after
-  each start, DOS64 frees the locks it left there before it started. DOS64
-  runs no status monitor, so a server that restarts forgets DOS64's locks
+* DOS64 checks sharing modes among its own programs, those of every drive
+  of the server's. NFS version 4 keeps them on the server too, so that
+  programs of other computers meet them: deny write keeps their writers
+  out. NFS version 3 has none, and other computers do not meet them.
+* Locks are the server's, NFS version 4's own or version 3's lock
+  manager's, NLM's, so programs of other computers meet them when they
+  lock. Each belongs to the program that took it, and goes when the program
+  closes the file. A read or write of bytes another program of this
+  computer locked is a lock violation; NFS servers never refuse one for a
+  lock, so another computer's locks keep only its locks out. Through a file
+  opened for reading only, version 4's lock is a shared one, as servers
+  want: other computers may then lock the same bytes shared too.
+* With version 3, at its first lock on a server after each start, DOS64
+  frees the locks it left there before it started. DOS64 runs no status
+  monitor, so a server that restarts forgets DOS64's version 3 locks
   without telling it. A server without a lock manager refuses every lock.
+* With version 4, a server that restarts forgets DOS64's opens and locks:
+  DOS64 makes itself known to it again, but files open then fail until
+  they are opened again.
 
 Names such as \\SERVER\EXPORT\PATH reach an export without a drive letter
 once an export of that server is connected, the export's name being its path

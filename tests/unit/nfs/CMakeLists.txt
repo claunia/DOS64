@@ -38,9 +38,9 @@ target_compile_options(nfs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
 set(kernel "${PROJECT_SOURCE_DIR}/kernel")
 
 dos64_add_unit_test(nfsifs_tests
-    SOURCES nfsifs_tests.cpp "${nfs}/nfs.c" "${nfs}/mount.c" "${nfs}/nfs3.c" "${nfs}/nfsfs.c" "${nfs}/nfsini.c"
-            "${nfs}/nlm.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c" "${kernel}/src/fs/ifs.c"
-            "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c"
+    SOURCES nfsifs_tests.cpp "${nfs}/nfs.c" "${nfs}/mount.c" "${nfs}/nfs3.c" "${nfs}/nfs4.c" "${nfs}/nfsfs.c"
+            "${nfs}/nfsini.c" "${nfs}/nlm.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c"
+            "${kernel}/src/fs/ifs.c" "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c"
     LIBRARIES dos64_base dos64_fs)
 target_include_directories(nfsifs_tests PRIVATE "${nfs}" "${kernel}/src" "${kernel}/include"
                                                 "${PROJECT_SOURCE_DIR}/drivers/fs")

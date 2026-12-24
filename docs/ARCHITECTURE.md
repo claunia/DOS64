@@ -12005,3 +12005,38 @@ byte. What the servers showed:
 - **4.0's servers both ask for OPEN_CONFIRM** at an owner's first OPEN.
 - ganesha sends owners as names (`root@localdomain`), nfs4j as numbers; nfs4j has time_create and space, ganesha's
   FSAL_MEM neither; nfs4j's GUARDED OPEN takes a file that exists, and its WRITEs all come back FILE_SYNC.
+
+2026-12-24, NFS.IFS speaks NFSv4. `Version=Auto` (the default) connects to the server's port 2049, or `Port=`, and
+asks NFSv4's NULL: a server without version 4 (ONCRPC_E_PROG_MISMATCH or PROG_UNAVAIL, as unfs3 answers) or a
+connection refused is spoken to in NFSv3, through rpcbind and MOUNT as before; otherwise 4.1, then 4.0 where 4.1's
+COMPOUND is refused with NFS4ERR_MINOR_VERS_MISMATCH. `Version=4.0` and `4.1` ask for that one alone and refuse the
+attachment with ERROR_NOT_SUPPORTED where the server has not it; `Version=3` never asks NFSv4. What it settles:
+
+- **No MOUNT in NFSv4**: the export's root is PUTROOTFH and a LOOKUP of each name of its path, NFS4ERR_NOENT
+  DOS64_E_BAD_NETWORK_NAME and NFS4ERR_WRONGSEC (a server that wants Kerberos) DOS64_E_NETWORK_ACCESS_DENIED. The
+  client's owner is "DOS64", the machine name and the drive's slot, its verifier random for each boot, so that a
+  server frees what an earlier boot left; detaching ends 4.1's session and client id.
+- **The volume is nfsfs's**, each of its calls NFSv3's or `nfs4.c`'s by the client it is given: READDIR's entries
+  carry their handles and attributes, so a listing looks nothing up; owners' names become numbers by `Domain=`,
+  `User=` and `Group=`, and time_create is the creation time where the server has it; free space is space_avail and
+  space_total. A read or write is the largest the server's maxread and maxwrite and, in 4.1, its session take.
+- **Opens are the server's**: each DOS open is an OPEN of an open owner of its own (4.0's by its name in its
+  directory, a symbolic link's by its target's, 4.1's by its handle), so the server meets two opens of one program as
+  DOS does; its access is share_access and DOS's deny modes share_deny, so another computer's programs meet them
+  (seen in LEMU through a second drive of another client). The opens of DOS64's own are still checked first, as in
+  NFSv3. Reads and writes carry the open's stateid, or the process's lock stateid once it locked; a size set through an
+  open its stateid. A file is created by a GUARDED OPEN closed at once, as the adapter then opens it as DOS asked.
+- **Locks are NFSv4's**: each process has a lock owner of its own on each open, its first LOCK through the open's
+  state, the rest with its own, LOCKU at an unlock, and the owner let go (RELEASE_LOCKOWNER, FREE_STATEID) at the
+  close. A lock is exclusive through an open that writes and shared through one that only reads, as servers refuse a
+  write lock there (NFS4ERR_OPENMODE); DOS64's own locks still refuse overlaps first.
+- **The lease** is renewed by a kernel timer every third of the server's lease_time, with RENEW in 4.0 and a lone
+  SEQUENCE in 4.1, but never while a COMPOUND of the drive's is on the wire (the client's busy flag, as deferred work
+  may run in the waits of a call), nor while its connection is made again; it makes the connection again itself where
+  the server dropped it. Seen in LEMU: a file held open and locked on nfs4j, whose lease is 90 seconds, through a
+  PAUSE of more than three minutes, closed without a fault.
+- **A forgotten client** (NFS4ERR_STALE_CLIENTID, EXPIRED, BADSESSION, DEADSESSION, as after the server restarted)
+  is made known again and the call sent again once, logged; the opens and locks it had are lost, and their files
+  fail with ERROR_INVALID_HANDLE until they are opened again. NFS4ERR_DELAY and GRACE are asked again for 15 seconds.
+- **NET CONFIG** says NFS.IFS speaks NFSv3, NFSv4.0 and 4.1; NFS.INI's `Domain=`, `User=` and `Group=` are taken,
+  and `NSMPort=` is not used.

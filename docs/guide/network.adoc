@@ -801,7 +801,7 @@ Each shared directory, an export, is named by its path on the server: `nas:/srv/
 computer NAS. DOS64 connects an export to a drive letter, as it connects a share, with its NFS client, NFS.IFS, and
 you then use it as any other drive.
 
-DOS64 speaks NFS version 3, the version every NFS server offers, over TCP.
+DOS64 speaks NFS versions 4.1, 4.0 and 3 over TCP, and takes the highest the server offers.
 
 ==== Loading the NFS Client
 
@@ -864,8 +864,8 @@ each an 8.3 alias for DOS programs. Two names that differ only in case each get 
 * A file is read-only when its permissions do not let you write it, and names that start with a dot are hidden files.
 ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back to the file's owner.
 * A symbolic link on the server shows as the file or directory it points to, when that is in the export.
-* Programs on other computers meet the locks of DOS64's programs, but not their sharing modes, which NFS version 3
-does not have.
+* Programs on other computers meet the locks of DOS64's programs. They meet their sharing modes too with NFS version
+4, which keeps them on the server, but not with version 3, which does not have them.
 * Once an export of a server is connected, names such as `\\NAS\SRV\NFS\FILE.TXT` reach that server's exports
 without a drive letter, the export's path written with backslashes, here /srv/nfs. When the name is in more than one
 export, as /srv/nfs and /srv/nfs/docs for `\\NAS\SRV\NFS\DOCS\FILE.TXT`, the longest is taken.

@@ -123,6 +123,24 @@ extern "C"
 
     void dos64k_random(void *buffer, size_t length) { std::memset(buffer, 0x5A, length); }
 
+    // NFSv4's lease timer: kept, for a test to run its function as the kernel's tick would.
+    dos64_callback timer_function;
+    void          *timer_context;
+    uint32_t       timer_milliseconds;
+
+    int dos64k_timer_add(uint32_t milliseconds, dos64_callback function, void *context)
+    {
+        timer_function     = function;
+        timer_context      = context;
+        timer_milliseconds = milliseconds;
+        return 3;
+    }
+
+    void dos64k_timer_remove(int timer)
+    {
+        if(timer == 3) timer_function = nullptr;
+    }
+
     const char *dos64k_host_name(void) { return "RETRO"; }
 
     void dos64k_log(const char *format, ...)
@@ -430,12 +448,13 @@ TEST_F(NfsIfs, AttachesWithRpcbindsPortsAndDetachesWithUmnt)
     ASSERT_EQ(attach(), 0);
     EXPECT_STREQ(ifs_vpb_get(hvpb)->attached, "X:");
 
-    // rpcbind gave MOUNT's port and NFS's; EXPORT and MNT, then the drive's own connection to NFS.
+    // Version=Auto asked for NFSv4 on port 2049 first, which this server has not; then rpcbind gave MOUNT's port and
+    // NFS's; EXPORT and MNT, then the drive's own connection to NFS.
     EXPECT_EQ(count("RPCBIND GETPORT 100005"), 1u);
     EXPECT_EQ(count("RPCBIND GETPORT 100003"), 1u);
     EXPECT_EQ(count("MOUNT EXPORT"), 1u);
     EXPECT_EQ(count("MOUNT MNT /export"), 1u);
-    EXPECT_EQ(fake.connected, (std::vector<uint16_t>{111, 111, 20048, 2049}));
+    EXPECT_EQ(fake.connected, (std::vector<uint16_t>{2049, 111, 111, 20048, 2049}));
     EXPECT_EQ(std::count(fake.reserved.begin(), fake.reserved.end(), true), 0);
 
     dos64_net_use_info use_info;
@@ -485,8 +504,8 @@ TEST_F(NfsIfs, TakesPortsAndTheReservedSourcePortFromNfsIni)
 
     ASSERT_EQ(attach(), 0);
     EXPECT_EQ(count("RPCBIND GETPORT 100005"), 0u);
-    EXPECT_EQ(fake.connected, (std::vector<uint16_t>{20048, 2049}));
-    EXPECT_EQ(fake.reserved, (std::vector<bool>{true, true}));
+    EXPECT_EQ(fake.connected, (std::vector<uint16_t>{2049, 20048, 2049}));  // NFSv4 asked first, on Port=.
+    EXPECT_EQ(fake.reserved, (std::vector<bool>{true, true, true}));
 }
 
 TEST_F(NfsIfs, ListsLongNamesWithAliasesAndAttributes)
@@ -962,7 +981,8 @@ TEST_F(NfsIfs, ConnectsAgainWhenTheServerDroppedTheConnection)
 
     fake.DropConnections();
     EXPECT_EQ(read("X:\\Long file name.txt"), "Hello from NFS");
-    EXPECT_EQ(std::count(fake.connected.begin(), fake.connected.end(), FakeNfsServer::kNfsPort), 2);
+    // Version=Auto's NFSv4 asked first, the drive's connection, and that one again.
+    EXPECT_EQ(std::count(fake.connected.begin(), fake.connected.end(), FakeNfsServer::kNfsPort), 3);
 }
 
 TEST_F(NfsIfs, UncNamesReachServersAlreadyAttached)
@@ -1055,4 +1075,308 @@ TEST_F(NfsIfs, NetViewListsTheExports)
 
     EXPECT_EQ(ifs_fsctl_fsd(&nfs, FSCTL_FUNC_NET_SERVER_TIME, (void *)"nas", 4, shares, 8, &length),
               ERROR_NOT_SUPPORTED);
+}
+
+// NFSv4: the same export, its server keeping share reservations and locks of its own.
+
+namespace
+{
+class NfsIfs4 : public NfsIfs, public ::testing::WithParamInterface<uint32_t>
+{
+protected:
+    void SetUp() override
+    {
+        NfsIfs::SetUp();
+
+        // 4.1 offered with 4.0, which Version=Auto takes first; or 4.0 alone, which it falls back to.
+        fake.v4_minors = GetParam() ? 3 : 1;
+        fake.v4_names  = true;
+        ini            = "[Default]\nUID=1000\nGID=1000\nGroups=27,100\nDomain=example.org\nUser=dos\nGroup=staff\n";
+    }
+
+    uint32_t Minor() const { return GetParam(); }
+
+    bool Logged(const std::string &text) const
+    {
+        return std::any_of(logged.begin(), logged.end(),
+                           [&](const std::string &line) { return line.find(text) != std::string::npos; });
+    }
+};
+}  // namespace
+
+TEST_P(NfsIfs4, AttachesWithoutMountOrRpcbindAndLetsTheClientGo)
+{
+    ASSERT_EQ(attach(), 0);
+
+    // Straight on port 2049: no rpcbind, no MOUNT; 4.1's session, or 4.0's confirmed client id.
+    EXPECT_EQ(fake.connected, (std::vector<uint16_t>{2049}));
+    EXPECT_EQ(count("MOUNT MNT /export"), 0u);
+    EXPECT_EQ(count("NFS4 EXCHANGE_ID"), Minor());
+    EXPECT_EQ(count("NFS4 CREATE_SESSION"), Minor());
+    EXPECT_EQ(count("NFS4 RECLAIM_COMPLETE"), Minor());
+    EXPECT_EQ(count("NFS4 SETCLIENTID"), 1 - Minor());
+    EXPECT_EQ(count("NFS4 SETCLIENTID_CONFIRM"), 1 - Minor());
+    EXPECT_TRUE(Logged(Minor() ? "is nas:/export, NFSv4.1, user 1000" : "is nas:/export, NFSv4.0, user 1000"));
+
+    fs_volume_info volume;
+
+    ASSERT_EQ(ifs_volume_info(hvpb, &volume), FS_OK);
+    EXPECT_STREQ(volume.label, "export");
+    EXPECT_EQ(volume.clusters, (100ull << 20) / 4096);
+    EXPECT_EQ(volume.free_clusters, (40ull << 20) / 4096);  // space_avail.
+
+    // The lease, 30 seconds, is renewed every 10.
+    ASSERT_NE(timer_function, nullptr);
+    EXPECT_EQ(timer_milliseconds, 10000u);
+
+    // \\nas\export is the export's own UNC name, ended where the export's path is.
+    char inside[] = "\\\\nas\\export\\Sub Dir", other[] = "\\\\nas\\other";
+
+    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, inside), 0);
+    EXPECT_STREQ(inside, "\\\\nas\\export");
+    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, other), DOS64_E_BAD_NETWORK_PATH);
+
+    ifs_release(hvpb);
+    hvpb = 0;
+    EXPECT_EQ(count("NFS4 DESTROY_SESSION"), Minor());
+    EXPECT_EQ(count("NFS4 DESTROY_CLIENTID"), Minor());
+    EXPECT_EQ(timer_function, nullptr);
+    EXPECT_TRUE(fake.connections.empty());
+}
+
+TEST_P(NfsIfs4, ListsWithReaddirsHandlesAndOwnersNames)
+{
+    ASSERT_EQ(attach(), 0);
+
+    std::vector<Found> found = list("X:\\*");
+
+    ASSERT_NE(in(found, "Long file name.txt"), nullptr);
+    EXPECT_EQ(in(found, "Long file name.txt")->size, 14u);
+    EXPECT_EQ(in(found, "Long file name.txt")->attributes, FS_ATTR_ARCHIVE);  // "dos@example.org"'s, the user's.
+    ASSERT_NE(in(found, "Case"), nullptr);
+    EXPECT_EQ(in(found, "Case")->attributes, FS_ATTR_DIRECTORY);
+    EXPECT_EQ(in(found, "link to Long file name.txt")->size, 14u);  // A link shown as what it points to.
+
+    // Owners' numbers: root's 0, a group the user is in.
+    std::vector<Found> modes = list("X:\\Modes\\*");
+
+    EXPECT_EQ(in(modes, "read-only.txt")->attributes, FS_ATTR_ARCHIVE | FS_ATTR_READ_ONLY);
+    EXPECT_EQ(in(modes, "others.txt")->attributes, FS_ATTR_ARCHIVE | FS_ATTR_READ_ONLY);
+    EXPECT_EQ(in(modes, "group-write.txt")->attributes, FS_ATTR_ARCHIVE);
+
+    // A listing takes several replies, which give every entry's handle and attributes: nothing is looked up.
+    size_t readdirs = count("NFS4 READDIR"), lookups = count("NFS4 LOOKUP");
+
+    EXPECT_EQ(list("X:\\Many\\*", 0).size(), 120u);
+    EXPECT_EQ(count("NFS4 READDIR"), readdirs + 3u);
+    EXPECT_EQ(count("NFS4 LOOKUP"), lookups);
+}
+
+TEST_P(NfsIfs4, ReadsAndWritesThroughTheOpensState)
+{
+    ASSERT_EQ(attach(), 0);
+
+    EXPECT_EQ(read("X:\\Sub Dir\\inner.txt"), "inner");
+    EXPECT_EQ(read("X:\\link to Long file name.txt"), "Hello from NFS");
+    EXPECT_EQ(read("X:\\big.bin"), fake.nodes[big_id].data);
+
+    // An open is OPEN (4.0's confirmed) and CLOSE; each read carried its state.
+    EXPECT_EQ(count("NFS4 OPEN"), 3u);
+    EXPECT_EQ(count("NFS4 OPEN_CONFIRM"), Minor() ? 0u : 3u);
+    EXPECT_EQ(count("NFS4 CLOSE"), 3u);
+    EXPECT_TRUE(fake.opens4.empty());
+
+    // A new file: made by a GUARDED OPEN closed at once, then opened, written unstably and committed at its close.
+    ASSERT_EQ(write("X:\\A new file.txt", "written over NFSv4"), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("A new file.txt")].data, "written over NFSv4");
+    EXPECT_EQ(fake.nodes[fake.Find("A new file.txt")].mode, 0644u);
+    EXPECT_EQ(fake.unstable_writes, 1u);
+    EXPECT_EQ(fake.commits, 1u);
+    EXPECT_TRUE(fake.unstable.empty());
+    EXPECT_TRUE(fake.opens4.empty());
+    EXPECT_EQ(read("X:\\A new file.txt"), "written over NFSv4");
+}
+
+TEST_P(NfsIfs4, SharingModesAreTheServersReservations)
+{
+    ASSERT_EQ(attach(), 0);
+
+    ifs_file a, b;
+    uint64_t id = fake.Find("empty.txt");
+
+    // Another computer's open that denies writing.
+    fake.opens4[std::string(12, 'x')] = FakeNfsServer::Open4{id, OPEN4_SHARE_ACCESS_READ, OPEN4_SHARE_DENY_WRITE, "pc"};
+    EXPECT_EQ(open("X:\\empty.txt", a, DOS64_OPEN_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_SHARING_VIOLATION);
+    ASSERT_EQ(open("X:\\empty.txt", a, DOS64_OPEN_READ | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+
+    // DOS64's deny write reaches the server, which refuses another computer's writer.
+    fake.opens4.erase(std::string(12, 'x'));
+    ifs_close(&a, FS_CL_FORSYS);
+    ASSERT_EQ(open("X:\\empty.txt", a, DOS64_OPEN_READ | DOS64_OPEN_SHARE_DENY_WRITE), FS_OK);
+    ASSERT_EQ(fake.opens4.size(), 1u);
+    EXPECT_EQ(fake.opens4.begin()->second.deny, (uint32_t)OPEN4_SHARE_DENY_WRITE);
+    EXPECT_EQ(fake.opens4.begin()->second.access, (uint32_t)OPEN4_SHARE_ACCESS_READ);
+
+    // Two opens of DOS64's meet each other, each an open owner of its own.
+    EXPECT_EQ(open("X:\\empty.txt", b, DOS64_OPEN_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_SHARING_VIOLATION);
+    ASSERT_EQ(open("X:\\empty.txt", b, DOS64_OPEN_READ | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    EXPECT_EQ(fake.opens4.size(), 2u);
+    ifs_close(&b, FS_CL_FORSYS);
+    ifs_close(&a, FS_CL_FORSYS);
+    EXPECT_TRUE(fake.opens4.empty());
+}
+
+TEST_P(NfsIfs4, LocksAreTheServersOwn)
+{
+    ASSERT_EQ(attach(), 0);
+
+    ifs_file a, b, c;
+    char     buffer[16];
+    size_t   done = 0;
+
+    ASSERT_EQ(open("X:\\big.bin", a, DOS64_OPEN_READ_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    ASSERT_EQ(open("X:\\big.bin", b, DOS64_OPEN_READ_WRITE | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    ASSERT_EQ(ifs_file_lock(&a, 100, 50, true), FS_OK);
+    ASSERT_EQ(fake.locks4.size(), 1u);
+    EXPECT_TRUE(fake.locks4[0].exclusive);
+    EXPECT_EQ(count("NLM NM_LOCK 100 50"), 0u);  // NLM is not NFSv4's.
+
+    // DOS64's other opens meet it; another computer's lock is the server's to refuse.
+    EXPECT_EQ(ifs_file_lock(&b, 120, 10, true), FS_LOCK_VIOLATION);
+    a.fsi.sfi_positionl = 100;
+    EXPECT_EQ(ifs_read(&a, buffer, sizeof(buffer), &done), FS_OK);
+    b.fsi.sfi_positionl = 100;
+    EXPECT_EQ(ifs_read(&b, buffer, sizeof(buffer), &done), FS_LOCK_VIOLATION);
+    fake.locks4.push_back(FakeNfsServer::Lock4{big_id, "pc", 500, 10, true});
+    EXPECT_EQ(ifs_file_lock(&b, 505, 1, true), FS_LOCK_VIOLATION);
+
+    ASSERT_EQ(ifs_file_lock(&a, 100, 50, false), FS_OK);
+    EXPECT_EQ(count("NFS4 LOCKU"), 1u);
+    EXPECT_EQ(fake.locks4.size(), 1u);  // The other computer's.
+
+    // Through an open that only reads, a lock is shared, as servers take a write lock only through one that writes.
+    ASSERT_EQ(open("X:\\big.bin", c, DOS64_OPEN_READ | DOS64_OPEN_SHARE_DENY_NONE), FS_OK);
+    ASSERT_EQ(ifs_file_lock(&c, 0, 10, true), FS_OK);
+    ASSERT_EQ(fake.locks4.size(), 2u);
+    EXPECT_FALSE(fake.locks4[1].exclusive);
+
+    // Its locks go with its close, and its lock owner too.
+    ifs_close(&c, FS_CL_FORSYS);
+    EXPECT_EQ(fake.locks4.size(), 1u);
+    EXPECT_EQ(count(Minor() ? "NFS4 FREE_STATEID" : "NFS4 RELEASE_LOCKOWNER"), 1u);
+    ifs_close(&b, FS_CL_FORSYS);
+    ifs_close(&a, FS_CL_FORSYS);
+}
+
+TEST_P(NfsIfs4, CreatesRenamesSetsAndDeletes)
+{
+    ASSERT_EQ(attach(), 0);
+
+    ifs_target t, to;
+
+    target(t, "X:\\New Folder");
+    ASSERT_EQ(ifs_mkdir(&t), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("New Folder")].type, (uint32_t)NF3DIR);
+    EXPECT_EQ(fake.nodes[fake.Find("New Folder")].mode, 0755u);
+    ASSERT_EQ(write("X:\\New Folder\\a.txt", "a"), FS_OK);
+
+    target(t, "X:\\New Folder");
+    target(to, "X:\\Renamed Folder");
+    ASSERT_EQ(ifs_move(&t, &to), FS_OK);
+    EXPECT_EQ(read("X:\\Renamed Folder\\a.txt"), "a");
+
+    target(t, "X:\\Renamed Folder\\a.txt");
+    ASSERT_EQ(ifs_set_attributes(&t, FS_ATTR_READ_ONLY | FS_ATTR_ARCHIVE), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("Renamed Folder/a.txt")].mode, 0444u);
+    ASSERT_EQ(ifs_set_attributes(&t, FS_ATTR_ARCHIVE), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("Renamed Folder/a.txt")].mode, 0644u);
+
+    fs_time when = {2025, 6, 1, 10, 20, 30, 50};
+
+    ASSERT_EQ(ifs_set_info(&t, nullptr, &when, nullptr, nullptr), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("Renamed Folder/a.txt")].mtime.seconds, 1748773230u);
+    EXPECT_EQ(fake.nodes[fake.Find("Renamed Folder/a.txt")].mtime.nseconds, 500000000u);
+
+    target(t, "X:\\Renamed Folder");
+    EXPECT_EQ(ifs_rmdir(&t), FS_NOT_EMPTY);
+    target(t, "X:\\Renamed Folder\\a.txt");
+    ASSERT_EQ(ifs_delete(&t), FS_OK);
+    target(t, "X:\\Renamed Folder");
+    ASSERT_EQ(ifs_rmdir(&t), FS_OK);
+    EXPECT_EQ(fake.Find("Renamed Folder"), 0u);
+
+    // Truncated through the open's state.
+    ASSERT_EQ(write("X:\\Long file name.txt", "short"), FS_OK);
+    EXPECT_EQ(fake.nodes[fake.Find("Long file name.txt")].data, "short");
+}
+
+TEST_P(NfsIfs4, RenewsTheLeaseAndMakesAForgottenClientKnownAgain)
+{
+    ASSERT_EQ(attach(), 0);
+    ASSERT_NE(timer_function, nullptr);
+
+    timer_function(timer_context);
+    EXPECT_EQ(fake.renewals, 1u);
+
+    // The server restarted: the next call makes the client known again and is sent again.
+    fake.ForgetClients();
+    EXPECT_EQ(read("X:\\Long file name.txt"), "Hello from NFS");
+    EXPECT_EQ(count(Minor() ? "NFS4 EXCHANGE_ID" : "NFS4 SETCLIENTID"), 2u);
+    EXPECT_TRUE(Logged("forgot this client"));
+
+    timer_function(timer_context);
+    EXPECT_EQ(fake.renewals, 2u);
+
+    // A dropped connection is made again by the timer too.
+    fake.DropConnections();
+    timer_function(timer_context);
+    EXPECT_EQ(fake.renewals, 3u);
+}
+
+INSTANTIATE_TEST_SUITE_P(Minor, NfsIfs4, ::testing::Values(0u, 1u),
+                         [](const ::testing::TestParamInfo<uint32_t> &info) { return info.param ? "V41" : "V40"; });
+
+TEST_F(NfsIfs, VersionChoosesNfsv4sMinorOrNfsv3)
+{
+    // A server of 4.0 alone: Version=4.1 is refused, Auto takes 4.0.
+    fake.v4_minors = 1;
+    ini            = "[Default]\nUID=1000\nVersion=4.1\n";
+    EXPECT_EQ(attach(), ERROR_NOT_SUPPORTED);
+    EXPECT_TRUE(fake.connections.empty());
+
+    ini = "[Default]\nUID=1000\nVersion=4.0\n";
+    ASSERT_EQ(attach(), 0);
+    EXPECT_EQ(count("NFS4 EXCHANGE_ID"), 0u);  // Version=4.0 asks for 4.0 alone.
+    EXPECT_EQ(count("NFS4 SETCLIENTID"), 1u);
+    ifs_release(hvpb);
+    hvpb = 0;
+
+    ini = "[Default]\nUID=1000\n";
+    ASSERT_EQ(attach(), 0);
+    // Auto: 4.1's COMPOUND refused whole (NFS4ERR_MINOR_VERS_MISMATCH), then 4.0.
+    EXPECT_EQ(count("NFS4 EXCHANGE_ID"), 0u);
+    EXPECT_EQ(count("NFS4 SETCLIENTID"), 2u);
+    EXPECT_TRUE(std::any_of(logged.begin(), logged.end(), [](const std::string &line)
+                            { return line.find("NFSv4.0, user 1000") != std::string::npos; }));
+    ifs_release(hvpb);
+    hvpb = 0;
+
+    // Version=3 speaks NFSv3 to a server that has both.
+    ini = "[Default]\nUID=1000\nVersion=3\n";
+    ASSERT_EQ(attach(), 0);
+    EXPECT_EQ(count("MOUNT MNT /export"), 1u);
+    EXPECT_EQ(count("NFS4 SETCLIENTID"), 2u);
+    ifs_release(hvpb);
+    hvpb = 0;
+
+    // NFSv4 asked of a server without it.
+    fake.v4_minors = 0;
+    ini            = "[Default]\nUID=1000\nVersion=4.0\n";
+    EXPECT_EQ(attach(), ERROR_NOT_SUPPORTED);
+
+    // An export the server has not.
+    fake.v4_minors = 3;
+    ini            = "[Default]\nUID=1000\n";
+    EXPECT_EQ(attach("nas:/missing"), DOS64_E_BAD_NETWORK_NAME);
+    EXPECT_TRUE(fake.connections.empty());
 }
