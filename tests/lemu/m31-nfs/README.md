@@ -1,7 +1,7 @@
 # M31: NFS exports of the host
 
 Checks NFS.IFS against exports of the host, mapped to drives: the servers and what they export, then NFSv3's steps on
-DOS64 (below, "DOS64's steps"). NFSv4's come with NFSv4's task.
+DOS64 (below, "DOS64's steps"), and NFSv4.0's and 4.1's.
 
 ## The servers
 
@@ -115,13 +115,15 @@ $n unlock 127.0.0.1:20490,20491 20492 /export FILE 20 10
 
 The servers built with `serve.sh build`, ganesha (through its portmapper, as a server on the network) and unfs3
 (through 10.0.2.2, the host itself, its ports given by NFS.INI) serve the folder; a disk of DOS64 holds NFS.INI with the
-host user's numbers (`id -u` and `id -g`, 1000 and 10 here):
+host user's numbers (`id -u` and `id -g`, 1000 and 10 here), and `Version=3` for ganesha, which speaks NFSv4 too
+(unfs3 has no NFSv4: `Version=Auto` would fall back to NFSv3 by itself):
 
 ```sh
 cmake --build --preset uefi-debug --target images
 tests/lemu/m31-nfs/serve.sh start ganesha unfs3
 tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/m31-nfsifs.img
-printf '[Default]\r\nUID=1000\r\nGID=10\r\n\r\n[10.0.2.2]\r\nPort=20494\r\nMountPort=20494\r\n' > NFS.INI
+printf '[Default]\r\nUID=1000\r\nGID=10\r\n\r\n[10.0.2.100]\r\nVersion=3\r\n' > NFS.INI
+printf '\r\n[10.0.2.2]\r\nPort=20494\r\nMountPort=20494\r\n' >> NFS.INI
 mcopy -o -i build/uefi-debug/lemu/m31-nfsifs.img@@1M NFS.INI ::/DOS64/NFS.INI
 DISK_IMAGE=build/uefi-debug/lemu/m31-nfsifs.img NET_GUESTFWD="$(tests/lemu/m31-nfs/serve.sh guestfwd)" \
     tests/lemu/vms/run-vm.sh net -name m31-nfsifs &
@@ -134,7 +136,7 @@ monitor's `screen` command (`serial-write` `screen\r`).
 1. **No client.** `NET USE N: 10.0.2.100:/export`: `Error 280: The NFS client is not loaded: load NFS.IFS with IFS= in
    CONFIG.SYS, or DEVLOAD.`
 2. **DEVLOAD.** `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\NFS.IFS`: `NFS.IFS: drives of NFS servers' exports,
-   NFSv3, for NET USE X: server:/export`; COM1 `file system driver NFS`.
+   NFSv3 and NFSv4, for NET USE X: server:/export`; COM1 `file system driver NFS`.
 3. **ganesha, through rpcbind.** `NET USE N: 10.0.2.100:/export`, `NET USE` (`OK  N:  10.0.2.100:/export`), `DIR N:\`:
    the seven directories, `Long file name.txt` and `link to Long file name.txt` of 15 bytes, `Café crème.txt`,
    `large.bin` of 2,000,000 bytes, dated 12-24-2026 12:00 (TZ unset: UTC); volume `export`. COM1 `nfs: N: is
@@ -170,11 +172,70 @@ Expected result: NFS.IFS loads by DEVLOAD; NET USE attaches both servers' export
 NFS.INI's ports; long names, aliases, links and attributes show; copies come back the same both ways and the host sees
 what DOS64 wrote; DOS64's programs meet each other's sharing modes and locks, and another computer's NLM lock.
 
+## DOS64's steps: NFSv4.0 and 4.1
+
+ganesha and nfs4j serve NFSv4 straight on port 2049, which the guest reaches at 10.0.2.100 and 10.0.2.102; nfs4j
+serves the folder itself. NFS.INI asks 4.1 of ganesha and 4.0 of nfs4j, then the other way round, and names the host's
+user and group as ganesha gives owners, `claunia@localdomain` and `wheel@localdomain` (nfs4j gives numbers):
+
+```sh
+tests/lemu/m31-nfs/serve.sh start ganesha nfs4j
+tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/m31-nfsv4.img
+printf '[Default]\r\nUID=1000\r\nGID=10\r\nDomain=localdomain\r\nUser=claunia\r\nGroup=wheel\r\n' > NFS.INI
+printf '\r\n[10.0.2.100]\r\nVersion=4.1\r\n' >> NFS.INI
+printf '\r\n[10.0.2.102]\r\nVersion=4.0\r\n' >> NFS.INI
+mcopy -o -i build/uefi-debug/lemu/m31-nfsv4.img@@1M NFS.INI ::/DOS64/NFS.INI
+DISK_IMAGE=build/uefi-debug/lemu/m31-nfsv4.img NET_GUESTFWD="$(tests/lemu/m31-nfs/serve.sh guestfwd)" \
+    tests/lemu/vms/run-vm.sh net -name m31-nfsv4 &
+```
+
+`vm-wait` `m31-nfsv4`, `serial-expect` `shell ready`, and type and read as above.
+
+1. **Attaching.** `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\NFS.IFS`, `NET USE N: 10.0.2.100:/export`, `NET USE
+   M: 10.0.2.102:/export`: COM1 `nfs: N: is 10.0.2.100:/export, NFSv4.1, user 1000, group 10` and `nfs: M: is
+   10.0.2.102:/export, NFSv4.0, user 1000, group 10`. `NET CONFIG` gives `NFS.IFS: NFSv3, NFSv4.0 and 4.1`.
+2. **Listings.** `DIR N:\` and `DIR M:\ /W`: the seven directories and five files of the export, 2,000,046 bytes in 5
+   files and 7 dirs, ganesha's `0 bytes free` (FSAL_MEM has no space), nfs4j's the host's. `DIR M:\Many | FIND "bytes"`:
+   300 files. `ATTRIB N:\Owners\*.*`: `root.txt` and `nobody.txt` R, `group.txt` not (owners named `root@localdomain`,
+   `nobody@localdomain`, a group the user is in).
+3. **Copies both ways.** `COPY C:\COMMAND.COM "N:\A long copied name.com"`, `COPY "N:\A long copied name.com"
+   C:\BACKN.COM`, `FC /B C:\COMMAND.COM C:\BACKN.COM`: no differences; the same through M:. `XCOPY N:\Deep C:\DEEPN /S
+   /E /I` and `XCOPY M:\Deep C:\DEEPM /S /E /I` copy `deep.txt` eight levels down; `XCOPY C:\EFI N:\EFI /S /E /I` and
+   the same to M: copy BOOTX64.EFI. On the host, `cmp` of the folder's `A long copied name.com` and
+   `EFI/BOOT/BOOTX64.EFI` (nfs4j's) and of `serve.sh pull`'s (ganesha's) against `build/uefi-debug/stage-live`: the
+   same.
+4. **Sharing modes, the server's.** `ECHO hello world from a shared file> M:\SHARE.TXT`; `C:\TESTS\HOLDTEST M:\SHARE.TXT
+   20 0 0 C:\TESTS\HOLDTEST M:\SHARE.TXT 41 0 0` (deny write, then a writer): the second `open -32`. Another client of
+   the same server, which DOS64's own checks do not know: `ECHO [10.0.2.2]>> C:\DOS64\NFS.INI`, `ECHO Port=20496>>
+   C:\DOS64\NFS.INI` (nfs4j's host port, `NFS_BASE_PORT` plus 6), `ECHO Version=4.1>> C:\DOS64\NFS.INI`, `NET USE L:
+   10.0.2.2:/export`; `C:\TESTS\HOLDTEST M:\SHARE.TXT 20 0 0 C:\TESTS\HOLDTEST L:\SHARE.TXT 41 0 0`: `open -32`, the
+   server's share reservation; with `40` (a reader) for the second, `open 6`, `read 10`.
+5. **Locks, the server's.** `C:\TESTS\HOLDTEST M:\SHARE.TXT 42 0 10 C:\TESTS\HOLDTEST M:\SHARE.TXT 42 0 10`: `lock 0`,
+   then `open 6`, `read -33`, `lock -33`; through L:, the other client, `read 10` (servers refuse no read for a lock)
+   and `lock -33`, the server's refusal; `42 20 5` through L:, elsewhere, `lock 0`. The same on N: (ganesha).
+6. **The other minor versions.** `NET USE N: /DELETE`, `M:` and `L:` too; NFS.INI written again with `Version=4.0` for
+   10.0.2.100 and `4.1` for 10.0.2.102 (by `ECHO` lines), `NET USE N:` and `M:` again: COM1 `NFSv4.0` and `NFSv4.1`. The
+   copies back to C: with `FC /B`, the locks on N: and the sharing on M: give the same results.
+7. **The lease.** `C:\TESTS\HOLDTEST M:\SHARE.TXT 42 0 10 PAUSE`, then three minutes without a key (nfs4j's lease is 90
+   seconds; `ss -tin dst 127.0.0.1:20496` on the host shows the guest's bytes grow by a RENEW or SEQUENCE every 30
+   seconds), then a key: the file closes without a fault in COM1, and `TYPE M:\SHARE.TXT` shows it.
+8. **URLs and UNC names.** `NET USE V: nfs://10.0.2.100/export`: COM1 `[drives] V: is nfs://10.0.2.100/export`, `NET
+   USE` lists `V:  10.0.2.100:/export`; `NET VIEW nfs://10.0.2.102` and `NET VIEW 10.0.2.100:` list `/export`; `DIR
+   \\10.0.2.100\export`: `File not found`, UNC names being SMB's alone.
+9. `NET USE` each drive `/DELETE`, `vm-power quit`, `serve.sh stop`.
+
+Expected result: NFS.IFS speaks NFSv4.1 and 4.0 to both servers, as NFS.INI asks; listings, owners' names, copies both
+ways and the host's copies agree; the server keeps DOS's sharing modes and locks against another client; the lease
+lives through an idle file held open.
+
+What the runs found: nfs4j answers a READ past the end of a file with all the bytes asked for and eof, which NFS.IFS
+now cuts at the file's size (COPY from M: had filled the disk).
+
 ## Cleaning up
 
 Once the scenario has passed, stop the servers and delete the disk and the servers' folder:
 
 ```sh
 tests/lemu/m31-nfs/serve.sh stop
-tests/lemu/vms/clean.sh m31-nfs.img m31-nfsifs.img nfs
+tests/lemu/vms/clean.sh m31-nfs.img m31-nfsifs.img m31-nfsv4.img nfs
 ```

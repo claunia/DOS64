@@ -2335,7 +2335,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
       `DOS64_SYS_FS_ATTACH` with its client's name. These six forms are the only ones; `\\SERVER\SHARE` is SMB's alone,
       in `NET USE` and in every file call, so NFS's and AFP's drives are reached only by their letters; a one-letter
       server is a drive, never a server. NET's `/?` text, its HELP topic and the User's Guide list every form
-- [ ] NFS client, `NFS.IFS`: NFS shares as drive letters attached through `FS_ATTACH`, as SMB's are (NFSv3 over TCP,
+- [x] NFS client, `NFS.IFS`: NFS shares as drive letters attached through `FS_ATTACH`, as SMB's are (NFSv3 over TCP,
       with MOUNT and the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user
       and group
   - [x] A decision on NFS.IFS: written from the RFCs or ported from a library (libnfs, LGPL-2.1-or-later, its files'
@@ -2363,7 +2363,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         permissions as DOS attributes), connecting with `NET USE X: server:/export`, NFSv3 and NFSv4, what differs from
         a Windows server's share (names in two cases, links, locks lost when the server restarts), and what goes wrong
         and how to tell
-  - [ ] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
+  - [x] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
         and NFSv4, mapped to a drive: `DIR`, `COPY` and `XCOPY` both ways with long names, locks between two
         programs
 - [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
