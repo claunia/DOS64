@@ -1,0 +1,36 @@
+Lets the reader look a path up from a directory other than the root: get_root() gives the directory in
+data->start_tree and data->start_inode the first time find_path() asks for it, so that a relative path starts there
+and an absolute one, as a symbolic link's target may be, from the root.
+
+diff --git a/grub-core/fs/btrfs.c b/grub-core/fs/btrfs.c
+--- a/grub-core/fs/btrfs.c
++++ b/grub-core/fs/btrfs.c
+@@ -112,6 +112,10 @@
+ 
+   /* DOS64: the tree of the subvolume shown as the root, or 0 for the top level's.  */
+   grub_uint64_t root_tree;
++
++  /* DOS64: the directory find_path() starts from, once, when start_inode is not 0.  */
++  grub_uint64_t start_tree;
++  grub_uint64_t start_inode;
+ };
+ 
+ struct grub_btrfs_chunk_item
+@@ -1788,6 +1792,17 @@
+   struct grub_btrfs_key key_out, key_in;
+   struct grub_btrfs_root_item ri;
+ 
++  if (data->start_inode)
++    {
++      key->type = GRUB_BTRFS_ITEM_TYPE_DIR_ITEM;
++      key->offset = 0;
++      key->object_id = data->start_inode;
++      *tree = data->start_tree;
++      *type = GRUB_BTRFS_DIR_ITEM_TYPE_DIRECTORY;
++      data->start_inode = 0;
++      return GRUB_ERR_NONE;
++    }
++
+   if (data->root_tree)
+     {
+       key->type = GRUB_BTRFS_ITEM_TYPE_DIR_ITEM;

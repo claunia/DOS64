@@ -167,6 +167,13 @@ extern "C"
     btrfs_status btrfs_lookup(btrfs_volume *volume, const char *path, btrfs_node *node);
 
     /**
+     * Finds @p path from @p directory, following symbolic links: a relative path, as a symbolic link's target in that
+     * directory, from it, and one beginning with '/' from the root; "" is the directory itself.
+     */
+    btrfs_status btrfs_lookup_from(btrfs_volume *volume, const btrfs_node *directory, const char *path,
+                                   btrfs_node *node);
+
+    /**
      * Gives the entry of @p directory that follows @p cursor, which starts at 0, and moves it past it: BTRFS_END when
      * there is no other. The entries come in the order they were made in, without "." and "..".
      */

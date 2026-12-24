@@ -11361,6 +11361,9 @@ in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
   fail until its drive is mounted.
 - **Subvolumes' IDs**: a listing's entry that is a subvolume's root gives that subvolume's ID (`btrfs_entry`'s
   `subvolume`), by which a subvolume named by its path is mounted.
+- **Lookups from a directory** (`btrfs_lookup_from()`): a patch (`0005-start-directory.patch`) lets GRUB's
+  find_path() start from a directory given once, so that a symbolic link listed in a directory is resolved as Linux
+  resolves it, a relative target from that directory and an absolute one from the root.
 
 ### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
 

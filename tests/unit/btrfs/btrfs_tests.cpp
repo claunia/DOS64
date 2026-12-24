@@ -371,6 +371,38 @@ TEST_P(BtrfsContent, FollowsSymbolicLinks)
     EXPECT_EQ(lookup_and_read(v.volume, "dirlink/b/c/d/e/deep.txt"), "Deep inside.\n");
 }
 
+TEST_P(BtrfsContent, LooksPathsUpFromADirectory)
+{
+    btrfs_node root, a, node;
+    ASSERT_EQ(btrfs_lookup(v.volume, "", &root), BTRFS_OK);
+    ASSERT_EQ(btrfs_lookup(v.volume, "deep/a", &a), BTRFS_OK);
+
+    // A relative path from the directory, an absolute one from the root, and "" the directory itself.
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &a, "b/c/d/e/deep.txt", &node), BTRFS_OK);
+    EXPECT_EQ(read_all(v.volume, node), "Deep inside.\n");
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &a, "/hello.txt", &node), BTRFS_OK);
+    EXPECT_EQ(read_all(v.volume, node), "Hello from btrfs!\n");
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &a, "", &node), BTRFS_OK);
+    EXPECT_EQ(node.inode, a.inode);
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &a, "../a/b", &node), BTRFS_OK);
+    EXPECT_EQ(node.type, BTRFS_TYPE_DIRECTORY);
+
+    // A symbolic link listed in the root is followed from there, as its driver resolves it.
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &root, "link", &node), BTRFS_OK);
+    EXPECT_EQ(node.type, BTRFS_TYPE_FILE);
+    EXPECT_EQ(node.size, lorem().size());
+    ASSERT_EQ(btrfs_lookup_from(v.volume, &root, "dirlink", &node), BTRFS_OK);
+    EXPECT_EQ(node.inode, a.inode);
+
+    EXPECT_EQ(btrfs_lookup_from(v.volume, &a, "nothing", &node), BTRFS_NOT_FOUND);
+    btrfs_node file;
+    ASSERT_EQ(btrfs_lookup(v.volume, "hello.txt", &file), BTRFS_OK);
+    EXPECT_EQ(btrfs_lookup_from(v.volume, &file, "x", &node), BTRFS_NOT_DIRECTORY);
+
+    // The lookups from the root are not changed by those from a directory.
+    EXPECT_EQ(lookup_and_read(v.volume, "hello.txt"), "Hello from btrfs!\n");
+}
+
 TEST_P(BtrfsContent, ListsTheRoot)
 {
     btrfs_node root;

@@ -473,7 +473,8 @@ void btrfs_get_info(const btrfs_volume *volume, btrfs_info *info)
     info->subvolume         = volume->subvolume;
 }
 
-btrfs_status btrfs_lookup(btrfs_volume *volume, const char *path, btrfs_node *node)
+// Finds @p path from the directory @p inode of @p from_tree, or from the root when @p inode is 0.
+static btrfs_status lookup(btrfs_volume *volume, uint64_t from_tree, uint64_t inode, const char *path, btrfs_node *node)
 {
     struct grub_btrfs_key key;
     grub_uint64_t         tree;
@@ -481,8 +482,13 @@ btrfs_status btrfs_lookup(btrfs_volume *volume, const char *path, btrfs_node *no
 
     if(volume == NULL || path == NULL || node == NULL) return BTRFS_INVALID;
 
-    grub_errno       = GRUB_ERR_NONE;
-    grub_err_t error = find_path(volume->data, path, &key, &tree, &type);
+    // GRUB's get_root() gives the directory to find_path() once, as it starts.
+    volume->data->start_tree  = from_tree;
+    volume->data->start_inode = inode;
+
+    grub_errno                = GRUB_ERR_NONE;
+    grub_err_t error          = find_path(volume->data, path, &key, &tree, &type);
+    volume->data->start_inode = 0;
     if(error) return failed(error);
 
     // The name the path ends with, for the hidden attribute.
@@ -492,6 +498,20 @@ btrfs_status btrfs_lookup(btrfs_volume *volume, const char *path, btrfs_node *no
         if(*p == '/') name = p + 1;
 
     return fill_node(volume, tree, key.object_id, name, (size_t)(end - name), node);
+}
+
+btrfs_status btrfs_lookup(btrfs_volume *volume, const char *path, btrfs_node *node)
+{ return lookup(volume, 0, 0, path, node); }
+
+btrfs_status btrfs_lookup_from(btrfs_volume *volume, const btrfs_node *directory, const char *path, btrfs_node *node)
+{
+    if(directory == NULL) return BTRFS_INVALID;
+    if(directory->type != BTRFS_TYPE_DIRECTORY) return BTRFS_NOT_DIRECTORY;
+
+    // GRUB starts a path beginning with '/' where it starts any other: from the root, it must be told.
+    if(path != NULL && path[0] == '/') return lookup(volume, 0, 0, path, node);
+
+    return lookup(volume, directory->tree, directory->inode, path, node);
 }
 
 btrfs_status btrfs_list(btrfs_volume *volume, const btrfs_node *directory, uint64_t *cursor, btrfs_entry *entry)
