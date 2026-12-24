@@ -31,7 +31,8 @@ set(demangle "${DOS64_ROOT}/third_party/llvm-demangle")
 set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
 
 add_executable(debug debug.c apx.c assemble.c bp.c cfi.c dbgfind.c dbginfo.c decode.c demangle.cpp dwarf.c dwexpr.c
-                     dwline.c dwsym.c dwtype.c expr.c inspect.c pdb.c pefile.c source.c stack.c tables.c vex.c watch.c
+                     dwline.c dwsym.c dwtype.c expr.c inspect.c pdb.c pefile.c source.c srcpos.c stack.c step.c tables.c
+                     vex.c watch.c
                      "${demangle}/lib/Demangle/ItaniumDemangle.cpp")
 target_include_directories(debug PRIVATE "${demangle}/include")
 target_compile_options(debug PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-missing-field-initializers>)

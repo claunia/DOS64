@@ -9804,15 +9804,28 @@ program through callbacks so that the host's tests run them on images the SDK bu
 - **Conditions** of breakpoints call `dbg_expr_truth()` in frame 0, which never sets anything (`=` is taken only by
   `.P`); `dbg_expr_lvalue()` gives an expression's address and size for a watchpoint on a variable.
 
-2026-12-24. **Breakpoints** (`bp.c`):
+2026-12-24. **Stepping by line and breakpoints** (`step.c`, `srcpos.c`, `bp.c`):
 
+- **A step by line** runs the program an instruction at a time and stops at the first address of a line table row
+  marked as a statement whose file or line differs from the line it started on, as GDB does: staying on the line, or
+  landing in the middle of another, goes on. A call is stepped over by running to its return address with an INT 3
+  there, and only when the stack pointer is back where it was before the call, so that a recursive call reaching the
+  same address does not stop it. `.S` steps into a call whose first instruction has a line and runs to the end of the
+  callee's prologue (`dbg_function_body`); a callee without one (the C library's, a DLL built without `-g`) is stepped
+  over. `.N` steps over a call inlined into the line too: while the program is in an inlined call nested in the
+  function it started in, it goes on. A `RET` of the function stops both in the caller, in the middle of the caller's
+  line, which is what was being stepped out of. `.O` steps over calls until the function's `RET` runs, or, in an
+  inlined call, until the program leaves its ranges. No unwinding is needed for any of it; the call frame information
+  stays for `.K`. Each stop shows the address, the function, file and line, the calls inlined there and the line's
+  text, its file found at its path, by its name beside the program, or in the current directory (the build's paths do
+  not exist on DOS64), then the expressions of `.W`, as a stop of G or T does.
 - **Breakpoints** are kept as written (a name, `file:line`, a C number) and found again in the images every time a
   program is loaded, so that one set before the program, or on a DLL's function, waits pending until an image has it:
   DOS64 loads a program's DLLs with it (D380), and that is the "later" a DLL is loaded. A name gives the end of the
   function's prologue and the entry of every call inlined from it, or an export of that name in an image without
   DWARF; a line, every run of rows it starts (up to eight places). Their INT 3 go in only for a run and come out again,
   so memory shows the program's bytes between runs; a run from a breakpoint's address steps its instruction first
-  without it. G and P stop at them.
+  without it. G, P and the steps' runs to a return address stop at them; single steps do not need to.
 - **Hits and conditions**: a hit counts when the condition holds; `HITS n` stops at the nth hit and every one after
   it (Visual Studio's "is greater than or equal to"), 1 by default. A condition that cannot be evaluated stops the
   program and says why, as GDB does, rather than letting it run past silently.

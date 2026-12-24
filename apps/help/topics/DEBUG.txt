@@ -48,6 +48,22 @@ decimal, or hexadecimal after 0x.
   .DLL                        Lists the program and its DLLs: where each is,
                               the file it came from, and where its debugging
                               information came from.
+  .S [n]                      Steps a source line, or n, into the functions
+                              it calls that have lines.
+  .N [n]                      Steps a source line, or n, over the calls it
+                              makes, inlined ones too.
+  .O                          Steps out of the function, to the line of its
+                              caller, or out of an inlined call.
+  .BP place [IF expr] [HITS n]
+                              Sets a breakpoint on a function (after its
+                              prologue, and wherever it was inlined), a
+                              file:line or an address. With IF, its hits
+                              count only when the condition holds; with
+                              HITS, it stops at the nth hit and those after.
+  .BL                         Lists the breakpoints, their places and hits.
+  .BC n|*                     Clears breakpoint n, or all of them.
+  .BD n|*                     Disables breakpoint n, or all of them.
+  .BE n|*                     Enables breakpoint n, or all of them.
   .K                          Shows the call stack: each frame's address,
                               its function with its arguments, and its file
                               and line; frames without debugging information
@@ -67,28 +83,27 @@ decimal, or hexadecimal after 0x.
   .WL                         Lists the expressions shown at every stop, with
                               their numbers and values.
   .WC n|*                     Stops showing expression n, or all of them.
-  .BP place [IF expr] [HITS n]
-                              Sets a breakpoint on a function (after its
-                              prologue, and wherever it was inlined), a
-                              file:line or an address. With IF, its hits
-                              count only when the condition holds; with
-                              HITS, it stops at the nth hit and those after.
-  .BL                         Lists the breakpoints, their places and hits.
-  .BC n|*                     Clears breakpoint n, or all of them.
-  .BD n|*                     Disables breakpoint n, or all of them.
-  .BE n|*                     Enables breakpoint n, or all of them.
+
+A step stops where a line starts, and shows the address, the function, the
+file and line, the calls inlined there, and the line itself when its file is
+found: at its path, beside the program, or in the current directory. A call
+to code without debugging information, of the C library or a DLL built
+without it, is stepped over, and a step that returns from the function stops
+in its caller. A breakpoint, a watchpoint or the program's end stop a step.
 
 A breakpoint is kept as written, and found again whenever a program is
 loaded: one set before the program, or on a DLL's function, waits, pending,
-until an image has it. G and P stop at the breakpoints; a stop says which,
-and how many hits it has, and shows the expressions of .W.
+until an image has it. G, P and the steps stop at the breakpoints; a stop
+says which, and how many hits it has. After a breakpoint, a watchpoint or
+Ctrl+Break, G shows the source line too, as a step does. Every stop shows the
+expressions of .W.
 
 A condition is an expression, as .P takes it (see Expressions), evaluated
 where the program stopped: it holds when its value is not zero. A condition
 that cannot be evaluated stops the program, saying why.
 
 Ctrl+Break stops the program while it runs, wherever it is, even in a loop
-that calls nothing, to go on from there with G.
+that calls nothing, to go on from there with G or a step.
 .page Expressions
 The commands .P and .W, and the conditions of .BP, take expressions as C
 writes them:
@@ -232,7 +247,11 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
   DEBUG HELLO.EXE
   -.BP hello.c:20 IF count == 3
   -G
-    Runs to line 20 of HELLO.C when count is 3.
+  -.N
+  -.S
+  -.O
+    Runs to line 20 of HELLO.C when count is 3, steps over the line, into
+    the next one's call, and back out of it.
 
   DEBUG HELLO.EXE
   -.BP greet HITS 2

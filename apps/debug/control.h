@@ -50,6 +50,9 @@ const src_session *ctl_session(void);
 /** Reads the program's memory: the number of bytes read. */
 size_t ctl_read(uint64_t address, void *buffer, size_t bytes);
 
+/** The program stopped after a step: its frames are walked again, and the expressions of .W shown. */
+void ctl_stopped(void);
+
 /**
  * Runs the program: one instruction with @p step, or else until one of the @p count addresses of @p breaks, a
  * breakpoint of .BP that stops it, or another event, which is said. Breakpoints of .BP whose condition is false, or

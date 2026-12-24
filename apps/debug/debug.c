@@ -42,6 +42,8 @@
 #include "control.h"
 #include "inspect.h"
 #include "source.h"
+#include "srcpos.h"
+#include "step.h"
 #include "watch.h"
 #include "x86.h"
 
@@ -558,6 +560,8 @@ const src_session *ctl_session(void) { return &session; }
 
 size_t ctl_read(uint64_t address, void *buffer, size_t bytes) { return read_memory(address, buffer, bytes); }
 
+void ctl_stopped(void) { inspect_stopped(); }
+
 /** A breakpoint's condition, in frame 0 of the program where it stopped. */
 static bool condition_truth(void *user, const char *text, bool *truth, char *error, size_t error_size)
 {
@@ -910,11 +914,14 @@ static bool command_go(const char *args, bool step, bool proceed)
 
         ctl_result result = ctl_run(false, breaks, (size_t)count);
 
-        if(result != CTL_GONE)
-        {
-            show_registers();
-            inspect_stopped();
-        }
+        if(result == CTL_GONE) return true;
+
+        show_registers();
+
+        // Stopped by a breakpoint of .BP, a watchpoint or Ctrl+Break: where in the source.
+        if(result == CTL_SHOWN) src_show(&session, dbg.registers.rip, stdout);
+
+        inspect_stopped();
 
         return true;
     }
@@ -1338,13 +1345,14 @@ static void help(void)
            "U [range]                    Unassembles instructions\n"
            "W [address] [drive first count]  Writes the named file, or sectors\n"
            "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
-           ".WP [address|variable [W|R|X] [size]]  Watches memory, code or a variable, or lists\n"
-           "                             watchpoints\n"
+           ".WP [address|variable [W|R|X] [size]]\n"
+           "                             Watches memory, code or a variable, or lists watchpoints\n"
            ".WPC n|*                     Clears a watchpoint, or all\n"
            ".BP place [IF expr] [HITS n] Sets a breakpoint on a function, a file:line or an address\n"
            ".BL                          Lists the breakpoints\n"
            ".BC n|*, .BD n|*, .BE n|*    Clears, disables or enables a breakpoint, or all\n"
-
+           ".S [n], .N [n]               Steps a source line, into calls (S) or over them (N)\n"
+           ".O                           Steps out of the function, to its caller\n"
            ".LINE address|file:line      Shows the source line of an address, or a line's addresses\n"
            ".SYM name|address            Finds symbols, with * and ?, or the symbol at an address\n"
            ".DLL                         Lists the program's images and their debugging information\n"
@@ -1394,7 +1402,7 @@ static void execute(const char *line)
         inspect_sync();
 
         if(!dot_command(p + 1) && !src_command(&session, p, stdout) && !insp_command(&inspect, p, stdout) &&
-           !bp_command(&breakpoints, &session, p, stdout))
+           !bp_command(&breakpoints, &session, p, stdout) && !step_command(p))
             error_at(line, p);
 
         return;
