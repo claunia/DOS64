@@ -35,6 +35,7 @@
 #include "console/con.h"
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/redirect.h"
 #include "dev/rtc.h"
 #include "fs/builtin.h"
 #include "fs/drives.h"
@@ -44,6 +45,7 @@
 #include "proc/critical.h"
 #include "proc/handles.h"
 #include "proc/hooks.h"
+#include "proc/syscalls.h"
 
 typedef struct
 {
@@ -473,8 +475,36 @@ static void fill_target(int drive, unsigned short hvpb, const char *canonical, i
         t->cur_end = (unsigned short)length;
 }
 
+/**
+ * A name for the FSD of a UNC name's share: its VPB in its cdfsi, the share's root at cdi_end, and no current
+ * directory, which the kernel never gives a share without a letter.
+ */
+static fs_status unc_target(const char *canonical, ifs_target *t)
+{
+    unsigned short hvpb, root;
+    fs_status      status = redirect_unc_share(canonical, &hvpb, &root);
+
+    if(status != FS_OK) return status;
+
+    base_memset(&t->cdfsi, 0, sizeof(t->cdfsi));
+    base_memset(&t->cdfsd, 0, sizeof(t->cdfsd));
+    t->drive = VFS_UNC;
+    t->hvpb  = hvpb;
+    base_strlcpy(t->name, canonical, sizeof(t->name));
+    t->cdfsi.cdi_hVPB = hvpb;
+    t->cdfsi.cdi_end  = root;
+    base_memcpy(t->cdfsi.cdi_curdir, canonical, root);
+    t->cdfsi.cdi_curdir[root]     = '\\';
+    t->cdfsi.cdi_curdir[root + 1] = '\0';
+    t->cdfsi.cdi_flags            = CDI_ISROOT;
+    t->cur_end                    = 0xFFFF;
+    return FS_OK;
+}
+
 fs_status vfs_target_canonical(const char *canonical, ifs_target *target)
 {
+    if(canonical[0] == '\\' && canonical[1] == '\\') return unc_target(canonical, target);
+
     int drive = (canonical[0] | 0x20) - 'a';
 
     if(drive < 0 || drive >= DRIVE_COUNT || canonical[1] != ':') return FS_NAME_INVALID;
@@ -491,9 +521,11 @@ fs_status vfs_target(const char *path, ifs_target *target)
 {
     char      canonical[FS_PATH_MAX];
     int       drive;
-    fs_status status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_status status = vfs_resolve_unc(path, &drive, canonical, sizeof(canonical));
 
     if(status != FS_OK) return status;
+
+    if(drive == VFS_UNC) return unc_target(canonical, target);
 
     unsigned short hvpb;
 
@@ -883,7 +915,9 @@ static fs_status resolve_written(const char *path, int *drive, char *canonical, 
     switch(fs_path_resolve(path, vfs_assigned(current_drive), directory_of, NULL, canonical, size, drive, &kind))
     {
         case FS_PATH_OK:
-            return kind == FS_PATH_FILE ? FS_OK : FS_NOT_FOUND;
+            if(kind == FS_PATH_NETWORK) *drive = VFS_UNC;
+
+            return kind == FS_PATH_FILE || kind == FS_PATH_NETWORK ? FS_OK : FS_NOT_FOUND;
         case FS_PATH_BAD_DRIVE:
             return FS_NOT_FOUND;
         default:
@@ -919,8 +953,19 @@ static fs_status follow_subst(int *index, char *canonical, size_t size)
 
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
 {
+    fs_status status = vfs_resolve_unc(path, drive, canonical, size);
+
+    // UNC names are only for the calls that take them.
+    return status == FS_OK && *drive == VFS_UNC ? FS_NOT_FOUND : status;
+}
+
+fs_status vfs_resolve_unc(const char *path, int *drive, char *canonical, size_t size)
+{
     char      at[FS_PATH_MAX];
     fs_status status = resolve_written(path, drive, canonical, size);
+
+    // A UNC name is its server's: no SUBST, JOIN or ASSIGN applies.
+    if(status == FS_OK && *drive == VFS_UNC) return FS_OK;
 
     // A joined drive's letter is no drive while it is joined (D178).
     if(status == FS_OK && vfs_joined(*drive)) return FS_NOT_FOUND;
@@ -1086,77 +1131,42 @@ fs_status vfs_change_directory(const char *path)
     return FS_OK;
 }
 
-fs_status vfs_add_network(int index, fs_volume *volume)
-{
-    const drive *d = drives_get(index);
-
-    if(!d || d->kind != DRIVE_NETWORK || mounts[index].hvpb) return FS_EXISTS;
-
-    // The old redirector's share, until its driver is an FSD of its own, is a drive attached to a built-in one.
-    unsigned short hvpb = ifs_vpb_new(&builtin_redirector_fsd, index);
-
-    if(!hvpb) return FS_NO_MEMORY;
-
-    if(fsd_adopt(volume, &ifs_vpb_get(hvpb)->fsd_part, hvpb))
-    {
-        ifs_vpb_get(hvpb)->fsd = NULL;
-        return FS_NO_MEMORY;
-    }
-
-    mounts[index].hvpb = hvpb;
-    base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
-    return FS_OK;
-}
-
-fs_status vfs_attach_drive(int index, const ifs_fsd *fsd, void *data, unsigned short length)
+int vfs_attach_drive(int index, const ifs_fsd *fsd, const char *shown, void *data, unsigned short length)
 {
     char name[3] = {(char)('A' + index), ':', '\0'};
 
-    if(index < 0 || index >= DRIVE_COUNT || drives_get(index) || mounts[index].hvpb) return FS_EXISTS;
+    // A letter DOS has room for (LASTDRIVE), and never A: or B:, which are the floppies' even without a drive.
+    if(index < 2 || index >= drive_last()) return DOS64_E_INVALID_DRIVE;
 
-    if(drives_add_network(index, fsd->name) < 0) return FS_EXISTS;
+    // A lost drive keeps its letter, for its disk to come back to (D249).
+    if(drives_get(index) || drives_lost(index) || mounts[index].hvpb) return DOS64_E_ALREADY_ASSIGNED;
 
-    unsigned short hvpb = ifs_vpb_new(fsd, index);
-    struct cdfsd   cdfsd;
-    int            error = hvpb ? 0 : ERROR_NOT_ENOUGH_MEMORY;
+    if(drives_add_network(index, shown && *shown ? shown : fsd->name) < 0) return DOS64_E_ALREADY_ASSIGNED;
 
-    base_memset(&cdfsd, 0, sizeof(cdfsd));
-
-    if(!error)
-        error = fsd->attach ? fsd->attach(FSA_ATTACH, name, &ifs_vpb_get(hvpb)->fsd_part, &cdfsd, data, &length)
-                            : ERROR_NOT_SUPPORTED;
+    unsigned short hvpb  = 0;
+    int            error = ifs_attach(fsd, name, index, data, length, &hvpb);
 
     if(error)
     {
-        if(hvpb) ifs_vpb_get(hvpb)->fsd = NULL;
-
         drives_remove_network(index);
-        return ifs_status(error);
+        return error;
     }
 
     mounts[index].hvpb = hvpb;
     base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
-    return FS_OK;
+    return 0;
 }
 
-fs_status vfs_detach_drive(int index)
+fs_status vfs_detach_drive(int index, bool force)
 {
-    const drive   *d       = drives_get(index);
-    ifs_vpb       *v       = d && d->kind == DRIVE_NETWORK ? ifs_vpb_get(mounts[index].hvpb) : NULL;
-    char           name[3] = {(char)('A' + index), ':', '\0'};
-    struct cdfsd   cdfsd;
-    unsigned short length = 0;
+    const drive *d = drives_get(index);
+    ifs_vpb     *v = d && d->kind == DRIVE_NETWORK ? ifs_vpb_get(mounts[index].hvpb) : NULL;
 
-    if(!v || v->fsd->kernel_checks) return FS_NOT_FOUND;
+    if(!v || !v->attached[0]) return FS_NOT_FOUND;
 
-    if(v->users) return FS_SHARING_VIOLATION;
+    if(v->users && !force) return FS_SHARING_VIOLATION;
 
-    base_memset(&cdfsd, 0, sizeof(cdfsd));
-
-    int error = v->fsd->attach ? v->fsd->attach(FSA_DETACH, name, &v->fsd_part, &cdfsd, NULL, &length) : 0;
-
-    if(error) return ifs_status(error);
-
+    // The VPB's release detaches it: now, or as the last file open on it is closed.
     vfs_drive_gone(index);
     drives_remove_network(index);
     return FS_OK;
@@ -1167,19 +1177,6 @@ bool vfs_network_busy(int index)
     ifs_vpb *v = index >= 0 && index < DRIVE_COUNT ? ifs_vpb_get(mounts[index].hvpb) : NULL;
 
     return v && v->users;
-}
-
-fs_status vfs_remove_network(int index, bool force)
-{
-    const drive *d = drives_get(index);
-
-    if(!d || d->kind != DRIVE_NETWORK) return FS_NOT_FOUND;
-
-    // Files open on the share keep its volume until they are closed, when that is wanted.
-    if(vfs_network_busy(index) && !force) return FS_LOCKED;
-
-    vfs_drive_gone(index);
-    return FS_OK;
 }
 
 void vfs_drive_gone(int index)
@@ -1534,7 +1531,11 @@ void vfs_passwords_of(int drive, unsigned short hvpb, vfs_passwords *out)
     out->ops.set_drdos = pw_set_drdos;
     out->ops.allocate  = kmalloc;
     out->ops.release   = kfree;
-    out->ops.drdos     = drdos_password(out, "\\", 0, 0) == FS_OK;
+
+    // A share's server keeps its own rights: no DR-DOS passwords there, nor a drive to ask by for a UNC name's.
+    const ifs_fsd *fsd = ifs_fsd_of(hvpb);
+
+    out->ops.drdos = (!fsd || !(fsd->attribute & FSA_REMOTE)) && drdos_password(out, "\\", 0, 0) == FS_OK;
 }
 
 fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_given *given, bool typed_last,
@@ -1548,7 +1549,7 @@ fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_
     if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK || vfs_volume(drive, &hvpb) != FS_OK)
         return FS_OK;
 
-    // A share's server keeps its own rights.
+    // A share's server keeps its own rights, and a UNC name never gets here, as vfs_resolve() refuses it.
     if(drives_get(drive) && drives_get(drive)->kind == DRIVE_NETWORK) return FS_OK;
 
     vfs_passwords volume;

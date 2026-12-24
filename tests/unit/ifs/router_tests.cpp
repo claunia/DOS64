@@ -496,3 +496,178 @@ TEST_F(Router, RunsOutOfVolumesWithoutLosingTrack)
     ifs_release(taken[5]);
     EXPECT_EQ(ifs_vpb_new(&second_fsd, 3), taken[5]);
 }
+
+namespace
+{
+/** What a fake remote FSD was asked: its attachments and detachments, and the passes that asked it of names. */
+struct Remote
+{
+    std::vector<std::string> attached, detached, verified;
+    int                      refuse = 0;  ///< FS_ATTACH's error, or 0.
+    std::string              fsctl_parameters;
+};
+
+Remote remotes[2];
+
+/** The first knows the server KNOWN from what it holds; the second answers for any server, asking the network. */
+template <int N>
+int remote_verify(unsigned short flag, char *name)
+{
+    remotes[N].verified.push_back(std::to_string(flag) + " " + name);
+
+    if(N == 0) return flag == VUN_PASS1 && !strncasecmp(name, "\\\\KNOWN", 7) ? 0 : ERROR_INVALID_NAME;
+
+    return flag == VUN_PASS2 ? 0 : ERROR_INVALID_NAME;
+}
+
+template <int N>
+int remote_attach(unsigned short flag, char *dev, vpfsd *, cdfsd *, void *data, unsigned short *length)
+{
+    if(flag == FSA_DETACH)
+    {
+        remotes[N].detached.push_back(dev);
+        return 0;
+    }
+
+    if(flag == FSA_ATTACH_INFO)
+    {
+        if(*length < 4) return ERROR_BUFFER_OVERFLOW;
+
+        std::memcpy(data, "INFO", 4);
+        *length = 4;
+        return 0;
+    }
+
+    if(remotes[N].refuse) return remotes[N].refuse;
+
+    remotes[N].attached.push_back(std::string(dev) + "=" + std::string(static_cast<char *>(data), *length));
+    return 0;
+}
+
+template <int N>
+int remote_fsctl(union argdat *arg, unsigned short type, unsigned short func, char *parm, unsigned long parm_length,
+                 unsigned long *, char *data, unsigned long data_length, unsigned long *data_io)
+{
+    if(type != FSCTL_ARG_NULL || func != FSCTL_FUNC_NET_SERVER_TIME) return ERROR_NOT_SUPPORTED;
+
+    remotes[N].fsctl_parameters = std::string(arg->fsdname.pName) + ":" + std::string(parm, parm_length - 1);
+
+    // It tells more than fits, as NET VIEW's shares do.
+    std::memset(data, 'T', data_length);
+    *data_io = data_length + 8;
+    return 0;
+}
+
+ifs_fsd remote_fsds[2];
+
+class Remote_FSD : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite()
+    {
+        for(int i = 0; i < 2; i++)
+        {
+            std::memset(&remote_fsds[i], 0, sizeof(remote_fsds[i]));
+            std::strcpy(remote_fsds[i].name, i ? "NETB" : "NETA");
+            remote_fsds[i].attribute = FSA_REMOTE | FSA_UNC | FSA_LOCK | FSA_LARGEFILE | FSA_VERSION(DOS64_IFS_VERSION);
+        }
+
+        remote_fsds[0].verifyuncname = remote_verify<0>;
+        remote_fsds[1].verifyuncname = remote_verify<1>;
+        remote_fsds[0].attach        = remote_attach<0>;
+        remote_fsds[1].attach        = remote_attach<1>;
+        remote_fsds[0].fsctl         = remote_fsctl<0>;
+        remote_fsds[1].fsctl         = remote_fsctl<1>;
+        ifs_register(&remote_fsds[0], "");
+        ifs_register(&remote_fsds[1], "");
+    }
+
+    void SetUp() override
+    {
+        remotes[0] = Remote{};
+        remotes[1] = Remote{};
+    }
+
+    void TearDown() override
+    {
+        for(unsigned short h = 1; h <= IFS_VPBS; h++)
+            if(ifs_vpb_get(h)) ifs_release(h);
+    }
+};
+}  // namespace
+
+TEST_F(Remote_FSD, UncNamesTakeTheFirstPassFirst)
+{
+    EXPECT_EQ(ifs_unc_fsd("\\\\KNOWN\\SHARE"), &remote_fsds[0]);
+    EXPECT_EQ(remotes[1].verified.size(), 0u);
+
+    // Nobody knows OTHER from what it holds: the second pass asks the network.
+    EXPECT_EQ(ifs_unc_fsd("\\\\OTHER\\SHARE"), &remote_fsds[1]);
+    EXPECT_EQ(remotes[0].verified,
+              (std::vector<std::string>{"0 \\\\KNOWN\\SHARE", "0 \\\\OTHER\\SHARE", "1 \\\\OTHER\\SHARE"}));
+    EXPECT_EQ(remotes[1].verified, (std::vector<std::string>{"0 \\\\OTHER\\SHARE", "1 \\\\OTHER\\SHARE"}));
+}
+
+TEST_F(Remote_FSD, AttachedDrivesAreDetachedAsTheyAreReleased)
+{
+    unsigned short hvpb   = 0;
+    char           data[] = "\\\\S\\P";
+
+    ASSERT_EQ(ifs_attach(&remote_fsds[1], "X:", 23, data, 5, &hvpb), 0);
+    ASSERT_NE(hvpb, 0);
+    EXPECT_EQ(remotes[1].attached, (std::vector<std::string>{"X:=\\\\S\\P"}));
+    EXPECT_STREQ(ifs_vpb_get(hvpb)->attached, "X:");
+    EXPECT_EQ(ifs_vpb_get(hvpb)->fsi.vpi_drive, 23);
+
+    char           info[8];
+    unsigned short length = sizeof(info);
+
+    EXPECT_EQ(ifs_attach_info(hvpb, info, &length), 0);
+    EXPECT_EQ(std::string(info, length), "INFO");
+
+    // No FS_MOUNT for a remote FSD's drive: MOUNT_VOL_REMOVED is not sent, and the release detaches it.
+    ifs_volume_removed(hvpb);
+    ifs_release(hvpb);
+    EXPECT_EQ(remotes[1].detached, (std::vector<std::string>{"X:"}));
+    EXPECT_EQ(ifs_vpb_get(hvpb), nullptr);
+}
+
+TEST_F(Remote_FSD, AShareWithoutALetterIsAttachedByItsName)
+{
+    unsigned short hvpb = 0;
+
+    ASSERT_EQ(ifs_attach(&remote_fsds[0], "\\\\KNOWN\\SHARE", -1, nullptr, 0, &hvpb), 0);
+    ifs_release(hvpb);
+    EXPECT_EQ(remotes[0].detached, (std::vector<std::string>{"\\\\KNOWN\\SHARE"}));
+}
+
+TEST_F(Remote_FSD, ARefusedAttachmentLeavesNoVolume)
+{
+    unsigned short hvpb = 0;
+
+    remotes[0].refuse = DOS64_E_BAD_NETWORK_NAME;
+    EXPECT_EQ(ifs_attach(&remote_fsds[0], "Y:", 24, nullptr, 0, &hvpb), DOS64_E_BAD_NETWORK_NAME);
+    EXPECT_EQ(hvpb, 0);
+
+    // A local FSD is never attached.
+    EXPECT_EQ(ifs_attach(&first_fsd, "Y:", 24, nullptr, 0, &hvpb), ERROR_NOT_SUPPORTED);
+
+    for(unsigned short h = 1; h <= IFS_VPBS; h++) EXPECT_EQ(ifs_vpb_get(h), nullptr);
+
+    EXPECT_TRUE(remotes[0].detached.empty());
+}
+
+TEST_F(Remote_FSD, FsctlByNameTellsWhatItsAnswerTakes)
+{
+    char          server[] = "SERVER";
+    char          data[8];
+    unsigned long length = 0;
+
+    EXPECT_EQ(
+        ifs_fsctl_fsd(&remote_fsds[1], FSCTL_FUNC_NET_SERVER_TIME, server, sizeof(server), data, sizeof(data), &length),
+        0);
+    EXPECT_EQ(remotes[1].fsctl_parameters, "NETB:SERVER");
+    EXPECT_EQ(length, sizeof(data) + 8);
+    EXPECT_EQ(ifs_fsctl_fsd(&remote_fsds[1], FSCTL_FUNC_NET_VIEW, server, sizeof(server), data, sizeof(data), &length),
+              ERROR_NOT_SUPPORTED);
+}

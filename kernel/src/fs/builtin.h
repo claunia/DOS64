@@ -18,11 +18,10 @@
  */
 /**
  * @file builtin.h
- * @brief The file system drivers built into DOS64.SYS for now: FAT, EXFAT and CDFS on lib/fs, and the old redirector's.
+ * @brief The file system drivers built into DOS64.SYS for now: FAT, EXFAT and CDFS on lib/fs.
  *
  * D392's step 2: drivers/fs's adapter compiled into the kernel, so that DOS64 reads its volumes as before through the
- * IFS manager, until FAT.IFS, EXFAT.IFS and CDFS.IFS take their place; and REDIR, a remote FSD that serves the drives
- * the old network redirector gives the kernel, until SMB.SYS becomes SMB.IFS.
+ * IFS manager, until FAT.IFS, EXFAT.IFS and CDFS.IFS take their place.
  */
 
 #ifndef DOS64_KERNEL_FS_BUILTIN_H
@@ -31,12 +30,9 @@
 #include "fs/ifs.h"
 #include "fsd.h"
 
-/** The old redirector's drives' FSD, which vfs_add_network() attaches them to. */
-extern ifs_fsd builtin_redirector_fsd;
-
 /**
- * Registers FAT, EXFAT and CDFS, in that order, and REDIR: at the end of FS_MOUNT's poll, which the FSDs loaded from
- * files go before.
+ * Registers FAT, EXFAT and CDFS, in that order: at the end of FS_MOUNT's poll, which the FSDs loaded from files go
+ * before.
  */
 void builtin_fsds_register(void);
 

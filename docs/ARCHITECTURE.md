@@ -11143,6 +11143,58 @@ letters as before, and the built-in FSDs are not offered them, as they read none
 partitions DOS64 reads, so these never move; a partition of another system that no FSD takes is still logged as
 before, and gets no letter.
 
+2026-12-24. SMB.SYS becomes SMB.IFS (step 6): the SMB client is a remote FSD (FSA_REMOTE, FSA_UNC, FSA_LOCK, FSA_LVL7,
+FSA_LARGEFILE), `drivers/smb` built with `drivers/fs`'s adapter over its smbfs volumes, and REDIR, the kernel's
+redirector and driver ABI 9's and 12's network functions go (ABI 17). What the design left open, or what step 6 does
+otherwise:
+
+- **NET's system calls are the kernel's** (`net/core/redirect.c`), as the design says, and NET LOGON's logon is kept
+  there. NET USE, from a program or the VDM's INT 21h AX=5F03h, and DOS64_SYS_FS_ATTACH alike attach through
+  `vfs_attach_drive()`: a letter from C: to LASTDRIVE, not in use nor a lost drive's, DOS64_E_INVALID_DRIVE or
+  DOS64_E_ALREADY_ASSIGNED else, before the FSD is asked. The FSD's own error codes (53, 65, 67) reach the program as
+  they are. DOS64_SYS_FS_ATTACH gives NET LOGON's logon too, to an FSA_UNC FSD whose data is a `dos64_net_use` (its
+  size says so) naming no user, so that NET's two paths connect alike. NET USE drive:, NET USE LPTn: and their
+  /DELETE call `dos64_fs_attach()` with FS_NAME "SMB", NET being the SMB client's command as OS/2's NET was LAN
+  Requester's; NET USE * asks for Z: down to C:, passing over the letters refused as in use or past LASTDRIVE.
+- **NET VIEW, NET PASSWORD and NET TIME stay on NET's own system calls**, which the kernel makes FS_FSCTL: the functions
+  from 0x8000 are the kernel's alone, as `<dos64/syscalls.h>` says of DOS64_SYS_FS_CTL, so a program cannot send
+  FSCTL_FUNC_NET_VIEW and its kin itself. Letting programs send 0x8100 to 0x81FF would change that header, which step 6
+  leaves alone. FSCTL_FUNC_NET_VIEW's `*plenDataIO` is the bytes all the shares take, which may be more than fit;
+  FSCTL_FUNC_NET_SERVER_TIME's `pParm` is the server's name without backslashes.
+- **The server's FSD** is found by FS_VERIFYUNCNAME on `\\server\share`, or `\\server` for NET VIEW, TIME and
+  PASSWORD, and remembered by server's name for 16 servers. SMB.IFS answers VUN_PASS1 for a server it is connected to,
+  and VUN_PASS2 by connecting to its port 445, a connection the attachment that follows takes. Without any FSA_UNC FSD,
+  NET's calls fail with DOS64_E_NO_REDIRECTOR; with one that takes no server, DOS64_E_BAD_NETWORK_PATH.
+- **UNC names' shares are attached without a letter**, where the design gave their `cdfsi` hVPB 0: FS_ATTACH with
+  `pDev` "\\server\share" on a VPB of their own, NET LOGON's logon in the `dos64_net_use`, made as a share is first
+  named and kept, 16 at once, the idle ones let go when more are needed and at NET LOGON and NET LOGOFF. Every call of
+  those names has that VPB in its `cdfsi` (cdi_end the share's root, iCurDirEnd 0xFFFF), so the FSD finds its volume as
+  for a drive and the adapter serves both; hVPB 0 would have left the FSD a name to look up in each call and no VPB for
+  the router to find its FSD by. `vfs_resolve()` still refuses UNC names, so that SUBST, JOIN, CD, the passwords and
+  the loading of drivers and country files take none; `vfs_resolve_unc()` gives the drive VFS_UNC, which open, the
+  searches, MD, RD, DEL, REN, attributes, EXEC and TRUENAME take. A share the server refuses is "Access denied", one no
+  FSD takes "Path not found". DIR tells no volume or free space for them, as no call tells a share's without a letter.
+- **Printers** are the device `\DEV\LPTn` attached with `pvpfsd` NULL and `pcdfsd` the FSD's, through NET USE LPTn: or
+  DOS64_SYS_FS_ATTACH; printers.c keeps the jobs as before, each job FS_OPENCREATE with `pcdfsi` NULL and the device's
+  name, FS_WRITE and FS_CLOSE, `sfi_type` STYPE_DEVICE. Other devices are DOS64_E_NOT_SUPPORTED. A job is named for
+  the printer, "LPT1", on the server, where SMB.SYS named it for the program that printed: FS_OPENCREATE has no
+  program's name to give. DOS64_SYS_FS_QUERY_ATTACH tells an attached printer as DOS64_FSAT_PSEUDODEV.
+- **Releasing a remote FSD's VPB is FSA_DETACH** with the name it was attached by (`ifs_vpb.attached`), never
+  MOUNT_RELEASE, and MOUNT_VOL_REMOVED is not sent to it: NET USE /DELETE and DOS64_SYS_FS_ATTACH's detach refuse while
+  files or searches are open; NET's forced disconnection and NET LOGOFF detach as the last of them closes.
+  FSA_ATTACH_INFO of an FSA_UNC FSD gives NET's `dos64_net_use_info`, the kernel filling in its drive or printer.
+- **Sharing and locks are the server's** for SMB.IFS, as the design has it: the kernel checks neither, and tells the
+  FSD of every lock (FS_FILELOCKSL), whose server refuses the reads and writes they cover, so two programs of DOS64
+  meet each other's modes and locks through the server, as they would on two computers. Compatibility mode shares as
+  deny none with a server, so it gives no critical error there.
+- **CONFIG.SYS**: CONFIGURE's network client page writes `IFS=C:\DOS64\SMB.IFS` and takes an old `DEVICE=...\SMB.SYS`
+  line out; the Disks category's File systems page leaves SMB.IFS to it. No default CONFIG.SYS loaded SMB.SYS, and
+  SETUP writes no line for it. **PKG** (`apps/pkg/config.c`) rewrites, after installing the DOS64 package, each line of
+  CONFIG.SYS that loads SMB.SYS with DEVICE=, DEVICEHIGH= or HIDEVICE= as `IFS=` of SMB.IFS in the same directory, its
+  parameters, DR-DOS's `?"prompt"` and MS-DOS 6's `DEVICE?=` kept (`IFS?=`) and the upper memory options dropped, and
+  each DEVLOAD of SMB.SYS in AUTOEXEC.BAT as one of SMB.IFS, every other line and line end left as it was, and says
+  what it changed; a table of renamed drivers holds the one rename, for others to come.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

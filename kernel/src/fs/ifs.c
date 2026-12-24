@@ -407,7 +407,9 @@ void ifs_volume_removed(unsigned short hvpb)
     v->removed = true;
     begin();
 
-    if(v->fsd->mount) v->fsd->mount(MOUNT_VOL_REMOVED, &v->fsi, &v->fsd_part, hvpb, NULL);
+    // A remote FSD's drive, detached with files open on it, hears of it only as it is released.
+    if(v->fsd->mount && !(v->fsd->attribute & FSA_REMOTE))
+        v->fsd->mount(MOUNT_VOL_REMOVED, &v->fsi, &v->fsd_part, hvpb, NULL);
 }
 
 void ifs_release(unsigned short hvpb)
@@ -418,9 +420,101 @@ void ifs_release(unsigned short hvpb)
 
     begin();
 
-    if(v->fsd->mount) v->fsd->mount(MOUNT_RELEASE, &v->fsi, &v->fsd_part, hvpb, NULL);
+    // A remote FSD's drive was attached, never mounted: it is detached, as OS/2 has it.
+    if(v->fsd->attribute & FSA_REMOTE)
+    {
+        struct cdfsd   cdfsd;
+        unsigned short length = 0;
+
+        base_memset(&cdfsd, 0, sizeof(cdfsd));
+
+        if(v->fsd->attach && v->attached[0])
+            v->fsd->attach(FSA_DETACH, v->attached, &v->fsd_part, &cdfsd, NULL, &length);
+    }
+    else if(v->fsd->mount)
+        v->fsd->mount(MOUNT_RELEASE, &v->fsi, &v->fsd_part, hvpb, NULL);
 
     v->fsd = NULL;
+}
+
+int ifs_attach(const ifs_fsd *fsd, const char *name, int drive, void *data, unsigned short length, unsigned short *hvpb)
+{
+    if(!fsd || !(fsd->attribute & FSA_REMOTE) || !fsd->attach) return ERROR_NOT_SUPPORTED;
+
+    if(base_strlen(name) >= IFS_ATTACHED) return ERROR_INVALID_NAME;
+
+    unsigned short h = new_vpb(fsd, drive);
+
+    if(!h) return ERROR_NOT_ENOUGH_MEMORY;
+
+    ifs_vpb     *v = &vpbs[h - 1];
+    struct cdfsd cdfsd;
+
+    base_memset(&cdfsd, 0, sizeof(cdfsd));
+    base_strlcpy(v->attached, name, sizeof(v->attached));
+    begin();
+
+    int error = fsd->attach(FSA_ATTACH, v->attached, &v->fsd_part, &cdfsd, data, &length);
+
+    if(error)
+    {
+        v->fsd = NULL;
+        return error;
+    }
+
+    *hvpb = h;
+    return 0;
+}
+
+int ifs_attach_info(unsigned short hvpb, void *data, unsigned short *length)
+{
+    ifs_vpb     *v = ifs_vpb_get(hvpb);
+    struct cdfsd cdfsd;
+
+    if(!v || !v->attached[0] || !v->fsd->attach) return ERROR_INVALID_DRIVE;
+
+    base_memset(&cdfsd, 0, sizeof(cdfsd));
+    begin();
+    return v->fsd->attach(FSA_ATTACH_INFO, v->attached, &v->fsd_part, &cdfsd, data, length);
+}
+
+const ifs_fsd *ifs_unc_fsd(const char *name)
+{
+    char copy[FS_PATH_MAX];
+
+    for(unsigned short pass = VUN_PASS1; pass <= VUN_PASS2; pass++)
+        for(const ifs_fsd *f = fsds; f; f = f->next)
+        {
+            if(!(f->attribute & FSA_UNC) || !f->verifyuncname) continue;
+
+            // Each gets a copy, which it may not change for the next.
+            base_strlcpy(copy, name, sizeof(copy));
+            begin();
+
+            if(f->verifyuncname(pass, copy) == 0) return f;
+        }
+
+    return NULL;
+}
+
+int ifs_fsctl_fsd(const ifs_fsd *fsd, unsigned short function, void *parameters, unsigned long parameters_length,
+                  void *data, unsigned long data_size, unsigned long *data_length)
+{
+    union argdat  arg;
+    unsigned long io = parameters_length, returned = 0;
+
+    if(!fsd || !fsd->fsctl) return ERROR_NOT_SUPPORTED;
+
+    arg.fsdname.pName = (char *)fsd->name;
+    begin();
+
+    int error =
+        fsd->fsctl(&arg, FSCTL_ARG_NULL, function, parameters, parameters_length, &io, data, data_size, &returned);
+
+    // What it tells may be more than fits, as the bytes all of NET VIEW's shares take.
+    if(data_length) *data_length = returned;
+
+    return error;
 }
 
 bool ifs_same_volume(unsigned short a, unsigned short b)
@@ -887,17 +981,10 @@ bool ifs_remote_shares(const ifs_file *file)
 {
     const ifs_fsd *f = ifs_fsd_of(file->hvpb);
 
-    return f && (f->attribute & FSA_REMOTE) && !f->kernel_checks;
+    return f && (f->attribute & FSA_REMOTE);
 }
 
 bool ifs_remote_locks(const ifs_file *file)
-{
-    const ifs_fsd *f = ifs_fsd_of(file->hvpb);
-
-    return f && (f->attribute & FSA_LOCK) && !f->kernel_checks;
-}
-
-bool ifs_tells_locks(const ifs_file *file)
 {
     const ifs_fsd *f = ifs_fsd_of(file->hvpb);
 

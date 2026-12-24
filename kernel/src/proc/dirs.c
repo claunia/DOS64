@@ -32,6 +32,7 @@
 #include <fs/names.h>
 
 #include "block/block.h"
+#include "core/redirect.h"
 #include "core/syscall.h"
 #include "dev/random.h"
 #include "fs/drives.h"
@@ -248,11 +249,15 @@ static int64_t search_open(const char *path, uint8_t attributes, const passwords
 
     if(!s) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
 
-    status = vfs_resolve(path, &drive, s->path, sizeof(s->path));
+    status = vfs_resolve_unc(path, &drive, s->path, sizeof(s->path));
 
-    unsigned short hvpb = 0;
+    unsigned short hvpb = 0, root;
 
-    if(status == FS_OK) status = vfs_volume(drive, &hvpb);
+    // A UNC name's directory is on its share, attached as it is first named.
+    if(status == FS_OK && drive == VFS_UNC)
+        status = redirect_unc_share(s->path, &hvpb, &root);
+    else if(status == FS_OK)
+        status = vfs_volume(drive, &hvpb);
 
     if(status != FS_OK)
     {
@@ -691,7 +696,8 @@ static int64_t sys_rename(syscall_frame *frame)
 
     if(status >= 0 && result == FS_OK) result = vfs_target(w->name, &w->other);
 
-    if(status >= 0 && result == FS_OK && w->other.drive != w->target.drive)
+    // Two shares named by UNC names are two volumes, though neither has a drive.
+    if(status >= 0 && result == FS_OK && (w->other.drive != w->target.drive || w->other.hvpb != w->target.hvpb))
         status = SYSCALL_ERROR(DOS64_E_NOT_SAME_DEVICE);
 
     if(status >= 0 && result != FS_OK)
@@ -1047,7 +1053,13 @@ int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t siz
 
     if(named == FS_NOT_DIRECTORY) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
-    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+    if(vfs_resolve_unc(path, &drive, canonical, sizeof(canonical)) != FS_OK)
+        return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    // A UNC name is its server's to tell: it stays as it was written, resolved.
+    if(drive == VFS_UNC)
+        return base_strlcpy(out, canonical, size) < size ? (int64_t)base_strlen(out)
+                                                         : SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
 
     int64_t     length = named_path(canonical, short_names, out, size);
     int         host;

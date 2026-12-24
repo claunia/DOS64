@@ -105,7 +105,7 @@ static bool kernel_shares(unsigned short hvpb)
 {
     const ifs_fsd *fsd = ifs_fsd_of(hvpb);
 
-    return fsd && (!(fsd->attribute & FSA_REMOTE) || fsd->kernel_checks);
+    return fsd && !(fsd->attribute & FSA_REMOTE);
 }
 
 /**
@@ -165,10 +165,11 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
         return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
     }
 
-    bool      writing = (mode & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
-    fs_status status  = vfs_target(path, t);
-    int       drive   = status == FS_OK ? t->drive : -1;
-    bool      made    = false;
+    bool      writing  = (mode & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
+    fs_status status   = vfs_target(path, t);
+    bool      targeted = status == FS_OK;
+    int       drive    = targeted ? t->drive : -1;
+    bool      made     = false;
 
     if(status == FS_OK) status = ifs_info(t, entry);
 
@@ -192,7 +193,7 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
             if(shared != SHARE_ALLOWED) result = SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
         }
     }
-    else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE) && drive >= 0)
+    else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE) && targeted)
         made = true;
     else if(status == FS_NOT_DIRECTORY)
         result = SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
@@ -597,18 +598,6 @@ static int64_t sys_lock(syscall_frame *frame)
     if(status == LOCK_FULL) return SYSCALL_ERROR(DOS64_E_SHARING_BUFFER_FULL);
 
     if(status != LOCK_OK) return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
-
-    // A server's other clients are kept out too; what it refuses, DOS64 does not keep.
-    if(ifs_tells_locks(&f->ifs))
-    {
-        fs_status remote = ifs_file_lock(&f->ifs, start, length, lock);
-
-        if(remote != FS_OK && remote != FS_UNSUPPORTED && lock)
-        {
-            locks_remove(&file, owner, start, length);
-            return syscall_fs_error(remote);
-        }
-    }
 
     return 0;
 }

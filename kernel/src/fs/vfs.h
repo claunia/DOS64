@@ -95,6 +95,11 @@ fs_status vfs_change_directory(const char *path);
  */
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
 
+#define VFS_UNC (-2)  ///< The drive of a UNC name, "\\server\share\...", which has none.
+
+/** As vfs_resolve(), but a UNC name, "\\server\share\DIR", is resolved too, its drive VFS_UNC. */
+fs_status vfs_resolve_unc(const char *path, int *drive, char *canonical, size_t size);
+
 /** Whether drive @p index is joined to a directory of another drive (D178): its letter is then no drive. */
 bool vfs_joined(int index);
 
@@ -190,7 +195,8 @@ fs_status vfs_device(const char *path, char device[9]);
 
 /**
  * Makes a path a name for its FSD: resolved to its drive and canonical form, its drive's volume mounted, and the
- * drive's current directory with it.
+ * drive's current directory with it. A UNC name's target has the drive VFS_UNC and the VPB of its share, attached
+ * without a letter as it is first named (D392).
  */
 fs_status vfs_target(const char *path, ifs_target *target);
 
@@ -233,23 +239,21 @@ void vfs_passwords_of(int drive, unsigned short hvpb, vfs_passwords *out);
 /** Sets the global password (D239), tried for every file and directory; NULL or "" removes it. */
 void vfs_set_global_password(const char *password);
 
-/** Gives network drive @p index the volume of its share, which is unmounted when the drive goes (D131). */
-fs_status vfs_add_network(int index, fs_volume *volume);
-
 /**
  * Attaches drive @p index to the remote FSD @p fsd with FS_ATTACH, giving it @p length bytes of @p data, as OS/2's
- * DosFSAttach: FS_EXISTS when the letter is in use, or the FSD's error.
+ * DosFSAttach; @p shown is what the drive is said to be, a share's name. 0, DOS64_E_INVALID_DRIVE for A:, B: and the
+ * letters past LASTDRIVE, DOS64_E_ALREADY_ASSIGNED when the letter is in use, or the FSD's error code.
  */
-fs_status vfs_attach_drive(int index, const ifs_fsd *fsd, void *data, unsigned short length);
+int vfs_attach_drive(int index, const ifs_fsd *fsd, const char *shown, void *data, unsigned short length);
 
-/** Detaches a drive vfs_attach_drive() attached: FS_SHARING_VIOLATION while files or searches are open on it. */
-fs_status vfs_detach_drive(int index);
+/**
+ * Detaches a drive vfs_attach_drive() attached: FS_NOT_FOUND when it is not one, FS_SHARING_VIOLATION while files or
+ * searches are open on it, unless @p force, when the FSD lets it go as the last of them is closed.
+ */
+fs_status vfs_detach_drive(int index, bool force);
 
-/** Whether files are open on network drive @p index. */
+/** Whether files or searches are open on network drive @p index. */
 bool vfs_network_busy(int index);
-
-/** Lets network drive @p index's volume go: FS_LOCKED while files are open on it, unless @p force. */
-fs_status vfs_remove_network(int index, bool force);
 
 /** Calls @p visit for every entry of a directory, until it returns false. */
 fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context);

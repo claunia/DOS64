@@ -206,14 +206,14 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
         path = typed;
     }
 
-    fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_status resolved = vfs_resolve_unc(path, &drive, canonical, sizeof(canonical));
     fs_entry  found;
     char      appended[PATH_MAX_BYTES];
 
     // With APPEND /X, a program that is not there is looked for in its directories (D179).
     if(resolved == FS_OK && vfs_lookup(canonical, &found) == FS_NOT_FOUND && parent &&
        append_find(path, true, appended, sizeof(appended)))
-        resolved = vfs_resolve(appended, &drive, canonical, sizeof(canonical));
+        resolved = vfs_resolve_unc(appended, &drive, canonical, sizeof(canonical));
 
     if(resolved != FS_OK) return syscall_fs_error(resolved);
 

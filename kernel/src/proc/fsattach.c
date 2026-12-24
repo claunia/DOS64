@@ -20,13 +20,16 @@
  * @file fsattach.c
  * @brief The installable file systems' system calls: OS/2's DosFSAttach, DosQueryFSAttach and DosFSCtl (D392).
  *
- * A drive is attached to a remote FSD that FS_ATTACH takes it for; the built-in one that serves the old network
- * redirector's shares is attached by NET USE alone. Devices are not attached yet. FS_CTL passes a program's function
- * to the FSD of an open file, a path or a name, the functions from 0x8000 being the kernel's own.
+ * A drive is attached to a remote FSD that FS_ATTACH takes it for, and so is a printer, \DEV\LPTn, whose print jobs
+ * then go to the FSD (D266). NET's structure given to an FSD that answers UNC names gets NET LOGON's logon, as NET
+ * USE's does. FS_CTL passes a program's function to the FSD of an open file, a path or a name, the functions from
+ * 0x8000 being the kernel's own.
  */
 
 #include <base/string.h>
 
+#include "core/printers.h"
+#include "core/redirect.h"
 #include "core/syscall.h"
 #include "dev/chardev.h"
 #include "fs/drives.h"
@@ -46,6 +49,14 @@ static int drive_of(const char *name)
     return name[0] && name[1] == ':' && !name[2] && letter >= 0 && letter < DRIVE_COUNT ? letter : -1;
 }
 
+/** LPTn of a device's name "\\DEV\\LPTn", 0 for LPT1, or -1. */
+static int printer_of(const char *name)
+{
+    if(base_strncasecmp(name, "\\DEV\\LPT", 8) || name[8] < '1' || name[8] > '0' + PRINTERS || name[9]) return -1;
+
+    return name[8] - '1';
+}
+
 static int64_t sys_fs_attach(syscall_frame *frame)
 {
     char     device[FS_PATH_MAX], name[16];
@@ -58,29 +69,34 @@ static int64_t sys_fs_attach(syscall_frame *frame)
 
     if(flag > DOS64_FS_DETACH || size > 0xFFFF) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    int drive = drive_of(device);
+    int drive = drive_of(device), printer = printer_of(device);
 
-    // A remote FSD of the name, which takes drives as OS/2's do: the old redirector's is NET USE's alone.
+    // A remote FSD of the name, which takes drives and devices as OS/2's do.
     const ifs_fsd *fsd = ifs_find_fsd(name);
 
-    if(!fsd || !(fsd->attribute & FSA_REMOTE) || fsd->kernel_checks) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+    if(!fsd || !(fsd->attribute & FSA_REMOTE)) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
 
-    if(drive < 0) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+    // The devices an FSD may attach are the printers, whose jobs it then takes (D266).
+    if(drive < 0 && printer < 0) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
 
     if(flag == DOS64_FS_DETACH)
     {
+        if(printer >= 0)
+            return redirect_printer_fsd(printer) == fsd ? redirect_detach_printer(printer)
+                                                        : SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
         unsigned short hvpb;
 
         if(vfs_volume(drive, &hvpb) != FS_OK || ifs_fsd_of(hvpb) != fsd) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-        fs_status result = vfs_detach_drive(drive);
+        fs_status result = vfs_detach_drive(drive, false);
 
         return result == FS_NOT_FOUND ? SYSCALL_ERROR(DOS64_E_INVALID_DRIVE) : syscall_fs_error(result);
     }
 
-    uint8_t *data = size ? kmalloc(size) : NULL;
+    uint8_t *data = kmalloc(size > sizeof(dos64_net_use) ? size : sizeof(dos64_net_use));
 
-    if(size && !data) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    if(!data) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     if(size && (status = user_read(data, (const void *)SYSCALL_ARG2(frame), size)) < 0)
     {
@@ -88,10 +104,33 @@ static int64_t sys_fs_attach(syscall_frame *frame)
         return status;
     }
 
-    fs_status result = vfs_attach_drive(drive, fsd, data, (unsigned short)size);
+    // NET's structure, to an FSD that answers UNC names, gets NET LOGON's logon when it names no user, as NET USE's.
+    dos64_net_use *use   = (dos64_net_use *)data;
+    bool           unc   = (fsd->attribute & FSA_UNC) && size >= sizeof(*use) && use->size >= sizeof(*use);
+    const char    *shown = NULL;
 
+    if(unc)
+    {
+        use->unc[sizeof(use->unc) - 1]           = '\0';
+        use->user[sizeof(use->user) - 1]         = '\0';
+        use->password[sizeof(use->password) - 1] = '\0';
+        use->domain[sizeof(use->domain) - 1]     = '\0';
+        redirect_fill_logon(use);
+        shown = use->unc;
+    }
+
+    if(printer >= 0)
+        status = redirect_attach_printer(printer, fsd, shown ? shown : fsd->name, data, (unsigned short)size);
+    else
+    {
+        int error = vfs_attach_drive(drive, fsd, shown, data, (unsigned short)size);
+
+        status = error ? SYSCALL_ERROR(error) : 0;
+    }
+
+    base_memset(data, 0, size > sizeof(dos64_net_use) ? size : sizeof(dos64_net_use));
     kfree(data);
-    return result == FS_EXISTS ? SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED) : syscall_fs_error(result);
+    return status;
 }
 
 /** Describes drive @p drive in @p info. */
@@ -127,12 +166,29 @@ static int64_t describe_drive(int index, dos64_fs_attach_info *info)
     return 0;
 }
 
-/** Describes the character device @p device in @p info. */
+/** Describes the character device @p device in @p info: a printer attached to an FSD is that FSD's. */
 static void describe_device(const char_device *device, dos64_fs_attach_info *info)
 {
     info->type = DOS64_FSAT_CHARDEV;
     base_strlcpy(info->name, "\\DEV\\", sizeof(info->name));
     base_strlcat(info->name, device->name, sizeof(info->name));
+
+    int            printer = printer_of(info->name);
+    const ifs_fsd *fsd     = printer >= 0 ? redirect_printer_fsd(printer) : NULL;
+    char           share[260];
+
+    if(!fsd) return;
+
+    info->type = DOS64_FSAT_PSEUDODEV;
+    base_strlcpy(info->fsd_name, fsd->name, sizeof(info->fsd_name));
+
+    // What it was attached to: its share.
+    if(printers_network(printer, share, sizeof(share)))
+    {
+        info->data_length = (uint32_t)base_strlcpy((char *)info->data, share, sizeof(info->data));
+
+        if(info->data_length >= sizeof(info->data)) info->data_length = sizeof(info->data) - 1;
+    }
 }
 
 static int64_t sys_fs_query_attach(syscall_frame *frame)

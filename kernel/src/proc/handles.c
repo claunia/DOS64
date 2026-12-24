@@ -164,15 +164,6 @@ int64_t handle_close(process *p, int64_t handle)
     {
         lock_owner owner = {f, p->id};
 
-        // An FSD that holds the locks, as a server, has them too, while another process keeps the entry open; closing
-        // it ends them all there.
-        if(f->references > 1 && ifs_tells_locks(&f->ifs))
-        {
-            uint64_t start, length;
-
-            for(unsigned at = 0; locks_next(owner, &at, &start, &length);) ifs_file_lock(&f->ifs, start, length, false);
-        }
-
         locks_drop(owner);
     }
 

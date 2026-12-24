@@ -213,10 +213,28 @@ int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pvpfsd, struct cdfs
 ----
 
 Description::
-A remote FSD's drive, `"X:"`, or device, `"\DEV\name"`, `pDev`, is attached with `FSA_ATTACH`, given what the
-program gave in `pParm`, `*pLen` bytes; for a device, `pcdfsd` points to a `void *` the FSD keeps. `FSA_DETACH`
-detaches it, and `FSA_ATTACH_INFO` writes what was attached to `pParm`, at most `*pLen` bytes, and their number to
-`*pLen`.
++
+--
+A remote FSD's drive, `pDev`, is attached with `FSA_ATTACH`, given what the program gave in `pParm`, `*pLen` bytes,
+on a VPB of its own whose `vpfsd` is `pvpfsd`. `pDev` is one of:
+
+[horizontal,labelwidth=18]
+`"X:"`:: A drive, which `dos64_fs_attach` or NET USE gives a letter.
+`"\\server\share"`:: A share named by a UNC name, which the kernel attaches without a letter as the name first reaches
+the FSD that `FS_VERIFYUNCNAME` chose for its server, and keeps for the names after it; every call for those names has
+this VPB in its `cdfsi`.
+`"\DEV\LPTn"`:: A printer, LPT1 to LPT3, whose print jobs then go to the FSD; `pvpfsd` is NULL and `pcdfsd` points to
+a `void *` the FSD keeps. Each job opens the device with `FS_OPENCREATE`, `pcdfsi` NULL, `pcdfsd` this one and
+`pName` `pDev`, writes it with `FS_WRITE` and ends with `FS_CLOSE`; `sfi_type` is `STYPE_DEVICE`. The kernel decides
+when a job begins and ends.
+
+To an FSD with `FSA_UNC`, NET's calls and the kernel give NET's `dos64_net_use`, the share in `unc`, with the user,
+password and domain NET LOGON gave when it names no user. `FSA_DETACH` detaches what was attached: the kernel calls it
+as the VPB is released, at once or, after a forced disconnection, when the last file open on it closes; a device's
+when it is disconnected. An FSD's drives are never given `FS_MOUNT`. `FSA_ATTACH_INFO` writes what was attached to
+`pParm`, at most `*pLen` bytes, and their number to `*pLen`: an FSD with `FSA_UNC` gives NET's `dos64_net_use_info`,
+whose `drive` and `printer` the kernel fills in.
+--
 
 Returns::
 0, or an error code.
@@ -290,8 +308,10 @@ int FS_VERIFYUNCNAME(unsigned short flag, char *pName);
 ----
 
 Description::
-Asks an FSD with `FSA_UNC` whether it serves the server of `pName`, `\\server\share\...`: with `VUN_PASS1` from what
-it knows already, with `VUN_PASS2` asking the network.
+Asks an FSD with `FSA_UNC` whether it serves the server of `pName`, `\\server\share` or `\\server`: with `VUN_PASS1`
+from what it knows already, as a server it is connected to, with `VUN_PASS2` asking the network. The kernel asks
+every FSD with `FSA_UNC` with `VUN_PASS1` in the order they were loaded, then with `VUN_PASS2`, and remembers which one
+took the server for its later names and NET's calls.
 
 Returns::
 0 when it does, or an error code.
@@ -728,8 +748,13 @@ read in it from then on.
 to name the same directories in the active code page.
 `FSCTL_FUNC_DRDOS_PASSWORD`:: By path: sets DR-DOS's rights and hash of a file, `FSCTL_DRDOS_PASSWORD`; with the
 volume's root, says whether the volume can keep them.
-`FSCTL_FUNC_NET_VIEW`, `FSCTL_FUNC_NET_PASSWORD`, `FSCTL_FUNC_NET_SERVER_TIME`:: By name, to a remote FSD: NET VIEW,
-NET PASSWORD and NET TIME, with NET's structures.
+`FSCTL_FUNC_NET_VIEW`:: By name, to the FSD of the server: NET VIEW. `pParm` is a `dos64_net_use`, the server in
+`unc`, as `\\server`, with NET LOGON's user when it names none; `pData` gets as many `dos64_net_share` as fit, and
+`*plenDataIO` the bytes all of the server's shares take, which may be more than `lenData`.
+`FSCTL_FUNC_NET_PASSWORD`:: By name: NET PASSWORD. `pParm` is a `dos64_net_password`, its user NET LOGON's when the
+program named none.
+`FSCTL_FUNC_NET_SERVER_TIME`:: By name: NET TIME. `pParm` is the server's name without backslashes, ended; `pData`
+gets the server's clock as Windows' FILETIME, an `unsigned long long`, and `*plenDataIO` 8.
 --
 
 Returns::

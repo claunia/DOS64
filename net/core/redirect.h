@@ -18,13 +18,42 @@
  */
 /**
  * @file redirect.h
- * @brief What the kernel gives a loadable network redirector, such as SMB.SYS (D147).
+ * @brief The kernel's side of the network redirectors: NET's system calls, UNC names' shares and network printers on
+ * the remote file system drivers (D131, D392).
  */
 
 #ifndef DOS64_NET_CORE_REDIRECT_H
 #define DOS64_NET_CORE_REDIRECT_H
 
-/** Registers NET's system calls, which go to the redirector a driver registers, or fail without one. */
+#include <dos64/syscalls.h>
+#include <fs/fs.h>
+
+#include "fs/ifs.h"
+
+/** Registers NET's system calls and DOS64_SYS_NET_PRINTER. */
 void redirect_syscalls_init(void);
+
+/** Puts NET LOGON's user, domain and password in @p use when it names no user. */
+void redirect_fill_logon(dos64_net_use *use);
+
+/**
+ * The VPB of the share a canonical UNC name names, "\\server\share\...", attaching it to its server's FSD when it is
+ * not yet, with NET LOGON's logon; @p root gets the length of its "\\server\share". FS_NOT_DIRECTORY when no FSD takes
+ * it, FS_LOCKED when its server refuses the logon.
+ */
+fs_status redirect_unc_share(const char *canonical, unsigned short *hvpb, unsigned short *root);
+
+/**
+ * Attaches LPTn, @p index 0 for LPT1, to the remote FSD @p fsd as the device \DEV\LPTn with FS_ATTACH, giving it
+ * @p length bytes of @p data, and makes it a network printer whose share @p shown names: 0, or a negated DOS64_E_*
+ * code.
+ */
+int64_t redirect_attach_printer(int index, const ifs_fsd *fsd, const char *shown, void *data, unsigned short length);
+
+/** Detaches network printer LPTn, its job printed first: 0, or a negated DOS64_E_* code. */
+int64_t redirect_detach_printer(int index);
+
+/** The FSD LPTn is attached to, or NULL. */
+const ifs_fsd *redirect_printer_fsd(int index);
 
 #endif  // DOS64_NET_CORE_REDIRECT_H

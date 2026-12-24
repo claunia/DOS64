@@ -18,15 +18,19 @@
  */
 /**
  * @file redirect.c
- * @brief What the kernel gives a loadable network redirector, such as SMB.SYS (D147): NET's system calls, network
- * drives, and TCP connections.
+ * @brief The kernel's side of the network redirectors (D131, D392): NET's system calls on the remote file system
+ * drivers, UNC names' shares, network printers, and what the kernel gives drivers: their callers' memory and TCP.
  *
- * NET's system calls (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) are the kernel's, and go to the redirector a driver
- * registered; without one they fail with DOS64_E_NO_REDIRECTOR, which NET explains. The redirector reaches the
- * program's memory through dos64k_user_read() and its kin, gives its volumes drive letters, and talks to servers
- * through the kernel's TCP, whose calls wait as the kernel's own do. The kernel carries no redirector of its own.
- * Network printers are LPTn's, with their jobs in printers.c: the redirector gives a printer share's job calls, and
- * DOS64_SYS_NET_PRINTER, the kernel's own, sets how jobs go (D266).
+ * NET's system calls (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) are the kernel's, made on the installable file
+ * systems' calls as OS/2's DosFSAttach and DosFSCtl are: a server's FSD is found by FS_VERIFYUNCNAME, polling the FSDs
+ * with FSA_UNC, and remembered; NET USE attaches a drive to it with FS_ATTACH, or a printer as the device \DEV\LPTn,
+ * whose print jobs, in printers.c, are FS_OPENCREATE, FS_WRITE and FS_CLOSE on it; NET VIEW, NET PASSWORD and NET TIME
+ * are FS_FSCTL's redirector functions. The kernel keeps NET LOGON's logon, and puts it in what NET USE gives an FSD
+ * when it names no user. Without an FSD with FSA_UNC, NET's calls fail with DOS64_E_NO_REDIRECTOR, which NET explains.
+ *
+ * A UNC name in a file call, "\\server\share\DIR", reaches its share through a VPB of its own, which the share is
+ * attached to without a letter, as Windows connects a share it is given by name: made as the share is first named, with
+ * NET LOGON's logon, and kept for the next names until NET LOGON or NET LOGOFF lets the idle ones go.
  */
 
 #include <base/string.h>
@@ -38,6 +42,7 @@
 #include "core/ipstack.h"
 #include "core/log.h"
 #include "core/printers.h"
+#include "core/redirect.h"
 #include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -45,24 +50,674 @@
 #include "dev/rtc.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/ifs.h"
 #include "fs/vfs.h"
+#include "mm/kheap.h"
 #include "proc/syscalls.h"
 
-static dos64_redirector redirector;
-static void            *redirector_context;
-static const char      *redirector_name;
+#define SHARES_MAX  256  ///< The most shares NET VIEW lists.
+#define UNC_SHARES  16   ///< Shares attached for UNC names at once.
+#define UNC_SERVERS 16   ///< Servers whose FSD is remembered.
 
-static int64_t net_call(syscall_frame *frame)
+/** NET LOGON's logon, for the NET USE calls and UNC names that name no user. */
+static struct
 {
-    if(!redirector) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+    char user[64];
+    char password[128];
+    char domain[64];
+} logon;
 
-    const uint64_t args[6] = {SYSCALL_ARG0(frame), SYSCALL_ARG1(frame), SYSCALL_ARG2(frame),
-                              SYSCALL_ARG3(frame), SYSCALL_ARG4(frame), SYSCALL_ARG5(frame)};
+/** The FSD that took each server named so far. */
+static struct
+{
+    const ifs_fsd *fsd;
+    char           server[256];
+} servers[UNC_SERVERS];
 
-    return redirector(redirector_context, (uint32_t)frame->rax, args);
+static unsigned next_server;
+
+/** The shares attached for UNC names: their VPBs, whose attached names say which. */
+static unsigned short unc_shares[UNC_SHARES];
+
+/** A network printer, LPTn attached to a remote FSD as the device \DEV\LPTn. */
+typedef struct
+{
+    const ifs_fsd *fsd;  ///< NULL while LPTn is not attached.
+    struct cdfsd   cdfsd;
+    struct sffsi   fsi;
+    struct sffsd   fsd_part;
+    bool           open;  ///< A job is open on it.
+    char           name[12];
+} attached_printer;
+
+static attached_printer printer_devices[PRINTERS];
+
+/** Whether any FSD answers UNC names. */
+static bool any_unc_fsd(void)
+{
+    for(const ifs_fsd *f = ifs_next_fsd(NULL); f; f = ifs_next_fsd(f))
+        if(f->attribute & FSA_UNC) return true;
+
+    return false;
 }
 
-/** DOS64_SYS_NET_PRINTER: how network printers' jobs go, as INT 21h AX=5D07h to 5D09h and 5E02h to 5E05h set it. */
+/** The server of a UNC name, "\\server\..." or "server": false when it has none or it is too long. */
+static bool server_of(const char *name, char *server, size_t size)
+{
+    while(*name == '\\' || *name == '/') name++;
+
+    size_t length = 0;
+
+    while(name[length] && name[length] != '\\' && name[length] != '/') length++;
+
+    if(!length || length >= size) return false;
+
+    base_memcpy(server, name, length);
+    server[length] = '\0';
+    return true;
+}
+
+/**
+ * The FSD of the server a UNC name names, "\\server\share" or "\\server": the one that took it before, or the first
+ * that FS_VERIFYUNCNAME's passes choose, then remembered. NULL when none does.
+ */
+static const ifs_fsd *server_fsd(const char *name)
+{
+    char server[256], unc[FS_PATH_MAX];
+
+    if(!server_of(name, server, sizeof(server))) return NULL;
+
+    for(unsigned i = 0; i < UNC_SERVERS; i++)
+        if(servers[i].fsd && !base_strcasecmp(servers[i].server, server)) return servers[i].fsd;
+
+    // The FSD is asked with the name as given, a server's alone with its two backslashes.
+    if(name[0] == '\\' && name[1] == '\\')
+        base_strlcpy(unc, name, sizeof(unc));
+    else
+    {
+        base_strlcpy(unc, "\\\\", sizeof(unc));
+        base_strlcat(unc, server, sizeof(unc));
+    }
+
+    const ifs_fsd *fsd = ifs_unc_fsd(unc);
+
+    if(fsd)
+    {
+        servers[next_server].fsd = fsd;
+        base_strlcpy(servers[next_server].server, server, sizeof(servers[next_server].server));
+        next_server = (next_server + 1) % UNC_SERVERS;
+    }
+
+    return fsd;
+}
+
+/** The error a NET call gives when no FSD takes a server: none to ask, or none that knows it. */
+static int no_fsd_error(void) { return any_unc_fsd() ? DOS64_E_BAD_NETWORK_PATH : DOS64_E_NO_REDIRECTOR; }
+
+void redirect_fill_logon(dos64_net_use *use)
+{
+    if(use->user[0] || !logon.user[0]) return;
+
+    base_strlcpy(use->user, logon.user, sizeof(use->user));
+    base_strlcpy(use->domain, logon.domain, sizeof(use->domain));
+
+    if(!use->password[0]) base_strlcpy(use->password, logon.password, sizeof(use->password));
+}
+
+/** Reads the caller's dos64_net_use, its strings ended. */
+static int64_t read_use(const void *user, dos64_net_use *use)
+{
+    int64_t r = user_read(use, user, sizeof(uint32_t));
+
+    if(r < 0) return r;
+
+    if(use->size < sizeof(*use)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if((r = user_read(use, user, sizeof(*use))) < 0) return r;
+
+    use->unc[sizeof(use->unc) - 1]           = '\0';
+    use->user[sizeof(use->user) - 1]         = '\0';
+    use->password[sizeof(use->password) - 1] = '\0';
+    use->domain[sizeof(use->domain) - 1]     = '\0';
+    return 0;
+}
+
+// Network printers: LPTn's jobs on the device its FSD attached.
+
+static int64_t job_begin(void *context, const char *name)
+{
+    attached_printer *p      = context;
+    unsigned short    action = 0, generated = 0;
+
+    (void)name;
+
+    if(!p->fsd || !p->fsd->opencreate) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    base_memset(&p->fsi, 0, sizeof(p->fsi));
+    base_memset(&p->fsd_part, 0, sizeof(p->fsd_part));
+    p->fsi.sfi_mode = DOS64_OPEN_WRITE;
+    p->fsi.sfi_PID  = 0;
+    p->fsi.sfi_type = STYPE_DEVICE;
+
+    int error =
+        p->fsd->opencreate(NULL, &p->cdfsd, p->name, 0xFFFF, &p->fsi, &p->fsd_part, DOS64_OPEN_WRITE,
+                           OPEN_ACTION_CREATE_IF_NEW | OPEN_ACTION_REPLACE_IF_EXISTS, &action, 0, NULL, &generated);
+
+    if(error) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    p->open = true;
+    return 0;
+}
+
+static int64_t job_write(void *context, const void *data, size_t length)
+{
+    attached_printer *p    = context;
+    unsigned long     done = length > 0xFFFFFFFFu ? 0xFFFFFFFFu : (unsigned long)length;
+
+    if(!p->open || !p->fsd->write) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    int error = p->fsd->write(&p->fsi, &p->fsd_part, (char *)data, &done, 0);
+
+    return error ? SYSCALL_ERROR(DOS64_E_NOT_READY) : (int64_t)done;
+}
+
+static void job_end(void *context)
+{
+    attached_printer *p = context;
+
+    if(!p->open) return;
+
+    p->open = false;
+
+    if(p->fsd->close) p->fsd->close(FS_CL_FORSYS, 0, &p->fsi, &p->fsd_part);
+}
+
+int64_t redirect_attach_printer(int index, const ifs_fsd *fsd, const char *shown, void *data, unsigned short length)
+{
+    attached_printer *p = index >= 0 && index < PRINTERS ? &printer_devices[index] : NULL;
+
+    if(!p) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(p->fsd || printers_network(index, NULL, 0)) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+
+    if(!fsd || !(fsd->attribute & FSA_REMOTE) || !fsd->attach) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+
+    base_memset(p, 0, sizeof(*p));
+    base_strlcpy(p->name, "\\DEV\\LPT1", sizeof(p->name));
+    p->name[8] = (char)('1' + index);
+
+    int error = fsd->attach(FSA_ATTACH, p->name, NULL, &p->cdfsd, data, &length);
+
+    if(error) return SYSCALL_ERROR(error);
+
+    p->fsd = fsd;
+
+    printer_job_ops ops = {job_begin, job_write, job_end, p};
+    int64_t         r   = printers_add(index, shown, &ops);
+
+    if(r < 0)
+    {
+        unsigned short none = 0;
+
+        fsd->attach(FSA_DETACH, p->name, NULL, &p->cdfsd, NULL, &none);
+        p->fsd = NULL;
+    }
+
+    return r;
+}
+
+int64_t redirect_detach_printer(int index)
+{
+    attached_printer *p = index >= 0 && index < PRINTERS ? &printer_devices[index] : NULL;
+
+    if(!p || !p->fsd) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    // Its job prints first.
+    int64_t r = printers_remove(index);
+
+    if(r < 0) return r;
+
+    unsigned short none = 0;
+
+    if(p->fsd->attach) p->fsd->attach(FSA_DETACH, p->name, NULL, &p->cdfsd, NULL, &none);
+
+    p->fsd = NULL;
+    return 0;
+}
+
+const ifs_fsd *redirect_printer_fsd(int index)
+{ return index >= 0 && index < PRINTERS ? printer_devices[index].fsd : NULL; }
+
+/** What the FSD of LPTn says of it: FSA_ATTACH_INFO. */
+static int printer_info(int index, dos64_net_use_info *info)
+{
+    attached_printer *p      = &printer_devices[index];
+    unsigned short    length = sizeof(*info);
+
+    return p->fsd->attach(FSA_ATTACH_INFO, p->name, NULL, &p->cdfsd, info, &length);
+}
+
+// UNC names' shares.
+
+/** The VPB of a share attached for UNC names, or NULL: one attached by a share's name, without a letter. */
+static ifs_vpb *unc_vpb(unsigned short hvpb)
+{
+    ifs_vpb *v = ifs_vpb_get(hvpb);
+
+    return v && !v->removed && v->attached[0] == '\\' && v->attached[1] == '\\' ? v : NULL;
+}
+
+/** The length of a UNC name's "\\server\share", or 0 when it names no share. */
+static size_t share_length(const char *canonical)
+{
+    if(canonical[0] != '\\' || canonical[1] != '\\') return 0;
+
+    const char *server_end = base_strchr(canonical + 2, '\\');
+
+    if(!server_end || server_end == canonical + 2 || !server_end[1]) return 0;
+
+    const char *share_end = base_strchr(server_end + 1, '\\');
+
+    return share_end ? (size_t)(share_end - canonical) : base_strlen(canonical);
+}
+
+fs_status redirect_unc_share(const char *canonical, unsigned short *hvpb, unsigned short *root)
+{
+    size_t length = share_length(canonical);
+
+    if(!length || length >= IFS_ATTACHED) return FS_NOT_DIRECTORY;
+
+    char share[IFS_ATTACHED];
+
+    base_memcpy(share, canonical, length);
+    share[length] = '\0';
+    *root         = (unsigned short)length;
+
+    int free_slot = -1, idle = -1;
+
+    for(int i = 0; i < UNC_SHARES; i++)
+    {
+        ifs_vpb *v = unc_vpb(unc_shares[i]);
+
+        if(!v)
+        {
+            if(free_slot < 0) free_slot = i;
+
+            continue;
+        }
+
+        if(!base_strcasecmp(v->attached, share))
+        {
+            *hvpb = unc_shares[i];
+            return FS_OK;
+        }
+
+        if(!v->users && idle < 0) idle = i;
+    }
+
+    // Room is made by letting go a share nothing uses.
+    if(free_slot < 0 && idle >= 0)
+    {
+        ifs_release(unc_shares[idle]);
+        free_slot = idle;
+    }
+
+    if(free_slot < 0) return FS_NO_MEMORY;
+
+    const ifs_fsd *fsd = server_fsd(share);
+
+    if(!fsd) return FS_NOT_DIRECTORY;
+
+    dos64_net_use use;
+
+    base_memset(&use, 0, sizeof(use));
+    use.size = sizeof(use);
+    base_strlcpy(use.unc, share, sizeof(use.unc));
+    redirect_fill_logon(&use);
+
+    unsigned short h     = 0;
+    int            error = ifs_attach(fsd, share, -1, &use, sizeof(use), &h);
+
+    base_memset(use.password, 0, sizeof(use.password));
+
+    switch(error)
+    {
+        case 0:
+            unc_shares[free_slot] = h;
+            *hvpb                 = h;
+            return FS_OK;
+        case DOS64_E_NETWORK_ACCESS_DENIED:
+        case DOS64_E_ACCESS_DENIED:
+            return FS_LOCKED;
+        case DOS64_E_NO_MEMORY:
+            return FS_NO_MEMORY;
+        default:
+            return FS_NOT_DIRECTORY;
+    }
+}
+
+/** Lets the UNC names' shares go: those nothing uses at once, the others, with @p force, as their files close. */
+static void drop_unc_shares(bool force)
+{
+    for(int i = 0; i < UNC_SHARES; i++)
+    {
+        ifs_vpb *v = unc_vpb(unc_shares[i]);
+
+        if(!v)
+        {
+            unc_shares[i] = 0;
+            continue;
+        }
+
+        if(!v->users)
+            ifs_release(unc_shares[i]);
+        else if(force)
+            ifs_volume_removed(unc_shares[i]);
+        else
+            continue;
+
+        unc_shares[i] = 0;
+    }
+}
+
+// NET's system calls.
+
+/** Whether drive @p index is attached to an FSD that answers UNC names: a network drive NET USE gives. */
+static bool unc_drive(int index, unsigned short *hvpb)
+{
+    const drive   *d = drives_get(index);
+    unsigned short h;
+
+    if(!d || d->kind != DRIVE_NETWORK || vfs_volume(index, &h) != FS_OK) return false;
+
+    const ifs_fsd *fsd = ifs_fsd_of(h);
+
+    if(!fsd || !(fsd->attribute & FSA_UNC)) return false;
+
+    if(hvpb) *hvpb = h;
+
+    return true;
+}
+
+static int64_t sys_use(syscall_frame *frame)
+{
+    dos64_net_use use;
+    int64_t       r = read_use((const void *)SYSCALL_ARG0(frame), &use);
+
+    if(r < 0) return r;
+
+    // A share's name, "\\server\share", with nothing below it.
+    size_t length = share_length(use.unc);
+
+    if(!length || use.unc[length]) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
+
+    if(use.printer && (use.drive || use.printer > PRINTERS)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(use.printer && printers_network(use.printer - 1, NULL, 0)) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+
+    int index = use.drive ? use.drive - 1 : -1;
+
+    // A letter of no drive DOS could have, as INT 21h AX=5F03h answers it.
+    if(!use.printer && index >= DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+
+    if(!use.printer && index >= 0 && (drives_get(index) || drives_lost(index)))
+        return SYSCALL_ERROR(index < 2 ? DOS64_E_INVALID_DRIVE : DOS64_E_ALREADY_ASSIGNED);
+
+    // NET USE *: the highest free letter, leaving alone a lost one, whose disk may come back (D249). INT 21h AX=5F03h
+    // answers 12h, no more files, when there is none.
+    if(!use.printer && index < 0)
+    {
+        for(index = drive_last() - 1; index >= 2 && (drives_get(index) || drives_lost(index)); index--) {}
+
+        if(index < 2) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+    }
+
+    const ifs_fsd *fsd = server_fsd(use.unc);
+
+    if(!fsd) return SYSCALL_ERROR(no_fsd_error());
+
+    redirect_fill_logon(&use);
+
+    if(use.printer)
+    {
+        r = redirect_attach_printer(use.printer - 1, fsd, use.unc, &use, sizeof(use));
+        base_memset(use.password, 0, sizeof(use.password));
+        return r < 0 ? r : use.printer;
+    }
+
+    int error = vfs_attach_drive(index, fsd, use.unc, &use, sizeof(use));
+
+    base_memset(use.password, 0, sizeof(use.password));
+    return error ? SYSCALL_ERROR(error) : index + 1;
+}
+
+static int64_t sys_unuse(syscall_frame *frame)
+{
+    uint64_t drive = SYSCALL_ARG0(frame), force = SYSCALL_ARG1(frame), printer = SYSCALL_ARG2(frame);
+
+    if(!drive && printer) return redirect_detach_printer((int)printer - 1);
+
+    int index = (int)drive - 1;
+
+    if(!unc_drive(index, NULL)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    fs_status status = vfs_detach_drive(index, force != 0);
+
+    return status == FS_OK ? 0 : SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+}
+
+static int64_t sys_use_info(syscall_frame *frame)
+{
+    uint64_t           wanted = SYSCALL_ARG0(frame), n = 0;
+    void              *out = (void *)SYSCALL_ARG1(frame);
+    dos64_net_use_info info;
+    uint32_t           size;
+    int64_t            r = user_read(&size, out, sizeof(size));
+
+    if(r < 0) return r;
+
+    if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        unsigned short hvpb, length = sizeof(info);
+
+        if(!unc_drive(i, &hvpb) || n++ != wanted) continue;
+
+        base_memset(&info, 0, sizeof(info));
+        ifs_attach_info(hvpb, &info, &length);
+        info.size    = sizeof(info);
+        info.drive   = (uint8_t)(i + 1);
+        info.printer = 0;
+
+        return user_write(out, &info, size < sizeof(info) ? size : sizeof(info));
+    }
+
+    // The printers come after the drives.
+    for(int i = 0; i < PRINTERS; i++)
+    {
+        if(!printer_devices[i].fsd || n++ != wanted) continue;
+
+        base_memset(&info, 0, sizeof(info));
+        printer_info(i, &info);
+        info.size    = sizeof(info);
+        info.drive   = 0;
+        info.printer = (uint8_t)(i + 1);
+
+        return user_write(out, &info, size < sizeof(info) ? size : sizeof(info));
+    }
+
+    return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+}
+
+static int64_t sys_logon(syscall_frame *frame)
+{
+    dos64_net_use use;
+    int64_t       r = read_use((const void *)SYSCALL_ARG0(frame), &use);
+
+    if(r < 0) return r;
+
+    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+
+    base_strlcpy(logon.user, use.user, sizeof(logon.user));
+    base_strlcpy(logon.password, use.password, sizeof(logon.password));
+    base_strlcpy(logon.domain, use.domain, sizeof(logon.domain));
+    base_memset(use.password, 0, sizeof(use.password));
+
+    // The shares UNC names reached as the user before are reached anew as this one.
+    drop_unc_shares(false);
+    return 0;
+}
+
+static int64_t sys_logoff(syscall_frame *frame)
+{
+    bool force = SYSCALL_ARG0(frame) != 0;
+
+    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+
+    // Every drive goes, or none: files open on one keep them all, unless forced.
+    if(!force)
+        for(int i = 0; i < DRIVE_COUNT; i++)
+            if(unc_drive(i, NULL) && vfs_network_busy(i)) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(unc_drive(i, NULL)) vfs_detach_drive(i, true);
+
+    for(int i = 0; i < PRINTERS; i++)
+        if(printer_devices[i].fsd) redirect_detach_printer(i);
+
+    drop_unc_shares(true);
+    base_memset(&logon, 0, sizeof(logon));
+    return 0;
+}
+
+static int64_t sys_who(syscall_frame *frame)
+{
+    dos64_net_use use;
+    int64_t       r = read_use((const void *)SYSCALL_ARG0(frame), &use);
+
+    if(r < 0) return r;
+
+    if(!any_unc_fsd()) return SYSCALL_ERROR(DOS64_E_NO_REDIRECTOR);
+
+    base_strlcpy(use.user, logon.user, sizeof(use.user));
+    base_strlcpy(use.domain, logon.domain, sizeof(use.domain));
+    base_memset(use.password, 0, sizeof(use.password));
+    return user_write((void *)SYSCALL_ARG0(frame), &use, sizeof(use));
+}
+
+static int64_t sys_server_time(syscall_frame *frame)
+{
+    char          server[256];
+    uint64_t      time = 0;
+    int64_t       r    = user_string(server, (const char *)SYSCALL_ARG0(frame), sizeof(server));
+    unsigned long n    = 0;
+
+    if(r < 0) return r;
+
+    const ifs_fsd *fsd = server_fsd(server);
+
+    if(!fsd) return SYSCALL_ERROR(no_fsd_error());
+
+    // The server's name alone, "SERVER" of "\\SERVER".
+    char name[256];
+
+    if(!server_of(server, name, sizeof(name))) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
+
+    int error = ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_SERVER_TIME, name, base_strlen(name) + 1, &time, sizeof(time), &n);
+
+    if(error) return SYSCALL_ERROR(error);
+
+    if(n != sizeof(time)) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
+
+    return user_write((void *)SYSCALL_ARG1(frame), &time, sizeof(time));
+}
+
+static int64_t sys_view(syscall_frame *frame)
+{
+    dos64_net_use use;
+    int64_t       r = read_use((const void *)SYSCALL_ARG0(frame), &use);
+
+    if(r < 0) return r;
+
+    const ifs_fsd *fsd = server_fsd(use.unc);
+
+    if(!fsd) return SYSCALL_ERROR(no_fsd_error());
+
+    uint64_t         max    = SYSCALL_ARG2(frame) < SHARES_MAX ? SYSCALL_ARG2(frame) : SHARES_MAX;
+    size_t           bytes  = sizeof(dos64_net_share) * (max ? max : 1);
+    dos64_net_share *shares = kmalloc(bytes);
+    unsigned long    needed = 0;
+
+    if(!shares) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    redirect_fill_logon(&use);
+
+    // The FSD writes the shares that fit, and tells how many bytes all of them take.
+    int error =
+        ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_VIEW, &use, sizeof(use), shares, max * sizeof(dos64_net_share), &needed);
+
+    base_memset(use.password, 0, sizeof(use.password));
+
+    if(error)
+        r = SYSCALL_ERROR(error);
+    else
+    {
+        uint64_t total   = needed / sizeof(dos64_net_share);
+        uint64_t written = total < max ? total : max;
+
+        r = written ? user_write((void *)SYSCALL_ARG1(frame), shares, written * sizeof(dos64_net_share)) : 0;
+
+        if(r >= 0) r = (int64_t)total;
+    }
+
+    kfree(shares);
+    return r;
+}
+
+static int64_t sys_password(syscall_frame *frame)
+{
+    dos64_net_password change;
+    int64_t            r = user_read(&change, (const void *)SYSCALL_ARG0(frame), sizeof(uint32_t));
+
+    if(r < 0) return r;
+
+    if(change.size < sizeof(change)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if((r = user_read(&change, (const void *)SYSCALL_ARG0(frame), sizeof(change))) < 0) return r;
+
+    change.server[sizeof(change.server) - 1]             = '\0';
+    change.user[sizeof(change.user) - 1]                 = '\0';
+    change.domain[sizeof(change.domain) - 1]             = '\0';
+    change.old_password[sizeof(change.old_password) - 1] = '\0';
+    change.new_password[sizeof(change.new_password) - 1] = '\0';
+
+    const ifs_fsd *fsd = server_fsd(change.server);
+
+    if(!fsd)
+    {
+        base_memset(&change, 0, sizeof(change));
+        return SYSCALL_ERROR(no_fsd_error());
+    }
+
+    // The logon's user, whose password the logon then takes.
+    bool own = !change.user[0] || !base_strcasecmp(change.user, logon.user);
+
+    if(!change.user[0])
+    {
+        base_strlcpy(change.user, logon.user, sizeof(change.user));
+        base_strlcpy(change.domain, logon.domain, sizeof(change.domain));
+    }
+
+    int error = change.user[0] ? ifs_fsctl_fsd(fsd, FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL)
+                               : DOS64_E_INVALID_PARAMETER;
+
+    if(!error && own && logon.user[0]) base_strlcpy(logon.password, change.new_password, sizeof(logon.password));
+
+    base_memset(&change, 0, sizeof(change));
+    return error ? SYSCALL_ERROR(error) : 0;
+}
+
 static int64_t net_printer(syscall_frame *frame)
 {
     uint64_t printer = SYSCALL_ARG0(frame), op = SYSCALL_ARG1(frame), value = SYSCALL_ARG2(frame);
@@ -119,30 +774,69 @@ static int64_t net_printer(syscall_frame *frame)
 
 void redirect_syscalls_init(void)
 {
-    for(uint16_t number = DOS64_SYS_NET_USE; number <= DOS64_SYS_NET_PASSWORD; number++)
-        syscall_register(number, net_call);
-
+    syscall_register(DOS64_SYS_NET_USE, sys_use);
+    syscall_register(DOS64_SYS_NET_UNUSE, sys_unuse);
+    syscall_register(DOS64_SYS_NET_USE_INFO, sys_use_info);
+    syscall_register(DOS64_SYS_NET_LOGON, sys_logon);
+    syscall_register(DOS64_SYS_NET_LOGOFF, sys_logoff);
+    syscall_register(DOS64_SYS_NET_WHO, sys_who);
+    syscall_register(DOS64_SYS_NET_SERVER_TIME, sys_server_time);
+    syscall_register(DOS64_SYS_NET_VIEW, sys_view);
+    syscall_register(DOS64_SYS_NET_PASSWORD, sys_password);
     syscall_register(DOS64_SYS_NET_PRINTER, net_printer);
 }
 
+// The network redirector's functions of driver ABI 9 and 12, which SMB.SYS used: SMB.IFS, an FSD, takes their place.
+
 DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context)
 {
-    if(!handler) return -DOS64_E_INVALID_PARAMETER;
+    (void)handler, (void)context;
 
-    name = name && *name ? name : "a driver";
+    klog("net", "%s cannot be a network redirector: file system drivers are", name && *name ? name : "a driver");
+    return -DOS64_E_NOT_SUPPORTED;
+}
 
-    // There is one redirector, for as long as DOS64 runs: drivers are never unloaded, so none is unregistered.
-    if(redirector)
-    {
-        klog("net", "%s cannot be the network redirector: %s is", name, redirector_name);
-        return -DOS64_E_ACCESS_DENIED;
-    }
+DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume)
+{
+    (void)index, (void)unc, (void)volume;
 
-    redirector_context = context;
-    redirector_name    = name;
-    redirector         = handler;
-    klog("net", "%s is the network redirector", name);
-    return 0;
+    return -DOS64_E_NOT_SUPPORTED;
+}
+
+DOS64_KERNEL_API int64_t dos64k_network_drive_remove(int index, bool force)
+{
+    (void)index, (void)force;
+
+    return -DOS64_E_INVALID_DRIVE;
+}
+
+DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy)
+{
+    (void)index, (void)unc, (void)size, (void)busy;
+
+    return false;
+}
+
+DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
+                                                    void *context)
+{
+    (void)index, (void)unc, (void)printer, (void)context;
+
+    return -DOS64_E_NOT_SUPPORTED;
+}
+
+DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index)
+{
+    (void)index;
+
+    return -DOS64_E_INVALID_DRIVE;
+}
+
+DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size)
+{
+    (void)index, (void)unc, (void)size;
+
+    return false;
 }
 
 DOS64_KERNEL_API int64_t dos64k_user_read(void *to, const void *user, size_t bytes)
@@ -154,81 +848,6 @@ DOS64_KERNEL_API int64_t dos64k_user_write(void *user, const void *from, size_t 
 DOS64_KERNEL_API int64_t dos64k_user_string(char *to, const char *user, size_t size)
 { return user_string(to, user, size); }
 
-DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume)
-{
-    if(!unc || !volume || base_strlen(unc) >= FS_PATH_MAX) return -DOS64_E_INVALID_PARAMETER;
-
-    // A letter DOS has room for (LASTDRIVE), and never A: or B:, which are the floppies' even without a drive.
-    if(index >= 0 && (index < 2 || index >= drive_last())) return -DOS64_E_INVALID_DRIVE;
-
-    if(index >= 0 && drives_get(index)) return -DOS64_E_ALREADY_ASSIGNED;
-
-    // NET USE *: the highest free letter, leaving alone a lost one, whose disk may come back (D249). INT 21h AX=5F03h
-    // answers 12h, no more files, when there is none.
-    if(index < 0)
-    {
-        for(index = drive_last() - 1; index >= 2 && (drives_get(index) || drives_lost(index)); index--) {}
-
-        if(index < 2) return -DOS64_E_NO_MORE_FILES;
-    }
-
-    if(drives_add_network(index, unc) < 0) return -DOS64_E_ALREADY_ASSIGNED;
-
-    if(vfs_add_network(index, volume) != FS_OK)
-    {
-        drives_remove_network(index);
-        return -DOS64_E_NO_MEMORY;
-    }
-
-    return index;
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_drive_remove(int index, bool force)
-{
-    const drive *d = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
-
-    if(!d || d->kind != DRIVE_NETWORK) return -DOS64_E_INVALID_DRIVE;
-
-    // Unmounting the volume, now or when its last file is closed, lets the redirector end its connection.
-    if(vfs_remove_network(index, force) != FS_OK) return -DOS64_E_SHARING_VIOLATION;
-
-    drives_remove_network(index);
-    return 0;
-}
-
-DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy)
-{
-    const drive *d = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
-
-    if(!d || d->kind != DRIVE_NETWORK) return false;
-
-    if(unc) base_strlcpy(unc, d->path, size);
-
-    if(busy) *busy = vfs_network_busy(index);
-
-    return true;
-}
-
-/// Network printers (D266): LPTn's output in the redirector's print jobs.
-
-DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
-                                                    void *context)
-{
-    if(!printer) return -DOS64_E_INVALID_PARAMETER;
-
-    printer_job_ops ops = {printer->begin, printer->write, printer->end, context};
-
-    return printers_add(index, unc, &ops);
-}
-
-DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index) { return printers_remove(index); }
-
-DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size)
-{ return printers_network(index, unc, size); }
-
-/// TCP: a connection is the stack's index of it.
-
-/** Waits for the network in a network drive's operation: TSR hooks do not run meanwhile (D156). */
 static void wait_busy(void)
 {
     work_busy_enter();

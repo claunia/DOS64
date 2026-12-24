@@ -612,6 +612,13 @@ installable file system whose driver is named `fsd`, with `flag` `DOS64_FS_ATTAC
 driver is given the `size` bytes of `data`, whose layout is its own, as a server's name and a user's. With
 `DOS64_FS_DETACH` it detaches the drive or device, and `fsd` names its driver; `data` may be NULL.
 
+The devices a driver can be given are the printers, `"\DEV\LPT1"` to `"\DEV\LPT3"`, whose print jobs then go to it, as
+`dos64_net_map` connects a printer share. The drive letters are C: to the one LASTDRIVE gives.
+
+The network client, SMB.IFS, whose driver is named `"SMB"`, takes a `dos64_net_use` as `data`, its `drive` and
+`printer` left out, for the share its `unc` names, with its `user`, `password` and `domain`; when `user` is empty, the
+user and password NET LOGON gave are put in it, as `dos64_net_map` does. NET USE connects shares so.
+
 Local file systems, as FAT's, take their volumes by themselves, and their drives are never attached.
 --
 
@@ -619,10 +626,11 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_NO_REDIRECTOR` when no remote file system driver named `fsd` is loaded, as none is in this version of DOS64;
-`DOS64_E_ALREADY_ASSIGNED` when the drive or device is in use; `DOS64_E_INVALID_DRIVE` when the drive to detach is
-not attached; `DOS64_E_SHARING_VIOLATION` while files are open on it; `DOS64_E_NOT_SUPPORTED` for a device, which
-this version of DOS64 does not attach yet.
+`DOS64_E_NO_REDIRECTOR` when no remote file system driver named `fsd` is loaded; `DOS64_E_ALREADY_ASSIGNED` when the
+drive or device is in use; `DOS64_E_INVALID_DRIVE` for A:, B: or a letter past LASTDRIVE, and when the drive or device
+to detach is not attached to that driver; `DOS64_E_SHARING_VIOLATION` while files are open on it;
+`DOS64_E_NOT_SUPPORTED` for a device other than a printer; and the driver's own errors, as SMB.IFS's
+`DOS64_E_BAD_NETWORK_PATH`, `DOS64_E_NETWORK_ACCESS_DENIED` and `DOS64_E_BAD_NETWORK_NAME`, those of `dos64_net_map`.
 
 See Also::
 `dos64_fs_query_attach`, `dos64_net_map`

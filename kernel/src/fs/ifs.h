@@ -45,18 +45,13 @@
 #define IFS_INSTANCES 32   ///< Places in FS_MOUNT's poll: the instances of every FSD together.
 #define IFS_PARMS     256  ///< The longest parameters of an instance, its terminator included.
 #define IFS_PATH      260  ///< The longest path of an FSD's file, its terminator included.
+#define IFS_ATTACHED  260  ///< The longest name a drive, a device or a share is attached by, its terminator included.
 
 /** A file system driver: its name, attributes and entry points, as its exports give them or as built in. */
 typedef struct ifs_fsd
 {
     char          name[9];    ///< FS_NAME.
     unsigned long attribute;  ///< FS_ATTRIBUTE.
-
-    /**
-     * The kernel checks sharing modes and locks for this FSD even though it is remote, and tells it of locks too: the
-     * old network redirector's, until its driver becomes an FSD (D392's step 6).
-     */
-    bool kernel_checks;
 
     bool           builtin;         ///< Built into DOS64.SYS: polled after every FSD loaded from a file.
     char           path[IFS_PATH];  ///< The file it was loaded from, canonical; "" for a built-in one.
@@ -106,6 +101,9 @@ typedef struct
     struct vpfsd   fsd_part;
     uint32_t       users;    ///< Open files and searches on it.
     bool           removed;  ///< Its medium went while files were open on it: it no longer reaches a disk.
+
+    /** What a remote FSD attached it by, "X:" or a share's "\\server\share", which FSA_DETACH is given; "" else. */
+    char attached[IFS_ATTACHED];
 } ifs_vpb;
 
 /** A name for an FSD: canonical, its drive's VPB, and the drive's current directory. */
@@ -194,10 +192,34 @@ fs_status ifs_mount_instance(const ifs_fsd *fsd, unsigned short instance, void *
 /** Makes a VPB that @p fsd has without mounting it, for a drive it is attached to: 0 when none is free. */
 unsigned short ifs_vpb_new(const ifs_fsd *fsd, int drive);
 
+/**
+ * Attaches @p name, a drive "X:" or a share "\\server\share" without a letter, to the remote FSD @p fsd with FS_ATTACH,
+ * on a new VPB of drive @p drive (-1 for none), passing it @p length bytes of @p data: 0 with the VPB's handle, or the
+ * FSD's error code. The VPB's release detaches it (FSA_DETACH).
+ */
+int ifs_attach(const ifs_fsd *fsd, const char *name, int drive, void *data, unsigned short length,
+               unsigned short *hvpb);
+
+/** FSA_ATTACH_INFO of an attached VPB: what the FSD tells of it in @p data, up to @p *length bytes. */
+int ifs_attach_info(unsigned short hvpb, void *data, unsigned short *length);
+
+/**
+ * Of the FSDs with FSA_UNC, the one that takes the UNC name @p name, "\\server" or "\\server\share": each is asked with
+ * FS_VERIFYUNCNAME's VUN_PASS1 in their order, then with VUN_PASS2. NULL when none does.
+ */
+const ifs_fsd *ifs_unc_fsd(const char *name);
+
+/**
+ * Sends FS_FSCTL routed by name to @p fsd: its error code, with @p *data_length the bytes it says it gave back in
+ * @p data, which may be more than @p data_size when the function tells what all of its answer takes.
+ */
+int ifs_fsctl_fsd(const ifs_fsd *fsd, unsigned short function, void *parameters, unsigned long parameters_length,
+                  void *data, unsigned long data_size, unsigned long *data_length);
+
 /** Tells the FSD that the volume's medium went with files open on it (MOUNT_VOL_REMOVED). */
 void ifs_volume_removed(unsigned short hvpb);
 
-/** Lets a VPB go: MOUNT_RELEASE, and the VPB is free. */
+/** Lets a VPB go: MOUNT_RELEASE, or FSA_DETACH for one a remote FSD attached, and the VPB is free. */
 void ifs_release(unsigned short hvpb);
 
 /**
@@ -261,9 +283,6 @@ void ifs_close(ifs_file *file, unsigned short type);
 /** Whether the FSD of an open file checks its sharing modes and locks itself, which the kernel then does not. */
 bool ifs_remote_shares(const ifs_file *file);
 bool ifs_remote_locks(const ifs_file *file);
-
-/** Whether the kernel tells the FSD of an open file of each lock, FS_FILELOCKSL. */
-bool ifs_tells_locks(const ifs_file *file);
 
 // Searches.
 
