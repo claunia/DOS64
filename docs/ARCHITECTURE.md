@@ -11304,6 +11304,11 @@ entry points NULL and reads the filesystem tests' images. Sizes as the images ha
 101,376 and 78,336 bytes, EXFAT.MFS 116,736 and 88,064, CDFS.MFS 85,504 and 83,456 (ISO 9660 had no writing code:
 only the adapter's went); FAT.IFS 114,688, EXFAT.IFS 130,560 and CDFS.IFS 98,816 before and after.
 
+The boot drive's full driver's IFS= line is found as written, whatever menu block of CONFIG.SYS it is in (the user's
+decision, not a limitation): the line is read before the menu is shown, while the mini driver still reads the boot
+drive, and the full driver must be loaded whichever block the user picks, or C: could not be read; the menu's blocks
+still decide whether the line is carried out, which moves the driver to the line's place in FS_MOUNT's poll.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
