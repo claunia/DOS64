@@ -348,7 +348,7 @@ TEST_F(source_test, ListsTheImages)
     load("progsplit.exe", 0x150000000);
 
     EXPECT_EQ(strip(run(".DLL")), "0000000140000000 000000014000CFFF  prog5.exe  in the image\n"
-                                  "0000000150000000 000000015000CFFF  progsplit.exe  progsplit.dbg\n");
+                                  "0000000150000000 0000000150004FFF  progsplit.exe  progsplit.dbg\n");
 
     bool ok;
 

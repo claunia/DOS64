@@ -33,6 +33,32 @@
 
 // ----- Images
 
+/** The headers of the image at @p path, which give its entry and its size in memory; false when they cannot be read. */
+static bool image_headers(const char *path, uint32_t *entry, uint32_t *size)
+{
+    pefile pe;
+    FILE  *file = fopen(path, "rb");
+
+    if(!file) return false;
+
+    uint8_t header[4096];
+    size_t  have = fread(header, 1, sizeof(header), file);
+
+    fclose(file);
+
+    bool ok = pefile_parse(&pe, header, have) == PEFILE_OK;
+
+    if(ok)
+    {
+        *entry = pe.entry;
+        *size  = pe.image_size;
+    }
+
+    pefile_free(&pe);
+
+    return ok;
+}
+
 bool src_add_image(src_session *session, const char *path, uint64_t base)
 {
     if(session->count == SRC_MAX_IMAGES) return false;
@@ -48,6 +74,14 @@ bool src_add_image(src_session *session, const char *path, uint64_t base)
     image->base = base;
     image->size = image->info.pe.image_size;
     image->bias = base - image->info.image_base;
+
+    // A debug file's headers count its debugging sections, which the image it was split from has not: the image's
+    // own give the memory it was loaded into.
+    uint32_t entry, size;
+
+    if(image->found != DBG_FOUND_IMAGE && image->found != DBG_FOUND_NONE && image_headers(path, &entry, &size))
+        image->size = size;
+
     session->count++;
 
     return true;
@@ -55,26 +89,10 @@ bool src_add_image(src_session *session, const char *path, uint64_t base)
 
 bool src_add_program(src_session *session, const char *path, uint64_t entry)
 {
-    pefile pe;
-    FILE  *file = fopen(path, "rb");
-
-    if(!file) return false;
+    uint32_t offset, size;
 
     // The headers are enough to find the entry's offset.
-    uint8_t header[4096];
-    size_t  have = fread(header, 1, sizeof(header), file);
-
-    fclose(file);
-
-    if(pefile_parse(&pe, header, have) != PEFILE_OK)
-    {
-        pefile_free(&pe);
-        return false;
-    }
-
-    uint32_t offset = pe.entry;
-
-    pefile_free(&pe);
+    if(!image_headers(path, &offset, &size)) return false;
 
     return src_add_image(session, path, entry - offset);
 }
