@@ -34,6 +34,17 @@ echoerr to standard error
 echoserr no newline on standard error
 echo ; after ECHOSERR
 echo.
+echo .DLL
+echo.DLL
+echo .
+echo/DLL
+echo /DLL
+echo:colon
+echo;semicolon
+echo  two spaces
+echo.on
+echo .on
+echo
 
 echo == REM
 rem This line does nothing.

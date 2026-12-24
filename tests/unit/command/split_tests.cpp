@@ -18,8 +18,8 @@
  */
 /**
  * @file split_tests.cpp
- * @brief Tests of where COMMAND.COM ends an internal command's name (apps/command/split.c), against what MS-DOS
- *        6.22's COMMAND.COM does.
+ * @brief Tests of where COMMAND.COM ends an internal command's name and of what ECHO makes of the text after it
+ *        (apps/command/split.c), against what MS-DOS 6.22's COMMAND.COM does.
  */
 
 extern "C"
@@ -28,9 +28,30 @@ extern "C"
 }
 
 #include <gtest/gtest.h>
+#include <string>
 
 namespace
 {
+
+/** What ECHO does with @p text, the line after its name: STATE, ON, OFF, or the message in brackets. */
+std::string Echo(const char *text)
+{
+    const char *message = nullptr;
+
+    switch(echo_read(text, &message))
+    {
+        case ECHO_SHOW_STATE:
+            return "STATE";
+        case ECHO_TURN_ON:
+            return "ON";
+        case ECHO_TURN_OFF:
+            return "OFF";
+        case ECHO_MESSAGE:
+            return "[" + std::string(message) + "]";
+    }
+
+    return "?";
+}
 
 TEST(CommandSplit, NameEndsAtABlankOrADelimiter)
 {
@@ -67,6 +88,67 @@ TEST(CommandSplit, NameWithAProgramsExtension)
     EXPECT_FALSE(names_program("ECHO.BATS", 4, 9));
     EXPECT_FALSE(names_program("CD\\X.EXE", 2, 8));
     EXPECT_FALSE(names_program("ECHO", 4, 4));
+}
+
+TEST(CommandSplit, EchoAloneShowsTheState)
+{
+    EXPECT_EQ(Echo(""), "STATE");
+    EXPECT_EQ(Echo(" "), "STATE");
+    EXPECT_EQ(Echo("   \t"), "STATE");
+}
+
+TEST(CommandSplit, EchoDelimiterRightAfterTheNameGoes)
+{
+    EXPECT_EQ(Echo("."), "[]");
+    EXPECT_EQ(Echo(".DLL"), "[DLL]");
+    EXPECT_EQ(Echo("/DLL"), "[DLL]");
+    EXPECT_EQ(Echo("/"), "[]");
+    EXPECT_EQ(Echo(":x"), "[x]");
+    EXPECT_EQ(Echo(";x"), "[x]");
+    EXPECT_EQ(Echo(",x"), "[x]");
+    EXPECT_EQ(Echo("=x"), "[x]");
+    EXPECT_EQ(Echo("+x"), "[x]");
+    EXPECT_EQ(Echo("[x"), "[x]");
+    EXPECT_EQ(Echo("\\x"), "[x]");
+    EXPECT_EQ(Echo("\"x"), "[x]");
+    EXPECT_EQ(Echo(".."), "[.]");
+    EXPECT_EQ(Echo("..DLL"), "[.DLL]");
+    EXPECT_EQ(Echo(".;x"), "[;x]");
+    EXPECT_EQ(Echo(".   x"), "[   x]");
+}
+
+TEST(CommandSplit, EchoDotAfterABlankIsText)
+{
+    EXPECT_EQ(Echo(" .DLL"), "[.DLL]");
+    EXPECT_EQ(Echo(" ."), "[.]");
+    EXPECT_EQ(Echo(" /DLL"), "[/DLL]");
+    EXPECT_EQ(Echo(" ..x"), "[..x]");
+    EXPECT_EQ(Echo(" :"), "[:]");
+    EXPECT_EQ(Echo(" ;x"), "[;x]");
+    EXPECT_EQ(Echo(" \"x\""), "[\"x\"]");
+    EXPECT_EQ(Echo(" x."), "[x.]");
+}
+
+TEST(CommandSplit, EchoKeepsTheBlanksAfterTheFirst)
+{
+    EXPECT_EQ(Echo("  two spaces"), "[ two spaces]");
+    EXPECT_EQ(Echo("\ttab"), "[tab]");
+}
+
+TEST(CommandSplit, EchoOnAndOffOnlyAfterBlanks)
+{
+    EXPECT_EQ(Echo(" ON"), "ON");
+    EXPECT_EQ(Echo(" on"), "ON");
+    EXPECT_EQ(Echo(" OFF"), "OFF");
+    EXPECT_EQ(Echo("  ON"), "ON");
+    EXPECT_EQ(Echo(" ON "), "ON");
+    EXPECT_EQ(Echo("\tOFF"), "OFF");
+    EXPECT_EQ(Echo(".ON"), "[ON]");
+    EXPECT_EQ(Echo(";ON"), "[ON]");
+    EXPECT_EQ(Echo(" .ON"), "[.ON]");
+    EXPECT_EQ(Echo(" ON OFF"), "[ON OFF]");
+    EXPECT_EQ(Echo(" OFF."), "[OFF.]");
+    EXPECT_EQ(Echo(" ONE"), "[ONE]");
 }
 
 }  // namespace

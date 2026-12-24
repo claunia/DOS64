@@ -463,8 +463,8 @@ static int dispatch(char *command)
     {
         const char *arguments = command + name_length;
 
-        // The blank after the name goes.
-        if(*arguments == ' ' || *arguments == '\t') arguments++;
+        // The blank after the name goes; ECHO gets it, to tell ECHO .TXT from ECHO.TXT.
+        if(!b->delimiter && (*arguments == ' ' || *arguments == '\t')) arguments++;
 
         // name /? shows the command's usage, as MS-DOS's commands did; HELP name tells more (D192).
         const char *question = arguments;

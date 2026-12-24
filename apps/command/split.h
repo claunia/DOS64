@@ -18,7 +18,7 @@
  */
 /**
  * @file split.h
- * @brief Where an internal command's name ends on a command line.
+ * @brief Where an internal command's name ends on a command line, and what ECHO makes of the text after its name.
  *
  * Kept apart from the rest of the shell so that the unit tests compile them.
  */
@@ -42,5 +42,23 @@ size_t internal_name_length(const char *command);
  * Such a word runs the program when there is one, and the internal command otherwise.
  */
 bool names_program(const char *command, size_t name_length, size_t length);
+
+/** What an ECHO line asks for. */
+typedef enum
+{
+    ECHO_SHOW_STATE,  ///< ECHO alone, or followed only by blanks: whether echoing is on or off.
+    ECHO_TURN_ON,     ///< ECHO ON.
+    ECHO_TURN_OFF,    ///< ECHO OFF.
+    ECHO_MESSAGE,     ///< A message to show, maybe empty.
+} echo_action;
+
+/**
+ * Reads @p text, all that followed ECHO's name with the delimiter right after it. That delimiter goes: a dot or
+ * another delimiter that is not a blank makes the rest a message, even an empty one or ON (ECHO. and ECHO.ON); after
+ * a blank, ON or OFF with only blanks around them turns echoing on or off, and anything else is the message, which
+ * keeps any more blanks and a dot it starts with (ECHO .TXT shows .TXT). The message, for ECHO_MESSAGE, goes in
+ * @p message.
+ */
+echo_action echo_read(const char *text, const char **message);
 
 #endif  // COMMAND_SPLIT_H

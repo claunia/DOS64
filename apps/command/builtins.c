@@ -31,6 +31,7 @@
 #include <dos64.h>
 
 #include "command.h"
+#include "split.h"
 
 int split_arguments(const char *text, char *storage, size_t size, char **argv, int max, bool strip_quotes)
 {
@@ -91,26 +92,23 @@ static int cmd_echoserr(const char *arguments) { return echo_to(2, arguments, fa
 
 static int cmd_echo(const char *arguments)
 {
-    // ECHO. and ECHO followed by its separator show an empty line, or the text after the dot.
-    if(*arguments == '.' || *arguments == '/')
-    {
-        out_print("%s\n", arguments + 1);
-        return 0;
-    }
+    const char *message;
 
-    if(!*arguments)
+    switch(echo_read(arguments, &message))
     {
-        out_print("ECHO is %s\n", batch_echo() ? "ON" : "OFF");
-        return 0;
+        case ECHO_SHOW_STATE:
+            out_print("ECHO is %s\n", batch_echo() ? "ON" : "OFF");
+            break;
+        case ECHO_TURN_ON:
+            batch_set_echo(true);
+            break;
+        case ECHO_TURN_OFF:
+            batch_set_echo(false);
+            break;
+        case ECHO_MESSAGE:
+            out_print("%s\n", message);
+            break;
     }
-
-    if(!dos64_stricmp(arguments, "ON") || !dos64_stricmp(arguments, "OFF"))
-    {
-        batch_set_echo(toupper((unsigned char)arguments[1]) == 'N');
-        return 0;
-    }
-
-    out_print("%s\n", arguments);
 
     return 0;
 }
@@ -179,15 +177,15 @@ static int cmd_prompt(const char *arguments)
 // ----- The table
 
 static const builtin builtins[] = {
-    {    "ECHO",     cmd_echo},
-    { "ECHOERR",  cmd_echoerr},
-    {   "ECHOS",    cmd_echos},
+    {"ECHO", cmd_echo, false, true},
+    {"ECHOERR", cmd_echoerr},
+    {"ECHOS", cmd_echos},
     {"ECHOSERR", cmd_echoserr},
-    {    "EXIT",     cmd_exit},
-    {    "PATH",     cmd_path},
-    {  "PROMPT",   cmd_prompt},
-    {     "REM",      cmd_rem},
-    {      NULL,         NULL},
+    {"EXIT", cmd_exit},
+    {"PATH", cmd_path},
+    {"PROMPT", cmd_prompt},
+    {"REM", cmd_rem},
+    {NULL, NULL},
 };
 
 /** Every table of internal commands, each ended by an entry without a name. */

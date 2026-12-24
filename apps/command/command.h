@@ -229,14 +229,15 @@ long popup_choose(popup *w, const char *const *lines, size_t count, long selecte
 
 // ----- Internal commands.
 
-/** An internal command: it gets what followed its name, with its blanks before it removed. */
+/** An internal command: it gets what followed its name, without the blank after it. */
 typedef int (*builtin_function)(const char *arguments);
 
 typedef struct
 {
     const char      *name;
     builtin_function run;
-    bool             raw;  ///< Gets its arguments unexpanded and with their redirections, as FOR does.
+    bool             raw;        ///< Gets its arguments unexpanded and with their redirections, as FOR does.
+    bool             delimiter;  ///< Gets the delimiter after its name too, blank or not, as ECHO does.
 } builtin;
 
 const builtin *builtin_find(const char *name, size_t length);

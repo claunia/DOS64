@@ -8,11 +8,14 @@ unless BatchEcho in COMMAND.INI turns it off. A line that starts with @ is
 never echoed, so @ECHO OFF as the first line hides itself too. At the
 prompt, ECHO ON and ECHO OFF have no effect.
 
-ECHO. and ECHO/ show an empty line, or the text right after the dot or
-slash, with no blank needed. ECHO followed only by blanks shows whether
-echoing is on, as ECHO alone does. The message's variables are expanded
-before it is shown; to show text with << > or | in it, put it in double
-quotes, which are shown too, or use TEXT.
+ECHO. shows an empty line, or the text right after the dot: ECHO.TXT shows
+TXT. Any other delimiter right after the name, / \ : ; , = + [ ] or ",
+works as the dot does. After a blank, a dot is part of the message:
+ECHO .TXT shows .TXT. Only the first blank after the name goes, so further
+blanks are shown. ECHO.ON shows ON instead of turning echoing on. ECHO
+followed only by blanks shows whether echoing is on, as ECHO alone does.
+The message's variables are expanded before it is shown; to show text with
+<< > or | in it, put it in double quotes, which are shown too, or use TEXT.
 
 Related: <ECHOS>, <ECHOERR>, <ECHOSERR>, <TEXT>, <BATCH>, <COMMAND.INI>
 .page Examples

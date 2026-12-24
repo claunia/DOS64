@@ -18,11 +18,12 @@
  */
 /**
  * @file split.c
- * @brief Where an internal command's name ends on a command line.
+ * @brief Where an internal command's name ends on a command line, and what ECHO makes of the text after its name.
  *
  * MS-DOS ends a command's name at the first character that cannot be part of a file's name, and an internal command
  * of that name runs even when a program has the whole word as its name: ECHO.BAT shows BAT. Here a
- * program named with its extension runs instead when there is one.
+ * program named with its extension runs instead when there is one. ECHO then drops the one delimiter after its name,
+ * whatever it is, and shows the rest.
  */
 
 #include <ctype.h>
@@ -59,4 +60,42 @@ bool names_program(const char *command, size_t name_length, size_t length)
     }
 
     return false;
+}
+
+/** Whether @p text is @p word, in any case, with only blanks after it. */
+static bool is_word(const char *text, const char *word)
+{
+    for(; *word; text++, word++)
+        if(toupper((unsigned char)*text) != *word) return false;
+
+    while(is_blank(*text)) text++;
+
+    return !*text;
+}
+
+echo_action echo_read(const char *text, const char **message)
+{
+    *message = "";
+
+    if(!*text) return ECHO_SHOW_STATE;
+
+    // ECHO. and its like: what follows is the message, all of it.
+    if(!is_blank(*text))
+    {
+        *message = text + 1;
+        return ECHO_MESSAGE;
+    }
+
+    const char *word = text;
+
+    while(is_blank(*word)) word++;
+
+    if(!*word) return ECHO_SHOW_STATE;
+
+    if(is_word(word, "ON")) return ECHO_TURN_ON;
+
+    if(is_word(word, "OFF")) return ECHO_TURN_OFF;
+
+    *message = text + 1;
+    return ECHO_MESSAGE;
 }

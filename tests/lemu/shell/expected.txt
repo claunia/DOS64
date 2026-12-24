@@ -4,6 +4,17 @@ no newline; after ECHOS
 to standard error
 no newline on standard error; after ECHOSERR
 
+.DLL
+DLL
+.
+DLL
+/DLL
+colon
+semicolon
+ two spaces
+on
+.on
+ECHO is OFF
 == REM
 after REM
 == SET UNSET
