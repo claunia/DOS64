@@ -93,7 +93,13 @@ int main(dos64_pib *pib)
     if(h < 0 || test_write(h, "DEVICES.EXE: COM2 works\r\n") != 25) failed |= 1 << 9;
 
     DOS64_CALL1(DOS64_SYS_CLOSE, h);
-    h = DOS64_CALL3(DOS64_SYS_OPEN, "C:\\ANYDIR\\COM4.TXT", DOS64_OPEN_WRITE, 0);
+
+    // A device's name works after a directory that exists, with any extension; after one that does not, the path is
+    // not found, as on MS-DOS, where IF EXIST dir\NUL asks whether a directory exists.
+    if(DOS64_CALL3(DOS64_SYS_OPEN, "C:\\NODIR\\COM4.TXT", DOS64_OPEN_WRITE, 0) != -DOS64_E_PATH_NOT_FOUND)
+        failed |= 1 << 11;
+
+    h = DOS64_CALL3(DOS64_SYS_OPEN, "C:\\TESTS\\COM4.TXT", DOS64_OPEN_WRITE, 0);
 
     // A port that is not there is a critical error; the handler fails it rather than the prompt asking.
     DOS64_CALL2(DOS64_SYS_SET_HANDLER, DOS64_HANDLER_CRITICAL_ERROR, fail);
