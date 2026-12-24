@@ -191,6 +191,17 @@ protected:
         std::snprintf(t.name, sizeof(t.name), "%s", name);
     }
 
+    /**
+     * A UNC name on the volume as a share for UNC names, whose name ends at @p share: cdi_end there and the share's
+     * root as the current directory, as the kernel gives them.
+     */
+    void unc_target(ifs_target &t, const char *name, const char *share) const
+    {
+        target(t, name);
+        t.cdfsi.cdi_end = (unsigned short)std::strlen(share);
+        std::snprintf(t.cdfsi.cdi_curdir, sizeof(t.cdfsi.cdi_curdir), "%s\\", share);
+    }
+
     /** The names of a directory, as a search for "*" gives them. */
     std::vector<std::string> list(const char *pattern, unsigned short attributes = FS_ATTR_DIRECTORY)
     {
@@ -453,4 +464,36 @@ TEST_P(Adapter, TellsWhetherTheVolumeKeepsDrDosPasswords)
     bool      drdos  = std::string(GetParam()) == "fat12.img" || std::string(GetParam()) == "fat16.img";
 
     EXPECT_EQ(status == FS_OK, drdos) << fs_status_text(status);
+}
+
+TEST_P(Adapter, WalksAUncNameFromWhereItsShareEnds)
+{
+    if(GetParam() == std::string("plain.iso")) GTEST_SKIP() << "no long names";
+
+    ifs_target t;
+    fs_entry   entry;
+    char       named[FS_PATH_MAX];
+
+    // A share whose name holds several, as an NFS export's path.
+    unc_target(t, "\\\\SERVER\\srv\\nfs\\DIR1\\Nested Directory\\deep.txt", "\\\\SERVER\\srv\\nfs");
+    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
+    EXPECT_EQ(entry.size, 14u);
+    unc_target(t, "\\\\SERVER\\srv\\nfs\\dir1\\nested directory\\DEEP.TXT", "\\\\SERVER\\srv\\nfs");
+    ASSERT_EQ(ifs_named(&t, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "\\\\SERVER\\srv\\nfs\\DIR1\\Nested Directory\\deep.txt");
+
+    // The share's root itself.
+    unc_target(t, "\\\\SERVER\\srv\\nfs\\*", "\\\\SERVER\\srv\\nfs");
+
+    ifs_search search;
+    uint64_t   position;
+
+    EXPECT_EQ(ifs_find_first(&t, FS_ATTR_DIRECTORY, &search, &entry, &position), FS_OK);
+    ifs_find_close(&search);
+
+    // A share of one name, as SMB's, and a cdfsi that does not name the share: the first name after the server.
+    unc_target(t, "\\\\SERVER\\share\\README.TXT", "\\\\SERVER\\share");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_OK);
+    unc_target(t, "\\\\SERVER\\share\\README.TXT", "\\\\OTHER\\share\\README.TXT");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_OK);
 }

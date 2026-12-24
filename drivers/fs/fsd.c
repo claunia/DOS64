@@ -157,21 +157,44 @@ static size_t share_length(const char *name)
     return share ? end ? (size_t)(end - name) : base_strlen(name) : base_strlen(name);
 }
 
-/** The part of a canonical name the volume walks: "\DIR\FILE" of "C:\DIR\FILE" or of "\\\\SERVER\\SHARE\\DIR\\FILE". */
-static const char *on_volume(const char *name)
+/**
+ * The length of a canonical name's root: "C:", or a UNC name's share, "\\\\SERVER\\SHARE". A share's name may hold
+ * more than one name when its FSD told the kernel so (an NFS export's path), and the kernel gives its end in the
+ * cdfsi's cdi_end, with the share's root as cdi_curdir; without @p cdi, or when the name is not on that share, it is
+ * the first name after the server.
+ */
+static size_t root_length(const char *name, const struct cdfsi *cdi)
 {
-    if(name[0] && name[1] == ':')
-        name += 2;
-    else
-        name += share_length(name);
+    if(name[0] && name[1] == ':') return 2;
+
+    size_t first = share_length(name);
+
+    if(!first || !cdi) return first;
+
+    size_t end = cdi->cdi_end, length = base_strlen(name);
+
+    if(end > first && end <= length && (name[end] == '\\' || !name[end]) &&
+       !base_strncasecmp(name, cdi->cdi_curdir, end))
+        return end;
+
+    return first;
+}
+
+/**
+ * The part of a canonical name the volume walks: "\DIR\FILE" of "C:\DIR\FILE" or of "\\\\SERVER\\SHARE\\DIR\\FILE",
+ * the share's end as @p cdi tells it (root_length()).
+ */
+static const char *on_volume(const char *name, const struct cdfsi *cdi)
+{
+    name += root_length(name, cdi);
 
     return *name ? name : "\\";
 }
 
 /** Splits @p name into its directory, which @p dir gets, and its last name, which it returns; NULL for a root. */
-static const char *split(const char *name, char *dir, size_t size)
+static const char *split(const char *name, const struct cdfsi *cdi, char *dir, size_t size)
 {
-    const char *path = on_volume(name);
+    const char *path = on_volume(name, cdi);
     const char *last = base_strrchr(path, '\\');
 
     if(!last || !last[1]) return NULL;
@@ -188,11 +211,11 @@ static const char *split(const char *name, char *dir, size_t size)
 }
 
 /** Finds the directory a name is in; ERROR_PATH_NOT_FOUND when any of it is not there. */
-static int walk_parent(fs_volume *v, const char *name, fs_entry *dir, const char **last)
+static int walk_parent(fs_volume *v, const struct cdfsi *cdi, const char *name, fs_entry *dir, const char **last)
 {
     char path[FS_PATH_MAX];
 
-    if(!(*last = split(name, path, sizeof(path)))) return ERROR_ACCESS_DENIED;
+    if(!(*last = split(name, cdi, path, sizeof(path)))) return ERROR_ACCESS_DENIED;
 
     fs_status status = fs_walk(v, path, dir);
 
@@ -202,9 +225,9 @@ static int walk_parent(fs_volume *v, const char *name, fs_entry *dir, const char
 }
 
 /** Walks a name; a directory missing on the way is ERROR_PATH_NOT_FOUND. */
-static int walk(fs_volume *v, const char *name, fs_entry *entry)
+static int walk(fs_volume *v, const struct cdfsi *cdi, const char *name, fs_entry *entry)
 {
-    fs_status status = fs_walk(v, on_volume(name), entry);
+    fs_status status = fs_walk(v, on_volume(name, cdi), entry);
 
     return fsd_error(status);
 }
@@ -424,7 +447,7 @@ int fsd_chdir(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, c
 
     if(!v) return ERROR_INVALID_DRIVE;
 
-    int error = walk(v, flag == CD_VERIFY ? pcdfsi->cdi_curdir : pDir, &entry);
+    int error = walk(v, pcdfsi, flag == CD_VERIFY ? pcdfsi->cdi_curdir : pDir, &entry);
 
     if(!error && !(entry.attributes & FS_ATTR_DIRECTORY)) error = ERROR_PATH_NOT_FOUND;
 
@@ -506,7 +529,7 @@ int fsd_delete(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pFile, unsigned
 
     if(!v) return ERROR_INVALID_DRIVE;
 
-    int error = walk(v, pFile, &entry);
+    int error = walk(v, pcdfsi, pFile, &entry);
 
     if(error) return error;
 
@@ -527,7 +550,7 @@ int fsd_fileattribute(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *p
 
     if(!v) return ERROR_INVALID_DRIVE;
 
-    int error = walk(v, pName, &entry);
+    int error = walk(v, pcdfsi, pName, &entry);
 
     if(error) return error;
 
@@ -807,11 +830,11 @@ int fsd_findfirst(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsig
     s->volume = v;
     s->attr   = attr;
 
-    if((last = split(pName, dir, sizeof(dir))) && base_strlen(last) < sizeof(s->pattern))
+    if((last = split(pName, pcdfsi, dir, sizeof(dir))) && base_strlen(last) < sizeof(s->pattern))
     {
         base_strlcpy(s->pattern, last, sizeof(s->pattern));
         s->root = !base_strcmp(dir, "\\");
-        error   = walk(v, dir, &s->directory);
+        error   = walk(v, NULL, dir, &s->directory);
 
         if(!error && !(s->directory.attributes & FS_ATTR_DIRECTORY)) error = ERROR_PATH_NOT_FOUND;
 
@@ -823,7 +846,7 @@ int fsd_findfirst(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsig
     if(!error && !s->root)
     {
         char        parent[FS_PATH_MAX];
-        const char *dir_name = split(dir, parent, sizeof(parent));
+        const char *dir_name = split(dir, NULL, parent, sizeof(parent));
 
         if(!dir_name || !base_strcmp(parent, "\\") || fs_walk(v, parent, &s->parent) != FS_OK) s->parent = s->directory;
     }
@@ -966,8 +989,8 @@ int fsd_fsctl(union argdat *pArgDat, unsigned short iArgType, unsigned short fun
 
             if(!v) return ERROR_INVALID_DRIVE;
 
-            fs_status status =
-                fs_walk_recode(v, from ? from : nls_codepage_find(437), on_volume(pData), out, sizeof(out));
+            fs_status status = fs_walk_recode(v, from ? from : nls_codepage_find(437),
+                                              on_volume(pData, pArgDat->cd.pcdfsi), out, sizeof(out));
 
             if(status != FS_OK) return fsd_error(status);
 
@@ -995,10 +1018,10 @@ int fsd_fsctl(union argdat *pArgDat, unsigned short iArgType, unsigned short fun
             if(!v->driver->set_drdos_password) return ERROR_NOT_SUPPORTED;
 
             // The root asks whether the volume can keep them.
-            if(!base_strcmp(on_volume(pArgDat->cd.pPath), "\\"))
+            if(!base_strcmp(on_volume(pArgDat->cd.pPath, pArgDat->cd.pcdfsi), "\\"))
                 return fsd_error(v->driver->set_drdos_password(v, NULL, 0, 0));
 
-            int error = walk(v, pArgDat->cd.pPath, &entry);
+            int error = walk(v, pArgDat->cd.pcdfsi, pArgDat->cd.pPath, &entry);
 
             return error ? error
                          : fsd_error(v->driver->set_drdos_password(v, &entry, password.usHash, password.usRights));
@@ -1098,7 +1121,7 @@ int fsd_mkdir(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned 
 
     if(!v) return ERROR_INVALID_DRIVE;
 
-    int error = walk_parent(v, pName, &dir, &last);
+    int error = walk_parent(v, pcdfsi, pName, &dir, &last);
 
     if(error) return error;
 
@@ -1120,9 +1143,9 @@ int fsd_move(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned sh
 
     if(!(entries = dos64k_alloc(3 * sizeof(fs_entry)))) return ERROR_NOT_ENOUGH_MEMORY;
 
-    int error = walk(v, pSrc, &entries[0]);
+    int error = walk(v, pcdfsi, pSrc, &entries[0]);
 
-    if(!error) error = walk_parent(v, pDst, &entries[1], &last);
+    if(!error) error = walk_parent(v, pcdfsi, pDst, &entries[1], &last);
 
     if(!error && !v->driver->rename) error = ERROR_WRITE_PROTECT;
 
@@ -1201,7 +1224,7 @@ int fsd_opencreate(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsi
     unsigned short action  = FILE_EXISTED;
     bool           writing = (ulOpenMode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE ||
                              (ulOpenMode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ_WRITE;
-    int            error   = walk(v, pName, &o->entry);
+    int            error   = walk(v, pcdfsi, pName, &o->entry);
 
     if(!error)
     {
@@ -1223,7 +1246,7 @@ int fsd_opencreate(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsi
         fs_entry    dir;
         const char *last;
 
-        error = walk_parent(v, pName, &dir, &last);
+        error = walk_parent(v, pcdfsi, pName, &dir, &last);
 
         if(!error && !v->driver->create) error = ERROR_WRITE_PROTECT;
 
@@ -1298,10 +1321,10 @@ int fsd_pathinfo(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd
         if(flag != PI_RETRIEVE)
             error = ERROR_INVALID_FUNCTION;
         else
-            error = fsd_error(fs_walk_named(v, on_volume(pName), entry, named, sizeof(named)));
+            error = fsd_error(fs_walk_named(v, on_volume(pName, pcdfsi), entry, named, sizeof(named)));
 
         // The drive's letter, or a UNC name's share, then the path as the disk names it.
-        size_t root = pName[1] == ':' ? 2 : share_length(pName);
+        size_t root = root_length(pName, pcdfsi);
 
         if(!error && base_strlen(named) + root + 1 > cbData) error = ERROR_BUFFER_OVERFLOW;
 
@@ -1313,7 +1336,7 @@ int fsd_pathinfo(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd
     }
     else if(cbData < sizeof(FILESTATUS_DOS64))
         error = ERROR_BUFFER_OVERFLOW;
-    else if(!(error = walk(v, pName, entry)))
+    else if(!(error = walk(v, pcdfsi, pName, entry)))
     {
         FILESTATUS_DOS64 fs;
 
@@ -1367,7 +1390,7 @@ int fsd_rmdir(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned 
 
     if(!v) return ERROR_INVALID_DRIVE;
 
-    int error = walk(v, pName, &entry);
+    int error = walk(v, pcdfsi, pName, &entry);
 
     if(error) return error == ERROR_FILE_NOT_FOUND ? ERROR_PATH_NOT_FOUND : error;
 
