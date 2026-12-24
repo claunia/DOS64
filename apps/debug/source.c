@@ -260,7 +260,7 @@ static bool line_of_address(const src_session *session, uint64_t address, FILE *
     char             name[TEXT_SIZE];
     dbg_line         line;
 
-    if(!image || !image->info.has_dwarf)
+    if(!image || (!image->info.has_dwarf && !image->info.has_pdb))
     {
         fprintf(out, "No debugging information there\n");
         return true;
@@ -421,7 +421,7 @@ static bool command_symbol(const src_session *session, const char *p, FILE *out)
 
 static bool command_images(const src_session *session, const char *p, FILE *out)
 {
-    static const char *const found[] = {"no debugging information", "in the image", "", "", ""};
+    static const char *const found[] = {"no debugging information", "in the image", "", "", "", ""};
 
     if(*p) return false;
 

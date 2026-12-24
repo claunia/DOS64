@@ -172,6 +172,48 @@ TEST(dbgfind, KeepsADllsExportsWithItsDebugFile)
     dbg_info_free(&info);
 }
 
+TEST(dbgfind, FindsThePdbBeside)
+{
+    dbg_info  info{};
+    dbg_found found;
+    char      used[512];
+
+    ASSERT_TRUE(dbg_find(&info, image_path("progpdb.exe").c_str(), nullptr, nullptr, &found, used, sizeof(used)));
+    EXPECT_EQ(found, DBG_FOUND_PDB);
+    EXPECT_EQ(std::string(used), image_path("progpdb.pdb"));
+    EXPECT_TRUE(info.has_pdb);
+    EXPECT_NE(dbg_function_named(&info, "count_down"), nullptr);
+    dbg_info_free(&info);
+}
+
+TEST(dbgfind, NeverTakesAnotherBuildsPdb)
+{
+    // The PDB the image names, beside it, but of another build: progpdbopt.exe's. Its name alone is not enough.
+    scratch  s("dbgfind_pdb");
+    fs::path image = s.copy("progpdb.exe", "progpdb.exe");
+
+    s.copy("progpdbopt.pdb", "progpdb.pdb");
+
+    dbg_info  info{};
+    dbg_found found;
+    char      used[512];
+
+    ASSERT_TRUE(dbg_find(&info, image.c_str(), nullptr, nullptr, &found, used, sizeof(used)));
+    EXPECT_EQ(found, DBG_FOUND_NONE);
+    EXPECT_STREQ(used, "");
+    EXPECT_FALSE(info.has_pdb);
+    EXPECT_EQ(info.function_count, 0u);
+    dbg_info_free(&info);
+
+    // The right one, beside the image moved elsewhere: found by the file name the image gives, in its directory.
+    s.copy("progpdb.pdb", "progpdb.pdb");
+
+    ASSERT_TRUE(dbg_find(&info, image.c_str(), nullptr, nullptr, &found, used, sizeof(used)));
+    EXPECT_EQ(found, DBG_FOUND_PDB);
+    EXPECT_EQ(fs::path(used), s.root / "progpdb.pdb");
+    dbg_info_free(&info);
+}
+
 /** A session with prog5.exe loaded at @p base. */
 struct source_test : ::testing::Test
 {
@@ -281,6 +323,21 @@ TEST_F(source_test, FindsSymbols)
     ASSERT_TRUE(src_symbolize(&session, 0x140001042, name, sizeof(name)));
     EXPECT_STREQ(name, "add_points+42");
     EXPECT_FALSE(src_symbolize(&session, 0x100000000, name, sizeof(name)));
+}
+
+TEST_F(source_test, TakesAPdb)
+{
+    // The same commands on CodeView: progpdb.exe has its PDB beside it.
+    load("progpdb.exe", 0x140000000);
+
+    EXPECT_EQ(run(".LINE 0x14000100E"), "000000014000100E  add_points+E  /src/prog.c:55\n");
+    EXPECT_EQ(run(".LINE 0x140001042"), "0000000140001042  add_points+42  /src/prog.c:51\n"
+                                        "                  in twice, inlined at /src/prog.c:58\n");
+    EXPECT_EQ(run(".LINE prog.c:65"), "/src/prog.c:65  00000001400010D0  count_down+10\n"
+                                      "/src/prog.c:65  00000001400010F6  count_down+36\n");
+    EXPECT_EQ(run(".SYM c*"), "00000001400010C0  function  count_down\n"
+                              "0000000140004000  data      counter\n");
+    EXPECT_EQ(strip(run(".DLL")), "0000000140000000 0000000140005FFF  progpdb.exe  progpdb.pdb\n");
 }
 
 TEST_F(source_test, ListsTheImages)

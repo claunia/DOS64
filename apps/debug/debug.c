@@ -1346,8 +1346,8 @@ int main(int argc, char **argv)
                "                          a program.\n\n"
                "16-bit and DPMI programs go to the 16-bit DEBUG by themselves.\n"
                "A program built with debugging information is followed by its source: its\n"
-               "debugging information is taken from the program, from a .DBG file beside it,\n"
-               "from \\DOS64\\SYMBOLS, or from the directories DBGPATH lists.\n"
+               "debugging information is taken from the program, from a .DBG or PDB file\n"
+               "beside it, from \\DOS64\\SYMBOLS, or from the directories DBGPATH lists.\n"
                "Type ? at the - prompt for the list of commands.\n");
         return 0;
     }

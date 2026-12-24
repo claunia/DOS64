@@ -20,11 +20,14 @@ by its source. DEBUG takes its debugging information from the first of:
 
   - the program itself;
   - NAME.DBG beside it, its debugging information kept apart;
+  - the PDB file beside it that the program names, for a program built with
+    CodeView (the SDK's -gcodeview);
   - \DOS64\SYMBOLS, where the debug packages put DOS64's own;
   - the directories the DBGPATH environment variable lists, separated by ";".
 
-A .DBG file is used only when it was made from the same build of the
-program. A program without any is still shown by the names it exports.
+A .DBG or PDB file is used only when it was made from the same build of the
+program, whatever its name. A program without any is still shown by the
+names it exports.
 
 Where a command takes an address, @name gives a function's entry or a
 variable's address, and @file:line the first address of a line:

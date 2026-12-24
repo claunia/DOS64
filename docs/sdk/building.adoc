@@ -115,7 +115,8 @@ and no debugging information either.
 
 `-gcodeview` makes CodeView instead of DWARF, which the linker writes into a PDB file beside the program when it is
 given `-Wl,--pdb=`; a name after the `=` names the PDB file. CMake does both in the configurations with debugging
-information when the project is configured with `-DDOS64_DEBUG_FORMAT=CodeView`.
+information when the project is configured with `-DDOS64_DEBUG_FORMAT=CodeView`. DEBUG finds the PDB file beside the
+program by the name the program gives it, and, as for a `.DBG` file, uses it only when both carry the same identifier.
 
 ----
 $SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview hello.c \

@@ -18,7 +18,8 @@
  */
 /**
  * @file dbgfind.c
- * @brief Where DEBUG finds an image's debugging information (D379), matched by the image's GUID and age.
+ * @brief Where DEBUG finds an image's debugging information (D379), matched by the image's GUID and age: DWARF, in the
+ * image or a debug file, or CodeView in a PDB.
  */
 
 #include "dbgfind.h"
@@ -88,6 +89,21 @@ static bool try_file(dbg_info *info, const pefile *image, const char *path)
     return true;
 }
 
+/**
+ * The PDB beside the image at @p image_path that its debug directory names, by its file name alone: its path where it
+ * was linked may be another computer's. Read into @p image, the image's model, when its GUID and age are the image's.
+ */
+static bool try_pdb(dbg_info *image, const char *image_path, char *path, size_t size)
+{
+    const char *pdb = image->pe.pdb_name;
+
+    if(!image->pe.has_codeview || !pdb || !*pdb) return false;
+
+    join(path, size, image_path, (size_t)(file_name(image_path) - image_path), file_name(pdb));
+
+    return dbg_pdb_load_file(image, path);
+}
+
 /** A symbol tree at @p root, of @p length characters: root\FORMAT.EXE\<GUID><age>\FORMAT.DBG. */
 static bool try_tree(dbg_info *info, const pefile *image, const char *image_path, const char *root, size_t length,
                      char *path, size_t size)
@@ -128,14 +144,19 @@ bool dbg_find(dbg_info *info, const char *image_path, const char *tree, const ch
 
         if(have) where = DBG_FOUND_BESIDE;
 
-        if(!have && tree && *tree)
+        // A PDB fills the image's own model, which has its sections, its frames and its exports.
+        if(!have && try_pdb(&image, image_path, path, sizeof(path))) where = DBG_FOUND_PDB;
+
+        *info = image;
+
+        if(!have && where == DBG_FOUND_NONE && tree && *tree)
         {
             have = try_tree(&debug, &image.pe, image_path, tree, strlen(tree), path, sizeof(path));
 
             if(have) where = DBG_FOUND_TREE;
         }
 
-        for(const char *s = search; !have && s && *s;)
+        for(const char *s = search; !have && where == DBG_FOUND_NONE && s && *s;)
         {
             size_t length = strcspn(s, ";");
 
