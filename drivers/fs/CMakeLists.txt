@@ -18,9 +18,12 @@
 #
 # The installable file systems' drivers, built with the SDK as the other loadable drivers are (D163), staged in \DOS64
 # for IFS= and DEVLOAD (D392): NTFS.IFS, UDF.IFS, EXT4.IFS, ext2, ext3 and ext4 read-only, and BTRFS.IFS, btrfs
-# read-only.
+# read-only; and FAT.IFS, EXFAT.IFS and CDFS.IFS, with their mini drivers FAT.MFS, EXFAT.MFS and CDFS.MFS.
 
 if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(fs-local "${CMAKE_CURRENT_SOURCE_DIR}/local" FAT.IFS EXFAT.IFS CDFS.IFS FAT.MFS EXFAT.MFS
+                          CDFS.MFS)
+
     dos64_add_sdk_program(fs-ext4 "${CMAKE_CURRENT_SOURCE_DIR}/ext4" EXT4.IFS)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/fs-ext4/EXT4.IFS" DESTINATION DOS64/EXT4.IFS
                      DEPENDS sdk-program-fs-ext4)

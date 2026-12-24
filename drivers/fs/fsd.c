@@ -245,6 +245,8 @@ static bool device_read(void *context, uint64_t sector, uint32_t count, void *bu
            done == count;
 }
 
+#ifndef FSD_MINI
+
 static bool device_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
 {
     unsigned long done = count;
@@ -262,6 +264,8 @@ static void device_now(fs_time *time)
 
     if(dos64k_date_time(&now)) *time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
 }
+
+#endif
 
 static const nls_codepage *active_codepage(void)
 {
@@ -355,16 +359,19 @@ int fsd_mount(const fs_driver *driver, unsigned short flag, struct vpfsi *pvpfsi
 
     if(flag != MOUNT_MOUNT) return ERROR_NOT_SUPPORTED;
 
-    fs_device        device = {.sector_size = (uint32_t)pvpfsi->vpi_bsize,
-                               .sectors     = pvpfsi->vpi_totsec,
-                               .read_only   = (pvpfsi->vpi_flags & VPI_READONLY) != 0,
-                               .read        = device_read,
-                               .write       = device_write,
-                               .context     = (void *)(uintptr_t)hVPB,
-                               .allocate    = dos64k_alloc,
-                               .free        = dos64k_free,
-                               .codepage    = active_codepage(),
-                               .now         = device_now};
+    fs_device device = {.sector_size = (uint32_t)pvpfsi->vpi_bsize,
+                        .sectors     = pvpfsi->vpi_totsec,
+                        .read_only   = (pvpfsi->vpi_flags & VPI_READONLY) != 0,
+                        .read        = device_read,
+                        .context     = (void *)(uintptr_t)hVPB,
+                        .allocate    = dos64k_alloc,
+                        .free        = dos64k_free,
+                        .codepage    = active_codepage()};
+#ifndef FSD_MINI
+    // A mini driver writes nothing: it has no way to the disk's sectors but to read them.
+    device.write = device_write;
+    device.now   = device_now;
+#endif
     const fs_driver *only[] = {driver, NULL};
     fs_volume       *v;
     fs_status        status = fs_mount(&device, only, &v);
