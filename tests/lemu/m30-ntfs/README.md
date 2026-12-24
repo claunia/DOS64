@@ -5,8 +5,8 @@ them: DIR with long names and 8.3 aliases, Windows' own short names, TYPE and CO
 compact files, an XCOPY /S of each volume to C: whose every file MD5DEEP checks against the hashes Linux made, and
 everything that would write refused.
 
-No volume formatted by Windows was at hand: both volumes are made on Linux, by mkntfs, and filled through libntfs-3g,
-one of them with Windows' short names put where Windows puts them.
+Two volumes are made on Linux, by mkntfs, and filled through libntfs-3g, one of them with Windows' short names put
+where Windows puts them; a third, which Windows 11 formatted and filled, is read in the last steps.
 
 ## Setup
 
@@ -72,10 +72,61 @@ on one screen.
 
 Run on 2026-12-24 with the uefi-debug build: every step as written.
 
+## A volume Windows made
+
+`tests/unit/ntfs/images/windows.img.xz` is an NTFS volume of 19 MB that Windows 11 25H2 formatted and filled
+(`make-windows-image.ps1` there says what it holds): Windows' short names, turned on for it, as Windows leaves them
+off on volumes other than its system's; a folder NTFS compresses; compact files; a sparse file; a named stream; a
+hard link; and symbolic links and a junction, relative, absolute, broken and looping. `windows-known.txt` holds the
+MD5s Windows' Get-FileHash gave its files, its links' entries with their targets' (the hidden `Hidden.txt`, which
+MD5DEEP passes over, left out). Put the volume in a partition of a disk of its own, and give the FAT disk the hashes:
+
+```sh
+cd build/uefi-debug/lemu
+python3 -c "import lzma, sys; open('w.raw', 'wb').write(lzma.open(sys.argv[1]).read())" \
+    ../../../tests/unit/ntfs/images/windows.img.xz
+truncate -s 20M m30-windows.img
+echo 'start=128, size=38784, type=7' | sfdisk -q m30-windows.img
+dd if=w.raw of=m30-windows.img bs=512 seek=128 conv=notrunc && rm w.raw
+cp ../../../tests/lemu/m30-ntfs/windows-known.txt KNOWNW.TXT
+mcopy -o -i m30-ntfsifs.img@@1M KNOWNW.TXT ::/
+cd ../../..
+DISK_IMAGE=build/uefi-debug/lemu/m30-ntfsifs.img tests/lemu/vms/run-vm.sh disk -name m30-ntfsifs \
+    -drive if=none,id=ntfs,format=raw,file=build/uefi-debug/lemu/m30-windows.img \
+    -device ide-hd,drive=ntfs,bus=ahci.1 &
+```
+
+With CONFIG.SYS's `IFS=` line, COM1 says `NTFS.IFS: volume "WINSMALL" mounted` and gives it D:.
+
+10. **Windows' short names.** `DIR /X /A D:\` lists `COMPRE~1 Compressed`, `LETTER~1.TXT Letter to the editor.txt`,
+    `08DE~1.TXT` for the Greek name, `README.TXT` dated ` 7-15-2023  13:45` and the hidden `HIDDEN.TXT`, as Windows'
+    `DIR /X` showed them; `DIR /X D:\SIMILAR` gives `LONGFI~1.TXT` to `LONGFI~4.TXT`, then Windows' hashed
+    `LO8FE5~1.TXT` and `LO3AB1~1.TXT`.
+11. **Links followed.** `DIR /X /A D:\LINKS` lists `absolute.txt` (1,800 bytes, README.TXT's), `hard link.txt`,
+    `relative.txt` and `target.txt` (315 bytes each), and the directories `root junction` (`ROOTJU~1`) and `up dir`
+    (`UPDIR~1`); not `broken.txt` nor `loop`, which name nothing. `TYPE D:\LINKS\RELATIVE.TXT` shows `target line
+    000000 of a file Windows wrote.` and on; `DIR /B D:\LINKS\UPDIR~1` the six `Long File Name` files of `Similar`;
+    `DIR /B "D:\Links\root junction\Level one"` `Level two`; `TYPE D:\LINKS\BROKEN.TXT` `File not found`.
+12. **Every file read right.** `D:`, `MD5DEEP -k C:\KNOWNW.TXT -a -v -r -l *`: `Audit passed`, 26 files matched;
+    `XCOPY D:\ C:\W3\ /S /E`, then the same audit in `C:\W3`: passed, 26.
+13. `vm-power quit`.
+
+Run on 2026-12-24 with the uefi-debug build: every step as written.
+
+Once, on 2026-12-24, a larger volume Windows made was read the same way, and not kept: a VHD of 320 MB, two
+partitions (clusters of 4 KiB with short names on, and of 64 KiB with them off), 649 and 621 files: long names in
+Latin, Greek and Japanese and with an emoji; 600 files in one directory and nine names alike; a tree 12 levels deep; a
+folder NTFS compresses; each compact format, XPRESS 4K, 8K, 16K and LZX; sparse files, one of 4.5 GiB with data past
+4 GiB, one compressed; a file of 120 named streams, which take an attribute list; a file in 39 fragments; hard and
+symbolic links and a junction. MD5DEEP's hashes of each volume and of its XCOPY to C: (the 4.5 GiB file aside, which
+XCOPY stops at with `Insufficient disk space`, as FAT32 holds no file of 4 GiB) were Get-FileHash's on Windows, every
+one; DIR /X's short names were those Windows' `DIR /X` showed. It found that links and junctions were read as files of
+their own (D393), now followed; a junction to `C:\Users\...`, which is no path of that volume, is left out.
+
 ## Cleaning up
 
 Once the scenario has passed, delete the disks and what was copied beside them. After a failure, keep them to examine.
 
 ```sh
-tests/lemu/vms/clean.sh m30-ntfsifs.img m30-ntfs.img KNOWN1.TXT KNOWN2.TXT CONFIG.SYS
+tests/lemu/vms/clean.sh m30-ntfsifs.img m30-ntfs.img m30-windows.img KNOWN1.TXT KNOWN2.TXT KNOWNW.TXT CONFIG.SYS
 ```

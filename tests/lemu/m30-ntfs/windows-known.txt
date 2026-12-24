@@ -1,0 +1,31 @@
+%%%% HASHDEEP-1.0
+%%%% size,md5,filename
+## Get-FileHash on Windows 11 25H2, of the volume of tests/unit/ntfs/images/windows.img.xz
+## Links' entries (relative.txt, absolute.txt, up dir, root junction) carry their targets' hashes
+## 
+132000,c91bc23613c04d2a4caf1491471e1a08,Compressed\text.txt
+172,1ea9ac487d57f4390004d915531e49a2,Deep\Level one\Level two\Level three\leaf.txt
+225,ed6f56b78d267eb8b268221b65337c05,Letter to the editor.txt
+1800,5585429766cec210918b24398e1be326,Links\absolute.txt
+315,7f9d287c13db6514902b683beaaa1fed,Links\hard link.txt
+315,7f9d287c13db6514902b683beaaa1fed,Links\relative.txt
+172,1ea9ac487d57f4390004d915531e49a2,Links\root junction\Level one\Level two\Level three\leaf.txt
+315,7f9d287c13db6514902b683beaaa1fed,Links\target.txt
+94,86070b3f19a9f6e460ae05cc69373d7b,Links\up dir\Long File Name 1.txt
+94,6c1dda8fede39d5b5940d2c678e65b33,Links\up dir\Long File Name 2.txt
+94,a20d7b623358e33e85a31167c631c410,Links\up dir\Long File Name 3.txt
+94,0618dd9cf27d75df950d629db68e2b00,Links\up dir\Long File Name 4.txt
+94,29d0e8c71a776161b0727f9325eb0e8e,Links\up dir\Long File Name 5.txt
+94,4608f66a78654752c0bf45ac298a79a3,Links\up dir\Long File Name 6.txt
+1800,5585429766cec210918b24398e1be326,README.TXT
+94,86070b3f19a9f6e460ae05cc69373d7b,Similar\Long File Name 1.txt
+94,6c1dda8fede39d5b5940d2c678e65b33,Similar\Long File Name 2.txt
+94,a20d7b623358e33e85a31167c631c410,Similar\Long File Name 3.txt
+94,0618dd9cf27d75df950d629db68e2b00,Similar\Long File Name 4.txt
+94,29d0e8c71a776161b0727f9325eb0e8e,Similar\Long File Name 5.txt
+94,4608f66a78654752c0bf45ac298a79a3,Similar\Long File Name 6.txt
+1048576,f12fc7d3299b82a338c4a284deb6a54b,Sparse\holes.bin
+172,80416b96f7de841ba6069691b05111b6,Streams\streams.txt
+135000,d1cdf5def4e455351579e11d939a5566,WOF\lzx.txt
+132000,6a1e2119177487749d7ca32e8114ed25,WOF\xpress4k.txt
+132,d1681a24f90e7d4efaafeb6276af40d3,Ελληνικά.txt
