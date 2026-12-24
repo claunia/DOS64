@@ -142,7 +142,7 @@ static fs_status search_entry(search *s, fs_entry *e)
         if(!t) return FS_NO_MEMORY;
 
         search_room(s->owner);
-        status = vfs_target(s->path, t);
+        status = vfs_target_canonical(s->path, t);
 
         if(status == FS_OK)
             status = s->suspended ? ifs_find_resume(t, s->attributes, s->position, s->last, &s->ifs, e, &position)
@@ -824,7 +824,7 @@ static int64_t sys_delete(syscall_frame *frame)
             continue;
         }
 
-        result = vfs_target(full, t);
+        result = vfs_target_canonical(full, t);
 
         if(result == FS_OK) result = ifs_info(t, victim);
 
@@ -960,7 +960,7 @@ static int64_t named_path(const char *canonical, bool short_names, char *out, si
 
     if(size < 4)
         result = SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
-    else if(vfs_target(canonical, t) != FS_OK)
+    else if(vfs_target_canonical(canonical, t) != FS_OK)
         result = SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     if(result < 0)

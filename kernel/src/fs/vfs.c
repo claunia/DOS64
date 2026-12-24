@@ -359,6 +359,20 @@ static void fill_target(int drive, unsigned short hvpb, const char *canonical, i
         t->cur_end = (unsigned short)length;
 }
 
+fs_status vfs_target_canonical(const char *canonical, ifs_target *target)
+{
+    int drive = (canonical[0] | 0x20) - 'a';
+
+    if(drive < 0 || drive >= DRIVE_COUNT || canonical[1] != ':') return FS_NAME_INVALID;
+
+    unsigned short hvpb;
+    fs_status      status = vfs_volume(drive, &hvpb);
+
+    if(status == FS_OK) fill_target(drive, hvpb, canonical, target);
+
+    return status;
+}
+
 fs_status vfs_target(const char *path, ifs_target *target)
 {
     char      canonical[FS_PATH_MAX];
@@ -1126,13 +1140,28 @@ fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry
 }
 
 /** Opens a file of a path for the kernel, through its FSD: existing, or made with @p attributes when @p create. */
+/**
+ * A name of the kernel's own for its FSD: a path, or a canonical name of a joined drive, which the passwords' files of
+ * a directory reached through a join directory have.
+ */
+static fs_status kernel_target(const char *path, ifs_target *t)
+{
+    fs_status status = vfs_target(path, t);
+    int       drive  = (path[0] | 0x20) - 'a';
+
+    if(status == FS_NOT_FOUND && path[0] && path[1] == ':' && path[2] == '\\' && vfs_joined(drive))
+        status = vfs_target_canonical(path, t);
+
+    return status;
+}
+
 static fs_status open_path(const char *path, uint32_t mode, bool create, uint8_t attributes, ifs_file *file)
 {
     ifs_target *t = kmalloc(sizeof(*t));
 
     if(!t) return FS_NO_MEMORY;
 
-    fs_status status = vfs_target(path, t);
+    fs_status status = kernel_target(path, t);
 
     if(status == FS_OK)
         status = ifs_open(t, mode,
@@ -1189,7 +1218,7 @@ fs_status vfs_delete_file(const char *path)
 
     if(!t) return FS_NO_MEMORY;
 
-    fs_status status = vfs_target(path, t);
+    fs_status status = kernel_target(path, t);
 
     if(status == FS_OK) status = ifs_delete(t);
 

@@ -128,11 +128,11 @@ static int64_t sys_set_label(syscall_frame *frame)
  * The directory @p path names, as the disk names it ("\\DIR"), on drive @p host: FS_NOT_DIRECTORY when it is no
  * directory.
  */
-static fs_status named_directory(const char *path, int *host, char *named, size_t size)
+static fs_status named_directory(const char *path, int *host, char *named, size_t size, bool canonical)
 {
     ifs_target *t      = kmalloc(sizeof(*t));
     fs_entry   *e      = kmalloc(sizeof(*e));
-    fs_status   result = t && e ? vfs_target(path, t) : FS_NO_MEMORY;
+    fs_status   result = !t || !e ? FS_NO_MEMORY : canonical ? vfs_target_canonical(path, t) : vfs_target(path, t);
 
     if(result == FS_OK) result = ifs_info(t, e);
     if(result == FS_OK && !(e->attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
@@ -164,7 +164,7 @@ static int64_t sys_subst(syscall_frame *frame)
     if(index < 0 || index >= last_drive || drives_get(index)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     // The directory where it really is, with its names as the disk has them.
-    fs_status result = named_directory(path, &host, named, sizeof(named));
+    fs_status result = named_directory(path, &host, named, sizeof(named), false);
 
     if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);
 
@@ -245,7 +245,7 @@ static int64_t sys_join(syscall_frame *frame)
     if(result == FS_OK && (!joinable(host) || host == index || !base_strcmp(canonical + 2, "\\")))
         return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    if(result == FS_OK) result = named_directory(canonical, &host, named, sizeof(named));
+    if(result == FS_OK) result = named_directory(canonical, &host, named, sizeof(named), true);
     if(result == FS_OK) result = vfs_list(canonical, count_entry, &entries);
 
     if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);

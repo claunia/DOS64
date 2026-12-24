@@ -180,6 +180,12 @@ fs_status vfs_device(const char *path, char device[9]);
  */
 fs_status vfs_target(const char *path, ifs_target *target);
 
+/**
+ * Makes a canonical name, as vfs_resolve() gave it, a name for its FSD, without resolving it again: a joined drive's
+ * names, as "D:\\SUB" for "C:\\MNT\\SUB", are on a letter that is no drive of its own while it is joined (D178).
+ */
+fs_status vfs_target_canonical(const char *canonical, ifs_target *target);
+
 /** Finds what a path names. */
 fs_status vfs_lookup(const char *path, fs_entry *entry);
 

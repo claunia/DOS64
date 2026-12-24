@@ -58,7 +58,7 @@ static fs_status target_of(int drive, const char *path, ifs_target *t)
     name[0] = (char)('A' + drive);
     name[1] = ':';
     base_strlcpy(name + 2, path, sizeof(name) - 2);
-    return vfs_target(name, t);
+    return vfs_target_canonical(name, t);
 }
 
 /** Makes the file @p path of drive @p drive, with @p attributes, when it is not there. */
