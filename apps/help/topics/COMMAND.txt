@@ -47,6 +47,12 @@ root of the boot drive.
 
 The exit code of COMMAND /C is the exit code of the command it ran.
 
+An internal command's name ends at a blank or at the first delimiter after
+it, . / \ : ; , = + [ ] or ", which goes to the command: CD\DOS is CD \DOS,
+CD.. is CD .., and ECHO.TXT shows TXT. A program named with an extension of
+programs, COM, EXE, BAT or BTM, runs instead of the internal command when
+it is there, as CANCEL.BTM does; a full path always names a program.
+
 A disk or device error met by an internal command asks "Abort, Retry,
 Fail?" as for any program. Abort ends that command, not COMMAND.COM: the
 prompt comes back, or a batch file goes on with its next line. With /F or

@@ -100,6 +100,12 @@ chdir ..
 cdd two
 echo %_cwd
 cd ..
+cd.\one
+echo %_cwd
+cd..
+cd\TESTS
+echo %_cwd
+cdd %T
 rd one
 rmdir two
 if not isdir one echo one is gone

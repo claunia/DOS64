@@ -38,6 +38,7 @@
 #include <shell/redirect.h>
 
 #include "command.h"
+#include "split.h"
 #include "usage.h"
 
 #define MAX_NODES 256
@@ -422,7 +423,7 @@ static int dispatch(char *command)
         return run_program(found, rest);
     }
 
-    // The name: up to a blank, or a switch or separator some commands allow straight after it (ECHO., CD\).
+    // A program's name: up to a blank, or a switch or separator straight after it.
     size_t length = 0;
 
     while(command[length] && command[length] != ' ' && command[length] != '\t' && command[length] != '/' &&
@@ -444,18 +445,25 @@ static int dispatch(char *command)
         return 0;
     }
 
-    // Internal commands, which may be followed by . or \ (ECHO., CD\).
-    size_t name_length = length;
+    // Internal commands, whose names end at a delimiter too, which stays (ECHO.TXT, CD\DOS, CD..), as in MS-DOS. A
+    // program named with its extension, as CANCEL.BTM, runs instead when there is one.
+    size_t         name_length = internal_name_length(command);
+    const builtin *b           = builtin_find(command, name_length);
 
-    while(name_length && (command[name_length - 1] == '.' || command[name_length - 1] == '\\')) name_length--;
+    if(b && names_program(command, name_length, length))
+    {
+        char word[PATH_BYTES], found[PATH_BYTES];
 
-    const builtin *b = builtin_find(command, name_length);
+        snprintf(word, sizeof(word), "%.*s", (int)length, command);
+
+        if(find_program(word, found, sizeof(found))) b = NULL;
+    }
 
     if(b)
     {
         const char *arguments = command + name_length;
 
-        // The separator after the name goes; what ECHO. means is kept for ECHO.
+        // The blank after the name goes.
         if(*arguments == ' ' || *arguments == '\t') arguments++;
 
         // name /? shows the command's usage, as MS-DOS's commands did; HELP name tells more (D192).

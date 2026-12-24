@@ -36,6 +36,8 @@ twice is no function
 == MD MKDIR CD CHDIR CDD RD RMDIR
 C:\STEST\one
 C:\STEST\two
+C:\STEST\one
+C:\TESTS
 one is gone
 == PUSHD POPD DIRS
 C:\STEST\deep

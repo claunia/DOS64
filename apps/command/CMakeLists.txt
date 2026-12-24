@@ -55,6 +55,7 @@ add_executable(command
     popup.c
     run.c
     settings.c
+    split.c
     syscmds.c
     textcmds.c
     usage.c

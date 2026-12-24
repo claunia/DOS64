@@ -16,10 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Tests of COMMAND.COM's usage texts, built from its own sources, which they also read to find its internal commands.
+# Tests of COMMAND.COM's usage texts, DOSKEY macros and command line splitting, built from its own sources, which
+# they also read to find its internal commands.
 
 set(command "${PROJECT_SOURCE_DIR}/apps/command")
 
-dos64_add_unit_test(command_tests SOURCES usage_tests.cpp macros_tests.cpp "${command}/usage.c" "${command}/macros.c")
+dos64_add_unit_test(command_tests SOURCES usage_tests.cpp macros_tests.cpp split_tests.cpp "${command}/usage.c"
+                    "${command}/macros.c" "${command}/split.c")
 target_include_directories(command_tests PRIVATE "${command}")
 target_compile_definitions(command_tests PRIVATE COMMAND_SOURCES="${command}")
