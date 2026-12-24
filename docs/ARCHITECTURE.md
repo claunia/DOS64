@@ -11879,3 +11879,47 @@ and Wireshark dissects every recorded call and reply without a fault. What the s
   committed at its close.
 - **ganesha serves MOUNT and NLM on ports of their own**, apart from NFS's, as rpcbind says or NFS.INI's `MountPort=`
   and `NLMPort=` give.
+
+2026-12-24, NFS.IFS. The driver is `nfs.c` (the entry points, the connections, NFS.INI's reading through `nfsini.c`,
+MOUNT, NET VIEW and UNC names) and `nfsfs.c` (the export as a lib/fs volume, which drivers/fs's adapter serves, as
+smbfs's share is), built with the protocols' sources into `NFS.IFS` (FSA_REMOTE, FSA_UNC, FSA_LOCK, FSA_LVL7,
+FSA_LARGEFILE), staged in `\DOS64` and so in the DOS64 package. What it settles:
+
+- **NFSv3 alone, until NFSv4's task**: `Version=Auto` speaks NFSv3, and `Version=4.0` or `4.1` refuses the attachment
+  with ERROR_NOT_SUPPORTED, logged.
+- **Entries are paths**: lib/fs names entries by numbers, so the volume numbers each path below the export it meets, as
+  the server names it, and keeps the handle of what it shows; an entry's position in its directory is that number, which
+  FS_FINDFROMNAME finds again while the directory changes. A rename moves the numbers of the paths below it.
+- **Names are found by lib/fs's `fs_lookup()`** in the listings, in place of an exact LOOKUP first: `fs_lookup()` now
+  takes the name written as given over another that differs from it only in case, and the first otherwise, which FAT,
+  exFAT and ISO 9660, holding no two such names, never meet, and an SMB share whose names are case-sensitive gains.
+- **A listing is kept while the directory's change and modification times stay**, checked with a GETATTR each time it
+  is listed, four directories a volume; what NFS.IFS writes, truncates or sets drops the listing of the file's
+  directory, so that DIR shows its size, and every open takes the file's size and times from its own GETATTR in place
+  of the listing's (FS_OPENCREATE sets them after the adapter's open).
+- **ERROR_ACCESS_DENIED passes as lib/fs's FS_LOCKED**, which the adapter already makes ERROR_ACCESS_DENIED and the
+  kernel's router makes FS_LOCKED again, then DOS64_E_ACCESS_DENIED: lib/fs gains no status. A refused access is
+  therefore never FS_READ_ONLY, which the adapter would make the write-protect error of a disk. The write fault of a
+  changed verifier is NFS.IFS's own: FS_CLOSE and FS_COMMIT commit through `fsd_file_of()`, which the adapter gains,
+  before the adapter closes, and return ERROR_WRITE_FAULT. The router turns the DOS errors lib/fs has no status for
+  (ERROR_WRITE_FAULT, ERROR_NOT_SAME_DEVICE, ERROR_CANNOT_MAKE) into the general failure; they are logged.
+- **Read-only is shown for regular files alone**: a directory the user may not write refuses what is made in it.
+  An open does not ask ACCESS: a READ the server refuses fails with ERROR_ACCESS_DENIED. Files are made 0644, or 0444
+  with the read-only attribute, directories 0755; the server's umask and owner rules stand.
+- **Locks**: before NLM is asked, a range is checked against every lock DOS64 holds on the file, through any drive and
+  by any process, as DOS refuses an overlapping range where NLM would merge two of one owner; an unlock names a range
+  locked through the same open. FREE_ALL is sent when the lock manager is first connected in a boot for its server,
+  before the first lock. A length of 0 locks nothing, as NLM's 0 would lock to the end of the file.
+- **Sharing modes** are kept by server name and file handle for every volume of the driver, compatibility mode
+  sharing as deny none, as the adapter gives it to every remote FSD.
+- **A connection the server dropped** (Linux closes idle ones) is made again and the call sent again once.
+- **UNC names**: the kernel takes a UNC name's share as its first name, `\\server\share`, and attaches that, so pass 1
+  takes `\\server\export` where `/export` itself is one of the exports MOUNT listed, and the attachment mounts it;
+  an export whose path has more than one name is reached by `server:/export` alone, until the kernel asks a remote FSD
+  where a share's name ends.
+- **NET**: `NET USE X: server:/export` goes to "NFS" (a server of more than one character, or an IPv6 one in brackets,
+  then `:/`), NET USE's `/DELETE` takes the FSD from DOS64_SYS_FS_QUERY_ATTACH, NET VIEW asks NFS.IFS for a computer's
+  exports when SMB.IFS is not loaded or cannot reach it, NET TIME and NET PASSWORD without a computer take the first
+  drive connected to an SMB share, and NET CONFIG lists each network client loaded.
+- **CONFIGURE** offers NFS.IFS on its File systems page, as D397 said, which lists every `.IFS` but SMB.IFS: no code
+  changes.

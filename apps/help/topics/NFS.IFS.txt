@@ -1,0 +1,102 @@
+.topic NFS.IFS
+.title NFS.IFS (NFS network client)
+NFS.IFS is DOS64's NFS client, a file system driver: it connects the
+exports of NFS servers, such as Linux, the BSDs, macOS and network storage
+boxes, as drives. NET USE gives an export a drive letter, naming it as Unix
+does, server:/export; NET VIEW lists a server's exports.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]NFS.IFS
+
+NFS.IFS takes no parameters: its settings, the user and groups it acts as
+among them, are in NFS.INI, beside it in \DOS64. See <NFS.INI>.
+
+The network card's driver may come before or after it: NFS.IFS reaches the
+network only when an export is connected.
+.page Notes
+NET USE X: server:/export connects an export: the server by its name, which
+DNS resolves, or by its IPv4 address, then a colon and the export's path,
+as the server names it, upper and lower case as they are. A path below an
+export is connected as itself where the server allows it. NFS.IFS reads
+NFS.INI again at each NET USE, so a change counts from the next one.
+
+Each drive has its own connection. The server's rpcbind, on TCP port 111,
+gives the ports of its MOUNT and NFS services, unless NFS.INI gives them;
+MOUNT gives the export, and the drive's connection goes to NFS, usually on
+port 2049. A connection the server closes is made again at the next call.
+The drive and its connection go when NET USE disconnects it, and the
+server is told the export is no longer mounted.
+
+Protocol:
+* NFS version 3 over TCP, with MOUNT version 3, the portmapper and rpcbind,
+  and the lock manager, NLM version 4. NFS version 4 is not spoken yet.
+* AUTH_SYS: NFS has no logon. The server trusts the user and group numbers
+  NFS.INI gives, 65534 (nobody) without them; the user name, password and
+  domain of NET USE and NET LOGON are not used. A server that takes only
+  Kerberos is refused.
+* A READ or a WRITE moves at most 64 KB, less where the server wants less.
+
+Files:
+* Names are UTF-8, and case-sensitive on the server: DOS64 finds them
+  without regard to case, the name as typed first when two differ only in
+  case. Each long name has an 8.3 alias; a name DOS cannot take, such as
+  one with a colon, is shown by its alias alone.
+* Directories are D, files A; a file is read-only (R) when its mode does
+  not let NFS.INI's user write it, as its owner, a member of its group, or
+  another; names that start with a dot are hidden (H), unless NFS.INI says
+  otherwise; devices, FIFOs and sockets are system files (S) of no size,
+  which cannot be opened. ATTRIB +R takes the write permission from
+  everybody, -R gives it back to the owner; H, S and A are not kept.
+* Times are taken as local time, in the time zone TZ sets. NFS keeps no
+  creation time: the last write's stands for it.
+* A symbolic link is shown as what it points to, under its own name, when
+  that is inside the export; one that leaves it, points nowhere, or loops,
+  is not shown. Deleting or renaming it deletes or renames the link.
+* What a program writes reaches the server at once, and its disk when the
+  file is closed or committed, unless NFS.INI's Sync=Yes asks for every
+  write to reach it at once. A server that restarts before then may lose
+  what was written: the close or commit fails, and the log says so.
+* A directory is listed again when the server says it changed. A file's
+  size and times are asked of the server each time it is opened.
+
+Sharing and locks:
+* NFS version 3 has no sharing modes: DOS64 checks them among its own
+  programs, those of every drive of the server's, but programs of other
+  computers do not meet them.
+* Locks are the server's lock manager's, NLM's, so programs of other
+  computers meet them. Each belongs to the program that took it, and goes
+  when the program closes the file. At its first lock on a server after
+  each start, DOS64 frees the locks it left there before it started. DOS64
+  runs no status monitor, so a server that restarts forgets DOS64's locks
+  without telling it. A server without a lock manager refuses every lock.
+
+Names such as \\SERVER\EXPORT\PATH reach an export without a drive letter
+once an export of that server is connected, where /EXPORT is one of its
+exports, the export's name being its path with backslashes for slashes.
+
+NET VIEW \\SERVER lists a server's exports, each with the computers it is
+offered to as its comment. NET TIME and NET PASSWORD are not supported.
+
+Related: <NFS.INI>, <NET>, <SMB.IFS>, <NETDRIVERS>, <IFS>, <DEVLOAD>,
+<SHARING>
+.page Examples
+  DEVICE=C:\DOS64\E1000.SYS
+  IFS=C:\DOS64\NFS.IFS
+    In CONFIG.SYS: loads a network card's driver and the NFS client.
+
+  DEVLOAD C:\DOS64\NFS.IFS
+    Loads the NFS client from the command line.
+
+  NET USE N: nas:/srv/nfs
+    With NFS.IFS loaded, makes the export /srv/nfs of NAS drive N:.
+
+  NET USE * 192.168.1.20:/export/home
+    Connects an export by the server's address, with the highest free
+    letter.
+
+  NET VIEW \\NAS
+    Lists the exports of NAS.
+
+  NET USE N: /DELETE
+    Disconnects drive N:.

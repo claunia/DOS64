@@ -16,7 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for NFS.IFS's protocols and NFS.INI (drivers/nfs), built for the host.
+# Unit tests for NFS.IFS's protocols and NFS.INI (drivers/nfs), built for the host, and of NFS.IFS through the kernel's
+# router against a fake NFS server.
 
 set(nfs "${PROJECT_SOURCE_DIR}/drivers/nfs")
 
@@ -30,3 +31,18 @@ target_include_directories(nfs_tests PRIVATE "${nfs}" "${PROJECT_SOURCE_DIR}/ker
 # The errors are <dos64/ifs.h>'s, which declares the kernel's exports, whose __declspec the host has no use for.
 target_compile_definitions(nfs_tests PRIVATE DOS64_KERNEL_BUILD=1)
 target_compile_options(nfs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
+
+# NFS.IFS through the kernel's router, made from its exports as the kernel makes a loaded FSD, with drivers/fs's
+# adapter; the test gives the FSH_* helpers and dos64k_* functions the driver and the router call, its TCP the fake
+# server's.
+set(kernel "${PROJECT_SOURCE_DIR}/kernel")
+
+dos64_add_unit_test(nfsifs_tests
+    SOURCES nfsifs_tests.cpp "${nfs}/nfs.c" "${nfs}/mount.c" "${nfs}/nfs3.c" "${nfs}/nfsfs.c" "${nfs}/nfsini.c"
+            "${nfs}/nlm.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c" "${kernel}/src/fs/ifs.c"
+            "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c"
+    LIBRARIES dos64_base dos64_fs)
+target_include_directories(nfsifs_tests PRIVATE "${nfs}" "${kernel}/src" "${kernel}/include"
+                                                "${PROJECT_SOURCE_DIR}/drivers/fs")
+target_compile_definitions(nfsifs_tests PRIVATE DOS64_KERNEL_BUILD=1)
+target_compile_options(nfsifs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)

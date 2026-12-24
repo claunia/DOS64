@@ -1,0 +1,84 @@
+.topic NFS.INI
+.title NFS.INI (the NFS client's settings)
+NFS.INI holds the settings of <NFS.IFS>, the NFS client: above all the user
+and groups it acts as, which NFS servers trust, since NFS has no logon. It
+is \DOS64\NFS.INI, beside NFS.IFS, edited with EDIT. The file is optional;
+without it every export is used as the user nobody, 65534, who may read
+only what everybody may.
+
+NFS.IFS reads the file each time NET USE connects an export, so a change
+counts from the next NET USE, without restarting.
+
+Its lines are sections, [name], and settings, name=value, under them.
+Names of sections and settings are not case-sensitive, and blanks around
+the = are allowed. A ; starts a comment, to the end of the line.
+
+Sections, the most particular first:
+
+  [server:/export]  One export of one server, the server as NET USE names
+                    it, the export as the server names it, case and all.
+  [server]          Every export of one server. A server named by its
+                    address and by its name are two servers.
+  [Default]         Every export of every server.
+
+Each setting is taken from the first of those sections that has it, and
+from its default when none has. A setting NFS.IFS does not know, or a value
+it cannot take, is noted in the log and ignored.
+.page Settings
+  UID=number        The user, 0 to 4294967295; 65534 by default. The
+                    server checks every file's mode against it.
+  GID=number        The user's group; 65534 by default.
+  Groups=n,n,...    The user's other groups, at most 16; none by default.
+  MachineName=name  The name the server is told this computer has, and its
+                    locks' owner; HOSTNAME's of CONFIG.SYS by default.
+  Version=3|4.0|4.1|Auto
+                    The version of NFS. Auto, the default, is version 3,
+                    the only one NFS.IFS speaks yet; 4.0 and 4.1 refuse the
+                    connection.
+  Port=number       NFS's TCP port, not asked of the server's rpcbind.
+  MountPort=number  MOUNT's TCP port, not asked of rpcbind.
+  NLMPort=number    The lock manager's TCP port, not asked of rpcbind.
+  NSMPort=number    The status monitor's TCP port, not used yet.
+  RpcbindPort=number
+                    rpcbind's TCP port; 111 by default.
+  Domain=name       NFS version 4's domain of names, not used yet.
+  User=name         NFS version 4's name of the user, not used yet.
+  Group=name        NFS version 4's name of the group, not used yet.
+  HideDotFiles=Yes|No
+                    Whether names that start with a dot are hidden files;
+                    Yes by default.
+  Sync=Yes|No       Yes has every write reach the server's disk before it
+                    ends, slower but safe from a server's restart; No by
+                    default.
+  Secure=Yes|No     Yes connects from a port below 1024, as servers that
+                    trust only those want (Linux's, unless an export says
+                    insecure); No by default. A connection fails when all
+                    512 such ports are taken.
+
+The ports are for servers that run on ports of their own, unknown to
+rpcbind, such as a server that runs without being an administrator.
+
+Related: <NFS.IFS>, <NET>, <HOSTNAME>
+.page Examples
+  [Default]
+  UID=1000
+  GID=1000
+  Groups=27,100
+    Acts as user 1000 of group 1000, also a member of groups 27 and 100,
+    on every server.
+
+  [nas]
+  Secure=Yes
+
+  [nas:/srv/backup]
+  UID=0
+  GID=0
+    Connects to NAS from a port below 1024, and uses its export
+    /srv/backup as root, which the server allows only where it does not
+    squash root.
+
+  [10.0.2.2]
+  Port=20490
+  MountPort=20491
+  NLMPort=20492
+    Reaches a server that runs on ports of its own.
