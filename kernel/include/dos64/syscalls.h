@@ -156,6 +156,8 @@ extern "C"
  * execution before the instruction, which runs when the program runs on.
  */
 #define DOS64_DEBUG_EVENT_WATCHPOINT 5
+/** Ctrl+Break was pressed while the program ran: it stopped where it was, to run on from there. */
+#define DOS64_DEBUG_EVENT_BREAK 6
 
 /// What a watchpoint watches (DOS64_SYS_DEBUG_WATCH).
 #define DOS64_WATCH_OFF     0
