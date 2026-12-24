@@ -171,8 +171,11 @@ the interface does. A kernel tells its own in `info->abi`:
 |13 |A block device the kernel refuses leaves nothing behind; a removable one may take A: or B:.
 |14 |`dos64k_vformat()`, which formats text from a `va_list`.
 |15 |Wi-Fi devices, which the kernel's 802.11 layer scans with: `dos64k_wifi_register()` and its kin.
+|16 |USB isochronous streams and a USB device's speed; then, with new functions alone, Bluetooth's clients and
+controllers' setups.
 |17 |The network redirector's functions of ABI 9 and printers' of ABI 12 removed: installable file system drivers give
 network drives and printers.
+|18 |`dos64k_tcp_connect_reserved()`, a TCP connection from a reserved port.
 |===
 
 A missing function already keeps a driver from loading, so the version is for what the linker cannot see: a

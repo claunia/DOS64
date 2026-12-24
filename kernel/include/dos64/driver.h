@@ -54,7 +54,8 @@ extern "C"
 /// SDP records and SCO links (D383).
 /// 17: the network redirector's functions of ABI 9 and 12 removed: network drives and printers are installable file
 /// systems' (D392).
-#define DOS64_DRIVER_ABI 17
+/// 18: dos64k_tcp_connect_reserved(), a connection from a reserved port, for NFS's servers (D397).
+#define DOS64_DRIVER_ABI 18
 
     /** What DriverEntry is told. */
     typedef struct
@@ -970,6 +971,12 @@ extern "C"
 
     /** Connects to @p host (a name or a dotted address) on @p port: a connection, or a negated DOS64_E_* code. */
     DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uint32_t milliseconds);
+
+    /**
+     * Connects as dos64k_tcp_connect() does, from a free local port between 1023 and 512, as servers that trust only
+     * such ports want (NFS's): DOS64_E_ADDRESS_IN_USE negated when none is free. From ABI 18.
+     */
+    DOS64_KERNEL_API int64_t dos64k_tcp_connect_reserved(const char *host, uint16_t port, uint32_t milliseconds);
 
     /** Sends all of @p length bytes, failing after @p milliseconds without progress: true when it did. */
     DOS64_KERNEL_API bool dos64k_tcp_send(int64_t tcp, const void *data, size_t length, uint32_t milliseconds);

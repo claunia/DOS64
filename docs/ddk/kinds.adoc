@@ -1115,7 +1115,8 @@ Samba's shares, is given the drives and printers that NET USE connects with `FS_
 `FS_VERIFYUNCNAME`, and NET VIEW, NET PASSWORD and NET TIME with `FS_FSCTL`. Without one loaded, NET's calls fail with
 `DOS64_E_NO_REDIRECTOR`, which NET explains. Such a driver talks to its servers with the kernel's TCP,
 `dos64k_tcp_connect()`, `dos64k_tcp_send()`, `dos64k_tcp_receive()` and `dos64k_tcp_close()`, which wait as the
-kernel's own calls do.
+kernel's own calls do; `dos64k_tcp_connect_reserved()` connects from a port below 1024, for servers that take only
+those, as NFS's servers often do.
 
 === Bluetooth Controller Setups
 

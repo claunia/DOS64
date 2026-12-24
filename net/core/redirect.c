@@ -45,6 +45,7 @@
 #include "core/netctl.h"
 #include "core/printers.h"
 #include "core/redirect.h"
+#include "core/sockets.h"
 #include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -803,7 +804,8 @@ static net_tcp_conn *tcp_of(int64_t tcp)
     return tcp >= 0 && tcp < NET_TCP_CONNECTIONS && s->tcp[tcp].used ? &s->tcp[tcp] : NULL;
 }
 
-DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uint32_t milliseconds)
+/** Connects to @p host's @p port, from a reserved port when @p reserved: a connection, or a negated DOS64_E_* code. */
+static int64_t tcp_connect(const char *host, uint16_t port, uint32_t milliseconds, bool reserved)
 {
     uint32_t   address, next_hop;
     net_stack *s = ipstack_stack();
@@ -811,7 +813,10 @@ DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uin
     if(ipstack_resolve(host, &address, 1) != 1 || net_route(s, address, &next_hop) < 0)
         return -DOS64_E_BAD_NETWORK_PATH;
 
-    int tcp = net_tcp_connect(s, address, port);
+    int tcp =
+        reserved ? net_tcp_connect_reserved(s, address, port, sockets_port_bound) : net_tcp_connect(s, address, port);
+
+    if(tcp == NET_TCP_NO_PORT) return -DOS64_E_ADDRESS_IN_USE;
 
     if(tcp < 0) return -DOS64_E_NO_MEMORY;
 
@@ -830,6 +835,12 @@ DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uin
 
     return tcp;
 }
+
+DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uint32_t milliseconds)
+{ return tcp_connect(host, port, milliseconds, false); }
+
+DOS64_KERNEL_API int64_t dos64k_tcp_connect_reserved(const char *host, uint16_t port, uint32_t milliseconds)
+{ return tcp_connect(host, port, milliseconds, true); }
 
 DOS64_KERNEL_API bool dos64k_tcp_send(int64_t tcp, const void *data, size_t length, uint32_t milliseconds)
 {

@@ -24,10 +24,14 @@
 #ifndef DOS64_NET_CORE_SOCKETS_H
 #define DOS64_NET_CORE_SOCKETS_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /** Closes the sockets of a program that ended. */
 void sockets_process_ended(uint64_t owner);
+
+/** Whether a program's stream socket is bound to @p port, which no connection may then come from. */
+bool sockets_port_bound(uint16_t port);
 
 /** Registers the socket system calls. */
 void sockets_syscalls_init(void);

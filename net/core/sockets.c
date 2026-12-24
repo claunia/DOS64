@@ -318,6 +318,14 @@ static int64_t sys_connect(syscall_frame *frame)
     return 0;
 }
 
+bool sockets_port_bound(uint16_t port)
+{
+    for(int i = 0; i < SOCKETS; i++)
+        if(sockets[i].used && sockets[i].type == DOS64_SOCKET_STREAM && sockets[i].port == port) return true;
+
+    return false;
+}
+
 static int64_t sys_bind(syscall_frame *frame)
 {
     ksocket *k    = get((int64_t)SYSCALL_ARG0(frame));
@@ -334,9 +342,7 @@ static int64_t sys_bind(syscall_frame *frame)
     for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
         if(s->tcp[i].used && s->tcp[i].local_port == port) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
 
-    for(int i = 0; i < SOCKETS; i++)
-        if(sockets[i].used && sockets[i].type == DOS64_SOCKET_STREAM && sockets[i].port == port)
-            return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
+    if(sockets_port_bound(port)) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
 
     k->port = port;
     return 0;

@@ -23,9 +23,8 @@
 These functions are for three kinds of drivers. A network card's driver registers its cards, hands the kernel the
 frames they receive and tells it of their links. A Wi-Fi card's driver registers its cards with the kernel's 802.11
 layer, which tunes them, scans and joins networks with them and sends frames through them, and hands it the frames
-they receive. A network
-redirector, as SMB.SYS is, answers NET's system calls, gives
-servers' shares drive letters and printers, and talks to the servers through the kernel's TCP.
+they receive. A network file system's driver, as SMB.IFS is, is given the drives and printers that NET's system calls
+connect to servers' shares, and talks to the servers through the kernel's TCP.
 
 [.function]
 === dos64k_net_register
@@ -975,7 +974,7 @@ Systems::
 DOS64
 
 [.function]
-=== dos64k_tcp_connect, dos64k_tcp_close
+=== dos64k_tcp_connect, dos64k_tcp_connect_reserved, dos64k_tcp_close
 
 [horizontal.entry,labelwidth=18]
 Synopsis::
@@ -985,6 +984,8 @@ Synopsis::
 #include <dos64/driver.h>
 int64_t dos64k_tcp_connect(const char *host, uint16_t port,
                            uint32_t milliseconds);
+int64_t dos64k_tcp_connect_reserved(const char *host, uint16_t port,
+                                    uint32_t milliseconds);
 void dos64k_tcp_close(int64_t tcp);
 ----
 
@@ -993,20 +994,31 @@ Description::
 --
 The `dos64k_tcp_connect` function opens a TCP connection, through the kernel's TCP/IP stack, to port `port` of `host`, a
 name, which DNS resolves, or an address as `192.168.1.10`. It waits up to `milliseconds` for the server to accept.
+The connection comes from a port the stack chooses, from 49152 up.
+
+`dos64k_tcp_connect_reserved` opens it in the same way from a reserved port, between 1023 and 512, as Unix's
+`bindresvport` gives one, for servers that take only connections from such ports, as a Unix system lets only its
+administrator open them: NFS's servers often do, and their MOUNT services. It takes the first port free, going down
+from below the one it gave last and on from 1023 after 512, passing over the ports a connection, a listener or a
+program's socket has. A port whose connection to the same server and port waits out TIME-WAIT, the time after a close
+that lets the last segments of the connection go by, is not taken again until it is over; another server may have it.
+
 `dos64k_tcp_close` closes the connection `tcp`, and the kernel forgets it; a `tcp` that is not open is passed over.
 
-These functions are a network redirector's, as SMB.SYS talks to its servers with them. They wait as the kernel's own
+These functions are a network file system's, as SMB.IFS talks to its servers with them. They wait as the kernel's own
 calls do: the program that made the system call waits with them, and the kernel runs its deferred work meanwhile, the
-network's included. So a driver calls them only where the kernel may wait: in a system call it handles, as a
-redirector's, or in `DriverEntry`; never in an interrupt handler.
+network's included. So a driver calls them only where the kernel may wait: in a system call it handles, as a file
+system's, or in `DriverEntry`; never in an interrupt handler. `dos64k_tcp_connect_reserved` is there from driver ABI
+18: a driver that calls it does not load on an older kernel, which lacks it.
 --
 
 Returns::
-`dos64k_tcp_connect`: the connection, a number from 0.
+`dos64k_tcp_connect` and `dos64k_tcp_connect_reserved`: the connection, a number from 0.
 
 Errors::
 `DOS64_E_BAD_NETWORK_PATH` when the name does not resolve, no route leads to the address, the server refuses the
-connection or does not answer in time; `DOS64_E_NO_MEMORY` when the stack has no connection free.
+connection or does not answer in time; `DOS64_E_NO_MEMORY` when the stack has no connection free;
+`DOS64_E_ADDRESS_IN_USE`, from `dos64k_tcp_connect_reserved`, when every reserved port is taken.
 
 See Also::
 `dos64k_tcp_send`, `dos64k_tcp_receive`, `FS_ATTACH`
@@ -1147,8 +1159,8 @@ The `dos64k_host_name` function gives the computer's name on the network: the `H
 1 to 63 letters, digits and hyphens, and neither starts nor ends with a hyphen; a protocol whose names are shorter, as
 NetBIOS's 15 characters, takes its first characters. A `Host_Name` in a TCP/IP section of `NET.CFG` changes only the
 name that card sends to the DHCP server, not this one. Programs read the same name with the SDK's
-`dos64_get_host_name`. A redirector gives it to servers as the workstation's name, as
-SMB.SYS does. The text is the kernel's: the driver reads it, and does not free it.
+`dos64_get_host_name`. A network file system gives it to servers as the workstation's name, as
+SMB.IFS does. The text is the kernel's: the driver reads it, and does not free it.
 
 Returns::
 The name.
