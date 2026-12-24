@@ -2369,7 +2369,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
   - [ ] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
         license allows it (afpfs-ng's checked); how `NET USE` names a volume (`\\server\volume` through
-        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Mac Roman) with 8.3 aliases, what
+        `FS_VERIFYUNCNAME`, `afp://server/volume`), names (AFP 3's UTF-8, AFP 2's Macintosh encoding nearest the code page) with 8.3 aliases, what
         becomes of resource forks and Finder information (kept, never shown as files), attributes, times and locks
   - [ ] DSI over TCP: its sessions (DSIOpenSession, DSICommand, DSIWrite, DSIAttention, DSITickle, DSICloseSession),
         the server's information (FPGetSrvrInfo), and the logons: guest, cleartext, DHX and DHX2 (Diffie-Hellman with
@@ -2378,8 +2378,11 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         by directory ID, AFP 3's UTF-8 names; files: FPOpenFork on the data fork, FPReadExt and FPWriteExt with 64-bit
         offsets, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename, FPByteRangeLockExt; unit tested on recorded
         exchanges
-  - [ ] AFP 2.x for AppleShare and older Mac OS servers: Mac Roman names, 32-bit offsets and the calls before the
-        Ext ones, chosen by the version the server offers
+  - [ ] AFP 2.x for AppleShare and older Mac OS servers: 32-bit offsets and the calls before the Ext ones, chosen by
+        the version the server offers; names in the Macintosh encoding nearest to the active DOS code page (Mac
+        Cyrillic for code page 866, Mac Central European for 852, Mac Greek for 737 and 869, Mac Turkish for 857,
+        Mac Icelandic for 861, Mac Hebrew and Mac Arabic for theirs, Mac Japanese, Chinese and Korean for the
+        double-byte ones, Mac Roman for 437, 850 and the others), a table of them in lib/nls
   - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE`, every file call over AFP,
         resource forks and Finder information kept as the decision says, its HELP topic, and NET's and the User's
         Guide's network pages
