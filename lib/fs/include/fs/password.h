@@ -125,6 +125,28 @@ extern "C"
     fs_status fs_password_move(fs_volume *volume, const fs_entry *from, const char *name, const fs_entry *to,
                                const char *new_name);
 
+    /**
+     * The password of @p name in the bytes of a FS_PASSWORD_FILE, @p size of them, as fs_password_get() reads it:
+     * rights 0 when it has none, and for an empty file. FS_CORRUPT for bytes that are no password file.
+     */
+    fs_status fs_password_file_find(const uint8_t *data, size_t size, const char *name, fs_password *out);
+
+    /**
+     * The bytes of a FS_PASSWORD_FILE, @p data and @p size, made anew in memory @p allocate gives, @p out and
+     * @p out_size: without the record of @p name, when it is not NULL, and with @p record's for @p new_name, when it is
+     * not NULL. An @p out_size of 0, and @p out NULL, when no record is left and the file goes.
+     */
+    fs_status fs_password_file_edit(const uint8_t *data, size_t size, const char *name, const char *new_name,
+                                    const fs_password *record, void *(*allocate)(size_t), void (*release)(void *),
+                                    uint8_t **out, size_t *out_size);
+
+    /**
+     * Makes the salted record of @p password with @p rights, as volumes without DR-DOS's fields keep it.
+     * FS_NAME_INVALID for a blank password.
+     */
+    fs_status fs_password_make(uint16_t rights, const char *password, const uint8_t salt[FS_PASSWORD_SALT],
+                               fs_password *out);
+
     /** SHA-256 (FIPS 180-4). */
     void fs_sha256(const void *data, size_t length, uint8_t digest[32]);
 

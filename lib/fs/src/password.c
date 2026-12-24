@@ -180,7 +180,8 @@ static void drop(password_file *f, const char *name)
     f->size -= length;
 }
 
-static fs_status append(fs_volume *volume, password_file *f, const char *name, const uint8_t *record)
+static fs_status append_with(void *(*allocate)(size_t), void (*release)(void *), password_file *f, const char *name,
+                             const uint8_t *record)
 {
     size_t length = base_strlen(name);
     size_t needed = (f->size ? f->size : sizeof(magic)) + RECORD_FIXED + length;
@@ -189,13 +190,14 @@ static fs_status append(fs_volume *volume, password_file *f, const char *name, c
 
     if(needed > f->capacity)
     {
-        uint8_t *grown = volume->device.allocate(needed);
+        uint8_t *grown = allocate(needed);
 
         if(!grown) return FS_NO_MEMORY;
 
         if(f->size) base_memcpy(grown, f->data, f->size);
 
-        unload(volume, f);
+        if(f->data) release(f->data);
+
         f->data     = grown;
         f->capacity = needed;
     }
@@ -212,6 +214,9 @@ static fs_status append(fs_volume *volume, password_file *f, const char *name, c
     f->size += RECORD_FIXED + length;
     return FS_OK;
 }
+
+static fs_status append(fs_volume *volume, password_file *f, const char *name, const uint8_t *record)
+{ return append_with(volume->device.allocate, volume->device.free, f, name, record); }
 
 /** Writes the file back: removed when no record is left, made hidden and system when new. */
 static fs_status store(fs_volume *volume, const fs_entry *directory, password_file *f)
@@ -358,6 +363,98 @@ fs_status fs_password_set_level(fs_volume *volume, const fs_entry *directory, co
 
     unload(volume, &f);
     return status;
+}
+
+/** A record's bytes, from a password. */
+static void record_of(const fs_password *password, uint8_t record[RECORD_FIXED])
+{
+    put16(record, password->rights);
+    put16(record + 2, 0);
+    base_memcpy(record + 4, password->salt, FS_PASSWORD_SALT);
+    base_memcpy(record + 4 + FS_PASSWORD_SALT, password->hash, FS_PASSWORD_HASH);
+}
+
+fs_status fs_password_file_find(const uint8_t *data, size_t size, const char *name, fs_password *out)
+{
+    password_file f = {(uint8_t *)data, size, size, size != 0, {0}};
+
+    base_memset(out, 0, sizeof(*out));
+
+    if(!size) return FS_OK;
+
+    if(size < sizeof(magic) || base_memcmp(data, magic, sizeof(magic))) return FS_CORRUPT;
+
+    size_t at = find(&f, name);
+
+    if(at < f.size)
+    {
+        out->rights = get16(data + at);
+        base_memcpy(out->salt, data + at + 4, FS_PASSWORD_SALT);
+        base_memcpy(out->hash, data + at + 4 + FS_PASSWORD_SALT, FS_PASSWORD_HASH);
+    }
+
+    return FS_OK;
+}
+
+fs_status fs_password_file_edit(const uint8_t *data, size_t size, const char *name, const char *new_name,
+                                const fs_password *record, void *(*allocate)(size_t), void (*release)(void *),
+                                uint8_t **out, size_t *out_size)
+{
+    password_file f;
+
+    base_memset(&f, 0, sizeof(f));
+    *out      = NULL;
+    *out_size = 0;
+
+    if(size && (size < sizeof(magic) || base_memcmp(data, magic, sizeof(magic)))) return FS_CORRUPT;
+
+    if(size)
+    {
+        if(!(f.data = allocate(size))) return FS_NO_MEMORY;
+
+        base_memcpy(f.data, data, size);
+        f.size = f.capacity = size;
+    }
+
+    if(name) drop(&f, name);
+
+    fs_status status = FS_OK;
+
+    if(record && new_name)
+    {
+        uint8_t bytes[RECORD_FIXED];
+
+        drop(&f, new_name);
+        record_of(record, bytes);
+        status = append_with(allocate, release, &f, new_name, bytes);
+    }
+
+    // Nothing but the magic left: the file goes.
+    if(status != FS_OK || f.size <= sizeof(magic))
+    {
+        if(f.data) release(f.data);
+
+        return status;
+    }
+
+    *out      = f.data;
+    *out_size = f.size;
+    return FS_OK;
+}
+
+fs_status fs_password_make(uint16_t rights, const char *password, const uint8_t salt[FS_PASSWORD_SALT],
+                           fs_password *out)
+{
+    uint8_t field[FS_DRDOS_PASSWORD_LENGTH];
+
+    base_memset(out, 0, sizeof(*out));
+
+    if(!fs_drdos_password_field(password, field)) return FS_NAME_INVALID;
+
+    out->rights = rights;
+    base_memcpy(out->salt, salt, FS_PASSWORD_SALT);
+    salted(field, salt, out->hash);
+    return FS_OK;
 }
 
 fs_status fs_password_forget(fs_volume *volume, const fs_entry *directory, const char *name)

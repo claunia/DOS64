@@ -1,0 +1,498 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file router_tests.cpp
+ * @brief Unit tests of the IFS manager's router with a fake file system driver (D392).
+ *
+ * The fake FSD keeps a directory of files in memory, takes volumes whose first sector starts with its letter, and
+ * records how it was called: the router's poll, its error codes, its splitting of transfers, its searches started
+ * again from a position, and its VPBs' users.
+ */
+
+#include <algorithm>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+extern "C"
+{
+#include "fs/ifs.h"
+}
+
+namespace
+{
+struct FakeFile
+{
+    std::string          name;
+    std::vector<uint8_t> data;
+    unsigned long long   id;
+};
+
+struct Fake
+{
+    char                  letter;  ///< The first byte of the volumes it takes.
+    std::vector<FakeFile> files;
+    std::vector<int>      mounts;  ///< The flags of FS_MOUNT, in order.
+    int                   reads = 0, largest_read = 0, closes[3] = {0, 0, 0}, ctl = 0, exits = 0;
+    unsigned long long    resumed_at = 0;
+};
+
+Fake fakes[2];
+
+Fake *fake_of(unsigned short hvpb)
+{
+    const ifs_fsd *fsd = ifs_fsd_of(hvpb);
+
+    return fsd && fsd->name[0] == 'A' ? &fakes[0] : &fakes[1];
+}
+
+const FakeFile *find(Fake *f, const char *name)
+{
+    const char *last = std::strrchr(name, '\\');
+
+    for(auto &file : f->files)
+        if(last && !strcasecmp(file.name.c_str(), last + 1)) return &file;
+
+    return nullptr;
+}
+
+template <int N>
+int fake_mount(unsigned short flag, vpfsi *fsi, vpfsd *, unsigned short, char *boot)
+{
+    fakes[N].mounts.push_back(flag);
+
+    if(flag != MOUNT_MOUNT) return 0;
+
+    if(!boot || boot[0] != fakes[N].letter) return ERROR_VOLUME_NOT_MOUNTED;
+
+    fsi->vpi_vid = (unsigned long)(unsigned char)boot[1];
+    std::snprintf(fsi->vpi_text, sizeof(fsi->vpi_text), "VOL%c", boot[1]);
+    return 0;
+}
+
+void status_of(const FakeFile &file, FILESTATUS_DOS64 *fs)
+{
+    std::memset(fs, 0, sizeof(*fs));
+    fs->cbFile      = file.data.size();
+    fs->ullFileId   = file.id;
+    fs->attrFile    = FS_ATTR_ARCHIVE;
+    fs->ftLastWrite = {2026, 12, 24, 10, 0, 0, 50};
+    std::snprintf(fs->szShortName, sizeof(fs->szShortName), "%.8s", file.name.c_str());
+}
+
+int fake_pathinfo(unsigned short flag, cdfsi *cdi, cdfsd *, char *name, unsigned short, unsigned short level,
+                  char *data, unsigned short size)
+{
+    // A device that fails under the FSD: whatever it returns is the device's error.
+    if(std::strstr(name, "IOFAIL"))
+    {
+        ifs_note_io_failure();
+        return ERROR_FILE_NOT_FOUND;
+    }
+
+    if(std::strstr(name, "OWN")) return 0xEF01;
+
+    const FakeFile *file = find(fake_of(cdi->cdi_hVPB), name);
+
+    if(!file) return std::strchr(name + 3, '\\') ? ERROR_PATH_NOT_FOUND : ERROR_FILE_NOT_FOUND;
+
+    if(level == FIL_CASEPRESERVED)
+    {
+        std::snprintf(data, size, "%c:\\%s", name[0], file->name.c_str());
+        return 0;
+    }
+
+    if(level != FIL_DOS64 || flag != PI_RETRIEVE) return ERROR_NOT_SUPPORTED;
+
+    if(size < sizeof(FILESTATUS_DOS64)) return ERROR_BUFFER_OVERFLOW;
+
+    status_of(*file, (FILESTATUS_DOS64 *)data);
+    return 0;
+}
+
+struct Open
+{ const FakeFile *file; };
+
+int fake_opencreate(cdfsi *cdi, cdfsd *, char *name, unsigned short, sffsi *fsi, sffsd *fsd, unsigned long,
+                    unsigned short, unsigned short *action, unsigned short, char *, unsigned short *)
+{
+    const FakeFile *file = find(fake_of(cdi->cdi_hVPB), name);
+
+    if(!file) return ERROR_FILE_NOT_FOUND;
+
+    std::memcpy(fsd->sfd_work, &file, sizeof(file));
+    fsi->sfi_sizel  = (long long)file->data.size();
+    fsi->sfi_fileid = file->id;
+    *action         = FILE_EXISTED;
+    return 0;
+}
+
+int fake_read(sffsi *fsi, sffsd *fsd, char *data, unsigned long *length, unsigned short)
+{
+    const FakeFile *file;
+    Fake           *f = fake_of(fsi->sfi_hVPB);
+
+    std::memcpy(&file, fsd->sfd_work, sizeof(file));
+    f->reads++;
+
+    if((int)*length > f->largest_read) f->largest_read = (int)*length;
+
+    unsigned long left = fsi->sfi_positionl >= (long long)file->data.size()
+                             ? 0
+                             : (unsigned long)(file->data.size() - (size_t)fsi->sfi_positionl);
+    unsigned long done = std::min<unsigned long>(*length, left);
+
+    std::memcpy(data, file->data.data() + fsi->sfi_positionl, done);
+    fsi->sfi_positionl += (long long)done;
+    *length = done;
+    return 0;
+}
+
+int fake_close(unsigned short type, unsigned short, sffsi *fsi, sffsd *)
+{
+    fake_of(fsi->sfi_hVPB)->closes[type]++;
+    return 0;
+}
+
+/** A search: its directory's next file, in fsd_work. */
+int fake_findsome(Fake *f, fsfsd *fsd, char *data, unsigned short size, unsigned short *count, unsigned short flags)
+{
+    size_t next;
+
+    std::memcpy(&next, fsd->fsd_work, sizeof(next));
+
+    if(next >= f->files.size())
+    {
+        *count = 0;
+        return ERROR_NO_MORE_FILES;
+    }
+
+    const FakeFile &file   = f->files[next];
+    size_t          needed = FINDBUF_DOS64_SIZE(file.name.size()) + ((flags & FF_GETPOS) ? 8 : 0);
+
+    if(needed > size) return ERROR_BUFFER_OVERFLOW;
+
+    unsigned long long position = next + 100;
+
+    if(flags & FF_GETPOS)
+    {
+        std::memcpy(data, &position, 8);
+        data += 8;
+    }
+
+    auto *record = (FINDBUF_DOS64 *)data;
+
+    status_of(file, &record->fs);
+    record->cbName = (unsigned short)file.name.size();
+    std::strcpy(record->szName, file.name.c_str());
+
+    next++;
+    std::memcpy(fsd->fsd_work, &next, sizeof(next));
+    *count = 1;
+    return 0;
+}
+
+int fake_findfirst(cdfsi *cdi, cdfsd *, char *, unsigned short, unsigned short, fsfsi *, fsfsd *fsd, char *data,
+                   unsigned short size, unsigned short *count, unsigned short level, unsigned short flags)
+{
+    size_t start = 0;
+
+    if(level != FIL_DOS64) return ERROR_NOT_SUPPORTED;
+
+    std::memcpy(fsd->fsd_work, &start, sizeof(start));
+    return fake_findsome(fake_of(cdi->cdi_hVPB), fsd, data, size, count, flags);
+}
+
+int fake_findnext(fsfsi *fsi, fsfsd *fsd, char *data, unsigned short size, unsigned short *count, unsigned short,
+                  unsigned short flags)
+{ return fake_findsome(fake_of(fsi->fsi_hVPB), fsd, data, size, count, flags); }
+
+int fake_findfromname(fsfsi *fsi, fsfsd *fsd, char *data, unsigned short size, unsigned short *count, unsigned short,
+                      unsigned long long position, char *, unsigned short flags)
+{
+    size_t next = (size_t)(position - 100 + 1);
+
+    fake_of(fsi->fsi_hVPB)->resumed_at = position;
+    std::memcpy(fsd->fsd_work, &next, sizeof(next));
+    return fake_findsome(fake_of(fsi->fsi_hVPB), fsd, data, size, count, flags);
+}
+
+int fake_findclose(fsfsi *, fsfsd *) { return 0; }
+
+int fake_fsctl(union argdat *arg, unsigned short type, unsigned short func, char *, unsigned long, unsigned long *,
+               char *, unsigned long, unsigned long *)
+{
+    if(type == FSCTL_ARG_NULL && func == FSCTL_FUNC_CODEPAGE) fakes[arg->fsdname.pName[0] == 'A' ? 0 : 1].ctl++;
+
+    return 0;
+}
+
+template <int N>
+void fake_exit(unsigned short, unsigned long long, unsigned short)
+{ fakes[N].exits++; }
+
+ifs_fsd first_fsd, second_fsd;
+
+void fill(ifs_fsd &fsd, const char *name)
+{
+    std::memset(&fsd, 0, sizeof(fsd));
+    std::strcpy(fsd.name, name);
+    fsd.attribute    = FSA_LARGEFILE | FSA_LVL7 | FSA_VERSION(DOS64_IFS_VERSION);
+    fsd.pathinfo     = fake_pathinfo;
+    fsd.opencreate   = fake_opencreate;
+    fsd.read         = fake_read;
+    fsd.close        = fake_close;
+    fsd.findfirst    = fake_findfirst;
+    fsd.findnext     = fake_findnext;
+    fsd.findfromname = fake_findfromname;
+    fsd.findclose    = fake_findclose;
+    fsd.fsctl        = fake_fsctl;
+}
+
+class Router : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite()
+    {
+        fill(first_fsd, "ALPHA");
+        fill(second_fsd, "BETA");
+        first_fsd.mount  = fake_mount<0>;
+        second_fsd.mount = fake_mount<1>;
+        first_fsd.exit   = fake_exit<0>;
+        second_fsd.exit  = fake_exit<1>;
+        ifs_register(&first_fsd);
+        ifs_register(&second_fsd);
+    }
+
+    void SetUp() override
+    {
+        fakes[0]       = Fake{'A', {}, {}};
+        fakes[1]       = Fake{'B', {}, {}};
+        fakes[1].files = {
+            {        "README.TXT", {'H', 'e', 'l', 'l', 'o', ',', ' ', 'I', 'F', 'S'}, 7},
+            {"Long File Name.txt",                                              {'x'}, 8},
+            {         "THIRD.BIN",                                                 {}, 9}
+        };
+    }
+
+    void TearDown() override
+    {
+        for(unsigned short h = 1; h <= IFS_VPBS; h++)
+            if(ifs_vpb_get(h)) ifs_release(h);
+    }
+
+    unsigned short mount(const char *boot, fs_status expected = FS_OK)
+    {
+        unsigned short hvpb        = 0;
+        char           sector[512] = {};
+
+        std::memcpy(sector, boot, std::strlen(boot));
+        EXPECT_EQ(ifs_mount(nullptr, 512, 2048, 0, 2, sector, &hvpb), expected);
+        return hvpb;
+    }
+
+    static void target(ifs_target &t, unsigned short hvpb, const char *name)
+    {
+        std::memset(&t, 0, sizeof(t));
+        t.drive          = 2;
+        t.hvpb           = hvpb;
+        t.cur_end        = 0xFFFF;
+        t.cdfsi.cdi_hVPB = hvpb;
+        t.cdfsi.cdi_end  = 2;
+        std::strcpy(t.cdfsi.cdi_curdir, "C:\\");
+        std::snprintf(t.name, sizeof(t.name), "%s", name);
+    }
+};
+}  // namespace
+
+TEST_F(Router, PollsTheDriversInTheirOrderUntilOneTakesTheVolume)
+{
+    unsigned short hvpb = mount("B1");
+
+    ASSERT_NE(hvpb, 0);
+    EXPECT_EQ(ifs_fsd_of(hvpb), &second_fsd);
+    EXPECT_EQ(fakes[0].mounts, std::vector<int>{MOUNT_MOUNT});
+    EXPECT_EQ(fakes[1].mounts, std::vector<int>{MOUNT_MOUNT});
+    EXPECT_EQ(std::string(ifs_vpb_get(hvpb)->fsi.vpi_text), "VOL1");
+    EXPECT_EQ(ifs_vpb_get(hvpb)->fsi.vpi_bsize, 512u);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->fsi.vpi_drive, 2);
+
+    // A volume none takes is no volume of DOS's, and leaves no VPB behind.
+    mount("Z1", FS_NOT_FS);
+    EXPECT_EQ(ifs_find_fsd("beta"), &second_fsd);
+    EXPECT_EQ(ifs_next_fsd(nullptr), &first_fsd);
+    EXPECT_EQ(ifs_next_fsd(&first_fsd), &second_fsd);
+}
+
+TEST_F(Router, TellsTheSameVolumeByItsNumberAndLabel)
+{
+    unsigned short a = mount("B1"), b = mount("B1"), c = mount("B2");
+
+    EXPECT_TRUE(ifs_same_volume(a, b));
+    EXPECT_FALSE(ifs_same_volume(a, c));
+
+    // Its medium gone, a volume is told so, and let go once released.
+    ifs_volume_removed(c);
+    EXPECT_TRUE(ifs_vpb_get(c)->removed);
+    ifs_release(c);
+    EXPECT_EQ(ifs_vpb_get(c), nullptr);
+    EXPECT_EQ(fakes[1].mounts.back(), MOUNT_RELEASE);
+    EXPECT_EQ(fakes[1].mounts[fakes[1].mounts.size() - 2], MOUNT_VOL_REMOVED);
+}
+
+TEST_F(Router, TurnsTheDriversErrorsIntoStatuses)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    fs_entry       entry;
+
+    target(t, hvpb, "C:\\README.TXT");
+    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
+    EXPECT_EQ(entry.size, 10u);
+    EXPECT_EQ(entry.id, 7u);
+    EXPECT_EQ(entry.position, 7u);
+    EXPECT_EQ(entry.modified.year, 2026);
+    EXPECT_EQ(entry.modified.hundredths, 50);
+    EXPECT_STREQ(entry.short_name, "README.T");
+
+    target(t, hvpb, "C:\\NONE.TXT");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_NOT_FOUND);
+    target(t, hvpb, "C:\\NODIR\\NONE.TXT");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_NOT_DIRECTORY);
+
+    // An error met after the device failed is the device's, whatever the driver said.
+    target(t, hvpb, "C:\\IOFAIL");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR);
+
+    // The next call starts afresh; a driver's own code is a general failure.
+    target(t, hvpb, "C:\\OWN");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_CORRUPT);
+    EXPECT_EQ(ifs_status(ERROR_ACCESS_DENIED), FS_LOCKED);
+    EXPECT_EQ(ifs_status(ERROR_DIR_NOT_EMPTY), FS_NOT_EMPTY);
+    EXPECT_EQ(ifs_status(112), FS_NO_SPACE);
+}
+
+TEST_F(Router, GivesTheNamesAsTheDiskHasThem)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    char           named[FS_PATH_MAX];
+
+    target(t, hvpb, "C:\\long file name.TXT");
+    ASSERT_EQ(ifs_named(&t, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "C:\\Long File Name.txt");
+
+    // A driver that does not keep the case gives the name as it was written, once it is found.
+    second_fsd.attribute &= ~FSA_LVL7;
+    EXPECT_EQ(ifs_named(&t, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "C:\\long file name.TXT");
+    second_fsd.attribute |= FSA_LVL7;
+}
+
+TEST_F(Router, OpensReadsAndClosesCountingTheVolumesUsers)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    ifs_file       file;
+    char           buffer[32] = {};
+    size_t         done;
+
+    target(t, hvpb, "C:\\README.TXT");
+    ASSERT_EQ(ifs_open(&t, DOS64_OPEN_READ, OPEN_ACTION_OPEN_IF_EXISTS | OPEN_ACTION_FAIL_IF_NEW, 0, &file, nullptr),
+              FS_OK);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 1u);
+    EXPECT_EQ(file.fsi.sfi_fileid, 7u);
+    EXPECT_EQ(file.fsi.sfi_sizel, 10);
+
+    // Fewer bytes than asked are the end of the file, where the driver is not asked again.
+    ASSERT_EQ(ifs_read(&file, buffer, sizeof(buffer), &done), FS_OK);
+    EXPECT_EQ(done, 10u);
+    EXPECT_STREQ(buffer, "Hello, IFS");
+    EXPECT_EQ(file.fsi.sfi_positionl, 10);
+    EXPECT_EQ(fakes[1].reads, 1);
+    EXPECT_EQ(ifs_read(&file, buffer, sizeof(buffer), &done), FS_OK);
+    EXPECT_EQ(done, 0u);
+
+    ifs_close(&file, FS_CL_ORDINARY);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 1u);
+    ifs_close(&file, FS_CL_FORSYS);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 0u);
+    EXPECT_EQ(fakes[1].closes[FS_CL_ORDINARY], 1);
+    EXPECT_EQ(fakes[1].closes[FS_CL_FORSYS], 1);
+
+    // The kernel checks a local driver's sharing modes and locks itself.
+    EXPECT_FALSE(ifs_remote_shares(&file));
+    EXPECT_FALSE(ifs_remote_locks(&file));
+}
+
+TEST_F(Router, SearchesAndStartsThemAgainFromWhereTheyWere)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    ifs_search     search;
+    fs_entry       entry;
+    uint64_t       position;
+
+    target(t, hvpb, "C:\\*");
+    ASSERT_EQ(ifs_find_first(&t, FS_ATTR_DIRECTORY, &search, &entry, &position), FS_OK);
+    EXPECT_STREQ(entry.name, "README.TXT");
+    EXPECT_EQ(position, 100u);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 1u);
+    ASSERT_EQ(ifs_find_next(&search, &entry, &position), FS_OK);
+    EXPECT_STREQ(entry.name, "Long File Name.txt");
+    ifs_find_close(&search);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 0u);
+
+    // Closed to make room, it goes on after its last entry.
+    ASSERT_EQ(ifs_find_resume(&t, FS_ATTR_DIRECTORY, position, "Long File Name.txt", &search, &entry, &position),
+              FS_OK);
+    EXPECT_EQ(fakes[1].resumed_at, 101u);
+    EXPECT_STREQ(entry.name, "THIRD.BIN");
+    EXPECT_EQ(ifs_find_next(&search, &entry, &position), FS_END);
+    ifs_find_close(&search);
+    EXPECT_EQ(ifs_vpb_get(hvpb)->users, 0u);
+}
+
+TEST_F(Router, SendsWhatConcernsEveryDriverToEach)
+{
+    uint16_t codepage = 850;
+
+    ifs_fsctl_all(FSCTL_FUNC_CODEPAGE, &codepage, sizeof(codepage));
+    EXPECT_EQ(fakes[0].ctl, 1);
+    EXPECT_EQ(fakes[1].ctl, 1);
+
+    ifs_exit(42);
+    EXPECT_EQ(fakes[0].exits, 1);
+    EXPECT_EQ(fakes[1].exits, 1);
+}
+
+TEST_F(Router, RunsOutOfVolumesWithoutLosingTrack)
+{
+    std::vector<unsigned short> taken;
+
+    for(int i = 0; i < IFS_VPBS; i++) taken.push_back(ifs_vpb_new(&second_fsd, 3));
+
+    EXPECT_EQ(ifs_vpb_new(&second_fsd, 3), 0);
+    mount("B1", FS_NO_MEMORY);
+    ifs_release(taken[5]);
+    EXPECT_EQ(ifs_vpb_new(&second_fsd, 3), taken[5]);
+}
