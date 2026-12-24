@@ -11133,3 +11133,42 @@ in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
 - **What it does not do**, as GRUB does not: verify the checksums of trees and data, read encrypted extents, or read
   volumes with the raid-stripe tree or extent tree v2, which the mount refuses. Only one call runs at a time, for all
   volumes: GRUB keeps its last error in a global.
+
+### D396: UDF is read through libudfread's layers with DOS64's patches, and its MS-DOS names are UDF's own
+
+2026-12-24. M30's `UDF.IFS` reads UDF with VideoLAN's libudfread (`third_party/libudfread`, 1.3.0 as prepared for
+release, LGPL-2.1-or-later), of which it takes the volume and file structure layers only: `ecma167.c`, `udf_volume.c`
+and `udf_fs.c`. Its public interface, `udfread.c`, is left out: it finds files through a cache of the whole tree,
+gives names in modified UTF-8 and neither attributes nor times, and needs the C library's files, `getenv()`,
+`strtok_r()` and threads. The reader that takes its place, `drivers/fs/udf/udf.c`, is the part of the driver that does
+not depend on the IFS interface, and is unit tested on the host.
+
+- **DOS64's changes are patches** (`drivers/fs/udf/patches`), applied to a copy of the files when building, as the
+  imported programs' are, and licensed as libudfread is. They give it what it lacked: no C library (`udfenv.h`: its
+  memory comes from the program that links it, the kernel's heap in `UDF.IFS`, the C library's in the tests); logical
+  blocks of 512 to 4096 bytes, as hard disks are formatted, with its buffers off the kernel's stack; every partition
+  map, each block mapped through its partition's: sparable, through the newest valid sparing table; virtual, through
+  the VAT of UDF 1.50 or 2.00, found in the last block recorded or up to 15 before it; and metadata, through all the
+  Metadata File's extents, and its mirror's when the Metadata File fails; directories of several extents; names kept
+  as recorded, in OSTA CS0; the attributes and times of file entries; and ICB strategy 4096.
+- **The reader** gives the volume its blocks from the device's sectors, the block size being the one at which an
+  anchor is found, as large as the sector size or larger; finds entries by path, lists directories and reads files;
+  gives long names in UTF-8, times as recorded with their offset from UTC, and MS-DOS attributes: hidden from the file
+  identifier, system and archive from the ICB's flags, read-only when no one has the permission to write.
+- **8.3 names come from the file system**, as FAT's do: UDF defines how MS-DOS sees a long name (UDF 2.60 4.2.2.1.1),
+  its first four characters, `#` and three base-41 digits of the CRC of its Unicode name, then its extension. The name
+  depends on the long name alone, so it needs no list of the names already given in a directory, as `lib/fs`'s aliases
+  of ISO 9660 do. The reader gives each entry its name and finds entries by it. Characters outside ASCII count as ones
+  MS-DOS cannot show, as the reader does not know the code page; the CRC is taken over the UTF-16 units most
+  significant byte first, which UDF does not say; and a device's name gets a CRC as UDF suggests. Whether `UDF.IFS`
+  gives programs these names or the IFS manager its own is for the IFS interface's decision; the reader has them for
+  either.
+- **Test images**: mkudffs makes empty volumes only. Linux's UDF driver fills those it writes (hard disks, CDs and DVDs
+  made writable while written, CD-RWs); `tests/unit/udf/images/udfimage.py` adds the files to discs written once, with
+  a new VAT, which Linux does not write, moves a packet of a CD-RW to its spare area, and turns two volumes into ones
+  with a metadata partition, which mkudffs does not make, its Metadata File's extents in reverse order. The images are
+  kept compressed in the repository, about 170 KB for sixteen.
+- **Left out**: a second partition descriptor (a volume of a read-only and an overwritable partition reads the first);
+  named streams and extended attributes; symbolic links, listed but not followed; earlier VATs; and the last session
+  of a disc of several: the reader looks for the anchor in block 256 and at the end of what the device gives it, not
+  from the start of the last session.
