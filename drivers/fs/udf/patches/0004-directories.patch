@@ -1,0 +1,174 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+A change to libudfread, licensed as libudfread is, under the GNU Lesser General Public License, version 2.1 or
+later; see <https://www.gnu.org/licenses/>.
+
+Directories read whole, all their extents, as identifiers may cross blocks and extents, where libudfread read only
+the first extent; their identifiers kept as recorded, in OSTA CS0, for DOS64 to make UTF-8 and MS-DOS names of them,
+in place of libudfread's modified UTF-8.
+diff --git a/src/udf_fs.c b/src/udf_fs.c
+index a3bf0f6..88f248e 100644
+--- a/src/udf_fs.c
++++ b/src/udf_fs.c
+@@ -892,24 +892,23 @@ static int _parse_dir_file(struct udf_fs *fs, const uint8_t *data, uint32_t leng
+             continue;
+         }
+ 
++        /* DOS64: the identifier kept as recorded, in OSTA CS0, for the caller to convert.
++         * Compression IDs 254 and 255 (UDF 2.1.1) and empty identifiers are skipped. */
++        if (fid.filename_len < 2 || (fid.filename[0] != 8 && fid.filename[0] != 16)) {
++            udf_error("skipping file identifier (encoding: 0x%02x, %u bytes)\n", fid.filename[0], fid.filename_len);
++            continue;
++        }
++
+         dir->files[dir->num_entries].characteristic = fid.characteristic;
+         dir->files[dir->num_entries].icb = fid.icb;
+-        dir->files[dir->num_entries].filename = udf_cs0_to_mutf8(fid.filename, fid.filename_len);
++        dir->files[dir->num_entries].filename_len = fid.filename_len;
++        dir->files[dir->num_entries].filename = (uint8_t *)malloc(fid.filename_len);
+ 
+         if (!dir->files[dir->num_entries].filename) {
+-            udf_error("error converting file name (encoding: 0x%02x)\n", fid.filename[0]);
+-            continue;
+-        }
+-
+-        /* Skip empty file identifiers.
+-         * Not strictly compilant (?), \0 is allowed in
+-         * ECMA167 file identifier.
+-         */
+-        if (!dir->files[dir->num_entries].filename[0]) {
+-            udf_error("skipping empty file identifier\n");
+-            free(dir->files[dir->num_entries].filename);
+-            continue;
++            udf_error("out of memory\n");
++            return -1;
+         }
++        memcpy(dir->files[dir->num_entries].filename, fid.filename, fid.filename_len);
+ 
+         dir->num_entries++;
+     }
+@@ -917,63 +916,6 @@ static int _parse_dir_file(struct udf_fs *fs, const uint8_t *data, uint32_t leng
+     return 0;
+ }
+ 
+-/* best effort check: is the first block of the extent entirely zeroed ? */
+-static int _is_zero_block(struct udf_fs *fs, const struct long_ad *loc)
+-{
+-    uint8_t  buf[fs->ecma.block_size];
+-    int      part_idx;
+-    uint32_t lba, i;
+-
+-    part_idx = _partition_index(&fs->part, loc->partition);
+-    if (part_idx < 0) {
+-        return 0;
+-    }
+-
+-    lba = fs->part.p[part_idx].lba + loc->lba;
+-    if (fs->input->read(fs->input, lba, buf, 1, 0) != 1) {
+-        return 0;
+-    }
+-
+-    for (i = 0; i < fs->ecma.block_size; i++) {
+-        if (buf[i]) {
+-            return 0;
+-        }
+-    }
+-
+-    udf_log("directory extent at part %u lba %u is zeroed\n", loc->partition, loc->lba);
+-    return 1;
+-}
+-
+-static int _read_dir_file(struct udf_fs *fs, const struct long_ad *loc,
+-                          struct udf_dir_entries *dir)
+-{
+-    int             result;
+-    uint8_t        *data;
+-    int             tag_id;
+-
+-    udf_trace("directory size %u bytes\n", loc->length);
+-
+-    data = _read_metadata(fs, loc, &tag_id);
+-    if (!data) {
+-        /* a directory extent that is entirely zeroed holds no descriptors:
+-         * treat it as an empty directory instead of an error (best effort
+-         * on damaged / interrupted-write discs) */
+-        if (_is_zero_block(fs, loc)) {
+-            return 0;
+-        }
+-        udf_error("reading directory file failed\n");
+-        return -1;
+-    }
+-
+-    result = _parse_dir_file(fs, data, loc->length, dir);
+-    if (result < 0) {
+-        udf_error("failed parsing directory file\n");
+-    }
+-
+-    free(data);
+-    return result;
+-}
+-
+ int udf_read_dir(struct udf_fs *fs, const struct long_ad *icb,
+                  struct udf_dir_entries *dir)
+ {
+@@ -993,7 +935,11 @@ int udf_read_dir(struct udf_fs *fs, const struct long_ad *icb,
+     }
+ 
+     if (fe->content_inline) {
+-        result = _parse_dir_file(fs, &fe->u.data.content[0], fe->u.data.information_length, dir);
++        uint32_t length = fe->u.data.information_length;
++        if (fe->length < length) {
++            length = (uint32_t)fe->length;
++        }
++        result = _parse_dir_file(fs, &fe->u.data.content[0], length, dir);
+         if (result < 0) {
+             udf_error("failed parsing inline directory file\n");
+         }
+@@ -1004,11 +950,27 @@ int udf_read_dir(struct udf_fs *fs, const struct long_ad *icb,
+         result = 0;
+ 
+     } else {
+-        if (fe->u.ads.num_ad > 1) {
+-            udf_error("unsupported fragmented directory file\n");
+-            /* will read only first extent */
++        /* DOS64: the whole directory, all its extents. Descriptors may cross blocks and extents. */
++        uint32_t blocks = (uint32_t)((fe->length + fs->ecma.block_size - 1) / fs->ecma.block_size);
++        uint8_t *data;
++
++        if (fe->length > 0x40000000) {
++            udf_error("directory too large\n");
++        } else if (!blocks) {
++            result = 0;
++        } else if (!(data = (uint8_t *)malloc((size_t)blocks * fs->ecma.block_size))) {
++            udf_error("out of memory\n");
++        } else {
++            if (udf_read_file_blocks(fs, fe, data, 0, blocks, 0) != blocks) {
++                udf_error("reading directory file failed\n");
++            } else {
++                result = _parse_dir_file(fs, data, (uint32_t)fe->length, dir);
++                if (result < 0) {
++                    udf_error("failed parsing directory file\n");
++                }
++            }
++            free(data);
+         }
+-        result = _read_dir_file(fs, &fe->u.ads.ad[0], dir);
+     }
+ 
+     free_file_entry(&fe);
+diff --git a/src/udf_fs.h b/src/udf_fs.h
+index 94bf439..8b3470c 100644
+--- a/src/udf_fs.h
++++ b/src/udf_fs.h
+@@ -64,7 +64,8 @@ int udf_load_partitions(struct udf_fs *fs);
+  */
+ 
+ struct udf_file_identifier {
+-    char           *filename;       /* MUTF-8 */
++    uint8_t        *filename;       /* DOS64: as recorded, in OSTA CS0 */
++    uint8_t         filename_len;   /* DOS64: its length in bytes, the compression ID included */
+     struct long_ad  icb;            /* location of file entry */
+     uint8_t         characteristic; /* CHAR_FLAG_* */
+ };
+--
