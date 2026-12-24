@@ -195,6 +195,12 @@ needed its Users & Groups Data File removed from the Preferences folder.
 
 ## Microsoft's UAMs: what is still to do
 
+The Macintosh clients for the captures are unpacked in `base/` and boot in LEMU straight from there with `-snapshot`
+(checked to the Finder): Mac OS 7.6.1 and 8.1 on LEMU's `build-q800/qemu-system-m68k` (`-M q800 -bios
+Quadra800.rom`, the PRAM as an `if=mtd` drive and the disk on SCSI ID 1, as their `run.sh` says), Mac OS 9.2.2 and Mac
+OS X 10.2.8 on `build/qemu-system-ppc -M mac99`. Mac OS 9.1 (`base/Mac OS 9.1`) is the English one above. Mac OS X
+10.3.9 and 10.4.11 are not unpacked yet (10.4.11 is 5.5 GB).
+
 Capturing Microsoft's UAM logons needs a Macintosh client with the Microsoft UAM (from the server's Microsoft UAM
 Volume) talking to a Services for Macintosh server. `start-vm.sh`'s `LAN=1` gives each VM a second card on one QEMU
 multicast network (230.0.0.1:15400) for that, and `CAPTURE=file.pcap` keeps every frame of the VM's first card;
