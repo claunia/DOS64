@@ -139,10 +139,24 @@ static fsd_open **open_of(struct sffsd *psffsd) { return (fsd_open **)(void *)ps
 
 static fsd_search **search_of(struct fsfsd *pfsfsd) { return (fsd_search **)(void *)pfsfsd->fsd_work; }
 
-/** The part of a canonical name the volume walks: "\DIR\FILE" of "C:\DIR\FILE". */
+/** The length of a UNC name's "\\\\server\\share", or 0 for a name with a drive. */
+static size_t share_length(const char *name)
+{
+    if(name[0] != '\\' || name[1] != '\\') return 0;
+
+    const char *share = base_strchr(name + 2, '\\');
+    const char *end   = share ? base_strchr(share + 1, '\\') : NULL;
+
+    return share ? end ? (size_t)(end - name) : base_strlen(name) : base_strlen(name);
+}
+
+/** The part of a canonical name the volume walks: "\DIR\FILE" of "C:\DIR\FILE" or of "\\\\SERVER\\SHARE\\DIR\\FILE". */
 static const char *on_volume(const char *name)
 {
-    if(name[0] && name[1] == ':') name += 2;
+    if(name[0] && name[1] == ':')
+        name += 2;
+    else
+        name += share_length(name);
 
     return *name ? name : "\\";
 }
@@ -1254,14 +1268,15 @@ int fsd_pathinfo(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd
         else
             error = fsd_error(fs_walk_named(v, on_volume(pName), entry, named, sizeof(named)));
 
-        // The drive's letter, then the path as the disk names it.
-        if(!error && base_strlen(named) + 3 > cbData) error = ERROR_BUFFER_OVERFLOW;
+        // The drive's letter, or a UNC name's share, then the path as the disk names it.
+        size_t root = pName[1] == ':' ? 2 : share_length(pName);
+
+        if(!error && base_strlen(named) + root + 1 > cbData) error = ERROR_BUFFER_OVERFLOW;
 
         if(!error)
         {
-            pData[0] = pName[0];
-            pData[1] = ':';
-            base_strlcpy(pData + 2, named, (size_t)cbData - 2);
+            base_memcpy(pData, pName, root);
+            base_strlcpy(pData + root, named, (size_t)cbData - root);
         }
     }
     else if(cbData < sizeof(FILESTATUS_DOS64))
