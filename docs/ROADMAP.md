@@ -2131,11 +2131,13 @@ a program through the kernel's debugging system calls (D054); this milestone add
       that have no debugging information, with `Ctrl+Break` stopping a running program
 - [ ] Breakpoints on functions, on a file's lines and on addresses, with conditions and hit counts, enabled,
       disabled and listed, kept when a DLL is loaded later; watchpoints on variables and on memory
-- [ ] The call stack with each frame's function, arguments, file and line, moving between frames, and the locals of
+- [x] The call stack with each frame's function, arguments, file and line, moving between frames, and the locals of
       the frame chosen
-- [ ] Expressions in C and C++: variables, members, indexing, pointers and dereferencing, casts, arithmetic and
+      (DEBUG's .K, .F and .V, through DLLs and the C library, inlined calls as frames; in `tests/lemu/m29-inspect`)
+- [x] Expressions in C and C++: variables, members, indexing, pointers and dereferencing, casts, arithmetic and
       comparisons, registers, shown in their types (structures and classes expanded, arrays, strings, enumerations by
       name) and set; unit tested
+      (DEBUG's .P, .W, .WL and .WC; `dbg_expr_truth()` for breakpoints' conditions)
 - [x] The loaded DLLs listed with their bases and whether their debugging information was found
       (DEBUG's .DLL: the program and the DLLs it was linked with, with their ranges, paths and where their debugging
       information came from; in the M29 LEMU scenario, `tests/lemu/m29-debug`)
