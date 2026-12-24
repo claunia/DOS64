@@ -404,7 +404,7 @@ R [register]
 Description::
 Without a register, shows them all and the next instruction. With a register's name, shows its value and takes a new
 one; kbd:[Enter] alone keeps it. `R F` shows the flags by their names and takes the names of those to change, such as
-`ZR` or `CY`.
+`ZR` or `CY`. The x87, SSE, AVX and AVX-512 registers are shown by `.VR`.
 
 Example::
 +
@@ -425,7 +425,7 @@ NV UP EI PL NZ AC PO NC  -
 ....
 
 See Also::
-`T`, `G`
+`T`, `G`, `.VR`
 
 [.function]
 === S (Search)

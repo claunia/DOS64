@@ -17,9 +17,11 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests for DEBUG's full-screen view (apps/debug/viewlay.c): its layout, the kinds of its command lines, its
-# command line's editing and its panes' lines, built for the host.
+# command line's editing and its panes' lines, and the vector registers' text of .VR and its pane (apps/debug/vregs.c),
+# built for the host.
 
 set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
 
-dos64_add_unit_test(dbgview_tests SOURCES view_tests.cpp "${debug}/viewlay.c")
-target_include_directories(dbgview_tests PRIVATE "${debug}" "${PROJECT_SOURCE_DIR}/lib/tui/include")
+dos64_add_unit_test(dbgview_tests SOURCES view_tests.cpp vregs_tests.cpp "${debug}/viewlay.c" "${debug}/vregs.c")
+target_include_directories(dbgview_tests PRIVATE "${debug}" "${PROJECT_SOURCE_DIR}/lib/tui/include"
+                                                 "${PROJECT_SOURCE_DIR}/kernel/include")

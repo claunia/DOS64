@@ -9862,6 +9862,18 @@ command line and its panes' lines in `viewlay.c`, unit tested):
   view shows those; showing XMM, YMM and ZMM needs a debugging call of the kernel that reads the program's saved
   extended state, not added here.
 
+2026-12-24. **The vector registers** (`.VR`, `vregs.c`, unit tested), through D380's `DOS64_SYS_DEBUG_VECTORS`:
+
+- **`.VR [register]`**, a dot and a word as the family is, the V of vector before R's letter: without a register, the
+  x87 words and pointers, ST0 to ST7 (their 80 bits and their value), MXCSR and only the widest vector registers the
+  processor has, ZMM0 to ZMM31, YMM0 to YMM15 or XMM0 to XMM15, each holding the narrower ones, with K0 to K7 under
+  AVX-512; with one, that register alone: XMMn, YMMn and ZMMn also as floats and doubles, STn, MMn (physical register
+  n, as MMX names them, not ST(n)), Kn or MXCSR. A register the processor lacks says so; another name is an error.
+  Vector registers are written as numbers are, the most significant part first, in groups of 32 bits, and their lanes
+  in the same order. ST's value is converted to a double, enough to read it.
+- **Reading only.** The kernel's call writes them too, but DEBUG sets registers with `.P`, and its evaluator has no
+  vector types: `$xmm0` in expressions, and setting a vector register, are left for when they are needed.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

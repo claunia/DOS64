@@ -492,6 +492,52 @@ See Also::
 `.S`, `.N`, `.O`, `.BP`, `.K`, `.V`, `.W`
 
 [.function]
+=== .VR
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.VR
+.VR register
+....
+
+Description::
+indexterm:[.VR]
+Shows the program's x87, SSE, AVX and AVX-512 registers, as they were when it stopped: the x87 control, status and
+tag words, the opcode of its last instruction and the addresses of that instruction and its operand, `ST0` to `ST7`
+with their 80 bits and their values, `MXCSR`, and the widest vector registers the processor has, `ZMM0` to `ZMM31`
+with `K0` to `K7` under AVX-512, `YMM0` to `YMM15` under AVX, or else `XMM0` to `XMM15`. A vector register is written
+as a number, its most significant part first, in groups of 32 bits; a `ZMM` register takes two lines, its upper half
+first.
+
+Given a register, shows it alone: `XMM0` to `XMM15`, `YMM0` to `YMM15`, `ZMM0` to `ZMM31`, and `XMM16` to `XMM31` and
+`YMM16` to `YMM31` under AVX-512, each also as floats and as doubles, in the same order as its digits; `ST0` to `ST7`;
+`MM0` to `MM7`, the MMX registers, which are the x87 registers by their place in the processor rather than in the
+stack; `K0` to `K7`; or `MXCSR`. A register the processor lacks is said to be missing.
+
+Example::
++
+[%autofit]
+....
+-.VR XMM0
+XMM0  41800000 41100000 40800000 3F800000
+  float  16 9 4 1
+  double 3.35544e+07 512
+-.VR XMM1
+XMM1  40800000 40400000 40000000 3F800000
+  float  4 3 2 1
+  double 512 2
+-.VR MXCSR
+MXCSR 1F80
+-.VR ZMM0
+The processor has no ZMM registers
+....
+
+See Also::
+`R`, `.P`
+
+[.function]
 === .W
 
 [horizontal.entry,labelwidth=18]

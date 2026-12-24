@@ -225,18 +225,24 @@ hexadecimal after 0x:
                               whole: a global, or a local of the chosen frame
                               while it runs. There are four.
   .WPC n|*                    Clears watchpoint n, or all of them.
+  .VR [register]              Shows the x87, SSE, AVX and AVX-512 registers
+                              that the processor has, as the program
+                              stopped: the widest of XMM, YMM and ZMM, most
+                              significant digits first. With a register,
+                              that one alone: XMMn, YMMn or ZMMn, also as
+                              floats and doubles, STn, MMn, Kn or MXCSR.
 
 Watchpoints are the processor's debug registers: they hold for the program
 being debugged and its DLLs, not for the programs it starts, and for every
 program DEBUG loads until cleared. DEBUG also stops when the system touches
 watched memory for the program, a file read into it for one, and says which.
 
-The registers are RAX to R15, RIP and RFL (the flags). Without a program, a
-64 KiB work area takes the place of DEBUG's segment: files load at its offset
-100h, their size in RCX, and the code assembled there runs, when G, P or T is
-used, in a program of its own, so that a fault ends it and not DEBUG. A
-DOS64 program loaded is stopped at its entry point and cannot be written back
-with W.
+The registers are RAX to R15, RIP and RFL (the flags), and those of .VR.
+Without a program, a 64 KiB work area takes the place of DEBUG's segment:
+files load at its offset 100h, their size in RCX, and the code assembled
+there runs, when G, P or T is used, in a program of its own, so that a fault
+ends it and not DEBUG. A DOS64 program loaded is stopped at its entry point
+and cannot be written back with W.
 
 When the program ends or faults, DEBUG says so (the exit code, or the
 exception and its address) and takes commands again.
@@ -298,6 +304,12 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
   -.O
     Runs to line 20 of HELLO.C when count is 3, steps over the line, into
     the next one's call, and back out of it.
+
+  DEBUG SQUARES.EXE
+  -G @SQUARES.C:11
+  -.VR XMM0
+    Runs SQUARES.EXE, built with -g, to line 11 and shows XMM0 in
+    hexadecimal and as floats and doubles.
 
   DEBUG HELLO.EXE
   -.BP main

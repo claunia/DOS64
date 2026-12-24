@@ -102,6 +102,95 @@ flags, `RFL`, which it shows by MS-DOS DEBUG's names:
 Each time the program stops, DEBUG shows its registers, then the instruction at which it stopped. An instruction that
 reads or writes memory is followed by the address it uses and the value there.
 
+[[vector-registers]]
+=== The Vector Registers
+
+indexterm:[.VR]
+indexterm:[registers,vector]
+`.VR` shows the registers of the x87 unit, SSE, AVX and AVX-512, as they were when the program stopped. SQUARES.C
+squares four numbers at once with SSE:
+
+[source,c]
+----
+#include <immintrin.h>
+#include <stdio.h>
+
+int main(void)
+{
+    __m128 numbers = _mm_set_ps(4.0f, 3.0f, 2.0f, 1.0f);
+    __m128 squares = _mm_mul_ps(numbers, numbers);
+    float  out[4];
+
+    _mm_storeu_ps(out, squares);
+    printf("%g %g %g %g\n", out[0], out[1], out[2], out[3]);
+    return 0;
+}
+----
+
+Built with `CLANG -g SQUARES.C -o SQUARES.EXE` and run under DEBUG to line 11 with `G @SQUARES.C:11`, it has its
+numbers in XMM1 and their squares in XMM0:
+
+[%autofit]
+....
+-.VR
+FCW 037F  FSW 0000  FTW 00  FOP 0000
+FIP 0000000000000000  FDP 0000000000000000
+ST0   0000 0000000000000000  0
+ST1   0000 0000000000000000  0
+ST2   0000 0000000000000000  0
+ST3   0000 0000000000000000  0
+ST4   0000 0000000000000000  0
+ST5   0000 0000000000000000  0
+ST6   0000 0000000000000000  0
+ST7   0000 0000000000000000  0
+MXCSR 1F80
+YMM0  00000000 00000000 00000000 00000000 41800000 41100000 40800000 3F800000
+YMM1  00000000 00000000 00000000 00000000 40800000 40400000 40000000 3F800000
+YMM2  00000000 00000000 00000000 00000000 00000000 00000000 00000000 40000000
+YMM3  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM4  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM5  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM6  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM7  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM8  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM9  00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM10 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM11 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM12 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM13 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM14 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+YMM15 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+....
+
+The first lines are the x87 unit's: its control word, `FCW`, its status word, `FSW`, its tags, `FTW`, a bit for each
+register in use, the opcode of its last instruction, `FOP`, and the addresses of that instruction and of its operand,
+`FIP` and `FDP`; then `ST0` to `ST7`, its stack, each in its 80 bits, the sign and exponent first, and as a number.
+`MXCSR` controls SSE's rounding and exceptions. Last come the vector registers: only the widest the processor has,
+as each holds the narrower ones. This one has AVX, so it shows YMM0 to YMM15, of which XMM0 to XMM15 are the right
+halves; with AVX-512, it would show ZMM0 to ZMM31, each on two lines, and the mask registers K0 to K7; without AVX,
+XMM0 to XMM15. Each register is written as a number, the most significant digits first, in groups of 32 bits.
+
+Given a register's name, `.VR` shows that one alone, and a vector register also as floats and as doubles, in the
+same order as its digits:
+
+....
+-.VR XMM0
+XMM0  41800000 41100000 40800000 3F800000
+  float  16 9 4 1
+  double 3.35544e+07 512
+-.VR XMM1
+XMM1  40800000 40400000 40000000 3F800000
+  float  4 3 2 1
+  double 512 2
+-.VR MXCSR
+MXCSR 1F80
+-.VR ZMM0
+The processor has no ZMM registers
+....
+
+`.VR` takes `XMM`, `YMM` and `ZMM` registers, `ST0` to `ST7`, the MMX registers `MM0` to `MM7`, `K0` to `K7` and
+`MXCSR`.
+
 === When the Program Ends
 
 When the program being debugged ends, DEBUG says how, with the exit code it gave, and takes commands again:

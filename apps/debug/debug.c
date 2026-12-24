@@ -45,6 +45,7 @@
 #include "srcpos.h"
 #include "step.h"
 #include "view.h"
+#include "vregs.h"
 #include "watch.h"
 #include "x86.h"
 
@@ -1403,10 +1404,37 @@ static void help(void)
            ".W expr                      Shows an expression at every stop\n"
            ".WL                          Lists the expressions shown at every stop\n"
            ".WC n|*                      Stops showing an expression, or all\n"
+           ".VR [register]               Shows the x87, SSE, AVX and AVX-512 registers, or one\n"
            ".VIEW                        Shows the full-screen view: source, registers, stack, memory\n"
            "Numbers are hexadecimal; a range is start end, or start L length. An address may be\n"
            "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n"
            "Ctrl+Break stops the program while it runs.\n");
+}
+
+/** .VR [register]: the stopped program's x87, SSE, AVX and AVX-512 registers, or one of them. */
+static bool vector_command(const char *args)
+{
+    char name[16];
+    int  length = 0;
+
+    args = skip(args);
+
+    while(*args && *args != ' ' && *args != '\t' && length + 1 < (int)sizeof(name)) name[length++] = *args++;
+
+    name[length] = '\0';
+
+    if(*skip(args)) return false;
+
+    dos64_debug_vectors vectors;
+
+    if(!dbg.running)
+        printf("No program loaded\n");
+    else if(dos64_debug_vector_registers(&vectors, 0) < 0)
+        printf("The vector registers cannot be read\n");
+    else
+        return vr_print(&vectors, name, stdout);
+
+    return true;
 }
 
 /** The commands beginning with a dot: a word, then its arguments. */
@@ -1425,6 +1453,7 @@ static bool dot_command(const char *args)
         return watch_command(args + 2, &dbg.registers, &env, &session);
     }
     if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
+    if(length == 2 && !dos64_strnicmp(args, "VR", 2)) return vector_command(args + 2);
     if(length == 4 && !dos64_strnicmp(args, "VIEW", 4)) return view_command(args + 4);
 
     return false;
