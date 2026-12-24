@@ -155,6 +155,21 @@ if(DOS64_BUILD_SDK)
                      DEPENDS sdk-program-dbgexpr)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/dbgexpr/DBGEXPRX.EXE" DESTINATION TESTS/DBGEXPRX.EXE
                      DEPENDS sdk-program-dbgexpr)
+    # M29's exit scenario: a C and a C++ program with a DLL, with DWARF, and again with PDB files. Their sources go
+    # beside them, where DEBUG finds the lines it shows.
+    set(dbgexit_files EXITC.EXE EXITCXX.EXE EXITDLL.DLL EXITCP.EXE EXITCXXP.EXE EXITDLLP.DLL EXITCP.PDB EXITCXXP.PDB
+                      EXITDLLP.PDB)
+    dos64_add_sdk_program(dbgexit "${PROJECT_SOURCE_DIR}/tests/sdk/dbgexit" ${dbgexit_files} NO_DEBUG)
+
+    foreach(file IN LISTS dbgexit_files)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/dbgexit/${file}" DESTINATION TESTS/${file}
+                         DEPENDS sdk-program-dbgexit)
+    endforeach()
+
+    foreach(source exitc.c exitcxx.cpp exitdll.c)
+        string(TOUPPER ${source} name)
+        dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/tests/sdk/dbgexit/${source}" DESTINATION TESTS/${name})
+    endforeach()
     dos64_add_sdk_program(pentest "${PROJECT_SOURCE_DIR}/tests/sdk/pentest" PENTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pentest/PENTEST.EXE" DESTINATION TESTS/PENTEST.EXE
                      DEPENDS sdk-program-pentest)
