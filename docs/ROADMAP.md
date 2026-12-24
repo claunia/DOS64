@@ -2057,6 +2057,11 @@ controller through to the VM, and the exit criteria are on real hardware.
 mouse, a gamepad and a pair of headphones; after a restart, each reconnects by itself when switched on, the keyboard
 and the mouse work at the prompt, in EDIT and in the VDM, the gamepad moves a DOS game's player through the game port,
 and MIXER's test sound plays in the headphones; a device switched off and on again comes back with no command.
+Considered met on 2026-12-24, as the user decided. Shown in VMs with the CSR8510 dongle and artemisa's controller
+passed through: pairing a keyboard with a trackpad, gamepads and headphones, typing at the prompt and the pointer in
+EDIT, Wolfenstein 3D's player moved by a gamepad, sound in the headphones, and devices coming back with no command.
+Not shown: DOS64 booted on the hardware itself, pairing through a built-in controller, reconnecting after a restart,
+the keyboard and mouse in the VDM, and MIXER's own test sound.
 
 ---
 
