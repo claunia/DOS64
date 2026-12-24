@@ -325,6 +325,19 @@ TEST(ConfigureEdit, FindsSetsAndRemovesFileSystemDrivers)
               edited(cfg, [](config_text &t) { config_set_ifs(&t, "OTHER", "IFS=C:\\DOS64\\OTHER.IFS"); }));
 }
 
+TEST(ConfigureEdit, PutsUdfBeforeCdfs)
+{
+    const std::string cfg = "IFS=C:\\DOS64\\FAT.IFS\r\nIFS=C:\\DOS64\\CDFS.IFS\r\nFILES=40\r\n";
+
+    EXPECT_EQ("IFS=C:\\DOS64\\FAT.IFS\r\nIFS=C:\\DOS64\\UDF.IFS\r\nIFS=C:\\DOS64\\CDFS.IFS\r\nFILES=40\r\n",
+              edited(cfg, [](config_text &t) { config_set_ifs_before(&t, "UDF", "IFS=C:\\DOS64\\UDF.IFS", "CDFS"); }));
+
+    // Without CDFS.IFS's line, at the end of the common part, as config_set_ifs() puts it.
+    EXPECT_EQ("FILES=40\r\nIFS=C:\\DOS64\\UDF.IFS\r\n",
+              edited("FILES=40\r\n",
+                     [](config_text &t) { config_set_ifs_before(&t, "UDF", "IFS=C:\\DOS64\\UDF.IFS", "CDFS"); }));
+}
+
 TEST(ConfigureEdit, TakesKeysAnywhereWithoutASection)
 {
     const std::string ini = "; LOADER.INI\r\nlog=screen\r\n[old]\r\nresolution=1024x768\r\n";

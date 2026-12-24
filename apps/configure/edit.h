@@ -105,6 +105,12 @@ extern "C"
     /** Puts @p line in the place of the first line that loads @p driver, or adds it at the end of the common part. */
     bool config_set_ifs(config_text *text, const char *driver, const char *line);
 
+    /**
+     * As config_set_ifs(), but a line added goes before the first that loads @p before, when there is one: UDF.IFS's
+     * before CDFS.IFS's, so that it takes the discs both read.
+     */
+    bool config_set_ifs_before(config_text *text, const char *driver, const char *line, const char *before);
+
     /** Removes every IFS= line of the common part that loads @p driver. */
     void config_remove_ifs(config_text *text, const char *driver);
 

@@ -25,7 +25,8 @@
  * Delete protection is chosen for a set of drives, the Delete Sentry or the Delete Tracker: UNDELETE.INI can give each
  * drive its own, which is kept until the choice here changes. The file system drivers are the .IFS files of \DOS64,
  * each checked when an IFS= line loads it; a driver checked gets a line without parameters, one cleared loses every
- * line that loads it, and the lines of one that stays, with their parameters, are kept.
+ * line that loads it, and the lines of one that stays, with their parameters, are kept. The boot drive's driver, which
+ * DOS64 loads before CONFIG.SYS is read, from its line or else from \DOS64, stays checked: clearing it changes nothing.
  */
 
 #include <ctype.h>
@@ -49,6 +50,8 @@ enum
 static struct
 {
     char     fsd_names[FSDS][13];  ///< As "NAME.IFS".
+    char     boot_fsd[13];         ///< The boot drive's file system's driver, "FAT.IFS".
+    char     boot_item[48];        ///< What the list shows for it.
     char    *fsd_items[FSDS];
     bool     fsd_checks[FSDS], was_fsd_checks[FSDS];
     unsigned fsd_count;
@@ -215,6 +218,15 @@ static void read_fsds(void)
 
     qsort(c.fsd_names, c.fsd_count, sizeof(c.fsd_names[0]), compare_names);
 
+    // The boot drive's file system, which its mini driver starts DOS64 from: CDs are CDFS's.
+    dos64_drive_info boot;
+
+    if(dos64_get_drive_info(toupper((unsigned char)configure.directory[0]) - 'A' + 1, &boot) >= 0)
+        snprintf(c.boot_fsd, sizeof(c.boot_fsd), "%s.IFS",
+                 !dos64_strnicmp(boot.filesystem, "FAT", 3) ? "FAT"
+                 : !dos64_stricmp(boot.filesystem, "exFAT") ? "EXFAT"
+                                                            : "CDFS");
+
     for(unsigned i = 0; i < c.fsd_count; i++)
     {
         char name[13];
@@ -222,6 +234,13 @@ static void read_fsds(void)
         snprintf(name, sizeof(name), "%.*s", (int)strcspn(c.fsd_names[i], "."), c.fsd_names[i]);
         c.fsd_items[i]  = c.fsd_names[i];
         c.fsd_checks[i] = c.was_fsd_checks[i] = config_find_ifs(configure_original(FILE_CONFIG), name) >= 0;
+
+        if(!dos64_stricmp(c.fsd_names[i], c.boot_fsd))
+        {
+            snprintf(c.boot_item, sizeof(c.boot_item), "%s (the boot drive's)", c.fsd_names[i]);
+            c.fsd_items[i]  = c.boot_item;
+            c.fsd_checks[i] = c.was_fsd_checks[i] = true;
+        }
     }
 }
 
@@ -260,10 +279,11 @@ static int fsds_page(bool first)
 {
     return configure_check_list_page(
         "File systems",
-        "DOS64 reads FAT, exFAT and CDs itself. Other file systems are read by drivers, .IFS files, which CONFIG.SYS "
-        "loads with IFS= lines: a disk whose file system no driver loaded reads is not readable, as DOS64 loads none "
-        "by itself. Checked are those CONFIG.SYS loads now. A driver checked is loaded without parameters; its "
-        "topic in HELP tells them, which an IFS= line written by hand gives it.",
+        "File systems are read by drivers, .IFS files, which CONFIG.SYS loads with IFS= lines: FAT.IFS, EXFAT.IFS and "
+        "CDFS.IFS for FAT, exFAT and CDs. A disk whose file system no driver loaded reads is not readable, as DOS64 "
+        "loads none by itself, but for the boot drive's, which DOS64 starts with and is always loaded. Checked are "
+        "those CONFIG.SYS loads now. A driver checked is loaded without parameters; its topic in HELP tells them, "
+        "which an IFS= line written by hand gives it.",
         "File system drivers to load:", c.fsd_items, c.fsd_checks, c.fsd_count, first);
 }
 
@@ -532,6 +552,9 @@ static void apply_fsds(void)
 
         if(c.fsd_checks[i] == c.was_fsd_checks[i]) continue;
 
+        // The boot drive's driver is loaded with or without its line, whose parameters stay.
+        if(!c.fsd_checks[i] && !dos64_stricmp(c.fsd_names[i], c.boot_fsd)) continue;
+
         snprintf(name, sizeof(name), "%.*s", (int)strcspn(c.fsd_names[i], "."), c.fsd_names[i]);
 
         if(!c.fsd_checks[i])
@@ -541,7 +564,12 @@ static void apply_fsds(void)
         }
 
         snprintf(line, sizeof(line), "IFS=%s\\%s", configure.directory, c.fsd_names[i]);
-        config_set_ifs(configure_text(FILE_CONFIG), name, line);
+
+        // UDF.IFS goes before CDFS.IFS, so that it takes the discs with both file systems (D396).
+        if(!dos64_stricmp(name, "UDF"))
+            config_set_ifs_before(configure_text(FILE_CONFIG), name, line, "CDFS");
+        else
+            config_set_ifs(configure_text(FILE_CONFIG), name, line);
     }
 }
 

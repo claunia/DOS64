@@ -424,6 +424,15 @@ bool config_set_ifs(config_text *text, const char *driver, const char *line)
     return i >= 0 ? replace(text, (size_t)i, line) : insert(text, common_end(text), line);
 }
 
+bool config_set_ifs_before(config_text *text, const char *driver, const char *line, const char *before)
+{
+    long i = config_find_ifs(text, driver), b = config_find_ifs(text, before);
+
+    if(i >= 0) return replace(text, (size_t)i, line);
+
+    return b >= 0 ? insert(text, (size_t)b, line) : insert(text, common_end(text), line);
+}
+
 void config_remove_ifs(config_text *text, const char *driver)
 {
     long i;

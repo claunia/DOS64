@@ -130,7 +130,9 @@ Disks:
 File systems      When C:\DOS64 has file system drivers, .IFS files: those
                   CONFIG.SYS loads with IFS= lines. One checked gets a line
                   without parameters; one cleared loses every line that
-                  loads it, and the lines of the others are kept.
+                  loads it, and the lines of the others are kept. The boot
+                  drive's driver stays checked, as DOS64 starts with it.
+                  UDF.IFS's line goes before CDFS.IFS's.
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
                   says.
