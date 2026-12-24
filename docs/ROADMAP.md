@@ -2182,11 +2182,36 @@ prompt and in the full-screen view, beside the other M29 scenarios.
 ## M30. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
-the kernel has built in, so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read.
+the kernel has built in, so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read. DOS never had
+an interface of its own for file systems: each redirector took INT 21h's calls its own way, as SMB.SYS does today.
+DOS64's is OS/2's Installable File System interface, local file systems and redirectors alike, and SMB.SYS is the
+first driver converted to it.
 
-- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
-      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads;
-      `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at startup
+- [ ] A decision on DOS64's IFS interface, from IBM's "Installable File Systems for OS/2 Version 3.0": the `FS_*`
+      entry points a file system driver exports (`FS_MOUNT` for local volumes, polled in the order the drivers were
+      loaded, `FS_ATTACH` for a redirector's drives and devices, `FS_OPENCREATE`, `FS_READ`, `FS_FINDFIRST` and the
+      others), `FS_NAME` and `FS_ATTRIBUTE` (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`, `FSA_LVL7`), the kernel's `FSH_*`
+      helpers, the structures split into the kernel's part and the driver's (the volume's VPB, the current
+      directory's, the open file's and the search's), canonical path names with `iCurDirEnd`, UNC names with
+      `FS_VERIFYUNCNAME`, info levels and extended attributes. Kept as close to OS/2's as DOS64 allows: names, order
+      of arguments, flags, levels and error codes; 64-bit pointers and the C calling convention for 16:16 pointers and
+      Pascal's; what DOS64 needs that OS/2 3.0 lacked added as OS/2 itself later added it, as new levels and `L`
+      variants (64-bit sizes and offsets as OS/2 4.5's `FS_CHGFILEPTRL`, `FS_NEWSIZEL` and `FIL_STANDARDL`), long names
+      through the non-8.3 bit and level 7; what DOS64 has no use for left out (paging and swap files, segments, mini
+      file systems for booting), each said; whether the kernel's FAT, exFAT and ISO 9660 are reached through the same
+      interface, as OS/2's FAT was the last driver polled; and SMB.SYS's new name and how `NET USE` attaches its drives
+      through `FS_ATTACH`, as OS/2's `DosFSAttach` does
+- [ ] The kernel's IFS manager: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
+      with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a file
+      system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
+      changes, `FS_ATTACH` for redirected drives, every file call of INT 21h and of DOS64's system calls routed to the
+      driver of its drive or UNC name, and the `FSH_*` helpers; its header in the DDK with its DDK Reference chapter,
+      unit tests with a driver on a host, `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing
+      every `.IFS` driver to load at startup
+- [ ] SMB.SYS converted to an installable file system: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`) whose
+      drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with `FS_VERIFYUNCNAME`,
+      in place of the kernel's redirector, which is removed; every M15 and SMB scenario passing again, its HELP topic,
+      CONFIGURE's network pages and the User's Guide changed with it
 - [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
       `fs/ntfs`, merged for Linux 7.1, from its `ntfs-next` tree on git.kernel.org), whose files are GPL-2.0-or-later,
       and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`
@@ -2223,11 +2248,12 @@ names included, as they are on the systems that wrote them; a UDF CD and hard di
 
 ## M31. More network file systems
 
-Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
-across the Internet, and AFP's volumes from AppleShare and macOS servers.
+Network drives beyond SMB's of M15, each an installable file system as SMB's is (M30): NFS's exports from Unix
+servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare and macOS servers.
 
-- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
-      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
+- [ ] NFS client, `NFS.IFS`: NFS shares as drive letters attached through `FS_ATTACH`, as SMB's are (NFSv3 over TCP,
+      with MOUNT and the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user
+      and group
 - [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
       later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. QUIC (RFC 9000, 9001) is not written
       from scratch: it is Microsoft's msquic (MIT), ported to DOS64 as its own platforms are, through its platform
@@ -2247,7 +2273,7 @@ across the Internet, and AFP's volumes from AppleShare and macOS servers.
   - [ ] SMB.SYS's QUIC transport: SMB2's messages over a QUIC stream, as Windows and Samba carry them, beside its TCP
         one, chosen by `NET USE \\server\share /TRANSPORT:QUIC` or when port 445 cannot be reached, with the
         certificate's checks and acceptance above
-- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
+- [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
 
 **Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4), a Samba share over QUIC and a Netatalk
@@ -2258,13 +2284,13 @@ included.
 
 ## M32. Virtual machine shared folders
 
-The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
-shares are (D147).
+The folders that VMware and VirtualBox share with their guests, as drive letters, each an installable file system as
+SMB's is (M30).
 
-- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
-      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
+- [ ] VMware shared folders as drive letters: a remote installable file system, `VMHGFS.IFS`, speaking VMware's HGFS
+      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB's is, with
       `NET USE`-style mapping of the shares the host offers
-- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
+- [ ] VirtualBox shared folders as drive letters: a remote installable file system, `VBOXSF.IFS`, calling the shared
       folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
       offers
 
