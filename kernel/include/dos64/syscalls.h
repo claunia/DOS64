@@ -1123,6 +1123,50 @@ extern "C"
  */
 #define DOS64_SYS_XDF 0x0788
 
+/**
+ * Installable file systems, from 0x90 (D392): OS/2's DosFSAttach, DosQueryFSAttach and DosFSCtl, for the drives and
+ * devices of the file system drivers (FSDs) and their own functions.
+ */
+
+/**
+ * (device, FSD name, data, size, DOS64_FS_ATTACH or DOS64_FS_DETACH): attaches the drive "X:", or the device
+ * "\\DEV\\name", to the remote file system driver of the name, which takes @p size bytes of @p data as it says, or
+ * detaches it, as OS/2's DosFSAttach. DOS64_E_ALREADY_ASSIGNED when the drive is in use, DOS64_E_INVALID_DRIVE when
+ * it is not attached, DOS64_E_SHARING_VIOLATION while files are open on it, DOS64_E_NO_REDIRECTOR when no such remote
+ * FSD is loaded.
+ */
+#define DOS64_SYS_FS_ATTACH 0x0790
+
+#define DOS64_FS_ATTACH 0  ///< DOS64_SYS_FS_ATTACH: attach.
+#define DOS64_FS_DETACH 1  ///< DOS64_SYS_FS_ATTACH: detach.
+
+/**
+ * (device, ordinal from 1, DOS64_FSAIL_*, dos64_fs_attach_info *): what a drive or a device is, and the FSD that has
+ * it, as OS/2's DosQueryFSAttach: by its name, "C:" or "\\DEV\\LPT1", with DOS64_FSAIL_QUERYNAME, or the @p ordinal th
+ * device or drive. DOS64_E_NO_MORE_FILES past the last, DOS64_E_INVALID_DRIVE for a drive no FSD has.
+ */
+#define DOS64_SYS_FS_QUERY_ATTACH 0x0791
+
+#define DOS64_FSAIL_QUERYNAME 1  ///< By the device's or drive's name.
+#define DOS64_FSAIL_DEVNUMBER 2  ///< The ordinal th device.
+#define DOS64_FSAIL_DRVNUMBER 3  ///< The ordinal th drive.
+
+#define DOS64_FSAT_CHARDEV   1  ///< dos64_fs_attach_info.type: a character device.
+#define DOS64_FSAT_PSEUDODEV 2  ///< A device an FSD attached.
+#define DOS64_FSAT_LOCALDRV  3  ///< A drive of a volume an FSD mounted.
+#define DOS64_FSAT_REMOTEDRV 4  ///< A drive a remote FSD attached.
+
+/**
+ * (dos64_fs_ctl_request *): sends a function to a file system driver, routed by an open file, a path or the FSD's
+ * name, as OS/2's DosFSCtl: 1 and 2 are OS/2's, 3 to 0x7FFF each FSD's own; DOS64's own, from 0x8000, are the
+ * kernel's alone. DOS64_E_INVALID_FUNCTION for those, DOS64_E_NOT_SUPPORTED when the FSD has no such function.
+ */
+#define DOS64_SYS_FS_CTL 0x0792
+
+#define DOS64_FSCTL_HANDLE   1  ///< dos64_fs_ctl_request.method: routed by the open file of @c handle.
+#define DOS64_FSCTL_PATHNAME 2  ///< Routed by the path @c route.
+#define DOS64_FSCTL_FSDNAME  3  ///< Routed by the FSD's name, @c route.
+
     // Group 0x08: system.
 
 /** (): DOS64's version, as DOS64_RELEASE makes it; RDX gets the DOS version programs see, 7.10. */
@@ -2973,6 +3017,35 @@ extern "C"
         char     old_password[128];
         char     new_password[128];
     } dos64_net_password;
+
+    /** A drive or device, as DOS64_SYS_FS_QUERY_ATTACH describes it. */
+    typedef struct
+    {
+        uint32_t size;  ///< Of this structure, set by the caller.
+        uint16_t type;  ///< DOS64_FSAT_*.
+        uint16_t reserved;
+        char     name[260];     ///< "C:", or "\\DEV\\LPT1".
+        char     fsd_name[16];  ///< The FSD's name, as "FAT"; empty for a character device.
+        uint32_t data_length;   ///< Bytes of data.
+        uint8_t  data[512];     ///< What the FSD says of an attached drive or device, as it was attached.
+    } dos64_fs_attach_info;
+
+    /** What DOS64_SYS_FS_CTL sends, as OS/2's DosFSCtl's arguments. */
+    typedef struct
+    {
+        uint32_t    size;      ///< Of this structure, set by the caller.
+        uint32_t    function;  ///< The FSD's function.
+        uint32_t    method;    ///< DOS64_FSCTL_*.
+        uint32_t    reserved;
+        int64_t     handle;             ///< With DOS64_FSCTL_HANDLE.
+        const char *route;              ///< The path, or the FSD's name.
+        void       *parameters;         ///< In and out.
+        uint32_t    parameters_size;    ///< Bytes @c parameters holds.
+        uint32_t    parameters_length;  ///< In: the bytes given; out: the bytes the FSD returned.
+        void       *data;               ///< Out.
+        uint32_t    data_size;          ///< Bytes @c data holds.
+        uint32_t    data_length;        ///< In: the bytes given; out: the bytes the FSD returned.
+    } dos64_fs_ctl_request;
 
     /** A network drive, as DOS64_SYS_NET_USE_INFO describes it. */
     typedef struct
