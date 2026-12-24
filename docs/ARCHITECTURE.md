@@ -10608,7 +10608,9 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
   in OS/2, which advised the two together.
 - **Only CONFIG.SYS loads an FSD**, or DEVLOAD when asked, as in OS/2: the kernel never loads one by itself when it
   finds a disk or a medium is put in, which is more plug and play than DOS is. A volume whose file system no loaded FSD
-  reads is not readable: IFS= names every file system the computer reads (the user's rule).
+  reads is not readable: IFS= names every file system the computer reads (the user's rule). The one exception is the
+  boot volume's FSD, loaded from `\DOS64\<FS_NAME>.IFS` when CONFIG.SYS has no IFS= line for it, so that C: stays
+  readable (below).
 
 **Loading.**
 
