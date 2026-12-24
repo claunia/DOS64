@@ -21,7 +21,9 @@
  * @brief NET: the network's commands, as Microsoft's Network Client for MS-DOS has them.
  *
  * NET USE lists the network drives; NET USE drive: \\server\share [password | ?] [/USER:[domain\]name] connects one,
- * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one. NET LOGON gives the
+ * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one: each a drive, or a
+ * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
+ * kernel gives NET LOGON's logon. NET LOGON gives the
  * user NET USE connects as when it names none, and NET LOGOFF disconnects everything. NET TIME shows a server's clock
  * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
  * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
@@ -92,7 +94,7 @@ static int error(int64_t code)
             text = "The server asks for what this client does not do, such as an SMB 1 dialect older than NT LM 0.12.";
             break;
         case DOS64_E_NO_REDIRECTOR:
-            text = "The network client is not loaded: load SMB.SYS with DEVICE= in CONFIG.SYS, or DEVLOAD.";
+            text = "The network client is not loaded: load SMB.IFS with IFS= in CONFIG.SYS, or DEVLOAD.";
             break;
         default:
             text = "An error occurred.";
@@ -262,26 +264,23 @@ static int use(int argc, char **argv)
     if(!drive && !unc) return list();
 
     unsigned printer = drive ? printer_of(drive) : 0;
+    char     device[16];
 
-    if(remove && printer)
-    {
-        int64_t r = dos64_net_unmap_printer(printer);
-
-        if(r < 0) return error(r);
-
-        printf("LPT%u: was deleted successfully.\n", printer);
-        return 0;
-    }
+    // What is attached: the drive "X:", or the printer's device "\DEV\LPTn".
+    if(printer)
+        snprintf(device, sizeof(device), "\\DEV\\LPT%u", printer);
+    else if(drive && *drive != '*')
+        snprintf(device, sizeof(device), "%c:", drive[0] & ~0x20);
 
     if(remove)
     {
         if(!drive || *drive == '*') return error(-DOS64_E_INVALID_DRIVE);
 
-        int64_t r = dos64_net_unmap((unsigned)((drive[0] | 0x20) - 'a' + 1), 0);
+        int64_t r = dos64_fs_attach(device, SMB_FSD, NULL, 0, DOS64_FS_DETACH);
 
         if(r < 0) return error(r);
 
-        printf("%c: was deleted successfully.\n", drive[0] & ~0x20);
+        printf("%s%s was deleted successfully.\n", printer ? device + 5 : device, printer ? ":" : "");
         return 0;
     }
 
@@ -298,7 +297,27 @@ static int use(int argc, char **argv)
     else if(password)
         strncpy(request.password, password, sizeof(request.password) - 1);
 
-    int64_t r = dos64_net_map(&request);
+    int64_t r;
+
+    if(drive && *drive != '*')
+        r = dos64_fs_attach(device, SMB_FSD, &request, sizeof(request), DOS64_FS_ATTACH);
+    else
+    {
+        // NET USE *: the highest letter free, the letters in use and those past LASTDRIVE passed over.
+        r = -DOS64_E_NO_MORE_FILES;
+
+        for(char letter = 'Z'; letter >= 'C'; letter--)
+        {
+            snprintf(device, sizeof(device), "%c:", letter);
+
+            int64_t tried = dos64_fs_attach(device, SMB_FSD, &request, sizeof(request), DOS64_FS_ATTACH);
+
+            if(tried == -DOS64_E_ALREADY_ASSIGNED || tried == -DOS64_E_INVALID_DRIVE) continue;
+
+            r = tried < 0 ? tried : letter - 'A' + 1;
+            break;
+        }
+    }
 
     memset(request.password, 0, sizeof(request.password));
 
@@ -648,8 +667,8 @@ static int config(void)
     printf("User name                   %s\n", who.user[0] ? who.user : "(none)");
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
     puts("Workstation root directory  C:\\DOS64");
-    puts(has_redirector ? "Redirector                  SMB.SYS: SMB1, SMB2 and SMB3 (to 3.1.1)"
-                        : "Redirector                  None: SMB.SYS is not loaded");
+    puts(has_redirector ? "Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)"
+                        : "Redirector                  None: SMB.IFS is not loaded");
     puts("The command completed successfully.");
     return 0;
 }

@@ -30,6 +30,8 @@
 
 #include "wifi.h"
 
+#define SMB_FSD "SMB"  ///< SMB.IFS's FS_NAME: the file system driver NET USE attaches drives and printers to.
+
 /** Prints @p line, broken between words so that no line passes 79 columns, the width of the screen less one. */
 void print_wrapped(const char *line);
 
