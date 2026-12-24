@@ -11130,6 +11130,19 @@ What the design left open, or what step 3 does otherwise:
   `tests/lemu/m30-ifs/mktestfs.py` writes, with `/ONLY:` and `/LABEL:` parameters for instances that show part of a
   volume or refuse it.
 
+2026-12-24, other systems' partitions. Drive letters went only to FAT's and exFAT's partition types, and to GPT basic
+data and type 07h partitions that hold no NTFS or ext file system (`foreign()` of `drives.c`, so that Windows' NTFS
+partitions took no letters DOS64 could not read). Linux's partitions, MBR type 83h and GPT's Linux file system data
+(0FC63DAF-8483-4772-8E79-3D69D8477DE4), and those NTFS ones, are what M30's drivers read, so they are now **another
+system's partitions**, which get a letter when, and only when, an FSD loaded from a file takes their volume: after
+CONFIG.SYS's lines (before the further instances are polled), after DEVLOAD loads an FSD or makes an instance, and when
+a disk comes later (`drives_attach()`), each such partition without a letter is given the next free one, its volume
+mounted on it at once, and the letter taken back when no FSD takes it (`drives_offer_other_systems()`,
+`vfs_mount_other_systems()`). Without an FSD loaded nothing changes: a computer whose CONFIG.SYS loads none keeps its
+letters as before, and the built-in FSDs are not offered them, as they read none. Their letters come after the
+partitions DOS64 reads, so these never move; a partition of another system that no FSD takes is still logged as
+before, and gets no letter.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

@@ -706,6 +706,7 @@ static const dos64_driver_info *driver_info(const char *path, const char *argume
 }
 
 static bool instance_added;  ///< A further instance of an FSD was made since the flag was last cleared.
+static bool fsd_added;       ///< An FSD was loaded since the flag was last cleared.
 
 /** An FSD's image laid out, whose exports are looked up. */
 typedef struct
@@ -829,6 +830,7 @@ static int64_t fsd_start(const pe_image *image, uint64_t base, uint64_t pages, c
     }
 
     ifs_register(fsd, arguments);
+    fsd_added = true;
     return 0;
 }
 
@@ -1071,9 +1073,13 @@ static int64_t sys_load_driver(syscall_frame *frame)
         fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
 
         instance_added = false;
+        fsd_added      = false;
         result         = resolved == FS_OK ? driver_load(canonical, arguments, DRIVER_ANY) : syscall_fs_error(resolved);
 
-        // A further instance of an FSD is polled at once with the volumes its earlier ones took.
+        // A new FSD, or a further instance, is offered at once the partitions of other systems, and a further instance
+        // is polled with the volumes its earlier ones took.
+        if(result == 0 && (instance_added || fsd_added)) vfs_mount_other_systems(NULL);
+
         if(result == 0 && instance_added) vfs_mount_instances();
     }
 

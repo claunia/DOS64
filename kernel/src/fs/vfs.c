@@ -309,6 +309,25 @@ void vfs_mount_instances(void)
     }
 }
 
+/** Mounts the volume of an other system's partition just given drive @p index: whether an FSD took it. */
+static bool other_volume_taken(int index)
+{
+    unsigned short hvpb;
+
+    return vfs_volume(index, &hvpb) == FS_OK;
+}
+
+void vfs_mount_other_systems(block_device *disk)
+{
+    // Only an FSD loaded from a file reads what DOS64 has not built in.
+    for(const ifs_fsd *f = ifs_next_fsd(NULL); f; f = ifs_next_fsd(f))
+        if(!f->builtin)
+        {
+            drives_offer_other_systems(disk, other_volume_taken);
+            return;
+        }
+}
+
 fs_status vfs_volume(int index, unsigned short *hvpb)
 {
     const drive *d = drives_get(index);

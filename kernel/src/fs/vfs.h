@@ -130,6 +130,13 @@ bool vfs_subst_in_use(int host, const char *canonical);
 void vfs_mount_instances(void);
 
 /**
+ * Offers the partitions of other systems, of @p disk or of every disk for NULL, which have no letter, to the FSDs
+ * loaded from files, giving a letter to each whose volume one takes: after CONFIG.SYS's IFS= lines, after DEVLOAD loads
+ * an FSD or makes an instance, and when a disk comes later (D392).
+ */
+void vfs_mount_other_systems(block_device *disk);
+
+/**
  * Lets go of the volume of a drive whose device went away, as when its media is removed (files open on it fail until
  * they are closed), and forgets its current directory. Called at a safe point (work_defer_safe()).
  */

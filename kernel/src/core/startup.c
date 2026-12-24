@@ -932,8 +932,11 @@ void startup_config(void)
         say("Error in CONFIG.SYS line %u", country_line);
     }
 
-    // The further instances of the FSDs IFS= loaded are polled with the volumes their earlier ones take, so that their
-    // drives have letters before the first program runs (D392).
+    // The partitions of other systems are offered to the FSDs IFS= loaded, and the further instances of those FSDs are
+    // polled with the volumes their earlier ones take, so that their drives have letters before the first program runs
+    // (D392).
+    vfs_mount_other_systems(NULL);
+
     if(ifs_any_further_instances()) vfs_mount_instances();
 
     // F5 during the confirmation bypasses what is left, INSTALL lines included.

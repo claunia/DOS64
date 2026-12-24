@@ -73,6 +73,13 @@ block_device *drives_loader_volume(void);
  */
 void drives_attach(block_device *disk);
 
+/**
+ * Gives the partitions of other systems without a letter, Linux's and those holding NTFS or ext4 in a type shared with
+ * FAT, of @p disk or of every disk for NULL, each the next free letter while @p takes says that its volume, mounted on
+ * that letter, was taken by a file system (D392); a partition not taken gets none.
+ */
+void drives_offer_other_systems(block_device *disk, bool (*takes)(int index));
+
 /** Takes the letters of a device that went away, and of its partitions and SUBST drives. Called at a safe point. */
 void drives_detach(block_device *disk);
 

@@ -112,6 +112,28 @@ static bool usable(block_device *p)
     return part_type_is_dos(type) && (type != 0x07 || !foreign(p));
 }
 
+/** The GPT type GUID of Linux's file system data partitions, 0FC63DAF-8483-4772-8E79-3D69D8477DE4, as stored. */
+static const uint8_t guid_linux_data[16] = {0xAF, 0x3D, 0xC6, 0x0F, 0x83, 0x84, 0x72, 0x47,
+                                            0x8E, 0x79, 0x3D, 0x69, 0xD8, 0x47, 0x7D, 0xE4};
+
+/**
+ * True for a partition of another system: Linux's (MBR type 0x83, GPT Linux file system data), and the types shared
+ * with FAT and exFAT that hold a file system DOS64 has not built in, such as NTFS or ext4. Such a partition gets a
+ * letter only when an installable file system takes its volume (D392).
+ */
+static bool other_system(block_device *p)
+{
+    if(!p->parent || is_efi_system(p)) return false;
+
+    if(p->partition_type == PART_TYPE_GPT)
+        return !base_memcmp(p->partition_guid, guid_linux_data, 16) ||
+               (!base_memcmp(p->partition_guid, part_guid_basic_data, 16) && foreign(p));
+
+    uint8_t type = part_type_unsecured(p->partition_type);
+
+    return type == 0x83 || (type == 0x07 && foreign(p));
+}
+
 static bool assigned(const block_device *device)
 {
     for(int i = 0; i < DRIVE_COUNT; i++)
@@ -456,6 +478,40 @@ void drives_attach(block_device *disk)
     for(p = next_partition(disk, true, NULL); p; p = next_partition(disk, true, p)) give(DRIVE_FIXED, p);
 
     for(p = next_partition(disk, false, NULL); p; p = next_partition(disk, false, p)) give(DRIVE_FIXED, p);
+
+    // Then its partitions of other systems, which an installable file system loaded may read (D392).
+    vfs_mount_other_systems(disk);
+}
+
+void drives_offer_other_systems(block_device *disk, bool (*takes)(int index))
+{
+    if(!ready) return;
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *p = block_get(i);
+
+        if((disk && p->parent != disk) || p->ejected || (p->parent && p->parent->ejected) || assigned(p) ||
+           !other_system(p))
+            continue;
+
+        int index = drives_add(DRIVE_FIXED, p, DRIVE_COUNT);
+
+        if(index < 0)
+        {
+            klog("drives", "%s: no drive letter is free", p->name);
+            return;
+        }
+
+        if(takes(index))
+        {
+            klog("drives", "%c: %s, %s, %llu MiB, another system's partition", 'A' + index, p->name,
+                 kind_name(DRIVE_FIXED), (unsigned long long)(p->sectors * p->sector_size >> 20));
+            continue;
+        }
+
+        drives[index] = (drive){0};
+    }
 }
 
 void drives_detach(block_device *disk)
