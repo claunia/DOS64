@@ -26,6 +26,9 @@
  * directory has its own cluster. An entry's position is the index of its file entry in the parent directory. Data past
  * the valid data length reads as zeros. Entry sets whose checksum does not match are skipped. exFAT keeps no 8.3 names,
  * so listings give aliases as on CDs.
+ *
+ * Built with FS_READ_ONLY_BUILD, as a mini driver is (D392), it only reads: what writes is left out, the driver's entry
+ * points that change a volume are NULL, and the aliases a listing gives are not saved.
  */
 
 #include <base/string.h>
@@ -147,6 +150,7 @@ static void put16(uint8_t *p, uint32_t v)
     p[1] = (uint8_t)(v >> 8);
 }
 
+#ifndef FS_READ_ONLY_BUILD
 static void put32(uint8_t *p, uint32_t v)
 {
     put16(p, v);
@@ -158,6 +162,7 @@ static void put64(uint8_t *p, uint64_t v)
     put32(p, (uint32_t)v);
     put32(p + 4, (uint32_t)(v >> 32));
 }
+#endif
 
 static void *allocate(exfat_volume *v, size_t size) { return v->common.device.allocate(size); }
 
@@ -173,12 +178,14 @@ static bool read_sectors(exfat_volume *v, uint64_t sector, uint32_t count, void 
     return d->read(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
 }
 
+#ifndef FS_READ_ONLY_BUILD
 static bool write_sectors(exfat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
 {
     const fs_device *d = &v->common.device;
 
     return d->write(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
 }
+#endif
 
 static bool valid_cluster(const exfat_volume *v, uint32_t cluster)
 { return cluster >= 2 && cluster <= v->clusters + 1; }
@@ -186,6 +193,7 @@ static bool valid_cluster(const exfat_volume *v, uint32_t cluster)
 static uint64_t cluster_sector(const exfat_volume *v, uint32_t cluster)
 { return v->heap_start + (uint64_t)(cluster - 2) * v->sectors_per_cluster; }
 
+#ifndef FS_READ_ONLY_BUILD
 /**
  * Writes a sector of the FAT or of the allocation bitmap held in memory, when it was changed. A file that grows
  * changes many bits and entries of one sector, a cluster after the other: they reach the device once, when another
@@ -210,6 +218,7 @@ static bool table_sync(exfat_volume *v)
 
     return fat && bitmap;
 }
+#endif
 
 static fs_status fat_get(exfat_volume *v, uint32_t cluster, uint32_t *value)
 {
@@ -218,7 +227,9 @@ static fs_status fat_get(exfat_volume *v, uint32_t cluster, uint32_t *value)
 
     if(sector != v->fat_cached)
     {
+#ifndef FS_READ_ONLY_BUILD
         if(!cache_sync(v, v->fat_cache, v->fat_cached, &v->fat_dirty)) return FS_IO_ERROR;
+#endif
 
         if(!read_sectors(v, sector, 1, v->fat_cache))
         {
@@ -785,11 +796,15 @@ static fs_status exfat_file_read(fs_file *f, uint64_t offset, void *buffer, size
     return status;
 }
 
+#ifndef FS_READ_ONLY_BUILD
 static fs_status update_file_entry(fs_file *f);
+#endif
 
 static void exfat_file_close(fs_file *f)
 {
+#ifndef FS_READ_ONLY_BUILD
     if(f->changed) update_file_entry(f);
+#endif
 
     release(f->volume, f->sector);
     release(f->volume, f);
@@ -970,8 +985,10 @@ static void exfat_unmount(fs_volume *volume)
 {
     exfat_volume *v = (exfat_volume *)volume;
 
+#ifndef FS_READ_ONLY_BUILD
     // Nothing is left to write after an operation; one that failed halfway may have left its last changes.
     if(v->fat_cache && v->bitmap_cache) table_sync(v);
+#endif
 
     release(v, v->upcase);
     release(v, v->fat_cache);
@@ -1109,6 +1126,7 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
 
 // Writing.
 
+#ifndef FS_READ_ONLY_BUILD
 /** Only volumes with one FAT are written; TexFAT volumes with two are read only. */
 static bool writable(const exfat_volume *v) { return !v->common.device.read_only && v->fats == 1; }
 
@@ -1723,8 +1741,11 @@ static void entry_from_set(const entry_set *set, const char *name, uint64_t dire
     decode_time(get32(set->e[0] + 12), set->e[0][21], &out->modified);
     decode_time(get32(set->e[0] + 16), 0, &out->accessed);
 }
+#endif
 
-static bool      is_names_file(const char *name);
+static bool is_names_file(const char *name);
+
+#ifndef FS_READ_ONLY_BUILD
 static fs_status create_entry(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
                               uint32_t count, const char *clean, uint8_t attributes, fs_entry *created);
 static fs_status names_added(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
@@ -2281,6 +2302,7 @@ static fs_status exfat_flush(fs_volume *volume)
 
     return status;
 }
+#endif
 
 // Short names kept on disk.
 //
@@ -2528,6 +2550,7 @@ static fs_status map_load(exfat_volume *v, uint64_t directory, uint64_t size, na
     return status;
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /**
  * Writes a directory's short name file, creating it when it does not exist and removing it when it has nothing to
  * keep. @p directory may be NULL when the caller does not have the directory's entry; the directory then cannot grow
@@ -2609,6 +2632,7 @@ static uint32_t set_units(const entry_set *set, uint16_t *units)
 
     return have;
 }
+#endif
 
 static fs_status names_open(fs_dir *d, const fs_entry *directory)
 {
@@ -2687,6 +2711,7 @@ static void names_listed_all(fs_dir *d)
             i++;
         }
 
+#ifndef FS_READ_ONLY_BUILD
     if(!map->dirty || !writable(d->volume) || d->volume->saving_names || begin_change(d->volume) != FS_OK) return;
 
     stream_info info = {d->data.first | (d->data.contiguous ? CONTIGUOUS_ID : 0), d->data.size, d->data.size};
@@ -2695,8 +2720,10 @@ static void names_listed_all(fs_dir *d)
 
     // Every entry was seen; a second end of the listing must not drop them.
     base_memset(map->seen, 1, map->count);
+#endif
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /** Gives a new entry its short name and records it; a failure leaves the name to the next listing. */
 static fs_status names_added(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
                              uint32_t count, const char *clean, fs_entry *created)
@@ -2856,18 +2883,22 @@ static fs_status exfat_set_label_synced(fs_volume *volume, const char *label)
 
 static fs_status exfat_flush_synced(fs_volume *volume)
 { return table_sync((exfat_volume *)volume) ? exfat_flush(volume) : FS_IO_ERROR; }
+#endif
 
 const fs_driver fs_exfat_driver = {
-    .name       = "exFAT",
-    .mount      = exfat_mount,
-    .unmount    = exfat_unmount,
-    .info       = exfat_info,
-    .root       = exfat_root,
-    .dir_open   = exfat_dir_open,
-    .dir_read   = exfat_dir_read,
-    .dir_close  = exfat_dir_close,
-    .file_open  = exfat_file_open,
-    .file_read  = exfat_file_read,
+    .name      = "exFAT",
+    .mount     = exfat_mount,
+    .unmount   = exfat_unmount,
+    .info      = exfat_info,
+    .root      = exfat_root,
+    .dir_open  = exfat_dir_open,
+    .dir_read  = exfat_dir_read,
+    .dir_close = exfat_dir_close,
+    .file_open = exfat_file_open,
+    .file_read = exfat_file_read,
+#ifdef FS_READ_ONLY_BUILD
+    .file_close = exfat_file_close,
+#else
     .file_close = exfat_file_close_synced,
 
     .file_write     = exfat_file_write_synced,
@@ -2880,5 +2911,6 @@ const fs_driver fs_exfat_driver = {
     .set_label      = exfat_set_label_synced,
     .set_serial     = exfat_set_serial,
     .flush          = exfat_flush_synced,
-    .file_extents   = exfat_file_extents,
+#endif
+    .file_extents = exfat_file_extents,
 };

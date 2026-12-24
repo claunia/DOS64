@@ -23,6 +23,9 @@
  * Entry ids are first cluster numbers, with 0 standing for the root directory on every FAT type (a ".." entry
  * pointing to the root also holds 0). An entry's position is the index of its short entry in the parent directory.
  * The FAT is read through a one-sector cache; the device below usually caches more.
+ *
+ * Built with FS_READ_ONLY_BUILD, as a mini driver is (D392), it only reads: what writes is left out, and the driver's
+ * entry points that change a volume are NULL.
  */
 
 #include <base/string.h>
@@ -109,6 +112,7 @@ static bool read_sectors(fat_volume *v, uint64_t sector, uint32_t count, void *b
                                  buffer);
 }
 
+#ifndef FS_READ_ONLY_BUILD
 static bool write_sectors(fat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
 {
     return v->common.device.write(v->common.device.context, sector * v->device_per_sector, count * v->device_per_sector,
@@ -126,6 +130,7 @@ static void put32(uint8_t *p, uint32_t v)
     put16(p, v);
     put16(p + 2, v >> 16);
 }
+#endif
 
 static uint64_t cluster_sector(const fat_volume *v, uint32_t cluster)
 { return v->data_start + (uint64_t)(cluster - 2) * v->sectors_per_cluster; }
@@ -145,6 +150,7 @@ static bool end_of_chain(const fat_volume *v, uint32_t value)
     }
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /**
  * Writes the FAT sector held in memory to every copy of the FAT, when it was changed. An operation changes many
  * entries of one sector, a cluster after the other as a file grows: they reach the device once, when another sector
@@ -163,6 +169,7 @@ static bool fat_sync(fat_volume *v)
 
     return true;
 }
+#endif
 
 /** Reads one byte of the first FAT. */
 static bool fat_byte(fat_volume *v, uint64_t offset, uint8_t *byte)
@@ -171,7 +178,9 @@ static bool fat_byte(fat_volume *v, uint64_t offset, uint8_t *byte)
 
     if(sector != v->fat_cached)
     {
+#ifndef FS_READ_ONLY_BUILD
         if(!fat_sync(v)) return false;
+#endif
 
         if(!read_sectors(v, sector, 1, v->fat_cache))
         {
@@ -215,6 +224,7 @@ static fs_status fat_get(fat_volume *v, uint32_t cluster, uint32_t *value)
     return FS_OK;
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /** Changes one byte of the FAT, in memory: fat_sync() puts its sector in every copy of the FAT. */
 static bool fat_set_byte(fat_volume *v, uint64_t offset, uint8_t value)
 {
@@ -370,6 +380,7 @@ static fs_status free_chain(fat_volume *v, uint32_t cluster)
 
     return FS_OK;
 }
+#endif
 
 /** Follows a chain one step. FS_END marks the end of the chain; anything not a valid cluster is corruption. */
 static fs_status next_cluster(fat_volume *v, uint32_t cluster, uint32_t *next)
@@ -731,6 +742,7 @@ static void fat_dir_close(fs_dir *d)
     release(d->volume, d);
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /** Writes back the sector holding the entry dir_entry() last returned. */
 static fs_status dir_store(fs_dir *d)
 { return write_sectors(d->volume, d->sector_number, 1, d->sector) ? FS_OK : FS_IO_ERROR; }
@@ -1451,6 +1463,7 @@ static fs_status fat_set_times(fs_volume *volume, const fs_entry *entry, const f
 
     return update_entry(v, (uint32_t)entry->parent, entry->position, set_time_fields, &change);
 }
+#endif
 
 static fs_status fat_root(fs_volume *volume, fs_entry *entry)
 {
@@ -1550,6 +1563,7 @@ static fs_status fat_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
     return FS_OK;
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /** Makes the chain long enough for @p bytes, allocating the first cluster of an empty file too. */
 static fs_status grow_chain(fs_file *f, uint64_t bytes)
 {
@@ -1760,10 +1774,13 @@ static void set_size_and_cluster(fat_volume *v, uint8_t *e, const void *context)
     put16(e + 24, date);
     put16(e + 18, date);
 }
+#endif
 
 static void fat_file_close(fs_file *f)
 {
+#ifndef FS_READ_ONLY_BUILD
     if(f->changed && writable(f->volume)) update_entry(f->volume, f->parent, f->position, set_size_and_cluster, f);
+#endif
 
     release(f->volume, f->sector);
     release(f->volume, f);
@@ -1862,6 +1879,7 @@ static void read_label(fat_volume *v, const uint8_t *boot_label)
     v->label_length = (uint8_t)length;
 }
 
+#ifndef FS_READ_ONLY_BUILD
 /** Rewrites the boot sector, and the FAT32 backup boot sector, through @p change. */
 static fs_status boot_update(fat_volume *v, void (*change)(fat_volume *v, uint8_t *boot, const void *context),
                              const void *context)
@@ -2065,6 +2083,7 @@ static fs_status fat_flush(fs_volume *volume)
 
     return status;
 }
+#endif
 
 /** Takes the free cluster count and the next free cluster hint from the FAT32 FSInfo sector when they look right. */
 static void read_fsinfo(fat_volume *v)
@@ -2220,12 +2239,15 @@ static void fat_unmount(fs_volume *volume)
 {
     fat_volume *v = (fat_volume *)volume;
 
+#ifndef FS_READ_ONLY_BUILD
     // Nothing is left to write after an operation; one that failed halfway may have left its last changes.
     fat_sync(v);
+#endif
     release(v, v->fat_cache);
     release(v, v);
 }
 
+#ifndef FS_READ_ONLY_BUILD
 // The operations that change the FAT end with its sector in memory written (fat_sync()).
 
 static fs_status synced(fat_volume *v, fs_status status)
@@ -2257,24 +2279,26 @@ static fs_status fat_flush_synced(fs_volume *volume)
 
     return fat_sync(v) ? fat_flush(volume) : FS_IO_ERROR;
 }
+#endif
 
 const fs_driver fs_fat_driver = {
-    .name           = "FAT",
-    .mount          = fat_mount,
-    .unmount        = fat_unmount,
-    .info           = fat_info,
-    .root           = fat_root,
-    .dir_open       = fat_dir_open,
-    .dir_read       = fat_dir_read,
-    .dir_close      = fat_dir_close,
-    .file_open      = fat_file_open,
-    .file_read      = fat_file_read,
-    .file_close     = fat_file_close,
+    .name         = "FAT",
+    .mount        = fat_mount,
+    .unmount      = fat_unmount,
+    .info         = fat_info,
+    .root         = fat_root,
+    .dir_open     = fat_dir_open,
+    .dir_read     = fat_dir_read,
+    .dir_close    = fat_dir_close,
+    .file_open    = fat_file_open,
+    .file_read    = fat_file_read,
+    .file_close   = fat_file_close,
+    .file_extents = fat_file_extents,
+#ifndef FS_READ_ONLY_BUILD
     .file_write     = fat_file_write_synced,
     .file_truncate  = fat_file_truncate_synced,
     .create         = fat_create_synced,
     .remove         = fat_remove_synced,
-    .file_extents   = fat_file_extents,
     .rename         = fat_rename_synced,
     .set_attributes = fat_set_attributes,
     .set_times      = fat_set_times,
@@ -2283,4 +2307,5 @@ const fs_driver fs_fat_driver = {
     .flush          = fat_flush_synced,
 
     .set_drdos_password = fat_set_drdos_password,
+#endif
 };
