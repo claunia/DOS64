@@ -9783,8 +9783,10 @@ program through callbacks so that the host's tests run them on images the SDK bu
   pointers relocated by the loader, else its `.debug_frame` from the file the debugging information came from, moved
   by the image's bias, as DOS64's own DLLs carry only that. A call the compiler inlined is a frame of its own above its
   function's, sharing its registers, and sees only its own variables, as in the source; its caller's line is the call.
-  A frame without debugging information is shown by the symbol before it and its image. Each stop chooses frame 0;
-  registers are set only there, as a caller's are saved wherever its callees put them.
+  A frame without debugging information is shown by the symbol before it and its image, or by its offset in its image.
+  Where no image has CFI the walk follows RBP (D381), but a return address it finds outside every image ends the stack:
+  the code that called the frame without CFI, as the C library's start of a program, kept something else in RBP.
+  Each stop chooses frame 0; registers are set only there, as a caller's are saved wherever its callees put them.
 - **Names** are looked up as C and C++ do: the frame's locals, innermost block first, and arguments; the members of
   `this`; the function's class and namespaces (from its demangled name: `geo::point::count`, then `geo::count`); the
   statics of its unit; the globals of its image, then of the others; any image's statics; functions, enumerators (an

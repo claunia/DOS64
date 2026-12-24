@@ -240,6 +240,10 @@ size_t stk_walk(dbg_stack *stack)
             break;
         }
 
+        // A frame pointer that leads out of every image was no frame pointer: the code without CFI that called the
+        // frame (a program's entry in the C library) kept something else in RBP.
+        if(caller.kind == CFI_FRAME_FRAME_POINTER && !src_image_at(stack->session, caller.pc)) break;
+
         frame = caller;
     }
 
@@ -393,11 +397,12 @@ void stk_show_frame(dbg_stack *stack, size_t index, FILE *out)
         if(frame_position(stack, index, &file, &line)) fprintf(out, "  %s:%u", file ? file : "?", (unsigned)line);
     }
     else if(src_symbolize(stack->session, f->frame.pc, text, sizeof(text)))
-        fprintf(out, "%s", text);
+        fprintf(out, "%s  %s", text, f->image ? base_name(f->image->path) : "");
+    else if(f->image)
+        fprintf(out, "%s+%llX", base_name(f->image->path), (unsigned long long)(f->frame.pc - f->image->base));
     else
         fprintf(out, "??");
 
-    if(!f->function && f->image) fprintf(out, "  %s", base_name(f->image->path));
     if(f->frame.kind == CFI_FRAME_FRAME_POINTER && f->inner) fprintf(out, "  (by the frame pointer)");
 
     fprintf(out, "\n");

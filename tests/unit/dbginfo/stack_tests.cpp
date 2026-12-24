@@ -185,6 +185,22 @@ TEST_F(stack_test, WithoutAProgram)
     EXPECT_EQ(d.print("local"), "No symbol \"local\" in the current context");
 }
 
+TEST_F(stack_test, AFramePointerOutOfEveryImageEndsTheStack)
+{
+    d.load("vars.exe", vars_base);
+    d.program.stack(stack_base, 0x1000);
+
+    // In the import thunk, which has no CFI, RBP pointing at a frame whose return address is in no image.
+    d.program.put64(rsp, rsp + 0x40);
+    d.program.put64(rsp + 8, 0x5000);
+    d.stop(vars_base + 0x1100, rsp,
+           {
+               {DW_X86_RBP, rsp}
+    });
+
+    EXPECT_EQ(d.run(".K"), ">0  0000000140001100  vars.exe+1100");
+}
+
 TEST_F(stack_test, WhereTheStackCannotBeFollowed)
 {
     d.load("vars.exe", vars_base);
