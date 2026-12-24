@@ -2201,7 +2201,7 @@ first driver converted to it.
       said; the mini file systems that boot from a volume of an installable file system, as OS/2's `MFS_*` entry points
       and `MFSH_*` helpers did; the names of the drivers of FAT and exFAT once out of the kernel; and how `NET USE`
       attaches SMB's drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does (D392)
-- [ ] The kernel's IFS manager (D392): file system drivers as `.IFS` files, loaded by a new `IFS=` directive in
+- [x] The kernel's IFS manager (D392): file system drivers as `.IFS` files, loaded by a new `IFS=` directive in
       CONFIG.SYS, with `FS_INIT` given the rest of the line, and only by it (or DEVLOAD), never by the kernel when it
       finds a disk; `FS_MOUNT` polled for each volume and again when its medium changes, `FS_ATTACH` for redirected
       drives, every file call of INT 21h and of DOS64's system calls routed to the driver of its drive or UNC name, and
