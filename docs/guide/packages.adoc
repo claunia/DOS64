@@ -320,10 +320,10 @@ To list the files a package installed, type `PKG FILES` and its name. To find wh
 indexterm:[PKG,debug packages]
 indexterm:[debug packages]
 DOS64's programs, drivers and libraries come without the information a debugger needs to show their source. Each of
-DOS64's packages has a ((debug package)) that holds it, named after the package with `-DBG` added, such as
-`DEMOS-DBG`, which puts its files in `\DOS64\SYMBOLS`, where DEBUG looks for them. You need them only to debug DOS64's
-own programs. They come from a repository of their own, apart from the other packages, which PKG never lists with
-them.
+DOS64's packages that holds them has a ((debug package)) that holds it, named after the package with `-DBG` added,
+such as `DOS64-DBG`, which puts its files in `\DOS64\SYMBOLS`, where DEBUG looks for them. You need them only to
+debug DOS64's own programs. They come from a repository of their own, apart from the other packages, which PKG never
+lists with them.
 
 To install the debug package of an installed package:
 
@@ -335,10 +335,10 @@ C:\>PKG REPO ADD /DEBUG DOS64-DBG https://claunia.com/dos64/debug
 . Type `PKG INSTALL /DEBUG` and the package's name. For example:
 +
 ----
-C:\>PKG INSTALL /DEBUG DEMOS
+C:\>PKG INSTALL /DEBUG DOS64
 Debug packages to install:
-  DEMOS-DBG        0.1.0          2 MB
-Install them, 2 MB to read (Y/N)?
+  DOS64-DBG        0.1.0           32 MB
+Install them, 32 MB to read (Y/N)?
 ----
 +
 PKG takes the debug package made for the version of the package you have installed: a debug package of another
