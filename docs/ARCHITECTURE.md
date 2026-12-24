@@ -11309,6 +11309,18 @@ decision, not a limitation): the line is read before the menu is shown, while th
 drive, and the full driver must be loaded whichever block the user picks, or C: could not be read; the menu's blocks
 still decide whether the line is carried out, which moves the driver to the line's place in FS_MOUNT's poll.
 
+2026-12-24, an FSD's DOS errors reach the program. The router made every error lib/fs has no status for a general
+failure, so a remote FSD's ERROR_WRITE_FAULT, ERROR_NOT_SAME_DEVICE or ERROR_CANNOT_MAKE told the program nothing. Now
+`ifs_status()` gives such an error as FS_IO_ERROR and keeps it (`ifs_error()`), as the device's error under
+FSH_DOVOLIO is kept: `vfs_io_error()`, which the system calls ask for FS_IO_ERROR's DOS error, tells the FSD's when it
+came last, and the system call's start forgets both. So every DOS error below 0xEE00 an FSD returns reaches INT 21h and
+DOS64's calls as it is, and the critical error handler for the critical ones ("Write fault error writing drive N"),
+where the calls already note one for FS_IO_ERROR. lib/fs gains no status, and the errors it has one for keep their
+way. ERROR_GEN_FAILURE stays FS_CORRUPT (the same general failure, which FS_MOUNT's poll takes for a refusal), OS/2's
+ERROR_BUFFER_OVERFLOW is DOS64_E_BUFFER_TOO_SMALL, ERROR_CANNOT_COPY FS_UNSUPPORTED (the kernel copies itself), and
+the kernel's codes from 0xEE00 and each FSD's from 0xEF00 stay a general failure. An error FS_MOUNT refuses a volume
+with is a refusal as before, never the program's error.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
@@ -11927,3 +11939,8 @@ FSA_LARGEFILE), staged in `\DOS64` and so in the DOS64 package. What it settles:
   drive connected to an SMB share, and NET CONFIG lists each network client loaded.
 - **CONFIGURE** offers NFS.IFS on its File systems page, as D397 said, which lists every `.IFS` but SMB.IFS: no code
   changes.
+
+2026-12-24, NFS.IFS's errors through the router. A changed verifier's ERROR_WRITE_FAULT, which FS_CLOSE and FS_COMMIT
+return, is no longer the general failure, as the router passes the DOS errors lib/fs has no
+status for (D392's paragraph of this date). ERROR_NOT_SAME_DEVICE and ERROR_CANNOT_MAKE of `nfs3.c` still go through
+`nfsfs.c`'s lib/fs statuses and drivers/fs's adapter, which have none for them, and stay the general failure.

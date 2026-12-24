@@ -79,20 +79,30 @@ static const nls_codepage *active_codepage(void) { return codepage ? codepage : 
 
 /**
  * Why the last sector read or write a filesystem asked for failed. The filesystems tell only FS_IO_ERROR; the system
- * call that returns it gives the program the error this says, as DOS's critical errors did.
+ * call that returns it gives the program the error this says, as DOS's critical errors did, or the FSD's own DOS error
+ * that the router kept (ifs_error()), whichever came last.
  */
 static block_status io_failure = BLOCK_ERROR;
 
 void vfs_io_failed(block_status status)
 {
-    if(status != BLOCK_OK) io_failure = status;
+    if(status == BLOCK_OK) return;
+
+    io_failure = status;
+    ifs_error_forget();
 }
 
-void vfs_io_forget(void) { io_failure = BLOCK_ERROR; }
+void vfs_io_forget(void)
+{
+    io_failure = BLOCK_ERROR;
+    ifs_error_forget();
+}
 
 uint16_t vfs_io_error(void)
 {
-    uint16_t error = block_status_error(io_failure);
+    uint16_t error = ifs_error();
+
+    if(!error) error = block_status_error(io_failure);
 
     io_failure = BLOCK_ERROR;
 

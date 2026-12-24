@@ -708,7 +708,8 @@ TEST_F(NfsIfs, AChangedVerifierFailsTheClose)
 
     // The server restarted: what it had not committed may be lost.
     fake.verifier[0] ^= 0xFF;
-    EXPECT_EQ(ifs_commit(&file), ifs_status(ERROR_WRITE_FAULT));
+    EXPECT_EQ(ifs_commit(&file), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), ERROR_WRITE_FAULT);
     ifs_close(&file, FS_CL_FORSYS);
 
     bool told = false;

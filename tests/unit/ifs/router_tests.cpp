@@ -26,6 +26,7 @@
  */
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -82,6 +83,9 @@ int fake_mount(unsigned short flag, vpfsi *fsi, vpfsd *, unsigned short, char *b
 
     if(flag != MOUNT_MOUNT) return 0;
 
+    // A refusal with a DOS error of its own, which is no error of the program's.
+    if(boot && boot[0] == 'W') return ERROR_WRITE_FAULT;
+
     if(!boot || boot[0] != fakes[N].letter) return ERROR_VOLUME_NOT_MOUNTED;
 
     fsi->vpi_vid = (unsigned long)(unsigned char)boot[1];
@@ -110,6 +114,9 @@ int fake_pathinfo(unsigned short flag, cdfsi *cdi, cdfsd *, char *name, unsigned
     }
 
     if(std::strstr(name, "OWN")) return 0xEF01;
+
+    // "C:\\ERROR<n>" fails with the error n.
+    if(const char *error = std::strstr(name, "ERROR")) return std::atoi(error + 5);
 
     const FakeFile *file = find(fake_of(cdi->cdi_hVPB), name);
 
@@ -389,6 +396,95 @@ TEST_F(Router, TurnsTheDriversErrorsIntoStatuses)
     EXPECT_EQ(ifs_status(ERROR_ACCESS_DENIED), FS_LOCKED);
     EXPECT_EQ(ifs_status(ERROR_DIR_NOT_EMPTY), FS_NOT_EMPTY);
     EXPECT_EQ(ifs_status(112), FS_NO_SPACE);
+}
+
+TEST_F(Router, PassesAnFsdsDosErrorsThrough)
+{
+    unsigned short hvpb = mount("B1");
+    ifs_target     t;
+    fs_entry       entry;
+
+    // What lib/fs has no status for reaches the program as the FSD gave it, through ifs_error().
+    const int passed[] = {ERROR_WRITE_FAULT,
+                          ERROR_READ_FAULT,
+                          ERROR_SEEK,
+                          ERROR_NOT_SAME_DEVICE,
+                          ERROR_CANNOT_MAKE,
+                          ERROR_TOO_MANY_OPEN_FILES,
+                          ERROR_INVALID_HANDLE,
+                          ERROR_INVALID_ACCESS,
+                          ERROR_INVALID_DATA,
+                          ERROR_INVALID_DRIVE,
+                          ERROR_CURRENT_DIRECTORY,
+                          ERROR_SHARING_BUFFER_EXCEEDED,
+                          ERROR_INVALID_PARAMETER,
+                          ERROR_INVALID_ADDRESS,
+                          DOS64_E_BAD_NETWORK_PATH,
+                          DOS64_E_NETWORK_ACCESS_DENIED,
+                          DOS64_E_BAD_NETWORK_NAME,
+                          DOS64_E_TIMED_OUT};
+
+    for(int error : passed)
+    {
+        char name[32];
+
+        std::snprintf(name, sizeof(name), "C:\\ERROR%d", error);
+        target(t, hvpb, name);
+        EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR) << error;
+        EXPECT_EQ(ifs_error(), error);
+        EXPECT_EQ(ifs_error(), 0) << "told once";
+    }
+
+    // OS/2's ERROR_BUFFER_OVERFLOW is DOS64's buffer too small.
+    target(t, hvpb, "C:\\ERROR111");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), DOS64_E_BUFFER_TOO_SMALL);
+
+    // Those lib/fs has a status for keep it; a general failure stays one, as do the kernel's and the FSD's own codes.
+    const struct
+    {
+        int       error;
+        fs_status status;
+    } kept[] = {
+        {  ERROR_ACCESS_DENIED,         FS_LOCKED},
+        {  ERROR_WRITE_PROTECT,      FS_READ_ONLY},
+        {      ERROR_NOT_READY,      FS_NOT_READY},
+        { ERROR_LOCK_VIOLATION, FS_LOCK_VIOLATION},
+        {    ERROR_GEN_FAILURE,        FS_CORRUPT},
+        {    ERROR_CANNOT_COPY,    FS_UNSUPPORTED},
+        {ERROR_UNCERTAIN_MEDIA,        FS_CORRUPT},
+        {               0xEF02,        FS_CORRUPT},
+    };
+
+    for(const auto &k : kept)
+    {
+        char name[32];
+
+        std::snprintf(name, sizeof(name), "C:\\ERROR%d", k.error);
+        target(t, hvpb, name);
+        EXPECT_EQ(ifs_info(&t, &entry), k.status) << k.error;
+        EXPECT_EQ(ifs_error(), 0) << k.error;
+    }
+
+    // A device's failure under the FSD is the device's error, not one the FSD kept before.
+    target(t, hvpb, "C:\\ERROR29");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR);
+    target(t, hvpb, "C:\\IOFAIL");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR);
+    EXPECT_EQ(ifs_error(), 0);
+
+    // A system call starts without one.
+    target(t, hvpb, "C:\\ERROR17");
+    EXPECT_EQ(ifs_info(&t, &entry), FS_IO_ERROR);
+    ifs_error_forget();
+    EXPECT_EQ(ifs_error(), 0);
+}
+
+TEST_F(Router, TakesAnFsdsDosErrorFromItsMountAsARefusal)
+{
+    mount("W1", FS_NOT_FS);
+    EXPECT_EQ(ifs_error(), 0);
+    EXPECT_EQ(fakes[0].mounts, (std::vector<int>{MOUNT_MOUNT}));
 }
 
 TEST_F(Router, GivesTheNamesAsTheDiskHasThem)

@@ -28,6 +28,7 @@
 static ifs_fsd *fsds;  ///< In the order they were registered.
 static ifs_vpb  vpbs[IFS_VPBS];
 static bool     io_failed;  ///< FSH_DOVOLIO met a device's error during the FSD's call.
+static uint16_t fsd_error;  ///< The last DOS error of an FSD that lib/fs has no status for, told as FS_IO_ERROR.
 
 /** A place in FS_MOUNT's poll: an instance of an FSD, as an IFS= line or DEVLOAD made it. */
 typedef struct
@@ -340,12 +341,33 @@ void ifs_note_io_failure(void) { io_failed = true; }
 /** Before each call of an FSD: no device's error met yet. */
 static void begin(void) { io_failed = false; }
 
+uint16_t ifs_error(void)
+{
+    uint16_t error = fsd_error;
+
+    fsd_error = 0;
+    return error;
+}
+
+void ifs_error_forget(void) { fsd_error = 0; }
+
+/** An FSD's DOS error that lib/fs has no status for: kept for ifs_error(), and told as FS_IO_ERROR. */
+static fs_status passed(uint16_t error)
+{
+    fsd_error = error;
+    return FS_IO_ERROR;
+}
+
 fs_status ifs_status(int error)
 {
     if(!error) return FS_OK;
 
     // The device failed under the FSD: the error is the device's, which the kernel noted.
-    if(io_failed) return FS_IO_ERROR;
+    if(io_failed)
+    {
+        fsd_error = 0;
+        return FS_IO_ERROR;
+    }
 
     switch(error)
     {
@@ -373,6 +395,7 @@ fs_status ifs_status(int error)
             return FS_NO_MEMORY;
         case ERROR_NOT_SUPPORTED:
         case ERROR_INVALID_FUNCTION:
+        case ERROR_CANNOT_COPY:  // FS_COPY's, which the kernel answers by copying itself; never the program's.
             return FS_UNSUPPORTED;
         case ERROR_NOT_READY:
             return FS_NOT_READY;
@@ -384,8 +407,14 @@ fs_status ifs_status(int error)
             return FS_LOCK_VIOLATION;
         case ERROR_VOLUME_NOT_MOUNTED:
             return FS_NOT_FS;
-        default:
+        case ERROR_GEN_FAILURE:
             return FS_CORRUPT;
+        case ERROR_BUFFER_OVERFLOW:
+            return passed(DOS64_E_BUFFER_TOO_SMALL);
+        default:
+            // Every other DOS error reaches the program as it is: "Write fault", "Not same device"... The kernel's
+            // own codes from 0xEE00, and each FSD's from 0xEF00, are a general failure.
+            return error > 0 && error < ERROR_VOLUME_NOT_MOUNTED ? passed((uint16_t)error) : FS_CORRUPT;
     }
 }
 
@@ -442,7 +471,17 @@ static fs_status try_mount(const ifs_fsd *f, unsigned short instance, void *devi
 
     // A device that failed is no volume of any FSD: the poll ends with its error.
     *stop = io_failed;
-    return io_failed ? FS_IO_ERROR : ifs_status(error);
+
+    if(io_failed) return FS_IO_ERROR;
+
+    // Any other error is the FSD's refusal of the volume, as lib/fs's statuses tell it, never a DOS error of its own
+    // for the program.
+    fs_status status = ifs_status(error);
+
+    if(status != FS_IO_ERROR) return status;
+
+    fsd_error = 0;
+    return FS_CORRUPT;
 }
 
 /** What the poll ends with when no instance took the volume. */

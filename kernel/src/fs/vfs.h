@@ -60,11 +60,12 @@ fs_status vfs_volume_info(int drive, fs_volume_info *info);
 
 /**
  * The DOS error for the FS_IO_ERROR a filesystem returned: why the last sector read or write it asked for failed, as
- * block_status_error() gives it. It is forgotten once told, and is DOS64_E_GENERAL_FAILURE when nothing failed since.
+ * block_status_error() gives it, or the FSD's own DOS error the router kept when that came last (ifs_error()). It is
+ * forgotten once told, and is DOS64_E_GENERAL_FAILURE when nothing failed since.
  */
 uint16_t vfs_io_error(void);
 
-/** Forgets why a sector failed before: each system call starts without a reason recorded. */
+/** Forgets why a sector or an FSD failed before: each system call starts without a reason recorded. */
 void vfs_io_forget(void);
 
 /** Records why a sector an FSD asked for failed, for vfs_io_error(). */

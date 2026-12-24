@@ -24,10 +24,11 @@
  * made, the FSDs built into DOS64.SYS after every one loaded. Each mounted volume and each attached drive has a VPB,
  * named by its handle from 1. The router calls the FSD of a VPB with the kernel's parts of its structures, and turns
  * its error codes into lib/fs's statuses, which the system calls turn into the program's DOS64_E_* codes: an error met
- * after FSH_DOVOLIO failed is the device's (FS_IO_ERROR), whatever the FSD returned. Names reach it canonical, with
- * their drive, in an ifs_target that vfs.c makes; what a FIL_DOS64 record says of a file comes back as an fs_entry,
- * whose id, and position, is the file's id on its volume. The router keeps nothing of drives, devices or processes,
- * so that the host tests run it with a fake FSD.
+ * after FSH_DOVOLIO failed is the device's (FS_IO_ERROR), whatever the FSD returned, and a DOS error lib/fs has no
+ * status for is FS_IO_ERROR too, kept for ifs_error() as the device's is for vfs_io_error(). Names reach it canonical,
+ * with their drive, in an ifs_target that vfs.c makes; what a FIL_DOS64 record says of a file comes back as an
+ * fs_entry, whose id, and position, is the file's id on its volume. The router keeps nothing of drives, devices or
+ * processes, so that the host tests run it with a fake FSD.
  */
 
 #ifndef DOS64_KERNEL_FS_IFS_H
@@ -252,8 +253,17 @@ bool ifs_same_volume(unsigned short a, unsigned short b);
 /** Notes that FSH_DOVOLIO met a device's error, which makes the error of the FSD's call FS_IO_ERROR. */
 void ifs_note_io_failure(void);
 
-/** lib/fs's status for an FSD's error code. */
+/**
+ * lib/fs's status for an FSD's error code. A DOS error that lib/fs has no status for, such as ERROR_WRITE_FAULT or
+ * ERROR_NOT_SAME_DEVICE, is FS_IO_ERROR, and ifs_error() tells it, so that it reaches the program as the FSD gave it.
+ */
 fs_status ifs_status(int error);
+
+/** The DOS error of the last FS_IO_ERROR that ifs_status() made of an FSD's own error, then forgotten; 0 for none. */
+uint16_t ifs_error(void);
+
+/** Forgets the FSD's error ifs_error() would tell: a device's error came after it, or a system call starts. */
+void ifs_error_forget(void);
 
 // Names.
 
