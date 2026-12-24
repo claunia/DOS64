@@ -203,6 +203,11 @@ the folder (see `tests/lemu/README.md`).
 |           | arguments and locals, structures, a class with its base, a template's instance, arrays, strings and
 |           | enumerations, sets variables that the programs then print, watches a variable by `@name` and an element
 |           | of an array, and shows expressions at a stop
+|           | `tests/lemu/m29-view/view.sh`: DEBUG's full-screen view on `DBGSRC.EXE`, driven by its keys (QEMU's
+|           | `sendkey`) and read after each with the debug monitor's `screen`: a command typed on its command line,
+|           | F9 to a breakpoint, F8, F7 and Alt+F8 by line, F2 setting a breakpoint at the cursor and F9 to it, a
+|           | watched expression, the caller's frame chosen in the call stack, a one-letter command's output, and
+|           | Alt+X back to the prompt
 
 ### Debugging with LEMU
 
