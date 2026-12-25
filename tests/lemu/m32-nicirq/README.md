@@ -49,9 +49,12 @@ LEMU's bcm5701 and bcm5704 have no MSI, so on them `/NOMSI` changes only the log
 on QEMU's e1000e, which has MSI-X and MSI, with a test build of E1000E.SYS that always asks, which is not kept: no
 driver but TG3.SYS takes `/NOMSI`.
 
-`reject.sh` checks that the drivers refuse a switch they do not take: it boots with an e1000 and a bcm5701 card,
-`CONFIG.SYS` loading `E1000.SYS /NOMSI` and `TG3.SYS /FAST`. Each must log `unknown switch` and not load, so that no
-card takes an interrupt and `IPCONFIG` finds no adapter. PASS.
+`reject.sh` checks that the drivers refuse a command line they do not take with one message: it boots with an e1000
+and a bcm5701 card, `CONFIG.SYS` loading `E1000.SYS /NOMSI`, `TG3.SYS /FAST`, `RAMDRIVE.SYS 8`, `IFS=UDF.IFS /BOGUS`
+and `IWX.SYS /BOGUS`, and `AUTOEXEC.BAT` running `DEVLOAD HDA.SYS /BOGUS` and `DEVLOAD RAMDRIVE.SYS /Z`. Each must
+give `Unknown or incorrect parameter in command line` once, the kernel logging the line's number, with neither `Bad or
+missing`, `Error in CONFIG.SYS line` nor a driver's own words, and not load: no card takes an interrupt, `IPCONFIG`
+finds no adapter, no RAM disk is made, and DEVLOAD ends with exit code 1.
 
 Before the fixes, TG3.SYS got no DHCP answer: it kept the chip's MASK_PCI_INT set, which holds INTA down, so its INTx
 interrupt never came. TULIP.SYS got none either: the interrupt of the setup frame, the first one it sends, came while
