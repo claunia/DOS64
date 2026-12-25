@@ -44,6 +44,7 @@
 #include <dos64/driver.h>
 #include <dos64/ifs.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 #include "fsd.h"
 #include "rpc.h"
 #include "samr.h"
@@ -827,13 +828,6 @@ DOS64_FSD_EXPORT int FS_FSINFO(unsigned short flag, unsigned short hVPB, char *p
 { return fsd_fsinfo(flag, hVPB, pData, cbData, level); }
 
 /** True when the parameters have /Q. */
-static bool quiet(const char *arguments)
-{
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
-
-    return false;
-}
 
 DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD, unsigned short usInstance)
 {
@@ -846,7 +840,16 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
         return ERROR_NOT_SUPPORTED;
     }
 
-    if(!usInstance && !quiet(szParm))
+    // Its one switch is /Q; anything else is refused, the driver saying nothing, as the kernel tells the user (D279).
+    bool                 quiet      = false;
+    const drvargs_switch switches[] = {
+        { "Q", &quiet},
+        {NULL,   NULL}
+    };
+
+    if(!drvargs_switches(szParm, switches)) return ERROR_INVALID_PARAMETER;
+
+    if(!usInstance && !quiet)
         dos64k_print("SMB.IFS: drives and printers of SMB servers, SMB1 to SMB 3.1.1, for NET USE");
 
     return 0;

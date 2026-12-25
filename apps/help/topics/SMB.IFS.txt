@@ -15,6 +15,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
 The network card's driver may come before or after it: SMB.IFS reaches the
 network only when a share is connected.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 Each network drive has its own connection: the server's name is looked up
 by DNS (or given as an address), a TCP connection goes to port 445, a session

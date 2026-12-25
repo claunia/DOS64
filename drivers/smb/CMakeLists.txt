@@ -48,7 +48,7 @@ add_library(smb MODULE
     "${lib}/smb/src/crypto.c"
     "${lib}/smb/src/ntlm.c")
 target_include_directories(smb PRIVATE "${fsd}" "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
-                                       "${lib}/smb/include")
+                                       "${lib}/smb/include" "${lib}/drvargs/include")
 target_compile_options(smb PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>" NLS_DBCS_SYSTEM)
 target_link_libraries(smb PRIVATE mbedcrypto_driver)
