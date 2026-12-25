@@ -111,6 +111,16 @@ extern "C"
     /** Initializes a surface over @p pixels; sap_surface_unclip() gives the whole surface back. */
     void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int height, sap_pixel_format format);
 
+    /** Creates an off-screen surface of @p width by @p height Sapphire pixels, with its own pixel buffer, in
+     *  @p format. The scale is 1; sap_surface_set_scale() changes it. Returns NULL without memory (D402). */
+    sap_surface *sap_surface_new(int width, int height, sap_pixel_format format);
+
+    /** Frees a surface sap_surface_new() made, its pixel buffer included. */
+    void sap_surface_free(sap_surface *s);
+
+    /** Sets the scale: display pixels per Sapphire pixel, 1 or more (D269). */
+    void sap_surface_set_scale(sap_surface *s, int scale);
+
     /** Sets the writing mode: how drawn pixels combine with what is there (D402). */
     void sap_surface_set_write_mode(sap_surface *s, sap_write_mode mode);
 
@@ -154,6 +164,10 @@ extern "C"
     /** Copies @p r to @p x, @p y within the surface, overlapping or not, unclipped. */
     void sap_draw_copy(sap_surface *s, sap_rect r, int x, int y);
 
+    /** Blits @p r of @p src to @p x, @p y of @p dst, in Sapphire pixels, with the source's writing mode
+     *  respected: transparent pixels (alpha 0) are left (D402). The rectangles are clipped to both surfaces. */
+    void sap_draw_blit(sap_surface *dst, int x, int y, const sap_surface *src, sap_rect r);
+
     /** Bytes sap_draw_save() needs for @p r. */
     size_t sap_draw_save_size(sap_rect r, int bytes_per_pixel);
 
@@ -195,6 +209,25 @@ extern "C"
 
     /** A pie slice inside @p r, from @p start_angle to @p end_angle, filled (D402). */
     void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour);
+
+    /* ----- Mouse pointer shapes (D402). */
+
+    /** A mouse pointer shape: a 1-bit image with its hotspot, the pixel that points. */
+    typedef struct
+    {
+        int            width, height; ///< In Sapphire pixels.
+        int            hot_x, hot_y;  ///< The hotspot, from the top left.
+        const uint8_t *mask;          ///< Which pixels are drawn, a bit a pixel, rows padded to bytes.
+        const uint8_t *image;         ///< Which of those take the foreground; the rest take the background.
+    } sap_cursor;
+
+    /** The standard pointer shapes. */
+    extern const sap_cursor sap_cursor_arrow, sap_cursor_hourglass, sap_cursor_cross, sap_cursor_hand,
+        sap_cursor_ibeam;
+
+    /** Draws a mouse pointer with its hotspot at @p x, @p y, in Sapphire pixels (D402). */
+    void sap_draw_cursor(sap_surface *s, const sap_cursor *cursor, int x, int y, sap_colour foreground,
+                         sap_colour background);
 
     /** A filled rectangle with rounded corners of radius @p radius. */
     void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colour);

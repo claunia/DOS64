@@ -259,6 +259,44 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     sap_surface_unclip(s);
 }
 
+sap_surface *sap_surface_new(int width, int height, sap_pixel_format format)
+{
+    if(width <= 0 || height <= 0) return NULL;
+
+    sap_surface *s = calloc(1, sizeof(sap_surface));
+
+    if(!s) return NULL;
+
+    int bpp = format == SAP_PIXEL_RGBA ? 4 : 1;
+    int pitch = width * bpp;
+
+    void *pixels = calloc((size_t)pitch * (size_t)height, 1);
+
+    if(!pixels)
+    {
+        free(s);
+        return NULL;
+    }
+
+    sap_surface_init(s, pixels, pitch, width, height, format);
+
+    return s;
+}
+
+void sap_surface_free(sap_surface *s)
+{
+    if(!s) return;
+
+    free(s->pixels);
+    free(s);
+}
+
+void sap_surface_set_scale(sap_surface *s, int scale)
+{
+    s->scale = scale > 1 ? scale : 1;
+    sap_surface_unclip(s);
+}
+
 void sap_surface_set_write_mode(sap_surface *s, sap_write_mode mode) { s->write_mode = mode; }
 
 void sap_surface_unclip(sap_surface *s) { s->clip = (sap_rect){0, 0, sap_width(s), sap_height(s)}; }
@@ -400,6 +438,34 @@ int sap_draw_text(sap_surface *s, const sap_bitmap_font *font, int x, int y, con
 void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground, sap_colour background)
 {
     draw_bits(s, x, y, b->width, b->height, b->mask, b->image, foreground, background, background.a == 0);
+}
+
+void sap_draw_blit(sap_surface *dst, int x, int y, const sap_surface *src, sap_rect r)
+{
+    /* Clips the source rectangle to the source surface, in Sapphire pixels. */
+    r = sap_rect_intersect(r, (sap_rect){0, 0, sap_width(src), sap_height(src)});
+
+    if(r.w <= 0 || r.h <= 0) return;
+
+    /* Clips the destination to the destination's clip, in Sapphire pixels. */
+    sap_rect dst_r = sap_rect_intersect((sap_rect){x, y, r.w, r.h}, dst->clip);
+
+    if(dst_r.w <= 0 || dst_r.h <= 0) return;
+
+    /* Adjusts the source rectangle for the clipped destination. */
+    int src_x = r.x + (dst_r.x - x);
+    int src_y = r.y + (dst_r.y - y);
+
+    for(int row = 0; row < dst_r.h; row++)
+        for(int col = 0; col < dst_r.w; col++)
+        {
+            sap_colour c = get_pixel_sap(src, src_x + col, src_y + row);
+
+            /* Transparent pixels are left, whatever the writing mode. */
+            if(c.a == 0) continue;
+
+            put_pixel_sap(dst, dst_r.x + col, dst_r.y + row, c);
+        }
 }
 
 void sap_draw_copy(sap_surface *s, sap_rect r, int x, int y)
@@ -831,5 +897,83 @@ void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_ang
                 in_arc = angle >= start_angle || angle <= end_angle;
 
             if(in_arc) sap_draw_pixel(s, cx + x, cy + y, colour);
+        }
+}
+
+/* ----- Mouse pointer shapes (D402). */
+
+/* The standard shapes, 1 bit a pixel, rows padded to whole bytes. */
+
+static const uint8_t arrow_mask[] = {
+    0x80, 0x00, 0xC0, 0x00, 0xE0, 0x00, 0xF0, 0x00,
+    0xF8, 0x00, 0xFC, 0x00, 0xFE, 0x00, 0xFF, 0x00,
+    0xFF, 0x80, 0xFF, 0xC0, 0xFF, 0xE0, 0xF8, 0x00,
+    0xD8, 0x00, 0x8C, 0x00, 0x0C, 0x00, 0x06, 0x00,
+};
+
+static const uint8_t arrow_image[] = {
+    0x80, 0x00, 0xC0, 0x00, 0xE0, 0x00, 0xF0, 0x00,
+    0xF8, 0x00, 0xFC, 0x00, 0xFE, 0x00, 0xFF, 0x00,
+    0xFF, 0x80, 0xFF, 0xC0, 0xFF, 0xE0, 0xF8, 0x00,
+    0xD8, 0x00, 0x8C, 0x00, 0x0C, 0x00, 0x06, 0x00,
+};
+
+static const uint8_t hourglass_mask[] = {
+    0xFF, 0x7E, 0x3C, 0x18, 0x18, 0x3C, 0x7E, 0xFF,
+};
+
+static const uint8_t hourglass_image[] = {
+    0xFF, 0x7E, 0x3C, 0x18, 0x18, 0x3C, 0x7E, 0xFF,
+};
+
+static const uint8_t cross_mask[] = {
+    0x18, 0x18, 0x18, 0x18, 0xFF, 0xFF, 0x18, 0x18, 0x18, 0x18,
+};
+
+static const uint8_t cross_image[] = {
+    0x18, 0x18, 0x18, 0x18, 0xFF, 0xFF, 0x18, 0x18, 0x18, 0x18,
+};
+
+static const uint8_t hand_mask[] = {
+    0x30, 0x78, 0xF8, 0xF8, 0xF8, 0xFC, 0xFC, 0x7E, 0x3C, 0x18,
+};
+
+static const uint8_t hand_image[] = {
+    0x30, 0x78, 0xF8, 0xF8, 0xF8, 0xFC, 0xFC, 0x7E, 0x3C, 0x18,
+};
+
+static const uint8_t ibeam_mask[] = {
+    0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E,
+};
+
+static const uint8_t ibeam_image[] = {
+    0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E,
+};
+
+const sap_cursor sap_cursor_arrow = {8, 16, 0, 0, arrow_mask, arrow_image};
+const sap_cursor sap_cursor_hourglass = {8, 8, 4, 4, hourglass_mask, hourglass_image};
+const sap_cursor sap_cursor_cross = {8, 10, 4, 5, cross_mask, cross_image};
+const sap_cursor sap_cursor_hand = {8, 10, 2, 0, hand_mask, hand_image};
+const sap_cursor sap_cursor_ibeam = {8, 10, 4, 5, ibeam_mask, ibeam_image};
+
+void sap_draw_cursor(sap_surface *s, const sap_cursor *cursor, int x, int y, sap_colour foreground,
+                     sap_colour background)
+{
+    if(!cursor || !cursor->mask || !cursor->image) return;
+
+    int bytes = (cursor->width + 7) / 8;
+    int px = x - cursor->hot_x, py = y - cursor->hot_y;
+
+    for(int row = 0; row < cursor->height; row++)
+        for(int col = 0; col < cursor->width; col++)
+        {
+            size_t  at  = (size_t)row * bytes + (size_t)col / 8;
+            uint8_t bit = (uint8_t)(0x80 >> (col & 7));
+
+            if(!(cursor->mask[at] & bit)) continue;
+
+            sap_colour c = (cursor->image[at] & bit) ? foreground : background;
+
+            put_pixel_sap(s, px + col, py + row, c);
         }
 }
