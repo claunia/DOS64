@@ -12594,3 +12594,101 @@ functions list it by the alias, and by its name after a CHCP to a code page that
 can hold stay AFP.IFS's, shown by their alias alone. An AFP 2 server's names, read in the Macintosh encoding nearest the
 code page, reach the same rule. Tested by `tests/unit/afp/afpifs_tests.cpp` with a Greek name in code page 850, and
 737.
+
+### D400: VBOXSF.IFS calls VirtualBox's shared folders through HGCM, attaches `vboxsf://folder`, and mounts none itself
+
+2026-12-25. M32's VirtualBox client is `VBOXSF.IFS` (FS_NAME "VBOXSF"), a remote FSD on D392's interface beside
+SMB.IFS, NFS.IFS (D397) and AFP.IFS (D398). It speaks no network protocol: VirtualBox's shared folders are a host
+service, VBoxSharedFolders, which the guest calls through HGCM, the host-guest call interface of VirtualBox's VMM
+device.
+
+- **Written from VirtualBox's own headers, which are MIT-licensed**: `include/VBox/shflsvc.h` (the service's functions,
+  their parameters, flags and structures), `include/VBox/VMMDev.h` and `include/VBox/VMMDevCoreTypes.h` (the device's
+  requests, HGCM's headers, parameters and page lists) carry the MIT license in VirtualBox 7.2's sources (each file's
+  notice read; neither the GPL nor the CDDL), as Linux's `fs/vboxsf/shfl_hostintf.h` and
+  `include/uapi/linux/vbox_err.h` do (MIT, Oracle's). The installed `virtualbox-sdk` package holds only the Main API's
+  bindings, none of these. `drivers/vbox/vmmdev.h` and `drivers/vbox/shfl.h` are made from them: only what DOS64 uses,
+  renamed in DOS64's style, keeping Oracle's copyright and the MIT notice (SPDX MIT); the code is DOS64's own
+  (GPL-3.0-or-later). Linux's vboxguest driver and its other headers, `(GPL-2.0 OR CDDL-1.0)`, were only looked
+  at for the parameter types' numbers, which the MIT headers then gave; nothing is taken from them.
+  `packages/DOS64.INI` lists the notice, `drivers/vbox/LICENSE`.
+- **The device**: PCI 80EE:CAFE, found among the PCI functions and claimed; a request is a structure in memory below
+  4 GiB whose physical address is written, 32 bits, to the first port of BAR 0 (VMMDEV_PORT_OFF_REQUEST); the MMIO
+  region of BAR 1 is not used. FS_INIT reports the guest first (VMMDevReq_ReportGuestInfo, interface 0x00010004,
+  VBOXOSTYPE_DOS), as the device takes no other request before it; asks the host's version
+  (VMMDevReq_GetHostVersion), whose VMMDEV_HVF_HGCM_PHYS_PAGE_LIST (VirtualBox 3.0 and later) it requires; connects
+  to "VBoxSharedFolders" (VMMDevReq_HGCMConnect, LocalHost_Existing) and asks for UTF-8 names (SHFL_FN_SET_UTF8). One
+  client serves every drive. Without the device, FS_INIT says DOS64 is not running in VirtualBox and fails, so the
+  driver does not stay. The device's interrupt is not taken: no event is unmasked, so it raises none.
+- **HGCM's calls** are VMMDevReq_HGCMCall64 in 68 KiB of DMA memory (`dos64k_dma_alloc()`, below 4 GiB): the request
+  and its page lists in the first 4 KiB, then every buffer the call passes, copied in and, for those the host writes,
+  out again. Buffers are page lists (HGCMFunctionParameter type 10, HGCMPageListInfo), never linear addresses, so the
+  host reads them by their physical pages whatever the guest's paging is; a read or write is 64 KiB at most. An
+  optional buffer left out (SHFL_FN_LIST's filter) is a linear address of 0 bytes at 0 (type 4), as VirtualBox 7.2
+  refuses an empty page list with VERR_INVALID_PARAMETER, which its first run in VirtualBox showed. A call
+  the host answers with VINF_HGCM_ASYNC_EXECUTE is waited for by its header's VBOX_HGCM_REQ_DONE, spinning with
+  `pause`, as the kernel runs one file system call at a time (D156) and the device raises no interrupt unasked. Only
+  `vmmport.c`'s `outl` touches the device, so that the host's tests put a fake device in its place.
+- **Where the code lives**: `drivers/vbox`, freestanding: `hgcm.c` (the device's requests and HGCM), `shflcall.c`
+  (one function per SHFL_FN_* call), `vboxsffs.c` (a folder as a lib/fs volume, served by drivers/fs's adapter) and
+  `vboxsf.c` (the entry points, the device, NET's side). Staged as `\DOS64\VBOXSF.IFS`, loaded by IFS= or DEVLOAD.
+
+**Naming a folder, proposed here for the user to decide**
+
+- **`vboxsf://folder[/path]`**, through DOS64_SYS_FS_ATTACH with the FSD's name "VBOXSF": a URL as `smb://`, `nfs://`
+  and `afp://` are, its scheme the name Linux and VirtualBox give the file system (`mount -t vboxsf`), its authority
+  the folder's name as VirtualBox's settings give it (found without regard to case, as VirtualBox finds folders), a
+  directory below it after a slash, the drive's root. `%XX` escapes give UTF-8, as in `afp://`; other characters are
+  the code page's. NET recognizes it by its scheme (`netname.c`), refuses `vboxsf://` without a folder, and sends it as
+  typed. The user's six forms name servers; this one names the host of the virtual machine, so it is a seventh, which
+  the user has not yet decided on: other forms weighed were `\\VBOXSVR\folder`, which Windows guests use but which is
+  a UNC name, SMB's alone (D392's paragraph of M31), and `vbox:folder`, which is AFP's `server:volume`. Until the user
+  decides, NET takes `vboxsf://folder`, and its `/?` text, HELP and the User's Guide say so.
+- **No UNC names**: VBOXSF.IFS has no FSA_UNC and takes none in FS_VERIFYUNCNAME; a folder is reached by its letter.
+- **NET VIEW `vboxsf://`** lists the folders (SHFL_FN_QUERY_MAPPINGS, then SHFL_FN_QUERY_MAP_INFO for each, VirtualBox
+  6.0 and later, else SHFL_FN_QUERY_MAP_NAME), the remark telling a folder VirtualBox marks to mount by itself, with
+  the drive letter it suggests ("Mounted by itself on P:"), and a read-only one. NET TIME and NET PASSWORD have nothing
+  to ask: VBOXSF.IFS answers ERROR_NOT_SUPPORTED, and NET refuses `vboxsf://` for them as it refuses NFS's names.
+  NET CONFIG lists VBOXSF.IFS among the redirectors.
+- **Auto-mounted folders are not mounted by VBOXSF.IFS**: drives are attached by NET USE alone (D392), as the user
+  keeps IFS drivers from loading or acting by themselves; NET VIEW shows which folders VirtualBox would mount and
+  where, and NET USE lines in AUTOEXEC.BAT mount them. SHFL_FN_WAIT_FOR_MAPPINGS_CHANGES is not used.
+
+**Files**
+
+- **Paths**: the folder is mapped (SHFL_FN_MAP_FOLDER) with `\` as its delimiter and with regard to case, so the host is
+  never asked to guess a name's case (VirtualBox's case-insensitive mode lists a directory for every name on a Unix
+  host): names are found in the directories' listings without regard to case, by lib/fs's `fs_lookup()`, and sent as
+  the host spells them; a new name is sent as typed. Entries are lib/fs's numbers of paths, as SMB.IFS's (smbfs). A
+  directory's listing (SHFL_FN_LIST on a handle SHFL_FN_CREATE opened, in calls of 16 KiB until the host says there
+  are no more) is kept for two seconds, until something is changed through the volume. The folder's root shows no
+  `.` or `..`.
+- **8.3 aliases**: a Windows host's own 8.3 name (SHFLDIRINFO's uszShortName) where it gives one valid in the code
+  page, else lib/fs's alias, unique in its directory in the order the host lists them. A name DOS cannot take (`\ : *
+  ? " < > |`, a control character, a trailing dot or blank, as a Unix host's names may hold) is shown by its alias
+  alone, as NFS.IFS does (D397); two names that differ only in case each have an alias of their own.
+- **Attributes** are the DOS part of IPRT's mode (RTFS_DOS_*), which every host fills, a Unix host from the type and
+  the permissions (read-only when nobody may write). Setting them (SHFL_FN_INFORMATION, SHFL_INFO_SET | SHFL_INFO_FILE)
+  sends the DOS part with the Unix permissions the object has, its write permissions taken away for the read-only
+  attribute and the owner's given back without it, so that a Unix host's file stays usable; a new file is created with
+  0664 and a new directory with 0775, less the write permissions when read-only, besides DOS's attributes.
+- **Times** are IPRT's nanoseconds since 1970, UTC, shown in the local time DOS keeps (`dos64k_local_time()`); the
+  birth time is the creation time where the host has one, else the modification time. Setting them sends 0 for those
+  not changed, which the host leaves as they are.
+- **Opens**: a program's access and sharing mode become SHFL_CF_ACCESS_READ/WRITE and DENYREAD/DENYWRITE, which a
+  Windows host enforces; a write the host refuses falls back to reading, as SMB.IFS does, so that DOS64 decides what the
+  program may do. Replacing a file truncates it (SHFL_INFO_SIZE). FS_COMMIT is SHFL_FN_FLUSH.
+- **Locks** are SHFL_FN_LOCK's, exclusive, without waiting, on the handle that took them, which the host makes its own
+  file locks (FSA_LOCK); a host that answers VERR_NOT_IMPLEMENTED or VERR_NOT_SUPPORTED leaves DOS64's own locks among
+  its programs.
+- **Errors**: VirtualBox's statuses become lib/fs's (VERR_FILE_NOT_FOUND and VERR_PATH_NOT_FOUND not found,
+  VERR_ACCESS_DENIED and VERR_WRITE_PROTECT read-only, VERR_DIR_NOT_EMPTY, VERR_ALREADY_EXISTS, VERR_SHARING_VIOLATION,
+  VERR_FILE_LOCK_VIOLATION, VERR_DISK_FULL), and SHFL_FN_CREATE's results (SHFL_PATH_NOT_FOUND, SHFL_FILE_NOT_FOUND,
+  SHFL_FILE_EXISTS) where it opened nothing.
+- **Symbolic links** are left to the host, which shows them as what they point to; SHFL_FN_SET_SYMLINKS,
+  SHFL_FN_READLINK and SHFL_FN_SYMLINK are not used.
+
+The unit tests drive VBOXSF.IFS through the kernel's router against a fake VMM device that reads its requests from the
+DMA memory as VirtualBox does (`tests/unit/vbox`); `tests/vbox/m32-vboxsf` boots DOS64 in a VirtualBox 7.2 virtual
+machine of its own, with two shared folders of the host, and runs NET USE, DIR, TYPE, COPY, XCOPY, MD, REN, DEL and RD
+on them, comparing the host's files.
