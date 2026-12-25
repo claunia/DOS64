@@ -41,9 +41,10 @@ subject, and its book describes them.
 `args`:: A program and what it is given: its command line as typed, its arguments as C splits them, with wildcards
 expanded by `dos64_expand_arguments`, its environment, its own path and its PIB, from `dos64_get_pib`.
 
-`child`:: Programs run by another, with `dos64_exec`: `COMMAND /C SET` given an environment of its own, and `COMMAND
-/C VER` with its standard output in a file, by `dos64_duplicate` and `dos64_redirect`; how each ended. `CHILD program
-arguments` runs another.
+`child`:: Programs run by another, with `dos64_exec`: `COMMAND /C SET` given an environment of its own, and the
+sample itself, run again, with its standard input, output and error in files, by `dos64_duplicate` and
+`dos64_redirect`; each one's exit code and how it ended, also from `dos64_return_code`. `CHILD program arguments` runs
+another.
 
 `filelist`:: A directory listed with `dos64_find_first`, `dos64_find_next` and `dos64_find_close`: long and short
 names, sizes, attributes and times, sorted; `/S` lists the directories below it too.

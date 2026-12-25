@@ -9,10 +9,11 @@ Programs and files
 ARGS      Its command line as typed, the arguments as C splits them, with
           wildcards expanded, its environment, its path and its PIB.
           dos64_get_pib, dos64_expand_arguments, getenv.
-CHILD     Runs COMMAND /C SET with an environment of its own, and /C VER
-          with its output in a file; shows how each ended. CHILD program
-          [arguments] runs another program.
-          dos64_exec, dos64_duplicate, dos64_redirect, dos64_create.
+CHILD     Runs COMMAND /C SET with an environment of its own, and itself
+          with its standard input, output and error in files; shows each
+          one's exit code and how it ended. CHILD program [arguments] runs
+          another program.
+          dos64_exec, dos64_return_code, dos64_duplicate, dos64_redirect.
 FILELIST  A directory listed with long and short names, sizes, attributes
           and times, sorted; /S lists the directories below too.
           dos64_find_first, dos64_find_next, dos64_find_close,
