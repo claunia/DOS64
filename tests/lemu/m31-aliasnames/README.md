@@ -10,7 +10,9 @@ read by EXT4.IFS, but the rule is the programs' and the VDM's, whatever the file
 UTF-8 as it is, with its alias.
 
 [mkdisk.sh](mkdisk.sh) makes `m31-aliasnames-greek.img`: MBR, one partition of type 83h, ext4, label `GREEK`, holding
-`Αλφα.txt` (`Hello from Greek`), `Ελληνικά\Βήτα.txt` (`Beta inside`) and `Plain.txt`, all dated 2026-12-25 12:00 UTC.
+`Αλφα.txt` (`Hello from Greek`), `Ελληνικά\Βήτα.txt` (`Beta inside`) and `Plain.txt`, all dated 2026-12-25 12:00 UTC,
+and the files given after its output directory in `Ελληνικά`: step 20 runs [ALIASES.EXE](../../programs/aliases.c)
+there by its alias.
 
 ## Setup
 
@@ -18,7 +20,7 @@ UTF-8 as it is, with its alias.
 cmake --build --preset uefi-debug --target images
 L=build/uefi-debug/lemu
 tests/lemu/vms/make-disk.sh $L/m31-aliasnames.img
-tests/lemu/m31-aliasnames/mkdisk.sh $L
+tests/lemu/m31-aliasnames/mkdisk.sh $L build/uefi-debug/tests/programs/ALIASES.EXE
 mmd -i $L/m31-aliasnames.img@@1M ::/W   # step 19's files, made in a scratch directory
 mcopy -i $L/m31-aliasnames.img@@1M FOO FOO.TXT FO FO.TXT FOOX FOOD.TXT archive.tar.gz notes.2026.txt ::/W/
 DISK_IMAGE=$L/m31-aliasnames.img tests/lemu/vms/run-vm.sh disk -name m31-aliasnames \
@@ -109,8 +111,8 @@ which shows bytes above 7Fh as dots.
     completes `__τα~1.TXT`: LIST's status line shows `__τα~1.TXT`, and I's Information window
     `File: D:\______~1\__τα~1.TXT` (Esc twice). `SELECT TYPE (D:\*.*)` lists `lost+found`, `Plain.txt`, `__Φα~1.TXT`
     and `______~1` (Esc). Ctrl+PgUp's Directories window lists `D:\______~1` among the others, and `DIRHISTORY` the
-    same. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, `CD ` and Tab three times gives `CD Ελληνικά`, the prompt is
-    `D:\Ελληνικά>`, and `CD` and `TRUENAME .` give `D:\Ελληνικά`; `COUNTRY 001` and `CHCP 437` bring back
+    same. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, the prompt is `D:\Ελληνικά>` at once, the directory entered
+    by its alias kept, and `CD` and `TRUENAME .` give `D:\Ελληνικά`; `COUNTRY 001` and `CHCP 437` bring back
     `D:\______~1`. No `?` in any of them.
 19. **Wildcards as on DOS.** In `C:\W`, with the files `FOO`, `FOO.TXT`, `FO`, `FO.TXT`, `FOOX`, `FOOD.TXT`,
     `archive.tar.gz` and `notes.2026.txt` (put there with mtools before the VM starts): `DIR /B FOO.*` lists `FOO` and
@@ -120,7 +122,19 @@ which shows bytes above 7Fh as dots.
     program's search keeps MS-DOS's own: `C:\TESTS\DIRLIST FOO.*` gives `FOO` and `FOO.TXT`, `C:\TESTS\DIRLIST FO??`
     `FO`, `FOO` and `FOOX`, and `C:\TESTS\DIRLIST F*O.*` every name that starts with F, as MS-DOS ignores what follows a
     `*` in a part.
-20. `vm-power quit`.
+20. **An alias works as the name for as long as it names the entry.** With EXT4.IFS and NLSFUNC loaded and code page
+    437 (`COUNTRY 001`, `CHCP 437`): `D:`, `CD ______~1`, then `COUNTRY 030` and `CHCP 737`: the prompt is
+    `D:\Ελληνικά>` (a font change redraws the lines before it in the new font), `CD` gives `D:\Ελληνικά` and `DIR /B`
+    lists `ALIASES.EXE` and `Βήτα.txt`; `COUNTRY 001` and `CHCP 437`: `CD` gives `D:\______~1` again. `CD \`, `SUBST
+    X: D:\______~1`, `SUBST` lists `X: => D:\______~1`; after `COUNTRY 030` and `CHCP 737` `SUBST` lists `X: =>
+    D:\Ελληνικά` and `DIR /B X:\` the two files; after `COUNTRY 001` and `CHCP 437` `SUBST` lists `X: =>
+    D:\______~1` and `TRUENAME X:\` gives `D:\______~1`; `SUBST X: /D`. `D:\______~1\ALIASES.EXE D:\______~1\__`,
+    Tab (`__τα~1.TXT`), ` 30 737`: the program, run by its alias, opens the file by its alias, makes Greece and code
+    page 737 current, reads on through the same handle, and opens itself by the path its PIB gives: `Read: Beta inside`,
+    `ALIASES.EXE: all passed` (on COM1 too), and `CHCP` says 437 again. `MD "C:\Long Directory Name"`, `CD "C:\Long
+    Directory Name"`, then `RD C:\LONGDI~1` from D: says `Unable to remove directory "C:\LONGDI~1"`; `CD C:` and
+    `TRUENAME C:\LONGDI~1` give `C:\Long Directory Name`; after `C:`, `CD \` and `D:`, `RD C:\LONGDI~1` removes it.
+21. `vm-power quit`.
 
 FILELINK's messages follow the rule too, but it needs a second computer on a null-modem cable (see
 [m17-programs](../m17-programs/README.md)), so it is not run here.
@@ -129,6 +143,7 @@ Run on 2026-12-25 with the uefi-debug build: steps 1 to 5 as written. Steps 6 to
 KVM failed to start VMs that day): every step as written. Steps 10 to 13 on 2026-12-25 (KVM=0, the host's KVM stopping
 the VM with an entry failure): every step as written. Steps 14 to 17 on 2026-12-25 (KVM=0, the host's KVM unusable
 while VMware's vmmon is loaded): every step as written. Steps 18 and 19 on 2026-12-25 (KVM=0): every step as written.
+Step 20 on 2026-12-25 (KVM=0): every step as written, which checks step 18's code page change as it is now written.
 
 ## Cleaning up
 

@@ -18,11 +18,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Makes the names scenario's disk with Linux's mke2fs: MBR, one partition of type 83h, ext4, label GREEK, holding
-# names code page 437 cannot spell and code page 737 can (see README.md). Usage: mkdisk.sh <output directory>
+# names code page 437 cannot spell and code page 737 can (see README.md), and the files given after the output
+# directory in Ελληνικά, as a program run there by its alias. Usage: mkdisk.sh <output directory> [file...]
 
 set -euo pipefail
 
-out="${1:?usage: mkdisk.sh <output directory>}"
+out="${1:?usage: mkdisk.sh <output directory> [file...]}"
+shift
 export MKE2FS_CONFIG=/nonexistent/mke2fs.conf
 export E2FSPROGS_FAKE_TIME=1766664000  # 2025-12-25 12:00 UTC
 
@@ -34,6 +36,7 @@ mkdir -p "$tree/Ελληνικά"
 printf 'Hello from Greek\r\n' > "$tree/Αλφα.txt"
 printf 'Beta inside\r\n' > "$tree/Ελληνικά/Βήτα.txt"
 printf 'Plain\r\n' > "$tree/Plain.txt"
+[ $# -eq 0 ] || cp "$@" "$tree/Ελληνικά/"
 find "$tree" -exec touch -d '2026-12-25 12:00:00 UTC' {} +
 
 mke2fs -q -F -t ext4 -L GREEK -d "$tree" "$work/ext4.fs" 15M
