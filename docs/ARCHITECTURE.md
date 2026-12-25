@@ -282,8 +282,9 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - The video state is the mode, cursors, palette, DAC and fonts, not the screen's contents, as with INT 10h AH=1Ch.
 - **Graphics:** UEFI cannot change the display mode once the kernel runs, so the display keeps the mode chosen at
   start-up. The classic CGA, EGA, VGA and VESA modes are surfaces in memory, with their palettes, that the kernel
-  scales and centres onto the display at every tick or when a program asks. Programs may map the surface, or in the
-  native mode the framebuffer itself, and draw directly. The VDM renders emulated VGA output the same way.
+  scales and centres onto the display at the start of each of its frames, at its refresh rate (D021), or when a
+  program asks. Programs may map the surface, or in the native mode the framebuffer itself, and draw directly. The VDM
+  renders emulated VGA output the same way.
 - **Keyboard:** PS/2 through the i8042, and USB HID through xHCI.
   - Scan codes are translated to keys by `KEYB` layouts, with the US layout built in.
   - A type-ahead buffer and a key stack for the `KEYSTACK` command.
