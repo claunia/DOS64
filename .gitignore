@@ -61,7 +61,7 @@ Makefile
 # OS files
 .DS_Store
 Thumbs.db
-*.sync-confict-*
+*.sync-conflict-*
 
 # Python bytecode of the build's generators
 __pycache__/
