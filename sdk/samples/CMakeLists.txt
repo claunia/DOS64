@@ -23,6 +23,9 @@ list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs
 # The samples of the network, the TSRs and the drivers.
 list(APPEND samples ping chat netuse sniffer snap service chardev ramdisk)
 
+# The Sapphire samples (.APP programs, which SAPPHIRE.EXE runs).
+list(APPEND samples saphello)
+
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
 endforeach()
