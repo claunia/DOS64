@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file control_tests.cpp
+ * @brief Unit tests for Sapphire's controls: the theme, labels and mnemonics, text fields, tree walking (hit-test,
+ * offset), and the menu bar geometry.
+ */
+
+#include <cstring>
+
+#include <gtest/gtest.h>
+
+#include "sap_control.h"
+
+namespace
+{
+
+/* ----- The theme. */
+
+TEST(SapphireTheme, Default)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(t.text.r, SAP_BLACK.r);
+    EXPECT_EQ(t.text.g, SAP_BLACK.g);
+    EXPECT_EQ(t.text.b, SAP_BLACK.b);
+    EXPECT_EQ(t.paper.r, SAP_WHITE.r);
+    EXPECT_EQ(t.title_bg.r, SAP_BLUE.r);
+    EXPECT_EQ(t.title_fg.r, SAP_WHITE.r);
+    EXPECT_EQ(t.desktop_fg.r, SAP_BLUE.r);
+    EXPECT_EQ(t.face_fg.r, SAP_LIGHT_GRAY.r);
+}
+
+/* ----- Labels and mnemonics. */
+
+TEST(SapphireLabel, StripsAmpersand)
+{
+    char  out[128];
+    int   underline;
+
+    size_t n = sap_label("&File", out, sizeof(out), &underline);
+    EXPECT_EQ(n, 4u);
+    EXPECT_STREQ(out, "File");
+    EXPECT_EQ(underline, 0);
+}
+
+TEST(SapphireLabel, UnderlineInMiddle)
+{
+    char  out[128];
+    int   underline;
+
+    size_t n = sap_label("E&xit", out, sizeof(out), &underline);
+    EXPECT_EQ(n, 4u);
+    EXPECT_STREQ(out, "Exit");
+    EXPECT_EQ(underline, 1);
+}
+
+TEST(SapphireLabel, DoubleAmpersand)
+{
+    char  out[128];
+    int   underline;
+
+    size_t n = sap_label("A&&B", out, sizeof(out), &underline);
+    EXPECT_EQ(n, 3u);
+    EXPECT_STREQ(out, "A&B");
+    EXPECT_EQ(underline, -1);
+}
+
+TEST(SapphireLabel, NoAmpersand)
+{
+    char  out[128];
+    int   underline;
+
+    size_t n = sap_label("Hello", out, sizeof(out), &underline);
+    EXPECT_EQ(n, 5u);
+    EXPECT_STREQ(out, "Hello");
+    EXPECT_EQ(underline, -1);
+}
+
+TEST(SapphireLabel, NullUnderline)
+{
+    char  out[128];
+
+    size_t n = sap_label("&File", out, sizeof(out), nullptr);
+    EXPECT_EQ(n, 4u);
+    EXPECT_STREQ(out, "File");
+}
+
+TEST(SapphireMnemonic, UpperCase)
+{
+    EXPECT_EQ(sap_mnemonic("&File"), 'F');
+    EXPECT_EQ(sap_mnemonic("E&xit"), 'X');
+    EXPECT_EQ(sap_mnemonic("&help"), 'H');
+}
+
+TEST(SapphireMnemonic, NoneWithoutAmpersand)
+{
+    EXPECT_EQ(sap_mnemonic("Hello"), 0);
+}
+
+TEST(SapphireLabelWidth, Pixels)
+{
+    EXPECT_EQ(sap_label_width("File"), 4 * 8);
+    EXPECT_EQ(sap_label_width("&File"), 4 * 8);
+    EXPECT_EQ(sap_label_width(""), 0);
+}
+
+/* ----- Alt+letter. */
+
+TEST(SapphireAltLetter, MapsScanCodes)
+{
+    /* Scan code 0x10 is Q, 0x1E is A, 0x2C is Z (from the alt_letters table). */
+    EXPECT_EQ(sap_alt_letter(0x1000, SAP_MOD_ALT), 'Q');
+    EXPECT_EQ(sap_alt_letter(0x1E00, SAP_MOD_ALT), 'A');
+    EXPECT_EQ(sap_alt_letter(0x2C00, SAP_MOD_ALT), 'Z');
+}
+
+TEST(SapphireAltLetter, NoAltNoLetter)
+{
+    /* A key with an ASCII value and no Alt held is not an Alt+letter. */
+    EXPECT_EQ(sap_alt_letter(0x1041, 0), 0);
+}
+
+TEST(SapphireAltLetter, PureScanCodeWithoutAlt)
+{
+    /* A pure scan code (no ASCII value) maps to its letter even without Alt. */
+    EXPECT_EQ(sap_alt_letter(0x1000, 0), 'Q');
+}
+
+TEST(SapphireAltLetter, AsciiKeyNoLetter)
+{
+    /* A key with an ASCII value and no Alt is not an Alt+letter. */
+    EXPECT_EQ(sap_alt_letter(0x0041, SAP_MOD_ALT), 0);
+}
+
+/* ----- Text fields. */
+
+TEST(SapphireField, Set)
+{
+    sap_field f;
+    sap_field_set(&f, "Hello", 10);
+
+    EXPECT_STREQ(f.text, "Hello");
+    EXPECT_EQ(f.length, 5);
+    EXPECT_EQ(f.cursor, 5);
+    EXPECT_EQ(f.max, 10);
+}
+
+TEST(SapphireField, SetClampsMax)
+{
+    sap_field f;
+    sap_field_set(&f, "Hello", 200);
+
+    EXPECT_EQ(f.max, 79);
+}
+
+TEST(SapphireField, KeyInsertsPrintable)
+{
+    sap_field f;
+    sap_field_set(&f, "", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 'A', 0));
+    EXPECT_STREQ(f.text, "A");
+    EXPECT_EQ(f.length, 1);
+    EXPECT_EQ(f.cursor, 1);
+
+    EXPECT_TRUE(sap_field_key(&f, 'B', 0));
+    EXPECT_STREQ(f.text, "AB");
+    EXPECT_EQ(f.length, 2);
+}
+
+TEST(SapphireField, KeyRejectsNonPrintable)
+{
+    sap_field f;
+    sap_field_set(&f, "", 10);
+
+    EXPECT_FALSE(sap_field_key(&f, 0x011B, 0));  /* Escape */
+    EXPECT_FALSE(sap_field_key(&f, 0x0D, 0));    /* Enter */
+    EXPECT_EQ(f.length, 0);
+}
+
+TEST(SapphireField, KeyRejectsWhenFull)
+{
+    sap_field f;
+    sap_field_set(&f, "1234567890", 10);
+
+    EXPECT_FALSE(sap_field_key(&f, 'A', 0));
+    EXPECT_EQ(f.length, 10);
+}
+
+/* ----- Tree walking: hit-test. */
+
+/** Builds a simple tree: a root box with two selectable button children. */
+struct TestTree
+{
+    sap_object root;
+    sap_object btn1;
+    sap_object btn2;
+
+    TestTree()
+    {
+        memset(&root, 0, sizeof(root));
+        root.kind = SAP_OBJ_BOX;
+        root.x = 0; root.y = 0; root.w = 200; root.h = 100;
+
+        memset(&btn1, 0, sizeof(btn1));
+        btn1.kind = SAP_OBJ_BUTTON;
+        btn1.flags = SAP_OBJ_FLAG_SELECTABLE;
+        btn1.x = 10; btn1.y = 10; btn1.w = 80; btn1.h = 20;
+
+        memset(&btn2, 0, sizeof(btn2));
+        btn2.kind = SAP_OBJ_BUTTON;
+        btn2.flags = SAP_OBJ_FLAG_SELECTABLE;
+        btn2.x = 10; btn2.y = 40; btn2.w = 80; btn2.h = 20;
+
+        root.child = &btn1;
+        root.last = &btn2;
+        btn1.next = &btn2;
+    }
+};
+
+TEST(SapphireTreeFind, HitsSelectableChild)
+{
+    TestTree t;
+
+    sap_object *found = sap_tree_find(&t.root, 0, 0, 20, 15);
+    EXPECT_EQ(found, &t.btn1);
+}
+
+TEST(SapphireTreeFind, HitsSecondChild)
+{
+    TestTree t;
+
+    sap_object *found = sap_tree_find(&t.root, 0, 0, 20, 45);
+    EXPECT_EQ(found, &t.btn2);
+}
+
+TEST(SapphireTreeFind, MissesNonSelectable)
+{
+    TestTree t;
+
+    /* The root is not selectable. */
+    sap_object *found = sap_tree_find(&t.root, 0, 0, 150, 80);
+    EXPECT_EQ(found, nullptr);
+}
+
+TEST(SapphireTreeFind, MissesOutsideBounds)
+{
+    TestTree t;
+
+    sap_object *found = sap_tree_find(&t.root, 0, 0, 500, 500);
+    EXPECT_EQ(found, nullptr);
+}
+
+TEST(SapphireTreeFind, HiddenChildNotFound)
+{
+    TestTree t;
+    t.btn1.flags |= SAP_OBJ_FLAG_HIDDEN;
+
+    sap_object *found = sap_tree_find(&t.root, 0, 0, 20, 15);
+    EXPECT_EQ(found, nullptr);
+}
+
+TEST(SapphireTreeFind, NullTree)
+{
+    EXPECT_EQ(sap_tree_find(nullptr, 0, 0, 0, 0), nullptr);
+}
+
+/* ----- Tree walking: absolute position. */
+
+TEST(SapphireTreeOffset, RootPosition)
+{
+    TestTree t;
+
+    int x, y;
+    sap_tree_offset(&t.root, &t.root, 100, 200, &x, &y);
+    EXPECT_EQ(x, 100);
+    EXPECT_EQ(y, 200);
+}
+
+TEST(SapphireTreeOffset, ChildPosition)
+{
+    TestTree t;
+
+    int x, y;
+    sap_tree_offset(&t.root, &t.btn1, 100, 200, &x, &y);
+    EXPECT_EQ(x, 110);  /* 100 + 10 */
+    EXPECT_EQ(y, 210);  /* 200 + 10 */
+}
+
+TEST(SapphireTreeOffset, SecondChildPosition)
+{
+    TestTree t;
+
+    int x, y;
+    sap_tree_offset(&t.root, &t.btn2, 100, 200, &x, &y);
+    EXPECT_EQ(x, 110);
+    EXPECT_EQ(y, 240);  /* 200 + 40 */
+}
+
+/* ----- Menu bar geometry. */
+
+/** Builds a menu bar: a root box with two titles, each with a pull-down. */
+struct TestMenuBar
+{
+    sap_object root;
+    sap_object title1, title2;
+    sap_object pull1, pull2;
+    sap_object item1, item2;
+
+    TestMenuBar()
+    {
+        memset(&root, 0, sizeof(root));
+        root.kind = SAP_OBJ_BOX;
+        root.w = 640; root.h = 18;
+
+        memset(&title1, 0, sizeof(title1));
+        title1.kind = SAP_OBJ_BOX;
+        title1.flags = SAP_OBJ_FLAG_SELECTABLE;
+        title1.text = "&File";
+        title1.w = 64; title1.h = 17;
+
+        memset(&title2, 0, sizeof(title2));
+        title2.kind = SAP_OBJ_BOX;
+        title2.flags = SAP_OBJ_FLAG_SELECTABLE;
+        title2.text = "&Options";
+        title2.w = 64; title2.h = 17;
+
+        memset(&pull1, 0, sizeof(pull1));
+        pull1.kind = SAP_OBJ_BOX;
+
+        memset(&pull2, 0, sizeof(pull2));
+        pull2.kind = SAP_OBJ_BOX;
+
+        memset(&item1, 0, sizeof(item1));
+        item1.kind = SAP_OBJ_TEXT;
+        item1.flags = SAP_OBJ_FLAG_SELECTABLE;
+        item1.text = "E&xit";
+        item1.h = 16;
+
+        memset(&item2, 0, sizeof(item2));
+        item2.kind = SAP_OBJ_TEXT;
+        item2.flags = SAP_OBJ_FLAG_SELECTABLE;
+        item2.text = "&About";
+        item2.h = 16;
+
+        title1.child = &pull1; title1.last = &pull1;
+        title2.child = &pull2; title2.last = &pull2;
+        pull1.child = &item1; pull1.last = &item1;
+        pull2.child = &item2; pull2.last = &item2;
+
+        root.child = &title1; root.last = &title2;
+        title1.next = &title2;
+    }
+};
+
+TEST(SapphireMenuBar, Count)
+{
+    TestMenuBar m;
+    EXPECT_EQ(sap_menu_bar_count(&m.root), 2);
+}
+
+TEST(SapphireMenuBar, CountEmpty)
+{
+    sap_object empty = {0};
+    EXPECT_EQ(sap_menu_bar_count(&empty), 0);
+    EXPECT_EQ(sap_menu_bar_count(nullptr), 0);
+}
+
+TEST(SapphireMenuBar, TitleByIndex)
+{
+    TestMenuBar m;
+    EXPECT_EQ(sap_menu_bar_title(&m.root, 0), &m.title1);
+    EXPECT_EQ(sap_menu_bar_title(&m.root, 1), &m.title2);
+    EXPECT_EQ(sap_menu_bar_title(&m.root, 2), nullptr);
+}
+
+TEST(SapphireMenuBar, PulldownByIndex)
+{
+    TestMenuBar m;
+    EXPECT_EQ(sap_menu_bar_pulldown(&m.root, 0), &m.pull1);
+    EXPECT_EQ(sap_menu_bar_pulldown(&m.root, 1), &m.pull2);
+}
+
+TEST(SapphireMenuBar, TitleRect)
+{
+    TestMenuBar m;
+
+    sap_rect r0 = sap_menu_title_rect(&m.root, 0, 640);
+    EXPECT_GT(r0.w, 0);
+    EXPECT_GT(r0.h, 0);
+
+    sap_rect r1 = sap_menu_title_rect(&m.root, 1, 640);
+    EXPECT_GT(r1.x, r0.x);  /* Second title is to the right of the first. */
+}
+
+TEST(SapphireMenuBar, AtHitTest)
+{
+    TestMenuBar m;
+
+    sap_rect r0 = sap_menu_title_rect(&m.root, 0, 640);
+    int hit = sap_menu_bar_at(&m.root, r0.x + 1, r0.y + 1, 640);
+    EXPECT_EQ(hit, 0);
+}
+
+TEST(SapphireMenuBar, AtMiss)
+{
+    TestMenuBar m;
+    EXPECT_EQ(sap_menu_bar_at(&m.root, 1000, 1000, 640), -1);
+}
+
+} // namespace
