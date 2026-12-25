@@ -19,8 +19,9 @@
 # Runtime test programs, run from the debug monitor in LEMU. They use a minimal crt0 until the SDK has its own (M7).
 
 set(DOS64_TEST_PROGRAMS
-    aliases cfginfo cfgmenu child commit console critical ctrlc devices dirs diskio dpmitest drvtest extents files
-    fwtables graphics handles keys linein parent pibtest polltest query rawfd system tsr uefivar vectest video wxtest)
+    aliases cfginfo cfgmenu child chrtest commit console critical ctrlc devices dirs diskio dpmitest drvtest extents
+    files fwtables graphics handles keys linein parent pibtest polltest query rawfd system tsr uefivar vectest video
+    wxtest)
 
 foreach(program ${DOS64_TEST_PROGRAMS})
     string(TOUPPER ${program} name)
@@ -123,6 +124,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(drvfail "${PROJECT_SOURCE_DIR}/tests/sdk/drvfail" DRVFAIL.SYS)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/drvfail/DRVFAIL.SYS" DESTINATION TESTS/DRVFAIL.SYS
                      DEPENDS sdk-program-drvfail)
+    dos64_add_sdk_program(chrioctl "${PROJECT_SOURCE_DIR}/tests/sdk/chrioctl" CHRIOCTL.SYS)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/chrioctl/CHRIOCTL.SYS" DESTINATION TESTS/CHRIOCTL.SYS
+                     DEPENDS sdk-program-chrioctl)
     dos64_add_sdk_program(resvtest "${PROJECT_SOURCE_DIR}/tests/sdk/resvtest" RESVTEST.SYS)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/resvtest/RESVTEST.SYS" DESTINATION TESTS/RESVTEST.SYS
                      DEPENDS sdk-program-resvtest)

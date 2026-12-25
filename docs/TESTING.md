@@ -278,6 +278,9 @@ the folder (see `tests/lemu/README.md`).
 |           | and NINJA and run, played with `sendkey` and the mouse on QEMU's monitor: CPPDEMO's checks, SNAKE turned,
 |           | crashed and run with Space held in `screendump`s, DICE rolled, held with a key and a click and scored,
 |           | GALLERY's targets and shots, and their sound in the WAV file QEMU writes, under 500 Hz
+|           | `tests/lemu/m33-chrioctl/ioctl.sh`: CHRIOCTL.SYS's devices checked by CHRTEST.EXE: a device's control
+|           | channel read and written, `DOS64_DEVICE_IOCTL`, its opens and closes counted, an open refused, and a
+|           | device added as a driver built before driver ABI 20 adds it, without IOCTLs; SAMPLE.SYS still loads
 
 ### Debugging with LEMU
 

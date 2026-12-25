@@ -129,3 +129,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m31-resvport](m31-resvport/) | M31: TCP connections from reserved ports, for NFS servers, seen in a capture
 | [m32-nicirq](m32-nicirq/)   | M32: the PCI network cards without MSI on their INTx line: DHCP, PING, WGET, idle
 | [m33-samples](m33-samples/) | M33: the SDK's samples built with MAKE and NINJA in `\DEV\SAMPLES` and run
+| [m33-chrioctl](m33-chrioctl/) | M33: character devices' IOCTL, open and close functions, and a driver built before
