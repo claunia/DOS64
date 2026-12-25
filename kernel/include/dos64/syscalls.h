@@ -1357,7 +1357,7 @@ extern "C"
 /** (const dos64_rect * or NULL): shows what changed in mapped memory now rather than at the next tick. */
 #define DOS64_SYS_VIDEO_PRESENT 0x0A18
 
-/** (): waits for the next frame, 60 a second; what polling port 3DAh did. */
+/** (): waits for the display's next frame, at its rate (DOS64_SYS_VIDEO_REFRESH); what polling port 3DAh did. */
 #define DOS64_SYS_VIDEO_WAIT_RETRACE 0x0A19
 
 /** (dos64_video_state *, 1 to save or 0 to restore). INT 10h AH=1Ch. */
@@ -1371,6 +1371,16 @@ extern "C"
  * its whole size, 0 when the firmware gave none. As VBE's DDC, INT 10h AX=4F15h.
  */
 #define DOS64_SYS_VIDEO_EDID 0x0A1C
+
+/**
+ * (): the display's refresh rate in millihertz, 59940 for 59.94 Hz, which WAIT_RETRACE and the redrawing of the
+ * classic modes follow, the same in every mode; RDX how it is known, DOS64_REFRESH_*.
+ */
+#define DOS64_SYS_VIDEO_REFRESH 0x0A1D
+
+#define DOS64_REFRESH_ASSUMED  0  ///< 60 Hz, nothing telling otherwise.
+#define DOS64_REFRESH_DERIVED  1  ///< From the display's timing for its mode, in its EDID.
+#define DOS64_REFRESH_MEASURED 2  ///< From the display's vertical retraces, seen and timed.
 
     // Group 0x0D from 0x40: audio (D163). A device is a sound card's output, and its input when it has one; a stream is
     // a program's, at any rate from 4000 to 192000 Hz, mono or stereo, 8-bit unsigned or 16-bit signed samples, which
