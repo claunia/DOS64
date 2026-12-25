@@ -75,6 +75,10 @@ Exit codes: 0 done, 1 an invalid switch or no screen, 2 too little free
 space, 3 stopped, 4 the drive cannot be optimized or locked, 5 a sector
 could not be read, 6 a sector could not be written, 8 not enough memory.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <CHKDSK>, <SCANDISK>, <MIRROR>, <UNDELETE>
 .page Examples
   DEFRAG

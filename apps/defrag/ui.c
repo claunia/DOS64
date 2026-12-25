@@ -29,6 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <shell/encoding.h>
+#include <shell/listing.h>
 #include <tui/dos64.h>
 
 #include "defrag.h"
@@ -128,6 +130,30 @@ typedef struct
     int64_t            walk;          ///< The walk's block, or -1.
     char               outcome[240];  ///< What the last run came to, which DEFRAG prints when it ran at once.
 } ui;
+
+/**
+ * The name of the volume's file or directory @p path ("\DIR\NAME"), or its whole path with @p whole, as DIR lists it
+ * (each name the code page does not spell by its 8.3 alias), in the code page's bytes that the screen's cells take.
+ */
+static const char *shown_name(const ui *u, const char *path, bool whole, char *out, size_t size)
+{
+    char full[300], listed[1040];
+
+    snprintf(full, sizeof(full), "%c:%s", u->job.letter, path);
+    shell_list_path(full, listed, sizeof(listed));
+
+    const char *name = listed + 2, *slash = strrchr(name, '\\');
+
+    if(!whole && slash) name = slash + 1;
+
+    // An 8.3 name read from the disk in the code page's bytes is shown as it is.
+    if(shell_is_utf8(name, strlen(name)))
+        shell_screen_text(name, shell_listing_codepage(), out, size);
+    else
+        snprintf(out, size, "%s", name);
+
+    return out;
+}
 
 static int64_t now_ms(void) { return dos64_ticks(); }
 
@@ -933,8 +959,11 @@ static void block_files(ui *u, uint32_t block)
 
         const object *o = &v->objects[owner - 1];
 
-        snprintf(lines[count], sizeof(lines[count]), "%s%s  %u%% unfragmented", o->path,
-                 u->movable[owner - 1] ? "" : " (unmovable)", map_unfragmented(o));
+        char name[300];
+
+        snprintf(lines[count], sizeof(lines[count]), "%s%s  %u%% unfragmented",
+                 shown_name(u, o->path, true, name, sizeof(name)), u->movable[owner - 1] ? "" : " (unmovable)",
+                 map_unfragmented(o));
         items[count] = lines[count];
         count++;
     }
@@ -1066,13 +1095,11 @@ static const char *report_cell(void *context, unsigned row, unsigned column)
 {
     report_view  *r = context;
     const object *o = &r->u->job.v.objects[r->files[row]];
-    const char   *name;
 
     switch(column)
     {
         case 0:
-            name = strrchr(o->path, '\\');
-            return name ? name + 1 : o->path;
+            return shown_name(r->u, o->path, false, r->cell, sizeof(r->cell));
         case 1:
             snprintf(r->cell, sizeof(r->cell), "%u%%", map_unfragmented(o));
             break;
@@ -1107,21 +1134,22 @@ static void fragmentation_report(ui *u)
 
         if(o->kind != OBJECT_ROOT && o->kind != OBJECT_DIRECTORY) continue;
 
-        unsigned    depth = 0;
-        const char *name  = strrchr(o->path, '\\');
+        unsigned depth = 0;
 
         for(const char *p = o->path + 1; o->kind != OBJECT_ROOT && *p; p++) depth += *p == '\\';
 
         if(o->kind != OBJECT_ROOT) depth++;
 
-        labels[count] = malloc(strlen(o->path) + 4);
-
-        if(!labels[count]) break;
+        char shown_label[300];
 
         if(o->kind == OBJECT_ROOT)
-            snprintf(labels[count], strlen(o->path) + 4, "%c:\\", u->job.letter);
+            snprintf(shown_label, sizeof(shown_label), "%c:\\", u->job.letter);
         else
-            strcpy(labels[count], name ? name + 1 : o->path);
+            shown_name(u, o->path, false, shown_label, sizeof(shown_label));
+
+        labels[count] = strdup(shown_label);
+
+        if(!labels[count]) break;
 
         nodes[count]         = (tui_tree_node){labels[count], (uint8_t)(depth > 255 ? 255 : depth), true};
         directories[count++] = i;
