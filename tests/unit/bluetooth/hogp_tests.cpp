@@ -156,6 +156,12 @@ TEST(BluetoothHogp, Keyboard)
     EXPECT_TRUE(h.has_battery);
     EXPECT_EQ(h.battery_level, 87);
 
+    // The level read is reported as the notified ones are.
+    ASSERT_EQ(reports.got.size(), 1u);
+    EXPECT_EQ(std::get<0>(reports.got[0]), HOGP_BATTERY);
+    EXPECT_EQ(std::get<2>(reports.got[0]), bytes{87});
+    reports.got.clear();
+
     // Found in the boot protocol, it was put in the report protocol with a Write Command; notifications are on for
     // the input report and the battery, and not for the boot report.
     EXPECT_TRUE(h.has_protocol_mode);
@@ -323,4 +329,59 @@ TEST(BluetoothHogp, Failures)
     EXPECT_TRUE(hogp_failed(&h));
     EXPECT_EQ(hogp_error(&h), GATT_ERROR_TIMEOUT);
     EXPECT_EQ(hogp_start(&h, out), 0u);
+}
+
+TEST(BluetoothHogp, BatteryWithoutHid)
+{
+    // Headphones: no HID service, a Battery Service whose level is read and notified.
+    GattServer s;
+    hogp       h;
+    Reports    reports;
+    uint8_t    map[512];
+    uint8_t    out[ATT_MTU_MAX];
+
+    s.service(0x1800);
+    s.characteristic(0x2A00, GATT_PROP_READ, {'H'});
+    s.service(HOGP_UUID_BATTERY_SERVICE);
+    uint16_t level = s.characteristic(HOGP_UUID_BATTERY_LEVEL, GATT_PROP_READ | GATT_PROP_NOTIFY, {64});
+    uint16_t ccc   = s.add(GATT_UUID_CCC, {0, 0});
+
+    hogp_init(&h, map, sizeof(map), 23, Reports::callback, &reports);
+    drive(&h, s, out);
+    EXPECT_TRUE(hogp_failed(&h));
+    EXPECT_EQ(hogp_error(&h), HOGP_ERROR_NO_HID);
+    EXPECT_TRUE(h.battery_only);
+    EXPECT_EQ(reads_of(s, level), 1u);
+    EXPECT_EQ(s.find(ccc)->value, (bytes{0x01, 0x00}));
+    ASSERT_EQ(reports.got.size(), 1u);
+    EXPECT_EQ(std::get<0>(reports.got[0]), HOGP_BATTERY);
+    EXPECT_EQ(std::get<2>(reports.got[0]), bytes{64});
+
+    // Later levels come as notifications, the set-up having ended.
+    bytes notified = s.notify(ATT_HANDLE_VALUE_NTF, level, {63});
+    hogp_receive(&h, notified.data(), notified.size(), out);
+    ASSERT_EQ(reports.got.size(), 2u);
+    EXPECT_EQ(std::get<2>(reports.got[1]), bytes{63});
+    EXPECT_EQ(h.battery_level, 63);
+}
+
+TEST(BluetoothHogp, BatteryWithoutNotifications)
+{
+    // A level that can only be read: no notifications to enable.
+    GattServer s;
+    hogp       h;
+    Reports    reports;
+    uint8_t    map[512];
+    uint8_t    out[ATT_MTU_MAX];
+
+    s.service(HOGP_UUID_BATTERY_SERVICE);
+    s.characteristic(HOGP_UUID_BATTERY_LEVEL, GATT_PROP_READ, {12});
+
+    hogp_init(&h, map, sizeof(map), 23, Reports::callback, &reports);
+    drive(&h, s, out);
+    EXPECT_TRUE(hogp_failed(&h));
+    EXPECT_EQ(hogp_error(&h), HOGP_ERROR_NO_HID);
+    EXPECT_EQ(h.battery_ccc, 0);
+    ASSERT_EQ(reports.got.size(), 1u);
+    EXPECT_EQ(std::get<2>(reports.got[0]), bytes{12});
 }

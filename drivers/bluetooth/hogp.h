@@ -25,7 +25,9 @@
  * HID Service 1.0 and the Battery Service 1.0. What it does, a step at a time: the MTU exchanged, the primary services
  * discovered, the HID service's characteristics and their descriptors, each Report's Report Reference read (its ID and
  * type), the Report Map read whole (the report descriptor), HID Information and the Protocol Mode read, the Battery
- * Service's level read, and the notifications of the input reports and the battery level enabled. A device found in
+ * Service's level read, and the notifications of the input reports and the battery level enabled. A device with no
+ * HID service but a Battery Service, such as headphones or a phone, has its battery's level read and notified all the
+ * same, before the set-up fails with HOGP_ERROR_NO_HID. A device found in
  * the boot protocol is put in the report protocol with a Write Command. Like the GATT client, it has no transport:
  * hogp_start() and hogp_receive() give the PDU to send; when hogp_more() then says so, hogp_poll() gives another,
  * which needs no answer first (a Write Command's).
@@ -69,7 +71,7 @@ extern "C"
 #define HOGP_INPUT         1  ///< An input report: its ID (0 when the map has none) and its data, without the ID.
 #define HOGP_BOOT_KEYBOARD 2  ///< A boot keyboard input report.
 #define HOGP_BOOT_MOUSE    3  ///< A boot mouse input report.
-#define HOGP_BATTERY       4  ///< The battery's level, in percent, as data[0].
+#define HOGP_BATTERY       4  ///< The battery's level, in percent, as data[0]: read, then notified.
 
 /// hogp_error()'s errors beside GATT's.
 #define HOGP_ERROR_NO_HID   0xE0  ///< The device has no HID service.
@@ -135,6 +137,7 @@ extern "C"
         uint8_t  protocol_mode;
         bool     has_battery;
         uint8_t  battery_level;
+        bool     battery_only;        ///< No HID service: only the Battery Service is set up.
         bool     external_reference;  ///< The map refers to another service's characteristic (not followed).
 
         uint8_t small[8];  ///< What short values are read into.

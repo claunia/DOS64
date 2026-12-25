@@ -240,6 +240,15 @@ static void next_state(hogp *h, uint8_t state)
     h->index = 0;
 }
 
+/** The set-up's end: ready, or, for a device with only a battery, HOGP_ERROR_NO_HID once its level is read. */
+static void set_up(hogp *h)
+{
+    if(h->battery_only)
+        fail(h, HOGP_ERROR_NO_HID);
+    else
+        next_state(h, S_READY);
+}
+
 /// The descriptors' range of characteristic @p i: from after its value to before the next one, or its service's end.
 static bool descriptor_range(const hogp *h, uint8_t i, uint16_t *start, uint16_t *end)
 {
@@ -311,6 +320,12 @@ static size_t advance(hogp *h, uint8_t *out)
                 next_state(h, S_MAP);
                 break;
             case S_MAP:
+                if(h->battery_only)
+                {
+                    next_state(h, S_BATTERY);
+                    break;
+                }
+
                 if(!h->report_map) return fail(h, HOGP_ERROR_NO_MAP);
                 return started(h, gatt_read(&h->gatt, h->report_map, h->map, h->map_room, out));
             case S_INFORMATION:
@@ -346,7 +361,7 @@ static size_t advance(hogp *h, uint8_t *out)
                         return started(h, gatt_configure(&h->gatt, h->reports[h->index].ccc, GATT_CCC_NOTIFY, out));
                 if(h->index == h->report_count && h->battery_ccc)
                     return started(h, gatt_configure(&h->gatt, h->battery_ccc, GATT_CCC_NOTIFY, out));
-                next_state(h, S_READY);
+                set_up(h);
                 break;
             default:
                 return 0;
@@ -367,6 +382,12 @@ static void complete(hogp *h)
         case S_SERVICES:
             if(error)
                 fail(h, error);
+            else if(!h->hid_start && h->battery_start)
+            {
+                // No HID: the battery alone, as for headphones or a phone.
+                h->battery_only = true;
+                next_state(h, S_BATTERY_CHARACTERISTICS);
+            }
             else if(!h->hid_start)
                 fail(h, HOGP_ERROR_NO_HID);
             else
@@ -435,6 +456,8 @@ static void complete(hogp *h)
             {
                 h->has_battery   = true;
                 h->battery_level = h->small[0];
+
+                if(h->report) h->report(h->context, HOGP_BATTERY, 0, h->small, 1);
             }
             next_state(h, S_ENABLE);
             break;
@@ -444,7 +467,7 @@ static void complete(hogp *h)
             else if(h->index < h->report_count)
                 h->index++;
             else
-                next_state(h, S_READY);
+                set_up(h);
             break;
         default:
             break;
