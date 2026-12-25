@@ -140,11 +140,14 @@ build joystick/joystick.exe: link build/joystick.obj
 build build/usbdevs.obj: cc usbdevs/usbdevs.c
 build usbdevs/usbdevs.exe: link build/usbdevs.obj
 
+build build/pcidevs.obj: cc pcidevs/pcidevs.c
+build pcidevs/pcidevs.exe: link build/pcidevs.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe mouse/mouse.exe modes/modes.exe $
     grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
     udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
-    usbdevs/usbdevs.exe
+    usbdevs/usbdevs.exe pcidevs/pcidevs.exe
 default all

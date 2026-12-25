@@ -2540,7 +2540,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M27)
 - [x] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
-- [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
+- [x] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
 - [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown

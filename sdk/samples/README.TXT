@@ -92,6 +92,9 @@ JOYSTICK  Every joystick and gamepad with its axes, hats and buttons drawn
 USBDEVS   The USB devices attached, with their IDs, classes, speeds,
           interfaces and the hubs they hang from; /W lists them again as
           they come and go. dos64_get_usb_device.
+PCIDEVS   The PCI functions with their IDs, classes, BARs and interrupts,
+          and their names from \DOS64\SYSINFO.IDS.
+          dos64_get_pci_function, dos64_get_pci_config.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

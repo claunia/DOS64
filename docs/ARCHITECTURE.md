@@ -6198,6 +6198,11 @@ in `BUILD`. The build makes the samples as a user of the SDK makes them all, one
 names that fit 8.3 in capitals (`HELLO\HELLO.C`) and keeping long ones (`CMakeLists.txt`). It does so with or without
 the on-target LLVM, which `\DEV`'s other contents need; `StageDev.cmake` leaves `\DEV\SAMPLES` to it.
 
+2026-12-25. The `pcidevs` sample names the PCI functions as SYSINFO does, from `\DOS64\SYSINFO.IDS`, which it reads
+itself, by the layout `tools/ids/mkids.py` describes, as DOS64 has no call that names hardware. That layout is now one
+that programs read: what is added to it keeps its version, 1, and the sections programs know, and a change that
+would break them gives the file another version, which the sample then refuses, showing the numbers alone.
+
 ### D304: Wider channels and 802.11ac: ABI 15 grown again, the device tuning the network's width itself
 
 2026-12-21. D297 joined 802.11n networks on 20 MHz alone. The layer now joins them on 40 MHz, and 802.11ac networks

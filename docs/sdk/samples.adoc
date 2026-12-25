@@ -102,6 +102,9 @@ plugged in or out meanwhile coming and going.
 `usbdevs`:: The USB devices attached, hubs included, with their IDs, classes, speeds and interfaces, and the hub each
 hangs from, found by its place on the bus; `/W` lists them again each time one comes or goes.
 
+`pcidevs`:: The PCI functions, with their addresses, IDs and classes, the ranges of their BARs and their interrupts,
+and the names DOS64 knows for their makers, themselves and their classes, read from `\DOS64\SYSINFO.IDS`.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
