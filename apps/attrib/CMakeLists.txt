@@ -26,8 +26,9 @@ set(shell_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/shell")
 
 set(nls_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/nls")
 
-add_executable(attrib attrib.c "${shell_library}/src/attrib.c" "${shell_library}/src/select.c"
-    "${nls_library}/src/codepages.c" "${nls_library}/src/nls.c")
+add_executable(attrib attrib.c "${shell_library}/src/attrib.c" "${shell_library}/src/encoding.c"
+    "${shell_library}/src/listing.c" "${shell_library}/src/select.c" "${nls_library}/src/codepages.c"
+    "${nls_library}/src/dbcs.c" "${nls_library}/src/dbcsfile.c" "${nls_library}/src/nls.c")
 target_include_directories(attrib PRIVATE "${shell_library}/include" "${nls_library}/include")
 target_compile_options(attrib PRIVATE -Wall -Wextra)
 set_target_properties(attrib PROPERTIES OUTPUT_NAME ATTRIB SUFFIX ".EXE" C_STANDARD 17)

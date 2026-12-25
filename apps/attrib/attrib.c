@@ -32,6 +32,7 @@
 
 #include <dos64.h>
 #include <shell/attrib.h>
+#include <shell/listing.h>
 #include <shell/select.h>
 
 #define PATH_BYTES 1024
@@ -81,7 +82,8 @@ static void visit(options *o, const char *path, uint8_t attributes)
 {
     char full[PATH_BYTES], columns[12];
 
-    if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
+    // Its full path, each name the code page does not spell by its alias, which can be typed back.
+    shell_list_full_path(path, full, sizeof(full));
 
     if(o->change.set || o->change.clear)
     {

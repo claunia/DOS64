@@ -48,6 +48,10 @@ The program differs from the internal command in these ways:
 A directory named without wildcards is always taken as itself by the
 program; without a name, both take every file in the current directory.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <DIR>, <SETDOS>, <EXCEPT>, <DEL>, <COPY>, <WILDCARDS>, <RANGES>
 .page Examples
   ATTRIB +R *.DOC
