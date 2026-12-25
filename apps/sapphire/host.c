@@ -90,6 +90,11 @@ struct host_program
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
     int          drag_orig_w, drag_orig_h;    ///< The window's original size.
 
+    /* Wobble animation (D402): a decaying oscillation when a window is grabbed or released. */
+    sap_window  *wobble_window;
+    int          wobble_amplitude;  ///< The current offset in Sapphire pixels; 0 when not wobbling.
+    int          wobble_phase;      ///< The oscillation's phase, advancing each tick.
+
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
 
@@ -781,6 +786,61 @@ static bool menu_event(host_program *p, const sap_event *e)
 
 /* ----- Window events and desktop compositing (D402). */
 
+/** Starts the wobble animation on a window: a small decaying oscillation, as a modern desktop gives when a
+ *  window is grabbed or released (D402). */
+static void wobble_start(host_program *p, sap_window *w)
+{
+    p->wobble_window = w;
+    p->wobble_amplitude = 4;
+    p->wobble_phase = 0;
+}
+
+/** Advances the wobble animation one tick, decaying the amplitude; called from the event loop (D402). */
+static void wobble_tick(host_program *p)
+{
+    if(p->wobble_amplitude <= 0) return;
+
+    p->wobble_phase += 1;
+
+    /* Decays every other tick, so the wobble lasts about a dozen frames. */
+    if(p->wobble_phase % 2 == 0) p->wobble_amplitude--;
+
+    if(p->wobble_amplitude <= 0)
+    {
+        p->wobble_amplitude = 0;
+        p->wobble_window = NULL;
+    }
+}
+
+/** The wobble's current horizontal offset, a decaying sine (D402). */
+static int wobble_offset(const host_program *p)
+{
+    if(p->wobble_amplitude <= 0) return 0;
+
+    /* A small integer sine: alternates +, 0, -, 0 with decaying amplitude. */
+    static const int sine[] = {0, 1, 0, -1};
+    return p->wobble_amplitude * sine[p->wobble_phase & 3];
+}
+
+/** A 50%-translucent copy of the theme, for the window being moved (D402). */
+static sap_theme translucent_theme(const sap_theme *t)
+{
+    sap_theme out = *t;
+
+    /* Halves the alpha of every colour. */
+    sap_colour *colours[] = {
+        &out.text, &out.paper, &out.mnemonic, &out.highlight, &out.shadow,
+        &out.desktop_fg, &out.desktop_bg, &out.face_fg, &out.face_bg,
+        &out.title_fg, &out.title_bg, &out.inactive_fg, &out.inactive_bg,
+        &out.info_fg, &out.info_bg, &out.track_fg, &out.track_bg
+    };
+
+    for(size_t i = 0; i < sizeof(colours) / sizeof(colours[0]); i++)
+        colours[i]->a = 128;
+
+    return out;
+}
+
 /** Queues a window event for the program (D402). */
 static void queue_window_event(host_program *p, sap_event_kind kind, sap_window *w, sap_rect rect)
 {
@@ -792,7 +852,8 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
 }
 
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
- *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request. */
+ *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request.
+ *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402). */
 static void draw_desktop(host_program *p)
 {
     sap_rect desk = sap_window_desktop();
@@ -809,6 +870,9 @@ static void draw_desktop(host_program *p)
 
     for(sap_window *w = sap_window_first(); w; w = sap_window_next(w)) count++;
 
+    /* The dragged window is drawn last, translucent, so it floats over the others. */
+    sap_window *dragged = (p->drag_window && p->drag_part == SAP_PART_TITLE) ? p->drag_window : NULL;
+
     /* Draws in reverse: the last in the list (the bottom) first. */
     for(int i = count - 1; i >= 0; i--)
     {
@@ -816,7 +880,34 @@ static void draw_desktop(host_program *p)
 
         for(int j = 0; j < i && w; j++) w = sap_window_next(w);
 
-        if(w) sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+        if(!w || w == dragged) continue;
+
+        /* Applies the wobble offset to the wobbling window. */
+        if(w == p->wobble_window && p->wobble_amplitude > 0)
+        {
+            sap_rect wr = sap_window_rect(w);
+            sap_window_move(w, wr.x + wobble_offset(p), wr.y);
+            sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+            sap_window_move(w, wr.x, wr.y);
+        }
+        else
+            sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+    }
+
+    /* The dragged window, 50% translucent. */
+    if(dragged)
+    {
+        sap_theme trans = translucent_theme(&p->theme);
+
+        if(dragged == p->wobble_window && p->wobble_amplitude > 0)
+        {
+            sap_rect wr = sap_window_rect(dragged);
+            sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
+            sap_window_draw(&p->screen, dragged, &p->font, &trans, true);
+            sap_window_move(dragged, wr.x, wr.y);
+        }
+        else
+            sap_window_draw(&p->screen, dragged, &p->font, &trans, true);
     }
 
     /* Presents the whole screen. */
@@ -864,6 +955,10 @@ static bool window_event(host_program *p, const sap_event *e)
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
 
+        /* The window settles with a wobble (D402). */
+        wobble_start(p, w);
+        draw_desktop(p);
+
         if(part == SAP_PART_TITLE)
             queue_window_event(p, SAP_EVENT_MOVED, w, (sap_rect){0, 0, 0, 0});
         else if(part == SAP_PART_SIZE)
@@ -908,6 +1003,9 @@ static bool window_event(host_program *p, const sap_event *e)
             p->drag_orig_y = wr.y;
             p->drag_orig_w = wr.w;
             p->drag_orig_h = wr.h;
+
+            /* The window wobbles as it is grabbed (D402). */
+            wobble_start(p, w);
             return true;
         }
 
@@ -1295,6 +1393,13 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
     for(;;)
     {
+        /* Advances the wobble animation (D402). */
+        if(p->wobble_amplitude > 0)
+        {
+            wobble_tick(p);
+            draw_desktop(p);
+        }
+
         /* Poll the hardware and feed the program's event queue. */
         host_input_poll(p->hw_events, 0);
 
