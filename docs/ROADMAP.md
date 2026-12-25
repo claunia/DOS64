@@ -2510,7 +2510,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 - [x] `mouse`: the mouse's position, buttons, wheel and movement shown as they change, a handler called on its events,
       its range and speed set, and its cursor in text and graphics modes
-- [ ] `chaser`: a cat that chases the mouse's cursor across the screen, after the MS OS/2 SDK's CHASER
+- [x] `chaser`: a cat that chases the mouse's cursor across the screen, after the MS OS/2 SDK's CHASER
 
 ### Video and graphics
 

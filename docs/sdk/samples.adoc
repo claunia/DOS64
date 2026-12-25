@@ -82,6 +82,9 @@ events, the area the pointer may go in, its speed set with `dos64_mouse_set_sens
 and the hardware one, and in VGA's 640 by 480 graphics mode a cursor of the program's own, drawn in with the left
 button.
 
+`chaser`:: A cat that chases the mouse's cursor across VGA's 320 by 200 mode of 256 colours, sprites drawn into the
+mapped screen at each frame, and the cursor a mouse whose masks the program makes from a picture of it.
+
 `modes`:: Every video mode with its size, colours and pages; `/T` sets each graphics mode in turn and draws in its
 mapped screen.
 

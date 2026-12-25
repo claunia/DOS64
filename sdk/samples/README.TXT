@@ -63,6 +63,10 @@ MOUSE     The mouse's position, buttons, wheel and mickeys as they change,
           dos64_mouse_mickeys, dos64_mouse_set_sensitivity,
           dos64_mouse_text_cursor, dos64_mouse_graphics_cursor,
           dos64_mouse_range_x, dos64_mouse_range_y, dos64_mouse_get_info.
+CHASER    A cat that chases the mouse's cursor, a mouse, across VGA's
+          320x200 mode, until a key is pressed.
+          dos64_mouse_graphics_cursor, dos64_video_map_screen,
+          dos64_video_set_dac, dos64_video_wait_retrace.
 
 Video and sound
 MODES     Every video mode with its size and colours; MODES /T sets each

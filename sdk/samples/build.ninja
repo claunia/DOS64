@@ -99,6 +99,9 @@ build editor/editor.exe: link build/editor.obj
 build build/mouse.obj: cc mouse/mouse.c
 build mouse/mouse.exe: link build/mouse.obj
 
+build build/chaser.obj: cc chaser/chaser.c
+build chaser/chaser.exe: link build/chaser.obj
+
 build build/modes.obj: cc modes/modes.c
 build modes/modes.exe: link build/modes.obj
 
@@ -167,7 +170,7 @@ build smbios/smbios.exe: link build/smbios.obj
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
-    editor/editor.exe mouse/mouse.exe modes/modes.exe $
+    editor/editor.exe mouse/mouse.exe chaser/chaser.exe modes/modes.exe $
     grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
     udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
