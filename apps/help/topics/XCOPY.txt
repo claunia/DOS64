@@ -88,6 +88,10 @@ Exit codes:
      full.
   5  A file or directory could not be written.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it; the copy keeps the long name.
+
 Related: <COPY>, <REPLACE>, <DISKCOPY>, <ATTRIB>, <WILDCARDS>
 .page Examples
   XCOPY C:\WORK D:\BACKUP\WORK /S /E /I

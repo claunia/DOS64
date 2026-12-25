@@ -34,6 +34,8 @@
 
 #include <copy/copy.h>
 #include <dos64.h>
+#include <shell/encoding.h>
+#include <shell/listing.h>
 #include <shell/select.h>
 
 _Static_assert(sizeof(copy_time) == sizeof(dos64_time), "copy_time is laid out as dos64_time");
@@ -82,6 +84,7 @@ static options opt = {.ask = true};
 /** The source: the absolute directory, the pattern in it, and the directory as the user typed it, for the names shown.
  */
 static char source_directory[PATH_BYTES], source_pattern[PATH_BYTES], source_shown[PATH_BYTES];
+static char target_shown[PATH_BYTES];  ///< The directory copied to as /F shows it, while /L has not made it.
 
 /** The destination: a directory, a file (the F answer), or a directory and a pattern to rename by. */
 static char destination[PATH_BYTES], destination_mask[PATH_BYTES];
@@ -189,7 +192,10 @@ static _Noreturn void stop_by_user(void)
 /** An error: XCOPY ends with @p code, unless /C keeps it going. */
 static void fail(int code, const char *format, const char *name)
 {
-    printf(format, name);
+    char listed[PATH_BYTES];
+
+    // A name found in a directory is shown by its alias where the code page does not spell it.
+    printf(format, shell_list_path(name, listed, sizeof(listed)));
     printf("\n");
 
     if(code > result) result = code;
@@ -709,13 +715,14 @@ static bool target_name(const dos64_find_data *data, char *out, size_t size)
     return snprintf(out, size, "%s", name) < (int)size;
 }
 
-/** Copies one file found in @p directory to @p target_directory. */
+/** Copies one file found in @p directory to @p target_directory, @p shown being how the directory is shown. */
 static void copy_one(const char *directory, const char *target_directory, const char *shown,
                      const dos64_find_data *data)
 {
     char source[PATH_BYTES], target[PATH_BYTES], name[PATH_BYTES], seen[PATH_BYTES];
 
-    if(!copy_join(directory, data->name, source, sizeof(source)) || !copy_join(shown, data->name, seen, sizeof(seen)))
+    if(!copy_join(directory, data->name, source, sizeof(source)) ||
+       !copy_join(shown, shell_list_entry(data), seen, sizeof(seen)))
         return;
 
     if(opt.excluded_count && copy_excluded((const char *const *)opt.excluded, opt.excluded_count, source)) return;
@@ -780,7 +787,10 @@ static void copy_one(const char *directory, const char *target_directory, const 
     {
         char question[PATH_BYTES + 32];
 
-        snprintf(question, sizeof(question), "Overwrite %s (Yes/No/All)?", target);
+        char listed[PATH_BYTES];
+
+        snprintf(question, sizeof(question), "Overwrite %s (Yes/No/All)?",
+                 shell_list_path(target, listed, sizeof(listed)));
 
         int answer = ask(question, "YNA");
 
@@ -800,20 +810,32 @@ static void copy_one(const char *directory, const char *target_directory, const 
         dos64_set_attributes(target, existing.attributes & ~DOS64_ATTR_READ_ONLY);
     }
 
+    // The directory is made first, so that /F shows the aliases of its names the code page does not spell.
+    if(!opt.list && !destination_file && !make_directories(target_directory))
+    {
+        fail(EXIT_WRITE, "Unable to create directory - %s", target_directory);
+        return;
+    }
+
     if(opt.full)
-        printf("%s -> %s\n", source, target);
+    {
+        char listed_source[PATH_BYTES], listed[PATH_BYTES];
+
+        // A directory /L did not make has no aliases yet: the names of the source's, as the copy's would be.
+        if(destination_file || dos64_get_attributes(target_directory) >= 0)
+            shell_list_new_path(target, data->short_name, listed, sizeof(listed));
+        else
+            copy_join(target_shown, shell_listed_name(name, data->short_name, shell_listing_codepage()), listed,
+                      sizeof(listed));
+
+        printf("%s -> %s\n", shell_list_path(source, listed_source, sizeof(listed_source)), listed);
+    }
     else if(!opt.quiet)
         printf("%s\n", seen);
 
     if(opt.list)
     {
         copied++;
-        return;
-    }
-
-    if(!destination_file && !make_directories(target_directory))
-    {
-        fail(EXIT_WRITE, "Unable to create directory - %s", target_directory);
         return;
     }
 
@@ -920,7 +942,8 @@ static void walk(const char *directory, const char *target_directory, const char
 
         if(!copy_join(directory, list[i].name, below, sizeof(below)) ||
            !copy_join(target_directory, name, target_below, sizeof(target_below)) ||
-           !copy_join(shown, list[i].name, shown_below, sizeof(shown_below)))
+           !copy_join(shown, shell_listed_name(list[i].name, list[i].short_name, shell_listing_codepage()), shown_below,
+                      sizeof(shown_below)))
             continue;
 
         // A directory is matched with its backslash, so that "\\OBJ\\" excludes the directory OBJ.
@@ -931,7 +954,16 @@ static void walk(const char *directory, const char *target_directory, const char
         if(opt.excluded_count && copy_excluded((const char *const *)opt.excluded, opt.excluded_count, with_slash))
             continue;
 
+        char above[PATH_BYTES];
+
+        snprintf(above, sizeof(above), "%s", target_shown);
+
+        if(!destination_file)
+            copy_join(above, shell_listed_name(name, list[i].short_name, shell_listing_codepage()), target_shown,
+                      sizeof(target_shown));
+
         walk(below, destination_file ? target_directory : target_below, shown_below);
+        snprintf(target_shown, sizeof(target_shown), "%s", above);
     }
 
     free(list);
@@ -1152,6 +1184,7 @@ int main(int argc, char **argv)
 
     if(!opt.quiet && !opt.list) printf("Reading source file(s)...\n");
 
+    shell_list_path(destination, target_shown, sizeof(target_shown));
     walk(source_directory, destination, source_shown);
 
     if(!found)
