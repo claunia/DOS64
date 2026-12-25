@@ -18,7 +18,8 @@ QEMU's user network. `CONFIG.SYS` loads its driver; a Python HTTP server on the 
 
 The script checks the log's `interrupts by INTx`, the replies before and after the minute, the hash, and that the
 batch came to its end, and prints PASS or FAIL. `DRIVER=<file>` puts another build of the driver on the disk, to
-compare.
+compare; `SWITCHES` goes after the driver on its `DEVICE=` line, and with `/NOMSI` the log must also say that the
+kernel left the card's MSI off as its driver asked; `NAME` names the VM and its files.
 
 | Card          | Driver       | Result |
 |---------------|--------------|--------|
@@ -31,6 +32,26 @@ compare.
 | `pcnet`       | PCNET.SYS    | PASS   |
 | `i82557b`     | EEPRO100.SYS | PASS   |
 | `i82559er`    | EEPRO100.SYS | PASS   |
+
+## TG3.SYS's /NOMSI
+
+TG3.SYS's own `/NOMSI` switch has its `DriverEntry` ask the kernel, with `dos64k_pci_no_msi()`, to leave MSI and
+MSI-X off for each card it claims, so that `dos64k_pci_interrupt()` takes the INTx line.
+
+| Run                                                                     | Result                                   |
+|-------------------------------------------------------------------------|------------------------------------------|
+| `SWITCHES=/NOMSI nic.sh bcm5701`                                        | PASS: `MSI and MSI-X left off`, INTx     |
+| `nic.sh bcm5701`, without the switch                                    | PASS: INTx                               |
+| `nic.sh e1000e`, the build's E1000E.SYS                                 | MSI-X, as QEMU's e1000e has it (no INTx) |
+| `DRIVER=<E1000E.SYS that always calls dos64k_pci_no_msi> nic.sh e1000e` | PASS: `MSI and MSI-X left off`, INTx     |
+
+LEMU's bcm5701 and bcm5704 have no MSI, so on them `/NOMSI` changes only the log's line. The kernel's path was shown
+on QEMU's e1000e, which has MSI-X and MSI, with a test build of E1000E.SYS that always asks, which is not kept: no
+driver but TG3.SYS takes `/NOMSI`.
+
+`reject.sh` checks that the drivers refuse a switch they do not take: it boots with an e1000 and a bcm5701 card,
+`CONFIG.SYS` loading `E1000.SYS /NOMSI` and `TG3.SYS /FAST`. Each must log `unknown switch` and not load, so that no
+card takes an interrupt and `IPCONFIG` finds no adapter. PASS.
 
 Before the fixes, TG3.SYS got no DHCP answer: it kept the chip's MASK_PCI_INT set, which holds INTA down, so its INTx
 interrupt never came. TULIP.SYS got none either: the interrupt of the setup frame, the first one it sends, came while

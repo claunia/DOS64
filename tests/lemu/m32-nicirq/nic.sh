@@ -20,7 +20,8 @@
 # The check that the PCI network drivers whose cards interrupt on their INTx line keep working with it: each takes its
 # card's interrupt, quiets the level-triggered line in its handler and loses no event.
 #
-# Usage: tests/lemu/m32-nicirq/nic.sh <bcm5701|bcm5704|tulip|tulip-21041|via-rhine|3c905c|pcnet|i82557b|i82559er>
+# Usage: tests/lemu/m32-nicirq/nic.sh <bcm5701|bcm5704|tulip|tulip-21041|via-rhine|3c905c|pcnet|i82557b|i82559er|
+#                                      e1000|e1000e>
 #
 # Boots a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh on q35 with LEMU's card of that name on QEMU's user
 # network, its driver loaded by CONFIG.SYS. A Python HTTP server on the host's 127.0.0.1 serves a random file of
@@ -34,7 +35,8 @@
 # ~/Development/lemu/build-x86_64/qemu-system-x86_64); ACCEL (default -accel tcg, as KVM fails while VMware's vmmon
 # is loaded; -accel kvm -cpu host otherwise); PORT, the HTTP server's (default 18080); MEGABYTES; TIMEOUT in seconds
 # (default 1800); DRIVER, a driver file to put on the disk instead of the build's, such as one built from an older
-# commit, to compare.
+# commit, to compare; SWITCHES, put after the driver on its DEVICE= line, as /NOMSI for TG3.SYS, which the log must
+# then show kept off MSI; NAME, the VM's and its files' name (default m32-nicirq-<card>).
 
 set -uo pipefail
 
@@ -54,13 +56,16 @@ case "$card" in
     3c905c) driver=3C905 ;;
     pcnet) driver=PCNET ;;
     i82557b | i82559er) driver=EEPRO100 ;;
+    e1000) driver=E1000 ;;
+    e1000e) driver=E1000E ;;
     *)
-        sed -n '20,37p' "$0"
+        sed -n '20,41p' "$0"
         exit 2
         ;;
 esac
 
-name="m32-nicirq-$card"
+name="${NAME:-m32-nicirq-$card}"
+switches="${SWITCHES:-}"
 boot="$state/$name.img"
 vars="$state/$name-vars.fd"
 log="$state/$name.log"
@@ -72,7 +77,7 @@ head -c $((megabytes * 1048576 + 4321)) /dev/urandom >"$www/BIG.BIN"
 hash="$(sha256sum "$www/BIG.BIN" | cut -d' ' -f1)"
 
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
-printf '%s\r\n' "DEVICE=C:\\DOS64\\$driver.SYS" >"$state/$name-config.sys"
+printf '%s\r\n' "DEVICE=C:\\DOS64\\$driver.SYS${switches:+ $switches}" >"$state/$name-config.sys"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'ECHO NICIRQ-BEGIN > AUX' 'IPCONFIG /RENEW > AUX' 'IPCONFIG > AUX' \
     'PING -n 4 10.0.2.2 > AUX' "WGET -nv -O C:\\BIG.BIN http://10.0.2.2:$port/BIG.BIN >& AUX" \
     'SHA256DEEP C:\BIG.BIN > AUX' 'ECHO NICIRQ-IDLE > AUX' 'DELAY 60' 'PING -n 4 10.0.2.2 > AUX' \
@@ -102,6 +107,9 @@ result=PASS
 fail() { [ "$result" = PASS ] && result="FAIL ($1)"; }
 
 grep -aq "interrupts by INTx" "$log" || fail "no INTx"
+case "$switches" in
+    *[Nn][Oo][Mm][Ss][Ii]*) grep -aq "MSI and MSI-X left off, as its driver asked" "$log" || fail "not kept off MSI" ;;
+esac
 [ "$(sed -n '/NICIRQ-BEGIN/,/NICIRQ-IDLE/p' "$log" | grep -ac 'Reply from 10.0.2.2')" -eq 4 ] ||
     fail "PING before the download"
 grep -aiq "$hash" "$log" || fail "the file's hash"
