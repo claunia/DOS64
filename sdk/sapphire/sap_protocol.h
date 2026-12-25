@@ -61,6 +61,18 @@ extern "C"
         SAP_MSG_DRAW_ROUND_BOX,
         SAP_MSG_DRAW_PATTERN_FILL,
         SAP_MSG_DRAW_INVERT,
+        /* Additional drawing operations for MAXVIEW's compatibility layer (D402) */
+        SAP_MSG_DRAW_GET_PIXEL,       ///< Read a pixel's colour.
+        SAP_MSG_DRAW_PATTERN_FILL_OVER, ///< Pattern's set pixels over what is there.
+        SAP_MSG_DRAW_DOTTED_HLINE,    ///< A dotted horizontal line.
+        SAP_MSG_DRAW_SAVE,            ///< Save a rectangle's pixels; returns a handle.
+        SAP_MSG_DRAW_RESTORE,         ///< Restore saved pixels.
+        SAP_MSG_DRAW_SAVE_FREE,       ///< Free a save buffer.
+        SAP_MSG_DRAW_SAVE_SIZE,       ///< Bytes a save of a rectangle needs.
+        SAP_MSG_DRAW_BITMAP_DRAW,     ///< Draw a 1-bit bitmap (mask+image).
+        SAP_MSG_FONT_UPLOAD,          ///< Upload font glyphs; returns a font handle.
+        SAP_MSG_FONT_FREE,            ///< Free a font handle.
+        SAP_MSG_BITMAP_UPLOAD,        ///< Upload 1-bit bitmap data; returns a handle.
         /* Windows and events (window.h) */
         SAP_MSG_WINDOW_CREATE,
         SAP_MSG_WINDOW_DESTROY,
@@ -234,6 +246,74 @@ extern "C"
         uint32_t      buttons_length;
         /* char text[text_length], char buttons[buttons_length] follow. */
     } sap_msg_dialog_alert_payload;
+
+    /* ----- Additional payloads for MAXVIEW's compatibility layer (D402). */
+
+    /** SAP_MSG_DRAW_GET_PIXEL. Answer payload: sap_msg_colour. */
+    typedef struct
+    {
+        int32_t x, y;
+    } sap_msg_draw_get_pixel_payload;
+
+    /** SAP_MSG_DRAW_PATTERN_FILL, SAP_MSG_DRAW_PATTERN_FILL_OVER. */
+    typedef struct
+    {
+        sap_msg_rect  rect;
+        uint8_t       pattern[8];  ///< A byte a row, bit 7 its left pixel.
+        sap_msg_colour foreground;
+        sap_msg_colour background;  ///< FILL only; OVER leaves what is there.
+    } sap_msg_draw_pattern_payload;
+
+    /** SAP_MSG_DRAW_DOTTED_HLINE. */
+    typedef struct
+    {
+        int32_t       x, y, w;
+        sap_msg_colour colour;
+    } sap_msg_draw_dotted_payload;
+
+    /** SAP_MSG_DRAW_SAVE, SAP_MSG_DRAW_SAVE_SIZE. Answer: handle (SAVE) or byte count (SAVE_SIZE). */
+    typedef struct
+    {
+        sap_msg_rect rect;
+    } sap_msg_draw_save_payload;
+
+    /** SAP_MSG_DRAW_RESTORE, SAP_MSG_DRAW_SAVE_FREE. */
+    typedef struct
+    {
+        uint32_t     handle;
+        sap_msg_rect rect;  ///< RESTORE only; FREE ignores it.
+    } sap_msg_draw_restore_payload;
+
+    /** SAP_MSG_DRAW_BITMAP_DRAW. */
+    typedef struct
+    {
+        uint32_t      handle;  ///< From SAP_MSG_BITMAP_UPLOAD.
+        int32_t       x, y;
+        sap_msg_colour foreground, background;
+    } sap_msg_draw_bitmap_draw_payload;
+
+    /** SAP_MSG_FONT_UPLOAD. Answer: font handle. Glyph data follows the payload. */
+    typedef struct
+    {
+        int32_t  height;       ///< Bytes per glyph; 256 glyphs follow.
+        uint32_t glyphs_bytes; ///< 256 * height.
+        /* uint8_t glyphs[glyphs_bytes] follows. */
+    } sap_msg_font_upload_payload;
+
+    /** SAP_MSG_FONT_FREE. */
+    typedef struct
+    {
+        uint32_t handle;
+    } sap_msg_font_free_payload;
+
+    /** SAP_MSG_BITMAP_UPLOAD. Answer: bitmap handle. Mask and image data follow. */
+    typedef struct
+    {
+        int32_t  width, height;  ///< Width a multiple of 8.
+        uint32_t mask_bytes;     ///< height * (width / 8).
+        uint32_t image_bytes;    ///< height * (width / 8).
+        /* uint8_t mask[mask_bytes], uint8_t image[image_bytes] follow. */
+    } sap_msg_bitmap_upload_payload;
 
 #ifdef __cplusplus
 }

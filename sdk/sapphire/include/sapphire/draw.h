@@ -126,6 +126,62 @@ extern "C"
     /** Tells the host the program has finished drawing the rectangle @p r; the host presents it. */
     void sap_draw_flush(sap_handle *h, sap_rect r);
 
+    /* ----- Additional operations for MAXVIEW's compatibility layer (D402). */
+
+    /** The colour of the pixel at @p x, @p y. */
+    sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y);
+
+    /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */
+    typedef struct
+    {
+        uint8_t rows[8];
+    } sap_pattern;
+
+    /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
+    void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                               sap_colour foreground, sap_colour background);
+
+    /** Draws @p pattern's set pixels over what is in @p r, in @p foreground, leaving the others. */
+    void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                                    sap_colour foreground);
+
+    /** Draws a dotted line, every other pixel, as menus separate their groups. */
+    void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour);
+
+    /** A saved rectangle's pixels, for pop-up menus and dialogs. Opaque. */
+    typedef struct sap_save sap_save;
+
+    /** Saves the pixels of @p r; sap_draw_restore() puts them back. Returns NULL without memory. */
+    sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r);
+
+    /** Puts back what sap_draw_save() saved. */
+    void sap_draw_restore(sap_handle *h, sap_surface *s, sap_save *save, sap_rect r);
+
+    /** Frees a save buffer. */
+    void sap_draw_save_free(sap_handle *h, sap_save *save);
+
+    /** A 1-bit image: @c mask says which pixels are drawn, @c image which take the foreground. */
+    typedef struct
+    {
+        int            width, height;  ///< Width a multiple of 8.
+        const uint8_t *mask;
+        const uint8_t *image;
+    } sap_1bit_bitmap;
+
+    /** Uploads a 1-bit bitmap to the host. Returns a handle for sap_draw_bitmap_draw(), or NULL. */
+    sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b);
+
+    /** Draws an uploaded bitmap with its top left at @p x, @p y. */
+    void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b, int x, int y, sap_colour foreground,
+                              sap_colour background);
+
+    /** Uploads font glyphs: 256 characters, @p height bytes each, a row a byte, left pixel bit 7.
+     *  Returns a font handle for sap_draw_text(), or NULL. */
+    sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs);
+
+    /** Frees an uploaded font. */
+    void sap_font_free(sap_handle *h, sap_font *f);
+
 #ifdef __cplusplus
 }
 #endif

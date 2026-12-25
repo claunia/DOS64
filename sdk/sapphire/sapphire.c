@@ -287,6 +287,134 @@ void sap_draw_flush(sap_handle *h, sap_rect r)
     call(h, SAP_MSG_DRAW_FLUSH, &p, sizeof(p), NULL, NULL);
 }
 
+// ----- Additional operations for MAXVIEW's compatibility layer (D402)
+
+sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y)
+{
+    sap_msg_draw_get_pixel_payload p = {x, y};
+    sap_msg_colour                 answer;
+    uint32_t                       answer_size = sizeof(answer);
+
+    call(h, SAP_MSG_DRAW_GET_PIXEL, &p, sizeof(p), &answer, &answer_size);
+    (void)s;
+
+    return (sap_colour){answer.r, answer.g, answer.b, answer.a};
+}
+
+void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                           sap_colour foreground, sap_colour background)
+{
+    sap_msg_draw_pattern_payload p = {{r.x, r.y, r.w, r.h},
+                                      {0},
+                                      {foreground.r, foreground.g, foreground.b, foreground.a},
+                                      {background.r, background.g, background.b, background.a}};
+
+    memcpy(p.pattern, pattern->rows, 8);
+    call(h, SAP_MSG_DRAW_PATTERN_FILL, &p, sizeof(p), NULL, NULL);
+    (void)s;
+}
+
+void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                                sap_colour foreground)
+{
+    sap_msg_draw_pattern_payload p = {{r.x, r.y, r.w, r.h},
+                                      {0},
+                                      {foreground.r, foreground.g, foreground.b, foreground.a},
+                                      {0, 0, 0, 0}};
+
+    memcpy(p.pattern, pattern->rows, 8);
+    call(h, SAP_MSG_DRAW_PATTERN_FILL_OVER, &p, sizeof(p), NULL, NULL);
+    (void)s;
+}
+
+void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
+{
+    sap_msg_draw_dotted_payload p = {x, y, w, {colour.r, colour.g, colour.b, colour.a}};
+    call(h, SAP_MSG_DRAW_DOTTED_HLINE, &p, sizeof(p), NULL, NULL);
+    (void)s;
+}
+
+sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r)
+{
+    sap_msg_draw_save_payload p = {{r.x, r.y, r.w, r.h}};
+    int64_t                   result = call(h, SAP_MSG_DRAW_SAVE, &p, sizeof(p), NULL, NULL);
+    (void)s;
+    return (sap_save *)(intptr_t)result;
+}
+
+void sap_draw_restore(sap_handle *h, sap_surface *s, sap_save *save, sap_rect r)
+{
+    sap_msg_draw_restore_payload p = {(uint32_t)(intptr_t)save, {r.x, r.y, r.w, r.h}};
+    call(h, SAP_MSG_DRAW_RESTORE, &p, sizeof(p), NULL, NULL);
+    (void)s;
+}
+
+void sap_draw_save_free(sap_handle *h, sap_save *save)
+{
+    sap_msg_draw_restore_payload p = {(uint32_t)(intptr_t)save, {0, 0, 0, 0}};
+    call(h, SAP_MSG_DRAW_SAVE_FREE, &p, sizeof(p), NULL, NULL);
+}
+
+sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b)
+{
+    uint32_t row_bytes = (uint32_t)(b->width / 8);
+    uint32_t mask_bytes = row_bytes * (uint32_t)b->height;
+    uint32_t image_bytes = row_bytes * (uint32_t)b->height;
+
+    sap_msg_bitmap_upload_payload p = {b->width, b->height, mask_bytes, image_bytes};
+
+    /* Write header + payload + mask + image as one message. */
+    sap_msg_request_header req = {SAP_MSG_BITMAP_UPLOAD, sizeof(p) + mask_bytes + image_bytes};
+
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return NULL;
+    if(dos64_pipe_write(h->request, &p, sizeof(p)) != (int64_t)sizeof(p)) return NULL;
+    if(dos64_pipe_write(h->request, b->mask, mask_bytes) != (int64_t)mask_bytes) return NULL;
+    if(dos64_pipe_write(h->request, b->image, image_bytes) != (int64_t)image_bytes) return NULL;
+
+    sap_msg_answer_header ans;
+
+    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return NULL;
+
+    return (sap_bitmap *)(intptr_t)ans.result;
+}
+
+void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b, int x, int y, sap_colour foreground,
+                          sap_colour background)
+{
+    sap_msg_draw_bitmap_draw_payload p = {(uint32_t)(intptr_t)b,
+                                          x,
+                                          y,
+                                          {foreground.r, foreground.g, foreground.b, foreground.a},
+                                          {background.r, background.g, background.b, background.a}};
+    call(h, SAP_MSG_DRAW_BITMAP_DRAW, &p, sizeof(p), NULL, NULL);
+    (void)s;
+}
+
+sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs)
+{
+    uint32_t glyphs_bytes = 256 * (uint32_t)height;
+
+    sap_msg_font_upload_payload p = {height, glyphs_bytes};
+
+    sap_msg_request_header req = {SAP_MSG_FONT_UPLOAD, sizeof(p) + glyphs_bytes};
+
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return NULL;
+    if(dos64_pipe_write(h->request, &p, sizeof(p)) != (int64_t)sizeof(p)) return NULL;
+    if(dos64_pipe_write(h->request, glyphs, glyphs_bytes) != (int64_t)glyphs_bytes) return NULL;
+
+    sap_msg_answer_header ans;
+
+    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return NULL;
+
+    return (sap_font *)(intptr_t)ans.result;
+}
+
+void sap_font_free(sap_handle *h, sap_font *f)
+{
+    sap_msg_font_free_payload p = {(uint32_t)(intptr_t)f};
+    call(h, SAP_MSG_FONT_FREE, &p, sizeof(p), NULL, NULL);
+}
+
 // ----- Windows and events
 
 sap_window *sap_window_create(sap_handle *h, sap_rect r, const char *title)

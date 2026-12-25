@@ -194,6 +194,167 @@ static bool dispatch(host_program *p)
             return true;
         }
 
+        case SAP_MSG_DRAW_GET_PIXEL:
+        {
+            sap_msg_draw_get_pixel_payload pl;
+            sap_msg_colour                 ans;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): read the pixel from the screen surface. For now, return black. */
+            ans = (sap_msg_colour){0, 0, 0, 0xFF};
+            answer(p, 0, &ans, sizeof(ans));
+            return true;
+        }
+
+        case SAP_MSG_DRAW_PATTERN_FILL:
+        {
+            sap_msg_draw_pattern_payload pl;
+            sap_pattern                  pattern;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            memcpy(pattern.rows, pl.pattern, 8);
+            sap_draw_pattern_fill(&p->screen, to_rect(pl.rect), &pattern, to_colour(pl.foreground),
+                                  to_colour(pl.background));
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_PATTERN_FILL_OVER:
+        {
+            sap_msg_draw_pattern_payload pl;
+            sap_pattern                  pattern;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            memcpy(pattern.rows, pl.pattern, 8);
+            sap_draw_pattern_fill_over(&p->screen, to_rect(pl.rect), &pattern, to_colour(pl.foreground));
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_DOTTED_HLINE:
+        {
+            sap_msg_draw_dotted_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            sap_draw_dotted_hline(&p->screen, pl.x, pl.y, pl.w, to_colour(pl.colour));
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_SAVE:
+        {
+            sap_msg_draw_save_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): allocate a save buffer, copy the pixels, return a handle. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_RESTORE:
+        {
+            sap_msg_draw_restore_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): restore the saved pixels. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_SAVE_FREE:
+        {
+            sap_msg_draw_restore_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): free the save buffer. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_SAVE_SIZE:
+        {
+            sap_msg_draw_save_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): return the bytes a save needs. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DRAW_BITMAP_DRAW:
+        {
+            sap_msg_draw_bitmap_draw_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): look up the bitmap by handle and draw it. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_FONT_UPLOAD:
+        {
+            sap_msg_font_upload_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* Drain the glyph data. */
+            uint8_t dump[256];
+            uint32_t left = pl.glyphs_bytes;
+
+            while(left)
+            {
+                uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+                if(!read_payload(p, dump, n)) return false;
+                left -= n;
+            }
+
+            /* TODO(D402): store the font, return a handle. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_FONT_FREE:
+        {
+            sap_msg_font_free_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* TODO(D402): free the font. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_BITMAP_UPLOAD:
+        {
+            sap_msg_bitmap_upload_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* Drain the mask and image data. */
+            uint8_t dump[256];
+            uint32_t left = pl.mask_bytes + pl.image_bytes;
+
+            while(left)
+            {
+                uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+                if(!read_payload(p, dump, n)) return false;
+                left -= n;
+            }
+
+            /* TODO(D402): store the bitmap, return a handle. */
+            answer(p, 0, NULL, 0);
+            return true;
+        }
+
         case SAP_MSG_DRAW_FLUSH:
         {
             sap_msg_draw_flush_payload pl;
