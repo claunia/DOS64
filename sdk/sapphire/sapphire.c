@@ -571,9 +571,37 @@ void sap_menu_bar_set(sap_handle *h, const sap_object *tree)
 
 int sap_dialog_run(sap_handle *h, sap_object *tree)
 {
-    (void)h; (void)tree;
-    /* TODO(D404): send the tree's address; the host runs the dialog and sends the result as an event. */
-    return -1;
+    if(!h || !tree) return -1;
+
+    /* D403 maps the .APP into the host's address space, so the host reads the tree in the program's own memory. */
+    sap_msg_dialog_run_payload p = {
+        .tree_address = (uint64_t)(uintptr_t)tree,
+        .width        = 640,
+        .height       = 480,
+    };
+
+    sap_msg_request_header req = {SAP_MSG_DIALOG_RUN, sizeof(p)};
+
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return -1;
+    if(dos64_pipe_write(h->request, &p, sizeof(p)) != (int64_t)sizeof(p)) return -1;
+
+    sap_msg_answer_header ans;
+
+    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return -1;
+
+    if(ans.payload_size)
+    {
+        uint8_t dump[256];
+        uint32_t left = ans.payload_size;
+        while(left)
+        {
+            uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return -1;
+            left -= n;
+        }
+    }
+
+    return (int)ans.result;
 }
 
 int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button)

@@ -41,7 +41,7 @@ extern "C"
     {
         SAP_OBJ_BOX,     ///< A box that groups other objects; draws its fill and frame.
         SAP_OBJ_TEXT,    ///< A label; value is the command sent when chosen, 0 for none.
-        SAP_OBJ_FIELD,   ///< An editable text field; value is the longest length.
+        SAP_OBJ_FIELD,   ///< An editable text field; value points to a sap_field in the program's memory.
         SAP_OBJ_BUTTON,  ///< A push button; value is the command sent when chosen.
         SAP_OBJ_CHECK,   ///< A check box; state SAP_OBJ_STATE_CHECKED is its value.
         SAP_OBJ_RADIO,   ///< A radio button; flags SAP_OBJ_FLAG_RADIO_GROUP starts a group.
@@ -86,6 +86,16 @@ extern "C"
         uint8_t           modifiers;///< SAP_MOD_* with the key.
         uint8_t           reserved;
     } sap_object;
+
+    /** An editable text field, for SAP_OBJ_FIELD objects. The program allocates one of these, initializes it, and
+     *  sets the object's value to point to it. The host reads and edits it in the program's memory (D403). */
+    typedef struct
+    {
+        char text[80];  ///< The text, NUL-terminated.
+        int  length;   ///< The current length, without the NUL.
+        int  cursor;   ///< The cursor position, 0 to length.
+        int  max;      ///< The longest length the field takes.
+    } sap_field;
 
     /** Registers the program's menu bar with the host (D404). @p tree is the root of the program's menu tree, which
      *  the host reads in the program's memory and keeps until replaced or the program ends. The host draws the bar

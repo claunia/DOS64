@@ -247,6 +247,15 @@ extern "C"
         /* char text[text_length], char buttons[buttons_length] follow. */
     } sap_msg_dialog_alert_payload;
 
+    /** SAP_MSG_DIALOG_RUN (D404): runs a dialog tree. The host reads the tree in the program's memory (D403),
+     *  draws it, tracks its controls, and answers with the chosen exit object's value (-1 for Escape). */
+    typedef struct
+    {
+        uint64_t tree_address;  ///< The root sap_object of the dialog tree, in the program's memory.
+        int32_t  width;         ///< The screen's width.
+        int32_t  height;        ///< The screen's height.
+    } sap_msg_dialog_run_payload;
+
     /* ----- Additional payloads for MAXVIEW's compatibility layer (D402). */
 
     /** SAP_MSG_DRAW_GET_PIXEL. Answer payload: sap_msg_colour. */

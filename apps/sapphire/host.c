@@ -79,6 +79,9 @@ typedef struct host_program
 
     /* The hardware event queue, fed by host_input_poll. */
     sap_event_queue *hw_events;
+
+    /* Scratch buffer for save/restore under dialogs and menus. */
+    uint8_t saved[512 * 512 * 4];
 } host_program;
 
 /** Converts a protocol colour to a component colour. */
@@ -366,6 +369,229 @@ static bool menu_event(host_program *p, const sap_event *e)
     return false;
 }
 
+/* ----- Dialog running (D404): the host draws a dialog tree, tracks its controls, and returns the chosen
+ *  exit object's value. The tree is read in the program's memory (D403). */
+
+/** Draws a dialog tree centered on the screen. Returns the dialog's outer rectangle. */
+static sap_rect dialog_draw(host_program *p, sap_object *tree)
+{
+    /* Calculate the dialog's size from the root and its children. */
+    int w = tree->w > 0 ? tree->w : 320;
+    int h = tree->h > 0 ? tree->h : 200;
+
+    int x = (p->screen_width - w) / 2;
+    int y = (p->screen_height - h) / 2;
+
+    /* Save what is under the dialog. */
+    sap_rect outer = {x - 4, y - 4, w + 8, h + 8};
+
+    if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
+        sap_draw_save(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
+
+    /* Draw the dialog frame and title. */
+    sap_draw_fill(&p->screen, (sap_rect){x, y, w, h}, p->theme.paper);
+    sap_draw_frame(&p->screen, (sap_rect){x, y, w, h}, 2, p->theme.text);
+
+    if(tree->text)
+    {
+        char   text[128];
+        int    underline;
+        size_t n = sap_label(tree->text, text, sizeof(text), &underline);
+        int    tx = x + (w - (int)n * 8) / 2;
+
+        sap_draw_fill(&p->screen, (sap_rect){x + 2, y + 2, w - 4, 18}, p->theme.title_bg);
+        sap_draw_text(&p->screen, &p->font, tx, y + 4, text, n, p->theme.title_fg,
+                      (sap_colour){0, 0, 0, 0});
+    }
+
+    /* Draw the controls, relative to the dialog's content origin. */
+    for(sap_object *c = tree->child; c; c = c->next)
+        sap_tree_draw(&p->screen, &p->font, &p->theme, c, x + 8, y + 26);
+
+    /* Present. */
+    dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
+                       (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
+    dos64_video_present(&area);
+
+    return outer;
+}
+
+/** Finds the next focusable control in a dialog tree, from @p from in direction @p step. */
+static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int step)
+{
+    /* Collect focusable controls in order. */
+    sap_object *controls[64];
+    int         count = 0;
+
+    for(sap_object *c = tree->child; c && count < 64; c = c->next)
+        if((c->flags & SAP_OBJ_FLAG_SELECTABLE) && !(c->state & SAP_OBJ_STATE_DISABLED) &&
+           !(c->flags & SAP_OBJ_FLAG_HIDDEN))
+            controls[count++] = c;
+
+    if(count == 0) return NULL;
+
+    int idx = -1;
+    for(int i = 0; i < count; i++)
+        if(controls[i] == from) { idx = i; break; }
+
+    for(int i = 1; i <= count; i++)
+    {
+        int at = ((idx + step * i) % count + count) % count;
+        if(controls[at] != from) return controls[at];
+    }
+
+    return from;
+}
+
+/** Runs a dialog tree on the host's event queue. Returns the chosen exit object's value, or -1 for Escape. */
+static int dialog_run(host_program *p, sap_object *tree)
+{
+    sap_rect outer = dialog_draw(p, tree);
+
+    /* Find the first focusable control. */
+    sap_object *focus = dialog_next_focus(tree, NULL, 1);
+
+    /* Mark the focus. */
+    if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
+
+    int result = -2;  /* -2 = still running. */
+
+    while(result == -2)
+    {
+        /* Poll hardware. */
+        host_input_poll(p->hw_events, 100);
+
+        sap_event e;
+        while(!sap_event_queue_empty(p->hw_events) && result == -2)
+        {
+            sap_event_queue_next(p->hw_events, &e);
+
+            if(e.kind == SAP_EVENT_KEY)
+            {
+                if(e.key == 0x011B)  /* Escape */
+                {
+                    result = -1;
+                }
+                else if(e.key == 0x0F09)  /* Tab */
+                {
+                    if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                    focus = dialog_next_focus(tree, focus, 1);
+                    if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
+                    dialog_draw(p, tree);
+                }
+                else if(e.key == 0x0F00)  /* Shift+Tab */
+                {
+                    if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                    focus = dialog_next_focus(tree, focus, -1);
+                    if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
+                    dialog_draw(p, tree);
+                }
+                else if(e.key == 0x1C0D || e.key == 0xE00D)  /* Enter */
+                {
+                    /* The default button, else the focused one. */
+                    sap_object *def = NULL;
+                    for(sap_object *c = tree->child; c; c = c->next)
+                        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_DEFAULT))
+                        {
+                            def = c;
+                            break;
+                        }
+
+                    sap_object *target = def ? def : focus;
+
+                    if(target && target->kind == SAP_OBJ_BUTTON)
+                        result = (int)target->value;
+                    else if(target && (target->flags & SAP_OBJ_FLAG_EXIT))
+                        result = (int)target->value;
+                }
+                else if(e.key == 0x3920 && focus)  /* Space */
+                {
+                    if(focus->kind == SAP_OBJ_BUTTON)
+                        result = (int)focus->value;
+                    else if(focus->kind == SAP_OBJ_CHECK)
+                        focus->state ^= SAP_OBJ_STATE_CHECKED;
+                    else if(focus->kind == SAP_OBJ_RADIO)
+                    {
+                        /* Clear the group, then check this one. */
+                        for(sap_object *c = tree->child; c; c = c->next)
+                            if(c->kind == SAP_OBJ_RADIO) c->state &= ~SAP_OBJ_STATE_CHECKED;
+                        focus->state |= SAP_OBJ_STATE_CHECKED;
+                    }
+
+                    if(result == -2) dialog_draw(p, tree);
+                }
+                else if(focus && focus->kind == SAP_OBJ_FIELD && focus->value)
+                {
+                    /* Edit the field. */
+                    sap_field *f = (sap_field *)focus->value;
+                    if(sap_field_key(f, e.key, e.modifiers))
+                        dialog_draw(p, tree);
+                }
+            }
+            else if(e.kind == SAP_EVENT_MOUSE)
+            {
+                bool now_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                static bool was_down = false;
+                bool is_press = !was_down && now_down;
+                was_down = now_down;
+
+                if(is_press)
+                {
+                    /* Hit-test the controls. The dialog's content origin is at (outer.x+4+8, outer.y+4+26). */
+                    int ox = outer.x + 4 + 8;
+                    int oy = outer.y + 4 + 26;
+
+                    for(sap_object *c = tree->child; c; c = c->next)
+                    {
+                        if(!(c->flags & SAP_OBJ_FLAG_SELECTABLE)) continue;
+                        if(c->state & SAP_OBJ_STATE_DISABLED) continue;
+
+                        int cx = ox + c->x;
+                        int cy = oy + c->y;
+
+                        if(e.x >= cx && e.y >= cy && e.x < cx + c->w && e.y < cy + c->h)
+                        {
+                            if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                            focus = c;
+                            focus->state |= SAP_OBJ_STATE_FOCUSED;
+
+                            if(c->kind == SAP_OBJ_BUTTON)
+                                result = (int)c->value;
+                            else if(c->kind == SAP_OBJ_CHECK)
+                                c->state ^= SAP_OBJ_STATE_CHECKED;
+                            else if(c->kind == SAP_OBJ_RADIO)
+                            {
+                                for(sap_object *r = tree->child; r; r = r->next)
+                                    if(r->kind == SAP_OBJ_RADIO) r->state &= ~SAP_OBJ_STATE_CHECKED;
+                                c->state |= SAP_OBJ_STATE_CHECKED;
+                            }
+
+                            if(result == -2) dialog_draw(p, tree);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* If a program request arrived while the dialog runs, carry it out (draw calls, etc.). */
+        if(result == -2 && dos64_pipe_waiting(p->request) >= sizeof(sap_msg_request_header))
+        {
+            /* Don't dispatch here: the dialog owns the loop. The program is blocked in sap_dialog_run. */
+        }
+    }
+
+    /* Restore what was under the dialog. */
+    if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
+        sap_draw_restore(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
+
+    dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
+                       (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
+    dos64_video_present(&area);
+
+    return result;
+}
+
 /** Carries out one request. Returns false when the program ended (SAP_MSG_EXIT or the pipe closed). */
 static bool dispatch(host_program *p)
 {
@@ -397,6 +623,19 @@ static bool dispatch(host_program *p)
 
             draw_menu(p);
             answer(p, 0, NULL, 0);
+            return true;
+        }
+
+        case SAP_MSG_DIALOG_RUN:
+        {
+            sap_msg_dialog_run_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            /* D403 maps the .APP into this address space: the tree is read in the program's own memory. */
+            sap_object *tree = (sap_object *)(uintptr_t)pl.tree_address;
+            int result = dialog_run(p, tree);
+            answer(p, result, NULL, 0);
             return true;
         }
 
