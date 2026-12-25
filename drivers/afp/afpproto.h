@@ -234,6 +234,20 @@
 #define AFP_ROOT_PARENT_ID 1  ///< The root directory's parent.
 #define AFP_ROOT_DIR_ID    2  ///< The root directory, on a volume of fixed directory IDs.
 
+// FPGetUserInfo's flag and bitmap.
+#define AFP_USER_INFO_THIS_USER 0x01
+#define AFP_USER_INFO_USER_ID   0x0001
+
+// FPGetSessionToken's types.
+#define AFP_TOKEN_LOGIN_WITHOUT_ID   0
+#define AFP_TOKEN_LOGIN_WITH_TIME_ID 3
+
+// FPGetSrvrMsg's types and bitmap.
+#define AFP_MESSAGE_LOGIN  0
+#define AFP_MESSAGE_SERVER 1
+#define AFP_MESSAGE_GET    0x0001
+#define AFP_MESSAGE_UTF8   0x0002
+
 #define AFP_TIME_NEVER ((int32_t)0x80000000)  ///< A date that was never set.
 
 #endif  // DOS64_AFP_AFPPROTO_H

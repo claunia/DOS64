@@ -881,3 +881,104 @@ int32_t afp_rename(afp_client *client, uint16_t volume, uint32_t dir, const char
     put_path(client, &r, new_name, new_length);
     return send_request(client, &r);
 }
+
+int32_t afp_get_user_info(afp_client *client, uint32_t *user_id)
+{
+    request r;
+
+    begin(client, &r, AFP_GET_USER_INFO, AFP_USER_INFO_THIS_USER);
+    put32(&r, 0);
+    put16(&r, AFP_USER_INFO_USER_ID);
+
+    int32_t result = send_request(client, &r);
+
+    if(result != AFP_NO_ERR) return result;
+
+    // The bitmap, then the user's ID.
+    if(client->dsi->length < 6 || !(get16(client->dsi->buffer) & AFP_USER_INFO_USER_ID)) return AFP_E_BAD_REPLY;
+
+    *user_id = get32(client->dsi->buffer + 2);
+    return AFP_NO_ERR;
+}
+
+int32_t afp_get_session_token(afp_client *client, const uint8_t *id, size_t id_length, uint32_t time, uint8_t *token,
+                              size_t *token_length)
+{
+    request r;
+
+    // The type, the ID's length, the time, then the ID.
+    begin(client, &r, AFP_GET_SESSION_TOKEN, 0);
+    put16(&r, AFP_TOKEN_LOGIN_WITH_TIME_ID);
+    put32(&r, (uint32_t)id_length);
+    put32(&r, time);
+    put(&r, id, id_length);
+
+    int32_t result = send_request(client, &r);
+
+    if(result != AFP_NO_ERR) return result;
+
+    const uint8_t *reply = client->dsi->buffer;
+
+    if(client->dsi->length < 4) return AFP_E_BAD_REPLY;
+
+    uint32_t length = get32(reply);
+
+    if(!length || length > AFP_TOKEN_MAX || 4 + (size_t)length > client->dsi->length) return AFP_E_BAD_REPLY;
+
+    base_memcpy(token, reply + 4, length);
+    *token_length = length;
+    return AFP_NO_ERR;
+}
+
+int32_t afp_disconnect_old_session(afp_client *client, const uint8_t *token, size_t token_length)
+{
+    request r;
+
+    begin(client, &r, AFP_DISCONNECT_OLD_SESSION, 0);
+    put16(&r, AFP_TOKEN_LOGIN_WITHOUT_ID);
+    put32(&r, (uint32_t)token_length);
+    put(&r, token, token_length);
+    return send_request(client, &r);
+}
+
+int32_t afp_get_srvr_msg(afp_client *client, bool server, char *out, size_t size)
+{
+    request r;
+    bool    utf8 = afp3(client);
+
+    begin(client, &r, AFP_GET_SRVR_MSG, 0);
+    put16(&r, server ? AFP_MESSAGE_SERVER : AFP_MESSAGE_LOGIN);
+    put16(&r, (uint16_t)(AFP_MESSAGE_GET | (utf8 ? AFP_MESSAGE_UTF8 : 0)));
+
+    int32_t result = send_request(client, &r);
+
+    if(result != AFP_NO_ERR) return result;
+
+    // The type and the bitmap, then the message: a 16-bit length and UTF-8 where the bitmap says so, else a Pascal
+    // string.
+    const uint8_t *reply  = client->dsi->buffer;
+    size_t         length = client->dsi->length, text, at;
+
+    if(length < 5) return AFP_E_BAD_REPLY;
+
+    if(get16(reply + 2) & AFP_MESSAGE_UTF8)
+    {
+        if(length < 6) return AFP_E_BAD_REPLY;
+        text = get16(reply + 4);
+        at   = 6;
+    }
+    else
+    {
+        text = reply[4];
+        at   = 5;
+    }
+
+    if(at + text > length) return AFP_E_BAD_REPLY;
+    if(text >= size) text = size ? size - 1 : 0;
+    if(size)
+    {
+        base_memcpy(out, reply + at, text);
+        out[text] = 0;
+    }
+    return AFP_NO_ERR;
+}

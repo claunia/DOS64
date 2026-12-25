@@ -24,6 +24,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -320,6 +321,85 @@ TEST(AfpCall, BrokenReplies)
     size_t          count;
 
     EXPECT_EQ(AFP_E_BAD_REPLY, afp_get_srvr_parms(parms.client.get(), &time, volumes, 4, &count));
+}
+
+// FPGetUserInfo of the user logged on: its ID.
+TEST(AfpCall, GetUserInfo)
+{
+    Faked    info(AFP_VERSION_3_3, 0, {0x00, 0x01, 0x00, 0x00, 0x03, 0xE8});
+    uint32_t user = 0;
+
+    EXPECT_EQ(AFP_NO_ERR, afp_get_user_info(info.client.get(), &user));
+    EXPECT_EQ(1000u, user);
+    EXPECT_EQ((std::vector<uint8_t>{AFP_GET_USER_INFO, 0x01, 0, 0, 0, 0, 0x00, 0x01}), info.Request());
+
+    // An expired password is the server's answer, as it is.
+    Faked expired(AFP_VERSION_3_3, AFP_PWD_EXPIRED_ERR);
+
+    EXPECT_EQ(AFP_PWD_EXPIRED_ERR, afp_get_user_info(expired.client.get(), &user));
+
+    // A reply without the ID asked for.
+    Faked broken(AFP_VERSION_3_3, 0, {0x00, 0x00});
+
+    EXPECT_EQ(AFP_E_BAD_REPLY, afp_get_user_info(broken.client.get(), &user));
+}
+
+// FPGetSessionToken with the time and the client's ID, and FPDisconnectOldSession with the token it gave.
+TEST(AfpCall, SessionTokens)
+{
+    Faked         get(AFP_VERSION_3_3, 0, {0, 0, 0, 4, 0xDE, 0xAD, 0xBE, 0xEF});
+    const uint8_t id[] = {'D', '6', '4', 1};
+    uint8_t       token[AFP_TOKEN_MAX];
+    size_t        length = 0;
+
+    EXPECT_EQ(AFP_NO_ERR, afp_get_session_token(get.client.get(), id, sizeof(id), 0x01020304, token, &length));
+    EXPECT_EQ(4u, length);
+    EXPECT_EQ(0, std::memcmp(token, "\xDE\xAD\xBE\xEF", 4));
+    EXPECT_EQ((std::vector<uint8_t>{AFP_GET_SESSION_TOKEN, 0, 0, 3, 0, 0, 0, 4, 1, 2, 3, 4, 'D', '6', '4', 1}),
+              get.Request());
+
+    Faked disconnect(AFP_VERSION_3_3);
+
+    EXPECT_EQ(AFP_NO_ERR, afp_disconnect_old_session(disconnect.client.get(), token, length));
+    EXPECT_EQ((std::vector<uint8_t>{AFP_DISCONNECT_OLD_SESSION, 0, 0, 0, 0, 0, 0, 4, 0xDE, 0xAD, 0xBE, 0xEF}),
+              disconnect.Request());
+
+    // A token longer than the reply, or than a token may be.
+    Faked broken(AFP_VERSION_3_3, 0, {0, 0, 0, 9, 1, 2});
+
+    EXPECT_EQ(AFP_E_BAD_REPLY, afp_get_session_token(broken.client.get(), id, sizeof(id), 0, token, &length));
+
+    Faked huge(AFP_VERSION_3_3, 0, {0, 0, 1, 0});
+
+    EXPECT_EQ(AFP_E_BAD_REPLY, afp_get_session_token(huge.client.get(), id, sizeof(id), 0, token, &length));
+}
+
+// FPGetSrvrMsg: UTF-8 with a 16-bit length on AFP 3, a Pascal string on AFP 2.
+TEST(AfpCall, ServerMessages)
+{
+    char  message[AFP_MESSAGE_MAX + 1];
+    Faked utf8(AFP_VERSION_3_3, 0, {0, 1, 0, 3, 0, 5, 'H', 'e', 'l', 'l', 'o'});
+
+    EXPECT_EQ(AFP_NO_ERR, afp_get_srvr_msg(utf8.client.get(), true, message, sizeof(message)));
+    EXPECT_STREQ("Hello", message);
+    EXPECT_EQ((std::vector<uint8_t>{AFP_GET_SRVR_MSG, 0, 0, 1, 0, 3}), utf8.Request());
+
+    Faked pascal(AFP_VERSION_2_2, 0, {0, 0, 0, 1, 3, 'B', 'y', 'e'});
+
+    EXPECT_EQ(AFP_NO_ERR, afp_get_srvr_msg(pascal.client.get(), false, message, sizeof(message)));
+    EXPECT_STREQ("Bye", message);
+    EXPECT_EQ((std::vector<uint8_t>{AFP_GET_SRVR_MSG, 0, 0, 0, 0, 1}), pascal.Request());
+
+    // A message cut to what the caller holds; one longer than the reply refused.
+    char  small[3];
+    Faked cut(AFP_VERSION_2_2, 0, {0, 1, 0, 1, 3, 'B', 'y', 'e'});
+
+    EXPECT_EQ(AFP_NO_ERR, afp_get_srvr_msg(cut.client.get(), true, small, sizeof(small)));
+    EXPECT_STREQ("By", small);
+
+    Faked broken(AFP_VERSION_2_2, 0, {0, 1, 0, 1, 9, 'B'});
+
+    EXPECT_EQ(AFP_E_BAD_REPLY, afp_get_srvr_msg(broken.client.get(), true, message, sizeof(message)));
 }
 
 // AFP 3's names: decomposed going out, at most 255 characters; composed coming in.

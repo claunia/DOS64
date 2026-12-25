@@ -198,6 +198,29 @@ extern "C"
     int32_t afp_rename(afp_client *client, uint16_t volume, uint32_t dir, const char *name, size_t length,
                        const char *new_name, size_t new_length);
 
+#define AFP_TOKEN_MAX   64   ///< A session token, at most, in bytes.
+#define AFP_MESSAGE_MAX 255  ///< A server's message, at most, in bytes.
+
+    /** FPGetUserInfo of the user logged on (ThisUser): @p user_id gets the user's ID. */
+    int32_t afp_get_user_info(afp_client *client, uint32_t *user_id);
+
+    /**
+     * FPGetSessionToken with kLoginWithTimeAndID: @p id (@p id_length bytes) is the client's own for this session,
+     * @p time the client's boot; @p token gets the server's token, at most AFP_TOKEN_MAX bytes, and @p token_length
+     * its length.
+     */
+    int32_t afp_get_session_token(afp_client *client, const uint8_t *id, size_t id_length, uint32_t time,
+                                  uint8_t *token, size_t *token_length);
+
+    /** FPDisconnectOldSession: the session of @p token hands its open forks and locks to this one. */
+    int32_t afp_disconnect_old_session(afp_client *client, const uint8_t *token, size_t token_length);
+
+    /**
+     * FPGetSrvrMsg of the server's message (@p server) or the logon message: UTF-8 on AFP 3, else in the server's
+     * Macintosh encoding, into @p out of @p size bytes, terminated.
+     */
+    int32_t afp_get_srvr_msg(afp_client *client, bool server, char *out, size_t size);
+
 #ifdef __cplusplus
 }
 #endif
