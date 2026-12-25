@@ -1,0 +1,45 @@
+.topic VIOCON.SYS QEMUGA$ VCOM
+.title Virtio console driver
+VIOCON.SYS takes the virtio console device of virtual machines, QEMU's
+virtio-serial, and makes each of its ports a character device that
+programs open by name, as they open COM1.
+
+  QEMUGA$  The port the host names org.qemu.guest_agent.0, where QEMU's
+           guest agent listens: QEMUGA uses it.
+  VCOMn    Any other port, n being its number: VCOM0 for a virtconsole,
+           VCOM1 and on for the others.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]VIOCON.SYS [/Q]
+
+  /Q  Does not announce the device and its ports on the console.
+.page Notes
+* The device is driven through virtio 1.x, on PCI. A device that only
+  offers the legacy interface (QEMU's disable-modern=on) is not taken.
+* Ports 0 to 7 are taken; the host's ports of higher numbers are refused.
+* Ports the host adds while the driver loads are announced with it, each
+  with its name and its device. Ports added later get their devices then,
+  which the kernel's log tells (COPY KLOG$ CON).
+* The host sees a port open once a program reads it, or asks whether it
+  has input, for the first time. Until then the host's side of the guest
+  agent sees no agent.
+* A read gives what the port received, waiting up to a second for a first
+  byte, and then gives nothing, which ends COPY and TYPE. A write waits as
+  long for the device to take it.
+* Bytes the host sends wait in the device while the port's 8 KiB are full,
+  which holds the host back: nothing is lost.
+* The driver uses MSI-X where the device has it.
+
+A driver that finds no device does not stay loaded.
+
+Related: <INSTALLHW>, <DEVICE>, <DEVLOAD>, <MODE>
+.page Examples
+  DEVICE=C:\DOS64\VIOCON.SYS
+    Takes QEMU's virtio-serial device and gives its ports their devices.
+
+  COPY VCOM1 CON
+    Shows what the host sends to port 1.
+
+  ECHO Hello> VCOM1
+    Sends a line to the host through port 1.

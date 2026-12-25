@@ -98,6 +98,7 @@ else()
     add_subdirectory(drivers/audio)
     add_subdirectory(drivers/bluetooth)
     add_subdirectory(drivers/fs)
+    add_subdirectory(drivers/serial)
     add_subdirectory(demos)
     add_subdirectory(docs)
 

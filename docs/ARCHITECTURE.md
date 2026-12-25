@@ -12800,3 +12800,81 @@ on them, comparing the host's files.
 
 2026-12-25, the user's decision: `vboxsf://folder` is accepted as VirtualBox's form beside the six of M31's NET USE
 task, as are VMware's `.host:/share` and `vmware://share`.
+
+### D401: QEMUGA.EXE is QEMU's guest agent as a TSR, over VIOCON.SYS's virtio console ports or a COM port
+
+2026-12-25. The host of a virtual machine, QEMU with libvirt, Proxmox or a script, asks a running guest for its time,
+name, drives and network cards, reads and writes its files, runs its programs and switches it off through QEMU's guest
+agent, qemu-ga, which libvirt and Proxmox start talking to as soon as the guest agent channel is in the machine. DOS64
+answers it with an agent of its own, `QEMUGA.EXE` in `\DOS64`, written from QEMU's guest agent protocol as its QAPI
+schema documents it (`qga/qapi-schema.json`, read as the protocol's documentation only: no QEMU code is used).
+
+The channel. libvirt and Proxmox give the agent a virtio console port named `org.qemu.guest_agent.0`; qemu-ga also
+reads a serial port, its isa-serial mode. DOS64 had no virtio console driver, so `VIOCON.SYS` (`drivers/serial/viocon`)
+drives the virtio console device, virtio-serial, written from the virtio 1.x specification: PCI `1AF4:1043`, or the
+transitional `1AF4:1003` with its virtio 1.x structures, which QEMU's `virtio-serial-pci` has; legacy-only devices are
+not driven, as VIRTIO.SYS does not drive them, and its `.hwids` declares both IDs for INSTALLHW. With
+VIRTIO_CONSOLE_F_MULTIPORT, the host adds its ports through the control queues, and each of ports 0 to 7 becomes a
+character device, which a program opens by name as it opens COM1, since DOS has no other way to name a channel and a
+POSIX-style device tree is not DOS64's (D109): `QEMUGA$` for the port named `org.qemu.guest_agent.0`, whatever its
+number, and `VCOMn` for the others, n being the port's number (`VCOM0` for a `virtconsole`). The names are known only
+once the host gives them, after the driver says each port is ready, so loading waits half a second for them and
+announces the ports with the driver; a port named later gets its device then, and one without a name gets `VCOMn` half
+a second after it was added. The driver ABI has no way to take a character device away (nor any need of one so far), so
+a port the host removes keeps its device, which then fails reads and writes as not ready. As character devices have no
+open or close, a port is told open to the host (PORT_OPEN) the first time a program reads it or asks whether it has
+input: libvirt then sees the agent connected only once QEMUGA listens. Received bytes wait in a ring of 8 KiB per port
+and are taken from the device only while they fit, which holds the host back without losing anything; a read gives
+what is there, waiting a second for a first byte (no driver can see Ctrl-C), and then gives nothing, which ends COPY
+and TYPE; a write waits as long for the transmit queue. The interrupt, MSI-X, MSI or INTx, only schedules the work,
+which runs as deferred work and in every read, write and input check, never in the interrupt.
+
+The serial channel is any COMn, given as `/COM:n`. COM1 also carries the kernel's log unless the loader's settings send
+it elsewhere (D262), which would mix with the answers, so HELP says to use another port. A port's receive ring is 4 KiB
+(D068), which QEMU's socket fills in a few milliseconds: the serial driver now leaves what does not fit in the UART,
+which holds QEMU back (D068's paragraph of this date), and while a request has begun QEMUGA's turn keeps reading,
+waiting a millisecond at a time, until it ends or 100 ms pass without a byte, so that a large guest-file-write does not
+wait a tick for each 4 KiB.
+
+The protocol (`apps/qemuga/agent.c`, with a JSON parser and writer of its own in `json.c`, as `lib/` had none and only
+QEMUGA needs one, D154). Requests are found in the stream as qemu-ga finds them: JSON objects one after another, lines
+or not, and a 0xFF byte, which JSON never holds, throws away what came before. Each answer is one line, `{"return":
+...}` or `{"error": {"class": ..., "desc": ...}}`, with the request's `id` given back, as QMP does;
+guest-sync-delimited's answer starts with 0xFF. Malformed requests get QMP's own errors. Carried out: guest-sync,
+guest-sync-delimited, guest-ping, guest-info (every command of qemu-ga's schema, with whether it is enabled),
+guest-get-osinfo (`id` dos64), guest-get-host-name (HOSTNAME's), guest-get-time and guest-set-time with a time, in
+nanoseconds (without one, as on Windows, it is refused as not supported, since DOS64's clock is the RTC's already),
+guest-get-timezone (the zone's abbreviation and offset now, D255), guest-get-users (always empty: DOS64 has no users
+logged on to the computer), guest-fsfreeze-status (always thawed: nothing freezes the drives), guest-get-fsinfo (each
+drive with a file system: its name, `C:\` as its mount point, the file system, used and total bytes, and no disk
+addresses), guest-network-get- interfaces (each card: name, MAC address, IPv4 address and prefix, counters), the file
+commands (open with fopen()'s modes, read of up to 48 KiB at a time, write, seek with a number or set/cur/end, flush,
+close; handles numbered from 1000, 16 open at most), guest-exec and guest-exec-status, and guest-shutdown (powerdown and
+reboot through DOS64's calls, which write the disks' buffers first; halt switches off too, as DOS64 has no halt that
+keeps the computer on). The rest of qemu-ga's commands (fsfreeze's freeze and thaw, fstrim, suspend, vCPUs, memory
+blocks, disks, passwords, SSH keys, devices, statistics, load, routes) have nothing to do on DOS64 or no call to do it
+with, and are refused as disabled (class CommandNotFound, as qemu-ga refuses its disabled commands); unknown ones as not
+found.
+
+guest-exec. DOS64 runs one program at a time, so a program cannot run beside the one in front; but a resident program
+may run one from its hook, as SCHEDULER does, the one in front waiting. guest-exec answers with a pid first, then runs
+the program through `COMMAND.COM /C`, so that a name is found on the PATH, batch files and internal commands run, and
+the arguments are joined into its command line, quoted where they have blanks. `env` is the program's environment, and
+`input-data` its standard input, from a file; the output and the errors it writes go to files when `capture-output`
+asks for them (true, stdout, stderr, separated or merged), of which 32 KiB each are kept; the files are in TEMP's
+folder, or C:\, and are deleted afterwards. The requests that follow wait until it ends, so guest-exec-status always
+finds it ended, with its exit code; a status asked once it ended is forgotten, as qemu-ga forgets it.
+
+The TSR. QEMUGA stays resident with a timer hook and an idle hook (D206's way), which take a turn each tick and, while
+the system waits for a key, each millisecond at most: a turn reads what the device holds, without waiting, and answers
+each request it ends; the QEMUGA multiplex service gives `QEMUGA /S` its counts and unloads it for `QEMUGA /U` (D160),
+closing the files left open. As TSR hooks do not run in a file system operation's waits (D156), its file commands
+never meet a half-done one. CONFIGURE's Serial ports category has its page: no agent, the agent on the virtio port, or
+on a COM port, which writes `QEMUGA /Q` or `QEMUGA /COM:n /Q` in AUTOEXEC.BAT; the virtio port also needs VIOCON.SYS,
+which the Hardware category offers by itself through its `.hwids`.
+
+LEMU has no guest agent support of its own (its tools reach the machine's serial ports and screen, not an agent), so
+the scenario `tests/lemu/qemuga` is a host script, `qga.py`, that speaks to QEMUGA through the agent's socket as libvirt
+does, with QEMU's `-chardev socket,...,server=on,wait=off` joined to `virtserialport,name=org.qemu.guest_agent.0` and,
+in a second run, to COM2. Tested: every command above on both channels, a 50,000-byte file written in two pieces, read
+back, sought, appended to and found on the disk after guest-shutdown switched the virtual machine off.
