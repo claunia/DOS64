@@ -85,6 +85,11 @@ PIANO     The keyboard as a piano: notes held while their keys are, mixed
           dos64_keyboard_raw, dos64_keyboard_keys, dos64_audio_open,
           dos64_audio_write.
 
+Joysticks and other devices
+JOYSTICK  Every joystick and gamepad with its axes, hats and buttons drawn
+          as they move, until a key is pressed; JOYSTICK /L lists them.
+          dos64_joystick_get_info, dos64_joystick_get_state.
+
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved
           through DNS: RESOLVE [name...].

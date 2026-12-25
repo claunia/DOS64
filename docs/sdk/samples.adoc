@@ -96,6 +96,9 @@ loudest sample of each, for the seconds and at the rate given.
 its key is held, and the notes are mixed in one stream, each shaped by an envelope of attack, decay, sustain and
 release.
 
+`joystick`:: Every joystick and gamepad, with what each is, then its axes, hats and buttons drawn as they move, those
+plugged in or out meanwhile coming and going.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
