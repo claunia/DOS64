@@ -161,9 +161,7 @@ static void dim(ui *u, gfx_rect r, uint8_t ink, uint8_t paper)
     for(int y = c.y; y < c.y + c.h; y++)
         for(int x = c.x; x < c.x + c.w; x++)
         {
-            uint8_t *p = u->g->pixels + (size_t)y * u->g->pitch + x;
-
-            if(*p == ink && ((x + y) & 1)) *p = paper;
+            if(gfx_get_pixel(u->g, x, y) == ink && ((x + y) & 1)) gfx_pixel(u->g, x, y, paper);
         }
 }
 

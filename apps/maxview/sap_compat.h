@@ -39,6 +39,9 @@
 
 #include <sapphire/sapphire.h>
 
+#define SCREEN_WIDTH  640
+#define SCREEN_HEIGHT 480
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -122,6 +125,8 @@ extern "C"
     bool     gfx_contains(gfx_rect r, int x, int y);
 
     void gfx_pixel(gfx_surface *s, int x, int y, uint8_t colour);
+    /** The palette index of the pixel at @p x, @p y, read back from the host. */
+    uint8_t gfx_get_pixel(gfx_surface *s, int x, int y);
     void gfx_fill(gfx_surface *s, gfx_rect r, uint8_t colour);
     void gfx_hline(gfx_surface *s, int x, int y, int w, uint8_t colour);
     void gfx_vline(gfx_surface *s, int x, int y, int h, uint8_t colour);

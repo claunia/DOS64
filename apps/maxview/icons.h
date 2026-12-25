@@ -27,7 +27,7 @@
 
 #include <stdbool.h>
 
-#include "gfx.h"
+#include "sap_compat.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -136,6 +136,35 @@ void gfx_pixel(gfx_surface *s, int x, int y, uint8_t colour)
     sap_draw_pixel(s->h, s->screen, x, y, to_sap(colour));
 }
 
+/** Maps an RGBA colour back to the nearest palette index. */
+static uint8_t nearest_index(const gfx_surface *s, sap_colour c)
+{
+    uint8_t best = 0;
+    int     best_dist = 0x7FFFFFFF;
+
+    for(int i = 0; i < 16; i++)
+    {
+        int dr = (int)c.r - (int)s->palette[i].r;
+        int dg = (int)c.g - (int)s->palette[i].g;
+        int db = (int)c.b - (int)s->palette[i].b;
+        int dist = dr * dr + dg * dg + db * db;
+
+        if(dist < best_dist)
+        {
+            best_dist = dist;
+            best = (uint8_t)i;
+        }
+    }
+
+    return best;
+}
+
+uint8_t gfx_get_pixel(gfx_surface *s, int x, int y)
+{
+    sap_colour c = sap_draw_get_pixel(s->h, s->screen, x, y);
+    return nearest_index(s, c);
+}
+
 void gfx_fill(gfx_surface *s, gfx_rect r, uint8_t colour)
 {
     gfx_rect c = gfx_intersect(s->clip, r);
@@ -279,25 +308,7 @@ void gfx_save(const gfx_surface *s, gfx_rect r, uint8_t *buffer)
         for(int col = 0; col < r.w; col++)
         {
             sap_colour c = sap_draw_get_pixel(sw->h, sw->screen, r.x + col, r.y + row);
-            /* Map RGBA back to the nearest palette index. */
-            uint8_t best = 0;
-            int     best_dist = 0x7FFFFFFF;
-
-            for(int i = 0; i < 16; i++)
-            {
-                int dr = (int)c.r - (int)sw->palette[i].r;
-                int dg = (int)c.g - (int)sw->palette[i].g;
-                int db = (int)c.b - (int)sw->palette[i].b;
-                int dist = dr * dr + dg * dg + db * db;
-
-                if(dist < best_dist)
-                {
-                    best_dist = dist;
-                    best = (uint8_t)i;
-                }
-            }
-
-            buffer[row * r.w + col] = best;
+            buffer[row * r.w + col] = nearest_index(sw, c);
         }
 }
 

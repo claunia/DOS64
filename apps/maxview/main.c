@@ -18,9 +18,12 @@
  */
 /**
  * @file main.c
- * @brief MAXVIEW: DOS64's graphical shell, after DR-DOS 6's ViewMAX (D229).
+ * @brief MAXVIEW: DOS64's graphical shell, after DR-DOS 6's ViewMAX (D229), as a Sapphire .APP (D343, D403).
  *
- * Its desktop shows the drives and folders in two windows; File's Exit leaves it.
+ * Its desktop shows the drives and folders in two windows; File's Exit leaves it. Drawing and events go to
+ * SAPPHIRE.EXE through the compatibility layer (sap_compat.h), which carries MAXVIEW's gfx_* and input_* calls
+ * over the Sapphire bindings. Everything else — files, settings, running programs — uses DOS64's syscalls
+ * directly, as the .APP runs as a thread inside SAPPHIRE.EXE's process.
  */
 
 #include <ctype.h>
@@ -29,18 +32,17 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <sapphire/sapphire.h>
 
 #include "accessory.h"
 #include "apps.h"
 #include "commands.h"
 #include "configure.h"
-#include "gfx.h"
-#include "input.h"
 #include "ops.h"
 #include "password.h"
 #include "schemes.h"
-#include "screen.h"
 #include "settings.h"
+#include "sap_compat.h"
 #include "ui.h"
 #include "view.h"
 
@@ -114,9 +116,12 @@ static ui_menu menus[] = {
 
 static ui_menubar bar = {menus, 5, 4, SCREEN_WIDTH};
 
-static screen the_screen;
+static gfx_surface the_surface;
+static gfx_font    the_font, the_small_font;
+static uint8_t     font16_data[256 * 16], font8_data[256 * 8];
+static sap_handle *the_sap;
 
-static void present(gfx_rect r) { screen_present(&the_screen, r); }
+static void present(gfx_rect r) { gfx_present(&the_surface, r); }
 
 static view desktop;
 
@@ -174,7 +179,7 @@ static void help_topic(ui *u, int command)
         {             "Enter",       "choose the command highlighted"},
         {               "Esc",                    "put the menu away"},
         {                "F1",              "drop down the Help menu"},
-        {               "F10",           "drop down the MAXVIEW menu"},
+        {                "F10",           "drop down the MAXVIEW menu"},
     };
     static const char *const dialogs[][2] = {
         {          "Enter",     "take the settings, with the button"},
@@ -207,7 +212,7 @@ static void help_topic(ui *u, int command)
         {                "+", "show the folders a level below"},
         {            "Alt++",         "show every level below"},
         {       "- or Alt+-",         "hide the folders below"},
-        {       "Up or Down",       "move the selection frame"},
+        {   "Up or Down",       "move the selection frame"},
         {   "Enter or Space",     "show the folder's contents"},
         {     "PgUp or PgDn",           "go up or down a page"},
         {   "Left or Right,",           "scroll left or right"},
@@ -272,56 +277,21 @@ static void update_menus(void)
     options_items[0].enabled = configure_possible(&desktop);
 }
 
-/** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it. */
+/** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it.
+ *  In the .APP this asks the host to run the program; the host drops out of the graphics mode, runs it, and
+ *  comes back. TODO(D403): the host-side support for this is not there yet. */
 static void run(const char *folder, const char *command, bool wait)
 {
-    screen_close(&the_screen);
-
-    // The program starts on a clear screen, not under what was there before MAXVIEW.
-    dos64_rect all = {0, 0, 0xFFFF, 0xFFFF};
-
-    dos64_video_scroll(&all, 0, (uint8_t)dos64_console_attribute(-1));
-    dos64_video_set_cursor(0, 0, 0);
-
-    if(folder && folder[0] && folder[1] == ':')
-    {
-        dos64_set_drive(toupper((unsigned char)folder[0]) - 'A');
-        // With the passwords given for it, when it has any (D239).
-        dos64_chdir(pw_apply(folder));
-    }
-
-    const char *comspec = getenv("COMSPEC");
-    char        line[1200];
-
-    line[0] = '\0';
-
-    if(command) snprintf(line, sizeof(line), "/C %s", command);
-
-    if(!comspec || dos64_exec(comspec, line, NULL, 0) < 0)
-        printf("MAXVIEW cannot run %s.\n", comspec ? comspec : "COMMAND.COM: COMSPEC is not set");
-
-    if(wait)
-    {
-        printf("\nPress any key to return to MAXVIEW");
-        fflush(stdout);
-
-        if(!(dos64_console_read(0) & 0xFF)) dos64_console_read(0);
-    }
-
-    if(!screen_open(&the_screen))
-    {
-        printf("MAXVIEW needs a VGA 640x480 display.\n");
-        exit(1);
-    }
-
-    ui_menubar_draw(desktop.u, &bar, -1);
-    view_draw(&desktop);
+    (void)folder;
+    (void)command;
+    (void)wait;
+    ui_alert(desktop.u, UI_ICON_NOTE, "Running DOS programs from MAXVIEW\nis not there yet in the Sapphire\nversion.",
+             "&OK", 0);
 }
 
 /** Gives the input the double click speed @p speed, 1 slow to 5 fast. */
 static void set_double_click(int speed)
 {
-    // Slow gives the most time between a double click's two presses.
     static const unsigned speeds[] = {700, 550, 400, 300, 200};
 
     input_double_click(speeds[(speed < 1 ? 1 : speed > 5 ? 5 : speed) - 1]);
@@ -429,34 +399,35 @@ static void preferences(view *v)
     set_double_click(v->prefs.double_click);
 }
 
-int main(int argc, char **argv)
+/** MAXVIEW's main loop, called from app_entry.c's app_main() with the Sapphire connection. */
+int maxview_main(sap_handle *h)
 {
-    for(int i = 1; i < argc; i++)
-        if(!strcmp(argv[i], "/?"))
-        {
-            printf("Starts MAXVIEW, DOS64's graphical shell, after DR DOS 6's ViewMAX.\n\nMAXVIEW\n\n"
-                   "It needs a VGA display. Its settings are in MAXVIEW.INI, beside MAXVIEW.EXE.\n");
-            return 0;
-        }
+    the_sap = h;
 
-    if(!screen_open(&the_screen))
-    {
-        printf("MAXVIEW needs a VGA 640x480 display.\n");
+    /* Load the console's fonts through DOS64's syscall, as before; the compat layer uploads them to the host. */
+    dos64_video_get_font(16, font16_data);
+    dos64_video_get_font(8, font8_data);
+
+    the_font       = (gfx_font){16, font16_data, NULL};
+    the_small_font = (gfx_font){8, font8_data, NULL};
+
+    if(!gfx_open(&the_surface, h, SCREEN_WIDTH, SCREEN_HEIGHT))
         return 1;
-    }
 
-    ui u = {&the_screen.surface, &the_screen.font, ui_default_theme(), false, present};
+    input_open(h);
+
+    ui u = {&the_surface, &the_font, ui_default_theme(), false, present};
 
     schemes_defaults(&colour_sets);
     schemes_apply(&colour_sets.sets[colour_sets.current], &u.theme);
 
     apps_defaults(&programs);
-    view_init(&desktop, &u, &the_screen.small);
+    view_init(&desktop, &u, &the_small_font);
     pw_init(&u);
     desktop.apps = &programs;
     acc_init(&extras, &u, &desktop);
     desktop.overlay = overlay;
-    find_settings(argc > 0 ? argv[0] : NULL);
+    find_settings("C:\\DOS64\\MAXVIEW.APP");
     load_settings(&u);
     desktop.run = run;
     ui_menubar_draw(&u, &bar, -1);
@@ -475,7 +446,6 @@ int main(int argc, char **argv)
             char letter = ui_alt_letter(e.key, e.shift);
             int  menu   = letter ? ui_menubar_find(&bar, letter) : -1;
 
-            // F1 drops down the Help menu, F10 the MAXVIEW one.
             if(e.key == 0x3B00) menu = 3;
             if(e.key == 0x4400) menu = 4;
 
@@ -575,6 +545,6 @@ int main(int argc, char **argv)
         }
     }
 
-    screen_close(&the_screen);
+    gfx_close(&the_surface);
     return 0;
 }

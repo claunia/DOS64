@@ -25,7 +25,7 @@
 #ifndef MAXVIEW_GRID_H
 #define MAXVIEW_GRID_H
 
-#include "gfx.h"
+#include "sap_compat.h"
 
 #ifdef __cplusplus
 extern "C"

@@ -31,8 +31,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "gfx.h"
-#include "input.h"
+#include "sap_compat.h"
+#include "sap_compat.h"
 
 #ifdef __cplusplus
 extern "C"
