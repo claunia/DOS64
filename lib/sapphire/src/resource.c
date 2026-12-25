@@ -617,3 +617,67 @@ const sap_icon_entry *sap_icon_find(const void *section, size_t section_size, in
 
     return NULL;
 }
+
+sap_icon_choice sap_icon_choose(const void *section, size_t section_size, int number, int width, int height,
+                                const sap_icon_entry **entry_out)
+{
+    if(entry_out) *entry_out = NULL;
+
+    if(!section || section_size < sizeof(sap_icon_header) || number < 1 || width < 1 || height < 1)
+        return SAP_ICON_CHOICE_NONE;
+
+    const sap_icon_header *header = section;
+
+    if(memcmp(header->signature, "ICON", 4) != 0) return SAP_ICON_CHOICE_NONE;
+    if(header->version != 1) return SAP_ICON_CHOICE_NONE;
+
+    const sap_icon_entry *entries = (const sap_icon_entry *)((const uint8_t *)section + sizeof(sap_icon_header));
+    size_t available = section_size - sizeof(sap_icon_header);
+    size_t count = header->count;
+
+    if(count * sizeof(sap_icon_entry) > available) count = available / sizeof(sap_icon_entry);
+
+    const sap_icon_entry *svg = NULL, *nearest = NULL;
+    int nearest_distance = 0;
+
+    for(size_t i = 0; i < count; i++)
+    {
+        if(entries[i].number != number) continue;
+
+        if(entries[i].kind == 2)  /* PNG. */
+        {
+            if(entries[i].width == width && entries[i].height == height)
+            {
+                if(entry_out) *entry_out = &entries[i];
+                return SAP_ICON_CHOICE_PNG_EXACT;
+            }
+
+            int dw = (int)entries[i].width - width;
+            int dh = (int)entries[i].height - height;
+            int distance = (dw < 0 ? -dw : dw) + (dh < 0 ? -dh : dh);
+
+            if(!nearest || distance < nearest_distance)
+            {
+                nearest = &entries[i];
+                nearest_distance = distance;
+            }
+        }
+        else if(entries[i].kind == 1 && !svg)  /* SVG. */
+            svg = &entries[i];
+    }
+
+    /* An SVG rasterizes at any size, so it beats a PNG that would be scaled. */
+    if(svg)
+    {
+        if(entry_out) *entry_out = svg;
+        return SAP_ICON_CHOICE_SVG;
+    }
+
+    if(nearest)
+    {
+        if(entry_out) *entry_out = nearest;
+        return SAP_ICON_CHOICE_PNG_SCALED;
+    }
+
+    return SAP_ICON_CHOICE_NONE;
+}

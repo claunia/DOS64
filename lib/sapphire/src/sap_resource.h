@@ -94,6 +94,21 @@ extern "C"
     /** Finds an icon entry by number and kind. Returns NULL when there is none. */
     const sap_icon_entry *sap_icon_find(const void *section, size_t section_size, int number, int kind);
 
+    /** What sap_icon_choose() decided for an icon at a requested size (D344). */
+    typedef enum
+    {
+        SAP_ICON_CHOICE_NONE = 0,   ///< No entry with the number.
+        SAP_ICON_CHOICE_PNG_EXACT, ///< A PNG of exactly the size asked: decode it as it is.
+        SAP_ICON_CHOICE_SVG,       ///< An SVG: rasterize it at the size asked.
+        SAP_ICON_CHOICE_PNG_SCALED ///< The nearest PNG: decode it and scale it to the size asked.
+    } sap_icon_choice;
+
+    /** Chooses the .icon entry for @p number at @p width by @p height (D344): a PNG of the exact size first, then
+     *  an SVG rasterized at the size, then the nearest PNG scaled. Returns the choice and, unless NONE, the entry
+     *  in @p entry_out. */
+    sap_icon_choice sap_icon_choose(const void *section, size_t section_size, int number, int width, int height,
+                                    const sap_icon_entry **entry_out);
+
 #ifdef __cplusplus
 }
 #endif

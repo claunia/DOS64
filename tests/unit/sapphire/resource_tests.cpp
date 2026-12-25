@@ -24,6 +24,7 @@
 
 #include <cstring>
 #include <cstdint>
+#include <initializer_list>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -514,6 +515,119 @@ TEST(SapphireIconSection, BadDosSignature)
 
     size_t size = 99;
     EXPECT_EQ(sap_icon_section(img.base(), &size), nullptr);
+}
+
+/* ----- Tests for sap_icon_choose, the icon choice at a requested size (D344). */
+
+/** An .icon entry to build a test section with: number, kind (1 SVG, 2 PNG), width, height. */
+struct IconSpec
+{
+    int number, kind, width, height;
+};
+
+/** Builds an .icon section with the given entries. */
+static std::vector<uint8_t> make_icon_section(std::initializer_list<IconSpec> entries)
+{
+    std::vector<uint8_t> s(8 + entries.size() * 16, 0);
+
+    memcpy(s.data(), "ICON", 4);
+    put16(s.data() + 4, 1);  /* Version. */
+    put16(s.data() + 6, (uint16_t)entries.size());
+
+    size_t i = 0;
+    for(const IconSpec &spec : entries)
+    {
+        uint8_t *p = s.data() + 8 + i * 16;
+        put16(p + 0, (uint16_t)spec.number);
+        put16(p + 2, (uint16_t)spec.kind);
+        put16(p + 4, (uint16_t)spec.width);
+        put16(p + 6, (uint16_t)spec.height);
+        i++;
+    }
+
+    return s;
+}
+
+#define ICON_SECTION(...) make_icon_section({__VA_ARGS__})
+
+TEST(SapphireIconChoose, NullSection)
+{
+    const sap_icon_entry *e = (const sap_icon_entry *)0x1;
+    EXPECT_EQ(sap_icon_choose(nullptr, 100, 1, 32, 32, &e), SAP_ICON_CHOICE_NONE);
+    EXPECT_EQ(e, nullptr);
+}
+
+TEST(SapphireIconChoose, BadSignature)
+{
+    auto s = ICON_SECTION({1, 2, 32, 32});
+    s[0] = 'X';
+
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, nullptr), SAP_ICON_CHOICE_NONE);
+}
+
+TEST(SapphireIconChoose, BadVersion)
+{
+    auto s = ICON_SECTION({1, 2, 32, 32});
+    put16(s.data() + 4, 2);
+
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, nullptr), SAP_ICON_CHOICE_NONE);
+}
+
+TEST(SapphireIconChoose, NoEntryWithTheNumber)
+{
+    auto s = ICON_SECTION({1, 2, 32, 32});
+
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 99, 32, 32, nullptr), SAP_ICON_CHOICE_NONE);
+}
+
+TEST(SapphireIconChoose, BadRequestedSize)
+{
+    auto s = ICON_SECTION({1, 2, 32, 32});
+
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 0, 32, nullptr), SAP_ICON_CHOICE_NONE);
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 0, nullptr), SAP_ICON_CHOICE_NONE);
+}
+
+TEST(SapphireIconChoose, ExactPngWins)
+{
+    auto s = ICON_SECTION({1, 1, 0, 0}, {1, 2, 32, 32}, {1, 2, 16, 16});
+
+    const sap_icon_entry *e = nullptr;
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, &e), SAP_ICON_CHOICE_PNG_EXACT);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->kind, 2);
+    EXPECT_EQ(e->width, 32);
+    EXPECT_EQ(e->height, 32);
+}
+
+TEST(SapphireIconChoose, SvgBeatsScaledPng)
+{
+    auto s = ICON_SECTION({1, 2, 16, 16}, {1, 1, 0, 0});
+
+    const sap_icon_entry *e = nullptr;
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, &e), SAP_ICON_CHOICE_SVG);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->kind, 1);
+}
+
+TEST(SapphireIconChoose, NearestPngScaled)
+{
+    auto s = ICON_SECTION({1, 2, 16, 16}, {1, 2, 64, 64}, {1, 2, 24, 24});
+
+    const sap_icon_entry *e = nullptr;
+    /* 24x24 is nearer to 32x32 (8+8) than 16x16 (16+16) or 64x64 (32+32). */
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, &e), SAP_ICON_CHOICE_PNG_SCALED);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->width, 24);
+    EXPECT_EQ(e->height, 24);
+}
+
+TEST(SapphireIconChoose, TruncatedEntryTable)
+{
+    auto s = ICON_SECTION({1, 2, 32, 32});
+    s.resize(8 + 8);  /* Half an entry: the count is clamped to what is there. */
+
+    EXPECT_EQ(sap_icon_choose(s.data(), s.size(), 1, 32, 32, nullptr), SAP_ICON_CHOICE_NONE);
 }
 
 } // namespace
