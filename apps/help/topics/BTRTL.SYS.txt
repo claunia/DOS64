@@ -13,6 +13,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]BTRTL.SYS [/Q]
 
   /Q  Does not announce the driver, nor the patches it loads.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 The controller tells which chip it is; the driver loads that chip's file,
 and its settings file, from \DOS64\FIRMWARE\rtl_bt, where DOS64 comes

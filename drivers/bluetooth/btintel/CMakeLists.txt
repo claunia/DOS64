@@ -24,5 +24,6 @@ cmake_minimum_required(VERSION 3.25)
 project(btintel LANGUAGES C)
 
 add_library(btintel MODULE btintel.c fw.c)
+target_include_directories(btintel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(btintel PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(btintel PROPERTIES OUTPUT_NAME BTINTEL SUFFIX ".SYS" C_STANDARD 17)

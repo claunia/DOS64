@@ -23,5 +23,6 @@ cmake_minimum_required(VERSION 3.25)
 project(btrtl LANGUAGES C)
 
 add_library(btrtl MODULE btrtl.c fw.c)
+target_include_directories(btrtl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(btrtl PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(btrtl PROPERTIES OUTPUT_NAME BTRTL SUFFIX ".SYS" C_STANDARD 17)

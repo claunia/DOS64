@@ -32,6 +32,7 @@
 #include <dos64/driver.h>
 #include <dos64/hwids.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 
 #include "fw.h"
 
@@ -349,11 +350,14 @@ static const dos64_bluetooth_setup btintel = {.size     = sizeof(dos64_bluetooth
 
 int DriverEntry(const dos64_driver_info *info)
 {
-    for(const char *a = info->arguments; *a; a++)
-        if(a[0] == '/' && (a[1] == 'Q' || a[1] == 'q'))
-            quiet = true;
-        else if(a[0] == '/' && (a[1] == 'R' || a[1] == 'r'))
-            reload = true;
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    const drvargs_switch switches[] = {
+        {     "Q",  &quiet},
+        {"RELOAD", &reload},
+        {    NULL,    NULL}
+    };
+
+    if(!drvargs_switches(info->arguments, switches)) return -DOS64_E_INVALID_PARAMETER;
 
     if(!quiet) dos64k_print("BTINTEL.SYS: Intel Bluetooth firmware loader");
 
