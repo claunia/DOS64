@@ -30,9 +30,9 @@
 #include <string.h>
 
 #include <nls/codepage.h>
-#include <nls/dbcsfile.h>
 #include <shell/encoding.h>
 #include <shell/functions.h>
+#include <shell/listing.h>
 
 #include "command.h"
 
@@ -97,46 +97,9 @@ char *text_to_utf8(char *text, size_t *length)
     return converted;
 }
 
-/** The active code page, for what listings show; its pairs loaded when it is a double-byte one. */
-static const nls_codepage *listing_codepage(void)
-{
-    int64_t             active   = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
-    const nls_codepage *codepage = nls_codepage_find(active > 0 ? (uint16_t)active : 437);
+const char *listed_name(const dos64_find_data *data) { return shell_list_entry(data); }
 
-    // A double-byte code page's pairs are in DBCS.SYS, in \DOS64 on the drive COMMAND.COM was started from.
-    if(nls_codepage_is_dbcs(codepage) && !nls_dbcs_registered(codepage->number))
-    {
-        const char *comspec = getenv("COMSPEC");
-        char        path[16];
-
-        if(comspec && comspec[0] && comspec[1] == ':')
-        {
-            snprintf(path, sizeof(path), "%c:\\DOS64\\DBCS.SYS", comspec[0]);
-            nls_dbcs_load(path, codepage->number);
-        }
-    }
-
-    return codepage;
-}
-
-const char *listed_name(const dos64_find_data *data)
-{ return shell_listed_name(data->name, data->short_name, listing_codepage()); }
-
-const char *listed_path(const char *path, char *out, size_t size)
-{
-    char long_path[PATH_BYTES], short_path[PATH_BYTES];
-
-    if(dos64_truename(path, long_path, sizeof(long_path)) < 0)
-    {
-        snprintf(out, size, "%s", path);
-        return out;
-    }
-
-    bool has_short = dos64_short_name(path, short_path, sizeof(short_path)) >= 0;
-
-    shell_listed_path(long_path, has_short ? short_path : NULL, listing_codepage(), out, size);
-    return out;
-}
+const char *listed_path(const char *path, char *out, size_t size) { return shell_list_full_path(path, out, size); }
 
 char decimal_separator(void)
 {

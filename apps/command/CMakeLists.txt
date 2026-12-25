@@ -75,6 +75,7 @@ add_executable(command
     "${shell_library}/src/functions.c"
     "${shell_library}/src/ini.c"
     "${shell_library}/src/keys.c"
+    "${shell_library}/src/listing.c"
     "${shell_library}/src/parse.c"
     "${shell_library}/src/prompt.c"
     "${shell_library}/src/ranges.c"
