@@ -2660,7 +2660,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       libFuzzer and a corrupt font refused, not crashing; fonts in sizes, with the effects (bold, light, italic,
       underlined, outlined), rotated by right angles, aligned and justified, measured before it is drawn, in the code
       page and in UTF-8
-- [ ] GEM's bitmap fonts (D269): its system font and GDOS's Swiss and Dutch in their sizes, from GEM's sources
+- [x] GEM's bitmap fonts (D269): its system font and GDOS's Swiss and Dutch in their sizes, from GEM's sources
       released under the GPL, imported in `third_party/gem-fonts` with their origin, version and the licence read from
       the release itself; a host tool converting them to Sapphire's format; installed as files of their own, read at
       run time and never built into Sapphire or a program
