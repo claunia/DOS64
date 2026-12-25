@@ -9,7 +9,8 @@
 /**
  * @file native.c
  * @brief Drawing on the display itself, in its own resolution and 32 bits a pixel, double buffered: each frame drawn
- * in memory of the program's, then copied to the display at the vertical retrace, with the frame rate shown.
+ * in memory of the program's, then copied to the display at the vertical retrace, with the frame rate shown beside
+ * the display's refresh rate.
  *
  * The classic modes are surfaces the system scales onto the display; DOS64_VIDEO_NATIVE is the display's framebuffer,
  * mapped into the program, whose pixels show as they are written. Drawing straight into it would show frames half
@@ -108,6 +109,13 @@ int main(void)
         balls[i].colour = rgb(64 + rand() % 192, 64 + rand() % 192, 64 + rand() % 192);
     }
 
+    // The display's refresh rate, and how the system knows it: a frame at each retrace makes as many frames a second.
+    unsigned    source;
+    double      hertz = dos64_video_refresh_rate(&source) / 1000.0;
+    const char *how   = source == DOS64_REFRESH_MEASURED  ? "measured"
+                        : source == DOS64_REFRESH_DERIVED ? "from the EDID"
+                                                          : "assumed";
+
     char     rate[64] = "";
     int64_t  second   = dos64_microseconds();
     unsigned frames = 0, frame = 0;
@@ -147,11 +155,13 @@ int main(void)
                 balls[i].colour);
         }
 
-        char title[64];
+        char title[64], refresh[64];
 
         snprintf(title, sizeof(title), "NATIVE %dx%d", width, height);
+        snprintf(refresh, sizeof(refresh), "The display: %.3f Hz, %s", hertz, how);
         text(16, 16, title, rgb(255, 255, 255));
-        text(16, 56, rate, rgb(255, 255, 0));
+        text(16, 56, refresh, rgb(255, 255, 255));
+        text(16, 96, rate, rgb(255, 255, 0));
         text(16, height - 48, "Press a key to end", rgb(192, 192, 192));
 
         // The retrace, then the whole frame copied to the display, a row at a time as its pitch may be wider.

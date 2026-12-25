@@ -128,14 +128,14 @@ VGA's 640 by 480 mode of 16 colours, with their scales, labels and legend.
 out with the right one, its colours cycled through the DAC with `dos64_video_set_dac` at each retrace.
 
 `native`:: Drawing on the display itself, in its own resolution and 32 bits a pixel: each frame drawn into a buffer of
-the program's, then copied to the display at the vertical retrace, with its text in the console's font and the frame
-rate shown.
+the program's, then copied to the display at the vertical retrace, with its text in the console's font, and the frame
+rate shown beside the display's refresh rate, which `dos64_video_refresh_rate` gives.
 
 `plasma`:: The plasma, a classic demo effect: each pixel a sum of sines of its position and of time, looked up in a
-table, in a palette that turns a step at each retrace.
+table, in a palette that turns a step at each retrace, as many a second as the display's refresh rate, which it shows.
 
 `fire`:: The fire, a classic demo effect: heat that rises from the bottom row and cools, each pixel the average of those
-below it, turned into flames by the palette, a frame at each retrace.
+below it, turned into flames by the palette, a frame at each retrace, at the display's refresh rate, which it shows.
 
 `edid`:: The monitor's EDID, from `dos64_video_edid`, decoded: its maker, model, name, serial number, date, size, the
 established, standard and detailed timings, its preferred mode among them, and its ranges; `/D` shows the bytes too.

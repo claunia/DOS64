@@ -121,18 +121,18 @@ MANDEL    The Mandelbrot set in 256 colours: the left button zooms in on a
           dos64_mouse_releases, dos64_keyboard_read.
 NATIVE    Squares bouncing on the display itself, in its own resolution:
           each frame drawn in memory and copied at the retrace, with the
-          frame rate.
+          frame rate beside the display's refresh rate.
           DOS64_VIDEO_NATIVE, dos64_video_map_screen,
-          dos64_video_wait_retrace, dos64_video_get_font,
-          dos64_microseconds.
+          dos64_video_wait_retrace, dos64_video_refresh_rate,
+          dos64_video_get_font, dos64_microseconds.
 PLASMA    The plasma, a demo effect: sines from a table, a palette turned
-          each frame.
+          each frame, at the display's refresh rate, which it shows.
           dos64_video_set_dac, dos64_video_wait_retrace,
-          dos64_video_present.
+          dos64_video_refresh_rate, dos64_video_present.
 FIRE      The fire, a demo effect: heat that rises and cools, through a
-          palette of flames.
+          palette of flames, at the display's refresh rate, which it shows.
           dos64_video_set_dac, dos64_video_wait_retrace,
-          dos64_video_present.
+          dos64_video_refresh_rate, dos64_video_present.
 EDID      The monitor's maker, model, name, serial number, size and timings,
           its preferred mode among them, from its EDID; EDID /D shows its
           bytes.

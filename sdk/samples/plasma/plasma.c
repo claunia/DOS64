@@ -12,10 +12,12 @@
  *
  * Each pixel's colour is a sum of sine waves of its position and of time, looked up in a table rather than computed,
  * as demos did on machines without fast floating point; a palette of smooth hues, turned a step each frame, makes it
- * flow. PLASMA runs until a key is pressed.
+ * flow, as many frames a second as the display shows, which its line of text gives. PLASMA runs until a key is
+ * pressed.
  */
 
 #include <math.h>
+#include <stdio.h>
 
 #include <dos64.h>
 
@@ -48,8 +50,12 @@ int main(void)
     // Colour 255 stays white, out of the plasma's, for its line of text on the bottom row.
     dos64_rgb white = {255, 255, 255};
 
+    // The display's refresh rate, in millihertz: the frames a second the plasma moves at, a step at each retrace.
+    char line[41];
+    int  length = snprintf(line, sizeof(line), "PLASMA %.2f Hz - press a key", dos64_video_refresh_rate(NULL) / 1000.0);
+
     dos64_video_set_dac(255, 1, &white);
-    dos64_video_write_string(24, 10, "PLASMA - press a key", 20, 255, 0);
+    dos64_video_write_string(24, (unsigned)(40 - length) / 2, line, (size_t)length, 255, 0);
 
     unsigned t = 0;
 

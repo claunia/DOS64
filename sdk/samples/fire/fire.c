@@ -12,9 +12,11 @@
  *
  * Each pixel is a heat from 0 to 255 that the palette turns into a colour, from black through red and yellow to white.
  * The bottom row is set to random heats each frame, and every other pixel takes the average of the pixels below it,
- * a little less: the heat rises and cools, and flames flicker. FIRE runs until a key is pressed.
+ * a little less: the heat rises and cools, and flames flicker, as many frames a second as the display shows, which its
+ * line of text gives. FIRE runs until a key is pressed.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -56,6 +58,10 @@ int main(void)
     dos64_video_set_dac(0, 256, palette);
     srand(33);
 
+    // The display's refresh rate, in millihertz: the frames a second the fire burns at, a step at each retrace.
+    char line[41];
+    int  length = snprintf(line, sizeof(line), "FIRE %.2f Hz - press a key", dos64_video_refresh_rate(NULL) / 1000.0);
+
     while(!dos64_console_status())
     {
         // New heat in the two rows below the screen: random sparks, mostly hot.
@@ -77,7 +83,7 @@ int main(void)
 
         for(int y = 0; y < HEIGHT; y++) memcpy((uint8_t *)map.address + (size_t)y * map.pitch, heat[y], WIDTH);
 
-        dos64_video_write_string(1, 10, "FIRE - press a key", 18, 255, 0);
+        dos64_video_write_string(1, (unsigned)(40 - length) / 2, line, (size_t)length, 255, 0);
         dos64_video_present(NULL);
     }
 
