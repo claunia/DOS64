@@ -2864,6 +2864,42 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       guest-exec and guest-shutdown; the rest refused as disabled) over a virtio console port, through a new
       `VIOCON.SYS` whose ports are character devices (`QEMUGA$` for `org.qemu.guest_agent.0`), or a COM port; its
       HELP topic, CONFIGURE page, the User's Guide's QEMU section, unit tests and the LEMU scenario `tests/lemu/qemuga`
+- `PMSET.EXE`, DOS64's power management, in `\DOS64` (D406): the disks parked, the monitor turned off, the computer put
+  to sleep and switched off after minutes without use, each of them or none, as the user asked on 2026-12-25:
+  - [ ] The kernel's power timers: the time since the last key, mouse movement or disk transfer, and four settings in
+        minutes, 0 for never: the disks' standby (DISK), the monitor's (MONITOR), sleep (SLEEP) and switching off
+        (OFF); `POWERSAVE=` in CONFIG.SYS, and `DOS64_SYS_POWER_TIMERS` to read and change them (a public header
+        change, approved by the user); unit tested
+  - [ ] The monitor: the screen blanked after MONITOR minutes, in text modes and in graphics modes drawn from a
+        surface, and drawn again by a key, which wakes it and is not typed, or by the mouse
+  - [ ] The monitor in the native graphics mode, whose display programs and the VDM draw on themselves: their drawing
+        kept off the screen while it is blank
+  - [ ] The monitor turned off, not only blanked, through the native display drivers' power states (DPMS), with M35's
+        display power
+  - [ ] The disks: after DISK minutes without a transfer, ATA's STANDBY IMMEDIATE to AHCI's disks and START STOP UNIT
+        with the STANDBY power condition to USB's; the next transfer spins them up again
+  - [ ] The disks: NVMe's, put in a non-operational power state after DISK minutes, or handed to its autonomous power
+        state transitions (APST) with DISK as their idle time
+  - [ ] Switching off after OFF minutes: the volumes closed and the computer off through ACPI's S5, as `POWER_OFF`
+        does
+  - [ ] Sleep, ACPI's S3, the kernel's part: `\_PTS(3)`, the SLP_TYP of `\_S3`, the FACS's waking vector pointing at
+        a real-mode trampoline that returns to long mode, the processors' state (control registers, GDT, IDT, MSRs, the
+        local APIC and the I/O APICs, the timers) saved and restored, `\_WAK(3)`
+  - [ ] Sleep: a suspend and a resume callback for drivers in `<dos64/driver.h>` (a public header change), and the
+        built-in drivers brought back after a resume: PS/2, AHCI, NVMe, the USB controllers, the network cards, the
+        sound cards
+  - [ ] Sleep after SLEEP minutes, woken by a key, the mouse, the power button or the RTC's alarm; until then
+        `DOS64_SYS_POWER_TIMERS` refuses a SLEEP time as not supported
+  - [ ] `PMSET.EXE`: `/DISK:`, `/MONITOR:`, `/SLEEP:` and `/OFF:` in minutes or `OFF`, the settings shown with no
+        switch, applied at once and written to CONFIG.SYS's `POWERSAVE=`; its `/?`, HELP topic and the User's Guide's
+        power management section
+  - [ ] CONFIGURE's page for `POWERSAVE=`
+  - [ ] The SDK: `dos64_set_power_timers()` in libdos64, its SDK Reference entry, and M33's `power` sample showing the
+        settings
+  - [ ] LEMU scenario `tests/lemu/pmset`: the monitor blanked and woken by a key, the disk sent STANDBY IMMEDIATE (seen
+        in QEMU's trace), the computer switched off after its time, and, once sleep is done, suspended and resumed
+        (`-global ICH9-LPC.disable_s3=0`, the monitor's `system_wakeup`) with the keyboard, the disk and the network
+        working after it
 
 ## Known bugs
 
