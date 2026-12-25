@@ -50,14 +50,15 @@ In VMware Workstation, choose File, New Virtual Machine, Custom, and then:
   dos64-usb.img dos64.vmdk`, and choose "Use an existing virtual disk" with `dos64.vmdk`. To install DOS64 on a new
   virtual disk instead, connect `dos64-dvd.iso` to the CD/DVD drive and choose "Start installation" in its start-up
   menu (see <<installing>>).
-* *Network*: VMware's network adapter types e1000 (Intel 82545EM), e1000e (Intel 82574L) and VMXNET3 are each driven by
-  DOS64: E1000.SYS drives the first two, VMXNET3.SYS the third. The type is chosen in the virtual machine's `.vmx`
-  file, as `ethernet0.virtualDev = "e1000"`, `"e1000e"` or `"vmxnet3"`; load the driver as <<network>> tells.
+* *Network*: each of VMware's network adapter types has a driver of DOS64's: e1000 (Intel 82545EM) is E1000.SYS's,
+  e1000e (Intel 82574L) E1000E.SYS's, and VMXNET3 VMXNET3.SYS's. Workstation's settings give e1000; another type is
+  chosen in the virtual machine's `.vmx` file, as `ethernet0.virtualDev = "e1000e"` or `"vmxnet3"`. Load the driver as
+  <<network>> tells.
 * *Sound*: VMware's sound card is High Definition Audio, which HDA.SYS drives (see the chapter on sound).
 * *Serial port*: add one that writes to a file. DOS64 writes its start-up log to the first serial port, COM1, so the
   file then holds the log, which helps when DOS64 does not start (see <<troubleshooting-log>>).
-* *USB*: DOS64 drives VMware's USB controllers, USB 1.1, 2.0 and 3.x, and the keyboards, mice and disks connected to
-  them.
+* *USB*: DOS64 drives VMware's USB 2.0 and 3.x controllers, and the keyboards, mice and disks connected to them;
+  VMware's own pointer, a USB tablet, moves DOS64's mouse pointer where the host's is.
 
 [[vm-vmware-folders]]
 ==== Using the Folders VMware Shares
