@@ -1695,3 +1695,107 @@ TEST_F(SapphireFontAlign, UnderlineSpansTheAlignedText)
     EXPECT_EQ(ts.get_pixel(2 + offset + w0, row).r, 0) << "the line stops at the pen's end";
     EXPECT_EQ(ts.get_pixel(2 + offset - 1, row).r, 0);
 }
+
+/* ----- The text encodings (D269) on an outline font. */
+
+class SapphireFontEncoding : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    static sap_colour white() { return sap_colour{0xFF, 0xFF, 0xFF, 0xFF}; }
+    static sap_colour none()  { return sap_colour{0, 0, 0, 0}; }
+
+    static int ink_count(const TestSurface &ts)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) n++;
+        return n;
+    }
+};
+
+TEST_F(SapphireFontEncoding, CodePageByteDrawsAsItsUnicodeCharacter)
+{
+    ASSERT_NE(font, nullptr);
+
+    /* CP437's byte 0x82 is é (U+00E9): the code-page encoding draws what UTF-8 draws, pixel for pixel. */
+    TestSurface   coded, utf8;
+    sap_text_attr attr{0, 0, 0, 0, SAP_TEXT_ENCODING_CODEPAGE, 437};
+
+    sap_ttf_draw_text_ex(font, &coded.surface, 2, 2, "\x82", 1, white(), none(), &attr);
+    sap_ttf_draw_text(font, &utf8.surface, 2, 2, "\xC3\xA9", 2, white(), none());
+
+    ASSERT_GT(ink_count(coded), 0);
+    EXPECT_EQ(ink_count(coded), ink_count(utf8));
+
+    for(int y = 0; y < TestSurface::height; y++)
+        for(int x = 0; x < TestSurface::width; x++)
+        {
+            sap_colour a = coded.get_pixel(x, y);
+            sap_colour b = utf8.get_pixel(x, y);
+
+            EXPECT_EQ(a.r, b.r) << "pixel (" << x << "," << y << ")";
+            EXPECT_EQ(a.g, b.g);
+            EXPECT_EQ(a.b, b.b);
+        }
+}
+
+TEST_F(SapphireFontEncoding, MeasureCodePageMatchesUtf8)
+{
+    ASSERT_NE(font, nullptr);
+
+    int           w_cp = 0, h_cp = 0, w_utf = 0, h_utf = 0;
+    sap_text_attr attr{0, 0, 0, 0, SAP_TEXT_ENCODING_CODEPAGE, 437};
+
+    sap_ttf_measure_ex(font, "\x82", 1, &w_cp, &h_cp, &attr);
+    sap_ttf_measure(font, "\xC3\xA9", 2, &w_utf, &h_utf);
+
+    EXPECT_EQ(w_cp, w_utf);
+    EXPECT_EQ(h_cp, h_utf);
+}
+
+TEST_F(SapphireFontEncoding, AsciiDrawsTheSameInEveryEncoding)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   plain, coded, utf8;
+    sap_text_attr cp{0, 0, 0, 0, SAP_TEXT_ENCODING_CODEPAGE, 437};
+    sap_text_attr u8{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+    sap_ttf_draw_text_ex(font, &coded.surface, 2, 2, "A", 1, white(), none(), &cp);
+    sap_ttf_draw_text_ex(font, &utf8.surface, 2, 2, "A", 1, white(), none(), &u8);
+
+    EXPECT_EQ(ink_count(coded), ink_count(plain));
+    EXPECT_EQ(ink_count(utf8), ink_count(plain));
+}
+
+TEST_F(SapphireFontEncoding, DefaultKeepsUtf8)
+{
+    /* The default encoding is UTF-8 for the TrueType path, as it has always been. */
+    ASSERT_NE(font, nullptr);
+
+    int           w_default = 0, h_default = 0, w_utf8 = 0, h_utf8 = 0;
+    sap_text_attr attr{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+
+    sap_ttf_measure(font, "\xC3\xA9", 2, &w_default, &h_default);
+    sap_ttf_measure_ex(font, "\xC3\xA9", 2, &w_utf8, &h_utf8, &attr);
+
+    EXPECT_EQ(w_default, w_utf8);
+    EXPECT_EQ(h_default, h_utf8);
+}

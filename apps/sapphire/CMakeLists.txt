@@ -35,8 +35,11 @@ add_executable(sapphire main.c host.c host_api.c input.c svg.c
                        "${lib}/sapphire/src/resource.c"
                        "${lib}/sapphire/src/font.c"
                        "${lib}/sapphire/src/ttf_check.c"
-                       "${lib}/sapphire/src/gpos.c")
+                       "${lib}/sapphire/src/gpos.c"
+                       "${lib}/nls/src/nls.c"
+                       "${lib}/nls/src/codepages.c")
 target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
+                                          "${lib}/nls/include"
                                           "${sdk}/sapphire/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/nanosvg"

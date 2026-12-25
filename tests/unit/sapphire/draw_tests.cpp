@@ -1393,4 +1393,115 @@ TEST(SapphireDrawAlign, BoxAndRotationCompose)
     EXPECT_EQ(end, 2 + 8) << "the rotated block is the font's height wide";
 }
 
+/* ----- The text encodings (D269), on a fixed 8x8 bitmap font. */
+
+/** A fixed 8x8 font with a glyph at CP437's 0x82 (é) besides 'A', for the encoding tests. */
+static sap_font encoding_font(std::vector<uint8_t> &glyphs, sap_bitmap_font &bitmap)
+{
+    glyphs.assign(256 * 8, 0);
+    glyphs['A' * 8 + 0]  = 0x40;  /* the 'A' glyph's ink at column 1 */
+    glyphs[0x82 * 8 + 0] = 0x80;  /* the 0x82 glyph's ink at column 0 */
+    bitmap = sap_bitmap_font{8, glyphs.data()};
+    return sap_font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+}
+
+TEST(SapphireDrawEncoding, Utf8MapsThroughTheCodePage)
+{
+    /* UTF-8's é (U+00E9) maps to CP437's byte 0x82, whose glyph draws. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = encoding_font(glyphs, bitmap);
+    sap_text_attr        attr{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "\xC3\xA9", 2, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(2, 2), SAP_RED) << "the glyph of CP437's 0x82, whose ink is at its column 0";
+    EXPECT_EQ(t.At(3, 2), unset) << "not the 'A' glyph's column";
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+    EXPECT_EQ(end, 2 + 8) << "one character advances once, not per byte";
+}
+
+TEST(SapphireDrawEncoding, Utf8SkipsACharacterTheCodePageLacks)
+{
+    /* U+20AC, the euro sign, is not in CP437: it draws nothing and advances nothing. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = encoding_font(glyphs, bitmap);
+    sap_text_attr        attr{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+    RgbaSurface          t;
+    sap_colour           none = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A\xE2\x82\xAC", 4, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.Count(SAP_RED), 1) << "only the 'A' draws";
+    EXPECT_EQ(t.At(3, 2), SAP_RED) << "the 'A' glyph's ink at its column 1";
+    EXPECT_EQ(end, 2 + 8) << "the unmapped character takes no advance";
+}
+
+TEST(SapphireDrawEncoding, CodePageBytesDrawAsTheyAre)
+{
+    /* The default and the explicit code-page encoding draw a byte as its glyph, as ever. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = encoding_font(glyphs, bitmap);
+    sap_colour           none = {0, 0, 0, 0};
+
+    RgbaSurface t;
+    int         end = sap_draw_text_ex(&t.s, &font, 2, 2, "\x82", 1, SAP_RED, none, nullptr);
+
+    EXPECT_EQ(t.At(2, 2), SAP_RED);
+    EXPECT_EQ(end, 2 + 8);
+
+    sap_text_attr attr{0, 0, 0, 0, SAP_TEXT_ENCODING_CODEPAGE, 437};
+    RgbaSurface   u;
+
+    end = sap_draw_text_ex(&u.s, &font, 2, 2, "\x82", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(u.At(2, 2), SAP_RED);
+    EXPECT_EQ(end, 2 + 8);
+}
+
+TEST(SapphireDrawEncoding, MeasureCountsCharactersNotBytes)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = encoding_font(glyphs, bitmap);
+    int                  w = 0, h = 0;
+
+    /* "Aé" in UTF-8 is three bytes but two characters. */
+    sap_text_attr utf8{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+    sap_font_measure_ex(&font, "A\xC3\xA9", 3, &w, &h, &utf8);
+    EXPECT_EQ(w, 16);
+    EXPECT_EQ(h, 8);
+
+    sap_font_measure_ex(&font, "A\xC3\xA9", 3, &w, &h, nullptr);
+    EXPECT_EQ(w, 24) << "the default encoding counts the bytes, as ever";
+}
+
+TEST(SapphireDrawEncoding, Utf8WorksOnProportionalFontsToo)
+{
+    /* A proportional font of CP437's 0x80-0x82; UTF-8's é maps to 0x82, in range. */
+    std::vector<uint8_t> atlas(16, 0xFF);
+    uint8_t              widths[3] = {2, 3, 4};
+    sap_bitmap_font      bitmap{8, atlas.data(), 0x80, 0x82, widths, 2, 7};
+    sap_font             font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+    sap_text_attr        attr{0, 0, 0, 0, SAP_TEXT_ENCODING_UTF8, 437};
+    sap_colour           none = {0, 0, 0, 0};
+
+    RgbaSurface t;
+    int         end = sap_draw_text_ex(&t.s, &font, 2, 2, "\xC3\xA9", 2, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 4) << "the glyph of 0x82 advances by its width";
+    EXPECT_EQ(t.Count(SAP_RED), 32) << "four columns of eight rows";
+
+    /* 'A' (0x41) maps to itself but lies outside the font's range: skipped, as ever. */
+    RgbaSurface u;
+    end = sap_draw_text_ex(&u.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+    EXPECT_EQ(end, 2);
+    EXPECT_EQ(u.Count(SAP_RED), 0);
+}
+
 }  // namespace

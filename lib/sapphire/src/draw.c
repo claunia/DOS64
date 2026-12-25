@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "sap_draw.h"
+#include "sap_text_encoding.h"
 #include "sap_text_xform.h"
 #include "sap_ttf.h"
 
@@ -586,6 +587,8 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
     unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
     unsigned alignment = attr ? (attr->alignment & 3u) : 0u;
     int      box_width = attr ? attr->box_width : 0;
+    unsigned encoding  = attr ? attr->encoding : 0;
+    uint16_t codepage  = attr ? attr->codepage : 0;
     int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
@@ -604,27 +607,33 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
         int ink_w = 0, h = 0;
 
         /* The ink's natural extent: the measure with the rotation, the alignment and the box masked
-         *  out (D269). */
-        sap_text_attr natural = {effects, 0, 0, 0};
+         *  out, but the encoding kept, or the measure would count the bytes another encoding draws
+         *  (D269). */
+        sap_text_attr natural = {effects, 0, 0, 0, encoding, codepage};
         sap_font_measure_ex(font, text, length, &ink_w, &h, &natural);
 
-        /* The drawn characters, for the justify's gaps: a proportional font skips the characters
-         *  outside its range, in drawing and in measuring alike. */
-        int chars = 0;
+        /* The drawn characters, for the justify's gaps: a character with no glyph, or outside a
+         *  proportional font's range, is skipped, in drawing and in measuring alike. */
+        int    chars = 0;
+        size_t pos   = 0;
 
-        if(font->bitmap->widths)
+        while(pos < length)
         {
-            const sap_bitmap_font *bm = font->bitmap;
+            size_t consumed;
+            int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+            pos += consumed;
 
-            for(size_t i = 0; i < length; i++)
+            if(byte < 0) continue;
+
+            if(font->bitmap->widths)
             {
-                int c = (uint8_t)text[i];
+                const sap_bitmap_font *bm = font->bitmap;
 
-                if(c >= bm->first && c <= bm->last) chars++;
+                if(byte < bm->first || byte > bm->last) continue;
             }
+
+            chars++;
         }
-        else
-            chars = (int)length;
 
         text_layout lay = text_layout_compute(alignment, box_width, ink_w, chars);
         int         a   = box_width > 0 ? box_width : ink_w;
@@ -635,14 +644,17 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
         if(font->bitmap->widths)
         {
             const sap_bitmap_font *bm = font->bitmap;
+            size_t               pos = 0;
 
-            for(size_t i = 0; i < length; i++)
+            while(pos < length)
             {
-                int c = (uint8_t)text[i];
+                size_t consumed;
+                int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+                pos += consumed;
 
-                if(c < bm->first || c > bm->last) continue;
+                if(byte < 0 || byte < bm->first || byte > bm->last) continue;
 
-                int idx = c - bm->first;
+                int idx = byte - bm->first;
                 int col = 0;
 
                 for(int k = 0; k < idx; k++) col += bm->widths[k];
@@ -658,15 +670,24 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
         }
         else
         {
-            for(size_t i = 0; i < length; i++)
+            size_t pos = 0;
+
+            while(pos < length)
             {
+                size_t consumed;
+                int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+                pos += consumed;
+
+                if(byte < 0) continue;
+
                 draw_bits(s, off, 0, 8, font->bitmap->height, NULL,
-                          font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground,
+                          font->bitmap->glyphs + (size_t)byte * font->bitmap->height, foreground,
                           background, transparent, effects, &xf);
 
                 off += 8 + bold;
+                drawn++;
 
-                if(i + 1 < length) off += text_justify_share(&lay, gap++);
+                if(drawn < chars) off += text_justify_share(&lay, gap++);
             }
         }
 
@@ -698,14 +719,17 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
     if(font->bitmap->widths)
     {
         const sap_bitmap_font *bm = font->bitmap;
+        size_t               pos = 0;
 
-        for(size_t i = 0; i < length; i++)
+        while(pos < length)
         {
-            int c = (uint8_t)text[i];
+            size_t consumed;
+            int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+            pos += consumed;
 
-            if(c < bm->first || c > bm->last) continue;
+            if(byte < 0 || byte < bm->first || byte > bm->last) continue;
 
-            int idx = c - bm->first;
+            int idx = byte - bm->first;
             int col = 0;
 
             for(int k = 0; k < idx; k++) col += bm->widths[k];
@@ -718,10 +742,22 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
     }
     else
     {
-        for(size_t i = 0; i < length; i++, x += 8 + bold)
+        size_t pos = 0;
+
+        while(pos < length)
+        {
+            size_t consumed;
+            int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+            pos += consumed;
+
+            if(byte < 0) continue;
+
             draw_bits(s, x, y, 8, font->bitmap->height, NULL,
-                      font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground, background,
+                      font->bitmap->glyphs + (size_t)byte * font->bitmap->height, foreground, background,
                       transparent, effects, NULL);
+
+            x += 8 + bold;
+        }
     }
 
     /* The underline: a line under the text, in the ink's colour (D269). */
@@ -747,6 +783,8 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
     unsigned effects   = attr ? attr->effects : 0;
     unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
     int      box_width = attr ? attr->box_width : 0;
+    unsigned encoding  = attr ? attr->encoding : 0;
+    uint16_t codepage  = attr ? attr->codepage : 0;
     int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
@@ -761,14 +799,17 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
     {
         const sap_bitmap_font *bm = font->bitmap;
         int width = 0;
+        size_t pos = 0;
 
-        for(size_t i = 0; i < length; i++)
+        while(pos < length)
         {
-            int c = (uint8_t)text[i];
+            size_t consumed;
+            int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+            pos += consumed;
 
-            if(c < bm->first || c > bm->last) continue;
+            if(byte < 0 || byte < bm->first || byte > bm->last) continue;
 
-            width += bm->widths[c - bm->first] + bold;
+            width += bm->widths[byte - bm->first] + bold;
         }
 
         /* The italic's shear reaches past the last advance. */
@@ -791,7 +832,26 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
         return;
     }
 
-    int width = (int)length * (8 + bold) + ((effects & SAP_TEXT_ITALIC) ? (font->height - 1) / 4 : 0);
+    /* A fixed font measures its characters' cells; in UTF-8 a character the code page lacks is skipped,
+     *  as drawing skips it, so it counts nothing. */
+    int count = (int)length;
+
+    if(encoding == SAP_TEXT_ENCODING_UTF8)
+    {
+        count = 0;
+        size_t pos = 0;
+
+        while(pos < length)
+        {
+            size_t consumed;
+            int    byte = text_next_glyph_byte(text, length, pos, encoding, codepage, &consumed);
+            pos += consumed;
+
+            if(byte >= 0) count++;
+        }
+    }
+
+    int width = count * (8 + bold) + ((effects & SAP_TEXT_ITALIC) ? (font->height - 1) / 4 : 0);
 
     if(box_width > 0) width = box_width;
 

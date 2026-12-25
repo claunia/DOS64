@@ -15,3 +15,5 @@
 add_library(dos64_sapphire STATIC src/draw.c src/window.c src/control.c src/resource.c src/font.c src/ttf_check.c src/gpos.c src/bitmap_font.c)
 target_include_directories(dos64_sapphire PUBLIC src)
 target_include_directories(dos64_sapphire PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/stb")
+# The text encodings convert through DOS64's code pages (D269), under the same licence.
+target_link_libraries(dos64_sapphire PUBLIC dos64_nls)

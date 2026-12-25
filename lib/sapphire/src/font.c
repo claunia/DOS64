@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "sap_gpos.h"
+#include "sap_text_encoding.h"
 #include "sap_text_xform.h"
 
 /* stb_truetype's internal assertions fire on floating-point rounding in its rasterizer even for
@@ -114,39 +115,6 @@ static bool glyph_bit(const ttf_glyph *g, int col, int row)
 {
     if(col < 0 || col >= g->w || row < 0 || row >= g->h) return false;
     return g->bitmap[(size_t)row * g->w + col] > 0;
-}
-
-/** Decodes one UTF-8 codepoint from @p text, advancing @p consumed past it.
- *  Returns the codepoint, or 0xFFFD on invalid UTF-8. */static uint32_t utf8_decode(const char *text, size_t length, size_t *consumed)
-{
-    const uint8_t *s = (const uint8_t *)text;
-
-    if(length == 0) { *consumed = 0; return 0xFFFD; }
-
-    if(s[0] < 0x80) { *consumed = 1; return s[0]; }
-
-    if((s[0] & 0xE0) == 0xC0 && length >= 2 && (s[1] & 0xC0) == 0x80)
-    {
-        *consumed = 2;
-        return ((uint32_t)(s[0] & 0x1F) << 6) | (uint32_t)(s[1] & 0x3F);
-    }
-
-    if((s[0] & 0xF0) == 0xE0 && length >= 3 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80)
-    {
-        *consumed = 3;
-        return ((uint32_t)(s[0] & 0x0F) << 12) | ((uint32_t)(s[1] & 0x3F) << 6) | (uint32_t)(s[2] & 0x3F);
-    }
-
-    if((s[0] & 0xF8) == 0xF0 && length >= 4 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 &&
-       (s[3] & 0xC0) == 0x80)
-    {
-        *consumed = 4;
-        return ((uint32_t)(s[0] & 0x07) << 18) | ((uint32_t)(s[1] & 0x3F) << 12) |
-               ((uint32_t)(s[2] & 0x3F) << 6) | (uint32_t)(s[3] & 0x3F);
-    }
-
-    *consumed = 1;
-    return 0xFFFD;
 }
 
 /** Rasterizes and caches the glyph for @p codepoint. Returns the cached entry. */
@@ -270,6 +238,8 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
     unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
     unsigned alignment = attr ? (attr->alignment & 3u) : 0u;
     int      box_width = attr ? attr->box_width : 0;
+    unsigned encoding  = attr ? attr->encoding : 0;
+    uint16_t codepage  = attr ? attr->codepage : 0;
     int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
     bool transparent = background.a == 0;
     size_t pos = 0;
@@ -288,15 +258,16 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
         int ink_w = 0, h = 0;
 
         /* The ink's natural extent: the measure with the rotation, the alignment and the box masked
-         *  out (D269). */
-        sap_text_attr natural = {effects, 0, 0, 0};
+         *  out, but the encoding kept, or the measure would count the bytes another encoding draws
+         *  (D269). */
+        sap_text_attr natural = {effects, 0, 0, 0, encoding, codepage};
         sap_ttf_measure_ex(font, text, length, &ink_w, &h, &natural);
 
         /* The drawn characters, for the justify's gaps. */
         for(size_t p = 0; p < length;)
         {
             size_t consumed;
-            utf8_decode(text + p, length - p, &consumed);
+            text_next_codepoint(text, length, p, encoding, codepage, &consumed);
 
             if(consumed == 0) break;
             p += consumed;
@@ -312,7 +283,7 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
     while(pos < length)
     {
         size_t consumed;
-        uint32_t cp = utf8_decode(text + pos, length - pos, &consumed);
+        uint32_t cp = text_next_codepoint(text, length, pos, encoding, codepage, &consumed);
 
         if(consumed == 0) break;
         pos += consumed;
@@ -431,6 +402,8 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
     unsigned effects   = attr ? attr->effects : 0;
     unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
     int      box_width = attr ? attr->box_width : 0;
+    unsigned encoding  = attr ? attr->encoding : 0;
+    uint16_t codepage  = attr ? attr->codepage : 0;
     int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     int width = 0;
@@ -441,7 +414,7 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
     while(pos < length)
     {
         size_t consumed;
-        uint32_t cp = utf8_decode(text + pos, length - pos, &consumed);
+        uint32_t cp = text_next_codepoint(text, length, pos, encoding, codepage, &consumed);
 
         if(consumed == 0) break;
         pos += consumed;
