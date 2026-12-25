@@ -70,6 +70,8 @@ include::memory.adoc[]
 
 include::dos-programs.adoc[]
 
+include::virtual-machines.adoc[]
+
 include::troubleshooting.adoc[]
 
 = Using the Optional Tools

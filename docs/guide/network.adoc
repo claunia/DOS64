@@ -1251,8 +1251,8 @@ start with `afp:`, and tell the method and version it took, as `afp: X: is 10.0.
 indexterm:[NET USE,names]
 indexterm:[AFP]
 indexterm:[AFP.IFS]
-NET USE takes the name of a share, an export or a volume in six forms, and no others. The form tells DOS64 which kind
-of server it is, and so which of its network clients connects the drive; that client must be loaded:
+NET USE takes the name of a share, an export, a volume or a folder in these forms, and no others. The form tells DOS64
+which kind of server it is, and so which of its network clients connects the drive; that client must be loaded:
 
 [cols="2,2,1"]
 |===
@@ -1272,6 +1272,10 @@ of server it is, and so which of its network clients connects the drive; that cl
 `afp://server/volume`
 |A volume of a Macintosh, or of a server for Macintosh computers, with no slash after the colon (see <<network-mac>>)
 |AFP.IFS
+
+|`vboxsf://folder`
+|A folder VirtualBox shares with the virtual machine DOS64 runs in (see <<vm-virtualbox>>)
+|VBOXSF.IFS
 |===
 
 The server is named by its name, which DNS resolves, or by its address. Its name has more than one letter: `C:DATA` is
@@ -1301,8 +1305,9 @@ user, a method or a port, `afp://files.example.com/Projects` connects as
 the user you logged on as, with the strongest method both computers know, to port 548.
 
 NET VIEW, NET TIME and NET PASSWORD name a server alone in the same way: `\\server` or `smb://server`, `server:` or
-`nfs://server` (NET VIEW only), and `afp://server`. When the client a name needs is not loaded, NET says `Error 280`
-and which one to load: SMB.IFS, NFS.IFS or AFP.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+`nfs://server` (NET VIEW only), and `afp://server`; NET VIEW `vboxsf://` lists VirtualBox's folders. When the client a
+name needs is not loaded, NET says `Error 280` and which one to load: SMB.IFS, NFS.IFS, AFP.IFS or VBOXSF.IFS, with
+IFS= in CONFIG.SYS or with DEVLOAD.
 
 === Sharing Your Files with Other Computers
 

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+//
+// The User's Guide's chapter on running DOS64 in virtual machines: VMware, VirtualBox and QEMU, how to set up each
+// one's virtual machine for DOS64, and what each offers it: VMware's and VirtualBox's shared folders, QEMU's guest
+// agent.
+
+[[virtual-machines]]
+== Running DOS64 in Virtual Machines
+
+indexterm:[virtual machines]
+DOS64 runs in the virtual machines of VMware, VirtualBox and QEMU as on a real computer: it starts from their UEFI
+firmware and drives the devices they give it, disks, network cards and sound cards alike. Each also offers DOS64
+something of its own, which this chapter tells how to set up.
+
+[[vm-virtualbox]]
+=== VirtualBox
+
+indexterm:[VirtualBox]
+indexterm:[VBOXSF.IFS]
+DOS64 runs in VirtualBox 7, and its shared folders, folders of the computer VirtualBox runs on (the host), become
+drives of DOS64 through VBOXSF.IFS.
+
+==== Making the Virtual Machine
+
+Create a virtual machine of type Other and version Other/Unknown (64-bit), with at least 512 MB of memory, and change
+these settings before you start it:
+
+[cols="1,2"]
+|===
+|Setting |What DOS64 needs
+
+|System, Motherboard
+|Check "Enable EFI": DOS64 starts only from UEFI firmware. The chipset may stay PIIX3.
+
+|Storage
+|A SATA (AHCI) or NVMe controller with DOS64's disk. To make that disk of the USB image, `dos64-usb.img`, convert it on
+the host with `VBoxManage convertfromraw dos64-usb.img dos64.vdi --format VDI` and attach `dos64.vdi`.
+
+|Network
+|Attached to NAT or a bridged adapter, of type Intel PRO/1000 MT Desktop (82540EM), which E1000.SYS drives.
+
+|Audio
+|Intel HD Audio, which HDA.SYS drives.
+
+|Serial Ports
+|Port 1 (COM1) set to Raw File, with a file name: DOS64 writes its start-up log there, which helps when something goes
+wrong (see <<troubleshooting-log>>).
+
+|USB
+|The USB 3.0 (xHCI) controller, which DOS64 drives itself, for USB devices you pass to the virtual machine.
+|===
+
+Then start the virtual machine. DOS64's drivers are loaded as on a real computer, as <<network>> and the chapter on
+sound tell.
+
+==== Sharing a Folder of the Host
+
+In the virtual machine's settings, under Shared Folders, add a folder: choose the folder of the host, and give it a
+name, of letters and digits, without blanks, such as `Projects`. Check Read-only to keep DOS64 from changing it. Check
+Auto-mount, and give a mount point such as `P:`, to suggest the drive letter DOS64 gives it. The same is done on the
+host's command line:
+
+----
+VBoxManage sharedfolder add "DOS64" --name Projects --hostpath /home/me/Projects --automount --auto-mount-point P:
+----
+
+Then load VBOXSF.IFS in DOS64, by an IFS line of CONFIG.SYS:
+
+----
+IFS=C:\DOS64\VBOXSF.IFS
+----
+
+or at once, without restarting, with DEVLOAD:
+
+----
+C:\>DEVLOAD C:\DOS64\VBOXSF.IFS
+VBOXSF.IFS: VirtualBox 7.2.22's shared folders, for NET USE X: vboxsf://folder
+C:\DOS64\VBOXSF.IFS loaded.
+----
+
+VBOXSF.IFS talks to VirtualBox itself, not through the network: it needs no network card. Outside VirtualBox it says
+DOS64 is not running in a VirtualBox virtual machine, and does not load.
+
+==== Connecting a Shared Folder
+
+indexterm:[NET USE,VirtualBox's shared folders]
+NET VIEW `vboxsf://` lists the folders VirtualBox shares, telling those it mounts by itself, with the letter it
+suggests, and those that are read-only:
+
+----
+C:\>NET VIEW vboxsf://
+Shared resources at vboxsf://
+
+Sharename    Type    Comment
+-------------------------------------------------------------------------------
+Projects     Disk    Mounted by itself on P:
+ReadOnly     Disk    Read-only
+The command completed successfully.
+----
+
+To connect a folder as a drive, type NET USE, the drive letter, and the folder's name after `vboxsf://`, in any case:
+
+----
+C:\>NET USE P: vboxsf://projects
+The command completed successfully.
+----
+
+A directory of the folder can be the drive's root: `NET USE P: vboxsf://Projects/2026/Reports`. NET USE P: /DELETE
+disconnects it. DOS64 mounts no folder by itself, even one VirtualBox marks to mount by itself: put the NET USE lines
+in AUTOEXEC.BAT to have the folders at start-up.
+
+The folder is then a drive like any other: DIR, COPY, XCOPY, EDIT and every program, DOS programs too, use it, and its
+long names show as they are on the host:
+
+----
+C:\>DIR P:\
+ Volume in drive P is projects       Serial number is 0000:0032
+ Directory of  P:\*
+
+12-24-2026  12:00          <DIR>  Case
+12-24-2026  12:00          <DIR>  Sub Dir
+12-24-2026  12:00             10  Café crème.txt
+12-24-2026  12:00             25  COLON_~1.TXT
+12-24-2026  12:00      3,000,000  large.bin
+12-24-2026  12:00             33  Long file name.txt
+----
+
+==== How a Shared Folder Differs from a Disk
+
+* Names are the host's. Each long name has an 8.3 name for programs that know no others; a name DOS cannot take, such
+as a Linux file's `colon:and?.txt`, shows by its 8.3 name alone, as `COLON_~1.TXT` above. On a Linux or macOS host,
+two names that differ only in case, such as `Name.txt` and `NAME.TXT`, are two files, and DOS64 shows both, each with
+an 8.3 name of its own.
+* On a Linux or macOS host, a file nobody may write is read-only. ATTRIB +R takes away its write permissions, and
+ATTRIB -R gives the owner's back. A Windows host keeps DOS's attributes as they are.
+* Times are the host's, shown in your time zone.
+* A folder shared read-only refuses every change: COPY to it copies nothing.
+* Sharing modes and locks go to the host: on a Windows host, its own programs meet them too.
+
+==== When Something Goes Wrong
+
+[cols="1,2"]
+|===
+|What happens |What to do
+
+|DEVLOAD says DOS64 is not running in a VirtualBox virtual machine.
+|VBOXSF.IFS works only in VirtualBox.
+
+|NET says `Error 280` and that VirtualBox's shared folders are not loaded.
+|Load VBOXSF.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+
+|NET says `Error 67` (the network name cannot be found).
+|VirtualBox shares no folder of that name: list them with `NET VIEW vboxsf://`.
+|===
+
+DOS64's log (see <<troubleshooting-log>>) tells what VirtualBox refused: VBOXSF.IFS's lines start with `vboxsf:`.
