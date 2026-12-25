@@ -16,11 +16,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds JOIN.EXE with the DOS64 SDK.
+# Builds JOIN.EXE with the DOS64 SDK; names the code page does not spell are shown by their aliases, with lib/shell's
+# listings, as DIR shows them.
 
 cmake_minimum_required(VERSION 3.25)
 project(join LANGUAGES C)
 
-add_executable(join join.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(join join.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+                    "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(join PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(join PRIVATE -Wall -Wextra)
 set_target_properties(join PROPERTIES OUTPUT_NAME JOIN SUFFIX ".EXE" C_STANDARD 17)

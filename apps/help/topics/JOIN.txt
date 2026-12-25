@@ -34,6 +34,9 @@ Exit codes:
   0  Done.
   1  A parameter was wrong, or the join was refused.
 
+A directory with characters the active code page lacks in its name is
+listed by its short name, which can be typed, as DIR shows it.
+
 Related: <SUBST>, <ASSIGN>, <APPEND>
 .page Examples
   JOIN D: C:\DISK2
