@@ -383,17 +383,34 @@ static bool log_on(const char *user, const char *password)
     return logged_on;
 }
 
+/** Why a connection could not be made, as Windows' FTP says it. */
+static const char *connect_failure(int64_t error)
+{
+    switch(error)
+    {
+        case -DOS64_E_TIMED_OUT:
+            return "Connection timed out";
+        case -DOS64_E_HOST_UNREACHABLE:
+            return "No route to host";
+        case -DOS64_E_INTERRUPTED:
+            return "Interrupted";
+        default:
+            return "Connection refused";
+    }
+}
+
 /** Connects once: 1 when done, 0 on failure, -1 when a certificate was just accepted and connecting again will do. */
 static int connect_once(void)
 {
-    bool retry = false;
+    bool    retry = false;
+    int64_t r = control.socket = dos64_socket(DOS64_SOCKET_STREAM);
 
-    control.socket = dos64_socket(DOS64_SOCKET_STREAM);
+    if(r >= 0 && (r = dos64_set_socket_option(control.socket, DOS64_SOCKET_TIMEOUT, 60000)) >= 0)
+        r = dos64_connect(control.socket, server_address, server_port);
 
-    if(control.socket < 0 || dos64_set_socket_option(control.socket, DOS64_SOCKET_TIMEOUT, 60000) < 0 ||
-       dos64_connect(control.socket, server_address, server_port) < 0)
+    if(r < 0)
     {
-        printf("> ftp: connect :Connection refused\n");
+        printf("> ftp: connect :%s\n", connect_failure(r));
         drop_connection();
         return 0;
     }
