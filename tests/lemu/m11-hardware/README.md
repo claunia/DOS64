@@ -219,6 +219,12 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    the monitor, `device_add usb-kbd,bus=ehci.0,port=2.1` logs `uhci0:2.1: keyboard`, and
    `device_add usb-kbd,usb_version=1,bus=ehci.0,port=3,id=f3` logs `ehci0: port 3: full speed device, handed to a
    companion controller` then `uhci1:1: keyboard`. Typing works on both; `device_del f3` logs `uhci1:1 disconnected`.
+7. **In VMware.** `tests/lemu/m11-hardware/uhci-vmware.sh` makes a VMware Workstation machine of its own (vmmon must be
+   loaded) with VMware's USB 1.1 and 2.0 controllers and its USB mouse and keyboard, boots it without a window and
+   checks COM1's log: `[uhci] controller 02:00.0, I/O ..., 2 ports, polled`, never `does not start`, then
+   `uhci0:1: mouse`, `uhci0:2: hub, 7 ports` and `uhci0:2.1: keyboard`. VMware's controller moves its frame number
+   only now and then, many frames at a time, so it still reads frame 0 a few milliseconds after it runs. Last run on
+   2026-12-25 in VMware Workstation 17: all six checks pass.
 
 ## Serial ports
 
