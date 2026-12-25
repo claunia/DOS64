@@ -280,6 +280,16 @@ fs_status ifs_info(ifs_target *t, fs_entry *entry);
 fs_status ifs_set_info(ifs_target *t, const fs_time *created, const fs_time *modified, const fs_time *accessed,
                        const uint8_t *attributes);
 fs_status ifs_named(ifs_target *t, char *named, size_t size);
+
+/**
+ * Writes each name of @p path ("C:\DIR\FILE", or a share's "\\server\share\DIR"), a path of @p t's volume, that is
+ * an entry's 8.3 alias as that entry's long name, which no code page or clash in its directory changes (D392): the
+ * name the path keeps naming the same entry for as long as the entry is there. Names that are long names already, and
+ * names not found, stay as they are. A long name a DOS path cannot hold is its own alias, and stays. @p t is used for
+ * the searches, and @p entry with it; FS_NAME_INVALID when the long names do not fit in @p size.
+ */
+fs_status ifs_long_names(ifs_target *t, fs_entry *entry, char *path, size_t size);
+
 fs_status ifs_chdir(ifs_target *t);
 fs_status ifs_mkdir(ifs_target *t);
 fs_status ifs_rmdir(ifs_target *t);

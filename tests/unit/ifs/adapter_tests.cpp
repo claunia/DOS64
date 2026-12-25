@@ -378,6 +378,54 @@ TEST_P(Adapter, ChangesDirectoriesAndNamesPathsAsTheDiskDoes)
     EXPECT_EQ(ifs_chdir(&t), FS_NOT_DIRECTORY);
 }
 
+TEST_P(Adapter, WritesTheLongNamesOfTheNamesAPathGivesByTheirAliases)
+{
+    if(GetParam() == std::string("plain.iso")) GTEST_SKIP() << "no long names";
+
+    // The alias of "Nested Directory", as a search gives it.
+    ifs_target  t;
+    fs_entry    entry;
+    ifs_search  search;
+    uint64_t    position;
+    std::string alias;
+
+    target(t, "C:\\DIR1\\Nested Directory");
+    ASSERT_EQ(ifs_find_first(&t, FS_ATTR_DIRECTORY, &search, &entry, &position), FS_OK);
+    alias = entry.short_name;
+    ifs_find_close(&search);
+    ASSERT_FALSE(alias.empty());
+    ASSERT_NE(alias, "Nested Directory");
+
+    // Each name given by its alias becomes its entry's long name; long names, 8.3 names and names not there stay.
+    char path[FS_PATH_MAX];
+
+    std::snprintf(path, sizeof(path), "C:\\DIR1\\%s\\deep.txt", alias.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_STREQ(path, "C:\\DIR1\\Nested Directory\\deep.txt");
+    std::snprintf(path, sizeof(path), "C:\\DIR1\\%s", alias.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_STREQ(path, "C:\\DIR1\\Nested Directory");
+    std::snprintf(path, sizeof(path), "C:\\README.TXT");
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_STREQ(path, "C:\\README.TXT");
+    std::snprintf(path, sizeof(path), "C:\\NOWHERE\\%s", alias.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_EQ(std::string(path), "C:\\NOWHERE\\" + alias);
+    std::snprintf(path, sizeof(path), "C:\\");
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_STREQ(path, "C:\\");
+
+    // Without room for the long name the path is left whole.
+    std::snprintf(path, sizeof(path), "C:\\DIR1\\%s", alias.c_str());
+    EXPECT_EQ(ifs_long_names(&t, &entry, path, std::strlen(path) + 2), FS_NAME_INVALID);
+
+    // A UNC name's names start where its share ends, which may hold several.
+    unc_target(t, "\\\\SERVER\\srv\\nfs", "\\\\SERVER\\srv\\nfs");
+    std::snprintf(path, sizeof(path), "\\\\SERVER\\srv\\nfs\\DIR1\\%s", alias.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_STREQ(path, "\\\\SERVER\\srv\\nfs\\DIR1\\Nested Directory");
+}
+
 TEST_P(Adapter, WritesWhereTheVolumeCanBeWritten)
 {
     ifs_target     t, other;

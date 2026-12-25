@@ -22,6 +22,7 @@
  */
 
 #include <base/string.h>
+#include <nls/codepage.h>
 
 #include "fs/ifs.h"
 
@@ -788,6 +789,98 @@ fs_status ifs_named(ifs_target *t, char *named, size_t size)
 
     return ifs_status(f->pathinfo(PI_RETRIEVE, &t->cdfsi, &t->cdfsd, t->name, t->cur_end, FIL_CASEPRESERVED, named,
                                   (unsigned short)(size > 0xFFFF ? 0xFFFF : size)));
+}
+
+/**
+ * Whether @p name, @p length bytes, could be an 8.3 alias: a base of one to eight characters, and an extension of up
+ * to three after a single dot, without the characters no short name holds. Characters, not bytes: an alias's are those
+ * of the code page, in UTF-8.
+ */
+static bool could_be_alias(const char *name, size_t length)
+{
+    size_t base = 0, extension = 0;
+    bool   dot = false;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        unsigned char c = (unsigned char)name[i];
+
+        if((c & 0xC0) == 0x80) continue;
+
+        if(c == '.' && !dot && i)
+            dot = true;
+        else if(c == '.' || c == ' ' || c == '+' || c == ',' || c == ';' || c == '=' || c == '[' || c == ']')
+            return false;
+        else if(dot)
+            extension++;
+        else
+            base++;
+    }
+
+    return base && base <= 8 && extension <= 3;
+}
+
+fs_status ifs_long_names(ifs_target *t, fs_entry *entry, char *path, size_t size)
+{
+    // The names start after the root, which cdi_end tells: after "C:\", or after a share's "\\server\share\".
+    size_t root = t->cdfsi.cdi_end;
+    char  *name = root < base_strlen(path) && path[root] == '\\' ? path + root + 1 : NULL;
+
+    while(name && *name)
+    {
+        char  *end    = base_strchr(name, '\\');
+        size_t length = end ? (size_t)(end - name) : base_strlen(name);
+        size_t at     = (size_t)(name - path);
+
+        if(!could_be_alias(name, length) || at + length >= sizeof(t->name))
+        {
+            name = end ? end + 1 : NULL;
+            continue;
+        }
+
+        // The entries the name matches as a pattern, without wildcards: by their long name or by their alias.
+        char given[FS_NAME_MAX];
+
+        base_memcpy(given, name, length);
+        given[length] = '\0';
+        base_memcpy(t->name, path, at + length);
+        t->name[at + length] = '\0';
+        t->cur_end           = 0xFFFF;
+
+        ifs_search search;
+        bool       long_name = false, alias = false;
+        char       found[FS_NAME_MAX];
+        fs_status status = ifs_find_first(t, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | FS_ATTR_DIRECTORY, &search, entry, NULL);
+
+        // A long name wins over another entry's alias, as the FSDs find names.
+        for(; status == FS_OK && !long_name; status = ifs_find_next(&search, entry, NULL))
+        {
+            if(!nls_utf8_casecmp(entry->name, given))
+                long_name = true;
+            else if(!alias && entry->short_name[0] && !nls_utf8_casecmp(entry->short_name, given))
+                alias = base_strlcpy(found, entry->name, sizeof(found)) < sizeof(found);
+        }
+
+        ifs_find_close(&search);
+
+        if(alias && !long_name)
+        {
+            size_t found_length = base_strlen(found);
+            size_t rest         = end ? base_strlen(end) : 0;
+
+            if(at + found_length + rest + 1 > size) return FS_NAME_INVALID;
+
+            if(end) base_memmove(path + at + found_length, end, rest + 1);
+
+            base_memcpy(path + at, found, found_length);
+            path[at + found_length + rest] = '\0';
+            end                            = end ? path + at + found_length : NULL;
+        }
+
+        name = end ? end + 1 : NULL;
+    }
+
+    return FS_OK;
 }
 
 fs_status ifs_chdir(ifs_target *t)
