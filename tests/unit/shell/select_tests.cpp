@@ -67,6 +67,35 @@ TEST(ShellSelect, QuestionMarks)
     EXPECT_FALSE(shell_wildcard("l?tter", "ltter"));
 }
 
+TEST(ShellSelect, AsDos)
+{
+    // Measured on MS-DOS 6.22, and the kernel's searches match the same (fs_wildcard_match()).
+    EXPECT_TRUE(shell_wildcard("FOO.*", "FOO"));
+    EXPECT_TRUE(shell_wildcard("FOO.???", "FOO"));
+    EXPECT_FALSE(shell_wildcard("FOO.*", "FOOD.TXT"));
+    EXPECT_TRUE(shell_wildcard("FOO.", "FOO"));
+    EXPECT_FALSE(shell_wildcard("FOO.", "FOO.TXT"));
+    EXPECT_FALSE(shell_wildcard("FOO.", "FOOX"));
+    EXPECT_TRUE(shell_wildcard("FO??", "FO"));
+    EXPECT_FALSE(shell_wildcard("FO??", "FO.TXT"));
+    EXPECT_TRUE(shell_wildcard("FO??.TXT", "FO.TXT"));
+    EXPECT_TRUE(shell_wildcard("??", "F"));
+    EXPECT_FALSE(shell_wildcard("??", "FOO"));
+}
+
+TEST(ShellSelect, LongNames)
+{
+    // Windows' rules: *.* and * match every name, *.EXT the last extension, *. none with a dot.
+    EXPECT_TRUE(shell_wildcard("*.*", "archive.tar.gz"));
+    EXPECT_TRUE(shell_wildcard("*", "archive.tar.gz"));
+    EXPECT_TRUE(shell_wildcard("*.gz", "archive.tar.gz"));
+    EXPECT_FALSE(shell_wildcard("*.tar", "archive.tar.gz"));
+    EXPECT_TRUE(shell_wildcard("*.tar.*", "archive.tar.gz"));
+    EXPECT_FALSE(shell_wildcard("*.", "archive.tar.gz"));
+    EXPECT_TRUE(shell_wildcard("*.", "Long Name"));
+    EXPECT_TRUE(shell_wildcard("Long Name.*", "Long Name"));
+}
+
 TEST(ShellSelect, Brackets)
 {
     EXPECT_TRUE(shell_wildcard("letter[0-9].doc", "LETTER5.DOC"));

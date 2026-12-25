@@ -649,7 +649,8 @@ TEST_F(NfsIfs, ListingsTakeSeveralRepliesAndAreKeptWhileTheDirectoryIsUnchanged)
 
     size_t listed = count("NFS3 READDIRPLUS");
 
-    EXPECT_EQ(list("X:\\Many\\*12?.txt", 0).size(), 1u);
+    // A ? before the dot also matches nothing, as on DOS: 012, 112 and 120.
+    EXPECT_EQ(list("X:\\Many\\*12?.txt", 0).size(), 3u);
     EXPECT_EQ(count("NFS3 READDIRPLUS"), listed);
 
     // Another client's change, which the directory's times tell, is seen at the next listing.

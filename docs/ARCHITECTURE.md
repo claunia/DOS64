@@ -10903,7 +10903,19 @@ places may move: an FSD keeps no pointer to them, as OS/2 says. The FSD's parts 
 - **Matching**: an entry matches FS_FINDFIRST's pattern when its long name or its alias matches it, FSH_WILDMATCH's
   way, as DOS64's searches match today; "." and ".." are returned in every directory but the root, whether the disk
   keeps them or not, and volume labels never (the kernel answers a search for the label, attribute 08h alone, from
-  FS_FSINFO).
+  FS_FSINFO). FSH_WILDMATCH (lib/fs's `fs_wildcard_match()`) follows Windows' rules for long names, which keep what
+  MS-DOS 6.22 was measured to do with 8.3 names (2026-12-25, the user's question): `*.*` and `*` match every name;
+  a `*` that a dot follows does not pass the name's last dot (DOS_STAR), so `*.` matches only names without an
+  extension and `*.TXT` the last extension of `A.B.TXT`; a `?` at a dot or at the end matches nothing (DOS_QM), so
+  `FO??` matches FO, FOO and FOOX and `FO??.TXT` FO.TXT; a dot that `*`, `?` or the end follows also matches the end
+  of a name without one (DOS_DOT), so `FOO.*`, `FOO.???` and `FOO.` match FOO; before, `FOO.*` left FOO out and
+  `FO??` left FO out. lib/shell's `shell_wildcard()`, COMMAND.COM's, already matched so and is tested for the same.
+  Two quirks of MS-DOS's
+  are not taken for long names, as Windows does not take them: its FindFirst matches the 11 bytes of an FCB, so
+  characters after a `*` in a part are ignored (`F*O.*` matches FOOX) and `*` alone matches only names without an
+  extension (DIR adds `.*` to a pattern without an extension, which is how `DIR *` lists everything). DOS programs'
+  classic searches in the VDM (INT 21h AH=4Eh) keep both: DOSBox's `wild_file_cmp()` matches the alias with the
+  FCB's rules, as MS-DOS does.
 - **8.3 programs and long-name programs** take the same calls: INT 21h's classic calls in the VDM see the aliases in
   `dos64_find_data.short_name`, and give names in either form; INT 21h AX=71xxh (D092) and DOS64's own calls the long
   names. DOS64_SYS_TRUENAME takes FS_PATHINFO's level 7, the path as the disk names it, from FSDs with FSA_LVL7, which

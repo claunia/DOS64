@@ -83,8 +83,11 @@ extern "C"
     bool fs_fcb_match(const uint8_t pattern[FS_SHORT_NAME], const uint8_t name[FS_SHORT_NAME]);
 
     /**
-     * Matches a long name against a pattern without regard to case: '*' matches any run of characters and '?' any one
-     * character. As on DOS, "*.*" matches every name, and a pattern ending in "." matches names without an extension.
+     * Matches a long name against a pattern without regard to case, by Windows' rules for long names: '*' matches any
+     * run of characters, but one a dot follows stops at the name's last dot, so "*.TXT" takes the last extension; '?'
+     * matches any one character, or nothing at a dot or at the end, so "FO??" matches FO; a dot that '*', '?' or the
+     * end follows also matches the end of a name without an extension, so "FOO.*" and "FOO." match FOO. As on DOS,
+     * "*.*" matches every name and "*." the names without an extension.
      */
     bool fs_wildcard_match(const char *pattern, const char *name);
 

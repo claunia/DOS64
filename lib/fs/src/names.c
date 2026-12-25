@@ -307,7 +307,22 @@ bool fs_fcb_match(const uint8_t pattern[FS_SHORT_NAME], const uint8_t name[FS_SH
     return true;
 }
 
-/** Recursive matcher on UTF-8 characters. */
+/** The bytes of the character at @p s, one for a byte that is not UTF-8. */
+static size_t char_bytes(const char *s, uint32_t *c)
+{
+    size_t used = nls_utf8_decode(s, 4, c);
+
+    if(used) return used;
+
+    *c = (uint8_t)*s;
+    return 1;
+}
+
+/**
+ * Recursive matcher on UTF-8 characters, with Windows' rules for long names: a * that a dot follows stops at the name's
+ * last dot (DOS_STAR), a ? at a dot or at the end matches nothing (DOS_QM), and a dot that a wildcard or the end
+ * follows matches the end of a name without an extension (DOS_DOT).
+ */
 static bool match(const char *p, const char *n)
 {
     while(*p)
@@ -318,39 +333,58 @@ static bool match(const char *p, const char *n)
 
             if(!*p) return true;
 
+            // "*.TXT" takes the last extension: the * may not pass the name's last dot.
+            const char *limit = NULL;
+
+            if(*p == '.')
+            {
+                limit = base_strrchr(n, '.');
+
+                if(!limit) limit = n + base_strlen(n);
+            }
+
             for(const char *at = n;;)
             {
                 if(match(p, at)) return true;
-                if(!*at) return false;
+                if(!*at || at == limit) return false;
 
                 uint32_t ignored;
-                size_t   used = nls_utf8_decode(at, 4, &ignored);
 
-                at += used ? used : 1;
+                at += char_bytes(at, &ignored);
             }
+        }
+
+        if(*p == '?')
+        {
+            // At a dot or at the end, the ?s left match nothing: "FO??" finds FO, "FO??.TXT" FO.TXT.
+            if(!*n || *n == '.')
+            {
+                while(*p == '?') p++;
+                continue;
+            }
+
+            uint32_t ignored;
+
+            p++;
+            n += char_bytes(n, &ignored);
+            continue;
+        }
+
+        // "FOO.*", "FOO.???" and "FOO." find FOO, a name without an extension.
+        if(*p == '.' && !*n && (!p[1] || p[1] == '*' || p[1] == '?'))
+        {
+            p++;
+            continue;
         }
 
         if(!*n) return false;
 
         uint32_t pc, nc;
-        size_t   pu = nls_utf8_decode(p, 4, &pc), nu = nls_utf8_decode(n, 4, &nc);
 
-        if(!pu)
-        {
-            pc = (uint8_t)*p;
-            pu = 1;
-        }
+        p += char_bytes(p, &pc);
+        n += char_bytes(n, &nc);
 
-        if(!nu)
-        {
-            nc = (uint8_t)*n;
-            nu = 1;
-        }
-
-        if(pc != '?' && nls_unicode_upper(pc) != nls_unicode_upper(nc)) return false;
-
-        p += pu;
-        n += nu;
+        if(nls_unicode_upper(pc) != nls_unicode_upper(nc)) return false;
     }
 
     return !*n;
@@ -358,25 +392,8 @@ static bool match(const char *p, const char *n)
 
 bool fs_wildcard_match(const char *pattern, const char *name)
 {
-    size_t length = base_strlen(pattern);
-
     // "*.*" means every name, with or without a dot.
     if(!base_strcmp(pattern, "*.*")) return true;
-
-    // A pattern ending in a dot asks for names without an extension: "FOO." matches FOO, "*." matches any.
-    if(length && pattern[length - 1] == '.')
-    {
-        if(base_strchr(name, '.')) return false;
-
-        char trimmed[260];
-
-        if(length >= sizeof(trimmed)) return false;
-
-        base_memcpy(trimmed, pattern, length - 1);
-        trimmed[length - 1] = '\0';
-
-        return match(trimmed, name);
-    }
 
     return match(pattern, name);
 }

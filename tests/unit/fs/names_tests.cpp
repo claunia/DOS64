@@ -199,6 +199,55 @@ TEST(Patterns, Wildcards)
     EXPECT_FALSE(fs_wildcard_match("*.doc", "file.docx"));
 }
 
+TEST(Patterns, WildcardsAsDos)
+{
+    // Measured on MS-DOS 6.22: FOO.* and FOO.??? find FOO, FOO. finds it alone, *. the names without an extension.
+    EXPECT_TRUE(fs_wildcard_match("FOO.*", "FOO"));
+    EXPECT_TRUE(fs_wildcard_match("FOO.*", "foo.txt"));
+    EXPECT_FALSE(fs_wildcard_match("FOO.*", "FOOD.TXT"));
+    EXPECT_TRUE(fs_wildcard_match("FOO.???", "FOO"));
+    EXPECT_TRUE(fs_wildcard_match("FOO.?", "FOO.T"));
+    EXPECT_FALSE(fs_wildcard_match("FOO.?", "FOO.TXT"));
+    EXPECT_TRUE(fs_wildcard_match("FOO.", "FOO"));
+    EXPECT_FALSE(fs_wildcard_match("FOO.", "FOO.TXT"));
+    EXPECT_FALSE(fs_wildcard_match("FOO.", "FOOX"));
+    EXPECT_TRUE(fs_wildcard_match("*.", "FOO"));
+    EXPECT_FALSE(fs_wildcard_match("*.", "FOO.T"));
+
+    // A ? at the end of a part matches nothing: FO?? finds FO, FOO and FOOX, FO??.TXT finds FO.TXT.
+    EXPECT_TRUE(fs_wildcard_match("FO??", "FO"));
+    EXPECT_TRUE(fs_wildcard_match("FO??", "FOO"));
+    EXPECT_TRUE(fs_wildcard_match("FO??", "FOOX"));
+    EXPECT_FALSE(fs_wildcard_match("FO??", "FOOBA"));
+    EXPECT_FALSE(fs_wildcard_match("FO??", "FO.TXT"));
+    EXPECT_TRUE(fs_wildcard_match("FO??.TXT", "FO.TXT"));
+    EXPECT_TRUE(fs_wildcard_match("FO??.*", "FO"));
+    EXPECT_TRUE(fs_wildcard_match("??", "F"));
+    EXPECT_FALSE(fs_wildcard_match("??", "FOO"));
+    EXPECT_FALSE(fs_wildcard_match("F?O", "FO"));
+}
+
+TEST(Patterns, WildcardsLongNames)
+{
+    // Windows' rules: *.* and * match every name, *.EXT the last extension.
+    EXPECT_TRUE(fs_wildcard_match("*.*", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*.*", ".profile"));
+    EXPECT_TRUE(fs_wildcard_match("*", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*.gz", "archive.tar.gz"));
+    EXPECT_FALSE(fs_wildcard_match("*.tar", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*.t*", "archive.tar.gz"));
+    EXPECT_FALSE(fs_wildcard_match("*.", "archive.tar.gz")) << "a * before a dot does not pass the last dot";
+    EXPECT_TRUE(fs_wildcard_match("*.???", "archive.tar.gz"));
+    EXPECT_FALSE(fs_wildcard_match("*.?", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*.tar.*", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("archive.*", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*tar*", "archive.tar.gz"));
+    EXPECT_TRUE(fs_wildcard_match("*.", "Long Name"));
+    EXPECT_FALSE(fs_wildcard_match("*.", "Long.Name.txt"));
+    EXPECT_TRUE(fs_wildcard_match("Long Name.*", "Long Name"));
+    EXPECT_TRUE(fs_wildcard_match("\xCE\xB1\xCE\xB2.*", "\xCE\x91\xCE\x92")) << "Greek, without regard to case";
+}
+
 namespace
 {
 /** Short names in the double-byte code pages 932 and 936, with their pairs from the build's DBCS.SYS (D056). */
