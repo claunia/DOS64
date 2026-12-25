@@ -189,6 +189,13 @@ int main(int argc, char **argv)
             continue;
         }
 
+        // A shorter description on the screen, which fits the 40 columns of the narrowest modes.
+        char colours[16];
+
+        snprintf(colours, sizeof(colours), "%u", mode.colours);
+        snprintf(text, sizeof(text), "%04Xh %ux%u, %s colours", mode.number, mode.width, mode.height,
+                 mode.bits_per_pixel == 32 ? "16.7 million" : colours);
+
         if(mode.graphics)
             draw_graphics(&mode, text);
         else
