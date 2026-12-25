@@ -22,6 +22,10 @@ dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp window_tests.cpp contr
 target_include_directories(sapphire_tests PRIVATE "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
 
 # The bindings' argument marshaling: host_api.c against recording host_* stubs, without lib/sapphire.
-dos64_add_unit_test(host_api_tests SOURCES host_api_tests.cpp "${PROJECT_SOURCE_DIR}/apps/sapphire/host_api.c")
+# attr_layout_lib.c and attr_layout_sdk.c export the host's and the SDK's sap_text_attr layouts for the
+# mirror test, so the two headers cannot drift apart unnoticed (D403).
+dos64_add_unit_test(host_api_tests SOURCES host_api_tests.cpp attr_layout_lib.c attr_layout_sdk.c
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/host_api.c")
 target_include_directories(host_api_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
-                           "${PROJECT_SOURCE_DIR}/apps/sapphire")
+                           "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")

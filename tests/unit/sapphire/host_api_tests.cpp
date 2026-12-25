@@ -884,6 +884,36 @@ TEST_F(HostApiTest, TextExPassesTheAttrThroughAndFlattensBothColours)
     EXPECT_EQ(g_call.ptrs[2], nullptr);
 }
 
+/* ----- The mirrored sap_text_attr layout (D403): the SDK header against the host's private one. */
+
+extern "C"
+{
+    extern const unsigned long sap_attr_lib_size;
+    extern const unsigned long sap_attr_lib_offsets[];
+    extern const unsigned long sap_attr_lib_offset_count;
+    extern const unsigned long sap_attr_lib_constants[];
+    extern const unsigned long sap_attr_lib_constant_count;
+    extern const unsigned long sap_attr_sdk_size;
+    extern const unsigned long sap_attr_sdk_offsets[];
+    extern const unsigned long sap_attr_sdk_offset_count;
+    extern const unsigned long sap_attr_sdk_constants[];
+    extern const unsigned long sap_attr_sdk_constant_count;
+}
+
+TEST_F(HostApiTest, TextAttrLayoutMatchesBetweenSdkAndHost)
+{
+    ASSERT_EQ(sap_attr_lib_offset_count, sap_attr_sdk_offset_count);
+    ASSERT_EQ(sap_attr_lib_constant_count, sap_attr_sdk_constant_count);
+
+    EXPECT_EQ(sap_attr_lib_size, sap_attr_sdk_size) << "the mirrored struct's size";
+
+    for(unsigned long i = 0; i < sap_attr_lib_offset_count; i++)
+        EXPECT_EQ(sap_attr_lib_offsets[i], sap_attr_sdk_offsets[i]) << "field offset " << i;
+
+    for(unsigned long i = 0; i < sap_attr_lib_constant_count; i++)
+        EXPECT_EQ(sap_attr_lib_constants[i], sap_attr_sdk_constants[i]) << "constant " << i;
+}
+
 TEST_F(HostApiTest, BitmapUploadFlattensTheStruct)
 {
     const uint8_t mask[4]  = {1, 2, 3, 4};
