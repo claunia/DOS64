@@ -103,6 +103,10 @@ FIRE      The fire, a demo effect: heat that rises and cools, through a
           palette of flames.
           dos64_video_set_dac, dos64_video_wait_retrace,
           dos64_video_present.
+EDID      The monitor's maker, model, name, serial number, size and timings,
+          its preferred mode among them, from its EDID; EDID /D shows its
+          bytes.
+          dos64_video_edid.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.

@@ -40,7 +40,7 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            fileio/fileio.exe drives/drives.exe sieve/sieve.exe bigclock/bigclock.exe keys/keys.exe \
            textui/textui.exe font/font.exe terminal/terminal.exe editor/editor.exe mouse/mouse.exe \
            chaser/chaser.exe modes/modes.exe grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe \
-           plasma/plasma.exe fire/fire.exe \
+           plasma/plasma.exe fire/fire.exe edid/edid.exe \
            beep/beep.exe \
            tone/tone.exe \
            resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
