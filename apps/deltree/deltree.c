@@ -34,6 +34,7 @@
 
 #include <copy/copy.h>
 #include <dos64.h>
+#include <shell/listing.h>
 
 #define PATH_BYTES 1024
 #define WIPE_BYTES 65536  ///< What /O writes at a time.
@@ -51,6 +52,14 @@ typedef struct
     char    name[768];
     uint8_t attributes;
 } entry;
+
+/** A path found, as messages show it: each name the code page does not spell by its alias, which can be typed. */
+static const char *shown(const char *path)
+{
+    static char listed[PATH_BYTES];
+
+    return shell_list_path(path, listed, sizeof(listed));
+}
 
 /** The entries of @p directory that match @p pattern, without . and ..; NULL when there are none. */
 static entry *list(const char *directory, const char *pattern, size_t *count)
@@ -115,14 +124,14 @@ static void delete_file(const char *path)
 
     if(overwrite && !wipe(path))
     {
-        printf("Unable to overwrite file - %s\n", path);
+        printf("Unable to overwrite file - %s\n", shown(path));
         result = 1;
         return;
     }
 
     if(dos64_delete(path) < 0)
     {
-        printf("Unable to delete file - %s\n", path);
+        printf("Unable to delete file - %s\n", shown(path));
         result = 1;
     }
 }
@@ -150,7 +159,7 @@ static void delete_tree(const char *path)
 
     if(dos64_rmdir(path) < 0)
     {
-        printf("Unable to remove directory - %s\n", path);
+        printf("Unable to remove directory - %s\n", shown(path));
         result = 1;
     }
 }
@@ -216,7 +225,7 @@ static void sweep(const char *directory, const char *pattern)
         if((entries[i].attributes & DOS64_ATTR_DIRECTORY) || !copy_join(directory, entries[i].name, path, sizeof(path)))
             continue;
 
-        printf("Deleting %s...\n", path);
+        printf("Deleting %s...\n", shown(path));
         delete_file(path);
     }
 
@@ -238,12 +247,12 @@ static void sweep(const char *directory, const char *pattern)
 
         if(empty_ones && is_empty(path) && !holds_current(path))
         {
-            printf("Removing %s...\n", path);
+            printf("Removing %s...\n", shown(path));
             dos64_set_attributes(path, DOS64_ATTR_DIRECTORY);
 
             if(dos64_rmdir(path) < 0)
             {
-                printf("Unable to remove directory - %s\n", path);
+                printf("Unable to remove directory - %s\n", shown(path));
                 result = 1;
             }
         }
@@ -280,8 +289,7 @@ static void xdel(const char *argument)
     {
         char whole[PATH_BYTES];
 
-        if(dos64_truename(directory[0] ? directory : ".", whole, sizeof(whole)) < 0)
-            snprintf(whole, sizeof(whole), "%s", directory);
+        shell_list_full_path(directory[0] ? directory : ".", whole, sizeof(whole));
 
         printf("Path:  %s\nFiles: %s\n", whole, pattern);
 
@@ -323,21 +331,22 @@ static void deltree(const char *argument)
         if(!yes)
         {
             if(tree)
-                snprintf(question, sizeof(question), "Delete directory \"%s\" and all its subdirectories? [yn] ", path);
+                snprintf(question, sizeof(question), "Delete directory \"%s\" and all its subdirectories? [yn] ",
+                         shown(path));
             else
-                snprintf(question, sizeof(question), "Delete file \"%s\"? [yn] ", path);
+                snprintf(question, sizeof(question), "Delete file \"%s\"? [yn] ", shown(path));
 
             if(!confirm(question)) continue;
         }
 
         if(tree && holds_current(path))
         {
-            printf("Cannot delete the current directory - %s\n", path);
+            printf("Cannot delete the current directory - %s\n", shown(path));
             result = 1;
             continue;
         }
 
-        printf("Deleting %s...\n", path);
+        printf("Deleting %s...\n", shown(path));
 
         if(tree)
             delete_tree(path);

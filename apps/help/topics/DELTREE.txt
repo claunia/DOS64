@@ -41,6 +41,10 @@ cannot be deleted is reported, and DELTREE goes on with the rest.
 Exit codes: 0 when everything chosen was deleted, 1 when something could not
 be deleted, or for an error in the command line.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <RD>, <DEL>, <XCOPY>, <ATTRIB>
 .page Examples
   DELTREE C:\TEMP\OLD

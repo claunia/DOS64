@@ -24,7 +24,8 @@ project(deltree LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(deltree deltree.c "${lib}/copy/src/copy.c")
-target_include_directories(deltree PRIVATE "${lib}/copy/include")
+add_executable(deltree deltree.c "${lib}/copy/src/copy.c" "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c" "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(deltree PRIVATE "${lib}/copy/include" "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(deltree PRIVATE -Wall -Wextra)
 set_target_properties(deltree PROPERTIES OUTPUT_NAME DELTREE SUFFIX ".EXE" C_STANDARD 17)
