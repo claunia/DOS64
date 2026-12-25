@@ -8,12 +8,13 @@
  */
 /**
  * @file sap_ttf.h
- * @brief TrueType font rendering for Sapphire, using stb_truetype (D269).
+ * @brief TrueType font rendering for Sapphire, using FreeType (D269).
  *
  * The default system font is Atascii Basic, an 8x8 monospace pixel font based on the
  * Atari ST charset (GEM's origin platform), licensed under SIL OFL 1.1, read from
  * C:\\DOS64\\SAPPHIRE\\ATASCIIC.TTF at run time. Glyphs are rasterized on demand at the
- * requested pixel size and cached; the surface's scale handles display scaling.
+ * requested em size and cached; FreeType runs the font's TrueType hinting bytecode so stems
+ * snap to the pixel grid; the surface's scale handles display scaling.
  */
 
 #ifndef DOS64_SAPPHIRE_SAP_TTF_H
@@ -47,6 +48,11 @@ extern "C"
 
     /** Frees the font and its glyph cache. */
     void sap_ttf_free(sap_ttf_font *font);
+
+    /** Turns hinted glyph loading on or off; on by default, and what gives FreeType's crisp
+     *  hinted stems (D269). The glyph cache is dropped, so every glyph rasterizes under the new
+     *  setting from now on. */
+    void sap_ttf_set_hinting(sap_ttf_font *font, bool on);
 
     /** The font's line height in Sapphire pixels: ascent minus descent plus the line gap. */
     int sap_ttf_line_height(const sap_ttf_font *font);

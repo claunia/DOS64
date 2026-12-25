@@ -45,5 +45,11 @@ target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/nanosvg"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/stb"
                                           "${CMAKE_CURRENT_SOURCE_DIR}")
+# FreeType renders the TrueType fonts inside SAPPHIRE.EXE (D269). It is linked here and into the
+# host unit tests only: the SDK bindings that .APP programs link never see it, so no program
+# carries a font rasterizer (D403).
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/Dos64FreeType.cmake")
+dos64_freetype()
+target_link_libraries(sapphire PRIVATE ${DOS64_FREETYPE_TARGET})
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

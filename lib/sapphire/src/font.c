@@ -8,13 +8,15 @@
  */
 /**
  * @file font.c
- * @brief TrueType font rendering for Sapphire, using stb_truetype (D269).
+ * @brief TrueType font rendering for Sapphire, using FreeType (D269).
  *
  * Glyphs are rasterized on demand at the native pixel size into a cache indexed by codepoint.
- * Each cached glyph is an 8-bit alpha bitmap; drawing blends the foreground and the background by
- * each pixel's coverage, so edges come out grey, and over a transparent background the foreground is
- * plotted at its coverage for the surface to blend in. The surface's scale handles display scaling
- * transparently through sap_draw_pixel().
+ * FreeType runs the font's own TrueType hinting bytecode (interpreter v35, classic full hinting),
+ * which snaps stems to the pixel grid — the crisp dark text an OS gives, where an unhinted
+ * rasterizer gives grey mush at small sizes. Each cached glyph is an 8-bit alpha bitmap; drawing
+ * blends the foreground and the background by each pixel's coverage, so edges come out grey, and
+ * over a transparent background the foreground is plotted at its coverage for the surface to blend
+ * in. The surface's scale handles display scaling transparently through sap_draw_pixel().
  */
 
 #include "sap_ttf.h"
@@ -23,20 +25,31 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
 #include "sap_gpos.h"
 #include "sap_text_encoding.h"
 #include "sap_text_xform.h"
 
-/* stb_truetype's internal assertions fire on floating-point rounding in its rasterizer even for
- *  sound fonts (its own comments say so); a bad font is refused by sap_ttf_check() instead, so the
- *  assertions are disabled here, as in a release build, and never abort the host. */
-#define STBTT_assert(x) ((void)0)
-
-#define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
-
 /** The glyph cache: a fixed array of cached glyphs indexed by codepoint (0-255). */
 #define TTF_CACHE_SIZE 256
+
+/** FreeType's library handle, shared by every font in the process; the host is one thread, one
+ *  address space (D403), so a lazy one-time init is enough. Never torn down: faces come and go,
+ *  the library lives as long as the process. */
+static FT_Library ft_library;
+static bool       ft_library_ready;
+
+static bool ft_ready(void)
+{
+    if(ft_library_ready) return true;
+
+    if(FT_Init_FreeType(&ft_library)) return false;
+
+    ft_library_ready = true;
+    return true;
+}
 
 /** A cached glyph's bitmap and metrics. */
 typedef struct
@@ -52,10 +65,11 @@ typedef struct
 /** The TrueType font state. */
 struct sap_ttf_font
 {
-    stbtt_fontinfo info;     ///< stb_truetype's font information.
+    FT_Face     face;        ///< The FreeType face; the file data is owned by the caller.
     const unsigned char *data; ///< The font file data, owned by the caller.
-    float     scale;         ///< stb_truetype scale factor for the target em size.
-    int       em_pixels;     ///< The em size in pixels.
+    float     scale;         ///< Font units to pixels, for GPOS kerning.
+    float     em_pixels;     ///< The em size in pixels.
+    bool      hinting;       ///< Whether glyphs load hinted (FreeType's default; D269).
     int       ascent;        ///< Scaled ascent in pixels.
     int       descent;       ///< Scaled descent in pixels (negative).
     int       line_gap;      ///< Scaled line gap in pixels.
@@ -63,6 +77,22 @@ struct sap_ttf_font
     ttf_glyph cache[TTF_CACHE_SIZE]; ///< Per-codepoint glyph cache, for the first TTF_CACHE_SIZE codepoints.
     ttf_glyph scratch;       ///< A higher codepoint's glyph, rasterized on every call.
 };
+
+/** The offset of the first face inside the file, for reading tables directly (GPOS): 0 for a
+ *  plain font, the first offset table's entry for a collection. The font has passed
+ *  sap_ttf_check(), so the header is sound. */
+static size_t face0_offset(const unsigned char *data, size_t size)
+{
+    if(size >= 16 && memcmp(data, "ttcf", 4) == 0)
+    {
+        uint32_t off = ((uint32_t)data[12] << 24) | ((uint32_t)data[13] << 16) |
+                       ((uint32_t)data[14] << 8) | (uint32_t)data[15];
+
+        if(off < size) return off;
+    }
+
+    return 0;
+}
 
 /** Finds a table in the font's directory; the font has passed sap_ttf_check(), so the directory is
  *  sound. Table offsets are absolute within the file. Returns false when the table is absent. */
@@ -135,35 +165,53 @@ static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
         memset(g, 0, sizeof(*g));
     }
 
-    int glyph_index = stbtt_FindGlyphIndex(&font->info, (int)codepoint);
+    FT_UInt glyph_index = FT_Get_Char_Index(font->face, (FT_ULong)codepoint);
 
     if(glyph_index == 0 && codepoint != 0)
-        glyph_index = stbtt_FindGlyphIndex(&font->info, 0xFFFD);
-
-    /* A cmap can map outside the glyph range (its idDelta arithmetic wraps); stbtt_GetGlyphHMetrics
-     *  does not range-check its glyph index, so clamp here. */
-    if(glyph_index < 0 || glyph_index >= font->info.numGlyphs)
-        glyph_index = 0;
+        glyph_index = FT_Get_Char_Index(font->face, 0xFFFD);
 
     g->index = (uint16_t)glyph_index;
 
-    int advance_width, left_side_bearing;
-    stbtt_GetGlyphHMetrics(&font->info, glyph_index, &advance_width, &left_side_bearing);
-    g->advance = (int)(advance_width * font->scale + 0.5f);
+    /* Hinted loading runs the font's own TrueType bytecode (interpreter v35): stems snap to the
+     *  pixel grid and come out as full pixels instead of grey mush (D269). A font without
+     *  instructions renders unhinted either way, which is what a pixel font wants. */
+    FT_Int32 load_flags = font->hinting ? FT_LOAD_DEFAULT : FT_LOAD_NO_HINTING;
 
-    int ix0, iy0, ix1, iy1;
-    stbtt_GetGlyphBitmapBox(&font->info, glyph_index, font->scale, font->scale, &ix0, &iy0, &ix1, &iy1);
-
-    g->w = ix1 - ix0;
-    g->h = iy1 - iy0;
-    g->xoff = ix0;
-    g->yoff = iy0;
-
-    if(g->w > 0 && g->h > 0)
+    if(FT_Load_Glyph(font->face, glyph_index, load_flags) ||
+       FT_Render_Glyph(font->face->glyph, FT_RENDER_MODE_NORMAL))
     {
-        g->bitmap = calloc((size_t)(g->w * g->h), 1);
+        /* A glyph FreeType refuses renders as nothing rather than crashing the host. */
+        g->valid = true;
+        return g;
+    }
+
+    FT_GlyphSlot slot = font->face->glyph;
+    FT_Bitmap   *bm   = &slot->bitmap;
+
+    g->advance = (int)((slot->advance.x + 32) >> 6);
+    g->w       = (int)bm->width;
+    g->h       = (int)bm->rows;
+    g->xoff    = slot->bitmap_left;
+    g->yoff    = -slot->bitmap_top;  /* bitmap_top is above the baseline, y grows down here */
+
+    if(g->w > 0 && g->h > 0 && bm->buffer && bm->pixel_mode == FT_PIXEL_MODE_GRAY)
+    {
+        g->bitmap = malloc((size_t)(g->w * g->h));
+
         if(g->bitmap)
-            stbtt_MakeGlyphBitmap(&font->info, g->bitmap, g->w, g->h, g->w, font->scale, font->scale, glyph_index);
+            /* FT_RENDER_MODE_NORMAL always gives 256 grays; copy the rows honoring the pitch,
+             *  which may be padded or negative (bottom-up). */
+            for(int row = 0; row < g->h; row++)
+            {
+                const uint8_t *src;
+
+                if(bm->pitch >= 0)
+                    src = bm->buffer + (size_t)row * (size_t)bm->pitch;
+                else
+                    src = bm->buffer + (size_t)(g->h - 1 - row) * (size_t)(-bm->pitch);
+
+                memcpy(g->bitmap + (size_t)row * (size_t)g->w, src, (size_t)g->w);
+            }
     }
     else
         g->bitmap = NULL;
@@ -176,8 +224,11 @@ sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float
 {
     if(!ttf_data || ttf_size == 0 || em_pixels <= 0) return NULL;
 
-    /* Refuse a corrupt font before stb_truetype reads its tables (D269). */
+    /* Refuse a corrupt font, and any font that is not a TrueType glyf font (CFF OpenType is
+     *  refused, D269), before FreeType reads its tables. */
     if(!sap_ttf_check(ttf_data, ttf_size)) return NULL;
+
+    if(!ft_ready()) return NULL;
 
     sap_ttf_font *font = calloc(1, sizeof(sap_ttf_font));
 
@@ -185,30 +236,36 @@ sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float
 
     font->data = ttf_data;
 
-    int font_start = stbtt_GetFontOffsetForIndex(ttf_data, 0);
-    if(font_start < 0) font_start = 0;
-
-    if(!stbtt_InitFont(&font->info, ttf_data, font_start))
+    if(FT_New_Memory_Face(ft_library, ttf_data, (FT_Long)ttf_size, 0, &font->face))
     {
         free(font);
         return NULL;
     }
 
-    /* The size is the em's pixel size, the way OS point sizes work (8pt at 72dpi is an 8-pixel em),
-     *  not the ascent-plus-descent height stbtt_ScaleForPixelHeight would give: at small sizes the
-     *  latter renders far smaller than the same nominal size everywhere else (D269). */
-    font->scale = stbtt_ScaleForMappingEmToPixels(&font->info, em_pixels);
+    /* The size is the em's pixel size, the way OS point sizes work (8pt at 72dpi is an 8-pixel
+     *  em), not the ascent-plus-descent height: at small sizes the latter renders far smaller
+     *  than the same nominal size everywhere else (D269). */
+    if(FT_Set_Char_Size(font->face, 0, (FT_F26Dot6)(em_pixels * 64.0f + 0.5f), 72, 72))
+    {
+        FT_Done_Face(font->face);
+        free(font);
+        return NULL;
+    }
 
-    int ascent, descent, line_gap;
-    stbtt_GetFontVMetrics(&font->info, &ascent, &descent, &line_gap);
-    font->ascent      = (int)(ascent * font->scale + 0.5f);
-    font->descent     = (int)(descent * font->scale + 0.5f);
-    font->line_gap    = (int)(line_gap * font->scale + 0.5f);
-    font->em_pixels = (int)em_pixels;
+    FT_Size_Metrics *m = &font->face->size->metrics;
+
+    /* Nearest-pixel rounding for both signs: truncating (int)(x + 0.5f) would turn a descent of
+     *  exactly -1 pixel into 0 and disagree with the line height FreeType reports. */
+    font->ascent   = (int)lroundf(m->ascender / 64.0f);
+    font->descent  = (int)lroundf(m->descender / 64.0f);
+    font->line_gap = (int)lroundf(m->height / 64.0f) - (font->ascent - font->descent);
+    font->scale    = em_pixels / (float)font->face->units_per_EM;
+    font->em_pixels = em_pixels;
+    font->hinting  = true;
 
     /* GPOS kerning, when the font carries any (D269). */
     size_t gpos_off, gpos_len;
-    if(find_table(ttf_data, ttf_size, (size_t)font_start, "GPOS", &gpos_off, &gpos_len))
+    if(find_table(ttf_data, ttf_size, face0_offset(ttf_data, ttf_size), "GPOS", &gpos_off, &gpos_len))
         font->gpos = sap_gpos_parse(ttf_data + gpos_off, gpos_len);
 
     return font;
@@ -223,7 +280,26 @@ void sap_ttf_free(sap_ttf_font *font)
 
     free(font->scratch.bitmap);
     sap_gpos_free(font->gpos);
+    FT_Done_Face(font->face);
     free(font);
+}
+
+void sap_ttf_set_hinting(sap_ttf_font *font, bool on)
+{
+    if(!font || font->hinting == on) return;
+
+    font->hinting = on;
+
+    /* The cached glyphs keep the rasterization they were drawn with, so drop them: every glyph
+     *  rasterizes under the new setting from now on. */
+    for(int i = 0; i < TTF_CACHE_SIZE; i++)
+    {
+        free(font->cache[i].bitmap);
+        memset(&font->cache[i], 0, sizeof(font->cache[i]));
+    }
+
+    free(font->scratch.bitmap);
+    memset(&font->scratch, 0, sizeof(font->scratch));
 }
 
 int sap_ttf_line_height(const sap_ttf_font *font)
