@@ -99,6 +99,9 @@ BTDEVS    The Bluetooth controllers and the devices they heard or paired,
           with their kinds and signals; /S[:seconds] scans first.
           dos64_bluetooth_controller_info, dos64_bluetooth_scan,
           dos64_bluetooth_scanning, dos64_bluetooth_devices.
+POWER     The power source, the batteries' charge and state and the power
+          setting; /S:0-4 changes the setting, /OFF turns the computer off.
+          dos64_get_power_status, dos64_power_setting, dos64_power_off.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

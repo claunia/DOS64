@@ -44,7 +44,7 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
 
 # The samples of sound, joysticks and the other devices.
 PROGRAMS += devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe \
-            usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe
+            usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
