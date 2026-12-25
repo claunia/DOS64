@@ -62,8 +62,9 @@ its extension, as COMMAND.COM has a `TREE` command of its own.
 the handle it inherited and opens the file itself, against the parent's sharing mode and lock, truncated, dated, made
 read-only, renamed and deleted, with its short and full names, by the file handle calls.
 
-`drives`:: Every drive letter: its kind, file system, label, serial number, free space and disk model, and the SUBST,
-JOIN and ASSIGN in effect.
+`drives`:: Every drive letter: its kind, file system, label, serial number, free space, whether its file system keeps
+long names, its disk model and whether the disk can be removed, and the SUBST, JOIN and ASSIGN in effect. `DRIVES /E
+d:` removes the disk of `d:` safely with `DOS64_IOCTL_REMOVE_DISK`, as `EJECT` does.
 
 `sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
 

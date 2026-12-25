@@ -2482,7 +2482,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       `/S`; and `tree`, a directory tree browsed with the arrow keys in a text window
 - [x] `fileio`: files created, written, read, seeked, truncated, locked and shared between a program and its child,
       with their times and attributes changed
-- [ ] `drives`: every drive with its kind, file system, label, serial number, free space and long name support, and
+- [x] `drives`: every drive with its kind, file system, label, serial number, free space and long name support, and
       the SUBST, JOIN and ASSIGN in effect; a removable drive ejected safely
 - [ ] `country`: the country's formats (dates, times, numbers, currency), upper-casing and sorting by its tables, the
       code pages prepared and the keyboard layouts installed

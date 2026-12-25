@@ -33,10 +33,11 @@ FILEIO    A file with a long name made, written, read, sought, shared with
           dos64_open, dos64_read, dos64_write, dos64_seek, dos64_exec,
           dos64_lock, dos64_truncate, dos64_set_times,
           dos64_set_attributes, dos64_short_name, dos64_rename.
-DRIVES    Every drive: kind, file system, label, serial number, free space
-          and disk model, and the SUBST, JOIN and ASSIGN in effect.
+DRIVES    Every drive: kind, file system, label, serial number, free space,
+          long names, disk model and whether it can be removed, and the
+          SUBST, JOIN and ASSIGN in effect; DRIVES /E d: ejects a disk.
           dos64_get_drive_info, dos64_subst_path, dos64_join_path,
-          dos64_assigned, dos64_get_disk_model.
+          dos64_assigned, dos64_get_disk_model, dos64_ioctl.
 SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
           dos64_microseconds.
 BIGCLOCK  The time in big digits, each second, with the date, the time
