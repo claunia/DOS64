@@ -154,6 +154,22 @@ extern "C"
     /** The menu with the underlined letter @p letter, or -1. */
     int sap_menubar_find(const sap_menubar *bar, char letter);
 
+    /** Draws the menu bar on @p s; @p open is the menu shown open, or -1. @p width is the bar's width. */
+    void sap_menubar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+                          const sap_menubar *bar, int width, int open);
+
+    /** The letter Alt with a key gives, in upper case, or 0. */
+    char sap_alt_letter(uint16_t key, unsigned shift);
+
+    /**
+     * Runs a menu on the host's own event queue: draws the bar and the open menu, reads events until a command is
+     * chosen or the menu is left, and returns the command (0 for none). @p queue is the host's event queue,
+     * @p screen the surface to draw on, @p width by @p height its size, @p present called after drawing.
+     */
+    int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sap_theme *theme,
+                          const sap_menubar *bar, int width, int height, int menu, bool by_mouse, bool click_menus,
+                          sap_event_queue *queue, void (*present)(sap_rect));
+
     /** The alert icons. */
 #define SAP_ICON_NOTE 1  ///< Make note, and go on.
 #define SAP_ICON_READ 2  ///< Read the text: help.
