@@ -13278,3 +13278,46 @@ meant for another program.
   program never locks the screen, and `sap_draw_flush` is the only call that presents.
 
 What is left out stays left out until a program needs it; each addition is a decision of its own.
+
+### D406: The power timers stop the disks, blank the monitor, and sleep or switch off the computer after minutes unused
+
+2026-12-25. The user asked for the disks parked, the monitor turned off, the computer put to sleep and switched off
+after a time without use, each of them or none, set up with a program called PMSET. MS-DOS's POWER (D205) only rested
+the processor; APM's BIOS stopped the disks and the display by itself, which UEFI machines do not, so DOS64's kernel
+keeps four timers itself (`kernel/src/core/powertimer.c`, portable and unit tested, and its glue in `powersave.c`).
+
+The settings, in seconds and 0 for never: DISK, after a disk's own last read or write, until it is put on standby;
+MONITOR, after the last key or mouse movement, until the screen is blanked; SLEEP and OFF, after the last key, mouse
+movement or disk transfer, until the computer sleeps or switches off. Disk transfers keep the computer on, so that a
+long copy in a batch file is not cut short, but not the monitor. A program that only computes counts as unused, as on
+other systems; no call lets a program hold the timers off, as none was asked for. Every timer counts from when the
+settings were last set too, so a computer idle for an hour is not switched off the moment OFF is set to a minute.
+
+Where they are kept. CONFIG.SYS's new `POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m` gives them at start-up, in minutes up
+to a day, in any order, OFF or 0 for never and those left out never, as MOUSE= gives the mouse's speed (D272): the
+kernel's settings live in CONFIG.SYS, which CONFIGURE edits. `DOS64_SYS_POWER_TIMERS` (a public header change, which
+the user approved) reads and replaces them while DOS64 runs, in seconds, with the idle time and whether the computer can
+sleep or switch itself off; PMSET uses it and writes the POWERSAVE line for the next start.
+
+How they act. Keys reach the timers where every keyboard's keys meet (`physical_key`), and mice in their common report,
+counting only a movement, a turn of the wheel or a change of the buttons, as USB mice report while still. A tick
+callback queues a check once a second as deferred work, which does nothing while a file operation or a drive's command
+waits halfway (D156) or while it is itself waiting on a disk. Blanking fills the display black and lets the text and
+the graphics surfaces change unseen, as behind the start-up logo (D271), and draws everything again when it ends; the
+key that ends it is not typed, nor its repeats until it is let go, so that the key pressed to see the screen does
+nothing else. The native graphics mode, where programs and the VDM draw on the display themselves, cannot be hidden by
+filling it, so it is not blanked, until a later task keeps its drawing off the screen. GOP has no display power states;
+turning the monitor itself off waits for the native display drivers (M35).
+
+Disks. The block layer stamps each disk's last read or write; the check puts on standby each disk whose time has passed,
+through a new optional standby operation of the block drivers: AHCI sends ATA's STANDBY IMMEDIATE. A disk without one
+but with a SCSI operation, a USB disk, gets START STOP UNIT with the STANDBY power condition, from which SBC-3 has
+commands that reach the media make it active again, rather than a stop, which a USB disk may not undo by itself. The
+disk's cache is flushed first, and a flush of a disk on standby, which has nothing to write, is not sent, as it would
+spin the disk up; a disk that refuses is not asked again until its next transfer. NVMe's power states are a later task.
+
+Sleep and switching off. OFF calls the same `power_off()` as `DOS64_SYS_POWER_OFF`: the volumes closed, `\_PTS(5)` and
+S5, ending the programs that run, as the user asked for an automatic power-off. Sleep is ACPI's S3, which needs the
+waking vector, the processors' state saved and restored, and every driver brought back on resume (a suspend and resume
+callback in the driver ABI); until that is done the kernel refuses a SLEEP time as not supported, and the ROADMAP holds
+the tasks.

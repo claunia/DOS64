@@ -547,6 +547,8 @@ static void quiet_events(void)
     }
 }
 
+bool acpi_has_s5(void) { return have_s5; }
+
 void acpi_power_off(bool rtc_wake)
 {
     uint64_t control = 0;

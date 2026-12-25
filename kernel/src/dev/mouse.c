@@ -28,6 +28,7 @@
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/log.h"
+#include "core/powersave.h"
 #include "dev/mouse.h"
 #include "dev/ps2mouse.h"
 #include "dev/timer.h"
@@ -41,6 +42,7 @@ typedef struct
     uint8_t     kind, irq, buttons;
     bool        wheel;
     uint32_t    down;  ///< Its buttons down.
+    uint32_t    x, y;  ///< Where an absolute device last put the pointer.
 } device;
 
 static mouse_state       state;
@@ -172,7 +174,18 @@ static void report(int device, move_kind kind, int32_t dx, int32_t dy, uint32_t 
     uint64_t now   = timer_ticks();
     uint32_t down  = 0;
 
+    // A movement, a turn of the wheel or a button is a use, for the power timers (D406); a report of none is not.
+    if(dx || dy || dz || buttons != devices[device].down ||
+       (kind == MOVE_ABSOLUTE && (x != devices[device].x || y != devices[device].y)))
+        power_input();
+
     devices[device].down = buttons;
+
+    if(kind == MOVE_ABSOLUTE)
+    {
+        devices[device].x = x;
+        devices[device].y = y;
+    }
 
     // The access aids' TimeOut waits until neither the keys nor the mice are used.
     keyboard_mouse_used();

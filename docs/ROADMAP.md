@@ -2866,11 +2866,11 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       HELP topic, CONFIGURE page, the User's Guide's QEMU section, unit tests and the LEMU scenario `tests/lemu/qemuga`
 - `PMSET.EXE`, DOS64's power management, in `\DOS64` (D406): the disks parked, the monitor turned off, the computer put
   to sleep and switched off after minutes without use, each of them or none, as the user asked on 2026-12-25:
-  - [ ] The kernel's power timers: the time since the last key, mouse movement or disk transfer, and four settings in
+  - [x] The kernel's power timers: the time since the last key, mouse movement or disk transfer, and four settings in
         minutes, 0 for never: the disks' standby (DISK), the monitor's (MONITOR), sleep (SLEEP) and switching off
         (OFF); `POWERSAVE=` in CONFIG.SYS, and `DOS64_SYS_POWER_TIMERS` to read and change them (a public header
         change, approved by the user); unit tested
-  - [ ] The monitor: the screen blanked after MONITOR minutes, in text modes and in graphics modes drawn from a
+  - [x] The monitor: the screen blanked after MONITOR minutes, in text modes and in graphics modes drawn from a
         surface, and drawn again by a key, which wakes it and is not typed, or by the mouse
   - [ ] The monitor in the native graphics mode, whose display programs and the VDM draw on themselves: their drawing
         kept off the screen while it is blank
@@ -2880,7 +2880,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
         with the STANDBY power condition to USB's; the next transfer spins them up again
   - [ ] The disks: NVMe's, put in a non-operational power state after DISK minutes, or handed to its autonomous power
         state transitions (APST) with DISK as their idle time
-  - [ ] Switching off after OFF minutes: the volumes closed and the computer off through ACPI's S5, as `POWER_OFF`
+  - [x] Switching off after OFF minutes: the volumes closed and the computer off through ACPI's S5, as `POWER_OFF`
         does
   - [ ] Sleep, ACPI's S3, the kernel's part: `\_PTS(3)`, the SLP_TYP of `\_S3`, the FACS's waking vector pointing at
         a real-mode trampoline that returns to long mode, the processors' state (control registers, GDT, IDT, MSRs, the

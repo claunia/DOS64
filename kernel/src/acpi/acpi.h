@@ -189,6 +189,9 @@ bool acpi_floppy_info(acpi_floppy *out);
  */
 void acpi_power_off(bool rtc_wake);
 
+/** Whether the firmware describes the S5 sleep state, which acpi_power_off() enters. */
+bool acpi_has_s5(void);
+
 /** Switches the firmware into ACPI mode (SCI_EN) through the FADT's SMI command, if it is not there yet. */
 void acpi_enable_mode(void);
 

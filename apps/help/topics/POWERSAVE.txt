@@ -1,0 +1,52 @@
+.topic POWERSAVE
+.title POWERSAVE (CONFIG.SYS)
+Sets when the disks stand by, the monitor is turned off, the computer
+sleeps and it switches itself off, after minutes without use.
+
+  POWERSAVE=[DISK:time][,MONITOR:time][,SLEEP:time][,OFF:time]
+
+  DISK     Minutes after a disk's last read or write before its motor is
+           stopped; the next read or write starts it again.
+  MONITOR  Minutes without a key or the mouse before the screen goes
+           black; a key or the mouse shows it again.
+  SLEEP    Minutes without a key, the mouse or a disk before the computer
+           goes to sleep.
+  OFF      Minutes without them before the computer switches itself off.
+  time     1 to 1440 minutes, or OFF (or 0) for never.
+
+A time left out is never, as is each without POWERSAVE.
+.page Notes
+Programs read and change these times while DOS64 runs with the SDK's
+dos64_set_power_timers.
+
+Each time counts from start-up, or from the last use it watches: the
+monitor's from the last key or movement of the mouse, a disk's from its
+own last read or write, and those of sleep and switching off from the
+last key, mouse or disk. A program that works without reading the
+keyboard or the disks, such as a demo, does not keep the monitor on.
+
+The key that shows the blank screen again is not typed. In a graphics
+mode where a program draws on the display itself, as the VDM does, the
+screen is not blanked.
+
+The disks stopped are those on SATA (AHCI) controllers, sent ATA's
+STANDBY IMMEDIATE, and USB disks, sent the SCSI command that puts them on
+standby. Other disks are left running.
+
+Switching off closes the volumes and turns the computer off, ending the
+programs that run. A computer that cannot sleep
+refuses a SLEEP time with "Error in CONFIG.SYS line n", as it does any
+other value that is none of these.
+
+With a menu, the POWERSAVE line of the item chosen applies, and when
+there are several the last one does.
+
+Related: <POWER>, <CONFIG.SYS>
+.page Examples
+  POWERSAVE=DISK:10,MONITOR:5
+    Stops the disks 10 minutes after their last use, and turns the
+    screen black after 5 minutes without a key or the mouse.
+
+  POWERSAVE=MONITOR:15,OFF:120
+    Turns the screen black after 15 minutes, and switches the computer
+    off after two hours without use.

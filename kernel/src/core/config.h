@@ -62,11 +62,12 @@ extern "C"
         CONFIG_STACKS,
         CONFIG_SUBMENU,
         CONFIG_SWITCHES,
-        CONFIG_TZ,        ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
-        CONFIG_RTC,       ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
-        CONFIG_MOUSE,     ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
-        CONFIG_HOSTNAME,  ///< HOSTNAME=name: the computer's name on networks (D390).
-        CONFIG_IFS,       ///< IFS=file parameters: a file system driver, in order with DEVICE= (D392).
+        CONFIG_TZ,         ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
+        CONFIG_RTC,        ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
+        CONFIG_MOUSE,      ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
+        CONFIG_HOSTNAME,   ///< HOSTNAME=name: the computer's name on networks (D390).
+        CONFIG_IFS,        ///< IFS=file parameters: a file system driver, in order with DEVICE= (D392).
+        CONFIG_POWERSAVE,  ///< POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m: the power timers, in minutes (D406).
 
         // DR-DOS's: labels, jumps and subroutines, messages, and choices.
         CONFIG_LABEL,  ///< :name, its name in name.
@@ -173,6 +174,21 @@ extern "C"
      * not a number in its range, or there are more than four.
      */
     bool config_mouse(const config_line *line, config_mouse_settings *settings);
+
+    /** POWERSAVE='s settings, in minutes; 0 for never, as for a time left out. */
+    typedef struct
+    {
+        unsigned disk, monitor, sleep, off;
+    } config_powersave_settings;
+
+#define CONFIG_POWERSAVE_MOST 1440  ///< The most minutes a POWERSAVE= time takes: a day.
+
+    /**
+     * POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m, in any order, with commas or blanks between, each time in minutes, 0 or
+     * OFF for never, and those left out never. False for a name that is none of them, one given twice, or a time that
+     * is not a number up to CONFIG_POWERSAVE_MOST or OFF.
+     */
+    bool config_powersave(const config_line *line, config_powersave_settings *settings);
 
     /** An ON or OFF value. False when it is neither. */
     bool config_on_off(const config_line *line, bool *on);

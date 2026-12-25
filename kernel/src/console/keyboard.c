@@ -52,6 +52,7 @@
 #include "console/showsounds.h"
 #include "core/log.h"
 #include "core/power.h"
+#include "core/powersave.h"
 #include "core/work.h"
 #include "dev/mouse.h"
 #include "dev/ps2kbd.h"
@@ -783,8 +784,24 @@ static void aid_tick(uint64_t ticks)
 
 /** Every keyboard's keys, PS/2 and USB, go through the aids first. */
 /** A key of any keyboard: PS/2, USB or SerialKeys'. */
+static int woken_key = -1;  ///< The key that showed the blank screen again, held, kept from the program (D406).
+
 static void physical_key(kbd_event event)
 {
+    // A key that shows the blank screen again is not typed, nor its repeats, until it is let go.
+    if(woken_key == event.key)
+    {
+        if(event.released) woken_key = -1;
+
+        return;
+    }
+
+    if(power_input() && !event.released)
+    {
+        woken_key = event.key;
+        return;
+    }
+
     // Esc takes the start-up logo away, to show what DOS64 wrote behind it, and goes no further (D271).
     if(event.key == KEY_ESCAPE && screen_logo_shown())
     {

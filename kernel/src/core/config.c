@@ -74,6 +74,7 @@ static const struct
     {  "MENUDEFAULT", CONFIG_MENUDEFAULT},
     {     "MENUITEM",    CONFIG_MENUITEM},
     {        "MOUSE",       CONFIG_MOUSE},
+    {    "POWERSAVE",   CONFIG_POWERSAVE},
     {      "NUMLOCK",     CONFIG_NUMLOCK},
     {          "SET",         CONFIG_SET},
     {        "SHELL",       CONFIG_SHELL},
@@ -681,6 +682,59 @@ bool config_mouse(const config_line *line, config_mouse_settings *settings)
         if(at >= line->value_length) return true;
 
         if(line->value[at++] != ',') return false;
+    }
+}
+
+bool config_powersave(const config_line *line, config_powersave_settings *settings)
+{
+    static const char *const names[4]  = {"DISK", "MONITOR", "SLEEP", "OFF"};
+    unsigned                *fields[4] = {&settings->disk, &settings->monitor, &settings->sleep, &settings->off};
+    bool                     given[4]  = {false, false, false, false};
+    size_t                   at        = 0;
+
+    *settings = (config_powersave_settings){0, 0, 0, 0};
+
+    for(;;)
+    {
+        while(at < line->value_length && (is_blank(line->value[at]) || line->value[at] == ',')) at++;
+
+        if(at >= line->value_length) return true;
+
+        // NAME:time.
+        size_t name = at;
+
+        while(at < line->value_length && line->value[at] != ':' && line->value[at] != ',' && !is_blank(line->value[at]))
+            at++;
+
+        size_t name_length = at - name;
+
+        if(at >= line->value_length || line->value[at] != ':') return false;
+
+        size_t time = ++at;
+
+        while(at < line->value_length && line->value[at] != ',' && !is_blank(line->value[at])) at++;
+
+        int field = -1;
+
+        for(int i = 0; i < 4; i++)
+            if(config_name_is(line->value + name, name_length, names[i])) field = i;
+
+        if(field < 0 || given[field]) return false;
+
+        given[field] = true;
+
+        if(config_name_is(line->value + time, at - time, "OFF")) continue;
+
+        char text[8];
+        bool ok = at - time < sizeof(text);
+
+        if(!ok) return false;
+
+        base_memcpy(text, line->value + time, at - time);
+        text[at - time] = '\0';
+        *fields[field]  = parse_unsigned(text, &ok);
+
+        if(!ok || *fields[field] > CONFIG_POWERSAVE_MOST) return false;
     }
 }
 

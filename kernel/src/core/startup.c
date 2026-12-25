@@ -38,6 +38,7 @@
 #include "core/drivers.h"
 #include "core/log.h"
 #include "core/nls.h"
+#include "core/powersave.h"
 #include "core/startup.h"
 #include "core/syscall.h"
 #include "core/tz.h"
@@ -491,6 +492,24 @@ static bool apply(void *context, const config_line *line)
                 error_at(line);
             else
                 base_strlcpy(host_name, name, sizeof(host_name));
+
+            break;
+        }
+        case CONFIG_POWERSAVE:
+        {
+            // The power timers, in minutes (D406).
+            config_powersave_settings minutes;
+
+            if(!config_powersave(line, &minutes))
+            {
+                error_at(line);
+                break;
+            }
+
+            power_timer_settings seconds = {minutes.disk * 60, minutes.monitor * 60, minutes.sleep * 60,
+                                            minutes.off * 60};
+
+            if(!power_timers_configure(&seconds)) error_at(line);
 
             break;
         }

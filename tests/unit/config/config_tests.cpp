@@ -317,6 +317,37 @@ TEST(Config, ReadsNumbersAndSwitches)
     EXPECT_FALSE(config_on_off(&(const config_line &)parse("BREAK=maybe"), &on));
 }
 
+TEST(Config, ReadsThePowerTimers)
+{
+    config_powersave_settings p;
+
+    ASSERT_TRUE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:10,MONITOR:5,SLEEP:30,OFF:60"), &p));
+    EXPECT_EQ(parse("POWERSAVE=DISK:10").directive, CONFIG_POWERSAVE);
+    EXPECT_EQ(p.disk, 10u);
+    EXPECT_EQ(p.monitor, 5u);
+    EXPECT_EQ(p.sleep, 30u);
+    EXPECT_EQ(p.off, 60u);
+
+    // Any order, blanks or commas, names in any case, OFF or 0 for never, and those left out never.
+    ASSERT_TRUE(config_powersave(&(const config_line &)parse("POWERSAVE off:1440  monitor:OFF, Disk:0"), &p));
+    EXPECT_EQ(p.off, 1440u);
+    EXPECT_EQ(p.monitor, 0u);
+    EXPECT_EQ(p.disk, 0u);
+    EXPECT_EQ(p.sleep, 0u);
+    ASSERT_TRUE(config_powersave(&(const config_line &)parse("POWERSAVE="), &p));
+    EXPECT_EQ(p.monitor, 0u);
+
+    // Unknown names, repeated ones, times past a day or not numbers, and names without a time.
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=SCREEN:5"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:5,DISK:6"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:1441"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:-1"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:5m"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:"), &p));
+    EXPECT_FALSE(config_powersave(&(const config_line &)parse("POWERSAVE=DISK:99999999999"), &p));
+}
+
 TEST(Config, ReadsTheMouseSpeed)
 {
     config_mouse_settings m;

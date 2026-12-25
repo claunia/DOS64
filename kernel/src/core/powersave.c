@@ -33,7 +33,14 @@
 
 #include "acpi/acpi.h"
 #include "acpi/aml.h"
+#include "arch/cpu.h"
+#include "block/block.h"
+#include "console/screen.h"
+#include "core/kernel.h"
+#include "core/log.h"
+#include "core/power.h"
 #include "core/powersave.h"
+#include "core/powertimer.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/timer.h"
@@ -145,8 +152,177 @@ static int64_t sys_power_status(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), &out, sizeof(out));
 }
 
+// ----- The power timers (D406)
+
+static power_timer_state timers;
+static volatile bool     check_queued;
+static bool              checking;
+
+bool power_input(void)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    bool     shown = screen_blank();
+
+    if(power_timer_input(&timers, timer_ticks()) || shown) screen_set_blank(false);
+
+    cpu_restore_flags(flags);
+    return shown;
+}
+
+static void on_transfer(uint64_t tick)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    power_timer_transfer(&timers, tick);
+    cpu_restore_flags(flags);
+}
+
+static bool can_off(void) { return acpi_has_s5() || (boot_info && boot_info->uefi_runtime_services_virtual); }
+
+/** Puts on standby the disks whose time has passed since their last transfer. */
+static void check_disks(uint64_t now)
+{
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *d = block_get(i);
+
+        // A disk that could not is not asked again until its next transfer.
+        if(!d || d->parent || d->kind != BLOCK_DISK || d->standing_by || d->standby_failed ||
+           !power_timer_disk_due(&timers, d->last_transfer, now))
+            continue;
+
+        block_status status = block_standby(d);
+
+        if(status != BLOCK_UNSUPPORTED)
+            klog("power", "%s: %s", d->name, status == BLOCK_OK ? "on standby" : "cannot stand by");
+    }
+}
+
+/** Once a second, from the deferred work: what the timers say is due. */
+static void check(void *argument)
+{
+    (void)argument;
+    check_queued = false;
+
+    // Not on top of a half done file operation or command to a drive, and not inside itself while a disk waits.
+    if(checking || work_is_busy()) return;
+
+    checking = true;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    uint64_t now   = timer_ticks();
+    unsigned due   = power_timer_due(&timers, now);
+
+    // A screen that cannot be blanked, in the native graphics mode, is tried again later.
+    if(due & POWER_TIMER_BLANK)
+    {
+        if(screen_set_blank(true))
+            klog("power", "the monitor is blank");
+        else
+            timers.blank = false;
+    }
+    else if(timers.blank && !screen_blank())
+        timers.blank = false;
+
+    cpu_restore_flags(flags);
+
+    if(timers.settings.disk) check_disks(now);
+
+    if(due & POWER_TIMER_OFF)
+    {
+        klog("power", "switching off after %u seconds without use", timers.settings.off);
+        power_off();
+    }
+
+    checking = false;
+}
+
+static void on_tick(uint64_t ticks)
+{
+    if(ticks % TIMER_HZ || check_queued) return;
+
+    check_queued = work_defer(check, NULL);
+}
+
+/** Checks new settings: false, with the error in @p error, for one this computer cannot keep. */
+static bool timers_valid(const power_timer_settings *s, int64_t *error)
+{
+    *error = SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(s->disk > POWER_TIMER_MOST || s->monitor > POWER_TIMER_MOST || s->sleep > POWER_TIMER_MOST ||
+       s->off > POWER_TIMER_MOST)
+        return false;
+
+    // Sleep (ACPI's S3) is not done yet.
+    *error = SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+
+    if(s->sleep || (s->off && !can_off())) return false;
+
+    return true;
+}
+
+bool power_timers_configure(const power_timer_settings *settings)
+{
+    int64_t error;
+
+    if(!timers_valid(settings, &error)) return false;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    power_timer_set(&timers, settings, timer_ticks());
+    cpu_restore_flags(flags);
+    return true;
+}
+
+static int64_t sys_power_timers(syscall_frame *frame)
+{
+    const void *in  = (const void *)SYSCALL_ARG0(frame);
+    void       *out = (void *)SYSCALL_ARG1(frame);
+    uint32_t    size;
+    int64_t     status;
+
+    if(out)
+    {
+        if((status = user_read(&size, out, sizeof(size))) < 0) return status;
+
+        if(size < sizeof(dos64_power_timers)) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+        uint64_t           now = timer_ticks();
+        dos64_power_timers old = {.size    = sizeof(old),
+                                  .disk    = timers.settings.disk,
+                                  .monitor = timers.settings.monitor,
+                                  .sleep   = timers.settings.sleep,
+                                  .off     = timers.settings.off,
+                                  .idle    = power_timer_idle(&timers, now),
+                                  .flags   = (can_off() ? DOS64_POWER_CAN_OFF : 0u) |
+                                             (screen_blank() ? DOS64_POWER_BLANK : 0u)};
+
+        if((status = user_write(out, &old, sizeof(old))) < 0) return status;
+    }
+
+    if(!in) return 0;
+
+    dos64_power_timers wanted;
+
+    if((status = user_read(&wanted, in, sizeof(wanted))) < 0) return status;
+
+    if(wanted.size < sizeof(wanted)) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+    power_timer_settings settings = {wanted.disk, wanted.monitor, wanted.sleep, wanted.off};
+
+    if(!timers_valid(&settings, &status)) return status;
+
+    power_timers_configure(&settings);
+    return 0;
+}
+
 void power_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_POWER_SETTING, sys_power_setting);
     syscall_register(DOS64_SYS_POWER_STATUS, sys_power_status);
+    syscall_register(DOS64_SYS_POWER_TIMERS, sys_power_timers);
+
+    power_timer_init(&timers, timer_ticks());
+    block_on_transfer = on_transfer;
+    timer_on_tick(on_tick);
 }
