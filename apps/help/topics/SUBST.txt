@@ -31,6 +31,9 @@ Exit codes:
   1  A parameter was wrong, the path was not found, or the drive was not
      ready.
 
+A directory with characters the active code page lacks in its name is
+listed by its short name, which can be typed, as DIR shows it.
+
 Related: <JOIN>, <ASSIGN>, <TRUENAME>, <LASTDRIVE>
 .page Examples
   SUBST P: C:\PROJECTS\DOS64\SOURCES

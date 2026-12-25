@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 
 static void usage(void)
 {
@@ -55,10 +56,12 @@ static bool drive_letter(const char *text, int *drive)
 /** Lists the SUBST drives as "X: => C:\DIR". */
 static int list(void)
 {
-    char path[1024];
+    char path[1024], shown[1040];
 
+    // Each name the code page does not spell by its alias, as DIR lists it.
     for(int drive = 1; drive <= 26; drive++)
-        if(dos64_subst_path(drive, path, sizeof(path)) >= 0) printf("%c: => %s\n", 'A' + drive - 1, path);
+        if(dos64_subst_path(drive, path, sizeof(path)) >= 0)
+            printf("%c: => %s\n", 'A' + drive - 1, shell_list_path(path, shown, sizeof(shown)));
 
     return 0;
 }

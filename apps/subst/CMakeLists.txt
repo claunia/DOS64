@@ -16,11 +16,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds SUBST.EXE with the DOS64 SDK.
+# Builds SUBST.EXE with the DOS64 SDK; names the code page does not spell are shown by their aliases, with lib/shell's
+# listings, as DIR shows them.
 
 cmake_minimum_required(VERSION 3.25)
 project(subst LANGUAGES C)
 
-add_executable(subst subst.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(subst subst.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+                     "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(subst PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(subst PRIVATE -Wall -Wextra)
 set_target_properties(subst PROPERTIES OUTPUT_NAME SUBST SUFFIX ".EXE" C_STANDARD 17)
