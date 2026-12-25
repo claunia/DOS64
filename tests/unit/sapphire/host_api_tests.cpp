@@ -265,6 +265,26 @@ void host_draw_text_measure(host_program *p, void *font, const char *text, size_
     *height = g_measure[1];
 }
 
+int host_draw_text_ex(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                      uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba,
+                      const void *attr)
+{
+    record("host_draw_text_ex", p);
+    g_call.ptrs = {font, text, attr};
+    g_call.ints = {x, y, (int64_t)length, fr, fg, fb, fa, br, bg, bb, ba};
+    return g_return_int;
+}
+
+void host_draw_text_measure_ex(host_program *p, void *font, const char *text, size_t length, int *w, int *height,
+                               const void *attr)
+{
+    record("host_draw_text_measure_ex", p);
+    g_call.ptrs = {font, text, attr};
+    g_call.ints = {(int64_t)length};
+    *w      = g_measure[0];
+    *height = g_measure[1];
+}
+
 void *host_draw_bitmap_new(host_program *p, int w, int height)
 {
     record("host_draw_bitmap_new", p);
@@ -557,6 +577,8 @@ TEST_F(HostApiTest, TableIsFullyPopulated)
     EXPECT_NE(api.draw_png, nullptr);
     EXPECT_NE(api.draw_text, nullptr);
     EXPECT_NE(api.draw_text_measure, nullptr);
+    EXPECT_NE(api.draw_text_ex, nullptr);
+    EXPECT_NE(api.draw_text_measure_ex, nullptr);
     EXPECT_NE(api.draw_bitmap_new, nullptr);
     EXPECT_NE(api.draw_bitmap_free, nullptr);
     EXPECT_NE(api.draw_copy, nullptr);
@@ -831,6 +853,35 @@ TEST_F(HostApiTest, TextDrawFlattensBothColoursAndReturnsTheHostResult)
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{2}));
     EXPECT_EQ(w, 33);
     EXPECT_EQ(h, 14);
+}
+
+TEST_F(HostApiTest, TextExPassesTheAttrThroughAndFlattensBothColours)
+{
+    g_return_int = 42;
+    sap_font     *font = (sap_font *)0x777;
+    sap_text_attr attr{SAP_TEXT_BOLD, SAP_TEXT_ROTATE_90, SAP_TEXT_ALIGN_CENTER, 20, SAP_TEXT_ENCODING_UTF8, 437};
+
+    int rc = api.draw_text_ex(api.ctx, font, 1, 2, "Hi", 2, {3, 4, 5, 6}, {7, 8, 9, 10}, &attr);
+    EXPECT_EQ(rc, 42);
+    EXPECT_EQ(g_call.name, "host_draw_text_ex");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0x777);
+    EXPECT_EQ(g_call.ptrs[2], &attr) << "the attr passes through, read in the program's memory (D403)";
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10}));
+
+    g_measure[0] = 33;
+    g_measure[1] = 14;
+    int w = 0, h = 0;
+    api.draw_text_measure_ex(api.ctx, font, "Hi", 2, &w, &h, &attr);
+    EXPECT_EQ(g_call.name, "host_draw_text_measure_ex");
+    EXPECT_EQ(g_call.ptrs[2], &attr);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{2}));
+    EXPECT_EQ(w, 33);
+    EXPECT_EQ(h, 14);
+
+    /* A NULL attr passes as NULL: the defaults. */
+    api.draw_text_ex(api.ctx, font, 1, 2, "Hi", 2, {3, 4, 5, 6}, {7, 8, 9, 10}, nullptr);
+    EXPECT_EQ(g_call.name, "host_draw_text_ex");
+    EXPECT_EQ(g_call.ptrs[2], nullptr);
 }
 
 TEST_F(HostApiTest, BitmapUploadFlattensTheStruct)

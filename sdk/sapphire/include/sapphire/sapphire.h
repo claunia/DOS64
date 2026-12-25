@@ -129,6 +129,46 @@ extern "C"
         SAP_RESTYPE_DATA = 8
     } sap_resource_type;
 
+    /* ----- Text attributes (D269), mirroring the host's own sap_text_attr field for field. */
+
+    /** The text effects, as GEM's vst_effects gave them: a bitmask for sap_text_attr's effects. */
+    #define SAP_TEXT_BOLD       0x01u  ///< Thickened: every ink pixel is also plotted one to the right.
+    #define SAP_TEXT_LIGHT      0x02u  ///< Thinned: only every other ink pixel is plotted.
+    #define SAP_TEXT_ITALIC     0x04u  ///< Slanted: the upper rows shift right.
+    #define SAP_TEXT_UNDERLINED 0x08u  ///< A line under the text.
+    #define SAP_TEXT_OUTLINED   0x10u  ///< Hollow: only the ink's edge pixels are plotted.
+
+    /** The right-angle rotations, as GEM's vst_rotation gave them in tenths of degrees: quarter turns
+     *  clockwise, for sap_text_attr's rotation. */
+    #define SAP_TEXT_ROTATE_0   0u
+    #define SAP_TEXT_ROTATE_90  1u  ///< The text reads top to bottom.
+    #define SAP_TEXT_ROTATE_180 2u  ///< The text reads right to left, upside down.
+    #define SAP_TEXT_ROTATE_270 3u  ///< The text reads bottom to top.
+
+    /** The text alignments within the attr's box. */
+    #define SAP_TEXT_ALIGN_LEFT   0u
+    #define SAP_TEXT_ALIGN_CENTER 1u
+    #define SAP_TEXT_ALIGN_RIGHT  2u
+    #define SAP_TEXT_JUSTIFY      3u  ///< The characters spread so the text fills the box.
+
+    /** The text encodings. */
+    #define SAP_TEXT_ENCODING_DEFAULT   0u  ///< Each path's own: bitmap bytes are code-page codes, TrueType text is UTF-8.
+    #define SAP_TEXT_ENCODING_CODEPAGE  1u  ///< The bytes are codes of the attr's code page.
+    #define SAP_TEXT_ENCODING_UTF8      2u  ///< The text is UTF-8.
+
+    /** Attributes for sap_draw_text_ex() and sap_draw_text_measure_ex() (D269). NULL means the defaults.
+     *  The host reads this struct in the program's memory (D403), so it mirrors the host's own
+     *  sap_text_attr field for field. */
+    typedef struct
+    {
+        unsigned effects;    ///< A bitmask of SAP_TEXT_*.
+        unsigned rotation;   ///< A SAP_TEXT_ROTATE_* value: quarter turns clockwise.
+        unsigned alignment;  ///< A SAP_TEXT_ALIGN_* value; needs box_width to take effect.
+        int      box_width;  ///< The box to align within, in Sapphire pixels; 0: no box.
+        unsigned encoding;   ///< A SAP_TEXT_ENCODING_* value.
+        uint16_t codepage;   ///< The code page for the encoding; 0: 437, the system's default.
+    } sap_text_attr;
+
     /**
      * The host's function table (D343, D402, D403). SAPPHIRE.EXE fills this in and passes it to the .APP's entry
      * point. The bindings call through it; the host carries each call out with the components of lib/sapphire.
@@ -249,6 +289,17 @@ extern "C"
         void (*resource_font_free)(void *ctx, sap_font *f);
         sap_bitmap *(*resource_image)(void *ctx, int resource_id);
         sap_bitmap *(*resource_icon)(void *ctx, int icon_id, int width, int height);
+
+        /* ----- Text with attributes (D269), appended so older programs' tables keep their layout. */
+
+        /** Draws text with @p attr's effects, rotation, box and encoding (NULL: the defaults); returns
+         *  the pen's x after it, or, under a rotation, the x just past the rotated block's right edge. */
+        int (*draw_text_ex)(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,
+                            sap_colour foreground, sap_colour background, const sap_text_attr *attr);
+
+        /** Measures text with @p attr's attributes (NULL: the defaults): the block's extent. */
+        void (*draw_text_measure_ex)(void *ctx, sap_font *font, const char *text, size_t length, int *w, int *height,
+                                     const sap_text_attr *attr);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

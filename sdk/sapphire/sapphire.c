@@ -232,6 +232,27 @@ void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text, size
     h->api->draw_text_measure(h->api->ctx, font, text, length, w, height);
 }
 
+int sap_draw_text_ex(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text,
+                     size_t length, sap_colour foreground, sap_colour background, const sap_text_attr *attr)
+{
+    if(!h || !h->api->draw_text_ex) return x;
+    int result = h->api->draw_text_ex(h->api->ctx, font, x, y, text, length, foreground, background, attr);
+    (void)s;
+    return result;
+}
+
+void sap_draw_text_measure_ex(sap_handle *h, sap_font *font, const char *text, size_t length, int *w,
+                              int *height, const sap_text_attr *attr)
+{
+    if(!h || !h->api->draw_text_measure_ex)
+    {
+        if(w) *w = 0;
+        if(height) *height = 0;
+        return;
+    }
+    h->api->draw_text_measure_ex(h->api->ctx, font, text, length, w, height, attr);
+}
+
 void sap_draw_flush(sap_handle *h, sap_rect r)
 {
     if(!h || !h->api->draw_flush) return;

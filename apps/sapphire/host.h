@@ -103,6 +103,12 @@ extern "C"
     int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
                        uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
     void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height);
+    /* The attr is the program's sap_text_attr, read in the program's memory (D403), as menu trees are. */
+    int  host_draw_text_ex(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                           uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba,
+                           const void *attr);
+    void host_draw_text_measure_ex(host_program *p, void *font, const char *text, size_t length, int *w,
+                                   int *height, const void *attr);
 
     /* ----- Bitmaps. */
 

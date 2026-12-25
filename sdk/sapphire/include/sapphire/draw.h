@@ -102,6 +102,17 @@ extern "C"
     /** Measures @p length bytes of UTF-8 @p text in @p font: its width and height. */
     void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text, size_t length, int *w, int *height);
 
+    /** Draws @p length bytes of @p text from @p x, @p y with @p attr's effects, rotation, box and encoding
+     *  (NULL: the defaults, as sap_draw_text()). Returns the pen's x after it, or, under a rotation, the x
+     *  just past the rotated block's right edge (D269). */
+    int sap_draw_text_ex(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text,
+                         size_t length, sap_colour foreground, sap_colour background, const sap_text_attr *attr);
+
+    /** Measures @p length bytes of @p text in @p font with @p attr's attributes (NULL: the defaults, as
+     *  sap_draw_text_measure()): the block's extent, the box's when @p attr has one (D269). */
+    void sap_draw_text_measure_ex(sap_handle *h, sap_font *font, const char *text, size_t length, int *w,
+                                  int *height, const sap_text_attr *attr);
+
     /** Tells the host the program has finished drawing the rectangle @p r; the host presents it. */
     void sap_draw_flush(sap_handle *h, sap_rect r);
 

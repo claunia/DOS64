@@ -178,6 +178,19 @@ static void api_draw_text_measure(void *ctx, sap_font *font, const char *text, s
     host_draw_text_measure((host_program *)ctx, font, text, length, w, height);
 }
 
+static int api_draw_text_ex(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,
+                            sap_colour foreground, sap_colour background, const sap_text_attr *attr)
+{
+    return host_draw_text_ex((host_program *)ctx, font, x, y, text, length, foreground.r, foreground.g, foreground.b,
+                             foreground.a, background.r, background.g, background.b, background.a, attr);
+}
+
+static void api_draw_text_measure_ex(void *ctx, sap_font *font, const char *text, size_t length, int *w,
+                                     int *height, const sap_text_attr *attr)
+{
+    host_draw_text_measure_ex((host_program *)ctx, font, text, length, w, height, attr);
+}
+
 /* ----- Bitmaps. */
 
 static sap_bitmap *api_draw_bitmap_new(void *ctx, int w, int height)
@@ -452,4 +465,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->resource_font_free  = api_resource_font_free;
     api->resource_image      = api_resource_image;
     api->resource_icon       = api_resource_icon;
+
+    api->draw_text_ex         = api_draw_text_ex;
+    api->draw_text_measure_ex = api_draw_text_measure_ex;
 }

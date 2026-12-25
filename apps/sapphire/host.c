@@ -582,6 +582,21 @@ void host_draw_text_measure(host_program *p, void *font, const char *text, size_
     sap_font_measure(find_font(p, font), text, length, w, height);
 }
 
+int host_draw_text_ex(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                      uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba,
+                      const void *attr)
+{
+    /* The program's sap_text_attr, read in its memory (D403); it mirrors the host's own field for field. */
+    return sap_draw_text_ex(&p->screen, find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
+                            to_colour(br, bg, bb, ba), (const sap_text_attr *)attr);
+}
+
+void host_draw_text_measure_ex(host_program *p, void *font, const char *text, size_t length, int *w, int *height,
+                               const void *attr)
+{
+    sap_font_measure_ex(find_font(p, font), text, length, w, height, (const sap_text_attr *)attr);
+}
+
 /* ----- Bitmaps. */
 
 void *host_draw_bitmap_new(host_program *p, int w, int height)
