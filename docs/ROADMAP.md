@@ -2563,7 +2563,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `service`: a multiplex service offered by a TSR and called by another program
 - [ ] `chardev`: a character device driver of a high-resolution timer, read and set by a program through IOCTLs, after
       Open Watcom's and the MS OS/2 DDK's timer and serial drivers
-- [ ] `ramdisk`: a block device driver of a RAM disk of a size given in `CONFIG.SYS`, after the MS OS/2 DDK's disk
+- [x] `ramdisk`: a block device driver of a RAM disk of a size given in `CONFIG.SYS`, after the MS OS/2 DDK's disk
       driver
 
 ### Games

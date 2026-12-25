@@ -200,6 +200,9 @@ and a timer hook writes the file.
 time stamp counter, which reads as a line of text and is set by writing a number to it; and `TIMER.EXE`, which reads
 it, sets it and times a wait with it.
 
+`ramdisk`:: `RAMDISK.SYS`, a driver of a block device: a disk in memory, of the size its `DEVICE=` line gives in
+kilobytes, which it formats with FAT as it loads, and which gets the next free drive letter.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 

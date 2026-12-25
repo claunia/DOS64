@@ -219,6 +219,10 @@ build chardev/timer.sys: linkdriver build/timerdrv.obj
 build build/timer.obj: cc chardev/timer.c
 build chardev/timer.exe: link build/timer.obj
 
+build build/ramdisk.obj: cc ramdisk/ramdisk.c
+  cflags = -O2 -Wall -mgeneral-regs-only
+build ramdisk/ramdisk.sys: linkdriver build/ramdisk.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
@@ -230,5 +234,5 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $
     ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe service/service.exe $
-    service/caller.exe chardev/timer.sys chardev/timer.exe
+    service/caller.exe chardev/timer.sys chardev/timer.exe ramdisk/ramdisk.sys
 default all

@@ -21,7 +21,7 @@ set(samples
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)
 
 # The samples of the network, the TSRs and the drivers.
-list(APPEND samples ping chat netuse sniffer snap service chardev)
+list(APPEND samples ping chat netuse sniffer snap service chardev ramdisk)
 
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})

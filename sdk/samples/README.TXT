@@ -220,6 +220,10 @@ CHARDEV   TIMER.SYS, a driver of TIMER$, a timer of microseconds from the
           TIMER.EXE, which reads it, sets it and times a wait with it:
           DEVLOAD CHARDEV\TIMER.SYS, then CHARDEV\TIMER [microseconds].
           <dos64/driver.h>: dos64k_add_char_device, dos64k_ticks.
+RAMDISK   RAMDISK.SYS, a driver of a block device: a disk in memory,
+          formatted with FAT, of the size given in kilobytes:
+          DEVICE=C:\DEV\SAMPLES\RAMDISK\RAMDISK.SYS 4096 in CONFIG.SYS.
+          <dos64/driver.h>: dos64k_add_block_device, dos64k_alloc.
 
 Languages
 HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends

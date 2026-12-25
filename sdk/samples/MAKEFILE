@@ -56,7 +56,7 @@ PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe sn
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
-OTHERS += chardev/timer.sys
+OTHERS += chardev/timer.sys ramdisk/ramdisk.sys
 
 all: $(PROGRAMS) $(OTHERS)
 
@@ -93,11 +93,17 @@ chardev/timerdrv.obj: chardev/timerdrv.c
 chardev/timer.sys: chardev/timerdrv.obj
 	$(CC) -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $< -o $@ -ldos64krnl
 
+ramdisk/ramdisk.obj: ramdisk/ramdisk.c
+	$(CC) -O2 -Wall -mgeneral-regs-only -c $< -o $@
+
+ramdisk/ramdisk.sys: ramdisk/ramdisk.obj
+	$(CC) -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $< -o $@ -ldos64krnl
+
 # SERVICE and CALLER share the service's header.
 service/service.exe service/caller.exe: service/notes.h
 
 clean:
 	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj $(PROGRAMS:.exe=.dbg) $(PROGRAMS:.exe=.pdb) \
-	      httpget/httpget.dbg httpget/httpget.pdb chardev/timerdrv.obj
+	      httpget/httpget.dbg httpget/httpget.pdb chardev/timerdrv.obj ramdisk/ramdisk.obj
 
 .PHONY: all clean
