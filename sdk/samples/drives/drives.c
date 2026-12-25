@@ -18,10 +18,23 @@
 
 #include <dos64.h>
 
+/**
+ * The critical-error handler: an empty CD-ROM drive, or a disk that went away, is "not ready". Answering Fail makes
+ * the call return an error, which the list shows, where DOS64 would otherwise ask the user "Abort, Retry, Fail?".
+ */
+static int fail(const dos64_critical_error *error)
+{
+    (void)error;
+
+    return DOS64_CRITICAL_FAIL;
+}
+
 int main(int argc, char **argv)
 {
     static const char *const kinds[]  = {"?", "Floppy", "Fixed", "CD-ROM", "RAM", "Network"};
     int                      floppies = argc > 1 && !dos64_stricmp(argv[1], "/F");
+
+    dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)fail);
 
     // Making the current drive current again gives the number of drive letters, LASTDRIVE's.
     int64_t current = dos64_get_drive();
