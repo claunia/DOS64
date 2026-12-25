@@ -28,6 +28,12 @@
 
 #include "sap_control.h"
 
+/** Compares two colours, for GoogleTest. Static: draw_tests.cpp defines the same operator for its own file. */
+static bool operator==(const sap_colour &a, const sap_colour &b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 namespace
 {
 
@@ -605,6 +611,88 @@ TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
     sap_menu_pulldown_draw(&t.s, &t.tf.font, &t.theme, &m.root, 0, 64, 0);
 
     EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+/* ----- Window frame drawing (D402). */
+
+TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)
+{
+    DrawSurface d;
+    sap_colour  unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "AAAA");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_set_size(w, true);
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* The frame border in the theme's text colour. */
+    EXPECT_EQ(d.At(4, 4), d.theme.text);
+    EXPECT_EQ(d.At(63, 43), d.theme.text);
+
+    /* The title bar filled with the active title background, clear of the boxes. */
+    EXPECT_EQ(d.At(23, 6), d.theme.title_bg);
+    EXPECT_EQ(d.At(22, 10), d.theme.title_bg); /* Between the close box and the text. */
+    EXPECT_EQ(d.At(30, 21), d.theme.title_bg); /* Below the text, inside the bar. */
+
+    /* The close box's X and the size box's diagonal, in the text colour. */
+    EXPECT_EQ(d.At(13, 13), d.theme.text); /* The X's centre. */
+    EXPECT_EQ(d.At(16, 16), d.theme.text); /* One arm of the X. */
+    EXPECT_EQ(d.At(59, 18), d.theme.text); /* The size diagonal's first pixel. */
+
+    /* The title text: 'A' is a filled 8x16 block in the test font, drawn in the title
+     *  foreground from x=24, and clipped to the 20 pixels between the boxes. */
+    EXPECT_EQ(d.At(24, 5), d.theme.title_fg);
+    EXPECT_EQ(d.At(43, 5), d.theme.title_fg); /* The third 'A', still inside the clip. */
+    EXPECT_EQ(d.At(44, 5), d.theme.title_bg); /* Clipped away, before the size box. */
+    EXPECT_EQ(d.At(45, 5), d.theme.title_bg); /* Clipped away, before the size box. */
+
+    /* The content area is left for the program. */
+    EXPECT_EQ(d.At(30, 30), unset);
+    EXPECT_EQ(d.At(5, 23), unset);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, InactiveTitleAndInfoLine)
+{
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_info(w, "A");
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, false);
+
+    /* An inactive window's title bar takes the inactive background. */
+    EXPECT_EQ(d.At(23, 6), d.theme.inactive_bg);
+
+    /* The information line under the title bar: filled, with its text in the info colours. */
+    EXPECT_EQ(d.At(5, 23), d.theme.info_bg);
+    EXPECT_EQ(d.At(7, 23), d.theme.info_fg);  /* The 'A' block's first pixel. */
+    EXPECT_EQ(d.At(15, 23), d.theme.info_bg); /* Right of the glyph. */
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, HiddenAndNullWindowsDrawNothing)
+{
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_show(w, false);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+    EXPECT_EQ(d.CountNotUnset(), 0);
+
+    sap_window_draw(&d.s, nullptr, &d.tf.font, &d.theme, true);
+    EXPECT_EQ(d.CountNotUnset(), 0);
+
+    sap_window_destroy(w);
 }
 
 } // namespace
