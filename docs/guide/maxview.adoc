@@ -25,7 +25,8 @@
 and lets you copy, delete, rename and find them, protect them with passwords and run programs, with the mouse or with
 the keyboard. If you have used DR DOS 6's ViewMAX, you will find MAXVIEW laid out the same way.
 
-MAXVIEW comes with DOS64: it is in the `\DOS64` directory, with the other commands, so you do not install it apart.
+MAXVIEW comes with DOS64: MAXVIEW.APP is in the `\DOS64\SAPPHIRE` directory, with the other Sapphire programs, and
+MAXVIEW.EXE, the stub that starts it, is in `\DOS64` with the other commands, so you do not install it apart.
 
 === Starting MAXVIEW
 
@@ -457,7 +458,7 @@ how it looks.
 
 Choose `Save preferences` from the Options menu to keep your settings for the next time. MAXVIEW saves the
 preferences, the folders both windows show and how, the programs configured and the colour scheme in `MAXVIEW.INI`,
-beside `MAXVIEW.EXE` in `\DOS64`, and reads them when it starts.
+beside `MAXVIEW.APP` in `\DOS64\SAPPHIRE`, and reads them when it starts.
 
 === Leaving MAXVIEW
 

@@ -54,7 +54,7 @@ Sapphire program, which <SAPPHIRE> runs in graphics mode; MAXVIEW comes back
 when it ends.
 
 Save preferences, or ending MAXVIEW when the preferences say so, writes
-MAXVIEW.INI beside MAXVIEW.EXE in \DOS64: the preferences, both windows,
+MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, both windows,
 the programs configured and the colour schemes, in the layout of ViewMAX's
 VIEWMAX.INI. MAXVIEW reads it when it starts.
 

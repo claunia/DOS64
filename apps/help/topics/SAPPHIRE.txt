@@ -19,4 +19,8 @@ the components (drawing, windows and events, controls and resources) live
 in SAPPHIRE.EXE, which programs never carry. Several programs share the
 screen at once, each in a window of its own, the top one getting the keys.
 
+Sapphire's included programs and accessories are in C:\DOS64\SAPPHIRE, with
+their configuration: MAXVIEW.APP, CALC.ACC, CLOCK.ACC and MAXVIEW.INI. The
+host SAPPHIRE.EXE is in C:\DOS64.
+
 Related: <MAXVIEW>, <COMMAND>
