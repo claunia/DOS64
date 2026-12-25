@@ -163,6 +163,12 @@ void        ide_status(ide *e, const char *keys);
 void        ide_show_proc(ide *e, rbf_proc *proc);
 void        ide_show_error(ide *e, rbf_proc *proc, uint32_t line, uint16_t col, const char *message, bool token);
 const char *ide_title(const ide *e, const rbf_proc *proc, char *out, size_t size);
+
+/**
+ * @p text, UTF-8, in the screen's code page, which the cells hold; a character the code page lacks as ?, though names
+ * are given by their aliases where the code page does not spell them.
+ */
+void        ide_screen_text(const char *text, char *out, size_t size);
 void        ide_handle_result(ide *e, rbe_result r);
 bool        ide_commit_all(ide *e);
 /** The View window commands act on: the active one, or the first while the Immediate or the help window is. */

@@ -258,7 +258,7 @@ typedef struct
  * @p text, UTF-8, in the screen's code page, which the cells hold; a character the code page lacks as ?, though names
  * come here by their aliases where the code page does not spell them.
  */
-static void screen_text(const char *text, char *out, size_t size)
+void ide_screen_text(const char *text, char *out, size_t size)
 {
     const nls_codepage *codepage = shell_listing_codepage();
     size_t              n = 0, length = strlen(text);
@@ -320,7 +320,7 @@ static void entries_add(entries *list, const char *text, const char *listed)
     }
 
     memcpy(copy, text, n);
-    screen_text(listed, shown, strlen(listed) + 1);
+    ide_screen_text(listed, shown, strlen(listed) + 1);
     list->items[list->count++] = (entry){copy, shown};
 }
 
@@ -417,7 +417,7 @@ static bool browse(ide *e, bool open, char *out, size_t size)
         // The directory and the name as listings show them: names the code page does not spell by their aliases.
         char listed[IDE_PATH * 4], shown[IDE_PATH * 2], path[IDE_PATH * 2], alias[IDE_PATH];
 
-        screen_text(shell_list_full_path(directory, listed, sizeof(listed)), shown, sizeof(shown));
+        ide_screen_text(shell_list_full_path(directory, listed, sizeof(listed)), shown, sizeof(shown));
 
         size_t len = strlen(shown);
 
@@ -427,8 +427,8 @@ static bool browse(ide *e, bool open, char *out, size_t size)
         const char *short_path =
             name[0] && dos64_short_name(path, alias, sizeof(alias)) >= 0 ? strrchr(alias, '\\') : NULL;
 
-        screen_text(shell_listed_name(name, short_path ? short_path + 1 : NULL, shell_listing_codepage()), field_text,
-                    sizeof(field_text));
+        ide_screen_text(shell_listed_name(name, short_path ? short_path + 1 : NULL, shell_listing_codepage()),
+                        field_text, sizeof(field_text));
         memcpy(field_shown, field_text, sizeof(field_text));
 
         tui_control c[12];

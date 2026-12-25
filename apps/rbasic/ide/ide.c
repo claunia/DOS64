@@ -35,6 +35,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 #include <tui/dos64.h>
 
 #include "ide/ide.h"
@@ -130,10 +131,25 @@ const char *ide_title(const ide *e, const rbf_proc *proc, char *out, size_t size
 
     if(!e->path[0]) base = "Untitled";
 
+    // The file's name in the screen's code page, by its alias where the code page does not spell it.
+    char listed[IDE_PATH * 4], name[IDE_PATH * 2];
+
+    if(e->path[0])
+    {
+        const char *last = shell_list_path(e->path, listed, sizeof(listed));
+
+        for(const char *p = listed; *p; p++)
+            if(*p == '\\' || *p == '/' || *p == ':') last = p + 1;
+
+        base = last;
+    }
+
+    ide_screen_text(base, name, sizeof(name));
+
     if(proc && proc->name != RBF_NO_NAME)
-        snprintf(out, size, "%s:%s", base, rbf_names_text(e->doc.prog->names, proc->name));
+        snprintf(out, size, "%s:%s", name, rbf_names_text(e->doc.prog->names, proc->name));
     else
-        snprintf(out, size, "%s", base);
+        snprintf(out, size, "%s", name);
 
     return out;
 }
