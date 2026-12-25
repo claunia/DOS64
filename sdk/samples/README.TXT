@@ -238,6 +238,11 @@ DICE      A game of five dice in text mode, with the keys and the mouse:
           dos64_video_write_cells, dos64_mouse_show, dos64_mouse_hide,
           dos64_mouse_presses, dos64_keyboard_read,
           dos64_video_cursor_shape.
+GALLERY   A shooting gallery in 320x200, aimed with the mouse or a
+          joystick, its sounds mixed by the program into one stream.
+          dos64_mouse_get_status, dos64_mouse_presses,
+          dos64_joystick_get_info, dos64_joystick_get_state,
+          dos64_audio_get_status, dos64_audio_write, dos64_video_set_dac.
 
 Languages
 HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends

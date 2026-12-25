@@ -2572,7 +2572,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       and let go (M20's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
       and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
 - [x] `dice`: a game of five dice in text mode, played with the keys and the mouse
-- [ ] `gallery`: a shooting gallery: targets that move across a graphics mode, shot with the mouse or a joystick, with
+- [x] `gallery`: a shooting gallery: targets that move across a graphics mode, shot with the mouse or a joystick, with
       sounds mixed in a stream
 
 ### C++

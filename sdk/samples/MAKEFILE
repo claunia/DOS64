@@ -55,7 +55,7 @@ PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe sn
             service/caller.exe chardev/timer.exe
 
 # The games and the C++ sample.
-PROGRAMS += snake/snake.exe dice/dice.exe
+PROGRAMS += snake/snake.exe dice/dice.exe gallery/gallery.exe
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
