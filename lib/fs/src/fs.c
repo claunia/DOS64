@@ -246,6 +246,20 @@ static bool recode_name(const char *name, const nls_codepage *from, const nls_co
     return used + 1 < size || !count;
 }
 
+/** Finds entry @p was of @p directory in a listing of it: @p now as it is listed now. */
+static fs_status find_same(fs_volume *volume, const fs_entry *directory, const fs_entry *was, fs_entry *now)
+{
+    fs_dir   *dir;
+    fs_status status = volume->driver->dir_open(volume, directory, &dir);
+
+    if(status != FS_OK) return status;
+
+    while((status = volume->driver->dir_read(dir, now)) == FS_OK && !same_entry(was, now)) {}
+
+    volume->driver->dir_close(dir);
+    return status == FS_END ? FS_NOT_FOUND : status;
+}
+
 fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char *path, char *out, size_t size)
 {
     const nls_codepage *to = volume->device.codepage;
@@ -299,6 +313,12 @@ fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char
             status = fs_lookup(volume, &directory, recoded, &now);
 
             if(status == FS_OK && !same_entry(&was, &now)) status = FS_NOT_FOUND;
+
+            // An alias made in the code page, as those of the file systems that keep none: the entry is named by its
+            // long name, which no code page changes, or by the alias it has now where DOS cannot take its long name.
+            if(status != FS_OK && (status = find_same(volume, &directory, &was, &now)) == FS_OK)
+                base_strlcpy(recoded, now.name, sizeof(recoded));
+
             if(status != FS_OK) break;
 
             kept = recoded;

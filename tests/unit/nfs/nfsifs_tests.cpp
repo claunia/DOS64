@@ -589,6 +589,8 @@ TEST_F(NfsIfs, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
     EXPECT_EQ(read("X:\\Greek\\" + greek[0].short_name), "alpha");
     EXPECT_EQ(read("X:\\Greek\\" + alpha), "alpha");
 
+    const std::string alias = greek[0].short_name;
+
     // Code page 737 has the name's letters, which a listing then shows.
     unsigned short greek_page = 737;
 
@@ -598,6 +600,17 @@ TEST_F(NfsIfs, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
     ASSERT_EQ(greek.size(), 1u);
     EXPECT_EQ(greek[0].name, alpha);
     EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(737), nullptr, alpha.data(), alpha.size()));
+
+    // A path written by 437's alias, which 737 does not make, names the file by its long name now, as the kernel's
+    // current directories are rewritten.
+    ifs_target     t;
+    char           path[CCHMAXPATH];
+    unsigned short from = 437;
+
+    std::snprintf(path, sizeof(path), "X:\\Greek\\%s", alias.c_str());
+    target(t, path);
+    ASSERT_EQ(ifs_fsctl_path(&t, FSCTL_FUNC_RECODE, &from, sizeof(from), path, sizeof(path), nullptr), FS_OK);
+    EXPECT_EQ(std::string(path), "\\Greek\\" + alpha);
     codepage = 437;
 }
 

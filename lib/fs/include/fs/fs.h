@@ -272,8 +272,9 @@ extern "C"
     /**
      * Rewrites @p path (as fs_walk takes it), whose names were written while the volume's code page was @p from, so
      * that it names the same entries in the code page the volume has now: a name given by its short name's bytes takes
-     * the characters those bytes have now, and a long name stays as it is. Used for the current directories when the
-     * code page changes. Writes the new path to @p out, @p size bytes.
+     * the characters those bytes have now, and a long name stays as it is. A short name that the driver makes in the
+     * code page rather than reads from the disk, which a code page changes, becomes the one the entry has now. Used for
+     * the current directories when the code page changes. Writes the new path to @p out, @p size bytes.
      */
     fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char *path, char *out, size_t size);
 
