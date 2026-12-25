@@ -2826,6 +2826,36 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 - [ ] LEMU scenario: `IT` starts, loads a module, plays it, and LEMU's sound tool hears it; the pattern, sample and
       instrument editors take keys and the mouse; a song saved and loaded again is the same; a WAV file rendered from
       it is the sound played
+- [ ] Add cdparanoia (Xiph's, the program GPL-2.0-or-later and its libraries `libcdda_interface` and
+      `libcdda_paranoia` LGPL-2.1-or-later) as `third_party/cdparanoia`; document the pinned version and the licenses
+- [ ] cdparanoia: its interface's DOS64 section, reading a drive's audio sectors with READ CD through
+      `DOS64_IOCTL_SCSI` and the table of contents with READ TOC, instead of Linux's SG and CDROM ioctls; drives named
+      by their letter (`-d E:`); built as `CDPARANO.EXE` with the SDK on DOS64's API, in `C:\APPS\CDPARANO` with its
+      package (D247) and its manual
+- [ ] LEMU scenario: `CDPARANO` rips an audio CD's tracks from an ATAPI and a USB CD drive to WAV files that match
+      the CD image's audio, with paranoia's checks on, and `-Q` lists its table of contents
+- [ ] A CD and DVD burner: cdrtools' `cdrecord` (Jörg Schilling's, CDDL-1.0) or cdrkit's `wodim` (its GPL-2.0 fork),
+      with `mkisofs` or `genisoimage` beside it; decide which by their licenses, their support of DVD and Blu-ray
+      media and how much of their SCSI transport has to be replaced, and record it; added as a `third_party`
+      submodule with its pinned version
+- [ ] The burner: its SCSI transport's DOS64 section, sending its commands through `DOS64_IOCTL_SCSI` (the drive
+      locked with `DOS64_IOCTL_LOCK_VOLUME` while it writes), drives named by their letter (`dev=E:`), `-scanbus`
+      listing DOS64's CD and DVD drives; built with the SDK on DOS64's API as `CDRECORD.EXE` or `WODIM.EXE`, with
+      the ISO 9660 image maker, in `C:\APPS` with its package and manuals
+- [ ] LEMU scenario: the burner writes an ISO image made from a tree with long names (Joliet and Rock Ridge) to a
+      blank CD-R and DVD-R in an emulated writer, and to a CD-RW it blanks first, and DOS64 reads the disc back; audio
+      tracks from WAV files; tested on a real writer too
+- [ ] Add smartmontools (GPL-2.0-or-later) as `third_party/smartmontools`; document the pinned version
+- [ ] smartmontools: its `os_dos64.cpp`, the DOS64 section beside `os_linux.cpp` and `os_win32.cpp`: SCSI devices
+      and SAT through `DOS64_IOCTL_SCSI`, the identity through `DOS64_IOCTL_IDENTIFY`; and the ATA commands
+      (SMART's self-tests, logs and settings) and NVMe admin commands it sends, which `DOS64_IOCTL_SMART` alone does
+      not give: an ATA and an NVMe pass-through IOCTL in DOS64's style, in `<ioctl.h>`, for AHCI's, IDE's and NVMe's
+      drivers and USB bridges' SAT (a public header change, for the user's approval)
+- [ ] `SMARTCTL.EXE` built with the SDK on DOS64's API: `-i`, `-H`, `-A`, `-a`, `-x`, `-t short|long`, `-l` logs,
+      `--scan` naming DOS64's drives (`C:`, or the disk by its BIOS-style number), in `C:\APPS\SMARTMON` with its
+      package and manuals; `smartd` left out, as DOS64 runs no daemons (SMART warnings at start-up are DOS64's own)
+- [ ] LEMU scenario: `SMARTCTL` reads the identity, health, attributes and logs of an emulated SATA disk on AHCI and
+      IDE, an NVMe disk and a USB disk behind a SAT bridge, and runs a short self-test; tested on real drives too
 
 ## Known bugs
 
