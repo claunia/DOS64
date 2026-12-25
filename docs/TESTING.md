@@ -269,6 +269,10 @@ the folder (see `tests/lemu/README.md`).
 |           | multicast network: names resolved both ways, PING, TCP and UDP echo with three clients at once, HTTP and
 |           | HTTPS with a refused certificate, a Samba share mapped, used and dropped, frames sniffed, a chat, SNAP's
 |           | file with TSRCLOCK's clock, the NOTES service, TIMER$, and RAM disks from CONFIG.SYS and DEVLOAD
+|           | `tests/lemu/m33-samples/games.sh`: SNAKE, DICE, GALLERY and CPPDEMO built in `\DEV\SAMPLES` with MAKE
+|           | and NINJA and run, played with `sendkey` and the mouse on QEMU's monitor: CPPDEMO's checks, SNAKE turned,
+|           | crashed and run with Space held in `screendump`s, DICE rolled, held with a key and a click and scored,
+|           | GALLERY's targets and shots, and their sound in the WAV file QEMU writes, under 500 Hz
 
 ### Debugging with LEMU
 

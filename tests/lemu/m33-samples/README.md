@@ -164,3 +164,33 @@ Samba (`start-samba.sh`, reached as `\\10.0.2.100\share`). `CONFIG.SYS` loads VI
 
 The script checks each step in the log and in what `netdrv-host.py` saw, and prints PASS or FAIL. `SKIP_BUILD=1`
 leaves out step 1, running the programs built on the host, to check them quickly.
+
+## Games and C++: `games.sh`
+
+```sh
+ACCEL='-accel tcg' tests/lemu/m33-samples/games.sh
+```
+
+It boots a FAT disk of `tests/lemu/vms/make-disk.sh` with an Intel HDA card, whose sound QEMU writes to a WAV file, and
+an `AUTOEXEC.BAT` that loads `HDA.SYS`, writes what it does to COM1 and switches off. In `\DEV\SAMPLES`, after
+`\DEV\DEVVARS`, it deletes `SNAKE.EXE`, `DICE.EXE`, `GALLERY.EXE` and `CPPDEMO.EXE`, builds them with `MAKE`,
+deletes them again and builds them with `NINJA`, then runs each, its output on COM1. The script plays the games with
+keys and the mouse sent through QEMU's monitor, takes the graphics screens with `screendump` and reads the text screen
+through the kernel's debug monitor:
+
+1. `CPPDEMO`: its seven parts, every check passed, a class's name from `typeid`, and exit code 0.
+2. `SNAKE`: the walls, the snake and the food on the screen, the snake waiting; Up starts it upwards, it runs into the
+   top wall and the game ends, its message on the screen; Enter plays again, and Right with Space held for 1.4 seconds
+   makes the snake run into the right wall, which it would take 2.5 seconds to walk to; Esc ends it and it writes its
+   score.
+3. `DICE 7`: the dice and the sheet; Space rolls, `1` holds the first die, a click on the second holds it too, Enter
+   scores the first row and the second round starts; Esc ends it and it writes its points after one round.
+4. `GALLERY`: the targets, the sight and the grass; three clicks are three shots, which it writes when Esc ends it.
+
+Then the sound: the WAV file's loud parts, in windows of 20 ms, must be ten or more, and their median pitch, from how
+often they cross zero, under 500 Hz, as the games' sounds are low. The joystick of `GALLERY` is not checked: QEMU has
+no joystick to give the VM.
+
+| Run                        | Result |
+|----------------------------|--------|
+| TCG, 2026-12-25            | PASS   |
