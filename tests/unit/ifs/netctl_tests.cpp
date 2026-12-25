@@ -338,6 +338,14 @@ TEST_F(Netctl, ServerTimeGivesTheServersNameAlone)
                           sizeof(time), &length),
               0);
     EXPECT_EQ(seen.server, "OTHER");
+
+    // A URL goes whole: its user, method and port are the FSD's to read.
+    char url[] = "afp://alice;AUTH=DHX2@mac:548";
+
+    ASSERT_EQ(netctl_send(&remote, FSCTL_ARG_NULL, FSCTL_FUNC_NET_SERVER_TIME, url, sizeof(url), &time, sizeof(time),
+                          &length),
+              0);
+    EXPECT_EQ(seen.server, "afp://alice;AUTH=DHX2@mac:548");
 }
 
 TEST_F(Netctl, ServerTimeRefusesBadNamesAndAnswers)

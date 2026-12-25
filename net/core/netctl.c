@@ -96,7 +96,10 @@ static int password(const ifs_fsd *fsd, const void *parameters, unsigned long le
     return error;
 }
 
-/** NET TIME: the server's name, ended, as "\\\\server" or "server"; the FSD gets it without backslashes. */
+/**
+ * NET TIME: the server's name, ended, as "\\\\server" or "server", which the FSD gets without backslashes, or a URL, as
+ * "afp://user@server:port", which it gets whole, as its user, method and port are AFP.IFS's to read.
+ */
 static int server_time(const ifs_fsd *fsd, const char *parameters, unsigned long length, void *data,
                        unsigned long data_size, unsigned long *data_length)
 {
@@ -105,9 +108,19 @@ static int server_time(const ifs_fsd *fsd, const char *parameters, unsigned long
 
     if(!parameters || base_strnlen(parameters, length) >= length) return ERROR_INVALID_PARAMETER;
 
-    while(*parameters == '\\' || *parameters == '/') parameters++;
+    bool url = false;
 
-    while(parameters[n] && parameters[n] != '\\' && parameters[n] != '/') n++;
+    for(size_t i = 0; parameters[i] && parameters[i] != '/' && parameters[i] != '\\'; i++)
+        if(parameters[i] == ':' && parameters[i + 1] == '/' && parameters[i + 2] == '/') url = i > 0;
+
+    if(url)
+        n = base_strlen(parameters);
+    else
+    {
+        while(*parameters == '\\' || *parameters == '/') parameters++;
+
+        while(parameters[n] && parameters[n] != '\\' && parameters[n] != '/') n++;
+    }
 
     if(!n || n >= sizeof(name)) return DOS64_E_BAD_NETWORK_PATH;
 
