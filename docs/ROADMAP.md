@@ -2329,7 +2329,7 @@ driver was merged.
 Network drives beyond SMB's of M15, each an installable file system as SMB's is (M30): NFS's exports from Unix
 servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare and macOS servers.
 
-- [ ] `NET USE`'s names of network drives, each telling which client takes it (the user's rule): SMB's `\\SERVER\SHARE`
+- [x] `NET USE`'s names of network drives, each telling which client takes it (the user's rule): SMB's `\\SERVER\SHARE`
       and `smb://server.domain/share`; NFS's `server:/var/log` and `nfs://server.domain/share`; AFP's `server:share`, a
       colon and no slash, and `afp://server.domain/share`. NET recognizes each form and attaches the drive through
       `DOS64_SYS_FS_ATTACH` with its client's name. These six forms are the only ones; `\\SERVER\SHARE` is SMB's alone,
