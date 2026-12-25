@@ -31,6 +31,7 @@
 
 #include <dos64.h>
 #include <sapphire/control.h>
+#include <sapphire/draw.h>
 
 #include "commands.h"
 #include "fs.h"
@@ -39,6 +40,20 @@
 
 #define MAX_CHOSEN 512
 #define PATH_BYTES 1024
+
+/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+#define TRANS ((sap_colour){0, 0, 0, 0})
+
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
+static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+{
+    gfx_font *f = (gfx_font *)font;
+
+    if(!f->handle && f->glyphs)
+        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
+
+    return f->handle;
+}
 
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
@@ -1152,6 +1167,12 @@ static void show_contents(view *v)
     gfx_rect area = ui_window_content(&w);
     int      rows = area.h / 16, columns = area.w / 8;
 
+    gfx_surface *g  = v->u->g;
+    sap_handle  *sh = g->h;
+    sap_surface *ss = g->screen;
+    sap_colour   paper_c = g->palette[v->u->theme.paper & 0x0F];
+    sap_colour   black_c = g->palette[GFX_BLACK & 0x0F];
+
     items_thousands((uint64_t)size, bytes, sizeof(bytes));
 
     for(bool open = true; open;)
@@ -1162,8 +1183,8 @@ static void show_contents(view *v)
         w.v = (ui_scroll){(int)total, rows, top};
         w.h = (ui_scroll){hex ? 78 : 256, columns, left};
         ui_window_draw(v->u, &w);
-        gfx_fill(v->u->g, area, v->u->theme.paper);
-        gfx_clip(v->u->g, area);
+        sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper_c);
+        sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
 
         for(int r = 0; r < rows && top + r < total; r++)
         {
@@ -1208,11 +1229,11 @@ static void show_contents(view *v)
             }
 
             if(len > left)
-                gfx_text(v->u->g, v->u->font, area.x + 2, area.y + r * 16, line + left, (size_t)(len - left), GFX_BLACK,
-                         -1);
+                sap_draw_text(sh, ss, ensure_font(g, v->u->font), area.x + 2, area.y + r * 16, line + left,
+                              (size_t)(len - left), black_c, TRANS);
         }
 
-        gfx_unclip(v->u->g);
+        sap_draw_unclip(sh, ss);
 
         if(v->u->present) v->u->present(w.r);
 
