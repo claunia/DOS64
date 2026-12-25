@@ -8,9 +8,10 @@
   The FTL requires reproducing its copyright and license notices in copies and documentation,
   which this file and `docs/FTL.TXT` satisfy. Copyright 1996-2002, 2006 by David Turner,
   Robert Wilhelm, and Werner Lemberg; subsequent contributors as listed in the release.
-- **Files**: `src/`, `include/`, `CMakeLists.txt`, `README`, `LICENSE.TXT` and the license
-  texts in `docs/` are the unmodified release. Everything else in the tarball (builds/,
-  devel/, tests/, meson, autotools) is not vendored.
+- **Files**: `src/`, `include/`, `CMakeLists.txt`, `README`, `LICENSE.TXT`, the license
+  texts in `docs/` and the three `builds/unix/` files its CMake build reads (`configure.raw`,
+  `ftconfig.h.in`, `ftsystem.c`) are the unmodified release. Everything else in the tarball
+  (other builds/, devel/, tests/, meson, autotools) is not vendored.
 - **Local modifications** (the porter mechanism `docs/CUSTOMIZE` describes):
   - `include/freetype/config/ftmodule.h` registers only the SFNT container, the TrueType
     (glyf) driver and the smooth antialiased renderer. Every other format driver is dead

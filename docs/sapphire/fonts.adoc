@@ -20,7 +20,7 @@
 
 Sapphire draws text with three kinds of font, all reached through the same `sap_font`: the BIOS bitmap font of
 fixed 8-pixel cells, a proportional bitmap font read from an `.SBF` file, and a TrueType font rasterized live
-with stb_truetype. Everything that draws or measures text takes a `sap_font`, so the same code serves them all
+with FreeType. Everything that draws or measures text takes a `sap_font`, so the same code serves them all
 (D269).
 
 === The .SBF format
@@ -126,9 +126,13 @@ pen's x after the text, or, under a rotation, the x just past the rotated block'
 
 ==== TrueType fonts
 
-A TrueType font is rasterized live with stb_truetype, in any size, with grey edges (each pixel blends the
-foreground and the background by its coverage) and `GPOS` kerning (PairPos formats 1 and 2; the legacy `kern`
-table is not read). The font's tables are checked in full before stb_truetype reads them — `sap_ttf_check()`,
+A TrueType font is rasterized live with FreeType, in any em size (the size is the em's pixels, the way OS point
+sizes work), with grey edges (each pixel blends the foreground and the background by its coverage) and `GPOS`
+kerning (PairPos formats 1 and 2; the legacy `kern` table is not read). FreeType runs the font's own TrueType
+hinting bytecode with the classic v35 interpreter, so stems snap to the pixel grid and small text comes out
+crisp and dark instead of grey mush; a font without instructions, like the Atascii Basic pixel font, renders
+unhinted either way. The font's tables are checked in full before FreeType reads them — `sap_ttf_check()`,
 fuzzed on the host with libFuzzer — so a corrupt font is refused, not crashing the host. Only fonts with
-TrueType (glyf) outlines are read: CFF-based OpenType (`.otf` with a `CFF ` table) is refused, since
-stb_truetype cannot rasterize CFF outlines and the CFF tables are not checked.
+TrueType (glyf) outlines are read: CFF-based OpenType (`.otf` with a `CFF ` table) is refused, since the CFF
+tables are not checked. FreeType is linked into SAPPHIRE.EXE and the host unit tests only; the bindings
+programs link never see it, so no program carries a font rasterizer (D403).

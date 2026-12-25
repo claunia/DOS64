@@ -4997,9 +4997,13 @@ DOS's line without its INT 2Fh, as with INT 24h. FLOPSWAP.COM (`tests/programs16
 A: and B: with DOS's line on the VDM's screen and no line of the kernel's in its log; with its own INT 2Fh, the handler
 was called with A: from B: and B: from A: and DOS's line did not show.
 
-### D269: Sapphire draws in true colour at the display's resolution, with stb_truetype, colour icons and themes
+### D269: Sapphire draws in true colour at the display's resolution, with outline fonts, colour icons and themes
 
-2026-12-21. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
+2026-12-21. Amended 2026-12-25: outline fonts render through FreeType (FTL license, vendored in
+`third_party/freetype`) instead of stb_truetype, with the font's hinting bytecode run (interpreter v35),
+because unhinted rendering gave grey mush at UI sizes; FreeType is linked into SAPPHIRE.EXE and the host
+tests only, never into the bindings programs link, so the licence constraint below is unchanged for
+programs. The stb_truetype wording below is kept for the record. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
 the kernel a GOP framebuffer of 32 bits a pixel, often 1920x1080 or 3840x2160, that cannot change mode (D012, D076).
 VGA's 640x480 in 16 colours, which MAXVIEW draws in, is a surface the kernel scales by the largest whole number that
 fits: on a 30" 3840x2160 display, 147 pixels an inch, a pixel becomes a block of 4x4, 0.7 mm wide, where a 14" VGA
@@ -13055,7 +13059,7 @@ back, sought, appended to and found on the disk after guest-shutdown switched th
 ### D402: Sapphire's API: the layers, the bindings, the redraw model, and what GEM's VDI and AES leave out
 
 2026-12-25. D251 gave DOS64 Sapphire, its library for graphical programs, with what GEM's VDI and AES gave theirs;
-D269 gave it true colour, the display's resolution, stb_truetype and themes; D343 gave it a host of its own,
+D269 gave it true colour, the display's resolution, hinted outline fonts and themes; D343 gave it a host of its own,
 SAPPHIRE.EXE, with MAXVIEW as its Desktop; D344 put its resources in `.rsrc` and its icons in `.icon`. This decision
 fixes the API's shape: the layers, the names, how a program is told what to redraw, and what of the VDI and the AES
 is left out, each with its reason. GEM's sources, released under the GPL, were read as a reference for what the VDI
@@ -13114,7 +13118,7 @@ are drawn at the display's own pixels and are sharp. A colour is red, green, blu
 call; surfaces are in the display's format, or indexed with a palette for the classic modes, where colours are
 taken to the nearest entry. GEM's 16 colours are named constants (`SAP_BLACK` to `SAP_WHITE`). Fonts are bitmap
 fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and outline fonts (TrueType and OpenType
-through stb_truetype), in sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
+through FreeType, hinted), in em sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
 aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
 role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
 theme chosen in CONFIGURE or MAXVIEW's Color Schemes dialog applies to every program.

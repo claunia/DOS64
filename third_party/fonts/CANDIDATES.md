@@ -163,3 +163,9 @@ and 3, while Arimo and Tinos are mush at that size. Serving Arimo or Tinos as
 defaults needs the host to rasterize the default font at a larger, scale-aware
 size first; that is follow-up work. Font selection between the families is
 future work (the text task's font system and the control panel).
+
+Note (2026-12-25): the renderer switched from stb_truetype to FreeType with hinting, and the
+default moved to a 16-pixel em, so the legibility reasoning above described the old unhinted path —
+Arimo hinted at em 16 is now crisp and legible (see ONSCREEN.md's addendum and
+`onscreen/vm-ft-arimo-scale1.png`). The decision to keep Atascii Basic as the default stands; it
+was made for the pixel font's GEM look.

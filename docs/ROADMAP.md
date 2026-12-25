@@ -2605,7 +2605,7 @@ drives and folders at once, beside the programs'. Sapphire grows from MAXVIEW's 
 move into the host (D343). GEM's sources, released under the GPL, may be read as a reference for what the VDI and the
 AES do. It depends on M20: programs that share the screen are run with its coroutines, and it reads the keyboard through
 its key events. It keeps GEM's look without GEM's limits (D269): true colour, the display's own resolution at a
-whole-number scale, outline fonts through stb_truetype beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
+whole-number scale, outline fonts through FreeType beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
 themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime.
 
 - [x] The design, in the decision log: SAPPHIRE as the host of Sapphire's components and the programs' bindings to
@@ -2656,8 +2656,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       file through its section table, without loading it; GEM's own, from a `.RSC` file, converted to PNG
 - [x] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType
       and OpenType with TrueType (glyf) outlines — CFF-based ones are refused, not crashing — drawn by
-      stb_truetype (MIT or public domain, imported in `third_party/stb`) with grey edges and
-      `GPOS` kerning; a font's tables checked before stb_truetype reads them, the check fuzzed on the host with
+      FreeType (FTL, imported in `third_party/freetype`) with grey edges, the font's hinting bytecode run, and
+      `GPOS` kerning; a font's tables checked before FreeType reads them, the check fuzzed on the host with
       libFuzzer and a corrupt font refused, not crashing; fonts in sizes, with the effects (bold, light, italic,
       underlined, outlined), rotated by right angles, aligned and justified, measured before it is drawn, in the code
       page and in UTF-8
@@ -2668,7 +2668,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [x] Outline fonts that come with DOS64: open-source TrueType or OpenType fonts that look close enough to GEM's
       system font, Swiss and Dutch, found by comparing candidates' glyphs side by side with GEM's bitmaps (shapes,
       proportions, weight, x-height, widths), with a licence that lets DOS64 redistribute them, modified or not (such
-      as the SIL Open Font License, or the GPL with the font exception), and that stb_truetype reads; the candidates
+      as the SIL Open Font License, or the GPL with the font exception), and that the renderer reads; the candidates
       seen and why each was taken or left written down; the chosen ones imported in `third_party` with their origin,
       version and licence; compared on the screen with GEM's bitmap fonts at scales 1, 2 and 3, with screenshots and
       what was seen written down, and the default for menus and dialogs chosen from it
