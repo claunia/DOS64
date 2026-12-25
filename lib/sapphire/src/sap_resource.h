@@ -45,8 +45,13 @@ extern "C"
     /** A resource, found by number and language. */
     typedef struct sap_resource sap_resource;
 
-    /** Finds a resource by its type and number in the image. Returns NULL when it is not there. */
+    /** Finds a resource by its type and number in the image, choosing the language by COUNTRY= (D344).
+     *  Returns NULL when it is not there. */
     sap_resource *sap_resource_find(const void *image_base, sap_resource_type type, int number);
+
+    /** Finds a resource by its type, number and language identifier in the image.
+     *  A @p lang of -1 chooses by COUNTRY= as sap_resource_find() does. Returns NULL when it is not there. */
+    sap_resource *sap_resource_find_lang(const void *image_base, sap_resource_type type, int number, int lang);
 
     /** A resource's data and size. */
     const void *sap_resource_data(const sap_resource *r, size_t *size);
