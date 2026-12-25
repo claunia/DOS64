@@ -848,6 +848,8 @@ int netif_receive_skb(struct sk_buff *skb)
     return 0;
 }
 
+static void napi_defer(struct napi_struct *napi);
+
 static void napi_run(void *argument)
 {
     struct napi_struct *napi = argument;
@@ -861,7 +863,30 @@ static void napi_run(void *argument)
     int done = napi->poll(napi, napi->weight);
 
     // A poll that used its whole budget did not complete: it runs again.
-    if(done >= napi->weight && napi->scheduled && !dos64k_defer(napi_run, napi)) napi->scheduled = false;
+    if(done >= napi->weight && napi->scheduled) napi_defer(napi);
+}
+
+static void napi_retry(void *argument)
+{
+    struct napi_struct *napi = argument;
+
+    dos64k_timer_remove(napi->retry);
+    napi->retry = -1;
+    napi_run(napi);
+}
+
+/**
+ * Has the poll run, from deferred work. A driver that masks its card's interrupt until the poll is done would wait for
+ * it forever if it were lost, so when the deferred work queue is full the poll runs from a timer of the kernel's,
+ * whose own deferral is tried again at each tick.
+ */
+static void napi_defer(struct napi_struct *napi)
+{
+    if(dos64k_defer(napi_run, napi)) return;
+
+    if(napi->retry < 0) napi->retry = dos64k_timer_add(1, napi_retry, napi);
+
+    if(napi->retry < 0) napi->scheduled = false;
 }
 
 void netif_napi_add(struct net_device *device, struct napi_struct *napi, int (*poll)(struct napi_struct *, int))
@@ -871,6 +896,16 @@ void netif_napi_add(struct net_device *device, struct napi_struct *napi, int (*p
     napi->weight    = NAPI_POLL_WEIGHT;
     napi->scheduled = false;
     napi->enabled   = false;
+    napi->retry     = -1;
+}
+
+void napi_disable(struct napi_struct *napi)
+{
+    napi->enabled = false;
+
+    if(napi->retry >= 0) dos64k_timer_remove(napi->retry);
+
+    napi->retry = -1;
 }
 
 bool napi_schedule_prep(struct napi_struct *napi) { return napi->enabled && !napi->scheduled; }
@@ -878,8 +913,7 @@ bool napi_schedule_prep(struct napi_struct *napi) { return napi->enabled && !nap
 void __napi_schedule(struct napi_struct *napi)
 {
     napi->scheduled = true;
-
-    if(!dos64k_defer(napi_run, napi)) napi->scheduled = false;
+    napi_defer(napi);
 }
 
 bool napi_complete_done(struct napi_struct *napi, int done)

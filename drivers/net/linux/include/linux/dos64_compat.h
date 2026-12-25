@@ -954,6 +954,7 @@ struct napi_struct
     int  weight;
     bool scheduled;
     bool enabled;
+    int  retry;  ///< The kernel's timer that runs the poll when the deferred work queue was full, or -1.
 };
 
 #define NAPI_POLL_WEIGHT 64
@@ -1052,11 +1053,11 @@ int netif_receive_skb(struct sk_buff *skb);
 void netif_napi_add(struct net_device *device, struct napi_struct *napi, int (*poll)(struct napi_struct *, int));
 #define netif_napi_add_weight(d, n, p, w) netif_napi_add(d, n, p)
 
-static inline void netif_napi_del(struct napi_struct *napi) { napi->enabled = false; }
+void napi_disable(struct napi_struct *napi);
+
+static inline void netif_napi_del(struct napi_struct *napi) { napi_disable(napi); }
 
 static inline void napi_enable(struct napi_struct *napi) { napi->enabled = true; }
-
-static inline void napi_disable(struct napi_struct *napi) { napi->enabled = false; }
 
 bool napi_schedule_prep(struct napi_struct *napi);
 void __napi_schedule(struct napi_struct *napi);
