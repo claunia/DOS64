@@ -18,13 +18,12 @@
  */
 /**
  * @file sap_compat.c
- * @brief MAXVIEW's compatibility layer: its gfx_* and input_* interfaces carried to SAPPHIRE.EXE over the bindings
- * (D402, D403).
+ * @brief MAXVIEW's remaining compatibility layer: the gfx_surface context and its palette, carried to SAPPHIRE.EXE
+ * over the bindings (D402, D403).
  *
- * Each gfx_* call maps to the Sapphire binding of the same operation, with MAXVIEW's 16-colour index translated
- * through the palette to the RGBA the bindings take. Text and bitmaps are uploaded to the host on first use and
- * drawn by handle thereafter. Events come from sap_event_wait(); the double-click detection MAXVIEW's input.c did
- * with dos64_ticks() is done here on the event stream.
+ * The drawing primitives have been converted to sap_draw_* calls at their call sites; what remains here is the
+ * surface context (the Sapphire connection, screen surface and 16-colour palette) and its setup and teardown.
+ * Events are in event.c.
  */
 
 #include <stdlib.h>
@@ -58,10 +57,6 @@ static const sap_colour gem_palette[16] = {
 const gfx_pattern gfx_solid = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
 const gfx_pattern gfx_half  = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}};
 
-/** The connection and screen surface, for the input side. */
-static sap_handle  *the_handle;
-static sap_surface *the_screen;
-
 static sap_colour to_sap(uint8_t index) { return gem_palette[index & 0x0F]; }
 
 static sap_rect to_sap_rect(gfx_rect r) { return (sap_rect){r.x, r.y, r.w, r.h}; }
@@ -81,17 +76,12 @@ bool gfx_open(gfx_surface *s, sap_handle *h, int width, int height)
 
     memcpy(s->palette, gem_palette, sizeof(gem_palette));
 
-    the_handle = h;
-    the_screen = s->screen;
-
     return true;
 }
 
 void gfx_close(gfx_surface *s)
 {
     (void)s;
-    the_handle = NULL;
-    the_screen = NULL;
 }
 
 void gfx_init(gfx_surface *s, uint8_t *pixels, int pitch, int width, int height)
@@ -339,100 +329,3 @@ void gfx_present(gfx_surface *s, gfx_rect r)
     if(r.w <= 0 || r.h <= 0) return;
     sap_draw_flush(s->h, to_sap_rect(r));
 }
-
-/* ----- Events, over sap_event_wait(). */
-
-static int64_t double_click_ms = 400;
-#define DOUBLE_NEAR 4
-
-static int     last_x = -1, last_y = -1;
-static int64_t last_press = -100000;
-static int     press_x, press_y;
-static bool    button_down;
-
-void input_open(sap_handle *h)
-{
-    the_handle = h;
-    last_x = last_y = -1;
-    last_press = -100000;
-    button_down = false;
-}
-
-static unsigned translate_modifiers(uint8_t sap_mods)
-{
-    unsigned shift = 0;
-    if(sap_mods & SAP_MOD_SHIFT) shift |= INPUT_SHIFT;
-    if(sap_mods & SAP_MOD_CTRL)  shift |= INPUT_CTRL;
-    if(sap_mods & SAP_MOD_ALT)   shift |= INPUT_ALT;
-    return shift;
-}
-
-void input_next(event *e, unsigned milliseconds)
-{
-    if(!the_handle)
-    {
-        *e = (event){.kind = EVENT_NONE};
-        return;
-    }
-
-    sap_event se;
-    sap_event_wait(the_handle, &se, milliseconds);
-
-    *e = (event){.kind = EVENT_NONE, .x = last_x, .y = last_y};
-
-    switch(se.kind)
-    {
-        case SAP_EVENT_KEY:
-            e->kind  = EVENT_KEY;
-            e->key   = se.key;
-            e->shift = translate_modifiers(se.modifiers);
-            e->x     = last_x;
-            e->y     = last_y;
-            break;
-
-        case SAP_EVENT_MOUSE:
-            e->x       = se.x;
-            e->y       = se.y;
-            e->buttons = se.buttons;
-            e->shift   = translate_modifiers(se.modifiers);
-
-            /* Detect press, release, double-click and move from the button state change. */
-            bool now_down = (se.buttons & SAP_MOUSE_LEFT) != 0;
-
-            if(now_down && !button_down)
-            {
-                int64_t now = (int64_t)se.x;  /* Placeholder: the host's timer resolution. */
-
-                e->kind = EVENT_PRESS;
-
-                /* Double-click: a second press soon after, near the first. */
-                if(last_press > 0 && labs(now - last_press) < (int64_t)double_click_ms &&
-                   abs(se.x - press_x) <= DOUBLE_NEAR && abs(se.y - press_y) <= DOUBLE_NEAR)
-                {
-                    e->kind = EVENT_DOUBLE;
-                    last_press = -100000;
-                }
-                else
-                {
-                    last_press = now;
-                    press_x = se.x;
-                    press_y = se.y;
-                }
-            }
-            else if(!now_down && button_down)
-                e->kind = EVENT_RELEASE;
-            else
-                e->kind = EVENT_MOVE;
-
-            button_down = now_down;
-            last_x = se.x;
-            last_y = se.y;
-            break;
-
-        default:
-            e->kind = EVENT_NONE;
-            break;
-    }
-}
-
-void input_double_click(unsigned milliseconds) { double_click_ms = milliseconds; }

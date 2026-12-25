@@ -34,6 +34,7 @@
 #include <sapphire/draw.h>
 
 #include "commands.h"
+#include "event.h"
 #include "fs.h"
 #include "icons.h"
 #include "ops.h"
@@ -916,7 +917,7 @@ static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical,
     {
         event e;
 
-        input_next(&e, 1000);
+        event_next(v->u->g->h, &e, 1000);
 
         if(e.kind == EVENT_RELEASE) return;
 
@@ -948,7 +949,7 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
     {
         event e;
 
-        input_next(&e, 1000);
+        event_next(v->u->g->h, &e, 1000);
 
         if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
 
@@ -1048,7 +1049,7 @@ static bool drag(view *v, int x0, int y0)
     {
         event e;
 
-        input_next(&e, 1000);
+        event_next(v->u->g->h, &e, 1000);
 
         if(e.kind == EVENT_RELEASE) return false;
 
@@ -1061,7 +1062,7 @@ static bool drag(view *v, int x0, int y0)
 
     event e;
 
-    do input_next(&e, 1000);
+    do event_next(v->u->g->h, &e, 1000);
     while(e.kind != EVENT_RELEASE);
 
     dos64_mouse_graphics_cursor(0, 0, arrow_pointer);

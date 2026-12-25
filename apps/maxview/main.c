@@ -36,6 +36,7 @@
 #include <sapphire/control.h>
 
 #include "apps.h"
+#include "event.h"
 #include "commands.h"
 #include "configure.h"
 #include "ops.h"
@@ -457,7 +458,7 @@ static void run(const char *folder, const char *command, bool wait)
 static void set_double_click(int speed)
 {
     static const unsigned speeds[] = {700, 550, 400, 300, 200};
-    input_double_click(speeds[(speed < 1 ? 1 : speed > 5 ? 5 : speed) - 1]);
+    event_double_click(speeds[(speed < 1 ? 1 : speed > 5 ? 5 : speed) - 1]);
 }
 
 static char ini_path[300];
@@ -720,7 +721,7 @@ int maxview_main(sap_handle *h)
     if(!gfx_open(&the_surface, h, SCREEN_WIDTH, SCREEN_HEIGHT))
         return 1;
 
-    input_open(h);
+    event_init();
 
     ui u = {&the_surface, &the_font, ui_default_theme(), false, present};
 

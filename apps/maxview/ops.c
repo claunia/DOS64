@@ -34,6 +34,7 @@
 #include <sapphire/draw.h>
 
 #include "commands.h"
+#include "event.h"
 #include "fs.h"
 #include "ops.h"
 #include "password.h"
@@ -1239,7 +1240,7 @@ static void show_contents(view *v)
 
         event e;
 
-        input_next(&e, 1000);
+        event_next(v->u->g->h, &e, 1000);
 
         int last = (int)total - rows > 0 ? (int)total - rows : 0;
 

@@ -25,6 +25,7 @@
 #define MAXVIEW_VIEW_H
 
 #include "apps.h"
+#include "event.h"
 #include "grid.h"
 #include "items.h"
 #include "tree.h"

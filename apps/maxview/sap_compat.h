@@ -18,16 +18,12 @@
  */
 /**
  * @file sap_compat.h
- * @brief MAXVIEW's compatibility layer: its gfx_* and input_* interfaces over Sapphire's bindings (D402, D403).
+ * @brief MAXVIEW's remaining compatibility layer: the gfx_surface context and 16-colour palette (D402, D403).
  *
  * MAXVIEW was written to draw directly on a mapped VGA surface, a byte a pixel. As a Sapphire .APP it cannot: the
- * host owns the screen, and every drawing call goes to it over a pipe. This layer keeps MAXVIEW's interface, so
- * ui.c, view.c and the rest compile unchanged, and carries each call to the host through the bindings of
- * sdk/sapphire.
- *
- * Colours are MAXVIEW's 16, mapped to Sapphire's RGBA through a palette the layer keeps. Text and bitmaps are
- * uploaded to the host once and drawn by handle. Events come from sap_event_wait(), with the double-click detection
- * MAXVIEW's input.c did itself.
+ * host owns the screen, and every drawing call goes to it over a pipe. The drawing primitives have been converted
+ * to sap_draw_* calls at their call sites; what remains here is the surface context (the Sapphire connection,
+ * screen surface and 16-colour palette) that the converted code still reads. Events are in event.h.
  */
 
 #ifndef MAXVIEW_SAP_COMPAT_H
@@ -154,40 +150,6 @@ extern "C"
 
     /** Shows what was drawn in @p r now. */
     void gfx_present(gfx_surface *s, gfx_rect r);
-
-    /* ----- The input.h interface, over Sapphire bindings. */
-
-    typedef enum
-    {
-        EVENT_NONE,
-        EVENT_KEY,
-        EVENT_PRESS,
-        EVENT_DOUBLE,
-        EVENT_RELEASE,
-        EVENT_MOVE,
-    } event_kind;
-
-#define INPUT_SHIFT 0x01
-#define INPUT_CTRL  0x02
-#define INPUT_ALT   0x04
-
-    typedef struct
-    {
-        event_kind kind;
-        int        x, y;
-        unsigned   buttons;
-        uint16_t   key;
-        unsigned   shift;
-    } event;
-
-    /** Sets up event translation for the connection @p h. */
-    void input_open(sap_handle *h);
-
-    /** The next event, waiting up to @p milliseconds for one; EVENT_NONE when none came. */
-    void input_next(event *e, unsigned milliseconds);
-
-    /** Sets how soon a second press must come to make a double click. */
-    void input_double_click(unsigned milliseconds);
 
 #ifdef __cplusplus
 }
