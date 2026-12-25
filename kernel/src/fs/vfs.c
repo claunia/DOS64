@@ -568,6 +568,21 @@ static void recode_directory(int index, const nls_codepage *from, const char *pa
         uint16_t number = from->number;
 
         status = ifs_fsctl_path(t, FSCTL_FUNC_RECODE, &number, sizeof(number), name, sizeof(name), NULL);
+
+        // An FSD whose names no code page changes has none to rewrite: the directory stays while it is there.
+        if(status == FS_UNSUPPORTED)
+        {
+            fs_entry *e = kmalloc(sizeof(*e));
+
+            fill_target(index, hvpb, name, t);
+            status = !e ? FS_NO_MEMORY : ifs_info(t, e);
+
+            if(status == FS_OK && !(e->attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_FOUND;
+
+            base_strlcpy(name, path, sizeof(name));
+            kfree(e);
+        }
+
         kfree(t);
     }
 
