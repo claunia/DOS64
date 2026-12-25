@@ -43,10 +43,13 @@ TEXTUI    Coloured cells, the 16 backgrounds, a window that scrolls, the
           dos64_video_write_cells, dos64_video_write_string,
           dos64_video_scroll, dos64_video_blink, dos64_video_cursor_shape,
           dos64_video_text_rows.
-MOUSE     The mouse's position, buttons and wheel as they change, with a
-          handler counting its events, until a key is pressed.
+MOUSE     The mouse's position, buttons, wheel and mickeys as they change,
+          with a handler counting its events; + and - set its speed, C its
+          text cursor, G a graphics mode with a cursor of its own.
           dos64_mouse_reset, dos64_mouse_get_status, dos64_mouse_handler,
-          dos64_mouse_range_y, dos64_mouse_get_info.
+          dos64_mouse_mickeys, dos64_mouse_set_sensitivity,
+          dos64_mouse_text_cursor, dos64_mouse_graphics_cursor,
+          dos64_mouse_range_x, dos64_mouse_range_y, dos64_mouse_get_info.
 
 Video and sound
 MODES     Every video mode with its size and colours; MODES /T sets each
