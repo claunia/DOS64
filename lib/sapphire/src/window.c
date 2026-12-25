@@ -31,6 +31,10 @@ struct sap_window
     bool          vbar, hbar;
     sap_scroll    v, h;
     sap_window   *next;
+
+    /* Zoom state (D402): the position and size before Alt+F5 maximised the window. */
+    bool          zoomed;
+    sap_rect      restore;
 };
 
 /** The z-order: the first is the top window. */
@@ -325,6 +329,54 @@ sap_rect sap_window_rect(const sap_window *w)
 bool sap_window_is_visible(const sap_window *w)
 {
     return w ? w->visible : false;
+}
+
+/** Toggles a window between its own size and the whole desktop (D402). */
+void sap_window_zoom(sap_window *w)
+{
+    if(!w) return;
+
+    if(w->zoomed)
+    {
+        w->r = w->restore;
+        w->zoomed = false;
+    }
+    else
+    {
+        w->restore = w->r;
+        w->r = desktop;
+        w->zoomed = true;
+    }
+}
+
+bool sap_window_get_vscroll(const sap_window *w, sap_scroll *out)
+{
+    if(!w || !w->vbar || !out) return false;
+
+    *out = w->v;
+    return true;
+}
+
+bool sap_window_get_hscroll(const sap_window *w, sap_scroll *out)
+{
+    if(!w || !w->hbar || !out) return false;
+
+    *out = w->h;
+    return true;
+}
+
+void sap_window_set_vscroll_pos(sap_window *w, int first)
+{
+    if(!w || !w->vbar) return;
+
+    w->v.first = first;
+}
+
+void sap_window_set_hscroll_pos(sap_window *w, int first)
+{
+    if(!w || !w->hbar) return;
+
+    w->h.first = first;
 }
 
 sap_window *sap_window_first(void) { return windows; }

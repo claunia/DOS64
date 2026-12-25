@@ -171,6 +171,21 @@ extern "C"
     /** Whether a window is visible. */
     bool sap_window_is_visible(const sap_window *w);
 
+    /** Toggles a window between its own size and the whole desktop (D402). */
+    void sap_window_zoom(sap_window *w);
+
+    /** A window's vertical scroll state; false when it has no vertical scroll bar. */
+    bool sap_window_get_vscroll(const sap_window *w, sap_scroll *out);
+
+    /** A window's horizontal scroll state; false when it has no horizontal scroll bar. */
+    bool sap_window_get_hscroll(const sap_window *w, sap_scroll *out);
+
+    /** Sets a window's vertical scroll position (the first visible line). */
+    void sap_window_set_vscroll_pos(sap_window *w, int first);
+
+    /** Sets a window's horizontal scroll position (the first visible column). */
+    void sap_window_set_hscroll_pos(sap_window *w, int first);
+
     /** The first window in the z-order (the top one), or NULL. */
     sap_window *sap_window_first(void);
 

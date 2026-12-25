@@ -919,6 +919,55 @@ static void draw_desktop(host_program *p)
  *  scroll events (D402). Returns true when the event was consumed by the window manager. */
 static bool window_event(host_program *p, const sap_event *e)
 {
+    /* Keyboard window controls (D402): Alt+F4 closes, Alt+F5 zooms, Alt+arrows moves, Alt+Shift+arrows sizes. */
+    if(e->kind == SAP_EVENT_KEY && (e->modifiers & SAP_MOD_ALT))
+    {
+        sap_window *top = sap_window_first();
+
+        if(!top) return false;
+
+        switch(e->key)
+        {
+            case 0x6200:  /* Alt+F4: close. */
+                queue_window_event(p, SAP_EVENT_CLOSED, top, (sap_rect){0, 0, 0, 0});
+                return true;
+
+            case 0x6300:  /* Alt+F5: zoom. */
+                sap_window_zoom(top);
+                wobble_start(p, top);
+                draw_desktop(p);
+                queue_window_event(p, SAP_EVENT_SIZED, top, (sap_rect){0, 0, 0, 0});
+                return true;
+
+            case 0x4800:  /* Alt+Up: move up. */
+            case 0x5000:  /* Alt+Down: move down. */
+            case 0x4B00:  /* Alt+Left: move left. */
+            case 0x4D00:  /* Alt+Right: move right. */
+            {
+                sap_rect r = sap_window_rect(top);
+                int step = (e->modifiers & SAP_MOD_SHIFT) ? 16 : 1;
+                int dx = 0, dy = 0;
+
+                if(e->key == 0x4800) dy = -step;
+                if(e->key == 0x5000) dy = step;
+                if(e->key == 0x4B00) dx = -step;
+                if(e->key == 0x4D00) dx = step;
+
+                if(e->modifiers & SAP_MOD_SHIFT)
+                    sap_window_size(top, r.w + dx, r.h + dy);
+                else
+                    sap_window_move(top, r.x + dx, r.y + dy);
+
+                draw_desktop(p);
+                queue_window_event(p, (e->modifiers & SAP_MOD_SHIFT) ? SAP_EVENT_SIZED : SAP_EVENT_MOVED,
+                                   top, (sap_rect){0, 0, 0, 0});
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     if(e->kind != SAP_EVENT_MOUSE) return false;
 
     bool now_down = (e->buttons & SAP_MOUSE_LEFT) != 0;
@@ -943,6 +992,36 @@ static bool window_event(host_program *p, const sap_event *e)
             sap_window_size(p->drag_window, nw, nh);
             draw_desktop(p);
         }
+        else if(p->drag_part == SAP_PART_VSLIDER || p->drag_part == SAP_PART_HSLIDER)
+        {
+            /* Scroll bar drag (D402): converts the pointer's movement to a new first line. */
+            bool vertical = p->drag_part == SAP_PART_VSLIDER;
+            sap_scroll sc;
+
+            if(vertical ? sap_window_get_vscroll(p->drag_window, &sc)
+                        : sap_window_get_hscroll(p->drag_window, &sc))
+            {
+                sap_rect c = sap_window_content(p->drag_window);
+                int track = vertical ? c.h - 2 * SAP_WIN_BOX : c.w - 2 * SAP_WIN_BOX;
+                int pos = vertical ? dy : dx;
+
+                /* The slider's original position plus the pointer's movement. */
+                int slider_start, slider_len;
+                sap_window_slider(track, sc, &slider_start, &slider_len);
+
+                int new_start = p->drag_orig_x + pos;
+                int new_first = sap_window_slider_first(track, sc, new_start);
+
+                if(vertical)
+                    sap_window_set_vscroll_pos(p->drag_window, new_first);
+                else
+                    sap_window_set_hscroll_pos(p->drag_window, new_first);
+
+                draw_desktop(p);
+                queue_window_event(p, SAP_EVENT_SCROLLED, p->drag_window,
+                                   (sap_rect){p->drag_part, new_first, 0, 0});
+            }
+        }
 
         return true;
     }
@@ -955,14 +1034,19 @@ static bool window_event(host_program *p, const sap_event *e)
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
 
-        /* The window settles with a wobble (D402). */
-        wobble_start(p, w);
-        draw_desktop(p);
+        /* The window settles with a wobble (D402), except scroll bar drags. */
+        if(part == SAP_PART_TITLE || part == SAP_PART_SIZE)
+        {
+            wobble_start(p, w);
+            draw_desktop(p);
+        }
 
         if(part == SAP_PART_TITLE)
             queue_window_event(p, SAP_EVENT_MOVED, w, (sap_rect){0, 0, 0, 0});
         else if(part == SAP_PART_SIZE)
             queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
+        else if(part == SAP_PART_VSLIDER || part == SAP_PART_HSLIDER)
+            queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, 0, 0, 0});
 
         return true;
     }
@@ -1013,14 +1097,39 @@ static bool window_event(host_program *p, const sap_event *e)
         case SAP_PART_DOWN:
         case SAP_PART_PAGE_UP:
         case SAP_PART_PAGE_DOWN:
-        case SAP_PART_VSLIDER:
         case SAP_PART_LEFT:
         case SAP_PART_RIGHT:
         case SAP_PART_PAGE_LEFT:
         case SAP_PART_PAGE_RIGHT:
-        case SAP_PART_HSLIDER:
             queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, 0, 0, 0});
             return true;
+
+        case SAP_PART_VSLIDER:
+        case SAP_PART_HSLIDER:
+        {
+            /* Starts a scroll bar drag (D402). */
+            p->drag_window = w;
+            p->drag_part = part;
+            p->drag_start_x = e->x;
+            p->drag_start_y = e->y;
+
+            /* Stores the slider's current start position as the drag origin. */
+            sap_scroll sc;
+            bool vertical = part == SAP_PART_VSLIDER;
+
+            if(vertical ? sap_window_get_vscroll(w, &sc) : sap_window_get_hscroll(w, &sc))
+            {
+                sap_rect c = sap_window_content(w);
+                int track = vertical ? c.h - 2 * SAP_WIN_BOX : c.w - 2 * SAP_WIN_BOX;
+                int slider_start, slider_len;
+                sap_window_slider(track, sc, &slider_start, &slider_len);
+                p->drag_orig_x = slider_start;
+            }
+            else
+                p->drag_orig_x = 0;
+
+            return true;
+        }
 
         default:
             return false;  /* Content and other parts go to the program. */
