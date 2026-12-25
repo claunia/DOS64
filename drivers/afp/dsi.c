@@ -25,6 +25,9 @@
 
 #include <base/string.h>
 
+#define DSI_GATHER_MAX \
+    2048  ///< The longest request sent with its header in one piece: every AFP request but writes' data.
+
 static uint32_t get32(const uint8_t *p)
 { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
@@ -81,6 +84,17 @@ static bool send_message(dsi_session *session, const uint8_t header[DSI_HEADER_S
                          size_t first_length, const void *second, size_t second_length)
 {
     const dsi_transport *t = session->transport;
+    uint8_t              message[DSI_HEADER_SIZE + DSI_GATHER_MAX];
+
+    // The header and the AFP request go in one send: Mac OS 9's File Sharing reads a request only when its header and
+    // its bytes come together, and refuses it otherwise (kFPCallNotSupported, kFPParamErr). A write's data may follow.
+    if(first_length <= DSI_GATHER_MAX)
+    {
+        base_memcpy(message, header, DSI_HEADER_SIZE);
+        if(first_length) base_memcpy(message + DSI_HEADER_SIZE, first, first_length);
+        return t->send(t->context, message, DSI_HEADER_SIZE + first_length) &&
+               (!second_length || t->send(t->context, second, second_length));
+    }
 
     return t->send(t->context, header, DSI_HEADER_SIZE) &&
            (!first_length || t->send(t->context, first, first_length)) &&

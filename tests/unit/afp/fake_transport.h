@@ -33,6 +33,7 @@
 struct FakeTransport
 {
     std::vector<uint8_t> sent;      ///< Every byte the client sent.
+    std::vector<size_t>  sends;     ///< The length of each send.
     std::vector<uint8_t> incoming;  ///< What the server answers, read in order.
     size_t               read = 0;
     dsi_transport        transport{Send, Receive, this};
@@ -59,6 +60,7 @@ struct FakeTransport
         auto *from = static_cast<const uint8_t *>(data);
 
         self->sent.insert(self->sent.end(), from, from + length);
+        self->sends.push_back(length);
         return true;
     }
 

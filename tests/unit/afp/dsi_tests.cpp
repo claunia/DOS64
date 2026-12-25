@@ -130,6 +130,8 @@ TEST_F(Dsi, WriteCarriesTheRequestsLength)
 
     expected.insert(expected.end(), {33, 0, 0, 1, 'd', 'a', 't', 'a'});
     EXPECT_EQ(expected, fake.sent);
+    // The header and the request in one send, as Mac OS 9's File Sharing needs them; the data after them.
+    EXPECT_EQ((std::vector<size_t>{DSI_HEADER_SIZE + 4, 4}), fake.sends);
 
     std::vector<uint8_t> big(DSI_DEFAULT_QUANTUM);
 
