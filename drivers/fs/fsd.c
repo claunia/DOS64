@@ -1075,7 +1075,11 @@ int fsd_fsinfo(unsigned short flag, unsigned short hVPB, char *pData, unsigned s
 
 int fsd_init(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD, unsigned short usInstance)
 {
-    (void)szParm, (void)pInfo, (void)pMiniFSD, (void)usInstance;
+    (void)pInfo, (void)pMiniFSD, (void)usInstance;
+
+    // It takes no parameters, and refuses one, saying nothing, as the kernel tells the user (D279).
+    for(const char *p = szParm; p && *p; p++)
+        if(*p != ' ' && *p != '\t') return ERROR_INVALID_PARAMETER;
 
     return 0;
 }

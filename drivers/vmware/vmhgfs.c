@@ -619,12 +619,9 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
     (void)pMiniFSD, (void)pInfo;
 
     // It takes no parameters: the folders are NET USE's.
+    // One is refused, the driver saying nothing (D279).
     for(const char *s = szParm ? szParm : ""; *s; s++)
-        if(*s != ' ' && *s != '\t')
-        {
-            dos64k_print("VMHGFS.IFS: takes no parameters; NET USE X: .host:/share connects a shared folder");
-            return ERROR_INVALID_PARAMETER;
-        }
+        if(*s != ' ' && *s != '\t') return ERROR_INVALID_PARAMETER;
 
     if(!in_vmware() || !guestrpc_present(&backdoor))
     {

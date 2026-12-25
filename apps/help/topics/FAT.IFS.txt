@@ -9,7 +9,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]FAT.IFS
 
-The driver takes no parameters.
+The driver takes no parameters. Given one, it is not loaded, and DOS64 says
+"Unknown or incorrect parameter in command line".
 .page Notes
 DOS64 starts from a FAT volume through FAT.MFS, the driver's mini driver,
 which the loader reads beside DOS64.SYS in the root of the volume. FAT.MFS

@@ -162,7 +162,7 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
     if(usInstance >= INSTANCES)
     {
         dos64k_print("BTRFS.IFS: no more than %d IFS= lines", INSTANCES);
-        return ERROR_INVALID_PARAMETER;
+        return ERROR_NOT_ENOUGH_MEMORY;
     }
 
     base_memset(&instances[usInstance], 0, sizeof(instances[0]));
@@ -202,13 +202,14 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
             }
         }
 
-        dos64k_print("BTRFS.IFS: invalid parameter %s", word);
+        // Refused, the driver saying nothing, as the kernel tells the user (D279).
+        dos64k_log("BTRFS.IFS: invalid parameter %s", word);
         return ERROR_INVALID_PARAMETER;
     }
 
     if(by_id && instances[usInstance].path[0])
     {
-        dos64k_print("BTRFS.IFS: /SUBVOL: and /SUBVOLID: name the subvolume twice");
+        dos64k_log("BTRFS.IFS: /SUBVOL: and /SUBVOLID: name the subvolume twice");
         return ERROR_INVALID_PARAMETER;
     }
 

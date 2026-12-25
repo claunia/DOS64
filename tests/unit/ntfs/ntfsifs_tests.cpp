@@ -356,9 +356,11 @@ TEST_F(NtfsIfs, RefusesWhatIsNotNtfs)
 
     std::memcpy(&boot[3], "MSDOS5.0", 8);
     EXPECT_EQ(ifs_mount(nullptr, 512, image.size() / 512, 0, 4, boot.data(), &other), FS_NOT_FS);
-    EXPECT_NE(ntfs.init((char *)"/BOGUS", nullptr, nullptr, 1), 0);
-    ASSERT_EQ(logged.size(), 2u);
-    EXPECT_EQ(logged[1], "NTFS.IFS: unknown parameter /BOGUS");
+    // A parameter is refused, the driver saying nothing: the kernel tells the user.
+    size_t before = logged.size();
+
+    EXPECT_EQ(ntfs.init((char *)"/BOGUS", nullptr, nullptr, 1), ERROR_INVALID_PARAMETER);
+    EXPECT_EQ(logged.size(), before);
     logged.clear();
 }
 

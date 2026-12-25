@@ -9,7 +9,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]EXT4.IFS
 
-The driver takes no parameters.
+The driver takes no parameters. Given one, it is not loaded, and DOS64 says
+"Unknown or incorrect parameter in command line".
 .page Notes
 A volume Linux did not shut down cleanly, whose journal holds changes not
 yet written in their places, is read as Linux left it last: the driver

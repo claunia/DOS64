@@ -47,8 +47,9 @@ failure" until that disk's drive is used, as with DIR. Data whose copies
 or parity are on the disks found is read even when a disk is missing.
 
 An instance that names a subvolume a volume lacks does not read that
-volume. An unknown parameter, or /SUBVOL: and /SUBVOLID: together, stop
-the line with a message. BTRFS.IFS does not check the checksums of data,
+volume. An unknown parameter, a wrong value, or /SUBVOL: and /SUBVOLID:
+together: the line loads nothing, and DOS64 says "Unknown or incorrect
+parameter in command line". BTRFS.IFS does not check the checksums of data,
 and does not read encrypted files or volumes with the raid-stripe tree or
 version 2 of the extent tree.
 

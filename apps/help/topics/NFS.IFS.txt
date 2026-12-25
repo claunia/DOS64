@@ -11,7 +11,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   IFS=[drive:][path]NFS.IFS
 
 NFS.IFS takes no parameters: its settings, the user and groups it acts as
-among them, are in NFS.INI, beside it in \DOS64. See <NFS.INI>.
+among them, are in NFS.INI, beside it in \DOS64. See <NFS.INI>. Given a
+parameter, it is not loaded, and DOS64 says "Unknown or incorrect parameter
+in command line".
 
 The network card's driver may come before or after it: NFS.IFS reaches the
 network only when an export is connected.

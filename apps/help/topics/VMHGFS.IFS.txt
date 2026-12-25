@@ -10,9 +10,10 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]VMHGFS.IFS
 
-VMHGFS.IFS takes no parameters. It loads only in a VMware virtual machine;
-elsewhere it says so and is not loaded. It needs no network card: it
-talks to VMware through the virtual machine itself.
+VMHGFS.IFS takes no parameters: given one, it is not loaded, and DOS64 says
+"Unknown or incorrect parameter in command line". It loads only in a VMware
+virtual machine; elsewhere it says so and is not loaded. It needs no network
+card: it talks to VMware through the virtual machine itself.
 .page Notes
 The folders are shared in the virtual machine's settings, on the Options
 page, under Shared Folders, which must be enabled (Always enabled, or

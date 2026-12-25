@@ -484,12 +484,9 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
 {
     (void)pInfo, (void)pMiniFSD;
 
-    for(char *p = szParm; p && *p; p++)
-        if(*p != ' ' && *p != '\t')
-        {
-            dos64k_print("UDF.IFS: unknown parameter %s", p);
-            return ERROR_INVALID_PARAMETER;
-        }
+    // A parameter is refused, the driver saying nothing, as the kernel tells the user (D279).
+    for(const char *p = szParm; p && *p; p++)
+        if(*p != ' ' && *p != '\t') return ERROR_INVALID_PARAMETER;
 
     dos64k_log("UDF.IFS: instance %u", usInstance);
     return 0;

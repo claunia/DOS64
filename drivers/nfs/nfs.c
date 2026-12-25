@@ -1186,13 +1186,9 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
         return ERROR_NOT_SUPPORTED;
     }
 
-    // Its settings are NFS.INI's: it takes no parameters.
+    // Its settings are NFS.INI's: it takes no parameters, and refuses one, saying nothing (D279).
     for(const char *s = szParm ? szParm : ""; *s; s++)
-        if(*s != ' ' && *s != '\t')
-        {
-            dos64k_print("NFS.IFS: takes no parameters; its settings are in NFS.INI");
-            return ERROR_INVALID_PARAMETER;
-        }
+        if(*s != ' ' && *s != '\t') return ERROR_INVALID_PARAMETER;
 
     // NFS.INI is beside the driver.
     if(pInfo->path && base_strlen(pInfo->path) < sizeof(ini_path))

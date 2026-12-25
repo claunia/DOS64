@@ -10,7 +10,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]NTFS.IFS
 
-The driver has no parameters.
+The driver has no parameters. Given one, it is not loaded, and DOS64 says
+"Unknown or incorrect parameter in command line".
 .page Notes
 What is read:
 * Long names, up to 255 characters, in any language, found without regard

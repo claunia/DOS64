@@ -11,7 +11,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]VBOXSF.IFS
 
-VBOXSF.IFS takes no parameters: the folder is the one NET USE names.
+VBOXSF.IFS takes no parameters: the folder is the one NET USE names. Given
+a parameter, it is not loaded, and DOS64 says "Unknown or incorrect
+parameter in command line".
 
 It loads only in a VirtualBox virtual machine, which has the VirtualBox
 device; elsewhere it says so and does not stay. It needs VirtualBox 3.0 or

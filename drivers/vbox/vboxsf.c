@@ -728,12 +728,9 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
     (void)pMiniFSD, (void)pInfo, (void)usInstance;
 
     // It takes no parameters: a drive's folder is NET USE's.
+    // One is refused, the driver saying nothing (D279).
     for(const char *s = szParm ? szParm : ""; *s; s++)
-        if(*s != ' ' && *s != '\t')
-        {
-            dos64k_print("VBOXSF.IFS: takes no parameters; NET USE names the folder");
-            return ERROR_INVALID_PARAMETER;
-        }
+        if(*s != ' ' && *s != '\t') return ERROR_INVALID_PARAMETER;
 
     for(int i = 0; i < MOUNTS; i++) mounts[i].root = SHFL_ROOT_NIL;
 

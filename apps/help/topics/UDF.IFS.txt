@@ -10,7 +10,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   IFS=[drive:][path]UDF.IFS
 
-UDF.IFS takes no parameters.
+UDF.IFS takes no parameters. Given one, it is not loaded, and DOS64 says
+"Unknown or incorrect parameter in command line".
 .page Notes
 UDF.IFS reads UDF 1.02 to 2.60, on discs whose sectors have 2048 bytes and
 on disks whose sectors have 512 to 4096 bytes: discs pressed or written
