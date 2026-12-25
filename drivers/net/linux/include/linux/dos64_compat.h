@@ -977,6 +977,7 @@ struct net_device
     struct device               *parent;
     dos64_net_device             dos64;       ///< What the kernel knows of it.
     const char                  *dos64_card;  ///< DOS64's: the card's name, for the announcement.
+    struct napi_struct          *dos64_napi;  ///< DOS64's: the NAPI context netif_napi_add() gave it, polled at open.
     bool                         registered, running, queue_stopped, carrier;
     void                        *priv;
 };

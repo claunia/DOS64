@@ -633,6 +633,10 @@ static int dos64_open(void *context)
 
     if(device->netdev_ops->ndo_set_rx_mode) device->netdev_ops->ndo_set_rx_mode(device);
 
+    // The card's interrupt can come while ndo_open starts it, before NAPI is enabled: the handler then masked the
+    // card's interrupts until a poll it could not schedule. A poll once the card is open enables them again.
+    if(device->dos64_napi) napi_schedule(device->dos64_napi);
+
     return 0;
 }
 
@@ -897,6 +901,8 @@ void netif_napi_add(struct net_device *device, struct napi_struct *napi, int (*p
     napi->scheduled = false;
     napi->enabled   = false;
     napi->retry     = -1;
+
+    device->dos64_napi = napi;
 }
 
 void napi_disable(struct napi_struct *napi)

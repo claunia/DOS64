@@ -2740,6 +2740,16 @@ their handlers, which must quiet their own device, as the line is level triggere
 `dos64k_pci_interrupt()` returns 3 for INTx. On q35, an e1000, an NE2000 and an RTL8139 behind a bridge without
 `_PRT`, all on GSI 22, each get DHCP and answer PING with 1400 bytes.
 
+2026-12-25. The routed INTx lines showed faults that polling had hidden in the drivers of cards without MSI. A handler
+must quiet every cause that can hold its level-triggered line up, not only those it services: PCNET.SYS keeps CSR4's
+causes masked and acknowledges them, and puts RAP back as it found it, as other paths select a CSR with it; 3C905.SYS
+takes hostError, which only a reset clears, out of its enables once it comes. TG3.SYS had kept `MASK_PCI_INT` set, so
+its interrupt never came; its handler masks the interrupt at mailbox 0, and its poll unmasks it and runs again for a
+status block written meanwhile, which the chip does not tell. And a handler that masks its card until the poll is done
+must never lose that poll: the Linux driver interface polls each card once `ndo_open` has returned, for an interrupt
+that came while the card was being opened, before NAPI was enabled (TULIP.SYS's setup frame's, whose handler had left
+CSR7 cleared for good), and runs a poll that the deferred work queue has no room for from a kernel timer.
+
 ### D146: mbedTLS 3.6 in the SDK, with entropy from the processor and a TLS client over DOS64's sockets
 
 2026-12-18. Programs get TLS and cryptography from mbedTLS (`third_party/mbedtls`, Apache-2.0 OR GPL-2.0-or-later,
