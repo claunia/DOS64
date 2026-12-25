@@ -114,10 +114,10 @@ int main(void)
     width  = map.width;
     height = map.height;
 
-    // Colours 32 to 95: a palette of its own, a ramp from blue to red. The DAC takes 6 bits, 0 to 63, a colour.
+    // Colours 32 to 95: a palette of its own, a ramp from blue to red. The DAC takes 8 bits, 0 to 255, a component.
     dos64_rgb ramp[64];
 
-    for(int i = 0; i < 64; i++) ramp[i] = (dos64_rgb){(uint8_t)i, 0, (uint8_t)(63 - i)};
+    for(int i = 0; i < 64; i++) ramp[i] = (dos64_rgb){(uint8_t)(i * 4 + 3), 0, (uint8_t)(255 - i * 4)};
 
     dos64_video_set_dac(32, 64, ramp);
 
