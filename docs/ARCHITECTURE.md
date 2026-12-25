@@ -6385,6 +6385,10 @@ connection, by both addresses and ports, and its quoted sequence number is betwe
 - **Open:** no error ends it, the hard ones neither, as RFC 5927 advises against blind resets and Linux does; the last
   one is kept (`soft_error`) and given instead of `DOS64_E_TIMED_OUT` if the connection times out, and forgotten when
   an ACK moves SND.UNA on.
+- **Fragmentation needed (RFC 1191):** TCP's segments go with DF set, so the error lowers the connection's MSS to the
+  MTU the router names, or to the plateau of RFC 1191's table under the datagram's length when it names none, and
+  sends again what was not acknowledged in the new size, as after a timeout but without cutting the window. The MTU
+  learned is the connection's own: no table of paths keeps it for the next one, and none is raised again later.
 - **UDP:** a port can have an error handler (`net_udp_set_error_handler()`). A connected socket keeps the error about
   its peer for its next call, after the datagrams already queued, as BSD's sockets do and RFC 1122 4.1.3.3 asks: port
   or protocol unreachable as `DOS64_E_CONNECTION_REFUSED`, the rest as `DOS64_E_HOST_UNREACHABLE`; a socket not

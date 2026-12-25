@@ -1372,6 +1372,55 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
     segment_input(s, c, seq, ack, flags, flags & SYN ? wnd : wnd << c->snd_scale, data, length, blocks, count);
 }
 
+/** The plateaus of RFC 1191's table 7-1: the MTU below one a router that does not tell its own refused. */
+static uint16_t plateau_below(uint16_t sent)
+{
+    static const uint16_t plateaus[] = {32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296, 68};
+
+    for(size_t i = 0; i < sizeof(plateaus) / sizeof(plateaus[0]); i++)
+        if(plateaus[i] < sent) return plateaus[i];
+
+    return 68;
+}
+
+/**
+ * The path to the peer takes no segment as large as the last: the segments get smaller (RFC 1191), and what was
+ * sent and not acknowledged goes again in them, without being taken for a loss, as Linux's TCP does.
+ */
+static void lower_mss(net_stack *s, net_tcp_conn *c, const net_icmp_error *e)
+{
+    uint16_t mtu = e->mtu;
+
+    // A router from before RFC 1191 leaves the field 0: the plateau below the datagram's length is guessed.
+    if(mtu == 0 || mtu >= e->sent) mtu = plateau_below(e->sent);
+
+    // No path has an MTU under 68 bytes (RFC 791).
+    if(mtu < 68) mtu = 68;
+
+    uint16_t mss = (uint16_t)(mtu - NET_IPV4_HEADER - NET_TCP_HEADER);
+
+    if(mss >= c->mss) return;
+
+    c->mss = mss;
+
+    if(c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT && c->state != TCP_FIN_WAIT_1 &&
+       c->state != TCP_CLOSING && c->state != TCP_LAST_ACK)
+        return;
+
+    // As after a timeout, but for the window: what was sent goes again, in the new size.
+    c->recover    = c->snd_max;
+    c->recovering = false;
+    c->dupacks    = 0;
+    c->limited    = 0;
+    c->high_rxt   = c->snd_una;
+    c->timing     = false;
+    c->rto_at     = 0;
+    c->snd_nxt    = c->snd_una;
+    tcp_sack_clear(&c->sacked);
+    output(s, c, false);
+    arm_rto(s, c);
+}
+
 void net_tcp_icmp_error(net_stack *s, const net_icmp_error *e)
 {
     // The quote has the segment's ports and sequence number.
@@ -1393,8 +1442,11 @@ void net_tcp_icmp_error(net_stack *s, const net_icmp_error *e)
     // last one sent.
     if(!c || seq_lt(seq, c->snd_una) || !seq_lt(seq, c->snd_max)) return;
 
-    // The path's MTU is not learned yet.
-    if(e->type == NET_ICMP_UNREACHABLE && e->code == NET_ICMP_NEEDS_FRAGMENTING) return;
+    if(e->type == NET_ICMP_UNREACHABLE && e->code == NET_ICMP_NEEDS_FRAGMENTING)
+    {
+        lower_mss(s, c, e);
+        return;
+    }
 
     // A protocol or a port that is not there is as a reset; anything else says the peer cannot be reached.
     net_tcp_error error = e->type == NET_ICMP_UNREACHABLE &&

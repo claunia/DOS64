@@ -513,8 +513,8 @@ extern "C"
     void net_tcp_tick(net_stack *stack);
 
     /**
-     * Takes an ICMP error about a TCP segment (RFC 1122 4.2.3.9, RFC 5461, RFC 5927): it ends a connection being
-     * opened, and is kept to be told if an open one times out.
+     * Takes an ICMP error about a TCP segment (RFC 1122 4.2.3.9, RFC 5461, RFC 5927, RFC 1191): it ends a connection
+     * being opened, is kept to be told if an open one times out, and lowers the segments' size when the path needs.
      */
     void net_tcp_icmp_error(net_stack *stack, const net_icmp_error *error);
 

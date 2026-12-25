@@ -1639,3 +1639,70 @@ TEST_F(Tcp, ForgetsAnErrorOnceThePeerAnswers)
     EXPECT_EQ("hello", Read(B(), server));
     EXPECT_EQ(TCP_ERROR_NONE, A()->tcp[client].soft_error);
 }
+
+TEST_F(Tcp, SendsSmallerSegmentsWhenThePathNeedsThem)
+{
+    int client, server;
+
+    Connect(client, server);
+    ASSERT_EQ(1460, A()->tcp[client].mss);
+
+    // A router on the way takes no more than 576 bytes, and says so.
+    size_t errors = 0, largest = 0;
+    auto   path = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to != 1 || !PayloadOf(f)) return false;
+
+        if(net_get16(f.data() + 14 + 2) > 576)
+        {
+            errors++;
+            wire.push_back({0, IcmpError(f, NET_ICMP_UNREACHABLE, NET_ICMP_NEEDS_FRAGMENTING, 576)});
+            return true;
+        }
+
+        largest = std::max(largest, PayloadOf(f));
+        return false;
+    };
+
+    std::string data(20000, 'x');
+
+    for(size_t i = 0; i < data.size(); i++) data[i] = (char)('a' + i % 26);
+
+    ASSERT_EQ((int)data.size(), net_tcp_send(A(), client, data.data(), data.size()));
+    Pump(path);
+    EXPECT_EQ(536, A()->tcp[client].mss);
+    EXPECT_GT(errors, 0u);
+    EXPECT_EQ(536u, largest);
+
+    // All of it came at once, without waiting for a timeout.
+    EXPECT_EQ(data, Read(B(), server));
+    EXPECT_EQ(0, A()->tcp[client].retries);
+}
+
+TEST_F(Tcp, GuessesThePathsMtuFromAnOldRouter)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    std::vector<uint8_t> segment;
+    auto                 big = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to != 1 || PayloadOf(f) != 1460 || !segment.empty()) return false;
+
+        segment = f;
+        return true;
+    };
+
+    std::string data(3000, 'y');
+
+    net_tcp_send(A(), client, data.data(), data.size());
+    Pump(big);
+    ASSERT_FALSE(segment.empty());
+
+    // No MTU in the error: the plateau under 1500 bytes, 1492 (RFC 1191).
+    ToA(IcmpError(segment, NET_ICMP_UNREACHABLE, NET_ICMP_NEEDS_FRAGMENTING));
+    EXPECT_EQ(1452, A()->tcp[client].mss);
+    Pump();
+    EXPECT_EQ(data, Read(B(), server));
+}
