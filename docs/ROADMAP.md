@@ -2692,8 +2692,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
 - [ ] The control panel: a Sapphire program of its own, `CONTROL.APP`, in `\DOS64`, that holds every setting of
       Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale, the keyboard and mouse,
-      the country and code page, the sound volume — each on its own page or tab, with HELP. MAXVIEW's own settings
-      (its colour scheme dialog, its file manager preferences) stay in MAXVIEW; the control panel takes over
+      the country and code page, the sound volume. As Windows 3.1's: a window showing an icon per category, and
+      double-clicking an icon opens that category's options in a dialog of its own, with HELP on each. MAXVIEW's own
+      settings (its colour scheme dialog, its file manager preferences) stay in MAXVIEW; the control panel takes over
       Sapphire's and the system's. Opened from MAXVIEW's menu and from the desktop, as Windows' Control Panel
 - [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
       its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
