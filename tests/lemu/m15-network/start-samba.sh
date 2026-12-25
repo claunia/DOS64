@@ -75,5 +75,7 @@ CONF
 printf 'Hello from Samba\r\n' > "$dir/share/Long file name.txt"
 printf 'deep\r\n' > "$dir/share/Sub Dir/inner.txt"
 printf 'Dos64Test!\nDos64Test!\n' | pdbedit -s "$dir/smb.conf" -a -u "$user" -t > /dev/null
-smbd -D --no-process-group -l "$dir" -s "$dir/smb.conf"
+# smbd runs in a session of its own: with --no-process-group, it would otherwise end, as it stops, the process group of
+# the script or shell that started it, and so whatever stops it with pkill -f.
+setsid -w smbd -D --no-process-group -l "$dir" -s "$dir/smb.conf"
 echo "Samba serves $dir/share on port $port as $user, password Dos64Test!"
