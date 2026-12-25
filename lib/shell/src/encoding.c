@@ -180,3 +180,105 @@ size_t shell_listed_path(const char *long_path, const char *short_path, const nl
 
     return n;
 }
+
+/** A name of a path: where it starts, and its length. */
+typedef struct
+{
+    const char *at;
+    size_t      length;
+} path_name;
+
+/**
+ * The names of @p path between its backslashes, or slashes, which programs take as well, at most @p most; returns how
+ * many, or @p most + 1 for more.
+ */
+static size_t split_names(const char *path, path_name *names, size_t most)
+{
+    size_t count = 0;
+
+    for(;;)
+    {
+        size_t length = strcspn(path, "\\/");
+
+        if(count == most) return most + 1;
+
+        names[count].at     = path;
+        names[count].length = length;
+        count++;
+
+        if(!path[length]) return count;
+
+        path += length + 1;
+    }
+}
+
+static bool is_dots(const path_name *name)
+{ return (name->length == 1 && name->at[0] == '.') || (name->length == 2 && !strncmp(name->at, "..", 2)); }
+
+/**
+ * Where the names of a path given, @p count of them before @p last (a trailing empty one left out), start to match the
+ * last names of a full path of @p names: after its last . or .. name; @p count + 1 when they cannot be matched.
+ */
+static size_t matched_from(const path_name *given, size_t last, size_t names, const nls_codepage *codepage)
+{
+    size_t first = 0;
+
+    for(size_t i = 0; i < last; i++)
+        if(is_dots(&given[i])) first = i + 1;
+
+    // A name before a . or .. has no name of the full path to stand for it.
+    for(size_t i = 0; i < first; i++)
+        if(!spelled(codepage, given[i].at, given[i].length)) return last + 1;
+
+    return last - first > names ? last + 1 : first;
+}
+
+size_t shell_listed_given(const char *path, const char *short_path, const nls_codepage *codepage, char *out,
+                          size_t size)
+{
+    enum
+    {
+        MOST = 128
+    };
+
+    path_name given[MOST], full[MOST];
+
+    if(!size) return 0;
+
+    // A drive before a relative path is kept as it is, as the names of the path are matched alone.
+    size_t drive = path[0] && path[1] == ':' ? 2 : 0;
+    size_t count = split_names(path + drive, given, MOST);
+    size_t names = short_path ? split_names(short_path, full, MOST) : 0;
+    size_t last  = count > 1 && count <= MOST && !given[count - 1].length ? count - 1 : count;
+    size_t first = spelled(codepage, path, strlen(path)) || !short_path || count > MOST || names > MOST
+                       ? last + 1
+                       : matched_from(given, last, names, codepage);
+
+    if(first > last)
+    {
+        snprintf(out, size, "%s", path);
+        return strlen(out);
+    }
+
+    size_t n = (size_t)snprintf(out, size, "%.*s", (int)drive, path);
+
+    if(n >= size) return size - 1;
+
+    for(size_t i = 0; i < count; i++)
+    {
+        const path_name *name = &given[i];
+
+        if(i >= first && i < last && !spelled(codepage, name->at, name->length)) name = &full[names - (last - i)];
+
+        if(n + name->length + (i > 0) >= size) break;
+
+        // The separator as given, a backslash or a slash.
+        if(i > 0) out[n++] = given[i].at[-1];
+
+        memcpy(out + n, name->at, name->length);
+        n += name->length;
+    }
+
+    out[n] = '\0';
+    return n;
+}

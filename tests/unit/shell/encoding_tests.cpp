@@ -162,3 +162,44 @@ TEST(ListedNames, PathsTakeTheAliasesOfTheNamesTheCodePageCannotSpell)
     EXPECT_EQ(shell_listed_path(path.c_str(), "C:\\____~1\\LONGNA~1\\____~1.TXT", cp437, out, 12), 10u);
     EXPECT_STREQ(out, "C:\\____~1\\");
 }
+
+TEST(ListedNames, PathsAsGivenTakeTheAliasesOfTheirNamesFromTheEnd)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437), *cp737 = nls_codepage_find(737);
+    const std::string   greek = "\xCE\x95\xCE\xBB\xCE\xBB\xCE\xB7\xCE\xBD\xCE\xB9\xCE\xBA\xCE\xAC";  // Ελληνικά
+    const std::string   beta  = "\xCE\x92\xCE\xAE\xCF\x84\xCE\xB1.txt";                              // Βήτα.txt
+    const char         *full  = "D:\\WORK\\______~1\\__\xCF\x84\xCE\xB1~1.TXT";
+    char                out[256];
+
+    // Relative, from the current directory, from the root, and with a drive before a relative path.
+    EXPECT_EQ(shell_listed_given((greek + "\\" + beta).c_str(), full, cp437, out, sizeof(out)), 21u);
+    EXPECT_STREQ(out, "______~1\\__\xCF\x84\xCE\xB1~1.TXT");
+    shell_listed_given((".\\" + greek + "\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_STREQ(out, ".\\______~1\\__\xCF\x84\xCE\xB1~1.TXT");
+    shell_listed_given(("\\WORK\\" + greek + "\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "\\WORK\\______~1\\__\xCF\x84\xCE\xB1~1.TXT");
+    shell_listed_given(("D:" + greek + "\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "D:______~1\\__\xCF\x84\xCE\xB1~1.TXT");
+    shell_listed_given(("D:\\WORK\\" + greek + "\\").c_str(), "D:\\WORK\\______~1", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "D:\\WORK\\______~1\\") << "a trailing backslash kept";
+    shell_listed_given(("..\\" + greek + "\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "..\\______~1\\__\xCF\x84\xCE\xB1~1.TXT");
+    shell_listed_given(("WORK/" + greek + "/" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "WORK/______~1/__\xCF\x84\xCE\xB1~1.TXT") << "slashes kept";
+
+    // Spelled, no short path, a name before .., and more names than the short path has: as given.
+    shell_listed_given((greek + "\\" + beta).c_str(), full, cp737, out, sizeof(out));
+    EXPECT_EQ(out, greek + "\\" + beta);
+    shell_listed_given("Long name\\File.txt", "C:\\LONGNA~1\\FILE.TXT", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "Long name\\File.txt");
+    shell_listed_given(beta.c_str(), nullptr, cp437, out, sizeof(out));
+    EXPECT_EQ(out, beta);
+    shell_listed_given((greek + "\\..\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_EQ(out, greek + "\\..\\" + beta);
+    shell_listed_given(("A\\B\\C\\D\\" + beta).c_str(), full, cp437, out, sizeof(out));
+    EXPECT_EQ(out, "A\\B\\C\\D\\" + beta);
+
+    // A buffer too small stops before a name that does not fit.
+    EXPECT_EQ(shell_listed_given((greek + "\\" + beta).c_str(), full, cp437, out, 12), 8u);
+    EXPECT_STREQ(out, "______~1");
+}

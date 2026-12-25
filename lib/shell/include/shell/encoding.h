@@ -74,6 +74,17 @@ extern "C"
     size_t shell_listed_path(const char *long_path, const char *short_path, const nls_codepage *codepage, char *out,
                              size_t size);
 
+    /**
+     * A path as it was given, relative or not, as a listing shows it, in @p out (always terminated): each name
+     * @p codepage does not spell given by the same name of @p short_path, the full path in 8.3 names of the same entry
+     * (NULL when there is none), the names matched from the end; a slash of @p path separates names, as a backslash. @p
+     * path as it is when the two cannot be matched: a name the code page does not spell before a . or .. of it, or more
+     * names than @p short_path has.
+     * @return The bytes written.
+     */
+    size_t shell_listed_given(const char *path, const char *short_path, const nls_codepage *codepage, char *out,
+                              size_t size);
+
 #ifdef __cplusplus
 }
 #endif
