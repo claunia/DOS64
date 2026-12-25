@@ -66,6 +66,11 @@ read-only, renamed and deleted, with its short and full names, by the file handl
 long names, its disk model and whether the disk can be removed, and the SUBST, JOIN and ASSIGN in effect. `DRIVES /E
 d:` removes the disk of `d:` safely with `DOS64_IOCTL_REMOVE_DISK`, as `EJECT` does.
 
+`country`:: The country, as `dos64_get_country` gives it: today's date and time, a number and an amount of money in its
+formats, a word upper-cased and words sorted by its tables, the code pages it has data for and those the console has
+fonts for, and the keyboard layout `KEYB` installed. `COUNTRY.EXE 49` shows another country's without making it current;
+the extension tells it from COMMAND.COM's own `COUNTRY` command.
+
 `sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
 
 `bigclock`:: The local time in big digits, drawn again each second into the text screen's cells, with the date, the

@@ -2484,7 +2484,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       with their times and attributes changed
 - [x] `drives`: every drive with its kind, file system, label, serial number, free space and long name support, and
       the SUBST, JOIN and ASSIGN in effect; a removable drive ejected safely
-- [ ] `country`: the country's formats (dates, times, numbers, currency), upper-casing and sorting by its tables, the
+- [x] `country`: the country's formats (dates, times, numbers, currency), upper-casing and sorting by its tables, the
       code pages prepared and the keyboard layouts installed
 - [ ] `sysconf`: DOS64's version, the CPU and its extensions, memory, the loaded drivers and modules, and the
       `CONFIG.SYS` values programs read

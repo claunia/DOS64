@@ -509,7 +509,7 @@ set(sdk_samples
     wordfreq/WORDFREQ.EXE)
 
 # The samples of programs, files and the system.
-list(APPEND sdk_samples ctrlc/CTRLC.EXE tree/TREE.EXE)
+list(APPEND sdk_samples ctrlc/CTRLC.EXE tree/TREE.EXE country/COUNTRY.EXE)
 
 # The samples of sound, joysticks and the other devices.
 list(APPEND sdk_samples

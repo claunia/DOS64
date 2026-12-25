@@ -18,7 +18,7 @@ set(samples
     httpget tsrclock wordfreq)
 
 # The samples of programs, files and the system.
-list(APPEND samples ctrlc tree)
+list(APPEND samples ctrlc tree country)
 
 # The samples of sound, joysticks and the other devices.
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)

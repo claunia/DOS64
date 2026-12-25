@@ -46,7 +46,7 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            wordfreq/wordfreq.exe
 
 # The samples of programs, files and the system.
-PROGRAMS += ctrlc/ctrlc.exe tree/tree.exe
+PROGRAMS += ctrlc/ctrlc.exe tree/tree.exe country/country.exe
 
 # The samples of sound, joysticks and the other devices.
 PROGRAMS += devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe \

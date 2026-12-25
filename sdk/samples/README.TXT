@@ -38,6 +38,12 @@ DRIVES    Every drive: kind, file system, label, serial number, free space,
           SUBST, JOIN and ASSIGN in effect; DRIVES /E d: ejects a disk.
           dos64_get_drive_info, dos64_subst_path, dos64_join_path,
           dos64_assigned, dos64_get_disk_model, dos64_ioctl.
+COUNTRY   The country's formats of dates, times, numbers and money, words
+          upper-cased and sorted by its tables, its code pages and the
+          keyboard layout: COUNTRY.EXE [code], with its extension, as
+          COMMAND.COM has a COUNTRY command of its own.
+          dos64_get_country, dos64_get_codepage, dos64_get_codepages,
+          dos64_get_font_codepages, dos64_keyb_get_info.
 SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
           dos64_microseconds.
 BIGCLOCK  The time in big digits, each second, with the date, the time
