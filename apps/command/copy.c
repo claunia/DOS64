@@ -366,7 +366,9 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
     if(!destination_of(state, path, data, target, sizeof(target)))
     {
-        error(state, "File name too long \"%s\"%s\n", path, "");
+        char shown[LISTED_BYTES];
+
+        error(state, "File name too long \"%s\"%s\n", listed_given_path(path, shown, sizeof(shown)), "");
         return true;
     }
 
@@ -664,21 +666,25 @@ static int copy_or_move(const char *arguments, bool move)
             // MOVE /D asks before making the destination; /S makes it; otherwise it must be there.
             if(move && on(&state, 'D'))
             {
-                char question[PATH_BYTES + 16];
+                char question[LISTED_BYTES + 16], shown[LISTED_BYTES];
+
+                listed_given_path(destination, shown, sizeof(shown));
 
                 if(dos64_get_attributes(destination) >= 0)
                 {
-                    err_print("Access denied \"%s\"\n", destination);
+                    err_print("Access denied \"%s\"\n", shown);
                     return 1;
                 }
 
-                snprintf(question, sizeof(question), "Create \"%s\"", destination);
+                snprintf(question, sizeof(question), "Create \"%s\"", shown);
 
                 if(prompt_choice(question, "YN") != 'Y') return 1;
             }
             else if(!on(&state, 'S'))
             {
-                err_print("Not a directory \"%s\"\n", destination);
+                char shown[LISTED_BYTES];
+
+                err_print("Not a directory \"%s\"\n", listed_given_path(destination, shown, sizeof(shown)));
                 return 1;
             }
 
@@ -723,7 +729,9 @@ static int copy_or_move(const char *arguments, bool move)
 
         if(files > 1)
         {
-            err_print("Not a directory \"%s\"\n", destination);
+            char shown[LISTED_BYTES];
+
+            err_print("Not a directory \"%s\"\n", listed_given_path(destination, shown, sizeof(shown)));
             return 1;
         }
     }

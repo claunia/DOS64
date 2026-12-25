@@ -224,7 +224,9 @@ static void each_line(for_state *state, const char *path)
 
     if(!file)
     {
-        err_print("Can't open \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Can't open \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
         state->code = 2;
         return;
     }

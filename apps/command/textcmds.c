@@ -371,8 +371,10 @@ static int cmd_tee(const char *arguments)
         int fd = dos64_open(
             argv[i], DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
+        char shown[LISTED_BYTES];
+
         if(fd < 0)
-            err_print("Can't create \"%s\"\n", argv[i]);
+            err_print("Can't create \"%s\"\n", listed_given_path(argv[i], shown, sizeof(shown)));
         else
             files[count++] = fd;
     }
@@ -644,7 +646,9 @@ static int cmd_touch(const char *arguments)
 
         if(dos64_get_info(reference, &info) < 0)
         {
-            err_print("File not found \"%s\"\n", reference);
+            char shown[LISTED_BYTES];
+
+            err_print("File not found \"%s\"\n", listed_given_path(reference, shown, sizeof(shown)));
             return 2;
         }
 

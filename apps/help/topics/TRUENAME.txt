@@ -13,6 +13,10 @@ refused with "Invalid path" and exit code 1.
 
 The %@TRUENAME[name] variable function gives the same name.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <SUBST>, <JOIN>, <WHICH>, <CD>
 .page Examples
   TRUENAME

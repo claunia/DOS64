@@ -101,6 +101,20 @@ const char *listed_name(const dos64_find_data *data) { return shell_list_entry(d
 
 const char *listed_path(const char *path, char *out, size_t size) { return shell_list_full_path(path, out, size); }
 
+const char *screen_text(const char *text, char *out, size_t size)
+{
+    if(!size) return out;
+
+    if(shell_is_utf8(text, strlen(text)))
+        shell_screen_text(text, shell_listing_codepage(), out, size);
+    else
+        snprintf(out, size, "%s", text);
+
+    return out;
+}
+
+const char *listed_given_path(const char *path, char *out, size_t size) { return shell_list_path(path, out, size); }
+
 const char *listed_made_path(const char *path, char *out, size_t size)
 {
     char full[PATH_BYTES];

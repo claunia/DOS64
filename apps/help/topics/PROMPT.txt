@@ -18,6 +18,10 @@ cursor.
 When a program leaves the cursor in the middle of a line, COMMAND.COM
 starts the prompt on a new line.
 
+$P and $X show a directory whose name has characters the active code
+page lacks (a Greek name with code page 437, for example) by its short
+name, which can be typed, as DIR shows it.
+
 Related: <SET>, <ANSI.SYS>, <VARIABLES>, <FUNCTIONS>, <AUTOEXEC.BAT>
 .page Examples
   PROMPT $P$G

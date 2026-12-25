@@ -310,6 +310,19 @@ const char *listed_path(const char *path, char *out, size_t size);
 #define LISTED_BYTES 1040
 
 /**
+ * @p path as messages show it, in @p out: as it was given, relative or not, with each name that is there and that the
+ * active code page does not spell given by its 8.3 alias; what names nothing stays as it was typed.
+ */
+const char *listed_given_path(const char *path, char *out, size_t size);
+
+/**
+ * @p text, UTF-8, in the active code page's bytes, for what COMMAND.COM writes to the screen's cells itself (its popup
+ * windows, LIST and SELECT) rather than through the console, which converts: ? for a character the code page lacks.
+ * Text that is not UTF-8 is taken as code page bytes already. @return @p out.
+ */
+const char *screen_text(const char *text, char *out, size_t size);
+
+/**
  * listed_path() for a path that may not be there yet, as a copy or a new name about to be made: each name not there by
  * the alias its file system will give it, unique in its directory where that directory is there.
  */

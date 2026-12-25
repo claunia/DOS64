@@ -88,7 +88,11 @@ static void list(shell_history *history, bool pause)
 
     for(size_t i = 0; i < history->count; i++)
     {
-        out_print("%s\n", history->lines[i]);
+        char listed[LISTED_BYTES];
+
+        // DIRHISTORY's directories as DIR lists them: each name the code page does not spell by its alias.
+        out_print("%s\n", history == &directories ? listed_given_path(history->lines[i], listed, sizeof(listed))
+                                                  : history->lines[i]);
 
         if(!pager_line(&page)) break;
     }
@@ -101,7 +105,9 @@ static int read_list(shell_history *history, const char *path, bool directory)
 
     if(!file)
     {
-        err_print("Can't open \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Can't open \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
         return 2;
     }
 
@@ -245,9 +251,18 @@ static bool pick(shell_history *history, const char *title, const char *filter, 
 
         for(unsigned r = 0; r < w.height; r++)
         {
-            long        i    = first + (long)r;
-            const char *text = i < (long)count ? history->lines[shown[i]] : "";
-            size_t      skip = strlen(text) > shift ? shift : strlen(text);
+            long i = first + (long)r;
+            char listed[LISTED_BYTES], text[LISTED_BYTES];
+
+            // In the code page's bytes, as the cells take them; directories as DIR lists them, by aliases.
+            if(i >= (long)count)
+                text[0] = '\0';
+            else if(history == &directories)
+                screen_text(listed_given_path(history->lines[shown[i]], listed, sizeof(listed)), text, sizeof(text));
+            else
+                screen_text(history->lines[shown[i]], text, sizeof(text));
+
+            size_t skip = strlen(text) > shift ? shift : strlen(text);
 
             for(unsigned c = 0; c < w.width; c++)
             {
@@ -329,9 +344,10 @@ bool directory_window(char *out, size_t size, bool *edit)
 
     if(!pick(&directories, " Directories ", "", directory, sizeof(directory), edit)) return false;
 
-    // Enter changes to it at once, without the command going into the history.
+    // Enter changes to it at once, without the command going into the history; Ctrl-Enter puts it on the line, each
+    // name the code page does not spell by its alias, which can be typed and finds it.
     if(*edit)
-        snprintf(out, size, "%s", directory);
+        listed_given_path(directory, out, size);
     else
         snprintf(out, size, "@cdd \"%s\"", directory);
 

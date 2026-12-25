@@ -128,9 +128,13 @@ long popup_choose(popup *w, const char *const *lines, size_t count, long selecte
 
         for(unsigned r = 0; r < w->height; r++)
         {
-            long        i      = first + (long)r;
-            const char *text   = i < (long)count ? lines[i] : "";
-            size_t      length = strlen(text), skip = length > shift ? shift : length;
+            long i = first + (long)r;
+            char text[LINE_MAX_BYTES];
+
+            // In the code page's bytes, as the cells take them.
+            screen_text(i < (long)count ? lines[i] : "", text, sizeof(text));
+
+            size_t length = strlen(text), skip = length > shift ? shift : length;
 
             for(unsigned c = 0; c < w->width; c++)
             {

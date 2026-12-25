@@ -11502,7 +11502,19 @@ Wildcards match characters, not bytes: MAXVIEW's `items_match()` decodes UTF-8 a
 lib/shell's text search (FFIND, LIST) works on bytes of file contents in any encoding and stays so; FILELINK's renaming
 works on 8.3 names in OEM bytes, as its protocol has them. Tested by `tests/unit/maxview` and `tests/unit/shell`
 (characters in wildcards and targets, upper cases of Greek, Cyrillic and Latin-1) and on DOS64 by
-`tests/lemu/m31-aliasnames`'s steps 14 to 17.
+`tests/lemu/m31-aliasnames`'s steps 14 to 17. Every other message of COMMAND.COM that gives a path follows the rule
+too (the user's decision): the prompt's `$P` and `$X`, CD's, CDD's and DIRS's directories, DIRHISTORY and its window,
+TRUENAME, WHICH, GLOBAL's directories, LIST's status line and Information, SELECT's list, LOG's file, the INI file's
+errors, the errors of CD, MD, RD, PUSHD, POPD, CALL and batch files, of a program that cannot be run or ended by an
+exception, of redirections and pipes, and of the commands that read names from a file (@file lists, ALIAS /R,
+SET /R, FUNCTION /R, FOR /F, TEE, TOUCH /R), and "Invalid password". They go through `listed_given_path()`,
+`shell_list_path()`: a path is shown as given, each name that is there and that the code page does not spell by its
+alias, and what names nothing stays as typed, since what is typed is in the code page. COMMAND.COM's popup windows,
+LIST and SELECT write the screen's cells themselves, which take the code page's bytes, and wrote UTF-8's bytes there,
+so that any letter above 7Fh showed as other characters; they now convert with lib/shell's `shell_screen_text()`,
+host-tested. FOR's variables and the functions that give names (`@FILES` and the others) keep the long name: they are
+values the commands after them use, not messages, and `REN %f new_%f` would lose the long name if they gave the alias;
+ECHO of them shows `?` for what the code page lacks, as any text, and LFNFOR OFF gives FOR the aliases.
 
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 

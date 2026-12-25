@@ -268,7 +268,9 @@ static int read_definitions(const char *files, bool remove)
 
         if(!file)
         {
-            err_print("Can't open \"%s\"\n", argv[i]);
+            char shown[LISTED_BYTES];
+
+            err_print("Can't open \"%s\"\n", listed_given_path(argv[i], shown, sizeof(shown)));
             result = 2;
             continue;
         }
@@ -400,9 +402,10 @@ static int cmd_which(const char *arguments)
         else if(find_program(name, path, sizeof(path)))
         {
             const char *dot = strrchr(path, '.');
-            char        full[PATH_BYTES], handler[LINE_MAX_BYTES];
+            char        full[LISTED_BYTES], handler[LINE_MAX_BYTES];
 
-            if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
+            // As DIR lists it: each name the code page does not spell by its alias.
+            listed_path(path, full, sizeof(full));
 
             if(dot && (!dos64_stricmp(dot, ".BAT") || !dos64_stricmp(dot, ".BTM")))
                 out_print("%s is a batch file : %s\n", name, full);

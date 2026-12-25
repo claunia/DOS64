@@ -185,7 +185,9 @@ static bool each_listed(const char *list, bool (*visit)(void *context, const cha
 
         if(!file)
         {
-            err_print("File not found \"%s\"\n", argv[i] + 1);
+            char shown[LISTED_BYTES];
+
+            err_print("File not found \"%s\"\n", listed_given_path(argv[i] + 1, shown, sizeof(shown)));
             return false;
         }
 
@@ -325,24 +327,29 @@ static void global_in(global_state *state, const char *directory, int depth)
 
     if(dos64_chdir(directory) != 0)
     {
-        err_print("Invalid directory \"%s\"\n", directory);
+        char shown[LISTED_BYTES];
+
+        err_print("Invalid directory \"%s\"\n", listed_given_path(directory, shown, sizeof(shown)));
         return;
     }
 
-    char here[PATH_BYTES];
+    char here[PATH_BYTES], shown_here[LISTED_BYTES];
 
     if(dos64_getcwd(0, here, sizeof(here)) < 0) snprintf(here, sizeof(here), "%s", directory);
+
+    // Shown as DIR lists it: each name the code page does not spell by its alias.
+    listed_given_path(here, shown_here, sizeof(shown_here));
 
     bool run = true;
 
     // With /P the prompt follows the name.
     bool ask = global_on(state, 'P');
 
-    if(!global_on(state, 'Q')) out_print("\nGLOBAL: %s%s", here, ask ? "" : "\n");
+    if(!global_on(state, 'Q')) out_print("\nGLOBAL: %s%s", shown_here, ask ? "" : "\n");
 
     if(ask)
     {
-        switch(prompt_choice(global_on(state, 'Q') ? here : "", "YNR"))
+        switch(prompt_choice(global_on(state, 'Q') ? shown_here : "", "YNR"))
         {
             case 'Y':
                 break;
@@ -653,10 +660,15 @@ static bool select_switches(const char *text, select_state *state, const char **
     return true;
 }
 
-/** The name @p e is shown with: long or short, justified, in the case asked for. */
+/**
+ * The name @p e is shown with: long or short, justified, in the case asked for. A long name the code page does not
+ * spell is shown by its alias, as DIR lists it, and the name is in the code page's bytes, as the cells take them.
+ */
 static void select_name(const select_state *state, const select_entry *e, char *out, size_t size)
 {
-    const char *name = state->short_names && e->data.short_name[0] ? e->data.short_name : e->data.name;
+    char        bytes[LISTED_BYTES];
+    const char *name = screen_text(
+        state->short_names && e->data.short_name[0] ? e->data.short_name : listed_name(&e->data), bytes, sizeof(bytes));
 
     if(state->justify && strlen(name) <= 12 && strchr(name, '.') != name)
     {

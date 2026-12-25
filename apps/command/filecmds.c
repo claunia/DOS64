@@ -358,13 +358,15 @@ static int cmd_del(const char *arguments)
         // A whole directory, or wildcards alone, is confirmed first.
         if(!has_switch(&state.found, 'Y') && (names_directory(argv[i]) || only_wildcards(argv[i])))
         {
-            char full[PATH_BYTES], question[PATH_BYTES + 32];
+            char full[PATH_BYTES], shown[LISTED_BYTES], question[LISTED_BYTES + 32];
 
             full_name(argv[i], full, sizeof(full));
 
             if(names_directory(argv[i])) strncat(full, full[strlen(full) - 1] == '\\' ? "*.*" : "\\*.*", 5);
 
-            snprintf(question, sizeof(question), "Delete %s, are you sure", full);
+            // Each name the code page does not spell by its alias, as DIR lists it.
+            snprintf(question, sizeof(question), "Delete %s, are you sure",
+                     listed_given_path(full, shown, sizeof(shown)));
 
             if(prompt_choice(question, "YN") != 'Y') continue;
         }
@@ -437,7 +439,9 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
 
         if(!shell_wildcard_target(pattern, data->name, name, sizeof(name)))
         {
-            err_print("File name too long \"%s\"\n", pattern);
+            char shown[LISTED_BYTES];
+
+            err_print("File name too long \"%s\"\n", listed_given_path(pattern, shown, sizeof(shown)));
             state->result = 1;
             return true;
         }

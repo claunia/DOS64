@@ -623,7 +623,9 @@ void file_passwords_end(void) { memset(&visiting, 0, sizeof(visiting)); }
 
 void file_not_found(const char *name)
 {
-    if(!password_refused(name)) err_print("File not found \"%s\"\n", name);
+    char shown[LISTED_BYTES];
+
+    if(!password_refused(name)) err_print("File not found \"%s\"\n", listed_given_path(name, shown, sizeof(shown)));
 }
 
 bool password_refused(const char *path)
@@ -637,7 +639,9 @@ bool password_refused(const char *path)
 
     if(!next_part(&at, shown, sizeof(shown), &passwords) || *at) snprintf(shown, sizeof(shown), "%s", path);
 
-    err_print("Invalid password \"%s\"\n", shown);
+    char listed[LISTED_BYTES];
+
+    err_print("Invalid password \"%s\"\n", listed_given_path(shown, listed, sizeof(listed)));
     return true;
 }
 

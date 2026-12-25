@@ -684,17 +684,18 @@ static int cmd_memory(const char *arguments)
 
 static int cmd_truename(const char *arguments)
 {
-    char        storage[PATH_BYTES], name[PATH_BYTES];
+    char        storage[PATH_BYTES], name[PATH_BYTES], shown[LISTED_BYTES];
     char       *argv[1];
     const char *path = split_arguments(arguments, storage, sizeof(storage), argv, 1, true) ? argv[0] : ".";
 
     if(dos64_truename(path, name, sizeof(name)) < 0)
     {
-        err_print("Invalid path \"%s\"\n", path);
+        err_print("Invalid path \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
         return 1;
     }
 
-    out_print("%s\n", name);
+    // As DIR lists it: each name the code page does not spell by its alias, which can be typed and finds it.
+    out_print("%s\n", listed_given_path(name, shown, sizeof(shown)));
     return 0;
 }
 

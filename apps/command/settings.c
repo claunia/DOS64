@@ -57,8 +57,11 @@ static void ini_error(const char *file, unsigned line, const char *what, const c
 {
     if(quiet) return;
 
+    char shown[LISTED_BYTES];
+
     if(file)
-        err_print("Error on line %u of %s: %s \"%.32s\"\n", line, file, what, text);
+        err_print("Error on line %u of %s: %s \"%.32s\"\n", line, listed_given_path(file, shown, sizeof(shown)), what,
+                  text);
     else
         err_print("%s \"%.32s\"\n", what, text);
 }

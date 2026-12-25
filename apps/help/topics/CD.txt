@@ -17,6 +17,9 @@ mixed with other names, as in CD ...\SRC.
 When the directory does not exist, CD shows "Invalid directory" and ends
 with exit code 1, leaving the current directory as it was.
 
+A directory with characters the active code page lacks in its name is
+shown by its short name, which can be typed, as DIR shows it.
+
 Related: <CDD>, <PUSHD>, <POPD>, <MD>, <RD>, <DIRHISTORY>, <PROMPT>
 .page Examples
   CD

@@ -97,9 +97,9 @@ static void run_autoexec(bool skip, bool step)
     // F8 at "Starting DOS64" asks whether to run it, and then steps through it.
     if(info.start == DOS64_START_CONFIRM && !step)
     {
-        char question[PATH_BYTES + 16];
+        char question[LISTED_BYTES + 16], shown[LISTED_BYTES];
 
-        snprintf(question, sizeof(question), "Process %s", path);
+        snprintf(question, sizeof(question), "Process %s", listed_given_path(path, shown, sizeof(shown)));
 
         if(prompt_choice(question, "YN") != 'Y') return;
 

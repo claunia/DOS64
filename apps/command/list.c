@@ -186,7 +186,11 @@ static void draw_bar(list_view *v)
         snprintf(right, sizeof(right), "  Col %-4zu Line %-9zu %3u%% ", v->column + 1, v->top + 1, percent);
     }
 
-    snprintf(left, sizeof(left), " %s", v->path ? v->path : "STDIN");
+    // The name as DIR lists it, by its alias where the code page does not spell it, in the bytes the cells take.
+    char listed[LISTED_BYTES], shown[LISTED_BYTES];
+
+    snprintf(left, sizeof(left), " %s",
+             v->path ? screen_text(listed_given_path(v->path, listed, sizeof(listed)), shown, sizeof(shown)) : "STDIN");
 
     // The name, the keys, and where the view is, at the right edge.
     size_t right_length = strlen(right), room = v->columns > right_length ? v->columns - right_length : 0;
@@ -520,7 +524,7 @@ static void go_to(list_view *v)
 
 static void information(list_view *v)
 {
-    char lines[5][PATH_BYTES + 32];
+    char lines[5][LISTED_BYTES + 32];
     int  count = 0;
 
     if(!v->path)
@@ -528,16 +532,19 @@ static void information(list_view *v)
     else
     {
         dos64_find_data data;
-        char            full[PATH_BYTES], description[128];
+        char            full[LISTED_BYTES], description[128];
         int64_t         handle = dos64_find_first(v->path, 0x37, &data);
 
         if(handle >= 0) dos64_find_close(handle);
 
-        if(dos64_truename(v->path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", v->path);
+        listed_path(v->path, full, sizeof(full));
 
         if(!description_get(v->path, description, sizeof(description))) description[0] = '\0';
 
-        snprintf(lines[count++], sizeof(lines[0]), "File:        %s", full);
+        char shown[LISTED_BYTES];
+
+        // In the code page's bytes, as the cells take them.
+        snprintf(lines[count++], sizeof(lines[0]), "File:        %s", screen_text(full, shown, sizeof(shown)));
         snprintf(lines[count++], sizeof(lines[0]), "Description: %.55s", description);
         snprintf(lines[count++], sizeof(lines[0]), "Size:        %zu bytes", v->length);
 
@@ -955,7 +962,9 @@ static int cmd_list(const char *arguments)
 
         if(!file)
         {
-            err_print("File not found \"%s\"\n", name + 1);
+            char shown[LISTED_BYTES];
+
+            err_print("File not found \"%s\"\n", listed_given_path(name + 1, shown, sizeof(shown)));
             continue;
         }
 

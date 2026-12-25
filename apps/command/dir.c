@@ -792,12 +792,16 @@ static void list_name(dir_state *state, const char *name)
                                   ? error_text(failure)
                                   : NULL;
 
+        char shown[LISTED_BYTES];
+
+        listed_given_path(name, shown, sizeof(shown));
+
         if(!drive_there(drive))
             err_print("Invalid drive specification \"%c:\"\n", 'A' + drive);
         else if(text)
-            err_print("%s \"%s\"\n", text, name);
+            err_print("%s \"%s\"\n", text, shown);
         else if(first_failure != -DOS64_E_INVALID_PASSWORD || !password_refused(name))
-            err_print("File not found \"%s\"\n", name);
+            err_print("File not found \"%s\"\n", shown);
 
         state->grand = before;
         return;

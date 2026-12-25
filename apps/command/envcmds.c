@@ -75,7 +75,9 @@ static int read_files(const char *files, bool unset)
 
         if(!file)
         {
-            err_print("Can't open \"%s\"\n", argv[i]);
+            char shown[LISTED_BYTES];
+
+            err_print("Can't open \"%s\"\n", listed_given_path(argv[i], shown, sizeof(shown)));
             result = 2;
             continue;
         }

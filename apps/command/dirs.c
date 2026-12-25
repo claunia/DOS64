@@ -100,7 +100,10 @@ static bool change_to(const char *path, bool change_drive)
     {
         if(change_drive) dos64_set_drive((int)drive);
 
-        if(!password_refused(path)) err_print("Invalid directory \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        if(!password_refused(path))
+            err_print("Invalid directory \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
 
         return false;
     }
@@ -137,6 +140,14 @@ static int arguments_and_switches(const char *arguments, char *storage, size_t s
     return kept;
 }
 
+/** Shows a current directory, each name the code page does not spell by its alias, as DIR lists it. */
+static void show_directory(const char *cwd)
+{
+    char shown[LISTED_BYTES];
+
+    out_print("%s\n", listed_given_path(cwd, shown, sizeof(shown)));
+}
+
 static int cd(const char *arguments, bool change_drive)
 {
     char  storage[LINE_MAX_BYTES], switches[16], cwd[PATH_BYTES];
@@ -147,14 +158,14 @@ static int cd(const char *arguments, bool change_drive)
     {
         // The current directory of each drive from C:.
         for(int drive = 3; drive <= 26; drive++)
-            if(dos64_getcwd(drive, cwd, sizeof(cwd)) >= 0) out_print("%s\n", cwd);
+            if(dos64_getcwd(drive, cwd, sizeof(cwd)) >= 0) show_directory(cwd);
 
         return 0;
     }
 
     if(!argc)
     {
-        if(dos64_getcwd(0, cwd, sizeof(cwd)) >= 0) out_print("%s\n", cwd);
+        if(dos64_getcwd(0, cwd, sizeof(cwd)) >= 0) show_directory(cwd);
 
         return 0;
     }
@@ -168,7 +179,7 @@ static int cd(const char *arguments, bool change_drive)
             return 1;
         }
 
-        out_print("%s\n", cwd);
+        show_directory(cwd);
         return 0;
     }
 
@@ -234,7 +245,10 @@ static int cmd_md(const char *arguments)
 
         if(system_result(dos64_mkdir(path)) < 0)
         {
-            if(!password_refused(argv[i])) err_print("Unable to create directory \"%s\"\n", argv[i]);
+            char shown[LISTED_BYTES];
+
+            if(!password_refused(argv[i]))
+                err_print("Unable to create directory \"%s\"\n", listed_given_path(argv[i], shown, sizeof(shown)));
             result = 1;
         }
     }
@@ -251,7 +265,10 @@ static bool remove_directory(const char *path)
         return true;
     }
 
-    if(!password_refused(path)) err_print("Unable to remove directory \"%s\"\n", path);
+    char shown[LISTED_BYTES];
+
+    if(!password_refused(path))
+        err_print("Unable to remove directory \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
 
     return false;
 }
@@ -320,7 +337,9 @@ static int cmd_rd(const char *arguments)
 
         if(!found)
         {
-            err_print("File not found \"%s\"\n", argv[i]);
+            char shown[LISTED_BYTES];
+
+            err_print("File not found \"%s\"\n", listed_given_path(argv[i], shown, sizeof(shown)));
             result = 1;
         }
     }
@@ -381,7 +400,7 @@ static int cmd_dirs(const char *arguments)
 {
     (void)arguments;
 
-    for(int i = stack_count - 1; i >= 0; i--) out_print("%s\n", stack[i]);
+    for(int i = stack_count - 1; i >= 0; i--) show_directory(stack[i]);
 
     return 0;
 }

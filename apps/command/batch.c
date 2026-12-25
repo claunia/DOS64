@@ -91,9 +91,9 @@ typedef struct
 
 static gosub_frame frames[MAX_GOSUB];
 static int         frame_count;
-/** The jumps counted at each depth: [0] for those that end every batch file, [n] for those of the batch file at depth n,
- *  so that a GOTO or QUIT in a batch file another CALLs does not end the caller's line or loop. */
-static unsigned jumps[MAX_DEPTH + 1];
+/** The jumps counted at each depth: [0] for those that end every batch file, [n] for those of the batch file at depth
+ * n, so that a GOTO or QUIT in a batch file another CALLs does not end the caller's line or loop. */
+static unsigned    jumps[MAX_DEPTH + 1];
 
 unsigned batch_jumps(void)
 {
@@ -253,10 +253,10 @@ static bool next_line(batch *b, char *line, size_t size)
 /** After Ctrl-C: asks whether to end this batch file (Y), go on (N) or end all of them (A). */
 static void ask_cancel(batch *b)
 {
-    char question[PATH_BYTES + 32];
+    char question[LISTED_BYTES + 32], shown[LISTED_BYTES];
 
     shell.interrupted = false;
-    snprintf(question, sizeof(question), "\nCancel batch job %s", b->path);
+    snprintf(question, sizeof(question), "\nCancel batch job %s", listed_given_path(b->path, shown, sizeof(shown)));
 
     switch(prompt_choice(question, "YNA"))
     {
@@ -373,7 +373,9 @@ static int run_top(void)
 
         if(!next)
         {
-            err_print("File not found \"%s\"\n", chained_path);
+            char shown[LISTED_BYTES];
+
+            err_print("File not found \"%s\"\n", listed_given_path(chained_path, shown, sizeof(shown)));
             break;
         }
 
@@ -419,7 +421,9 @@ static int run_rexx(const char *path, const char *arguments)
 
     if(!find_program("REXX.EXE", rexx, sizeof(rexx)))
     {
-        err_print("REXX.EXE, which runs \"%s\", is not found\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("REXX.EXE, which runs \"%s\", is not found\n", listed_given_path(path, shown, sizeof(shown)));
         return 1;
     }
 
@@ -450,7 +454,9 @@ int batch_run(const char *path, const char *arguments, bool call)
 
     if(!b)
     {
-        err_print("File not found \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("File not found \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
         return 1;
     }
 
@@ -1062,7 +1068,9 @@ static void gather_set(const char *set, value_list *list)
 
             if(!file)
             {
-                err_print("Can't open \"%s\"\n", argv[i] + 1);
+                char shown[LISTED_BYTES];
+
+                err_print("Can't open \"%s\"\n", listed_given_path(argv[i] + 1, shown, sizeof(shown)));
                 continue;
             }
 

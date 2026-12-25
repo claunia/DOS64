@@ -189,9 +189,12 @@ static int search_extensions(char extensions[][16], int max)
  * Says how the program @p path was ended by an exception: which, where in which module, and for a page fault the
  * address it read, wrote or ran.
  */
-static void report_fault(const char *path)
+static void report_fault(const char *program)
 {
     dos64_fault f;
+    char        path[LISTED_BYTES];
+
+    listed_given_path(program, path, sizeof(path));
 
     if(dos64_last_fault(&f) < 0)
     {
@@ -361,10 +364,14 @@ int run_program(const char *path, const char *arguments)
         if(password_refused(path)) return 1;
 
         // What went wrong, in words where COMMAND.COM has them, and its number.
+        char shown[LISTED_BYTES];
+
+        listed_given_path(path, shown, sizeof(shown));
+
         if(text)
-            err_print("Cannot run \"%s\": %s (error %lld)\n", path, text, -result);
+            err_print("Cannot run \"%s\": %s (error %lld)\n", shown, text, -result);
         else
-            err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
+            err_print("Cannot run \"%s\" (error %lld)\n", shown, -result);
 
         return 1;
     }
@@ -412,7 +419,9 @@ static int dispatch(char *command)
 
         if(!find_program(quoted, found, sizeof(found)))
         {
-            err_print("Unknown command \"%s\"\n", quoted);
+            char shown[LISTED_BYTES];
+
+            err_print("Unknown command \"%s\"\n", listed_given_path(quoted, shown, sizeof(shown)));
             return 1;
         }
 
@@ -515,7 +524,11 @@ static int dispatch(char *command)
             password_refused(name);
         }
         else
-            err_print("Unknown command \"%s\"\n", name);
+        {
+            char shown[LISTED_BYTES];
+
+            err_print("Unknown command \"%s\"\n", listed_given_path(name, shown, sizeof(shown)));
+        }
 
         return 1;
     }
@@ -540,7 +553,10 @@ static int open_target(const char *name, bool append, bool input)
 
         if(exists != append)
         {
-            err_print("%s \"%s\"\n", exists ? "File exists" : "File not found", name);
+            char shown[LISTED_BYTES];
+
+            err_print("%s \"%s\"\n", exists ? "File exists" : "File not found",
+                      listed_given_path(name, shown, sizeof(shown)));
             return -1;
         }
     }
@@ -551,7 +567,12 @@ static int open_target(const char *name, bool append, bool input)
                     name, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
     if(system_result(handle) < 0 && !password_refused(name))
-        err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
+    {
+        char shown[LISTED_BYTES];
+
+        err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create",
+                  listed_given_path(name, shown, sizeof(shown)));
+    }
 
     return handle;
 }
@@ -778,7 +799,9 @@ static int run_pipe(const shell_node *node)
 
     if(file < 0)
     {
-        err_print("Cannot create the pipe \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Cannot create the pipe \"%s\"\n", listed_given_path(path, shown, sizeof(shown)));
         dos64_close(saved_out);
         return 1;
     }
@@ -963,10 +986,18 @@ int run_expanded(const char *line)
 
 // ----- The prompt
 
-/** The directory of drive @p drive (0 for A:), with its letter, in @p out. */
+/**
+ * The directory of drive @p drive (0 for A:), with its letter, in @p out, as DIR lists it: each name the code page does
+ * not spell by its alias.
+ */
 static void drive_directory(int drive, char *out, size_t size)
 {
-    if(dos64_getcwd(drive + 1, out, size) < 0) snprintf(out, size, "%c:\\", 'A' + drive);
+    char cwd[PATH_BYTES];
+
+    if(dos64_getcwd(drive + 1, cwd, sizeof(cwd)) < 0)
+        snprintf(out, size, "%c:\\", 'A' + drive);
+    else
+        listed_given_path(cwd, out, size);
 }
 
 /** $X's directory of another drive. */
@@ -980,7 +1011,7 @@ static bool other_directory(void *context, int drive, char *out, size_t size)
 void show_prompt(void)
 {
     const char *prompt = env_get("PROMPT", 6);
-    char        expanded[LINE_MAX_BYTES], cwd[PATH_BYTES];
+    char        expanded[LINE_MAX_BYTES], cwd[LISTED_BYTES];
     int         drive = (int)dos64_get_drive();
     dos64_time  t     = {0};
 

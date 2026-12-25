@@ -394,8 +394,11 @@ static int cmd_log(const char *arguments)
 
     bool *on = history ? &shell.history_log_on : &shell.log_on;
 
+    char shown[LISTED_BYTES];
+
     if(!*arguments)
-        out_print("LOG %s(%s) is %s\n", history ? "/H " : "", history ? shell.history_log_name : shell.log_name,
+        out_print("LOG %s(%s) is %s\n", history ? "/H " : "",
+                  listed_given_path(history ? shell.history_log_name : shell.log_name, shown, sizeof(shown)),
                   *on ? "ON" : "OFF");
     else if(!dos64_stricmp(arguments, "ON"))
         *on = true;
