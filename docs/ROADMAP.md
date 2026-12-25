@@ -2614,7 +2614,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       shape and names, how a program is told what to redraw, the coordinates, colours and fonts within D269, how several
       programs and accessories share the screen with M20's coroutines when DOS64 runs one program at a time, and
       what of the VDI and the AES is left out, each with its reason (D402)
-- [ ] The components and the bindings: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`,
+- [x] The components and the bindings: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`,
       `input`) become Sapphire's components, under Sapphire's names, in `SAPPHIRE.EXE`, with their unit tests, and
       MAXVIEW, now a program SAPPHIRE runs, showing nothing changed; Sapphire's bindings, the small library programs
       link, under the SDK runtime's licence (D269), with their public header in the SDK, reach the components in
