@@ -111,6 +111,19 @@ struct host_program
         struct host_message *next;
     } *messages;
 
+    /* Timers (D404): the program's active timers, each firing SAP_EVENT_TIMER. */
+    struct host_timer
+    {
+        int      id;
+        unsigned interval_ms;
+        int64_t  next_fire;  /* dos64_ticks() when it next fires. */
+        struct host_timer *next;
+    } *timers;
+
+    /* Mouse enter/leave tracking (D404): the window the pointer was last over, and its position. */
+    sap_window *mouse_window;
+    int         mouse_x, mouse_y;  /* Last pointer position, in desktop coordinates. */
+
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
 
@@ -235,6 +248,13 @@ void host_program_free(host_program *p)
         struct host_message *dead = p->messages;
         p->messages = dead->next;
         free(dead->data);
+        free(dead);
+    }
+
+    while(p->timers)
+    {
+        struct host_timer *dead = p->timers;
+        p->timers = dead->next;
         free(dead);
     }
 
@@ -1545,6 +1565,23 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
             draw_desktop(p);
         }
 
+        /* Fires any timers whose time has come (D404). */
+        {
+            int64_t now = dos64_ticks();
+
+            for(struct host_timer *t = p->timers; t; t = t->next)
+            {
+                if(now >= t->next_fire)
+                {
+                    sap_event te = {0};
+                    te.kind     = SAP_EVENT_TIMER;
+                    te.timer_id = t->id;
+                    sap_event_queue_push(p->program_events, &te);
+                    t->next_fire = now + t->interval_ms;
+                }
+            }
+        }
+
         /* Poll the hardware and feed the program's event queue. */
         host_input_poll(p->hw_events, 0);
 
@@ -1562,6 +1599,13 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
                 e.y /= scale;
             }
 
+            /* Tracks the pointer's position for enter/leave detection (D404). */
+            if(e.kind == SAP_EVENT_MOUSE)
+            {
+                p->mouse_x = e.x;
+                p->mouse_y = e.y;
+            }
+
             /* The window manager gets first pick: close boxes, title drags, scroll bars (D402). */
             if(!window_event(p, &e) && !menu_event(p, &e))
             {
@@ -1569,6 +1613,36 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
                     sap_event_queue_key(p->program_events, e.key, e.modifiers, e.x, e.y);
                 else if(e.kind == SAP_EVENT_MOUSE)
                     sap_event_queue_move(p->program_events, e.x, e.y, e.buttons, e.modifiers);
+            }
+        }
+
+        /* Detects the pointer entering or leaving a window (D404). */
+        {
+            sap_window *under = sap_window_at(p->mouse_x, p->mouse_y);
+
+            if(under != p->mouse_window)
+            {
+                if(p->mouse_window)
+                {
+                    sap_event le = {0};
+                    le.kind   = SAP_EVENT_LEAVE;
+                    le.window = p->mouse_window;
+                    le.x      = p->mouse_x;
+                    le.y      = p->mouse_y;
+                    sap_event_queue_push(p->program_events, &le);
+                }
+
+                if(under)
+                {
+                    sap_event en = {0};
+                    en.kind   = SAP_EVENT_ENTER;
+                    en.window = under;
+                    en.x      = p->mouse_x;
+                    en.y      = p->mouse_y;
+                    sap_event_queue_push(p->program_events, &en);
+                }
+
+                p->mouse_window = under;
             }
         }
 
@@ -1601,8 +1675,42 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
 void host_event_timer(host_program *p, int timer_id, unsigned milliseconds)
 {
-    /* TODO(D404): timers. */
-    (void)p; (void)timer_id; (void)milliseconds;
+    /* Finds an existing timer with this id. */
+    struct host_timer **link = &p->timers;
+
+    while(*link && (*link)->id != timer_id) link = &(*link)->next;
+
+    if(milliseconds == 0)
+    {
+        /* Stops the timer. */
+        if(*link)
+        {
+            struct host_timer *t = *link;
+            *link = t->next;
+            free(t);
+        }
+        return;
+    }
+
+    if(*link)
+    {
+        /* Restarts an existing timer. */
+        (*link)->interval_ms = milliseconds;
+        (*link)->next_fire   = dos64_ticks() + milliseconds;
+    }
+    else
+    {
+        /* Creates a new timer. */
+        struct host_timer *t = malloc(sizeof(struct host_timer));
+
+        if(!t) return;
+
+        t->id          = timer_id;
+        t->interval_ms = milliseconds;
+        t->next_fire   = dos64_ticks() + milliseconds;
+        t->next        = p->timers;
+        p->timers      = t;
+    }
 }
 
 /* ----- Windows (D402). */
