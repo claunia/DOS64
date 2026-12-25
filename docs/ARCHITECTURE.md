@@ -12290,4 +12290,7 @@ in full**, its user, method and port allowed beside the server and volume, the p
 `afp://alice;AUTH=DHX2@files.example.com:548/Projects` connects as alice with DHX2 to port 548 of files.example.com and
 its volume Projects; a method whose name holds spaces is written with `%20`, as
 `afp://alice;AUTH=2-Way%20Randnum%20exchange@files.example.com/Projects`, and `afp://files.example.com/Projects`
-takes the defaults (NET LOGON's user, the strongest method, port 548).
+takes the defaults (NET LOGON's user, the strongest method, port 548). **An AppleShare volume's password**, a volume's own beside the user's logon,
+is asked for when it is needed: when FPOpenVol answers that the volume has a password, `NET USE` asks `Password for
+volume Projects:`, as it asks for a share's password, and tries again with it, up to 8 bytes; a volume without one
+asks nothing, and the logon's password is never sent as the volume's.
