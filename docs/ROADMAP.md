@@ -2690,7 +2690,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       `\DEV\BIN`, writing a COFF object with `.rsrc` and `.icon` and the C header of the numbers, unit tested on the
       host; `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the SDK Reference
 - [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
-      in every program's menu
+      in every program's menu; the clipboard holds the same information in several formats at once when copied, so
+      that when pasted the receiving application picks the best format it supports (for example, copying a hyperlink
+      that pastes as simple text in a notepad, as rich text in a word processor, and as a clickable link in a
+      browser), each format named and the receiving program choosing by order of preference
 - [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
