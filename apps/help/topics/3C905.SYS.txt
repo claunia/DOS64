@@ -20,17 +20,22 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]3C905.SYS [/Q]
   DEVICE=[drive:][path]PCNET.SYS [/Q]
   DEVICE=[drive:][path]RHINE.SYS [/Q]
-  DEVICE=[drive:][path]TG3.SYS [/Q]
+  DEVICE=[drive:][path]TG3.SYS [/NOMSI] [/Q]
   DEVICE=[drive:][path]TULIP.SYS [/Q]
 
-  /Q  Does not announce the cards on the console.
+  /Q      Does not announce the cards on the console.
+  /NOMSI  TG3.SYS only: keeps the cards off MSI, which the BCM5700 to
+          BCM5704 have but do not always get right; they take their
+          interrupt line instead. The other drivers refuse it.
 .page Notes
 * 3C905.SYS reads the card's address from its EEPROM.
 * Each driver takes its card's interrupt: MSI where the card has it, else
   the card's interrupt line where the system can route it. Where neither
   can be had, the system polls the card.
 * TG3.SYS takes the address the card's boot code left, and has been tried
-  on emulated BCM5701 and BCM5704 cards only.
+  on emulated BCM5701 and BCM5704 cards only, which have no MSI. With
+  /NOMSI, the system log says that each card was kept off MSI at the
+  driver's request.
 * A switch a driver does not take is an error: the driver says so and
   does not load.
 * TULIP.SYS leaves the media selection as the card's firmware set it, and
@@ -47,6 +52,9 @@ Related: <NETDRIVERS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 
   DEVICE=C:\DOS64\3C905.SYS /Q
     Takes a 3Com 3C905 card without the announcement.
+
+  DEVICE=C:\DOS64\TG3.SYS /NOMSI
+    Takes a Broadcom Tigon3 card on its interrupt line, without MSI.
 
   DEVLOAD C:\DOS64\TULIP.SYS
     Takes a DEC Tulip card from the command line.

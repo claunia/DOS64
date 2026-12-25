@@ -98,6 +98,11 @@ The drivers of Wi-Fi cards are listed in "`Installing the Wi-Fi Card's Driver`".
 You do not have to know which of these your card is: INSTALLHW and CONFIGURE find it for you. The driver is loaded
 by a DEVICE= line in your CONFIG.SYS file, so it loads every time DOS64 starts.
 
+indexterm:[TG3.SYS]
+A Broadcom Tigon3 card interrupts by MSI where it has it, but these cards do not always get MSI right. If the network
+of such a card stalls, keep it on its interrupt line: add the /NOMSI switch to TG3.SYS's DEVICE= line. No other driver
+takes /NOMSI.
+
 ==== Finding the Driver with INSTALLHW
 
 indexterm:[INSTALLHW]

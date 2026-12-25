@@ -2760,6 +2760,10 @@ Linux driver interface's `DriverEntry` now refuses a switch its driver does not 
 A driver of the interface names its own switches with `DOS64_LINK_SWITCHES` and the oldest driver ABI it works with
 with `DOS64_LINK_ABI`. `NE2000.SYS` reads its switches before it takes its PCI cards, so that a wrong one no longer
 leaves them registered behind a failed `DriverEntry`. The Wi-Fi drivers still ignore switches they do not know.
+`TG3.SYS` alone asks the kernel to keep its cards off MSI, with its own `/NOMSI` switch, which every other driver
+refuses: it calls `dos64k_pci_no_msi()` for each card it claims. LEMU's `bcm5701` has no MSI, so `/NOMSI` changes
+nothing there but the log's line; the kernel's path was shown on QEMU's `e1000e`, which has MSI-X and MSI, with a test
+build of `E1000E.SYS` that always asks, which was not kept.
 
 ### D146: mbedTLS 3.6 in the SDK, with entropy from the processor and a TLS client over DOS64's sockets
 

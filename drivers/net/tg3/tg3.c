@@ -24,16 +24,19 @@
  * is GPL-2.0-only, so it is not ported. The controller runs with its send rings in host memory (HOST_SENDBDS) and
  * descriptors in host order (word swap of non-frame data): one send ring of 64 descriptors, the standard receive
  * producer ring of 512 descriptors (511 posted) and its return ring, and a status block that the host coalescing
- * engine writes after every completion. The interrupt comes on the card's INTx line where the kernel routes it, else
- * the kernel calls the handler every millisecond: the handler masks it at interrupt mailbox 0, which takes the line
- * down, and the poll unmasks it when it is done and runs again for a status block written meanwhile, which the chip
- * does not tell. Ring control blocks are written through the memory window into the NIC's SRAM, only while the chip is
- * set up. The address is the one the bootcode leaves in SRAM's board data, else in MAC_ADDR_0. 1536-byte buffers frames
- * are copied in and out of, no offloads. Tested on LEMU's bcm5701 and bcm5704 only.
+ * engine writes after every completion. The interrupt comes by MSI where the card has it (LEMU's cards do not), else,
+ * or with /NOMSI, on the card's INTx line where the kernel routes it, else the kernel calls the handler every
+ * millisecond: the handler masks it at interrupt mailbox 0, which takes the line down, and the poll unmasks it when it
+ * is done and runs again for a status block written meanwhile, which the chip does not tell. Ring control blocks are
+ * written through the memory window into the NIC's SRAM, only while the chip is set up. The address is the one the
+ * bootcode leaves in SRAM's board data, else in MAC_ADDR_0. 1536-byte buffers frames are copied in and out of, no
+ * offloads. Tested on LEMU's bcm5701 and bcm5704 only.
  */
 
-#define DRV_NAME        "tg3"
-#define DOS64_LINK_NAME "TG3"
+#define DRV_NAME            "tg3"
+#define DOS64_LINK_NAME     "TG3"
+#define DOS64_LINK_SWITCHES tg3_switches
+#define DOS64_LINK_ABI      19  ///< dos64k_pci_no_msi(), for /NOMSI.
 
 #include <linux/etherdevice.h>
 #include <linux/interrupt.h>
@@ -563,6 +566,14 @@ static const struct net_device_ops tg3_ops = {
     .ndo_set_rx_mode = tg3_set_rx_mode,
 };
 
+/// TG3.SYS's own switch: /NOMSI keeps its cards off MSI, which the BCM5700 to BCM5704 have but do not get right.
+static bool no_msi;
+
+static const dos64_switch tg3_switches[] = {
+    {"NOMSI", &no_msi},
+    {   NULL,    NULL},
+};
+
 /// The cards' names, for the announcement (D135).
 static const char *const card_names[] = {"Broadcom BCM5700", "Broadcom BCM5701", "Broadcom BCM5702", "Broadcom BCM5703",
                                          "Broadcom BCM5704"};
@@ -615,6 +626,9 @@ static int tg3_probe(struct pci_dev *pdev, const struct pci_device_id *id)
     t->shared = dma_alloc_coherent(&pdev->dev, sizeof(struct shared), &t->shared_dma, GFP_KERNEL);
 
     if(!t->shared) goto fail;
+
+    // With /NOMSI the kernel is told to leave MSI off: the card's INTx line, or polling.
+    if(no_msi) dos64k_pci_no_msi(pdev->index);
 
     if((r = request_irq(pdev->irq, tg3_interrupt, IRQF_SHARED, DRV_NAME, t)) < 0) goto fail;
 
