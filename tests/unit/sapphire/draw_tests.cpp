@@ -120,7 +120,6 @@ TEST(SapphireDraw, IntersectAndContain)
 TEST(SapphireDraw, RgbaFillsStayInTheSurfaceAndTheClip)
 {
     RgbaSurface t;
-    sap_colour  unset = {0x55, 0x55, 0x55, 0x55};
 
     sap_draw_fill(&t.s, {-4, -4, 100, 100}, SAP_BLUE);
     EXPECT_EQ(t.Count(SAP_BLUE), RgbaSurface::width * RgbaSurface::height);
@@ -139,7 +138,8 @@ TEST(SapphireDraw, RgbaFillsStayInTheSurfaceAndTheClip)
     sap_draw_pixel(&t.s, 15, 11, SAP_WHITE);
     sap_draw_pixel(&t.s, 16, 11, SAP_WHITE);
     EXPECT_EQ(t.Count(SAP_WHITE), 1);
-    EXPECT_EQ(t.At(0, 0), unset);
+    /* The pixel past the width went nowhere: the pitch padding keeps its fill byte. */
+    EXPECT_EQ(t.pixels[11 * RgbaSurface::pitch + 16 * 4], 0x55);
 }
 
 TEST(SapphireDraw, IndexedFillsMapToNearestPaletteEntry)
