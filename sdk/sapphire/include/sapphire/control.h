@@ -98,6 +98,15 @@ extern "C"
         int  max;      ///< The longest length the field takes.
     } sap_field;
 
+    /** A list box's state, for SAP_OBJ_LIST objects. The program allocates one of these, initializes it, and sets
+     *  the object's value to point to it. The object's text holds the lines, separated by \n. The host reads and
+     *  updates this in the program's memory (D403). */
+    typedef struct
+    {
+        int top;       ///< The first visible line.
+        int selected;  ///< The selected line, or -1 for none.
+    } sap_list;
+
     /** Registers the program's menu bar with the host (D404). @p tree is the root of the program's menu tree, which
      *  the host reads in the program's memory and keeps until replaced or the program ends. The host draws the bar
      *  and its pull-down menus and sends SAP_EVENT_MENU with the chosen item's value as e.command. */

@@ -253,6 +253,56 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
             break;
         }
 
+        case SAP_OBJ_LIST:
+        {
+            /* A list box: a sunken frame, the visible lines, and the selected line highlighted.
+             * The lines are in obj->text, separated by \n. The state (top, selected) is in a sap_list at
+             * obj->value. */
+            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
+            sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
+
+            int inner_h = obj->h - 4;
+            int visible = inner_h / 16;
+            if(visible < 1) visible = 1;
+
+            int top = 0, selected = -1;
+            if(obj->value)
+            {
+                const sap_list *l = (const sap_list *)obj->value;
+                top      = l->top;
+                selected = l->selected;
+            }
+
+            if(obj->text)
+            {
+                /* Walk the lines, drawing the visible ones. */
+                const char *p   = obj->text;
+                int         line = 0;
+
+                while(*p && line < top + visible)
+                {
+                    const char *nl = p;
+                    while(*nl && *nl != '\n') nl++;
+
+                    if(line >= top)
+                    {
+                        int ly = ay + 2 + (line - top) * 16;
+
+                        if(line == selected)
+                            sap_draw_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, 16}, theme->title_bg);
+
+                        sap_colour fg = (line == selected) ? theme->title_fg : theme->text;
+                        sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), fg, (sap_colour){0, 0, 0, 0});
+                    }
+
+                    line++;
+                    p = *nl ? nl + 1 : nl;
+                }
+            }
+            break;
+        }
+
         case SAP_OBJ_FRAME:
             sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
             if(obj->text)

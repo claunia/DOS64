@@ -372,6 +372,85 @@ static bool menu_event(host_program *p, const sap_event *e)
 /* ----- Dialog running (D404): the host draws a dialog tree, tracks its controls, and returns the chosen
  *  exit object's value. The tree is read in the program's memory (D403). */
 
+/** Recursively collects the focusable objects of a tree, in depth-first order. */
+static void collect_focusable(sap_object *obj, sap_object **out, int *count, int max)
+{
+    for(sap_object *c = obj->child; c && *count < max; c = c->next)
+    {
+        if((c->flags & SAP_OBJ_FLAG_SELECTABLE) && !(c->state & SAP_OBJ_STATE_DISABLED) &&
+           !(c->flags & SAP_OBJ_FLAG_HIDDEN))
+            out[(*count)++] = c;
+        collect_focusable(c, out, count, max);
+    }
+}
+
+/** Recursively finds the default button in a tree. */
+static sap_object *find_default_button(sap_object *obj)
+{
+    for(sap_object *c = obj->child; c; c = c->next)
+    {
+        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_DEFAULT))
+            return c;
+        sap_object *found = find_default_button(c);
+        if(found) return found;
+    }
+    return NULL;
+}
+
+/** Recursively hit-tests a tree. Returns the innermost selectable object at (@p x, @p y), or NULL. */
+static sap_object *dialog_hit_test(sap_object *obj, int ox, int oy, int x, int y)
+{
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return NULL;
+
+    int ax = ox + obj->x;
+    int ay = oy + obj->y;
+
+    /* Children first: the innermost object wins. */
+    for(sap_object *c = obj->child; c; c = c->next)
+    {
+        sap_object *found = dialog_hit_test(c, ax, ay, x, y);
+        if(found) return found;
+    }
+
+    if((obj->flags & SAP_OBJ_FLAG_SELECTABLE) && !(obj->state & SAP_OBJ_STATE_DISABLED) &&
+       x >= ax && y >= ay && x < ax + obj->w && y < ay + obj->h)
+        return obj;
+
+    return NULL;
+}
+
+/** Clears the checked state of every radio button in the same group as @p selected.
+ *  A group starts at a radio with SAP_OBJ_FLAG_RADIO_GROUP and runs to the next such flag among the siblings. */
+static void clear_radio_group(sap_object *parent, sap_object *selected)
+{
+    /* Find the group's first radio: walk backwards from selected to the previous RADIO_GROUP marker. */
+    sap_object *first = selected;
+    for(sap_object *c = parent->child; c && c != selected; c = c->next)
+        if(c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP))
+            first = c;
+
+    /* Clear from first to the next RADIO_GROUP marker (or the end of the siblings). */
+    bool in_group = false;
+    for(sap_object *c = parent->child; c; c = c->next)
+    {
+        if(c == first) in_group = true;
+        if(in_group && c != first && c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP)) break;
+        if(in_group && c->kind == SAP_OBJ_RADIO && c != selected) c->state &= ~SAP_OBJ_STATE_CHECKED;
+    }
+}
+
+/** Finds the parent of @p obj in the tree rooted at @p root, or NULL. */
+static sap_object *find_parent(sap_object *root, sap_object *obj)
+{
+    for(sap_object *c = root->child; c; c = c->next)
+    {
+        if(c == obj) return root;
+        sap_object *found = find_parent(c, obj);
+        if(found) return found;
+    }
+    return NULL;
+}
+
 /** Draws a dialog tree centered on the screen. Returns the dialog's outer rectangle. */
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
@@ -419,14 +498,11 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
 /** Finds the next focusable control in a dialog tree, from @p from in direction @p step. */
 static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int step)
 {
-    /* Collect focusable controls in order. */
-    sap_object *controls[64];
+    /* Collect focusable controls in order, walking the whole tree. */
+    sap_object *controls[128];
     int         count = 0;
 
-    for(sap_object *c = tree->child; c && count < 64; c = c->next)
-        if((c->flags & SAP_OBJ_FLAG_SELECTABLE) && !(c->state & SAP_OBJ_STATE_DISABLED) &&
-           !(c->flags & SAP_OBJ_FLAG_HIDDEN))
-            controls[count++] = c;
+    collect_focusable(tree, controls, &count, 128);
 
     if(count == 0) return NULL;
 
@@ -441,6 +517,16 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     }
 
     return from;
+}
+
+/** Counts the lines of a list box's text. */
+static int list_line_count(const char *text)
+{
+    if(!text) return 0;
+    int count = 1;
+    for(const char *p = text; *p; p++)
+        if(*p == '\n') count++;
+    return count;
 }
 
 /** Runs a dialog tree on the host's event queue. Returns the chosen exit object's value, or -1 for Escape. */
@@ -489,20 +575,19 @@ static int dialog_run(host_program *p, sap_object *tree)
                 else if(e.key == 0x1C0D || e.key == 0xE00D)  /* Enter */
                 {
                     /* The default button, else the focused one. */
-                    sap_object *def = NULL;
-                    for(sap_object *c = tree->child; c; c = c->next)
-                        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_DEFAULT))
-                        {
-                            def = c;
-                            break;
-                        }
-
+                    sap_object *def    = find_default_button(tree);
                     sap_object *target = def ? def : focus;
 
                     if(target && target->kind == SAP_OBJ_BUTTON)
                         result = (int)target->value;
                     else if(target && (target->flags & SAP_OBJ_FLAG_EXIT))
                         result = (int)target->value;
+                    else if(target && target->kind == SAP_OBJ_LIST && target->value)
+                    {
+                        /* Enter on a list chooses the selected line and activates the default button. */
+                        sap_list *l = (sap_list *)target->value;
+                        if(l->selected >= 0 && def) result = (int)def->value;
+                    }
                 }
                 else if(e.key == 0x3920 && focus)  /* Space */
                 {
@@ -512,9 +597,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                         focus->state ^= SAP_OBJ_STATE_CHECKED;
                     else if(focus->kind == SAP_OBJ_RADIO)
                     {
-                        /* Clear the group, then check this one. */
-                        for(sap_object *c = tree->child; c; c = c->next)
-                            if(c->kind == SAP_OBJ_RADIO) c->state &= ~SAP_OBJ_STATE_CHECKED;
+                        sap_object *parent = find_parent(tree, focus);
+                        if(parent) clear_radio_group(parent, focus);
                         focus->state |= SAP_OBJ_STATE_CHECKED;
                     }
 
@@ -527,6 +611,30 @@ static int dialog_run(host_program *p, sap_object *tree)
                     if(sap_field_key(f, e.key, e.modifiers))
                         dialog_draw(p, tree);
                 }
+                else if(focus && focus->kind == SAP_OBJ_LIST && focus->value)
+                {
+                    /* Navigate the list. */
+                    sap_list *l     = (sap_list *)focus->value;
+                    int       lines = list_line_count(focus->text);
+                    int       visible = (focus->h - 4) / 16;
+                    if(visible < 1) visible = 1;
+                    bool      redraw  = false;
+
+                    if(e.key == 0x4800 && l->selected > 0)  /* Up */
+                    {
+                        l->selected--;
+                        if(l->selected < l->top) l->top = l->selected;
+                        redraw = true;
+                    }
+                    else if(e.key == 0x5000 && l->selected < lines - 1)  /* Down */
+                    {
+                        l->selected++;
+                        if(l->selected >= l->top + visible) l->top = l->selected - visible + 1;
+                        redraw = true;
+                    }
+
+                    if(redraw) dialog_draw(p, tree);
+                }
             }
             else if(e.kind == SAP_EVENT_MOUSE)
             {
@@ -537,38 +645,41 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                 if(is_press)
                 {
-                    /* Hit-test the controls. The dialog's content origin is at (outer.x+4+8, outer.y+4+26). */
+                    /* Hit-test the whole tree. The dialog's content origin is at (outer.x+4+8, outer.y+4+26). */
                     int ox = outer.x + 4 + 8;
                     int oy = outer.y + 4 + 26;
 
-                    for(sap_object *c = tree->child; c; c = c->next)
+                    sap_object *hit = dialog_hit_test(tree, ox, oy, e.x, e.y);
+
+                    if(hit)
                     {
-                        if(!(c->flags & SAP_OBJ_FLAG_SELECTABLE)) continue;
-                        if(c->state & SAP_OBJ_STATE_DISABLED) continue;
+                        if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                        focus = hit;
+                        focus->state |= SAP_OBJ_STATE_FOCUSED;
 
-                        int cx = ox + c->x;
-                        int cy = oy + c->y;
-
-                        if(e.x >= cx && e.y >= cy && e.x < cx + c->w && e.y < cy + c->h)
+                        if(hit->kind == SAP_OBJ_BUTTON)
+                            result = (int)hit->value;
+                        else if(hit->kind == SAP_OBJ_CHECK)
+                            hit->state ^= SAP_OBJ_STATE_CHECKED;
+                        else if(hit->kind == SAP_OBJ_RADIO)
                         {
-                            if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
-                            focus = c;
-                            focus->state |= SAP_OBJ_STATE_FOCUSED;
-
-                            if(c->kind == SAP_OBJ_BUTTON)
-                                result = (int)c->value;
-                            else if(c->kind == SAP_OBJ_CHECK)
-                                c->state ^= SAP_OBJ_STATE_CHECKED;
-                            else if(c->kind == SAP_OBJ_RADIO)
-                            {
-                                for(sap_object *r = tree->child; r; r = r->next)
-                                    if(r->kind == SAP_OBJ_RADIO) r->state &= ~SAP_OBJ_STATE_CHECKED;
-                                c->state |= SAP_OBJ_STATE_CHECKED;
-                            }
-
-                            if(result == -2) dialog_draw(p, tree);
-                            break;
+                            sap_object *parent = find_parent(tree, hit);
+                            if(parent) clear_radio_group(parent, hit);
+                            hit->state |= SAP_OBJ_STATE_CHECKED;
                         }
+                        else if(hit->kind == SAP_OBJ_LIST && hit->value)
+                        {
+                            /* Select the clicked line. */
+                            sap_list *l = (sap_list *)hit->value;
+                            int       rel_y = e.y - (oy + hit->y);
+                            int       line  = l->top + (rel_y - 2) / 16;
+                            int       lines = list_line_count(hit->text);
+
+                            if(line >= 0 && line < lines)
+                                l->selected = line;
+                        }
+
+                        if(result == -2) dialog_draw(p, tree);
                     }
                 }
             }

@@ -172,6 +172,15 @@ extern "C"
     void sap_field_set(sap_field *f, const char *text, int max);
     bool sap_field_key(sap_field *f, uint16_t key, unsigned shift);
 
+    /* ----- List boxes (host-side). */
+
+    /** A list box's state. The object's text holds the lines, separated by \n. */
+    typedef struct
+    {
+        int top;       ///< The first visible line.
+        int selected;  ///< The selected line, or -1 for none.
+    } sap_list;
+
     /* ----- Alert icons. */
 
 #define SAP_ICON_NOTE 1
