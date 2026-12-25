@@ -191,6 +191,9 @@ CHAT      A chat between DOS64 computers, which find each other by UDP
           broadcasts: CHAT [name] [/T:seconds]; Esc leaves.
           dos64_set_socket_option (DOS64_SOCKET_BROADCAST), dos64_send_to,
           dos64_receive_from, dos64_poll, dos64_console_status.
+NETUSE    A server's share mapped to a drive letter, listed, used and
+          dropped: NETUSE \\server\share [user [password]].
+          dos64_net_map, dos64_net_mapping, dos64_net_unmap.
 
 Resident programs and drivers
 TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,

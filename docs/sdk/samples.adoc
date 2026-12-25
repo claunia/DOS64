@@ -180,6 +180,9 @@ fingerprint, and why it was refused.
 `chat`:: A chat between DOS64 computers on a network, which find each other by UDP broadcasts: each says hello to
 every network's broadcast address, those in the chat answer, and each line typed goes to them all.
 
+`netuse`:: A server's share given a drive letter by a program, as `NET USE` gives it: the network drives listed, a file
+written on the new drive, its directory listed, the file read back and deleted, and the drive dropped.
+
 `tsrclock`:: A resident program that shows the time in a corner of the screen from a timer hook, and offers a
 multiplex service that a second run calls to unload it.
 
