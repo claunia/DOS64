@@ -12391,3 +12391,8 @@ showed:
 2026-12-25, confirmed by the user: Apple's mapping tables are taken under the Unicode License v3, as unicode.org's Terms
 of Use put every data file under its /Public/ folder, and code page 775 (Baltic) takes Mac Central European, which holds
 the Baltic letters, beside 852.
+
+2026-12-25, NET LOGON's logon for every remote FSD. The kernel gave NET USE's FS_ATTACH NET LOGON's user, domain and
+password, when NET USE named no user, only for an FSD with FSA_UNC (D392's paragraph of 2026-12-24). AFP.IFS has no
+FSA_UNC and logs on with that user, as this decision says, so every remote FSD gets it now; NFS.IFS, which has no logon,
+leaves it unused. UNC names stay FSA_UNC's alone.
