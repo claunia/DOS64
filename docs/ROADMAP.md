@@ -2675,10 +2675,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16. The theme is system-
       wide: stored once, read by SAPPHIRE at start-up and by every program, not kept per program. MAXVIEW itself uses
       the default theme like any other program; its own colour scheme dialog sets the system theme, not a private one
-- [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
+- [x] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
       scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
       in; moving, sizing, topping and closing by mouse and by keyboard
-      - [ ] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
+      - [x] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
 - [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
