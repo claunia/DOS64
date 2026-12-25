@@ -18,12 +18,12 @@
  */
 /**
  * @file sap_compat.h
- * @brief MAXVIEW's remaining compatibility layer: the gfx_surface context and 16-colour palette (D402, D403).
+ * @brief MAXVIEW's surface context: the Sapphire connection, screen surface and 16-colour palette (D402, D403).
  *
  * MAXVIEW was written to draw directly on a mapped VGA surface, a byte a pixel. As a Sapphire .APP it cannot: the
- * host owns the screen, and every drawing call goes to it over a pipe. The drawing primitives have been converted
- * to sap_draw_* calls at their call sites; what remains here is the surface context (the Sapphire connection,
- * screen surface and 16-colour palette) that the converted code still reads. Events are in event.h.
+ * host owns the screen, and every drawing call goes to it over a pipe. Drawing now goes through sap_draw_* calls
+ * at the call sites; this header keeps the surface context those calls read (the connection, the screen surface
+ * and the palette that maps MAXVIEW's 16 colour indices to Sapphire's RGBA), and the font descriptor.
  */
 
 #ifndef MAXVIEW_SAP_COMPAT_H
@@ -42,8 +42,6 @@
 extern "C"
 {
 #endif
-
-    /* ----- The gfx.h interface, over Sapphire bindings. */
 
     /** VGA's 16 colours, as its default palette has them. */
     enum
@@ -87,66 +85,11 @@ extern "C"
         gfx_rect     clip;
     } gfx_surface;
 
-    /** An 8x8 pattern: a byte a row, bit 7 its left pixel, drawn in the foreground where set. */
-    typedef struct
-    {
-        uint8_t rows[8];
-    } gfx_pattern;
-
-    /** A 1-bit image: @c mask says which pixels are drawn, @c image which of those take the foreground. */
-    typedef struct
-    {
-        int            width, height;  ///< Width a multiple of 8.
-        const uint8_t *mask;
-        const uint8_t *image;
-        sap_bitmap    *handle;  ///< The host's bitmap, once uploaded; NULL before.
-    } gfx_bitmap;
-
-    extern const gfx_pattern gfx_solid, gfx_half;
-
     /** Connects to the host and sets up the screen surface and palette. False when the host is not there. */
     bool gfx_open(gfx_surface *s, sap_handle *h, int width, int height);
 
     /** Disconnects from the host. */
     void gfx_close(gfx_surface *s);
-
-    void gfx_init(gfx_surface *s, uint8_t *pixels, int pitch, int width, int height);
-
-    void gfx_clip(gfx_surface *s, gfx_rect r);
-    void gfx_unclip(gfx_surface *s);
-
-    gfx_rect gfx_intersect(gfx_rect a, gfx_rect b);
-    bool     gfx_contains(gfx_rect r, int x, int y);
-
-    void gfx_pixel(gfx_surface *s, int x, int y, uint8_t colour);
-    /** The palette index of the pixel at @p x, @p y, read back from the host. */
-    uint8_t gfx_get_pixel(gfx_surface *s, int x, int y);
-    void gfx_fill(gfx_surface *s, gfx_rect r, uint8_t colour);
-    void gfx_hline(gfx_surface *s, int x, int y, int w, uint8_t colour);
-    void gfx_vline(gfx_surface *s, int x, int y, int h, uint8_t colour);
-    void gfx_frame(gfx_surface *s, gfx_rect r, int thickness, uint8_t colour);
-
-    void gfx_pattern_fill(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, uint8_t foreground,
-                          uint8_t background);
-    void gfx_pattern_fill_over(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, uint8_t foreground);
-
-    void gfx_invert(gfx_surface *s, gfx_rect r);
-
-    int gfx_text(gfx_surface *s, const gfx_font *font, int x, int y, const char *text, size_t length, int foreground,
-                 int background);
-
-    void gfx_bitmap_draw(gfx_surface *s, const gfx_bitmap *b, int x, int y, uint8_t foreground, uint8_t background);
-
-    void gfx_copy(gfx_surface *s, gfx_rect r, int x, int y);
-
-    size_t gfx_save_size(gfx_rect r);
-    void   gfx_save(const gfx_surface *s, gfx_rect r, uint8_t *buffer);
-    void   gfx_restore(gfx_surface *s, gfx_rect r, const uint8_t *buffer);
-
-    void gfx_dotted_hline(gfx_surface *s, int x, int y, int w, uint8_t colour);
-
-    void gfx_disc(gfx_surface *s, int cx, int cy, int r, uint8_t colour);
-    void gfx_circle(gfx_surface *s, int cx, int cy, int r, uint8_t colour);
 
     /** Shows what was drawn in @p r now. */
     void gfx_present(gfx_surface *s, gfx_rect r);
