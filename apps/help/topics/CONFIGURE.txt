@@ -125,6 +125,10 @@ COM1, COM2, COM3, COM4
                   and CTS) and timeout, from its MODE line or what it is
                   set to now. MODE COMn in AUTOEXEC.BAT, written when they
                   change; RETRY= and the switches not asked for are kept.
+QEMU guest agent  QEMUGA in AUTOEXEC.BAT, the <QEMUGA> agent that answers
+                  the host of a QEMU, libvirt or Proxmox virtual machine:
+                  none, on the virtio console port (QEMUGA /Q), which needs
+                  <VIOCON.SYS>, or on COM1 to COM4 (QEMUGA /COM:n /Q).
 
 Disks:
 File systems      When C:\DOS64 has file system drivers, .IFS files: those

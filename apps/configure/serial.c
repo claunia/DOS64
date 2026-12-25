@@ -19,7 +19,7 @@
 /**
  * @file serial.c
  * @brief CONFIGURE's Serial ports category: each serial port's speed, framing, flow control and timeout, MODE COMn in
- * AUTOEXEC.BAT.
+ * AUTOEXEC.BAT; and QEMU's guest agent, QEMUGA in AUTOEXEC.BAT, on the virtio console port or a serial port (D401).
  *
  * A page for each port the kernel finds, but COM1 while the kernel's log is to write to it (D068, D262), as the Loader
  * category chooses. A port's values come
@@ -48,7 +48,8 @@ static struct
 {
     bool          present[PORTS];
     port_settings ports[PORTS], was[PORTS];
-    char          rest[PORTS][80];  ///< The MODE line's other switches.
+    char          rest[PORTS][80];   ///< The MODE line's other switches.
+    unsigned      agent, was_agent;  ///< QEMUGA: 0 none, 1 on the virtio console port, 2 to 5 on COM1 to COM4.
 } c;
 
 static void from_port(unsigned n, const dos64_port_settings *p)
@@ -180,6 +181,20 @@ static void read(void)
 
         c.was[n] = c.ports[n];
     }
+
+    long agent = config_find_command(configure_original(FILE_AUTOEXEC), "QEMUGA");
+
+    if(agent >= 0)
+    {
+        const char *line = configure_original(FILE_AUTOEXEC)->lines[agent];
+        const char *com  = strstr(line, "/COM:");
+
+        if(!com) com = strstr(line, "/com:");
+
+        c.agent = com && com[5] >= '1' && com[5] <= '4' ? 2u + (unsigned)(com[5] - '1') : 1;
+    }
+
+    c.was_agent = c.agent;
 }
 
 static bool valid_settings(char **v, char *why, size_t size)
@@ -242,6 +257,8 @@ static bool same(const port_settings *a, const port_settings *b)
            !strcmp(a->stop, b->stop) && !strcmp(a->flow, b->flow) && !strcmp(a->timeout, b->timeout);
 }
 
+static void apply_agent(void);
+
 static void apply(void)
 {
     for(unsigned n = 0; n < PORTS; n++)
@@ -270,6 +287,46 @@ static void apply(void)
 
         config_set_command_for(configure_text(FILE_AUTOEXEC), "MODE", name, line);
     }
+
+    apply_agent();
+}
+
+static int agent_page(bool first)
+{
+    static const char *const choices[] = {"&Do not answer the host", "On the &virtio console port: QEMUGA",
+                                          "On COM&1: QEMUGA /COM:1", "On COM&2: QEMUGA /COM:2",
+                                          "On COM&3: QEMUGA /COM:3", "On COM&4: QEMUGA /COM:4"};
+
+    return configure_choice_page(
+        "QEMU guest agent",
+        "In a virtual machine of QEMU, libvirt or Proxmox, QEMUGA answers the host's guest agent: it gives the time, "
+        "the computer's name, its drives and network cards, reads and writes files, runs programs, and switches the "
+        "computer off or restarts it when the host asks. Run from AUTOEXEC.BAT, it stays resident. The host reaches "
+        "it through the virtio console port it names org.qemu.guest_agent.0, which libvirt and Proxmox add, and "
+        "which needs VIOCON.SYS (the Hardware category offers it when the port is there); or through a serial port "
+        "the host joins to the agent's socket. COM1 carries the kernel's log unless the Loader category sends it "
+        "elsewhere.",
+        "QEMU's guest agent:", choices, 6, &c.agent, first);
+}
+
+static void apply_agent(void)
+{
+    if(c.agent == c.was_agent) return;
+
+    char line[40];
+
+    if(!c.agent)
+    {
+        config_remove_command(configure_text(FILE_AUTOEXEC), "QEMUGA");
+        return;
+    }
+
+    if(c.agent == 1)
+        snprintf(line, sizeof(line), "QEMUGA /Q");
+    else
+        snprintf(line, sizeof(line), "QEMUGA /COM:%u /Q", c.agent - 1);
+
+    config_set_command(configure_text(FILE_AUTOEXEC), "QEMUGA", line);
 }
 
 /// COM1 is the kernel log's, which writes to it without the port's buffers (D068), unless LOADER.INI sends it
@@ -286,10 +343,11 @@ PORT_PAGES(2)
 PORT_PAGES(3)
 
 static const configure_page pages[] = {
-    {"COM1", port_page_0, port_shown_0},
-    {"COM2", port_page_1, port_shown_1},
-    {"COM3", port_page_2, port_shown_2},
-    {"COM4", port_page_3, port_shown_3},
+    {            "COM1", port_page_0, port_shown_0},
+    {            "COM2", port_page_1, port_shown_1},
+    {            "COM3", port_page_2, port_shown_2},
+    {            "COM4", port_page_3, port_shown_3},
+    {"QEMU guest agent",  agent_page,         NULL},
 };
 
 const configure_subject configure_serial = {"Serial ports", read, apply, pages, sizeof(pages) / sizeof(pages[0])};
