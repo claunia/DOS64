@@ -347,15 +347,15 @@ Bad or missing C:\DOS64\MYDRV.SYS
 Error in CONFIG.SYS line 12
 ----
 
-A driver that refuses its command line, from `DriverEntry()` or `FS_INIT`, shows one line instead, whatever line
-loaded it, and `CONFIG.SYS` goes on with the next:
+A driver that refuses its command line, from `DriverEntry()` or `FS_INIT`, shows one line instead, with the number
+of the line that loaded it, and `CONFIG.SYS` goes on with the next:
 
 ----
-Unknown or incorrect parameter in command line
+Unknown or incorrect parameter in command line, CONFIG.SYS line 3
 ----
 
-`DEVLOAD` shows the same line, and ends with exit code 1. For any other reason it says why, in one line, and ends with
-exit code 1 too:
+`DEVLOAD` shows the same message, without a line, and ends with exit code 1. For any other reason it says why, in one
+line, and ends with exit code 1 too:
 
 ----
 C:\DOS64>DEVLOAD MYDRV.SYS

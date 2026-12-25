@@ -149,10 +149,10 @@ file name. If the file is there, the driver may not have found the hardware it i
 name. When the line above says the driver is for a newer DOS64, or needs a newer driver ABI version, update DOS64, or
 use a version of the driver made for this one.
 
-|`Unknown or incorrect parameter in command line`
-|A driver of a `DEVICE` or `IFS` line was given a switch it does not take, a wrong value, or a word too many, and did
-not load. Type `HELP` and the driver's name for what its line takes, and correct the line. To find which line it was,
-have DOS64 ask before each line, as <<troubleshooting-confirm>> tells. DEVLOAD shows the same message.
+|`Unknown or incorrect parameter in command line, CONFIG.SYS line` _n_
+|The driver of that `DEVICE` or `IFS` line was given a switch it does not take, a wrong value, or a word too many, and
+did not load. Type `HELP` and the driver's name for what its line takes, and correct the line. DEVLOAD shows the same
+message, without a line.
 
 |`Unrecognized command in CONFIG.SYS` +
 `Error in CONFIG.SYS line` _n_

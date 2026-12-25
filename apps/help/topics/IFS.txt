@@ -44,7 +44,7 @@ driver is for another version of DOS64, lacks something every file system
 driver has, or has the name of one already loaded, and when the driver
 refuses to start. A driver that refuses its parameters is not loaded
 either, and DOS64 says only "Unknown or incorrect parameter in command
-line".
+line, CONFIG.SYS line n".
 
 A network's file system driver, such as the network client <SMB.IFS>, the
 NFS client <NFS.IFS> or the AFP client <AFP.IFS>, reads no disk: it

@@ -544,11 +544,11 @@ static bool apply(void *context, const config_line *line)
             if(path_length && vfs_resolve(path, &drive, canonical, sizeof(canonical)) == FS_OK)
                 loaded = driver_load(canonical, arguments, line->directive == CONFIG_IFS ? DRIVER_FSD : DRIVER_DEVICE);
 
-            // A driver that refused its command line: that is all that is said, the line in the log (D279).
+            // A driver that refused its command line: that is all that is said, with the line's number (D279).
             if(loaded == -DOS64_E_INVALID_PARAMETER)
             {
                 klog("config", "CONFIG.SYS line %u: unknown or incorrect parameter in command line", line->number);
-                say("Unknown or incorrect parameter in command line");
+                say("Unknown or incorrect parameter in command line, CONFIG.SYS line %u", line->number);
             }
             else if(loaded != 0)
             {

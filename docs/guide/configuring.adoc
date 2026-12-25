@@ -439,10 +439,10 @@ Error in CONFIG.SYS line 2
 ----
 
 A driver given a switch it does not take, or a wrong value, as `DEVICE=C:\DOS64\RAMDRIVE.SYS 99999999`, is not loaded
-either, and DOS64 says only:
+either, and DOS64 says only that, with the number of the line:
 
 ----
-Unknown or incorrect parameter in command line
+Unknown or incorrect parameter in command line, CONFIG.SYS line 3
 ----
 
 indexterm:[HIMEM]indexterm:[EMM386]

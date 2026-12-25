@@ -79,6 +79,7 @@ message="Unknown or incorrect parameter in command line"
 
 for line in 1 2 3 4 5; do
     grep -aq "CONFIG.SYS line $line: unknown or incorrect parameter in command line" "$log" || fail "line $line"
+    grep -aq "$message, CONFIG.SYS line $line" "$log" || fail "line $line not shown"
 done
 
 grep -aq "UDF.IFS: FS_INIT failed (87)" "$log" || fail "UDF.IFS took /BOGUS"

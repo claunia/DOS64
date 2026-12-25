@@ -21,7 +21,7 @@ cannot be found or is not a driver DOS64 can load, DOS64 says "Bad or
 missing filename" and "Error in CONFIG.SYS line n", and goes on with the
 next line. A driver given a parameter it does not take, or a wrong value,
 is not loaded either: DOS64 then says only "Unknown or incorrect parameter
-in command line".
+in command line, CONFIG.SYS line n".
 
 A line that names a program (.EXE or .COM) rather than a driver does not
 load it there: the program runs with the INSTALL programs, once the whole

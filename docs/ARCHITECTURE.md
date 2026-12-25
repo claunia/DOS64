@@ -5311,6 +5311,10 @@ a header they include, as each is built apart; NE2000, WD8003 and RAMDRIVE keep 
 strict. The boot drive's file system driver, loaded at the hand-over with its `IFS=` line's parameters, stops DOS64 on
 the panic screen with the same message when it refuses them, as it cannot read the drive without it.
 
+2026-12-25, the user's decision: the message of a refused `DEVICE=` or `IFS=` line names the line, as `Unknown or
+incorrect parameter in command line, CONFIG.SYS line 3`, on the screen too; DEVLOAD's has no line. A stray parameter on
+the boot drive's own `IFS=` line stops start-up, as the user confirmed.
+
 ### D280: One disk's sector that cannot be written never stops another's transfer
 
 2026-12-21. A write-protected diskette showed that a dirty sector the disk cache could not write back stopped every
