@@ -23,6 +23,8 @@ project(command LANGUAGES C)
 
 set(shell_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/shell")
 set(nls_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/nls")
+set(fs_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/fs")
+set(base_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/base")
 
 add_executable(command
     aliases.c
@@ -76,18 +78,22 @@ add_executable(command
     "${shell_library}/src/ini.c"
     "${shell_library}/src/keys.c"
     "${shell_library}/src/listing.c"
+    "${shell_library}/src/listmade.c"
+    "${shell_library}/src/madealias.c"
     "${shell_library}/src/parse.c"
     "${shell_library}/src/prompt.c"
     "${shell_library}/src/ranges.c"
     "${shell_library}/src/redirect.c"
     "${shell_library}/src/search.c"
     "${shell_library}/src/select.c"
+    "${fs_library}/src/names.c"
+    "${base_library}/src/string.c"
     "${nls_library}/src/codepages.c"
     "${nls_library}/src/dbcs.c"
     "${nls_library}/src/dbcsfile.c"
     "${nls_library}/src/nls.c")
-target_include_directories(command PRIVATE "${shell_library}/include" "${nls_library}/include"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(command PRIVATE "${shell_library}/include" "${nls_library}/include" "${fs_library}/include"
+                                           "${base_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 # The command tables give only the fields an entry needs; the rest are zero.
 target_compile_options(command PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(command PROPERTIES OUTPUT_NAME COMMAND SUFFIX ".COM" C_STANDARD 17)

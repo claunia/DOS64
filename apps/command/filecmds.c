@@ -67,7 +67,9 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 
     if(handle < 0)
     {
-        if(!password_refused(path)) err_print("Can't open \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        if(!password_refused(path)) err_print("Can't open \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
         return true;
     }
 
@@ -212,12 +214,17 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
 
     full_name(path, full, sizeof(full));
 
+    // As it is shown: each name the code page does not spell by its alias.
+    char shown[LISTED_BYTES];
+
+    listed_path(full, shown, sizeof(shown));
+
     if((data->info.attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM)) &&
        !has_switch(&state->found, 'Z'))
     {
         system_result(-DOS64_E_ACCESS_DENIED);
 
-        if(!has_switch(&state->found, 'E')) err_print("Can't delete \"%s\"\n", full);
+        if(!has_switch(&state->found, 'E')) err_print("Can't delete \"%s\"\n", shown);
 
         return true;
     }
@@ -226,7 +233,7 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
     {
         char question[PATH_BYTES + 16];
 
-        snprintf(question, sizeof(question), "Delete %s", full);
+        snprintf(question, sizeof(question), "Delete %s", shown);
 
         switch(prompt_choice(question, "YNR"))
         {
@@ -243,7 +250,7 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
         }
     }
 
-    if(!state->quiet) out_print("Deleting %s\n", full);
+    if(!state->quiet) out_print("Deleting %s\n", shown);
 
     if(!has_switch(&state->found, 'N'))
     {
@@ -254,7 +261,7 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
 
         if(system_result(dos64_delete(file_passwords(path))) < 0)
         {
-            if(!has_switch(&state->found, 'E') && !password_refused(full)) err_print("Can't delete \"%s\"\n", full);
+            if(!has_switch(&state->found, 'E') && !password_refused(full)) err_print("Can't delete \"%s\"\n", shown);
 
             return true;
         }
@@ -443,11 +450,17 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
     full_name(path, from, sizeof(from));
     full_name(target, to, sizeof(to));
 
+    // As they are shown: each name the code page does not spell by its alias, the new one by the alias it will get.
+    char shown_from[LISTED_BYTES], shown_to[LISTED_BYTES];
+
+    listed_made_path(from, shown_from, sizeof(shown_from));
+    listed_made_path(to, shown_to, sizeof(shown_to));
+
     if(state->prompt)
     {
-        char question[PATH_BYTES * 2 + 16];
+        char question[LISTED_BYTES * 2 + 16];
 
-        snprintf(question, sizeof(question), "Rename %s -> %s", from, to);
+        snprintf(question, sizeof(question), "Rename %s -> %s", shown_from, shown_to);
 
         switch(prompt_choice(question, "YNR"))
         {
@@ -464,12 +477,13 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
         }
     }
 
-    if(!has_switch(&state->found, 'Q') && !has_switch(&state->found, 'T')) out_print("%s -> %s\n", from, to);
+    if(!has_switch(&state->found, 'Q') && !has_switch(&state->found, 'T'))
+        out_print("%s -> %s\n", shown_from, shown_to);
 
     if(!has_switch(&state->found, 'N') && system_result(dos64_rename(file_passwords(path), file_passwords(target))) < 0)
     {
         if(!has_switch(&state->found, 'E') && !password_refused(from))
-            err_print("Can't rename \"%s\" to \"%s\"\n", from, to);
+            err_print("Can't rename \"%s\" to \"%s\"\n", shown_from, shown_to);
 
         state->result = 1;
         return true;

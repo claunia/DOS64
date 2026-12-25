@@ -208,7 +208,7 @@ static bool describe_one(void *context, const char *path, const dos64_find_data 
 
         // The description there is given to edit.
         description_get(path, current, sizeof(current));
-        out_print("Describe \"%s\" : ", data->name);
+        out_print("Describe \"%s\" : ", listed_name(data));
 
         if(!read_input_line(current, text, sizeof(text)) || shell.interrupted)
         {
@@ -219,7 +219,9 @@ static bool describe_one(void *context, const char *path, const dos64_find_data 
 
     if(!description_set(path, text))
     {
-        err_print("Can't write the description of \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Can't write the description of \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
         state->result = 1;
     }
 

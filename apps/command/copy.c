@@ -189,10 +189,12 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
 
     if(input < 0)
     {
+        char shown[LISTED_BYTES];
+
         if(password_refused(source))
             state->result = 1;
         else
-            error(state, "Can't open \"%s\"%s\n", source, "");
+            error(state, "Can't open \"%s\"%s\n", listed_made_path(source, shown, sizeof(shown)), "");
         return false;
     }
 
@@ -204,8 +206,10 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
 
     if(system_result(output) < 0)
     {
+        char shown[LISTED_BYTES];
+
         dos64_close(input);
-        error(state, "Can't create \"%s\"%s\n", target, "");
+        error(state, "Can't create \"%s\"%s\n", listed_made_path(target, shown, sizeof(shown)), "");
         return false;
     }
 
@@ -243,8 +247,10 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
         {
             if(progress) progress_clear();
 
+            char shown[LISTED_BYTES];
+
             progress = false;
-            error(state, "Error writing \"%s\"%s\n", target, "");
+            error(state, "Error writing \"%s\"%s\n", listed_made_path(target, shown, sizeof(shown)), "");
             ok = false;
         }
 
@@ -257,7 +263,9 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
 
     if(got < 0)
     {
-        error(state, "Error reading \"%s\"%s\n", source, "");
+        char shown[LISTED_BYTES];
+
+        error(state, "Error reading \"%s\"%s\n", listed_made_path(source, shown, sizeof(shown)), "");
         ok = false;
     }
 
@@ -271,7 +279,9 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     // /V reads the copy back, unless it was cut at a Ctrl-Z or went to a device.
     if(ok && on(state, 'V') && !to_device && !state->ascii && !same_data(source, target, start < 0 ? 0 : start))
     {
-        error(state, "Verify failed \"%s\"%s\n", target, "");
+        char shown[LISTED_BYTES];
+
+        error(state, "Verify failed \"%s\"%s\n", listed_made_path(target, shown, sizeof(shown)), "");
         ok = false;
     }
 
@@ -367,6 +377,12 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
     full_name(path, from, sizeof(from));
     full_name(target, to, sizeof(to));
 
+    // As they are shown: each name the code page does not spell by its alias, the target's by the one it will get.
+    char shown_from[LISTED_BYTES], shown_to[LISTED_BYTES];
+
+    listed_made_path(from, shown_from, sizeof(shown_from));
+    listed_made_path(to, shown_to, sizeof(shown_to));
+
     bool append = state->kind == TO_FILE && state->started;
 
     if(!dos64_stricmp(from, to))
@@ -375,7 +391,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
         if(state->joined && state->kind == TO_FILE && !state->started)
         {
             if(!on(state, 'N') && state->ascii) cut_at_end_of_text(path);
-            if(!on(state, 'Q') && !on(state, 'T')) out_print("%s\n", from);
+            if(!on(state, 'Q') && !on(state, 'T')) out_print("%s\n", shown_from);
 
             state->started = true;
             state->count++;
@@ -384,9 +400,9 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
         // A later source that is the destination was overwritten by the first.
         if(append)
-            error(state, "Content of destination lost before copy \"%s\"%s\n", from, "");
+            error(state, "Content of destination lost before copy \"%s\"%s\n", shown_from, "");
         else
-            error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", from, "");
+            error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", shown_from, "");
 
         return true;
     }
@@ -402,9 +418,9 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
     if(state->prompt)
     {
-        char question[PATH_BYTES * 2 + 16];
+        char question[LISTED_BYTES + 16];
 
-        snprintf(question, sizeof(question), "%s %s", state->move ? "Move" : "Copy", from);
+        snprintf(question, sizeof(question), "%s %s", state->move ? "Move" : "Copy", shown_from);
 
         switch(prompt_choice(question, "YNR"))
         {
@@ -423,9 +439,9 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
     if(exists && state->replace_prompt)
     {
-        char question[PATH_BYTES + 16];
+        char question[LISTED_BYTES + 16];
 
-        snprintf(question, sizeof(question), "Replace %s", to);
+        snprintf(question, sizeof(question), "Replace %s", shown_to);
 
         switch(prompt_choice(question, "YNR"))
         {
@@ -447,7 +463,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
         if(!on(state, 'Z'))
         {
             system_result(-DOS64_E_ACCESS_DENIED);
-            error(state, "Access denied \"%s\"%s\n", to, "");
+            error(state, "Access denied \"%s\"%s\n", shown_to, "");
             return true;
         }
 
@@ -455,7 +471,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
     }
 
     if(!on(state, 'Q') && !on(state, 'T'))
-        out_print("%s %s %s%s\n", from, state->move ? "->" : "=>", to, append ? " (Append)" : "");
+        out_print("%s %s %s%s\n", shown_from, state->move ? "->" : "=>", shown_to, append ? " (Append)" : "");
 
     if(!on(state, 'N'))
     {
@@ -499,7 +515,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
                     dos64_set_attributes(file_passwords(path), data->info.attributes & ~DOS64_ATTR_READ_ONLY);
 
                 if(system_result(dos64_delete(file_passwords(path))) < 0 && !password_refused(from))
-                    error(state, "Can't delete \"%s\"%s\n", from, "");
+                    error(state, "Can't delete \"%s\"%s\n", shown_from, "");
             }
         }
 

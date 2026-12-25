@@ -101,6 +101,15 @@ const char *listed_name(const dos64_find_data *data) { return shell_list_entry(d
 
 const char *listed_path(const char *path, char *out, size_t size) { return shell_list_full_path(path, out, size); }
 
+const char *listed_made_path(const char *path, char *out, size_t size)
+{
+    char full[PATH_BYTES];
+
+    if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
+
+    return shell_list_made_path(full, out, size);
+}
+
 char decimal_separator(void)
 {
     if(shell.decimal_char) return shell.decimal_char;

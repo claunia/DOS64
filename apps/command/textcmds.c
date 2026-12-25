@@ -69,7 +69,7 @@ static bool attrib_file(void *context, const char *path, const dos64_find_data *
        system_result(dos64_set_attributes(file_passwords(path), now & ~DOS64_ATTR_DIRECTORY)) < 0)
     {
         if(!has_switch(&state->found, 'E') && !password_refused(path))
-            err_print("Can't set the attributes of \"%s\"\n", path);
+            err_print("Can't set the attributes of \"%s\"\n", full_name(path, full, sizeof(full)));
 
         state->result = 1;
         return true;
@@ -172,7 +172,9 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
 
     if(fd < 0)
     {
-        err_print("Can't open \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Can't open \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
         return true;
     }
 
@@ -409,7 +411,9 @@ static bool y_file(void *context, const char *path, const dos64_find_data *data)
 
     if(fd < 0)
     {
-        err_print("Can't open \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        err_print("Can't open \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
         return true;
     }
 
@@ -498,7 +502,10 @@ static bool touch_file(void *context, const char *path, const dos64_find_data *d
 
     if((info.attributes & DOS64_ATTR_READ_ONLY) && !has_switch(&state->found, 'F'))
     {
-        if(!has_switch(&state->found, 'E')) err_print("Access denied \"%s\"\n", path);
+        char shown[LISTED_BYTES];
+
+        if(!has_switch(&state->found, 'E'))
+            err_print("Access denied \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
 
         state->result = 1;
         return true;
@@ -518,8 +525,10 @@ static bool touch_file(void *context, const char *path, const dos64_find_data *d
 
         if(status < 0)
         {
+            char shown[LISTED_BYTES];
+
             if(!has_switch(&state->found, 'E') && !password_refused(path))
-                err_print("Can't set the time of \"%s\"\n", path);
+                err_print("Can't set the time of \"%s\"\n", listed_made_path(path, shown, sizeof(shown)));
 
             state->result = 1;
             return true;

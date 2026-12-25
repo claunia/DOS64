@@ -306,6 +306,15 @@ const char *listed_name(const dos64_find_data *data);
  */
 const char *listed_path(const char *path, char *out, size_t size);
 
+/** Room for a path as listings show it: 260 characters of up to four bytes each in UTF-8. */
+#define LISTED_BYTES 1040
+
+/**
+ * listed_path() for a path that may not be there yet, as a copy or a new name about to be made: each name not there by
+ * the alias its file system will give it, unique in its directory where that directory is there.
+ */
+const char *listed_made_path(const char *path, char *out, size_t size);
+
 /**
  * A date in the country's order and separator: 12-06-26 or 06.12.2026; @p blank pads the first number with a blank
  * rather than a zero, as DIR does.
