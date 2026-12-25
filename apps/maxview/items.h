@@ -58,6 +58,7 @@ extern "C"
     {
         item_kind  kind;
         char       name[ITEM_NAME];
+        char       shown[ITEM_NAME];  ///< As it is shown, in the screen's code page; items_add() makes it the name.
         uint64_t   size;
         uint32_t   when;  ///< (year - 1980) << 25 | month << 21 | day << 16 | hour << 11 | minute << 5, as it sorts.
         uint8_t    attributes;  ///< DOS's: 01h read-only, 02h hidden, 04h system, 10h directory, 20h archive.

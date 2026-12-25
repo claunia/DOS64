@@ -54,6 +54,7 @@ item *items_add(item_list *l, item_kind kind, const char *name)
     memset(it, 0, sizeof(*it));
     it->kind = kind;
     snprintf(it->name, sizeof(it->name), "%s", name);
+    snprintf(it->shown, sizeof(it->shown), "%s", name);
     return it;
 }
 

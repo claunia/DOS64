@@ -40,6 +40,11 @@ MAXVIEW then remembers it, and what is in a folder opened with its
 password, until it ends. Options' Global password sets the password tried
 for every item, until it is removed or DOS64 starts again.
 
+The windows, the tree, the title bars and Find File's list show a name with
+characters the code page lacks (a Greek name with code page 437, for
+example) by its short name, as DIR does; what MAXVIEW copies, moves or runs
+keeps its long name.
+
 Programs run on a cleared screen in text mode, and MAXVIEW comes back after
 them; those MAXVIEW starts wait for a key first.
 

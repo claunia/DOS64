@@ -35,6 +35,18 @@ bool fs_folder(const char *path, const char *wildcard, item_list *out);
 /** The subfolders of @p path, for the tree. */
 int fs_subfolders(void *context, const char *path, char (*names)[ITEM_NAME], int max);
 
+/**
+ * How the folder @p path, named @p name, is shown in the tree: in the screen's code page, by its 8.3 alias where the
+ * code page does not spell the name, as DIR lists it, rather than with ? for what it lacks.
+ */
+void fs_shown_folder(void *context, const char *path, const char *name, char *out, size_t size);
+
+/** A full path as it is shown, in the screen's code page, each name the code page does not spell by its alias. */
+void fs_shown_path(const char *path, char *out, size_t size);
+
+/** UTF-8 @p text in the screen's code page, which the font draws; a character it lacks as ?. */
+void fs_screen_text(const char *text, char *out, size_t size);
+
 /** "C:\\" for the current drive, or the current directory of drive @p drive (1 for A:) when it is not 0. */
 void fs_current(int drive, char *out, size_t size);
 

@@ -22,6 +22,7 @@
  *        tree, and the grid of icons and text.
  */
 
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
@@ -193,6 +194,31 @@ TEST(MaxviewTree, OpensAndCloses)
     EXPECT_EQ(tree_find(&t, "C:\\VENTURA\\DICT"), 4);
     EXPECT_EQ(tree_find(&t, "c:\\drdos"), 1);
     EXPECT_EQ(tree_find(&t, "C:\\NOWHERE"), -1);
+    tree_free(&t);
+}
+
+/** Shows a folder by its path in brackets, as MAXVIEW shows one by its alias. */
+void ShowByPath(void *, const char *path, const char *, char *out, size_t size)
+{ std::snprintf(out, size, "[%s]", path); }
+
+TEST(MaxviewTree, FoldersAreShownAsTheShowerSays)
+{
+    tree t{};
+
+    t.list = List;
+    ASSERT_TRUE(tree_load(&t, "C:\\"));
+    EXPECT_STREQ(t.nodes[1].shown, "DRDOS") << "by its name without one";
+    tree_free(&t);
+
+    t      = tree{};
+    t.list = List;
+    t.show = ShowByPath;
+    ASSERT_TRUE(tree_load(&t, "C:\\"));
+    EXPECT_STREQ(t.nodes[0].shown, "C:\\");
+    EXPECT_STREQ(t.nodes[1].shown, "[C:\\DRDOS]");
+    EXPECT_STREQ(t.nodes[1].name, "DRDOS") << "the name kept for its path";
+    tree_open(&t, 1, false);
+    EXPECT_STREQ(t.nodes[2].shown, "[C:\\DRDOS\\TMP]");
     tree_free(&t);
 }
 

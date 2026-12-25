@@ -124,6 +124,7 @@ bool tree_load(tree *t, const char *root)
     tree_node *r = &t->nodes[t->count++];
 
     snprintf(r->name, sizeof(r->name), "%s", root);
+    snprintf(r->shown, sizeof(r->shown), "%s", root);
     r->depth        = 0;
     r->open         = false;
     r->has_children = has_subfolders(t, root);
@@ -194,6 +195,11 @@ void tree_open(tree *t, int index, bool all)
         c->open  = false;
         snprintf(child, sizeof(child), "%s%s%s", path, path[strlen(path) - 1] == '\\' ? "" : "\\", names[k]);
         c->has_children = has_subfolders(t, child);
+
+        if(t->show)
+            t->show(t->context, child, names[k], c->shown, sizeof(c->shown));
+        else
+            snprintf(c->shown, sizeof(c->shown), "%s", names[k]);
     }
 
     t->nodes[index].open = true;

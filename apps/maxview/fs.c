@@ -30,6 +30,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include <shell/listing.h>
 
 #include "fs.h"
 #include "password.h"
@@ -115,6 +116,9 @@ bool fs_folder(const char *path, const char *wildcard, item_list *out)
 
         if(!it) break;
 
+        // Shown by its alias where the code page does not spell its name.
+        fs_screen_text(shell_list_entry(&data), it->shown, sizeof(it->shown));
+
         it->size       = data.info.size;
         it->when       = packed(&data.info.modified);
         it->attributes = attributes;
@@ -150,6 +154,72 @@ int fs_subfolders(void *context, const char *path, char (*names)[ITEM_NAME], int
 
     dos64_find_close(search);
     return count;
+}
+
+void fs_screen_text(const char *text, char *out, size_t size)
+{
+    const nls_codepage *codepage = shell_listing_codepage();
+    size_t              n = 0, length = strlen(text);
+
+    if(!size) return;
+
+    for(size_t i = 0; i < length;)
+    {
+        char   bytes[2];
+        size_t count = 1, used = 1;
+
+        if(text[i] & 0x80)
+            used = nls_codepage_encode_utf8(codepage, NULL, text + i, length - i, bytes, &count);
+        else
+            bytes[0] = text[i];
+
+        if(!used)
+        {
+            uint32_t ignored;
+
+            used     = nls_utf8_decode(text + i, length - i, &ignored);
+            used     = used ? used : 1;
+            bytes[0] = '?';
+            count    = 1;
+        }
+
+        if(n + count >= size) break;
+
+        memcpy(out + n, bytes, count);
+        n += count;
+        i += used;
+    }
+
+    out[n] = '\0';
+}
+
+void fs_shown_folder(void *context, const char *path, const char *name, char *out, size_t size)
+{
+    char short_path[1040];
+
+    (void)context;
+
+    const char *alias = NULL;
+
+    if(!nls_codepage_spells_utf8(shell_listing_codepage(), NULL, name, strlen(name)) &&
+       dos64_short_name(path, short_path, sizeof(short_path)) >= 0)
+    {
+        const char *slash = strrchr(short_path, '\\');
+
+        alias = slash ? slash + 1 : short_path;
+    }
+
+    fs_screen_text(alias ? alias : name, out, size);
+}
+
+void fs_shown_path(const char *path, char *out, size_t size)
+{
+    char listed[1040];
+
+    if(nls_codepage_spells_utf8(shell_listing_codepage(), NULL, path, strlen(path)))
+        fs_screen_text(path, out, size);
+    else
+        fs_screen_text(shell_list_full_path(path, listed, sizeof(listed)), out, size);
 }
 
 void fs_current(int drive, char *out, size_t size)

@@ -621,8 +621,20 @@ static void info(view *v)
 typedef struct
 {
     char **paths;
+    char **shown;  ///< The same as the list shows them: in the screen's code page, by the aliases of names not spelled.
     int    count, capacity;
 } found;
+
+static void found_clear(found *f)
+{
+    for(int i = 0; i < f->count; i++)
+    {
+        free(f->paths[i]);
+        free(f->shown[i]);
+    }
+
+    f->count = 0;
+}
 
 static void find_in(const char *folder, const char *pattern, found *f)
 {
@@ -653,11 +665,29 @@ static void find_in(const char *folder, const char *pattern, found *f)
 
                 if(!grown) break;
 
-                f->paths    = grown;
+                f->paths = grown;
+                grown    = realloc(f->shown, (size_t)bigger * sizeof(char *));
+
+                if(!grown) break;
+
+                f->shown    = grown;
                 f->capacity = bigger;
             }
 
-            f->paths[f->count++] = strdup(path);
+            char shown[PATH_BYTES];
+
+            fs_shown_path(path, shown, sizeof(shown));
+            f->paths[f->count] = strdup(path);
+            f->shown[f->count] = strdup(shown);
+
+            if(!f->paths[f->count] || !f->shown[f->count])
+            {
+                free(f->paths[f->count]);
+                free(f->shown[f->count]);
+                break;
+            }
+
+            f->count++;
         }
 
         if(data.info.attributes & DOS64_ATTR_DIRECTORY) find_in(path, pattern, f);
@@ -696,7 +726,7 @@ static void find(view *v)
 
     for(;;)
     {
-        c[3].lines = (const char *const *)f.paths;
+        c[3].lines = (const char *const *)f.shown;
         c[3].count = f.count;
 
         int r = ui_dialog_run(v->u, &d);
@@ -704,9 +734,7 @@ static void find(view *v)
         if(r == 6)
         {
             // Find: the drive searched again.
-            for(int i = 0; i < f.count; i++) free(f.paths[i]);
-
-            f.count = 0;
+            found_clear(&f);
             snprintf(root, sizeof(root), "%c:\\", drive.length ? drive.text[0] : 'C');
             find_in(root, what.length ? what.text : "*.*", &f);
             c[3].value = f.count ? 0 : -1;
@@ -733,9 +761,9 @@ static void find(view *v)
         break;
     }
 
-    for(int i = 0; i < f.count; i++) free(f.paths[i]);
-
+    found_clear(&f);
     free(f.paths);
+    free(f.shown);
 }
 
 // ----- Show contents

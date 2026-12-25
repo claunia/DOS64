@@ -40,13 +40,17 @@ extern "C"
     typedef struct
     {
         char name[ITEM_NAME];
-        int  depth;         ///< 0 for the drive's root.
-        bool open;          ///< Its subfolders are shown: [-].
-        bool has_children;  ///< [+] or [-]; none when it has no subfolders.
+        char shown[ITEM_NAME];  ///< As the tree shows it, in the screen's code page.
+        int  depth;             ///< 0 for the drive's root.
+        bool open;              ///< Its subfolders are shown: [-].
+        bool has_children;      ///< [+] or [-]; none when it has no subfolders.
     } tree_node;
 
     /** Puts the names of the subfolders of @p path, up to @p max, in @p names; returns how many there are. */
     typedef int (*tree_lister)(void *context, const char *path, char (*names)[ITEM_NAME], int max);
+
+    /** Puts how the folder @p path, named @p name, is shown in @p out; without one, a folder is shown by its name. */
+    typedef void (*tree_shower)(void *context, const char *path, const char *name, char *out, size_t size);
 
     typedef struct
     {
@@ -54,6 +58,7 @@ extern "C"
         int         count, capacity;
         tree_lister list;
         void       *context;
+        tree_shower show;
     } tree;
 
     /** A tree of the drive @p root names, as "C:\\", its first level shown. */

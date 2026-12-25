@@ -139,6 +139,7 @@ void view_init(view *v, ui *u, const gfx_font *small)
     {
         snprintf(v->win[i].c.wildcard, sizeof(v->win[i].c.wildcard), "*.*");
         v->win[i].tree.list = fs_subfolders;
+        v->win[i].tree.show = fs_shown_folder;
     }
 
     char current[VIEW_PATH];
@@ -168,8 +169,14 @@ static void frames(view *v, int i, ui_window *left, ui_window *right, char *titl
     if(c->drives)
         snprintf(title, 64, "Disk Drives:");
     else
-        snprintf(title, VIEW_PATH + 20, "%s%s%s", c->path, c->path[strlen(c->path) - 1] == '\\' ? "" : "\\",
+    {
+        // The folder as it is shown: names the code page does not spell by their aliases.
+        char shown[VIEW_PATH];
+
+        fs_shown_path(c->path, shown, sizeof(shown));
+        snprintf(title, VIEW_PATH + 20, "%s%s%s", shown, shown[0] && shown[strlen(shown) - 1] == '\\' ? "" : "\\",
                  c->wildcard);
+    }
 
     if(c->drives)
         info[0] = '\0';
@@ -218,7 +225,7 @@ static int tree_width(const view_window *w)
 
     for(int i = 0; i < w->tree.count; i++)
     {
-        int n = w->tree.nodes[i].depth * (TREE_STEP / 8) + 4 + (int)strlen(w->tree.nodes[i].name);
+        int n = w->tree.nodes[i].depth * (TREE_STEP / 8) + 4 + (int)strlen(w->tree.nodes[i].shown);
 
         if(n > widest) widest = n;
     }
@@ -343,7 +350,7 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 
             if(name_w < 8) name_w = 8;
 
-            cut(it->kind == ITEM_DRIVE ? it->name : it->name, (size_t)name_w, label);
+            cut(it->shown, (size_t)name_w, label);
 
             if(it->kind == ITEM_FOLDER || it->kind == ITEM_NEW_FOLDER || it->kind == ITEM_DRIVE)
                 snprintf(size, sizeof(size), "%s", it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : "");
@@ -370,7 +377,7 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 
             draw_item_icon(v, it, x, y, it->selected);
 
-            const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->name;
+            const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->shown;
             size_t      n    = cut(name, (size_t)(cell.w / 8), label);
             int         lx   = cell.x + (cell.w - (int)n * 8) / 2;
 
@@ -448,10 +455,10 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
         gfx_text(g, v->u->font, x, y, marker, 3, GFX_BLACK, n->has_children ? GFX_WHITE : -1);
 
         int      tx   = x + 24 + (n->depth ? 12 : 0);
-        gfx_rect text = {tx - 1, y, (int)strlen(n->name) * 8 + 2, LINE};
+        gfx_rect text = {tx - 1, y, (int)strlen(n->shown) * 8 + 2, LINE};
 
         gfx_fill(g, text, GFX_WHITE);
-        gfx_text(g, v->u->font, tx, y, n->name, strlen(n->name), GFX_BLACK, -1);
+        gfx_text(g, v->u->font, tx, y, n->shown, strlen(n->shown), GFX_BLACK, -1);
 
         // The selection bar on the folder the right shows, the frame where the keys are.
         if(i == w->tree_bar) gfx_invert(g, (gfx_rect){area.x, y, area.w, LINE});
