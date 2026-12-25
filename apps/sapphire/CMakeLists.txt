@@ -37,6 +37,7 @@ target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
                                           "${sdk}/sapphire/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/nanosvg"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/stb"
                                           "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

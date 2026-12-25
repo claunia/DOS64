@@ -178,6 +178,12 @@ extern "C"
          *  Returns 0 on success, -1 when the SVG cannot be parsed. */
         int (*draw_svg)(void *ctx, const char *svg_data, int svg_size, int x, int y, int width, int height);
 
+        /* ----- PNG rendering (D344). */
+
+        /** Renders PNG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels.
+         *  Returns 0 on success, -1 when the PNG cannot be decoded. */
+        int (*draw_png)(void *ctx, const unsigned char *png_data, int png_size, int x, int y, int width, int height);
+
         /* ----- Text. */
 
         int (*draw_text)(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,

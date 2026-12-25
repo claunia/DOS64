@@ -279,6 +279,14 @@ int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_si
     return h->api->draw_svg(h->api->ctx, svg_data, svg_size, x, y, width, height);
 }
 
+int sap_draw_png(sap_handle *h, sap_surface *s, const unsigned char *png_data, int png_size,
+                 int x, int y, int width, int height)
+{
+    if(!h || !h->api->draw_png) return -1;
+    (void)s;
+    return h->api->draw_png(h->api->ctx, png_data, png_size, x, y, width, height);
+}
+
 sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r)
 {
     if(!h || !h->api->draw_save) return NULL;

@@ -92,6 +92,11 @@ extern "C"
     /** Renders SVG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels. Returns 0 on success. */
     int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height);
 
+    /* ----- PNG rendering (D344). */
+
+    /** Renders PNG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels. Returns 0 on success. */
+    int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, int x, int y, int width, int height);
+
     /* ----- Text. */
 
     int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,

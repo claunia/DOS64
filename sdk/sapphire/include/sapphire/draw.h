@@ -135,6 +135,11 @@ extern "C"
     int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_size,
                      int x, int y, int width, int height);
 
+    /** Renders PNG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels (D344).
+     *  Returns 0 on success, -1 when the PNG cannot be decoded. */
+    int sap_draw_png(sap_handle *h, sap_surface *s, const unsigned char *png_data, int png_size,
+                     int x, int y, int width, int height);
+
     /** Saves the pixels of @p r; sap_draw_restore() puts them back. Returns NULL without memory. */
     sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r);
 

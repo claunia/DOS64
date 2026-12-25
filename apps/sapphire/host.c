@@ -421,8 +421,10 @@ void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uin
 
 /* ----- SVG rendering (D344). */
 
-/* Defined in svg.c, which wraps nanosvg. */
+/* Defined in svg.c, which wraps nanosvg and stb_image. */
 bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
+                  int x, int y, int width, int height);
+bool sap_png_draw(sap_surface *s, const unsigned char *png_data, size_t png_size,
                   int x, int y, int width, int height);
 
 int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height)
@@ -430,6 +432,13 @@ int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, in
     if(!p || !svg_data || svg_size <= 0) return -1;
 
     return sap_svg_draw(&p->screen, svg_data, (size_t)svg_size, x, y, width, height) ? 0 : -1;
+}
+
+int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, int x, int y, int width, int height)
+{
+    if(!p || !png_data || png_size <= 0) return -1;
+
+    return sap_png_draw(&p->screen, png_data, (size_t)png_size, x, y, width, height) ? 0 : -1;
 }
 
 /* ----- Text. */

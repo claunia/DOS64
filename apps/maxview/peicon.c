@@ -20,9 +20,10 @@
  * @file peicon.c
  * @brief Reads the .icon section of a PE file, to show a program's icon in the file manager (D344).
  *
- * Parses the PE header, finds the .icon section, walks its directory and extracts
- * the first SVG icon's data. The SVG is then rendered by the host through
- * sap_draw_svg().
+ * Parses the PE header, finds the .icon section, walks its directory and loads
+ * every icon entry (SVG and PNG). The best icon for a requested size is chosen
+ * by pe_icon_select(): a PNG of the exact size, then an SVG, then the nearest
+ * PNG scaled.
  */
 
 #include <stdlib.h>
@@ -83,33 +84,29 @@ typedef struct
 
 #pragma pack(pop)
 
-bool pe_icon_load(const char *path, pe_icon *icon)
+bool pe_icon_load(const char *path, pe_icon_set *set)
 {
-    if(!path || !icon) return false;
+    if(!path || !set) return false;
 
-    memset(icon, 0, sizeof(*icon));
+    memset(set, 0, sizeof(*set));
 
     int64_t fd = dos64_open(path, DOS64_OPEN_READ, 0);
     if(fd < 0) return false;
 
     bool ok = false;
 
-    /* Read the DOS header. */
     dos_header_t dos;
     if(dos64_read(fd, &dos, sizeof(dos)) != sizeof(dos)) goto done;
     if(dos.magic[0] != 'M' || dos.magic[1] != 'Z') goto done;
 
-    /* Read the PE header. */
     if(dos64_seek(fd, dos.pe_offset, DOS64_SEEK_SET) < 0) goto done;
 
     pe_header_t pe;
     if(dos64_read(fd, &pe, sizeof(pe)) != sizeof(pe)) goto done;
     if(memcmp(pe.signature, "PE\0\0", 4) != 0) goto done;
 
-    /* Skip the optional header. */
     if(dos64_seek(fd, pe.optional_header_size, DOS64_SEEK_CURRENT) < 0) goto done;
 
-    /* Walk the section headers looking for .icon. */
     for(int i = 0; i < pe.num_sections; i++)
     {
         section_header_t sh;
@@ -117,9 +114,8 @@ bool pe_icon_load(const char *path, pe_icon *icon)
 
         if(memcmp(sh.name, ".icon", 5) != 0) continue;
 
-        /* Found the .icon section; read it. */
         if(sh.raw_size < sizeof(icon_header_t)) goto done;
-        if(sh.raw_size > 65536) goto done;  /* Sanity limit. */
+        if(sh.raw_size > 256 * 1024) goto done;  /* Sanity limit. */
 
         uint8_t *section = malloc(sh.raw_size);
         if(!section) goto done;
@@ -136,7 +132,6 @@ bool pe_icon_load(const char *path, pe_icon *icon)
             goto done;
         }
 
-        /* Parse the icon header. */
         icon_header_t *ih = (icon_header_t *)section;
         if(memcmp(ih->signature, "ICON", 4) != 0 || ih->version != 1)
         {
@@ -144,34 +139,29 @@ bool pe_icon_load(const char *path, pe_icon *icon)
             goto done;
         }
 
-        /* Walk the entries looking for the first SVG (kind 1). */
         size_t entries_available = (sh.raw_size - sizeof(icon_header_t)) / sizeof(icon_entry_t);
         size_t count = ih->count < entries_available ? ih->count : entries_available;
 
         icon_entry_t *entries = (icon_entry_t *)(section + sizeof(icon_header_t));
 
-        for(size_t j = 0; j < count; j++)
+        for(size_t j = 0; j < count && set->count < 8; j++)
         {
-            if(entries[j].kind != 1) continue;  /* Only SVG for now. */
+            if(entries[j].kind != PE_ICON_KIND_SVG && entries[j].kind != PE_ICON_KIND_PNG) continue;
             if(entries[j].offset + entries[j].size > sh.raw_size) continue;
+            if(entries[j].size == 0 || entries[j].size > 256 * 1024) continue;
 
-            /* Found an SVG icon; copy its data. */
-            icon->svg_data = malloc(entries[j].size + 1);
-            if(!icon->svg_data)
-            {
-                free(section);
-                goto done;
-            }
+            pe_icon_entry *e = &set->entries[set->count];
+            e->kind   = entries[j].kind;
+            e->width  = entries[j].width;
+            e->height = entries[j].height;
+            e->size   = (int)entries[j].size;
+            e->data   = malloc(entries[j].size);
 
-            memcpy(icon->svg_data, section + entries[j].offset, entries[j].size);
-            icon->svg_data[entries[j].size] = '\0';
-            icon->svg_size = entries[j].size;
-            icon->width  = entries[j].width;
-            icon->height = entries[j].height;
+            if(!e->data) continue;
 
+            memcpy(e->data, section + entries[j].offset, entries[j].size);
+            set->count++;
             ok = true;
-            free(section);
-            goto done;
         }
 
         free(section);
@@ -183,10 +173,51 @@ done:
     return ok;
 }
 
-void pe_icon_free(pe_icon *icon)
+void pe_icon_set_free(pe_icon_set *set)
 {
-    if(!icon) return;
-    free(icon->svg_data);
-    icon->svg_data = NULL;
-    icon->svg_size = 0;
+    if(!set) return;
+
+    for(int i = 0; i < set->count; i++)
+    {
+        free(set->entries[i].data);
+        set->entries[i].data = NULL;
+    }
+    set->count = 0;
+}
+
+const pe_icon_entry *pe_icon_select(const pe_icon_set *set, int width, int height)
+{
+    if(!set || set->count == 0) return NULL;
+
+    /* 1. A PNG of the exact size asked for. */
+    for(int i = 0; i < set->count; i++)
+        if(set->entries[i].kind == PE_ICON_KIND_PNG &&
+           set->entries[i].width == width && set->entries[i].height == height)
+            return &set->entries[i];
+
+    /* 2. An SVG, which is drawn at any size. */
+    for(int i = 0; i < set->count; i++)
+        if(set->entries[i].kind == PE_ICON_KIND_SVG)
+            return &set->entries[i];
+
+    /* 3. The nearest PNG, to be scaled. Nearest by area difference. */
+    const pe_icon_entry *best = NULL;
+    int64_t best_diff = 0;
+
+    for(int i = 0; i < set->count; i++)
+    {
+        if(set->entries[i].kind != PE_ICON_KIND_PNG) continue;
+
+        int64_t area = (int64_t)set->entries[i].width * set->entries[i].height;
+        int64_t target = (int64_t)width * height;
+        int64_t diff = area > target ? area - target : target - area;
+
+        if(!best || diff < best_diff)
+        {
+            best = &set->entries[i];
+            best_diff = diff;
+        }
+    }
+
+    return best;
 }

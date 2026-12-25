@@ -274,14 +274,14 @@ static void join_path(char *out, size_t size, const char *path, const char *name
 
 /* ----- Program icons from .icon sections (D344). */
 
-/** Finds the cache slot for @p path, loading the icon on first use.
- *  Returns the slot, or NULL when the file has no usable icon. */
+/** Finds the cache slot for @p path, loading the icons on first use.
+ *  Returns the slot, or NULL when the file has no usable icons. */
 static view_icon_cache_entry *icon_cache_find(view *v, const char *path)
 {
     /* Looks for an existing slot. */
     for(int i = 0; i < VIEW_ICON_CACHE; i++)
         if(v->icon_cache[i].path[0] && strcmp(v->icon_cache[i].path, path) == 0)
-            return &v->icon_cache[i];
+            return v->icon_cache[i].icons.count > 0 ? &v->icon_cache[i] : NULL;
 
     /* Finds a free slot; recycles the first when full. */
     int slot = -1;
@@ -291,25 +291,20 @@ static view_icon_cache_entry *icon_cache_find(view *v, const char *path)
 
     view_icon_cache_entry *e = &v->icon_cache[slot];
 
-    /* Frees any previous icon in the slot. */
-    free(e->svg_data);
-    e->svg_data = NULL;
-    e->svg_size = 0;
-    e->tried    = true;
+    /* Frees any previous icons in the slot. */
+    pe_icon_set_free(&e->icons);
+    e->tried = true;
     snprintf(e->path, sizeof(e->path), "%s", path);
 
-    /* Tries to load the icon from the file. */
-    pe_icon icon;
-    if(pe_icon_load(path, &icon))
-    {
-        e->svg_data = icon.svg_data;
-        e->svg_size = icon.svg_size;
-    }
+    /* Tries to load the icons from the file. */
+    pe_icon_load(path, &e->icons);
 
-    return e->svg_data ? e : NULL;
+    return e->icons.count > 0 ? e : NULL;
 }
 
-/** Draws a program's icon from its .icon section, or returns false when it has none (D344). */
+/** Draws a program's icon from its .icon section, or returns false when it has none (D344).
+ *  Selects the best icon for the cell size: a PNG of the exact size, then an SVG,
+ *  then the nearest PNG scaled. */
 static bool draw_pe_icon(view *v, const item *it, int x, int y)
 {
     /* Only for applications, and only when showing a folder (not the drives). */
@@ -323,15 +318,23 @@ static bool draw_pe_icon(view *v, const item *it, int x, int y)
     join_path(path, sizeof(path), w->c.path, it->name);
 
     view_icon_cache_entry *e = icon_cache_find(v, path);
-    if(!e || !e->svg_data) return false;
+    if(!e) return false;
 
     surface *g  = v->u->g;
     sap_handle *sh = g->h;
     sap_surface *ss = g->screen;
 
-    /* Renders the SVG at the icon cell's size (32x24 area, keeping aspect). */
+    /* The icon cell's drawing area, matching the hand-drawn icons' size. */
     int icon_w = 28, icon_h = 22;
-    sap_draw_svg(sh, ss, e->svg_data, e->svg_size, x + 2, y + 1, icon_w, icon_h);
+
+    /* Selects the best icon for this size (D344). */
+    const pe_icon_entry *icon = pe_icon_select(&e->icons, icon_w, icon_h);
+    if(!icon) return false;
+
+    if(icon->kind == PE_ICON_KIND_SVG)
+        sap_draw_svg(sh, ss, (const char *)icon->data, icon->size, x + 2, y + 1, icon_w, icon_h);
+    else
+        sap_draw_png(sh, ss, icon->data, icon->size, x + 2, y + 1, icon_w, icon_h);
 
     return true;
 }

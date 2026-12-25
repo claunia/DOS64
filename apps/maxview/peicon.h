@@ -33,22 +33,41 @@ extern "C"
 {
 #endif
 
-    /** A loaded icon: SVG data ready to render, or NULL when the file has none. */
+    /** Icon kinds in the .icon section (D344). */
+#define PE_ICON_KIND_SVG 1
+#define PE_ICON_KIND_PNG 2
+
+    /** One icon entry from a program's .icon section. */
     typedef struct
     {
-        char     *svg_data;   ///< The SVG text, null-terminated; NULL when none.
-        int       svg_size;   ///< Its length, without the null.
-        uint16_t  width;      ///< The SVG's own width.
-        uint16_t  height;     ///< The SVG's own height.
-    } pe_icon;
+        uint16_t kind;            ///< PE_ICON_KIND_SVG or PE_ICON_KIND_PNG.
+        uint16_t width, height;   ///< The picture's own size in pixels.
+        unsigned char *data;      ///< The SVG text or PNG bytes.
+        int      size;            ///< The data's length in bytes.
+    } pe_icon_entry;
 
-    /** Reads the first SVG icon of the PE file at @p path.
-     *  Returns true when an icon was found and loaded into @p icon (which the caller frees with pe_icon_free()).
+    /** All icons loaded from a program's .icon section. */
+    typedef struct
+    {
+        pe_icon_entry entries[8]; ///< At most 8 icons per program.
+        int           count;
+    } pe_icon_set;
+
+    /** Reads all icons of the PE file at @p path.
+     *  Returns true when at least one icon was found and loaded into @p set
+     *  (which the caller frees with pe_icon_set_free()).
      *  Returns false when the file has no .icon section, is not a PE, or cannot be read. */
-    bool pe_icon_load(const char *path, pe_icon *icon);
+    bool pe_icon_load(const char *path, pe_icon_set *set);
 
-    /** Frees an icon's data. */
-    void pe_icon_free(pe_icon *icon);
+    /** Frees all icon data in a set. */
+    void pe_icon_set_free(pe_icon_set *set);
+
+    /**
+     * Selects the best icon for a target size (D344): a PNG of the exact size
+     * asked for, then an SVG (drawn at any size), then the nearest PNG scaled.
+     * Returns the entry, or NULL when the set is empty.
+     */
+    const pe_icon_entry *pe_icon_select(const pe_icon_set *set, int width, int height);
 
 #ifdef __cplusplus
 }

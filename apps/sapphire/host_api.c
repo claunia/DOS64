@@ -157,6 +157,13 @@ static int api_draw_svg(void *ctx, const char *svg_data, int svg_size, int x, in
     return host_draw_svg((host_program *)ctx, svg_data, svg_size, x, y, width, height);
 }
 
+/* ----- PNG rendering (D344). */
+
+static int api_draw_png(void *ctx, const unsigned char *png_data, int png_size, int x, int y, int width, int height)
+{
+    return host_draw_png((host_program *)ctx, png_data, png_size, x, y, width, height);
+}
+
 /* ----- Text. */
 
 static int api_draw_text(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,
@@ -401,6 +408,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->draw_pattern_fill_over = api_draw_pattern_fill_over;
     api->draw_dotted_hline      = api_draw_dotted_hline;
     api->draw_svg               = api_draw_svg;
+    api->draw_png               = api_draw_png;
 
     api->draw_text         = api_draw_text;
     api->draw_text_measure = api_draw_text_measure;

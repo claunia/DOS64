@@ -33,12 +33,13 @@
 
 #define VIEW_PATH 512
 
-/** A cached icon loaded from a program's .icon section (D344). */
+#include "peicon.h"
+
+/** A cached icon set loaded from a program's .icon section (D344). */
 typedef struct
 {
     char      path[VIEW_PATH];  ///< The program's full path; empty when the slot is free.
-    char     *svg_data;         ///< The SVG text, or NULL when the file has no icon.
-    int       svg_size;
+    pe_icon_set icons;          ///< The icons loaded from the file.
     bool      tried;            ///< Whether loading was already attempted (and failed).
 } view_icon_cache_entry;
 
