@@ -97,6 +97,9 @@ static int error(int64_t code)
         case DOS64_E_SHARING_VIOLATION:
             text = "There are open files on the connection.";
             break;
+        case DOS64_E_INVALID_PASSWORD:
+            text = "The password is not correct.";
+            break;
         case DOS64_E_NOT_SUPPORTED:
             text = "The server asks for what this client does not do, such as an SMB 1 dialect older than NT LM 0.12.";
             break;
@@ -238,6 +241,52 @@ static int list(void)
     return 0;
 }
 
+/**
+ * The volume an AFP name names, as typed, for the question that asks for its password: what follows the colon of
+ * server:volume, or the URL's server, up to the next slash.
+ */
+static void volume_of(const char *name, char *out, size_t size)
+{
+    const char *at = !dos64_strnicmp(name, "afp://", 6) ? strchr(name + 6, '/') : NULL;
+
+    if(!at)
+    {
+        at = name[0] == '[' && strchr(name, ']') ? strchr(name, ']') : name;
+        at = strchr(at, ':');
+    }
+
+    at = at ? at + 1 : name;
+
+    size_t length = strcspn(at, "/");
+
+    if(length >= size) length = size - 1;
+
+    memcpy(out, at, length);
+    out[length] = '\0';
+}
+
+/**
+ * Attaches @p device to @p fsd with @p request: for NET USE *, the highest letter free, the letters in use and those
+ * past LASTDRIVE passed over, @p device then the letter tried last. The drive's number, 0, or a negated error.
+ */
+static int64_t attach(char *device, size_t size, const char *fsd, dos64_net_use *request, bool any)
+{
+    if(!any) return dos64_fs_attach(device, fsd, request, sizeof(*request), DOS64_FS_ATTACH);
+
+    for(char letter = 'Z'; letter >= 'C'; letter--)
+    {
+        snprintf(device, size, "%c:", letter);
+
+        int64_t tried = dos64_fs_attach(device, fsd, request, sizeof(*request), DOS64_FS_ATTACH);
+
+        if(tried == -DOS64_E_ALREADY_ASSIGNED || tried == -DOS64_E_INVALID_DRIVE) continue;
+
+        return tried < 0 ? tried : letter - 'A' + 1;
+    }
+
+    return -DOS64_E_NO_MORE_FILES;
+}
+
 static int use(int argc, char **argv)
 {
     const char   *drive = NULL, *unc = NULL, *password = NULL, *user = NULL;
@@ -347,26 +396,31 @@ static int use(int argc, char **argv)
     else if(password)
         strncpy(request.password, password, sizeof(request.password) - 1);
 
-    int64_t r;
+    bool    any = !drive || *drive == '*';
+    int64_t r   = attach(device, sizeof(device), fsd, &request, any);
 
-    if(drive && *drive != '*')
-        r = dos64_fs_attach(device, fsd, &request, sizeof(request), DOS64_FS_ATTACH);
-    else
+    // An AppleShare volume with a password of its own: AFP.IFS asks for it, which NET USE asks the user and gives
+    // after the name's terminating zero, up to eight characters.
+    size_t length = strlen(request.unc);
+
+    if(r == -DOS64_E_INVALID_PASSWORD && name.client == NETNAME_AFP && length + 10 <= sizeof(request.unc))
     {
-        // NET USE *: the highest letter free, the letters in use and those past LASTDRIVE passed over.
-        r = -DOS64_E_NO_MORE_FILES;
+        char volume[64], prompt[96];
 
-        for(char letter = 'Z'; letter >= 'C'; letter--)
+        volume_of(request.unc, volume, sizeof(volume));
+        snprintf(prompt, sizeof(prompt), "Password for volume %s", volume);
+        ask_password(prompt, request.unc + length + 1, 9);
+        r = attach(device, sizeof(device), fsd, &request, false);
+        memset(request.unc + length + 1, 0, sizeof(request.unc) - length - 1);
+
+        if(r == -DOS64_E_INVALID_PASSWORD)
         {
-            snprintf(device, sizeof(device), "%c:", letter);
-
-            int64_t tried = dos64_fs_attach(device, fsd, &request, sizeof(request), DOS64_FS_ATTACH);
-
-            if(tried == -DOS64_E_ALREADY_ASSIGNED || tried == -DOS64_E_INVALID_DRIVE) continue;
-
-            r = tried < 0 ? tried : letter - 'A' + 1;
-            break;
+            memset(request.password, 0, sizeof(request.password));
+            puts("Error 86: The volume's password is not correct.");
+            return 1;
         }
+
+        if(r == 0 && any) r = device[0] - 'A' + 1;
     }
 
     memset(request.password, 0, sizeof(request.password));
@@ -846,6 +900,7 @@ static int config(void)
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
     puts("Workstation root directory  C:\\DOS64");
     bool smb = has_redirector && client_loaded(SMB_FSD), nfs = has_redirector && client_loaded(NFS_FSD);
+    bool afp = has_redirector && client_loaded(AFP_FSD);
 
     if(smb) puts("Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)");
 
@@ -853,7 +908,11 @@ static int config(void)
         printf("%s NFS.IFS: NFSv3, NFSv4.0 and 4.1\n",
                smb ? "                           " : "Redirector                 ");
 
-    if(!smb && !nfs) puts("Redirector                  None: neither SMB.IFS nor NFS.IFS is loaded");
+    if(afp)
+        printf("%s AFP.IFS: AFP 2.1 to 3.3, over TCP\n",
+               smb || nfs ? "                           " : "Redirector                 ");
+
+    if(!smb && !nfs && !afp) puts("Redirector                  None: neither SMB.IFS, NFS.IFS nor AFP.IFS is loaded");
 
     puts("The command completed successfully.");
     return 0;
@@ -1242,7 +1301,8 @@ static void help(const char *command)
              "A server's name has more than one letter. An afp:// name may give the user,\n"
              "the logon method and the port, never the password, as\n"
              "afp://user;AUTH=method@server:port/volume. Without /USER:, the user NET LOGON\n"
-             "gave is used; NFS.IFS connects as the user NFS.INI gives.");
+             "gave is used; NFS.IFS connects as the user NFS.INI gives. An AFP volume with a\n"
+             "password of its own has it asked for.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"

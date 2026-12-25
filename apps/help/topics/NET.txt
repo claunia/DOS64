@@ -43,8 +43,8 @@ the NFS client NFS.IFS for NFS exports, or AFP.IFS for AFP volumes:
   NET TIME [\\computer | smb://computer | afp://server] [/SET [/YES]]
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
-      Shows the workstation's settings and its redirectors, SMB.IFS and
-      NFS.IFS.
+      Shows the workstation's settings and its redirectors, SMB.IFS,
+      NFS.IFS and AFP.IFS.
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
@@ -128,8 +128,11 @@ password, which is given after the name or asked for with ?. A character
 DOS cannot type, or a blank in a method's name, is written %XX, each of
 its UTF-8 bytes in hexadecimal: ;AUTH=2-Way%20Randnum%20exchange. As
 COMMAND.COM takes % for its variables, each % is typed twice at the
-prompt and in batch files: ;AUTH=2-Way%%20Randnum%%20exchange. Without
-AFP.IFS loaded, NET says the AFP client is not loaded.
+prompt and in batch files: ;AUTH=2-Way%%20Randnum%%20exchange. A volume
+with a password of its own, as AppleShare gives one, has NET USE ask for
+it, "Password for volume Projects:", eight characters at most; a volume
+without one asks nothing. See <AFP.IFS>. Without AFP.IFS loaded, NET says
+the AFP client is not loaded.
 
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
@@ -265,8 +268,8 @@ a parameter is wrong. NET FORGET ends with 0 when the network is taken
 out, 1 when NET.CFG cannot be read or written or a parameter is wrong, and
 2 when NET.CFG does not save the network.
 
-Related: <SERVER>, <SMB.IFS>, <NFS.IFS>, <NFS.INI>, <IPCONFIG>, <NET.CFG>,
-<PING>, <DEVLOAD>
+Related: <SERVER>, <SMB.IFS>, <NFS.IFS>, <NFS.INI>, <AFP.IFS>, <IPCONFIG>,
+<NET.CFG>, <PING>, <DEVLOAD>
 .page Examples
   NET USE F: \\FILESRV\PUBLIC
     Connects the share PUBLIC of the computer FILESRV as drive F:.
