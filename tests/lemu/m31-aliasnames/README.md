@@ -3,9 +3,10 @@
 Checks D392's rule on DOS64: a long name with characters the active code page lacks is listed by its 8.3 alias, never
 with `?` for them, and that alias finds the entry; once a code page that has the characters is active, the real name is
 listed. COMMAND.COM's listings, DOS64's programs that show the files they find (XCOPY, ATTRIB, FIND, FC, MD5DEEP,
-DELTREE, REPLACE, BACKUP, RESTORE) and DOS programs in the VDM, through [DIRLIST.COM](../../programs16/dirlist.S) in
-`C:\TESTS`, follow it. The names are on an ext4 disk read by EXT4.IFS, but the rule is the programs' and the VDM's,
-whatever the file system: the FSD gives the name in UTF-8 as it is, with its alias.
+DELTREE, REPLACE, BACKUP and its log, RESTORE, UNDELETE), the dialogs of EDIT, RBASIC and MAXVIEW, and DOS programs
+in the VDM, through [DIRLIST.COM](../../programs16/dirlist.S) in `C:\TESTS`, follow it. The names are on an ext4 disk
+read by EXT4.IFS, but the rule is the programs' and the VDM's, whatever the file system: the FSD gives the name in
+UTF-8 as it is, with its alias.
 
 [mkdisk.sh](mkdisk.sh) makes `m31-aliasnames-greek.img`: MBR, one partition of type 83h, ext4, label `GREEK`, holding
 `Αλφα.txt` (`Hello from Greek`), `Ελληνικά\Βήτα.txt` (`Beta inside`) and `Plain.txt`, all dated 2026-12-25 12:00 UTC.
@@ -60,10 +61,33 @@ which shows bytes above 7Fh as dots.
    `__τα~1.TXT: Beta inside`. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, `C:\TESTS\DIRLIST /L D:\*.*` lists
    `Αλφα.txt (ΑΛΦΑ.TXT): Hello from Greek` and `Ελληνικά (ΕΛΛΗΝΙΚΑ) <DIR>`, opened by the long names, and
    `C:\DOS64\ATTRIB D:\*.* /S` gives `D:\Ελληνικά\Βήτα.txt`.
-10. `vm-power quit`.
+10. **BACKUP's log, RESTORE /D and UNDELETE.** With `C:\GR` as step 6 makes it (code page 437), `BACKUP C:\GR\*.* C:\BK
+    /S /L:C:\BK.LOG`, then `TYPE C:\BK.LOG`: the date, then `001  \GR\Plain.txt`, `001  \GR\__Φα~1.TXT` and `001
+    \GR\______~1\__τα~1.TXT`. `DELTREE /Y C:\GR\______~1`, then `RESTORE C:\BK C:\GR\*.* /S /D` lists
+    `\GR\______~1\__τα~1.TXT`, the directory not on the disk by the alias it will get. `DEL C:\GR\__*.TXT`, then
+    `UNDELETE C:\GR\*.* /LIST` lists `__Φα~1.TXT`, 18 bytes, `Its data can be put back`; `UNDELETE C:\GR\*.* /ALL`
+    says `__Φα~1.TXT is put back`, and `DIR C:\GR /B` lists it.
+11. **EDIT.** In `C:\GR` (with `______~1` back: `RESTORE C:\BK C:\GR\*.* /S`), `EDIT`, Alt+F, O: Files lists
+    `Plain.txt` and `__Φα~1.TXT`, Dirs/Drives `..`, `______~1`, the drives; entering `______~1` heads `C:\GR\______~1`
+    and lists `__τα~1.TXT`. Opening `__Φα~1.TXT` from the list shows `Hello from Greek`, titled `__Φα~1.TXT`; Save As
+    gives File Name `__Φα~1.TXT`. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, the Open dialog lists `Αλφα.txt` and
+    `Ελληνικά`.
+12. **RBASIC.** `RBASIC`, Alt+F, O, File Name `*.TXT`: Files lists `Plain.txt` and `__Φα~1.TXT`, Dirs/Drives
+    `______~1`; opening the second titles the window `__Φα~1.TXT`. With code page 737, `Αλφα.txt` and `Ελληνικά`, and
+    the title `Αλφα.txt`.
+13. **MAXVIEW.** `MAXVIEW` in `C:\GR` (screenshots): the window `C:\GR\*.*` shows `______~1`, `Plain.txt` and
+    `__Φα~1.TXT`; opening `______~1` titles it `C:\GR\______~1\*.*`, shows `__τα~1.TXT`, and the tree `______~1` below
+    `GR`. File, Find (Alt+F, N), Drive to search `D:\`: `D:\Plain.txt`, `D:\__Φα~1.TXT`, `D:\______~1` and
+    `D:\______~1\__τα~1.TXT`. With code page 737 the window and Find File's list show `Ελληνικά`, `Αλφα.txt` and
+    `D:\Ελληνικά\Βήτα.txt`.
+14. `vm-power quit`.
+
+FILELINK's messages follow the rule too, but it needs a second computer on a null-modem cable (see
+[m17-programs](../m17-programs/README.md)), so it is not run here.
 
 Run on 2026-12-25 with the uefi-debug build: steps 1 to 5 as written. Steps 6 to 9 on 2026-12-25 (KVM=0, as the host's
-KVM failed to start VMs that day): every step as written.
+KVM failed to start VMs that day): every step as written. Steps 10 to 13 on 2026-12-25 (KVM=0, the host's KVM stopping
+the VM with an entry failure): every step as written.
 
 ## Cleaning up
 
