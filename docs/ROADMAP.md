@@ -2443,6 +2443,9 @@ SMB's is (M30).
 **Exit criteria:** in VMware and in VirtualBox, the folders the host shares are mapped to drive letters, and `DIR`,
 `COPY` and `XCOPY` work on them both ways, long names included.
 
+Met on 2026-12-25, as the user decided: shown by `tests/lemu/m32-vmhgfs` in VMware Workstation 17 and
+`tests/vbox/m32-vboxsf` in VirtualBox 7.2, each run as its driver was merged.
+
 ---
 
 ## M33. SDK samples
