@@ -31,6 +31,7 @@
 
 #include <dos64.h>
 #include <sapphire/control.h>
+#include <sapphire/draw.h>
 
 #include "commands.h"
 #include "fs.h"
@@ -44,6 +45,23 @@
 #define FULL_H    455
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
 #define LINE      16
+
+/* ----- Sapphire drawing helpers (D402): the gfx_surface carries the sap_handle and sap_surface; GFX_* colour
+ * indices map through its palette to the sap_colour the sap_draw_* bindings take. */
+
+/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+#define TRANS ((sap_colour){0, 0, 0, 0})
+
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
+static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+{
+    gfx_font *f = (gfx_font *)font;
+
+    if(!f->handle && f->glyphs)
+        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
+
+    return f->handle;
+}
 
 #define KEY_TAB       0x0F09
 #define KEY_SHIFT_TAB 0x0F00
@@ -240,49 +258,52 @@ static int tree_width(const view_window *w)
 static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
 {
     gfx_surface *g   = v->u->g;
+    sap_handle  *sh  = g->h;
+    sap_surface *ss  = g->screen;
     uint8_t      ink = inverted ? GFX_WHITE : GFX_BLACK, paper = inverted ? GFX_BLACK : GFX_WHITE;
+    sap_colour   ci  = g->palette[ink & 0x0F], cp = g->palette[paper & 0x0F];
 
     switch(it->kind)
     {
         case ITEM_NEW_FOLDER:
         case ITEM_FOLDER:
             // A folder: its tab, then its body.
-            gfx_fill(g, (gfx_rect){x + 2, y + 4, 10, 4}, paper);
-            gfx_frame(g, (gfx_rect){x + 2, y + 4, 10, 4}, 1, ink);
-            gfx_fill(g, (gfx_rect){x + 2, y + 7, 28, 16}, paper);
-            gfx_frame(g, (gfx_rect){x + 2, y + 7, 28, 16}, 1, ink);
+            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 4, 10, 4}, cp);
+            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 4, 10, 4}, 1, ci);
+            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 7, 28, 16}, cp);
+            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 7, 28, 16}, 1, ci);
             break;
         case ITEM_APPLICATION:
         case ITEM_DOCUMENT:
             icons_draw(g, view_icon_set(v, it), it->kind == ITEM_DOCUMENT, x, y, inverted);
             break;
         case ITEM_DRIVE:
-            gfx_fill(g, (gfx_rect){x + 2, y + 2, 28, 20}, paper);
-            gfx_frame(g, (gfx_rect){x + 2, y + 2, 28, 20}, 1, ink);
-            gfx_text(g, v->small, x + 5, y + 4, it->name, 1, ink, -1);
+            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, cp);
+            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, 1, ci);
+            sap_draw_text(sh, ss, ensure_font(g, v->small), x + 5, y + 4, it->name, 1, ci, TRANS);
 
             switch(it->drive_type)
             {
                 case DRIVE_DISKETTE:  // Its slot and its latch.
-                    gfx_hline(g, x + 8, y + 14, 16, ink);
-                    gfx_fill(g, (gfx_rect){x + 14, y + 15, 4, 4}, ink);
+                    sap_draw_hline(sh, ss, x + 8, y + 14, 16, ci);
+                    sap_draw_fill(sh, ss, (sap_rect){x + 14, y + 15, 4, 4}, ci);
                     break;
                 case DRIVE_CDROM:  // A disc.
-                    gfx_circle(g, x + 20, y + 13, 6, ink);
-                    gfx_disc(g, x + 20, y + 13, 1, ink);
+                    sap_draw_circle(sh, ss, x + 20, y + 13, 6, ci);
+                    sap_draw_disc(sh, ss, x + 20, y + 13, 1, ci);
                     break;
                 case DRIVE_NETWORK:  // Two computers joined.
-                    gfx_frame(g, (gfx_rect){x + 8, y + 12, 6, 5}, 1, ink);
-                    gfx_frame(g, (gfx_rect){x + 20, y + 12, 6, 5}, 1, ink);
-                    gfx_hline(g, x + 13, y + 14, 8, ink);
+                    sap_draw_frame(sh, ss, (sap_rect){x + 8, y + 12, 6, 5}, 1, ci);
+                    sap_draw_frame(sh, ss, (sap_rect){x + 20, y + 12, 6, 5}, 1, ci);
+                    sap_draw_hline(sh, ss, x + 13, y + 14, 8, ci);
                     break;
                 case DRIVE_RAM:  // A chip's legs.
-                    gfx_fill(g, (gfx_rect){x + 10, y + 11, 12, 7}, ink);
-                    for(int i = 0; i < 4; i++) gfx_vline(g, x + 11 + i * 3, y + 18, 2, ink);
+                    sap_draw_fill(sh, ss, (sap_rect){x + 10, y + 11, 12, 7}, ci);
+                    for(int i = 0; i < 4; i++) sap_draw_vline(sh, ss, x + 11 + i * 3, y + 18, 2, ci);
                     break;
                 case DRIVE_HARD_DISK:  // Its light and its grille.
-                    gfx_fill(g, (gfx_rect){x + 6, y + 17, 3, 2}, ink);
-                    for(int i = 0; i < 8; i++) gfx_vline(g, x + 14 + i * 2, y + 16, 3, ink);
+                    sap_draw_fill(sh, ss, (sap_rect){x + 6, y + 17, 3, 2}, ci);
+                    for(int i = 0; i < 8; i++) sap_draw_vline(sh, ss, x + 14 + i * 2, y + 16, 3, ci);
                     break;
             }
             break;
@@ -334,9 +355,15 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
     contents *c    = &w->c;
     grid      g    = contents_grid(f, c);
     gfx_rect  area = ui_window_content(f);
+    gfx_surface *gs = v->u->g;
+    sap_handle  *sh = gs->h;
+    sap_surface *ss = gs->screen;
+    sap_colour   paper = gs->palette[v->u->theme.paper & 0x0F];
+    sap_colour   black = gs->palette[GFX_BLACK & 0x0F];
+    sap_colour   white = gs->palette[GFX_WHITE & 0x0F];
 
-    gfx_fill(v->u->g, area, v->u->theme.paper);
-    gfx_clip(v->u->g, area);
+    sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper);
+    sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
 
     for(int i = c->top * g.columns; i < c->items.count && i < (c->top + g.rows + 1) * g.columns; i++)
     {
@@ -369,9 +396,9 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
                 snprintf(line + n, sizeof(line) - (size_t)n, "  %c%c%c", it->attributes & 0x20 ? 'a' : '-',
                          it->attributes & 0x10 ? 'd' : '-', it->attributes & 0x01 ? 'r' : '-');
 
-            gfx_text(v->u->g, v->u->font, cell.x + 4, cell.y, line, strlen(line), GFX_BLACK, -1);
+            sap_draw_text(sh, ss, ensure_font(gs, v->u->font), cell.x + 4, cell.y, line, strlen(line), black, TRANS);
 
-            if(it->selected) gfx_invert(v->u->g, cell);
+            if(it->selected) sap_draw_invert(sh, ss, (sap_rect){cell.x, cell.y, cell.w, cell.h});
         }
         else
         {
@@ -383,9 +410,10 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
             size_t      n    = cut(name, (size_t)(cell.w / 8), label);
             int         lx   = cell.x + (cell.w - (int)n * 8) / 2;
 
-            if(it->selected) gfx_fill(v->u->g, (gfx_rect){lx - 1, y + 27, (int)n * 8 + 2, 10}, GFX_BLACK);
+            if(it->selected) sap_draw_fill(sh, ss, (sap_rect){lx - 1, y + 27, (int)n * 8 + 2, 10}, black);
 
-            gfx_text(v->u->g, v->small, lx, y + 28, label, n, it->selected ? GFX_WHITE : GFX_BLACK, -1);
+            sap_draw_text(sh, ss, ensure_font(gs, v->small), lx, y + 28, label, n,
+                          it->selected ? white : black, TRANS);
         }
 
         if(frame && i == c->focus)
@@ -394,19 +422,19 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 
             for(int x = r.x; x < r.x + r.w; x += 2)
             {
-                gfx_pixel(v->u->g, x, r.y, GFX_BLACK);
-                gfx_pixel(v->u->g, x, r.y + r.h - 1, GFX_BLACK);
+                sap_draw_pixel(sh, ss, x, r.y, black);
+                sap_draw_pixel(sh, ss, x, r.y + r.h - 1, black);
             }
 
             for(int y = r.y; y < r.y + r.h; y += 2)
             {
-                gfx_pixel(v->u->g, r.x, y, GFX_BLACK);
-                gfx_pixel(v->u->g, r.x + r.w - 1, y, GFX_BLACK);
+                sap_draw_pixel(sh, ss, r.x, y, black);
+                sap_draw_pixel(sh, ss, r.x + r.w - 1, y, black);
             }
         }
     }
 
-    gfx_unclip(v->u->g);
+    sap_draw_unclip(sh, ss);
 }
 
 /** Whether node @p i has a later sibling: its parent's vertical line goes on under it. */
@@ -425,10 +453,15 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 {
     gfx_rect     area = ui_window_content(f);
     gfx_surface *g    = v->u->g;
+    sap_handle  *sh   = g->h;
+    sap_surface *ss   = g->screen;
+    sap_colour   paper = g->palette[v->u->theme.paper & 0x0F];
+    sap_colour   black = g->palette[GFX_BLACK & 0x0F];
+    sap_colour   white = g->palette[GFX_WHITE & 0x0F];
     int          rows = area.h / LINE;
 
-    gfx_fill(g, area, v->u->theme.paper);
-    gfx_clip(g, area);
+    sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper);
+    sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
 
     for(int i = w->tree_top; i < w->tree.count && i < w->tree_top + rows + 1; i++)
     {
@@ -443,37 +476,42 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 
             if(d == n->depth)
             {
-                gfx_vline(g, lx, y, sibling_after(&w->tree, i, d) ? LINE : LINE / 2, GFX_BLACK);
-                gfx_hline(g, lx, y + LINE / 2, TREE_STEP - 12 + 24, GFX_BLACK);
+                sap_draw_vline(sh, ss, lx, y, sibling_after(&w->tree, i, d) ? LINE : LINE / 2, black);
+                sap_draw_hline(sh, ss, lx, y + LINE / 2, TREE_STEP - 12 + 24, black);
             }
             else if(sibling_after(&w->tree, i, d))
-                gfx_vline(g, lx, y, LINE, GFX_BLACK);
+                sap_draw_vline(sh, ss, lx, y, LINE, black);
         }
 
         char marker[4] = "   ";
 
         if(n->has_children) snprintf(marker, sizeof(marker), "[%c]", n->open ? '-' : '+');
 
-        gfx_text(g, v->u->font, x, y, marker, 3, GFX_BLACK, n->has_children ? GFX_WHITE : -1);
+        sap_draw_text(sh, ss, ensure_font(g, v->u->font), x, y, marker, 3, black,
+                      n->has_children ? white : TRANS);
 
         int      tx   = x + 24 + (n->depth ? 12 : 0);
         gfx_rect text = {tx - 1, y, (int)strlen(n->shown) * 8 + 2, LINE};
 
-        gfx_fill(g, text, GFX_WHITE);
-        gfx_text(g, v->u->font, tx, y, n->shown, strlen(n->shown), GFX_BLACK, -1);
+        sap_draw_fill(sh, ss, (sap_rect){text.x, text.y, text.w, text.h}, white);
+        sap_draw_text(sh, ss, ensure_font(g, v->u->font), tx, y, n->shown, strlen(n->shown), black, TRANS);
 
         // The selection bar on the folder the right shows, the frame where the keys are.
-        if(i == w->tree_bar) gfx_invert(g, (gfx_rect){area.x, y, area.w, LINE});
+        if(i == w->tree_bar) sap_draw_invert(sh, ss, (sap_rect){area.x, y, area.w, LINE});
 
         if(frame && i == w->tree_focus)
+        {
+            sap_colour dot = i == w->tree_bar ? g->palette[(GFX_BLACK ^ 15) & 0x0F] : black;
+
             for(int k = 0; k < area.w; k += 2)
             {
-                gfx_pixel(g, area.x + k, y, GFX_BLACK ^ (i == w->tree_bar ? 15 : 0));
-                gfx_pixel(g, area.x + k, y + LINE - 1, GFX_BLACK ^ (i == w->tree_bar ? 15 : 0));
+                sap_draw_pixel(sh, ss, area.x + k, y, dot);
+                sap_draw_pixel(sh, ss, area.x + k, y + LINE - 1, dot);
             }
+        }
     }
 
-    gfx_unclip(g);
+    sap_draw_unclip(sh, ss);
 }
 
 static void draw_window(view *v, int i)
@@ -502,10 +540,17 @@ static void draw_window(view *v, int i)
 
 void view_draw(view *v)
 {
-    gfx_surface *g = v->u->g;
+    gfx_surface *g  = v->u->g;
+    sap_handle  *sh = g->h;
+    sap_surface *ss = g->screen;
 
-    gfx_pattern_fill(g, (gfx_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT},
-                     &v->u->theme.desktop.pattern, v->u->theme.desktop.foreground, v->u->theme.desktop.background);
+    /* The desktop's pattern; gfx_pattern and sap_pattern share their layout, so the theme's pattern is cast. */
+    sap_pattern pat;
+    memcpy(pat.rows, v->u->theme.desktop.pattern.rows, 8);
+
+    sap_draw_pattern_fill(sh, ss, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT}, &pat,
+                          g->palette[v->u->theme.desktop.foreground & 0x0F],
+                          g->palette[v->u->theme.desktop.background & 0x0F]);
 
     for(int i = 0; i < 2; i++)
         if(visible(v, i)) draw_window(v, i);
@@ -852,6 +897,8 @@ static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical,
 static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, bool add)
 {
     gfx_surface *g    = v->u->g;
+    sap_handle  *sh   = g->h;
+    sap_surface *ss   = g->screen;
     gfx_rect     area = ui_window_content(f);
     gfx_rect     r    = {x0, y0, 1, 1};
     grid         gr   = contents_grid(f, &w->c);
@@ -865,11 +912,11 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
 
         if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
 
-        gfx_clip(g, area);
-        gfx_invert(g, (gfx_rect){r.x, r.y, r.w, 1});
-        gfx_invert(g, (gfx_rect){r.x, r.y + r.h - 1, r.w, 1});
-        gfx_invert(g, (gfx_rect){r.x, r.y + 1, 1, r.h - 2});
-        gfx_invert(g, (gfx_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
+        sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
+        sap_draw_invert(sh, ss, (sap_rect){r.x, r.y, r.w, 1});
+        sap_draw_invert(sh, ss, (sap_rect){r.x, r.y + r.h - 1, r.w, 1});
+        sap_draw_invert(sh, ss, (sap_rect){r.x, r.y + 1, 1, r.h - 2});
+        sap_draw_invert(sh, ss, (sap_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
 
         int x1 = e.x, y1 = e.y;
 
@@ -878,13 +925,13 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
 
         if(down)
         {
-            gfx_invert(g, (gfx_rect){r.x, r.y, r.w, 1});
-            gfx_invert(g, (gfx_rect){r.x, r.y + r.h - 1, r.w, 1});
-            gfx_invert(g, (gfx_rect){r.x, r.y + 1, 1, r.h - 2});
-            gfx_invert(g, (gfx_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
+            sap_draw_invert(sh, ss, (sap_rect){r.x, r.y, r.w, 1});
+            sap_draw_invert(sh, ss, (sap_rect){r.x, r.y + r.h - 1, r.w, 1});
+            sap_draw_invert(sh, ss, (sap_rect){r.x, r.y + 1, 1, r.h - 2});
+            sap_draw_invert(sh, ss, (sap_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
         }
 
-        gfx_unclip(g);
+        sap_draw_unclip(sh, ss);
         present(v, area);
     }
 
