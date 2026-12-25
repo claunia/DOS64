@@ -80,6 +80,10 @@ GRDEMO    Points, lines, rectangles, circles, ellipses, a polygon, filled
           256 colours.
           dos64_video_set_mode, dos64_video_map_screen, dos64_video_set_dac,
           dos64_video_present.
+CHARTS    A year's sales of three products as a bar chart, a line chart and
+          a pie chart, in VGA's 640x480 mode of 16 colours.
+          dos64_video_set_mode, dos64_video_map_screen,
+          dos64_video_write_string.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.
