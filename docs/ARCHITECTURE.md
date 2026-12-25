@@ -11438,6 +11438,24 @@ directory, can be shown with the same alias, as neither is there to be counted. 
 with BACKUP's log, RESTORE /D, UNDELETE, EDIT's, RBASIC's and MAXVIEW's dialogs, with code pages 437 and 737; FILELINK,
 which needs a second computer, was not run on DOS64.
 
+2026-12-25, the last places (the user's decision). Messages and dialogs that name a file follow the rule too, not only
+listings: MAXVIEW's Info/Rename, Name Conflict During Copy, Password, Open Application, Open a File and Configure
+Application, Show contents' title and its alerts; RBASIC's Make EXE File, its "made" message, the errors of RBASIC /EXE
+and the source's name a compiled program's run-time errors give, which the compiler stores as listed when it compiles,
+as the runtime, under its own licence, cannot link lib/shell; COMMAND.COM's COPY, MOVE, DEL and REN lines, questions
+and errors, and the errors of TYPE, ATTRIB, TOUCH and DESCRIBE. EDIT's messages name no file but in "has changed",
+which takes the title. A name about to be made, a copy or a new name, is shown by the alias it will get
+(`shell_list_made_path()`). A field that shows a name keeps the long name when it is left as it was, compared with
+what the field held, not with the name, which also stops a name longer than the field from being cut; what is typed is
+in the code page and converted to UTF-8, which MAXVIEW did not do for New Folder, Info/Rename, Wildcards and Find File.
+Wildcards match characters, not bytes: MAXVIEW's `items_match()` decodes UTF-8 and compares upper cases with
+`nls_unicode_upper()`, as the kernel's `fs_wildcard_match()` and lib/shell's `shell_wildcard()` already did, and
+`shell_wildcard_target()`, which COPY, MOVE and REN make new names with, takes a whole character for each `?`.
+lib/shell's text search (FFIND, LIST) works on bytes of file contents in any encoding and stays so; FILELINK's renaming
+works on 8.3 names in OEM bytes, as its protocol has them. Tested by `tests/unit/maxview` and `tests/unit/shell`
+(characters in wildcards and targets, upper cases of Greek, Cyrillic and Latin-1) and on DOS64 by
+`tests/lemu/m31-aliasnames`'s steps 14 to 17.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
