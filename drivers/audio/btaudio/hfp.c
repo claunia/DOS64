@@ -21,9 +21,10 @@
  * @brief The Hands-Free Profile's Audio Gateway for BTAUDIO.SYS: the AT commands' state machine (D384).
  *
  * Written from HFP 1.8: section 4.2's Service Level Connection, 4.11's codec connection, 4.28 and 4.29's volume,
- * 4.34's commands and result codes, 4.36 and 4.37's HF indicators. Commands end with a carriage return, a line feed
- * or both; they are read without regard to case or to spaces outside quotes, as V.250 lets a terminal send them. Each
- * result code is framed with a carriage return and a line feed before and after (4.34.1).
+ * 4.34's commands and result codes, 4.36 and 4.37's HF indicators; and Apple's AT+XAPL and AT+IPHONEACCEV, from
+ * Apple's Accessory Design Guidelines, through which many headsets tell their battery. Commands end with a carriage
+ * return, a line feed or both; they are read without regard to case or to spaces outside quotes, as V.250 lets a
+ * terminal send them. Each result code is framed with a carriage return and a line feed before and after (4.34.1).
  */
 
 #include "hfp.h"
@@ -398,6 +399,47 @@ static void indicators_activation(hfp_ag *ag, const char *text)
     ok(ag);
 }
 
+/**
+ * AT+IPHONEACCEV's pairs of a key and its value: key 1 is the battery's level, 0 to 9 for 10 to 100 %; key 2 whether
+ * the headset is docked, and others, are passed over. Nothing is kept unless the whole command reads.
+ */
+static void accessory_values(hfp_ag *ag, const char *text)
+{
+    unsigned count, key, value;
+    int      battery = -1;
+
+    if(!number(&text, &count) || !count || count > 8)
+    {
+        error(ag, HFP_CME_NOT_SUPPORTED);
+        return;
+    }
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        if(*text++ != ',' || !number(&text, &key) || *text++ != ',' || !number(&text, &value))
+        {
+            error(ag, HFP_CME_NOT_SUPPORTED);
+            return;
+        }
+
+        if(key == HFP_ACCESSORY_BATTERY && value <= 9) battery = (int)(value + 1) * 10;
+    }
+
+    if(*text)
+    {
+        error(ag, HFP_CME_NOT_SUPPORTED);
+        return;
+    }
+
+    if(battery >= 0)
+    {
+        ag->battery = (uint8_t)battery;
+        ag->events |= HFP_EVENT_BATTERY;
+    }
+
+    ok(ag);
+}
+
 static void command(hfp_ag *ag, const char *line)
 {
     const char *rest;
@@ -611,6 +653,33 @@ static void command(hfp_ag *ag, const char *line)
         }
 
         ok(ag);
+        return;
+    }
+
+    // Apple's extension, which many headsets use to tell their battery: AT+XAPL=<vendor>-<product>-<version>,
+    // <features> asks which of the headset's reports the gateway takes, answered with the features it takes, which
+    // for DOS64 is the battery alone; AT+IPHONEACCEV=<count>,<key>,<value>... then gives them.
+    if(starts(rest, "+XAPL=", &rest))
+    {
+        while(*rest && *rest != ',') rest++;
+
+        if(*rest++ != ',' || !only_number(rest, &value))
+        {
+            error(ag, HFP_CME_NOT_SUPPORTED);
+            return;
+        }
+
+        begin(ag);
+        put_text(ag, "+XAPL=iPhone,");
+        put_number(ag, value & HFP_XAPL_BATTERY);
+        end(ag);
+        ok(ag);
+        return;
+    }
+
+    if(starts(rest, "+IPHONEACCEV=", &rest))
+    {
+        accessory_values(ag, rest);
         return;
     }
 

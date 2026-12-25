@@ -9048,6 +9048,11 @@ attribution; BlueZ and Linux's `btusb`, GPL-2.0, only to learn how controllers b
   `DOS64_BLUETOOTH_DEVICE_BATTERY` says it holds. The structure keeps its size and layout, so programs built before it
   see the flag clear, and the call needs no new number. `BLUETOOTH`'s lists and view, and the SDK's `btdevs` sample,
   show it.
+- **Headsets over HFP**: D384's gateway takes the battery from HFP's own indicator (AT+BIEV) and from Apple's
+  AT+XAPL and AT+IPHONEACCEV (its level in tens, 0 to 9), which more headsets send, both tested on the host. It is not
+  run yet: BTAUDIO.SYS speaks HSP to headsets, which has no battery report, so a headset's level reaches programs
+  only through an LE Battery Service. Once BTAUDIO.SYS runs HFP, the level it gets needs a driver ABI call to give it
+  to the kernel's bond, beside `dos64k_bluetooth_paired()`.
 
 ### D359: Bluetooth's first layer: controllers over USB, set up, scanning, and BLUETOOTH's list
 

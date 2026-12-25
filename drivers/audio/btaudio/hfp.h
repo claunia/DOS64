@@ -24,7 +24,8 @@
  * Written from the Hands-Free Profile 1.8's specification. What goes over the RFCOMM channel is AT commands from the
  * headset and result codes from DOS64; this file is the state machine between them, fed the bytes received and giving
  * the bytes to send, with no channel of its own, so that the host tests drive it as a headset would. It sets up the
- * Service Level Connection (+BRSF, +BAC, +CIND, +CMER, +CHLD, +BIND), agrees the audio connection's codec (+BCS,
+ * Service Level Connection (+BRSF, +BAC, +CIND, +CMER, +CHLD, +BIND), takes the headset's battery (AT+BIEV, and
+ * Apple's AT+XAPL and AT+IPHONEACCEV), agrees the audio connection's codec (+BCS,
  * mSBC when both have it and the controller carries it, else CVSD), follows the volumes (+VGS, +VGM), turns the
  * headset's buttons into events, and answers what DOS64, which has no calls, cannot do with ERROR, or with +CME ERROR
  * once the headset asks for it. It also gives the eSCO settings of each codec (section 5.7).
@@ -93,6 +94,10 @@ extern "C"
 #define HFP_HF_INDICATOR_SAFETY  1
 #define HFP_HF_INDICATOR_BATTERY 2
 
+/// Apple's extension: AT+XAPL's feature of the battery's reports, and AT+IPHONEACCEV's key of the battery's level.
+#define HFP_XAPL_BATTERY      0x02u
+#define HFP_ACCESSORY_BATTERY 1
+
 /// What hfp_ag_events() reports.
 #define HFP_EVENT_CONNECTED     0x0001u  ///< The Service Level Connection is up.
 #define HFP_EVENT_AUDIO         0x0002u  ///< The codec is agreed (codec): open the audio connection.
@@ -101,7 +106,7 @@ extern "C"
 #define HFP_EVENT_SPEAKER       0x0010u  ///< The headset changed its speaker's gain (speaker_gain).
 #define HFP_EVENT_MICROPHONE    0x0020u  ///< The headset changed its microphone's gain (microphone_gain).
 #define HFP_EVENT_BUTTON        0x0040u  ///< A button was pressed: hfp_ag_button() tells which.
-#define HFP_EVENT_BATTERY       0x0080u  ///< The headset told its battery's level (battery).
+#define HFP_EVENT_BATTERY       0x0080u  ///< The headset told its battery's level (battery): AT+BIEV, AT+IPHONEACCEV.
 
 /// The buttons, as the commands a headset sends for them.
 #define HFP_BUTTON_HEADSET   1  ///< AT+CKPD=200, the Headset Profile's one button.

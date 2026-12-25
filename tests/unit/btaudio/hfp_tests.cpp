@@ -156,6 +156,42 @@ TEST(Hfp, ServiceLevelConnectionWithCodecsAndIndicators)
     EXPECT_EQ(hs.send("AT+BIEV=7,1"), code("+CME ERROR: 21"));
 }
 
+TEST(Hfp, AppleBatteryReports)
+{
+    Headset hs;
+
+    connect_modern(hs);
+
+    // The headset says it reports its battery, docking and Siri's state (0Eh): DOS64 takes the battery alone.
+    EXPECT_EQ(hs.send("AT+XAPL=1532-0527-0100,14"), code("+XAPL=iPhone,2") + OK);
+    EXPECT_EQ(hs.send("AT+XAPL=1532-0527-0100,1"), code("+XAPL=iPhone,0") + OK);
+
+    // Its battery at 7, 80 %, and docked.
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=2,1,7,2,0"), OK);
+    EXPECT_EQ(hfp_ag_events(&hs.ag), HFP_EVENT_BATTERY);
+    EXPECT_EQ(hs.ag.battery, 80);
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=1,1,0"), OK);
+    EXPECT_EQ(hs.ag.battery, 10);
+    EXPECT_EQ(hs.send("at+iphoneaccev = 1, 1, 9"), OK);
+    EXPECT_EQ(hs.ag.battery, 100);
+    EXPECT_EQ(hfp_ag_events(&hs.ag), HFP_EVENT_BATTERY);
+
+    // Docking alone tells no level; a level out of range is passed over.
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=1,2,1"), OK);
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=1,1,10"), OK);
+    EXPECT_EQ(hfp_ag_events(&hs.ag), 0u);
+    EXPECT_EQ(hs.ag.battery, 100);
+
+    // A command that does not read keeps nothing: errors are +CME ERROR once asked for.
+    EXPECT_EQ(hs.send("AT+CMEE=1"), OK);
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=2,1,3"), code("+CME ERROR: 4"));
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=1,1,3,"), code("+CME ERROR: 4"));
+    EXPECT_EQ(hs.send("AT+IPHONEACCEV=0"), code("+CME ERROR: 4"));
+    EXPECT_EQ(hs.send("AT+XAPL=1532-0527-0100"), code("+CME ERROR: 4"));
+    EXPECT_EQ(hfp_ag_events(&hs.ag), 0u);
+    EXPECT_EQ(hs.ag.battery, 100);
+}
+
 TEST(Hfp, AudioConnectionFromDos64WithMsbc)
 {
     Headset hs;
@@ -377,7 +413,7 @@ TEST(Hfp, CommandsAsHeadsetsWriteThem)
     EXPECT_EQ(hs.ag.speaker_gain, 3);
 
     // What DOS64 does not know, and what is not a command, are errors; so is a line too long.
-    EXPECT_EQ(hs.send("AT+XAPL=ABCD-1234-0100,10"), ERROR);
+    EXPECT_EQ(hs.send("AT+CSRSF=0,0,0,1,0,0,0"), ERROR);
     EXPECT_EQ(hs.send("AT+CSCS=\"UTF-8\""), ERROR);
     EXPECT_EQ(hs.send("HELLO"), ERROR);
     EXPECT_EQ(hs.send("AT+VGS=abc"), ERROR);
