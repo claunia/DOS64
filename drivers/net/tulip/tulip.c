@@ -26,7 +26,9 @@
  * of 16 perfect addresses, sent as the first frame, with every multicast group passed. The address is in the serial
  * ROM (21041 and later, words 10 to 12, a 93C46 or a 93C66) read through CSR9, or in the 21040's address ROM, read a
  * byte at a time. Media selection is left as the card's firmware set it, so the link is taken as up. The chips have no
- * MSI, so the kernel polls them (dos64k_pci_interrupt).
+ * MSI: the interrupt comes on the card's INTx line where ACPI routes it, else the kernel polls the card
+ * (dos64k_pci_interrupt). The handler acknowledges every cause in CSR5 and clears CSR7, which takes the line down, and
+ * the poll enables the causes again when it is done; CSR9's serial ROM is read only before the handler is installed.
  */
 
 #define DRV_NAME        "tulip"
