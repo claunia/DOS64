@@ -38,6 +38,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include <shell/listing.h>
 #include <undelete/undelete.h>
 
 #include "disk.h"
@@ -446,9 +447,28 @@ static size_t read_directory(const char *directory, const char *pattern)
 static const char *condition_name(disk_condition c)
 { return c == DISK_INTACT ? "can be put back" : c == DISK_PARTIAL ? "is partly overwritten" : "is overwritten"; }
 
-static void show(const found *f)
+/**
+ * The name shown of a file found in @p directory: one the code page does not spell by its alias, which a file not put
+ * back yet has not, so by the one it will get when it is put back.
+ */
+static const char *listed(const char *directory, const found *f, char *out, size_t size)
 {
-    printf("\n%-24s %12llu  ", f->name, (unsigned long long)f->size);
+    char path[1024], shown[1024];
+
+    snprintf(path, sizeof(path), "%s\\%s", directory, f->name);
+    shell_list_made_path(path, shown, sizeof(shown));
+
+    const char *slash = strrchr(shown, '\\');
+
+    snprintf(out, size, "%s", slash ? slash + 1 : shown);
+    return out;
+}
+
+static void show(const found *f, const char *directory)
+{
+    char name[DISK_NAME];
+
+    printf("\n%-24s %12llu  ", listed(directory, f, name, sizeof(name)), (unsigned long long)f->size);
 
     const fs_time *t = f->from == FROM_DOS ? &f->modified : &f->deleted;
 
@@ -576,7 +596,9 @@ static bool put_back(found *f, const char *directory_path, char letter)
 
     if(dos64_get_attributes(path) >= 0)
     {
-        printf("%s exists: it is left as it is.\n", path);
+        char shown[1024];
+
+        printf("%s exists: it is left as it is.\n", shell_list_path(path, shown, sizeof(shown)));
         return false;
     }
 
@@ -660,10 +682,11 @@ static int recover(const char *spec, int only, bool list, bool all)
         have_volume = disk_open(&device, &volume);
     }
 
-    char   path[64];
+    char   path[64], shown[1024];
     size_t counts[3];
 
-    printf("Directory: %s\\\nFile specifications: %s\n\n", directory_path, pattern);
+    printf("Directory: %s\\\nFile specifications: %s\n\n", shell_list_path(directory_path, shown, sizeof(shown)),
+           pattern);
 
     snprintf(path, sizeof(path), "%c:\\SENTRY\\CONTROL.FIL", letter);
     counts[FROM_SENTRY] =
@@ -706,7 +729,7 @@ static int recover(const char *spec, int only, bool list, bool all)
 
         if(f->from != (method)use) continue;
 
-        show(f);
+        show(f, directory_path);
 
         if(list) continue;
 
@@ -728,11 +751,12 @@ static int recover(const char *spec, int only, bool list, bool all)
 
     // Every file's data first, then the files.
     size_t put = 0;
+    char   name[DISK_NAME];
 
     for(size_t i = 0; i < file_count; i++)
         if(files[i].chosen && !read_data(&files[i]))
         {
-            printf("%s cannot be read.\n", files[i].name);
+            printf("%s cannot be read.\n", listed(directory_path, &files[i], name, sizeof(name)));
             files[i].chosen = false;
         }
 
@@ -742,11 +766,11 @@ static int recover(const char *spec, int only, bool list, bool all)
 
         if(put_back(&files[i], directory_path, letter))
         {
-            printf("%s is put back.\n", files[i].name);
+            printf("%s is put back.\n", listed(directory_path, &files[i], name, sizeof(name)));
             put++;
         }
         else
-            printf("%s could not be put back.\n", files[i].name);
+            printf("%s could not be put back.\n", listed(directory_path, &files[i], name, sizeof(name)));
 
         free(files[i].data);
     }

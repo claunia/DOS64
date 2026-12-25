@@ -31,9 +31,14 @@ add_executable(undelete
     "${lib}/fs/src/names.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c"
+    "${lib}/shell/src/listmade.c"
+    "${lib}/shell/src/madealias.c"
     "${lib}/undelete/src/undelete.c")
 target_include_directories(undelete PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
-                                            "${lib}/undelete/include")
+                                            "${lib}/shell/include" "${lib}/undelete/include")
 target_compile_options(undelete PRIVATE -Wall -Wextra)
 set_target_properties(undelete PROPERTIES OUTPUT_NAME UNDELETE SUFFIX ".EXE" C_STANDARD 17)

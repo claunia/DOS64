@@ -63,6 +63,11 @@ deleted.
 
 Exit codes: 0 done, 1 a file could not be put back or an invalid parameter.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it: a deleted file by the short name it gets when it is put back,
+with its long name.
+
 DOS64.PWD, the hidden file in which DOS64 keeps the passwords of a FAT32
 or exFAT directory's files (see <PASSWORD>), is never listed or recovered.
 
