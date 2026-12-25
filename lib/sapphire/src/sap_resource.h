@@ -45,6 +45,17 @@ extern "C"
     /** A resource, found by number and language. */
     typedef struct sap_resource sap_resource;
 
+    /** Sets the preferred language identifier for sap_resource_find(), as a Windows LANGID (D344).
+     *  The host calls this at start-up with the language of COUNTRY=. The default is US English (0x0409). */
+    void sap_resource_set_language(uint16_t langid);
+
+    /** The preferred language identifier sap_resource_find() uses. */
+    uint16_t sap_resource_language(void);
+
+    /** Maps a DOS country code to a Windows LANGID (D344). Returns 0x0409 (US English) when the country is
+     *  not in the table. */
+    uint16_t sap_resource_country_langid(uint16_t country);
+
     /** Finds a resource by its type and number in the image, choosing the language by COUNTRY= (D344).
      *  Returns NULL when it is not there. */
     sap_resource *sap_resource_find(const void *image_base, sap_resource_type type, int number);

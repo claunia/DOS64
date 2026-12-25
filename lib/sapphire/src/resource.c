@@ -387,6 +387,84 @@ static sap_resource *resource_from_data_entry(const uint8_t *base, uint32_t rsrc
     return r;
 }
 
+/* ----- The preferred language (D344). */
+
+static uint16_t preferred_langid = 0x0409;  /* US English by default. */
+
+void sap_resource_set_language(uint16_t langid)
+{
+    preferred_langid = langid;
+}
+
+uint16_t sap_resource_language(void)
+{
+    return preferred_langid;
+}
+
+/* Maps a DOS country code to a Windows LANGID (D344). The table covers the country codes of COUNTRY.SYS with
+ * distinct languages; countries not in the table give US English. */
+uint16_t sap_resource_country_langid(uint16_t country)
+{
+    static const struct { uint16_t country; uint16_t langid; } map[] = {
+        { 1,  0x0409 },  /* United States    -> English (US) */
+        { 2,  0x0C0C },  /* Canada (French)  -> French (Canada) */
+        { 3,  0x080A },  /* Latin America    -> Spanish (Mexico) */
+        { 7,  0x0419 },  /* Russia           -> Russian */
+        { 31, 0x0413 },  /* Netherlands      -> Dutch (Netherlands) */
+        { 32, 0x0813 },  /* Belgium          -> Dutch (Belgium) */
+        { 33, 0x040C },  /* France           -> French (France) */
+        { 34, 0x040A },  /* Spain            -> Spanish (Spain) */
+        { 36, 0x040E },  /* Hungary          -> Hungarian */
+        { 38, 0x081A },  /* Yugoslavia       -> Serbian (Latin) */
+        { 39, 0x0410 },  /* Italy            -> Italian (Italy) */
+        { 40, 0x0418 },  /* Romania          -> Romanian */
+        { 41, 0x0807 },  /* Switzerland      -> German (Switzerland) */
+        { 42, 0x041B },  /* Slovakia         -> Slovak */
+        { 44, 0x0809 },  /* United Kingdom   -> English (UK) */
+        { 45, 0x0406 },  /* Denmark          -> Danish */
+        { 46, 0x041D },  /* Sweden           -> Swedish */
+        { 47, 0x0414 },  /* Norway           -> Norwegian (Bokmal) */
+        { 48, 0x0415 },  /* Poland           -> Polish */
+        { 49, 0x0407 },  /* Germany          -> German (Germany) */
+        { 51, 0x040B },  /* Finland          -> Finnish */
+        { 52, 0x0816 },  /* Portugal         -> Portuguese (Portugal) */
+        { 55, 0x0416 },  /* Brazil           -> Portuguese (Brazil) */
+        { 56, 0x0C09 },  /* Australia        -> English (Australia) */
+        { 61, 0x0401 },  /* Arabic           -> Arabic (Saudi Arabia) */
+        { 81, 0x040D },  /* Israel           -> Hebrew */
+        { 82, 0x0412 },  /* Korea            -> Korean */
+        { 86, 0x0408 },  /* Greece           -> Greek */
+        { 88, 0x0421 },  /* Indonesia        -> Indonesian */
+        { 90, 0x041F },  /* Turkey           -> Turkish */
+        { 92, 0x041E },  /* Thailand         -> Thai */
+        { 93, 0x0411 },  /* Japan            -> Japanese */
+        { 95, 0x0804 },  /* China (PRC)      -> Chinese (PRC) */
+        { 96, 0x080A },  /* Mexico           -> Spanish (Mexico) */
+        { 97, 0x0402 },  /* Bulgaria         -> Bulgarian */
+        { 98, 0x041A },  /* Croatia          -> Croatian */
+        { 99, 0x0405 },  /* Czech            -> Czech */
+        { 100,0x0424 },  /* Slovenia         -> Slovenian */
+        { 101,0x0423 },  /* Belarus          -> Belarusian */
+        { 102,0x0422 },  /* Ukraine          -> Ukrainian */
+        { 103,0x0425 },  /* Estonia          -> Estonian */
+        { 104,0x0426 },  /* Latvia           -> Latvian */
+        { 105,0x0427 },  /* Lithuania        -> Lithuanian */
+        { 106,0x0429 },  /* Farsi            -> Farsi */
+        { 167,0x042B },  /* Armenian         -> Armenian */
+        { 169,0x0437 },  /* Georgian         -> Georgian */
+        { 182,0x0440 },  /* Kyrgyz           -> Kyrgyz */
+        { 183,0x043F },  /* Kazakh           -> Kazakh */
+        { 184,0x0442 },  /* Turkmen          -> Turkmen */
+        { 185,0x0443 },  /* Uzbek            -> Uzbek (Latin) */
+        { 186,0x0444 },  /* Tatar            -> Tatar */
+    };
+
+    for(size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if(map[i].country == country) return map[i].langid;
+
+    return 0x0409;  /* US English. */
+}
+
 sap_resource *sap_resource_find_lang(const void *image_base, sap_resource_type type, int number, int lang)
 {
     if(!image_base || number < 1 || number > 65535) return NULL;
@@ -431,8 +509,8 @@ sap_resource *sap_resource_find_lang(const void *image_base, sap_resource_type t
     }
     else
     {
-        /* TODO(D344): map COUNTRY= to a language identifier. For now, prefer US English, then neutral. */
-        chosen = resource_choose_language(langs, lang_count, 0x0409);
+        /* Use the preferred language set by sap_resource_set_language() (D344). */
+        chosen = resource_choose_language(langs, lang_count, preferred_langid);
     }
 
     /* Find the data entry for the chosen language. */

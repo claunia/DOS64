@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+== The .SRS resource script language
+
+A `.SRS` (Sapphire Resource Script) file is a text file that describes a program's resources. The resource
+compiler, SRSC, reads it and writes the `.rsrc` and `.icon` sections and a C header of the resource numbers.
+
+=== Syntax
+
+The script is line-based. A `;` starts a comment that runs to the end of the line. Blank lines are ignored.
+Statements are separated by newlines. Strings are in double quotes; `\n`, `\t`, `\\` and `\"` are the escapes.
+
+=== LANGUAGE
+
+[source]
+----
+LANGUAGE <id>
+----
+
+Sets the language for the blocks that follow. `<id>` is a 16-bit Windows language identifier, as `0x0409` for US
+English or `0` for neutral. The default is `0`.
+
+=== STRINGTABLE
+
+[source]
+----
+STRINGTABLE <number>
+BEGIN
+    <id> "<text>"
+    ...
+END
+----
+
+A table of strings. `<number>` is the table's resource number, from 1 to 65535. Each line inside `BEGIN`/`END`
+gives a string ID and its text. The IDs do not need to be in order; SRSC sorts them.
+
+=== DIALOG
+
+[source]
+----
+DIALOG <number>
+BEGIN
+    BOX <x>,<y>,<w>,<h>
+    TEXT <x>,<y>,<w>,<h>,"<label>"
+    FIELD <x>,<y>,<w>,<h>,<max>
+    BUTTON <x>,<y>,<w>,<h>,"<label>",<command>
+    CHECK <x>,<y>,<w>,<h>,"<label>",<command>
+    RADIO <x>,<y>,<w>,<h>,"<label>",<command>
+END
+----
+
+A flat list of controls — a window's content. Positions and sizes are in pixels, relative to the dialog's origin.
+`<command>` is the value the dialog returns when the control is chosen. `FIELD`'s `<max>` is the longest text the
+field takes.
+
+The controls:
+
+[cols="1,3"]
+|===
+|`BOX` |A box that groups other objects; draws its fill and frame.
+|`TEXT` |A label. `&` in the label marks the underlined letter.
+|`FIELD` |An editable text field.
+|`BUTTON` |A push button. `&` marks the underlined letter.
+|`CHECK` |A check box.
+|`RADIO` |A radio button.
+|===
+
+=== MENU
+
+[source]
+----
+MENU <number>
+BEGIN
+"<title>"
+    "<item>",<command>
+    SEPARATOR
+    "<item>",<command>
+"<title>"
+    "<item>",<command>
+END
+----
+
+A menu bar and its pull-down menus. A line with no leading whitespace is a menu title; an indented line is an
+item in the last title's pull-down. `SEPARATOR` adds a separator line. `<command>` is the value sent when the
+item is chosen.
+
+=== ICON
+
+[source]
+----
+ICON <number> "<file>"
+----
+
+An icon in the `.icon` section. `<file>` is an SVG or PNG file, relative to the script. `<number>` 1 is the
+program's own icon, the one the file manager shows.
+
+=== IMAGE
+
+[source]
+----
+IMAGE <number> "<file>"
+----
+
+A PNG image in the `.rsrc` section, of type `SAPPIMG`. `<file>` is relative to the script.
+
+=== DATA
+
+[source]
+----
+DATA <number> "<file>"
+----
+
+Raw bytes in the `.rsrc` section, of type `SAPPDATA`. `<file>` is relative to the script.
+
+=== Example
+
+[source]
+----
+; hello.srs — resources for HELLO.APP
+
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+    1 "Hello, World!"
+    2 "Enter your name:"
+    3 "&OK"
+    4 "&Cancel"
+END
+
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120
+    TEXT 10,10,200,16,"Hello, World!"
+    TEXT 10,30,200,16,"Enter your name:"
+    FIELD 10,50,200,20,80
+    BUTTON 30,80,70,24,"&OK",1
+    BUTTON 120,80,70,24,"&Cancel",2
+END
+
+ICON 1 "hello.svg"
+----

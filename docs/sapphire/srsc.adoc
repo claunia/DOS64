@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+== SRSC, the resource compiler
+
+SRSC reads a `.SRS` script and writes the `.rsrc` section binary, the `.icon` section binary, and a C header of
+the resource numbers. It is written in C and built for the host and for DOS64, where it runs in `\DEV\BIN`.
+
+=== Usage
+
+[source]
+----
+srsc <script.srs> --rsrc <out.bin> [--icon <out.bin>] [--header <out.h>]
+----
+
+[cols="1,3"]
+|===
+|`--rsrc <file>` |Writes the `.rsrc` section binary. Required.
+|`--icon <file>` |Writes the `.icon` section binary. Only when the script has `ICON` statements.
+|`--header <file>` |Writes the C header of the resource numbers.
+|===
+
+File references in the script (`ICON`, `IMAGE`, `DATA`) are resolved relative to the script's directory.
+
+=== The generated header
+
+The header defines each resource's number and, for string tables, each string's ID:
+
+[source,c]
+----
+#define SAPP_STR_1 1
+#define SAPP_STR_1_1 1
+#define SAPP_STR_1_2 2
+#define SAPP_DLG_100 100
+#define SAPP_ICON_1 1
+----
+
+The prefixes are `SAPP_STR` (string table), `SAPP_DLG` (dialog), `SAPP_MENU` (menu), `SAPP_ICON` (icon),
+`SAPP_IMG` (image) and `SAPP_DATA` (data).
+
+=== CMake integration
+
+The SDK's CMake files give `sapphire_add_resources()`:
+
+[source,cmake]
+----
+add_executable(myapp myapp.c)
+dos64_sapphire_app(myapp)
+sapphire_add_resources(myapp "${CMAKE_CURRENT_SOURCE_DIR}/myapp.srs")
+----
+
+The function invokes SRSC on the script, embeds the resulting `.rsrc` and `.icon` sections into the built
+executable with `llvm-objcopy --add-section`, and adds the generated header to the target's include directories.
+The header is `<target>_res.h` in the build directory.
+
+=== Error handling
+
+SRSC checks every statement and refuses a script that does not fit: an unknown statement, a missing `BEGIN` or
+`END`, a bad number, an unreadable file. It writes an error message with the line number to stderr and exits
+non-zero.

@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+== Writing a Sapphire program
+
+=== The minimal program
+
+A Sapphire program includes `<sapphire/sapphire.h>`, links the `sapphire` bindings, and defines `app_main()`:
+
+[source,c]
+----
+#include <sapphire/sapphire.h>
+
+int app_main(const sap_host_api *api)
+{
+    sap_handle *h = sap_init(api);
+    if(!h) return 1;  /* No host. */
+
+    sap_dialog_alert(h, SAP_ICON_NOTE, "Hello, World!", "&OK", 0);
+
+    sap_exit(h);
+    return 0;
+}
+----
+
+The CMake function `dos64_sapphire_app(target)` makes an executable a `.APP`: it sets the subsystem to 5341h, the
+entry point to `dos64_sap_start`, links the bindings and compiles `sapcrt1.cpp`. With the `ACC` argument, the
+suffix is `.ACC` instead.
+
+=== Building with the SDK
+
+Configure with the SDK's toolchain file, then:
+
+[source,cmake]
+----
+add_executable(myapp myapp.c)
+dos64_sapphire_app(myapp)
+----
+
+=== Reading resources
+
+Resources compiled from a `.SRS` script are read through the bindings:
+
+[source,c]
+----
+const char *text = sap_resource_string(h, table_id, string_id);
+const void *data = sap_resource_data(h, SAP_RESTYPE_TREE, dialog_id, &size);
+----
+
+The host walks the `.rsrc` tree in the program's own image, in place, copying nothing.

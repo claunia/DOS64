@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+== Architecture
+
+=== The host and the bindings
+
+Sapphire's components — drawing, windows and events, controls and resources — live inside `SAPPHIRE.EXE`, the host.
+Programs never carry the library. They carry only the bindings, a small static library that calls through a
+function table the host passes to the program's entry point.
+
+One thread, one address space, no pipes. The host maps the `.APP` into its own address space and calls its entry
+point with the `sap_host_api` function table. The bindings call through the table; the host carries each call out
+with the components of `lib/sapphire`.
+
+=== The layers
+
+[cols="1,3"]
+|===
+|Layer |What it does
+
+|`draw`
+|Surfaces, pixels, lines, shapes, fills, bitmaps, text, clipping, the writing modes, SVG and PNG rendering.
+
+|`window`
+|Windows with their parts (title, close, full, move, size, scroll bars), the desktop, and one wait for every event.
+
+|`control`
+|Trees of objects (boxes, text, fields, buttons, check boxes, radio buttons, lists, icons, images), menus, dialogs,
+alerts.
+
+|`resource`
+|The `.rsrc` trees and `.icon` sections inside the executable.
+|===
+
+=== Programs and accessories
+
+A Sapphire program is a `.APP` file; an accessory is a `.ACC` file. Both are PE32+ images of the `sapphire`
+subsystem (5341h). The host loads them with `DOS64_SYS_LOAD_MODULE` and calls `dos64_sap_start`, which calls the
+program's `app_main()` with the host's function table.
+
+Accessories are always loaded from the Sapphire directory and are offered in every program's menu. They run in a
+window of their own.
