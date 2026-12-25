@@ -31,8 +31,11 @@ target_include_directories(backup PRIVATE "${lib}/copy/include" "${lib}/nls/incl
 target_compile_options(backup PRIVATE -Wall -Wextra)
 set_target_properties(backup PROPERTIES OUTPUT_NAME BACKUP SUFFIX ".EXE" C_STANDARD 17)
 
-add_executable(restore restore.c format.c "${lib}/copy/src/copy.c" "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c"
-    "${lib}/nls/src/dbcsfile.c" "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
-target_include_directories(restore PRIVATE "${lib}/copy/include" "${lib}/nls/include" "${lib}/shell/include")
+add_executable(restore restore.c format.c "${lib}/base/src/string.c" "${lib}/copy/src/copy.c" "${lib}/fs/src/names.c"
+    "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c" "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c" "${lib}/shell/src/listmade.c"
+    "${lib}/shell/src/madealias.c")
+target_include_directories(restore PRIVATE "${lib}/base/include" "${lib}/copy/include" "${lib}/fs/include"
+                                           "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(restore PRIVATE -Wall -Wextra)
 set_target_properties(restore PROPERTIES OUTPUT_NAME RESTORE SUFFIX ".EXE" C_STANDARD 17)

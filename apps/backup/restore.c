@@ -334,12 +334,12 @@ static bool visit(void *context, const bk_file *f)
         if(!wanted(path, f)) return true;
 
         // Its directories are made first, so that their names the code page does not spell are shown by their aliases;
-        // the file's own name by the alias it was backed up with until it is restored.
+        // a name not there yet, the file's or with /D a directory's, by the alias it will get when it is made.
         char listed[PATH_BYTES + BK_NAME_MAX];
 
         if(!r.display) make_directories(path);
 
-        shell_list_new_path(path, r.format == BK_DOS64 ? f->short_name : NULL, listed, sizeof(listed));
+        shell_list_made_path(path, listed, sizeof(listed));
         printf("%s\n", listed + 2);
         r.files++;
         snprintf(r.current, sizeof(r.current), "%s", path);
