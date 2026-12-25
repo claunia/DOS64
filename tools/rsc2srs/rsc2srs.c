@@ -74,8 +74,15 @@
  *     object with its absolute pixel coordinates. G_BOX/G_IBOX become BOX, text objects
  *     become TEXT, G_BUTTON becomes BUTTON (command <object index + 1>), G_FTEXT and
  *     G_FBOXTEXT become FIELD (maximum length: the larger of the TEDINFO's text and
- *     template buffer lengths, minus the NUL). Images, icons,
- *     G_BOXCHAR and user-defined objects are listed as comments, not converted.
+ *     template buffer lengths, minus the NUL). G_BOXCHAR and user-defined objects
+ *     are listed as comments, not converted.
+ *   - GEM's 1bpp bit maps (bit blocks, including free images) are written as PNG
+ *     files next to the output script and referenced by IMAGE statements: set bits
+ *     take the bit block's GEM color, clear bits the background (white). Icons
+ *     (icon blocks) are written as RGBA PNGs referenced by ICON statements, the
+ *     mask as the alpha channel and the data bits black on white. The PNGs use
+ *     stored deflate blocks, so no compression library is needed. Dialog comments
+ *     reference the IMAGE or ICON number of each converted object.
  *   - GEM PC marks keyboard shortcuts with '_' before the letter; it is converted to
  *     Sapphire's '&'. Object flags and states are not converted; disabled objects are
  *     noted in comments.
@@ -84,9 +91,12 @@
  *   rsc2srs <input.rsc> --output <output.srs> [--base <number>]
  *          [--char-w <pixels>] [--char-h <pixels>] [--screen-w <pixels>] [--screen-h <pixels>]
  *
- * --base sets the first resource number (default 1); the string table and the trees
- * take consecutive numbers from it. The cell size defaults to 8x8 pixels and the
- * screen to 640x200 (PC GEM's CGA mode).
+ * --base sets the first resource number (default 1); the string table, the trees,
+ * the bit maps and the icons take consecutive numbers from it, in that order. The
+ * cell size defaults to 8x8 pixels and the screen to 640x200 (PC GEM's CGA mode).
+ * PNG files are written next to the output script and referenced by bare file
+ * name, so SRSC must run with the script's directory as its working directory
+ * (sapphire_add_resources() does this).
  */
 
 #include <ctype.h>
@@ -151,11 +161,19 @@ static uint32_t get32(const uint8_t *p)
 #define TE_TMPLEN 26
 
 /* ICONBLK field offsets. */
-#define IB_PTEXT 8
+#define IB_PMASK  0
+#define IB_PDATA  4
+#define IB_PTEXT  8
+#define IB_WICON 22
+#define IB_HICON 24
 
 /* BITBLK field offsets. */
-#define BI_WB 4
-#define BI_HL 6
+#define BI_PDATA 0
+#define BI_WB    4
+#define BI_HL    6
+#define BI_X     8
+#define BI_Y    10
+#define BI_COLOR 12
 
 /* GEM object types. */
 #define G_BOX      20
@@ -262,6 +280,7 @@ static bool rsc_read(rsc_file *r, const char *path)
               (size_t)r->iconblk_off + (size_t)r->nib * ICONBLK_SIZE <= r->size &&
               (size_t)r->bitblk_off + (size_t)r->nbb * BITBLK_SIZE <= r->size &&
               (size_t)r->frstr_off + (size_t)r->nstring * 4 <= r->size &&
+              (size_t)r->frimg_off + (size_t)r->nimages * 4 <= r->size &&
               r->string_off < r->size;
 
     if(ok)
@@ -509,6 +528,323 @@ static bool is_text_item(uint16_t type)
     }
 }
 
+/* ----- GEM 1bpp bitmaps and PNG output. */
+
+/* GEM's 16 logical colors (the OBDEFS.H order: WHITE, BLACK, RED, GREEN, BLUE,
+ * CYAN, YELLOW, MAGENTA and their dark variants) as RGB, from the Atari ST
+ * default palette (EmuTOS vdi_col.c st_palette), scaled from 0..1000 to 0..255.
+ * PC GEM's actual RGB values depend on the machine's palette; the color indices
+ * are GEM's logical colors. */
+static const uint8_t gem_palette[16][3] =
+{
+    { 255, 255, 255 }, {   0,   0,   0 }, { 255,   0,   0 }, {   0, 255,   0 },
+    {   0,   0, 255 }, {   0, 255, 255 }, { 255, 255,   0 }, { 255,   0, 255 },
+    { 182, 182, 182 }, { 109, 109, 109 }, { 255, 109, 109 }, { 109, 255, 109 },
+    { 109, 109, 255 }, { 109, 255, 255 }, { 255, 255, 109 }, { 255, 109, 255 }
+};
+
+/* Reads one pixel of a GEM 1bpp bitmap. PC GEM stores bitmaps as little-endian
+ * 16-bit words with the leftmost pixel in the most significant bit of each
+ * word; rows are stride bytes apart. Returns 0 outside the file. */
+static int gem_bit(const rsc_file *r, uint32_t offset, uint32_t stride, int x, int y)
+{
+    if(x < 0 || y < 0) return 0;
+    uint64_t off = (uint64_t)offset + (uint64_t)y * stride + (uint32_t)(x / 16) * 2u;
+    if(off + 2 > r->size) return 0;
+    uint16_t word = get16(r->data + (size_t)off);
+    return (word >> (15 - (x & 15))) & 1;
+}
+
+/* ----- Minimal PNG writer (stored deflate blocks, no compression library). */
+
+static void put_be32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
+{
+    for(size_t i = 0; i < len; i++)
+    {
+        crc ^= data[i];
+        for(int b = 0; b < 8; b++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)-(int)(crc & 1u));
+    }
+    return crc;
+}
+
+static uint32_t png_adler32(const uint8_t *data, size_t len)
+{
+    uint32_t a = 1, b = 0;
+    for(size_t i = 0; i < len; i++)
+    {
+        a = (a + data[i]) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    return (b << 16) | a;
+}
+
+static bool png_chunk(FILE *f, const char type[4], const uint8_t *data, uint32_t len)
+{
+    uint8_t hdr[8];
+    put_be32(hdr, len);
+    memcpy(hdr + 4, type, 4);
+    if(fwrite(hdr, 1, 8, f) != 8) return false;
+    if(len && fwrite(data, 1, len, f) != len) return false;
+
+    uint32_t crc = crc32_update(0xFFFFFFFFu, (const uint8_t *)type, 4);
+    if(len) crc = crc32_update(crc, data, len);
+    uint8_t crc_buf[4];
+    put_be32(crc_buf, crc ^ 0xFFFFFFFFu);
+    return fwrite(crc_buf, 1, 4, f) == 4;
+}
+
+/* Writes an 8-bit RGB (channels=3) or RGBA (channels=4) PNG. The IDAT zlib
+ * stream uses stored (uncompressed) deflate blocks, so any PNG decoder reads
+ * it and no compression library is needed. */
+static bool png_write(const char *path, int width, int height, int channels,
+                      const uint8_t *pixels)
+{
+    if(width <= 0 || height <= 0 || width > 65535 || height > 65535 ||
+       (channels != 3 && channels != 4))
+        return false;
+    if((uint64_t)width * (uint64_t)height * (uint64_t)channels > 256u * 1024u * 1024u)
+        return false;
+
+    FILE *f = fopen(path, "wb");
+    if(!f) return false;
+
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    bool ok = fwrite(sig, 1, 8, f) == 8;
+
+    uint8_t ihdr[13];
+    put_be32(ihdr, (uint32_t)width);
+    put_be32(ihdr + 4, (uint32_t)height);
+    ihdr[8]  = 8;                     /* bit depth */
+    ihdr[9]  = channels == 4 ? 6 : 2; /* color type: RGBA or RGB */
+    ihdr[10] = 0;                     /* compression */
+    ihdr[11] = 0;                     /* filter */
+    ihdr[12] = 0;                     /* interlace */
+    if(ok) ok = png_chunk(f, "IHDR", ihdr, 13);
+
+    /* Raw scanlines, each prefixed with filter type 0 (none). */
+    size_t row = (size_t)width * (size_t)channels;
+    size_t raw_size = (size_t)height * (row + 1);
+    uint8_t *raw = malloc(raw_size);
+    size_t blocks = (raw_size + 65534u) / 65535u;
+    uint8_t *z = malloc(2 + raw_size + blocks * 5 + 4);
+    if(!raw || !z)
+    {
+        free(raw);
+        free(z);
+        fclose(f);
+        return false;
+    }
+    for(int y = 0; y < height; y++)
+    {
+        raw[(size_t)y * (row + 1)] = 0;
+        memcpy(raw + (size_t)y * (row + 1) + 1, pixels + (size_t)y * row, row);
+    }
+
+    /* zlib stream: 0x78 0x01 header, stored deflate blocks, adler32. */
+    size_t p = 0;
+    z[p++] = 0x78;
+    z[p++] = 0x01;
+    size_t pos = 0;
+    while(pos < raw_size)
+    {
+        size_t n = raw_size - pos;
+        if(n > 65535) n = 65535;
+        z[p++] = (pos + n >= raw_size) ? 1 : 0;  /* BFINAL, BTYPE=00 (stored) */
+        z[p++] = (uint8_t)(n & 0xFF);
+        z[p++] = (uint8_t)((n >> 8) & 0xFF);
+        uint16_t nlen = (uint16_t)~(uint16_t)n;
+        z[p++] = (uint8_t)(nlen & 0xFF);
+        z[p++] = (uint8_t)((nlen >> 8) & 0xFF);
+        memcpy(z + p, raw + pos, n);
+        p += n;
+        pos += n;
+    }
+    put_be32(z + p, png_adler32(raw, raw_size));
+    p += 4;
+
+    if(ok) ok = png_chunk(f, "IDAT", z, (uint32_t)p);
+    if(ok) ok = png_chunk(f, "IEND", NULL, 0);
+
+    free(raw);
+    free(z);
+    if(fclose(f) != 0) ok = false;
+    if(!ok) fprintf(stderr, "rsc2srs: cannot write PNG %s\n", path);
+    return ok;
+}
+
+/* Splits the output path into its directory (with the trailing separator,
+ * possibly empty) and a file stem (base name without extension). */
+static void split_output_path(const char *output, char *dir, size_t dir_size,
+                              char *stem, size_t stem_size)
+{
+    const char *sep = NULL;
+    for(const char *p = output; *p; p++)
+        if(*p == '/' || *p == '\\') sep = p;
+
+    size_t dir_len = sep ? (size_t)(sep - output) + 1 : 0;
+    if(dir_len >= dir_size) dir_len = dir_size - 1;
+    memcpy(dir, output, dir_len);
+    dir[dir_len] = 0;
+
+    const char *base = sep ? sep + 1 : output;
+    const char *dot = strrchr(base, '.');
+    size_t stem_len = dot ? (size_t)(dot - base) : strlen(base);
+    if(stem_len >= stem_size) stem_len = stem_size - 1;
+    memcpy(stem, base, stem_len);
+    stem[stem_len] = 0;
+}
+
+/* A GEM bitmap converted to a PNG file and assigned a resource number. */
+typedef struct
+{
+    uint32_t offset;     /* file offset of the BITBLK or ICONBLK */
+    int      number;     /* resource number assigned */
+    int      w, h;       /* pixel dimensions */
+    char     file[300];  /* PNG file name, relative to the script */
+} converted_image;
+
+/* Converts GEM's 1bpp bit blocks and icon blocks to PNG files next to the
+ * output script and assigns resource numbers starting at first_number (the
+ * trees take the numbers before it). On success returns the arrays and counts
+ * through the out parameters (caller frees); on failure returns false. */
+static bool convert_bitmaps(const rsc_file *r, const char *output, int first_number,
+                            converted_image **images_out, int *image_count_out,
+                            converted_image **icons_out, int *icon_count_out)
+{
+    char out_dir[512], out_stem[256];
+    split_output_path(output, out_dir, sizeof(out_dir), out_stem, sizeof(out_stem));
+
+    int next_number = first_number;
+    converted_image *images = calloc((size_t)r->nbb + r->nimages + 1, sizeof(converted_image));
+    converted_image *icons = calloc((size_t)r->nib + 1, sizeof(converted_image));
+    uint32_t *bb_offsets = malloc(((size_t)r->nbb + r->nimages + 1) * sizeof(uint32_t));
+    int image_count = 0, icon_count = 0, bb_count = 0;
+    bool ok = images && icons && bb_offsets;
+
+    /* Bit blocks: the bit block array plus any free image not already in it. */
+    if(ok)
+    {
+        for(int i = 0; i < r->nbb; i++)
+            bb_offsets[bb_count++] = (uint32_t)r->bitblk_off + (uint32_t)i * BITBLK_SIZE;
+        for(int i = 0; i < r->nimages; i++)
+        {
+            uint32_t off = get32(r->data + r->frimg_off + i * 4);
+            bool seen = false;
+            for(int j = 0; j < bb_count; j++)
+                if(bb_offsets[j] == off) { seen = true; break; }
+            if(!seen) bb_offsets[bb_count++] = off;
+        }
+    }
+
+    for(int i = 0; ok && i < bb_count; i++)
+    {
+        uint32_t off = bb_offsets[i];
+        if((size_t)off + BITBLK_SIZE > r->size)
+        {
+            fprintf(stderr, "rsc2srs: warning: bit block at 0x%x outside the file, skipped\n", off);
+            continue;
+        }
+        const uint8_t *bb = r->data + off;
+        uint32_t pdata = get32(bb + BI_PDATA);
+        int wb = get16(bb + BI_WB), hl = get16(bb + BI_HL);
+        int color = get16(bb + BI_COLOR);
+        int width = wb * 8;
+        if(wb <= 0 || hl <= 0 || width > 4096 || hl > 4096 ||
+           (uint64_t)pdata + (uint64_t)(uint32_t)wb * (uint32_t)hl > r->size)
+        {
+            fprintf(stderr, "rsc2srs: warning: bit block at 0x%x is invalid, skipped\n", off);
+            continue;
+        }
+        uint8_t *rgb = malloc((size_t)width * (size_t)hl * 3);
+        if(!rgb) { ok = false; break; }
+        for(int y = 0; y < hl; y++)
+            for(int x = 0; x < width; x++)
+            {
+                /* Set bits take the bit block's GEM color, clear bits the
+                 * background (GEM color 0, white). */
+                const uint8_t *c = gem_bit(r, pdata, (uint32_t)wb, x, y)
+                    ? gem_palette[color & 15] : gem_palette[0];
+                uint8_t *p = rgb + ((size_t)y * (size_t)width + (size_t)x) * 3;
+                p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
+            }
+        char name[320], path[1024];
+        snprintf(name, sizeof(name), "%s_img%d.png", out_stem, i);
+        snprintf(path, sizeof(path), "%s%s", out_dir, name);
+        ok = png_write(path, width, hl, 3, rgb);
+        free(rgb);
+        if(!ok) break;
+        images[image_count].offset = off;
+        images[image_count].number = next_number++;
+        images[image_count].w = width;
+        images[image_count].h = hl;
+        snprintf(images[image_count].file, sizeof(images[image_count].file), "%s", name);
+        image_count++;
+    }
+
+    /* Icons: the mask becomes the alpha channel, the data bits black on white. */
+    for(int i = 0; ok && i < r->nib; i++)
+    {
+        uint32_t off = (uint32_t)r->iconblk_off + (uint32_t)i * ICONBLK_SIZE;
+        if((size_t)off + ICONBLK_SIZE > r->size) continue;
+        const uint8_t *ib = r->data + off;
+        uint32_t pmask = get32(ib + IB_PMASK), pdata = get32(ib + IB_PDATA);
+        int wicon = get16(ib + IB_WICON), hicon = get16(ib + IB_HICON);
+        uint32_t stride = (uint32_t)((wicon + 15) / 16) * 2u;
+        if(wicon <= 0 || hicon <= 0 || wicon > 4096 || hicon > 4096 ||
+           (uint64_t)pmask + (uint64_t)stride * (uint32_t)hicon > r->size ||
+           (uint64_t)pdata + (uint64_t)stride * (uint32_t)hicon > r->size)
+        {
+            fprintf(stderr, "rsc2srs: warning: icon block at 0x%x is invalid, skipped\n", off);
+            continue;
+        }
+        uint8_t *rgba = malloc((size_t)wicon * (size_t)hicon * 4);
+        if(!rgba) { ok = false; break; }
+        for(int y = 0; y < hicon; y++)
+            for(int x = 0; x < wicon; x++)
+            {
+                int mask = gem_bit(r, pmask, stride, x, y);
+                int data = gem_bit(r, pdata, stride, x, y);
+                uint8_t *p = rgba + ((size_t)y * (size_t)wicon + (size_t)x) * 4;
+                p[0] = p[1] = p[2] = data ? 0 : 255;
+                p[3] = mask ? 255 : 0;
+            }
+        char name[320], path[1024];
+        snprintf(name, sizeof(name), "%s_icon%d.png", out_stem, i);
+        snprintf(path, sizeof(path), "%s%s", out_dir, name);
+        ok = png_write(path, wicon, hicon, 4, rgba);
+        free(rgba);
+        if(!ok) break;
+        icons[icon_count].offset = off;
+        icons[icon_count].number = next_number++;
+        icons[icon_count].w = wicon;
+        icons[icon_count].h = hicon;
+        snprintf(icons[icon_count].file, sizeof(icons[icon_count].file), "%s", name);
+        icon_count++;
+    }
+
+    free(bb_offsets);
+    if(!ok)
+    {
+        free(images);
+        free(icons);
+        return false;
+    }
+    *images_out = images;
+    *image_count_out = image_count;
+    *icons_out = icons;
+    *icon_count_out = icon_count;
+    return true;
+}
+
 /* ----- Conversion. */
 
 static bool convert(const rsc_file *r, const char *input, const char *output, const options *opt)
@@ -530,8 +866,10 @@ static bool convert(const rsc_file *r, const char *input, const char *output, co
     fprintf(out, "; GEM free string i -> STRINGTABLE id i+1; GEM tree t -> the resource number shown\n");
     fprintf(out, ";   in its comment; GEM object N -> command N+1 in menus and dialogs.\n");
     fprintf(out, "; GEM PC '_' shortcut markers before a letter are converted to Sapphire '&'.\n");
-    fprintf(out, "; GEM images, icons, box characters and user-defined objects are listed as\n");
-    fprintf(out, ";   comments, not converted; object flags and states are not converted either\n");
+    fprintf(out, "; GEM 1bpp bit maps and icons are written as PNG files next to this script and\n");
+    fprintf(out, ";   referenced by IMAGE and ICON statements (set bits take the GEM color, icons\n");
+    fprintf(out, ";   use the mask as alpha); box characters and user-defined objects are listed\n");
+    fprintf(out, ";   as comments, not converted; object flags and states are not converted either\n");
     fprintf(out, ";   (disabled objects are noted in comments).\n\n");
 
     int res_number = opt->base;
@@ -565,6 +903,19 @@ static bool convert(const rsc_file *r, const char *input, const char *output, co
     if(!objs || !visited || !position || !has_title_below)
     {
         fprintf(stderr, "rsc2srs: out of memory\n");
+        fclose(out);
+        free(objs); free(visited); free(position); free(has_title_below);
+        return false;
+    }
+
+    /* PNG files and resource numbers for GEM's bit maps and icons. The trees
+     * take the numbers res_number..res_number+ntree-1, the bit maps and icons
+     * continue after them, so the dialog comments below can reference them. */
+    converted_image *images = NULL, *icons = NULL;
+    int image_count = 0, icon_count = 0;
+    if(!convert_bitmaps(r, output, res_number + r->ntree,
+                        &images, &image_count, &icons, &icon_count))
+    {
         fclose(out);
         free(objs); free(visited); free(position); free(has_title_below);
         return false;
@@ -757,23 +1108,32 @@ static bool convert(const rsc_file *r, const char *input, const char *output, co
                     }
 
                     case G_IMAGE:
-                        if((size_t)d->spec + BITBLK_SIZE <= r->size)
-                        {
-                            const uint8_t *bb = r->data + d->spec;
-                            fprintf(out, "    ; GEM object %d: IMAGE at %d,%d %dx%d, 1-bit bitmap "
-                                    "(%u bytes wide, %u lines) at file offset 0x%x, not converted\n",
-                                    d->index, d->abs_x, d->abs_y, d->w, d->h,
-                                    get16(bb + BI_WB), get16(bb + BI_HL), d->spec);
-                        }
+                    {
+                        int num = 0;
+                        for(int k = 0; k < image_count; k++)
+                            if(images[k].offset == d->spec) { num = images[k].number; break; }
+                        if(num)
+                            fprintf(out, "    ; GEM object %d: IMAGE at %d,%d %dx%d -> IMAGE %d\n",
+                                    d->index, d->abs_x, d->abs_y, d->w, d->h, num);
                         else
-                            fprintf(out, "    ; GEM object %d: IMAGE, not converted\n", d->index);
+                            fprintf(out, "    ; GEM object %d: IMAGE at %d,%d %dx%d, not converted\n",
+                                    d->index, d->abs_x, d->abs_y, d->w, d->h);
                         break;
+                    }
 
                     case G_ICON:
-                        fprintf(out, "    ; GEM object %d: ICON at %d,%d %dx%d (icon block at file "
-                                "offset 0x%x), not converted\n",
-                                d->index, d->abs_x, d->abs_y, d->w, d->h, d->spec);
+                    {
+                        int num = 0;
+                        for(int k = 0; k < icon_count; k++)
+                            if(icons[k].offset == d->spec) { num = icons[k].number; break; }
+                        if(num)
+                            fprintf(out, "    ; GEM object %d: ICON at %d,%d %dx%d -> ICON %d\n",
+                                    d->index, d->abs_x, d->abs_y, d->w, d->h, num);
+                        else
+                            fprintf(out, "    ; GEM object %d: ICON at %d,%d %dx%d, not converted\n",
+                                    d->index, d->abs_x, d->abs_y, d->w, d->h);
                         break;
+                    }
 
                     case G_BOXCHAR:
                         fprintf(out, "    ; GEM object %d: BOXCHAR at %d,%d %dx%d (value 0x%lx), "
@@ -797,10 +1157,26 @@ static bool convert(const rsc_file *r, const char *input, const char *output, co
         }
     }
 
+    /* The PNG files were written before the trees; emit their statements now. */
+    for(int i = 0; i < image_count; i++)
+    {
+        fprintf(out, "; GEM bit block at file offset 0x%x, %dx%d pixels -> IMAGE %d\n",
+                images[i].offset, images[i].w, images[i].h, images[i].number);
+        fprintf(out, "IMAGE %d \"%s\"\n\n", images[i].number, images[i].file);
+    }
+    for(int i = 0; i < icon_count; i++)
+    {
+        fprintf(out, "; GEM icon block at file offset 0x%x, %dx%d pixels -> ICON %d\n",
+                icons[i].offset, icons[i].w, icons[i].h, icons[i].number);
+        fprintf(out, "ICON %d \"%s\"\n\n", icons[i].number, icons[i].file);
+    }
+
     free(objs);
     free(visited);
     free(position);
     free(has_title_below);
+    free(images);
+    free(icons);
 
     if(fclose(out) != 0)
     {
