@@ -1799,3 +1799,109 @@ TEST_F(SapphireFontEncoding, DefaultKeepsUtf8)
     EXPECT_EQ(w_default, w_utf8);
     EXPECT_EQ(h_default, h_utf8);
 }
+
+/* ----- Codepoints outside the glyph cache's first 256 entries (D269): they rasterize through the
+ *  scratch entry, never indexing outside the cache. Arimo covers the euro sign; the box-drawing
+ *  character may fall back to the replacement glyph, which is fine — what must not happen is a
+ *  read outside the cache. */
+
+class SapphireFontHighCodepoints : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    static sap_colour white() { return sap_colour{0xFF, 0xFF, 0xFF, 0xFF}; }
+    static sap_colour none()  { return sap_colour{0, 0, 0, 0}; }
+
+    static int ink_count(const TestSurface &ts)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) n++;
+        return n;
+    }
+
+    static bool same_pixels(const TestSurface &a, const TestSurface &b)
+    {
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+            {
+                sap_colour pa = a.get_pixel(x, y);
+                sap_colour pb = b.get_pixel(x, y);
+                if(pa.r != pb.r || pa.g != pb.g || pa.b != pb.b) return false;
+            }
+        return true;
+    }
+};
+
+TEST_F(SapphireFontHighCodepoints, EuroSignDraws)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface ts;
+    sap_ttf_draw_text(font, &ts.surface, 2, 2, "\xE2\x82\xAC", 3, white(), none());  /* U+20AC */
+
+    EXPECT_GT(ink_count(ts), 0) << "the euro sign, a codepoint far outside the cache's 256 entries";
+}
+
+TEST_F(SapphireFontHighCodepoints, BoxDrawingCharDoesNotCrash)
+{
+    ASSERT_NE(font, nullptr);
+
+    /* U+2561, which CP437's byte 0xB5 maps to: outside the cache, and likely missing from the font,
+     *  so it draws the replacement glyph — but it must not read outside the cache. */
+    TestSurface ts;
+    sap_ttf_draw_text(font, &ts.surface, 2, 2, "\xE2\x95\xA1", 3, white(), none());
+
+    int w = 0, h = 0;
+    sap_ttf_measure(font, "\xE2\x95\xA1", 3, &w, &h);
+    EXPECT_GT(w, 0);
+    EXPECT_GT(h, 0);
+}
+
+TEST_F(SapphireFontHighCodepoints, ScratchEntryIsRecomputedPerCall)
+{
+    ASSERT_NE(font, nullptr);
+
+    /* Drawing other high codepoints in between must not change what the euro sign draws: the scratch
+     *  entry is recomputed on every call, not served stale. */
+    TestSurface first, middle, second;
+
+    sap_ttf_draw_text(font, &first.surface, 2, 2, "\xE2\x82\xAC", 3, white(), none());
+    sap_ttf_draw_text(font, &middle.surface, 2, 2, "\xE2\x95\xA1\xE4\xB8\xAD", 6, white(), none());  /* U+2561 U+4E2D */
+    sap_ttf_draw_text(font, &second.surface, 2, 2, "\xE2\x82\xAC", 3, white(), none());
+
+    EXPECT_GT(ink_count(first), 0);
+    EXPECT_TRUE(same_pixels(first, second)) << "the euro sign draws the same after other high codepoints";
+}
+
+TEST_F(SapphireFontHighCodepoints, MixedStringDraws)
+{
+    ASSERT_NE(font, nullptr);
+
+    /* ASCII and high codepoints together, in one string, in both orders. */
+    TestSurface ts;
+    sap_ttf_draw_text(font, &ts.surface, 2, 2, "A\xE2\x82\xAC" "B", 5, white(), none());
+
+    EXPECT_GT(ink_count(ts), 0);
+
+    int w = 0, h = 0;
+    sap_ttf_measure(font, "A\xE2\x82\xAC" "B", 5, &w, &h);
+    int w_plain = 0, h_plain = 0;
+    sap_ttf_measure(font, "AB", 2, &w_plain, &h_plain);
+    EXPECT_GT(w, w_plain) << "the euro sign adds its advance";
+}

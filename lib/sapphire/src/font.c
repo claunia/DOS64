@@ -60,7 +60,8 @@ struct sap_ttf_font
     int       descent;       ///< Scaled descent in pixels (negative).
     int       line_gap;      ///< Scaled line gap in pixels.
     sap_gpos *gpos;          ///< GPOS kerning, NULL when the font has none.
-    ttf_glyph cache[TTF_CACHE_SIZE]; ///< Per-codepoint glyph cache.
+    ttf_glyph cache[TTF_CACHE_SIZE]; ///< Per-codepoint glyph cache, for the first TTF_CACHE_SIZE codepoints.
+    ttf_glyph scratch;       ///< A higher codepoint's glyph, rasterized on every call.
 };
 
 /** Finds a table in the font's directory; the font has passed sap_ttf_check(), so the directory is
@@ -120,14 +121,19 @@ static bool glyph_bit(const ttf_glyph *g, int col, int row)
 /** Rasterizes and caches the glyph for @p codepoint. Returns the cached entry. */
 static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
 {
-    int idx = codepoint < TTF_CACHE_SIZE ? (int)codepoint : 0xFFFD;
+    /* The cache holds the first TTF_CACHE_SIZE codepoints, indexed by codepoint. A higher codepoint is
+     *  rasterized into the scratch entry on every call: caching it would take a slot per codepoint, and
+     *  indexing the cache with it would read far outside the array (D269). */
+    bool      cached = codepoint < TTF_CACHE_SIZE;
+    ttf_glyph *g     = cached ? &font->cache[codepoint] : &font->scratch;
 
-    if(idx >= TTF_CACHE_SIZE) idx = 0xFFFD;
-    if(idx < 0) idx = 0;
+    if(cached && g->valid) return g;
 
-    ttf_glyph *g = &font->cache[idx];
-
-    if(g->valid) return g;
+    if(!cached)
+    {
+        free(g->bitmap);  /* the scratch entry's previous glyph */
+        memset(g, 0, sizeof(*g));
+    }
 
     int glyph_index = stbtt_FindGlyphIndex(&font->info, (int)codepoint);
 
@@ -212,6 +218,7 @@ void sap_ttf_free(sap_ttf_font *font)
     for(int i = 0; i < TTF_CACHE_SIZE; i++)
         free(font->cache[i].bitmap);
 
+    free(font->scratch.bitmap);
     sap_gpos_free(font->gpos);
     free(font);
 }
