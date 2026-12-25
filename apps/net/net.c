@@ -25,16 +25,16 @@
  * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
  * kernel gives NET LOGON's logon. The name's form tells the client (netname.c): \\server\share and smb:// are
  * SMB.IFS's, server:/export and nfs:// NFS.IFS's, server:volume and afp:// AFP.IFS's, vboxsf://folder, a folder
- * VirtualBox's host shares, VBOXSF.IFS's, and .host:/share, a folder VMware shares, VMHGFS.IFS's; /DELETE detaches a
- * drive from the driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as when it names none,
- * and NET LOGOFF disconnects everything. NET VIEW lists a server's shares, exports or volumes, or VirtualBox's or
- * VMware's folders, NET PASSWORD changes a password on it, and NET TIME shows its clock and sets this one's, each a
- * function of the server's client sent with OS/2's DosFSCtl, given NET LOGON's logon too. NET CONFIG shows the
- * workstation; NET START and NET STOP start and stop the workstation, which is the kernel's and always there, and NET
- * START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and asks to unload through
- * its multiplex service; NET SHARE lists, adds and removes the shares of that server, which keeps them in SERVER.INI,
- * and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi networks (wifi_cmd.c,
- * wifi_ui.c). Errors are told as the Network Client tells them, with their numbers.
+ * VirtualBox's host shares, VBOXSF.IFS's, and .host:/share or vmware://share, a folder VMware shares, VMHGFS.IFS's;
+ * /DELETE detaches a drive from the driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as
+ * when it names none, and NET LOGOFF disconnects everything. NET VIEW lists a server's shares, exports or volumes, or
+ * VirtualBox's or VMware's folders, NET PASSWORD changes a password on it, and NET TIME shows its clock and sets this
+ * one's, each a function of the server's client sent with OS/2's DosFSCtl, given NET LOGON's logon too. NET CONFIG
+ * shows the workstation; NET START and NET STOP start and stop the workstation, which is the kernel's and always there,
+ * and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and asks to unload
+ * through its multiplex service; NET SHARE lists, adds and removes the shares of that server, which keeps them in
+ * SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi networks
+ * (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their numbers.
  */
 
 #include <dos64/dos64.h>
@@ -345,7 +345,8 @@ static int use(int argc, char **argv)
                  "NET USE drive: | LPTn: /DELETE\n"
                  "name: \\\\server\\share or smb://server/share (SMB), server:/export or\n"
                  "nfs://server/export (NFS), server:volume or afp://server/volume (AFP),\n"
-                 "vboxsf://folder (VirtualBox's shared folders), .host:/share (VMware's)");
+                 "vboxsf://folder (VirtualBox's shared folders), .host:/share or\n"
+                 "vmware://share (VMware's)");
             return 1;
         }
     }
@@ -737,7 +738,7 @@ static int view(int argc, char **argv)
                  "NET VIEW server: | nfs://server\n"
                  "NET VIEW afp://server [/USER:name]\n"
                  "NET VIEW vboxsf://\n"
-                 "NET VIEW .host:");
+                 "NET VIEW .host: | vmware://");
             return 1;
         }
         else if(!server_of(argv[i], &named, NETNAME_NONE, ""))
@@ -1335,7 +1336,7 @@ static void help(const char *command)
              "  server:volume or afp://server/volume    an AFP volume, through AFP.IFS\n"
              "  vboxsf://folder                         a folder VirtualBox's host shares,\n"
              "                                          through VBOXSF.IFS\n"
-             "  .host:/share                            a VMware shared folder, through\n"
+             "  .host:/share or vmware://share          a VMware shared folder, through\n"
              "                                          VMHGFS.IFS\n"
              "A server's name has more than one letter. An afp:// name may give the user,\n"
              "the logon method and the port, never the password, as\n"
@@ -1379,7 +1380,7 @@ static void help(const char *command)
              "NET VIEW server: | nfs://server\n"
              "NET VIEW afp://server [/USER:name]\n"
              "NET VIEW vboxsf://\n"
-             "NET VIEW .host:\n"
+             "NET VIEW .host: | vmware://\n"
              "\n"
              "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.\n"
              "server: or nfs://server lists an NFS server's exports, through NFS.IFS,\n"

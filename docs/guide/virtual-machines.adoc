@@ -93,7 +93,7 @@ another computer it says so and is not loaded. It needs no network card.
 ==== Connecting a Shared Folder
 
 indexterm:[NET USE,VMware shared folders]
-To list the folders VMware shares, type `NET VIEW .host:`:
+To list the folders VMware shares, type `NET VIEW .host:` (or `NET VIEW vmware://`):
 
 ----
 C:\>NET VIEW .host:
@@ -112,10 +112,10 @@ virtual machines name it. For example, to connect Projects as drive V:, type:
 NET USE V: .host:/Projects
 ----
 
-`.host:/Projects/Letters` connects the directory Letters of Projects as the drive's root, and `.host:/` alone connects
-every shared folder at once, each a directory of the drive; those directories cannot be renamed or deleted. No user
-or password is asked for: VMware shares the folders with this virtual machine alone. `NET USE V: /DELETE` disconnects
-the drive.
+`vmware://Projects` is the same folder, written as a URL. `.host:/Projects/Letters` connects the directory Letters of
+Projects as the drive's root, and `.host:/` alone connects every shared folder at once, each a directory of the drive;
+those directories cannot be renamed or deleted. No user or password is asked for: VMware shares the folders with this
+virtual machine alone. `NET USE V: /DELETE` disconnects the drive.
 
 ==== How a Shared Folder Differs from a Disk
 

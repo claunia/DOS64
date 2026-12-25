@@ -29,7 +29,8 @@
  * method and port, and decodes its %XX escapes; NET checks the escapes are whole and refuses a password, which never
  * belongs in the name. vboxsf:// names no server but a folder of the virtual machine's host, which VBOXSF.IFS reads,
  * its %XX escapes checked whole as afp://'s are. A server named ".host", a name no network's computer has, is VMware's:
- * .host:/share is a shared folder of VMHGFS.IFS's, and .host:/ the host's root, whose directories are the shares.
+ * .host:/share is a shared folder of VMHGFS.IFS's, and .host:/ the host's root, whose directories are the shares;
+ * vmware://share is the same folder, VMware's URL form, sent as typed.
  */
 
 #include "netname.h"
@@ -331,6 +332,24 @@ static netname_status read_vboxsf(const char *text, bool server, netname *out)
     return NETNAME_OK;
 }
 
+/** Reads vmware://share[/path], or vmware:// alone when @p server: a folder VMware shares, as typed. */
+static netname_status read_vmware(const char *text, bool server, netname *out)
+{
+    const char *share  = text + 9;
+    const char *slash  = strchr(share, '/');
+    size_t      length = slash ? (size_t)(slash - share) : strlen(share);
+
+    if(server && (length || (slash && !path_empty(slash)))) return NETNAME_SHARE;
+
+    if(!server && !length) return NETNAME_NO_SHARE;
+
+    if(strchr(share, '\\')) return NETNAME_UNKNOWN;
+
+    out->client = NETNAME_VMHGFS;
+    strcpy(out->name, text);
+    return NETNAME_OK;
+}
+
 static netname_status read_name(const char *text, bool server, netname *out)
 {
     memset(out, 0, sizeof(*out));
@@ -348,6 +367,8 @@ static netname_status read_name(const char *text, bool server, netname *out)
     if(starts(text, "afp://")) return read_url(text, 6, NETNAME_AFP, server, out);
 
     if(starts(text, "vboxsf://")) return read_vboxsf(text, server, out);
+
+    if(starts(text, "vmware://")) return read_vmware(text, server, out);
 
     if(text[0] == '\\' || text[0] == '/') return NETNAME_UNKNOWN;
 
@@ -392,12 +413,14 @@ const char *netname_fsd(netname_client client)
 
 char *netname_message(netname_status status, const char *text, bool server, char *line, size_t size)
 {
-    const char *forms = server ? "A server is named \\\\server or smb://server for SMB, server: or nfs://server for "
-                                 "NFS, afp://server for AFP, VirtualBox's host vboxsf://, and .host: for VMware's "
-                                 "shared folders."
-                               : "NET USE takes \\\\server\\share or smb://server/share for SMB, server:/export or "
-                                 "nfs://server/export for NFS, server:volume or afp://server/volume for AFP, "
-                                 "vboxsf://folder for VirtualBox's shared folders, and .host:/share for VMware's.";
+    const char *forms = server
+                            ? "A server is named \\\\server or smb://server for SMB, server: or nfs://server for "
+                              "NFS, afp://server for AFP, VirtualBox's host vboxsf://, and .host: or vmware:// for "
+                              "VMware's shared folders."
+                            : "NET USE takes \\\\server\\share or smb://server/share for SMB, server:/export or "
+                              "nfs://server/export for NFS, server:volume or afp://server/volume for AFP, "
+                              "vboxsf://folder for VirtualBox's shared folders, and .host:/share or vmware://share for "
+                              "VMware's.";
     bool        nfs   = starts(text, "nfs://");
 
     switch(status)

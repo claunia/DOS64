@@ -1277,7 +1277,8 @@ DOS64 which kind of server it is, and so which of its network clients connects t
 |A folder VirtualBox shares with the virtual machine DOS64 runs in (see <<vm-virtualbox>>)
 |VBOXSF.IFS
 
-|`.host:/share`
+|`.host:/share` +
+`vmware://share`
 |A folder VMware shares with its virtual machine (see <<vm-vmware-folders>>)
 |VMHGFS.IFS
 |===
@@ -1310,8 +1311,8 @@ the user you logged on as, with the strongest method both computers know, to por
 
 NET VIEW, NET TIME and NET PASSWORD name a server alone in the same way: `\\server` or `smb://server`, `server:` or
 `nfs://server` (NET VIEW only), and `afp://server`; NET VIEW `vboxsf://` lists VirtualBox's folders and NET VIEW
-`.host:` VMware's. When the client a name needs is not loaded, NET says `Error 280` and which one to load: SMB.IFS,
-NFS.IFS, AFP.IFS, VBOXSF.IFS or VMHGFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+`.host:` or `vmware://` VMware's. When the client a name needs is not loaded, NET says `Error 280` and which one to
+load: SMB.IFS, NFS.IFS, AFP.IFS, VBOXSF.IFS or VMHGFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
 
 === Sharing Your Files with Other Computers
 

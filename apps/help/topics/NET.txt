@@ -31,7 +31,7 @@ VBOXSF.IFS for VirtualBox's shared folders, or VMHGFS.IFS for VMware's:
         vboxsf://folder         A folder VirtualBox shares, through
                                 VBOXSF.IFS.
         .host:/share            A VMware shared folder, through
-                                VMHGFS.IFS.
+        vmware://share          VMHGFS.IFS.
   NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
       Gives the user NET USE connects as.
   NET LOGOFF [/YES]
@@ -40,7 +40,7 @@ VBOXSF.IFS for VirtualBox's shared folders, or VMHGFS.IFS for VMware's:
   NET VIEW server: | nfs://server
   NET VIEW afp://server [/USER:name]
   NET VIEW vboxsf://
-  NET VIEW .host:
+  NET VIEW .host: | vmware://
       Lists a computer's shares, an NFS server's exports, an AFP server's
       volumes, or the folders VirtualBox or VMware shares.
   NET PASSWORD [oldpassword [newpassword]]
@@ -153,7 +153,8 @@ virtual machine, through VMHGFS.IFS, named as VMware's own guests name it:
 the name .host, a colon, a slash and the folder's name, as in the command
 NET USE V: .host:/Projects. A directory below it may follow, and .host:/
 alone connects every shared folder at once, each a directory of the drive.
-No user or password is used. See <VMHGFS.IFS>.
+vmware://Projects is the same folder, named as a URL. No user or password
+is used. See <VMHGFS.IFS>.
 
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
@@ -182,7 +183,8 @@ NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
 NET VIEW server: or nfs://server asks NFS.IFS for an NFS server's exports,
 each listed by its path with the computers it is offered to, and NET VIEW
 afp://server asks AFP.IFS for an AFP server's volumes, NET VIEW vboxsf://
-VBOXSF.IFS for VirtualBox's folders, and NET VIEW .host: VMHGFS.IFS for
+VBOXSF.IFS for VirtualBox's folders, and NET VIEW .host: (or vmware://)
+VMHGFS.IFS for
 VMware's. NET PASSWORD and
 NET TIME, which NFS does not have, use the computer of the first network
 drive connected to a share when none is named. NET TIME /SET asks
