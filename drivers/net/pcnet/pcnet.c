@@ -36,6 +36,8 @@
 #include <linux/netdevice.h>
 #include <linux/pci.h>
 
+#include "pcnet.h"
+
 /// Ports, in 16-bit mode.
 #define REG_APROM 0x00
 #define REG_RDP   0x10
@@ -43,24 +45,7 @@
 #define REG_RESET 0x14
 #define REG_BDP   0x16
 
-#define CSR0_INIT 0x0001
-#define CSR0_STRT 0x0002
-#define CSR0_STOP 0x0004
-#define CSR0_TDMD 0x0008
-#define CSR0_IENA 0x0040
-#define CSR0_INTR 0x0080
-#define CSR0_IDON 0x0100
-#define CSR0_TINT 0x0200
-#define CSR0_RINT 0x0400
-#define CSR0_MERR 0x0800
-#define CSR0_MISS 0x1000
-#define CSR0_CERR 0x2000
-#define CSR0_BABL 0x4000
-#define CSR0_ACK  (CSR0_IDON | CSR0_TINT | CSR0_RINT | CSR0_MERR | CSR0_MISS | CSR0_CERR | CSR0_BABL)
-
-#define CSR4_APAD_XMT 0x0800  ///< The chip pads short frames.
-#define CSR4_DMAPLUS  0x4000
-#define CSR15_PROM    0x8000
+#define CSR15_PROM 0x8000
 
 #define BCR20_SSIZE32_SWSTYLE2 0x0002
 
@@ -147,7 +132,7 @@ static void reset(struct pcnet *p)
     inw((u16)(p->port + REG_RESET));
     udelay(10);
     write_bcr(p, 20, BCR20_SSIZE32_SWSTYLE2);
-    write_csr(p, 0, CSR0_STOP);
+    write_csr(p, 0, PCNET_CSR0_STOP);
 }
 
 static void init_rings(struct pcnet *p)
@@ -194,18 +179,18 @@ static int start_chip(struct pcnet *p)
 
     write_csr(p, 1, (u16)block);
     write_csr(p, 2, (u16)(block >> 16));
-    write_csr(p, 4, CSR4_APAD_XMT | CSR4_DMAPLUS);
-    write_csr(p, 0, CSR0_INIT);
+    write_csr(p, 4, PCNET_CSR4_SETUP);
+    write_csr(p, 0, PCNET_CSR0_INIT);
 
-    for(int i = 0; i < 1000 && !(read_csr(p, 0) & CSR0_IDON); i++) udelay(10);
+    for(int i = 0; i < 1000 && !(read_csr(p, 0) & PCNET_CSR0_IDON); i++) udelay(10);
 
-    if(!(read_csr(p, 0) & CSR0_IDON))
+    if(!(read_csr(p, 0) & PCNET_CSR0_IDON))
     {
         dev_err(&p->pdev->dev, "the chip does not take its initialization block");
         return -EIO;
     }
 
-    write_csr(p, 0, CSR0_IDON | CSR0_STRT | CSR0_IENA);
+    write_csr(p, 0, PCNET_CSR0_IDON | PCNET_CSR0_STRT | PCNET_CSR0_IENA);
     return 0;
 }
 
@@ -281,7 +266,7 @@ static int pcnet_poll(struct napi_struct *napi, int budget)
     if(done < budget)
     {
         napi_complete_done(napi, done);
-        write_csr(p, 0, CSR0_IENA);
+        write_csr(p, 0, PCNET_CSR0_IENA);
     }
 
     return done;
@@ -293,16 +278,19 @@ static irqreturn_t pcnet_interrupt(int irq, void *context)
     struct pcnet *p = context;
     (void)irq;
 
-    u16 csr0 = read_csr(p, 0);
+    u16       csr0 = read_csr(p, 0);
+    pcnet_ack ack;
 
-    if(!(csr0 & CSR0_INTR) || csr0 == 0xFFFF) return IRQ_NONE;
+    if(!pcnet_acknowledge(csr0, read_csr(p, 4), &ack)) return IRQ_NONE;
 
-    if(csr0 & CSR0_MISS) p->netdev->stats.rx_missed_errors++;
+    if(csr0 & PCNET_CSR0_MISS) p->netdev->stats.rx_missed_errors++;
 
-    if(csr0 & CSR0_MERR) netdev_err(p->netdev, "memory error (CSR0 %04x)", csr0);
+    if(csr0 & PCNET_CSR0_MERR) netdev_err(p->netdev, "memory error (CSR0 %04x)", csr0);
 
     // Acknowledged, with interrupts off until the poll is done.
-    write_csr(p, 0, csr0 & CSR0_ACK);
+    if(ack.csr4_write) write_csr(p, 4, ack.csr4);
+
+    write_csr(p, 0, ack.csr0);
     napi_schedule(&p->napi);
     return IRQ_HANDLED;
 }
@@ -340,7 +328,7 @@ static netdev_tx_t pcnet_xmit(struct sk_buff *skb, struct net_device *netdev)
 
     p->tx_next = (slot + 1) % TX_SLOTS;
     p->tx_busy++;
-    write_csr(p, 0, CSR0_TDMD | CSR0_IENA);
+    write_csr(p, 0, PCNET_CSR0_TDMD | PCNET_CSR0_IENA);
 
     if(p->tx_busy == TX_SLOTS) netif_stop_queue(netdev);
 
@@ -372,7 +360,7 @@ static int pcnet_stop(struct net_device *netdev)
 {
     struct pcnet *p = netdev_priv(netdev);
 
-    write_csr(p, 0, CSR0_STOP);
+    write_csr(p, 0, PCNET_CSR0_STOP);
     netif_stop_queue(netdev);
     napi_disable(&p->napi);
     netif_carrier_off(netdev);
