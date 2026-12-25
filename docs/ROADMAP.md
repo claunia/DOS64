@@ -2327,7 +2327,7 @@ driver was merged.
 ## M31. More network file systems
 
 Network drives beyond SMB's of M15, each an installable file system as SMB's is (M30): NFS's exports from Unix
-servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare and macOS servers.
+servers and AFP's volumes from AppleShare and macOS servers.
 
 - [x] `NET USE`'s names of network drives, each telling which client takes it (the user's rule): SMB's `\\SERVER\SHARE`
       and `smb://server.domain/share`; NFS's `server:/var/log` and `nfs://server.domain/share`; AFP's `server:share`, a
@@ -2366,25 +2366,6 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [x] LEMU scenario: an export of the host by an NFS server that runs without root (nfs-ganesha or unfs3), NFSv3
         and NFSv4, mapped to a drive: `DIR`, `COPY` and `XCOPY` both ways with long names, locks between two
         programs
-- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
-      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. QUIC (RFC 9000, 9001) is not written
-      from scratch: it is Microsoft's msquic (MIT), ported to DOS64 as its own platforms are, through its platform
-      abstraction layer, and not through a POSIX shim (D109, D111). The server's certificate is checked as
-      `<dos64/tls.h>` checks one, against the root certificates and the imported CAs, and taken when it matches an
-      acceptance in `ACCEPTED.TXT` (SMB.IFS reads it with `sdk/tls/store.c`); SMB.IFS cannot ask the user, so `NET USE`
-      shows the refused certificate and asks whether to accept it once or always, then tries again
-  - [ ] Add msquic as a `third_party/msquic` submodule; document the pinned version, its license and its own
-        submodules' licenses. First a decision in the log: where QUIC runs, inside SMB.IFS with a platform layer on
-        the kernel's driver interface (as Windows' msquic.sys runs in its kernel) or elsewhere, and which of msquic's
-        TLS backends it takes: they are Schannel and OpenSSL's QUIC API (OpenSSL 3.5's, or the quictls fork), not
-        mbedTLS, which DOS64's TLS uses
-  - [ ] The TLS backend msquic needs: OpenSSL ported to DOS64's API with its QUIC TLS API (the port ClamAV's task
-        lists too), or a backend of msquic's on mbedTLS if mbedTLS has gained what QUIC's handshake needs
-  - [ ] msquic's DOS64 platform layer: its datapath on DOS64's UDP (the kernel's for SMB.IFS), its threads, locks,
-        events and timers on DOS64's, its random numbers and time, and its crypto through the TLS backend chosen
-  - [ ] SMB.IFS's QUIC transport: SMB2's messages over a QUIC stream, as Windows and Samba carry them, beside its TCP
-        one, chosen by `NET USE \\server\share /TRANSPORT:QUIC` or when port 445 cannot be reached, with the
-        certificate's checks and acceptance above
 - [x] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
   - [x] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
@@ -2435,9 +2416,8 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         forks and Finder information, names in AFP 2's Macintosh encodings and the code page, and what goes wrong and
         how to tell
 
-**Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4), a Samba share over QUIC and a Netatalk
-volume are each mapped to a drive letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names
-included.
+**Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4) and a Netatalk volume are each mapped to a drive
+letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names included.
 
 ---
 

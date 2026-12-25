@@ -2838,23 +2838,22 @@ wrong-host certificates are refused with their reasons, as is the local test ser
 ### D152: Accepted certificates and imported CAs in \DOS64\CERTS
 
 2026-12-18. `<dos64/tls.h>` takes a server certificate that no root certificate vouches for (self-signed, a private
-CA's, expired, for another name) when the user accepted that very certificate, by its SHA-256 fingerprint, for that
-host and port. The handshake checks the certificate in mbedTLS's optional mode, so that it ends even when the check
-fails; before any data goes, the check's result is then looked at, and a failed certificate is taken only when it
-matches an acceptance. Acceptances for the program's run are a list in memory, looked at first; lasting ones are
-`\DOS64\CERTS\ACCEPTED.TXT` on the boot drive, a text file of `host:port` and the fingerprint in browsers' colon
-form, with `;` and `#` comments, which `sdk/tls/store.c` reads and rewrites without system calls, so that a driver
-and the unit tests use it too. A refused certificate is kept for `dos64_tls_refused()`: host, port, subject, issuer,
-validity, fingerprint, the reasons, and whether another certificate was accepted for that server, in which case
+CA's, expired, for another name) when the user accepted that very certificate, by its SHA-256 fingerprint, for that host
+and port. The handshake checks the certificate in mbedTLS's optional mode, so that it ends even when the check fails;
+before any data goes, the check's result is then looked at, and a failed certificate is taken only when it matches an
+acceptance. Acceptances for the program's run are a list in memory, looked at first; lasting ones are
+`\DOS64\CERTS\ACCEPTED.TXT` on the boot drive, a text file of `host:port` and the fingerprint in browsers' colon form,
+with `;` and `#` comments, which `sdk/tls/store.c` reads and rewrites without system calls, so that a driver and the
+unit tests use it too. A refused certificate is kept for `dos64_tls_refused()`: host, port, subject, issuer, validity,
+fingerprint, the reasons, and whether another certificate was accepted for that server, in which case
 `dos64_tls_error()` says it may be an impostor. `dos64_tls_accept()` accepts it once or always, the new acceptance
 replacing that server's earlier one; the program then connects again. Programs ask the user, as TLSTEST does (once,
 always, no). `dos64_tls_connect()` takes the server's port for that. A company's or private CA is imported by copying
 its PEM file into `\DOS64\CERTS`: without a file of the program's own, the roots are DOS64's bundle (or
 `%SSL_CERT_FILE%`) and every other `.PEM` file there. SMB over TCP has no certificates: the server is authenticated by
-NTLM, and its messages by signing; certificates come with SMB over QUIC, in M31, whose SMB.SYS would read the
-same store, `NET USE` asking the user. Tested with TLSTEST against OpenSSL's s_server: refused, once (asked again on
-the next run), always (not asked again, ACCEPTED.TXT written), a changed certificate refused over TLS 1.2, an imported
-CA trusted while www.google.com still verifies, and a wrong name refused even under the imported CA.
+NTLM, and its messages by signing. Tested with TLSTEST against OpenSSL's s_server: refused, once (asked again on the
+next run), always (not asked again, ACCEPTED.TXT written), a changed certificate refused over TLS 1.2, an imported CA
+trusted while www.google.com still verifies, and a wrong name refused even under the imported CA.
 
 ### D153: TELNET, a terminal emulator of its own on the text screen
 
