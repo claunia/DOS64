@@ -85,6 +85,19 @@ extern "C"
     size_t shell_listed_given(const char *path, const char *short_path, const nls_codepage *codepage, char *out,
                               size_t size);
 
+    /** Tells whether @p alias, an 8.3 name in UTF-8, is taken in the directory where an alias is being made. */
+    typedef bool (*shell_alias_taken)(void *context, const char *alias);
+
+    /**
+     * The 8.3 alias @p name gets when it is made in a directory, in UTF-8 in @p out (always terminated), as DOS64's
+     * file systems make aliases (lib/fs's fs_alias_make(), the way Windows makes them), so that a name not there yet,
+     * as a file about to be restored, can be listed by the alias it will have. @p taken (NULL when nothing is taken)
+     * tells which 8.3 names the directory has. Built from src/madealias.c with lib/fs's names.c.
+     * @return false when no alias can be made, with @p name in @p out.
+     */
+    bool shell_made_alias(const char *name, const nls_codepage *codepage, shell_alias_taken taken, void *context,
+                          char *out, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -59,6 +59,14 @@ extern "C"
      */
     const char *shell_list_new_path(const char *path, const char *alias, char *out, size_t size);
 
+    /**
+     * shell_list_path() for a path whose last names are not there yet, as directories and a file about to be restored
+     * or put back: each of those the code page does not spell by the alias it will get, made as DOS64's file systems
+     * make them, unique in its directory where that directory is there (shell_made_alias()). Build src/listmade.c,
+     * with src/madealias.c and lib/fs's names.c, for it. @return @p out.
+     */
+    const char *shell_list_made_path(const char *path, char *out, size_t size);
+
     /** The full path of @p path, as DOS64_SYS_TRUENAME gives it, as a listing shows it, in @p out; @return @p out. */
     const char *shell_list_full_path(const char *path, char *out, size_t size);
 

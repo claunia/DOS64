@@ -203,3 +203,33 @@ TEST(ListedNames, PathsAsGivenTakeTheAliasesOfTheirNamesFromTheEnd)
     EXPECT_EQ(shell_listed_given((greek + "\\" + beta).c_str(), full, cp437, out, 12), 8u);
     EXPECT_STREQ(out, "______~1");
 }
+
+static bool first_taken(void *context, const char *alias)
+{
+    ++*static_cast<int *>(context);
+    return std::string(alias).find("~1") != std::string::npos;
+}
+
+TEST(ListedNames, ANameNotThereYetGetsTheAliasItWillHave)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437);
+    char                out[64];
+    int                 asked = 0;
+
+    // Αλφα.txt and Ελληνικά, as DOS64's file systems alias them with code page 437.
+    EXPECT_TRUE(shell_made_alias("\xCE\x91\xCE\xBB\xCF\x86\xCE\xB1.txt", cp437, nullptr, nullptr, out, sizeof(out)));
+    EXPECT_STREQ(out, "__\xCE\xA6\xCE\xB1~1.TXT");
+    EXPECT_TRUE(shell_made_alias("\xCE\x95\xCE\xBB\xCE\xBB\xCE\xB7\xCE\xBD\xCE\xB9\xCE\xBA\xCE\xAC", cp437, nullptr,
+                                 nullptr, out, sizeof(out)));
+    EXPECT_STREQ(out, "______~1");
+
+    // Unique in its directory: the first numeric tail free.
+    EXPECT_TRUE(shell_made_alias("\xCE\x95\xCE\xBB\xCE\xBB\xCE\xB7\xCE\xBD\xCE\xB9\xCE\xBA\xCE\xAC", cp437, first_taken,
+                                 &asked, out, sizeof(out)));
+    EXPECT_STREQ(out, "______~2");
+    EXPECT_EQ(asked, 2);
+
+    // Without a code page there is no alias: the name itself.
+    EXPECT_FALSE(shell_made_alias("Plain.txt", nullptr, nullptr, nullptr, out, sizeof(out)));
+    EXPECT_STREQ(out, "Plain.txt");
+}
