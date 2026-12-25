@@ -23,7 +23,8 @@
  * A DOSBox drive class that does everything through DOS64's file API rather than the C library's view of a host
  * directory: names are DOS64's own, so a short name a DOS program sees is the one the file system stores, and
  * attributes, times, labels and free space are the file system's. DOSBox gives the drive paths relative to its root
- * in 8.3 names, which DOS64 takes as they are.
+ * in 8.3 names, in the bytes of the code page, as DOS programs give them; DOS64 takes them in UTF-8, and gives back
+ * names, labels and directories in UTF-8, which DOS programs see in the code page again.
  */
 
 #include "drive.h"
@@ -37,6 +38,7 @@
 #include "hardware/memory.h"
 #include "misc/cross.h"
 #include "misc/logging.h"
+#include "misc/unicode.h"
 
 #include <dos64.h>
 #include <ioctl.h>
@@ -52,6 +54,13 @@ namespace
 /** A DOS64 call for the DOS program: the critical errors it meets go to the program's INT 24h (D264). */
 int64_t sys(uint64_t number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f)
 { return VDM_CriticalCall(number, a, b, c, d, e, f, -DOS64_E_FAIL_ON_CRITICAL); }
+
+/** Text of DOS programs, in the code page's bytes, in UTF-8 for DOS64. */
+std::string to_utf8(const std::string &dos) { return dos_to_utf8(dos, DosStringConvertMode::NoSpecialCharacters); }
+
+/** DOS64's UTF-8 in the code page, for DOS programs; 8.3 names and labels are made in it, so they are spelled. */
+std::string to_dos(const std::string &utf8)
+{ return utf8_to_dos(utf8, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple); }
 
 /** DOS64's error as DOSBox's DOS error; returns false for the caller to pass on. */
 bool fail(int64_t result)
@@ -400,8 +409,8 @@ public:
                0) >= 0)
             std::memcpy(drive.label, now.label, sizeof(drive.label));
 
-        // DOS labels are 11 characters, with a dot after the eighth as DOSBox keeps them.
-        std::string name = drive.label;
+        // DOS labels are 11 characters, in the code page, with a dot after the eighth as DOSBox keeps them.
+        std::string name = to_dos(drive.label);
 
         if(name.size() > 8) name = name.substr(0, 8) + "." + name.substr(8, 3);
 
@@ -410,7 +419,7 @@ public:
     }
 
 private:
-    /** The DOS64 path of a path relative to the drive's root. */
+    /** The DOS64 path, in UTF-8, of a path relative to the drive's root, in the code page. */
     std::string full(const char *relative) const
     {
         std::string out = {letter, ':', '\\'};
@@ -418,7 +427,7 @@ private:
         // A single floppy drive's other letter asks for its diskette on the VDM's screen.
         VDM_FloppyLetter(static_cast<uint8_t>(letter - 'A'));
 
-        out += relative;
+        out += to_utf8(relative);
         return out;
     }
 
@@ -475,10 +484,12 @@ private:
 
             have_entry = false;
 
-            // DOS programs see the short name; a long name without one is left out.
-            const char *name = *found.short_name ? found.short_name : found.name;
+            // DOS programs see the short name, in the code page: its UTF-8 bytes were longer than the DTA's 13 for
+            // characters above 7Fh, which left the entry out, or showed them as other characters. A long name without
+            // one is left out.
+            const std::string name = to_dos(*found.short_name ? found.short_name : found.name);
 
-            if(std::strlen(name) >= DOS_NAMELENGTH_ASCII || !wild_file_cmp(name, pattern)) continue;
+            if(name.size() >= DOS_NAMELENGTH_ASCII || !wild_file_cmp(name.c_str(), pattern)) continue;
 
             const uint8_t attributes = found.info.attributes;
 
@@ -487,7 +498,7 @@ private:
                ((attributes & DOS64_ATTR_SYSTEM) && !search_attr.system))
                 continue;
 
-            dta.SetResult(name, static_cast<uint32_t>(found.info.size), packed_date(found.info.modified),
+            dta.SetResult(name.c_str(), static_cast<uint32_t>(found.info.size), packed_date(found.info.modified),
                           packed_time(found.info.modified), attributes);
             return true;
         }
@@ -513,7 +524,10 @@ int64_t VDM_NativeHandle(const DOS_File &file)
 bool VDM_IsDos64Drive(uint8_t drive)
 { return drive < Drives.size() && dynamic_cast<const Dos64Drive *>(Drives.at(drive).get()) != nullptr; }
 
-/** A drive's current directory as DOSBox keeps it: 8.3 names, without the drive and the first backslash. */
+/**
+ * A drive's current directory as DOSBox keeps it: 8.3 names in the code page, without the drive and the first
+ * backslash.
+ */
 static void follow_directory(DOS_Drive &drive, char letter)
 {
     char long_path[DOS_PATHLENGTH * 4], short_path[DOS_PATHLENGTH * 2];
@@ -522,10 +536,12 @@ static void follow_directory(DOS_Drive &drive, char letter)
            sizeof(long_path), 0, 0, 0) < 0 ||
        sys(DOS64_SYS_SHORT_NAME, reinterpret_cast<uint64_t>(long_path), reinterpret_cast<uint64_t>(short_path),
            sizeof(short_path), 0, 0, 0) < 0 ||
-       std::strlen(short_path) < 3 || std::strlen(short_path) - 3 >= DOS_PATHLENGTH)
+       std::strlen(short_path) < 3)
         return;
 
-    drive.SetDir(short_path + 3);
+    const std::string directory = to_dos(short_path + 3);
+
+    if(directory.size() < DOS_PATHLENGTH) drive.SetDir(directory.c_str());
 }
 
 bool VDM_MountDrive(uint8_t drive)
