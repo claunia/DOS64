@@ -25,8 +25,22 @@
 #include <dos64/pipe.h>
 
 #include <sapphire/sapphire.h>
+#include <sapphire/control.h>
 
 #include "sap_protocol.h"
+
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
 
 /** The colours, as the components define them; the bindings give them to programs. */
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
@@ -606,8 +620,108 @@ int sap_dialog_run(sap_handle *h, sap_object *tree)
 
 int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button)
 {
-    (void)h; (void)icon; (void)text; (void)buttons; (void)default_button;
-    return -1;
+    (void)icon;  /* TODO: draw the icon in the host's dialog_draw. */
+
+    /* Counts the lines of text and the buttons. */
+    int text_lines = 1;
+    for(const char *p = text; *p; p++)
+        if(*p == '\n') text_lines++;
+
+    int button_count = 1;
+    for(const char *p = buttons; *p; p++)
+        if(*p == '|') button_count++;
+
+    enum { MAX_LINES = 16, MAX_BUTTONS = 8, WIDTH = 360 };
+
+    if(text_lines > MAX_LINES) text_lines = MAX_LINES;
+    if(button_count > MAX_BUTTONS) button_count = MAX_BUTTONS;
+
+    int height = 20 + text_lines * 16 + 16 + 30;
+
+    /* Builds the tree: a root box, a text object a line, and a button a choice. The tree lives on this stack,
+     * which is fine for sap_dialog_run blocks until the host has finished reading it (D403, D404). */
+    static sap_object root, lines[MAX_LINES], btns[MAX_BUTTONS];
+    static char       line_text[MAX_LINES][128];
+    static char       btn_text[MAX_BUTTONS][32];
+
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.w    = WIDTH;
+    root.h    = height;
+
+    sap_object *prev = NULL;
+
+    /* Splits the text into lines. */
+    {
+        const char *start = text;
+        int         line  = 0;
+
+        for(const char *p = text;; p++)
+        {
+            if(*p == '\n' || *p == 0)
+            {
+                if(line >= MAX_LINES) break;
+
+                size_t len = (size_t)(p - start);
+                if(len >= sizeof(line_text[0])) len = sizeof(line_text[0]) - 1;
+                memcpy(line_text[line], start, len);
+                line_text[line][len] = 0;
+
+                memset(&lines[line], 0, sizeof(lines[line]));
+                lines[line].kind = SAP_OBJ_TEXT;
+                lines[line].x    = 16;
+                lines[line].y    = 20 + line * 16;
+                lines[line].h    = 16;
+                lines[line].text = line_text[line];
+                link_child(&root, &lines[line], prev);
+                prev = &lines[line];
+
+                line++;
+                if(*p == 0) break;
+                start = p + 1;
+            }
+        }
+    }
+
+    /* Splits the buttons. */
+    {
+        const char *start = buttons;
+        int         btn   = 0;
+        int         total_width = button_count * 90;
+        int         bx = (WIDTH - total_width) / 2;
+
+        for(const char *p = buttons;; p++)
+        {
+            if(*p == '|' || *p == 0)
+            {
+                if(btn >= MAX_BUTTONS) break;
+
+                size_t len = (size_t)(p - start);
+                if(len >= sizeof(btn_text[0])) len = sizeof(btn_text[0]) - 1;
+                memcpy(btn_text[btn], start, len);
+                btn_text[btn][len] = 0;
+
+                memset(&btns[btn], 0, sizeof(btns[btn]));
+                btns[btn].kind  = SAP_OBJ_BUTTON;
+                btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+                if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
+                btns[btn].x     = bx + btn * 90;
+                btns[btn].y     = height - 30;
+                btns[btn].w     = 80;
+                btns[btn].h     = 20;
+                btns[btn].text  = btn_text[btn];
+                btns[btn].value = (uintptr_t)btn;
+                link_child(&root, &btns[btn], prev);
+                prev = &btns[btn];
+
+                btn++;
+                if(*p == 0) break;
+                start = p + 1;
+            }
+        }
+    }
+
+    return sap_dialog_run(h, &root);
 }
 
 // ----- Resources

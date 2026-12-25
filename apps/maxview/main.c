@@ -33,6 +33,7 @@
 
 #include <dos64.h>
 #include <sapphire/sapphire.h>
+#include <sapphire/control.h>
 
 #include "accessory.h"
 #include "apps.h"
@@ -274,31 +275,65 @@ static accessories extras;
 static void overlay(gfx_rect r) { acc_paint(&extras, r); }
 
 /** A Help menu topic: the keys of one part of MAXVIEW, in two columns. */
-static void key_help(ui *u, const char *title, const char *intro, const char *const keys[][2], int count)
+static void key_help(const char *title, const char *intro, const char *const keys[][2], int count)
 {
     enum { MAX = 14, WIDTH = 528 };
 
-    ui_control c[1 + 2 * MAX + 1];
-    int        n = 0;
+    /* The dialog as a tree of sap_object's: a root box, the intro, two columns of text, and an OK button. */
+    static sap_object root, intro_obj, key_objs[2 * MAX], ok;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = title;
+    root.w    = WIDTH;
+    root.h    = 42 + count * 16 + 10;
 
-    c[n++] = (ui_control){UI_TEXT, 16, 10, 0, UI_LINE, intro};
+    sap_object *prev = NULL;
+
+    memset(&intro_obj, 0, sizeof(intro_obj));
+    intro_obj.kind = SAP_OBJ_TEXT;
+    intro_obj.x    = 16;
+    intro_obj.y    = 10;
+    intro_obj.h    = 16;
+    intro_obj.text = intro;
+    link_child(&root, &intro_obj, prev);
+    prev = &intro_obj;
 
     for(int i = 0; i < count && i < MAX; i++)
     {
-        c[n++] = (ui_control){UI_TEXT, 16, 42 + i * UI_LINE, 0, UI_LINE, keys[i][0]};
-        c[n++] = (ui_control){UI_TEXT, 208, 42 + i * UI_LINE, 0, UI_LINE, keys[i][1]};
+        memset(&key_objs[2 * i], 0, sizeof(key_objs[2 * i]));
+        key_objs[2 * i].kind = SAP_OBJ_TEXT;
+        key_objs[2 * i].x    = 16;
+        key_objs[2 * i].y    = 42 + i * 16;
+        key_objs[2 * i].h    = 16;
+        key_objs[2 * i].text = keys[i][0];
+        link_child(&root, &key_objs[2 * i], prev);
+        prev = &key_objs[2 * i];
+
+        memset(&key_objs[2 * i + 1], 0, sizeof(key_objs[2 * i + 1]));
+        key_objs[2 * i + 1].kind = SAP_OBJ_TEXT;
+        key_objs[2 * i + 1].x    = 208;
+        key_objs[2 * i + 1].y    = 42 + i * 16;
+        key_objs[2 * i + 1].h    = 16;
+        key_objs[2 * i + 1].text = keys[i][1];
+        link_child(&root, &key_objs[2 * i + 1], prev);
+        prev = &key_objs[2 * i + 1];
     }
 
-    c[n++] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+    memset(&ok, 0, sizeof(ok));
+    ok.kind  = SAP_OBJ_BUTTON;
+    ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    ok.text  = "&OK";
+    ok.w     = 64;
+    ok.h     = 20;
+    ok.x     = (WIDTH - 64) / 2;
+    ok.y     = root.h - 30;
+    ok.value = 0;
+    link_child(&root, &ok, prev);
 
-    ui_dialog d = {title, WIDTH, 42 + count * UI_LINE + 10, c, n,
-        "The Help menu has the keys of the\nmenus, the dialogs, the windows and\nthe trees; each dialog has its own\n"
-        "help too, with F1 or its ? button."};
-
-    ui_dialog_run(u, &d);
+    sap_dialog_run(the_sap, &root);
 }
 
-static void help_topic(ui *u, int command)
+static void help_topic(int command)
 {
     static const char *const menus[][2] = {
         {"Alt+letter", "drop down the menu of that letter"},
@@ -351,7 +386,7 @@ static void help_topic(ui *u, int command)
         {"Home or End", "go to the first or the last"},
     };
 
-#define TOPIC(t, i, a) key_help(u, t, i, a, (int)(sizeof(a) / sizeof(a[0])))
+#define TOPIC(t, i, a) key_help(t, i, a, (int)(sizeof(a) / sizeof(a[0])))
 
     if(command == CMD_HELP_MENUS)
         TOPIC("Help on Menus", "These keys work with the menus:", menus);
@@ -366,7 +401,7 @@ static void help_topic(ui *u, int command)
 }
 
 /** The ViewMAX menu's Information: MAXVIEW's, and DOS64's version. */
-static void information(ui *u)
+static void information(void)
 {
     unsigned dos;
     int64_t  version = dos64_version(&dos);
@@ -379,18 +414,43 @@ static void information(ui *u)
              (unsigned)(version >> 8) & 0xFF, (unsigned)(version & 0xFF));
     snprintf(lines[5], sizeof(lines[5]), "%s", line);
 
-    enum { WIDTH = 320 };
+    enum { WIDTH = 320, HEIGHT = 12 + 8 * 16 + 12 };
 
-    ui_control c[9];
+    /* The dialog as a tree of sap_object's (D344, D402): a root box, a text object a line, and an OK button.
+     * The host reads the tree in this program's memory (D403) and runs the dialog (D404). */
+    static sap_object root, text[8], ok;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "MAXVIEW";
+    root.w    = WIDTH;
+    root.h    = HEIGHT;
 
+    sap_object *prev = NULL;
     for(int i = 0; i < 8; i++)
-        c[i] = (ui_control){UI_TEXT, (WIDTH - (int)strlen(lines[i]) * 8) / 2, 12 + i * UI_LINE, 0, UI_LINE, lines[i]};
+    {
+        memset(&text[i], 0, sizeof(text[i]));
+        text[i].kind = SAP_OBJ_TEXT;
+        text[i].x    = (WIDTH - (int)strlen(lines[i]) * 8) / 2;
+        text[i].y    = 12 + i * 16;
+        text[i].w    = (int)strlen(lines[i]) * 8;
+        text[i].h    = 16;
+        text[i].text = lines[i];
+        link_child(&root, &text[i], prev);
+        prev = &text[i];
+    }
 
-    c[8] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+    memset(&ok, 0, sizeof(ok));
+    ok.kind  = SAP_OBJ_BUTTON;
+    ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    ok.text  = "&OK";
+    ok.w     = 64;
+    ok.h     = 20;
+    ok.x     = (WIDTH - 64) / 2;
+    ok.y     = HEIGHT - 30;
+    ok.value = 0;
+    link_child(&root, &ok, prev);
 
-    ui_dialog d = {"MAXVIEW", WIDTH, 12 + 8 * UI_LINE + 12, c, 9, NULL};
-
-    ui_dialog_run(u, &d);
+    sap_dialog_run(the_sap, &root);
 }
 
 /** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it.
@@ -398,7 +458,7 @@ static void information(ui *u)
 static void run(const char *folder, const char *command, bool wait)
 {
     (void)folder; (void)command; (void)wait;
-    ui_alert(desktop.u, UI_ICON_NOTE, "Running DOS programs from MAXVIEW\nis not there yet in the Sapphire\nversion.",
+    sap_dialog_alert(the_sap, SAP_ICON_NOTE, "Running DOS programs from MAXVIEW\nis not there yet in the Sapphire\nversion.",
              "&OK", 0);
 }
 
@@ -457,39 +517,148 @@ static void preferences(view *v)
 {
     ui        *u = v->u;
     view_prefs p = v->prefs;
-    ui_control c[] = {
-        {UI_GROUP, 8, 6, 440, 66, "Safety"},
-        {UI_CHECK, 24, 26, 180, 16, "Confirm &deletes", p.confirm_deletes},
-        {UI_CHECK, 208, 26, 200, 16, "Confirm &overwrites", p.confirm_overwrites},
-        {UI_CHECK, 24, 48, 180, 16, "Confirm &copies", p.confirm_copies},
-        {UI_CHECK, 208, 48, 220, 16, "Save configuration on e&xit", p.save_on_exit},
-        {UI_GROUP, 8, 80, 440, 104, "System"},
-        {UI_CHECK, 24, 100, 180, 16, "Sound &effects", p.sound},
-        {UI_CHECK, 208, 100, 220, 16, "Click to drop down &menus", u->click_menus},
-        {UI_GROUP, 24, 124, 408, 48, "Double Click Speed:"},
-        {UI_RADIO, 40, 146, 64, 16, "S&low", p.double_click == 1, 0, 1},
-        {UI_RADIO, 112, 146, 40, 16, "&2", p.double_click == 2, 0, 1},
-        {UI_RADIO, 184, 146, 40, 16, "&3", p.double_click == 3, 0, 1},
-        {UI_RADIO, 256, 146, 40, 16, "&4", p.double_click == 4, 0, 1},
-        {UI_RADIO, 328, 146, 64, 16, "F&ast", p.double_click == 5, 0, 1},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+
+    /* The dialog as a flat tree of sap_object's (D344, D402): a root box, frame objects for the groups, and the
+     * controls as direct children. The host reads the tree in this program's memory (D403), runs the dialog, and
+     * changes the objects' state as the user interacts; this program reads the state back after. */
+    static sap_object root;
+    static sap_object frame_safety, frame_system, frame_speed;
+    static sap_object chk_deletes, chk_overwrites, chk_copies, chk_save_exit;
+    static sap_object chk_sound, chk_click_menus;
+    static sap_object rad_slow, rad_2, rad_3, rad_4, rad_fast;
+    static sap_object btn_cancel, btn_ok;
+
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Set Preferences";
+    root.w    = 456;
+    root.h    = 190;
+
+    sap_object *prev = NULL;
+
+    /* Safety group. */
+    memset(&frame_safety, 0, sizeof(frame_safety));
+    frame_safety.kind = SAP_OBJ_FRAME;
+    frame_safety.x = 8; frame_safety.y = 6; frame_safety.w = 440; frame_safety.h = 66;
+    frame_safety.text = "Safety";
+    link_child(&root, &frame_safety, prev); prev = &frame_safety;
+
+    memset(&chk_deletes, 0, sizeof(chk_deletes));
+    chk_deletes.kind = SAP_OBJ_CHECK;
+    chk_deletes.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_deletes.x = 24; chk_deletes.y = 26; chk_deletes.w = 180; chk_deletes.h = 16;
+    chk_deletes.text = "Confirm &deletes";
+    if(p.confirm_deletes) chk_deletes.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_deletes, prev); prev = &chk_deletes;
+
+    memset(&chk_overwrites, 0, sizeof(chk_overwrites));
+    chk_overwrites.kind = SAP_OBJ_CHECK;
+    chk_overwrites.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_overwrites.x = 208; chk_overwrites.y = 26; chk_overwrites.w = 200; chk_overwrites.h = 16;
+    chk_overwrites.text = "Confirm &overwrites";
+    if(p.confirm_overwrites) chk_overwrites.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_overwrites, prev); prev = &chk_overwrites;
+
+    memset(&chk_copies, 0, sizeof(chk_copies));
+    chk_copies.kind = SAP_OBJ_CHECK;
+    chk_copies.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_copies.x = 24; chk_copies.y = 48; chk_copies.w = 180; chk_copies.h = 16;
+    chk_copies.text = "Confirm &copies";
+    if(p.confirm_copies) chk_copies.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_copies, prev); prev = &chk_copies;
+
+    memset(&chk_save_exit, 0, sizeof(chk_save_exit));
+    chk_save_exit.kind = SAP_OBJ_CHECK;
+    chk_save_exit.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_save_exit.x = 208; chk_save_exit.y = 48; chk_save_exit.w = 220; chk_save_exit.h = 16;
+    chk_save_exit.text = "Save configuration on e&xit";
+    if(p.save_on_exit) chk_save_exit.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_save_exit, prev); prev = &chk_save_exit;
+
+    /* System group. */
+    memset(&frame_system, 0, sizeof(frame_system));
+    frame_system.kind = SAP_OBJ_FRAME;
+    frame_system.x = 8; frame_system.y = 80; frame_system.w = 440; frame_system.h = 104;
+    frame_system.text = "System";
+    link_child(&root, &frame_system, prev); prev = &frame_system;
+
+    memset(&chk_sound, 0, sizeof(chk_sound));
+    chk_sound.kind = SAP_OBJ_CHECK;
+    chk_sound.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_sound.x = 24; chk_sound.y = 100; chk_sound.w = 180; chk_sound.h = 16;
+    chk_sound.text = "Sound &effects";
+    if(p.sound) chk_sound.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_sound, prev); prev = &chk_sound;
+
+    memset(&chk_click_menus, 0, sizeof(chk_click_menus));
+    chk_click_menus.kind = SAP_OBJ_CHECK;
+    chk_click_menus.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_click_menus.x = 208; chk_click_menus.y = 100; chk_click_menus.w = 220; chk_click_menus.h = 16;
+    chk_click_menus.text = "Click to drop down &menus";
+    if(u->click_menus) chk_click_menus.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_click_menus, prev); prev = &chk_click_menus;
+
+    /* Double-click speed group. */
+    memset(&frame_speed, 0, sizeof(frame_speed));
+    frame_speed.kind = SAP_OBJ_FRAME;
+    frame_speed.x = 24; frame_speed.y = 124; frame_speed.w = 408; frame_speed.h = 48;
+    frame_speed.text = "Double Click Speed:";
+    link_child(&root, &frame_speed, prev); prev = &frame_speed;
+
+    static struct { sap_object *obj; const char *label; int x, w; int speed; } radios[] = {
+        {&rad_slow, "S&low", 40,  64, 1},
+        {&rad_2,    "&2",    112, 40, 2},
+        {&rad_3,    "&3",    184, 40, 3},
+        {&rad_4,    "&4",    256, 40, 4},
+        {&rad_fast, "F&ast", 328, 64, 5},
     };
-    ui_dialog d = {"Set Preferences", 456, 190, c, (int)(sizeof(c) / sizeof(c[0])),
-        "Use this dialog to choose how MAXVIEW\nasks before deleting, copying and\noverwriting, and how its menus\n"
-        "and mouse behave."};
 
-    if(ui_dialog_run(u, &d) != 15) return;
+    for(int i = 0; i < 5; i++)
+    {
+        memset(radios[i].obj, 0, sizeof(*radios[i].obj));
+        radios[i].obj->kind  = SAP_OBJ_RADIO;
+        radios[i].obj->flags = SAP_OBJ_FLAG_SELECTABLE;
+        if(i == 0) radios[i].obj->flags |= SAP_OBJ_FLAG_RADIO_GROUP;
+        radios[i].obj->x = radios[i].x; radios[i].obj->y = 146;
+        radios[i].obj->w = radios[i].w; radios[i].obj->h = 16;
+        radios[i].obj->text = radios[i].label;
+        if(p.double_click == radios[i].speed) radios[i].obj->state |= SAP_OBJ_STATE_CHECKED;
+        link_child(&root, radios[i].obj, prev); prev = radios[i].obj;
+    }
 
-    v->prefs.confirm_deletes    = c[1].value;
-    v->prefs.confirm_overwrites = c[2].value;
-    v->prefs.confirm_copies     = c[3].value;
-    v->prefs.save_on_exit       = c[4].value;
-    v->prefs.sound              = c[6].value;
-    u->click_menus              = c[7].value;
+    /* Buttons. */
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w     = 80; btn_cancel.h = 20;
+    btn_cancel.x     = 456 - 80 - 80 - 16; btn_cancel.y = 190 - 30;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
 
-    for(int k = 0; k < 5; k++)
-        if(c[9 + k].value) v->prefs.double_click = k + 1;
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w     = 80; btn_ok.h = 20;
+    btn_ok.x     = 456 - 80 - 8; btn_ok.y = 190 - 30;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(the_sap, &root) != 1) return;
+
+    v->prefs.confirm_deletes    = (chk_deletes.state & SAP_OBJ_STATE_CHECKED) != 0;
+    v->prefs.confirm_overwrites = (chk_overwrites.state & SAP_OBJ_STATE_CHECKED) != 0;
+    v->prefs.confirm_copies     = (chk_copies.state & SAP_OBJ_STATE_CHECKED) != 0;
+    v->prefs.save_on_exit       = (chk_save_exit.state & SAP_OBJ_STATE_CHECKED) != 0;
+    v->prefs.sound              = (chk_sound.state & SAP_OBJ_STATE_CHECKED) != 0;
+    u->click_menus              = (chk_click_menus.state & SAP_OBJ_STATE_CHECKED) != 0;
+
+    if(rad_slow.state & SAP_OBJ_STATE_CHECKED) v->prefs.double_click = 1;
+    else if(rad_2.state & SAP_OBJ_STATE_CHECKED) v->prefs.double_click = 2;
+    else if(rad_3.state & SAP_OBJ_STATE_CHECKED) v->prefs.double_click = 3;
+    else if(rad_4.state & SAP_OBJ_STATE_CHECKED) v->prefs.double_click = 4;
+    else if(rad_fast.state & SAP_OBJ_STATE_CHECKED) v->prefs.double_click = 5;
 
     set_double_click(v->prefs.double_click);
 }
@@ -501,13 +670,13 @@ static bool dispatch_command(ui *u, int command)
     {
         case CMD_EXIT:
             if(desktop.prefs.save_on_exit && !save_settings(u))
-                return ui_alert(u, UI_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.",
+                return sap_dialog_alert(the_sap, SAP_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.",
                                 "&Cancel|E&xit", 1) != 0;
             return false;
 
         case CMD_SAVE:
             if(!save_settings(u))
-                ui_alert(u, UI_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.", "&OK", 0);
+                sap_dialog_alert(the_sap, SAP_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.", "&OK", 0);
             break;
 
         case CMD_PREFERENCES:  preferences(&desktop); break;
@@ -530,18 +699,18 @@ static bool dispatch_command(ui *u, int command)
             view_command(&desktop, command);
             break;
 
-        case CMD_INFORMATION:  information(u); break;
+        case CMD_INFORMATION:  information(); break;
         case CMD_CALCULATOR:   acc_open(&extras, ACC_CALCULATOR); break;
         case CMD_CLOCK:        acc_open(&extras, ACC_CLOCK); break;
 
         case CMD_HELP_MENUS: case CMD_HELP_DIALOGS:
         case CMD_HELP_WINDOWS: case CMD_HELP_TREES:
-            help_topic(u, command);
+            help_topic(command);
             break;
 
         case 0: break;
         default:
-            ui_alert(u, UI_ICON_NOTE, "This command is not there yet.", "&OK", 0);
+            sap_dialog_alert(the_sap, SAP_ICON_NOTE, "This command is not there yet.", "&OK", 0);
             break;
     }
 
