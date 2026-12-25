@@ -6392,7 +6392,8 @@ connection, by both addresses and ports, and its quoted sequence number is betwe
 - **UDP:** a port can have an error handler (`net_udp_set_error_handler()`). A connected socket keeps the error about
   its peer for its next call, after the datagrams already queued, as BSD's sockets do and RFC 1122 4.1.3.3 asks: port
   or protocol unreachable as `DOS64_E_CONNECTION_REFUSED`, the rest as `DOS64_E_HOST_UNREACHABLE`; a socket not
-  connected hears nothing, as it cannot tell which datagram was meant.
+  connected hears nothing, as it cannot tell which datagram was meant. The resolver no longer asks a server an error
+  said cannot be reached during the lookup, asks the next one at once, and fails at once when none is left.
 
 ### D308: One workflow builds DOS64 in stages on GitHub, and a tag makes the release
 

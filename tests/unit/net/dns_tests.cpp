@@ -93,6 +93,7 @@ protected:
 
         net_init(&stack, &platform);
         net_udp_init(&stack);
+        net_icmp_init(&stack, nullptr, nullptr);
         slot = net_interface_add(&stack, 1, kMac, 1500);
         net_interface_set_ipv4(&stack, slot, kOurIp, 0xFFFFFF00, kRouter);
         net_dns_init(&dns);
@@ -168,6 +169,43 @@ protected:
         net_put16(u + 2, to_port);
         net_put16(u + 4, (uint16_t)(8 + message.size()));
         std::memcpy(u + 8, message.data(), message.size());
+        net_input(&stack, 1, f.data(), f.size());
+    }
+
+    /** An ICMP destination unreachable from @p from, about a query to @p server from @p port. */
+    void Unreachable(uint32_t from, uint32_t server, uint16_t port, uint8_t code, uint16_t server_port = 53)
+    {
+        std::vector<uint8_t> f(14 + 20 + 8 + 20 + 8);
+
+        std::memcpy(f.data(), kMac, 6);
+        std::memcpy(f.data() + 6, kRouterMac, 6);
+        net_put16(f.data() + 12, NET_TYPE_IPV4);
+
+        uint8_t *ip = f.data() + 14;
+
+        ip[0] = 0x45;
+        net_put16(ip + 2, 20 + 8 + 20 + 8);
+        ip[8] = 64;
+        ip[9] = NET_PROTOCOL_ICMP;
+        net_put32(ip + 12, from);
+        net_put32(ip + 16, kOurIp);
+        net_put16(ip + 10, net_checksum(ip, 20));
+
+        uint8_t *m = ip + 20;
+        uint8_t *q = m + 8;
+
+        m[0] = NET_ICMP_UNREACHABLE;
+        m[1] = code;
+        q[0] = 0x45;
+        q[8] = 64;
+        q[9] = NET_PROTOCOL_UDP;
+        net_put16(q + 2, 20 + 8 + 30);
+        net_put32(q + 12, kOurIp);
+        net_put32(q + 16, server);
+        net_put16(q + 20, port);
+        net_put16(q + 22, server_port);
+        net_put16(q + 24, 8 + 30);
+        net_put16(m + 2, net_checksum(m, 8 + 28));
         net_input(&stack, 1, f.data(), f.size());
     }
 
@@ -287,3 +325,34 @@ TEST_F(Dns, IgnoresStrangers)
 
 TEST_F(Dns, FailsWithoutServers)
 { EXPECT_EQ(DNS_FAILED, net_dns_lookup(&stack, &dns, "a.example", servers, 0, nullptr)); }
+
+TEST_F(Dns, AsksTheNextServerAtOnceThenFailsWhenNoneCanBeReached)
+{
+    net_dns_lookup(&stack, &dns, "far.example", servers, 2, nullptr);
+    ASSERT_EQ(1u, queries.size());
+
+    // An error about another port, or another server, changes nothing.
+    Unreachable(kDns1, kDns1, queries[0].port, NET_ICMP_PORT_UNREACHABLE, 54);
+    Unreachable(kRouter, 0x01020304, queries[0].port, NET_ICMP_HOST_UNREACHABLE);
+    EXPECT_EQ(1u, queries.size());
+
+    // The first server has no DNS: the second is asked without waiting.
+    Unreachable(kDns1, kDns1, queries[0].port, NET_ICMP_PORT_UNREACHABLE);
+    ASSERT_EQ(2u, queries.size());
+    EXPECT_EQ(kDns2, queries[1].server);
+    EXPECT_EQ(DNS_PENDING, dns.state);
+
+    // The router cannot reach the second: none is left.
+    Unreachable(kRouter, kDns2, queries[1].port, NET_ICMP_NET_UNREACHABLE);
+    EXPECT_EQ(DNS_FAILED, dns.state);
+    EXPECT_EQ(2u, queries.size());
+}
+
+TEST_F(Dns, DoesNotAskAgainAServerThatCannotBeReached)
+{
+    net_dns_lookup(&stack, &dns, "half.example", servers, 2, nullptr);
+    Unreachable(kRouter, kDns2, queries[0].port, NET_ICMP_HOST_UNREACHABLE);  // About the next one, before it is asked.
+    Advance(NET_DNS_TRY_MS);
+    ASSERT_EQ(2u, queries.size());
+    EXPECT_EQ(kDns1, queries[1].server);
+}

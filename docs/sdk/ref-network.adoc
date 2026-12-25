@@ -191,7 +191,7 @@ How many addresses it wrote.
 
 Errors::
 `DOS64_E_FILE_NOT_FOUND` when the name does not exist or has no IPv4 address, and `DOS64_E_NOT_READY` when no DNS server
-is known or none answered.
+is known, none answered, or none can be reached: a server, or a router on the way, that says so is not waited for.
 
 See Also::
 `dos64_connect`

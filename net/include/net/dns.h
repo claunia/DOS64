@@ -62,7 +62,8 @@ extern "C"
         uint16_t       port;  ///< The ephemeral port of the lookup.
         uint32_t       servers[NET_DNS_SERVERS];
         uint8_t        server_count;
-        uint8_t        attempt;  ///< Tries so far, across the servers.
+        uint8_t        attempt;      ///< Tries so far, across the servers.
+        uint8_t        unreachable;  ///< A bit for each server an ICMP error said cannot be reached, for this lookup.
         uint64_t       next;
         char           name[NET_DNS_NAME];   ///< As asked.
         char           query[NET_DNS_NAME];  ///< As sent: with the domain when it had no dot.

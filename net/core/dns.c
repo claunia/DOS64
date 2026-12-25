@@ -178,8 +178,12 @@ static void finish(net_stack *s, net_dns *d, net_dns_state state)
 
 static void send_query(net_stack *s, net_dns *d)
 {
-    uint8_t  m[MESSAGE];
-    size_t   length = net_dns_query(m, sizeof(m), d->id, d->query);
+    uint8_t m[MESSAGE];
+    size_t  length = net_dns_query(m, sizeof(m), d->id, d->query);
+
+    // A server that cannot be reached is not asked again.
+    while(d->unreachable >> (d->attempt % d->server_count) & 1) d->attempt++;
+
     uint32_t server = d->servers[d->attempt % d->server_count];
 
     d->attempt++;
@@ -215,6 +219,32 @@ static void dns_input(net_stack *s, void *context, const net_udp_datagram *datag
     }
     else
         finish(s, d, DNS_NOT_FOUND);
+}
+
+/**
+ * An ICMP error about a query (RFC 1122, 4.1.3.3): its server, or its port, cannot be reached, so that server is not
+ * asked again in this lookup, the next one is asked at once, and the lookup fails at once when none is left.
+ */
+static void dns_error(net_stack *s, void *context, const net_icmp_error *error)
+{
+    net_dns *d = context;
+
+    if(d->state != DNS_PENDING || error->destination_port != NET_DNS_PORT ||
+       (error->type == NET_ICMP_UNREACHABLE && error->code == NET_ICMP_NEEDS_FRAGMENTING))
+        return;
+
+    uint8_t before = d->unreachable;
+
+    for(int i = 0; i < d->server_count; i++)
+        if(d->servers[i] == error->destination) d->unreachable |= (uint8_t)(1u << i);
+
+    if(d->unreachable == before) return;
+
+    // When the server asked last cannot be reached, the next one is asked at once.
+    if(d->unreachable == (1u << d->server_count) - 1)
+        finish(s, d, DNS_FAILED);
+    else if(d->unreachable >> ((d->attempt - 1) % d->server_count) & 1)
+        send_query(s, d);
 }
 
 net_dns_state net_dns_lookup(net_stack *s, net_dns *d, const char *name, const uint32_t *servers, uint8_t server_count,
@@ -261,9 +291,11 @@ net_dns_state net_dns_lookup(net_stack *s, net_dns *d, const char *name, const u
 
     if(!d->server_count || (d->port = net_udp_bind(s, 0, dns_input, d)) == 0) return d->state = DNS_FAILED;
 
-    d->id      = (uint16_t)(now(s) * 2654435761u >> 7) ^ d->port;
-    d->attempt = 0;
-    d->state   = DNS_PENDING;
+    net_udp_set_error_handler(s, d->port, dns_error);
+    d->id          = (uint16_t)(now(s) * 2654435761u >> 7) ^ d->port;
+    d->attempt     = 0;
+    d->unreachable = 0;
+    d->state       = DNS_PENDING;
     send_query(s, d);
     return d->state;
 }
