@@ -1447,7 +1447,9 @@ extern "C"
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs
-     * and the program that loaded the driver sees as DOS64_E_DLL_INIT_FAILED. Before failing, the driver takes back
+     * and the program that loaded the driver sees as DOS64_E_DLL_INIT_FAILED; except DOS64_E_INVALID_PARAMETER, for a
+     * command line the driver refused, saying nothing, which the program sees as such and for which DOS64 says
+     * "Unknown or incorrect parameter in command line". Before failing, the driver takes back
      * what it registered (handlers, timers, devices of other kinds) and adds no character or block device, which
      * cannot be taken back: a driver that fails with something of it still registered is not unloaded, but stays in
      * memory, as one that loaded does.
