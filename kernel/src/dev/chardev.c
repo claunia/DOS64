@@ -377,10 +377,11 @@ static enum
     KLOG_ENDED
 } klog_state;
 
-static void klog_dev_open(const char_device *self)
+static int64_t klog_dev_open(const char_device *self)
 {
     (void)self;
     klog_state = KLOG_IDLE;
+    return 0;
 }
 
 static int64_t klog_dev_read(const char_device *self, void *buffer, size_t length)

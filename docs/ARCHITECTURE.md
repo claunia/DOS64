@@ -779,6 +779,21 @@ vector registers and get no C library, as both would disturb the program the ker
 before the built-in ones of the same name, as DOS's device chain had it, and block devices take the next free drive
 letters.
 
+2026-12-25, the user's decision. Character devices get DOS's IOCTL control channel and its open and close commands
+(MS-DOS's device commands 3 and 12, sent for INT 21h AX=4402h and AX=4403h, and 13 and 14). `dos64_char_device` grows,
+at its end, an optional `ioctl(context, function, buffer, length)`, called with `DOS64_IOCTL_READ_CONTROL` or
+`DOS64_IOCTL_WRITE_CONTROL`, the new functions 02h and 03h of `DOS64_SYS_IOCTL`, which take a `dos64_control_request`
+(buffer and length, at most 64 KiB, checked by the kernel and handed to the driver as a read's is) and give the bytes
+moved; a later function reaches the same callback, which refuses those it does not know. A device with it has
+`DOS64_DEVICE_IOCTL`, DOS's bit 14, in its information. `open(context)` is told of each open of the device by name and
+may refuse it with a code, which the open returns; `close(context)` of the last close of what an open made, as the
+system file table's entry goes. As the structure had no size, a driver built before cannot be told apart by its
+structure: the new members are read only from a device added by a new export, `dos64k_add_char_device_size(device,
+size)`, given `sizeof(*device)` as the driver was built, and later members will be read only where that size holds
+them. `dos64k_add_char_device()` keeps reading the structure of ABI 19, so drivers built before ABI 20 load and work as
+they did. The VDM reaches a driver's device only as a file of its drives, not as a DOS device (the printers are its
+only devices of DOS64's), so a DOS program's INT 21h AX=4402h and AX=4403h on it do not reach the callback yet.
+
 ### D032: The 4DOS sources may be read as a reference
 
 2026-12-16. Rex Conn released the 4DOS sources (4DOS 7.50.1, then 8.00) under an MIT-style license. Like the

@@ -599,6 +599,34 @@ static int64_t file_extents(open_file *f, void *argument)
     return user_write(argument, &request, sizeof(request));
 }
 
+/// The most bytes a control channel's read or write moves, as DOS's 16-bit count allowed.
+#define CONTROL_MAX 0x10000
+
+/**
+ * DOS64_IOCTL_READ_CONTROL and DOS64_IOCTL_WRITE_CONTROL: the device's driver reads or writes the program's buffer, as
+ * it does a read's, once the kernel has checked it.
+ */
+static int64_t control(open_file *f, unsigned function, void *argument)
+{
+    dos64_control_request request;
+
+    if(!f->device || !f->device->ioctl) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    int64_t status = user_read(&request, argument, sizeof(request));
+
+    if(status < 0) return status;
+
+    if(request.length > CONTROL_MAX) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(request.length && !user_access(request.buffer, request.length, function == DOS64_IOCTL_READ_CONTROL))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    int64_t moved = f->device->ioctl(f->device, function, request.buffer, request.length);
+
+    // A driver never claims more than it was given.
+    return moved > (int64_t)request.length ? (int64_t)request.length : moved;
+}
+
 static int64_t sys_ioctl(syscall_frame *frame)
 {
     // Drive IOCTLs take a drive where the others take a handle.
@@ -632,6 +660,10 @@ static int64_t sys_ioctl(syscall_frame *frame)
 
         case DOS64_IOCTL_OUTPUT:
             return 1;
+
+        case DOS64_IOCTL_READ_CONTROL:
+        case DOS64_IOCTL_WRITE_CONTROL:
+            return control(f, (unsigned)SYSCALL_ARG1(frame), (void *)SYSCALL_ARG2(frame));
 
         case DOS64_IOCTL_FILE_EXTENTS:
             return file_extents(f, (void *)SYSCALL_ARG2(frame));

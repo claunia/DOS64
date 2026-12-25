@@ -249,9 +249,42 @@ static bool char_ready(const char_device *self)
     return !d->input_ready || d->input_ready(d->context);
 }
 
+static int64_t char_open(const char_device *self)
+{
+    const dos64_char_device *d = self->driver;
+
+    return d->open(d->context);
+}
+
+static void char_close(const char_device *self)
+{
+    const dos64_char_device *d = self->driver;
+
+    d->close(d->context);
+}
+
+static int64_t char_ioctl(const char_device *self, unsigned function, void *buffer, size_t length)
+{
+    const dos64_char_device *d = self->driver;
+
+    return d->ioctl(d->context, function, buffer, length);
+}
+
+/** Whether a device's structure of @p size bytes holds @p member, set. */
+#define HAS(device, size, member) \
+    ((size) >= offsetof(dos64_char_device, member) + sizeof((device)->member) && (device)->member)
+
 DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device)
 {
-    if(!device || !device->name || !device->name[0] || base_strlen(device->name) > 8) return -DOS64_E_INVALID_PARAMETER;
+    // A driver built before ABI 20 has a structure that ends after input_ready.
+    return dos64k_add_char_device_size(device, offsetof(dos64_char_device, ioctl));
+}
+
+DOS64_KERNEL_API int dos64k_add_char_device_size(const dos64_char_device *device, size_t size)
+{
+    if(!device || size < offsetof(dos64_char_device, ioctl) || !device->name || !device->name[0] ||
+       base_strlen(device->name) > 8)
+        return -DOS64_E_INVALID_PARAMETER;
 
     // The name, in upper case as DOS's device names are, lives after the wrapper.
     char_device *wrapper = kzalloc(sizeof(*wrapper) + 9);
@@ -268,6 +301,16 @@ DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device)
     wrapper->write       = char_write;
     wrapper->input_ready = char_ready;
     wrapper->driver      = device;
+
+    // The functions of ABI 20 only where the driver's structure has them: an older one's ends before.
+    if(HAS(device, size, ioctl))
+    {
+        wrapper->ioctl = char_ioctl;
+        wrapper->info |= DOS64_DEVICE_IOCTL;
+    }
+
+    if(HAS(device, size, open)) wrapper->open = char_open;
+    if(HAS(device, size, close)) wrapper->close = char_close;
 
     int64_t added = chardev_add(wrapper);
 
@@ -1138,9 +1181,15 @@ const loaded_driver *driver_owning(const void *address)
         {
             const dos64_char_device *d = address;
 
-            if((owner = image_owning((uint64_t)d->read)) || (owner = image_owning((uint64_t)d->write))) return owner;
+            if((owner = image_owning((uint64_t)d->read)) || (owner = image_owning((uint64_t)d->write)) ||
+               (owner = image_owning((uint64_t)d->input_ready)))
+                return owner;
 
-            return image_owning((uint64_t)d->input_ready);
+            // A device of only IOCTLs: its later functions, which the wrapper says the structure has.
+            if(c->ioctl && (owner = image_owning((uint64_t)d->ioctl))) return owner;
+            if(c->open && (owner = image_owning((uint64_t)d->open))) return owner;
+
+            return c->close ? image_owning((uint64_t)d->close) : NULL;
         }
 
     for(uint32_t i = 0; i < block_count(); i++)

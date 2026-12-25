@@ -61,7 +61,15 @@ static int64_t open_device(const char *name, uint32_t mode, open_file **out)
         return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
     }
 
-    if(f->device->open) f->device->open(f->device);
+    int64_t opened = f->device->open ? f->device->open(f->device) : 0;
+
+    if(opened < 0)
+    {
+        // Refused: the device is not told of a close of what it did not open.
+        f->device = NULL;
+        sft_release(f);
+        return opened;
+    }
 
     *out = f;
 

@@ -47,11 +47,17 @@ typedef struct char_device
 
     const void *driver;  ///< A loaded driver's device this one stands for, or NULL.
 
-    /** Optional: a program opened the device, as a file by its name. */
-    void (*open)(const struct char_device *device);
+    /** Optional: a program opened the device, as a file by its name: 0, or a negated DOS64_E_* code that refuses it. */
+    int64_t (*open)(const struct char_device *device);
 
     /** Optional: an entry of the system file table open on the device closed, its last handle gone. */
     void (*close)(const struct char_device *device);
+
+    /**
+     * Optional: DOS64_IOCTL_READ_CONTROL or DOS64_IOCTL_WRITE_CONTROL on @p length bytes of @p buffer, the bytes moved
+     * or a negated DOS64_E_* code. A device that has it has DOS64_DEVICE_IOCTL in its information.
+     */
+    int64_t (*ioctl)(const struct char_device *device, unsigned function, void *buffer, size_t length);
 } char_device;
 
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */
