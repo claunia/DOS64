@@ -35,6 +35,7 @@ list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/dos64/(qbasic|rb
 # The IDE draws with lib/tui, as EDIT does.
 add_executable(rbasic ${sources}
     "${lib}/base/src/string.c"
+    "${lib}/fs/src/names.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
@@ -42,12 +43,14 @@ add_executable(rbasic ${sources}
     "${lib}/nls/src/nls.c"
     "${lib}/shell/src/encoding.c"
     "${lib}/shell/src/listing.c"
+    "${lib}/shell/src/listmade.c"
+    "${lib}/shell/src/madealias.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(rbasic PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${lib}/base/include" "${lib}/nls/include"
-                                          "${lib}/shell/include" "${lib}/tui/include")
+target_include_directories(rbasic PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${lib}/base/include" "${lib}/fs/include"
+                                          "${lib}/nls/include" "${lib}/shell/include" "${lib}/tui/include")
 target_compile_options(rbasic PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(rbasic PROPERTIES OUTPUT_NAME RBASIC SUFFIX ".EXE" C_STANDARD 17)
 

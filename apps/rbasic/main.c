@@ -32,12 +32,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <shell/listing.h>
+
 #include "check/check.h"
 #include "comp/comp.h"
 #include "front/program.h"
 #include "ide/ide.h"
 #include "interp/interp.h"
 #include "runtime/string.h"
+
+/** Room for a path in UTF-8, each of 260 characters taking up to four bytes. */
+#define LISTED_BYTES 1040
 
 /** What the command line asked for. */
 typedef struct
@@ -139,9 +144,11 @@ static void file_name(const char *given, char *out, size_t size)
  */
 static void report(const rbf_program *prog, const char *file, const char *message, uint32_t proc, uint32_t line)
 {
-    const char *base = file;
+    // The file's name as DIR lists it: by its alias where the code page does not spell it.
+    char        listed[LISTED_BYTES];
+    const char *base = shell_list_path(file, listed, sizeof(listed));
 
-    for(const char *p = file; *p; p++)
+    for(const char *p = listed; *p; p++)
         if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
 
     if(proc < prog->nprocs && prog->procs[proc]->name != RBF_NO_NAME)
@@ -207,8 +214,16 @@ static int make_exe(const char *self, const char *path, const rbf_program *prog,
 
     strncat(exe, ".EXE", sizeof(exe) - strlen(exe) - 1);
 
+    // The source's name its run-time errors give, and the executable's, as DIR lists them: by their aliases where the
+    // code page does not spell them.
+    char        listed[LISTED_BYTES];
+    const char *name = shell_list_path(path, listed, sizeof(listed));
+
+    for(const char *p = listed; *p; p++)
+        if(*p == '\\' || *p == '/' || *p == ':') name = p + 1;
+
     rbx_options o = {.checks = checks, .mbf = mbf};
-    rbx_result  r = rbx_make_exe_file(ir, prog, path + (base - exe), &o, runtime, exe);
+    rbx_result  r = rbx_make_exe_file(ir, prog, name, &o, runtime, exe);
 
     if(r != RBX_MADE)
     {
@@ -216,7 +231,7 @@ static int make_exe(const char *self, const char *path, const rbf_program *prog,
         return 1;
     }
 
-    printf("%s made.\n", exe);
+    printf("%s made.\n", shell_list_path(exe, listed, sizeof(listed)));
     return 0;
 }
 

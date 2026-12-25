@@ -1646,12 +1646,16 @@ void ide_make_exe(ide *e)
 
     if(!ide_commit_all(e)) return;
 
-    char        name[IDE_PATH];
+    char        name[IDE_PATH], listed[IDE_PATH * 4], field_text[IDE_PATH * 2], field_shown[IDE_PATH * 2];
     tui_control c[10];
     decor       d = {0};
     int         n = 0;
 
+    // The executable's path in the screen's code page, each name the code page does not spell by its alias, the one it
+    // will get where it is not there yet.
     exe_name(e->path, name, sizeof(name));
+    ide_screen_text(shell_list_made_path(name, listed, sizeof(listed)), field_text, sizeof(field_text));
+    memcpy(field_shown, field_text, sizeof(field_text));
     memset(c, 0, sizeof(c));
     d.boxes[d.nboxes++]     = (box){1, 17, 3, 39};
     d.boxes[d.nboxes++]     = (box){4, 1, 5, 55};
@@ -1666,7 +1670,7 @@ void ide_make_exe(ide *e)
     d.ntexts++;
     c[n++] = canvas(&d, 11, 57);
     c[n++] = (tui_control){.kind = TUI_LABEL, .row = 2, .column = 2, .label = "&EXE File Name:"};
-    c[n++] = field(2, 18, 37, name, sizeof(name));
+    c[n++] = field(2, 18, 37, field_text, sizeof(field_text));
 
     int checks = n;
 
@@ -1692,6 +1696,10 @@ void ide_make_exe(ide *e)
 
     if(pressed != 1 && pressed != 3) return;
 
+    // A name typed is in the code page; one not changed keeps its characters, those the code page lacks included.
+    if(strcmp(field_text, field_shown))
+        nls_codepage_to_utf8(shell_listing_codepage(), field_text, strlen(field_text), name, sizeof(name));
+
     // The program as the IDE runs it, checked; its error shown at its line, as Start does.
     rbir_program *ir = NULL;
     rbc_error     err;
@@ -1713,9 +1721,10 @@ void ide_make_exe(ide *e)
     else
         snprintf(runtime, sizeof(runtime), "RBASIC\\RBRT.OVL");
 
-    const char *base = e->path;
+    // The source's name its run-time errors give: by its alias where the code page does not spell it, as DIR lists it.
+    const char *base = shell_list_path(e->path, listed, sizeof(listed));
 
-    for(const char *p = e->path; *p; p++)
+    for(const char *p = listed; *p; p++)
         if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
 
     rbx_options o = {.checks = c[checks].checked, .mbf = e->mbf};
@@ -1737,9 +1746,11 @@ void ide_make_exe(ide *e)
         return;
     }
 
-    // What RBASIC /EXE says of it.
-    char made[IDE_PATH + 8];
+    // What RBASIC /EXE says of it, in the screen's code page, the file by its alias where the code page does not spell
+    // its name.
+    char made[IDE_PATH * 2 + 8];
 
-    snprintf(made, sizeof(made), "%s made.", name);
+    ide_screen_text(shell_list_path(name, listed, sizeof(listed)), field_text, sizeof(field_text));
+    snprintf(made, sizeof(made), "%s made.", field_text);
     ide_message(e, made, "OK");
 }
