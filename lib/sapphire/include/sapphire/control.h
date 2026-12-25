@@ -10,9 +10,8 @@
  * @file control.h
  * @brief Sapphire's controls: trees of objects, menus, dialogs, alerts.
  *
- * The AES's object, form and menu parts (D402). Trees of objects (boxes, text, editable fields, buttons, check
- * boxes, radio buttons, lists, icons, images, a program's own drawing) with their states and flags, drawn, found
- * under the mouse and edited; menus and dialogs made from them. Grown from MAXVIEW's ui.c.
+ * The AES's object, form and menu parts (D402), grown from MAXVIEW's ui.c. These are the components inside
+ * SAPPHIRE.EXE, the host. Programs never include this header; they use the bindings in the SDK.
  */
 
 #ifndef DOS64_SAPPHIRE_CONTROL_H
@@ -46,13 +45,13 @@ extern "C"
     } sap_obj_kind;
 
     /** Object flags (D344). */
-#define SAP_OBJ_SELECTABLE 0x01  ///< Can be chosen.
-#define SAP_OBJ_DEFAULT    0x02  ///< The button Enter chooses.
-#define SAP_OBJ_EXIT       0x04  ///< Ends the dialog.
-#define SAP_OBJ_EDITABLE   0x08  ///< Its text can be edited.
-#define SAP_OBJ_RADIO_GROUP 0x10 ///< The first of a radio group.
-#define SAP_OBJ_HIDDEN     0x20  ///< Not drawn.
-#define SAP_OBJ_FOCUS_FIRST 0x40 ///< Takes the focus first.
+#define SAP_OBJ_SELECTABLE   0x01  ///< Can be chosen.
+#define SAP_OBJ_DEFAULT      0x02  ///< The button Enter chooses.
+#define SAP_OBJ_EXIT         0x04  ///< Ends the dialog.
+#define SAP_OBJ_EDITABLE     0x08  ///< Its text can be edited.
+#define SAP_OBJ_RADIO_GROUP  0x10  ///< The first of a radio group.
+#define SAP_OBJ_HIDDEN       0x20  ///< Not drawn.
+#define SAP_OBJ_FOCUS_FIRST  0x40  ///< Takes the focus first.
 
     /** Object states (D344). */
 #define SAP_OBJ_SELECTED  0x01
@@ -78,9 +77,9 @@ extern "C"
     /** A menu: a title and its items. */
     typedef struct
     {
-        const char     *title;
-        sap_menu_item  *items;
-        int             count;
+        const char    *title;
+        sap_menu_item *items;
+        int            count;
     } sap_menu;
 
     /** A menu bar. */
@@ -91,45 +90,69 @@ extern "C"
         int       right;  ///< The menus from this one on are at the bar's right end.
     } sap_menubar;
 
-    /** Creates a tree of objects from a resource. Returns NULL when the resource is not found or corrupt. */
-    sap_tree *sap_control_tree_load(sap_handle *h, int resource_id);
+    /** The colours and patterns things are drawn with, which the themes change (D269). */
+    typedef struct
+    {
+        sap_colour  text, paper;        ///< Text, and the white of windows, menus and dialogs' insides.
+        sap_colour  mnemonic;           ///< The bar under an underlined letter.
+        sap_colour  highlight, shadow;  ///< The light and dark edges of raised things.
+        sap_pattern desktop_pattern;    ///< Between the windows.
+        sap_colour  desktop_fg, desktop_bg;
+        sap_pattern face_pattern;       ///< Raised things: buttons, boxes, sliders, dialogs' frames.
+        sap_colour  face_fg, face_bg;
+        sap_pattern title_pattern;      ///< An active window's title bar.
+        sap_colour  title_fg, title_bg;
+        sap_pattern inactive_pattern;   ///< Other windows' title bars.
+        sap_colour  inactive_fg, inactive_bg;
+        sap_pattern info_pattern;       ///< Information lines.
+        sap_colour  info_fg, info_bg;
+        sap_pattern track_pattern;      ///< Scroll bars, under the slider.
+        sap_colour  track_fg, track_bg;
+    } sap_theme;
 
-    /** Frees a tree. */
-    void sap_control_tree_free(sap_handle *h, sap_tree *t);
+    /** The default theme, ViewMAX's Colour scheme: blue desktop, cyan and grey raised things, black on white. */
+    sap_theme sap_theme_default(void);
 
-    /** Draws a tree in @p r of the surface. */
-    void sap_control_tree_draw(sap_handle *h, sap_surface *s, sap_tree *t, sap_rect r);
+    /** @p label without its &, into @p out; @p underline gets the index of the underlined letter, or -1. */
+    size_t sap_label(const char *label, char *out, size_t size, int *underline);
 
-    /** The object under @p x, @p y in the tree, or NULL. */
-    sap_object *sap_control_tree_find(sap_handle *h, sap_tree *t, int x, int y);
+    /** The underlined letter of @p label, in upper case, or 0. */
+    char sap_mnemonic(const char *label);
 
-    /** Edits the focused object with a key. Returns false when the key is not for it. */
-    bool sap_control_tree_key(sap_handle *h, sap_tree *t, uint16_t key, uint8_t modifiers);
+    /** Pixels @p label takes across in the 8-pixel font. */
+    int sap_label_width(const char *label);
 
-    /** An object's state. */
-    int sap_control_get_state(sap_handle *h, sap_object *o);
+    /** An editable text field. */
+    typedef struct
+    {
+        char text[80];
+        int  length, cursor;
+        int  max;  ///< Characters it takes, at most 79.
+    } sap_field;
 
-    /** Sets an object's state. */
-    void sap_control_set_state(sap_handle *h, sap_object *o, int state);
+    void sap_field_set(sap_field *f, const char *text, int max);
 
-    /** An editable field's text. */
-    const char *sap_control_get_text(sap_handle *h, sap_object *o);
+    /** Edits the field with a key: characters, Backspace, Ctrl+Backspace, Delete, the arrows, Home and End.
+     *  False when the key is not for it. */
+    bool sap_field_key(sap_field *f, uint16_t key, unsigned shift);
 
-    /** Sets an editable field's text. */
-    void sap_control_set_text(sap_handle *h, sap_object *o, const char *text);
+    /** Where a menu bar's title is. */
+    sap_rect sap_menubar_title(const sap_menubar *bar, int menu, int width);
 
-    /** Runs a menu bar until a command is chosen. Returns the command, or 0. */
-    int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu, bool by_mouse);
+    /** Where an open menu's box is. */
+    sap_rect sap_menu_box(const sap_menubar *bar, int menu, int width);
 
-    /** Draws a menu bar; @p open is the open menu, or -1. */
-    void sap_menu_draw(sap_handle *h, sap_surface *s, const sap_menubar *bar, int open);
+    /** Where a menu item is. */
+    sap_rect sap_menu_item_rect(const sap_menubar *bar, int menu, int item, int width);
 
-    /** Runs a dialog from a tree until an exit button is chosen. Returns its index, or -1 for Esc. */
-    int sap_dialog_run(sap_handle *h, sap_tree *t);
+    /** The menu whose title is at @p x, @p y, or -1. */
+    int sap_menubar_at(const sap_menubar *bar, int x, int y, int width);
 
-    /** An alert: an icon, text in lines separated by \n, and buttons separated by |, as "&Cancel|&Retry".
-     *  Returns the button chosen, from 0, or -1 for Esc. */
-    int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button);
+    /** The item of an open menu at @p x, @p y, separators and dimmed ones included, or -1. */
+    int sap_menu_item_at(const sap_menubar *bar, int menu, int x, int y, int width);
+
+    /** The menu with the underlined letter @p letter, or -1. */
+    int sap_menubar_find(const sap_menubar *bar, char letter);
 
     /** The alert icons. */
 #define SAP_ICON_NOTE 1  ///< Make note, and go on.

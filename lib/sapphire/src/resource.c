@@ -14,54 +14,63 @@
  * the host.
  */
 
+#include <string.h>
+
 #include <sapphire/resource.h>
 
 /* TODO(D402): implement the .rsrc tree walk and .icon section reader of D344. */
 
 struct sap_resource
 {
-    int unused;
+    const void *data;
+    size_t      size;
 };
 
-sap_resource *sap_resource_find(sap_handle *h, sap_resource_type type, int number)
+sap_resource *sap_resource_find(const void *image_base, sap_resource_type type, int number)
 {
-    (void)h; (void)type; (void)number;
-    return 0;
+    (void)image_base; (void)type; (void)number;
+    return NULL;
 }
 
-const void *sap_resource_data(sap_handle *h, sap_resource *r, size_t *size)
+const void *sap_resource_data(const sap_resource *r, size_t *size)
 {
-    (void)h; (void)r;
-    if(size)
-        *size = 0;
-    return 0;
+    if(!r) return NULL;
+
+    if(size) *size = r->size;
+
+    return r->data;
 }
 
-const char *sap_resource_string(sap_handle *h, int table_id, int string_id)
+const char *sap_resource_string(const sap_resource *table, int string_id)
 {
-    (void)h; (void)table_id; (void)string_id;
-    return 0;
+    (void)table; (void)string_id;
+    return NULL;
 }
 
-sap_font *sap_resource_font(sap_handle *h, int resource_id)
+const void *sap_icon_section(const void *image_base, size_t *size)
 {
-    (void)h; (void)resource_id;
-    return 0;
+    (void)image_base;
+    if(size) *size = 0;
+    return NULL;
 }
 
-void sap_resource_font_free(sap_handle *h, sap_font *f)
+const sap_icon_entry *sap_icon_find(const void *section, size_t section_size, int number, int kind)
 {
-    (void)h; (void)f;
-}
+    if(!section || section_size < sizeof(sap_icon_header)) return NULL;
 
-sap_bitmap *sap_resource_image(sap_handle *h, int resource_id)
-{
-    (void)h; (void)resource_id;
-    return 0;
-}
+    const sap_icon_header *header = section;
 
-sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height)
-{
-    (void)h; (void)icon_id; (void)width; (void)height;
-    return 0;
+    if(memcmp(header->signature, "ICON", 4) != 0) return NULL;
+    if(header->version != 1) return NULL;
+
+    const sap_icon_entry *entries = (const sap_icon_entry *)((const uint8_t *)section + sizeof(sap_icon_header));
+    size_t available = section_size - sizeof(sap_icon_header);
+    size_t count = header->count;
+
+    if(count * sizeof(sap_icon_entry) > available) count = available / sizeof(sap_icon_entry);
+
+    for(size_t i = 0; i < count; i++)
+        if(entries[i].number == number && (kind == 0 || entries[i].kind == kind)) return &entries[i];
+
+    return NULL;
 }

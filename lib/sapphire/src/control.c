@@ -13,6 +13,10 @@
  * Grown from MAXVIEW's ui.c (D402). The components live in SAPPHIRE.EXE, the host.
  */
 
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include <sapphire/control.h>
 
 /* TODO(D402): move MAXVIEW's ui.c here, under Sapphire's names. */
@@ -27,75 +31,147 @@ struct sap_tree
     int unused;
 };
 
-sap_tree *sap_control_tree_load(sap_handle *h, int resource_id)
+sap_theme sap_theme_default(void)
 {
-    (void)h; (void)resource_id;
+    sap_theme t = {0};
+
+    t.text      = SAP_BLACK;
+    t.paper     = SAP_WHITE;
+    t.mnemonic  = SAP_BLACK;
+    t.highlight = SAP_WHITE;
+    t.shadow    = SAP_DARK_GRAY;
+
+    t.desktop_pattern = sap_half;
+    t.desktop_fg      = SAP_BLUE;
+    t.desktop_bg      = SAP_BLACK;
+
+    t.face_pattern = sap_solid;
+    t.face_fg      = SAP_LIGHT_GRAY;
+    t.face_bg      = SAP_LIGHT_GRAY;
+
+    t.title_pattern = sap_solid;
+    t.title_fg      = SAP_WHITE;
+    t.title_bg      = SAP_BLUE;
+
+    t.inactive_pattern = sap_half;
+    t.inactive_fg      = SAP_LIGHT_GRAY;
+    t.inactive_bg      = SAP_WHITE;
+
+    t.info_pattern = sap_solid;
+    t.info_fg      = SAP_BLACK;
+    t.info_bg      = SAP_LIGHT_GRAY;
+
+    t.track_pattern = sap_half;
+    t.track_fg      = SAP_DARK_GRAY;
+    t.track_bg      = SAP_LIGHT_GRAY;
+
+    return t;
+}
+
+size_t sap_label(const char *label, char *out, size_t size, int *underline)
+{
+    size_t n = 0;
+
+    if(underline) *underline = -1;
+
+    for(const char *p = label; *p && n + 1 < size; p++)
+    {
+        if(*p == '&' && p[1])
+        {
+            if(underline) *underline = (int)n;
+            p++;
+        }
+
+        out[n++] = *p;
+    }
+
+    out[n] = 0;
+
+    return n;
+}
+
+char sap_mnemonic(const char *label)
+{
+    for(const char *p = label; *p; p++)
+        if(*p == '&' && p[1]) return (char)toupper((unsigned char)p[1]);
+
     return 0;
 }
 
-void sap_control_tree_free(sap_handle *h, sap_tree *t)
+int sap_label_width(const char *label)
 {
-    (void)h; (void)t;
+    int    w = 0;
+    char   buf[256];
+    int    underline;
+
+    sap_label(label, buf, sizeof(buf), &underline);
+
+    for(const char *p = buf; *p; p++) w += 8;
+
+    return w;
 }
 
-void sap_control_tree_draw(sap_handle *h, sap_surface *s, sap_tree *t, sap_rect r)
+void sap_field_set(sap_field *f, const char *text, int max)
 {
-    (void)h; (void)s; (void)t; (void)r;
+    f->max = max > 79 ? 79 : max;
+    strncpy(f->text, text, (size_t)f->max);
+    f->text[f->max] = 0;
+    f->length = (int)strlen(f->text);
+    f->cursor = f->length;
 }
 
-sap_object *sap_control_tree_find(sap_handle *h, sap_tree *t, int x, int y)
+bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 {
-    (void)h; (void)t; (void)x; (void)y;
-    return 0;
-}
+    (void)shift;
 
-bool sap_control_tree_key(sap_handle *h, sap_tree *t, uint16_t key, uint8_t modifiers)
-{
-    (void)h; (void)t; (void)key; (void)modifiers;
+    /* TODO(D402): as MAXVIEW's ui_field_key did: characters, Backspace, Delete, arrows, Home, End. */
+    if(key >= 32 && key < 127 && f->length < f->max)
+    {
+        f->text[f->cursor] = (char)key;
+        f->cursor++;
+        f->length++;
+        f->text[f->length] = 0;
+        return true;
+    }
+
     return false;
 }
 
-int sap_control_get_state(sap_handle *h, sap_object *o)
+sap_rect sap_menubar_title(const sap_menubar *bar, int menu, int width)
 {
-    (void)h; (void)o;
-    return 0;
+    (void)bar; (void)menu; (void)width;
+    sap_rect r = {0, 0, 0, 0};
+    return r;
 }
 
-void sap_control_set_state(sap_handle *h, sap_object *o, int state)
+sap_rect sap_menu_box(const sap_menubar *bar, int menu, int width)
 {
-    (void)h; (void)o; (void)state;
+    (void)bar; (void)menu; (void)width;
+    sap_rect r = {0, 0, 0, 0};
+    return r;
 }
 
-const char *sap_control_get_text(sap_handle *h, sap_object *o)
+sap_rect sap_menu_item_rect(const sap_menubar *bar, int menu, int item, int width)
 {
-    (void)h; (void)o;
-    return 0;
+    (void)bar; (void)menu; (void)item; (void)width;
+    sap_rect r = {0, 0, 0, 0};
+    return r;
 }
 
-void sap_control_set_text(sap_handle *h, sap_object *o, const char *text)
+int sap_menubar_at(const sap_menubar *bar, int x, int y, int width)
 {
-    (void)h; (void)o; (void)text;
-}
-
-int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu, bool by_mouse)
-{
-    (void)h; (void)w; (void)bar; (void)menu; (void)by_mouse;
-    return 0;
-}
-
-void sap_menu_draw(sap_handle *h, sap_surface *s, const sap_menubar *bar, int open)
-{
-    (void)h; (void)s; (void)bar; (void)open;
-}
-
-int sap_dialog_run(sap_handle *h, sap_tree *t)
-{
-    (void)h; (void)t;
+    (void)bar; (void)x; (void)y; (void)width;
     return -1;
 }
 
-int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button)
+int sap_menu_item_at(const sap_menubar *bar, int menu, int x, int y, int width)
 {
-    (void)h; (void)icon; (void)text; (void)buttons; (void)default_button;
+    (void)bar; (void)menu; (void)x; (void)y; (void)width;
+    return -1;
+}
+
+int sap_menubar_find(const sap_menubar *bar, char letter)
+{
+    (void)bar; (void)letter;
     return -1;
 }

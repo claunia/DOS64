@@ -10,9 +10,13 @@
  * @file draw.h
  * @brief Sapphire's drawing: surfaces, pixels, lines, shapes, fills, bitmaps, text, clipping, the writing modes.
  *
- * The VDI's part (D402). A program draws in Sapphire's pixels, the display's times a whole-number scale (D269),
- * in true colour, red, green, blue and alpha, 8 bits each. Grown from MAXVIEW's gfx.c, which drew in 16 colours on
- * a 640x480 surface.
+ * The VDI's part (D402), grown from MAXVIEW's gfx.c. These are the components inside SAPPHIRE.EXE, the host: they
+ * work on surfaces directly. Programs never include this header; they use the bindings in the SDK, which reach the
+ * host over a pipe (D343).
+ *
+ * Colours are red, green, blue and alpha, 8 bits each (D269). Surfaces are in the display's format, or indexed
+ * with a palette for the classic modes. A program draws in Sapphire's pixels, the display's times a whole-number
+ * scale.
  */
 
 #ifndef DOS64_SAPPHIRE_DRAW_H
@@ -50,14 +54,44 @@ extern "C"
         int x, y;
     } sap_point;
 
-    /** A surface: what is drawn on, and the rectangle drawing is clipped to. */
-    typedef struct sap_surface sap_surface;
+    /** The pixel format of a surface. */
+    typedef enum
+    {
+        SAP_PIXEL_RGBA,   ///< 4 bytes a pixel: red, green, blue, alpha.
+        SAP_PIXEL_INDEXED ///< 1 byte a pixel, an index into the palette.
+    } sap_pixel_format;
 
-    /** A bitmap off the screen, to draw on and copy from. */
-    typedef struct sap_bitmap sap_bitmap;
+    /** What is drawn on, and the rectangle drawing is clipped to. */
+    typedef struct
+    {
+        void           *pixels;  ///< The pixels, in the format's size a pixel.
+        int             pitch;   ///< Bytes a row.
+        int             width, height;
+        sap_pixel_format format;
+        sap_colour     *palette; ///< SAP_PIXEL_INDEXED: the palette, 256 entries; NULL for none.
+        sap_rect        clip;    ///< The rectangle drawing is clipped to.
+    } sap_surface;
 
-    /** A font, bitmap or outline. */
-    typedef struct sap_font sap_font;
+    /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */
+    typedef struct
+    {
+        uint8_t rows[8];
+    } sap_pattern;
+
+    /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
+    typedef struct
+    {
+        int            height;
+        const uint8_t *glyphs;
+    } sap_bitmap_font;
+
+    /** A 1-bit image: @c mask says which pixels are drawn, @c image which of those take the foreground. */
+    typedef struct
+    {
+        int            width, height;  ///< Width a multiple of 8.
+        const uint8_t *mask;
+        const uint8_t *image;
+    } sap_bitmap;
 
     /** The writing modes (D402). */
     typedef enum
@@ -68,17 +102,14 @@ extern "C"
         SAP_WRITE_REVERSE_TRANSPARENT ///< The foreground is left; only the background is drawn.
     } sap_write_mode;
 
-    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
-    typedef struct sap_handle sap_handle;
+    extern const sap_pattern sap_solid, sap_half;  ///< Every pixel; every other one, as GEM's grey desktop.
 
-    /** Starts the connection to the host. Returns NULL when the host is not there (D343). */
-    sap_handle *sap_init(void);
+    /** Initializes a surface over @p pixels; sap_surface_unclip() gives the whole surface back. */
+    void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int height, sap_pixel_format format);
 
-    /** Ends the connection to the host. */
-    void sap_exit(sap_handle *h);
-
-    /** The screen surface, in Sapphire's pixels. */
-    sap_surface *sap_draw_screen(sap_handle *h);
+    /** Clips drawing to @p r within the surface; sap_surface_unclip() gives the whole surface back. */
+    void sap_surface_clip(sap_surface *s, sap_rect r);
+    void sap_surface_unclip(sap_surface *s);
 
     /** The part of @p a in @p b; empty (w or h 0) when they do not meet. */
     sap_rect sap_rect_intersect(sap_rect a, sap_rect b);
@@ -86,69 +117,64 @@ extern "C"
     /** Whether @p r contains @p x, @p y. */
     bool sap_rect_contains(sap_rect r, int x, int y);
 
-    /** Clips drawing to @p r within the surface; sap_draw_unclip() gives the whole surface back. */
-    void sap_draw_clip(sap_handle *h, sap_surface *s, sap_rect r);
-    void sap_draw_unclip(sap_handle *h, sap_surface *s);
-
-    /** Sets the writing mode. */
-    void sap_draw_write_mode(sap_handle *h, sap_surface *s, sap_write_mode mode);
-
-    void sap_draw_pixel(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour);
-    void sap_draw_fill(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour);
-    void sap_draw_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour);
-    void sap_draw_vline(sap_handle *h, sap_surface *s, int x, int y, int height, sap_colour colour);
+    void sap_draw_pixel(sap_surface *s, int x, int y, sap_colour colour);
+    void sap_draw_fill(sap_surface *s, sap_rect r, sap_colour colour);
+    void sap_draw_hline(sap_surface *s, int x, int y, int w, sap_colour colour);
+    void sap_draw_vline(sap_surface *s, int x, int y, int height, sap_colour colour);
 
     /** A frame @p thickness pixels wide inside @p r. */
-    void sap_draw_frame(sap_handle *h, sap_surface *s, sap_rect r, int thickness, sap_colour colour);
+    void sap_draw_frame(sap_surface *s, sap_rect r, int thickness, sap_colour colour);
 
-    /** A line from @p x0, @p y0 to @p x1, @p y1. */
-    void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour);
+    /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
+    void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
+                               sap_colour background);
 
-    /** A filled rectangle with rounded corners of radius @p radius. */
-    void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour);
+    /** Draws @p pattern's set pixels over what is in @p r, in @p foreground, leaving the others. */
+    void sap_draw_pattern_fill_over(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground);
 
-    /** A filled circle of radius @p r around @p cx, @p cy. */
-    void sap_draw_disc(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour);
+    /** Inverts the colours of @p r; twice gives them back. */
+    void sap_draw_invert(sap_surface *s, sap_rect r);
 
-    /** A circle of radius @p r around @p cx, @p cy. */
-    void sap_draw_circle(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour);
-
-    /** An ellipse inside @p r. */
-    void sap_draw_ellipse(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour);
-
-    /** A pie slice of the ellipse inside @p r, from angle @p start to @p end, in tenths of a degree. */
-    void sap_draw_pie(sap_handle *h, sap_surface *s, sap_rect r, int start, int end, sap_colour colour);
-
-    /** An arc of the ellipse inside @p r, from angle @p start to @p end, in tenths of a degree. */
-    void sap_draw_arc(sap_handle *h, sap_surface *s, sap_rect r, int start, int end, sap_colour colour);
-
-    /** A filled polygon of @p count points. */
-    void sap_draw_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour);
-
-    /** A polyline of @p count points. */
-    void sap_draw_polyline(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour);
-
-    /** Flood-fills from @p x, @p y with @p colour, up to the border colour. */
-    void sap_draw_flood_fill(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour, sap_colour border);
-
-    /** Creates a bitmap off the screen, @p w by @p h pixels. Returns NULL when there is no memory. */
-    sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height);
-
-    /** Frees a bitmap. */
-    void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b);
-
-    /** Copies @p r from @p from to @p x, @p y in @p to, overlapping or not. */
-    void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y, sap_surface *from, sap_rect r);
-
-    /** Draws @p length bytes of UTF-8 @p text from @p x, @p y, its top, in @p font. Returns the x after it. */
-    int sap_draw_text(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text, size_t length,
+    /** Draws @p length bytes of @p text from @p x, @p y, its top; the background too unless it is transparent.
+     *  Returns the x after it. */
+    int sap_draw_text(sap_surface *s, const sap_bitmap_font *font, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background);
 
-    /** Measures @p length bytes of UTF-8 @p text in @p font: its width and height. */
-    void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text, size_t length, int *w, int *height);
+    /** Draws a bitmap with its top left at @p x, @p y. */
+    void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground,
+                         sap_colour background);
 
-    /** Tells the host the program has finished drawing the rectangle @p r; the host presents it. */
-    void sap_draw_flush(sap_handle *h, sap_rect r);
+    /** Copies @p r to @p x, @p y within the surface, overlapping or not, unclipped. */
+    void sap_draw_copy(sap_surface *s, sap_rect r, int x, int y);
+
+    /** Bytes sap_draw_save() needs for @p r. */
+    size_t sap_draw_save_size(sap_rect r, int bytes_per_pixel);
+
+    /** Copies the pixels of @p r, within the surface, to @p buffer; sap_draw_restore() puts them back. */
+    void sap_draw_save(const sap_surface *s, sap_rect r, void *buffer, int bytes_per_pixel);
+    void sap_draw_restore(sap_surface *s, sap_rect r, const void *buffer, int bytes_per_pixel);
+
+    /** Draws a dotted line, every other pixel, as menus separate their groups. */
+    void sap_draw_dotted_hline(sap_surface *s, int x, int y, int w, sap_colour colour);
+
+    /** A filled disc and a circle of radius @p r around @p cx, @p cy, as radio buttons are drawn. */
+    void sap_draw_disc(sap_surface *s, int cx, int cy, int r, sap_colour colour);
+    void sap_draw_circle(sap_surface *s, int cx, int cy, int r, sap_colour colour);
+
+    /** A line from @p x0, @p y0 to @p x1, @p y1 (Bresenham). */
+    void sap_draw_line(sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour);
+
+    /** A filled rectangle with rounded corners of radius @p radius. */
+    void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colour);
+
+    /** An ellipse inside @p r. */
+    void sap_draw_ellipse(sap_surface *s, sap_rect r, sap_colour colour);
+
+    /** A filled polygon of @p count points (scanline fill). */
+    void sap_draw_polygon(sap_surface *s, const sap_point *points, int count, sap_colour colour);
+
+    /** A polyline of @p count points. */
+    void sap_draw_polyline(sap_surface *s, const sap_point *points, int count, sap_colour colour);
 
 #ifdef __cplusplus
 }

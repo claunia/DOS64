@@ -10,14 +10,15 @@
  * @file draw.c
  * @brief Sapphire's drawing: surfaces, pixels, lines, shapes, fills, bitmaps, text, clipping, the writing modes.
  *
- * Grown from MAXVIEW's gfx.c (D402). The components live in SAPPHIRE.EXE, the host; this file is compiled into the
- * host, never into a program.
+ * Grown from MAXVIEW's gfx.c (D402), extended from 16 colours on a 640x480 surface to true colour at the display's
+ * resolution (D269). The components live in SAPPHIRE.EXE, the host; this file is compiled into the host, never into
+ * a program.
  */
 
-#include <sapphire/draw.h>
+#include <stdlib.h>
+#include <string.h>
 
-/* TODO(D402): move MAXVIEW's gfx.c here, under Sapphire's names, extended to true colour and the display's
- * resolution (D269). */
+#include <sapphire/draw.h>
 
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
 const sap_colour SAP_BLUE          = {0x00, 0x00, 0xAA, 0xFF};
@@ -36,186 +37,442 @@ const sap_colour SAP_LIGHT_MAGENTA = {0xFF, 0x55, 0xFF, 0xFF};
 const sap_colour SAP_YELLOW        = {0xFF, 0xFF, 0x55, 0xFF};
 const sap_colour SAP_WHITE         = {0xFF, 0xFF, 0xFF, 0xFF};
 
-struct sap_handle
-{
-    int unused;
-};
+const sap_pattern sap_solid = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
+const sap_pattern sap_half  = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}};
 
-struct sap_surface
+/** Bytes a pixel in a format. */
+static int format_bpp(sap_pixel_format format)
 {
-    int unused;
-};
-
-struct sap_bitmap
-{
-    int unused;
-};
-
-struct sap_font
-{
-    int unused;
-};
-
-sap_handle *sap_init(void)
-{
-    /* TODO(D402): connect to the host over the in-process pipe (D253). */
-    return 0;
+    return format == SAP_PIXEL_RGBA ? 4 : 1;
 }
 
-void sap_exit(sap_handle *h)
+/** The nearest palette entry to a colour, by squared distance in RGB. */
+static uint8_t nearest_colour(const sap_colour *palette, sap_colour colour)
 {
-    (void)h;
+    int      best = 0;
+    uint32_t best_d = UINT32_MAX;
+
+    for(int i = 0; i < 256; i++)
+    {
+        int     dr = (int)colour.r - (int)palette[i].r;
+        int     dg = (int)colour.g - (int)palette[i].g;
+        int     db = (int)colour.b - (int)palette[i].b;
+        uint32_t d = (uint32_t)(dr * dr + dg * dg + db * db);
+
+        if(d < best_d)
+        {
+            best_d = d;
+            best   = i;
+        }
+    }
+
+    return (uint8_t)best;
 }
 
-sap_surface *sap_draw_screen(sap_handle *h)
+/** Writes a colour to a pixel, in the surface's format. */
+static void put_pixel(sap_surface *s, int x, int y, sap_colour colour)
 {
-    (void)h;
-    return 0;
+    if(s->format == SAP_PIXEL_RGBA)
+    {
+        uint8_t *at = (uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4;
+        at[0] = colour.r;
+        at[1] = colour.g;
+        at[2] = colour.b;
+        at[3] = colour.a;
+    }
+    else
+    {
+        uint8_t *at = (uint8_t *)s->pixels + (size_t)y * s->pitch + x;
+        *at = s->palette ? nearest_colour(s->palette, colour) : (uint8_t)(colour.r >> 4);
+    }
 }
+
+/** Reads a pixel as a colour, in the surface's format. */
+static sap_colour get_pixel(const sap_surface *s, int x, int y)
+{
+    sap_colour c = {0, 0, 0, 0xFF};
+
+    if(s->format == SAP_PIXEL_RGBA)
+    {
+        const uint8_t *at = (const uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4;
+        c.r = at[0];
+        c.g = at[1];
+        c.b = at[2];
+        c.a = at[3];
+    }
+    else
+    {
+        const uint8_t *at = (const uint8_t *)s->pixels + (size_t)y * s->pitch + x;
+        if(s->palette)
+            c = s->palette[*at];
+        else
+        {
+            c.r = (uint8_t)(*at << 4);
+            c.g = (uint8_t)(*at << 4);
+            c.b = (uint8_t)(*at << 4);
+        }
+    }
+
+    return c;
+}
+
+void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int height, sap_pixel_format format)
+{
+    s->pixels  = pixels;
+    s->pitch   = pitch;
+    s->width   = width;
+    s->height  = height;
+    s->format  = format;
+    s->palette = NULL;
+    sap_surface_unclip(s);
+}
+
+void sap_surface_unclip(sap_surface *s) { s->clip = (sap_rect){0, 0, s->width, s->height}; }
 
 sap_rect sap_rect_intersect(sap_rect a, sap_rect b)
 {
-    sap_rect r = {0, 0, 0, 0};
-    int      x1 = a.x > b.x ? a.x : b.x;
-    int      y1 = a.y > b.y ? a.y : b.y;
-    int      x2 = (a.x + a.w) < (b.x + b.w) ? (a.x + a.w) : (b.x + b.w);
-    int      y2 = (a.y + a.h) < (b.y + b.h) ? (a.y + a.h) : (b.y + b.h);
-    if(x2 > x1 && y2 > y1)
+    int left = a.x > b.x ? a.x : b.x, top = a.y > b.y ? a.y : b.y;
+    int right = a.x + a.w < b.x + b.w ? a.x + a.w : b.x + b.w, bottom = a.y + a.h < b.y + b.h ? a.y + a.h : b.y + b.h;
+
+    if(right <= left || bottom <= top) return (sap_rect){left, top, 0, 0};
+
+    return (sap_rect){left, top, right - left, bottom - top};
+}
+
+bool sap_rect_contains(sap_rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
+
+void sap_surface_clip(sap_surface *s, sap_rect r) { s->clip = sap_rect_intersect(r, (sap_rect){0, 0, s->width, s->height}); }
+
+void sap_draw_pixel(sap_surface *s, int x, int y, sap_colour colour)
+{
+    if(sap_rect_contains(s->clip, x, y)) put_pixel(s, x, y, colour);
+}
+
+void sap_draw_fill(sap_surface *s, sap_rect r, sap_colour colour)
+{
+    r = sap_rect_intersect(r, s->clip);
+
+    for(int y = r.y; y < r.y + r.h; y++)
+        for(int x = r.x; x < r.x + r.w; x++) put_pixel(s, x, y, colour);
+}
+
+void sap_draw_hline(sap_surface *s, int x, int y, int w, sap_colour colour)
+{
+    sap_draw_fill(s, (sap_rect){x, y, w, 1}, colour);
+}
+
+void sap_draw_vline(sap_surface *s, int x, int y, int height, sap_colour colour)
+{
+    sap_draw_fill(s, (sap_rect){x, y, 1, height}, colour);
+}
+
+void sap_draw_frame(sap_surface *s, sap_rect r, int thickness, sap_colour colour)
+{
+    sap_draw_fill(s, (sap_rect){r.x, r.y, r.w, thickness}, colour);
+    sap_draw_fill(s, (sap_rect){r.x, r.y + r.h - thickness, r.w, thickness}, colour);
+    sap_draw_fill(s, (sap_rect){r.x, r.y, thickness, r.h}, colour);
+    sap_draw_fill(s, (sap_rect){r.x + r.w - thickness, r.y, thickness, r.h}, colour);
+}
+
+void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
+                           sap_colour background)
+{
+    r = sap_rect_intersect(r, s->clip);
+
+    for(int y = r.y; y < r.y + r.h; y++)
     {
-        r.x = x1;
-        r.y = y1;
-        r.w = x2 - x1;
-        r.h = y2 - y1;
+        uint8_t row = pattern->rows[y & 7];
+
+        for(int x = r.x; x < r.x + r.w; x++)
+            put_pixel(s, x, y, row & (0x80 >> (x & 7)) ? foreground : background);
     }
-    return r;
 }
 
-bool sap_rect_contains(sap_rect r, int x, int y)
+void sap_draw_pattern_fill_over(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground)
 {
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    r = sap_rect_intersect(r, s->clip);
+
+    for(int y = r.y; y < r.y + r.h; y++)
+    {
+        uint8_t row = pattern->rows[y & 7];
+
+        for(int x = r.x; x < r.x + r.w; x++)
+            if(row & (0x80 >> (x & 7))) put_pixel(s, x, y, foreground);
+    }
 }
 
-void sap_draw_clip(sap_handle *h, sap_surface *s, sap_rect r)
+void sap_draw_invert(sap_surface *s, sap_rect r)
 {
-    (void)h; (void)s; (void)r;
+    r = sap_rect_intersect(r, s->clip);
+
+    for(int y = r.y; y < r.y + r.h; y++)
+        for(int x = r.x; x < r.x + r.w; x++)
+        {
+            sap_colour c = get_pixel(s, x, y);
+            c.r = (uint8_t)~c.r;
+            c.g = (uint8_t)~c.g;
+            c.b = (uint8_t)~c.b;
+            put_pixel(s, x, y, c);
+        }
 }
 
-void sap_draw_unclip(sap_handle *h, sap_surface *s)
+/** Draws @p rows of 8-pixel rows, @p bytes a row, from @p x, @p y: @p mask's set pixels, foreground where @p image's
+ *  are set. A NULL mask draws every pixel; a transparent background leaves the clear ones. */
+static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const uint8_t *mask, const uint8_t *image,
+                      sap_colour foreground, sap_colour background, bool transparent_bg)
 {
-    (void)h; (void)s;
+    int bytes = (width + 7) / 8;
+
+    for(int row = 0; row < rows; row++)
+    {
+        int py = y + row;
+
+        if(py < s->clip.y || py >= s->clip.y + s->clip.h) continue;
+
+        for(int column = 0; column < width; column++)
+        {
+            int     px  = x + column;
+            uint8_t bit = (uint8_t)(0x80 >> (column & 7));
+            size_t  at  = (size_t)row * bytes + column / 8;
+
+            if(px < s->clip.x || px >= s->clip.x + s->clip.w) continue;
+
+            if(mask && !(mask[at] & bit)) continue;
+
+            if(image[at] & bit)
+                put_pixel(s, px, py, foreground);
+            else if(!transparent_bg)
+                put_pixel(s, px, py, background);
+        }
+    }
 }
 
-void sap_draw_write_mode(sap_handle *h, sap_surface *s, sap_write_mode mode)
-{
-    (void)h; (void)s; (void)mode;
-}
-
-void sap_draw_pixel(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour)
-{
-    (void)h; (void)s; (void)x; (void)y; (void)colour;
-}
-
-void sap_draw_fill(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)colour;
-}
-
-void sap_draw_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
-{
-    (void)h; (void)s; (void)x; (void)y; (void)w; (void)colour;
-}
-
-void sap_draw_vline(sap_handle *h, sap_surface *s, int x, int y, int height, sap_colour colour)
-{
-    (void)h; (void)s; (void)x; (void)y; (void)height; (void)colour;
-}
-
-void sap_draw_frame(sap_handle *h, sap_surface *s, sap_rect r, int thickness, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)thickness; (void)colour;
-}
-
-void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour)
-{
-    (void)h; (void)s; (void)x0; (void)y0; (void)x1; (void)y1; (void)colour;
-}
-
-void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)radius; (void)colour;
-}
-
-void sap_draw_disc(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
-{
-    (void)h; (void)s; (void)cx; (void)cy; (void)r; (void)colour;
-}
-
-void sap_draw_circle(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
-{
-    (void)h; (void)s; (void)cx; (void)cy; (void)r; (void)colour;
-}
-
-void sap_draw_ellipse(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)colour;
-}
-
-void sap_draw_pie(sap_handle *h, sap_surface *s, sap_rect r, int start, int end, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)start; (void)end; (void)colour;
-}
-
-void sap_draw_arc(sap_handle *h, sap_surface *s, sap_rect r, int start, int end, sap_colour colour)
-{
-    (void)h; (void)s; (void)r; (void)start; (void)end; (void)colour;
-}
-
-void sap_draw_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
-{
-    (void)h; (void)s; (void)points; (void)count; (void)colour;
-}
-
-void sap_draw_polyline(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
-{
-    (void)h; (void)s; (void)points; (void)count; (void)colour;
-}
-
-void sap_draw_flood_fill(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour, sap_colour border)
-{
-    (void)h; (void)s; (void)x; (void)y; (void)colour; (void)border;
-}
-
-sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height)
-{
-    (void)h; (void)w; (void)height;
-    return 0;
-}
-
-void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b)
-{
-    (void)h; (void)b;
-}
-
-void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y, sap_surface *from, sap_rect r)
-{
-    (void)h; (void)to; (void)x; (void)y; (void)from; (void)r;
-}
-
-int sap_draw_text(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text, size_t length,
+int sap_draw_text(sap_surface *s, const sap_bitmap_font *font, int x, int y, const char *text, size_t length,
                   sap_colour foreground, sap_colour background)
 {
-    (void)h; (void)s; (void)font; (void)x; (void)y; (void)text; (void)length; (void)foreground; (void)background;
+    bool transparent = background.a == 0;
+
+    for(size_t i = 0; i < length; i++, x += 8)
+        draw_bits(s, x, y, 8, font->height, NULL, font->glyphs + (size_t)(uint8_t)text[i] * font->height, foreground,
+                  background, transparent);
+
     return x;
 }
 
-void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text, size_t length, int *w, int *height)
+void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground, sap_colour background)
 {
-    (void)h; (void)font; (void)text; (void)length;
-    if(w) *w = 0;
-    if(height) *height = 0;
+    draw_bits(s, x, y, b->width, b->height, b->mask, b->image, foreground, background, background.a == 0);
 }
 
-void sap_draw_flush(sap_handle *h, sap_rect r)
+void sap_draw_copy(sap_surface *s, sap_rect r, int x, int y)
 {
-    (void)h; (void)r;
+    int bpp = format_bpp(s->format);
+
+    r = sap_rect_intersect(r, (sap_rect){0, 0, s->width, s->height});
+
+    sap_rect to = sap_rect_intersect((sap_rect){x, y, r.w, r.h}, (sap_rect){0, 0, s->width, s->height});
+
+    /* Rows in the order that does not overwrite those still to copy. */
+    int dx = to.x - x, dy = to.y - y, w = to.w, h = to.h;
+
+    if(y <= r.y)
+        for(int row = 0; row < h; row++)
+            memmove((uint8_t *)s->pixels + (size_t)(to.y + row) * s->pitch + (size_t)to.x * bpp,
+                    (uint8_t *)s->pixels + (size_t)(r.y + dy + row) * s->pitch + (size_t)(r.x + dx) * bpp,
+                    (size_t)w * bpp);
+    else
+        for(int row = h - 1; row >= 0; row--)
+            memmove((uint8_t *)s->pixels + (size_t)(to.y + row) * s->pitch + (size_t)to.x * bpp,
+                    (uint8_t *)s->pixels + (size_t)(r.y + dy + row) * s->pitch + (size_t)(r.x + dx) * bpp,
+                    (size_t)w * bpp);
+}
+
+size_t sap_draw_save_size(sap_rect r, int bytes_per_pixel)
+{
+    return r.w > 0 && r.h > 0 ? (size_t)r.w * (size_t)r.h * (size_t)bytes_per_pixel : 0;
+}
+
+void sap_draw_save(const sap_surface *s, sap_rect r, void *buffer, int bytes_per_pixel)
+{
+    uint8_t *out = buffer;
+
+    for(int y = 0; y < r.h; y++)
+        for(int x = 0; x < r.w; x++)
+        {
+            int px = r.x + x, py = r.y + y;
+
+            if(px >= 0 && py >= 0 && px < s->width && py < s->height)
+                memcpy(out, (const uint8_t *)s->pixels + (size_t)py * s->pitch + (size_t)px * bytes_per_pixel,
+                       (size_t)bytes_per_pixel);
+            else
+                memset(out, 0, (size_t)bytes_per_pixel);
+
+            out += bytes_per_pixel;
+        }
+}
+
+void sap_draw_restore(sap_surface *s, sap_rect r, const void *buffer, int bytes_per_pixel)
+{
+    const uint8_t *in = buffer;
+
+    for(int y = 0; y < r.h; y++)
+        for(int x = 0; x < r.w; x++)
+        {
+            int px = r.x + x, py = r.y + y;
+
+            if(px >= 0 && py >= 0 && px < s->width && py < s->height)
+                memcpy((uint8_t *)s->pixels + (size_t)py * s->pitch + (size_t)px * bytes_per_pixel, in,
+                       (size_t)bytes_per_pixel);
+
+            in += bytes_per_pixel;
+        }
+}
+
+void sap_draw_dotted_hline(sap_surface *s, int x, int y, int w, sap_colour colour)
+{
+    for(int i = 0; i < w; i += 2) sap_draw_pixel(s, x + i, y, colour);
+}
+
+void sap_draw_disc(sap_surface *s, int cx, int cy, int r, sap_colour colour)
+{
+    for(int dy = -r; dy <= r; dy++)
+        for(int dx = -r; dx <= r; dx++)
+            if(dx * dx + dy * dy <= r * r + r) sap_draw_pixel(s, cx + dx, cy + dy, colour);
+}
+
+void sap_draw_circle(sap_surface *s, int cx, int cy, int r, sap_colour colour)
+{
+    for(int dy = -r; dy <= r; dy++)
+        for(int dx = -r; dx <= r; dx++)
+        {
+            int d = dx * dx + dy * dy;
+
+            if(d <= r * r + r && d > (r - 1) * (r - 1) + (r - 1)) sap_draw_pixel(s, cx + dx, cy + dy, colour);
+        }
+}
+
+void sap_draw_line(sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour)
+{
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+
+    for(;;)
+    {
+        sap_draw_pixel(s, x0, y0, colour);
+
+        if(x0 == x1 && y0 == y1) break;
+
+        int e2 = 2 * err;
+
+        if(e2 > -dy)
+        {
+            err -= dy;
+            x0  += sx;
+        }
+
+        if(e2 < dx)
+        {
+            err += dx;
+            y0  += sy;
+        }
+    }
+}
+
+void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colour)
+{
+    if(radius <= 0)
+    {
+        sap_draw_fill(s, r, colour);
+        return;
+    }
+
+    /* Centre: everything but the corner squares. */
+    sap_draw_fill(s, (sap_rect){r.x + radius, r.y, r.w - 2 * radius, r.h}, colour);
+    sap_draw_fill(s, (sap_rect){r.x, r.y + radius, radius, r.h - 2 * radius}, colour);
+    sap_draw_fill(s, (sap_rect){r.x + r.w - radius, r.y + radius, radius, r.h - 2 * radius}, colour);
+
+    /* Corners: a quarter disc each. */
+    for(int dy = 0; dy < radius; dy++)
+        for(int dx = 0; dx < radius; dx++)
+            if(dx * dx + dy * dy <= radius * radius)
+            {
+                sap_draw_pixel(s, r.x + radius - 1 - dx, r.y + radius - 1 - dy, colour);
+                sap_draw_pixel(s, r.x + r.w - radius + dx, r.y + radius - 1 - dy, colour);
+                sap_draw_pixel(s, r.x + radius - 1 - dx, r.y + r.h - radius + dy, colour);
+                sap_draw_pixel(s, r.x + r.w - radius + dx, r.y + r.h - radius + dy, colour);
+            }
+}
+
+void sap_draw_ellipse(sap_surface *s, sap_rect r, sap_colour colour)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    int rx = r.w / 2, ry = r.h / 2;
+
+    if(rx <= 0 || ry <= 0) return;
+
+    for(int y = -ry; y <= ry; y++)
+        for(int x = -rx; x <= rx; x++)
+        {
+            int64_t d = (int64_t)x * x * ry * ry + (int64_t)y * y * rx * rx;
+            int64_t r2 = (int64_t)rx * rx * ry * ry;
+
+            if(d <= r2 + rx * ry && d > r2 - rx * ry) sap_draw_pixel(s, cx + x, cy + y, colour);
+        }
+}
+
+void sap_draw_polyline(sap_surface *s, const sap_point *points, int count, sap_colour colour)
+{
+    for(int i = 0; i + 1 < count; i++)
+        sap_draw_line(s, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, colour);
+}
+
+void sap_draw_polygon(sap_surface *s, const sap_point *points, int count, sap_colour colour)
+{
+    if(count < 3) return;
+
+    /* Scanline fill: for each row, find the x crossings and fill between pairs. */
+    int min_y = points[0].y, max_y = points[0].y;
+
+    for(int i = 1; i < count; i++)
+    {
+        if(points[i].y < min_y) min_y = points[i].y;
+        if(points[i].y > max_y) max_y = points[i].y;
+    }
+
+    int *xs = malloc((size_t)count * sizeof(int));
+
+    if(!xs) return;
+
+    for(int y = min_y; y <= max_y; y++)
+    {
+        int n = 0;
+
+        for(int i = 0; i < count; i++)
+        {
+            int j = (i + 1) % count;
+
+            if((points[i].y <= y && points[j].y > y) || (points[j].y <= y && points[i].y > y))
+            {
+                int x = points[i].x + (y - points[i].y) * (points[j].x - points[i].x) / (points[j].y - points[i].y);
+                xs[n++] = x;
+            }
+        }
+
+        /* Sort the crossings. */
+        for(int i = 0; i < n; i++)
+            for(int j = i + 1; j < n; j++)
+                if(xs[j] < xs[i])
+                {
+                    int t = xs[i];
+                    xs[i] = xs[j];
+                    xs[j] = t;
+                }
+
+        /* Fill between pairs. */
+        for(int i = 0; i + 1 < n; i += 2)
+            sap_draw_hline(s, xs[i], y, xs[i + 1] - xs[i] + 1, colour);
+    }
+
+    free(xs);
 }

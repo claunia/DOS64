@@ -12,7 +12,8 @@
  *
  * Resources are inside the executable, in PE's .rsrc section with Sapphire's named types (SAPPTREE, SAPPMENU,
  * SAPPSTR, SAPPIMG, SAPPCURS, SAPPFONT, SAPPDATA), a copy per language chosen by COUNTRY=. Icons are in the .icon
- * section, SVG and PNG. The host walks the tree in place, copying nothing it only reads.
+ * section, SVG and PNG. The host walks the tree in place, copying nothing it only reads. These are the components
+ * inside SAPPHIRE.EXE; programs never include this header.
  */
 
 #ifndef DOS64_SAPPHIRE_RESOURCE_H
@@ -44,26 +45,38 @@ extern "C"
     /** A resource, found by number and language. */
     typedef struct sap_resource sap_resource;
 
-    /** Finds a resource by its number. Returns NULL when it is not there. */
-    sap_resource *sap_resource_find(sap_handle *h, sap_resource_type type, int number);
+    /** Finds a resource by its type and number in the image. Returns NULL when it is not there. */
+    sap_resource *sap_resource_find(const void *image_base, sap_resource_type type, int number);
 
     /** A resource's data and size. */
-    const void *sap_resource_data(sap_handle *h, sap_resource *r, size_t *size);
+    const void *sap_resource_data(const sap_resource *r, size_t *size);
 
-    /** A string from a string table, by its number. Returns NULL when it is not there. */
-    const char *sap_resource_string(sap_handle *h, int table_id, int string_id);
+    /** A string from a string table resource, by its number. Returns NULL when it is not there. */
+    const char *sap_resource_string(const sap_resource *table, int string_id);
 
-    /** Loads a font from a resource. Returns NULL when the font is corrupt. */
-    sap_font *sap_resource_font(sap_handle *h, int resource_id);
+    /** The .icon section's header. */
+    typedef struct
+    {
+        uint8_t  signature[4];  ///< "ICON".
+        uint16_t version;       ///< 1.
+        uint16_t count;         ///< The number of entries.
+    } sap_icon_header;
 
-    /** Frees a font. */
-    void sap_resource_font_free(sap_handle *h, sap_font *f);
+    /** An .icon section entry, 16 bytes (D344). */
+    typedef struct
+    {
+        uint16_t number;       ///< The icon's number; 1 is the program's own.
+        uint16_t kind;         ///< 1 SVG, 2 PNG.
+        uint16_t width, height;///< The picture's size in pixels.
+        uint32_t offset;       ///< From the start of the section.
+        uint32_t size;
+    } sap_icon_entry;
 
-    /** Loads an image from a resource. Returns NULL when the image is corrupt. */
-    sap_bitmap *sap_resource_image(sap_handle *h, int resource_id);
+    /** Finds the .icon section in an image. Returns NULL when there is none. */
+    const void *sap_icon_section(const void *image_base, size_t *size);
 
-    /** Loads an icon from the .icon section at the size asked for. Returns NULL when there is none. */
-    sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height);
+    /** Finds an icon entry by number and kind. Returns NULL when there is none. */
+    const sap_icon_entry *sap_icon_find(const void *section, size_t section_size, int number, int kind);
 
 #ifdef __cplusplus
 }
