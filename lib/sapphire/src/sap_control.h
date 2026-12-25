@@ -159,6 +159,12 @@ extern "C"
     void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
                                 sap_object *bar, int index, int width, int selected);
 
+    /** Draws a window's frame: title bar, close and size boxes, borders, scroll bars and information line.
+     *  @p active says whether the window is the top one (its title is highlighted). The content area is left
+     *  for the program to draw (D402). Declared here, beside the theme, which it needs. */
+    void sap_window_draw(sap_surface *s, const sap_window *w, const sap_bitmap_font *font,
+                         const sap_theme *theme, bool active);
+
     /* ----- Text fields (host-side). */
 
     /** An editable text field. */

@@ -17,8 +17,9 @@
 #include <string.h>
 
 #include "sap_window.h"
+#include "sap_control.h"
 
-/* TODO(D402): move MAXVIEW's window and input code here, under Sapphire's names. */
+/* Grown from MAXVIEW's ui.c (D402). The components live in SAPPHIRE.EXE, the host. */
 
 struct sap_window
 {
@@ -32,7 +33,11 @@ struct sap_window
     sap_window   *next;
 };
 
+/** The z-order: the first is the top window. */
 static sap_window *windows = NULL;
+
+/** The desktop's rectangle, which the host sets. */
+static sap_rect desktop = {0, 0, 0, 0};
 
 sap_window *sap_window_create(sap_rect r, const char *title)
 {
@@ -47,6 +52,7 @@ sap_window *sap_window_create(sap_rect r, const char *title)
         if(w->title) strcpy(w->title, title);
     }
     w->visible = false;
+    /* New windows go on top. */
     w->next    = windows;
     windows    = w;
 
@@ -75,8 +81,18 @@ void sap_window_show(sap_window *w, bool show)
 
 void sap_window_top(sap_window *w)
 {
-    (void)w;
-    /* TODO(D402): move to the top of the z-order. */
+    if(!w || windows == w) return;
+
+    /* Takes w out of the list and puts it first. */
+    sap_window **at = &windows;
+
+    while(*at && *at != w) at = &(*at)->next;
+
+    if(!*at) return;
+
+    *at = w->next;
+    w->next = windows;
+    windows = w;
 }
 
 void sap_window_move(sap_window *w, int x, int y)
@@ -159,35 +175,335 @@ sap_rect sap_window_content(const sap_window *w)
 
     if(!w) return r;
 
-    /* TODO(D402): subtract the title bar, info line, scroll bars and frame, as MAXVIEW's ui_window_content did. */
-    r.x = 2;
-    r.y = 18;
-    r.w = w->r.w - 4;
-    r.h = w->r.h - 20;
+    /* As MAXVIEW's ui_window_content: the title bar above, the information line under it when there is one,
+     * the vertical scroll bar on the right when there is one, the horizontal one below. */
+    int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + (w->info ? SAP_WIN_BOX + 1 : 0);
+    int right  = w->vbar ? SAP_WIN_BOX : 0;
+    int bottom = w->hbar ? SAP_WIN_BOX : 0;
+
+    r.x = SAP_WIN_BORDER;
+    r.y = top;
+    r.w = w->r.w - 2 * SAP_WIN_BORDER - right;
+    r.h = w->r.h - top - SAP_WIN_BORDER - bottom;
+
+    if(r.w < 0) r.w = 0;
+    if(r.h < 0) r.h = 0;
 
     return r;
 }
 
-sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
+/** The vertical scroll bar's track, between its arrows, in the window's coordinates. */
+static sap_rect vtrack(const sap_window *w)
 {
-    (void)w; (void)x; (void)y;
-    /* TODO(D402): hit-test the parts, as MAXVIEW's ui_window_part did. */
-    return SAP_PART_NONE;
+    sap_rect c = sap_window_content(w);
+
+    return (sap_rect){c.x + c.w, c.y + SAP_WIN_BOX, SAP_WIN_BOX, c.h - 2 * SAP_WIN_BOX};
 }
 
-int sap_window_slider_first(int track, sap_scroll s, int start)
+/** The horizontal scroll bar's track, between its arrows, in the window's coordinates. */
+static sap_rect htrack(const sap_window *w)
 {
-    /* TODO(D402): as MAXVIEW's ui_slider_first did. */
-    (void)track; (void)s; (void)start;
-    return 0;
+    sap_rect c = sap_window_content(w);
+
+    return (sap_rect){c.x + SAP_WIN_BOX, c.y + c.h, c.w - 2 * SAP_WIN_BOX, SAP_WIN_BOX};
+}
+
+sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
+{
+    if(!w) return SAP_PART_NONE;
+
+    /* To the window's own coordinates. */
+    int wx = x - w->r.x, wy = y - w->r.y;
+
+    if(wx < 0 || wy < 0 || wx >= w->r.w || wy >= w->r.h) return SAP_PART_NONE;
+
+    sap_rect title = {SAP_WIN_BORDER, SAP_WIN_BORDER, w->r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
+
+    if(wx >= title.x && wy >= title.y && wx < title.x + title.w && wy < title.y + title.h)
+    {
+        if(w->close && wx < title.x + SAP_WIN_BOX) return SAP_PART_CLOSE;
+        if(w->size && wx >= title.x + title.w - SAP_WIN_BOX) return SAP_PART_SIZE;
+
+        return SAP_PART_TITLE;
+    }
+
+    sap_rect c = sap_window_content(w);
+
+    if(w->info && wy < c.y + SAP_WIN_BORDER) return SAP_PART_INFO;
+
+    if(wx >= c.x && wy >= c.y && wx < c.x + c.w && wy < c.y + c.h) return SAP_PART_CONTENT;
+
+    if(w->vbar && wx >= c.x + c.w && wy >= c.y && wy < c.y + c.h)
+    {
+        sap_rect t = vtrack(w);
+        int      start, length;
+
+        if(wy < t.y) return SAP_PART_UP;
+        if(wy >= t.y + t.h) return SAP_PART_DOWN;
+
+        sap_window_slider(t.h, w->v, &start, &length);
+
+        if(wy < t.y + start) return SAP_PART_PAGE_UP;
+        if(wy >= t.y + start + length) return SAP_PART_PAGE_DOWN;
+
+        return SAP_PART_VSLIDER;
+    }
+
+    if(w->hbar && wy >= c.y + c.h && wx >= c.x && wx < c.x + c.w)
+    {
+        sap_rect t = htrack(w);
+        int      start, length;
+
+        if(wx < t.x) return SAP_PART_LEFT;
+        if(wx >= t.x + t.w) return SAP_PART_RIGHT;
+
+        sap_window_slider(t.w, w->h, &start, &length);
+
+        if(wx < t.x + start) return SAP_PART_PAGE_LEFT;
+        if(wx >= t.x + start + length) return SAP_PART_PAGE_RIGHT;
+
+        return SAP_PART_HSLIDER;
+    }
+
+    return SAP_PART_NONE;
 }
 
 void sap_window_slider(int track, sap_scroll s, int *start, int *length)
 {
-    /* TODO(D402): as MAXVIEW's ui_slider did. */
-    (void)track; (void)s;
-    if(start) *start = 0;
-    if(length) *length = 0;
+    if(s.total <= s.visible || s.total <= 0)
+    {
+        if(start) *start = 0;
+        if(length) *length = track;
+        return;
+    }
+
+    int len = (int)((long long)track * s.visible / s.total);
+
+    if(len < 8) len = 8;
+    if(len > track) len = track;
+
+    int room  = track - len;
+    int first = s.first < 0 ? 0 : s.first > s.total - s.visible ? s.total - s.visible : s.first;
+
+    if(start) *start = (int)((long long)room * first / (s.total - s.visible));
+    if(length) *length = len;
+}
+
+int sap_window_slider_first(int track, sap_scroll s, int start)
+{
+    int length, dummy;
+
+    sap_window_slider(track, s, &dummy, &length);
+
+    int room = track - length;
+
+    if(room <= 0 || s.total <= s.visible) return 0;
+
+    if(start < 0) start = 0;
+    if(start > room) start = room;
+
+    return (int)(((long long)start * (s.total - s.visible) + room / 2) / room);
+}
+
+/* ----- Window manager (D402). */
+
+sap_window *sap_window_at(int x, int y)
+{
+    /* The topmost window that contains the point. */
+    for(sap_window *w = windows; w; w = w->next)
+        if(w->visible && x >= w->r.x && y >= w->r.y && x < w->r.x + w->r.w && y < w->r.y + w->r.h)
+            return w;
+
+    return NULL;
+}
+
+sap_window *sap_window_first(void) { return windows; }
+
+sap_window *sap_window_next(const sap_window *w) { return w ? w->next : NULL; }
+
+void sap_window_set_desktop(sap_rect r) { desktop = r; }
+
+sap_rect sap_window_desktop(void) { return desktop; }
+
+/* ----- Window drawing (D402). */
+
+/** Draws a box with a 3D effect: light on the top and left, dark on the bottom and right, or the reverse when
+ *  @p pressed. */
+static void draw_box(sap_surface *s, sap_rect r, const sap_theme *theme, bool pressed)
+{
+    sap_colour light = pressed ? theme->shadow : theme->highlight;
+    sap_colour dark  = pressed ? theme->highlight : theme->shadow;
+
+    sap_draw_fill(s, r, theme->face_bg);
+    sap_draw_hline(s, r.x, r.y, r.w, light);
+    sap_draw_vline(s, r.x, r.y, r.h, light);
+    sap_draw_hline(s, r.x, r.y + r.h - 1, r.w, dark);
+    sap_draw_vline(s, r.x + r.w - 1, r.y, r.h, dark);
+}
+
+/** Draws a left-pointing arrow in a box. */
+static void draw_arrow_left(sap_surface *s, sap_rect r, const sap_theme *theme)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+
+    for(int i = 0; i < 4; i++)
+    {
+        sap_draw_vline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+    }
+}
+
+/** Draws a right-pointing arrow in a box. */
+static void draw_arrow_right(sap_surface *s, sap_rect r, const sap_theme *theme)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+
+    for(int i = 0; i < 4; i++)
+    {
+        sap_draw_vline(s, cx + i, cy - i, 2 * i + 1, theme->text);
+    }
+}
+
+/** Draws an up-pointing arrow in a box. */
+static void draw_arrow_up(sap_surface *s, sap_rect r, const sap_theme *theme)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+
+    for(int i = 0; i < 4; i++)
+    {
+        sap_draw_hline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+    }
+}
+
+/** Draws a down-pointing arrow in a box. */
+static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+
+    for(int i = 0; i < 4; i++)
+    {
+        sap_draw_hline(s, cx - i, cy + i, 2 * i + 1, theme->text);
+    }
+}
+
+void sap_window_draw(sap_surface *s, const sap_window *w, const sap_bitmap_font *font,
+                     const sap_theme *theme, bool active)
+{
+    if(!w || !w->visible) return;
+
+    sap_rect r = w->r;
+
+    /* The frame. */
+    sap_draw_frame(s, r, SAP_WIN_BORDER, theme->text);
+
+    /* The title bar. */
+    sap_rect title = {r.x + SAP_WIN_BORDER, r.y + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
+    sap_colour title_bg = active ? theme->title_bg : theme->inactive_bg;
+    sap_colour title_fg = active ? theme->title_fg : theme->inactive_fg;
+
+    sap_draw_fill(s, title, title_bg);
+
+    /* The close box. */
+    if(w->close)
+    {
+        sap_rect close = {title.x, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, close, theme, false);
+
+        /* An X. */
+        int cx = close.x + SAP_WIN_BOX / 2, cy = close.y + SAP_WIN_TITLE / 2;
+
+        for(int i = -3; i <= 3; i++)
+        {
+            sap_draw_pixel(s, cx + i, cy + i, theme->text);
+            sap_draw_pixel(s, cx + i, cy - i, theme->text);
+        }
+    }
+
+    /* The size box. */
+    if(w->size)
+    {
+        sap_rect size = {title.x + title.w - SAP_WIN_BOX, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, size, theme, false);
+
+        /* A diagonal line. */
+        for(int i = 0; i < 6; i++)
+            sap_draw_pixel(s, size.x + SAP_WIN_BOX - 4 - i, size.y + SAP_WIN_TITLE - 4 - i, theme->text);
+    }
+
+    /* The title text. */
+    if(w->title && font)
+    {
+        int tx = title.x + (w->close ? SAP_WIN_BOX + 2 : 2);
+        int max_w = title.w - (w->close ? SAP_WIN_BOX + 2 : 2) - (w->size ? SAP_WIN_BOX + 2 : 2);
+
+        sap_surface_clip(s, (sap_rect){tx, title.y, max_w, title.h});
+        sap_draw_text(s, font, tx, title.y + (SAP_WIN_TITLE - font->height) / 2, w->title, strlen(w->title),
+                      title_fg, title_bg);
+        sap_surface_unclip(s);
+    }
+
+    /* The information line. */
+    sap_rect c = sap_window_content(w);
+
+    if(w->info && font)
+    {
+        sap_rect info = {r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER,
+                         SAP_WIN_BOX};
+        sap_draw_fill(s, info, theme->info_bg);
+        sap_draw_text(s, font, info.x + 2, info.y + (SAP_WIN_BOX - font->height) / 2, w->info, strlen(w->info),
+                      theme->info_fg, theme->info_bg);
+    }
+
+    /* The vertical scroll bar. */
+    if(w->vbar)
+    {
+        sap_rect bar = {c.x + c.w, c.y, SAP_WIN_BOX, c.h};
+
+        /* The up arrow. */
+        sap_rect up = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
+        draw_box(s, up, theme, false);
+        draw_arrow_up(s, up, theme);
+
+        /* The down arrow. */
+        sap_rect down = {bar.x, bar.y + bar.h - SAP_WIN_BOX, SAP_WIN_BOX, SAP_WIN_BOX};
+        draw_box(s, down, theme, false);
+        draw_arrow_down(s, down, theme);
+
+        /* The track and slider. */
+        sap_rect track = vtrack(w);
+        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
+
+        int start, length;
+        sap_window_slider(track.h, w->v, &start, &length);
+
+        sap_rect slider = {track.x + r.x, track.y + r.y + start, track.w, length};
+        draw_box(s, slider, theme, false);
+    }
+
+    /* The horizontal scroll bar. */
+    if(w->hbar)
+    {
+        sap_rect bar = {c.x, c.y + c.h, c.w, SAP_WIN_BOX};
+
+        /* The left arrow. */
+        sap_rect left = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
+        draw_box(s, left, theme, false);
+        draw_arrow_left(s, left, theme);
+
+        /* The right arrow. */
+        sap_rect right = {bar.x + bar.w - SAP_WIN_BOX, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
+        draw_box(s, right, theme, false);
+        draw_arrow_right(s, right, theme);
+
+        /* The track and slider. */
+        sap_rect track = htrack(w);
+        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
+
+        int start, length;
+        sap_window_slider(track.w, w->h, &start, &length);
+
+        sap_rect slider = {track.x + r.x + start, track.y + r.y, length, track.h};
+        draw_box(s, slider, theme, false);
+    }
 }
 
 // ----- Event queue (portable: double-click detection, press/release tracking)

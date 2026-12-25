@@ -1195,26 +1195,78 @@ void host_event_timer(host_program *p, int timer_id, unsigned milliseconds)
     (void)p; (void)timer_id; (void)milliseconds;
 }
 
-/* ----- Windows. */
+/* ----- Windows (D402). */
 
 void *host_window_create(host_program *p, int x, int y, int w, int h, const char *title)
 {
-    /* TODO(D402): windows. */
-    (void)p; (void)x; (void)y; (void)w; (void)h; (void)title;
-    return NULL;
+    (void)p;
+
+    sap_window *win = sap_window_create((sap_rect){x, y, w, h}, title);
+
+    if(win)
+    {
+        sap_window_set_close(win, true);
+        sap_window_set_size(win, true);
+    }
+
+    return win;
 }
 
-void host_window_destroy(host_program *p, void *w) { (void)p; (void)w; }
-void host_window_show(host_program *p, void *w, bool show) { (void)p; (void)w; (void)show; }
-void host_window_top(host_program *p, void *w) { (void)p; (void)w; }
-void host_window_move(host_program *p, void *w, int x, int y) { (void)p; (void)w; (void)x; (void)y; }
-void host_window_size(host_program *p, void *w, int width, int height) { (void)p; (void)w; (void)width; (void)height; }
-void host_window_set_title(host_program *p, void *w, const char *title) { (void)p; (void)w; (void)title; }
+void host_window_destroy(host_program *p, void *w)
+{
+    (void)p;
+
+    if(w) sap_window_destroy((sap_window *)w);
+}
+
+void host_window_show(host_program *p, void *w, bool show)
+{
+    (void)p;
+
+    if(w) sap_window_show((sap_window *)w, show);
+}
+
+void host_window_top(host_program *p, void *w)
+{
+    (void)p;
+
+    if(w) sap_window_top((sap_window *)w);
+}
+
+void host_window_move(host_program *p, void *w, int x, int y)
+{
+    (void)p;
+
+    if(w) sap_window_move((sap_window *)w, x, y);
+}
+
+void host_window_size(host_program *p, void *w, int width, int height)
+{
+    (void)p;
+
+    if(w) sap_window_size((sap_window *)w, width, height);
+}
+
+void host_window_set_title(host_program *p, void *w, const char *title)
+{
+    (void)p;
+
+    if(w) sap_window_set_title((sap_window *)w, title);
+}
 
 void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height)
 {
-    (void)p; (void)w;
-    *x = *y = *width = *height = 0;
+    (void)p;
+
+    if(!w)
+    {
+        *x = *y = *width = *height = 0;
+        return;
+    }
+
+    sap_rect c = sap_window_content((sap_window *)w);
+
+    *x = c.x; *y = c.y; *width = c.w; *height = c.h;
 }
 
 /* ----- Menus and dialogs. */

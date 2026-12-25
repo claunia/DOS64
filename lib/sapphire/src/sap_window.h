@@ -155,6 +155,28 @@ extern "C"
     /** Where a scroll bar's slider is in a @p track pixels long, and how long it is. */
     void sap_window_slider(int track, sap_scroll s, int *start, int *length);
 
+    /* ----- Window drawing and management (D402). */
+
+    /** The layout constants, in Sapphire pixels. */
+#define SAP_WIN_BOX    17  ///< Close, size and scroll arrow boxes, and scroll bars' width.
+#define SAP_WIN_TITLE  17  ///< The title bar's height.
+#define SAP_WIN_BORDER 1   ///< The frame's width around a window.
+
+    /** The window at @p x, @p y in desktop coordinates, the topmost first; NULL for the desktop. */
+    sap_window *sap_window_at(int x, int y);
+
+    /** The first window in the z-order (the top one), or NULL. */
+    sap_window *sap_window_first(void);
+
+    /** The next window below @p w in the z-order, or NULL. */
+    sap_window *sap_window_next(const sap_window *w);
+
+    /** The desktop's rectangle, which the host sets. */
+    void sap_window_set_desktop(sap_rect r);
+
+    /** The desktop's rectangle. */
+    sap_rect sap_window_desktop(void);
+
     // ----- Event queue (portable: double-click detection, press/release tracking)
 
     /** The event queue: presses, releases, double clicks and moves, given out one at a time. The host backend
