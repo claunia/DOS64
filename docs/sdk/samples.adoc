@@ -193,6 +193,9 @@ multiplex service that a second run calls to unload it.
 `snap`:: A resident program that saves the text screen to a file at a hot key, Shift+F12: a keyboard hook takes the key
 and a timer hook writes the file.
 
+`service`:: `SERVICE.EXE`, a resident program that offers a multiplex service, `NOTES`, which keeps notes, and
+`CALLER.EXE`, a program that calls it: it finds it, gives it a note, lists the notes, and unloads it.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 

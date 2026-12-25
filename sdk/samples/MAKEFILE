@@ -51,7 +51,8 @@ PROGRAMS += devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/pian
             smbios/smbios.exe
 
 # The samples of the network, the TSRs and the programs beside the drivers.
-PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe
+PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe service/service.exe \
+            service/caller.exe
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
@@ -84,6 +85,9 @@ driver/sample.obj: driver/sample.c
 
 driver/sample.sys: driver/sample.obj
 	$(CC) -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $< -o $@ -ldos64krnl
+
+# SERVICE and CALLER share the service's header.
+service/service.exe service/caller.exe: service/notes.h
 
 clean:
 	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj $(PROGRAMS:.exe=.dbg) $(PROGRAMS:.exe=.pdb) \

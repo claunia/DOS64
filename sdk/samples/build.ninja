@@ -206,6 +206,12 @@ build sniffer/sniffer.exe: link build/sniffer.obj
 build build/snap.obj: cc snap/snap.c
 build snap/snap.exe: link build/snap.obj
 
+build build/service.obj: cc service/service.c
+build service/service.exe: link build/service.obj
+
+build build/caller.obj: cc service/caller.c
+build service/caller.exe: link build/caller.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
@@ -216,5 +222,6 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $
-    ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe
+    ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe service/service.exe $
+    service/caller.exe
 default all
