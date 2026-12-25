@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 
 #define PATH_BYTES     1024
 #define PASSWORD_CHARS 8  ///< Characters of a password that count.
@@ -229,11 +230,11 @@ static void apply(options *o, const char *path, const char *old, const char *sho
     // The password it has is asked for, as often as DR-DOS asked.
     for(int tries = 0; result == -DOS64_E_INVALID_PASSWORD && tries < TRIES; tries++)
     {
-        char full[PATH_BYTES];
+        char full[PATH_BYTES], listed[PATH_BYTES];
 
         if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
 
-        printf("%s ...%s password? ", full, directory ? "path" : "file");
+        printf("%s ...%s password? ", shell_list_path(full, listed, sizeof(listed)), directory ? "path" : "file");
         read_hidden(typed, sizeof(typed));
 
         snprintf(with, sizeof(with), "%s;%.*s", path, PASSWORD_CHARS, typed);
@@ -346,7 +347,11 @@ static long each(options *o, const char *directory, const char *pattern, const c
             else
                 snprintf(named, sizeof(named), "%c:%s", 'A' + (int)dos64_get_drive(), path);
 
-            without_passwords(named, shown, sizeof(shown));
+            // Each name the code page does not spell by its alias, as DIR lists it.
+            char bare[PATH_BYTES];
+
+            without_passwords(named, bare, sizeof(bare));
+            shell_list_path(bare, shown, sizeof(shown));
             apply(o, path, old, shown, directories);
             count++;
         } while(dos64_find_next(handle, &data) >= 0);

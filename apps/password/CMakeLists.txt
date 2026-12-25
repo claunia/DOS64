@@ -16,11 +16,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds PASSWORD.EXE with the DOS64 SDK.
+# Builds PASSWORD.EXE with the DOS64 SDK; names the code page does not spell are shown by their aliases, with
+# lib/shell's listings, as DIR shows them.
 
 cmake_minimum_required(VERSION 3.25)
 project(password LANGUAGES C)
 
-add_executable(password password.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(password password.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+                        "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(password PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(password PRIVATE -Wall -Wextra)
 set_target_properties(password PROPERTIES OUTPUT_NAME PASSWORD SUFFIX ".EXE" C_STANDARD 17)
