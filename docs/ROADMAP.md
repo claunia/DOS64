@@ -2515,7 +2515,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 ### Video and graphics
 
 - [x] `modes`: every video mode listed with its size, colours and kind, each set in turn and drawn in
-- [ ] `grdemo`: points, lines, rectangles, circles, ellipses, fills and text in a graphics mode, after Microsoft C's
+- [x] `grdemo`: points, lines, rectangles, circles, ellipses, fills and text in a graphics mode, after Microsoft C's
       and Open Watcom's GRDEMO
 - [ ] `charts`: bar, line and pie charts of a table of figures in a graphics mode, after Open Watcom's PGDEMO
 - [ ] `mandel`: the Mandelbrot set in 256 colours, zoomed with the mouse, its colours cycled through the DAC

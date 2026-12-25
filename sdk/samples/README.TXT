@@ -75,8 +75,9 @@ MODES     Every video mode with its kind, size and colours; MODES /T sets
           dos64_video_next_mode, dos64_video_mode_info,
           dos64_video_set_mode, dos64_video_map_screen,
           dos64_video_write_cells, dos64_video_write_string.
-GRDEMO    Points, lines, rectangles, circles, an ellipse, fills, a palette
-          and text in VGA's 320x200 mode of 256 colours.
+GRDEMO    Points, lines, rectangles, circles, ellipses, a polygon, filled
+          shapes, flood fills, a palette and text in VGA's 320x200 mode of
+          256 colours.
           dos64_video_set_mode, dos64_video_map_screen, dos64_video_set_dac,
           dos64_video_present.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the

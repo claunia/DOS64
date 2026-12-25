@@ -8,8 +8,9 @@
  */
 /**
  * @file grdemo.c
- * @brief Drawing in VGA's 320 by 200 mode of 256 colours: points, lines, rectangles, circles, an ellipse, fills, text
- * and a palette of its own, drawn into the screen mapped into the program, as DOS programs drew into segment A000h.
+ * @brief Drawing in VGA's 320 by 200 mode of 256 colours: points, lines, rectangles, circles, ellipses, a polygon,
+ * filled shapes and flood fills, text and a palette of its own, drawn into the screen mapped into the program, as DOS
+ * programs drew into segment A000h, after the graphics demonstrations of Microsoft C and Open Watcom.
  *
  * GRDEMO draws, then waits for a key and goes back to the text mode it was started in.
  */
@@ -98,6 +99,64 @@ static void ellipse(int cx, int cy, int rx, int ry, uint8_t colour, int filled)
         }
 }
 
+/** A closed polygon: a line from each of its @p count corners to the next, and from the last to the first. */
+static void polygon(const int (*corners)[2], int count, uint8_t colour)
+{
+    for(int i = 0; i < count; i++)
+        line(corners[i][0], corners[i][1], corners[(i + 1) % count][0], corners[(i + 1) % count][1], colour);
+}
+
+/**
+ * A flood fill, as Microsoft C's _floodfill painted: every pixel of the seed's colour that is reached from it going up,
+ * down, left and right turns to @p colour. Lines drawn pixel by pixel, even diagonal ones, hold it in. A run of the
+ * row is filled at a time, and the rows above and below it are searched for runs still to fill.
+ */
+static void flood(int x, int y, uint8_t colour)
+{
+    static int stack[4096][2];
+    int        top = 0;
+    uint8_t    old = screen[y * pitch + x];
+
+    if(old == colour) return;
+
+    stack[top][0] = x;
+    stack[top][1] = y;
+    top++;
+
+    while(top > 0)
+    {
+        top--;
+        x = stack[top][0];
+        y = stack[top][1];
+
+        if(screen[y * pitch + x] != old) continue;
+
+        // The run of the seed's colour through x, from its left end to its right one.
+        int left = x, right = x;
+
+        while(left > 0 && screen[y * pitch + left - 1] == old) left--;
+
+        while(right < width - 1 && screen[y * pitch + right + 1] == old) right++;
+
+        for(int i = left; i <= right; i++) screen[y * pitch + i] = colour;
+
+        // A seed for each run still to fill in the rows above and below.
+        for(int row = y - 1; row <= y + 1; row += 2)
+        {
+            if(row < 0 || row >= height) continue;
+
+            for(int i = left; i <= right; i++)
+                if(screen[row * pitch + i] == old && (i == left || screen[row * pitch + i - 1] != old) &&
+                   top < (int)(sizeof(stack) / sizeof(stack[0])))
+                {
+                    stack[top][0] = i;
+                    stack[top][1] = row;
+                    top++;
+                }
+        }
+    }
+}
+
 int main(void)
 {
     dos64_video_mode old;
@@ -142,7 +201,24 @@ int main(void)
     // Circles, an ellipse and a filled one.
     for(int r = 8; r <= 40; r += 8) ellipse(56, 146, r, r, (uint8_t)(32 + r), 0);
 
+    // An ellipse with a star inside, both flood filled: the star from its centre, the ellipse around it.
+    static const int star[10][2] = {
+        {160, 125},
+        {165, 140},
+        {180, 140},
+        {168, 149},
+        {173, 165},
+        {160, 155},
+        {147, 165},
+        {152, 149},
+        {140, 140},
+        {155, 140},
+    };
+
     ellipse(160, 146, 48, 24, 14, 0);
+    polygon(star, 10, 10);
+    flood(160, 146, 13);
+    flood(196, 146, 1);
     ellipse(262, 146, 44, 36, 4, 1);
     ellipse(262, 146, 30, 22, 12, 1);
 
