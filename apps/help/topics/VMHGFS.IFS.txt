@@ -1,0 +1,70 @@
+.topic VMHGFS.IFS
+.title VMHGFS.IFS (VMware shared folders)
+VMHGFS.IFS connects the folders VMware Workstation, Player and Fusion share
+with a virtual machine as drives, when DOS64 runs in one. NET USE gives a
+shared folder a drive letter, naming it as VMware's own guests do, as in
+NET USE V: .host:/share; NET VIEW .host: lists the shared folders.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]VMHGFS.IFS
+
+VMHGFS.IFS takes no parameters. It loads only in a VMware virtual machine;
+elsewhere it says so and is not loaded. It needs no network card: it
+talks to VMware through the virtual machine itself.
+.page Notes
+The folders are shared in the virtual machine's settings, on the Options
+page, under Shared Folders, which must be enabled (Always enabled, or
+Enabled until next power off or suspend). Each folder has a name, which is
+the share's: NET USE X: .host:/name connects it. NET USE X: .host:/name/dir
+connects a directory below it as the drive's root, and NET USE X: .host:/
+connects the shared folders all together, each a directory of the drive,
+which cannot be renamed or deleted, and in which nothing else can be made.
+A folder shared read-only refuses every change.
+
+All drives share one channel to VMware, opened at the first NET USE and
+closed with the last drive. When the virtual machine was suspended and
+resumed, the channel is opened again at the next call; files open then are
+lost and must be opened again.
+
+Protocol: VMware's Host-Guest File System, HGFS, version 3's operations,
+in a version 4 session where VMware offers one, through the guest RPC of
+VMware's backdoor I/O port. A READ or a WRITE moves at most 60 KB.
+
+Files:
+* Names are UTF-8, and case-sensitive when the host is Linux: DOS64 finds
+  them without regard to case. Each long name has an 8.3 alias.
+* Directories are D. The host's attributes are shown: on a Windows host,
+  R, H, S and A as Windows keeps them; on a Linux or macOS host, names that
+  start with a dot are hidden (H), and a file nobody may write is
+  read-only (R). ATTRIB +R takes the write permission from everybody, -R
+  gives it back to the owner.
+* Times are taken as local time, in the time zone TZ sets.
+* VMware's HGFS has no locks: DOS64 checks sharing modes and locks among
+  its own programs, and the host's programs do not meet them.
+
+A shared folder is reached by its drive letter alone: names such as
+\\SERVER\SHARE are SMB's, never VMware's.
+
+NET VIEW .host: lists the shared folders. NET TIME and NET PASSWORD are not
+supported.
+
+Related: <NET>, <SMB.IFS>, <NFS.IFS>, <AFP.IFS>, <IFS>, <DEVLOAD>
+.page Examples
+  IFS=C:\DOS64\VMHGFS.IFS
+    In CONFIG.SYS: loads the client of VMware's shared folders.
+
+  DEVLOAD C:\DOS64\VMHGFS.IFS
+    Loads it from the command line.
+
+  NET VIEW .host:
+    Lists the folders VMware shares with this virtual machine.
+
+  NET USE V: .host:/Projects
+    Makes the shared folder Projects drive V:.
+
+  NET USE W: .host:/
+    Makes every shared folder a directory of drive W:.
+
+  NET USE V: /DELETE
+    Disconnects drive V:.
