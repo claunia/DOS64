@@ -157,3 +157,11 @@ letterforms.
 - **Licence**: GPL-3.0 with font exception
 - **Why left**: rounder, wider letterforms further from GEM's bitmaps in the comparison;
   GPL copyleft less permissive than OFL.
+
+## Decision record (2026-12-25)
+
+Arimo and Tinos are adopted as the outline equivalents of GEM's Swiss and Dutch
+families, staged in `\DOS64\SAPPHIRE`. They do **not** replace Atascii Basic:
+the default font for menus and dialogs remains Atascii Basic. Font selection
+between the families is future work (the text task's font system and the
+control panel).
