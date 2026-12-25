@@ -49,3 +49,11 @@ target_compile_options(maxview PRIVATE -Wall -Wextra -Wno-missing-field-initiali
 # The sapphire subsystem (5341h) marks this as a .APP only SAPPHIRE.EXE loads (D343).
 target_link_options(maxview PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
 set_target_properties(maxview PROPERTIES OUTPUT_NAME MAXVIEW SUFFIX ".APP" C_STANDARD 17 CXX_STANDARD 17)
+
+# MAXVIEW.EXE, the console-subsystem stub (D343): the one exception COMMAND.COM runs. Typing MAXVIEW at the prompt
+# starts SAPPHIRE.EXE with MAXVIEW.APP, as GEM's GEM.EXE started the Desktop.
+add_executable(maxview_stub maxview_stub.c)
+target_include_directories(maxview_stub PRIVATE "${sdk}/libdos64/include"
+                                                 "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include")
+target_compile_options(maxview_stub PRIVATE -Wall -Wextra)
+set_target_properties(maxview_stub PROPERTIES OUTPUT_NAME MAXVIEW SUFFIX ".EXE" C_STANDARD 17)
