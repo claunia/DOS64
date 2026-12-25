@@ -12284,13 +12284,13 @@ What the server showed:
   are tested against a server the test plays, which computes its side from the client's known random bytes and
   decrypts what the client sent: the nonce plus one, the new password, then the old.
 
-2026-12-25, the user's answers to the decision's questions. **Cleartxt Passwrd is accepted**: taken by itself when it
-is the only method the server and AFP.IFS share, after every other, and logged. **The `afp://` form is Apple's AFP URL
-in full**, its user, method and port allowed beside the server and volume, the password never:
+2026-12-25, the user's answers to the decision's questions. **Cleartxt Passwrd is accepted**: taken by itself when it is
+the only method the server and AFP.IFS share, after every other, and logged. **The `afp://` form is Apple's AFP URL in
+full**, its user, method and port allowed beside the server and volume, the password never:
 `afp://alice;AUTH=DHX2@files.example.com:548/Projects` connects as alice with DHX2 to port 548 of files.example.com and
 its volume Projects; a method whose name holds spaces is written with `%20`, as
-`afp://alice;AUTH=2-Way%20Randnum%20exchange@files.example.com/Projects`, and `afp://files.example.com/Projects`
-takes the defaults (NET LOGON's user, the strongest method, port 548). **An AppleShare volume's password**, a volume's own beside the user's logon,
-is asked for when it is needed: when FPOpenVol answers that the volume has a password, `NET USE` asks `Password for
-volume Projects:`, as it asks for a share's password, and tries again with it, up to 8 bytes; a volume without one
-asks nothing, and the logon's password is never sent as the volume's.
+`afp://alice;AUTH=2-Way%20Randnum%20exchange@files.example.com/Projects`, and `afp://files.example.com/Projects` takes
+the defaults (NET LOGON's user, the strongest method, port 548). **An AppleShare volume's password**, a volume's own
+beside the user's logon, is asked for when it is needed: when FPOpenVol answers that the volume has a password, `NET
+USE` asks `Password for volume Projects:`, as it asks for a share's password, and tries again with it, up to 8 bytes; a
+volume without one asks nothing, and the logon's password is never sent as the volume's.
