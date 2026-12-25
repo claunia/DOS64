@@ -90,6 +90,9 @@ build textui/textui.exe: link build/textui.obj
 build build/font.obj: cc font/font.c
 build font/font.exe: link build/font.obj
 
+build build/terminal.obj: cc terminal/terminal.c
+build terminal/terminal.exe: link build/terminal.obj
+
 build build/mouse.obj: cc mouse/mouse.c
 build mouse/mouse.exe: link build/mouse.obj
 
@@ -160,7 +163,7 @@ build smbios/smbios.exe: link build/smbios.obj
 
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
-    bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe $
+    bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
     mouse/mouse.exe modes/modes.exe $
     grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
     udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $

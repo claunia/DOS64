@@ -46,6 +46,12 @@ TEXTUI    Coloured cells, the 16 backgrounds, a window that scrolls, the
 FONT      The text mode's font read, a bold font of its own loaded, eight
           characters redrawn into a picture, and the original put back.
           dos64_video_get_font, dos64_video_load_font.
+TERMINAL  A terminal for a serial port, which dials a Hayes modem:
+          TERMINAL [COMn] [speed] [/P:N|O|E|M|S] [/D:5-8] [/S:1|2]
+          [/F:NONE|XON|RTS]. Alt+D dials, Alt+H hangs up, Alt+B sends a
+          break, Alt+X ends.
+          dos64_port_get, dos64_port_set, dos64_port_break, dos64_open,
+          dos64_ioctl, dos64_read, dos64_write, dos64_keyboard_read.
 MOUSE     The mouse's position, buttons, wheel and mickeys as they change,
           with a handler counting its events; + and - set its speed, C its
           text cursor, G a graphics mode with a cursor of its own.

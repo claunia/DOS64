@@ -2502,7 +2502,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [ ] `textui`: the console's calls for a full-screen text program: cells written with their colours, a window
       scrolled, the cursor's shape and position, blinking off for 16 background colours, and 25, 43 and 50 lines
 - [x] `font`: a console font of its own loaded, characters redrawn and the original restored
-- [ ] `terminal`: a terminal for a serial port, with its speed, parity and flow control set, a break sent, and a
+- [x] `terminal`: a terminal for a serial port, with its speed, parity and flow control set, a break sent, and a
       Hayes modem's commands for dialling, after the MS OS/2 SDK's TERMINAL
 - [ ] `editor`: a small full-screen text editor of one file, with the keys and the mouse, after the MS OS/2 SDK's SSE
 
