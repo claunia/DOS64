@@ -28,6 +28,7 @@
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 
 #include <ansi/parser.h>
 
@@ -167,12 +168,21 @@ static size_t filter(uint8_t byte, uint8_t shown[3])
 }
 
 /** True when the command line has /Q. */
-static bool quiet(const char *arguments)
+/**
+ * Reads the command line into @p quiet: /Q, and MS-DOS's /X, /K and /R, accepted and ignored. False for anything else,
+ * about which the driver says nothing, as the kernel tells the user (D279).
+ */
+static bool read_switches(const char *arguments, bool *quiet)
 {
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
+    const drvargs_switch switches[] = {
+        { "Q", quiet},
+        { "X",  NULL},
+        { "K",  NULL},
+        { "R",  NULL},
+        {NULL,  NULL}
+    };
 
-    return false;
+    return drvargs_switches(arguments, switches);
 }
 
 int DriverEntry(const dos64_driver_info *info)
@@ -183,11 +193,15 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_INVALID_FUNCTION;
     }
 
+    bool quiet = false;
+
+    if(!read_switches(info->arguments, &quiet)) return -DOS64_E_INVALID_PARAMETER;
+
     ansi_init(&parser);
     dos64k_set_console_filter(filter);
 
     // The announcement, which /Q leaves out (D135).
-    if(!quiet(info->arguments))
+    if(!quiet)
         dos64k_print("ANSI.SYS: ANSI escape sequences on the console");
     else
         dos64k_log("ANSI.SYS: ANSI escape sequences on the console");

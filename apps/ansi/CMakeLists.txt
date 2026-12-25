@@ -25,6 +25,6 @@ project(ansi LANGUAGES C)
 set(ansi_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/ansi")
 
 add_library(ansi MODULE ansi.c "${ansi_library}/src/parser.c")
-target_include_directories(ansi PRIVATE "${ansi_library}/include")
+target_include_directories(ansi PRIVATE "${ansi_library}/include" "${ansi_library}/../drvargs/include")
 target_compile_options(ansi PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(ansi PROPERTIES OUTPUT_NAME ANSI SUFFIX ".SYS" C_STANDARD 17)

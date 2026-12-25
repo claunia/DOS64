@@ -16,6 +16,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
               for screen readers.
   /Q          Does not announce the driver on the console; the announcement
               goes to the log only.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 ANSI.SYS installs a filter on what programs write to CON. Each byte goes
 through the driver's parser, which shows it or acts on the screen.
