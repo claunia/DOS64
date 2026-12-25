@@ -532,13 +532,13 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
 
 static bool menu_event(host_program *p, const sap_event *e)
 {
-    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC, from the Sapphire directory. */
+    /* Accessory shortcuts (D343): F11 runs CLOCK.ACC, F12 runs CALC.ACC, from the Sapphire directory. */
     if(e->kind == SAP_EVENT_KEY)
     {
         if(e->key == 0x5700)  /* F11 */
         {
             char path[1024];
-            snprintf(path, sizeof(path), "%s\\CALC.ACC", p->sapphire_dir);
+            snprintf(path, sizeof(path), "%s\\CLOCK.ACC", p->sapphire_dir);
             host_run_accessory(p, path);
             return true;
         }
@@ -546,7 +546,7 @@ static bool menu_event(host_program *p, const sap_event *e)
         if(e->key == 0x5800)  /* F12 */
         {
             char path[1024];
-            snprintf(path, sizeof(path), "%s\\CLOCK.ACC", p->sapphire_dir);
+            snprintf(path, sizeof(path), "%s\\CALC.ACC", p->sapphire_dir);
             host_run_accessory(p, path);
             return true;
         }
