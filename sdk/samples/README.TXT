@@ -61,10 +61,11 @@ BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.
           dos64_beep, dos64_sleep.
-TONE      The audio devices listed, then a sine, a square, a triangle and a
-          sawtooth wave played through a stream; TONE hz at another pitch.
-          dos64_audio_info, dos64_audio_open, dos64_audio_write,
-          dos64_audio_close.
+TONE      A sine, a square, a triangle or a sawtooth wave played through a
+          stream, at 400 Hz or TONE hz, its pitch and wave changed with the
+          arrows, Page Up and Down, 1 to 4 and Space; Esc ends.
+          dos64_audio_get_default, dos64_audio_info, dos64_audio_open,
+          dos64_audio_write, dos64_audio_close, dos64_keyboard_read.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved
