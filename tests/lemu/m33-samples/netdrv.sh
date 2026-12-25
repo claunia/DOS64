@@ -245,7 +245,7 @@ section M33NET-TIMER M33NET-RAMDISK | grep -aqE "took 2[5-9][0-9]{4} microsecond
 expect M33NET-TIMER M33NET-RAMDISK "TIMER\$ set to 5000000, now reads 5000" "TIMER's setting"
 grep -aq "RAMDISK.SYS: drive D:, 4096 KB of memory, FAT16" "$log" || fail "RAMDISK.SYS from CONFIG.SYS"
 expect M33NET-RAMDISK M33NET-END "Volume in drive D is RAMDISK" "the RAM disk D:"
-expect M33NET-RAMDISK M33NET-END "RAMDISK.SYS: unknown switch /X" "RAMDISK.SYS took a wrong switch"
+expect M33NET-RAMDISK M33NET-END "Unknown or incorrect parameter in command line" "RAMDISK.SYS took a wrong switch"
 expect M33NET-RAMDISK M33NET-END "RAMDISK.SYS: drive E:, 1024 KB of memory, FAT12" "DEVLOAD RAMDISK.SYS"
 expect M33NET-RAMDISK M33NET-END "Volume in drive E is RAMDISK" "the RAM disk E:"
 [ "$(section M33NET-RAMDISK M33NET-END | grep -aic "README.TXT")" -ge 2 ] || fail "files on the RAM disks"

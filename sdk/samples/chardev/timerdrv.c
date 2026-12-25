@@ -122,11 +122,7 @@ static bool command_line(const char *arguments, bool *quiet)
         if((word[0] == '/' || word[0] == '-') && (word[1] | 0x20) == 'q' && s == word + 2)
             *quiet = true;
         else
-        {
-            dos64k_print("TIMER.SYS: unknown %s %.*s; use /Q", word[0] == '/' || word[0] == '-' ? "switch" : "argument",
-                         (int)(s - word), word);
-            return false;
-        }
+            return false;  // DOS64 says "Unknown or incorrect parameter in command line" itself.
     }
 
     return true;

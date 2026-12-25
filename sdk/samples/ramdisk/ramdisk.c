@@ -155,11 +155,7 @@ static bool command_line(const char *arguments, uint32_t *kb, bool *quiet)
         else if(digits && !*kb && s - word <= 6)
             for(const char *d = word; d < s; d++) *kb = *kb * 10 + (uint32_t)(*d - '0');
         else
-        {
-            dos64k_print("RAMDISK.SYS: unknown %s %.*s; use the size in kilobytes and /Q",
-                         word[0] == '/' || word[0] == '-' ? "switch" : "argument", (int)(s - word), word);
-            return false;
-        }
+            return false;  // DOS64 says "Unknown or incorrect parameter in command line" itself.
     }
 
     return true;
@@ -174,11 +170,8 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(!kb) kb = DEFAULT_KB;
 
-    if(kb < 64 || kb > 256 * 1024)
-    {
-        dos64k_print("RAMDISK.SYS: %u KB is not a size from 64 KB to 256 MB", kb);
-        return -DOS64_E_INVALID_PARAMETER;
-    }
+    // A size out of range is an incorrect parameter too, about which DOS64 speaks.
+    if(kb < 64 || kb > 256 * 1024) return -DOS64_E_INVALID_PARAMETER;
 
     // Zeroed memory, as dos64k_alloc() gives it: empty FATs and directories need no more.
     disk = dos64k_alloc((size_t)kb * 1024);
