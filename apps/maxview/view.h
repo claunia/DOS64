@@ -37,7 +37,7 @@ typedef struct
 {
     bool       drives;  ///< The drives' icons; a folder otherwise.
     char       path[VIEW_PATH];
-    char       wildcard[16];
+    char       wildcard[64];  ///< UTF-8: the 12 characters Display by Wildcard takes, of up to four bytes each.
     item_list  items;
     int        focus;  ///< The item in the selection frame.
     int        top;    ///< The first row shown.
@@ -92,7 +92,7 @@ typedef struct
     bool       full;    ///< It fills the desktop.
     item_order order;
     char       path[VIEW_PATH];
-    char       wildcard[16];
+    char       wildcard[64];  ///< UTF-8: the 12 characters Display by Wildcard takes, of up to four bytes each.
 } view_state;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */

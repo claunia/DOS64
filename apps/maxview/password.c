@@ -26,6 +26,7 @@
 
 #include <dos64.h>
 
+#include "fs.h"
 #include "password.h"
 
 #define PATH_BYTES 1024
@@ -108,20 +109,13 @@ const char *pw_apply(const char *path)
     return out;
 }
 
-/** The name an item's path ends with. */
-static const char *name_of(const char *path)
-{
-    const char *slash = strrchr(path, '\\');
-
-    return slash && slash[1] ? slash + 1 : path;
-}
-
 /** The Password Protected File or Folder dialog; false for Cancel. */
 static bool ask(const char *path, bool folder, bool wrong, char *out)
 {
     ui_field   field;
+    char       shown[ITEM_NAME];
     ui_control c[] = {
-        {UI_GROUP, 16, 8, 232, 72, name_of(path)},
+        {UI_GROUP, 16, 8, 232, 72, shown},
         {UI_TEXT, 72, 26, 0, 16, wrong ? "Wrong Password" : ""},
         {UI_FIELD, 48, 48, 0, 20, "&Password:", 0, 0, 0, &field},
         {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
@@ -135,6 +129,8 @@ static bool ask(const char *path, bool folder, bool wrong, char *out)
                    folder ? "This folder has a password. Type it to\nopen the folder, or to work on it."
                           : "This file has a password. Type it to\nwork on the file."};
 
+    // The name as the window shows it, by its alias where the code page does not spell it.
+    fs_shown_name(path, shown, sizeof(shown));
     ui_field_set(&field, "", CHARS);
 
     if(!screen_ui || ui_dialog_run(screen_ui, &d) != 4) return false;
@@ -247,7 +243,10 @@ void pw_assign(const char *path, bool folder)
                              "from being deleted or renamed, Write also\nfrom being changed, Read from being\n"
                              "read at all. Remove takes it away."};
 
-    snprintf(name, sizeof(name), "%s %.40s", folder ? "Folder:" : "Name:", name_of(path));
+    char shown[ITEM_NAME];
+
+    fs_shown_name(path, shown, sizeof(shown));
+    snprintf(name, sizeof(name), "%s %.40s", folder ? "Folder:" : "Name:", shown);
     ui_field_set(&field, "", CHARS);
 
     int chosen = ui_dialog_run(screen_ui, &d);

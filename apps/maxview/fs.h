@@ -44,6 +44,21 @@ void fs_shown_folder(void *context, const char *path, const char *name, char *ou
 /** A full path as it is shown, in the screen's code page, each name the code page does not spell by its alias. */
 void fs_shown_path(const char *path, char *out, size_t size);
 
+/**
+ * The last name of @p path, which is there, as it is shown: in the screen's code page, by its alias where the code page
+ * does not spell it.
+ */
+void fs_shown_name(const char *path, char *out, size_t size);
+
+/** What was typed in a field, in the screen's code page, in UTF-8, as names are given to DOS64. */
+void fs_typed_text(const char *typed, char *out, size_t size);
+
+/**
+ * The name a field gives, which showed @p shown for @p name: @p name itself when it was left as it was, though it may
+ * hold characters the code page lacks and the field showed its alias; otherwise what was typed, in UTF-8.
+ */
+void fs_field_name(const char *typed, const char *shown, const char *name, char *out, size_t size);
+
 /** UTF-8 @p text in the screen's code page, which the font draws; a character it lacks as ?. */
 void fs_screen_text(const char *text, char *out, size_t size);
 

@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "configure.h"
+#include "fs.h"
 #include "icons.h"
 
 bool configure_possible(view *v)
@@ -111,12 +112,20 @@ void configure_application(view *v)
 
     if(a.app_icon == APPS_GENERIC) a.app_icon = ICONS_GENERIC;
 
-    // The name, its type apart, as the guide shows it.
-    char        label[APPS_NAME + 40], stem[APPS_NAME];
-    const char *type = items_type(a.name);
-    size_t      n    = *type ? (size_t)(type - a.name - 1) : strlen(a.name);
+    // The name, its type apart, as the guide shows it: in the screen's code page, the application selected as the
+    // window shows it, by its alias where the code page does not spell its name.
+    char named[ITEM_NAME];
 
-    snprintf(stem, sizeof(stem), "%.*s", (int)n, a.name);
+    if(chosen[0]->kind == ITEM_DOCUMENT)
+        fs_screen_text(a.name, named, sizeof(named));
+    else
+        snprintf(named, sizeof(named), "%s", chosen[0]->shown);
+
+    char        label[APPS_NAME + 40], stem[APPS_NAME];
+    const char *type = items_type(named);
+    size_t      n    = *type ? (size_t)(type - named - 1) : strlen(named);
+
+    snprintf(stem, sizeof(stem), "%.*s", (int)n, named);
     snprintf(label, sizeof(label), "Application name:  %-8.40s  %s%s", stem, *type ? "." : "", type);
 
     // && shows an & in a label.

@@ -222,6 +222,34 @@ void fs_shown_path(const char *path, char *out, size_t size)
         fs_screen_text(shell_list_full_path(path, listed, sizeof(listed)), out, size);
 }
 
+void fs_shown_name(const char *path, char *out, size_t size)
+{
+    char        listed[1040];
+    const char *name = shell_list_path(path, listed, sizeof(listed));
+
+    for(const char *p = listed; *p; p++)
+        if(*p == '\\' || *p == ':') name = p + 1;
+
+    // A root, as C:\, is shown whole.
+    fs_screen_text(*name ? name : listed, out, size);
+}
+
+void fs_typed_text(const char *typed, char *out, size_t size)
+{
+    if(!size) return;
+
+    out[0] = '\0';
+    nls_codepage_to_utf8(shell_listing_codepage(), typed, strlen(typed), out, size);
+}
+
+void fs_field_name(const char *typed, const char *shown, const char *name, char *out, size_t size)
+{
+    if(!strcmp(typed, shown))
+        snprintf(out, size, "%s", name);
+    else
+        fs_typed_text(typed, out, size);
+}
+
 void fs_current(int drive, char *out, size_t size)
 {
     if(!drive) drive = (int)dos64_get_drive() + 1;

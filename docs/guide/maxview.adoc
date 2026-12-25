@@ -164,7 +164,8 @@ The View menu changes the active window:
 goes back to pictures.
 * `Name order`, `Type order`, `Size order` and `Date order` sort what the window shows.
 * `Wildcards` shows only the files that match the name you type, such as `*.BAT`: `?` stands for any one character,
-`*` for any number of them.
+`*` for any number of them, whatever the alphabet, so `????.TXT` shows a Greek name of four letters too. Capital and
+small letters match each other in every alphabet.
 * `Refresh`, or kbd:[F5], reads the folder again, when another program may have changed it.
 * `Resize`, or kbd:[Alt+F5], makes the window fill the screen, or gives it back its own size.
 
@@ -241,6 +242,9 @@ name, and choose `Read/Write` or `Read-Only`: a read-only file cannot be changed
 holds. You can type a new name.
 * For a drive, the Disk Information dialog shows its label, the folders and files it holds, and the bytes used and
 available.
+
+A name with characters the code page does not have is in the `Name` field by its short name, as the window shows it.
+Leave it as it is and the file keeps its long name.
 
 To rename a file or a folder:
 

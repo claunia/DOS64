@@ -143,12 +143,13 @@ typedef enum
 } outcome;
 
 /**
- * The Name Conflict During Copy dialog: @p name is there already; the new name for the copy goes in @p name. OK
- * copies under the name given, which may be the same one, over it; Cancel skips this one; Stop stops the copy.
+ * The Name Conflict During Copy dialog: @p name is there already in @p folder; the new name for the copy goes in @p
+ * name. OK copies under the name given, which may be the same one, over it; Cancel skips this one; Stop stops the copy.
+ * The name is shown by its alias where the code page does not spell it, and kept as it is when left as it was.
  */
-static outcome name_conflict(view *v, char *name, size_t size)
+static outcome name_conflict(view *v, const char *folder, char *name, size_t size)
 {
-    char       current[96];
+    char       current[96], path[PATH_BYTES], shown[ITEM_NAME], initial[sizeof(((ui_field *)0)->text)];
     ui_field   field;
     ui_control c[] = {
         {UI_TEXT, 16, 12, 0, 16, current},
@@ -158,8 +159,11 @@ static outcome name_conflict(view *v, char *name, size_t size)
         {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
     };
 
-    snprintf(current, sizeof(current), "Current name: %.60s", name);
-    ui_field_set(&field, name, 28);
+    join(path, sizeof(path), folder, name);
+    fs_shown_name(path, shown, sizeof(shown));
+    snprintf(current, sizeof(current), "Current name: %.60s", shown);
+    ui_field_set(&field, shown, 28);
+    memcpy(initial, field.text, sizeof(initial));
 
     ui_dialog d = {
         "Name Conflict During Copy",
@@ -173,7 +177,10 @@ static outcome name_conflict(view *v, char *name, size_t size)
 
     if(r == 4 && field.length)
     {
-        snprintf(name, size, "%s", field.text);
+        char typed[ITEM_NAME];
+
+        fs_field_name(field.text, initial, name, typed, sizeof(typed));
+        snprintf(name, size, "%s", typed);
         return GO_ON;
     }
 
@@ -291,7 +298,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
     {
         if(!v->prefs.confirm_overwrites && folder == is_folder(target) && strcmp(target, from)) break;
 
-        outcome o = name_conflict(v, target_name, sizeof(target_name));
+        outcome o = name_conflict(v, to_folder, target_name, sizeof(target_name));
 
         if(o != GO_ON) return o;
 
@@ -305,9 +312,10 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
     {
         if(!copy_file(from, target))
         {
-            char text[160];
+            char text[160], shown[PATH_BYTES];
 
-            snprintf(text, sizeof(text), "%.60s\ncannot be copied.", from);
+            fs_shown_path(from, shown, sizeof(shown));
+            snprintf(text, sizeof(text), "%.60s\ncannot be copied.", shown);
             return ui_alert(v->u, UI_ICON_STOP, text, "&Stop|&Go on", 1) == 0 ? STOPPED : SKIPPED;
         }
 
@@ -385,10 +393,11 @@ static bool delete_tree(view *v, const char *path)
 
         if(attributes >= 0 && (attributes & DOS64_ATTR_READ_ONLY))
         {
-            char text[200];
+            char text[200], shown[PATH_BYTES];
 
+            fs_shown_path(path, shown, sizeof(shown));
             snprintf(text, sizeof(text), "%.60s is read-only.\nChange it to Read/Write with Info/Rename\nto delete it.",
-                     path);
+                     shown);
             ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
             return false;
         }
@@ -487,7 +496,8 @@ static int64_t set_attributes(void *context, const char *path)
 
 static void file_info(view *v, const char *folder, const item *it)
 {
-    char            path[PATH_BYTES], size[48], when[48], size_line[80], when_line[80];
+    char path[PATH_BYTES], size[48], when[48], size_line[80], when_line[80], shown[sizeof(((ui_field *)0)->text)];
+    char renamed[ITEM_NAME];
     dos64_file_info info;
     ui_field        name;
 
@@ -499,7 +509,10 @@ static void file_info(view *v, const char *folder, const item *it)
     format_time(&info.modified, when, sizeof(when));
     snprintf(size_line, sizeof(size_line), "Size in bytes: %18s", size);
     snprintf(when_line, sizeof(when_line), "Last modified: %18s", when);
-    ui_field_set(&name, it->name, 32);
+
+    // Shown as the window shows it, by its alias where the code page does not spell it.
+    ui_field_set(&name, it->shown, 32);
+    memcpy(shown, name.text, sizeof(shown));
 
     bool       read_only = info.attributes & DOS64_ATTR_READ_ONLY;
     ui_control c[]       = {
@@ -529,13 +542,15 @@ static void file_info(view *v, const char *folder, const item *it)
         pw_run(path, false, set_attributes, &attributes);
     }
 
-    rename_to(v, folder, it->name, name.text);
+    fs_field_name(name.text, shown, it->name, renamed, sizeof(renamed));
+    rename_to(v, folder, it->name, renamed);
     view_refresh_all(v);
 }
 
 static void folder_info(view *v, const char *folder, const item *it)
 {
-    char            path[PATH_BYTES], when[48], lines[4][80], bytes[48];
+    char            path[PATH_BYTES], when[48], lines[4][80], bytes[48], shown[sizeof(((ui_field *)0)->text)];
+    char            renamed[ITEM_NAME];
     dos64_file_info info;
     ui_field        name;
     totals          t = {0};
@@ -549,7 +564,8 @@ static void folder_info(view *v, const char *folder, const item *it)
     snprintf(lines[1], sizeof(lines[1]), "Number of folders: %ld", t.folders);
     snprintf(lines[2], sizeof(lines[2]), "Number of files:   %ld", t.files);
     snprintf(lines[3], sizeof(lines[3]), "Bytes used:        %s", bytes);
-    ui_field_set(&name, it->name, 32);
+    ui_field_set(&name, it->shown, 32);
+    memcpy(shown, name.text, sizeof(shown));
 
     ui_control c[] = {
         {UI_FIELD, 16, 8, 0, 20, "Folder name:", 0, 0, 0, &name},
@@ -569,13 +585,14 @@ static void folder_info(view *v, const char *folder, const item *it)
 
     if(ui_dialog_run(v->u, &d) != 6) return;
 
-    rename_to(v, folder, it->name, name.text);
+    fs_field_name(name.text, shown, it->name, renamed, sizeof(renamed));
+    rename_to(v, folder, it->name, renamed);
     view_refresh_all(v);
 }
 
 static void disk_info(view *v, const item *it)
 {
-    char             root[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'}, lines[6][96], used[48], free[48];
+    char root[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'}, lines[6][96], used[48], free[48], label[96];
     dos64_drive_info info;
     totals           t = {0};
 
@@ -585,7 +602,8 @@ static void disk_info(view *v, const item *it)
     items_thousands(t.bytes, used, sizeof(used));
     items_thousands(info.free_clusters * info.cluster_size, free, sizeof(free));
     snprintf(lines[0], sizeof(lines[0]), "Drive identifier:  %c:", root[0]);
-    snprintf(lines[1], sizeof(lines[1]), "Disk label:        %.32s", info.label);
+    fs_screen_text(info.label, label, sizeof(label));
+    snprintf(lines[1], sizeof(lines[1]), "Disk label:        %.32s", label);
     snprintf(lines[2], sizeof(lines[2]), "Number of folders: %ld", t.folders);
     snprintf(lines[3], sizeof(lines[3]), "Number of files:   %ld", t.files);
     snprintf(lines[4], sizeof(lines[4]), "Bytes used:        %s", used);
@@ -736,7 +754,11 @@ static void find(view *v)
             // Find: the drive searched again.
             found_clear(&f);
             snprintf(root, sizeof(root), "%c:\\", drive.length ? drive.text[0] : 'C');
-            find_in(root, what.length ? what.text : "*.*", &f);
+            // What was typed is in the code page; the names it is matched with are UTF-8.
+            char pattern[ITEM_NAME];
+
+            fs_typed_text(what.length ? what.text : "*.*", pattern, sizeof(pattern));
+            find_in(root, pattern, &f);
             c[3].value = f.count ? 0 : -1;
             c[3].top   = 0;
 
@@ -834,11 +856,14 @@ static void show_contents(view *v)
     for(long i = 0; i < size && i < 4096 && !hex; i++)
         hex = !data[i] || ((unsigned char)data[i] < 0x20 && !strchr("\r\n\t\f\x1A", data[i]));
 
-    char      info[96], bytes[32];
-    int       top = 0, left = 0;
+    char info[96], bytes[32], title[PATH_BYTES];
+    int  top = 0, left = 0;
+
+    fs_shown_path(path, title, sizeof(title));
+
     ui_window w = {
         .r      = {16, 25, 608, 455},
-        .title  = path,
+        .title  = title,
         .info   = info,
         .active = true,
         .close  = true,
@@ -1007,14 +1032,37 @@ static void show_contents(view *v)
 // ----- Running
 
 /** Runs a program or a document: a program with the parameters asked for, a document with the program asked for. */
-/** Asks for an application's parameters, @p given filled in, and runs it with them from @p folder. */
+/**
+ * Asks for an application's parameters, @p given filled in, and runs it with them from @p folder. @p shown is the
+ * program's name as it is shown, in the screen's code page; @p given is shown by its alias where the code page does not
+ * spell it, and given as it is when left so.
+ */
 static void open_application(view *v, const char *folder, const char *shown, const char *program, const char *given)
 {
-    char     title[96], command[PATH_BYTES * 2 + 160];
+    char     title[96], command[PATH_BYTES * 2 + 160], listed[PATH_BYTES], initial[sizeof(((ui_field *)0)->text)];
+    char     parameters[PATH_BYTES];
     ui_field field;
 
     snprintf(title, sizeof(title), "Application: %.60s", shown);
-    ui_field_set(&field, given, 42);
+
+    if(given[0])
+    {
+        char named[PATH_BYTES];
+
+        // A name in the folder, or a whole path when it is given with its passwords.
+        if(strchr(given, '\\'))
+            fs_screen_text(given, listed, sizeof(listed));
+        else
+        {
+            join(named, sizeof(named), folder, given);
+            fs_shown_name(named, listed, sizeof(listed));
+        }
+    }
+    else
+        listed[0] = '\0';
+
+    ui_field_set(&field, listed, 42);
+    memcpy(initial, field.text, sizeof(initial));
 
     ui_control c[] = {
         {UI_TEXT, 16, 10, 0, 16, title},
@@ -1031,8 +1079,9 @@ static void open_application(view *v, const char *folder, const char *shown, con
 
     if(ui_dialog_run(v->u, &d) != 3) return;
 
-    snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"%s%s" : "%s%s%s", program, field.length ? " " : "",
-             field.text);
+    fs_field_name(field.text, initial, given, parameters, sizeof(parameters));
+    snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"%s%s" : "%s%s%s", program,
+             parameters[0] ? " " : "", parameters);
 
     if(v->run) v->run(folder, command, true);
 
@@ -1092,7 +1141,7 @@ void ops_run_item(view *v, const item *it)
         if(a && !a->parameters)
             run_now(v, folder, name, NULL);
         else
-            open_application(v, folder, it->name, name, "");
+            open_application(v, folder, it->shown, name, "");
 
         return;
     }
@@ -1108,19 +1157,24 @@ void ops_run_item(view *v, const item *it)
 
     if(a)
     {
+        char application[ITEM_NAME];
+
         if(!fs_find_program(folder, a->name, program, sizeof(program)))
         {
             char text[PATH_BYTES + 120];
 
+            fs_screen_text(a->name, application, sizeof(application));
             snprintf(text, sizeof(text),
-                     "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path.", a->name,
-                     it->name);
+                     "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path.",
+                     application, it->shown);
             ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
             return;
         }
 
+        fs_shown_name(program, application, sizeof(application));
+
         if(a->parameters)
-            open_application(v, folder, a->name, program, document);
+            open_application(v, folder, application, program, document);
         else
             run_now(v, folder, program, document);
 
@@ -1128,11 +1182,11 @@ void ops_run_item(view *v, const item *it)
     }
 
     // Otherwise, the program to open it with is asked for.
-    char     command[PATH_BYTES + 160];
+    char     command[PATH_BYTES + 160], typed[PATH_BYTES];
     char     title[96];
     ui_field field;
 
-    snprintf(title, sizeof(title), "Document: %.60s", it->name);
+    snprintf(title, sizeof(title), "Document: %.60s", it->shown);
     ui_field_set(&field, "", 40);
 
     ui_control c[] = {
@@ -1146,7 +1200,9 @@ void ops_run_item(view *v, const item *it)
 
     if(ui_dialog_run(v->u, &d) != 3 || !field.length) return;
 
-    snprintf(command, sizeof(command), strchr(document, ' ') ? "%s \"%s\"" : "%s %s", field.text, document);
+    // The program typed is in the code page; COMMAND.COM takes UTF-8.
+    fs_typed_text(field.text, typed, sizeof(typed));
+    snprintf(command, sizeof(command), strchr(document, ' ') ? "%s \"%s\"" : "%s %s", typed, document);
 
     if(v->run) v->run(folder, command, true);
 

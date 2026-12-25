@@ -171,11 +171,12 @@ static void frames(view *v, int i, ui_window *left, ui_window *right, char *titl
     else
     {
         // The folder as it is shown: names the code page does not spell by their aliases.
-        char shown[VIEW_PATH];
+        char shown[VIEW_PATH], wildcard[sizeof(c->wildcard)];
 
         fs_shown_path(c->path, shown, sizeof(shown));
+        fs_screen_text(c->wildcard, wildcard, sizeof(wildcard));
         snprintf(title, VIEW_PATH + 20, "%s%s%s", shown, shown[0] && shown[strlen(shown) - 1] == '\\' ? "" : "\\",
-                 c->wildcard);
+                 wildcard);
     }
 
     if(c->drives)
@@ -549,9 +550,11 @@ static void new_folder(view *v, view_window *w)
 
     if(ui_dialog_run(v->u, &d) != 2 || !name.length) return;
 
-    char path[VIEW_PATH + ITEM_NAME];
+    char path[VIEW_PATH + ITEM_NAME], typed[ITEM_NAME];
 
-    join_path(path, sizeof(path), w->c.path, name.text);
+    // The name typed is in the code page; DOS64 takes names in UTF-8.
+    fs_typed_text(name.text, typed, sizeof(typed));
+    join_path(path, sizeof(path), w->c.path, typed);
 
     if(dos64_mkdir(path) < 0)
         ui_alert(v->u, UI_ICON_STOP, "The folder cannot be made: a file or\nfolder of that name may be there.", "&OK",
@@ -1197,11 +1200,19 @@ static void wildcards(view *v, view_window *w)
                    "Type the files to show: ? stands for\nany one character, * for any number\nof them, as *.BAT or "
                    "CHAP*.*."};
 
-    ui_field_set(&field, w->c.wildcard, 12);
+    // The wildcard is kept in UTF-8, as the names it is matched with, and typed and shown in the code page.
+    char shown[sizeof(field.text)];
+
+    fs_screen_text(w->c.wildcard, shown, sizeof(shown));
+    ui_field_set(&field, shown, 12);
+    memcpy(shown, field.text, sizeof(shown));
 
     if(ui_dialog_run(v->u, &d) != 2) return;
 
-    snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", field.length ? field.text : "*.*");
+    char typed[sizeof(w->c.wildcard)];
+
+    fs_field_name(field.length ? field.text : "*.*", shown, w->c.wildcard, typed, sizeof(typed));
+    snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", typed);
     load_contents(&w->c);
 }
 
