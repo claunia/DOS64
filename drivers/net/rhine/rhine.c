@@ -23,8 +23,10 @@
  * Written from VIA's VT6102 datasheet, on DOS64's Linux driver interface (D128): Linux's via-rhine is GPL-2.0-only, so
  * it is not ported. Rings of 32 receive and 16 transmit descriptors linked by their next pointers, with 1536-byte
  * buffers frames are copied in and out of; the chip pads nothing, so short frames are padded here. The address is
- * the one the chip loaded from its EEPROM into PAR. Interrupts are polled by the kernel (dos64k_pci_interrupt) when
- * there is no MSI.
+ * the one the chip loaded from its EEPROM into PAR. The interrupt comes on the card's INTx line where ACPI routes it,
+ * else the kernel polls the card (dos64k_pci_interrupt). The handler acknowledges every cause in ISR and clears IMR,
+ * which takes the line down, and the poll enables the causes again when it is done; MISR's causes stay masked, as
+ * reset leaves them.
  */
 
 #define DRV_NAME        "rhine"
