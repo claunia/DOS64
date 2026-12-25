@@ -91,7 +91,10 @@ extern "C"
     /** The type of a name: what follows its last dot, or "". */
     const char *items_type(const char *name);
 
-    /** Whether @p name matches the DOS wildcard @p pattern, as ? and * do, whatever their case; *.* matches all. */
+    /**
+     * Whether @p name, UTF-8, matches the DOS wildcard @p pattern, as ? and * do, by characters rather than bytes and
+     * whatever their case in any script; *.* matches all.
+     */
     bool items_match(const char *pattern, const char *name);
 
     /**

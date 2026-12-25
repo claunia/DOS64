@@ -80,6 +80,21 @@ TEST(MaxviewItems, Wildcards)
     EXPECT_TRUE(items_match("a long*", "A Long File Name.txt"));
 }
 
+TEST(MaxviewItems, WildcardsTakeCharacters)
+{
+    // ΑΒΓΔ.TXT, four Greek letters of two bytes each: ? is one character, not one byte.
+    EXPECT_TRUE(items_match("????.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+    EXPECT_FALSE(items_match("???.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+    EXPECT_FALSE(items_match("????????.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+    EXPECT_TRUE(items_match("?\xCE\x92*.*", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+
+    // Letters beyond ASCII match whatever their case: αβγδ.txt is ΑΒΓΔ.TXT, café is CAFÉ.
+    EXPECT_TRUE(items_match("\xCE\xB1\xCE\xB2\xCE\xB3\xCE\xB4.txt", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+    EXPECT_TRUE(items_match("CAF\xC3\x89.*", "caf\xC3\xA9.doc"));
+    EXPECT_FALSE(items_match("CAFE.*", "caf\xC3\xA9.doc"));
+    EXPECT_TRUE(items_match("*\xD0\xBA\xD0\xB0", "\xD0\x9A\xD0\x90"));
+}
+
 TEST(MaxviewItems, Orders)
 {
     item_list l{};

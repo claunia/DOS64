@@ -26,6 +26,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <nls/codepage.h>
+
 #include "items.h"
 
 void items_clear(item_list *l) { l->count = 0; }
@@ -88,23 +90,52 @@ item_kind items_kind_of(const char *name, uint8_t attributes)
     return ITEM_DOCUMENT;
 }
 
-/** Matches @p pattern against @p name, both from their starts. */
+/** The character at @p text, a code point of UTF-8, and its upper case; a byte that starts none stands for itself. */
+static uint32_t next_char(const char **text)
+{
+    uint32_t c;
+    size_t   used = nls_utf8_decode(*text, 4, &c);
+
+    if(!used)
+    {
+        c    = (uint8_t)**text;
+        used = 1;
+    }
+
+    *text += used;
+    return nls_unicode_upper(c);
+}
+
+/**
+ * Matches @p pattern against @p name, both from their starts, by characters: ? and * take whole code points, as
+ * ????.TXT takes a name of four Greek letters, and letters match whatever their case in any script DOS64 knows.
+ */
 static bool match_from(const char *p, const char *n)
 {
-    for(; *p; p++, n++)
+    while(*p)
     {
         if(*p == '*')
         {
-            for(const char *at = n;; at++)
+            p++;
+
+            for(const char *at = n;;)
             {
-                if(match_from(p + 1, at)) return true;
+                if(match_from(p, at)) return true;
                 if(!*at) return false;
+
+                next_char(&at);
             }
         }
 
         if(!*n) return false;
 
-        if(*p != '?' && toupper((unsigned char)*p) != toupper((unsigned char)*n)) return false;
+        if(*p == '?')
+        {
+            p++;
+            next_char(&n);
+        }
+        else if(next_char(&p) != next_char(&n))
+            return false;
     }
 
     return !*n;
