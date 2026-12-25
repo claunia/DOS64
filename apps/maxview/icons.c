@@ -27,6 +27,8 @@
 
 #include <stdlib.h>
 
+#include <sapphire/draw.h>
+
 #include "icons.h"
 
 const char *icons_name(int set)
@@ -41,14 +43,18 @@ const char *icons_name(int set)
     return set >= 0 && set < ICONS_SETS ? names[set] : names[ICONS_GENERIC];
 }
 
-/** A line from @p x0, @p y0 to @p x1, @p y1. */
+/** A line from @p x0, @p y0 to @p x1, @p y1, in @p ink (a GFX_* index mapped through the surface's palette).
+ *  Uses sap_draw_pixel directly; icons are small and always within bounds, so no clip check is needed. */
 static void line(gfx_surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
 {
+    sap_handle  *h = g->h;
+    sap_surface *s = g->screen;
+    sap_colour   c = g->palette[ink & 0x0F];
     int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
 
     for(;;)
     {
-        gfx_pixel(g, x0, y0, ink);
+        sap_draw_pixel(h, s, x0, y0, c);
 
         if(x0 == x1 && y0 == y1) break;
 
@@ -71,10 +77,15 @@ static void line(gfx_surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
 /** Set @p set's sign in the 16x12 box at @p x, @p y. */
 static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t paper)
 {
-#define F(a, b, w, h) gfx_fill(g, (gfx_rect){x + (a), y + (b), (w), (h)}, ink)
-#define R(a, b, w, h) gfx_frame(g, (gfx_rect){x + (a), y + (b), (w), (h)}, 1, ink)
-#define H(a, b, w)    gfx_hline(g, x + (a), y + (b), (w), ink)
-#define V(a, b, h)    gfx_vline(g, x + (a), y + (b), (h), ink)
+    sap_handle  *sh = g->h;
+    sap_surface *ss = g->screen;
+    sap_colour   ci = g->palette[ink & 0x0F];
+    sap_colour   cp = g->palette[paper & 0x0F];
+
+#define F(a, b, w, h) sap_draw_fill(sh, ss, (sap_rect){x + (a), y + (b), (w), (h)}, ci)
+#define R(a, b, w, h) sap_draw_frame(sh, ss, (sap_rect){x + (a), y + (b), (w), (h)}, 1, ci)
+#define H(a, b, w)    sap_draw_hline(sh, ss, x + (a), y + (b), (w), ci)
+#define V(a, b, h)    sap_draw_vline(sh, ss, x + (a), y + (b), (h), ci)
 #define L(a, b, c, d) line(g, x + (a), y + (b), x + (c), y + (d), ink)
 
     switch(set)
@@ -148,7 +159,7 @@ static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t pap
             F(13, 0, 2, 5);
             H(0, 8, 7);
             H(0, 10, 5);
-            gfx_disc(g, x + 12, y + 9, 2, ink);
+            sap_draw_disc(sh, ss, x + 12, y + 9, 2, ci);
             break;
         case 10:  // Outline: headings and their points.
             F(1, 1, 2, 2);
@@ -185,8 +196,8 @@ static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t pap
             V(10, 0, 12);
             H(0, 6, 16);
             H(0, 9, 16);
-            gfx_hline(g, x + 6, y + 1, 3, paper);
-            gfx_hline(g, x + 11, y + 1, 3, paper);
+            sap_draw_hline(sh, ss, x + 6, y + 1, 3, cp);
+            sap_draw_hline(sh, ss, x + 11, y + 1, 3, cp);
             break;
         case 15:  // Word Processor: a typewriter.
             R(4, 0, 8, 5);
@@ -210,31 +221,36 @@ static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t pap
 
 void icons_draw(gfx_surface *g, int set, bool document, int x, int y, bool inverted)
 {
-    uint8_t ink = inverted ? GFX_WHITE : GFX_BLACK, paper = inverted ? GFX_BLACK : GFX_WHITE;
+    sap_handle  *h = g->h;
+    sap_surface *s = g->screen;
+    uint8_t      ink   = inverted ? GFX_WHITE : GFX_BLACK;
+    uint8_t      paper = inverted ? GFX_BLACK : GFX_WHITE;
+    sap_colour   ci    = g->palette[ink & 0x0F];
+    sap_colour   cp    = g->palette[paper & 0x0F];
 
     if(set < 0 || set >= ICONS_SETS) set = ICONS_GENERIC;
 
     if(!document)
     {
         // A program: a window, its title bar black.
-        gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 21}, paper);
-        gfx_frame(g, (gfx_rect){x + 3, y + 2, 26, 21}, 1, ink);
-        gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 5}, ink);
+        sap_draw_fill(h, s, (sap_rect){x + 3, y + 2, 26, 21}, cp);
+        sap_draw_frame(h, s, (sap_rect){x + 3, y + 2, 26, 21}, 1, ci);
+        sap_draw_fill(h, s, (sap_rect){x + 3, y + 2, 26, 5}, ci);
         sign(g, set, x + 8, y + 8, ink, paper);
         return;
     }
 
     // A page with its corner folded; the generic one is blank.
-    gfx_fill(g, (gfx_rect){x + 7, y + 1, 18, 22}, paper);
-    gfx_hline(g, x + 7, y + 1, 12, ink);
-    gfx_vline(g, x + 7, y + 1, 22, ink);
-    gfx_hline(g, x + 7, y + 22, 18, ink);
-    gfx_vline(g, x + 24, y + 7, 16, ink);
+    sap_draw_fill(h, s, (sap_rect){x + 7, y + 1, 18, 22}, cp);
+    sap_draw_hline(h, s, x + 7, y + 1, 12, ci);
+    sap_draw_vline(h, s, x + 7, y + 1, 22, ci);
+    sap_draw_hline(h, s, x + 7, y + 22, 18, ci);
+    sap_draw_vline(h, s, x + 24, y + 7, 16, ci);
 
-    for(int i = 0; i < 6; i++) gfx_pixel(g, x + 19 + i, y + 1 + i, ink);
+    for(int i = 0; i < 6; i++) sap_draw_pixel(h, s, x + 19 + i, y + 1 + i, ci);
 
-    gfx_vline(g, x + 19, y + 1, 6, ink);
-    gfx_hline(g, x + 19, y + 6, 6, ink);
+    sap_draw_vline(h, s, x + 19, y + 1, 6, ci);
+    sap_draw_hline(h, s, x + 19, y + 6, 6, ci);
 
     if(set != ICONS_GENERIC) sign(g, set, x + 8, y + 9, ink, paper);
 }
