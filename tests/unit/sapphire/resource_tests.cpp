@@ -196,8 +196,8 @@ private:
          *   0x040: Name directory (2 ID entries: lang 0x0409, lang 0x0000)
          *   0x050: Name entry 0 (ID 0x0409, data -> 0x070)
          *   0x058: Name entry 1 (ID 0x0000, data -> 0x080)
-         *   0x070: Data entry for lang 0x0409 (RVA -> 0x1120)
-         *   0x080: Data entry for lang 0x0000 (RVA -> 0x11A0)
+         *   0x070: Data entry for lang 0x0409 (section offset -> 0x120)
+         *   0x080: Data entry for lang 0x0000 (section offset -> 0x1A0)
          *   0x100: Unicode string "SAPPSTR"
          *   0x120: SRES data for lang 0x0409
          *   0x1A0: SRES data for lang 0x0000
@@ -213,16 +213,17 @@ private:
         write_res_entry(0x050, 0x0409, 0x070);
         write_res_entry(0x058, 0x0000, 0x080);
 
-        /* Data entry for lang 0x0409: data at RVA 0x1120 (RSRC_RVA + 0x120). */
+        /* Data entry for lang 0x0409: data at section offset 0x120 (SRSC format, D344).
+         * The resource reader adds the .rsrc section RVA to this offset. */
         uint8_t *de0 = data.data() + RSRC_RVA + 0x070;
-        put32(de0 + 0, RSRC_RVA + 0x120);
+        put32(de0 + 0, 0x120);
         put32(de0 + 4, 0x60);
         put32(de0 + 8, 0);
         put32(de0 + 12, 0);
 
-        /* Data entry for lang 0x0000: data at RVA 0x11A0 (RSRC_RVA + 0x1A0). */
+        /* Data entry for lang 0x0000: data at section offset 0x1A0. */
         uint8_t *de1 = data.data() + RSRC_RVA + 0x080;
-        put32(de1 + 0, RSRC_RVA + 0x1A0);
+        put32(de1 + 0, 0x1A0);
         put32(de1 + 4, 0x60);
         put32(de1 + 8, 0);
         put32(de1 + 12, 0);

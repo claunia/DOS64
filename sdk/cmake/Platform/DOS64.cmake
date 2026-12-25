@@ -161,3 +161,69 @@ function(dos64_add_icon target)
         COMMENT "Embedding .icon section into $<TARGET_FILE:${target}>"
         VERBATIM)
 endfunction()
+
+# Compiles a Sapphire resource script (.SRS) and embeds the resulting .rsrc and .icon sections into a built
+# executable (D344). The script is compiled by SRSC, the resource compiler built for the host from tools/srsc;
+# the resulting section binaries are embedded with llvm-objcopy --add-section, and the generated C header of the
+# resource numbers is added to the target's include directories.
+#
+#   sapphire_add_resources(<target> <script.srs>)
+#
+# The .SRS script may contain STRINGTABLE, DIALOG, MENU, ICON, IMAGE and DATA statements. ICON statements go to
+# the .icon section; everything else goes to .rsrc. The generated header is <target>_res.h in the build directory.
+function(sapphire_add_resources target script)
+    if(NOT EXISTS "${script}")
+        message(FATAL_ERROR "sapphire_add_resources: ${script} not found")
+    endif()
+
+    # Find SRSC: the host-built resource compiler.
+    find_program(DOS64_SRSC NAMES srsc
+        PATHS "${CMAKE_SOURCE_DIR}/build/host-tools/tools/srsc"
+              "${CMAKE_SOURCE_DIR}/build/*/tools/srsc"
+              "${DOS64_SYSROOT}/bin"
+        REQUIRED)
+
+    find_program(DOS64_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+
+    get_filename_component(script_abs "${script}" ABSOLUTE)
+    get_filename_component(script_dir "${script_abs}" DIRECTORY)
+
+    set(rsrc_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}_rsrc.bin")
+    set(icon_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.bin")
+    set(header_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_res.h")
+
+    add_custom_command(
+        OUTPUT "${rsrc_bin}" "${icon_bin}" "${header_file}"
+        COMMAND "${DOS64_SRSC}" "${script_abs}"
+                --rsrc "${rsrc_bin}"
+                --icon "${icon_bin}"
+                --header "${header_file}"
+        DEPENDS "${script_abs}" "${DOS64_SRSC}"
+        WORKING_DIRECTORY "${script_dir}"
+        COMMENT "Compiling resources for ${target}"
+        VERBATIM)
+
+    add_custom_target(${target}_resources DEPENDS "${rsrc_bin}" "${icon_bin}" "${header_file}")
+
+    # Add the generated header to the include path.
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(${target} ${target}_resources)
+
+    # Embed the .rsrc section.
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${DOS64_OBJCOPY}" --add-section ".rsrc=${rsrc_bin}"
+                --set-section-flags ".rsrc=readonly,data"
+                "$<TARGET_FILE:${target}>"
+        DEPENDS ${target}_resources
+        COMMENT "Embedding .rsrc section into $<TARGET_FILE:${target}>"
+        VERBATIM)
+
+    # Embed the .icon section (only when the script has icons; the file may be empty).
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${DOS64_OBJCOPY}" --add-section ".icon=${icon_bin}"
+                --set-section-flags ".icon=readonly,data"
+                "$<TARGET_FILE:${target}>"
+        DEPENDS ${target}_resources
+        COMMENT "Embedding .icon section into $<TARGET_FILE:${target}>"
+        VERBATIM)
+endfunction()

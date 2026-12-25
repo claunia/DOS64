@@ -357,14 +357,19 @@ static sap_resource *resource_from_data_entry(const uint8_t *base, uint32_t rsrc
     if(absolute > image_size || image_size - absolute < PE_RESOURCE_DATA_SIZE) return NULL;
 
     const uint8_t *de = base + absolute;
-    uint32_t       data_rva  = get32(de);       /* A proper image RVA. */
+    uint32_t       data_off  = get32(de);       /* Section-relative offset (SRSC output, D344). */
     uint32_t       data_size = get32(de + 4);
 
-    if(data_rva >= image_size) return NULL;
-    if(data_size > image_size - data_rva) return NULL;
+    /* SRSC writes section-relative offsets in data entries; add the .rsrc section RVA.
+     * TODO(D344): when SRSC writes COFF objects with relocations, the linker resolves these
+     * to proper image RVAs and this addition must be removed. */
+    uint64_t data_absolute = (uint64_t)rsrc_rva + data_off;
+
+    if(data_absolute >= image_size) return NULL;
+    if(data_size > image_size - data_absolute) return NULL;
     if(data_size < SRES_HEADER_SIZE) return NULL;
 
-    const uint8_t *data = base + data_rva;
+    const uint8_t *data = base + data_absolute;
 
     int64_t sres_data_size = sres_validate(data, data_size, type);
     if(sres_data_size < 0) return NULL;
