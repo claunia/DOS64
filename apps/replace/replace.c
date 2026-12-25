@@ -33,6 +33,7 @@
 
 #include <copy/copy.h>
 #include <dos64.h>
+#include <shell/listing.h>
 
 _Static_assert(sizeof(copy_time) == sizeof(dos64_time), "copy_time is laid out as dos64_time");
 
@@ -56,16 +57,28 @@ static char         *buffer;
 typedef struct
 {
     char            name[768];
+    char            short_name[13 * 6];  ///< Its alias, in UTF-8.
     dos64_file_info info;
 } source_file;
 
 static source_file *sources;
 static size_t       source_count;
 
-/** Reads a key and shows it; true for Y. Keys other than Y and N are ignored. */
-static bool confirm(const char *verb, const char *path)
+/**
+ * A path as REPLACE shows it: each name the code page does not spell by its alias, which can be typed back, and that of
+ * a file about to be added by its source's.
+ */
+static const char *shown(const char *path, const char *alias)
 {
-    printf("%s %s? (Y/N) ", verb, path);
+    static char listed[PATH_BYTES];
+
+    return shell_list_new_path(path, alias, listed, sizeof(listed));
+}
+
+/** Reads a key and shows it; true for Y. Keys other than Y and N are ignored. */
+static bool confirm(const char *verb, const char *path, const char *alias)
+{
+    printf("%s %s? (Y/N) ", verb, shown(path, alias));
     fflush(stdout);
 
     for(;;)
@@ -104,7 +117,7 @@ static void copy_file(const char *source, const char *target, const dos64_file_i
 
     if(input < 0)
     {
-        printf("Access denied - %s\n", source);
+        printf("Access denied - %s\n", shown(source, NULL));
         finish(EXIT_ACCESS);
     }
 
@@ -113,7 +126,7 @@ static void copy_file(const char *source, const char *target, const dos64_file_i
     if(output < 0)
     {
         dos64_close(input);
-        printf("Access denied - %s\n", target);
+        printf("Access denied - %s\n", shown(target, NULL));
         finish(EXIT_ACCESS);
     }
 
@@ -140,7 +153,7 @@ static void copy_file(const char *source, const char *target, const dos64_file_i
             finish(39);
         }
 
-        printf("%s fault - %s\n", got < 0 ? "Read" : "Write", got < 0 ? source : target);
+        printf("%s fault - %s\n", got < 0 ? "Read" : "Write", shown(got < 0 ? source : target, NULL));
         finish(got < 0 ? 30 : 29);
     }
 
@@ -181,25 +194,25 @@ static void replace_in(const char *directory)
 
             if(!dos64_stricmp(source, target))
             {
-                printf("File cannot be copied onto itself - %s\n", target);
+                printf("File cannot be copied onto itself - %s\n", shown(target, NULL));
                 continue;
             }
         }
 
-        if(prompt && !confirm(add ? "Add" : "Replace", target)) continue;
+        if(prompt && !confirm(add ? "Add" : "Replace", target, sources[i].short_name)) continue;
 
         if(exists && (existing.attributes & DOS64_ATTR_READ_ONLY))
         {
             if(!read_only)
             {
-                printf("Access denied - %s\n", target);
+                printf("Access denied - %s\n", shown(target, NULL));
                 finish(EXIT_ACCESS);
             }
 
             if(!preview) dos64_set_attributes(target, existing.attributes & ~DOS64_ATTR_READ_ONLY);
         }
 
-        printf("%s %s\n", add ? "Adding" : "Replacing", target);
+        printf("%s %s\n", add ? "Adding" : "Replacing", shown(target, sources[i].short_name));
 
         if(!preview) copy_file(source, target, &sources[i].info);
 
@@ -464,6 +477,7 @@ int main(int argc, char **argv)
 
         sources = grown;
         snprintf(sources[source_count].name, sizeof(sources[source_count].name), "%s", data.name);
+        snprintf(sources[source_count].short_name, sizeof(sources[source_count].short_name), "%s", data.short_name);
         sources[source_count].info = data.info;
         source_count++;
     }

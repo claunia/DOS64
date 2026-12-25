@@ -61,6 +61,10 @@ Exit codes:
  30  A file could not be read.
  39  The destination disk is full.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <XCOPY>, <COPY>, <ATTRIB>
 .page Examples
   REPLACE A:\*.TXT C:\DOCS
