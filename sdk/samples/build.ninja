@@ -111,6 +111,9 @@ build grdemo/grdemo.exe: link build/grdemo.obj
 build build/charts.obj: cc charts/charts.c
 build charts/charts.exe: link build/charts.obj
 
+build build/mandel.obj: cc mandel/mandel.c
+build mandel/mandel.exe: link build/mandel.obj
+
 build build/beep.obj: cc beep/beep.c
 build beep/beep.exe: link build/beep.obj
 
@@ -174,7 +177,8 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
     editor/editor.exe mouse/mouse.exe chaser/chaser.exe modes/modes.exe $
-    grdemo/grdemo.exe charts/charts.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
+    grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe beep/beep.exe tone/tone.exe resolve/resolve.exe $
+    tcpecho/tcpecho.exe $
     udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $

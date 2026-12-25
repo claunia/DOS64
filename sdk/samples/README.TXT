@@ -84,6 +84,11 @@ CHARTS    A year's sales of three products as a bar chart, a line chart and
           a pie chart, in VGA's 640x480 mode of 16 colours.
           dos64_video_set_mode, dos64_video_map_screen,
           dos64_video_write_string.
+MANDEL    The Mandelbrot set in 256 colours: the left button zooms in on a
+          point, the right one out; its colours cycle through the DAC, Space
+          stops them.
+          dos64_video_set_dac, dos64_video_wait_retrace,
+          dos64_mouse_releases, dos64_keyboard_read.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.

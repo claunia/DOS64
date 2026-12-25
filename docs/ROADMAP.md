@@ -2518,7 +2518,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `grdemo`: points, lines, rectangles, circles, ellipses, fills and text in a graphics mode, after Microsoft C's
       and Open Watcom's GRDEMO
 - [x] `charts`: bar, line and pie charts of a table of figures in a graphics mode, after Open Watcom's PGDEMO
-- [ ] `mandel`: the Mandelbrot set in 256 colours, zoomed with the mouse, its colours cycled through the DAC
+- [x] `mandel`: the Mandelbrot set in 256 colours, zoomed with the mouse, its colours cycled through the DAC
 - [ ] `native`: drawing on the display itself in its native mode and resolution, double buffered, presented at the
       vertical retrace, with the frame rate shown
 - [ ] `plasma` and `fire`: two classic demo effects in mode 13h's palette, at the display's refresh rate
