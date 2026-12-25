@@ -179,6 +179,27 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Atascii-Basic.ttf"
                      DESTINATION DOS64/SAPPHIRE/ATASCIIC.TTF)
 
+    # The outline equivalents of GEM's Swiss and Dutch (SIL OFL 1.1, D269), chosen in the side-by-side
+    # comparison in third_party/fonts/CANDIDATES.md: files of their own in \DOS64\SAPPHIRE, read at run
+    # time, never built into SAPPHIRE.EXE or a program. Arimo is the Swiss (sans) family, Tinos the
+    # Dutch (serif) family.
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Regular.ttf"
+                     DESTINATION DOS64/SAPPHIRE/ARIMO.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Bold.ttf"
+                     DESTINATION DOS64/SAPPHIRE/ARIMOB.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Italic.ttf"
+                     DESTINATION DOS64/SAPPHIRE/ARIMOI.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-BoldItalic.ttf"
+                     DESTINATION DOS64/SAPPHIRE/ARIMBI.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Regular.ttf"
+                     DESTINATION DOS64/SAPPHIRE/TINOS.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Bold.ttf"
+                     DESTINATION DOS64/SAPPHIRE/TINOSB.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Italic.ttf"
+                     DESTINATION DOS64/SAPPHIRE/TINOSI.TTF)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-BoldItalic.ttf"
+                     DESTINATION DOS64/SAPPHIRE/TINOSBI.TTF)
+
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)

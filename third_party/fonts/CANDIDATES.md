@@ -92,3 +92,68 @@ pixels and the surface scale multiplies each pixel, so glyphs stay pixel-sharp w
 blur. The side-by-side comparison against GEM's own bitmap fonts is blocked on the
 "GEM's bitmap fonts (D269)" task, which imports GEM's system font from the GPL release;
 when that lands, the comparison should be repeated and written down here.
+
+---
+
+# Swiss and Dutch outline candidates (D269)
+
+GEM's GDOS shipped two text typefaces besides the system font: **Swiss** (font ID 2, a
+Helvetica-like sans-serif, the UI face) and **Dutch** (font ID 14, a Times-like serif, the
+document face). FreeGEM/OpenGEM Release 7 (GPL-2.0+) ships both as bitmaps in
+`GEMAPPS/FONTS/` (`AA*.<device>` = Swiss, `AI*.<device>` = Dutch, 8 sizes x 8 devices) and
+as Nimbus outlines (`NSANS*.AFF`, `NSERF*.AFF`). The GDOS bitmap format was reverse-engineered
+for the comparison: 84-byte header (id, point, name, first/last char, metrics, flags, three
+table offsets, form width/height), a per-char horizontal offset table, a cumulative pixel
+column table, and one 1bpp raster form (MSB first) holding every glyph.
+
+The same sentence — "The quick brown fox jumps over the lazy dog 0123456789" — was rendered
+in GEM's own 10pt bitmaps (decoded from the .VGA files) and in every outline candidate;
+the image is `swiss-dutch-comparison.png` in this directory. GEM bitmaps are upscaled 2x
+nearest; outlines are rendered at 26px with greyscale edges, so weight differs — judge
+letterforms.
+
+## Candidates seen
+
+### Arimo — TAKEN for Swiss
+
+- **Source**: https://github.com/googlefonts/Arimo, v1.33, Regular/Bold/Italic/BoldItalic
+- **Licence**: SIL Open Font License 1.1 (embedded in the font and in `ARIMO-OFL.txt`;
+  earlier releases were Apache 2.0, the current upstream is OFL 1.1)
+- **Similarity**: metrically compatible with Arial; visually near-identical to Liberation
+  Sans in the comparison. Clean Helvetica-line letterforms close to GEM's Swiss bitmap.
+- **Why taken**: picked in the side-by-side comparison; OFL 1.1 matches the licence of the
+  already-adopted Atascii Basic and permits redistribution with both Apache-2.0 components
+  and GPL applications.
+
+### Tinos — TAKEN for Dutch
+
+- **Source**: https://github.com/googlefonts/Tinos, v1.340, Regular/Bold/Italic/BoldItalic
+- **Licence**: SIL Open Font License 1.1 (embedded in the font and in `TINOS-OFL.txt`;
+  earlier releases were Apache 2.0, the current upstream is OFL 1.1)
+- **Similarity**: metrically compatible with Times New Roman; near-identical to Liberation
+  Serif in the comparison. Times-line serifs close to GEM's Dutch bitmap.
+- **Why taken**: picked in the side-by-side comparison; same licence reasoning as Arimo.
+
+### Liberation Sans / Liberation Serif — left
+
+- **Source**: liberationfonts/liberation-fonts v2.1.5 (Debian fonts-liberation2 2.1.5-1)
+- **Licence**: SIL OFL 1.1
+- **Why left**: visually near-identical to Arimo/Tinos in the comparison (all are
+  Arial/Times metric clones); Arimo and Tinos were picked over them. Kept as equivalents
+  if a substitute is ever needed.
+
+### Nimbus Sans / Nimbus Roman — left
+
+- **Source**: ArtifexSoftware/urw-base35-fonts (the fonts inside FreeGEM's own NSANS*/NSERF*
+  .AFF outlines)
+- **Licence**: AGPL-3.0 with font exception
+- **Why left**: letter-for-letter what GEM shipped as outlines, but AGPL copyleft sits
+  awkwardly next to the SDK's Apache-2.0 components; OFL candidates were preferred.
+  Also CFF-outline OTF, which stb_truetype does not read.
+
+### FreeSans / FreeSerif — left
+
+- **Source**: GNU FreeFont 20120503 (ftp.gnu.org/gnu/freefont)
+- **Licence**: GPL-3.0 with font exception
+- **Why left**: rounder, wider letterforms further from GEM's bitmaps in the comparison;
+  GPL copyleft less permissive than OFL.
