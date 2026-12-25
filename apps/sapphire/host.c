@@ -38,9 +38,11 @@
 #include "sap_draw.h"
 #include "sap_window.h"
 #include "sap_control.h"
+#include "sap_font.h"
 
 #include "host.h"
 #include "input.h"
+#include "font_data.h"
 
 /** A font the program uploaded; the handle the program sees is the sap_bitmap_font's address. */
 struct host_font
@@ -69,6 +71,7 @@ struct host_program
     sap_theme   theme;
     sap_bitmap_font font;
     uint8_t    *font_data;  /* 256 * 16 bytes, on the heap: the stack is too small for it. */
+    sap_ttf_font *ttf_font;  /* The default TrueType font (Atascii Basic), NULL when unavailable (D269). */
 
     /* The directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343). */
     char        sapphire_dir[512];
@@ -200,6 +203,10 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     dos64_video_get_font(16, p->font_data);
     p->font = (sap_bitmap_font){16, p->font_data};
 
+    /* The default TrueType font: Atascii Basic at 8 pixels, the native size (D269).
+     * Falls back to the BIOS bitmap font above when unavailable. */
+    p->ttf_font = sap_ttf_init(atascii_ttf, atascii_ttf_size, 8.0f);
+
     /* The desktop is the whole screen, in Sapphire pixels (D402). */
     int sap_w = width / (scale > 1 ? scale : 1), sap_h = height / (scale > 1 ? scale : 1);
     sap_window_set_desktop((sap_rect){0, 0, sap_w, sap_h});
@@ -211,6 +218,7 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     {
         if(p->program_events) sap_event_queue_free(p->program_events);
         if(p->hw_events) sap_event_queue_free(p->hw_events);
+        if(p->ttf_font) sap_ttf_free(p->ttf_font);
         free(p->font_data);
         free(p->saved);
         free(p);
@@ -226,6 +234,8 @@ void host_program_free(host_program *p)
 
     if(p->program_events) sap_event_queue_free(p->program_events);
     if(p->hw_events) sap_event_queue_free(p->hw_events);
+
+    if(p->ttf_font) sap_ttf_free(p->ttf_font);
 
     while(p->fonts)
     {
@@ -457,12 +467,23 @@ static const sap_bitmap_font *find_font(host_program *p, void *font)
 int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr, uint8_t fg,
                    uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
+    /* The default font (NULL handle) is the TrueType Atascii Basic; uploaded fonts are bitmap fonts (D269). */
+    if(!font && p->ttf_font)
+        return sap_ttf_draw_text(p->ttf_font, &p->screen, x, y, text, length, to_colour(fr, fg, fb, fa),
+                                 to_colour(br, bg, bb, ba));
+
     const sap_bitmap_font *f = find_font(p, font);
     return sap_draw_text(&p->screen, f, x, y, text, length, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
 }
 
 void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height)
 {
+    if(!font && p->ttf_font)
+    {
+        sap_ttf_measure(p->ttf_font, text, length, w, height);
+        return;
+    }
+
     const sap_bitmap_font *f = find_font(p, font);
     if(w) *w = (int)(length * 8);
     if(height) *height = f->height;

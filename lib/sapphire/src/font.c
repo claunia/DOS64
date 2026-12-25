@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file font.c
+ * @brief TrueType font rendering for Sapphire, using stb_truetype (D269).
+ *
+ * Glyphs are rasterized on demand at the native pixel size into a cache indexed by codepoint.
+ * Each cached glyph is an 8-bit alpha bitmap; drawing plots foreground pixels where alpha
+ * exceeds the threshold and background pixels elsewhere (unless the background is transparent).
+ * The surface's scale handles display scaling transparently through sap_draw_pixel().
+ */
+
+#include "sap_font.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
+
+/** The glyph cache: a fixed array of cached glyphs indexed by codepoint (0-255). */
+#define TTF_CACHE_SIZE 256
+
+/** A cached glyph's bitmap and metrics. */
+typedef struct
+{
+    uint8_t *bitmap;   ///< Alpha values, w * h bytes; NULL when not yet rasterized.
+    int      w, h;     ///< Bitmap dimensions in pixels.
+    int      xoff, yoff; ///< Offset from the draw origin to the bitmap's top-left.
+    int      advance;  ///< Horizontal advance to the next character, in pixels.
+    bool     valid;    ///< Whether this entry has been rasterized.
+} ttf_glyph;
+
+/** The TrueType font state. */
+struct sap_ttf_font
+{
+    stbtt_fontinfo info;     ///< stb_truetype's font information.
+    const unsigned char *data; ///< The font file data, owned by the caller.
+    float     scale;         ///< stb_truetype scale factor for the target pixel height.
+    int       pixel_height;  ///< The target height in pixels.
+    int       ascent;        ///< Scaled ascent in pixels.
+    int       descent;       ///< Scaled descent in pixels (negative).
+    int       line_gap;      ///< Scaled line gap in pixels.
+    ttf_glyph cache[TTF_CACHE_SIZE]; ///< Per-codepoint glyph cache.
+};
+
+/** Decodes one UTF-8 codepoint from @p text, advancing @p consumed past it.
+ *  Returns the codepoint, or 0xFFFD on invalid UTF-8. */
+static uint32_t utf8_decode(const char *text, size_t length, size_t *consumed)
+{
+    const uint8_t *s = (const uint8_t *)text;
+
+    if(length == 0) { *consumed = 0; return 0xFFFD; }
+
+    if(s[0] < 0x80) { *consumed = 1; return s[0]; }
+
+    if((s[0] & 0xE0) == 0xC0 && length >= 2 && (s[1] & 0xC0) == 0x80)
+    {
+        *consumed = 2;
+        return ((uint32_t)(s[0] & 0x1F) << 6) | (uint32_t)(s[1] & 0x3F);
+    }
+
+    if((s[0] & 0xF0) == 0xE0 && length >= 3 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80)
+    {
+        *consumed = 3;
+        return ((uint32_t)(s[0] & 0x0F) << 12) | ((uint32_t)(s[1] & 0x3F) << 6) | (uint32_t)(s[2] & 0x3F);
+    }
+
+    if((s[0] & 0xF8) == 0xF0 && length >= 4 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 &&
+       (s[3] & 0xC0) == 0x80)
+    {
+        *consumed = 4;
+        return ((uint32_t)(s[0] & 0x07) << 18) | ((uint32_t)(s[1] & 0x3F) << 12) |
+               ((uint32_t)(s[2] & 0x3F) << 6) | (uint32_t)(s[3] & 0x3F);
+    }
+
+    *consumed = 1;
+    return 0xFFFD;
+}
+
+/** Rasterizes and caches the glyph for @p codepoint. Returns the cached entry. */
+static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
+{
+    int idx = codepoint < TTF_CACHE_SIZE ? (int)codepoint : 0xFFFD;
+
+    if(idx >= TTF_CACHE_SIZE) idx = 0xFFFD;
+    if(idx < 0) idx = 0;
+
+    ttf_glyph *g = &font->cache[idx];
+
+    if(g->valid) return g;
+
+    int glyph_index = stbtt_FindGlyphIndex(&font->info, (int)codepoint);
+
+    if(glyph_index == 0 && codepoint != 0)
+        glyph_index = stbtt_FindGlyphIndex(&font->info, 0xFFFD);
+
+    int advance_width, left_side_bearing;
+    stbtt_GetGlyphHMetrics(&font->info, glyph_index, &advance_width, &left_side_bearing);
+    g->advance = (int)(advance_width * font->scale + 0.5f);
+
+    int ix0, iy0, ix1, iy1;
+    stbtt_GetGlyphBitmapBox(&font->info, glyph_index, font->scale, font->scale, &ix0, &iy0, &ix1, &iy1);
+
+    g->w = ix1 - ix0;
+    g->h = iy1 - iy0;
+    g->xoff = ix0;
+    g->yoff = iy0;
+
+    if(g->w > 0 && g->h > 0)
+    {
+        g->bitmap = calloc((size_t)(g->w * g->h), 1);
+        if(g->bitmap)
+            stbtt_MakeGlyphBitmap(&font->info, g->bitmap, g->w, g->h, g->w, font->scale, font->scale, glyph_index);
+    }
+    else
+        g->bitmap = NULL;
+
+    g->valid = true;
+    return g;
+}
+
+sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height)
+{
+    if(!ttf_data || ttf_size == 0 || pixel_height <= 0) return NULL;
+
+    sap_ttf_font *font = calloc(1, sizeof(sap_ttf_font));
+
+    if(!font) return NULL;
+
+    font->data = ttf_data;
+
+    if(!stbtt_InitFont(&font->info, ttf_data, stbtt_GetFontOffsetForIndex(ttf_data, 0)))
+    {
+        free(font);
+        return NULL;
+    }
+
+    font->scale = stbtt_ScaleForPixelHeight(&font->info, pixel_height);
+
+    int ascent, descent, line_gap;
+    stbtt_GetFontVMetrics(&font->info, &ascent, &descent, &line_gap);
+    font->ascent      = (int)(ascent * font->scale + 0.5f);
+    font->descent     = (int)(descent * font->scale + 0.5f);
+    font->line_gap    = (int)(line_gap * font->scale + 0.5f);
+    font->pixel_height = (int)pixel_height;
+
+    return font;
+}
+
+void sap_ttf_free(sap_ttf_font *font)
+{
+    if(!font) return;
+
+    for(int i = 0; i < TTF_CACHE_SIZE; i++)
+        free(font->cache[i].bitmap);
+
+    free(font);
+}
+
+int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
+                      sap_colour foreground, sap_colour background)
+{
+    if(!font || !s || !text || length == 0) return x;
+
+    bool transparent = background.a == 0;
+    size_t pos = 0;
+
+    while(pos < length)
+    {
+        size_t consumed;
+        uint32_t cp = utf8_decode(text + pos, length - pos, &consumed);
+
+        if(consumed == 0) break;
+        pos += consumed;
+
+        const ttf_glyph *g = get_glyph(font, cp);
+
+        if(g->bitmap && g->w > 0 && g->h > 0)
+        {
+            int base_y = y + font->ascent;
+
+            for(int row = 0; row < g->h; row++)
+                for(int col = 0; col < g->w; col++)
+                {
+                    uint8_t alpha = g->bitmap[row * g->w + col];
+
+                    if(alpha >= 128)
+                        sap_draw_pixel(s, x + g->xoff + col, base_y + g->yoff + row, foreground);
+                    else if(!transparent && alpha > 0)
+                        sap_draw_pixel(s, x + g->xoff + col, base_y + g->yoff + row, background);
+                }
+        }
+
+        x += g->advance;
+    }
+
+    return x;
+}
+
+void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w, int *height)
+{
+    if(!font)
+    {
+        if(w) *w = 0;
+        if(height) *height = 0;
+        return;
+    }
+
+    int width = 0;
+    size_t pos = 0;
+
+    while(pos < length)
+    {
+        size_t consumed;
+        uint32_t cp = utf8_decode(text + pos, length - pos, &consumed);
+
+        if(consumed == 0) break;
+        pos += consumed;
+
+        const ttf_glyph *g = get_glyph(font, cp);
+        width += g->advance;
+    }
+
+    if(w) *w = width;
+    if(height) *height = font->ascent - font->descent;
+}
