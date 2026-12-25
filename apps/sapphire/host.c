@@ -109,7 +109,8 @@ static sap_rect to_rect(int x, int y, int w, int h)
 
 /* ----- Lifecycle. */
 
-host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format)
+host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
+                               uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
 {
     host_program *p = calloc(1, sizeof(host_program));
 
@@ -135,6 +136,9 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->menu_selected  = -1;
 
     sap_surface_init(&p->screen, screen_pixels, pitch, width, height, p->format);
+    p->screen.red_shift   = red_shift;
+    p->screen.green_shift = green_shift;
+    p->screen.blue_shift  = blue_shift;
 
     p->theme = sap_theme_default();
     dos64_video_get_font(16, p->font_data);
@@ -1297,12 +1301,14 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
 /* ----- Accessories (D343). */
 
 /** Runs an accessory .ACC by path. Defined in main.c, which owns the loading. */
-extern int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format);
+extern int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format,
+                   uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
 
 void host_run_accessory(host_program *p, const char *path)
 {
     app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
-            p->format == SAP_PIXEL_RGBA ? 0 : 1);
+            p->format == SAP_PIXEL_RGBA ? 0 : 1,
+            p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift);
 
     /* The accessory drew over the screen; ask the program to redraw. */
     sap_event e = {0};

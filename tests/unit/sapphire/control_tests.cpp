@@ -41,10 +41,13 @@ TEST(SapphireTheme, Default)
     EXPECT_EQ(t.text.g, SAP_BLACK.g);
     EXPECT_EQ(t.text.b, SAP_BLACK.b);
     EXPECT_EQ(t.paper.r, SAP_WHITE.r);
-    EXPECT_EQ(t.title_bg.r, SAP_BLUE.r);
-    EXPECT_EQ(t.title_fg.r, SAP_WHITE.r);
-    EXPECT_EQ(t.desktop_fg.r, SAP_BLUE.r);
-    EXPECT_EQ(t.face_fg.r, SAP_LIGHT_GRAY.r);
+    EXPECT_EQ(t.mnemonic.r, SAP_LIGHT_RED.r);
+    EXPECT_EQ(t.title_fg.r, SAP_LIGHT_BLUE.r);
+    EXPECT_EQ(t.title_bg.r, SAP_LIGHT_CYAN.r);
+    EXPECT_EQ(t.desktop_fg.r, SAP_LIGHT_BLUE.r);
+    EXPECT_EQ(t.desktop_bg.r, SAP_LIGHT_GRAY.r);
+    EXPECT_EQ(t.face_fg.r, SAP_LIGHT_CYAN.r);
+    EXPECT_EQ(t.face_bg.r, SAP_LIGHT_GRAY.r);
 }
 
 /* ----- Labels and mnemonics. */

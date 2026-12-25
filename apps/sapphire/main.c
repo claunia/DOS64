@@ -55,8 +55,10 @@ static void usage(void)
            "they are started from MAXVIEW or with SAPPHIRE NAME.APP.\n");
 }
 
-/** Sets up the display and maps it; gives the pixel format. False when no graphics mode is there. */
+/** Sets up the display and maps it; gives the pixel format and the colour shifts. False when no graphics mode is
+ *  there. */
 static bool screen_open(void **pixels, int *width, int *height, int *pitch, int *format,
+                        uint8_t *red_shift, uint8_t *green_shift, uint8_t *blue_shift,
                         dos64_video_state *saved)
 {
     dos64_video_map map;
@@ -72,6 +74,9 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
         *height = map.height;
         *pitch  = (int)map.pitch;
         *format = 0;  /* SAP_PIXEL_RGBA */
+        *red_shift   = map.red_shift;
+        *green_shift = map.green_shift;
+        *blue_shift  = map.blue_shift;
         return true;
     }
 
@@ -84,6 +89,7 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
         *height = map.height;
         *pitch  = (int)map.pitch;
         *format = 1;  /* SAP_PIXEL_INDEXED */
+        *red_shift = *green_shift = *blue_shift = 0;
         return true;
     }
 
@@ -92,14 +98,16 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
 }
 
 /** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error. */
-int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format)
+int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format,
+            uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
 {
     void *entry = NULL;
     void *base  = dos64_load_module(path, &entry);
 
     if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
 
-    host_program *prog = host_program_new(screen_pixels, width, height, pitch, format);
+    host_program *prog = host_program_new(screen_pixels, width, height, pitch, format,
+                                           red_shift, green_shift, blue_shift);
 
     if(!prog)
     {
@@ -136,15 +144,16 @@ int main(int argc, char **argv)
 
     void             *pixels;
     int              width, height, pitch, format;
+    uint8_t          red_shift, green_shift, blue_shift;
     dos64_video_state saved;
 
-    if(!screen_open(&pixels, &width, &height, &pitch, &format, &saved))
+    if(!screen_open(&pixels, &width, &height, &pitch, &format, &red_shift, &green_shift, &blue_shift, &saved))
     {
         fprintf(stderr, "SAPPHIRE: no graphics mode is available.\n");
         return 1;
     }
 
-    int result = app_run(app_path, pixels, width, height, pitch, format);
+    int result = app_run(app_path, pixels, width, height, pitch, format, red_shift, green_shift, blue_shift);
 
     dos64_video_save_restore(&saved, 0);
 

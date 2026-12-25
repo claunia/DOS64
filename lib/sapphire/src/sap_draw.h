@@ -70,6 +70,7 @@ extern "C"
         sap_pixel_format format;
         sap_colour     *palette; ///< SAP_PIXEL_INDEXED: the palette, 256 entries; NULL for none.
         sap_rect        clip;    ///< The rectangle drawing is clipped to.
+        uint8_t         red_shift, green_shift, blue_shift; ///< SAP_PIXEL_RGBA: bit shifts in the 32-bit pixel.
     } sap_surface;
 
     /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */

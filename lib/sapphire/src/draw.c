@@ -74,11 +74,9 @@ static void put_pixel(sap_surface *s, int x, int y, sap_colour colour)
 {
     if(s->format == SAP_PIXEL_RGBA)
     {
-        uint8_t *at = (uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4;
-        at[0] = colour.r;
-        at[1] = colour.g;
-        at[2] = colour.b;
-        at[3] = colour.a;
+        uint32_t *at = (uint32_t *)((uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4);
+        *at = ((uint32_t)colour.r << s->red_shift) | ((uint32_t)colour.g << s->green_shift) |
+              ((uint32_t)colour.b << s->blue_shift) | ((uint32_t)colour.a << 24);
     }
     else
     {
@@ -94,11 +92,12 @@ static sap_colour get_pixel(const sap_surface *s, int x, int y)
 
     if(s->format == SAP_PIXEL_RGBA)
     {
-        const uint8_t *at = (const uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4;
-        c.r = at[0];
-        c.g = at[1];
-        c.b = at[2];
-        c.a = at[3];
+        const uint32_t *at = (const uint32_t *)((const uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4);
+        uint32_t        px = *at;
+        c.r = (uint8_t)(px >> s->red_shift);
+        c.g = (uint8_t)(px >> s->green_shift);
+        c.b = (uint8_t)(px >> s->blue_shift);
+        c.a = (uint8_t)(px >> 24);
     }
     else
     {
@@ -124,6 +123,11 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     s->height  = height;
     s->format  = format;
     s->palette = NULL;
+    /* Default byte order: red in the low byte, as a little-endian RGBA pixel. The host sets the shifts from
+     * the video map's when they differ (D269). */
+    s->red_shift   = 0;
+    s->green_shift = 8;
+    s->blue_shift  = 16;
     sap_surface_unclip(s);
 }
 

@@ -43,9 +43,11 @@ extern "C"
     typedef struct host_program host_program;
 
     /** Creates the host's state for one program. @p screen_pixels is the display's framebuffer, @p width by
-     *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). Returns NULL
-     *  without memory. */
-    host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format);
+     *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). @p red_shift,
+     *  @p green_shift and @p blue_shift are the bit shifts of each colour in a 32-bit pixel, from the video map.
+     *  Returns NULL without memory. */
+    host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
+                                   uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
 
     /** Frees the host's state. */
     void host_program_free(host_program *p);
