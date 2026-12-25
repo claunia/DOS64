@@ -17,7 +17,8 @@
 :: You should have received a copy of the GNU General Public License
 :: along with this program. If not, see <https://www.gnu.org/licenses/>.
 ::
-rem The m32-vmhgfs scenario's steps on DOS64, in VMware: the shared folder m32 as drive V:, and the host's root as W:.
+rem The m32-vmhgfs scenario's steps on DOS64, in VMware: the shared folder m32 as drive V:, the host's root as W:, and
+rem the directory Tree of m32 by VMware's URL form as U:.
 echo ---- DEVLOAD
 DEVLOAD C:\DOS64\VMHGFS.IFS
 echo ---- NET CONFIG
@@ -58,6 +59,11 @@ ATTRIB V:\RO.TXT
 echo ---- DIR W
 DIR W:\
 TYPE W:\m32\RO.TXT
+echo ---- VMWARE URL
+NET VIEW vmware://
+NET USE U: vmware://m32/Tree
+DIR /B U:\
+NET USE U: /DELETE
 echo ---- NET USE DELETE
 NET USE V: /DELETE
 NET USE W: /DELETE

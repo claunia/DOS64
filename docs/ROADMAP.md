@@ -2430,7 +2430,7 @@ as its client was merged.
 The folders that VMware and VirtualBox share with their guests, as drive letters, each an installable file system as
 SMB's is (M30).
 
-- [ ] VMware shared folders as drive letters: a remote installable file system, `VMHGFS.IFS`, speaking VMware's HGFS
+- [x] VMware shared folders as drive letters: a remote installable file system, `VMHGFS.IFS`, speaking VMware's HGFS
       protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB's is, with
       `NET USE`-style mapping of the shares the host offers
 - [x] VirtualBox shared folders as drive letters: a remote installable file system, `VBOXSF.IFS`, calling the shared

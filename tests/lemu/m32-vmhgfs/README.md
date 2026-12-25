@@ -19,7 +19,8 @@ folder of the scratch directory, `share`, shared as `m32`, writable. It starts t
 5. `MD`, `COPY`, `REN`, `DIR`, `DEL` and `RD` of a long-named folder; `MD` of one that stays.
 6. `ATTRIB +R` of a file, which takes the host's write permissions.
 7. The host's root as `W:`: `DIR W:\` and `TYPE W:\m32\RO.TXT`.
-8. `NET USE V: /DELETE`, `NET USE W: /DELETE`.
+8. VMware's URL form: `NET VIEW vmware://`, `NET USE U: vmware://m32/Tree`, `DIR /B U:\`, `NET USE U: /DELETE`.
+9. `NET USE V: /DELETE`, `NET USE W: /DELETE`.
 
 The host's side then checks: the share listed by NET VIEW, the host's text read, the file copied to the host equal to
 `VMHGFS.IFS`, the tree copied back equal to the original (`diff -r`), the folder made, renamed into and removed gone

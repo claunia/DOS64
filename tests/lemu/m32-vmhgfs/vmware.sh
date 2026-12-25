@@ -134,6 +134,8 @@ check "XCOPY to the host" 'diff -r "$share/Tree" "$share/Tree back" >/dev/null'
 check "MD, REN, DEL and RD" '[ ! -e "$share/New Folder" ] && [ -d "$share/Kept folder" ]'
 check "ATTRIB +R takes the write permission" '[ ! -w "$share/RO.TXT" ]'
 check "the host's root as a drive" 'grep -q "^read only" <<<"$transcript"'
+url="$(sed -n '/VMWARE URL/,/NET USE DELETE/p' <<<"$transcript")"
+check "vmware:// names a directory of the share" 'grep -q "^TOP.TXT" <<<"$url"'
 
 # After a pass, the machine and its folder go, unless KEEP=1.
 if [ "$fail" = 0 ] && [ "${KEEP:-0}" != 1 ]; then
