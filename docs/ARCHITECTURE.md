@@ -13018,3 +13018,125 @@ the scenario `tests/lemu/qemuga` is a host script, `qga.py`, that speaks to QEMU
 does, with QEMU's `-chardev socket,...,server=on,wait=off` joined to `virtserialport,name=org.qemu.guest_agent.0` and,
 in a second run, to COM2. Tested: every command above on both channels, a 50,000-byte file written in two pieces, read
 back, sought, appended to and found on the disk after guest-shutdown switched the virtual machine off.
+
+### D402: Sapphire's API: the layers, the bindings, the redraw model, and what GEM's VDI and AES leave out
+
+2026-12-25. D251 gave DOS64 Sapphire, its library for graphical programs, with what GEM's VDI and AES gave theirs;
+D269 gave it true colour, the display's resolution, stb_truetype and themes; D343 gave it a host of its own,
+SAPPHIRE.EXE, with MAXVIEW as its Desktop; D344 put its resources in `.rsrc` and its icons in `.icon`. This decision
+fixes the API's shape: the layers, the names, how a program is told what to redraw, and what of the VDI and the AES
+is left out, each with its reason. GEM's sources, released under the GPL, were read as a reference for what the VDI
+and the AES do; no GEM code is used and no GEM name is kept.
+
+**The host and the bindings.** SAPPHIRE.EXE holds every component: the drawing, the window manager, the event
+dispatcher, the controls, the resource reader, the font rasterizer, the theme. A Sapphire program carries only the
+bindings, `sdk/libdos64/sapphire.c` and its headers, which are small: they marshal calls into messages on a pipe
+between the program's coroutine and the host's main loop, and give back what the host answers. The program never
+touches a pixel, a window or a font directly; the host does all of it, so that several programs share the screen
+without seeing each other's drawing. The bindings refuse to start without the host (D343): a program run without
+SAPPHIRE says so and exits. The pipe is `dos64_pipe_open`'s (D253), in-process, so a call costs a context switch and
+no syscall; the host's side runs in SAPPHIRE's main thread, the program's in its own coroutine.
+
+**The layers.** Four, each with its header in the SDK, all under `<sapphire/>`:
+
+- `draw.h` (`sap_draw_*`): the VDI's part. Surfaces, pixels, lines, polylines, arcs, ellipses, pie slices, rounded
+  boxes, filled polygons, flood fill, patterns, bitmaps off the screen, images, clipping, the writing modes, text in
+  bitmap and outline fonts, the mouse pointer's shape. Grown from MAXVIEW's `gfx.c`, which drew in 16 colours on a
+  640x480 surface; Sapphire's draws in true colour at the display's resolution (D269).
+- `window.h` (`sap_window_*`, `sap_event_*`): the AES's window and event parts. Windows with their parts (title,
+  close, full, move, size, scroll bars, information line), the desktop behind, the visible rectangles a program
+  redraws in, and one wait for every event: keys, mouse buttons and moves, the pointer entering and leaving
+  rectangles, timers, and messages (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen, a message
+  from another program).
+- `control.h` (`sap_control_*`, `sap_menu_*`, `sap_dialog_*`): the AES's object, form and menu parts. Trees of
+  objects (boxes, text, editable fields, buttons, check boxes, radio buttons, lists, icons, images, a program's own
+  drawing) with their states and flags, drawn, found under the mouse and edited; menus and dialogs made from them;
+  alerts. Grown from MAXVIEW's `ui.c`.
+- `resource.h` (`sap_resource_*`): the `.rsrc` trees of D344, loaded from the program's own image, and the `.icon`
+  section; strings, images, fonts and raw data found by number and language.
+
+**The API's shape and names.** Every function takes a `sap_handle` first, the program's connection to the host, which
+`sap_init` gives and `sap_exit` takes back; the bindings need it to know where to send the message. Colours are
+`sap_colour`, four bytes, red, green, blue, alpha (D269). Rectangles are `sap_rect`, four ints, x, y, w, h. Points
+are `sap_point`. Strings are UTF-8, never a code page; the host converts to the console's code page when it must
+draw in a bitmap font that has one. Every name is `sap_` and then the layer and the action: `sap_draw_line`,
+`sap_window_create`, `sap_event_wait`, `sap_control_draw`, `sap_menu_run`, `sap_dialog_run`, `sap_resource_find`.
+The constants are `SAP_*`: `SAP_WRITE_REPLACE`, `SAP_WRITE_TRANSPARENT`, `SAP_WRITE_XOR`, `SAP_WRITE_REVERSE`;
+`SAP_EVENT_KEY`, `SAP_EVENT_MOUSE`, `SAP_EVENT_TIMER`, `SAP_EVENT_REDRAW`, `SAP_EVENT_CLOSED`, and the rest.
+Grown-from-MAXVIEW code keeps its logic and its tests; its names change to Sapphire's as it moves into SAPPHIRE.
+
+**The redraw model.** A program never draws outside a redraw message. The host tells it what to redraw by sending
+`SAP_EVENT_REDRAW` with the rectangle, in the window's content coordinates, that became visible or invalid; the
+program answers with drawing calls clipped to that rectangle, and then `sap_draw_flush`, which tells the host it is
+done and the host presents the rectangle. The host coalesces redraws: two overlapping rectangles become one, and a
+program that is slow gets one message for what accumulated, not one for each change. A program may also draw into a
+bitmap off the screen (`sap_draw_bitmap_new`) at any time and copy from it in a redraw, as GEM's MFDB did. This is
+the VDI's and the AES's model, kept: the AES sent WM_REDRAW, the program redrew the rectangle; Sapphire does the
+same, with the rectangle in the program's own coordinates and the clipping done by the host.
+
+**Coordinates, colours and fonts.** Within D269: a program draws in Sapphire's pixels, which are the display's
+times a whole-number scale chosen from the display's size and pixels (EDID when known), changed in CONFIGURE.
+Bitmaps, bitmap fonts, patterns and frames repeat each pixel by the scale; outline text, lines, curves and images
+are drawn at the display's own pixels and are sharp. A colour is red, green, blue and alpha, 8 bits each, in every
+call; surfaces are in the display's format, or indexed with a palette for the classic modes, where colours are
+taken to the nearest entry. GEM's 16 colours are named constants (`SAP_BLACK` to `SAP_WHITE`). Fonts are bitmap
+fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and outline fonts (TrueType and OpenType
+through stb_truetype), in sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
+aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
+role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
+theme chosen in CONFIGURE or MAXVIEW's Color Schemes dialog applies to every program.
+
+**Sharing the screen.** DOS64 runs one program at a time, so SAPPHIRE.EXE is the one program that runs, and each
+Sapphire program and accessory runs as a coroutine inside it (D253's pipes and C11 threads): `sap_init` starts the
+coroutine and joins the pipe; the host's main loop waits on every program's pipe and the keyboard and mouse
+together, and dispatches each event to the program it is for: keys and mouse clicks to the top window's program,
+redraws to whichever program's window was uncovered, timers to whoever set them. A program started from another
+(`sap_exec`) is a new coroutine; when it ends (`sap_exit`), its windows close and the host redraws what they
+covered. Accessories (`.ACC`, D343) are coroutines too, loaded as SAPPHIRE starts, each offered in every program's
+menu through `sap_menu_register`. The top window gets the keys; the others redraw when asked and never see a key
+meant for another program.
+
+**What the VDI leaves out, and why.**
+
+- *Valuators and choice input.* The VDI read dials, knobs and buttons as valuators and choices; DOS64 has no such
+  hardware, and the keyboard and mouse events cover what programs need.
+- *Multiple workstations.* The VDI opened several, each with its own state; DOS64 has one display, and SAPPHIRE
+  manages it. A program opens one surface, the screen, and bitmaps off it.
+- *Metafiles and GDOS.* The VDI could record drawing into a metafile for spooling and printing; DOS64 has no
+  spooler and no printer driver that takes one, and a program that wants to save a picture writes a PNG itself.
+- *Cell-based workstations.* The VDI drew text-mode screens too; Sapphire is graphical only, and the console and
+  `lib/tui` cover text.
+- *Esoteric line ends and styles.* The VDI had arrow heads and markers at each end of a line, and many dash
+  patterns; Sapphire keeps the common ones (solid, dashed, dotted; round, square and flat ends) and leaves the rest
+  until a program needs them.
+- *Inquiry functions that return hardware data.* The VDI could ask the workstation's pixel size, its aspect ratio
+  and its colour capabilities in device units; Sapphire gives the scale and the surface's format, which is what a
+  program drawing at the display's resolution needs, and nothing about the hardware behind it.
+- *Raster ops beyond the writing modes.* The VDI had all 16 boolean raster operations; Sapphire keeps the four
+  writing modes (replace, transparent, XOR, reverse transparent) and alpha blending, which is what the writing modes
+  and D269's true colour need.
+
+**What the AES leaves out, and why.**
+
+- *`appl_tplay` and `appl_trecord`* (keyboard macro recording and playback). Rarely used, and a security risk; the
+  keyboard's macros, if DOS64 gets them, are the console's, not Sapphire's.
+- *`appl_search`* (find a program on the desktop). The Desktop's job, MAXVIEW's, not the library's.
+- *The `shel_*` calls* (shell and desktop communication: `shel_read`, `shel_write`, `shel_get`, `shel_put`,
+  `shel_find`, `shel_envrn`). They talked to GEM's Desktop; MAXVIEW is DOS64's Desktop and talks to SAPPHIRE
+  directly, as its host, not through calls a program makes.
+- *`menu_register`* (add an accessory to the menu bar). Accessories are offered in every program's menu by the
+  host, which knows what is loaded; a program does not register them itself.
+- *`objc_edit`* (edit a text field in an object tree). The controls layer edits fields itself, in
+  `sap_dialog_run` and `sap_control_edit`; a program never walks the tree to edit one character.
+- *`form_error`* (an alert with an error number). `sap_dialog_alert` covers it, with the text the program gives.
+- *The scrap directory* (GEM's clipboard as files in a directory). DOS64's clipboard is the console's; Sapphire's
+  `sap_clipboard_*` calls use it.
+- *`fsel_input` and `fsel_exitem` as GEM gave them* (the file selector through GEMDOS). Sapphire has a file
+  selector, `sap_file_select`, but it uses DOS64's file API, with long names and drive letters, not GEMDOS's.
+- *`graf_growbox`, `graf_shrinkbox`, `graf_movebox`, `graf_watchbox`, `graf_slidebox`* (the Desktop's window
+  animations). MAXVIEW animates its own windows; a program's windows move and size without animation, and
+  `sap_draw_rubber_box` covers the rubber-band selection box that `graf_rubberbox` and `graf_dragbox` gave.
+- *`wind_update`* (lock the screen while drawing). The host does all drawing and coalesces redraws itself; a
+  program never locks the screen, and `sap_draw_flush` is the only call that presents.
+
+What is left out stays left out until a program needs it; each addition is a decision of its own.

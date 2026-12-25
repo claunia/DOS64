@@ -2608,12 +2608,12 @@ its key events. It keeps GEM's look without GEM's limits (D269): true colour, th
 whole-number scale, outline fonts through stb_truetype beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
 themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime.
 
-- [ ] The design, in the decision log: SAPPHIRE as the host of Sapphire's components and the programs' bindings to
+- [x] The design, in the decision log: SAPPHIRE as the host of Sapphire's components and the programs' bindings to
       them, as GEM's programs reached its VDI and AES (D343); the layers (drawing, windows and events, controls and
       resources), the API's
       shape and names, how a program is told what to redraw, the coordinates, colours and fonts within D269, how several
       programs and accessories share the screen with M20's coroutines when DOS64 runs one program at a time, and
-      what of the VDI and the AES is left out, each with its reason
+      what of the VDI and the AES is left out, each with its reason (D402)
 - [ ] The components and the bindings: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`,
       `input`) become Sapphire's components, under Sapphire's names, in `SAPPHIRE.EXE`, with their unit tests, and
       MAXVIEW, now a program SAPPHIRE runs, showing nothing changed; Sapphire's bindings, the small library programs
