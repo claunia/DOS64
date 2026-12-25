@@ -18,24 +18,36 @@
 
 == SRSC, the resource compiler
 
-SRSC reads a `.SRS` script and writes the `.rsrc` section binary, the `.icon` section binary, and a C header of
-the resource numbers. It is written in C and built for the host and for DOS64, where it runs in `\DEV\BIN`.
+SRSC reads a `.SRS` script and writes the `.rsrc` section binary, the `.icon` section binary, a COFF object
+carrying both sections, and a C header of the resource numbers. It is written in C and built for the host and
+for DOS64, where it runs in `\DEV\BIN` as `SRSC.EXE`.
 
 === Usage
 
 [source]
 ----
-srsc <script.srs> --rsrc <out.bin> [--icon <out.bin>] [--header <out.h>]
+srsc <script.srs> [--rsrc <out.bin>] [--icon <out.bin>] [--coff <out.obj>] [--header <out.h>]
 ----
 
 [cols="1,3"]
 |===
-|`--rsrc <file>` |Writes the `.rsrc` section binary. Required.
+|`--rsrc <file>` |Writes the `.rsrc` section binary. Required unless `--coff` is given.
 |`--icon <file>` |Writes the `.icon` section binary. Only when the script has `ICON` statements.
+|`--coff <file>` |Writes a COFF object (AMD64) with the `.rsrc` and `.icon` sections, linked into the program as
+any object. Sections without content are left out.
 |`--header <file>` |Writes the C header of the resource numbers.
 |===
 
 File references in the script (`ICON`, `IMAGE`, `DATA`) are resolved relative to the script's directory.
+
+=== The COFF object
+
+With `--coff`, SRSC writes a Microsoft COFF object for AMD64 whose sections are `.rsrc` and `.icon`, each with
+the same contents `--rsrc` and `--icon` would write, 16-byte aligned, readable initialized data, an empty symbol
+table and a zero timestamp, so builds are deterministic. The linker merges the sections into the program as it
+does any object's: it also sets the PE resource data directory from `.rsrc`, which is how Sapphire's resource
+reader finds it, while `.icon` is found by name in the section table. A script without `ICON` statements yields
+an object with only the `.rsrc` section.
 
 === The generated header
 
@@ -64,9 +76,9 @@ dos64_sapphire_app(myapp)
 sapphire_add_resources(myapp "${CMAKE_CURRENT_SOURCE_DIR}/myapp.srs")
 ----
 
-The function invokes SRSC on the script, embeds the resulting `.rsrc` and `.icon` sections into the built
-executable with `llvm-objcopy --add-section`, and adds the generated header to the target's include directories.
-The header is `<target>_res.h` in the build directory.
+The function invokes SRSC on the script with `--coff`, links the resulting COFF object with the `.rsrc` and
+`.icon` sections into the program as any object, and adds the generated header to the target's include
+directories. The header is `<target>_res.h` in the build directory.
 
 === Error handling
 

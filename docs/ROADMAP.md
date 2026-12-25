@@ -2698,7 +2698,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       `.rsrc` and `.icon` section binaries and the C header of the numbers, unit tested on the host;
       `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the Sapphire book
       (`docs/sapphire/`)
-- [ ] SRSC for DOS64 and COFF output: `SRSC` built for DOS64 in `\DEV\BIN`, writing a COFF object with `.rsrc` and
+- [x] SRSC for DOS64 and COFF output: `SRSC` built for DOS64 in `\DEV\BIN`, writing a COFF object with `.rsrc` and
       `.icon` sections linked into the program as any object (D344), instead of the current raw section binaries
       embedded with `llvm-objcopy --add-section`
 - [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
