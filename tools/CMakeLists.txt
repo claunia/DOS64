@@ -20,6 +20,7 @@
 # Host tools.
 
 add_subdirectory(cpi2c)
+add_subdirectory(gemfonts)
 add_subdirectory(mkimage)
 add_subdirectory(mkpkg)
 add_subdirectory(rsc2srs)
