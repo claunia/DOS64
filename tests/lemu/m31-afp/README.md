@@ -6,7 +6,7 @@ Italian, in VMs of the user's beside DOS64's; then DOS64's steps with AFP.IFS ag
 
 None of these is part of DOS64. `afptool.py`, a small AFP client written for these scenarios from Apple's AFP
 Programming Guide and Reference and the DSI specification, checks each server from the host: DSI, FPGetSrvrInfo, every
-logon method below but Microsoft's, the volumes, a folder's names, and a file's data fork, resource fork and Finder
+logon method below, Microsoft's too, the volumes, a folder's names, and a file's data fork, resource fork and Finder
 information. It needs PyCryptodome (DES and CAST-128), which `/usr/bin/python3` has here.
 
 | Server                              | AFP          | Logon methods                                  | Guest address  |
@@ -265,6 +265,12 @@ which a `screenshot` shows as they are.
 2. **Windows Server 2003.** `NET USE W: afp://macuser@10.0.2.112/DOS64 Mac12345`; the same names; `XCOPY C:\EFI
    "W:\Carpeta EFI" /S /E /I`, `FC /B` of BOOTX64.EFI there, `XCOPY "W:\Carpeta EFI" C:\EFIW /S /E /I` and `FC /B`: no
    differences. Its files show today's date, as its clock is set back to 2010 and its offset taken away.
+   **Microsoft's UAMs.** Since AFP.IFS knows them, the two NET USE above log on with MS2.0 (Windows 2000) and MS3.0
+   (Windows Server 2003), as COM1 says (`AFP2.2, MS3.0 as macuser`); `NET USE M:
+   afp://macuser;AUTH=Microsoft%%20V1.0@10.0.2.112/DOS64 Mac12345` and `TYPE "M:\Long file name.txt"` use Microsoft
+   V1.0; `NET PASSWORD afp://macuser@10.0.2.112 macuser Mac12345 Mac67890` and back, and the same on 10.0.2.111,
+   complete successfully (COM1: `with MS3.0: changed`, `with MS2.0: changed`); `COPY C:\COMMAND.COM V:\MSUAM.COM`,
+   `FC /B`: no differences.
 3. **Mac OS 9.1, Spanish.** `NET USE S: afp://macuser@10.0.2.114/sin%%20t%%C3%%ADtulo Mac12345` (the owner's disk,
    volume `sin título`), `NET USE G: afp://10.0.2.114/macuser%%20(carpeta%%20compartida` (the guest's folder): `DIR
    G:\` shows `Año nuevo.txt`, `Café crème.txt`, `Long file name.txt`; `DIR S:\Not*` `Noticias de última hora` (a file
@@ -284,16 +290,46 @@ both forms of names; long names, aliases and attributes show; copies come back t
 keeps its resource fork and Finder information; DOS64's programs meet each other's sharing modes and locks; a volume's
 own password is asked for; and the AFP 2 servers' names show in the code page's Macintosh encoding.
 
-## Microsoft's UAMs: what is still to do
+## Microsoft's UAMs: the clients that captured them
 
-The Macintosh clients for the captures are unpacked in `base/` and boot in LEMU straight from there with `-snapshot`
-(checked to the Finder): Mac OS 7.6.1 and 8.1 on LEMU's `build-q800/qemu-system-m68k` (`-M q800 -bios
-Quadra800.rom`, the PRAM as an `if=mtd` drive and the disk on SCSI ID 1, as their `run.sh` says), Mac OS 9.2.2 and Mac
-OS X 10.2.8 on `build/qemu-system-ppc -M mac99`. Mac OS 9.1 (`base/Mac OS 9.1`) is the English one above. Mac OS X
-10.3.9 and 10.4.11 are not unpacked yet (10.4.11 is 5.5 GB).
+The Macintosh clients are unpacked in `base/`: Mac OS 7.6.1 and 8.1 on LEMU's `build-q800/qemu-system-m68k` (`-M q800
+-bios Quadra800.rom`, the PRAM as an `if=mtd` drive and the disk on SCSI ID 1, as their `run.sh` says), Mac OS 9.2.2
+and Mac OS X 10.2.8 on `build/qemu-system-ppc -M mac99`. Microsoft's UAM needs a PowerPC, so the captures were Mac OS
+9.2.2's. `start-vm.sh mac922` and `osx1028` start the two PowerPC clients with the servers at their usual addresses:
+QEMU's user network sends each connection to 10.0.2.111:548 or 10.0.2.112:548 through a netcat to the host's forward
+of that server's port, so no bridge and no root are needed, and `CAPTURE=file.pcap` keeps every frame of the client's
+card, its AFP sessions included. Both servers must be running.
 
-Capturing Microsoft's UAM logons needs a Macintosh client with the Microsoft UAM (from the server's Microsoft UAM
-Volume) talking to a Services for Macintosh server. `start-vm.sh`'s `LAN=1` gives each VM a second card on one QEMU
-multicast network (230.0.0.1:15400) for that, and `CAPTURE=file.pcap` keeps every frame of the VM's first card;
-neither has been tried with a Macintosh client yet, and the guests' addresses on that network are still to be set by
-hand.
+```sh
+tests/lemu/m31-afp/start-vm.sh w2000
+tests/lemu/m31-afp/start-vm.sh w2003
+CAPTURE=/tmp/msuam.pcap WRITE=1 tests/lemu/m31-afp/start-vm.sh mac922
+tshark -r /tmp/msuam.pcap -Y afp
+```
+
+- **mac922** (`mac922/disk.qcow2`, an overlay of `base/`'s disk) runs with `-M mac99,via=pmu`: its USB mouse goes
+  where LEMU's pointer tools put it (slowly: a count moves 0.15 pixels), where the default machine's ADB mouse jumps.
+  Restart hangs on a black screen under QEMU: always Special → Shut Down, which ends QEMU, and start it again; a disk
+  run with `-snapshot` therefore cannot keep a UAM, which is loaded only at start-up.
+- **Installing Microsoft's UAM**: Chooser → AppleShare → Server IP Address → `10.0.2.111`, `macuser` and `Mac12345`
+  with Encrypted Password (Randnum), the Microsoft UAM Volume; its MS UAM Installer fails on this English system
+  (error -35 or -120), so `MS UAM para AppleShare 3.8:Carpeta AppleShare:MS UAM 5.0` is dragged into the System
+  Folder's AppleShare Folder (which the first AppleShare connection creates), then Shut Down and start again. Chooser
+  then asks "Select a log on method": Apple Standard UAMs or Microsoft Authentication V5.0, whose dialog logs on (with
+  MS2.0 on both servers) and changes passwords. Windows Server 2003's UAM 5.0.11 ("Microsoft Authentication V5.0
+  (v2)", the one that knows MS3.0) is not offered by AppleShare Client 3.9.2 when installed the same way. The prepared
+  disk has 5.0.11 in the AppleShare Folder and 5.0.4, renamed "AppleShare UAM", in the Trash: to capture again, drag
+  it back into the AppleShare Folder and start again.
+- **osx1028**: Mac OS X 10.2.8's client offers no method these servers share (`mount_afp` ends with -5002 after
+  FPGetSrvrInfo), and neither server's volume has Microsoft's UAM for Mac OS X. Its Terminal opens with Cmd+Shift+A,
+  `Utilities`, Cmd+O, `Terminal`, Cmd+O; the PMU's USB tablet does not move its pointer.
+
+`afptool.py`'s `ms1`, `ms2` and `ms3` log on with Microsoft V1.0, MS2.0 and MS3.0, and `passwd` changes a password with
+them (Microsoft V1.0's change is refused by both servers):
+
+```sh
+a="/usr/bin/python3 -I tests/lemu/m31-afp/afptool.py"
+$a ls 127.0.0.1:15482 ms3 macuser Mac12345 DOS64
+$a passwd 127.0.0.1:15481 ms2 macuser Mac12345 Mac67890
+$a passwd 127.0.0.1:15481 ms2 macuser Mac67890 Mac12345
+```

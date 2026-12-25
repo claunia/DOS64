@@ -18,9 +18,11 @@
 #
 # A small AFP over TCP client for the host, to check the m31-afp scenario's servers without DOS64: DSI, FPGetSrvrInfo,
 # FPLogin with every logon method a server of the scenario offers (No User Authent, Cleartxt Passwrd, Randnum
-# exchange, 2-Way Randnum exchange, DHCAST128, DHX2), the volumes, a folder's names, and a file's data fork, resource
-# fork and Finder information. Written from Apple's AFP Programming Guide and Reference and the DSI specification.
-# DES and CAST-128 come from PyCryptodome (Crypto.Cipher), which /usr/bin/python3 has here.
+# exchange, 2-Way Randnum exchange, DHCAST128, DHX2, and Services for Macintosh's Microsoft V1.0, MS2.0 and MS3.0), the
+# volumes, a folder's names, a file's data fork, resource fork and Finder information, and Microsoft's password
+# changes. Written from Apple's AFP Programming Guide and Reference and the DSI specification, Microsoft's UAMs as
+# DOS64's decision D398 describes them. DES, CAST-128, RC4 and MD4 come from PyCryptodome (Crypto), which
+# /usr/bin/python3 has here.
 #
 # Usage: afptool.py status HOST[:PORT]
 #        afptool.py volumes HOST[:PORT] UAM [USER PASSWORD]
@@ -29,8 +31,11 @@
 #        afptool.py put HOST[:PORT] UAM USER PASSWORD VOLUME FILE HOSTFILE
 #        afptool.py getmeta HOST[:PORT] UAM USER PASSWORD VOLUME FILE
 #        afptool.py setmeta HOST[:PORT] UAM USER PASSWORD VOLUME FILE TYPE CREATOR RESOURCE-HOSTFILE
+#        afptool.py passwd HOST[:PORT] UAM USER OLD-PASSWORD NEW-PASSWORD
 #
-# UAM is guest, cleartxt, randnum, 2wayrandnum, dhx or dhx2, or the method's own name. Paths use "/" between names.
+# UAM is guest, cleartxt, randnum, 2wayrandnum, dhx, dhx2, ms1, ms2 or ms3, or the method's own name; passwd takes ms1,
+# ms2 and ms3, which log on and change on a session of their own. A Microsoft user may be DOMAIN\user. Paths use "/"
+# between names.
 # AFP_VERSION (default: the newest the server offers of AFP3.4, AFP3.3, AFP3.2, AFP3.1, AFPX03, AFP2.2, AFPVersion
 # 2.1) chooses the version; with AFP 2 names are Mac Roman long names (AFP_ENCODING changes it, e.g. shift_jis), with
 # AFP 3 UTF-8.
@@ -42,7 +47,10 @@ import socket
 import struct
 import sys
 
-from Crypto.Cipher import CAST, DES
+import hmac
+
+from Crypto.Cipher import ARC4, CAST, DES
+from Crypto.Hash import MD4
 
 UAMS = {
     "guest": "No User Authent",
@@ -51,18 +59,56 @@ UAMS = {
     "2wayrandnum": "2-Way Randnum exchange",
     "dhx": "DHCAST128",
     "dhx2": "DHX2",
+    "ms1": "Microsoft V1.0",
+    "ms2": "MS2.0",
+    "ms3": "MS3.0",
 }
+MICROSOFT = ("microsoft v1.0", "ms2.0", "ms3.0")
 VERSIONS = ["AFP3.4", "AFP3.3", "AFP3.2", "AFP3.1", "AFPX03", "AFP2.2", "AFPVersion 2.1", "AFPVersion 2.0"]
 
 DSI_CLOSE, DSI_COMMAND, DSI_GETSTATUS, DSI_OPEN, DSI_TICKLE, DSI_WRITE, DSI_ATTENTION = 1, 2, 3, 4, 5, 6, 8
 FP_CLOSEVOL, FP_CLOSEFORK, FP_ENUMERATE, FP_GETFILEDIRPARMS, FP_GETSRVRPARMS = 2, 4, 9, 34, 16
 FP_LOGIN, FP_LOGINCONT, FP_LOGOUT, FP_OPENVOL, FP_OPENFORK, FP_READ, FP_WRITE = 18, 19, 20, 24, 26, 27, 33
-FP_SETFILEPARMS = 30
+FP_SETFILEPARMS, FP_CHANGEPASSWORD = 30, 36
 FP_READEXT, FP_WRITEEXT, FP_CREATEFILE, FP_ENUMERATEEXT2 = 60, 61, 7, 68
 ERR_AUTHCONT = -5001
 ROOT_DIR = 2
 BIT_FINDERINFO, BIT_LONGNAME, BIT_DATALEN, BIT_RSRCLEN, BIT_UTF8NAME, BIT_EXTDATALEN, BIT_EXTRSRCLEN = 5, 6, 9, 10, \
     13, 11, 14
+
+# Microsoft's UAMs: LM and NTLM's hashes and responses.
+def des7(key, block):
+    bits = int.from_bytes(key, "big")
+    spread = bytes(((bits >> (49 - 7 * i)) & 0x7F) << 1 for i in range(8))
+    return DES.new(spread, DES.MODE_ECB).encrypt(block)
+
+def des16(key, block):
+    return des7(key[:7], block[:8]) + des7(key[7:14], block[8:])
+
+def lm_hash(oem):
+    padded = oem[:14].ljust(14, b"\0")
+    return des7(padded[:7], b"KGS!@#$%") + des7(padded[7:], b"KGS!@#$%")
+
+def nt_hash(password):
+    return MD4.new(password.encode("utf-16-le")).digest()
+
+def lm_response(hash16, challenge):
+    key = hash16.ljust(21, b"\0")
+    return b"".join(des7(key[i:i + 7], challenge) for i in (0, 7, 14))
+
+def lmv2_response(user, password, challenge):
+    domain, _, name = user.rpartition("\\")
+    key = hmac.new(nt_hash(password), (name.upper() + domain).encode("utf-16-le"), hashlib.md5).digest()
+    mine = secrets.token_bytes(8)
+    return hmac.new(key, challenge + mine, hashlib.md5).digest() + mine
+
+def oem_password(password, table, upper):
+    """The password in Mac Roman, upper-cased where asked, each byte from 80h through the server's table."""
+    raw = (password.upper() if upper else password).encode("mac_roman")
+    out = bytes(b if b < 0x80 else table[b - 0x80] for b in raw)
+    if 0xFF in out:
+        raise AfpError("the server's code page lacks a character of the password", 0)
+    return out
 
 class AfpError(Exception):
     def __init__(self, what, code):
@@ -170,6 +216,8 @@ class Session:
                     raise AfpError("2-Way Randnum: the server's answer is wrong", 0)
             else:
                 self.afp(cont, "FPLoginCont")
+        elif kind in MICROSOFT:
+            self.table = self.login_microsoft(uam, user, password)
         elif kind == "dhcast128":
             p = int.from_bytes(bytes.fromhex("BA2873DFB06057D43F2024744CEEE75B"), "big")
             ra = secrets.randbelow(p - 2) + 1
@@ -206,6 +254,42 @@ class Session:
                      CAST.new(k, CAST.MODE_CBC, iv=b"LWallace").encrypt(reply), "FPLoginCont")
         else:
             raise AfpError(f"unknown logon method {uam}", 0)
+
+    def login_microsoft(self, uam, user, password):
+        """FPLogin with the user's and the computer's names, then the response alone; the server's table given."""
+        body = bytes([FP_LOGIN]) + pstr(self.version.encode()) + pstr(uam.encode()) + pstr(user.encode(self.encoding))
+        body += pstr(b"afptool")
+        if len(body) % 2:
+            body += b"\0"
+        _, data = self.afp(body, "FPLogin", ok=(ERR_AUTHCONT,))
+        challenge, table = data[:8], data[8:136]
+        if uam.lower() == "microsoft v1.0":
+            response = lm_response(lm_hash(oem_password(password, table, True)), challenge)
+        else:
+            response = lmv2_response(user, password, challenge)
+        self.afp(bytes([FP_LOGINCONT, 0]) + response, "FPLoginCont")
+        return table
+
+    def change_password(self, uam, user, old, new):
+        """Microsoft's FPChangePassword, after a logon with the old password on this session."""
+        head = bytes([FP_CHANGEPASSWORD, len(new.encode(self.encoding))]) + pstr(uam.encode())
+        head += b"\0" * (len(head) % 2) + pstr(user.encode(self.encoding))
+        head += b"\0" * (len(head) % 2)
+        kind = uam.lower()
+        if kind == "microsoft v1.0":
+            body = lm_hash(oem_password(old, self.table, True)) + lm_hash(oem_password(new, self.table, True))
+        elif kind == "ms2.0":
+            old_hash = lm_hash(oem_password(old, self.table, True))
+            new_hash = lm_hash(oem_password(new, self.table, True))
+            typed = oem_password(new, self.table, False)
+            buffer = secrets.token_bytes(512 - len(typed)) + typed + struct.pack("<I", len(typed))
+            body = des16(new_hash, old_hash) + ARC4.new(old_hash).encrypt(buffer)
+        else:
+            old_hash, new_hash, utf16 = nt_hash(old), nt_hash(new), new.encode("utf-16-le")
+            buffer = secrets.token_bytes(512 - len(utf16)) + utf16 + struct.pack("<I", len(utf16))
+            encrypted = ARC4.new(old_hash).encrypt(buffer)
+            body = b"ChP\0" + struct.pack("<II", 0x120, 1) + encrypted[258:] + des16(new_hash, old_hash) + b"\0\0"
+        self.afp(head + body, "FPChangePassword")
 
     def volumes(self):
         _, data = self.afp(bytes([FP_GETSRVRPARMS, 0]), "FPGetSrvrParms")
@@ -378,6 +462,15 @@ def main(argv):
         return 0
     uam = argv[3]
     user, password = (argv[4], argv[5]) if len(argv) > 5 else ("", "")
+    if cmd == "passwd":
+        s = connect(target, uam, user, password)
+        try:
+            s.change_password(UAMS.get(uam, uam), user, password, argv[6])
+            print(f"password of {user} changed with {UAMS.get(uam, uam)}")
+            s.logout()
+        finally:
+            s.close()
+        return 0
     s = connect(target, uam, user, password)
     who = "guest" if UAMS.get(uam, uam) == UAMS["guest"] else user
     sys.stderr.write(f"logged on with {UAMS.get(uam, uam)} as {who}, {s.version}\n")

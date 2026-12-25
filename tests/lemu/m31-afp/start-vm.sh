@@ -20,7 +20,8 @@
 # Starts one of the m31-afp scenario's AFP servers, prepared from the user's VMs (see README.md), in LEMU: Windows 2000
 # Server's and Windows Server 2003's Services for Macintosh, and Mac OS 9.1's File Sharing in Japanese, Spanish and
 # Italian. Each server's AFP port, 548, is forwarded to a port of the host's 127.0.0.1, which run-vm.sh's NET_GUESTFWD
-# gives a DOS64 guest at an address of its own ("start-vm.sh guestfwd" prints it).
+# gives a DOS64 guest at an address of its own ("start-vm.sh guestfwd" prints it). It also starts the Macintosh clients
+# that captured Microsoft's UAMs: they reach the Windows servers at the same addresses, through those ports.
 #
 # Usage: tests/lemu/m31-afp/start-vm.sh VM          start VM in the background
 #        tests/lemu/m31-afp/start-vm.sh guestfwd    print the NET_GUESTFWD for a DOS64 guest
@@ -34,15 +35,16 @@
 #   macos91-install LANG
 #                the English Mac OS 9.1 that installed the three, with LANG's empty or installed disk second and its
 #                Developer CD (ja, es or it) as the CD: to install again, or to change an installed disk from outside
+#   mac922       Mac OS 9.2.2, a client with Microsoft's UAM installed; it reaches w2000 at 10.0.2.111 and w2003 at
+#                10.0.2.112 (both must run)
+#   osx1028      Mac OS X 10.2.8, a client, reaching the servers in the same way
 #
 # Environment:
 #   AFP_VMS     the prepared VMs (default: /mnt/datos2/dos64/afp-vms)
 #   WRITE       1 keeps what the VM writes on its prepared disk; by default every run starts from the prepared disk
 #               and forgets what it wrote (QEMU's -snapshot)
-#   LAN         1 adds a second network card on a QEMU multicast network that all these VMs share (230.0.0.1:15400),
-#               for a Macintosh client to reach a server VM directly; the guests' addresses there are set by hand
-#   CAPTURE     a pcap file that gets every frame of the VM's first card (QEMU's filter-dump), such as for the
-#               logons of Microsoft's UAM
+#   CAPTURE     a pcap file that gets every frame of the VM's network card (QEMU's filter-dump): on a client, its AFP
+#               sessions with the servers, such as the logons of Microsoft's UAM
 #   VM_NAME     the VM's name in LEMU (default: m31-afp-VM)
 #   AFP_VM_PORT the host's port of w2000's AFP, the others' following it (default: 15481), so that two sets of these
 #               VMs can run at once
@@ -70,7 +72,7 @@ case "$vm" in
         echo "$out"
         exit 0
         ;;
-    w2000 | w2003 | macos91-ja | macos91-es | macos91-it | macos91-install) ;;
+    w2000 | w2003 | macos91-ja | macos91-es | macos91-it | macos91-install | mac922 | osx1028) ;;
     *)
         sed -n '/^# Usage:/,/^# Environment:/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2
         exit 2
@@ -82,6 +84,15 @@ args=(-name "$name" -display "${DISPLAY_UI:-none}")
 [ "${WRITE:-0}" = 1 ] || args+=(-snapshot)
 port="${ports[$vm]:-$((base + 8))}"
 net="user,id=n0,hostfwd=tcp:127.0.0.1:$port-:548"
+case "$vm" in
+    mac922 | osx1028)
+        # A client: each connection to a Windows server's address gets a netcat to the host's forward of its port 548.
+        net="user,id=n0"
+        for server in w2000 w2003; do
+            net+=",guestfwd=tcp:10.0.2.${addresses[$server]}:548-cmd:nc 127.0.0.1 ${ports[$server]}"
+        done
+        ;;
+esac
 [ -n "${CAPTURE:-}" ] && args+=(-object "filter-dump,id=dump0,netdev=n0,file=$CAPTURE")
 
 case "$vm" in
@@ -96,6 +107,19 @@ case "$vm" in
         else
             args+=(-rtc base=localtime)
         fi
+        ;;
+    mac922)
+        # The PMU's USB mouse, which LEMU's pointer moves where it is told; the ADB mouse of the default machine jumps.
+        # The disk is an overlay of the original with Microsoft's UAM in the System Folder's AppleShare Folder.
+        qemu="$lemu/build/qemu-system-ppc"
+        nic=sungem
+        args+=(-M mac99,via=pmu -m 512M -g 1024x768x32 -drive "file=$vms/mac922/disk.qcow2,format=qcow2,if=ide")
+        ;;
+    osx1028)
+        qemu="$lemu/build/qemu-system-ppc"
+        nic=sungem
+        args+=(-M mac99,via=pmu -m 1G -g 1024x768x32
+            -drive "file=$vms/base/Mac OS X 10.2.8/macosx_10.2.8.qcow2,format=qcow2,if=ide")
         ;;
     macos91-*)
         qemu="$lemu/build/qemu-system-ppc"
@@ -115,10 +139,10 @@ case "$vm" in
 esac
 
 args+=(-netdev "$net" -device "$nic,netdev=n0")
-if [ "${LAN:-0}" = 1 ]; then
-    args+=(-netdev socket,id=n1,mcast=230.0.0.1:15400,localaddr=127.0.0.1 -device "$nic,netdev=n1")
-fi
 
 mkdir -p "$vms/logs"
 setsid "$qemu" "${args[@]}" > "$vms/logs/$vm.log" 2>&1 &
-echo "start-vm.sh: $name runs, pid $!; AFP on 127.0.0.1:$port; log $vms/logs/$vm.log"
+case "$vm" in
+    mac922 | osx1028) echo "start-vm.sh: $name runs, pid $!; log $vms/logs/$vm.log" ;;
+    *) echo "start-vm.sh: $name runs, pid $!; AFP on 127.0.0.1:$port; log $vms/logs/$vm.log" ;;
+esac
