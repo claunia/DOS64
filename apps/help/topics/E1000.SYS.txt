@@ -28,7 +28,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 * E1000.SYS, E1000E.SYS and IGB.SYS use MSI-X or MSI where the card has it,
   else the card's interrupt line.
 * EEPRO100.SYS reads the address from the card's EEPROM. These chips have
-  no MSI, so the system polls them for their interrupts.
+  no MSI: it takes the card's interrupt line where the system can route
+  it, and the system polls the card otherwise.
 * IGB.SYS uses the first queue of the controller only, and tells the PHY to
   negotiate the link again after its reset.
 
