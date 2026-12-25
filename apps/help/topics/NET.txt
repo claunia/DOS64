@@ -2,8 +2,8 @@
 .title NET
 Connects drive letters and printers to the shares of other computers, and
 drive letters to NFS servers' exports, AFP servers' volumes and the folders
-VirtualBox shares, and runs DOS64's SMB server: its shares, its accounts,
-starting and stopping it. It also logs on, changes
+VirtualBox or VMware shares, and runs DOS64's SMB server: its shares, its
+accounts, starting and stopping it. It also logs on, changes
 passwords and reads a server's clock, and finds, joins and leaves Wi-Fi
 networks.
 
@@ -13,7 +13,7 @@ NET command /?
 
 Client commands, which need the network client of the server: SMB.IFS,
 the NFS client NFS.IFS for NFS exports, AFP.IFS for AFP volumes, or
-VBOXSF.IFS for VirtualBox's shared folders:
+VBOXSF.IFS for VirtualBox's shared folders, or VMHGFS.IFS for VMware's:
   NET USE [drive: | * | LPTn:] [name [password | ?]]
           [/USER:[domain\]name]
   NET USE drive: | LPTn: /DELETE
@@ -30,6 +30,8 @@ VBOXSF.IFS for VirtualBox's shared folders:
         afp://server/volume
         vboxsf://folder         A folder VirtualBox shares, through
                                 VBOXSF.IFS.
+        .host:/share            A VMware shared folder, through
+                                VMHGFS.IFS.
   NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
       Gives the user NET USE connects as.
   NET LOGOFF [/YES]
@@ -38,8 +40,9 @@ VBOXSF.IFS for VirtualBox's shared folders:
   NET VIEW server: | nfs://server
   NET VIEW afp://server [/USER:name]
   NET VIEW vboxsf://
+  NET VIEW .host:
       Lists a computer's shares, an NFS server's exports, an AFP server's
-      volumes, or the folders VirtualBox shares.
+      volumes, or the folders VirtualBox or VMware shares.
   NET PASSWORD [oldpassword [newpassword]]
   NET PASSWORD \\computer [[domain\]user [oldpassword [newpassword]]]
       Changes a password on a computer, which may be named smb://computer
@@ -48,7 +51,7 @@ VBOXSF.IFS for VirtualBox's shared folders:
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
       Shows the workstation's settings and its redirectors, SMB.IFS,
-      NFS.IFS, AFP.IFS and VBOXSF.IFS.
+      NFS.IFS, AFP.IFS, VBOXSF.IFS and VMHGFS.IFS.
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
@@ -145,6 +148,13 @@ vboxsf://Projects; a directory below it may follow. It needs no network
 card, user or password. NET VIEW vboxsf:// lists the folders. See
 <VBOXSF.IFS>.
 
+NET USE drive: .host:/share connects a folder VMware shares with this
+virtual machine, through VMHGFS.IFS, named as VMware's own guests name it:
+the name .host, a colon, a slash and the folder's name, as in the command
+NET USE V: .host:/Projects. A directory below it may follow, and .host:/
+alone connects every shared folder at once, each a directory of the drive.
+No user or password is used. See <VMHGFS.IFS>.
+
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
 alone lists the network drives and printers. Disconnecting a drive with
@@ -171,8 +181,9 @@ but keeps the logon.
 NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
 NET VIEW server: or nfs://server asks NFS.IFS for an NFS server's exports,
 each listed by its path with the computers it is offered to, and NET VIEW
-afp://server asks AFP.IFS for an AFP server's volumes, and NET VIEW
-vboxsf:// VBOXSF.IFS for VirtualBox's folders. NET PASSWORD and
+afp://server asks AFP.IFS for an AFP server's volumes, NET VIEW vboxsf://
+VBOXSF.IFS for VirtualBox's folders, and NET VIEW .host: VMHGFS.IFS for
+VMware's. NET PASSWORD and
 NET TIME, which NFS does not have, use the computer of the first network
 drive connected to a share when none is named. NET TIME /SET asks
 before setting the clock, unless /YES is given; DOS64 has no time zone and
@@ -281,7 +292,7 @@ out, 1 when NET.CFG cannot be read or written or a parameter is wrong, and
 2 when NET.CFG does not save the network.
 
 Related: <SERVER>, <SMB.IFS>, <NFS.IFS>, <NFS.INI>, <AFP.IFS>, <VBOXSF.IFS>,
-<IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
+<VMHGFS.IFS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
 .page Examples
   NET USE F: \\FILESRV\PUBLIC
     Connects the share PUBLIC of the computer FILESRV as drive F:.

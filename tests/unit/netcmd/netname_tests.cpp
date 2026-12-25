@@ -18,9 +18,9 @@
  */
 /**
  * @file netname_tests.cpp
- * @brief Tests of the names of network drives NET takes: the six forms of NET USE for servers and VirtualBox's
- * vboxsf://, and the client each tells, smb:// made a UNC name, the full AFP URL, the forms refused and why, NET VIEW's
- * servers, and the messages.
+ * @brief Tests of the names of network drives NET takes: the six forms of NET USE for servers, VirtualBox's
+ * vboxsf:// and VMware's .host:/, and the client each tells, smb:// made a UNC name, the full AFP URL, the forms
+ * refused and why, NET VIEW's servers, and the messages.
  */
 
 extern "C"
@@ -111,6 +111,20 @@ TEST(NetName, AfpNames)
     expect_share("[fe80::1]:Public", NETNAME_AFP, "[fe80::1]:Public");
     expect_share("afp://server.domain/share", NETNAME_AFP, "afp://server.domain/share");
     expect_share("AFP://files.example.com/Projects/dir", NETNAME_AFP, "AFP://files.example.com/Projects/dir");
+}
+
+TEST(NetName, VmwareSharedFolders)
+{
+    expect_share(".host:/Shared", NETNAME_VMHGFS, ".host:/Shared");
+    expect_share(".HOST:/My Documents/Letters", NETNAME_VMHGFS, ".HOST:/My Documents/Letters");
+    expect_share(".host:/", NETNAME_VMHGFS, ".host:/");
+
+    // VMware's guests name them with the slash: .host:share is no form, and .host: names no folder.
+    expect_refused(".host:Shared", NETNAME_UNKNOWN);
+    expect_refused(".host:", NETNAME_NO_SHARE);
+
+    // Another name of five characters is NFS's, as before.
+    expect_share("xhost:/export", NETNAME_NFS, "xhost:/export");
 }
 
 TEST(NetName, AfpFullUrl)
@@ -251,6 +265,15 @@ TEST(NetName, Servers)
     EXPECT_EQ(p.client, NETNAME_AFP);
     EXPECT_EQ(p.name, "afp://alice;AUTH=DHX2@files.example.com:548");
 
+    for(const char *host : {".host:", ".host:/"})
+    {
+        p = server(host);
+        EXPECT_EQ(p.status, NETNAME_OK) << host;
+        EXPECT_EQ(p.client, NETNAME_VMHGFS) << host;
+        EXPECT_EQ(p.name, host);
+    }
+
+    EXPECT_EQ(server(".host:/Shared").status, NETNAME_SHARE);
     EXPECT_EQ(server("\\\\FILESRV\\PUBLIC").status, NETNAME_SHARE);
     EXPECT_EQ(server("smb://h/s").status, NETNAME_SHARE);
     EXPECT_EQ(server("nas:/export").status, NETNAME_SHARE);
@@ -271,6 +294,8 @@ TEST(NetName, Drivers)
     EXPECT_STREQ(netname_driver(NETNAME_AFP), "AFP.IFS");
     EXPECT_STREQ(netname_fsd(NETNAME_VBOXSF), "VBOXSF");
     EXPECT_STREQ(netname_driver(NETNAME_VBOXSF), "VBOXSF.IFS");
+    EXPECT_STREQ(netname_fsd(NETNAME_VMHGFS), "VMHGFS");
+    EXPECT_STREQ(netname_driver(NETNAME_VMHGFS), "VMHGFS.IFS");
 }
 
 TEST(NetName, Messages)
@@ -290,8 +315,8 @@ TEST(NetName, Messages)
 
     EXPECT_EQ(unknown.rfind("Error: //h/s is not a network name. NET USE takes \\\\server\\share or "
                             "smb://server/share for SMB, server:/export or nfs://server/export for NFS, "
-                            "server:volume or afp://server/volume for AFP, and vboxsf://folder for VirtualBox's "
-                            "shared folders.",
+                            "server:volume or afp://server/volume for AFP, vboxsf://folder for VirtualBox's "
+                            "shared folders, and .host:/share for VMware's.",
                             0),
               0u);
 

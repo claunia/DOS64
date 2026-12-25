@@ -34,6 +34,7 @@
 #define NFS_FSD    "NFS"     ///< NFS.IFS's FS_NAME: the one NET USE attaches NFS exports, server:/export, to.
 #define AFP_FSD    "AFP"     ///< AFP.IFS's FS_NAME: the one NET USE attaches AFP volumes, server:volume, to.
 #define VBOXSF_FSD "VBOXSF"  ///< VBOXSF.IFS's FS_NAME: the one NET USE attaches vboxsf://folder to.
+#define VMHGFS_FSD "VMHGFS"  ///< VMHGFS.IFS's FS_NAME: the one NET USE attaches VMware's folders, .host:/share, to.
 
 /** Prints @p line, broken between words so that no line passes 79 columns, the width of the screen less one. */
 void print_wrapped(const char *line);

@@ -23,10 +23,12 @@
  * NET USE takes six forms of names for servers, and no others: SMB's \\SERVER\SHARE and smb://server/share, NFS's
  * server:/export and nfs://server/export, AFP's server:volume, a colon and no slash, and afp://server/volume, which is
  * Apple's AFP URL, afp://[user[;AUTH=method]@]server[:port]/volume, its %XX escapes allowed and a password never; and
- * one for the virtual machine's host, VirtualBox's shared folders' vboxsf://folder, its %XX escapes allowed. Each form
- * tells the client: "SMB", "NFS", "AFP" or "VBOXSF", the file system driver NET attaches the drive to. A server of one
- * letter is a drive, never a server. NET VIEW, NET TIME and NET PASSWORD name a server alone in the same forms, and
- * NET VIEW vboxsf:// the host. Nothing here calls DOS64, so that the host's tests build it as it is.
+ * one for the virtual machine's host, VirtualBox's shared folders' vboxsf://folder, its %XX escapes allowed; and
+ * VMware's shared folders, .host:/share, the name VMware's own guests give them, the server ".host" no network's. Each
+ * form tells the client: "SMB", "NFS", "AFP", "VBOXSF" or "VMHGFS", the file system driver NET attaches the drive to. A
+ * server of one letter is a drive, never a server. NET VIEW, NET TIME and NET PASSWORD name a server alone in the same
+ * forms, NET VIEW vboxsf:// VirtualBox's host and NET VIEW .host: VMware's. Nothing here calls DOS64, so that the
+ * host's tests build it as it is.
  */
 
 #ifndef DOS64_NET_NETNAME_H
@@ -43,11 +45,12 @@ extern "C"
     /** The network client a name is for. */
     typedef enum
     {
-        NETNAME_NONE,   ///< Not a network name.
-        NETNAME_SMB,    ///< SMB.IFS, FS_NAME "SMB".
-        NETNAME_NFS,    ///< NFS.IFS, FS_NAME "NFS".
-        NETNAME_AFP,    ///< AFP.IFS, FS_NAME "AFP".
-        NETNAME_VBOXSF  ///< VBOXSF.IFS, FS_NAME "VBOXSF": VirtualBox's shared folders.
+        NETNAME_NONE,    ///< Not a network name.
+        NETNAME_SMB,     ///< SMB.IFS, FS_NAME "SMB".
+        NETNAME_NFS,     ///< NFS.IFS, FS_NAME "NFS".
+        NETNAME_AFP,     ///< AFP.IFS, FS_NAME "AFP".
+        NETNAME_VBOXSF,  ///< VBOXSF.IFS, FS_NAME "VBOXSF": VirtualBox's shared folders.
+        NETNAME_VMHGFS   ///< VMHGFS.IFS, FS_NAME "VMHGFS": VMware's shared folders.
     } netname_client;
 
     /** What reading a name found. */
@@ -82,14 +85,15 @@ extern "C"
     /**
      * Reads @p text as a server alone, for NET VIEW, NET TIME and NET PASSWORD: \\server or smb://server, as \\server,
      * for SMB; server:, server:/ or nfs://server for NFS; afp://[user[;AUTH=method]@]server[:port] for AFP, as typed;
-     * vboxsf:// for VirtualBox's host.
+     * vboxsf:// for VirtualBox's host; .host: or .host:/ for VMware's shared folders.
      */
     netname_status netname_server(const char *text, netname *out);
 
     /** The client's driver, as "SMB.IFS", for messages. */
     const char *netname_driver(netname_client client);
 
-    /** The FSD's name, "SMB", "NFS", "AFP" or "VBOXSF", that DOS64_SYS_FS_ATTACH and DOS64_SYS_FS_CTL take. */
+    /** The FSD's name, "SMB", "NFS", "AFP", "VBOXSF" or "VMHGFS", that DOS64_SYS_FS_ATTACH and DOS64_SYS_FS_CTL take.
+     */
     const char *netname_fsd(netname_client client);
 
     /** Writes into @p line why @p text is refused, in words, with the forms NET takes: @p line. */

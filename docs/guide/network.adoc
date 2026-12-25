@@ -1245,14 +1245,109 @@ Microsoft V1.0.
 For what DOS64 tried and what the server answered, read DOS64's log (see <<troubleshooting-log>>): AFP.IFS's lines
 start with `afp:`, and tell the method and version it took, as `afp: X: is 10.0.2.110:Netatalk, AFP3.3, DHX2 as alice`.
 
+[[network-vmware]]
+=== Using the Folders VMware Shares
+
+indexterm:[VMware]
+indexterm:[VMHGFS.IFS]
+indexterm:[shared folders (VMware)]
+When DOS64 runs in a virtual machine of VMware Workstation, VMware Player or VMware Fusion, the computer running VMware,
+the host, can share some of its folders with the virtual machine. DOS64 connects each shared folder to a drive letter
+with VMHGFS.IFS, and you then use it as any other drive: DIR, COPY, XCOPY, EDIT and all your programs, DOS programs
+too, work on its files, which are the host's own. This is the easiest way to move files in and out of a virtual
+machine: no network is needed.
+
+==== Sharing a Folder in VMware
+
+The folders are shared in the virtual machine's settings, on the Options page, under Shared Folders. Choose "Always
+enabled", or "Enabled until next power off or suspend", then Add, the folder on the host, and the name the virtual
+machine sees it by, such as Projects. A folder may be shared read-only, and the virtual machine then cannot change it.
+The virtual machine may be running while you do this.
+
+==== Loading VMHGFS.IFS
+
+VMHGFS.IFS is a file system driver, loaded by an IFS line of CONFIG.SYS:
+
+----
+IFS=C:\DOS64\VMHGFS.IFS
+----
+
+CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it at
+once, without restarting, type `DEVLOAD C:\DOS64\VMHGFS.IFS`. VMHGFS.IFS loads only in a VMware virtual machine; on
+another computer it says so and is not loaded. It needs no network card.
+
+==== Connecting a Shared Folder
+
+indexterm:[NET USE,VMware shared folders]
+To list the folders VMware shares, type `NET VIEW .host:`:
+
+----
+C:\>NET VIEW .host:
+Shared resources at .host:
+
+Sharename    Type    Comment
+-------------------------------------------------------------------------------
+Projects     Disk    VMware shared folder
+The command completed successfully.
+----
+
+To connect one as a drive, type NET USE, the drive letter, and `.host:/` followed by the folder's name, as VMware's own
+virtual machines name it. For example, to connect Projects as drive V:, type:
+
+----
+NET USE V: .host:/Projects
+----
+
+`.host:/Projects/Letters` connects the directory Letters of Projects as the drive's root, and `.host:/` alone connects
+every shared folder at once, each a directory of the drive; those directories cannot be renamed or deleted. No user
+or password is asked for: VMware shares the folders with this virtual machine alone. `NET USE V: /DELETE` disconnects
+the drive.
+
+==== How a Shared Folder Differs from a Disk
+
+* Names keep the host's upper and lower case, and each long name has an 8.3 name for programs that know no others,
+  as on a disk. When the host is Linux, two names may differ only in case; DOS64 finds a name without regard to case.
+* On a Windows host, the attributes are those Windows keeps. On a Linux or macOS host, a name that starts with a dot
+  is hidden, and a file nobody may write is read-only; ATTRIB +R takes the write permission away, and -R gives it back
+  to the file's owner.
+* VMware keeps no locks: DOS64 checks sharing modes and locks among its own programs, and the host's programs do not
+  meet them.
+* When the virtual machine is suspended and resumed, DOS64 connects to VMware again by itself, but files that were
+  open must be opened again.
+
+==== When Something Goes Wrong
+
+[cols="1,2"]
+|===
+|What happens |What to do
+
+|DEVLOAD says this is not a VMware virtual machine.
+|VMHGFS.IFS works only in VMware. In VirtualBox, QEMU or on a real computer, use a network share instead.
+
+|NET says `Error 280` and that the client of VMware's shared folders is not loaded.
+|Load VMHGFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+
+|NET says `Error 53` (the computer cannot be located).
+|The shared folders are disabled: enable them in the virtual machine's settings, as above.
+
+|NET says `Error 67` (the network name cannot be found).
+|No folder is shared under that name: list them with `NET VIEW .host:`.
+
+|NET says `Error 65` (access denied), or a file cannot be written.
+|The folder is shared read-only, or the host does not let VMware write that file.
+|===
+
+For what DOS64 asked VMware and what it answered, read DOS64's log (see <<troubleshooting-log>>): VMHGFS.IFS's lines
+start with `vmhgfs:`.
+
 [[network-names]]
 === Naming What You Connect
 
 indexterm:[NET USE,names]
 indexterm:[AFP]
 indexterm:[AFP.IFS]
-NET USE takes the name of a share, an export, a volume or a folder in these forms, and no others. The form tells DOS64
-which kind of server it is, and so which of its network clients connects the drive; that client must be loaded:
+NET USE takes the name of a share, an export, a volume or a shared folder in these forms, and no others. The form tells
+DOS64 which kind of server it is, and so which of its network clients connects the drive; that client must be loaded:
 
 [cols="2,2,1"]
 |===
@@ -1276,6 +1371,10 @@ which kind of server it is, and so which of its network clients connects the dri
 |`vboxsf://folder`
 |A folder VirtualBox shares with the virtual machine DOS64 runs in (see <<vm-virtualbox>>)
 |VBOXSF.IFS
+
+|`.host:/share`
+|A folder VMware shares with its virtual machine (see <<network-vmware>>)
+|VMHGFS.IFS
 |===
 
 The server is named by its name, which DNS resolves, or by its address. Its name has more than one letter: `C:DATA` is
@@ -1305,9 +1404,9 @@ user, a method or a port, `afp://files.example.com/Projects` connects as
 the user you logged on as, with the strongest method both computers know, to port 548.
 
 NET VIEW, NET TIME and NET PASSWORD name a server alone in the same way: `\\server` or `smb://server`, `server:` or
-`nfs://server` (NET VIEW only), and `afp://server`; NET VIEW `vboxsf://` lists VirtualBox's folders. When the client a
-name needs is not loaded, NET says `Error 280` and which one to load: SMB.IFS, NFS.IFS, AFP.IFS or VBOXSF.IFS, with
-IFS= in CONFIG.SYS or with DEVLOAD.
+`nfs://server` (NET VIEW only), and `afp://server`; NET VIEW `vboxsf://` lists VirtualBox's folders and NET VIEW
+`.host:` VMware's. When the client a name needs is not loaded, NET says `Error 280` and which one to load: SMB.IFS,
+NFS.IFS, AFP.IFS, VBOXSF.IFS or VMHGFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
 
 === Sharing Your Files with Other Computers
 
