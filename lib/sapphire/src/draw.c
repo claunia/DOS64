@@ -710,21 +710,28 @@ void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colou
             }
 }
 
+/** Whether the pixel at offset (@p x, @p y) within @p r is inside the ellipse inscribed in @p r. The pixel
+ *  centres are compared in doubled coordinates, so that even sizes stay symmetric about the rect's centre. */
+static bool ellipse_inside(sap_rect r, int x, int y)
+{
+    if(x < 0 || y < 0 || x >= r.w || y >= r.h) return false;
+
+    int64_t X = 2 * x + 1 - r.w;
+    int64_t Y = 2 * y + 1 - r.h;
+
+    return X * X * r.h * r.h + Y * Y * r.w * r.w <= (int64_t)r.w * r.w * r.h * r.h;
+}
+
 void sap_draw_ellipse(sap_surface *s, sap_rect r, sap_colour colour)
 {
-    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-    int rx = r.w / 2, ry = r.h / 2;
-
-    if(rx <= 0 || ry <= 0) return;
-
-    for(int y = -ry; y <= ry; y++)
-        for(int x = -rx; x <= rx; x++)
-        {
-            int64_t d = (int64_t)x * x * ry * ry + (int64_t)y * y * rx * rx;
-            int64_t r2 = (int64_t)rx * rx * ry * ry;
-
-            if(d <= r2 + rx * ry && d > r2 - rx * ry) sap_draw_pixel(s, cx + x, cy + y, colour);
-        }
+    /* The outline: the pixels inside the ellipse with a neighbour outside it or outside the rect, so the
+     * ellipse stays inside @p r and touches the middle of each of its edges. */
+    for(int y = 0; y < r.h; y++)
+        for(int x = 0; x < r.w; x++)
+            if(ellipse_inside(r, x, y) &&
+               (!ellipse_inside(r, x - 1, y) || !ellipse_inside(r, x + 1, y) || !ellipse_inside(r, x, y - 1) ||
+                !ellipse_inside(r, x, y + 1)))
+                sap_draw_pixel(s, r.x + x, r.y + y, colour);
 }
 
 void sap_draw_polyline(sap_surface *s, const sap_point *points, int count, sap_colour colour)
