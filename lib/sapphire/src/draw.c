@@ -977,3 +977,53 @@ void sap_draw_cursor(sap_surface *s, const sap_cursor *cursor, int x, int y, sap
             put_pixel_sap(s, px + col, py + row, c);
         }
 }
+
+/* ----- Colour images (D402). */
+
+/** A colour image: an off-screen surface holding the pixels. */
+struct sap_image
+{
+    sap_surface *surface;
+};
+
+sap_image *sap_image_new(int width, int height, sap_pixel_format format, const void *pixels)
+{
+    if(width <= 0 || height <= 0 || !pixels) return NULL;
+
+    sap_image *img = calloc(1, sizeof(sap_image));
+
+    if(!img) return NULL;
+
+    img->surface = sap_surface_new(width, height, format);
+
+    if(!img->surface)
+    {
+        free(img);
+        return NULL;
+    }
+
+    /* Copies the caller's pixels into the surface's buffer. */
+    int bpp = format == SAP_PIXEL_RGBA ? 4 : 1;
+
+    for(int y = 0; y < height; y++)
+        memcpy((uint8_t *)img->surface->pixels + (size_t)y * img->surface->pitch,
+               (const uint8_t *)pixels + (size_t)y * width * bpp,
+               (size_t)width * bpp);
+
+    return img;
+}
+
+void sap_image_free(sap_image *img)
+{
+    if(!img) return;
+
+    sap_surface_free(img->surface);
+    free(img);
+}
+
+void sap_draw_image(sap_surface *s, const sap_image *img, int x, int y)
+{
+    if(!s || !img || !img->surface) return;
+
+    sap_draw_blit(s, x, y, img->surface, (sap_rect){0, 0, sap_width(img->surface), sap_height(img->surface)});
+}

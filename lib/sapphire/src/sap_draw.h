@@ -229,6 +229,23 @@ extern "C"
     void sap_draw_cursor(sap_surface *s, const sap_cursor *cursor, int x, int y, sap_colour foreground,
                          sap_colour background);
 
+    /* ----- Colour images (D402). */
+
+    /** A colour image: pixels in a format, with transparency by alpha (D402). */
+    typedef struct sap_image sap_image;
+
+    /** Creates an image of @p width by @p height Sapphire pixels, copying @p pixels, in @p format. @p pixels
+     *  holds width*height pixels, 4 bytes each for SAP_PIXEL_RGBA, 1 for SAP_PIXEL_INDEXED. Returns NULL without
+     *  memory. */
+    sap_image *sap_image_new(int width, int height, sap_pixel_format format, const void *pixels);
+
+    /** Frees an image. */
+    void sap_image_free(sap_image *img);
+
+    /** Draws an image with its top left at @p x, @p y, in Sapphire pixels. Pixels with alpha 0 are left
+     *  (D402). */
+    void sap_draw_image(sap_surface *s, const sap_image *img, int x, int y);
+
     /** A filled rectangle with rounded corners of radius @p radius. */
     void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colour);
 
