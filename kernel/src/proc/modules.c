@@ -260,8 +260,19 @@ static int64_t load_image(process *p, const char *path, const uint8_t *file, siz
     {
         if(image.subsystem != subsystem || !image.entry_rva) return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
     }
-    else if((!dll && !image.entry_rva) || !(image.characteristics & PE_FILE_DLL) != !dll)
-        return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
+    else
+    {
+        /* A Sapphire .APP/.ACC (subsystem 5341h) is not a program COMMAND.COM runs: only SAPPHIRE.EXE loads it,
+         * through DOS64_SYS_LOAD_MODULE (D343). */
+        if(image.subsystem == PE_SUBSYSTEM_SAPPHIRE)
+        {
+            klog("exec", "%s is a Sapphire program; start it with SAPPHIRE", path);
+            return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
+        }
+
+        if((!dll && !image.entry_rva) || !(image.characteristics & PE_FILE_DLL) != !dll)
+            return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
+    }
 
     module *m = kzalloc(sizeof(*m));
 
