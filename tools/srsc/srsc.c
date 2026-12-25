@@ -23,6 +23,8 @@
  * Reads a .SRS (Sapphire Resource Script) text file and writes:
  *   --rsrc <file>   the .rsrc section binary (PE resource directory + SRES data)
  *   --icon <file>   the .icon section binary (when the script has ICON statements)
+ *   --coff <file>   a COFF object (AMD64) with .rsrc and .icon sections, linked into the program as any
+ *                   object (D344), instead of embedding the raw section binaries afterwards
  *   --header <file> the C header of the resource numbers
  *
  * The .SRS format (line-based, ; starts a comment):
@@ -1180,11 +1182,102 @@ static bool write_header(script *s, const char *filename)
     return true;
 }
 
+/* ----- COFF object output (D344).
+ *
+ * Writes the .rsrc and .icon section binaries as a Microsoft COFF object (AMD64), so the linker merges them
+ * into the program as any object, instead of embedding raw section binaries afterwards. Sections without
+ * content are left out. lld sets the PE resource data directory from the .rsrc section, which is how
+ * Sapphire's resource reader finds it; the .icon section is found by name in the section table. */
+
+#define COFF_MACHINE_AMD64        0x8664u
+#define COFF_HEADER_SIZE          20u
+#define COFF_SECTION_HEADER_SIZE  40u
+#define COFF_SCN_INITIALIZED_DATA 0x00000040u
+#define COFF_SCN_MEM_READ         0x40000000u
+#define COFF_SCN_ALIGN_16BYTES    0x00500000u
+
+static bool write_coff(const char *filename, const buffer *rsrc, const buffer *icon)
+{
+    const buffer *data[2] = { rsrc, icon };
+    const char   *name[2] = { ".rsrc", ".icon" };
+    uint32_t      size[2] = { rsrc ? (uint32_t)rsrc->size : 0u, icon ? (uint32_t)icon->size : 0u };
+    int           index[2];
+    int           count = 0;
+
+    for(int i = 0; i < 2; i++)
+        if(size[i] > 0) index[count++] = i;
+
+    uint32_t offset = (COFF_HEADER_SIZE + (uint32_t)count * COFF_SECTION_HEADER_SIZE + 15u) & ~15u;
+    uint32_t ptr[2] = { 0, 0 };
+
+    for(int k = 0; k < count; k++)
+    {
+        ptr[k] = offset;
+        offset += (size[index[k]] + 15u) & ~15u;
+    }
+    uint32_t symtab = offset;
+
+    buffer out;
+    buf_init(&out);
+    bool ok = true;
+
+    /* COFF header: AMD64, no optional header, no symbols, deterministic timestamp. */
+    ok = ok && buf_put16(&out, COFF_MACHINE_AMD64);
+    ok = ok && buf_put16(&out, (uint16_t)count);
+    ok = ok && buf_put32(&out, 0);          /* TimeDateStamp */
+    ok = ok && buf_put32(&out, symtab);     /* PointerToSymbolTable */
+    ok = ok && buf_put32(&out, 0);          /* NumberOfSymbols */
+    ok = ok && buf_put16(&out, 0);          /* SizeOfOptionalHeader */
+    ok = ok && buf_put16(&out, 0);          /* Characteristics */
+
+    for(int k = 0; ok && k < count; k++)
+    {
+        int      i = index[k];
+        uint8_t  sh[COFF_SECTION_HEADER_SIZE];
+        memset(sh, 0, sizeof(sh));
+        memcpy(sh, name[i], strlen(name[i]));
+        put32(sh + 16, size[i]);             /* SizeOfRawData */
+        put32(sh + 20, ptr[k]);              /* PointerToRawData */
+        put32(sh + 36, COFF_SCN_ALIGN_16BYTES | COFF_SCN_INITIALIZED_DATA | COFF_SCN_MEM_READ);
+        ok = buf_put(&out, sh, sizeof(sh));
+    }
+
+    for(int k = 0; ok && k < count; k++)
+    {
+        int i = index[k];
+        ok = buf_zeros(&out, ptr[k] - (uint32_t)out.size) &&
+             buf_put(&out, data[i]->data, size[i]);
+    }
+
+    /* Empty symbol table, then the string table's size field alone. */
+    ok = ok && buf_zeros(&out, symtab - (uint32_t)out.size);
+    ok = ok && buf_put32(&out, 4);
+
+    if(ok)
+    {
+        FILE *f = fopen(filename, "wb");
+        if(!f)
+        {
+            fprintf(stderr, "srsc: cannot write %s\n", filename);
+            ok = false;
+        }
+        else
+        {
+            ok = fwrite(out.data, 1, out.size, f) == out.size;
+            if(fclose(f) != 0) ok = false;
+            if(!ok) fprintf(stderr, "srsc: cannot write %s\n", filename);
+        }
+    }
+
+    buf_free(&out);
+    return ok;
+}
+
 /* ----- Main. */
 
 static void usage(const char *prog)
 {
-    fprintf(stderr, "Usage: %s <script.srs> --rsrc <out.bin> [--icon <out.bin>] [--header <out.h>]\n", prog);
+    fprintf(stderr, "Usage: %s <script.srs> [--rsrc <out.bin>] [--icon <out.bin>] [--coff <out.obj>] [--header <out.h>]\n", prog);
     exit(1);
 }
 
@@ -1193,6 +1286,7 @@ int main(int argc, char **argv)
     const char *script_file = NULL;
     const char *rsrc_out = NULL;
     const char *icon_out = NULL;
+    const char *coff_out = NULL;
     const char *header_out = NULL;
 
     for(int i = 1; i < argc; i++)
@@ -1201,6 +1295,8 @@ int main(int argc, char **argv)
             rsrc_out = argv[++i];
         else if(strcmp(argv[i], "--icon") == 0 && i + 1 < argc)
             icon_out = argv[++i];
+        else if(strcmp(argv[i], "--coff") == 0 && i + 1 < argc)
+            coff_out = argv[++i];
         else if(strcmp(argv[i], "--header") == 0 && i + 1 < argc)
             header_out = argv[++i];
         else if(argv[i][0] != '-')
@@ -1209,7 +1305,7 @@ int main(int argc, char **argv)
             usage(argv[0]);
     }
 
-    if(!script_file || !rsrc_out)
+    if(!script_file || (!rsrc_out && !coff_out))
         usage(argv[0]);
 
     script s;
@@ -1225,30 +1321,32 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    FILE *f = fopen(rsrc_out, "wb");
-    if(!f)
+    if(rsrc_out)
     {
-        fprintf(stderr, "srsc: cannot write %s\n", rsrc_out);
-        return 1;
+        FILE *f = fopen(rsrc_out, "wb");
+        if(!f)
+        {
+            fprintf(stderr, "srsc: cannot write %s\n", rsrc_out);
+            return 1;
+        }
+        fwrite(rsrc.data, 1, rsrc.size, f);
+        fclose(f);
     }
-    fwrite(rsrc.data, 1, rsrc.size, f);
-    fclose(f);
-    buf_free(&rsrc);
 
-    if(icon_out)
+    buffer icon;
+    buf_init(&icon);
+
+    if(icon_out || coff_out)
     {
-        buffer icon;
-        buf_init(&icon);
-
         if(!build_icon_section(&s, &icon))
         {
             fprintf(stderr, "srsc: failed to build .icon section\n");
             return 1;
         }
 
-        if(icon.size > 0)
+        if(icon_out && icon.size > 0)
         {
-            f = fopen(icon_out, "wb");
+            FILE *f = fopen(icon_out, "wb");
             if(!f)
             {
                 fprintf(stderr, "srsc: cannot write %s\n", icon_out);
@@ -1257,8 +1355,17 @@ int main(int argc, char **argv)
             fwrite(icon.data, 1, icon.size, f);
             fclose(f);
         }
-        buf_free(&icon);
     }
+
+    if(coff_out && !write_coff(coff_out, &rsrc, icon.size > 0 ? &icon : NULL))
+    {
+        buf_free(&icon);
+        buf_free(&rsrc);
+        return 1;
+    }
+
+    buf_free(&icon);
+    buf_free(&rsrc);
 
     if(header_out && !write_header(&s, header_out))
         return 1;
