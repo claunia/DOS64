@@ -92,8 +92,9 @@ extern "C"
     const char *items_type(const char *name);
 
     /**
-     * Whether @p name, UTF-8, matches the DOS wildcard @p pattern, as ? and * do, by characters rather than bytes and
-     * whatever their case in any script; *.* matches all.
+     * Whether @p name, UTF-8, matches the DOS wildcard @p pattern, as the kernel's searches match (lib/fs's
+     * fs_wildcard_match()): by characters rather than bytes, whatever their case in any script; *.* matches all, and
+     * FOO.* matches FOO.
      */
     bool items_match(const char *pattern, const char *name);
 

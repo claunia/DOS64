@@ -78,6 +78,9 @@ TEST(MaxviewItems, Wildcards)
     EXPECT_TRUE(items_match("*.", "NOTYPE"));
     EXPECT_FALSE(items_match("*.", "HAS.TYPE"));
     EXPECT_TRUE(items_match("a long*", "A Long File Name.txt"));
+    EXPECT_TRUE(items_match("*", "HAS.TYPE"));
+    EXPECT_TRUE(items_match("NOTYPE.*", "NOTYPE"));
+    EXPECT_TRUE(items_match("NOTY??", "NOTY"));
 }
 
 TEST(MaxviewItems, WildcardsTakeCharacters)
@@ -85,7 +88,7 @@ TEST(MaxviewItems, WildcardsTakeCharacters)
     // ΑΒΓΔ.TXT, four Greek letters of two bytes each: ? is one character, not one byte.
     EXPECT_TRUE(items_match("????.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
     EXPECT_FALSE(items_match("???.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
-    EXPECT_FALSE(items_match("????????.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
+    EXPECT_TRUE(items_match("????????.TXT", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT")) << "? at a dot matches nothing";
     EXPECT_TRUE(items_match("?\xCE\x92*.*", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"));
 
     // Letters beyond ASCII match whatever their case: αβγδ.txt is ΑΒΓΔ.TXT, café is CAFÉ.

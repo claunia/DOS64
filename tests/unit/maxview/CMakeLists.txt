@@ -26,5 +26,5 @@ dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp desktop_tes
                     "${maxview}/schemes.c" "${maxview}/apps.c" "${maxview}/icons.c"
                     "${maxview}/settings.c" "${maxview}/calc.c"
                     "${maxview}/clockface.c"
-                    LIBRARIES dos64_nls)
+                    LIBRARIES dos64_fs dos64_nls)
 target_include_directories(maxview_tests PRIVATE "${maxview}")

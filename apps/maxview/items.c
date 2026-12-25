@@ -26,7 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <nls/codepage.h>
+#include <fs/names.h>
 
 #include "items.h"
 
@@ -90,82 +90,10 @@ item_kind items_kind_of(const char *name, uint8_t attributes)
     return ITEM_DOCUMENT;
 }
 
-/** The character at @p text, a code point of UTF-8, and its upper case; a byte that starts none stands for itself. */
-static uint32_t next_char(const char **text)
-{
-    uint32_t c;
-    size_t   used = nls_utf8_decode(*text, 4, &c);
-
-    if(!used)
-    {
-        c    = (uint8_t)**text;
-        used = 1;
-    }
-
-    *text += used;
-    return nls_unicode_upper(c);
-}
-
-/**
- * Matches @p pattern against @p name, both from their starts, by characters: ? and * take whole code points, as
- * ????.TXT takes a name of four Greek letters, and letters match whatever their case in any script DOS64 knows.
- */
-static bool match_from(const char *p, const char *n)
-{
-    while(*p)
-    {
-        if(*p == '*')
-        {
-            p++;
-
-            for(const char *at = n;;)
-            {
-                if(match_from(p, at)) return true;
-                if(!*at) return false;
-
-                next_char(&at);
-            }
-        }
-
-        if(!*n) return false;
-
-        if(*p == '?')
-        {
-            p++;
-            next_char(&n);
-        }
-        else if(next_char(&p) != next_char(&n))
-            return false;
-    }
-
-    return !*n;
-}
-
 bool items_match(const char *pattern, const char *name)
 {
-    // As on DOS, *.* is every name, and a pattern ending in .* takes names without a dot too.
-    if(!strcmp(pattern, "*.*") || !strcmp(pattern, "*")) return true;
-
-    size_t length = strlen(pattern);
-
-    if(length >= 2 && !strcmp(pattern + length - 2, ".*") && !strchr(name, '.'))
-    {
-        char stem[ITEM_NAME];
-
-        snprintf(stem, sizeof(stem), "%.*s", (int)(length - 2), pattern);
-        return match_from(stem, name);
-    }
-
-    // A pattern ending in a dot takes names without a type.
-    if(length && pattern[length - 1] == '.' && !strchr(name, '.'))
-    {
-        char stem[ITEM_NAME];
-
-        snprintf(stem, sizeof(stem), "%.*s", (int)(length - 1), pattern);
-        return match_from(stem, name);
-    }
-
-    return match_from(pattern, name);
+    // DOS64's wildcards, as the kernel's searches match them: by characters, without regard to case in any script.
+    return fs_wildcard_match(pattern, name);
 }
 
 static item_order sort_order;
