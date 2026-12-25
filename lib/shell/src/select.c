@@ -173,27 +173,56 @@ static void put(target *t, char c)
         t->fits = false;
 }
 
-/** Writes one part, name or extension, of the target: @p pattern applied to @p old. */
+/** Puts the bytes from @p from up to @p to, a character or more. */
+static void put_bytes(target *t, const char *from, const char *to)
+{
+    while(from < to) put(t, *from++);
+}
+
+/**
+ * Writes one part, name or extension, of the target: @p pattern applied to @p old, by characters, so that ? takes a
+ * whole character of the old name however many bytes it has in UTF-8.
+ */
 static void target_part(target *t, const char *pattern, size_t pattern_length, const char *old, size_t old_length)
 {
-    size_t at = 0;
+    const char *at = old, *old_end = old + old_length, *end = pattern + pattern_length;
 
-    for(size_t i = 0; i < pattern_length; i++)
-        if(pattern[i] == '?')
+    for(const char *p = pattern; p < end;)
+    {
+        if(*p == '*')
         {
-            if(at < old_length) put(t, old[at]);
-
-            at++;
+            put_bytes(t, at, old_end);
+            at = old_end;
+            p++;
+            continue;
         }
-        else if(pattern[i] == '*')
+
+        // The old name's character at this place: taken by ?, passed over by any other.
+        const char *from = at;
+
+        if(at < old_end)
         {
-            while(at < old_length) put(t, old[at++]);
+            next(&at);
+
+            if(at > old_end) at = old_end;
+        }
+
+        if(*p == '?')
+        {
+            put_bytes(t, from, at);
+            p++;
         }
         else
         {
-            put(t, pattern[i]);
-            at++;
+            const char *literal = p;
+
+            next(&p);
+
+            if(p > end) p = end;
+
+            put_bytes(t, literal, p);
         }
+    }
 }
 
 bool shell_wildcard_target(const char *pattern, const char *name, char *out, size_t size)

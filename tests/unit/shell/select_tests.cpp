@@ -109,6 +109,15 @@ TEST(ShellSelect, Targets)
     EXPECT_EQ(target("*.gz", "archive.tar.bz2"), "archive.tar.gz");
     EXPECT_EQ(target("????.*", "ab.c"), "ab.c");
 
+    // ? takes a whole character, however many bytes it has in UTF-8: ΑΒΓΔ.TXT, and café.
+    EXPECT_EQ(target("??.*", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"), "\xCE\x91\xCE\x92.TXT");
+    EXPECT_EQ(target("?x??.bak", "\xCE\x91\xCE\x92\xCE\x93\xCE\x94.TXT"), "\xCE\x91x\xCE\x93\xCE\x94.bak");
+    EXPECT_EQ(target("*.t?t", "a.d\xC3\xA9"
+                              "c"),
+              "a.t\xC3\xA9t");
+    EXPECT_EQ(target("\xCE\xB1?*.*", "abc.txt"), "\xCE\xB1"
+                                                 "bc.txt");
+
     char small[4];
 
     EXPECT_FALSE(shell_wildcard_target("*.*", "letter.txt", small, sizeof(small)));
