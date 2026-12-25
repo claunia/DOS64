@@ -33,10 +33,6 @@ extern "C"
 {
 #endif
 
-    /** The pipes the bindings look for; set by app.c before a program's thread starts, cleared when it ends. */
-    extern dos64_pipe *sap_host_request_pipe;
-    extern dos64_pipe *sap_host_response_pipe;
-
     /** Runs the host's message loop for one program: reads requests from @p request, carries them out with the
      *  components, and writes answers to @p response, until the program ends. @p screen_pixels is the display's
      *  framebuffer, @p width by @p height pixels, @p pitch bytes a row, in the format @p format. */

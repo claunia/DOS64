@@ -21,18 +21,27 @@
  * @brief MAXVIEW's .APP entry point: sap_init(), the desktop loop, sap_exit() (D343, D403).
  *
  * SAPPHIRE.EXE maps this image into its address space with DOS64_SYS_LOAD_MODULE and starts a C11 thread at this
- * entry point. sap_init() finds the host's pipes, which the host set before starting the thread; sap_exit()
- * disconnects, which ends the host's message loop.
+ * entry point, passing the pipe pair as arguments. The entry point stores them in the globals the bindings look
+ * for, and sap_init() finds them there; sap_exit() disconnects, which ends the host's message loop.
  */
 
+#include <dos64/pipe.h>
+
 #include <sapphire/sapphire.h>
+
+/** The host's pipes, which the bindings look for; set from the entry point's arguments before sap_init(). */
+dos64_pipe *sap_host_request_pipe  = NULL;
+dos64_pipe *sap_host_response_pipe = NULL;
 
 /** MAXVIEW's main loop, in main.c: everything but the screen setup and the host connection. */
 int maxview_main(sap_handle *h);
 
-/** The .APP's entry point, which SAPPHIRE.EXE's thread trampoline calls. */
-int app_main(void)
+/** The .APP's entry point, which SAPPHIRE.EXE's thread trampoline calls with the pipe pair. */
+int app_main(dos64_pipe *request, dos64_pipe *response)
 {
+    sap_host_request_pipe  = request;
+    sap_host_response_pipe = response;
+
     sap_handle *h = sap_init();
 
     if(!h) return 1;
@@ -43,3 +52,6 @@ int app_main(void)
 
     return result;
 }
+
+/** The C runtime's entry (crt1.o references main); the PE entry point is app_main, so this is never called. */
+int main(void) { return app_main(NULL, NULL); }

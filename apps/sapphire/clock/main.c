@@ -30,11 +30,16 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <dos64/pipe.h>
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
 #include <sapphire/draw.h>
 
 #include "clockface.h"
+
+/** The host's pipes, which the bindings look for; set from the entry point's arguments before sap_init(). */
+dos64_pipe *sap_host_request_pipe  = NULL;
+dos64_pipe *sap_host_response_pipe = NULL;
 
 /* ----- Layout. */
 
@@ -273,8 +278,11 @@ static void type_digit(int digit)
 
 /* ----- The main loop. */
 
-int app_main(void)
+int app_main(dos64_pipe *request, dos64_pipe *response)
 {
+    sap_host_request_pipe  = request;
+    sap_host_response_pipe = response;
+
     sap_handle *h = sap_init();
 
     if(!h) return 1;
@@ -401,3 +409,6 @@ int app_main(void)
     sap_exit(h);
     return 0;
 }
+
+/** The C runtime's entry (crt1.o references main); the PE entry point is app_main, so this is never called. */
+int main(void) { return app_main(NULL, NULL); }

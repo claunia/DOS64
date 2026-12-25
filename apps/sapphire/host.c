@@ -46,10 +46,6 @@
 #include "host.h"
 #include "input.h"
 
-/** The pipes the bindings look for; set by app.c before a program's thread starts, cleared when it ends. */
-dos64_pipe *sap_host_request_pipe  = NULL;
-dos64_pipe *sap_host_response_pipe = NULL;
-
 /** The host's state for one program (D404): its pipes, the screen, its registered menu tree, its menu tracking, and
  *  the events waiting for it. */
 typedef struct host_program
@@ -175,18 +171,12 @@ static void draw_menu(host_program *p)
 }
 
 /** Processes one hardware event for menu tracking. Returns true if the event was consumed by the menu. */
-/** Runs an accessory .ACC (D343): saves the current program's pipe globals, runs the .ACC through app_run() (which
- *  sets its own globals and runs a nested host loop), and restores the globals so the current program continues.
- *  The .ACC is mapped into this address space (D403) and runs as a coroutine on its own thread. */
+/** Runs an accessory .ACC (D343): runs the .ACC through app_run(), which passes its own pipe pair to the entry
+ *  point and runs a nested host loop. The .ACC is mapped into this address space (D403) and runs as a coroutine on
+ *  its own thread. */
 static void run_accessory(host_program *p, const char *path)
 {
-    dos64_pipe *saved_request  = sap_host_request_pipe;
-    dos64_pipe *saved_response = sap_host_response_pipe;
-
     app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch, p->format);
-
-    sap_host_request_pipe  = saved_request;
-    sap_host_response_pipe = saved_response;
 
     /* The accessory drew over the screen; ask the program to redraw. */
     sap_event e = {0};

@@ -19,13 +19,13 @@
 /**
  * @file app.c
  * @brief SAPPHIRE's .APP loading lifecycle (D403): map the image with DOS64_SYS_LOAD_MODULE, create the pipe pair
- * (D253), set the globals the bindings look for, start a C11 thread (D084) at the entry point, run the host's
- * message loop until the program ends, join the thread, and unload with DOS64_SYS_UNLOAD_MODULE.
+ * (D253), start a C11 thread (D084) at the entry point passing the pipes as arguments, run the host's message loop
+ * until the program ends, join the thread, and unload with DOS64_SYS_UNLOAD_MODULE.
  *
  * The .APP is mapped into this process's address space, so its bindings and this host's components share one
  * address space; they never link into one binary, since both define the same public symbols (D402). The pipes are
- * the rendezvous: the host sets sap_host_request_pipe and sap_host_response_pipe before the thread starts, and the
- * .APP's sap_init() finds them there.
+ * the rendezvous: the host passes them to the entry point as arguments, and the .APP stores them in the globals
+ * the bindings look for before calling sap_init().
  */
 
 #include <stdlib.h>
@@ -39,17 +39,15 @@
 #include "app.h"
 #include "host.h"
 
-/** The host's pipes, which the bindings look for; defined in host.c. */
-extern dos64_pipe *sap_host_request_pipe;
-extern dos64_pipe *sap_host_response_pipe;
-
-/** A .APP's entry point: no arguments, returns the exit code. */
-typedef int (*app_entry_fn)(void);
+/** A .APP's entry point: takes the pipe pair, returns the exit code. */
+typedef int (*app_entry_fn)(dos64_pipe *request, dos64_pipe *response);
 
 /** The argument the trampoline passes to the .APP's entry point. */
 typedef struct
 {
     app_entry_fn entry;
+    dos64_pipe  *request;
+    dos64_pipe  *response;
     int          result;
 } app_thread_arg;
 
@@ -58,7 +56,7 @@ static int app_trampoline(void *arg)
 {
     app_thread_arg *a = (app_thread_arg *)arg;
 
-    a->result = a->entry();
+    a->result = a->entry(a->request, a->response);
 
     return 0;
 }
@@ -81,17 +79,11 @@ int app_run(const char *path, void *screen_pixels, int width, int height, int pi
         return -1;
     }
 
-    /* Give the bindings the pipes before the thread starts; sap_init() finds them. */
-    sap_host_request_pipe  = request;
-    sap_host_response_pipe = response;
-
-    app_thread_arg arg = {(app_entry_fn)entry, 0};
+    app_thread_arg arg = {(app_entry_fn)entry, request, response, 0};
     thrd_t         thread;
 
     if(thrd_create(&thread, app_trampoline, &arg) != thrd_success)
     {
-        sap_host_request_pipe  = NULL;
-        sap_host_response_pipe = NULL;
         dos64_pipe_close_write(request);
         dos64_pipe_close_read(request);
         dos64_pipe_close_write(response);
@@ -107,9 +99,6 @@ int app_run(const char *path, void *screen_pixels, int width, int height, int pi
     thrd_join(thread, &result);
 
     /* The program ended: drop the pipes and unload the image. */
-    sap_host_request_pipe  = NULL;
-    sap_host_response_pipe = NULL;
-
     dos64_pipe_close_write(request);
     dos64_pipe_close_read(request);
     dos64_pipe_close_write(response);

@@ -70,7 +70,8 @@ struct sap_handle
     dos64_pipe *response;  ///< From the host.
 };
 
-/** The host's pipes, which it sets before starting a program's coroutine; NULL when the host is not there. */
+/** The host's pipes, which each program defines and sets from its entry point's arguments before calling
+ *  sap_init(); NULL when the host is not there. */
 extern dos64_pipe *sap_host_request_pipe;
 extern dos64_pipe *sap_host_response_pipe;
 
