@@ -21,6 +21,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(filelink LANGUAGES C)
 
-add_executable(filelink main.c transfer.c port.c link.c wire.c rules.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(filelink main.c transfer.c port.c link.c wire.c rules.c "${lib}/nls/src/codepages.c"
+                        "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c" "${lib}/nls/src/nls.c"
+                        "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(filelink PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(filelink PRIVATE -Wall -Wextra)
 set_target_properties(filelink PROPERTIES OUTPUT_NAME FILELINK SUFFIX ".EXE" C_STANDARD 17)

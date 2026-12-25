@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 
 #include "filelink.h"
 #include "port.h"
@@ -227,6 +228,11 @@ bool fl_show(const fl_session *s, unsigned kind, unsigned message, int error, co
 
 void fl_problem(fl_session *s, unsigned message, int64_t error, const char *name)
 {
+    // A local path as listings show it, names the code page does not spell by their aliases, here or on the master.
+    char listed[FL_PATH_BYTES];
+
+    name = shell_list_path(name, listed, sizeof(listed));
+
     if(!s->slave)
     {
         if(fl_show(s, FL_ERROR_FILE, message, (int)error, name)) fl_exit(s, 1);
@@ -785,7 +791,9 @@ static int64_t create_target(fl_session *s, const char *target, int64_t existing
     {
         if(tries == PASSWORD_TRIES) fl_fatal(s, FL_FATAL_PASSWORD);
 
-        get_password(s, false, target, given, sizeof(given));
+        char listed[FL_PATH_BYTES];
+
+        get_password(s, false, shell_list_path(target, listed, sizeof(listed)), given, sizeof(given));
         snprintf(named, sizeof(named), "%s%s", target, given);
         handle = dos64_open(named, flags, 0);
     }

@@ -61,6 +61,12 @@ environment variable names. Ctrl+C ends FILELINK on either computer, and
 the other one goes on waiting. DR DOS 6's DUPLICATE, which copied FILELINK
 to a computer that lacked it, is not needed: every DOS64 has FILELINK.
 
+Names go over the cable as 8.3 names, as DR DOS's FILELINK sends them. A
+path of the computer's own, in a message or a question, shows each name with
+characters the active code page lacks (a Greek name with code page 437, for
+example) by its short name, which can be typed, as DIR shows it; so do a
+slave's messages on the master.
+
 Related: <COPY>, <XCOPY>, <MODE>
 .page Examples
   FILELINK SETUP COM2:19200
