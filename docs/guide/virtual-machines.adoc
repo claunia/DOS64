@@ -181,7 +181,9 @@ the host with `VBoxManage convertfromraw dos64-usb.img dos64.vdi --format VDI` a
 
 |Network
 |Attached to NAT or a bridged adapter, of type PCnet-FAST III (Am79C973), VirtualBox's default, which PCNET.SYS drives,
-or Intel PRO/1000 MT Desktop (82540EM), which E1000.SYS drives.
+or Intel PRO/1000 MT Desktop (82540EM), which E1000.SYS drives. Through NAT, the host is 10.0.2.2; to reach a server
+the host runs only for itself (on 127.0.0.1), turn on the host's loopback for the adapter, which VirtualBox 7 leaves
+off: `VBoxManage modifyvm "DOS64" --nat-localhostreachable1 on`.
 
 |Audio
 |Intel HD Audio, which HDA.SYS drives.
