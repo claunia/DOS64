@@ -13205,3 +13205,48 @@ The syscalls are in group `0x00` beside `DOS64_SYS_EXEC` (`0x0002`): `DOS64_SYS_
 `libdos64` as `dos64_load_module` and `dos64_unload_module`. The DDK Reference documents them for driver and host
 writers; the SDK Reference documents the wrappers. The loader's refusal of subsystem 5341h through `EXEC` stays, as
 D343 says: a `.APP` run by name is told it is not a DOS64 program, and only `DOS64_SYS_LOAD_MODULE` accepts it.
+
+### D404: Sapphire's event model is GEM's asynchronous one: register once, and the host sends events through one queue
+
+2026-12-25. D402 described the redraw model and the event set correctly — one wait for every event, the host's main
+loop dispatching each event to the program it is for — but the first menu implementation made `sap_menu_run` a
+synchronous call: the program sent its menubar, the host ran the menu loop on its own event queue, and the chosen
+command came back as the call's result. That contradicts D402's model and GEM's, and it is wrong for two reasons.
+
+*Porting.* GEM programs are written against the AES's asynchronous model: `menu_bar` registers the menubar once,
+`evnt_multi` waits for any event, and a menu pick arrives as an `MN_SELECTED` message in the same queue as keys and
+mouse. A Sapphire that makes menu picks a synchronous call forces every ported GEM program to be restructured around
+a different event model, which is a rewrite, not a port. The closer Sapphire's model is to the AES's, the more
+mechanical the port.
+
+*Quality.* The asynchronous model is better, not merely more compatible. A program blocked inside a synchronous
+`sap_menu_run` cannot answer a redraw, a timer or another program's message while a menu is open; the host cannot
+show two programs' menus; and the host's own event loop and the program's are two loops where GEM has one. The AES
+solved these by making the host the owner of the event queue and the program a consumer of events, and that solution
+is right.
+
+The model, then, as the AES has it and D402 already described:
+
+- **Register once.** `sap_menu_bar_set` gives the host the program's menubar, which the host keeps. `sap_window_create`
+  gives the host a window, which the host keeps. Registration is a call; using what was registered is not.
+- **One event queue.** `sap_event_wait` takes the next event, of any kind: key, mouse, timer, redraw, window message,
+  menu pick (`SAP_EVENT_MENU` with the command in `e.command`), a message from another program. The program's main
+  loop is a `switch (e.kind)` dispatch, as a GEM program's `evnt_multi` loop is a switch on the message type.
+- **The host owns the chrome.** The host draws the menu bar and its pull-down menus, the window frames, title bars
+  and scroll bars, and the dialog controls, from the registered menubar, windows and object trees. The program draws
+  only its window contents, in answer to `SAP_EVENT_REDRAW`, clipped to the rectangle the message gives.
+- **The host runs its own loop.** SAPPHIRE's main thread polls the keyboard and mouse, tracks which menu is open and
+  which window is on top, draws what the user sees, and sends each program the events that are for it. A menu pick
+  becomes a `SAP_EVENT_MENU` in the program's queue; a window uncovered becomes a `SAP_EVENT_REDRAW`; a close box
+  becomes a `SAP_EVENT_CLOSED`. The program never runs a second event loop inside a call.
+
+The synchronous `sap_menu_run` is replaced by `sap_menu_bar_set` and `SAP_EVENT_MENU`; the host-side menu components
+of `lib/sapphire/src/control.c` (the geometry, the drawing, the menu tracking) stay, but the loop that drove them
+moves into SAPPHIRE's main loop, which feeds it from the hardware and sends the resulting events to the programs.
+The same change applies to dialogs: `sap_dialog_run` becomes a registered object tree the host runs, sending the
+program the result as an event, not a blocked call's return.
+
+What GEM's model costs is accepted: the host is a real event dispatcher with per-program state, not a pipe server;
+and a program that wants to draw outside a redraw (a rubber-band box, a drag) asks the host, which decides. What it
+gives is a porting path from GEM programs that is mechanical, and an event model that does not fall apart when two
+things happen at once.
