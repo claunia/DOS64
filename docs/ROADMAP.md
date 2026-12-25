@@ -2639,7 +2639,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
       and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in the
       control panel (CPANEL.APP) and its HELP topic
-- [ ] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
+- [x] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
       640x480 in 16 colours, with the palette; bitmaps off the screen to draw on and copy from, with the logic
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
       rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
