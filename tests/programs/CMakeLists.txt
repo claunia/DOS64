@@ -20,8 +20,8 @@
 
 set(DOS64_TEST_PROGRAMS
     aliases cfginfo cfgmenu child chrtest commit console critical ctrlc devices dirs diskio dpmitest drvtest extents
-    files fwtables graphics handles keys linein parent pibtest polltest query rawfd system tsr uefivar vectest video
-    wxtest)
+    files fwtables graphics handles keys linein parent pibtest polltest query rawfd refresh system tsr uefivar vectest
+    video wxtest)
 
 foreach(program ${DOS64_TEST_PROGRAMS})
     string(TOUPPER ${program} name)

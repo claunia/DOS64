@@ -281,6 +281,9 @@ the folder (see `tests/lemu/README.md`).
 |           | `tests/lemu/m33-chrioctl/ioctl.sh`: CHRIOCTL.SYS's devices checked by CHRTEST.EXE: a device's control
 |           | channel read and written, `DOS64_DEVICE_IOCTL`, its opens and closes counted, an open refused, and a
 |           | device added as a driver built before driver ABI 20 adds it, without IOCTLs; SAMPLE.SYS still loads
+|           | `tests/lemu/m33-refresh/refresh.sh`: `DOS64_SYS_VIDEO_REFRESH` and WAIT_RETRACE timed for five seconds in
+|           | text mode, 13h, 12h and the native mode on QEMU's standard VGA, bochs-display and virtio-vga: 60 Hz
+|           | assumed without an EDID, the frames within 1% of it
 
 ### Debugging with LEMU
 
