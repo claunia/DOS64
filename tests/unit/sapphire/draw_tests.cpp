@@ -795,4 +795,78 @@ TEST(SapphireDraw, BlitTransparent)
     sap_surface_free(src);
 }
 
+TEST(SapphireDraw, PixelDrawsOnlyInsideTheSurfaceAndTheClip)
+{
+    RgbaSurface t;
+    sap_colour  unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_pixel(&t.s, 3, 4, SAP_RED);
+    EXPECT_EQ(t.At(3, 4), SAP_RED);
+
+    /* Outside the surface: negative coordinates, and past the width or the height. */
+    sap_draw_pixel(&t.s, -1, 4, SAP_GREEN);
+    sap_draw_pixel(&t.s, 3, -1, SAP_GREEN);
+    sap_draw_pixel(&t.s, 16, 4, SAP_GREEN);  /* Past the width, within the pitch. */
+    sap_draw_pixel(&t.s, 3, 12, SAP_GREEN); /* Past the height. */
+    EXPECT_EQ(t.Count(SAP_GREEN), 0);
+    EXPECT_EQ(t.At(0, 4), unset);
+    EXPECT_EQ(t.At(3, 0), unset);
+    /* The pitch padding past the width is untouched. */
+    const uint8_t *past = &t.pixels[4 * RgbaSurface::pitch + 16 * 4];
+    EXPECT_EQ(past[0], 0x55);
+
+    /* The clip bounds pixels too. */
+    sap_surface_clip(&t.s, {2, 2, 4, 4});
+    sap_draw_pixel(&t.s, 0, 0, SAP_BLUE);
+    sap_draw_pixel(&t.s, 3, 3, SAP_BLUE);
+    EXPECT_EQ(t.At(0, 0), unset);
+    EXPECT_EQ(t.At(3, 3), SAP_BLUE);
+}
+
+TEST(SapphireDraw, AlphaBlendsWithWhatIsThere)
+{
+    RgbaSurface t;
+
+    /* A semi-transparent colour blends per channel: (src*a + dst*(255-a))/255. */
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+    sap_colour half_white = {0xFF, 0xFF, 0xFF, 128};
+    sap_colour blended    = {0x80, 0x80, 0xD4, 0xFF};
+
+    sap_draw_pixel(&t.s, 5, 5, half_white);
+    EXPECT_EQ(t.At(5, 5), blended);
+    EXPECT_EQ(t.At(4, 5), SAP_BLUE); /* Untouched neighbours. */
+
+    /* A fill blends every pixel of its rectangle. */
+    sap_draw_fill(&t.s, {0, 0, 4, 4}, half_white);
+    EXPECT_EQ(t.At(0, 0), blended);
+    EXPECT_EQ(t.At(3, 3), blended);
+    EXPECT_EQ(t.At(4, 4), SAP_BLUE);
+
+    /* Alpha 0 leaves the pixel untouched in the replace mode; alpha 255 replaces. */
+    sap_colour clear = {0xFF, 0x00, 0x00, 0x00};
+    sap_draw_pixel(&t.s, 8, 8, clear);
+    EXPECT_EQ(t.At(8, 8), SAP_BLUE);
+    sap_draw_pixel(&t.s, 9, 9, SAP_RED);
+    EXPECT_EQ(t.At(9, 9), SAP_RED);
+}
+
+TEST(SapphireDraw, ScaleDrawsBlocks)
+{
+    RgbaSurface t;
+    sap_colour  unset = {0x55, 0x55, 0x55, 0x55};
+
+    /* At scale 2 a Sapphire pixel is a 2x2 block of display pixels. */
+    sap_surface_set_scale(&t.s, 2);
+    sap_draw_pixel(&t.s, 3, 2, SAP_RED);
+    EXPECT_EQ(t.At(6, 4), SAP_RED);
+    EXPECT_EQ(t.At(7, 4), SAP_RED);
+    EXPECT_EQ(t.At(6, 5), SAP_RED);
+    EXPECT_EQ(t.At(7, 5), SAP_RED);
+    EXPECT_EQ(t.At(5, 4), unset);
+    EXPECT_EQ(t.At(8, 4), unset);
+    EXPECT_EQ(t.At(6, 3), unset);
+    EXPECT_EQ(t.At(6, 6), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 4);
+}
+
 }  // namespace
