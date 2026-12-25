@@ -112,6 +112,13 @@ int main(int argc, char **argv)
 
     int64_t result = dos64_load_driver(argv[first], arguments);
 
+    // A driver that refused its arguments: that is all that is said of it.
+    if(result == -DOS64_E_INVALID_PARAMETER)
+    {
+        puts("Unknown or incorrect parameter in command line");
+        return 1;
+    }
+
     if(result < 0)
     {
         printf("Bad or missing %s: %s\n", argv[first], reason(result));

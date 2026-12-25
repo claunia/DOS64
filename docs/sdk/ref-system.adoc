@@ -156,9 +156,10 @@ The `dos64_load_driver` function loads the driver at `path` into the kernel and 
 on a `DEVICE=` line, or none with NULL; it has at most 255 bytes, and `path` at most 259. A driver is a DOS64 driver,
 built with the DDK: a native image that calls only `DOS64.SYS`. A driver that loads stays loaded until DOS64 ends, and
 MEM lists it. When a driver needs a function of the kernel that this DOS64 does not have, or refuses to start, it says
-why on the screen. A file system driver, an `.IFS` file, is loaded too, as an `IFS=` line loads it: its `FS_INIT` is
-called with `arguments`, and loading the same file again with other arguments makes another instance of it, the same
-arguments again doing nothing and returning 0.
+why on the screen; a driver that refuses `arguments` says nothing, and the program tells the user "Unknown or incorrect
+parameter in command line", as DEVLOAD does. A file system driver, an `.IFS` file, is loaded too, as an `IFS=` line
+loads it: its `FS_INIT` is called with `arguments`, and loading the same file again with other arguments makes another
+instance of it, the same arguments again doing nothing and returning 0.
 
 Returns::
 0 when the driver started and stays loaded.
@@ -167,8 +168,9 @@ Errors::
 `DOS64_E_FILE_NOT_FOUND` and `DOS64_E_PATH_NOT_FOUND`; `DOS64_E_INVALID_NAME` for a `path` or `arguments` too long;
 `DOS64_E_BAD_FORMAT` for a file that is not a DOS64 driver; `DOS64_E_PROC_NOT_FOUND` for a driver that needs a newer
 DOS64; `DOS64_E_READ_FAULT` when the file cannot be read; `DOS64_E_NO_MEMORY`; `DOS64_E_FILE_EXISTS` for a file
-system driver of the same name as one loaded from another file; `DOS64_E_DLL_INIT_FAILED` when the driver refused to
-start; and `DOS64_E_BAD_POINTER`.
+system driver of the same name as one loaded from another file; `DOS64_E_INVALID_PARAMETER` when the driver refused
+`arguments`, a switch it does not take or a wrong value; `DOS64_E_DLL_INIT_FAILED` when the driver refused to start for
+another reason; and `DOS64_E_BAD_POINTER`.
 
 See Also::
 `dos64_get_module_info`, `dos64_get_config_info`

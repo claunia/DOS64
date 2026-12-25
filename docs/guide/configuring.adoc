@@ -463,7 +463,8 @@ C:\DOS64\RAMDRIVE.SYS loaded.
 ----
 
 The driver stays loaded until DOS64 restarts. When it cannot be loaded, DEVLOAD says `Bad or missing`, with the
-driver's name and why.
+driver's name and why, or, when the driver does not take what follows its name, `Unknown or incorrect parameter in
+command line`.
 
 [[config-file-systems]]
 ==== Loading File System Drivers

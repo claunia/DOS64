@@ -27,6 +27,10 @@ names it above that line, with its own driver ABI version. A driver that
 did not start says why itself, above that line too: one that needs a newer
 DOS64 says which driver ABI version it needs, and which this DOS64 has.
 
+A driver given an argument it does not take, or a wrong value, does not
+load either, and DEVLOAD then shows only "Unknown or incorrect parameter in
+command line".
+
 The devices a driver adds come before the built-in ones of the same name,
 and its disks take the next free drive letters.
 
