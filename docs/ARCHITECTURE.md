@@ -11514,7 +11514,12 @@ LIST and SELECT write the screen's cells themselves, which take the code page's 
 so that any letter above 7Fh showed as other characters; they now convert with lib/shell's `shell_screen_text()`,
 host-tested. FOR's variables and the functions that give names (`@FILES` and the others) keep the long name: they are
 values the commands after them use, not messages, and `REN %f new_%f` would lose the long name if they gave the alias;
-ECHO of them shows `?` for what the code page lacks, as any text, and LFNFOR OFF gives FOR the aliases.
+ECHO of them shows `?` for what the code page lacks, as any text, and LFNFOR OFF gives FOR the aliases. The rest of
+DOS64's programs that showed the names they find as they are follow it too: CHKDSK's and SCANDISK's paths (exFAT's long
+names; FAT's are 8.3 names already), DEFRAG's reports, PASSWORD's levels and question, SUBST's and JOIN's lists and
+SCHEDULER's Browse, the last two of which wrote UTF-8's bytes to lib/tui's cells as DEFRAG did and now convert them.
+Settings shown as their values (PATH, APPEND, a variable) are text, not listings, and stay as they are. Tested by
+`tests/unit/shell` (`shell_screen_text()`) and on DOS64 by `tests/lemu/m31-aliasnames`'s step 18.
 
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 

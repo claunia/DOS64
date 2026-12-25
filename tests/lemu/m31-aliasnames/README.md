@@ -3,9 +3,9 @@
 Checks D392's rule on DOS64: a long name with characters the active code page lacks is listed by its 8.3 alias, never
 with `?` for them, and that alias finds the entry; once a code page that has the characters is active, the real name is
 listed. COMMAND.COM's listings, DOS64's programs that show the files they find (XCOPY, ATTRIB, FIND, FC, MD5DEEP,
-DELTREE, REPLACE, BACKUP and its log, RESTORE, UNDELETE), COPY, REN and DEL, the dialogs and messages of EDIT, RBASIC
-and MAXVIEW, RBASIC's compiled programs, and DOS programs
-in the VDM, through [DIRLIST.COM](../../programs16/dirlist.S) in `C:\TESTS`, follow it. The names are on an ext4 disk
+DELTREE, REPLACE, BACKUP and its log, RESTORE, UNDELETE), COPY, REN and DEL, COMMAND.COM's other messages, its prompt
+and its windows, the dialogs and messages of EDIT, RBASIC and MAXVIEW, RBASIC's compiled programs, and DOS programs in
+the VDM, through [DIRLIST.COM](../../programs16/dirlist.S) in `C:\TESTS`, follow it. The names are on an ext4 disk
 read by EXT4.IFS, but the rule is the programs' and the VDM's, whatever the file system: the FSD gives the name in
 UTF-8 as it is, with its alias.
 
@@ -19,6 +19,8 @@ cmake --build --preset uefi-debug --target images
 L=build/uefi-debug/lemu
 tests/lemu/vms/make-disk.sh $L/m31-aliasnames.img
 tests/lemu/m31-aliasnames/mkdisk.sh $L
+mmd -i $L/m31-aliasnames.img@@1M ::/W   # step 19's files, made in a scratch directory
+mcopy -i $L/m31-aliasnames.img@@1M FOO FOO.TXT FO FO.TXT FOOX FOOD.TXT archive.tar.gz notes.2026.txt ::/W/
 DISK_IMAGE=$L/m31-aliasnames.img tests/lemu/vms/run-vm.sh disk -name m31-aliasnames \
     -drive if=none,id=g,format=raw,file=$L/m31-aliasnames-greek.img -device ide-hd,drive=g,bus=ahci.1 &
 ```
@@ -99,7 +101,26 @@ which shows bytes above 7Fh as dots.
     `KOPIA.BAS`, OK, and `KOPIA.BAS` is made. Exit.
 17. **The long names kept.** `NLSFUNC`, `COUNTRY 030`, `CHCP 737`, `DIR /B`: `Ελληνικά`, `KOPIA.BAS`, `Plain.txt`,
     `Αx.BAK`, `Αλφα.BAS`, `Αλφα.EXE` and `Αλφα.txt`: the executable got the long name, and Info/Rename left the name.
-18. `vm-power quit`.
+18. **COMMAND.COM's messages, the prompt and the windows.** With code page 437 (`COUNTRY 001`, `CHCP 437`) and EXT4.IFS
+    loaded: `D:`, `CD ______~1`: the prompt is `D:\______~1>`, and `CD` and `TRUENAME .` give `D:\______~1`. `CD \`,
+    `PUSHD D:\______~1`, `DIRS` (`D:\`), `POPD`. `RD D:\______~1` says `Unable to remove directory "D:\______~1"`,
+    `CD D:\______~1\NOPE` `Invalid directory "D:\______~1\NOPE"` and `ECHO hi > D:\______~1` `Cannot create
+    "D:\______~1"`. `SUBST X: D:\______~1`, then `SUBST` lists `X: => D:\______~1`. In `D:\______~1`, `LIST __` and Tab
+    completes `__τα~1.TXT`: LIST's status line shows `__τα~1.TXT`, and I's Information window
+    `File: D:\______~1\__τα~1.TXT` (Esc twice). `SELECT TYPE (D:\*.*)` lists `lost+found`, `Plain.txt`, `__Φα~1.TXT`
+    and `______~1` (Esc). Ctrl+PgUp's Directories window lists `D:\______~1` among the others, and `DIRHISTORY` the
+    same. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, `CD ` and Tab three times gives `CD Ελληνικά`, the prompt is
+    `D:\Ελληνικά>`, and `CD` and `TRUENAME .` give `D:\Ελληνικά`; `COUNTRY 001` and `CHCP 437` bring back
+    `D:\______~1`. No `?` in any of them.
+19. **Wildcards as on DOS.** In `C:\W`, with the files `FOO`, `FOO.TXT`, `FO`, `FO.TXT`, `FOOX`, `FOOD.TXT`,
+    `archive.tar.gz` and `notes.2026.txt` (put there with mtools before the VM starts): `DIR /B FOO.*` lists `FOO` and
+    `FOO.TXT`, `DIR /B FOO.` `FOO`, `DIR /B FO??` `FO`, `FOO` and `FOOX`, `DIR /B FO??.TXT` `FO.TXT`, `FOO.TXT` and
+    `FOOD.TXT`, `DIR /B *.` `FO`, `FOO` and `FOOX`, `DIR /B *.GZ` `archive.tar.gz`, `DIR /B *.TXT` the three .TXT files
+    and `notes.2026.txt`, and `FOR %f IN (FOO.*) DO ECHO %f` `FOO` and `FOO.TXT`, as MS-DOS 6.22 lists them. A DOS
+    program's search keeps MS-DOS's own: `C:\TESTS\DIRLIST FOO.*` gives `FOO` and `FOO.TXT`, `C:\TESTS\DIRLIST FO??`
+    `FO`, `FOO` and `FOOX`, and `C:\TESTS\DIRLIST F*O.*` every name that starts with F, as MS-DOS ignores what follows a
+    `*` in a part.
+20. `vm-power quit`.
 
 FILELINK's messages follow the rule too, but it needs a second computer on a null-modem cable (see
 [m17-programs](../m17-programs/README.md)), so it is not run here.
@@ -107,7 +128,7 @@ FILELINK's messages follow the rule too, but it needs a second computer on a nul
 Run on 2026-12-25 with the uefi-debug build: steps 1 to 5 as written. Steps 6 to 9 on 2026-12-25 (KVM=0, as the host's
 KVM failed to start VMs that day): every step as written. Steps 10 to 13 on 2026-12-25 (KVM=0, the host's KVM stopping
 the VM with an entry failure): every step as written. Steps 14 to 17 on 2026-12-25 (KVM=0, the host's KVM unusable
-while VMware's vmmon is loaded): every step as written.
+while VMware's vmmon is loaded): every step as written. Steps 18 and 19 on 2026-12-25 (KVM=0): every step as written.
 
 ## Cleaning up
 
