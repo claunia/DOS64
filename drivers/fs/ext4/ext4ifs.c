@@ -692,8 +692,9 @@ static const char *on_volume(const char *name)
 /**
  * Walks a canonical name, whose aliases are those of code page @p codepage. A name missing on the way is
  * ERROR_FILE_NOT_FOUND, as lib/fs's walk tells it, and a file on the way ERROR_PATH_NOT_FOUND. With @p named, writes
- * the path from the volume's root with each name as the disk shows it: the long name, or the alias in code page
- * @p named_codepage where the path gave the alias.
+ * the path from the volume's root with each name as the disk shows it: the long name, or the alias where the path
+ * gave the alias. In another code page @p named_codepage, whose aliases are others, a name given by its alias is the
+ * entry's as that code page shows it: its long name, or its alias there when DOS cannot take its long name.
  */
 static int walk_in(volume *v, const char *canonical, uint16_t codepage, place *out, char *named, size_t named_size,
                    uint16_t named_codepage)
@@ -753,6 +754,60 @@ static int walk_in(volume *v, const char *canonical, uint16_t codepage, place *o
 
         const item *e = &l->items[index];
 
+        // A name DOS cannot take is shown by its alias, which names it as an alias does.
+        if(e->shown != e->disk) by_alias = true;
+
+        if(named)
+        {
+            char        alias[FS_SHORT_UTF8];
+            const char *shown = l->names + e->shown;
+            char       *spare = NULL;
+
+            if(by_alias && named_codepage == codepage)
+            {
+                fs_short_name_format(e->alias, codepage_of(named_codepage), alias, sizeof(alias));
+                shown = alias;
+            }
+            else if(by_alias)
+            {
+                // The aliases are made in the code page: in another, the entry is named as that code page's listing
+                // shows it, by its long name, or by the alias it has there when DOS cannot take its long name.
+                listing *now;
+                int      found = (spare = dos64k_alloc(CCHMAXPATH))
+                                     ? get_listing(v, out->inode, walk_path, named_codepage, &now)
+                                     : ERROR_NOT_ENOUGH_MEMORY;
+
+                if(found)
+                {
+                    dos64k_free(spare);
+                    release_listing(l);
+                    return found;
+                }
+
+                for(uint32_t i = 0; i < now->count && shown != spare; i++)
+                    if(now->items[i].inode == e->inode && now->items[i].usable &&
+                       base_strlcpy(spare, now->names + now->items[i].shown, CCHMAXPATH) < CCHMAXPATH)
+                        shown = spare;
+
+                release_listing(now);
+            }
+
+            size_t n = base_strlen(shown);
+
+            if(named_end + (named_end > 1) + n + 1 > named_size)
+            {
+                dos64k_free(spare);
+                release_listing(l);
+                return ERROR_BUFFER_OVERFLOW;
+            }
+
+            if(named_end > 1) named[named_end++] = '\\';
+
+            base_memcpy(named + named_end, shown, n + 1);
+            named_end += n;
+            dos64k_free(spare);
+        }
+
         // The path as the disk names it, from which the reader resolves the symbolic links of the next names.
         if(disk_end + 1 + e->disk_length + 1 > sizeof(walk_path))
         {
@@ -763,31 +818,6 @@ static int walk_in(volume *v, const char *canonical, uint16_t codepage, place *o
         walk_path[disk_end++] = '/';
         base_memcpy(walk_path + disk_end, l->names + e->disk, e->disk_length + 1u);
         disk_end += e->disk_length;
-
-        if(named)
-        {
-            char        alias[FS_SHORT_UTF8];
-            const char *shown = l->names + e->shown;
-
-            if(by_alias)
-            {
-                fs_short_name_format(e->alias, codepage_of(named_codepage), alias, sizeof(alias));
-                shown = alias;
-            }
-
-            size_t n = base_strlen(shown);
-
-            if(named_end + (named_end > 1) + n + 1 > named_size)
-            {
-                release_listing(l);
-                return ERROR_BUFFER_OVERFLOW;
-            }
-
-            if(named_end > 1) named[named_end++] = '\\';
-
-            base_memcpy(named + named_end, shown, n + 1);
-            named_end += n;
-        }
 
         out->inode = e->inode;
         out->type  = e->type;

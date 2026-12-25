@@ -546,6 +546,72 @@ TEST_F(Ext4Ifs, GivesPathsAsTheDiskNamesThem)
     EXPECT_EQ(named("C:\\"), "C:\\");
 }
 
+/** A path written in code page @p from rewritten for the active one, as the kernel's current directories are. */
+static std::string recode(ifs_target &t, unsigned short from)
+{
+    char path[CCHMAXPATH];
+
+    std::snprintf(path, sizeof(path), "%s", t.name);
+
+    unsigned long returned = 0;
+
+    return ifs_fsctl_path(&t, FSCTL_FUNC_RECODE, &from, sizeof(from), path, sizeof(path), &returned) == FS_OK
+               ? std::string(path)
+               : std::string("<none>");
+}
+
+TEST_F(Ext4Ifs, KeepsPathsGivenByAliasesNamingTheSameEntriesAfterACodePageChange)
+{
+    MOUNT("names.img");
+
+    const std::string greek = "\xce\x95\xce\xbb\xce\xbb\xce\xb7\xce\xbd\xce\xb9\xce\xba\xce\xac";  // Ελληνικά
+    const std::string colon = "\xce\x95\xce\xbb\xce\xbb:\xce\xac.txt";                             // Ελλ:ά.txt
+    std::string       directory, inside;
+
+    for(const Found &f : list("C:\\*"))
+        if(f.name == greek) directory = f.short_name;
+
+    ASSERT_FALSE(directory.empty());
+
+    // The name DOS cannot take is listed by its alias alone, which is made of what the code page spells of it.
+    for(const Found &f : list("C:\\" + directory + "\\*"))
+        if(f.name == f.short_name && f.name != "." && f.name != "..") inside = f.short_name;
+
+    ASSERT_FALSE(inside.empty());
+    EXPECT_EQ(read("C:\\" + directory + "\\" + inside), "greek colon\n");
+
+    // Code page 437 has no Greek; 737 makes other aliases. A path written by 437's aliases names the same entries in
+    // 737: by the long name where DOS can take it, by 737's alias where it cannot.
+    ifs_target t;
+
+    codepage = 737;
+    target(t, "C:\\" + directory + "\\" + inside);
+
+    std::string recoded = recode(t, 437);
+
+    ASSERT_EQ(recoded.substr(0, greek.size() + 2), "\\" + greek + "\\");
+    EXPECT_NE(recoded.substr(greek.size() + 2), inside);
+    EXPECT_EQ(read("C:" + recoded), "greek colon\n");
+    target(t, "C:\\sub");
+    EXPECT_EQ(recode(t, 437), "\\sub");
+    codepage = 437;
+
+    // The kernel keeps the long names of the names given by their aliases; a name that is not there stays as given.
+    char     path[CCHMAXPATH];
+    fs_entry entry;
+
+    target(t, "C:\\");
+    std::snprintf(path, sizeof(path), "C:\\%s\\%s", directory.c_str(), inside.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_EQ(std::string(path), "C:\\" + greek + "\\" + inside) << "a name DOS cannot take is its own alias";
+    std::snprintf(path, sizeof(path), "C:\\sub\\%s", directory.c_str());
+    ASSERT_EQ(ifs_long_names(&t, &entry, path, sizeof(path)), FS_OK);
+    EXPECT_EQ(std::string(path), "C:\\sub\\" + directory);
+    EXPECT_EQ(ifs_long_names(&t, &entry, path, 8), FS_OK) << "nothing to write";
+    std::snprintf(path, sizeof(path), "C:\\%s", directory.c_str());
+    EXPECT_EQ(ifs_long_names(&t, &entry, path, 8), FS_NAME_INVALID);
+}
+
 TEST_F(Ext4Ifs, ReadsDirtyVolumesAsTheyWereLast)
 {
     for(const char *name : {"dirty.img", "dirty-csum.img", "dirty-1k.img"})

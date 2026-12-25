@@ -216,9 +216,12 @@ DEBUGFS
 
 # Names as Linux allows them and DOS does not, for EXT4.IFS's tests: names that differ only by case, one DOS cannot
 # take for its characters, one not UTF-8, one ending in a dot, hidden and read-only files, a FIFO, a link to a
-# directory and one to nothing, and two long names whose aliases would be the same.
+# directory and one to nothing, and two long names whose aliases would be the same; and a Greek directory, whose
+# aliases code page 437 makes differently from 737, with a Greek name DOS cannot take.
 names="$work/names"
-mkdir -p "$names/sub"
+mkdir -p "$names/sub" "$names/Ελληνικά"
+printf 'greek\n' > "$names/Ελληνικά/κείμενο.txt"
+printf 'greek colon\n' > "$names/Ελληνικά/Ελλ:ά.txt"
 printf 'upper\n' > "$names/README"
 printf 'lower\n' > "$names/readme"
 printf 'mixed\n' > "$names/ReadMe"
