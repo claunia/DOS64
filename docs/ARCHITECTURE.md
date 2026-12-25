@@ -12763,3 +12763,6 @@ The unit tests drive VBOXSF.IFS through the kernel's router against a fake VMM d
 DMA memory as VirtualBox does (`tests/unit/vbox`); `tests/vbox/m32-vboxsf` boots DOS64 in a VirtualBox 7.2 virtual
 machine of its own, with two shared folders of the host, and runs NET USE, DIR, TYPE, COPY, XCOPY, MD, REN, DEL and RD
 on them, comparing the host's files.
+
+2026-12-25, the user's decision: `vboxsf://folder` is accepted as VirtualBox's form beside the six of M31's NET USE
+task, as are VMware's `.host:/share` and `vmware://share`.
