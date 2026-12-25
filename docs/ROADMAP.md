@@ -2544,7 +2544,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [x] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
-- [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
+- [x] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
 
 ### Network
 

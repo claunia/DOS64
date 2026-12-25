@@ -105,6 +105,9 @@ POWER     The power source, the batteries' charge and state and the power
 UEFIVARS  The UEFI variables with their GUIDs, sizes and attributes, and
           one shown: BootOrder, with its boot entries, or UEFIVARS name.
           dos64_uefi_next_variable, dos64_uefi_get_variable.
+SMBIOS    The machine's maker, model and serial number, its BIOS, board,
+          chassis, processors and memory slots; /A lists every structure.
+          dos64_get_smbios.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

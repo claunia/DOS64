@@ -114,6 +114,9 @@ setting of how DOS64 halts it while programs wait; `/S:n` changes the setting an
 `uefivars`:: The firmware's UEFI variables, with their vendors' GUIDs, sizes and attributes, then one read and shown:
 `BootOrder`, with the description of each boot entry, or the variable named.
 
+`smbios`:: The machine as its firmware describes it in SMBIOS: its maker, model and serial number, its BIOS, board and
+chassis, its processors and its memory slots.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
