@@ -177,8 +177,8 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
    bytes in 2,048-byte allocation units.
 3. **CONFIG.SYS.** With `DEVICE=C:\DOS64\RAMDRIVE.SYS 2048 1024 128` in C:\CONFIG.SYS, the disk is D: at start, and
    `CHKDSK D:` shows 1,024-byte allocation units.
-4. **Errors.** A size of 8 says `the disk size is from 16 to 4194304 KB`, a sector size of 300 lists the sizes, `/Z`
-   is an invalid switch, each followed by DEVLOAD's `the driver did not start`; `128 256 /Q` loads quietly.
+4. **Errors.** A size of 8, a sector size of 300, and `/Z`, an invalid switch, each show only DEVLOAD's `Unknown or
+   incorrect parameter in command line`; `128 256 /Q` loads quietly.
 
 ## /? after every command
 

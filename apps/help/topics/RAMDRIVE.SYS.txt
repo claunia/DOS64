@@ -41,8 +41,9 @@ and network drives there are, and on LASTDRIVE. A RAM disk's sectors go
 through the disk cache like those of other fixed disks; SMARTDRV can turn
 that off for its drive.
 
-Errors: an unknown switch, a fourth number, or a size, sector size or entry
-count out of range stop the driver with a message, and no disk is made.
+Errors: an unknown switch, a word that is not a number, a fourth number,
+or a size, sector size or entry count out of range: no disk is made, and
+DOS64 says "Unknown or incorrect parameter in command line".
 
 Related: <DEVICE>, <DEVLOAD>, <LASTDRIVE>, <SMARTDRV>, <MEM>, <CONFIG.SYS>
 .page Examples

@@ -121,7 +121,9 @@ static bool next_number(const char **p, uint64_t *value)
 
     if(*s < '0' || *s > '9') return false;
 
-    for(*value = 0; *s >= '0' && *s <= '9'; s++) *value = *value * 10 + (uint64_t)(*s - '0');
+    // Far beyond any size, a number stops before it could wrap around, and is refused.
+    for(*value = 0; *s >= '0' && *s <= '9'; s++)
+        if((*value = *value * 10 + (uint64_t)(*s - '0')) > 0xFFFFFFFFFFull) return false;
 
     *p = s;
     return true;
@@ -150,7 +152,8 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    // DiskSize, SectorSize and NumEntries, in that order, and the switches anywhere.
+    // DiskSize, SectorSize and NumEntries, in that order, and the switches anywhere. Anything else, or a value out of
+    // its range, is refused, the driver saying nothing, as the kernel tells the user (D279).
     for(;;)
     {
         while(*p == ' ' || *p == '\t') p++;
@@ -161,22 +164,14 @@ int DriverEntry(const dos64_driver_info *info)
         {
             char s = (char)(p[1] | 0x20);
 
-            if(s != 'e' && s != 'a' && s != 'q')
-            {
-                dos64k_print("RAMDRIVE: invalid switch - %s", p);
-                return -DOS64_E_INVALID_PARAMETER;
-            }
+            if(s != 'e' && s != 'a' && s != 'q') return -DOS64_E_INVALID_PARAMETER;
 
             quiet = quiet || s == 'q';
             p += 2;
             continue;
         }
 
-        if(numbers == 3 || !next_number(&p, &value))
-        {
-            dos64k_print("RAMDRIVE: invalid parameter - %s", p);
-            return -DOS64_E_INVALID_PARAMETER;
-        }
+        if(numbers == 3 || !next_number(&p, &value)) return -DOS64_E_INVALID_PARAMETER;
 
         if(numbers == 0)
             kib = value;
@@ -189,25 +184,14 @@ int DriverEntry(const dos64_driver_info *info)
     }
 
     // MS-DOS's sizes, and DOS64's larger disks; 128 and 256-byte sectors, which FAT has no room for, become 512.
-    if(kib < MIN_KIB || kib > MAX_KIB)
-    {
-        dos64k_print("RAMDRIVE: the disk size is from %u to %u KB", MIN_KIB, MAX_KIB);
-        return -DOS64_E_INVALID_PARAMETER;
-    }
+    if(kib < MIN_KIB || kib > MAX_KIB) return -DOS64_E_INVALID_PARAMETER;
 
     if(sector_size == 128 || sector_size == 256) sector_size = 512;
 
     if(sector_size != 512 && sector_size != 1024 && sector_size != 2048 && sector_size != 4096)
-    {
-        dos64k_print("RAMDRIVE: the sector size is 128, 256, 512, 1024, 2048 or 4096 bytes");
         return -DOS64_E_INVALID_PARAMETER;
-    }
 
-    if(entries < 2 || entries > 1024)
-    {
-        dos64k_print("RAMDRIVE: the directory entries are from 2 to 1024");
-        return -DOS64_E_INVALID_PARAMETER;
-    }
+    if(entries < 2 || entries > 1024) return -DOS64_E_INVALID_PARAMETER;
 
     // The root directory takes whole sectors.
     entries = (entries * 32 + sector_size - 1) / sector_size * sector_size / 32;
