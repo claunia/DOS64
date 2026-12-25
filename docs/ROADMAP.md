@@ -2856,7 +2856,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       package and manuals; `smartd` left out, as DOS64 runs no daemons (SMART warnings at start-up are DOS64's own)
 - [ ] LEMU scenario: `SMARTCTL` reads the identity, health, attributes and logs of an emulated SATA disk on AHCI and
       IDE, an NVMe disk and a USB disk behind a SAT bridge, and runs a short self-test; tested on real drives too
-- [ ] `QEMUGA.EXE`, QEMU's guest agent as a TSR, in `\DOS64` (D401): the protocol of qemu-ga (guest-sync and
+- [x] `QEMUGA.EXE`, QEMU's guest agent as a TSR, in `\DOS64` (D401): the protocol of qemu-ga (guest-sync and
       guest-sync-delimited, guest-ping, guest-info, the system's information, time, drives and network cards, files,
       guest-exec and guest-shutdown; the rest refused as disabled) over a virtio console port, through a new
       `VIOCON.SYS` whose ports are character devices (`QEMUGA$` for `org.qemu.guest_agent.0`), or a COM port; its
