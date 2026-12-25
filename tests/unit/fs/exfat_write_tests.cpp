@@ -21,6 +21,7 @@
  * @brief Unit tests for writing exFAT volumes; the results are checked by remounting and by fsck.exfat.
  */
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -565,4 +566,87 @@ TEST_F(ExfatWrite, FileExtentsFindTheData)
 
     ASSERT_GE(raw.size(), data.size());
     EXPECT_EQ(raw.substr(0, data.size()), data);
+}
+
+TEST_F(ExfatWrite, CommitWritesTheEntrySetOfAnOpenFile)
+{
+    std::string data = pattern(5000, 6);
+    fs_entry    entry, seen;
+    fs_file    *file;
+    size_t      done;
+
+    ASSERT_EQ(d()->create(volume, &root, "commit.bin", 0, &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+    ASSERT_EQ(d()->file_write(file, 0, data.data(), data.size(), &done), FS_OK);
+
+    // Grown past what was written: the valid data length stays where the data ends.
+    ASSERT_EQ(d()->file_truncate(file, 30000), FS_OK);
+
+    // Until the file is committed or closed, its entry set says what the create wrote: empty.
+    ASSERT_EQ(fs_walk(volume, "\\commit.bin", &seen), FS_OK);
+    EXPECT_EQ(seen.size, 0u);
+
+    ASSERT_NE(d()->file_commit, nullptr);
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+
+    // Another open finds what was written, while the first stays open.
+    std::string read = read_file("\\commit.bin");
+
+    ASSERT_EQ(read.size(), 30000u);
+    EXPECT_EQ(read.substr(0, data.size()), data);
+    EXPECT_EQ(read.substr(data.size()), std::string(30000 - data.size(), '\0'));
+
+    // The set's bytes: its file name entry, led by its stream extension and its file entry.
+    const uint8_t name[] = {0xC1, 0, 'c', 0, 'o', 0, 'm', 0, 'm', 0, 'i', 0, 't', 0, '.', 0, 'b', 0, 'i', 0, 'n', 0};
+    auto          at     = std::search(image.bytes.begin(), image.bytes.end(), name, name + sizeof(name));
+
+    ASSERT_NE(at, image.bytes.end());
+    ASSERT_GE(at - image.bytes.begin(), 64);
+
+    const uint8_t *e      = &*at - 64;
+    const uint8_t *stream = e + 32;
+    auto           get    = [](const uint8_t *p, int bytes)
+    {
+        uint64_t value = 0;
+
+        for(int i = bytes - 1; i >= 0; i--) value = value << 8 | p[i];
+
+        return value;
+    };
+
+    ASSERT_EQ(e[0], 0x85);
+    ASSERT_EQ(stream[0], 0xC0);
+    EXPECT_EQ(get(stream + 8, 8), data.size()) << "the valid data length";
+    EXPECT_EQ(get(stream + 24, 8), 30000u) << "the data length";
+    EXPECT_NE(get(stream + 20, 4), 0u) << "the first cluster";
+
+    ASSERT_EQ(fs_walk(volume, "\\commit.bin", &seen), FS_OK);
+    EXPECT_EQ(get(stream + 20, 4), (uint32_t)seen.id) << "the id holds the first cluster in its low half";
+    EXPECT_EQ(seen.size, 30000u);
+    EXPECT_TRUE(get(e + 4, 2) & FS_ATTR_ARCHIVE);
+    EXPECT_EQ(get(e + 12, 4), (uint64_t)((2026 - 1980) << 25 | 12 << 21 | 15 << 16 | 12 << 11 | 34 << 5 | 56 / 2))
+        << "modified at the commit";
+
+    // The set's checksum, over every entry but its own two bytes.
+    uint16_t checksum = 0;
+
+    for(int i = 0; i < 32 * (1 + e[1]); i++)
+        if(i != 2 && i != 3) checksum = (uint16_t)(((checksum & 1) ? 0x8000 : 0) + (checksum >> 1) + e[i]);
+
+    EXPECT_EQ(get(e + 2, 2), checksum);
+
+    // A commit with nothing new writes nothing.
+    int writes = image.writes;
+
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+    EXPECT_EQ(image.writes, writes);
+
+    d()->file_close(file);
+
+    mount();
+
+    read = read_file("\\commit.bin");
+    ASSERT_EQ(read.size(), 30000u);
+    EXPECT_EQ(read.substr(0, data.size()), data);
+    EXPECT_TRUE(clean());
 }

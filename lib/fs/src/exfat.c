@@ -798,12 +798,28 @@ static fs_status exfat_file_read(fs_file *f, uint64_t offset, void *buffer, size
 
 #ifndef FS_READ_ONLY_BUILD
 static fs_status update_file_entry(fs_file *f);
+
+/**
+ * Writes the entry set of a file that changed: its stream extension's sizes and clusters, its modification time and
+ * archive mark, and the set's checksum.
+ */
+static fs_status exfat_file_commit(fs_file *f)
+{
+    if(!f->changed) return FS_OK;
+
+    fs_status status = update_file_entry(f);
+
+    // Until it changes again, closing it has nothing to write.
+    if(status == FS_OK) f->changed = false;
+
+    return status;
+}
 #endif
 
 static void exfat_file_close(fs_file *f)
 {
 #ifndef FS_READ_ONLY_BUILD
-    if(f->changed) update_file_entry(f);
+    exfat_file_commit(f);
 #endif
 
     release(f->volume, f->sector);
@@ -2859,6 +2875,8 @@ static fs_status exfat_file_write_synced(fs_file *f, uint64_t offset, const void
 static fs_status exfat_file_truncate_synced(fs_file *f, uint64_t size)
 { return synced(f->volume, exfat_file_truncate(f, size)); }
 
+static fs_status exfat_file_commit_synced(fs_file *f) { return synced(f->volume, exfat_file_commit(f)); }
+
 static void exfat_file_close_synced(fs_file *f)
 {
     exfat_volume *v = f->volume;
@@ -2911,6 +2929,7 @@ const fs_driver fs_exfat_driver = {
     .set_label      = exfat_set_label_synced,
     .set_serial     = exfat_set_serial,
     .flush          = exfat_flush_synced,
+    .file_commit    = exfat_file_commit_synced,
 #endif
     .file_extents = exfat_file_extents,
 };
