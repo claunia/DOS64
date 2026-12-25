@@ -15,6 +15,7 @@
 # General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # M29's exit criteria, run without a person: DEBUG on a C and a C++ program that the SDK built with debugging
 # information, each calling a DLL, at its prompt and in its full-screen view, with DWARF and then with PDB files.

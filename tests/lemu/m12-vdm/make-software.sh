@@ -15,6 +15,7 @@
 # General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds the disk of the games the tester supplies, build/<preset>/lemu/m12-software.img (64 MiB, one FAT16
 # partition, label SOFTWARE), from their own copies in $DOS64_TEST_SOFTWARE (see docs/TESTING.md). Each game is a

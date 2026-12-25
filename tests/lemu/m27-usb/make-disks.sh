@@ -15,6 +15,7 @@
 # General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Makes the disks of the USB Attached SCSI tests in the directory given, those that are missing: each with one
 # partition from 1 MiB on, HELLO.TXT on the FAT ones. uas3-fat.img (256 MiB, FAT32) and uas3-exfat.img (256 MiB,

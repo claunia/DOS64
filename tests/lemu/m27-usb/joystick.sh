@@ -14,6 +14,8 @@
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 # General Public License for more details.
 #
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # M27's joystick test, run without a person: JOYSTICK, the joystick system calls and the VDM's game port, with no
 # joystick or with a USB gamepad of the host's passed through.

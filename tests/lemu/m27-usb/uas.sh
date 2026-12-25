@@ -15,6 +15,7 @@
 # General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # M27's USB Attached SCSI test, run without a person: FAT and exFAT volumes on a UAS disk on USB 3 (xHCI, with
 # streams) and on one on USB 2 (EHCI, without), read, written, compared and checked, the USB 3 disk unplugged and
