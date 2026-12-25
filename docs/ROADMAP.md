@@ -2682,14 +2682,20 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
-- [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
+- [x] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
       lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
       edited; menus and dialogs made from them; resources inside the program, in its `.rsrc` section (D344): PE's
       tree with Sapphire's named types and its own data, a copy per language chosen by `COUNTRY=`, every offset and
-      size checked; a host tool that converts a GEM `.RSC` file to a resource script, to help ports
-- [ ] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host and for DOS64 in
-      `\DEV\BIN`, writing a COFF object with `.rsrc` and `.icon` and the C header of the numbers, unit tested on the
-      host; `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the SDK Reference
+      size checked
+- [ ] GEM `.RSC` to `.SRS` converter: a host tool that reads a GEM `.RSC` file and writes a `.SRS` resource script,
+      to help ports; needs GEM's sources or `.RSC` files imported first
+- [x] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host, writing the
+      `.rsrc` and `.icon` section binaries and the C header of the numbers, unit tested on the host;
+      `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the Sapphire book
+      (`docs/sapphire/`)
+- [ ] SRSC for DOS64 and COFF output: `SRSC` built for DOS64 in `\DEV\BIN`, writing a COFF object with `.rsrc` and
+      `.icon` sections linked into the program as any object (D344), instead of the current raw section binaries
+      embedded with `llvm-objcopy --add-section`
 - [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
       in every program's menu; the clipboard holds the same information in several formats at once when copied, so
       that when pasted the receiving application picks the best format it supports (for example, copying a hyperlink
