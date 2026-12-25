@@ -64,10 +64,11 @@
 #define IIR_NONE  0x01  ///< No interrupt pending.
 #define IIR_FIFOS 0xC0  ///< Both set on a 16550A with its FIFOs on.
 
-#define IER_ALL   0x0F  ///< Received data, transmitter empty, line status and modem status.
-#define MCR_OUT2  0x08  ///< Lets the UART's interrupt reach the interrupt controller.
-#define LCR_BREAK 0x40
-#define LCR_DLAB  0x80
+#define IER_ALL      0x0F  ///< Received data, transmitter empty, line status and modem status.
+#define IER_RECEIVED 0x01  ///< Received data.
+#define MCR_OUT2     0x08  ///< Lets the UART's interrupt reach the interrupt controller.
+#define LCR_BREAK    0x40
+#define LCR_DLAB     0x80
 
 #define FCR_ON       0x07  ///< FIFOs on, both cleared.
 #define FCR_TRIGGER8 0x80  ///< Receive interrupt at 8 bytes, which leaves room for 8 more at 115200 baud.
@@ -106,6 +107,7 @@ typedef struct
     unsigned          readers;  ///< Programs waiting in serial_read().
     uint64_t          read_at;  ///< When a program last read; COM1 only, for the monitor.
     bool              read_once;
+    bool              held;  ///< The ring is full: what arrives waits in the UART, its received data interrupt off.
     uart_flow         flow;
     serial_listener   listener;  ///< The kernel part that takes what arrives, or NULL for the ring.
     void             *listener_context;
@@ -266,10 +268,32 @@ static void service(port *p)
 
         if(!(lsr & LSR_DATA_READY)) break;
 
+        // A full ring leaves what came in the UART until a reader makes room. A real UART overruns then, losing what
+        // the ring could not have kept either; an emulated one, as a virtual machine's, holds its sender back.
+        if(!p->listener && uart_ring_count(&p->received) >= RECEIVE_SIZE)
+        {
+            if(!p->held && p->irq) set(p, REG_INTERRUPTS, IER_ALL & ~IER_RECEIVED);
+
+            p->held = true;
+            break;
+        }
+
         receive(p, get(p, REG_DATA), lsr);
     }
 
     kick(p);
+}
+
+/** Takes what waited in the UART once a reader has emptied half the ring; with interrupts off. */
+static void release(port *p)
+{
+    if(!p->held || uart_ring_count(&p->received) > RECEIVE_SIZE / 2) return;
+
+    p->held = false;
+
+    if(p->irq) set(p, REG_INTERRUPTS, IER_ALL);
+
+    service(p);
 }
 
 /** Serves every port on @p irq until none of them has an interrupt pending. */
@@ -535,6 +559,8 @@ static int take(port *p)
         follow_input(p);
         kick(p);
     }
+
+    if(c >= 0) release(p);
 
     return c;
 }

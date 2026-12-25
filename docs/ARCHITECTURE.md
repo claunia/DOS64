@@ -1437,6 +1437,14 @@ reads COM1 (CTTY COM1, COPY COM1 file), while it waits and for two seconds after
 COM2 after CTTY COM2, end at a carriage return without waiting for a line feed, and what is typed is echoed, as DOS's
 buffered input did with AUX as the console. COPY and TYPE read devices until Ctrl-Z.
 
+2026-12-25, a full receive ring. A byte that came while the receive ring was full used to be read from the UART and
+lost. Now the rest is left in the UART, with its received data interrupt off, until a reader has emptied half the ring,
+when the interrupt is turned on again and what waited is taken. A real UART overruns meanwhile, losing what the ring
+could not have kept either, and counts it as an overrun instead; an emulated one, as QEMU's, then stops taking from its
+host's side, which holds the sender back and loses nothing. QEMUGA's requests through COM2 (D401), 40 KB at once from
+QEMU's socket, which arrive at hundreds of KB a second, found it: they overflowed the 4 KiB ring between two of the
+agent's turns.
+
 ### D069: Floppies are formatted through two IOCTLs that every floppy driver implements
 
 2026-12-16. DOS formatted floppies through INT 13h's format track and IOCTL 440Dh's set device parameters and format
