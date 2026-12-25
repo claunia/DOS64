@@ -49,7 +49,9 @@ none at the end of a name or before its dot, as on DOS: README.* finds
 README too. Capital and small letters match in every alphabet.
 
 Programs run on a cleared screen in text mode, and MAXVIEW comes back after
-them; those MAXVIEW starts wait for a key first.
+them; those MAXVIEW starts wait for a key first. A .APP or .ACC file is a
+Sapphire program, which <SAPPHIRE> runs in graphics mode; MAXVIEW comes back
+when it ends.
 
 Save preferences, or ending MAXVIEW when the preferences say so, writes
 MAXVIEW.INI beside MAXVIEW.EXE in \DOS64: the preferences, both windows,

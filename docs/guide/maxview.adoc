@@ -289,13 +289,14 @@ image::maxview-find.png[]
 indexterm:[MAXVIEW,running programs]
 To run a program from MAXVIEW:
 
-. Select the program's icon: a file whose name ends in `.EXE`, `.COM`, `.BAT` or `.BTM`.
+. Select the program's icon: a file whose name ends in `.EXE`, `.COM`, `.BAT`, `.BTM`, `.APP` or `.ACC`.
 . Press kbd:[Enter], or double-click it, or choose `Open/Run` from the File menu.
 +
 The Open Application dialog asks for the program's parameters.
 . Type what the program is to be given, such as a document's name, or nothing, and choose `OK`.
 +
-The screen is cleared and the program runs in text mode. When it ends, DOS64 shows:
+A `.APP` or `.ACC` file is a Sapphire program, which SAPPHIRE runs in graphics mode, as MAXVIEW itself does; when it
+ends, MAXVIEW comes back. Any other program runs on a cleared screen in text mode. When it ends, DOS64 shows:
 +
 ----
 Press any key to return to MAXVIEW
