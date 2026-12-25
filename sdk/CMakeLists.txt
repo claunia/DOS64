@@ -514,6 +514,9 @@ list(APPEND sdk_samples
      usbdevs/USBDEVS.EXE pcidevs/PCIDEVS.EXE btdevs/BTDEVS.EXE power/POWER.EXE uefivars/UEFIVARS.EXE
      smbios/SMBIOS.EXE)
 
+# The samples of the network, the TSRs and the drivers.
+list(APPEND sdk_samples ping/PING.EXE)
+
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
 add_dependencies(sdk-program-samples sdk-host-nasm)

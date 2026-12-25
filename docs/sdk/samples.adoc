@@ -165,6 +165,9 @@ chassis, its processors and its memory slots.
 resolved through DNS to their addresses, and the addresses back to their names: for those, the sample asks the DNS
 server for the PTR records itself, in UDP datagrams, to show a protocol spoken with the socket calls.
 
+`ping`:: Echo requests sent to a host with `dos64_net_ping`, and the time of each reply, or why none came, with the
+shortest, longest and average times at the end.
+
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
 echo.
 

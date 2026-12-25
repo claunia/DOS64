@@ -20,6 +20,9 @@ set(samples
 # The samples of sound, joysticks and the other devices.
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)
 
+# The samples of the network, the TSRs and the drivers.
+list(APPEND samples ping)
+
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
 endforeach()

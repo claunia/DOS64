@@ -172,6 +172,9 @@ RESOLVE   The network interfaces with their addresses, routes and DNS
           names with DNS's PTR records, asked over UDP: RESOLVE [name...].
           dos64_net_interface_info, dos64_net_resolve, dos64_send_to,
           dos64_receive_from.
+PING      ICMP echo requests sent to a host and the times of the replies:
+          PING host [count [bytes]].
+          dos64_net_ping, dos64_net_resolve.
 TCPECHO   A TCP echo server for several clients at once, TCPECHO /S [port],
           and its client, TCPECHO host [port] [text].
           dos64_socket, dos64_bind, dos64_listen, dos64_accept, dos64_poll,
