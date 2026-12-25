@@ -695,11 +695,69 @@ static int dos64_transmit(void *context, const void *frame, size_t length)
 
 bool dos64_quiet;
 
-void dos64_parse_arguments(const char *arguments)
+/** Whether the switch at @p s, after its slash, is @p name, as a whole word: case does not matter. */
+static bool switch_is(const char *s, const char *name)
 {
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/'))
-            dos64_quiet = true;
+    for(; *name; s++, name++)
+        if((*s | 0x20) != (*name | 0x20)) return false;
+
+    return *s == 0 || *s == ' ' || *s == '\t' || *s == '/';
+}
+
+bool dos64_parse_arguments(const char *arguments, const dos64_switch *own)
+{
+    const char *s = arguments ? arguments : "";
+
+    while(*s)
+    {
+        if(*s == ' ' || *s == '\t')
+        {
+            s++;
+            continue;
+        }
+
+        const char *start = s;
+        bool        known = false;
+
+        if(*s == '/' || *s == '-')
+        {
+            s++;
+
+            if(switch_is(s, "Q"))
+            {
+                dos64_quiet = true;
+                known       = true;
+            }
+
+            for(const dos64_switch *w = own; w && w->name && !known; w++)
+                if(switch_is(s, w->name))
+                {
+                    *w->set = true;
+                    known   = true;
+                }
+        }
+
+        // The word, up to the next blank or switch.
+        while(*s && *s != ' ' && *s != '\t' && *s != '/') s++;
+
+        if(!known)
+        {
+            char takes[64];
+            int  n = 0;
+
+            for(const dos64_switch *w = own; w && w->name && n < (int)sizeof(takes); w++)
+                n += dos64k_format(takes + n, sizeof(takes) - (size_t)n, "/%s and ", w->name);
+
+            if(n >= (int)sizeof(takes)) n = 0;
+
+            takes[n] = '\0';
+            dos64k_print("%s.SYS: unknown %s %.*s; use %s/Q", dos64_link_name,
+                         *start == '/' || *start == '-' ? "switch" : "argument", (int)(s - start), start, takes);
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /** Says on the console which card a new interface is, and what ports, memory and interrupt it uses (D135). */

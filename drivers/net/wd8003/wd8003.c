@@ -532,8 +532,6 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    dos64_parse_arguments(info->arguments);
-
     unsigned    count = 0, cards = 0;
     u16         ports[CARDS_MAX];
     u32         memories[CARDS_MAX];
@@ -553,7 +551,10 @@ int DriverEntry(const dos64_driver_info *info)
         s++;
 
         if((*s | 0x20) == 'q' && (s[1] == 0 || s[1] == ' ' || s[1] == '/'))
+        {
+            dos64_quiet = true;
             s++;
+        }
         else if(switch_is(&s, "IRQ"))
         {
             if(!number(&s, 10, &value) || value > 15 || count == 0)

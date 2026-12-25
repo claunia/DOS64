@@ -1079,32 +1079,52 @@ static inline bool napi_complete(struct napi_struct *napi) { return napi_complet
 /// True when the command line has /Q: the driver does not announce its cards on the console (D135).
 extern bool dos64_quiet;
 
-/** Reads the switches every driver takes from its command line: /Q. */
-void dos64_parse_arguments(const char *arguments);
+/** A switch of one driver's own, beyond /Q, as TG3.SYS's /NOMSI: its name, without the slash, and what it sets. */
+typedef struct
+{
+    const char *name;
+    bool       *set;
+} dos64_switch;
 
 /**
- * Defines DriverEntry for @p driver: it registers the driver, and refuses to stay when no card is found, as Linux's
- * module_pci_driver() registers a driver at load.
+ * Reads the switches of the driver's command line: /Q, which every driver takes, and @p own, the driver's, which ends
+ * with an entry without a name, or NULL. A switch it does not know is an error: the driver says which, and what it
+ * takes, and does not load. False then.
+ */
+bool dos64_parse_arguments(const char *arguments, const dos64_switch *own);
+
+/**
+ * Defines DriverEntry for @p driver: it reads the command line, registers the driver, and refuses to stay when no card
+ * is found, as Linux's module_pci_driver() registers a driver at load. A driver names its own switches with
+ * DOS64_LINK_SWITCHES, an array of dos64_switch, and the oldest driver ABI it works with with DOS64_LINK_ABI.
  */
 #ifndef DOS64_LINK_NAME
 #define DOS64_LINK_NAME DRV_NAME
 #endif
 
-#define module_pci_driver(driver)                                                                        \
-    const char dos64_link_name[] = DOS64_LINK_NAME;                                                      \
-    int        DriverEntry(const dos64_driver_info *info)                                                \
-    {                                                                                                    \
-        /* ABI 5 brought reading a card's firmware and lines on the console, which linux.c uses. */      \
-        if(info->abi < 5)                                                                                \
-        {                                                                                                \
-            dos64k_print("%s.SYS: needs a DOS64 kernel of driver ABI 5 or later; this one is of ABI %u", \
-                         dos64_link_name, info->abi);                                                    \
-            return -DOS64_E_NOT_SUPPORTED;                                                               \
-        }                                                                                                \
-        dos64_parse_arguments(info->arguments);                                                          \
-        int cards = pci_register_driver(&(driver));                                                      \
-        if(cards <= 0) dos64k_log("%s: no card found", (driver).name);                                   \
-        return cards > 0 ? 0 : -DOS64_E_FILE_NOT_FOUND;                                                  \
+/// ABI 5 brought reading a card's firmware and lines on the console, which linux.c uses.
+#ifndef DOS64_LINK_ABI
+#define DOS64_LINK_ABI 5
+#endif
+
+#ifndef DOS64_LINK_SWITCHES
+#define DOS64_LINK_SWITCHES NULL
+#endif
+
+#define module_pci_driver(driver)                                                                           \
+    const char dos64_link_name[] = DOS64_LINK_NAME;                                                         \
+    int        DriverEntry(const dos64_driver_info *info)                                                   \
+    {                                                                                                       \
+        if(info->abi < DOS64_LINK_ABI)                                                                      \
+        {                                                                                                   \
+            dos64k_print("%s.SYS: needs a DOS64 kernel of driver ABI %u or later; this one is of ABI %u",   \
+                         dos64_link_name, (unsigned)DOS64_LINK_ABI, info->abi);                             \
+            return -DOS64_E_NOT_SUPPORTED;                                                                  \
+        }                                                                                                   \
+        if(!dos64_parse_arguments(info->arguments, DOS64_LINK_SWITCHES)) return -DOS64_E_INVALID_PARAMETER; \
+        int cards = pci_register_driver(&(driver));                                                         \
+        if(cards <= 0) dos64k_log("%s: no card found", (driver).name);                                      \
+        return cards > 0 ? 0 : -DOS64_E_FILE_NOT_FOUND;                                                     \
     }
 
 #endif  // DOS64_LINUX_COMPAT_H

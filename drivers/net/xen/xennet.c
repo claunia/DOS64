@@ -491,7 +491,7 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    dos64_parse_arguments(info->arguments);
+    if(!dos64_parse_arguments(info->arguments, NULL)) return -DOS64_E_INVALID_PARAMETER;
 
     if(!xen_init()) return -DOS64_E_FILE_NOT_FOUND;
 

@@ -2754,7 +2754,12 @@ CSR7 cleared for good), and runs a poll that the deferred work queue has no room
 Broadcom's BCM5700 to BCM5704, whose MSI Linux does not trust. Driver ABI 19 adds `dos64k_pci_no_msi(index)`, which a
 driver calls on a function it claimed, before `dos64k_pci_interrupt()`: that call then leaves MSI-X and MSI off (turning
 MSI off if it was on), logs that the driver asked for it, and takes the INTx line, or polls where `_PRT` routes none.
-The kernel never reads drivers' command lines: the driver's `DriverEntry` reads its own and flags the kernel.
+The kernel never reads drivers' command lines: the driver's `DriverEntry` reads its own and flags the kernel. The
+Linux driver interface's `DriverEntry` now refuses a switch its driver does not take, as `NE2000.SYS`, `WD8003.SYS` and
+`RAMDRIVE.SYS` already did, instead of ignoring it: the driver says which switch and what it takes, and does not load.
+A driver of the interface names its own switches with `DOS64_LINK_SWITCHES` and the oldest driver ABI it works with
+with `DOS64_LINK_ABI`. `NE2000.SYS` reads its switches before it takes its PCI cards, so that a wrong one no longer
+leaves them registered behind a failed `DriverEntry`. The Wi-Fi drivers still ignore switches they do not know.
 
 ### D146: mbedTLS 3.6 in the SDK, with entropy from the processor and a TLS client over DOS64's sockets
 

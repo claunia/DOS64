@@ -716,15 +716,13 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    dos64_parse_arguments(info->arguments);
-
-    int         cards = pci_register_driver(&ne2000_driver);
+    // The switches are read before any card is taken, so that /Q holds for PCI cards too, and a wrong switch leaves no
+    // card behind.
+    int         cards = 0;
     unsigned    count = 0;
     u16         ports[ISA_MAX];
     int         irqs[ISA_MAX];
     const char *s = info->arguments ? info->arguments : "";
-
-    if(cards < 0) cards = 0;
 
     while(*s)
     {
@@ -770,6 +768,8 @@ int DriverEntry(const dos64_driver_info *info)
             return -DOS64_E_INVALID_PARAMETER;
         }
     }
+
+    if((cards = pci_register_driver(&ne2000_driver)) < 0) cards = 0;
 
     for(unsigned i = 0; i < count; i++)
         if(add_isa(i, ports[i], irqs[i])) cards++;

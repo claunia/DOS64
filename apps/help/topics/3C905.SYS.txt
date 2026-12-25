@@ -31,6 +31,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   can be had, the system polls the card.
 * TG3.SYS takes the address the card's boot code left, and has been tried
   on emulated BCM5701 and BCM5704 cards only.
+* A switch a driver does not take is an error: the driver says so and
+  does not load.
 * TULIP.SYS leaves the media selection as the card's firmware set it, and
   takes the link as up.
 
