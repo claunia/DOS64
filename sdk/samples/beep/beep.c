@@ -11,7 +11,8 @@
  * @brief Beeps on the PC speaker and the sound card at once, as dos64_beep() sounds them: a tone of a given pitch and
  * length, and a tune of them, written as notes.
  *
- * BEEP plays the tune; BEEP hz milliseconds sounds one tone.
+ * BEEP sounds a test tone of 400 Hz, then plays the tune; BEEP hz [milliseconds] sounds one tone, of half a second
+ * unless told.
  */
 
 #include <stdio.h>
@@ -40,9 +41,9 @@ static unsigned pitch(int semitones_from_a4)
 
 int main(int argc, char **argv)
 {
-    if(argc == 3)
+    if(argc >= 2)
     {
-        unsigned hz = (unsigned)atoi(argv[1]), milliseconds = (unsigned)atoi(argv[2]);
+        unsigned hz = (unsigned)atoi(argv[1]), milliseconds = argc > 2 ? (unsigned)atoi(argv[2]) : 500;
 
         printf("%u Hz for %u ms\n", hz, milliseconds);
         tone(hz, milliseconds);
@@ -54,6 +55,11 @@ int main(int argc, char **argv)
     static const int  steps[] = {['C' - 'A'] = -9, ['D' - 'A'] = -7, ['E' - 'A'] = -5, ['F' - 'A'] = -4,
                                  ['G' - 'A'] = -2, ['A' - 'A'] = 0,  ['B' - 'A'] = 2};
     const unsigned    eighth  = 150;
+
+    // A test tone first, at 400 Hz, which is easy on the ears.
+    printf("A test tone of 400 Hz for half a second\n");
+    tone(400, 500);
+    tone(0, 250);
 
     printf("Ode to Joy, on the PC speaker and the sound card\n");
 

@@ -57,7 +57,9 @@ GRDEMO    Points, lines, rectangles, circles, an ellipse, fills, a palette
           and text in VGA's 320x200 mode of 256 colours.
           dos64_video_set_mode, dos64_video_map_screen, dos64_video_set_dac,
           dos64_video_present.
-BEEP      A tune on the PC speaker and the sound card; BEEP hz ms one tone.
+BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
+          sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
+          BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.
           dos64_beep, dos64_sleep.
 TONE      The audio devices listed, then a sine, a square, a triangle and a
           sawtooth wave played through a stream; TONE hz at another pitch.
