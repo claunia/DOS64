@@ -296,6 +296,23 @@ static sap_rect api_window_content(void *ctx, sap_window *w)
     return r;
 }
 
+/* ----- Draw target and messages (D402). */
+
+static void api_draw_set_window(void *ctx, sap_window *w)
+{
+    host_draw_set_window((host_program *)ctx, w);
+}
+
+static void api_draw_clear_window(void *ctx)
+{
+    host_draw_clear_window((host_program *)ctx);
+}
+
+static void api_send_message(void *ctx, sap_window *target, const void *data, int size)
+{
+    host_send_message((host_program *)ctx, target, data, size);
+}
+
 /* ----- Menus and dialogs. */
 
 static void api_menu_bar_set(void *ctx, const sap_object *tree)
@@ -404,6 +421,10 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->window_size       = api_window_size;
     api->window_set_title  = api_window_set_title;
     api->window_content    = api_window_content;
+
+    api->draw_set_window   = api_draw_set_window;
+    api->draw_clear_window = api_draw_clear_window;
+    api->send_message      = api_send_message;
 
     api->menu_bar_set  = api_menu_bar_set;
     api->dialog_run    = api_dialog_run;

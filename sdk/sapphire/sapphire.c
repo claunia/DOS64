@@ -382,6 +382,24 @@ void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
     h->api->event_timer(h->api->ctx, timer_id, milliseconds);
 }
 
+void sap_send_message(sap_handle *h, sap_window *target, const void *data, int size)
+{
+    if(!h || !h->api->send_message) return;
+    h->api->send_message(h->api->ctx, target, data, size);
+}
+
+void sap_draw_set_window(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->draw_set_window) return;
+    h->api->draw_set_window(h->api->ctx, w);
+}
+
+void sap_draw_clear_window(sap_handle *h)
+{
+    if(!h || !h->api->draw_clear_window) return;
+    h->api->draw_clear_window(h->api->ctx);
+}
+
 // ----- Controls
 
 void sap_menu_bar_set(sap_handle *h, const sap_object *tree)

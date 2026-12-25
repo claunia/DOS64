@@ -105,6 +105,15 @@ extern "C"
     /** Tells the host the program has finished drawing the rectangle @p r; the host presents it. */
     void sap_draw_flush(sap_handle *h, sap_rect r);
 
+    /* ----- Draw target (D402). */
+
+    /** Sets the draw target to @p w's content area: drawing is clipped to the window's visible content
+     *  rectangle, in the window's content coordinates. */
+    void sap_draw_set_window(sap_handle *h, sap_window *w);
+
+    /** Clears the draw target: drawing goes to the whole screen again. */
+    void sap_draw_clear_window(sap_handle *h);
+
     /* ----- Additional operations for MAXVIEW's compatibility layer (D402). */
 
     /** The colour of the pixel at @p x, @p y. */

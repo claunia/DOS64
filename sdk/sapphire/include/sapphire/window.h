@@ -70,6 +70,10 @@ extern "C"
     /** Sets a timer that sends SAP_EVENT_TIMER every @p milliseconds; 0 stops it. */
     void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds);
 
+    /** Sends a message to another program's window (D402): the target program receives SAP_EVENT_MESSAGE with
+     *  @p data of @p size bytes when it next waits for events. */
+    void sap_send_message(sap_handle *h, sap_window *target, const void *data, int size);
+
 #ifdef __cplusplus
 }
 #endif

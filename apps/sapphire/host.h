@@ -131,6 +131,15 @@ extern "C"
     void host_window_set_title(host_program *p, void *w, const char *title);
     void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height);
 
+    /* ----- Draw target (D402). */
+
+    void host_draw_set_window(host_program *p, void *w);
+    void host_draw_clear_window(host_program *p);
+
+    /* ----- Inter-program messages (D402). */
+
+    void host_send_message(host_program *p, void *target, const void *data, int size);
+
     /* ----- Menus and dialogs. */
 
     void host_menu_bar_set(host_program *p, const void *tree);

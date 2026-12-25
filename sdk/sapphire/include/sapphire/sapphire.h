@@ -214,6 +214,15 @@ extern "C"
         void (*window_set_title)(void *ctx, sap_window *w, const char *title);
         sap_rect (*window_content)(void *ctx, sap_window *w);
 
+        /* ----- Draw target (D402): drawing goes to a window's content area, clipped to its visible part. */
+
+        void (*draw_set_window)(void *ctx, sap_window *w);
+        void (*draw_clear_window)(void *ctx);
+
+        /* ----- Inter-program messages (D402). */
+
+        void (*send_message)(void *ctx, sap_window *target, const void *data, int size);
+
         /* ----- Menus and dialogs. */
 
         void (*menu_bar_set)(void *ctx, const sap_object *tree);

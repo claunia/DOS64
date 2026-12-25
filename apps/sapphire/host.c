@@ -95,6 +95,22 @@ struct host_program
     int          wobble_amplitude;  ///< The current offset in Sapphire pixels; 0 when not wobbling.
     int          wobble_phase;      ///< The oscillation's phase, advancing each tick.
 
+    /* Draw target (D402): when set, drawing is clipped to this window's content area. */
+    sap_window  *draw_window;
+
+    /* Dirty rectangle tracking (D402): regions that need redrawing. */
+    sap_rect     dirty[16];
+    int          dirty_count;
+
+    /* Inter-program message queue (D402): messages waiting for delivery. */
+    struct host_message
+    {
+        sap_window *target;
+        void       *data;
+        int         size;
+        struct host_message *next;
+    } *messages;
+
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
 
@@ -211,6 +227,14 @@ void host_program_free(host_program *p)
         struct host_save *dead = p->saves;
         p->saves = dead->next;
         free(dead->pixels);
+        free(dead);
+    }
+
+    while(p->messages)
+    {
+        struct host_message *dead = p->messages;
+        p->messages = dead->next;
+        free(dead->data);
         free(dead);
     }
 
@@ -850,6 +874,11 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
     e.rect   = rect;
     sap_event_queue_push(p->program_events, &e);
 }
+
+/* Forward declarations for functions defined later (D402). */
+static void deliver_messages(host_program *p);
+static void draw_desktop(host_program *p);
+static void mark_dirty(host_program *p, sap_rect r);
 
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
  *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request.
@@ -1502,6 +1531,13 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
     for(;;)
     {
+        /* Resets the draw clip: the program sets its own after this returns (D402). */
+        if(p->draw_window) host_draw_clear_window(p);
+        else sap_surface_unclip(&p->screen);
+
+        /* Delivers queued inter-program messages (D402). */
+        if(p->messages) deliver_messages(p);
+
         /* Advances the wobble animation (D402). */
         if(p->wobble_amplitude > 0)
         {
@@ -1609,16 +1645,29 @@ void host_window_top(host_program *p, void *w)
 
 void host_window_move(host_program *p, void *w, int x, int y)
 {
-    (void)p;
+    if(!w) return;
 
-    if(w) sap_window_move((sap_window *)w, x, y);
+    /* Marks the old and new positions as dirty (D402). */
+    sap_rect old = sap_window_rect((sap_window *)w);
+    mark_dirty(p, old);
+
+    sap_window_move((sap_window *)w, x, y);
+
+    sap_rect new = sap_window_rect((sap_window *)w);
+    mark_dirty(p, new);
 }
 
 void host_window_size(host_program *p, void *w, int width, int height)
 {
-    (void)p;
+    if(!w) return;
 
-    if(w) sap_window_size((sap_window *)w, width, height);
+    sap_rect old = sap_window_rect((sap_window *)w);
+    mark_dirty(p, old);
+
+    sap_window_size((sap_window *)w, width, height);
+
+    sap_rect new = sap_window_rect((sap_window *)w);
+    mark_dirty(p, new);
 }
 
 void host_window_set_title(host_program *p, void *w, const char *title)
@@ -1641,6 +1690,101 @@ void host_window_content(host_program *p, void *w, int *x, int *y, int *width, i
     sap_rect c = sap_window_content((sap_window *)w);
 
     *x = c.x; *y = c.y; *width = c.w; *height = c.h;
+}
+
+/* ----- Draw target (D402). */
+
+void host_draw_set_window(host_program *p, void *w)
+{
+    p->draw_window = (sap_window *)w;
+
+    if(w)
+    {
+        /* Clips drawing to the window's content area, in desktop coordinates (D402). */
+        sap_rect wr = sap_window_rect((sap_window *)w);
+        sap_rect c  = sap_window_content((sap_window *)w);
+        sap_surface_clip(&p->screen, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h});
+    }
+}
+
+void host_draw_clear_window(host_program *p)
+{
+    p->draw_window = NULL;
+    sap_surface_unclip(&p->screen);
+}
+
+/* ----- Inter-program messages (D402). */
+
+void host_send_message(host_program *p, void *target, const void *data, int size)
+{
+    if(!target || !data || size <= 0) return;
+
+    struct host_message *m = calloc(1, sizeof(struct host_message));
+
+    if(!m) return;
+
+    m->data = malloc((size_t)size);
+
+    if(!m->data)
+    {
+        free(m);
+        return;
+    }
+
+    memcpy(m->data, data, (size_t)size);
+    m->target = (sap_window *)target;
+    m->size = size;
+    m->next = p->messages;
+    p->messages = m;
+}
+
+/** Delivers queued messages whose target is the current program's window (D402). */
+static void deliver_messages(host_program *p)
+{
+    struct host_message **link = &p->messages;
+
+    while(*link)
+    {
+        struct host_message *m = *link;
+
+        /* Delivers messages addressed to any of the program's windows;
+         * in the single-program model, that is every window. */
+        sap_event e = {0};
+        e.kind = SAP_EVENT_MESSAGE;
+        e.window = m->target;
+        e.data = m->data;
+        e.data_size = m->size;
+        sap_event_queue_push(p->program_events, &e);
+
+        *link = m->next;
+        free(m->data);
+        free(m);
+    }
+}
+
+/** Adds a rectangle to the dirty list, merging with an existing one when they overlap (D402). */
+static void mark_dirty(host_program *p, sap_rect r)
+{
+    if(r.w <= 0 || r.h <= 0) return;
+
+    /* Merges with an overlapping dirty rectangle. */
+    for(int i = 0; i < p->dirty_count; i++)
+    {
+        sap_rect d = p->dirty[i];
+
+        if(r.x < d.x + d.w && r.x + r.w > d.x && r.y < d.y + d.h && r.y + r.h > d.y)
+        {
+            int x0 = r.x < d.x ? r.x : d.x;
+            int y0 = r.y < d.y ? r.y : d.y;
+            int x1 = r.x + r.w > d.x + d.w ? r.x + r.w : d.x + d.w;
+            int y1 = r.y + r.h > d.y + d.h ? r.y + r.h : d.y + d.h;
+            p->dirty[i] = (sap_rect){x0, y0, x1 - x0, y1 - y0};
+            return;
+        }
+    }
+
+    if(p->dirty_count < 16)
+        p->dirty[p->dirty_count++] = r;
 }
 
 /* ----- Menus and dialogs. */
