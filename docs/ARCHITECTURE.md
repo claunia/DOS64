@@ -5000,10 +5000,8 @@ was called with A: from B: and B: from A: and DOS's line did not show.
 ### D269: Sapphire draws in true colour at the display's resolution, with outline fonts, colour icons and themes
 
 2026-12-21. Amended 2026-12-25: outline fonts render through FreeType (FTL license, vendored in
-`third_party/freetype`) instead of stb_truetype, with the font's hinting bytecode run (interpreter v35),
-because unhinted rendering gave grey mush at UI sizes; FreeType is linked into SAPPHIRE.EXE and the host
-tests only, never into the bindings programs link, so the licence constraint below is unchanged for
-programs. The stb_truetype wording below is kept for the record. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
+`third_party/freetype`) with the font's hinting bytecode run (interpreter v35), linked into SAPPHIRE.EXE
+and the host tests only, never into the bindings programs link. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
 the kernel a GOP framebuffer of 32 bits a pixel, often 1920x1080 or 3840x2160, that cannot change mode (D012, D076).
 VGA's 640x480 in 16 colours, which MAXVIEW draws in, is a surface the kernel scales by the largest whole number that
 fits: on a 30" 3840x2160 display, 147 pixels an inch, a pixel becomes a block of 4x4, 0.7 mm wide, where a 14" VGA
@@ -5012,8 +5010,9 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 - **Licence:** Sapphire is linked into the programs built with the SDK, ports of GEM's programs and others of any
   licence, so it is under the SDK runtime's Apache-2.0 WITH LLVM-exception (D027), as are its header and resources.
   MAXVIEW's code that becomes Sapphire's takes that licence as it moves into `lib/sapphire`; MAXVIEW itself stays
-  GPL-3.0-or-later. What Sapphire links must allow it: stb_truetype does, FreeType and HarfBuzz stay outside it, for
-  the programs that want them.
+  GPL-3.0-or-later. What Sapphire links must allow it: its outline renderer, FreeType (FTL license), is
+  linked into SAPPHIRE.EXE and the host tests only, never into the bindings programs link (D403); HarfBuzz
+  stays outside it, for the programs that want them.
 - **Colour:** a colour is red, green, blue and alpha, 8 bits each, in every call, whatever the display's depth.
   Surfaces are in the display's format, or indexed with a palette for the classic modes, where colours are taken to
   the nearest entry. GEM's 16 colours are named colours. The writing modes stay (replace, transparent, XOR, reverse
@@ -5025,15 +5024,14 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
   pixel by the scale, and look as on VGA; outline text, lines, curves and images are drawn at the display's own
   pixels, and are sharp. A scale of 1 on a 640x480 surface is what MAXVIEW shows now.
 - **Fonts:** bitmap fonts, the console's 8x16 and 8x8 in the code page and others in GEM's style, and outline fonts,
-  TrueType and OpenType, drawn by stb_truetype (MIT or public domain): it reads TrueType's and CFF's outlines, font
-  collections and the `GPOS` table's kerning, where today's fonts keep it, and draws glyphs with grey edges.
-  libschrift, smaller and more careful with bad files, reads only TrueType's outlines and the old `kern` table, so it
-  would kern no recent font and refuse every `.otf` one; FreeType is far larger and its licence has an advertising
-  clause. stb_truetype trusts its files, so Sapphire checks a font's tables before giving it to it (their offsets
-  and lengths within the file, glyphs' within `glyf`, how deep composite glyphs go), and the check is fuzzed on the
-  host with libFuzzer. Nothing is hinted: at a scale of 2 or more, text 8 of Sapphire's pixels tall is 16 or more of
-  the display's, where grey edges do without hinting; small text at scale 1 takes bitmap fonts. Text is not shaped:
-  scripts that need it are for programs with HarfBuzz.
+  TrueType and OpenType with TrueType (glyf) outlines, drawn by FreeType (FTL license, vendored in
+  `third_party/freetype`): it reads TrueType's outlines and font collections, runs the font's hinting bytecode
+  (classic v35 interpreter) so stems snap to the pixel grid and small text stays crisp and dark, and draws glyphs
+  with grey edges; `GPOS` kerning is parsed by Sapphire itself (PairPos formats 1 and 2), where today's fonts keep
+  it. CFF-based OpenType is refused, its tables not checked. Sapphire checks a font's tables before giving it to
+  the renderer (their offsets and lengths within the file, glyphs' within `glyf`, how deep composite glyphs go),
+  and the check is fuzzed on the host with libFuzzer. The default outline font renders at its native 8-pixel em,
+  the size MAXVIEW's layout was built for. Text is not shaped: scripts that need it are for programs with HarfBuzz.
 - **The fonts that come with DOS64:** GEM's own bitmap fonts, its system font and GDOS's Swiss and Dutch in their
   sizes, released under the GPL with GEM's sources in 1999 (version 2 only, as FreeGEM gives it), imported in
   `third_party/gem-fonts` and converted to Sapphire's format by a host tool. They are files of their own, read at run

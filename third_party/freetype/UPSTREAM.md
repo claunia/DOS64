@@ -24,8 +24,8 @@
     ClearType-oriented subpixel mode.
   - The CMake build is invoked with `FT_DISABLE_ZLIB/BZIP2/PNG/HARFBUZZ/BROTLI` set, so no
     external compression or shaping library is needed.
-- **Used by**: Sapphire's TrueType text rendering (`lib/sapphire/src/font.c`), replacing
-  stb_truetype, which does no hinting and rendered small outline text as grey mush. FreeType
-  runs the font's own TrueType hinting bytecode (interpreter v35), which snaps stems to the
-  pixel grid — the same rendering an OS gives. Compiled into SAPPHIRE.EXE and the host unit
-  tests only; the SDK bindings `.APP` programs link never see it (D269, D403).
+- **Used by**: Sapphire's TrueType text rendering (`lib/sapphire/src/font.c`). FreeType runs
+  the font's own TrueType hinting bytecode (interpreter v35), which snaps stems to the pixel grid
+  — crisp dark text at UI sizes, where unhinted rendering gave grey mush. Compiled into
+  SAPPHIRE.EXE and the host unit tests only; the SDK bindings `.APP` programs link never see it
+  (D269, D403).
