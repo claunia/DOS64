@@ -12325,3 +12325,34 @@ volume without one asks nothing, and the logon's password is never sent as the v
 2026-12-25, how NET names an AFP server. D397's paragraph of this date settles it: `afp://server` (with the URL's user,
 method and port) in NET VIEW, NET TIME and NET PASSWORD, `server:` remaining NFS's; NET checks an `afp://` name's
 escapes and port and refuses a password in it before AFP.IFS is asked.
+
+2026-12-25, AFP 3's volumes, directories, files and forks. `afpcall.c` makes the calls, each a directory ID and one
+name of that directory as the server spells it: FPGetSrvrParms, FPOpenVol, FPCloseVol, FPGetVolParms, FPFlush,
+FPEnumerateExt2 (FPEnumerateExt on AFP 3.0, FPEnumerate on AFP 2), FPGetFileDirParms, FPSetFileDirParms,
+FPSetFileParms, FPSetDirParms, FPOpenFork (the data fork, with its deny modes), FPReadExt and FPWriteExt (FPRead and
+FPWrite on AFP 2, their 32-bit offsets checked before anything is sent), FPFlushFork, FPCloseFork, FPGetForkParms,
+FPSetForkParms (the data fork's length, in place), FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename, FPRename and
+FPByteRangeLockExt (FPByteRangeLock on AFP 2); reads and writes larger than the session's buffer or the server's
+quantum take as many requests as they need. A volume FPGetSrvrParms marks with a password whose FPOpenVol is refused
+gives AFP_E_VOLUME_PASSWORD, which AFP.IFS turns into NET USE's question, as the user chose. `afpname.c` turns names
+into the server's spelling and back; AFP 3's are decomposed by lib/nls's `nls_utf8_decompose()` and composed by
+`nls_utf8_compose()`, whose tables `tools/nls/gen_normalize.py` generates from Python's `unicodedata` (Unicode 16.0):
+757 canonical mappings of the characters of DOS64's code pages and of what they decompose into, and the combining
+classes of their marks. They are unit tested on sessions recorded with Netatalk 4.6.2's afpd on AFP3.3 and AFPX03,
+each scenario a function the recorder and the tests share, the session's buffer 4096 bytes so that reads, writes and
+listings take several requests. What the server showed:
+
+- **The Ext listings' entries have a 16-bit length**, counting itself, then the directory flag and a pad byte, where
+  the reference draws an 8-bit one; FPEnumerate's is 8-bit, then the flag.
+- **The UTF-8 name parameter is six bytes**: the offset of the name, then four bytes of zeros; at the offset, the text
+  encoding hint, a 16-bit length and the name.
+- **Names come decomposed** (Netatalk turns its Linux file system's precomposed `Café crème.txt` into `Cafe` and
+  combining marks) and are found by their decomposed spelling; AFP.IFS keeps the server's spelling of each name to send
+  it back.
+- **Dates count from 2000**: content.py's 2026-12-24 12:00:00 UTC is 851,428,800.
+- **The volume password**: FPGetSrvrParms flags the volume (0x80), FPOpenVol without the password or with a wrong one
+  is kFPAccessDenied, and its reply does not set the volume attribute kHasVolumePassword.
+- **What DOS's calls lean on**: a soft FPCreateFile of an existing file is kFPObjectExists; a second open with
+  write access of a fork opened with DenyWrite is kFPDenyConflict; an overlapping lock on the same fork is
+  kFPRangeOverlap and unlocking a range not locked kFPRangeNotLocked; the Finder information stays through
+  FPSetForkParms' truncation, FPRename and FPMoveAndRename.

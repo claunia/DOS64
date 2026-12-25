@@ -2398,7 +2398,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         FPLogin, FPLoginExt, FPLoginCont, FPLogout and FPChangePassword; the strongest one both the server and AFP.IFS
         know taken, or the one `NET USE` names; unit tested on RFC 2144's and DES's vectors and on exchanges recorded
         with Netatalk
-  - [ ] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
+  - [x] Volumes and directories: FPOpenVol, FPEnumerateExt2, FPGetFileDirParms and FPSetFileDirParms, catalog nodes
         by directory ID, AFP 3's UTF-8 names, decomposed going out and composed coming in by a table of lib/nls's of
         the decompositions of the characters DOS64's code pages hold; files: FPOpenFork on the data fork, FPReadExt and
         FPWriteExt with 64-bit offsets, FPSetForkParms, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename,

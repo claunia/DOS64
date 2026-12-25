@@ -150,4 +150,90 @@
 #define AFP_LONG_NAME  2
 #define AFP_UTF8_NAME  3
 
+// FPGetSrvrParms' volume flags.
+#define AFP_SRVR_VOLUME_HAS_CONFIG   0x01  ///< An Apple II configuration file, which AFP.IFS ignores.
+#define AFP_SRVR_VOLUME_HAS_PASSWORD 0x80  ///< The volume has a password of its own (FPOpenVol's).
+
+// Volume bitmap: the parameters FPOpenVol and FPGetVolParms give.
+#define AFP_VOL_ATTRIBUTES      0x0001
+#define AFP_VOL_SIGNATURE       0x0002
+#define AFP_VOL_CREATE_DATE     0x0004
+#define AFP_VOL_MOD_DATE        0x0008
+#define AFP_VOL_BACKUP_DATE     0x0010
+#define AFP_VOL_ID              0x0020
+#define AFP_VOL_BYTES_FREE      0x0040
+#define AFP_VOL_BYTES_TOTAL     0x0080
+#define AFP_VOL_NAME            0x0100
+#define AFP_VOL_EXT_BYTES_FREE  0x0200  ///< AFP 2.2 and later.
+#define AFP_VOL_EXT_BYTES_TOTAL 0x0400  ///< AFP 2.2 and later.
+#define AFP_VOL_BLOCK_SIZE      0x0800
+
+// Volume attributes.
+#define AFP_VOL_READ_ONLY           0x0001
+#define AFP_VOL_HAS_PASSWORD        0x0002
+#define AFP_VOL_SUPPORTS_FILE_IDS   0x0004
+#define AFP_VOL_SUPPORTS_CAT_SEARCH 0x0008
+#define AFP_VOL_BLANK_ACCESS_PRIVS  0x0010
+#define AFP_VOL_SUPPORTS_UNIX_PRIVS 0x0020
+#define AFP_VOL_SUPPORTS_UTF8_NAMES 0x0040
+#define AFP_VOL_NO_NETWORK_USER_IDS 0x0080
+#define AFP_VOL_CASE_SENSITIVE      0x1000
+
+// Volume signatures.
+#define AFP_VOL_FLAT           1
+#define AFP_VOL_FIXED_DIRID    2
+#define AFP_VOL_VARIABLE_DIRID 3
+
+// File and directory bitmap.
+#define AFP_FD_ATTRIBUTES          0x0001
+#define AFP_FD_PARENT_DIR_ID       0x0002
+#define AFP_FD_CREATE_DATE         0x0004
+#define AFP_FD_MOD_DATE            0x0008
+#define AFP_FD_BACKUP_DATE         0x0010
+#define AFP_FD_FINDER_INFO         0x0020
+#define AFP_FD_LONG_NAME           0x0040
+#define AFP_FD_SHORT_NAME          0x0080
+#define AFP_FD_NODE_ID             0x0100
+#define AFP_FD_UTF8_NAME           0x2000  ///< AFP 3; AFP 2's ProDOS information.
+#define AFP_FD_UNIX_PRIVS          0x8000  ///< AFP 3.
+#define AFP_DIR_OFFSPRING_COUNT    0x0200
+#define AFP_DIR_OWNER_ID           0x0400
+#define AFP_DIR_GROUP_ID           0x0800
+#define AFP_DIR_ACCESS_RIGHTS      0x1000
+#define AFP_FILE_DATA_FORK_LEN     0x0200
+#define AFP_FILE_RSRC_FORK_LEN     0x0400
+#define AFP_FILE_EXT_DATA_FORK_LEN 0x0800  ///< AFP 3.
+#define AFP_FILE_LAUNCH_LIMIT      0x1000
+#define AFP_FILE_EXT_RSRC_FORK_LEN 0x4000  ///< AFP 3.
+
+// File and directory attributes.
+#define AFP_ATTR_INVISIBLE      0x0001
+#define AFP_ATTR_MULTI_USER     0x0002
+#define AFP_ATTR_SYSTEM         0x0004
+#define AFP_ATTR_D_ALREADY_OPEN 0x0008
+#define AFP_ATTR_R_ALREADY_OPEN 0x0010
+#define AFP_ATTR_WRITE_INHIBIT  0x0020
+#define AFP_ATTR_BACKUP_NEEDED  0x0040
+#define AFP_ATTR_RENAME_INHIBIT 0x0080
+#define AFP_ATTR_DELETE_INHIBIT 0x0100
+#define AFP_ATTR_COPY_PROTECT   0x0400
+#define AFP_ATTR_SET_CLEAR      0x8000  ///< Set: the bits given are set; clear: they are cleared.
+
+// FPOpenFork's access modes.
+#define AFP_ACCESS_READ       0x0001
+#define AFP_ACCESS_WRITE      0x0002
+#define AFP_ACCESS_DENY_READ  0x0010
+#define AFP_ACCESS_DENY_WRITE 0x0020
+
+#define AFP_FORK_RESOURCE  0x80  ///< FPOpenFork's flag: the resource fork.
+#define AFP_CREATE_HARD    0x80  ///< FPCreateFile's flag: replace a file of the same name.
+#define AFP_WRITE_FROM_END 0x80  ///< FPWrite's flag: the offset counts from the fork's end.
+#define AFP_LOCK_UNLOCK    0x01  ///< FPByteRangeLock's flags: unlock the range,
+#define AFP_LOCK_FROM_END  0x80  ///< and count the offset from the fork's end.
+
+#define AFP_ROOT_PARENT_ID 1  ///< The root directory's parent.
+#define AFP_ROOT_DIR_ID    2  ///< The root directory, on a volume of fixed directory IDs.
+
+#define AFP_TIME_NEVER ((int32_t)0x80000000)  ///< A date that was never set.
+
 #endif  // DOS64_AFP_AFPPROTO_H
