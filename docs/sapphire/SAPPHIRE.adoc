@@ -17,8 +17,8 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The Sapphire book (D251, D269, D343, D344): the guide to DOS64's library for graphical programs, its
-// components, the .SRS resource script language, the SRSC resource compiler and the rsc2srs GEM .RSC
-// converter, and the reference of the Sapphire bindings.
+// components, its fonts, the .SRS resource script language, the SRSC resource compiler and the rsc2srs GEM
+// .RSC converter, and the reference of the Sapphire bindings.
 
 = Sapphire Guide and Reference
 :doctype: book
@@ -31,6 +31,7 @@
 include::introduction.adoc[]
 include::architecture.adoc[]
 include::programs.adoc[]
+include::fonts.adoc[]
 include::resources.adoc[]
 include::srs-language.adoc[]
 include::srsc.adoc[]
