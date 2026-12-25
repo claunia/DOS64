@@ -25,7 +25,7 @@
 #ifndef MAXVIEW_GRID_H
 #define MAXVIEW_GRID_H
 
-#include "sap_compat.h"
+#include "surface.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -38,20 +38,20 @@ extern "C"
 
     typedef struct
     {
-        gfx_rect area;
+        sap_rect area;
         int      cell_w, cell_h;
         int      columns;  ///< Cells across.
         int      rows;     ///< Rows that fit, whole.
     } grid;
 
     /** Icons in @p area, as many across as fit; text, a line each, when @p text. */
-    grid grid_make(gfx_rect area, bool text);
+    grid grid_make(sap_rect area, bool text);
 
     /** Rows @p count items take. */
     int grid_total_rows(const grid *g, int count);
 
     /** Where item @p index is drawn with row @p top at the top; partly outside the area at its bottom edge. */
-    gfx_rect grid_cell(const grid *g, int index, int top);
+    sap_rect grid_cell(const grid *g, int index, int top);
 
     /** The item at @p x, @p y with row @p top at the top, or -1. */
     int grid_at(const grid *g, int top, int count, int x, int y);

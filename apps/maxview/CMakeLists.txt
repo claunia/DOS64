@@ -18,8 +18,8 @@
 #
 #
 # Builds MAXVIEW.APP, DOS64's graphical shell as a Sapphire .APP (D343, D403).
-# Drawing and events go to SAPPHIRE.EXE through the compatibility layer (sap_compat.c),
-# which carries MAXVIEW's gfx_* and input_* calls over the Sapphire bindings (sdk/sapphire).
+# Drawing and events go to SAPPHIRE.EXE through the compatibility layer (surface.c),
+# which carries the surface context over the Sapphire bindings (sdk/sapphire).
 # The PE subsystem is 5341h ("SA"), which COMMAND.COM does not run: SAPPHIRE.EXE loads it
 # with DOS64_SYS_LOAD_MODULE.
 
@@ -31,7 +31,7 @@ set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
 # Names the code page does not spell are shown by their aliases, with lib/shell's listings, as DIR shows them; wildcards
 # match as the kernel's searches do, with lib/fs's names.c.
-add_executable(maxview app_entry.c main.c event.c sap_compat.c apps.c configure.c fs.c grid.c
+add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c fs.c grid.c
                        icons.c items.c ops.c password.c schemes.c settings.c tree.c ui.c view.c
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"

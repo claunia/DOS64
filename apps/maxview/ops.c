@@ -42,13 +42,13 @@
 #define MAX_CHOSEN 512
 #define PATH_BYTES 1024
 
-/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+/** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
-static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
+static sap_font *ensure_font(surface *g, const font_desc *font)
 {
-    gfx_font *f = (gfx_font *)font;
+    font_desc *f = (font_desc *)font;
 
     if(!f->handle && f->glyphs)
         f->handle = sap_font_upload(g->h, f->height, f->glyphs);
@@ -1165,10 +1165,10 @@ static void show_contents(view *v)
         .vbar   = true,
         .hbar   = true
     };
-    gfx_rect area = ui_window_content(&w);
+    sap_rect area = ui_window_content(&w);
     int      rows = area.h / 16, columns = area.w / 8;
 
-    gfx_surface *g  = v->u->g;
+    surface *g  = v->u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     sap_colour   paper_c = g->palette[v->u->theme.paper & 0x0F];

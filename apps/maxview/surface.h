@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file sap_compat.h
+ * @file surface.h
  * @brief MAXVIEW's surface context: the Sapphire connection, screen surface and 16-colour palette (D402, D403).
  *
  * MAXVIEW was written to draw directly on a mapped VGA surface, a byte a pixel. As a Sapphire .APP it cannot: the
@@ -26,8 +26,8 @@
  * and the palette that maps MAXVIEW's 16 colour indices to Sapphire's RGBA), and the font descriptor.
  */
 
-#ifndef MAXVIEW_SAP_COMPAT_H
-#define MAXVIEW_SAP_COMPAT_H
+#ifndef MAXVIEW_SURFACE_H
+#define MAXVIEW_SURFACE_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -64,16 +64,13 @@ extern "C"
         GFX_WHITE
     };
 
-    /* gfx_rect is layout-identical to sap_rect; the alias lets sap_rect_* functions take gfx_rect values directly. */
-    typedef sap_rect gfx_rect;
-
     /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
     typedef struct
     {
         int            height;
         const uint8_t *glyphs;
         sap_font      *handle;  ///< The host's font, once uploaded; NULL before.
-    } gfx_font;
+    } font_desc;
 
     /** What is drawn on: the Sapphire screen surface, and the palette colours map through. */
     typedef struct
@@ -82,20 +79,20 @@ extern "C"
         sap_surface *screen;  ///< The host's screen surface.
         sap_colour   palette[16];  ///< GFX_* index to RGBA.
         int          width, height;
-        gfx_rect     clip;
-    } gfx_surface;
+        sap_rect     clip;
+    } surface;
 
     /** Connects to the host and sets up the screen surface and palette. False when the host is not there. */
-    bool gfx_open(gfx_surface *s, sap_handle *h, int width, int height);
+    bool surface_open(surface *s, sap_handle *h, int width, int height);
 
     /** Disconnects from the host. */
-    void gfx_close(gfx_surface *s);
+    void surface_close(surface *s);
 
     /** Shows what was drawn in @p r now. */
-    void gfx_present(gfx_surface *s, gfx_rect r);
+    void surface_present(surface *s, sap_rect r);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // MAXVIEW_SAP_COMPAT_H
+#endif  // MAXVIEW_SURFACE_H

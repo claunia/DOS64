@@ -32,13 +32,13 @@
 
 #define BOX          17  ///< Close, resize and scroll arrow boxes, and scroll bars' width.
 
-/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+/** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
-static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
+static sap_font *ensure_font(surface *g, const font_desc *font)
 {
-    gfx_font *f = (gfx_font *)font;
+    font_desc *f = (font_desc *)font;
 
     if(!f->handle && f->glyphs)
         f->handle = sap_font_upload(g->h, f->height, f->glyphs);
@@ -66,9 +66,9 @@ ui_theme ui_default_theme(void)
 }
 
 /** Fills @p r with the ui_fill @p f, through Sapphire (D402). */
-static void fill(ui *u, gfx_rect r, const ui_fill *f)
+static void fill(ui *u, sap_rect r, const ui_fill *f)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
 
@@ -77,9 +77,9 @@ static void fill(ui *u, gfx_rect r, const ui_fill *f)
 }
 
 /** Greys out what was drawn in @p r in colour @p ink: every other one of its pixels becomes @p paper. */
-static void dim(ui *u, gfx_rect r, uint8_t ink, uint8_t paper)
+static void dim(ui *u, sap_rect r, uint8_t ink, uint8_t paper)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     sap_colour   ink_c   = g->palette[ink & 0x0F];
@@ -99,9 +99,9 @@ static void dim(ui *u, gfx_rect r, uint8_t ink, uint8_t paper)
 }
 
 /** A raised box: a black border, the light and dark edges, and the face; corners rounded when asked. */
-static void raised(ui *u, gfx_rect r, bool round)
+static void raised(ui *u, sap_rect r, bool round)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
@@ -110,7 +110,7 @@ static void raised(ui *u, gfx_rect r, bool round)
     sap_colour shadow_c    = g->palette[t->shadow & 0x0F];
     sap_colour paper_c     = g->palette[t->paper & 0x0F];
 
-    fill(u, (gfx_rect){r.x + 1, r.y + 1, r.w - 2, r.h - 2}, &t->face);
+    fill(u, (sap_rect){r.x + 1, r.y + 1, r.w - 2, r.h - 2}, &t->face);
     sap_draw_frame(sh, ss, (sap_rect){r.x, r.y, r.w, r.h}, 1, text_c);
     sap_draw_hline(sh, ss, r.x + 1, r.y + 1, r.w - 3, highlight_c);
     sap_draw_vline(sh, ss, r.x + 1, r.y + 1, r.h - 3, highlight_c);
@@ -128,9 +128,9 @@ static void raised(ui *u, gfx_rect r, bool round)
 }
 
 /** A title in a white box centred in @p r, dimmed when @p dimmed. */
-static void boxed_title(ui *u, gfx_rect r, const char *title, bool boxed, bool dimmed)
+static void boxed_title(ui *u, sap_rect r, const char *title, bool boxed, bool dimmed)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
@@ -143,19 +143,19 @@ static void boxed_title(ui *u, gfx_rect r, const char *title, bool boxed, bool d
 
     sap_draw_text(sh, ss, ensure_font(g, u->font), x, y, title, strlen(title), text_c, TRANS);
 
-    if(dimmed) dim(u, (gfx_rect){x, y, w, UI_LINE}, t->text, t->paper);
+    if(dimmed) dim(u, (sap_rect){x, y, w, UI_LINE}, t->text, t->paper);
 }
 
 // ----- Windows
 
 static int title_height(void) { return BOX; }
 
-gfx_rect ui_window_content(const ui_window *w)
+sap_rect ui_window_content(const ui_window *w)
 {
     int top   = 1 + title_height() + 1 + (w->info ? BOX + 1 : 0);
     int right = w->vbar ? BOX : 0, bottom = w->hbar ? BOX : 0;
 
-    return (gfx_rect){w->r.x + 1, w->r.y + top, w->r.w - 2 - right, w->r.h - top - 1 - bottom};
+    return (sap_rect){w->r.x + 1, w->r.y + top, w->r.w - 2 - right, w->r.h - top - 1 - bottom};
 }
 
 void ui_slider(int track, ui_scroll s, int *start, int *length)
@@ -195,25 +195,25 @@ int ui_slider_first(int track, ui_scroll s, int start)
 }
 
 /** The vertical scroll bar's track, between its arrows. */
-static gfx_rect vtrack(const ui_window *w)
+static sap_rect vtrack(const ui_window *w)
 {
-    gfx_rect c = ui_window_content(w);
+    sap_rect c = ui_window_content(w);
 
-    return (gfx_rect){c.x + c.w, c.y + BOX, BOX, c.h - 2 * BOX};
+    return (sap_rect){c.x + c.w, c.y + BOX, BOX, c.h - 2 * BOX};
 }
 
-static gfx_rect htrack(const ui_window *w)
+static sap_rect htrack(const ui_window *w)
 {
-    gfx_rect c = ui_window_content(w);
+    sap_rect c = ui_window_content(w);
 
-    return (gfx_rect){c.x + BOX, c.y + c.h, c.w - 2 * BOX, BOX};
+    return (sap_rect){c.x + BOX, c.y + c.h, c.w - 2 * BOX, BOX};
 }
 
 ui_part ui_window_part(const ui_window *w, int x, int y)
 {
     if(!sap_rect_contains(w->r, x, y)) return UI_NOWHERE;
 
-    gfx_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
+    sap_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
 
     if(sap_rect_contains(title, x, y))
     {
@@ -223,7 +223,7 @@ ui_part ui_window_part(const ui_window *w, int x, int y)
         return UI_TITLE;
     }
 
-    gfx_rect c = ui_window_content(w);
+    sap_rect c = ui_window_content(w);
 
     if(w->info && y < c.y) return UI_INFO;
 
@@ -231,7 +231,7 @@ ui_part ui_window_part(const ui_window *w, int x, int y)
 
     if(w->vbar && x >= c.x + c.w && y >= c.y && y < c.y + c.h)
     {
-        gfx_rect t = vtrack(w);
+        sap_rect t = vtrack(w);
         int      start, length;
 
         if(y < t.y) return UI_UP;
@@ -247,7 +247,7 @@ ui_part ui_window_part(const ui_window *w, int x, int y)
 
     if(w->hbar && y >= c.y + c.h && x >= c.x && x < c.x + c.w)
     {
-        gfx_rect t = htrack(w);
+        sap_rect t = htrack(w);
         int      start, length;
 
         if(x < t.x) return UI_LEFT;
@@ -265,9 +265,9 @@ ui_part ui_window_part(const ui_window *w, int x, int y)
 }
 
 /** A box with a glyph drawn in it: the close and resize boxes, the scroll arrows. */
-static void glyph_box(ui *u, gfx_rect r, char glyph)
+static void glyph_box(ui *u, sap_rect r, char glyph)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     int          cx = r.x + r.w / 2, cy = r.y + r.h / 2;
@@ -303,9 +303,9 @@ static void glyph_box(ui *u, gfx_rect r, char glyph)
     }
 }
 
-static void scroll_bar(ui *u, gfx_rect track, ui_scroll s, bool vertical)
+static void scroll_bar(ui *u, sap_rect track, ui_scroll s, bool vertical)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
 
@@ -314,22 +314,22 @@ static void scroll_bar(ui *u, gfx_rect track, ui_scroll s, bool vertical)
     fill(u, track, &u->theme.track);
     ui_slider(vertical ? track.h : track.w, s, &start, &length);
 
-    gfx_rect slider = vertical ? (gfx_rect){track.x + 2, track.y + start, track.w - 4, length}
-                               : (gfx_rect){track.x + start, track.y + 2, length, track.h - 4};
+    sap_rect slider = vertical ? (sap_rect){track.x + 2, track.y + start, track.w - 4, length}
+                               : (sap_rect){track.x + start, track.y + 2, length, track.h - 4};
 
     raised(u, slider, false);
 }
 
 void ui_window_draw(ui *u, const ui_window *w)
 {
-    gfx_surface *g  = u->g;
+    surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
     sap_colour text_c  = g->palette[t->text & 0x0F];
     sap_colour paper_c = g->palette[t->paper & 0x0F];
 
-    gfx_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
+    sap_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
 
     sap_draw_frame(sh, ss, (sap_rect){w->r.x, w->r.y, w->r.w, w->r.h}, 1, text_c);
 
@@ -344,11 +344,11 @@ void ui_window_draw(ui *u, const ui_window *w)
                                    paper_c);
     }
 
-    gfx_rect space = title;
+    sap_rect space = title;
 
     if(w->active && w->close)
     {
-        glyph_box(u, (gfx_rect){title.x, title.y, BOX, BOX}, 'c');
+        glyph_box(u, (sap_rect){title.x, title.y, BOX, BOX}, 'c');
         sap_draw_vline(sh, ss, title.x + BOX, title.y, BOX, text_c);
         space.x += BOX + 1;
         space.w -= BOX + 1;
@@ -356,7 +356,7 @@ void ui_window_draw(ui *u, const ui_window *w)
 
     if(w->active && w->resize)
     {
-        glyph_box(u, (gfx_rect){title.x + title.w - BOX, title.y, BOX, BOX}, 'r');
+        glyph_box(u, (sap_rect){title.x + title.w - BOX, title.y, BOX, BOX}, 'r');
         sap_draw_vline(sh, ss, title.x + title.w - BOX - 1, title.y, BOX, text_c);
         space.w -= BOX + 1;
     }
@@ -365,11 +365,11 @@ void ui_window_draw(ui *u, const ui_window *w)
 
     sap_draw_hline(sh, ss, w->r.x, title.y + title.h, w->r.w, text_c);
 
-    gfx_rect c = ui_window_content(w);
+    sap_rect c = ui_window_content(w);
 
     if(w->info)
     {
-        gfx_rect info = {w->r.x + 1, title.y + title.h + 1, w->r.w - 2, BOX};
+        sap_rect info = {w->r.x + 1, title.y + title.h + 1, w->r.w - 2, BOX};
 
         fill(u, info, &t->info);
         sap_draw_text(sh, ss, ensure_font(g, u->font), info.x + 2, info.y, w->info, strlen(w->info), text_c, TRANS);
@@ -379,16 +379,16 @@ void ui_window_draw(ui *u, const ui_window *w)
     if(w->vbar)
     {
         sap_draw_vline(sh, ss, c.x + c.w, c.y, c.h, text_c);
-        glyph_box(u, (gfx_rect){c.x + c.w, c.y, BOX, BOX}, 'u');
-        glyph_box(u, (gfx_rect){c.x + c.w, c.y + c.h - BOX, BOX, BOX}, 'd');
+        glyph_box(u, (sap_rect){c.x + c.w, c.y, BOX, BOX}, 'u');
+        glyph_box(u, (sap_rect){c.x + c.w, c.y + c.h - BOX, BOX, BOX}, 'd');
         scroll_bar(u, vtrack(w), w->v, true);
     }
 
     if(w->hbar)
     {
         sap_draw_hline(sh, ss, c.x, c.y + c.h, c.w, text_c);
-        glyph_box(u, (gfx_rect){c.x, c.y + c.h, BOX, BOX}, 'l');
-        glyph_box(u, (gfx_rect){c.x + c.w - BOX, c.y + c.h, BOX, BOX}, 'g');
+        glyph_box(u, (sap_rect){c.x, c.y + c.h, BOX, BOX}, 'l');
+        glyph_box(u, (sap_rect){c.x + c.w - BOX, c.y + c.h, BOX, BOX}, 'g');
         scroll_bar(u, htrack(w), w->h, false);
     }
 }

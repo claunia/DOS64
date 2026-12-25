@@ -48,7 +48,7 @@ typedef struct
 
 typedef struct
 {
-    gfx_rect r;  ///< Its normal place.
+    sap_rect r;  ///< Its normal place.
     bool     split;
     tree     tree;
     int      tree_focus;  ///< The folder in the selection frame.
@@ -69,7 +69,7 @@ typedef struct
 typedef struct
 {
     ui             *u;
-    const gfx_font *small;  ///< The 8x8 font, for icons' names.
+    const font_desc *small;  ///< The 8x8 font, for icons' names.
     view_window     win[2];
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
@@ -77,7 +77,7 @@ typedef struct
     view_prefs      prefs;
     bool            dimmed;  ///< An accessory has the keyboard: the windows are drawn inactive.
     /// Draws what is over the windows in @p r before it is shown: the accessories. NULL for nothing.
-    void (*overlay)(gfx_rect r);
+    void (*overlay)(sap_rect r);
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
@@ -97,7 +97,7 @@ typedef struct
 } view_state;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
-void view_init(view *v, ui *u, const gfx_font *small);
+void view_init(view *v, ui *u, const font_desc *small);
 
 void view_draw(view *v);
 
@@ -130,7 +130,7 @@ void view_save_state(const view *v, view_state out[2]);
 void view_load_state(view *v, const view_state in[2]);
 
 /** The windows shown, their places on the screen; how many. */
-int view_window_rects(const view *v, gfx_rect out[2]);
+int view_window_rects(const view *v, sap_rect out[2]);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file sap_compat.c
+ * @file surface.c
  * @brief MAXVIEW's surface context: setup, teardown and present, over the Sapphire bindings (D402, D403).
  *
  * The drawing primitives have been converted to sap_draw_* calls at their call sites; what remains here is the
@@ -29,7 +29,7 @@
 
 #include <sapphire/sapphire.h>
 
-#include "sap_compat.h"
+#include "surface.h"
 
 /* ----- The palette: GFX_* index to Sapphire RGBA. GEM's 16 colours. */
 
@@ -52,7 +52,7 @@ static const sap_colour gem_palette[16] = {
     {0xFF, 0xFF, 0xFF, 0xFF},  // GFX_WHITE
 };
 
-bool gfx_open(gfx_surface *s, sap_handle *h, int width, int height)
+bool surface_open(surface *s, sap_handle *h, int width, int height)
 {
     memset(s, 0, sizeof(*s));
 
@@ -63,16 +63,16 @@ bool gfx_open(gfx_surface *s, sap_handle *h, int width, int height)
 
     s->width  = width;
     s->height = height;
-    s->clip   = (gfx_rect){0, 0, width, height};
+    s->clip   = (sap_rect){0, 0, width, height};
 
     memcpy(s->palette, gem_palette, sizeof(gem_palette));
 
     return true;
 }
 
-void gfx_close(gfx_surface *s) { (void)s; }
+void surface_close(surface *s) { (void)s; }
 
-void gfx_present(gfx_surface *s, gfx_rect r)
+void surface_present(surface *s, sap_rect r)
 {
     if(r.w <= 0 || r.h <= 0) return;
     sap_draw_flush(s->h, (sap_rect){r.x, r.y, r.w, r.h});

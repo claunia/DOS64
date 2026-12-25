@@ -27,7 +27,7 @@
 
 #include <stdbool.h>
 
-#include "sap_compat.h"
+#include "surface.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -42,7 +42,7 @@ extern "C"
 
     /** Draws set @p set's application icon, or its document icon when @p document, in the 32x24 cell at @p x, @p y;
      *  white on black when @p inverted. A set out of range is the generic one. */
-    void icons_draw(gfx_surface *g, int set, bool document, int x, int y, bool inverted);
+    void icons_draw(surface *g, int set, bool document, int x, int y, bool inverted);
 
 #ifdef __cplusplus
 }

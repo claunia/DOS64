@@ -24,7 +24,7 @@
 
 #include "grid.h"
 
-grid grid_make(gfx_rect area, bool text)
+grid grid_make(sap_rect area, bool text)
 {
     grid g = {area, text ? area.w : GRID_ICON_W, text ? GRID_TEXT_H : GRID_ICON_H, 1, 0};
 
@@ -47,11 +47,11 @@ grid grid_make(gfx_rect area, bool text)
 
 int grid_total_rows(const grid *g, int count) { return (count + g->columns - 1) / g->columns; }
 
-gfx_rect grid_cell(const grid *g, int index, int top)
+sap_rect grid_cell(const grid *g, int index, int top)
 {
     int row = index / g->columns - top, column = index % g->columns;
 
-    return (gfx_rect){g->area.x + column * g->cell_w, g->area.y + row * g->cell_h, g->cell_w, g->cell_h};
+    return (sap_rect){g->area.x + column * g->cell_w, g->area.y + row * g->cell_h, g->cell_w, g->cell_h};
 }
 
 int grid_at(const grid *g, int top, int count, int x, int y)

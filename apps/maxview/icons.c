@@ -45,7 +45,7 @@ const char *icons_name(int set)
 
 /** A line from @p x0, @p y0 to @p x1, @p y1, in @p ink (a GFX_* index mapped through the surface's palette).
  *  Uses sap_draw_pixel directly; icons are small and always within bounds, so no clip check is needed. */
-static void line(gfx_surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
+static void line(surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
 {
     sap_handle  *h = g->h;
     sap_surface *s = g->screen;
@@ -75,7 +75,7 @@ static void line(gfx_surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
 }
 
 /** Set @p set's sign in the 16x12 box at @p x, @p y. */
-static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t paper)
+static void sign(surface *g, int set, int x, int y, uint8_t ink, uint8_t paper)
 {
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
@@ -219,7 +219,7 @@ static void sign(gfx_surface *g, int set, int x, int y, uint8_t ink, uint8_t pap
 #undef L
 }
 
-void icons_draw(gfx_surface *g, int set, bool document, int x, int y, bool inverted)
+void icons_draw(surface *g, int set, bool document, int x, int y, bool inverted)
 {
     sap_handle  *h = g->h;
     sap_surface *s = g->screen;

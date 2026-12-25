@@ -33,7 +33,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "sap_compat.h"
+#include "surface.h"
 
 #include <sapphire/draw.h>
 
@@ -70,11 +70,11 @@ extern "C"
     /** What drawing needs, and what the user prefers. */
     typedef struct
     {
-        gfx_surface    *g;
-        const gfx_font *font;
+        surface    *g;
+        const font_desc *font;
         ui_theme        theme;
         bool            click_menus;  ///< Menus drop down when their title is clicked, not touched.
-        void (*present)(gfx_rect r);  ///< Shows what was drawn; NULL in the tests.
+        void (*present)(sap_rect r);  ///< Shows what was drawn; NULL in the tests.
     } ui;
 
     /** The default theme, ViewMAX's Colour scheme: blue desktop, cyan and grey raised things, black on white. */
@@ -110,7 +110,7 @@ extern "C"
 
     typedef struct
     {
-        gfx_rect    r;
+        sap_rect    r;
         const char *title;
         const char *info;  ///< The information line under the title, or NULL for none.
         bool        active;
@@ -120,7 +120,7 @@ extern "C"
     } ui_window;
 
     /** Where a window shows its contents. */
-    gfx_rect ui_window_content(const ui_window *w);
+    sap_rect ui_window_content(const ui_window *w);
 
     ui_part ui_window_part(const ui_window *w, int x, int y);
 

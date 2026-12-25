@@ -23,7 +23,7 @@
  * Its desktop shows the drives and folders in two windows; File's Exit leaves it. The menu bar is a tree of
  * sap_object's (D344, D402) that the host reads in this program's memory (D403) and draws; menu picks arrive as
  * SAP_EVENT_MENU through sap_event_wait (D404). Drawing and other events go through the compatibility layer
- * (sap_compat.h) for now; everything else — files, settings, running programs — uses DOS64's syscalls directly.
+ * (surface.h) for now; everything else — files, settings, running programs — uses DOS64's syscalls directly.
  */
 
 #include <ctype.h>
@@ -43,7 +43,7 @@
 #include "password.h"
 #include "schemes.h"
 #include "settings.h"
-#include "sap_compat.h"
+#include "surface.h"
 #include "ui.h"
 #include "view.h"
 
@@ -253,12 +253,12 @@ static void build_menu_tree(void)
 
 /* ----- The rest of MAXVIEW: desktop, settings, dialogs, command dispatch. */
 
-static gfx_surface the_surface;
-static gfx_font    the_font, the_small_font;
+static surface the_surface;
+static font_desc    the_font, the_small_font;
 static uint8_t     font16_data[256 * 16], font8_data[256 * 8];
 static sap_handle *the_sap;
 
-static void present(gfx_rect r) { gfx_present(&the_surface, r); }
+static void present(sap_rect r) { surface_present(&the_surface, r); }
 
 static view desktop;
 
@@ -715,10 +715,10 @@ int maxview_main(sap_handle *h)
     dos64_video_get_font(16, font16_data);
     dos64_video_get_font(8, font8_data);
 
-    the_font       = (gfx_font){16, font16_data, NULL};
-    the_small_font = (gfx_font){8, font8_data, NULL};
+    the_font       = (font_desc){16, font16_data, NULL};
+    the_small_font = (font_desc){8, font8_data, NULL};
 
-    if(!gfx_open(&the_surface, h, SCREEN_WIDTH, SCREEN_HEIGHT))
+    if(!surface_open(&the_surface, h, SCREEN_WIDTH, SCREEN_HEIGHT))
         return 1;
 
     event_init();
@@ -788,6 +788,6 @@ int maxview_main(sap_handle *h)
         }
     }
 
-    gfx_close(&the_surface);
+    surface_close(&the_surface);
     return 0;
 }

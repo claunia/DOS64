@@ -37,13 +37,13 @@
 #include "fs.h"
 #include "icons.h"
 
-/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+/** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
-static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
+static sap_font *ensure_font(surface *g, const font_desc *font)
 {
-    gfx_font *f = (gfx_font *)font;
+    font_desc *f = (font_desc *)font;
 
     if(!f->handle && f->glyphs)
         f->handle = sap_font_upload(g->h, f->height, f->glyphs);
@@ -74,8 +74,8 @@ bool configure_possible(view *v)
 /** The context the icon-set painter needs, passed through sap_list's paint_data (D403). */
 typedef struct
 {
-    gfx_surface    *g;
-    const gfx_font *font;
+    surface    *g;
+    const font_desc *font;
     uint8_t         text_colour;
 } paint_ctx;
 
@@ -86,7 +86,7 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
 {
     paint_ctx *ctx = (paint_ctx *)data;
 
-    gfx_surface *g  = ctx->g;
+    surface *g  = ctx->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     sap_colour   fg = g->palette[ctx->text_colour & 0x0F];

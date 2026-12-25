@@ -47,16 +47,16 @@
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
 #define LINE      16
 
-/* ----- Sapphire drawing helpers (D402): the gfx_surface carries the sap_handle and sap_surface; GFX_* colour
+/* ----- Sapphire drawing helpers (D402): the surface carries the sap_handle and sap_surface; GFX_* colour
  * indices map through its palette to the sap_colour the sap_draw_* bindings take. */
 
-/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+/** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
-static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
+static sap_font *ensure_font(surface *g, const font_desc *font)
 {
-    gfx_font *f = (gfx_font *)font;
+    font_desc *f = (font_desc *)font;
 
     if(!f->handle && f->glyphs)
         f->handle = sap_font_upload(g->h, f->height, f->glyphs);
@@ -98,7 +98,7 @@ static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
 #define KEY_PLUS      0x4E2B
 #define KEY_MINUS     0x4A2D
 
-static void present(view *v, gfx_rect r)
+static void present(view *v, sap_rect r)
 {
     if(v->overlay) v->overlay(r);
     if(v->u->present) v->u->present(r);
@@ -157,7 +157,7 @@ static void show_drives(view_window *w)
     load_contents(&w->c);
 }
 
-void view_init(view *v, ui *u, const gfx_font *small)
+void view_init(view *v, ui *u, const font_desc *small)
 {
     memset(v, 0, sizeof(*v));
     v->u     = u;
@@ -165,8 +165,8 @@ void view_init(view *v, ui *u, const gfx_font *small)
     v->full  = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
-    v->win[0].r = (gfx_rect){16, 25, 608, 216};
-    v->win[1].r = (gfx_rect){16, 253, 608, 227};
+    v->win[0].r = (sap_rect){16, 25, 608, 216};
+    v->win[1].r = (sap_rect){16, 253, 608, 227};
 
     for(int i = 0; i < 2; i++)
     {
@@ -185,8 +185,8 @@ void view_init(view *v, ui *u, const gfx_font *small)
 
 // ----- Layout
 
-static gfx_rect window_rect(const view *v, int i)
-{ return v->full == i ? (gfx_rect){16, FULL_TOP, 608, FULL_H} : v->win[i].r; }
+static sap_rect window_rect(const view *v, int i)
+{ return v->full == i ? (sap_rect){16, FULL_TOP, 608, FULL_H} : v->win[i].r; }
 
 static bool visible(const view *v, int i) { return v->full < 0 || v->full == i; }
 
@@ -195,7 +195,7 @@ static void frames(view *v, int i, ui_window *left, ui_window *right, char *titl
                    char *info2)
 {
     view_window *w      = &v->win[i];
-    gfx_rect     r      = window_rect(v, i);
+    sap_rect     r      = window_rect(v, i);
     bool         active = v->active == i && !v->dimmed;
     contents    *c      = &w->c;
 
@@ -271,7 +271,7 @@ static int tree_width(const view_window *w)
 
 static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
 {
-    gfx_surface *g   = v->u->g;
+    surface *g   = v->u->g;
     sap_handle  *sh  = g->h;
     sap_surface *ss  = g->screen;
     uint8_t      ink = inverted ? GFX_WHITE : GFX_BLACK, paper = inverted ? GFX_BLACK : GFX_WHITE;
@@ -368,8 +368,8 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 {
     contents *c    = &w->c;
     grid      g    = contents_grid(f, c);
-    gfx_rect  area = ui_window_content(f);
-    gfx_surface *gs = v->u->g;
+    sap_rect  area = ui_window_content(f);
+    surface *gs = v->u->g;
     sap_handle  *sh = gs->h;
     sap_surface *ss = gs->screen;
     sap_colour   paper = gs->palette[v->u->theme.paper & 0x0F];
@@ -382,7 +382,7 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
     for(int i = c->top * g.columns; i < c->items.count && i < (c->top + g.rows + 1) * g.columns; i++)
     {
         const item *it   = &c->items.items[i];
-        gfx_rect    cell = grid_cell(&g, i, c->top);
+        sap_rect    cell = grid_cell(&g, i, c->top);
         char        label[ITEM_NAME];
 
         if(c->text)
@@ -432,7 +432,7 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 
         if(frame && i == c->focus)
         {
-            gfx_rect r = c->text ? cell : (gfx_rect){cell.x + 2, cell.y + 1, cell.w - 4, cell.h - 2};
+            sap_rect r = c->text ? cell : (sap_rect){cell.x + 2, cell.y + 1, cell.w - 4, cell.h - 2};
 
             for(int x = r.x; x < r.x + r.w; x += 2)
             {
@@ -465,8 +465,8 @@ static bool sibling_after(const tree *t, int i, int depth)
 
 static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 {
-    gfx_rect     area = ui_window_content(f);
-    gfx_surface *g    = v->u->g;
+    sap_rect     area = ui_window_content(f);
+    surface *g    = v->u->g;
     sap_handle  *sh   = g->h;
     sap_surface *ss   = g->screen;
     sap_colour   paper = g->palette[v->u->theme.paper & 0x0F];
@@ -505,7 +505,7 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
                       n->has_children ? white : TRANS);
 
         int      tx   = x + 24 + (n->depth ? 12 : 0);
-        gfx_rect text = {tx - 1, y, (int)strlen(n->shown) * 8 + 2, LINE};
+        sap_rect text = {tx - 1, y, (int)strlen(n->shown) * 8 + 2, LINE};
 
         sap_draw_fill(sh, ss, (sap_rect){text.x, text.y, text.w, text.h}, white);
         sap_draw_text(sh, ss, ensure_font(g, v->u->font), tx, y, n->shown, strlen(n->shown), black, TRANS);
@@ -554,7 +554,7 @@ static void draw_window(view *v, int i)
 
 void view_draw(view *v)
 {
-    gfx_surface *g  = v->u->g;
+    surface *g  = v->u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
 
@@ -566,7 +566,7 @@ void view_draw(view *v)
     for(int i = 0; i < 2; i++)
         if(visible(v, i)) draw_window(v, i);
 
-    present(v, (gfx_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT});
+    present(v, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT});
 }
 
 // ----- Acting on items
@@ -906,7 +906,7 @@ void view_draw(view *v);
 /** Drags the slider of a scroll bar while the button is down, @p first following it and the desktop redrawn. */
 static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical, int grab_x, int grab_y, int *first)
 {
-    gfx_rect c     = ui_window_content(f);
+    sap_rect c     = ui_window_content(f);
     int      track = vertical ? c.h - 2 * 17 : c.w - 2 * 17, start, length;
 
     ui_slider(track, s, &start, &length);
@@ -937,11 +937,11 @@ static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical,
 /** A rubber rectangle from @p x0, @p y0 while the button is down: the items it touches are selected. */
 static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, bool add)
 {
-    gfx_surface *g    = v->u->g;
+    surface *g    = v->u->g;
     sap_handle  *sh   = g->h;
     sap_surface *ss   = g->screen;
-    gfx_rect     area = ui_window_content(f);
-    gfx_rect     r    = {x0, y0, 1, 1};
+    sap_rect     area = ui_window_content(f);
+    sap_rect     r    = {x0, y0, 1, 1};
     grid         gr   = contents_grid(f, &w->c);
 
     // Its outline is inverted, and inverted again to take it away.
@@ -961,7 +961,7 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
 
         int x1 = e.x, y1 = e.y;
 
-        r    = (gfx_rect){x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, abs(x1 - x0) + 1, abs(y1 - y0) + 1};
+        r    = (sap_rect){x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, abs(x1 - x0) + 1, abs(y1 - y0) + 1};
         down = e.kind != EVENT_RELEASE;
 
         if(down)
@@ -1124,7 +1124,7 @@ static void press_contents(view *v, int i, const ui_window *f, const event *e)
 static void press_tree(view *v, int i, const ui_window *f, const event *e)
 {
     view_window *w    = &v->win[i];
-    gfx_rect     area = ui_window_content(f);
+    sap_rect     area = ui_window_content(f);
     int          node = w->tree_top + (e->y - area.y) / LINE;
 
     v->active    = i;
@@ -1485,7 +1485,7 @@ void view_load_state(view *v, const view_state in[2])
     if(v->full >= 0) v->active = v->full;
 }
 
-int view_window_rects(const view *v, gfx_rect out[2])
+int view_window_rects(const view *v, sap_rect out[2])
 {
     int n = 0;
 
