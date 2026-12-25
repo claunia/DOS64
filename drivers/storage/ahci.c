@@ -78,6 +78,7 @@
 #define ATA_FLUSH_EXT      0xEA
 #define ATA_IDENTIFY       0xEC
 #define ATA_SMART          0xB0
+#define ATA_STANDBY_NOW    0xE0  ///< STANDBY IMMEDIATE.
 #define ATA_IDENTIFY_ATAPI 0xA1
 #define ATA_PACKET         0xA0
 
@@ -265,7 +266,18 @@ static block_status port_smart(block_device *device, dos64_disk_smart *out)
     return BLOCK_OK;
 }
 
-static const block_operations disk_operations = {.submit = disk_submit, .identify = port_identify, .smart = port_smart};
+/** The power timers' standby (D406): STANDBY IMMEDIATE stops the motor; the next read or write starts it again. */
+static block_status port_standby(block_device *device)
+{
+    port   *p = device->driver;
+    uint8_t error;
+    command cmd = {.command = ATA_STANDBY_NOW, .timeout = TIMEOUT_DISK};
+
+    return ahci_execute(p, &cmd, &error);
+}
+
+static const block_operations disk_operations = {
+    .submit = disk_submit, .identify = port_identify, .smart = port_smart, .standby = port_standby};
 
 // ATAPI (SCSI) commands
 #define SCSI_TEST_UNIT_READY 0x00
