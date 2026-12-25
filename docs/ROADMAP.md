@@ -2890,7 +2890,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
         sound cards
   - [ ] Sleep after SLEEP minutes, woken by a key, the mouse, the power button or the RTC's alarm; until then
         `DOS64_SYS_POWER_TIMERS` refuses a SLEEP time as not supported
-  - [ ] `PMSET.EXE`: `/DISK:`, `/MONITOR:`, `/SLEEP:` and `/OFF:` in minutes or `OFF`, the settings shown with no
+  - [x] `PMSET.EXE`: `/DISK:`, `/MONITOR:`, `/SLEEP:` and `/OFF:` in minutes or `OFF`, the settings shown with no
         switch, applied at once and written to CONFIG.SYS's `POWERSAVE=`; its `/?`, HELP topic and the User's Guide's
         power management section
   - [ ] CONFIGURE's page for `POWERSAVE=`

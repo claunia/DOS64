@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's chapter on memory and speed: DOS64's memory and the VDM's, MEM, the memory of DOS programs, the
-// disk cache with SMARTDRV, RAM disks, POWER, and SYSINFO's pages and benchmarks.
+// disk cache with SMARTDRV, RAM disks, POWER and PMSET, and SYSINFO's pages and benchmarks.
 
 [[memory]]
 == Memory and Speed
@@ -442,6 +442,50 @@ POWER shows the new setting and the state.
 If a program, often a game, runs too slowly or jerkily, type `POWER ADV:MIN`, or `POWER STD` if that is not enough,
 before you run it. The setting lasts until DOS64 restarts; put the POWER line in AUTOEXEC.BAT to have it at every
 start.
+
+==== Turning Off the Disks, the Monitor and the Computer When Unused
+
+indexterm:[PMSET]indexterm:[POWERSAVE]indexterm:[monitor,turning off]indexterm:[disks,stopping]
+DOS64 can stop the disks' motors, turn the screen black, and switch the computer off when you have not used it for a
+while. PMSET sets after how many minutes each happens, or that it never does, which is how DOS64 starts.
+
+To see the times, type:
+
+----
+C:\>PMSET
+Disks stop after:    10 minutes
+Monitor off after:   5 minutes
+Sleep after:         never (this computer cannot sleep)
+Switch off after:    never
+Last key or mouse:   less than a minute ago
+----
+
+To change them:
+
+. Type `PMSET` with the times you want to change, in minutes from 1 to 1440, or `OFF` for never:
++
+[cols="1,3"]
+|===
+|`PMSET /DISK:10` |Stops a disk's motor 10 minutes after it was last read or written. The next read or write starts
+it again, after a pause of a few seconds while it spins up.
+|`PMSET /MONITOR:5` |Turns the screen black after 5 minutes without a key or the mouse. Press a key or move the mouse
+to see it again: the key you press is not typed.
+|`PMSET /OFF:120` |Switches the computer off after two hours without a key, the mouse or a disk. The files are closed
+first, and the programs that run are ended.
+|`PMSET /MONITOR:OFF` |Keeps the screen on.
+|===
++
+PMSET shows the new times.
+
+The times apply at once, and PMSET writes them to CONFIG.SYS, in a POWERSAVE line, so that they apply at every start.
+
+A disk being read or written keeps the computer on, so that a long copy is not cut short, but not the screen: a
+program that only shows something, such as a demo, does not keep the screen on, while a program in a graphics mode
+that draws on the display itself, as the DOS programs of the VDM do, keeps it from going black. The disks stopped are
+those on SATA controllers and USB disks.
+
+`/SLEEP:` sets the minutes until the computer goes to sleep, keeping what is in memory while it uses almost no power.
+DOS64 cannot put computers to sleep yet, so PMSET answers it with "This computer cannot sleep." and changes nothing.
 
 [[memory-sysinfo]]
 === Looking at Your Computer with SYSINFO

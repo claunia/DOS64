@@ -1,0 +1,59 @@
+.topic PMSET
+.title PMSET
+Sets when DOS64 stops the disks, turns off the monitor, puts the computer
+to sleep and switches it off, after minutes without use.
+
+PMSET [/DISK:time] [/MONITOR:time] [/SLEEP:time] [/OFF:time]
+
+  /DISK:time     Stops a disk's motor this long after its last read or
+                 write; the next one starts it again.
+  /MONITOR:time  Turns the screen black after this long without a key or
+                 the mouse; a key or the mouse shows it again.
+  /SLEEP:time    Puts the computer to sleep after this long without a key,
+                 the mouse or a disk.
+  /OFF:time      Switches the computer off after this long without them.
+  time           Minutes, 1 to 1440, or OFF (or 0) for never.
+
+PMSET alone shows the times, and how long ago a key or the mouse was last
+used.
+.page Notes
+The times change at once, and PMSET writes them to the POWERSAVE line of
+CONFIG.SYS, on the drive DOS64 started from, which sets them at every
+start (see <POWERSAVE>). A time not given stays as it was. When every time
+is never, PMSET takes the line out. When CONFIG.SYS has a menu, the line
+goes in the part every item runs; PMSET says so when an item has a
+POWERSAVE line of its own, which applies instead when it is chosen.
+
+The monitor's time counts from the last key or movement of the mouse; a
+disk's from its own last read or write; sleep's and switching off's from
+the last key, mouse or disk, so that a long copy is not cut short. A
+program that works without them, such as a demo, does not keep the
+monitor on. The key that shows the screen again is not typed. A program
+that draws on the display itself in a graphics mode, as the VDM does,
+keeps the screen from going black.
+
+The disks stopped are those on SATA controllers and USB disks; others are
+left running. Switching off closes the files and turns the computer off,
+ending the programs that run.
+
+A computer that cannot sleep refuses /SLEEP with "This computer cannot
+sleep." and keeps every time as it was; PMSET alone says whether it can.
+
+Exit codes: 0 done, 1 an invalid switch or time, a time the computer
+cannot keep, or CONFIG.SYS that cannot be written (the times then apply
+until DOS64 starts again).
+
+Related: <POWERSAVE>, <POWER>
+.page Examples
+  PMSET
+    Shows the times.
+
+  PMSET /DISK:10 /MONITOR:5
+    Stops the disks 10 minutes after their last use, and turns the screen
+    black after 5 minutes without a key or the mouse.
+
+  PMSET /OFF:120
+    Switches the computer off after two hours without use.
+
+  PMSET /MONITOR:OFF
+    Keeps the screen on.

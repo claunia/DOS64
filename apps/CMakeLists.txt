@@ -23,7 +23,7 @@ if(DOS64_BUILD_SDK)
     foreach(program access alarm append assign attrib bluetooth chkdsk choice configure debug defrag deltree devload
                     dpms edit edlin eject emm386 exe2bin fc fdisk fep filelink find format ftp help himem installhw
                     ipconfig iphone join joystick keyb label lock login maxview mem mirror mixer mode more net nlsfunc
-                    ntp password ping pkg power print qemuga replace rexx scandisk scheduler server setup setver
+                    ntp password ping pkg pmset power print qemuga replace rexx scandisk scheduler server setup setver
                     smartdrv sort subst sys sysinfo telnet undelete unformat xcopy xdf xdfcopy)
         string(TOUPPER ${program} name)
         dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)
