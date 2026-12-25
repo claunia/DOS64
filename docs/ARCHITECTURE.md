@@ -5087,6 +5087,9 @@ the usb variant, a FAT32 disk), from the loader's first line on COM1 to the logo
 `read \DOS64.SYS`. With `resolution=640x480` it was shown shrunk to 426x188; it stayed through a DELAY 6 in
 AUTOEXEC.BAT and left at the prompt.
 
+2026-12-25, as the user chose: a loader error after the logo is shown clears the screen first, the text cursor back, so
+that the error is read on a blank screen and not over the logo.
+
 ### D272: MS Mouse 6 and 7's later calls, with acceleration profiles of DOS64's own
 
 MS Mouse 6 and 7 added calls DOS64's mouse lacked: alternate handlers chosen by the shift keys (INT 33h AX=0018h and

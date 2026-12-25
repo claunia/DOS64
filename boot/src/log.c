@@ -34,6 +34,7 @@
 
 static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *console;
 static bool                             verbose;  ///< Progress messages on the console too: LOADER.INI's log=screen.
+static bool                             logo_up;  ///< The start-up logo is on the screen: an error clears it first.
 
 /// The log on COM1: undecided until LOADER.INI is read, what comes before it kept until then.
 static enum
@@ -161,6 +162,8 @@ void log_boot_services_exited(void) { console = NULL; }
 
 void log_set_verbose(bool on) { verbose = on; }
 
+void log_logo_shown(void) { logo_up = true; }
+
 void log_set_serial(bool on)
 {
     serial_log = on ? SERIAL_ON : SERIAL_OFF;
@@ -196,6 +199,14 @@ void log_error(const char *format, ...)
     va_start(args, format);
     to_serial(format, args);
     va_end(args);
+
+    // An error goes on a cleared screen, not over the start-up logo, with the text cursor back.
+    if(logo_up && console)
+    {
+        if(console->ClearScreen) console->ClearScreen(console);
+        if(console->EnableCursor) console->EnableCursor(console, true);
+        logo_up = false;
+    }
 
     va_start(args, format);
     to_console("DOS64 loader error: ", format, args);

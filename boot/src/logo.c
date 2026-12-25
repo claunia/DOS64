@@ -109,6 +109,7 @@ void logo_show(EFI_FILE_PROTOCOL *root, const loader_config *config, EFI_GRAPHIC
 
         // The firmware's text cursor is not to be drawn over it.
         if(ST->ConOut->EnableCursor) ST->ConOut->EnableCursor(ST->ConOut, false);
+        log_logo_shown();
 
         EFI_GRAPHICS_OUTPUT_BLT_PIXEL black = 0;
 

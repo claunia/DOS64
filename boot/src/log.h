@@ -40,6 +40,9 @@ void log_boot_services_exited(void);
 /** Shows the progress messages on the UEFI console as well, for LOADER.INI's log=screen. */
 void log_set_verbose(bool on);
 
+/** Notes that the start-up logo is on the screen, so that an error clears the screen before it is shown. */
+void log_logo_shown(void);
+
 /**
  * Logs on COM1, or not, as LOADER.INI's log= says (D262): until this is called, what is logged is kept, and goes to
  * COM1 now when @p on.
