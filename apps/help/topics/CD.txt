@@ -18,7 +18,9 @@ When the directory does not exist, CD shows "Invalid directory" and ends
 with exit code 1, leaving the current directory as it was.
 
 A directory with characters the active code page lacks in its name is
-shown by its short name, which can be typed, as DIR shows it.
+shown by its short name, which can be typed, as DIR shows it. A directory
+entered by its short name stays current after CHCP, and is then shown as
+the new code page shows it.
 
 Related: <CDD>, <PUSHD>, <POPD>, <MD>, <RD>, <DIRHISTORY>, <PROMPT>
 .page Examples

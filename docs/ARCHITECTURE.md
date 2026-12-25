@@ -11542,6 +11542,42 @@ SCHEDULER's Browse, the last two of which wrote UTF-8's bytes to lib/tui's cells
 Settings shown as their values (PATH, APPEND, a variable) are text, not listings, and stay as they are. Tested by
 `tests/unit/shell` (`shell_screen_text()`) and on DOS64 by `tests/lemu/m31-aliasnames`'s step 18.
 
+2026-12-25, aliases kept by the names they stand for (the user's decision): "an alias must work as if it were the real
+name to all extents as long as that alias keeps being valid". On an FSD whose aliases are made in the active code page
+(ext4, btrfs, NTFS where Windows made none, NFS, SMB, AFP and the other network clients), `CD D:\______~1`, the alias
+code page 437 gives a Greek directory, then `CHCP 737` left the current directory at `D:\`, and a `SUBST X: D:\______~1`
+made under 437 then listed `X: => D:\`: the kernel kept the directories as they were given, by their aliases, and
+FSCTL_FUNC_RECODE rewrote an alias by its bytes in the new code page, which named nothing there (EXT4.IFS, and lib/fs's
+`fs_walk_recode()` for every FSD on drivers/fs's adapter), or answered ERROR_NOT_SUPPORTED, which the kernel took as the
+directory gone. What the kernel keeps of a path is now kept by the entries' long names, which no code page or clash
+renumbering changes: each drive's current directory (`vfs_change_directory()`), SUBST's and JOIN's directories
+(`named_directory()`), and a program's path in its PIB (`exec_load()`), through the router's `ifs_long_names()`, which
+replaces each name of FS_PATHINFO level 7's path that is an entry's alias by that entry's long name, found with
+FS_FINDFIRST (the name as the pattern, a long name preferred to another entry's alias, as the FSDs find names). A long
+name DOS cannot take is its own alias in a listing, and stays. DOS64_SYS_TRUENAME gives the long names too, as its
+definition says ("the full, canonical long path"), where level 7 gave back an alias that was given, so `TRUENAME
+D:\______~1` is `D:\Ελληνικά`, shown by COMMAND.COM by the alias in 437; so does INT 21h AX=7160h CL=2 in the VDM, which
+asks it. RD's check that a directory is no drive's current one compares the long names, so `RD` of a current directory
+by its alias is refused, as by its name. The aliases are still what is shown, by the listings' rule above: the prompt,
+CD and SUBST show the kept long names by the alias the active code page has, or by the name where the code page spells
+it. A code page change still sends FSCTL_FUNC_RECODE, for FAT's names that are only short names, whose characters are
+those of their bytes; what is rewritten is now right for every FSD: EXT4.IFS names an alias given in the old code page
+as the new code page's listing shows the same inode (its long name, or its alias there where DOS cannot take its long
+name), as does `fs_walk_recode()` when neither the name nor its bytes find the entry again, by looking for the same
+entry in a listing; and an FSD that answers ERROR_NOT_SUPPORTED keeps the directory while it is there. "Keeps being
+valid": an alias stops naming an entry when the code page or a clash gives the entry another one, or when it is renamed
+or deleted. What is kept by long names follows the entry while the code page changes, and stops where DOS's current
+directory stopped: a directory deleted or renamed under a current directory leaves it naming nothing, an error on use,
+as MS-DOS's text in its CDS did, and a new one of the same name is found by it. Not done: open files keep the name they
+were opened by only for FSH_NAMEFROMSFN, which no FSD calls, and their handles reach the entry by the FSD's own state,
+never by name; a search kept between calls keeps its pattern as given, and a suspended one resumed after a CHCP by an
+alias directory no longer valid ends; the VDM's drives keep DOSBox's current directories by the 8.3 names of the code
+page the VDM started with, which a CHCP outside it does not change while it runs; APPEND's and PATH's directories are
+settings, kept as typed. Tested by `tests/unit/ifs` (`ifs_long_names()` on FAT, exFAT and Joliet, and in a UNC name),
+`tests/unit/ext4` (RECODE of a path written by 437's aliases, and the long names, on a Greek directory added to
+`names.img`), `tests/unit/nfs` (RECODE of an alias 737 does not make) and on DOS64 by `tests/lemu/m31-aliasnames`'s step
+20, with `C:\TESTS\ALIASES.EXE`.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

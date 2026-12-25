@@ -164,6 +164,22 @@ C:\>DIR /B D:\
 Plain.txt
 ----
 
+A short name stands for the long one in every way, for as long as it names the file. A current directory you entered
+by its short name, a SUBST drive made with one, a program run by one and a file a program opened by one keep working
+when the code page changes, as DOS64 remembers them by their long names, and the prompt, CD and SUBST show them by the
+short name the code page has then, or by the long name when it can spell it. On drives that do not keep short names,
+such as ext4, NTFS and network drives, DOS64 makes them in the active code page, so after CHCP a short name typed
+before may have become another, and you type the new one:
+
+----
+D:\>CD ______~1
+D:\______~1>CHCP 737
+Active code page: 737
+D:\Ελληνικά>CHCP 437
+Active code page: 437
+D:\______~1>
+----
+
 A short name has only capital letters, digits, and these characters: `_ ^ $ ~ ! # % & - { } @ ' ( )`.
 A name that fits these rules, such as `SMITH.DOC`, is its own short name.
 

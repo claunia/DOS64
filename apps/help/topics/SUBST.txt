@@ -32,7 +32,9 @@ Exit codes:
      ready.
 
 A directory with characters the active code page lacks in its name is
-listed by its short name, which can be typed, as DIR shows it.
+listed by its short name, which can be typed, as DIR shows it. A drive made
+with a short name keeps its directory after CHCP, listed as the new code
+page shows it.
 
 Related: <JOIN>, <ASSIGN>, <TRUENAME>, <LASTDRIVE>
 .page Examples

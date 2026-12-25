@@ -18,6 +18,12 @@ File names are shown in the active code page: a long name with characters
 it lacks is listed by DIR by its short name, which can be typed, and by its
 long name once CHCP selects a code page that has them.
 
+The current directories, SUBST drives, running programs and open files
+entered or opened by short names keep working after CHCP, as DOS64 keeps
+their long names. On drives that do not keep short names (ext4, NTFS, the
+network's), short names are made in the active code page, so one typed
+before CHCP may have become another.
+
 To change only the display's code page, use MODE CON CP SELECT, which does
 not need NLSFUNC.
 
