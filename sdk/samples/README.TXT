@@ -247,10 +247,14 @@ DRIVER    SAMPLE.SYS, a driver of a character device, SAMPLE$: DEVLOAD
           DRIVER\SAMPLE.SYS, then TYPE SAMPLE$. Built from the DDK.
           <dos64/driver.h>: dos64k_add_char_device, dos64k_log.
 CHARDEV   TIMER.SYS, a driver of TIMER$, a timer of microseconds from the
-          processor's time stamp counter, read and set as text; and
-          TIMER.EXE, which reads it, sets it and times a wait with it:
-          DEVLOAD CHARDEV\TIMER.SYS, then CHARDEV\TIMER [microseconds].
-          <dos64/driver.h>: dos64k_add_char_device, dos64k_ticks.
+          processor's time stamp counter, read and set through its IOCTLs,
+          with the structures of TIMER.H, and told of opens and closes; and
+          TIMER.EXE, which reads it, sets, stops and starts it and times a
+          wait with it: DEVLOAD CHARDEV\TIMER.SYS, then
+          CHARDEV\TIMER [microseconds | /STOP | /START | /RESET].
+          <dos64/driver.h>: dos64k_add_char_device_size, dos64k_ticks.
+          <dos64.h>: dos64_ioctl (DOS64_IOCTL_READ_CONTROL,
+          DOS64_IOCTL_WRITE_CONTROL).
 RAMDISK   RAMDISK.SYS, a driver of a block device: a disk in memory,
           formatted with FAT, of the size given in kilobytes:
           DEVICE=C:\DEV\SAMPLES\RAMDISK\RAMDISK.SYS 4096 in CONFIG.SYS.

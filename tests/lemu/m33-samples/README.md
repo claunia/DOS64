@@ -194,8 +194,9 @@ Samba (`start-samba.sh`, reached as `\\10.0.2.100\share`). `CONFIG.SYS` loads VI
    first row. Both are run again, and unload.
 10. `SERVICE` twice (the second finds it loaded), `CALLER first note`, `CALLER second note` (two notes), `CALLER /U`
     (unloaded), `CALLER` (not loaded).
-11. `DEVLOAD CHARDEV\TIMER.SYS`, `CHARDEV\TIMER`: a wait of 250 ms timed by `TIMER$`; `TYPE TIMER$`; `CHARDEV\TIMER
-    5000000`, which sets it.
+11. `DEVLOAD CHARDEV\TIMER.SYS`, `CHARDEV\TIMER`: its status through its IOCTLs, running, with one reader, then a wait
+    of 250 ms timed by `TIMER$`, and 100 ms stopped, through which it stands still; `TYPE TIMER$`; `CHARDEV\TIMER
+    5000000`, which sets it; `CHARDEV\TIMER /STOP` and `/START`, the second of which finds it stopped.
 12. The RAM disk of `CONFIG.SYS`, D:, FAT16 of 4096 KB, takes a file; `DEVLOAD RAMDISK\RAMDISK.SYS 1024` adds E:,
     FAT12, which takes one too, after `DEVLOAD RAMDISK\RAMDISK.SYS /X`, which it refuses. `REBOOT /P`.
 

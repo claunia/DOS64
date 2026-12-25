@@ -119,6 +119,9 @@ ramdisk/ramdisk.sys: ramdisk/ramdisk.obj
 # SERVICE and CALLER share the service's header.
 service/service.exe service/caller.exe: service/notes.h
 
+# TIMER.SYS and TIMER share the device's header.
+chardev/timerdrv.obj chardev/timer.exe: chardev/timer.h
+
 clean:
 	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj $(PROGRAMS:.exe=.dbg) $(PROGRAMS:.exe=.pdb) \
 	      httpget/httpget.dbg httpget/httpget.pdb chardev/timerdrv.obj ramdisk/ramdisk.obj \

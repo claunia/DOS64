@@ -6265,6 +6265,13 @@ their path in the PIB, so that they stand alone. `sysconf` reads the processor w
 long names by its file system's name, as no call gives it: a plain ISO 9660 disc keeps 8.3 names, its Joliet and Rock
 Ridge extensions long ones, and only the file system knows which it read.
 
+2026-12-25. With driver ABI 20's IOCTL, open and close functions of a character device (D031), TIMER.SYS is read and
+set as its task asks, through IOCTLs: `DOS64_IOCTL_READ_CONTROL` gives a binary status (the microseconds, the counter's
+frequency and resolution, whether it runs, its readers) and `DOS64_IOCTL_WRITE_CONTROL` takes a command (set, start,
+stop, reset), in structures of the sample's `timer.h`, which TIMER.EXE shares. The driver counts its readers as it is
+told of opens and closes, and a reader's first read gives a new line, which replaces the tenth of a second guess. The
+device still reads as a line of text and takes a number written to it, for `TYPE` and `ECHO`.
+
 ### D304: Wider channels and 802.11ac: ABI 15 grown again, the device tuning the network's width itself
 
 2026-12-21. D297 joined 802.11n networks on 20 MHz alone. The layer now joins them on 40 MHz, and 802.11ac networks

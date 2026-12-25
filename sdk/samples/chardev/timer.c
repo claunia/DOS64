@@ -8,92 +8,146 @@
  */
 /**
  * @file timer.c
- * @brief A program that uses TIMER$, the character device of TIMER.SYS, beside it: it reads the timer, sets it, and
- * times a wait with it, beside DOS64's own microsecond clock.
+ * @brief A program that uses TIMER$, the character device of TIMER.SYS, through its IOCTLs: it reads the timer and how
+ * fine it is, sets, stops, starts and resets it, and times a wait with it, beside DOS64's own microsecond clock.
  *
- * TIMER [microseconds] sets the timer to the value given and leaves it running; without one, it shows the timer and
- * times a quarter of a second. TIMER.SYS must be loaded, by DEVICE= in CONFIG.SYS or DEVLOAD.
+ * TIMER [microseconds | /STOP | /START | /RESET] sets the timer to the value given, stops it, starts it again or sets
+ * it back to 0; without one, it shows the timer and its counter, times a quarter of a second, and shows that a stopped
+ * timer stands still. TIMER.SYS must be loaded, by DEVICE= in CONFIG.SYS or DEVLOAD.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include <dos64.h>
 
-/**
- * The timer's value: a device is opened by its name, as a file is, from any directory, and read to its end, as a file
- * is, which leaves it ready for the next reader. -1 when it cannot be read.
- */
-static int64_t read_timer(void)
+#include "timer.h"
+
+/** The timer's status, read from its control channel, as INT 21h AX=4402h read a DOS device's: 0, or -1. */
+static int get_status(int64_t device, timer_status *status)
 {
-    int64_t device = dos64_open("TIMER$", DOS64_OPEN_READ, 0);
+    dos64_control_request request = {status, sizeof(*status), 0};
 
-    if(device < 0) return -1;
-
-    char    text[32];
-    size_t  length = 0;
-    int64_t got;
-
-    while((got = dos64_read(device, text + length, sizeof(text) - 1 - length)) > 0 && length < sizeof(text) - 1)
-        length += (size_t)got;
-
-    dos64_close(device);
-
-    if(!length) return -1;
-
-    text[length] = 0;
-
-    return strtoll(text, NULL, 10);
+    return dos64_ioctl(device, DOS64_IOCTL_READ_CONTROL, (uint64_t)&request) == sizeof(*status) ? 0 : -1;
 }
 
-/** Sets the timer by writing the number of microseconds to it. */
-static int set_timer(long long value)
+/** Sends the timer a command on its control channel, as INT 21h AX=4403h did: 0, or -1. */
+static int command(int64_t device, uint32_t what, uint64_t value)
 {
-    int64_t device = dos64_open("TIMER$", DOS64_OPEN_WRITE, 0);
+    timer_command         c       = {what, 0, value};
+    dos64_control_request request = {&c, sizeof(c), 0};
 
-    if(device < 0) return -1;
+    return dos64_ioctl(device, DOS64_IOCTL_WRITE_CONTROL, (uint64_t)&request) == sizeof(c) ? 0 : -1;
+}
 
-    char text[32];
-    int  length = snprintf(text, sizeof(text), "%lld\r\n", value);
-    int  r      = dos64_write(device, text, (size_t)length) == length ? 0 : -1;
+/** The timer's microseconds now, or -1. */
+static int64_t now(int64_t device)
+{
+    timer_status status;
 
-    dos64_close(device);
+    return get_status(device, &status) ? -1 : (int64_t)status.microseconds;
+}
 
-    return r;
+/** A switch of the command line, given without regard to case. */
+static int is(const char *argument, const char *name)
+{
+    for(; *argument && *name; argument++, name++)
+        if((*argument | 0x20) != (*name | 0x20)) return 0;
+
+    return !*argument && !*name;
 }
 
 int main(int argc, char **argv)
 {
-    int64_t now = read_timer();
+    // A device is opened by its name, as a file is, from any directory: TIMER.SYS is told, and counts its readers.
+    int64_t device = dos64_open("TIMER$", DOS64_OPEN_READ_WRITE, 0);
 
-    if(now < 0)
+    if(device < 0)
     {
-        printf("TIMER$ cannot be read: load TIMER.SYS first, with DEVLOAD TIMER.SYS.\n");
+        printf("TIMER$ cannot be opened: load TIMER.SYS first, with DEVLOAD TIMER.SYS.\n");
         return 1;
     }
 
-    printf("TIMER$ reads %lld microseconds\n", (long long)now);
+    // A device with a control channel says so in its information.
+    timer_status status;
+
+    if(!(dos64_ioctl(device, DOS64_IOCTL_GET_INFO, 0) & DOS64_DEVICE_IOCTL) || get_status(device, &status))
+    {
+        printf("TIMER$ has no IOCTLs: it is not TIMER.SYS's device.\n");
+        dos64_close(device);
+        return 1;
+    }
+
+    printf("TIMER$ reads %llu microseconds, %s; its counter runs at %llu MHz, a count every %lu ns; %lu reader%s\n",
+           (unsigned long long)status.microseconds, status.running ? "running" : "stopped",
+           (unsigned long long)(status.frequency / 1000000), (unsigned long)status.resolution,
+           (unsigned long)status.readers, status.readers == 1 ? "" : "s");
+
+    int result = 0;
 
     if(argc > 1)
     {
-        if(set_timer(atoll(argv[1])) < 0) return 1;
+        // A command, and what the line after it says it did.
+        uint32_t    what  = TIMER_SET;
+        uint64_t    value = 0;
+        const char *done  = "now reads";
 
-        printf("TIMER$ set to %lld, now reads %lld\n", atoll(argv[1]), (long long)read_timer());
-        return 0;
+        if(is(argv[1], "/STOP"))
+        {
+            what = TIMER_STOP;
+            done = "stopped at";
+        }
+        else if(is(argv[1], "/START"))
+        {
+            what = TIMER_START;
+            done = "started at";
+        }
+        else if(is(argv[1], "/RESET"))
+        {
+            what = TIMER_RESET;
+            done = "reset, now reads";
+        }
+        else if(argv[1][0] >= '0' && argv[1][0] <= '9')
+            value = strtoull(argv[1], NULL, 10);
+        else
+        {
+            printf("Use TIMER [microseconds | /STOP | /START | /RESET].\n");
+            dos64_close(device);
+            return 1;
+        }
+
+        result = command(device, what, value);
+
+        if(!result && what == TIMER_SET) printf("TIMER$ set to %llu, ", (unsigned long long)value);
+        if(!result) printf("%s%s %lld\n", what == TIMER_SET ? "" : "TIMER$ ", done, (long long)now(device));
+    }
+    else
+    {
+        // A quarter of a second, timed by the device and by DOS64's clock: the two agree to a few microseconds.
+        command(device, TIMER_RESET, 0);
+
+        int64_t started = dos64_microseconds();
+
+        dos64_sleep(250);
+
+        int64_t timed = now(device), clock = dos64_microseconds() - started;
+
+        printf("A wait of 250 ms took %lld microseconds by TIMER$, %lld by dos64_microseconds\n", (long long)timed,
+               (long long)clock);
+
+        // Stopped, it stands still through a tenth of a second; started, it goes on from there.
+        command(device, TIMER_STOP, 0);
+
+        int64_t before = now(device);
+
+        dos64_sleep(100);
+
+        int64_t after = now(device);
+
+        command(device, TIMER_START, 0);
+        printf("Stopped for 100 ms, TIMER$ went from %lld to %lld microseconds\n", (long long)before, (long long)after);
     }
 
-    // A quarter of a second, timed by the device and by DOS64's clock: the two agree to a few microseconds.
-    set_timer(0);
-
-    int64_t started = dos64_microseconds();
-
-    dos64_sleep(250);
-
-    int64_t timed = read_timer(), clock = dos64_microseconds() - started;
-
-    printf("A wait of 250 ms took %lld microseconds by TIMER$, %lld by dos64_microseconds\n", (long long)timed,
-           (long long)clock);
-
-    return 0;
+    dos64_close(device);
+    return result ? 1 : 0;
 }

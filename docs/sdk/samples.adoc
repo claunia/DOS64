@@ -226,8 +226,10 @@ and a timer hook writes the file.
 `CALLER.EXE`, a program that calls it: it finds it, gives it a note, lists the notes, and unloads it.
 
 `chardev`:: `TIMER.SYS`, a driver of a character device, `TIMER$`: a timer of microseconds, counted from the processor's
-time stamp counter, which reads as a line of text and is set by writing a number to it; and `TIMER.EXE`, which reads
-it, sets it and times a wait with it.
+time stamp counter, which programs read and set through the device's IOCTLs, in the structures of `timer.h`: its value,
+its counter's frequency and resolution and its readers, which the driver counts as the kernel tells it of opens and
+closes, and commands that set, stop, start and reset it. It also reads as a line of text, for `TYPE TIMER$`.
+`TIMER.EXE` reads it, sets, stops and starts it, and times a wait with it.
 
 `ramdisk`:: `RAMDISK.SYS`, a driver of a block device: a disk in memory, of the size its `DEVICE=` line gives in
 kilobytes, which it formats with FAT as it loads, and which gets the next free drive letter.

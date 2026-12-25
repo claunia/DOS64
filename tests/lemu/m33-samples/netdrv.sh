@@ -125,7 +125,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'ECHO M33NET-BEGIN > AUX' 'CALL C:\D
     'SERVICE\CALLER first note > AUX' 'SERVICE\CALLER second note > AUX' 'SERVICE\CALLER /U > AUX' \
     'SERVICE\CALLER > AUX' \
     'ECHO M33NET-TIMER > AUX' 'DEVLOAD CHARDEV\TIMER.SYS > AUX' 'CHARDEV\TIMER > AUX' 'TYPE TIMER$ > AUX' \
-    'CHARDEV\TIMER 5000000 > AUX' \
+    'CHARDEV\TIMER 5000000 > AUX' 'CHARDEV\TIMER /STOP > AUX' 'CHARDEV\TIMER /START > AUX' \
     'ECHO M33NET-RAMDISK > AUX' 'COPY C:\DEV\SAMPLES\README.TXT D:\ > AUX' 'DIR D:\ > AUX' \
     'DEVLOAD RAMDISK\RAMDISK.SYS /X > AUX' 'DEVLOAD RAMDISK\RAMDISK.SYS 1024 > AUX' \
     'COPY C:\DEV\SAMPLES\README.TXT E:\ > AUX' 'DIR E:\ > AUX' \
@@ -243,6 +243,12 @@ expect M33NET-SERVICE M33NET-TIMER "not loaded: run SERVICE" "SERVICE stayed loa
 expect M33NET-TIMER M33NET-RAMDISK "TIMER.SYS: the TIMER\$ device" "TIMER.SYS did not load"
 section M33NET-TIMER M33NET-RAMDISK | grep -aqE "took 2[5-9][0-9]{4} microseconds by TIMER" || fail "TIMER's wait"
 expect M33NET-TIMER M33NET-RAMDISK "TIMER\$ set to 5000000, now reads 5000" "TIMER's setting"
+section M33NET-TIMER M33NET-RAMDISK | grep -aqE "running; its counter runs at [1-9][0-9]* MHz, a count every" ||
+    fail "TIMER's status"
+expect M33NET-TIMER M33NET-RAMDISK " ns; 1 reader" "TIMER's readers"
+section M33NET-TIMER M33NET-RAMDISK | grep -aqE "Stopped for 100 ms, TIMER.* went from ([0-9]+) to \1 microseconds" ||
+    fail "TIMER's stop"
+expect M33NET-TIMER M33NET-RAMDISK "microseconds, stopped;" "TIMER /STOP"
 grep -aq "RAMDISK.SYS: drive D:, 4096 KB of memory, FAT16" "$log" || fail "RAMDISK.SYS from CONFIG.SYS"
 expect M33NET-RAMDISK M33NET-END "Volume in drive D is RAMDISK" "the RAM disk D:"
 expect M33NET-RAMDISK M33NET-END "Unknown or incorrect parameter in command line" "RAMDISK.SYS took a wrong switch"

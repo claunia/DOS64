@@ -2561,7 +2561,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `tsrclock`: a TSR that shows the time in a corner of the screen, unloaded by running it again
 - [x] `snap`: a TSR that saves the screen to a file at a hot key, after Microsoft C's SNAP
 - [x] `service`: a multiplex service offered by a TSR and called by another program
-- [ ] `chardev`: a character device driver of a high-resolution timer, read and set by a program through IOCTLs, after
+- [x] `chardev`: a character device driver of a high-resolution timer, read and set by a program through IOCTLs, after
       Open Watcom's and the MS OS/2 DDK's timer and serial drivers
 - [x] `ramdisk`: a block device driver of a RAM disk of a size given in `CONFIG.SYS`, after the MS OS/2 DDK's disk
       driver

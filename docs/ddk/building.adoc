@@ -23,8 +23,9 @@
 Drivers are built with the DOS64 SDK, the same clang and lld that build programs, and its sysroot, which holds
 `<dos64/driver.h>`, `<dos64/hwids.h>` and the kernel's import library, `dos64krnl.lib`. The SDK's samples include a
 driver, `SAMPLE.SYS`, in `samples/driver`, which this chapter goes through, and two more built the same way:
-`TIMER.SYS`, in `samples/chardev`, a character device that a program reads and sets, and `RAMDISK.SYS`, in
-`samples/ramdisk`, a block device that formats itself and gets a drive letter.
+`TIMER.SYS`, in `samples/chardev`, a character device that a program reads and sets through its IOCTLs, and which is
+told as programs open and close it, and `RAMDISK.SYS`, in `samples/ramdisk`, a block device that formats itself and
+gets a drive letter.
 
 === The Sample Driver
 
