@@ -79,6 +79,8 @@
 #define STS_HALTED    (1U << 5)
 #define STS_ALL       0x3FU
 
+#define START_MS 250  ///< How long a controller set running has to count its first frame.
+
 #define LEGSUP          0xC0     ///< PCI configuration: legacy support (keyboard emulation, SMIs).
 #define LEGSUP_RWC_ONLY 0x8F00U  ///< Clears its status bits and every enable.
 
@@ -1374,6 +1376,25 @@ static bool allocate_memory(uhci_controller *hc)
     return true;
 }
 
+/**
+ * Tells whether the controller that was just set running counts frames. A real one moves its frame number every
+ * millisecond, but VMware's moves it only now and then, many frames at a time, and may still read frame 0 several
+ * milliseconds after it runs: so it is given up to START_MS for its first frame.
+ */
+static bool counts_frames(uhci_controller *hc)
+{
+    uint64_t until = timer_ticks() + START_MS;
+
+    while(!(read16(hc, REG_STATUS) & STS_HALTED) && !(read16(hc, REG_FRAME) & 0x7FF))
+    {
+        if(timer_ticks() >= until) return false;
+
+        cpu_pause();
+    }
+
+    return !(read16(hc, REG_STATUS) & STS_HALTED);
+}
+
 /** Takes the controller from the firmware's legacy support, resets it and starts it on the schedule. */
 static bool start_controller(uhci_controller *hc)
 {
@@ -1407,10 +1428,7 @@ static bool start_controller(uhci_controller *hc)
     write16(hc, REG_FRAME, 0);
     outb((uint16_t)(hc->io + REG_SOF), 64);  // The default frame length: 12000 bit times.
     write16(hc, REG_COMMAND, CMD_RUN | CMD_CONFIGURED | CMD_MAX64);
-
-    // It counts frames once it runs.
-    delay(3);
-    return !(read16(hc, REG_STATUS) & STS_HALTED) && (read16(hc, REG_FRAME) & 0x7FF) != 0;
+    return counts_frames(hc);
 }
 
 /** Counts the root ports: those that exist read bit 7 as 1. */
