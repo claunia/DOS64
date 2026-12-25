@@ -52,6 +52,8 @@ extern "C"
 
 #define SONYPAD_AXES 6
 
+#define SONYPAD_NO_BATTERY 0xFF  ///< In sonypad_state's battery: the report did not tell it.
+
 /// Reports.
 #define SONYPAD_SHORT             0x01  ///< Both pads' short input report.
 #define SONYPAD_DS4_FULL          0x11  ///< The DualShock 4's full input and output report.
@@ -70,6 +72,7 @@ extern "C"
         int32_t  axes[SONYPAD_AXES];  ///< 0 to 255: the sticks' X, Y, then the right one's, then the triggers.
         uint8_t  hat;                 ///< 0 up to 7 clockwise, 0xFF not pressed.
         uint32_t buttons;             ///< Bit n for button n + 1, in Sony's order.
+        uint8_t  battery;             ///< 0 to 100 %, from the full report; SONYPAD_NO_BATTERY when not told.
     } sonypad_state;
 
     /** The pad a device is, from its vendor and product IDs (SDP's Device ID record). */
@@ -84,7 +87,7 @@ extern "C"
     /**
      * Decodes an input report, its ID first: the short report, or the model's full report, whose CRC is checked.
      * False for another report, one too short, or a CRC that does not match. @p full, when not NULL, tells it was the
-     * full report.
+     * full report. Only the full report tells the battery's level.
      */
     bool sonypad_decode(uint8_t model, const uint8_t *report, size_t length, sonypad_state *out, bool *full);
 

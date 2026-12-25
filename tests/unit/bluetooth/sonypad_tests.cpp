@@ -162,6 +162,75 @@ TEST(BluetoothSonyPad, DualSenseFullReport)
     EXPECT_FALSE(sonypad_decode(SONYPAD_DUALSENSE, report.data(), report.size(), &s, nullptr));
 }
 
+TEST(BluetoothSonyPad, DualShock4Battery)
+{
+    std::vector<uint8_t> report(SONYPAD_FULL_LENGTH, 0);
+    sonypad_state        s;
+
+    // Its status at 29 after the pad's state starts: the level in tens, 10h when a cable charges it.
+    const struct
+    {
+        uint8_t status, battery;
+    } cases[] = {
+        {0x00,                  5},
+        {0x07,                 75},
+        {0x09,                 95},
+        {0x0A,                100},
+        {0x13,                 35},
+        {0x1A,                100},
+        {0x1B,                100},
+        {0x1F, SONYPAD_NO_BATTERY}
+    };
+
+    report[0] = 0x11;
+    report[1] = 0xC0;
+
+    for(const auto &c : cases)
+    {
+        report[3 + 29] = c.status;
+        seal(report, 0xA1);
+        ASSERT_TRUE(sonypad_decode(SONYPAD_DUALSHOCK4, report.data(), report.size(), &s, nullptr));
+        EXPECT_EQ(s.battery, c.battery) << "status " << (int)c.status;
+    }
+
+    // The short report tells none.
+    const uint8_t short_report[10] = {0x01, 0x80, 0x80, 0x80, 0x80, 0x08};
+
+    ASSERT_TRUE(sonypad_decode(SONYPAD_DUALSHOCK4, short_report, sizeof(short_report), &s, nullptr));
+    EXPECT_EQ(s.battery, SONYPAD_NO_BATTERY);
+}
+
+TEST(BluetoothSonyPad, DualSenseBattery)
+{
+    std::vector<uint8_t> report(SONYPAD_FULL_LENGTH, 0);
+    sonypad_state        s;
+
+    // Its status at 52 after the pad's state starts: the level in tens below, the charge's state above.
+    const struct
+    {
+        uint8_t status, battery;
+    } cases[] = {
+        {0x00,                  5},
+        {0x04,                 45},
+        {0x0A,                100},
+        {0x16,                 65},
+        {0x20,                100},
+        {0xA0, SONYPAD_NO_BATTERY},
+        {0xF5, SONYPAD_NO_BATTERY}
+    };
+
+    report[0] = 0x31;
+    report[1] = 0x10;
+
+    for(const auto &c : cases)
+    {
+        report[2 + 52] = c.status;
+        seal(report, 0xA1);
+        ASSERT_TRUE(sonypad_decode(SONYPAD_DUALSENSE, report.data(), report.size(), &s, nullptr));
+        EXPECT_EQ(s.battery, c.battery) << "status " << (int)c.status;
+    }
+}
+
 TEST(BluetoothSonyPad, OutputReports)
 {
     uint8_t out[SONYPAD_FULL_LENGTH + 2];

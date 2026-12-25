@@ -32,6 +32,16 @@
 #define DUALSENSE_FULL_AT 2
 #define DS4_FULL_AT       3
 
+/// The battery, in USB's report 1 after its ID: its level in the low nibble, 0 to 10 in tens of percent, and, on a
+/// DualShock 4, whether a cable charges it; on a DualSense, the charge's state in the high nibble.
+#define DS4_STATUS_AT         29
+#define DS4_STATUS_CABLE      0x10
+#define DS4_LEVEL_FULL        11  ///< Charged, on a cable.
+#define DUALSENSE_STATUS_AT   52
+#define DUALSENSE_DISCHARGING 0
+#define DUALSENSE_CHARGING    1
+#define DUALSENSE_CHARGED     2
+
 /// The DualSense's output report: the tag after the sequence, then the common part's fields.
 #define DS_OUTPUT_TAG            0x10
 #define DS_VALID1_LIGHTBAR       0x04
@@ -95,6 +105,32 @@ static bool crc_matches(const uint8_t *report)
     return sonypad_crc32(SONYPAD_CRC_INPUT, report, CRC_AT) == told;
 }
 
+/** A level in tens of percent, 0 to 10, as percent: the middle of its ten, so that 0 is not an empty battery. */
+static uint8_t tens(unsigned level) { return (uint8_t)(level >= 10 ? 100 : level * 10 + 5); }
+
+static uint8_t ds4_battery(uint8_t status)
+{
+    unsigned level = status & 0x0F;
+
+    if(!(status & DS4_STATUS_CABLE) || level <= 10) return level <= 10 ? tens(level) : 100;
+
+    return level == DS4_LEVEL_FULL ? 100 : SONYPAD_NO_BATTERY;
+}
+
+static uint8_t dualsense_battery(uint8_t status)
+{
+    switch(status >> 4)
+    {
+        case DUALSENSE_DISCHARGING:
+        case DUALSENSE_CHARGING:
+            return tens(status & 0x0F);
+        case DUALSENSE_CHARGED:
+            return 100;
+        default:  // A fault, or a temperature out of the battery's range: no level is told.
+            return SONYPAD_NO_BATTERY;
+    }
+}
+
 /**
  * The state in the short report's order: sticks at 0 to 3, the hat and face buttons at 4, the shoulders, Create (or
  * Share), Options and the sticks at 5, PS and the touch pad at 6, the triggers at 7 and 8.
@@ -109,6 +145,7 @@ static void decode_short(const uint8_t *r, sonypad_state *out)
     out->axes[5] = r[8];
     out->hat     = (r[4] & 0x0F) < 8 ? r[4] & 0x0F : 0xFF;
     out->buttons = (uint32_t)(r[4] >> 4) | (uint32_t)r[5] << 4 | (uint32_t)(r[6] & 0x03) << 12;
+    out->battery = SONYPAD_NO_BATTERY;
 }
 
 bool sonypad_decode(uint8_t model, const uint8_t *report, size_t length, sonypad_state *out, bool *full)
@@ -129,6 +166,7 @@ bool sonypad_decode(uint8_t model, const uint8_t *report, size_t length, sonypad
 
             // USB's report 1, after the ID: laid out as the short report.
             decode_short(report + DS4_FULL_AT, out);
+            out->battery = ds4_battery(report[DS4_FULL_AT + DS4_STATUS_AT]);
             break;
         case SONYPAD_DUALSENSE_FULL:
         {
@@ -146,6 +184,7 @@ bool sonypad_decode(uint8_t model, const uint8_t *report, size_t length, sonypad
             out->axes[5] = r[5];
             out->hat     = (r[7] & 0x0F) < 8 ? r[7] & 0x0F : 0xFF;
             out->buttons = (uint32_t)(r[7] >> 4) | (uint32_t)r[8] << 4 | (uint32_t)(r[9] & 0x07) << 12;
+            out->battery = dualsense_battery(r[DUALSENSE_STATUS_AT]);
             break;
         }
         default:
