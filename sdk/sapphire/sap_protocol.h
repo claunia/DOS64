@@ -315,6 +315,28 @@ extern "C"
         /* uint8_t mask[mask_bytes], uint8_t image[image_bytes] follow. */
     } sap_msg_bitmap_upload_payload;
 
+    /** SAP_MSG_MENU_RUN. The fixed part; the serialized menubar follows.
+     *
+     *  The menubar is serialized as, for each menu:
+     *    uint32_t title_length, char title[title_length] (no NUL)
+     *    int32_t  item_count
+     *    for each item:
+     *      uint8_t  flags    (bit 0: enabled, bit 1: checked, bit 7: separator)
+     *      int32_t  command
+     *      uint32_t label_length, char label[label_length] (no NUL; 0 for a separator)
+     */
+    typedef struct
+    {
+        int32_t  menu_index;    ///< Which menu to open.
+        uint8_t  by_mouse;      ///< 1 if chosen by mouse.
+        uint8_t  click_menus;   ///< 1 if menus drop only when clicked.
+        uint16_t reserved;
+        int32_t  width;         ///< The screen's width.
+        int32_t  height;        ///< The screen's height.
+        int32_t  right;         ///< Menus from this index on are right-aligned.
+        int32_t  count;         ///< How many menus follow.
+    } sap_msg_menu_run_payload;
+
 #ifdef __cplusplus
 }
 #endif

@@ -32,14 +32,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <dos64.h>
 #include <dos64/pipe.h>
 
 #include "sap_draw.h"
 #include "sap_window.h"
+#include "sap_control.h"
 
 #include "../../sdk/sapphire/sap_protocol.h"
 
 #include "host.h"
+#include "input.h"
 
 /** The pipes the bindings look for; set by app.c before a program's thread starts, cleared when it ends. */
 dos64_pipe *sap_host_request_pipe  = NULL;
@@ -53,6 +56,10 @@ typedef struct host_program
     sap_surface screen;
     void       *screen_pixels;
     int         screen_width, screen_height, screen_pitch;
+    sap_theme   theme;
+    sap_bitmap_font font;
+    uint8_t     font_data[256 * 16];
+    sap_event_queue *events;
     /* TODO(D402): bitmap and window handle tables. */
 } host_program;
 
@@ -82,6 +89,102 @@ static void answer(host_program *p, int64_t result, const void *payload, uint32_
 static bool read_payload(host_program *p, void *buffer, uint32_t size)
 {
     return dos64_pipe_read_all(p->request, buffer, size) == (int64_t)size;
+}
+
+/* ----- Menu support: deserialize the menubar, poll hardware, present. */
+
+/** The host's present callback: shows a rectangle of the screen. */
+static host_program *present_program;
+static void host_present(sap_rect r)
+{
+    if(r.w <= 0 || r.h <= 0 || !present_program) return;
+    dos64_rect area = {(uint16_t)r.y, (uint16_t)r.x, (uint16_t)(r.y + r.h - 1), (uint16_t)(r.x + r.w - 1)};
+    dos64_video_present(&area);
+}
+
+/** The poll callback for the menu loop: feeds the event queue from the hardware. */
+static void host_poll(sap_event_queue *q, void *ctx)
+{
+    (void)ctx;
+    host_input_poll(q, 100);
+}
+
+/** Deserializes a menubar from the protocol into @p bar, allocating its strings and items.
+ *  Reads from the request pipe. Returns false on error. */
+static bool read_menubar(host_program *p, sap_menubar *bar, int32_t count, int32_t right)
+{
+    bar->menus = calloc((size_t)count, sizeof(sap_menu));
+    if(!bar->menus) return false;
+    bar->count = count;
+    bar->right = right;
+
+    for(int32_t i = 0; i < count; i++)
+    {
+        uint32_t title_len;
+        if(!read_payload(p, &title_len, sizeof(uint32_t))) return false;
+
+        char *title = malloc(title_len + 1);
+        if(!title) return false;
+        if(!read_payload(p, title, title_len)) { free(title); return false; }
+        title[title_len] = 0;
+        bar->menus[i].title = title;
+
+        int32_t item_count;
+        if(!read_payload(p, &item_count, sizeof(int32_t))) return false;
+
+        bar->menus[i].items = calloc((size_t)item_count, sizeof(sap_menu_item));
+        if(!bar->menus[i].items) return false;
+        bar->menus[i].count = item_count;
+
+        for(int32_t j = 0; j < item_count; j++)
+        {
+            uint8_t  flags;
+            int32_t  command;
+            uint32_t label_len;
+
+            if(!read_payload(p, &flags, sizeof(uint8_t))) return false;
+            if(!read_payload(p, &command, sizeof(int32_t))) return false;
+            if(!read_payload(p, &label_len, sizeof(uint32_t))) return false;
+
+            bar->menus[i].items[j].enabled = (flags & 0x01) != 0;
+            bar->menus[i].items[j].checked = (flags & 0x02) != 0;
+            bar->menus[i].items[j].command = command;
+
+            if(flags & 0x80 || label_len == 0)
+            {
+                bar->menus[i].items[j].label = NULL;
+            }
+            else
+            {
+                char *label = malloc(label_len + 1);
+                if(!label) return false;
+                if(!read_payload(p, label, label_len)) { free(label); return false; }
+                label[label_len] = 0;
+                bar->menus[i].items[j].label = label;
+            }
+        }
+    }
+
+    return true;
+}
+
+/** Frees a menubar read_menubar() made. */
+static void free_menubar(sap_menubar *bar)
+{
+    if(!bar->menus) return;
+
+    for(int i = 0; i < bar->count; i++)
+    {
+        free((void *)bar->menus[i].title);
+
+        for(int j = 0; j < bar->menus[i].count; j++)
+            free((void *)bar->menus[i].items[j].label);
+
+        free(bar->menus[i].items);
+    }
+
+    free(bar->menus);
+    bar->menus = NULL;
 }
 
 /** Carries out one request. Returns false when the program ended (SAP_MSG_EXIT or the pipe closed). */
@@ -395,6 +498,34 @@ static bool dispatch(host_program *p)
             return true;
         }
 
+        case SAP_MSG_MENU_RUN:
+        {
+            sap_msg_menu_run_payload pl;
+
+            if(!read_payload(p, &pl, sizeof(pl))) return false;
+
+            sap_menubar bar = {0};
+
+            if(!read_menubar(p, &bar, pl.count, pl.right))
+            {
+                free_menubar(&bar);
+                answer(p, -1, NULL, 0);
+                return true;
+            }
+
+            present_program = p;
+
+            int command = sap_menu_run_host(&p->screen, &p->font, &p->theme, &bar, pl.width, pl.height,
+                                            pl.menu_index, pl.by_mouse != 0, pl.click_menus != 0,
+                                            p->events, host_poll, NULL, host_present);
+
+            present_program = NULL;
+            free_menubar(&bar);
+
+            answer(p, command, NULL, 0);
+            return true;
+        }
+
         default:
             /* Drain the payload and answer an error. */
             if(req.payload_size)
@@ -429,9 +560,19 @@ int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pix
 
     sap_surface_init(&p.screen, screen_pixels, pitch, width, height, format);
 
+    /* The host's theme and font, for the menus and dialogs it draws itself. */
+    p.theme = sap_theme_default();
+    dos64_video_get_font(16, p.font_data);
+    p.font = (sap_bitmap_font){16, p.font_data};
+
+    /* The host's own event queue, for the menu and dialog loops. */
+    p.events = sap_event_queue_new();
+
     /* The message loop: carry out requests until the program ends. */
     while(dispatch(&p))
         ;
+
+    if(p.events) sap_event_queue_free(p.events);
 
     return 0;
 }

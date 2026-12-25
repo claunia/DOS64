@@ -371,16 +371,17 @@ char sap_alt_letter(uint16_t key, unsigned shift)
  */
 int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sap_theme *theme,
                       const sap_menubar *bar, int width, int height, int menu, bool by_mouse, bool click_menus,
-                      sap_event_queue *queue, void (*present)(sap_rect))
+                      sap_event_queue *queue, void (*poll)(sap_event_queue *q, void *ctx), void *poll_ctx,
+                      void (*present)(sap_rect))
 {
     sap_rect screen_r = {0, 0, width, height};
     int      selected = by_mouse ? -1 : next_item(&bar->menus[menu], -1, 1);
     int      command  = 0;
     sap_rect box      = {0};
     bool     pressed  = false;
+    bool     was_down = false;
 
-    /* What was under the menu, to put back. */
-    size_t  save_bytes = (size_t)(screen->pitch * box.h);
+    size_t  save_bytes = 0;
     uint8_t *saved     = NULL;
 
     for(bool open = true; open;)
@@ -402,13 +403,12 @@ int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sa
         {
             sap_event e;
 
+            /* Fill the queue from the hardware when it is empty. */
+            if(sap_event_queue_empty(queue) && poll) poll(queue, poll_ctx);
+
             sap_event_queue_next(queue, &e);
 
-            if(e.kind == SAP_EVENT_NONE)
-            {
-                /* Let the host backend feed the queue; the caller polls hardware between calls. */
-                break;
-            }
+            if(e.kind == SAP_EVENT_NONE) continue;
 
             const sap_menu *m = &bar->menus[menu];
 
@@ -455,25 +455,21 @@ int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sa
 
                 if(item >= 0 && (!m->items[item].label || !m->items[item].enabled)) item = -1;
 
-                bool is_press = (e.buttons & SAP_MOUSE_LEFT) && !(e.kind == SAP_EVENT_MOUSE && false);
-
-                /* Detect press/release from button state. */
-                static bool was_down = false;
-                bool        now_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
-                bool        is_release = was_down && !now_down;
-                bool        is_press_ev = !was_down && now_down;
+                bool now_down   = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                bool is_release = was_down && !now_down;
+                bool is_press   = !was_down && now_down;
                 was_down = now_down;
 
-                if(is_press_ev) pressed = true;
+                if(is_press) pressed = true;
 
-                if(title >= 0 && title != menu && (!click_menus || is_press_ev))
+                if(title >= 0 && title != menu && (!click_menus || is_press))
                     next = title;
                 else if(is_release && item >= 0 && (pressed || !click_menus))
                 {
                     command = m->items[item].command;
                     open    = false;
                 }
-                else if(is_press_ev && item < 0 && title < 0)
+                else if(is_press && item < 0 && title < 0)
                     open = false;
                 else if(is_release && item < 0 && title < 0 && pressed)
                     open = false;

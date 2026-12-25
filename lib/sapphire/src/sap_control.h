@@ -165,10 +165,12 @@ extern "C"
      * Runs a menu on the host's own event queue: draws the bar and the open menu, reads events until a command is
      * chosen or the menu is left, and returns the command (0 for none). @p queue is the host's event queue,
      * @p screen the surface to draw on, @p width by @p height its size, @p present called after drawing.
+     * @p poll is called to fill @p queue when it is empty, with @p poll_ctx; the host backend's hardware poll.
      */
     int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sap_theme *theme,
                           const sap_menubar *bar, int width, int height, int menu, bool by_mouse, bool click_menus,
-                          sap_event_queue *queue, void (*present)(sap_rect));
+                          sap_event_queue *queue, void (*poll)(sap_event_queue *q, void *ctx), void *poll_ctx,
+                          void (*present)(sap_rect));
 
     /** The alert icons. */
 #define SAP_ICON_NOTE 1  ///< Make note, and go on.

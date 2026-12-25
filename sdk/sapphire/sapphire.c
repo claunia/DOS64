@@ -484,8 +484,97 @@ void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
 
 int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu, bool by_mouse)
 {
-    (void)h; (void)w; (void)bar; (void)menu; (void)by_mouse;
-    return 0;
+    (void)w;
+
+    if(!h || !bar || menu < 0 || menu >= bar->count) return 0;
+
+    /* Calculate the serialized size. */
+    uint32_t total = sizeof(sap_msg_menu_run_payload);
+
+    for(int i = 0; i < bar->count; i++)
+    {
+        const sap_menu *m = &bar->menus[i];
+        total += sizeof(uint32_t) + (uint32_t)strlen(m->title);  /* title_length + title */
+        total += sizeof(int32_t);                                 /* item_count */
+
+        for(int j = 0; j < m->count; j++)
+        {
+            const sap_menu_item *it = &m->items[j];
+            total += sizeof(uint8_t) + sizeof(int32_t) + sizeof(uint32_t);
+            if(it->label) total += (uint32_t)strlen(it->label);
+        }
+    }
+
+    uint8_t *buf = malloc(total);
+    if(!buf) return 0;
+
+    /* Fill the fixed part. */
+    sap_msg_menu_run_payload *fixed = (sap_msg_menu_run_payload *)buf;
+    *fixed = (sap_msg_menu_run_payload){
+        .menu_index = menu,
+        .by_mouse   = by_mouse ? 1 : 0,
+        .click_menus = 0,  /* TODO: get from the program's preference. */
+        .reserved   = 0,
+        .width      = 640,  /* TODO: ask the host for the screen size. */
+        .height     = 480,
+        .right      = bar->right,
+        .count      = bar->count,
+    };
+
+    /* Serialize the menubar. */
+    uint8_t *p = buf + sizeof(sap_msg_menu_run_payload);
+
+    for(int i = 0; i < bar->count; i++)
+    {
+        const sap_menu *m = &bar->menus[i];
+        uint32_t title_len = (uint32_t)strlen(m->title);
+
+        memcpy(p, &title_len, sizeof(uint32_t)); p += sizeof(uint32_t);
+        memcpy(p, m->title, title_len); p += title_len;
+
+        int32_t item_count = m->count;
+        memcpy(p, &item_count, sizeof(int32_t)); p += sizeof(int32_t);
+
+        for(int j = 0; j < m->count; j++)
+        {
+            const sap_menu_item *it = &m->items[j];
+            uint8_t flags = (it->enabled ? 0x01 : 0) | (it->checked ? 0x02 : 0) | (it->label ? 0 : 0x80);
+            uint32_t label_len = it->label ? (uint32_t)strlen(it->label) : 0;
+
+            memcpy(p, &flags, sizeof(uint8_t)); p += sizeof(uint8_t);
+            memcpy(p, &it->command, sizeof(int32_t)); p += sizeof(int32_t);
+            memcpy(p, &label_len, sizeof(uint32_t)); p += sizeof(uint32_t);
+            if(label_len) { memcpy(p, it->label, label_len); p += label_len; }
+        }
+    }
+
+    /* Send the request. */
+    sap_msg_request_header req = {SAP_MSG_MENU_RUN, total};
+
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) { free(buf); return 0; }
+    if(dos64_pipe_write(h->request, buf, total) != (int64_t)total) { free(buf); return 0; }
+
+    free(buf);
+
+    /* Read the answer. */
+    sap_msg_answer_header ans;
+
+    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return 0;
+
+    /* Drain any payload. */
+    if(ans.payload_size)
+    {
+        uint8_t dump[256];
+        uint32_t left = ans.payload_size;
+        while(left)
+        {
+            uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return 0;
+            left -= n;
+        }
+    }
+
+    return (int)ans.result;
 }
 
 int sap_dialog_run(sap_handle *h, int resource_id)
