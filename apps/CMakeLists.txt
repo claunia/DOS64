@@ -200,6 +200,33 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-BoldItalic.ttf"
                      DESTINATION DOS64/SAPPHIRE/TINOSBI.TTF)
 
+    # GEM's own bitmap fonts (GPL-2.0+, from OpenGEM Release 7, D269): the system fonts and GDOS's Swiss
+    # and Dutch in their sizes, converted by gemfonts from third_party/gem-fonts to Sapphire's .SBF
+    # format — files of their own in \DOS64\SAPPHIRE, read at run time, never built into SAPPHIRE.EXE or
+    # a program. Where the release carries two variants of a size, the GV one is staged, the variant the
+    # side-by-side comparison in third_party/fonts/CANDIDATES.md used; 7 and 18 pt exist only as GVP.
+    set(gem_fonts_dir "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/gem-fonts")
+    foreach(gem_font "AA070GVP.VGA:SWISS07.SBF" "AA0100GV.VGA:SWISS10.SBF" "AA0140GV.VGA:SWISS14.SBF"
+                     "AA180GVP.VGA:SWISS18.SBF" "AA0200GV.VGA:SWISS20.SBF" "AA0280GV.VGA:SWISS28.SBF"
+                     "AA0360GV.VGA:SWISS36.SBF" "AA0480GV.VGA:SWISS48.SBF"
+                     "AI070GVP.VGA:DUTCH07.SBF" "AI0100GV.VGA:DUTCH10.SBF" "AI0140GV.VGA:DUTCH14.SBF"
+                     "AI180GVP.VGA:DUTCH18.SBF" "AI0200GV.VGA:DUTCH20.SBF" "AI0280GV.VGA:DUTCH28.SBF"
+                     "AI0360GV.VGA:DUTCH36.SBF" "AI0480GV.VGA:DUTCH48.SBF"
+                     "STANDARD.PSF:STANDARD.SBF" "VIEWMAX.PSF:VIEWMAX.SBF" "ROMAN.PSF:ROMAN.SBF"
+                     "SANSERIF.PSF:SANSERIF.SBF" "MODERN.PSF:MODERN.SBF")
+        string(REPLACE ":" ";" gem_pair "${gem_font}")
+        list(GET gem_pair 0 gem_src)
+        list(GET gem_pair 1 gem_dst)
+        set(gem_sbf "${CMAKE_CURRENT_BINARY_DIR}/gem-fonts/${gem_dst}")
+        add_custom_command(OUTPUT "${gem_sbf}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gem-fonts"
+            COMMAND "${DOS64_GEMFONTS}" "${gem_fonts_dir}/${gem_src}" "${gem_sbf}"
+            DEPENDS dos64_host_tools "${gem_fonts_dir}/${gem_src}"
+            COMMENT "Converting GEM's ${gem_src} to ${gem_dst}"
+            VERBATIM)
+        dos64_stage_file(FILE "${gem_sbf}" DESTINATION DOS64/SAPPHIRE/${gem_dst} DEPENDS dos64_host_tools)
+    endforeach()
+
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)

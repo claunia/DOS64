@@ -29,12 +29,13 @@ set(DOS64_MKIMAGE "${DOS64_HOST_TOOLS_DIR}/tools/mkimage/mkimage")
 set(DOS64_CPI2C "${DOS64_HOST_TOOLS_DIR}/tools/cpi2c/cpi2c")
 set(DOS64_MKPKG "${DOS64_HOST_TOOLS_DIR}/tools/mkpkg/mkpkg")
 set(DOS64_ZIC "${DOS64_HOST_TOOLS_DIR}/tools/zic/zic")
+set(DOS64_GEMFONTS "${DOS64_HOST_TOOLS_DIR}/tools/gemfonts/gemfonts")
 
 ExternalProject_Add(dos64_host_tools
     SOURCE_DIR "${PROJECT_SOURCE_DIR}"
     BINARY_DIR "${DOS64_HOST_TOOLS_DIR}"
     CMAKE_ARGS -G Ninja -DDOS64_HOST=ON -DDOS64_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${DOS64_HOST_TOOLS_DIR}" --target mkimage cpi2c mkpkg zic
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${DOS64_HOST_TOOLS_DIR}" --target mkimage cpi2c mkpkg zic gemfonts
     INSTALL_COMMAND ""
     BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS "${DOS64_MKIMAGE}" "${DOS64_CPI2C}" "${DOS64_MKPKG}" "${DOS64_ZIC}")
+    BUILD_BYPRODUCTS "${DOS64_MKIMAGE}" "${DOS64_CPI2C}" "${DOS64_MKPKG}" "${DOS64_ZIC}" "${DOS64_GEMFONTS}")
