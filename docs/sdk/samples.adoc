@@ -111,6 +111,10 @@ below it, turned into flames by the palette, a frame at each retrace.
 `edid`:: The monitor's EDID, from `dos64_video_edid`, decoded: its maker, model, name, serial number, date, size, the
 established, standard and detailed timings, its preferred mode among them, and its ranges; `/D` shows the bytes too.
 
+`sortdemo`:: Six sorting algorithms, insertion, bubble, heap, exchange, Shell and quick sort, shown as bars that move in
+VGA's 640 by 480 mode of 16 colours, each move sounding a low tone of the bar's length with `dos64_beep`, and each sort
+timed.
+
 `beep`:: A test tone of 400 Hz, then a tune, on the PC speaker and the sound card at once, with `dos64_beep`; `BEEP
 hz milliseconds` sounds one tone of the pitch and length given. As `BEEP` is also one of COMMAND.COM's internal
 commands, which `BEEP\BEEP` runs too, the sample is run by its full name, `C:\DEV\SAMPLES\BEEP\BEEP.EXE`.

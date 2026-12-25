@@ -2523,7 +2523,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       vertical retrace, with the frame rate shown
 - [x] `plasma` and `fire`: two classic demo effects in mode 13h's palette, at the display's refresh rate
 - [x] `edid`: the monitor's name, maker, sizes and modes, read from its EDID
-- [ ] `sortdemo`: six sorting algorithms shown as bars that move, with a tone for each swap, after Microsoft C's
+- [x] `sortdemo`: six sorting algorithms shown as bars that move, with a tone for each swap, after Microsoft C's
       SORTDEMO
 - [ ] `life`: Conway's game of life in a graphics mode, its cells set with the mouse, after CodeView's tutorial
 

@@ -126,6 +126,9 @@ build fire/fire.exe: link build/fire.obj
 build build/edid.obj: cc edid/edid.c
 build edid/edid.exe: link build/edid.obj
 
+build build/sortdemo.obj: cc sortdemo/sortdemo.c
+build sortdemo/sortdemo.exe: link build/sortdemo.obj
+
 build build/beep.obj: cc beep/beep.c
 build beep/beep.exe: link build/beep.obj
 
@@ -190,7 +193,7 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
     editor/editor.exe mouse/mouse.exe chaser/chaser.exe modes/modes.exe $
     grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe plasma/plasma.exe fire/fire.exe $
-    edid/edid.exe $
+    edid/edid.exe sortdemo/sortdemo.exe $
     beep/beep.exe $
     tone/tone.exe $
     resolve/resolve.exe $

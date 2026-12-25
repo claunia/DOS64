@@ -107,6 +107,9 @@ EDID      The monitor's maker, model, name, serial number, size and timings,
           its preferred mode among them, from its EDID; EDID /D shows its
           bytes.
           dos64_video_edid.
+SORTDEMO  Six sorting algorithms as bars that move, each move with a low
+          tone, timed: a key picks each, T the tones, Esc ends.
+          dos64_beep, dos64_sleep, dos64_microseconds, dos64_keyboard_read.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.
