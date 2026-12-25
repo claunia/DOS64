@@ -91,6 +91,25 @@ TEST(ShellEncoding, NoCodePageIs437)
     EXPECT_EQ(std::string(out.data(), n), "S\xC2\xA5");
 }
 
+TEST(ShellEncoding, ScreenText)
+{
+    char out[64];
+
+    // é is 82h in 437 and 850; Ø is 9Dh in 850 and lacking in 437, where it is a ?, as the console shows it.
+    EXPECT_EQ(shell_screen_text("caf\xC3\xA9 S\xC3\x98", nls_codepage_find(850), out, sizeof(out)), 7u);
+    EXPECT_STREQ(out, "caf\x82 S\x9D");
+    shell_screen_text("S\xC3\x98 \xCE\xA6", nullptr, out, sizeof(out));
+    EXPECT_STREQ(out, "S? \xE8") << "437 has Φ, not Ø";
+    shell_screen_text("\xCE\xB1\xCE\xB2", nls_codepage_find(737), out, sizeof(out));
+    EXPECT_STREQ(out, "\x98\x99");
+
+    // A letter and its combining mark take the byte for both (D059); the text is cut to the room, whole characters.
+    shell_screen_text("\xC4\x85\xCC\x81", nls_codepage_find(777), out, sizeof(out));
+    EXPECT_STREQ(out, "\x89");
+    EXPECT_EQ(shell_screen_text("caf\xC3\xA9", nullptr, out, 4), 3u);
+    EXPECT_STREQ(out, "caf");
+}
+
 TEST(ShellEncoding, InvalidLineIsDecodedWhole)
 {
     // A line with a byte that is not UTF-8 is all code page, even where its bytes would make a UTF-8 character:

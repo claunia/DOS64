@@ -127,6 +127,44 @@ char *shell_text_to_utf8(const char *text, size_t length, const nls_codepage *co
 static bool spelled(const nls_codepage *codepage, const char *name, size_t length)
 { return !codepage || nls_codepage_spells_utf8(codepage, NULL, name, length); }
 
+size_t shell_screen_text(const char *text, const nls_codepage *codepage, char *out, size_t size)
+{
+    size_t n = 0, length = strlen(text);
+
+    if(!codepage) codepage = nls_codepage_find(437);
+
+    for(size_t i = 0; i < length;)
+    {
+        char   bytes[2];
+        size_t count = 1, used = 1;
+
+        if((uint8_t)text[i] < 0x80)
+            bytes[0] = text[i];
+        else
+            used = codepage ? nls_codepage_encode_utf8(codepage, NULL, text + i, length - i, bytes, &count) : 0;
+
+        // A character the code page lacks is a ?, as the console shows it.
+        if(!used)
+        {
+            uint32_t ignored;
+
+            used     = nls_utf8_decode(text + i, length - i, &ignored);
+            used     = used ? used : 1;
+            bytes[0] = '?';
+            count    = 1;
+        }
+
+        if(n + count >= size) break;
+
+        memcpy(out + n, bytes, count);
+        n += count;
+        i += used;
+    }
+
+    out[n] = '\0';
+    return n;
+}
+
 const char *shell_listed_name(const char *name, const char *alias, const nls_codepage *codepage)
 { return !alias || !alias[0] || spelled(codepage, name, strlen(name)) ? name : alias; }
 

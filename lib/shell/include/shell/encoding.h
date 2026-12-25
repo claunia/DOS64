@@ -59,6 +59,15 @@ extern "C"
     char *shell_text_to_utf8(const char *text, size_t length, const nls_codepage *codepage, size_t *converted);
 
     /**
+     * UTF-8 @p text in @p codepage's bytes (code page 437's when NULL), for a program that writes the screen's cells
+     * itself, which take bytes: a character the code page lacks is a ?, as DOS64's console shows it, and a letter with
+     * combining marks takes the byte that stands for both. At most @p size - 1 bytes go to @p out, which is always
+     * terminated, without cutting a double-byte character; @p size must be at least 1.
+     * @return The bytes written.
+     */
+    size_t shell_screen_text(const char *text, const nls_codepage *codepage, char *out, size_t size);
+
+    /**
      * The name a listing shows of an entry whose long name is @p name and whose 8.3 alias is @p alias: the long name,
      * or the alias when @p codepage does not spell the long name, which would be shown with ? and could not be typed
      * back, while the alias finds the entry (D392). The long name when there is no alias or no code page.
