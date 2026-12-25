@@ -31,7 +31,7 @@ set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
 # Names the code page does not spell are shown by their aliases, with lib/shell's listings, as DIR shows them; wildcards
 # match as the kernel's searches do, with lib/fs's names.c.
-add_executable(maxview app_entry.c main.c sap_compat.c accessory.c apps.c calc.c clockface.c configure.c fs.c grid.c
+add_executable(maxview app_entry.c main.c sap_compat.c apps.c configure.c fs.c grid.c
                        icons.c items.c ops.c password.c schemes.c settings.c tree.c ui.c view.c
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"

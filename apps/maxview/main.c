@@ -35,7 +35,6 @@
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
 
-#include "accessory.h"
 #include "apps.h"
 #include "commands.h"
 #include "configure.h"
@@ -72,7 +71,7 @@ static sap_object menu_view_close, menu_view_resize, menu_view_refresh, menu_vie
 static sap_object menu_help_title, menu_help_box;
 static sap_object menu_help_menus, menu_help_dialogs, menu_help_windows, menu_help_trees;
 static sap_object menu_maxview_title, menu_maxview_box;
-static sap_object menu_maxview_info, menu_maxview_sep1, menu_maxview_calc, menu_maxview_clock;
+static sap_object menu_maxview_info, menu_maxview_sep1;
 
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
@@ -237,14 +236,10 @@ static void build_menu_tree(void)
     init_title(&menu_maxview_title, &menu_maxview_box, "&MAXVIEW");
     init_item(&menu_maxview_info, "&Information...", CMD_INFORMATION);
     init_separator(&menu_maxview_sep1);
-    init_item(&menu_maxview_calc, "C&alculator", CMD_CALCULATOR);
-    init_item(&menu_maxview_clock, "&Clock", CMD_CLOCK);
 
     prev = NULL;
     link_child(&menu_maxview_box, &menu_maxview_info, prev);   prev = &menu_maxview_info;
-    link_child(&menu_maxview_box, &menu_maxview_sep1, prev);   prev = &menu_maxview_sep1;
-    link_child(&menu_maxview_box, &menu_maxview_calc, prev);   prev = &menu_maxview_calc;
-    link_child(&menu_maxview_box, &menu_maxview_clock, prev);
+    link_child(&menu_maxview_box, &menu_maxview_sep1, prev);
 
     /* Link the titles into the root. */
     prev = NULL;
@@ -269,10 +264,6 @@ static view desktop;
 static scheme_list colour_sets;
 
 static app_list programs;
-
-static accessories extras;
-
-static void overlay(gfx_rect r) { acc_paint(&extras, r); }
 
 /** A Help menu topic: the keys of one part of MAXVIEW, in two columns. */
 static void key_help(const char *title, const char *intro, const char *const keys[][2], int count)
@@ -700,8 +691,6 @@ static bool dispatch_command(ui *u, int command)
             break;
 
         case CMD_INFORMATION:  information(); break;
-        case CMD_CALCULATOR:   acc_open(&extras, ACC_CALCULATOR); break;
-        case CMD_CLOCK:        acc_open(&extras, ACC_CLOCK); break;
 
         case CMD_HELP_MENUS: case CMD_HELP_DIALOGS:
         case CMD_HELP_WINDOWS: case CMD_HELP_TREES:
@@ -742,8 +731,6 @@ int maxview_main(sap_handle *h)
     view_init(&desktop, &u, &the_small_font);
     pw_init(&u);
     desktop.apps = &programs;
-    acc_init(&extras, &u, &desktop);
-    desktop.overlay = overlay;
     find_settings("C:\\DOS64\\MAXVIEW.APP");
     load_settings(&u);
     desktop.run = run;
@@ -763,8 +750,6 @@ int maxview_main(sap_handle *h)
         sap_event e;
         sap_event_wait(h, &e, 1000);
 
-        acc_tick(&extras);
-
         switch(e.kind)
         {
             case SAP_EVENT_MENU:
@@ -773,16 +758,15 @@ int maxview_main(sap_handle *h)
 
             case SAP_EVENT_KEY:
             {
-                /* Keys not consumed by the host's menu tracking go to the accessories and the desktop. */
+                /* Keys not consumed by the host's menu tracking go to the desktop. */
                 event ev = {.kind = EVENT_KEY, .key = e.key, .shift = e.modifiers, .x = e.x, .y = e.y};
-                if(!acc_event(&extras, &ev))
-                    view_event(&desktop, &ev);
+                view_event(&desktop, &ev);
                 break;
             }
 
             case SAP_EVENT_MOUSE:
             {
-                /* Mouse not consumed by the host's menu tracking goes to the accessories and the desktop. */
+                /* Mouse not consumed by the host's menu tracking goes to the desktop. */
                 event ev = {.kind = EVENT_MOVE, .x = e.x, .y = e.y, .buttons = e.buttons, .shift = e.modifiers};
 
                 /* Translate the button state to MAXVIEW's event kinds. */
@@ -794,10 +778,7 @@ int maxview_main(sap_handle *h)
                 was_down = now_down;
 
                 if(ev.kind != EVENT_MOVE || e.x != 0 || e.y != 0)
-                {
-                    if(!acc_event(&extras, &ev))
-                        view_event(&desktop, &ev);
-                }
+                    view_event(&desktop, &ev);
                 break;
             }
 
