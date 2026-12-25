@@ -28,6 +28,8 @@
 #ifndef DOS64_SAPPHIRE_SAP_FONT_H
 #define DOS64_SAPPHIRE_SAP_FONT_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -35,11 +37,20 @@ extern "C"
 {
 #endif
 
-    /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
+    /** A bitmap font: fixed 8-pixel wide cells of 256 characters, or a proportional font whose cells are packed
+     *  in an atlas. Fixed cells are @c height bytes a character, a row a byte, its left pixel bit 7. A
+     *  proportional font's atlas is @c stride bytes a row of @c height rows, its glyphs packed left to right
+     *  in character order by their @c widths, a row's left pixel bit 7; character @c c starts at bit column
+     *  the sum of the widths of the characters before it and advances the pen by its own width. */
     typedef struct
     {
-        int            height;
-        const uint8_t *glyphs;
+        int            height;   ///< The cell height in pixels, the line height.
+        const uint8_t *glyphs;   ///< The fixed cells, or the proportional atlas.
+        int            first;    ///< Proportional: the first character code.
+        int            last;     ///< Proportional: the last character code.
+        const uint8_t *widths;   ///< Proportional: last-first+1 advance widths in pixels; NULL for fixed cells.
+        int            stride;   ///< Proportional: the atlas's bytes per row.
+        int            baseline; ///< Proportional: the baseline row within the cell.
     } sap_bitmap_font;
 
     /** Which kind of font a sap_font wraps. */
@@ -57,6 +68,32 @@ extern "C"
         const sap_bitmap_font *bitmap; ///< When kind is SAP_FONT_BITMAP.
         struct sap_ttf_font  *ttf;    ///< When kind is SAP_FONT_TRUETYPE.
     } sap_font;
+
+    /** The header of a Sapphire bitmap font file (.SBF, D269), little-endian and 32 bytes, followed by the
+     *  advance widths (last-first+1 bytes), the face name (name_len bytes, NUL-terminated) and the atlas
+     *  (atlas_size bytes, atlas_stride bytes a row of cell_height rows, glyphs packed by their widths). */
+    typedef struct
+    {
+        uint8_t  magic[4];     ///< "SBF1".
+        uint16_t version;      ///< 1.
+        uint16_t flags;        ///< 0.
+        uint16_t first;        ///< The first character code.
+        uint16_t last;         ///< The last character code.
+        uint16_t cell_height;  ///< The cell height in pixels, the line height.
+        uint16_t baseline;     ///< The baseline row within the cell.
+        uint16_t ascent;       ///< Pixels above the baseline.
+        uint16_t descent;      ///< Pixels below the baseline.
+        uint16_t max_width;    ///< The widest advance in pixels.
+        uint16_t atlas_stride; ///< The atlas's bytes per row.
+        uint16_t name_len;     ///< The face name's length in bytes, the NUL included.
+        uint16_t reserved;     ///< 0.
+        uint32_t atlas_size;   ///< The atlas's size in bytes: atlas_stride * cell_height.
+    } sap_sbf_header;
+
+    /** Loads a Sapphire bitmap font file from @p data, pointing @p font into it; the caller keeps the bytes
+     *  alive while the font is used. Returns false, leaving @p font untouched, when the data is not a valid
+     *  file: a bad magic or version, truncated or inconsistent tables, character codes outside a byte. */
+    bool sap_bitmap_font_load(sap_bitmap_font *font, const void *data, size_t size);
 
 #ifdef __cplusplus
 }

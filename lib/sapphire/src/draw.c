@@ -424,6 +424,35 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
     }
 }
 
+/** Draws a glyph of @p width pixels from bit column @p col0 of a proportional font's atlas, @p stride bytes
+ *  a row, at @p x, @p y in Sapphire pixels: foreground where the atlas's bits are set, the background where
+ *  they are clear unless it is transparent. Each bit becomes a scale by scale block of display pixels (D269). */
+static void draw_atlas_bits(sap_surface *s, int x, int y, const uint8_t *atlas, int stride, int col0, int width,
+                            int rows, sap_colour foreground, sap_colour background, bool transparent_bg)
+{
+    for(int row = 0; row < rows; row++)
+    {
+        int py = y + row;
+
+        if(py < s->clip.y || py >= s->clip.y + s->clip.h) continue;
+
+        for(int column = 0; column < width; column++)
+        {
+            int px = x + column;
+
+            if(px < s->clip.x || px >= s->clip.x + s->clip.w) continue;
+
+            int     bit_col = col0 + column;
+            uint8_t bit     = (uint8_t)(0x80 >> (bit_col & 7));
+
+            if(atlas[(size_t)row * (size_t)stride + (size_t)(bit_col / 8)] & bit)
+                put_pixel_sap(s, px, py, foreground);
+            else if(!transparent_bg)
+                put_pixel_sap(s, px, py, background);
+        }
+    }
+}
+
 int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                   sap_colour foreground, sap_colour background)
 {
@@ -435,6 +464,32 @@ int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char
     if(!font->bitmap) return x;
 
     bool transparent = background.a == 0;
+
+    /* A proportional font: each character's cell is drawn from the atlas and the pen advances by its width.
+     *  Characters outside the font's range are skipped, in drawing and in measuring alike. */
+    if(font->bitmap->widths)
+    {
+        const sap_bitmap_font *bm = font->bitmap;
+
+        for(size_t i = 0; i < length; i++)
+        {
+            int c = (uint8_t)text[i];
+
+            if(c < bm->first || c > bm->last) continue;
+
+            int idx = c - bm->first;
+            int col = 0;
+
+            for(int k = 0; k < idx; k++) col += bm->widths[k];
+
+            draw_atlas_bits(s, x, y, bm->glyphs, bm->stride, col, bm->widths[idx], bm->height, foreground,
+                            background, transparent);
+
+            x += bm->widths[idx];
+        }
+
+        return x;
+    }
 
     for(size_t i = 0; i < length; i++, x += 8)
         draw_bits(s, x, y, 8, font->bitmap->height, NULL,
@@ -454,6 +509,27 @@ void sap_font_measure(const sap_font *font, const char *text, size_t length, int
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
     {
         sap_ttf_measure(font->ttf, text, length, w, h);
+        return;
+    }
+
+    /* A proportional font measures the sum of its characters' advances; characters outside its range count
+     *  nothing, as drawing skips them. */
+    if(font->bitmap && font->bitmap->widths)
+    {
+        const sap_bitmap_font *bm = font->bitmap;
+        int width = 0;
+
+        for(size_t i = 0; i < length; i++)
+        {
+            int c = (uint8_t)text[i];
+
+            if(c < bm->first || c > bm->last) continue;
+
+            width += bm->widths[c - bm->first];
+        }
+
+        if(w) *w = width;
+        if(h) *h = font->height;
         return;
     }
 
