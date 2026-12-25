@@ -34,7 +34,7 @@ extern "C"
     /** An opaque TrueType font with its glyph cache. */
     typedef struct sap_ttf_font sap_ttf_font;
 
-    /** Checks a font's tables before stb_truetype reads them: the directory, and head, hhea, maxp, hmtx,
+    /** Checks a font's tables before FreeType reads them: the directory, and head, hhea, maxp, hmtx,
      *  loca and cmap consistent and inside the file. Returns false when @p data is not a structurally
      *  valid TrueType or OpenType font, so a corrupt font is refused instead of crashing the renderer.
      *  Fuzzed on the host with libFuzzer (tests/fuzz/fuzz_ttf.c). */

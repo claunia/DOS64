@@ -8,14 +8,13 @@
  */
 /**
  * @file ttf_check.c
- * @brief Checks a TrueType font's tables before stb_truetype reads them (D269).
+ * @brief Checks a TrueType font's tables before FreeType reads them (D269).
  *
- * stb_truetype trusts the font's tables, so a corrupt font could make it read out of bounds. This
- * validator walks the table directory, the tables stb_truetype reads (head, hhea, maxp, hmtx, loca,
- * cmap) and every glyph's own data, mirroring the reads stb_truetype makes, and refuses anything
- * inconsistent, so sap_ttf_init() rejects a bad font instead of crashing on it. CFF OpenType
- * ('OTTO') fonts are refused until their tables are checked too. The check is fuzzed on the host
- * with libFuzzer (tests/fuzz/fuzz_ttf.c).
+ * A corrupt font could make any renderer read out of bounds, so this validator walks the table
+ * directory, the tables the TrueType driver reads (head, hhea, maxp, hmtx, loca, cmap) and every
+ * glyph's own data, and refuses anything inconsistent, so sap_ttf_init() rejects a bad font instead
+ * of crashing on it. CFF OpenType ('OTTO') fonts are refused until their tables are checked too.
+ * The check is fuzzed on the host with libFuzzer (tests/fuzz/fuzz_ttf.c).
  */
 
 #include "sap_ttf.h"
@@ -28,8 +27,8 @@
 /** The most tables a font may declare. */
 #define SAP_TTF_MAX_TABLES 96
 
-/** The deepest composite glyph nesting accepted. stb_truetype recurses without a limit, so cycles
- *  must be refused here. */
+/** The deepest composite glyph nesting accepted. Composite glyphs can cycle, so cycles must be
+ *  refused here. */
 #define SAP_TTF_MAX_COMPOSITE_DEPTH 16
 
 /* Big-endian readers; the caller has bounds-checked the bytes they read. */
@@ -79,7 +78,7 @@ static uint32_t loca_entry(const unsigned char *loca, uint16_t loc_format, uint3
     return loc_format ? be32(loca + index * 4) : (uint32_t)be16(loca + index * 2) * 2;
 }
 
-/** Checks one glyph's data, mirroring the reads stb_truetype makes so that a font passing this
+/** Checks one glyph's data, mirroring the reads the TrueType driver makes so that a font passing this
  *  cannot make it read out of bounds. @p glyf and @p glyf_len are the glyf table, @p loca its
  *  index, @p num_glyphs the glyph count; composite components are checked recursively, with the
  *  nesting capped so that cycles are refused. */
@@ -112,7 +111,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
 
         if(need > len) return false;
 
-        /* The endpoints must strictly increase: stbtt_truetype walks them as contour ends. */
+        /* The endpoints must strictly increase: the TrueType driver walks them as contour ends. */
         uint32_t prev = 0, n = 0;
 
         for(int j = 0; j < nc; j++)
@@ -131,7 +130,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
 
         const unsigned char *flags_at = g + need + ins;
 
-        /* The flags, loaded exactly as stbtt_truetype loads them: a byte a point, a repeat count
+        /* The flags, loaded exactly as the TrueType driver loads them: a byte a point, a repeat count
          *  after a flag with bit 3. */
         const unsigned char *p = flags_at;
         uint32_t             i = 0, flagcount = 0;
@@ -201,7 +200,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
     }
 
     /* A composite glyph: components with their arguments and optional scale, mirroring
-     *  stbtt_truetype, which reads the arguments only when they are xy values. */
+     *  the TrueType driver, which reads the arguments only when they are xy values. */
     const unsigned char *p = g + 10;
     int                  more = 1, components = 0;
 
@@ -216,7 +215,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
 
         if(comp >= num_glyphs) return false;
 
-        /* Point-matched arguments: stbtt_truetype asserts on them and, without assertions, walks
+        /* Point-matched arguments: the TrueType driver may reject them, and without checks it would walk
          *  the component stream misaligned. */
         if(!(flags & 2)) return false;
 
@@ -252,7 +251,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
 }
 
 /** Checks one cmap subtable at @p sub, @p avail bytes left in the cmap table. Returns false when the
- *  subtable is malformed for stb_truetype to read. */
+ *  subtable is malformed for the renderer to read. */
 static bool check_cmap_subtable(const unsigned char *sub, uint32_t avail)
 {
     if(avail < 2) return false;
@@ -292,7 +291,7 @@ static bool check_cmap_subtable(const unsigned char *sub, uint32_t avail)
 
             if(len < need || len > avail) return false;
 
-            /* The binary search fields must be the spec's own, or stbtt_truetype's search reads
+            /* The binary search fields must be the spec's own, or the driver's search reads
              *  outside the endCount array. */
             uint16_t segcount       = segx2 / 2;
             uint16_t search_range   = be16(sub + 8);
@@ -309,7 +308,7 @@ static bool check_cmap_subtable(const unsigned char *sub, uint32_t avail)
             if(search_range != pow2 * 2 || entry_selector != log || range_shift != segx2 - search_range)
                 return false;
 
-            /* Each segment's glyphIdArray lookups must stay inside the subtable: stbtt_truetype
+            /* Each segment's glyphIdArray lookups must stay inside the subtable: the TrueType driver
              *  reads at idRangeOffset[s] + offset + 2 * (cp - start), with cp up to the segment's
              *  end. */
             for(uint16_t s = 0; s < segcount; s++)
@@ -337,7 +336,7 @@ static bool check_cmap_subtable(const unsigned char *sub, uint32_t avail)
             break;
 
         default:
-            /* A format stb_truetype does not read (2, 8, 10, 14...): nothing to check here; the
+            /* A format the TrueType driver does not read (2, 8, 10, 14...): nothing to check here; the
              *  caller refuses it when it is the selected subtable. */
             return true;
     }
@@ -375,7 +374,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
         if(off < dir_end || off + len > size) return false;
     }
 
-    /* The tables stb_truetype reads. */
+    /* The tables the TrueType driver reads. */
     ttf_table head = find_table(dir, num, "head");
     ttf_table hhea = find_table(dir, num, "hhea");
     ttf_table maxp = find_table(dir, num, "maxp");
@@ -424,7 +423,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     if((uint64_t)len < (uint64_t)num_hmetrics * 4 + (uint64_t)(num_glyphs - num_hmetrics) * 2) return false;
 
     /* loca: one entry more than there are glyphs, monotonic and inside glyf, and every glyph's own
-     *  data sound for stbtt_truetype to walk. */
+     *  data sound for the TrueType driver to walk. */
     const unsigned char *loca_p, *glyf_p;
     uint32_t             loca_len, glyf_len;
 
@@ -449,10 +448,10 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     for(uint32_t i = 0; i < num_glyphs; i++)
         if(!check_glyph(glyf_p, glyf_len, loca_p, loc_format, num_glyphs, i, 0)) return false;
 
-    /* cmap: version 0 and the encoding records inside the table. stb_truetype selects the last
+    /* cmap: version 0 and the encoding records inside the table. the renderer picks one subtable; every record must be sound, and it selects the last
      *  Microsoft Unicode (platform 3, encoding 1 or 10) or Unicode-platform (0) record, falling back
      *  to the Microsoft symbol (3, 0) one; only that subtable is ever read, so only it is checked
-     *  deeply, and it must be a format stbtt_truetype reads without asserting. */
+     *  deeply, and it must be a format the TrueType driver reads. */
     table_data(sfnt, cmap, &p, &len);
     if(len < 4) return false;
     if(be16(p) != 0) return false;
@@ -494,7 +493,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
 
         if(!check_cmap_subtable(sub, avail)) return false;
 
-        /* The formats stbtt_FindGlyphIndex handles; anything else makes it assert. */
+        /* The formats the driver's charmap lookup handles. */
         if(format != 0 && format != 4 && format != 6 && format != 12 && format != 13) return false;
     }
 
@@ -505,7 +504,7 @@ bool sap_ttf_check(const unsigned char *data, size_t size)
 {
     if(!data || size < 12 || size > SAP_TTF_MAX_SIZE) return false;
 
-    /* A collection: check the header and the first font, the one stbtt_GetFontOffsetForIndex(data, 0)
+    /* A collection: check the header and the first font, the first face
      *  returns. */
     if(tag_is(data, "ttcf"))
     {

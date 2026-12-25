@@ -10,24 +10,28 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 /**
  * @file fuzz_ttf.c
- * @brief libFuzzer target for Sapphire's TrueType font table check and stb_truetype (D269).
+ * @brief libFuzzer target for Sapphire's TrueType font table check and FreeType (D269).
  *
- * Feeds arbitrary bytes to sap_ttf_check(), and when the check passes, to stb_truetype itself and
- * to the GPOS kerning parser, checking that a corrupt font is refused without crashing any of
- * them. Built on the host with:
+ * Feeds arbitrary bytes to sap_ttf_check(), and when the check passes, to FreeType itself (the
+ * renderer SAPPHIRE.EXE uses) and to the GPOS kerning parser, checking that a corrupt font is
+ * refused without crashing any of them. Built on the host with:
  *
- *   clang -fsanitize=fuzzer,address -I third_party/stb -I lib/sapphire/src \
- *       tests/fuzz/fuzz_ttf.c lib/sapphire/src/ttf_check.c lib/sapphire/src/gpos.c -o fuzz_ttf
+ *   clang -fsanitize=fuzzer,address -I lib/sapphire/src $(pkg-config --cflags freetype2) \
+ *       tests/fuzz/fuzz_ttf.c lib/sapphire/src/ttf_check.c lib/sapphire/src/gpos.c \
+ *       $(pkg-config --libs freetype2) -o fuzz_ttf
  *
  * Run with: ./fuzz_ttf -max_len=1048576 corpus/
+ *
+ * The fuzzer links the host's FreeType; the vendored copy in third_party/freetype is the same
+ * upstream line, and SAPPHIRE.EXE's own build of it is exercised by the unit tests and the VM.
  */
 
 #include <stdbool.h>
@@ -35,16 +39,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
 #include "sap_ttf.h"
 #include "sap_gpos.h"
-
-/* As in lib/sapphire/src/font.c: stb_truetype's internal assertions fire on fp rounding in its
- *  rasterizer even for sound fonts, so they are disabled and a bad font is refused by the check
- *  instead of aborting. */
-#define STBTT_assert(x) ((void)0)
-
-#define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
 
 /** The largest glyph bitmap rasterized while fuzzing, so a hostile font cannot exhaust memory. */
 #define FUZZ_MAX_BITMAP (128 * 128)
@@ -60,7 +59,7 @@ static bool find_table(const uint8_t *data, size_t size, const char tag[4], size
     for(uint16_t i = 0; i < num; i++)
     {
         const uint8_t *rec = data + 12 + (size_t)i * 16;
-        if(memcmp(rec, tag, 4) != 0) continue;
+        if(memcmp(rec, tag, 4)) continue;
 
         uint32_t o = ((uint32_t)rec[8] << 24) | ((uint32_t)rec[9] << 16) | ((uint32_t)rec[10] << 8) |
                      rec[11];
@@ -80,37 +79,40 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     /* The check must never crash, whatever the input, and refuses what is not a valid font. */
     if(!sap_ttf_check(data, size)) return 0;
 
-    /* The check passed: stb_truetype must not crash on the font either. */
-    int offset = stbtt_GetFontOffsetForIndex(data, 0);
-    if(offset < 0) return 0;
+    /* The check passed: FreeType must not crash on the font either. */
+    static FT_Library lib;
+    static bool       lib_ready;
 
-    stbtt_fontinfo info;
-    if(!stbtt_InitFont(&info, data, offset)) return 0;
-
-    float scale = stbtt_ScaleForPixelHeight(&info, 16.0f);
-    if(scale <= 0) return 0;
-
-    for(int cp = 32; cp < 127; cp++)
+    if(!lib_ready)
     {
-        int glyph = stbtt_FindGlyphIndex(&info, cp);
-
-        /* Sapphire clamps the glyph index to the font's range before calling stbtt_truetype:
-         *  stbtt_GetGlyphHMetrics does not range-check it, and a cmap's idDelta arithmetic can map
-         *  outside it. Mirror that clamp here. */
-        if(glyph < 0 || glyph >= info.numGlyphs) glyph = 0;
-
-        int advance, lsb;
-        stbtt_GetGlyphHMetrics(&info, glyph, &advance, &lsb);
-
-        int x0, y0, x1, y1;
-        stbtt_GetGlyphBitmapBox(&info, glyph, scale, scale, &x0, &y0, &x1, &y1);
-
-        int w = x1 - x0, h = y1 - y0;
-        if(w <= 0 || h <= 0 || w > 128 || h > 128 || w * h > FUZZ_MAX_BITMAP) continue;
-
-        uint8_t bitmap[FUZZ_MAX_BITMAP];
-        stbtt_MakeGlyphBitmap(&info, bitmap, w, h, w, scale, scale, glyph);
+        if(FT_Init_FreeType(&lib)) return 0;
+        lib_ready = true;
     }
+
+    FT_Face face;
+    if(FT_New_Memory_Face(lib, data, (FT_Long)size, 0, &face)) return 0;
+
+    if(!FT_Set_Char_Size(face, 0, 16 * 64, 72, 72))
+        for(int cp = 32; cp < 127; cp++)
+        {
+            FT_UInt glyph = FT_Get_Char_Index(face, (FT_ULong)cp);
+
+            if(FT_Load_Glyph(face, glyph, FT_LOAD_DEFAULT)) continue;
+            if(FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL)) continue;
+
+            FT_Bitmap *bm = &face->glyph->bitmap;
+            if((int)bm->width > 128 || (int)bm->rows > 128) continue;
+            if(bm->width * bm->rows > FUZZ_MAX_BITMAP) continue;
+
+            /* Touch every coverage byte, so a corrupt bitmap cannot hide. */
+            volatile uint8_t sink = 0;
+            for(unsigned r = 0; r < bm->rows; r++)
+                for(unsigned c = 0; c < bm->width; c++)
+                    sink ^= bm->buffer[r * bm->pitch + c];
+            (void)sink;
+        }
+
+    FT_Done_Face(face);
 
     /* The GPOS kerning parser, when the font carries a GPOS table: it must not crash either. */
     size_t gpos_off, gpos_len;

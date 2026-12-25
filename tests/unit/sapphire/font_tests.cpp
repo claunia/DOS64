@@ -464,7 +464,7 @@ TEST(SapphireFont, AbstractionNullFontIsSafe)
     EXPECT_EQ(h, 0);
 }
 
-/* ----- The font table checker (D269): a corrupt font is refused before stb_truetype reads it. */
+/* ----- The font table checker (D269): a corrupt font is refused before FreeType reads it. */
 
 /** Big-endian writers for building and corrupting test fonts. */
 static void put16be(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
@@ -810,7 +810,7 @@ TEST(SapphireTtfCheck, RejectsOddSegCount)
 TEST(SapphireTtfCheck, RejectsNoUsableSubtable)
 {
     MinimalTtf t;
-    put16be(t.data.data() + t.cmap + 12, 99); /* a format stb_truetype does not read */
+    put16be(t.data.data() + t.cmap + 12, 99); /* a format the TrueType driver does not read */
     EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
 }
 
@@ -828,7 +828,7 @@ TEST(SapphireTtfCheck, InitRefusesACorruptFont)
     EXPECT_EQ(sap_ttf_init(bad.data(), bad.size(), 8.0f), nullptr);
 }
 
-/* ----- The glyph-level checks: a glyph's own data must be sound for stb_truetype to walk. */
+/* ----- The glyph-level checks: a glyph's own data must be sound for the TrueType driver to walk. */
 
 /** A simple glyph: one contour of three on-curve points with two-byte coordinates, no instructions. */
 static std::vector<uint8_t> simple_glyph()

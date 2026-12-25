@@ -11,7 +11,7 @@
  * @brief GPOS kerning for Sapphire's TrueType text (D269): the x advance adjustments of the 'kern'
  *  features' pair positioning, format 1 (explicit pairs) and format 2 (class pairs).
  *
- * stb_truetype reads only the legacy 'kern' table, which current fonts do not carry, so this parses
+ * FreeType reads only the legacy 'kern' table, which current fonts do not carry, so this parses
  * the GPOS table itself. Every read is bounds-checked against the table's size: a malformed table
  * yields no kerning, never a crash. Script and language filtering is not modelled — kern pairs are
  * glyph-specific, so every 'kern' feature's lookups are honoured. Only the x advance of the first

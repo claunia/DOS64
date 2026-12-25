@@ -47,7 +47,7 @@ extern "C"
     typedef enum
     {
         SAP_FONT_BITMAP,    ///< A sap_bitmap_font of fixed 8-pixel wide cells.
-        SAP_FONT_TRUETYPE   ///< A sap_ttf_font rasterized live with stb_truetype.
+        SAP_FONT_TRUETYPE   ///< A sap_ttf_font rasterized live with FreeType.
     } sap_font_kind;
 
     /** A font, whichever its kind: the line height and the font itself. */

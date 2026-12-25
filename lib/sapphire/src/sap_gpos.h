@@ -10,7 +10,7 @@
  * @file sap_gpos.h
  * @brief GPOS kerning for Sapphire's TrueType text (D269).
  *
- * stb_truetype reads only the legacy 'kern' table, which current fonts do not carry, so the GPOS
+ * FreeType reads only the legacy 'kern' table, which current fonts do not carry, so the GPOS
  * table's 'kern' features are parsed here: pair positioning, format 1 (explicit pairs) and format 2
  * (class pairs), taking each pair's x advance adjustment.
  */
