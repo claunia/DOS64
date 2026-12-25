@@ -1088,11 +1088,13 @@ fs_status vfs_change_directory(const char *path)
     if(status == FS_OK) status = follow_join(&drive, canonical, sizeof(canonical), at, sizeof(at));
     if(status == FS_OK) status = vfs_volume(drive, &hvpb);
 
-    // The directory is kept with its names as the disk has them, whatever case they were given in.
+    // The directory is kept with its names as the disk has them, whatever case they were given in, and by the long
+    // names of those given by their aliases, so that a code page or a clash that changes an alias leaves it (D392).
     char        named[FS_PATH_MAX];
     ifs_target *t = status == FS_OK ? kmalloc(sizeof(*t)) : NULL;
+    fs_entry   *e = status == FS_OK ? kmalloc(sizeof(*e)) : NULL;
 
-    if(status == FS_OK && !t) status = FS_NO_MEMORY;
+    if(status == FS_OK && (!t || !e)) status = FS_NO_MEMORY;
 
     if(status == FS_OK)
     {
@@ -1102,6 +1104,11 @@ fs_status vfs_change_directory(const char *path)
         if(base_strcmp(canonical + 2, "\\")) status = ifs_chdir(t);
 
         if(status == FS_OK) status = ifs_named(t, named, sizeof(named));
+        if(status == FS_OK)
+        {
+            status = ifs_long_names(t, e, named, sizeof(named));
+            vfs_release(hvpb);
+        }
 
         // The FSD's name has the drive, which the directory kept does not.
         if(status == FS_OK) base_memmove(named, named + 2, base_strlen(named + 2) + 1);
@@ -1112,6 +1119,7 @@ fs_status vfs_change_directory(const char *path)
     }
 
     kfree(t);
+    kfree(e);
 
     if(status != FS_OK) return status;
 

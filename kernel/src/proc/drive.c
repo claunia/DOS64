@@ -126,7 +126,8 @@ static int64_t sys_set_label(syscall_frame *frame)
 
 /**
  * The directory @p path names, as the disk names it ("\\DIR"), on drive @p host: FS_NOT_DIRECTORY when it is no
- * directory.
+ * directory. Names given by their aliases are kept by their long names, which a code page or a clash that changes an
+ * alias leaves (D392).
  */
 static fs_status named_directory(const char *path, int *host, char *named, size_t size, bool canonical)
 {
@@ -137,6 +138,12 @@ static fs_status named_directory(const char *path, int *host, char *named, size_
     if(result == FS_OK) result = ifs_info(t, e);
     if(result == FS_OK && !(e->attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
     if(result == FS_OK) result = ifs_named(t, named, size);
+
+    if(result == FS_OK)
+    {
+        result = ifs_long_names(t, e, named, size);
+        vfs_release(t->hvpb);
+    }
 
     // Without its drive.
     if(result == FS_OK)

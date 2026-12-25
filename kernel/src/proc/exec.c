@@ -217,6 +217,14 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
 
     if(resolved != FS_OK) return syscall_fs_error(resolved);
 
+    // The program is told its path by its long names, which keep naming it when its aliases change (D392).
+    char *real = kmalloc(PATH_MAX_BYTES);
+
+    if(real && dirs_true_path(canonical, false, real, PATH_MAX_BYTES) > 0)
+        base_strlcpy(canonical, real, sizeof(canonical));
+
+    kfree(real);
+
     process *child = process_create(parent, canonical, command_line, environment);
 
     if(!child) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
