@@ -21,3 +21,5 @@ set_target_properties(sapphire PROPERTIES C_STANDARD 17)
 
 install(TARGETS sapphire ARCHIVE DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
+# sapcrt1.cpp, the .APP/.ACC entry point, compiled into each Sapphire program by dos64_sapphire_app() (D343).
+install(FILES sapcrt1.cpp DESTINATION lib)

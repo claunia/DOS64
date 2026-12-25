@@ -91,3 +91,26 @@ function(dos64_fsd target)
     set_target_properties(${target} PROPERTIES SUFFIX ".IFS")
     target_link_options(${target} PRIVATE "-Wl,--entry=" "-Wl,-Xlink=-noentry")
 endfunction()
+
+# Makes an executable a Sapphire program (D343), NAME.APP or NAME.ACC: a PE32+ image of the sapphire subsystem
+# (5341h), which COMMAND.COM does not run. SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE and calls
+# dos64_sap_start from sapcrt1.cpp, passing the sap_host_api function table; the program's app_main() takes it from
+# there. The standard crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main()
+# instead. The target links the Sapphire bindings (sapphire) and compiles sapcrt1.cpp from the SDK.
+#
+#   dos64_sapphire_app(<target> [ACC])
+#
+# With ACC, the suffix is .ACC (an accessory, which MAXVIEW runs in a window of its own); without it, .APP.
+function(dos64_sapphire_app target)
+    set(acc ${ARGN})
+
+    if(acc)
+        set_target_properties(${target} PROPERTIES SUFFIX ".ACC")
+    else()
+        set_target_properties(${target} PROPERTIES SUFFIX ".APP")
+    endif()
+
+    target_link_options(${target} PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
+    target_sources(${target} PRIVATE "${DOS64_SYSROOT}/lib/sapcrt1.cpp")
+    target_link_libraries(${target} PRIVATE sapphire)
+endfunction()
