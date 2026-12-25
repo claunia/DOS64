@@ -22,6 +22,7 @@
 add_subdirectory(ansi)
 add_subdirectory(base)
 add_subdirectory(dpmi)
+add_subdirectory(drvargs)
 add_subdirectory(cpi)
 add_subdirectory(floppy)
 add_subdirectory(fs)
