@@ -233,6 +233,11 @@ SNAKE     A simplified Snake in 320x200: the arrows turn it, and it runs
           dos64_keyboard_raw, dos64_keyboard_keys, dos64_microseconds,
           dos64_video_map_screen, dos64_video_present, dos64_beep,
           dos64_audio_open, dos64_audio_set_option, dos64_audio_write.
+DICE      A game of five dice in text mode, with the keys and the mouse:
+          DICE [seed].
+          dos64_video_write_cells, dos64_mouse_show, dos64_mouse_hide,
+          dos64_mouse_presses, dos64_keyboard_read,
+          dos64_video_cursor_shape.
 
 Languages
 HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends

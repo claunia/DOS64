@@ -24,7 +24,7 @@ list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs
 list(APPEND samples ping chat netuse sniffer snap service chardev ramdisk)
 
 # The games and the C++ sample.
-list(APPEND samples snake)
+list(APPEND samples snake dice)
 
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})

@@ -207,6 +207,9 @@ kilobytes, which it formats with FAT as it loads, and which gets the next free d
 arrows turning the snake and Space held making it run, the microsecond clock pacing it, a beep when it eats and a
 falling tone through an audio stream that never waits when it crashes.
 
+`dice`:: A game of five dice in text mode: the screen made of cells and written at once, played with the keys and
+with the mouse, its pointer hidden while the cells under it change and the presses of its button counted.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 
