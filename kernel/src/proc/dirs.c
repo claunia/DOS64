@@ -948,8 +948,8 @@ static int64_t sys_set_times(syscall_frame *frame)
 
 /**
  * Writes the path of drive @p drive's canonical @p canonical with each name as the volume has it, long or short, to
- * @p out: the FSD's own, through FS_PATHINFO's level 7 for the long names, and each name's alias for the short ones.
- * A last name that does not exist yet stays as given.
+ * @p out: the FSD's own, through FS_PATHINFO's level 7 and the long names of the names given by their aliases for the
+ * long names, and each name's alias for the short ones. A last name that does not exist yet stays as given.
  */
 static int64_t named_path(const char *canonical, bool short_names, char *out, size_t size)
 {
@@ -1030,6 +1030,14 @@ static int64_t named_path(const char *canonical, bool short_names, char *out, si
         if(base_strlcat(out, shown, size) >= size) result = SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
 
         name = end ? end + 1 : name + length;
+    }
+
+    // A name given by its alias is the entry's, whose long name is the true one (D392).
+    if(result >= 0 && !short_names)
+    {
+        if(ifs_long_names(t, e, out, size) != FS_OK) result = SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
+
+        vfs_release(t->hvpb);
     }
 
     kfree(t);

@@ -6,7 +6,8 @@ TRUENAME shows the full name of a file or directory, starting with its
 drive and the root directory, with . and .. resolved. A path on a SUBST
 drive is shown on the drive and directory it stands for, and a path into a
 JOIN directory on the drive joined there, so TRUENAME tells where a file
-really is. Long file names are kept.
+really is. Long file names are kept, and a name typed by its short name is
+given by its long one, as the short name stands for it.
 
 The file does not need to exist, but its drive must; an invalid path is
 refused with "Invalid path" and exit code 1.
