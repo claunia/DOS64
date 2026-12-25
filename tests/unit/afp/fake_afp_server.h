@@ -92,11 +92,12 @@ public:
     std::map<std::string, std::string> users{
         {"alice", "Alice123"}
     };
-    uint16_t                 flags          = AFP_SRVR_CHANGE_PASSWORD | AFP_SRVR_TCP | AFP_SRVR_RECONNECT;
-    bool                     case_sensitive = false, afp3 = true;
-    uint32_t                 quantum = 0x100000, per_reply = 50;
-    int32_t                  server_time      = 851426553;  ///< 2026-12-24 11:22:33 UTC, the tests' clock.
-    int32_t                  user_info_result = 0;          ///< What FPGetUserInfo answers, where not 0.
+    uint16_t flags          = AFP_SRVR_CHANGE_PASSWORD | AFP_SRVR_TCP | AFP_SRVR_RECONNECT;
+    bool     case_sensitive = false, afp3 = true;
+    uint32_t quantum = 0x100000, per_reply = 50;
+    uint32_t read_max    = 0xFFFFFFFF;  ///< The most a read gives, fewer than asked and without kFPEOFErr, as SFM does.
+    int32_t  server_time = 851426553;   ///< 2026-12-24 11:22:33 UTC, the tests' clock.
+    int32_t  user_info_result = 0;      ///< What FPGetUserInfo answers, where not 0.
     std::map<uint16_t, Fork> forks;
     std::vector<Lock>        locks;
     std::vector<std::string> calls;          ///< "FPOpenFork", "DSITickle", "FPLogin Cleartxt Passwrd alice"...
@@ -970,10 +971,10 @@ private:
 
                 if(start >= bytes.size()) return AFP_EOF_ERR;
 
-                uint64_t n = std::min<uint64_t>(count, bytes.size() - start);
+                uint64_t n = std::min<uint64_t>(std::min<uint64_t>(count, read_max), bytes.size() - start);
 
                 out.assign(bytes.begin() + (long)start, bytes.begin() + (long)(start + n));
-                return n < count ? AFP_EOF_ERR : 0;
+                return n < count && start + n == bytes.size() ? AFP_EOF_ERR : 0;
             }
             case AFP_WRITE:
             case AFP_WRITE_EXT:

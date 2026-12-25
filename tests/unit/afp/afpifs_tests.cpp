@@ -672,6 +672,19 @@ TEST_F(AfpIfs, ReadsAndWritesInPiecesOfTheServersQuantum)
     ASSERT_EQ(data.size(), 200000u);
     EXPECT_EQ(data, fake.nodes[big].data);
 
+    // A server that gives fewer bytes than asked, before the end and without kFPEOFErr, is asked for the rest.
+    ifs_file          file;
+    std::vector<char> buffer(100000);
+    size_t            done = 0;
+
+    fake.read_max = 30000;
+    ASSERT_EQ(open("X:\\big.bin", file), FS_OK);
+    ASSERT_EQ(ifs_read(&file, buffer.data(), buffer.size(), &done), FS_OK);
+    EXPECT_EQ(done, buffer.size());
+    EXPECT_EQ(std::string(buffer.data(), done), fake.nodes[big].data.substr(0, done));
+    ifs_close(&file, FS_CL_FORSYS);
+    fake.read_max = 0xFFFFFFFF;
+
     std::string written(50000, 'w');
 
     for(size_t i = 0; i < written.size(); i++) written[i] = (char)('a' + i % 26);

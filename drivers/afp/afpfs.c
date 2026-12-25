@@ -1207,9 +1207,22 @@ static fs_status afpfs_file_read(fs_file *file, uint64_t offset, void *buffer, s
 
     if(!unlocked(file, offset, length)) return FS_LOCK_VIOLATION;
 
-    AFP_CALL(v, result, afp_read(v->client, file->fork, offset, buffer, length, done));
+    // A server may give fewer bytes than asked before the fork's end, without kFPEOFErr, as Services for Macintosh
+    // gives at most what it sends at once: the rest is asked for again while the fork, as its open found it and its
+    // writes made it, has more.
+    for(;;)
+    {
+        size_t got = 0;
 
-    if(file->lost) return FS_NOT_READY;
+        AFP_CALL(v, result,
+                 afp_read(v->client, file->fork, offset + *done, (uint8_t *)buffer + *done, length - *done, &got));
+
+        if(file->lost) return FS_NOT_READY;
+
+        *done += got;
+
+        if(result != AFP_NO_ERR || !got || *done == length || offset + *done >= file->size) break;
+    }
 
     // The bytes read before a failure are given.
     if(result != AFP_NO_ERR && !*done) return failed(v, result, "FPRead");
