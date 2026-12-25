@@ -254,7 +254,7 @@ struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL
     void *SetAttribute;
     EFI_STATUS(EFIAPI *ClearScreen)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This);
     void *SetCursorPosition;
-    void *EnableCursor;
+    EFI_STATUS(EFIAPI *EnableCursor)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This, bool Visible);
     void *Mode;
 };
 
@@ -298,6 +298,17 @@ typedef struct
 
 typedef struct EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
 
+/** A pixel of a Blt buffer: blue, green, red and a reserved byte, which is 0x00RRGGBB as a little-endian uint32_t. */
+typedef uint32_t EFI_GRAPHICS_OUTPUT_BLT_PIXEL;
+
+typedef enum
+{
+    EfiBltVideoFill,
+    EfiBltVideoToBltBuffer,
+    EfiBltBufferToVideo,
+    EfiBltVideoToVideo
+} EFI_GRAPHICS_OUTPUT_BLT_OPERATION;
+
 /** EFI_EDID_ACTIVE_PROTOCOL and EFI_EDID_DISCOVERED_PROTOCOL: an EDID of SizeOfEdid bytes, 0 when there is none. */
 typedef struct
 {
@@ -310,7 +321,9 @@ struct EFI_GRAPHICS_OUTPUT_PROTOCOL
     EFI_STATUS(EFIAPI *QueryMode)(EFI_GRAPHICS_OUTPUT_PROTOCOL *This, uint32_t ModeNumber, UINTN *SizeOfInfo,
                                   EFI_GRAPHICS_OUTPUT_MODE_INFORMATION **Info);
     EFI_STATUS(EFIAPI *SetMode)(EFI_GRAPHICS_OUTPUT_PROTOCOL *This, uint32_t ModeNumber);
-    void                              *Blt;
+    EFI_STATUS(EFIAPI *Blt)(EFI_GRAPHICS_OUTPUT_PROTOCOL *This, EFI_GRAPHICS_OUTPUT_BLT_PIXEL *BltBuffer,
+                            EFI_GRAPHICS_OUTPUT_BLT_OPERATION BltOperation, UINTN SourceX, UINTN SourceY,
+                            UINTN DestinationX, UINTN DestinationY, UINTN Width, UINTN Height, UINTN Delta);
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
 };
 

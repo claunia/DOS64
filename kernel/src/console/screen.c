@@ -28,8 +28,9 @@
  * of 256 DAC entries. The border is a DAC entry too. The fonts are RAM copies of the built-in ones that programs may
  * change; setting a mode puts the built-in glyphs back.
  *
- * The start-up logo the loader read (D271) covers the screen while DOS64 starts: the cells change behind it, unseen,
- * until something takes it away, when they are all drawn again.
+ * The start-up logo the loader showed (D271), before it even looked for DOS64.SYS, covers the screen while DOS64
+ * starts: the kernel leaves it there, the cells changing behind it, unseen, until something takes it away, when they
+ * are all drawn again.
  */
 
 #include <base/string.h>
@@ -44,9 +45,6 @@
 #include "dev/framebuffer.h"
 #include "dev/timer.h"
 #include "mm/pmm.h"
-
-#define LOGO_WIDTH_PART  3  ///< The logo is at most 2/3 of the screen's width...
-#define LOGO_HEIGHT_PART 2  ///< ...and half its height, scaled down to fit.
 
 #define FLUSH_INTERVAL 16  ///< Milliseconds between batched redraws.
 #define CELL_DOTS      9   ///< A character cell's dots across, as VGA's text modes clock them: the glyph's 8 and one.
@@ -156,7 +154,6 @@ static struct
 } pointer;
 
 static void place_overlays(void);
-static void draw_logo(void);
 
 /// The start-up logo (D271): shown over the text, and leaving once something asked it to.
 static struct
@@ -217,7 +214,8 @@ uint32_t screen_dac_rgb(uint8_t entry)
 /** Paints the border around the text area. */
 static void draw_border(void)
 {
-    if(graphics_active()) return;
+    // The logo covers the whole screen; the border is drawn once it leaves.
+    if(graphics_active() || logo.shown) return;
 
     uint32_t fw = framebuffer_width(), fh = framebuffer_height();
     uint32_t w = screen.cell_width * screen.columns, h = screen.rows * screen.cell_height * screen.scale;
@@ -546,7 +544,8 @@ static void clear_pages(uint8_t attribute)
     mark_dirty();
 }
 
-bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
+/** Sets a text mode, leaving the start-up logo where it is, for screen_init(). */
+static bool set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
 {
     if((columns != 40 && columns != 80) || (rows != 25 && rows != 43 && rows != 50) || (columns == 40 && rows != 25) ||
        (mono && (columns != 80 || rows != 25)))
@@ -557,9 +556,6 @@ bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
     screen.mono        = mono;
     screen.pages       = rows == 25 ? SCREEN_PAGES : SCREEN_PAGES / 2;
     screen.cell_height = rows == 25 ? 16 : 8;
-
-    // A program that sets a mode wants to be seen.
-    screen_logo_hide();
 
     screen.font = rows == 25 ? &font16[0][0] : &font8[0][0];
 
@@ -576,6 +572,16 @@ bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
     place_overlays();
     screen.page = 0;
     mark_dirty();
+
+    return true;
+}
+
+bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
+{
+    if(!set_mode(columns, rows, mono, clear)) return false;
+
+    // A program that sets a mode wants to be seen.
+    screen_logo_hide();
 
     return true;
 }
@@ -599,15 +605,12 @@ bool screen_init(void)
     screen.text_phase   = true;
     screen.attribute    = SCREEN_DEFAULT_ATTRIBUTE;
 
-    screen_set_mode(80, 25, false, true);
-    screen_reset_colors();
+    // The start-up logo the loader showed covers the screen till something takes it away (D271): nothing is drawn over
+    // it, the border neither.
+    logo.shown = boot_info->logo_width != 0;
 
-    // The start-up logo covers the screen till something takes it away (D271).
-    if(boot_info->logo_physical)
-    {
-        logo.shown = true;
-        draw_logo();
-    }
+    set_mode(80, 25, false, true);
+    screen_reset_colors();
 
     screen.ready = true;
     timer_on_tick(on_tick);
@@ -1084,71 +1087,6 @@ bool screen_set_overlay(uint32_t index, uint32_t column, uint32_t row, const uin
     return true;
 }
 
-/** The logo's pages, given back once it is gone. */
-static void free_logo(void)
-{
-    uint64_t bytes = (uint64_t)boot_info->logo_width * boot_info->logo_height * sizeof(uint32_t);
-
-    pmm_free(boot_info->logo_physical, (bytes + PAGE_SIZE - 1) / PAGE_SIZE);
-}
-
-/** Draws the logo centred on black, scaled down by averaging the pixels each one covers when it is too large. */
-static void draw_logo(void)
-{
-    const uint32_t *pixels = phys_to_virt(boot_info->logo_physical);
-    uint32_t        w = boot_info->logo_width, h = boot_info->logo_height;
-    uint32_t        fw = framebuffer_width(), fh = framebuffer_height();
-    uint32_t        most_w = fw * 2 / LOGO_WIDTH_PART, most_h = fh / LOGO_HEIGHT_PART;
-    uint32_t        tw = w, th = h;
-
-    if(tw > most_w)
-    {
-        th = (uint32_t)((uint64_t)th * most_w / tw);
-        tw = most_w;
-    }
-
-    if(th > most_h)
-    {
-        tw = (uint32_t)((uint64_t)tw * most_h / th);
-        th = most_h;
-    }
-
-    framebuffer_fill(0, 0, fw, fh, 0x000000);
-
-    if(!tw || !th) return;
-
-    uint32_t left = (fw - tw) / 2, top = (fh - th) / 2;
-
-    for(uint32_t y = 0; y < th; y++)
-    {
-        uint32_t y0 = (uint32_t)((uint64_t)y * h / th), y1 = (uint32_t)((uint64_t)(y + 1) * h / th);
-
-        if(y1 <= y0) y1 = y0 + 1;
-
-        for(uint32_t x = 0; x < tw; x++)
-        {
-            uint32_t x0 = (uint32_t)((uint64_t)x * w / tw), x1 = (uint32_t)((uint64_t)(x + 1) * w / tw);
-            uint64_t red = 0, green = 0, blue = 0, count = 0;
-
-            if(x1 <= x0) x1 = x0 + 1;
-
-            for(uint32_t sy = y0; sy < y1; sy++)
-                for(uint32_t sx = x0; sx < x1; sx++, count++)
-                {
-                    uint32_t p = pixels[(uint64_t)sy * w + sx];
-
-                    red += p >> 16 & 0xFF;
-                    green += p >> 8 & 0xFF;
-                    blue += p & 0xFF;
-                }
-
-            uint32_t rgb = (uint32_t)(red / count) << 16 | (uint32_t)(green / count) << 8 | (uint32_t)(blue / count);
-
-            *framebuffer_pixel(left + x, top + y) = framebuffer_color(rgb);
-        }
-    }
-}
-
 bool screen_logo_shown(void) { return logo.shown && !logo.leaving; }
 
 void screen_logo_hide(void)
@@ -1172,7 +1110,6 @@ void screen_flush(void)
 
         logo.shown   = false;
         logo.leaving = false;
-        free_logo();
 
         if(graphics_active())
             graphics_invalidate();

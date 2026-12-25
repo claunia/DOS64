@@ -226,9 +226,12 @@ EFI_STATUS exit_boot_services(efi_memory_map *map, const dos64_boot_info *info);
 uint64_t set_virtual_address_map(efi_memory_map *map);
 
 /**
- * Reads the start-up logo, LOADER.INI's or \LOGO.SYS, where DOS64.SYS is looked for, into memory of its own, for the
- * kernel to show (D271); none with logo=off or the log on the screen.
+ * Shows the start-up logo, LOADER.INI's or \LOGO.SYS, read where DOS64.SYS is looked for, centred on black in @p gop's
+ * mode, first of all, before DOS64.SYS is looked for (D271); none with logo=off, the log on the screen, or a mode
+ * without a framebuffer. The size it is shown at goes in @p shown_width and @p shown_height, 0 without one, for the
+ * kernel to know the logo is on the screen.
  */
-void logo_load(EFI_FILE_PROTOCOL *root, const loader_config *config, dos64_boot_info *info);
+void logo_show(EFI_FILE_PROTOCOL *root, const loader_config *config, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop,
+               uint32_t *shown_width, uint32_t *shown_height);
 
 #endif  // DOS64_BOOT_LOADER_H

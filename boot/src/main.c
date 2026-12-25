@@ -113,6 +113,18 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     log_set_verbose(config.flags & DOS64_BOOT_LOG_SCREEN);
     log_set_serial(!(config.flags & DOS64_BOOT_LOG_NO_SERIAL));
 
+    // The graphics mode first, and the start-up logo on it, before DOS64.SYS is even looked for: the logo is on the
+    // screen from the start (D271).
+    static const EFI_GUID         gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL *gop      = NULL;
+    uint32_t                      logo_width, logo_height;
+
+    if(EFI_ERROR(BS->LocateProtocol(&gop_guid, NULL, (void **)&gop))) gop = NULL;
+
+    if(gop) gop_select_mode(gop, &config);
+
+    logo_show(root, &config, gop, &logo_width, &logo_height);
+
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 
     // The mini file system driver of the volume DOS64.SYS is on, beside it, through which DOS64.SYS reads that volume
@@ -171,10 +183,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     // The map is fetched once here to size the boot information; the final one is taken right before leaving the
     // boot services.
-    static const EFI_GUID         gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
-    efi_memory_map                map      = {0};
-    dos64_boot_info              *info     = NULL;
-    EFI_GRAPHICS_OUTPUT_PROTOCOL *gop      = NULL;
+    efi_memory_map   map  = {0};
+    dos64_boot_info *info = NULL;
 
     status = memory_map_get(&map);
 
@@ -189,16 +199,14 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
         return fail(status);
     }
 
-    if(EFI_ERROR(BS->LocateProtocol(&gop_guid, NULL, (void **)&gop))) gop = NULL;
-
-    if(gop) gop_select_mode(gop, &config);
-
     info_set_framebuffer(info, gop);
     info_set_edid(info, gop);
 
     if(config.dump_edid) info_dump_edid(root);
 
-    logo_load(root, &config, info);
+    // The logo the screen shows, for the kernel to leave there till DOS64 needs the screen.
+    info->logo_width  = logo_width;
+    info->logo_height = logo_height;
 
     dos64_memory_region *regions = (dos64_memory_region *)(info + 1);
     uint32_t             count   = memory_map_convert(&map, regions, map_capacity);

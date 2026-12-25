@@ -35,7 +35,7 @@
 
 /// "DOS64BI" plus a zero, little endian.
 #define DOS64_BOOTINFO_MAGIC   0x0049423436534F44ULL
-#define DOS64_BOOTINFO_VERSION 6
+#define DOS64_BOOTINFO_VERSION 7
 
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
@@ -67,7 +67,7 @@ typedef enum
     DOS64_MEMORY_KERNEL_STACK,      ///< The stack the kernel starts on.
     DOS64_MEMORY_BOOT_INFO,         ///< This structure and the memory map.
     DOS64_MEMORY_PAGE_TABLES,       ///< The page tables built by the loader.
-    DOS64_MEMORY_LOGO               ///< The start-up logo's pixels, free once the kernel has taken the logo away.
+    DOS64_MEMORY_LOGO               ///< Was the start-up logo's pixels; not given since version 7.
 } dos64_memory_type;
 
 /** One run of physical pages of the same type. Pages are 4 KiB. */
@@ -148,10 +148,10 @@ typedef struct
     uint32_t reserved4;
     uint8_t  loader_device_path[DOS64_BOOT_DEVICE_PATH_MAX];  ///< The volume the loader and LOADER.INI are on (D262).
 
-    // Version 4.
-    uint64_t logo_physical;  ///< The start-up logo's pixels, 0x00RRGGBB, the top row first; 0 for no logo (D271).
-    uint32_t logo_width;
-    uint32_t logo_height;
+    // Version 4; since version 7 the loader shows the logo itself, before it looks for DOS64.SYS, and gives no pixels.
+    uint64_t reserved5;    ///< Was the logo's pixels; 0.
+    uint32_t logo_width;   ///< The start-up logo the loader left on the screen, as shown; 0 for none (D271).
+    uint32_t logo_height;  ///< Centred on black, in the mode of framebuffer.
 
     // Version 5.
     char usb_storage_quirks[DOS64_USB_QUIRKS_MAX];  ///< LOADER.INI's usb-storage.quirks=, as written; empty for none.

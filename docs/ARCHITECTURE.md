@@ -5050,7 +5050,8 @@ drive letters, so C: is where it finds DOS64.SYS: its own volume first, then the
 its log. `C:\LOGO.SYS` is made when DOS64 is built (`tools/logo/mklogo.py`), from the PNG laid over black, as an
 uncompressed 24-bit BMP, which any paint program reads and writes. The loader reads uncompressed BMPs of 1, 4, 8, 24
 and 32 bits (`boot/src/bmp.c`, unit tested), 32 bits with an alpha channel laid over black, up to 4096 pixels each
-way, decodes it into pages of their own, DOS64_MEMORY_LOGO, and gives them to the kernel in BootInfo version 4. With
+way, decodes it into pages of their own, DOS64_MEMORY_LOGO, and gives them to the kernel in BootInfo version 4 (the
+loader shows it itself since 2026-12-25, below). With
 the log on the screen (`log=screen` or `both`) there is no logo: who asked to see the log sees it. INT 2Fh
 AX=160Eh, MS-DOS 7's own logo call, is not given: what it did is not known, and no program DOS64 runs needs it.
 
@@ -5069,6 +5070,22 @@ CONFIGURE's Loader category asks for it: DOS64's logo, none, or another picture,
 takes, checked on the drive DOS64 started from; DOS64's own logo writes no line. `C:\LOGO.SYS` and `C:\DOS64.SYS` are
 read-only, hidden and system files, as DOS's own system files were, on every image mkimage makes and where SYS puts
 them; SYS copies LOGO.SYS with DOS64.SYS when the source has one.
+
+2026-12-25, the logo from the very start, the user's rule: the loader shows it itself, before it even looks for
+DOS64.SYS. Since D392's boot through mini drivers, the logo appeared late: the loader read it, but the kernel drew it
+only when its text screen started, after the PCI scan, the disks' and USB controllers' drivers, the mini driver's
+mount and the full driver read through it. The loader now reads LOADER.INI, chooses the graphics mode, and then reads
+the logo, where DOS64.SYS is looked for (its own volume, the firmware's others, then those only DOS64 reads), shrinks
+it to fit (`bmp_fit()` and `bmp_shrink()` in `boot/src/bmp.c`, unit tested, the kernel's averaging moved there),
+fills the screen black and puts it on through GOP's Blt, hides the firmware's text cursor, and frees its pixels; only
+then does it look for DOS64.SYS and the mini driver. The kernel draws nothing: BootInfo version 7 gives only the size
+the logo is shown at (`logo_width`, `logo_height`, 0 for none; version 4's pixel address is now a reserved 0, and
+DOS64_MEMORY_LOGO is no longer given), and the console starts with the logo shown, drawing no cell and no border over
+it, till something takes it away as before; nothing reads LOGO.SYS again. Measured on DOS64 in LEMU (QEMU without KVM,
+the usb variant, a FAT32 disk), from the loader's first line on COM1 to the logo seen in the screen dumps polled every
+40 ms: 1.54 s before, the logo appearing after `[ifs] C: handed over to C:\DOS64\FAT.IFS`; 0.05 s after, before
+`read \DOS64.SYS`. With `resolution=640x480` it was shown shrunk to 426x188; it stayed through a DELAY 6 in
+AUTOEXEC.BAT and left at the prompt.
 
 ### D272: MS Mouse 6 and 7's later calls, with acceleration profiles of DOS64's own
 

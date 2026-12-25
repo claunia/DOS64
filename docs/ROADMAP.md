@@ -2836,7 +2836,7 @@ into.
       NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
-- [ ] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
+- [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
 
