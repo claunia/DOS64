@@ -470,6 +470,40 @@ TEST(SapphireDraw, WriteModeXor)
     EXPECT_EQ(t.At(5, 5), SAP_BLUE);
 }
 
+TEST(SapphireDraw, WriteModeTransparent)
+{
+    RgbaSurface t;
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+
+    sap_surface_set_write_mode(&t.s, SAP_WRITE_TRANSPARENT);
+
+    /* A fully transparent pixel leaves what is there. */
+    sap_draw_pixel(&t.s, 5, 5, {0, 0, 0, 0});
+    EXPECT_EQ(t.At(5, 5), SAP_BLUE);
+
+    /* A visible pixel replaces, without blending. */
+    sap_draw_pixel(&t.s, 6, 6, {0xFF, 0xFF, 0xFF, 0x80});
+    EXPECT_EQ(t.At(6, 6), (sap_colour{0xFF, 0xFF, 0xFF, 0x80}));
+}
+
+TEST(SapphireDraw, WriteModeReverseTransparent)
+{
+    RgbaSurface t;
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+
+    sap_surface_set_write_mode(&t.s, SAP_WRITE_REVERSE_TRANSPARENT);
+
+    /* A visible pixel leaves what is there. */
+    sap_draw_pixel(&t.s, 5, 5, SAP_WHITE);
+    EXPECT_EQ(t.At(5, 5), SAP_BLUE);
+
+    /* A fully transparent pixel is drawn. */
+    sap_draw_pixel(&t.s, 6, 6, {0x11, 0x22, 0x33, 0x00});
+    EXPECT_EQ(t.At(6, 6), (sap_colour{0x11, 0x22, 0x33, 0x00}));
+}
+
 TEST(SapphireDraw, Clip)
 {
     RgbaSurface t;
