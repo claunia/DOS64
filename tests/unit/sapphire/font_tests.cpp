@@ -1206,3 +1206,172 @@ TEST_F(SapphireFontKern, NoKerningWithoutGpos)
 
     sap_ttf_free(f);
 }
+
+/* ----- The text effects (D269) on an outline font. */
+
+/** A fixture with the Arimo outline font at 16 pixels; the surface starts zeroed and the text is
+ *  drawn in opaque white over a transparent background, so a pixel is ink exactly when its red
+ *  channel is non-zero. */
+class SapphireFontEffects : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    static sap_colour white() { return sap_colour{0xFF, 0xFF, 0xFF, 0xFF}; }
+    static sap_colour none()  { return sap_colour{0, 0, 0, 0}; }
+
+    /** The number of ink pixels (red channel non-zero). */
+    static int ink_count(const TestSurface &ts)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) n++;
+        return n;
+    }
+
+    /** The first row holding ink, or -1. */
+    static int topmost_ink_row(const TestSurface &ts)
+    {
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) return y;
+        return -1;
+    }
+
+    /** The leftmost ink pixel's x in @p row, or -1. */
+    static int leftmost_ink_in_row(const TestSurface &ts, int row)
+    {
+        for(int x = 0; x < TestSurface::width; x++)
+            if(ts.get_pixel(x, row).r != 0) return x;
+        return -1;
+    }
+};
+
+TEST_F(SapphireFontEffects, BoldWidensThePenAndThickensTheInk)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   plain, bold;
+    sap_text_attr attr{SAP_TEXT_BOLD};
+
+    int plain_end = sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+    int bold_end  = sap_ttf_draw_text_ex(font, &bold.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    EXPECT_EQ(bold_end, plain_end + 1) << "bold adds one pixel of advance a character";
+    EXPECT_GT(ink_count(bold), ink_count(plain)) << "every ink pixel is also plotted one to the right";
+}
+
+TEST_F(SapphireFontEffects, ItalicShiftsTheUpperRowsRight)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   plain, italic;
+    sap_text_attr attr{SAP_TEXT_ITALIC};
+
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+    int end = sap_ttf_draw_text_ex(font, &italic.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    int w = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &w, &h);
+
+    int plain_top  = topmost_ink_row(plain);
+    int italic_top = topmost_ink_row(italic);
+    ASSERT_GE(plain_top, 0);
+    EXPECT_EQ(italic_top, plain_top) << "italic moves ink sideways, not up or down";
+    EXPECT_EQ(end, 2 + w) << "italic does not change the advance";
+    EXPECT_GT(leftmost_ink_in_row(italic, plain_top), leftmost_ink_in_row(plain, plain_top))
+        << "the top row shifts right";
+}
+
+TEST_F(SapphireFontEffects, LightThinsTheInk)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   plain, light;
+    sap_text_attr attr{SAP_TEXT_LIGHT};
+
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+    sap_ttf_draw_text_ex(font, &light.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    EXPECT_LT(ink_count(light), ink_count(plain)) << "only every other ink pixel is plotted";
+    EXPECT_GT(ink_count(light), 0);
+}
+
+TEST_F(SapphireFontEffects, OutlinedHollowsTheInk)
+{
+    /* At 32 pixels the strokes are thick enough to have interior pixels, which the outline drops. */
+    std::vector<unsigned char> data = load_font("Arimo-Regular.ttf");
+    ASSERT_FALSE(data.empty());
+    sap_ttf_font *big = sap_ttf_init(data.data(), data.size(), 32.0f);
+    ASSERT_NE(big, nullptr);
+
+    TestSurface   plain, outlined;
+    sap_text_attr attr{SAP_TEXT_OUTLINED};
+
+    sap_ttf_draw_text(big, &plain.surface, 2, 0, "A", 1, white(), none());
+    sap_ttf_draw_text_ex(big, &outlined.surface, 2, 0, "A", 1, white(), none(), &attr);
+
+    EXPECT_LT(ink_count(outlined), ink_count(plain)) << "the interior pixels are hollowed out";
+    EXPECT_GT(ink_count(outlined), 0) << "the edges remain";
+
+    sap_ttf_free(big);
+}
+
+TEST_F(SapphireFontEffects, UnderlinedDrawsALineUnderTheText)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   ts;
+    sap_text_attr attr{SAP_TEXT_UNDERLINED};
+
+    int w = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &w, &h);
+
+    int end = sap_ttf_draw_text_ex(font, &ts.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    /* The line sits on the cell's last row (the height the measure returns), from the text's
+     *  start to the pen's end. */
+    int row = 2 + h - 1;
+    EXPECT_EQ(end, 2 + w);
+    for(int x = 2; x < 2 + w; x++)
+        EXPECT_NE(ts.get_pixel(x, row).r, 0) << "gap in the underline at x=" << x;
+    EXPECT_EQ(ts.get_pixel(2 + w, row).r, 0) << "the line stops at the pen's end";
+}
+
+TEST_F(SapphireFontEffects, MeasureExIncludesTheEffects)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w_plain = 0, h_plain = 0, w = 0, h = 0;
+    sap_ttf_measure(font, "AA", 2, &w_plain, &h_plain);
+
+    sap_text_attr bold{SAP_TEXT_BOLD};
+    sap_ttf_measure_ex(font, "AA", 2, &w, &h, &bold);
+    EXPECT_EQ(w, w_plain + 2) << "bold adds one pixel of advance a character";
+    EXPECT_EQ(h, h_plain);
+
+    sap_text_attr italic{SAP_TEXT_ITALIC};
+    sap_ttf_measure_ex(font, "AA", 2, &w, &h, &italic);
+    EXPECT_EQ(w, w_plain + (h_plain - 1) / 4) << "italic adds the top row's shear";
+
+    sap_text_attr no_effects{0};
+    sap_ttf_measure_ex(font, "AA", 2, &w, &h, &no_effects);
+    EXPECT_EQ(w, w_plain) << "no effects measure as the plain call";
+
+    sap_ttf_measure_ex(font, "AA", 2, &w, &h, nullptr);
+    EXPECT_EQ(w, w_plain) << "a null attribute measures as the plain call";
+}

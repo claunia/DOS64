@@ -903,4 +903,152 @@ TEST(SapphireDraw, ScaleDrawsBlocks)
     EXPECT_EQ(t.Count(SAP_RED), 4);
 }
 
+/* ----- The text effects (D269), on a fixed 8x8 bitmap font. */
+
+/** A fixed 8x8 font whose 'A' is the given eight row bytes; the glyph store outlives the font. */
+static sap_font effect_font(std::vector<uint8_t> &glyphs, sap_bitmap_font &bitmap, const uint8_t rows[8])
+{
+    glyphs.assign(256 * 8, 0);
+    for(int r = 0; r < 8; r++) glyphs['A' * 8 + r] = rows[r];
+    bitmap = sap_bitmap_font{8, glyphs.data()};
+    return sap_font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+}
+
+TEST(SapphireDrawEffects, BoldPlotsEveryInkPixelTwiceAndAdvances)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};  /* one ink pixel, top left */
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_BOLD};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8 + 1) << "bold widens the advance by one";
+    EXPECT_EQ(t.At(2, 2), SAP_RED);
+    EXPECT_EQ(t.At(3, 2), SAP_RED) << "the smear pixel";
+    EXPECT_EQ(t.At(4, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 2);
+}
+
+TEST(SapphireDrawEffects, ItalicShiftsTheUpperRowsRight)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0x80};  /* ink at rows 0 and 7 */
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_ITALIC};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8) << "italic does not change the advance";
+    EXPECT_EQ(t.At(3, 2), SAP_RED) << "row 0 shifts right by (8-1-0)/4 = 1";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.At(2, 9), SAP_RED) << "row 7 does not shift";
+    EXPECT_EQ(t.At(3, 9), unset);
+}
+
+TEST(SapphireDrawEffects, LightPlotsEveryOtherInkPixel)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};  /* a full block */
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_LIGHT};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.Count(SAP_RED), 32) << "half of the 64 ink pixels, where column + row is even";
+    EXPECT_EQ(t.At(2, 2), SAP_RED);
+    EXPECT_EQ(t.At(3, 2), unset);
+}
+
+TEST(SapphireDrawEffects, OutlinedPlotsOnlyTheEdgePixels)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};  /* a full block */
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_OUTLINED};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.Count(SAP_RED), 28) << "the border of the 8x8 block: 8*2 + 6*2";
+    EXPECT_EQ(t.At(2, 2), SAP_RED) << "a corner is an edge";
+    EXPECT_EQ(t.At(5, 5), unset) << "the interior is hollow";
+}
+
+TEST(SapphireDrawEffects, UnderlinedDrawsALineUnderTheText)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_UNDERLINED};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8);
+    EXPECT_EQ(t.At(2, 9), SAP_RED) << "the line at the cell's last row, from the text's start";
+    EXPECT_EQ(t.At(9, 9), SAP_RED) << "to the pen's end";
+    EXPECT_EQ(t.At(10, 9), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 9) << "eight line pixels and the one ink pixel";
+}
+
+TEST(SapphireDrawEffects, BoldWorksOnProportionalFontsToo)
+{
+    /* A proportional font: 'A' is an 8-pixel full block in a one-byte-a-row atlas. */
+    std::vector<uint8_t> atlas(8, 0xFF);
+    uint8_t              widths[1] = {8};
+    sap_bitmap_font      bitmap{8, atlas.data(), 'A', 'A', widths, 1, 7};
+    sap_font             font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+    sap_text_attr        attr{SAP_TEXT_BOLD};
+    RgbaSurface          t;
+    sap_colour           none = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8 + 1);
+    EXPECT_EQ(t.Count(SAP_RED), 72) << "the block smeared one column right: 9 columns of 8 rows";
+}
+
+TEST(SapphireDrawEffects, MeasureExIncludesTheEffects)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    int                  w = 0, h = 0;
+
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, nullptr);
+    EXPECT_EQ(w, 16);
+
+    sap_text_attr bold{SAP_TEXT_BOLD};
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, &bold);
+    EXPECT_EQ(w, 18) << "bold adds one pixel of advance a character";
+
+    sap_text_attr italic{SAP_TEXT_ITALIC};
+    sap_font_measure_ex(&font, "A", 1, &w, &h, &italic);
+    EXPECT_EQ(w, 8 + (8 - 1) / 4) << "italic adds the top row's shear";
+
+    sap_text_attr both{SAP_TEXT_BOLD | SAP_TEXT_ITALIC};
+    sap_font_measure_ex(&font, "A", 1, &w, &h, &both);
+    EXPECT_EQ(w, 8 + 1 + (8 - 1) / 4);
+}
+
 }  // namespace

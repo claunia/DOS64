@@ -93,9 +93,30 @@ static bool find_table(const unsigned char *data, size_t size, size_t font_start
     return false;
 }
 
+/** Whether an ink pixel is plotted under the effects (D269): light thins it, outlined hollows it.
+ *  @p up/down/left/right are the neighbours' coverage. */
+static bool effect_plots(unsigned effects, int column, int row, bool up, bool down, bool left, bool right)
+{
+    if((effects & SAP_TEXT_LIGHT) && ((column + row) & 1)) return false;
+    if((effects & SAP_TEXT_OUTLINED) && up && down && left && right) return false;
+    return true;
+}
+
+/** The x shift the italic effect gives a row (D269): the upper rows move right. */
+static int effect_dx(unsigned effects, int row, int rows)
+{
+    return (effects & SAP_TEXT_ITALIC) ? (rows - 1 - row) / 4 : 0;
+}
+
+/** The coverage of the pixel at (@p col, @p row) of a cached glyph; outside the glyph is uncovered. */
+static bool glyph_bit(const ttf_glyph *g, int col, int row)
+{
+    if(col < 0 || col >= g->w || row < 0 || row >= g->h) return false;
+    return g->bitmap[(size_t)row * g->w + col] > 0;
+}
+
 /** Decodes one UTF-8 codepoint from @p text, advancing @p consumed past it.
- *  Returns the codepoint, or 0xFFFD on invalid UTF-8. */
-static uint32_t utf8_decode(const char *text, size_t length, size_t *consumed)
+ *  Returns the codepoint, or 0xFFFD on invalid UTF-8. */static uint32_t utf8_decode(const char *text, size_t length, size_t *consumed)
 {
     const uint8_t *s = (const uint8_t *)text;
 
@@ -236,12 +257,21 @@ int sap_ttf_line_height(const sap_ttf_font *font)
 int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background)
 {
+    return sap_ttf_draw_text_ex(font, s, x, y, text, length, foreground, background, NULL);
+}
+
+int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
+                         sap_colour foreground, sap_colour background, const sap_text_attr *attr)
+{
     if(!font || !s || !text || length == 0) return x;
 
+    unsigned effects = attr ? attr->effects : 0;
+    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
     bool transparent = background.a == 0;
     size_t pos = 0;
     uint16_t prev = 0;
     bool have_prev = false;
+    int  x_start = x;
 
     while(pos < length)
     {
@@ -272,37 +302,60 @@ int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const ch
 
                     if(alpha == 0) continue;  /* uncovered pixels leave what is there */
 
+                    /* The effects style the ink (D269). */
+                    if(!effect_plots(effects, col, row,
+                                     glyph_bit(g, col, row - 1), glyph_bit(g, col, row + 1),
+                                     glyph_bit(g, col - 1, row), glyph_bit(g, col + 1, row)))
+                        continue;
+
+                    int tx = px + effect_dx(effects, row, g->h);
+
                     if(transparent)
                     {
                         /* Grey edges over what is there: the foreground at the glyph's coverage,
                          *  which the surface's replace mode blends in. */
-                        sap_draw_pixel(s, px, py,
+                        sap_draw_pixel(s, tx, py,
                                        (sap_colour){foreground.r, foreground.g, foreground.b,
                                                     (uint8_t)((unsigned)foreground.a * alpha / 255)});
+                        if(effects & SAP_TEXT_BOLD)
+                            sap_draw_pixel(s, tx + 1, py,
+                                           (sap_colour){foreground.r, foreground.g, foreground.b,
+                                                        (uint8_t)((unsigned)foreground.a * alpha / 255)});
                     }
                     else
                     {
                         /* Grey edges between the foreground and the background, by the coverage. */
                         unsigned a = alpha, inv = 255 - alpha;
 
-                        sap_draw_pixel(s, px, py,
-                                       (sap_colour){(uint8_t)((foreground.r * a + background.r * inv) / 255),
-                                                    (uint8_t)((foreground.g * a + background.g * inv) / 255),
-                                                    (uint8_t)((foreground.b * a + background.b * inv) / 255),
-                                                    (uint8_t)((foreground.a * a + background.a * inv) / 255)});
+                        sap_colour c = {(uint8_t)((foreground.r * a + background.r * inv) / 255),
+                                        (uint8_t)((foreground.g * a + background.g * inv) / 255),
+                                        (uint8_t)((foreground.b * a + background.b * inv) / 255),
+                                        (uint8_t)((foreground.a * a + background.a * inv) / 255)};
+                        sap_draw_pixel(s, tx, py, c);
+                        if(effects & SAP_TEXT_BOLD) sap_draw_pixel(s, tx + 1, py, c);
                     }
                 }
         }
 
-        x += g->advance;
+        x += g->advance + bold;
         prev = g->index;
         have_prev = true;
     }
+
+    /* The underline: a line under the text, in the ink's colour (D269). */
+    if(effects & SAP_TEXT_UNDERLINED)
+        sap_draw_hline(s, x_start, y + font->ascent - font->descent - 1, x - x_start, foreground);
 
     return x;
 }
 
 void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w, int *height)
+{
+    sap_ttf_measure_ex(font, text, length, w, height, NULL);
+}
+
+void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int *w, int *height,
+                        const sap_text_attr *attr)
 {
     if(!font)
     {
@@ -310,6 +363,9 @@ void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w
         if(height) *height = 0;
         return;
     }
+
+    unsigned effects = attr ? attr->effects : 0;
+    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     int width = 0;
     size_t pos = 0;
@@ -333,10 +389,13 @@ void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w
             if(k != 0) width += (int)floorf((float)k * font->scale + 0.5f);
         }
 
-        width += g->advance;
+        width += g->advance + bold;
         prev = g->index;
         have_prev = true;
     }
+
+    /* The italic's shear reaches past the last advance. */
+    if(effects & SAP_TEXT_ITALIC) width += (font->ascent - font->descent - 1) / 4;
 
     if(w) *w = width;
     if(height) *height = font->ascent - font->descent;

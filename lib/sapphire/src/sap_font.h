@@ -59,10 +59,23 @@ extern "C"
         struct sap_ttf_font  *ttf;    ///< When kind is SAP_FONT_TRUETYPE.
     } sap_font;
 
+    /** The text effects (D269), as GEM's vst_effects gave them: a bitmask for sap_text_attr. They style
+     *  the ink pixels; the background is plotted as it is. */
+    #define SAP_TEXT_BOLD       0x01u  ///< Thickened: every ink pixel is also plotted one to the right.
+    #define SAP_TEXT_LIGHT      0x02u  ///< Thinned: only every other ink pixel is plotted.
+    #define SAP_TEXT_ITALIC     0x04u  ///< Slanted: the upper rows shift right.
+    #define SAP_TEXT_UNDERLINED 0x08u  ///< A line under the text.
+    #define SAP_TEXT_OUTLINED   0x10u  ///< Hollow: only the ink's edge pixels are plotted.
+
+    /** Attributes for the _ex text calls (D269). NULL means the defaults: no effects. */
+    typedef struct
+    {
+        unsigned effects;  ///< A bitmask of SAP_TEXT_*.
+    } sap_text_attr;
+
     /** The header of a Sapphire bitmap font file (.SBF, D269), little-endian and 32 bytes, followed by the
      *  advance widths (last-first+1 bytes), the face name (name_len bytes, NUL-terminated) and the atlas
-     *  (atlas_size bytes, atlas_stride bytes a row of cell_height rows, glyphs packed by their widths). */
-    typedef struct
+     *  (atlas_size bytes, atlas_stride bytes a row of cell_height rows, glyphs packed by their widths). */    typedef struct
     {
         uint8_t  magic[4];     ///< "SBF1".
         uint16_t version;      ///< 1.

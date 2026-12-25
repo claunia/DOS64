@@ -153,9 +153,20 @@ extern "C"
     int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background);
 
+    /** Draws text with @p attr's effects (NULL: none), and returns the pen's x after it. The effects style
+     *  the ink; the ink can reach past the returned x (italic), so measure with sap_font_measure_ex for
+     *  the ink's extent (D269). */
+    int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
+                         sap_colour foreground, sap_colour background, const sap_text_attr *attr);
+
     /** Measures @p length bytes of @p text in @p font: its width and the font's line height, in Sapphire pixels.
      *  Either output may be NULL. */
     void sap_font_measure(const sap_font *font, const char *text, size_t length, int *w, int *h);
+
+    /** Measures text with @p attr's effects (NULL: none): the ink's extent, so it bounds what
+     *  sap_draw_text_ex plots (D269). Either output may be NULL. */
+    void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, int *w, int *h,
+                             const sap_text_attr *attr);
 
     /** Draws a bitmap with its top left at @p x, @p y. */
     void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground,
