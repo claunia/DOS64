@@ -32,6 +32,8 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/encoding.h>
+#include <shell/listing.h>
 
 #include "check/check.h"
 #include "comp/comp.h"
@@ -238,34 +240,98 @@ void ide_about(ide *e)
 
 #define MAX_ENTRIES 512
 
+/** A file's or a directory's name, in UTF-8, and as the list shows it. */
 typedef struct
 {
-    char    *items[MAX_ENTRIES];
-    unsigned count;
+    char *name;
+    char *shown;  ///< In the screen's code page: by its 8.3 alias where the code page does not spell the name.
+} entry;
+
+typedef struct
+{
+    entry       items[MAX_ENTRIES];
+    const char *shown[MAX_ENTRIES];  ///< The names the list shows, in order.
+    unsigned    count;
 } entries;
+
+/**
+ * @p text, UTF-8, in the screen's code page, which the cells hold; a character the code page lacks as ?, though names
+ * come here by their aliases where the code page does not spell them.
+ */
+static void screen_text(const char *text, char *out, size_t size)
+{
+    const nls_codepage *codepage = shell_listing_codepage();
+    size_t              n = 0, length = strlen(text);
+
+    if(!size) return;
+
+    for(size_t i = 0; i < length;)
+    {
+        char   bytes[2];
+        size_t count = 1, used = text[i] & 0x80
+                                     ? nls_codepage_encode_utf8(codepage, NULL, text + i, length - i, bytes, &count)
+                                     : (bytes[0] = text[i], 1);
+
+        if(!used)
+        {
+            uint32_t ignored;
+
+            used     = nls_utf8_decode(text + i, length - i, &ignored);
+            used     = used ? used : 1;
+            bytes[0] = '?';
+            count    = 1;
+        }
+
+        if(n + count >= size) break;
+
+        memcpy(out + n, bytes, count);
+        n += count;
+        i += used;
+    }
+
+    out[n] = '\0';
+}
 
 static void entries_free(entries *list)
 {
-    for(unsigned i = 0; i < list->count; i++) free(list->items[i]);
+    for(unsigned i = 0; i < list->count; i++)
+    {
+        free(list->items[i].name);
+        free(list->items[i].shown);
+    }
 
     list->count = 0;
 }
 
-static void entries_add(entries *list, const char *text)
+/** Adds @p text, shown as @p listed, its name as listings show it (a drive's alone, as it is). */
+static void entries_add(entries *list, const char *text, const char *listed)
 {
     if(list->count >= MAX_ENTRIES) return;
 
-    size_t n    = strlen(text) + 1;
-    char  *copy = malloc(n);
+    size_t n     = strlen(text) + 1;
+    char  *copy  = malloc(n);
+    char  *shown = malloc(strlen(listed) + 1);
 
-    if(!copy) return;
+    if(!copy || !shown)
+    {
+        free(copy);
+        free(shown);
+        return;
+    }
 
     memcpy(copy, text, n);
-    list->items[list->count++] = copy;
+    screen_text(listed, shown, strlen(listed) + 1);
+    list->items[list->count++] = (entry){copy, shown};
 }
 
 static int compare_entries(const void *a, const void *b)
-{ return dos64_stricmp(*(const char *const *)a, *(const char *const *)b); }
+{ return dos64_stricmp(((const entry *)a)->name, ((const entry *)b)->name); }
+
+/** The names the list shows, once the entries are sorted. */
+static void entries_show(entries *list)
+{
+    for(unsigned i = 0; i < list->count; i++) list->shown[i] = list->items[i].shown;
+}
 
 static void join(char *out, size_t size, const char *directory, const char *name)
 { snprintf(out, size, "%s%s%s", directory, directory[strlen(directory) - 1] == '\\' ? "" : "\\", name); }
@@ -290,7 +356,7 @@ static void list_directory(const char *directory, const char *pattern, entries *
     int64_t search = dos64_find_first(search_path, 0, &found);
 
     for(bool more = search >= 0; more; more = dos64_find_next(search, &found) >= 0)
-        if(!(found.info.attributes & DOS64_ATTR_DIRECTORY)) entries_add(files, found.name);
+        if(!(found.info.attributes & DOS64_ATTR_DIRECTORY)) entries_add(files, found.name, shell_list_entry(&found));
 
     if(search >= 0) dos64_find_close(search);
 
@@ -298,12 +364,13 @@ static void list_directory(const char *directory, const char *pattern, entries *
     search = dos64_find_first(search_path, DOS64_ATTR_DIRECTORY, &found);
 
     for(bool more = search >= 0; more; more = dos64_find_next(search, &found) >= 0)
-        if((found.info.attributes & DOS64_ATTR_DIRECTORY) && strcmp(found.name, ".")) entries_add(dirs, found.name);
+        if((found.info.attributes & DOS64_ATTR_DIRECTORY) && strcmp(found.name, "."))
+            entries_add(dirs, found.name, shell_list_entry(&found));
 
     if(search >= 0) dos64_find_close(search);
 
-    qsort(files->items, files->count, sizeof(char *), compare_entries);
-    qsort(dirs->items, dirs->count, sizeof(char *), compare_entries);
+    qsort(files->items, files->count, sizeof(entry), compare_entries);
+    qsort(dirs->items, dirs->count, sizeof(entry), compare_entries);
 
     for(int drive = 1; drive <= 26; drive++)
     {
@@ -313,8 +380,11 @@ static void list_directory(const char *directory, const char *pattern, entries *
         if(dos64_ioctl(drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0) continue;
 
         snprintf(name, sizeof(name), "[-%c-]", 'A' + drive - 1);
-        entries_add(dirs, name);
+        entries_add(dirs, name, name);
     }
+
+    entries_show(files);
+    entries_show(dirs);
 }
 
 /**
@@ -324,6 +394,7 @@ static void list_directory(const char *directory, const char *pattern, entries *
 static bool browse(ide *e, bool open, char *out, size_t size)
 {
     char    directory[IDE_PATH], name[IDE_PATH], shown_dir[64], pattern[64] = "*.BAS";
+    char    field_text[IDE_PATH], field_shown[IDE_PATH];  // The name as the field shows it, in the screen's code page.
     entries files = {0}, dirs = {0};
     bool    chosen = false;
 
@@ -343,9 +414,22 @@ static bool browse(ide *e, bool open, char *out, size_t size)
     {
         list_directory(directory, pattern, &files, &dirs);
 
-        size_t len = strlen(directory);
+        // The directory and the name as listings show them: names the code page does not spell by their aliases.
+        char listed[IDE_PATH * 4], shown[IDE_PATH * 2], path[IDE_PATH * 2], alias[IDE_PATH];
 
-        snprintf(shown_dir, sizeof(shown_dir), "%s", len > 60 ? directory + len - 60 : directory);
+        screen_text(shell_list_full_path(directory, listed, sizeof(listed)), shown, sizeof(shown));
+
+        size_t len = strlen(shown);
+
+        snprintf(shown_dir, sizeof(shown_dir), "%s", len > 60 ? shown + len - 60 : shown);
+        join(path, sizeof(path), directory, name);
+
+        const char *short_path =
+            name[0] && dos64_short_name(path, alias, sizeof(alias)) >= 0 ? strrchr(alias, '\\') : NULL;
+
+        screen_text(shell_listed_name(name, short_path ? short_path + 1 : NULL, shell_listing_codepage()), field_text,
+                    sizeof(field_text));
+        memcpy(field_shown, field_text, sizeof(field_text));
 
         tui_control c[12];
         decor       d = {0};
@@ -360,11 +444,11 @@ static bool browse(ide *e, bool open, char *out, size_t size)
             d.lines[d.nlines++] = 16;
             c[n++]              = canvas(&d, 18, 65);
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 1, .label = "File &Name:"};
-            c[n++]              = field(1, 13, 50, name, sizeof(name));
+            c[n++]              = field(1, 13, 50, field_text, sizeof(field_text));
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 3, .column = 1, .label = shown_dir};
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 4, .column = 21, .label = "&Files"};
             c[n]                = (tui_control){.kind = TUI_LIST, .row = 5, .column = 1, .width = 45, .height = 10};
-            c[n].items          = (const char *const *)files.items;
+            c[n].items          = files.shown;
             c[n].count          = files.count;
             files_list          = n++;
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 4, .column = 48, .label = "&Dirs/Drives"};
@@ -383,7 +467,7 @@ static bool browse(ide *e, bool open, char *out, size_t size)
             d.lines[d.nlines++] = 14;
             c[n++]              = canvas(&d, 16, 40);
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 1, .label = "File &Name:"};
-            c[n++]              = field(1, 12, 25, name, sizeof(name));
+            c[n++]              = field(1, 12, 25, field_text, sizeof(field_text));
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 3, .column = 1, .label = shown_dir};
             c[n++]              = (tui_control){.kind = TUI_LABEL, .row = 4, .column = 14, .label = "&Dirs/Drives"};
             c[n]                = (tui_control){.kind = TUI_LIST, .row = 5, .column = 11, .width = 16, .height = 9};
@@ -395,7 +479,7 @@ static bool browse(ide *e, bool open, char *out, size_t size)
             c[n++]              = button(15, 32, "Help", 2);
         }
 
-        c[dirs_list].items = (const char *const *)dirs.items;
+        c[dirs_list].items = dirs.shown;
         c[dirs_list].count = dirs.count;
 
         tui_dialog dialog  = {.title    = open ? "Open" : "Save As",
@@ -416,11 +500,15 @@ static bool browse(ide *e, bool open, char *out, size_t size)
 
         if(pressed != 1) break;
 
+        // A name typed is in the code page; one not changed keeps its characters, those the code page lacks included.
+        if(strcmp(field_text, field_shown))
+            nls_codepage_to_utf8(shell_listing_codepage(), field_text, strlen(field_text), name, sizeof(name));
+
         char target[IDE_PATH * 2];
 
         if(dialog.focus == dirs_list && dirs.count)
         {
-            const char *item = dirs.items[c[dirs_list].selected];
+            const char *item = dirs.items[c[dirs_list].selected].name;
 
             if(item[0] == '[' && item[1] == '-')
                 snprintf(directory, sizeof(directory), "%c:\\", item[2]);
@@ -434,7 +522,7 @@ static bool browse(ide *e, bool open, char *out, size_t size)
         }
 
         if(files_list >= 0 && dialog.focus == files_list && files.count)
-            snprintf(name, sizeof(name), "%s", files.items[c[files_list].selected]);
+            snprintf(name, sizeof(name), "%s", files.items[c[files_list].selected].name);
 
         if(!name[0]) continue;
 

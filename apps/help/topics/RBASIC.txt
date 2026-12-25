@@ -87,6 +87,10 @@ goes back, Ctrl+F1 and Shift+Ctrl+F1 show the next and the previous topic,
 Shift+F1 how to use the help, and Esc closes it. Shift with the arrows selects
 an example, which Edit, Copy takes into the clipboard for the program.
 
+The Open and Save As dialogs list a name with characters the code page lacks
+(a Greek name with code page 437, for example) by its short name, which can
+be typed, as DIR does; the file chosen keeps its long name.
+
 RBASIC returns exit code 0, or 1 when /EXE cannot make the executable.
 
 Related: <QBASIC>, <EDIT>
