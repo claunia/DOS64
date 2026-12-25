@@ -79,9 +79,7 @@ bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
 
     nsvgRasterize(rast, image, 0, 0, scale, pixels, width, height, width * 4);
 
-    /* Draw the pixels onto the surface, respecting the clip rectangle. */
-    int sap_scale = s->scale > 1 ? s->scale : 1;
-
+    /* Draw the pixels onto the surface, in Sapphire pixels; sap_draw_pixel scales to display pixels. */
     for(int py = 0; py < height; py++)
     {
         for(int px = 0; px < width; px++)
@@ -92,16 +90,7 @@ bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
             if(a == 0) continue;  /* Fully transparent. */
 
             sap_colour c = {p[0], p[1], p[2], a};
-
-            /* Scale to display pixels if needed. */
-            if(sap_scale > 1)
-            {
-                for(int dy = 0; dy < sap_scale; dy++)
-                    for(int dx = 0; dx < sap_scale; dx++)
-                        sap_draw_pixel(s, x + px * sap_scale + dx, y + py * sap_scale + dy, c);
-            }
-            else
-                sap_draw_pixel(s, x + px, y + py, c);
+            sap_draw_pixel(s, x + px, y + py, c);
         }
     }
 
