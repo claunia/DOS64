@@ -89,6 +89,9 @@ Joysticks and other devices
 JOYSTICK  Every joystick and gamepad with its axes, hats and buttons drawn
           as they move, until a key is pressed; JOYSTICK /L lists them.
           dos64_joystick_get_info, dos64_joystick_get_state.
+USBDEVS   The USB devices attached, with their IDs, classes, speeds,
+          interfaces and the hubs they hang from; /W lists them again as
+          they come and go. dos64_get_usb_device.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

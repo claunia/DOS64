@@ -99,6 +99,9 @@ release.
 `joystick`:: Every joystick and gamepad, with what each is, then its axes, hats and buttons drawn as they move, those
 plugged in or out meanwhile coming and going.
 
+`usbdevs`:: The USB devices attached, hubs included, with their IDs, classes, speeds and interfaces, and the hub each
+hangs from, found by its place on the bus; `/W` lists them again each time one comes or goes.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the

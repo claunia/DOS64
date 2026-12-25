@@ -508,7 +508,8 @@ set(sdk_samples
 
 # The samples of sound, joysticks and the other devices.
 list(APPEND sdk_samples
-     devices/DEVICES.EXE wavplay/WAVPLAY.EXE wavrec/WAVREC.EXE piano/PIANO.EXE joystick/JOYSTICK.EXE)
+     devices/DEVICES.EXE wavplay/WAVPLAY.EXE wavrec/WAVREC.EXE piano/PIANO.EXE joystick/JOYSTICK.EXE
+     usbdevs/USBDEVS.EXE)
 
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
