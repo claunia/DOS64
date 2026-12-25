@@ -102,6 +102,9 @@ BTDEVS    The Bluetooth controllers and the devices they heard or paired,
 POWER     The power source, the batteries' charge and state and the power
           setting; /S:0-4 changes the setting, /OFF turns the computer off.
           dos64_get_power_status, dos64_power_setting, dos64_power_off.
+UEFIVARS  The UEFI variables with their GUIDs, sizes and attributes, and
+          one shown: BootOrder, with its boot entries, or UEFIVARS name.
+          dos64_uefi_next_variable, dos64_uefi_get_variable.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

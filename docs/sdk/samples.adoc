@@ -111,6 +111,9 @@ they are connected; `/S` scans for the devices in range first.
 `power`:: Where the power comes from, the batteries' charge and state, how long the processor was halted, and the
 setting of how DOS64 halts it while programs wait; `/S:n` changes the setting and `/OFF` turns the computer off.
 
+`uefivars`:: The firmware's UEFI variables, with their vendors' GUIDs, sizes and attributes, then one read and shown:
+`BootOrder`, with the description of each boot entry, or the variable named.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the

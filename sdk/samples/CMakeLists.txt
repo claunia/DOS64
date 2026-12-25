@@ -17,7 +17,7 @@ set(samples
     tone resolve tcpecho udpecho httpget tsrclock wordfreq)
 
 # The samples of sound, joysticks and the other devices.
-list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power)
+list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars)
 
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
