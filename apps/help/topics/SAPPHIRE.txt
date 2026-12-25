@@ -23,4 +23,9 @@ Sapphire's included programs and accessories are in C:\DOS64\SAPPHIRE, with
 their configuration: MAXVIEW.APP, CALC.ACC, CLOCK.ACC and MAXVIEW.INI. The
 host SAPPHIRE.EXE is in C:\DOS64.
 
+SAPPHIRE.INI, in C:\DOS64, names the directory Sapphire's programs are in
+with its Directory key (the default is C:\DOS64\SAPPHIRE). MAXVIEW, the
+Desktop, is always loaded from it, and the accessories are always available
+from it: F11 runs the Calculator and F12 the Clock in every program.
+
 Related: <MAXVIEW>, <COMMAND>
