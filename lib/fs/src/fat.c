@@ -1776,10 +1776,25 @@ static void set_size_and_cluster(fat_volume *v, uint8_t *e, const void *context)
 }
 #endif
 
+#ifndef FS_READ_ONLY_BUILD
+/** Writes the entry of a file that changed, from its size and first cluster, stamped now and marked to archive. */
+static fs_status fat_file_commit(fs_file *f)
+{
+    if(!f->changed || !writable(f->volume)) return FS_OK;
+
+    fs_status status = update_entry(f->volume, f->parent, f->position, set_size_and_cluster, f);
+
+    // Until it changes again, closing it has nothing to write.
+    if(status == FS_OK) f->changed = false;
+
+    return status;
+}
+#endif
+
 static void fat_file_close(fs_file *f)
 {
 #ifndef FS_READ_ONLY_BUILD
-    if(f->changed && writable(f->volume)) update_entry(f->volume, f->parent, f->position, set_size_and_cluster, f);
+    fat_file_commit(f);
 #endif
 
     release(f->volume, f->sector);
@@ -2273,6 +2288,8 @@ static fs_status fat_rename_synced(fs_volume *volume, const fs_entry *entry, con
 static fs_status fat_set_label_synced(fs_volume *volume, const char *label)
 { return synced((fat_volume *)volume, fat_set_label(volume, label)); }
 
+static fs_status fat_file_commit_synced(fs_file *f) { return synced(f->volume, fat_file_commit(f)); }
+
 static fs_status fat_flush_synced(fs_volume *volume)
 {
     fat_volume *v = (fat_volume *)volume;
@@ -2307,5 +2324,6 @@ const fs_driver fs_fat_driver = {
     .flush          = fat_flush_synced,
 
     .set_drdos_password = fat_set_drdos_password,
+    .file_commit        = fat_file_commit_synced,
 #endif
 };

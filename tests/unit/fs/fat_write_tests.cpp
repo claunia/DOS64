@@ -21,6 +21,7 @@
  * @brief Unit tests for writing FAT volumes; the results are checked by remounting and by fsck.fat.
  */
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -470,6 +471,92 @@ TEST_P(FatWrite, DrdosPasswordsKeptAsDrdos6Writes)
     ASSERT_EQ(fs_lookup(volume, &root, "H.TXT", &found), FS_OK);
     EXPECT_EQ(found.drdos_rights, 0);
     EXPECT_EQ(found.attributes & FS_ATTR_HIDDEN, FS_ATTR_HIDDEN);
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, CommitWritesTheEntryOfAnOpenFile)
+{
+    std::string data = pattern(5000, 3), more = pattern(3000, 4);
+    fs_entry    entry, seen;
+    fs_file    *file;
+    size_t      done;
+
+    ASSERT_EQ(d()->create(volume, &root, "COMMIT.BIN", 0, &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+    ASSERT_EQ(d()->file_write(file, 0, data.data(), data.size(), &done), FS_OK);
+
+    // Until the file is committed or closed, its entry says what the create wrote: empty, with no cluster.
+    ASSERT_EQ(fs_walk(volume, "\\COMMIT.BIN", &seen), FS_OK);
+    EXPECT_EQ(seen.size, 0u);
+    EXPECT_EQ(seen.id, 0u);
+
+    ASSERT_NE(d()->file_commit, nullptr);
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+
+    // Another open finds what was written, while the first stays open.
+    EXPECT_EQ(read_file("\\COMMIT.BIN"), data);
+
+    // The entry's bytes: the size, the first cluster, the archive mark and the time of the commit.
+    const char name[] = "COMMIT  BIN";
+    auto       at     = std::search(image.bytes.begin(), image.bytes.end(), name, name + 11);
+
+    ASSERT_NE(at, image.bytes.end());
+
+    const uint8_t *e     = &*at;
+    uint32_t       first = (uint32_t)(e[26] | e[27] << 8);
+
+    if(std::string(GetParam()) == "fat32.img") first |= (uint32_t)(e[20] | e[21] << 8) << 16;
+
+    ASSERT_EQ(fs_walk(volume, "\\COMMIT.BIN", &seen), FS_OK);
+    EXPECT_EQ((uint32_t)(e[28] | e[29] << 8 | e[30] << 16 | e[31] << 24), data.size());
+    EXPECT_NE(first, 0u);
+    EXPECT_EQ(first, seen.id);
+    EXPECT_TRUE(e[11] & FS_ATTR_ARCHIVE);
+    EXPECT_EQ(e[22] | e[23] << 8, 12 << 11 | 34 << 5 | 56 / 2);
+    EXPECT_EQ(e[24] | e[25] << 8, (2026 - 1980) << 9 | 12 << 5 | 15);
+
+    // Written again and committed again, the entry follows; a commit with nothing new writes nothing.
+    ASSERT_EQ(d()->file_write(file, data.size(), more.data(), more.size(), &done), FS_OK);
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+    EXPECT_EQ(read_file("\\COMMIT.BIN"), data + more);
+
+    int writes = image.writes;
+
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+    EXPECT_EQ(image.writes, writes);
+
+    // A time set after the commit stays as the file closes with nothing new written, as on DOS.
+    fs_time when = {1999, 12, 31, 23, 59, 58, 0};
+
+    ASSERT_EQ(d()->set_times(volume, &seen, nullptr, &when, nullptr), FS_OK);
+    d()->file_close(file);
+
+    mount();
+
+    ASSERT_EQ(fs_walk(volume, "\\COMMIT.BIN", &seen), FS_OK);
+    EXPECT_EQ(seen.modified.year, 1999);
+    EXPECT_EQ(read_file("\\COMMIT.BIN"), data + more);
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, CommitOfATruncatedFile)
+{
+    std::string data = pattern(9000, 5);
+    fs_entry    entry;
+    fs_file    *file;
+
+    write_file(root, "SHRINK.BIN", data);
+    ASSERT_EQ(fs_walk(volume, "\\SHRINK.BIN", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+
+    // Emptied, it has no cluster left; committed, its entry says so while it stays open.
+    ASSERT_EQ(d()->file_truncate(file, 0), FS_OK);
+    ASSERT_EQ(d()->file_commit(file), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\SHRINK.BIN", &entry), FS_OK);
+    EXPECT_EQ(entry.size, 0u);
+    EXPECT_EQ(entry.id, 0u);
+
+    d()->file_close(file);
     EXPECT_TRUE(fsck_clean());
 }
 

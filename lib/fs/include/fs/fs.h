@@ -236,6 +236,14 @@ extern "C"
          * own locks are enough.
          */
         fs_status (*file_lock)(fs_file *file, uint64_t start, uint64_t length, bool lock);
+
+        /**
+         * Commits an open file: its entry becomes what the file is now, as closing it would make it (its size, its
+         * clusters, its modification time and its archive mark), so that another open of the file finds what was
+         * written; on a server, what the server keeps of the file is written and what the volume kept of its
+         * directory forgotten. The file stays open. NULL where the entry is always the file's.
+         */
+        fs_status (*file_commit)(fs_file *file);
     };
 
     /** A short English description of a status. */
