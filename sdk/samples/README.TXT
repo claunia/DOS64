@@ -43,6 +43,9 @@ TEXTUI    Coloured cells, the 16 backgrounds, a window that scrolls, the
           dos64_video_write_cells, dos64_video_write_string,
           dos64_video_scroll, dos64_video_blink, dos64_video_cursor_shape,
           dos64_video_text_rows.
+FONT      The text mode's font read, a bold font of its own loaded, eight
+          characters redrawn into a picture, and the original put back.
+          dos64_video_get_font, dos64_video_load_font.
 MOUSE     The mouse's position, buttons, wheel and mickeys as they change,
           with a handler counting its events; + and - set its speed, C its
           text cursor, G a graphics mode with a cursor of its own.

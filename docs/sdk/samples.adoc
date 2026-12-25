@@ -65,6 +65,9 @@ release, its scan code, character and shift state; the lock lights turned on in 
 `textui`:: The text screen of a full-screen program: coloured cells, the 16 backgrounds with blinking off, a window
 that scrolls, the cursor's shape, and 43 and 50 rows.
 
+`font`:: The text mode's font, read with `dos64_video_get_font`: a bold font of the program's own made from it and
+loaded whole with `dos64_video_load_font`, eight characters redrawn into a picture, and the original put back.
+
 `mouse`:: The mouse's position, buttons, wheel and movement in mickeys shown as they change, a handler that counts its
 events, the area the pointer may go in, its speed set with `dos64_mouse_set_sensitivity`, two software text cursors
 and the hardware one, and in VGA's 640 by 480 graphics mode a cursor of the program's own, drawn in with the left

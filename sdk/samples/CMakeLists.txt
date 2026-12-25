@@ -13,8 +13,8 @@ cmake_minimum_required(VERSION 3.25)
 project(dos64_samples LANGUAGES C CXX)
 
 set(samples
-    hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui mouse modes grdemo beep
-    tone resolve tcpecho udpecho httpget tsrclock wordfreq)
+    hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui font
+    mouse modes grdemo beep tone resolve tcpecho udpecho httpget tsrclock wordfreq)
 
 # The samples of sound, joysticks and the other devices.
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)

@@ -38,7 +38,8 @@ endif
 # The samples built from one C or C++ source of their name, by the pattern rules below.
 PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe filelist/filelist.exe \
            fileio/fileio.exe drives/drives.exe sieve/sieve.exe bigclock/bigclock.exe keys/keys.exe \
-           textui/textui.exe mouse/mouse.exe modes/modes.exe grdemo/grdemo.exe beep/beep.exe tone/tone.exe \
+           textui/textui.exe font/font.exe mouse/mouse.exe \
+           modes/modes.exe grdemo/grdemo.exe beep/beep.exe tone/tone.exe \
            resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
            wordfreq/wordfreq.exe
 
