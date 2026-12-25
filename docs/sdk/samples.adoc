@@ -71,6 +71,10 @@ formats, a word upper-cased and words sorted by its tables, the code pages it ha
 fonts for, and the keyboard layout `KEYB` installed. `COUNTRY.EXE 49` shows another country's without making it current;
 the extension tells it from COMMAND.COM's own `COUNTRY` command.
 
+`sysconf`:: The system: DOS64's version and the DOS version programs are shown, the processor and its extensions read
+with `CPUID`, the memory and what uses it, the drivers, resident programs and programs loaded, and what `CONFIG.SYS`
+set.
+
 `sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
 
 `bigclock`:: The local time in big digits, drawn again each second into the text screen's cells, with the date, the

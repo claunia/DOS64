@@ -44,6 +44,11 @@ COUNTRY   The country's formats of dates, times, numbers and money, words
           COMMAND.COM has a COUNTRY command of its own.
           dos64_get_country, dos64_get_codepage, dos64_get_codepages,
           dos64_get_font_codepages, dos64_keyb_get_info.
+SYSCONF   DOS64's version, the processor and its extensions, the memory,
+          the drivers and programs loaded, and what CONFIG.SYS set;
+          SYSCONF /D lists the devices too.
+          dos64_version, dos64_get_memory_info, dos64_get_module_info,
+          dos64_get_config_info, CPUID.
 SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
           dos64_microseconds.
 BIGCLOCK  The time in big digits, each second, with the date, the time

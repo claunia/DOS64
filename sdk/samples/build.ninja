@@ -167,6 +167,9 @@ build tree/tree.exe: link build/tree.obj
 build build/country.obj: cc country/country.c
 build country/country.exe: link build/country.obj
 
+build build/sysconf.obj: cc sysconf/sysconf.c
+build sysconf/sysconf.exe: link build/sysconf.obj
+
 # The samples of sound, joysticks and the other devices.
 build build/devices.obj: cc devices/devices.c
 build devices/devices.exe: link build/devices.obj
@@ -252,7 +255,7 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe plasma/plasma.exe fire/fire.exe $
     edid/edid.exe sortdemo/sortdemo.exe life/life.exe beep/beep.exe tone/tone.exe resolve/resolve.exe $
     tcpecho/tcpecho.exe udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
-    ctrlc/ctrlc.exe tree/tree.exe country/country.exe $
+    ctrlc/ctrlc.exe tree/tree.exe country/country.exe sysconf/sysconf.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $
