@@ -187,6 +187,10 @@ HTTPGET   A page fetched over HTTP, or HTTPS with the SDK's TLS client,
           dos64_tls_connect, dos64_tls_refused, dos64_tls_send,
           dos64_tls_receive, and the socket calls. Linked with -ldos64tls
           -lmbedtls -lmbedx509 -lmbedcrypto.
+CHAT      A chat between DOS64 computers, which find each other by UDP
+          broadcasts: CHAT [name] [/T:seconds]; Esc leaves.
+          dos64_set_socket_option (DOS64_SOCKET_BROADCAST), dos64_send_to,
+          dos64_receive_from, dos64_poll, dos64_console_status.
 
 Resident programs and drivers
 TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,

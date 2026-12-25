@@ -177,6 +177,9 @@ echo.
 and saved to a file. A certificate the check refuses is described: whom it names, who signed it, its dates and its
 fingerprint, and why it was refused.
 
+`chat`:: A chat between DOS64 computers on a network, which find each other by UDP broadcasts: each says hello to
+every network's broadcast address, those in the chat answer, and each line typed goes to them all.
+
 `tsrclock`:: A resident program that shows the time in a corner of the screen from a timer hook, and offers a
 multiplex service that a second run calls to unload it.
 
