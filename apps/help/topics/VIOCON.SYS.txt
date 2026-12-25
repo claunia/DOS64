@@ -14,6 +14,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]VIOCON.SYS [/Q]
 
   /Q  Does not announce the device and its ports on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 * The device is driven through virtio 1.x, on PCI. A device that only
   offers the legacy interface (QEMU's disable-modern=on) is not taken.

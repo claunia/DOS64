@@ -37,6 +37,7 @@
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -554,12 +555,15 @@ static void interrupt(void *context)
     if(!vc.scheduled) vc.scheduled = dos64k_defer(deferred, NULL);
 }
 
-static bool quiet(const char *arguments)
+/** Reads the command line, whose only switch is /Q, into @p quiet: false for anything else (D279). */
+static bool read_switches(const char *arguments, bool *quiet)
 {
-    for(const char *a = arguments; *a; a++)
-        if(a[0] == '/' && (a[1] == 'Q' || a[1] == 'q')) return true;
+    const drvargs_switch switches[] = {
+        { "Q", quiet},
+        {NULL,  NULL}
+    };
 
-    return false;
+    return drvargs_switches(arguments, switches);
 }
 
 static bool known(const dos64_pci_info *pci)
@@ -675,9 +679,12 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    bool           silent = quiet(info->arguments);
+    bool           silent = false;
     dos64_pci_info pci;
     bool           found = false;
+
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    if(!read_switches(info->arguments, &silent)) return -DOS64_E_INVALID_PARAMETER;
 
     for(uint32_t i = 0; dos64k_pci_get(i, &pci) == 0; i++)
         if(known(&pci) && !pci.claimed && dos64k_pci_claim(i))
