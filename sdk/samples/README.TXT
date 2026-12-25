@@ -89,6 +89,12 @@ MANDEL    The Mandelbrot set in 256 colours: the left button zooms in on a
           stops them.
           dos64_video_set_dac, dos64_video_wait_retrace,
           dos64_mouse_releases, dos64_keyboard_read.
+NATIVE    Squares bouncing on the display itself, in its own resolution:
+          each frame drawn in memory and copied at the retrace, with the
+          frame rate.
+          DOS64_VIDEO_NATIVE, dos64_video_map_screen,
+          dos64_video_wait_retrace, dos64_video_get_font,
+          dos64_microseconds.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.

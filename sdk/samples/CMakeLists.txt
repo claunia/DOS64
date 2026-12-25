@@ -14,7 +14,7 @@ project(dos64_samples LANGUAGES C CXX)
 
 set(samples
     hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui font terminal editor
-    mouse chaser modes grdemo charts mandel beep tone resolve tcpecho udpecho httpget tsrclock wordfreq)
+    mouse chaser modes grdemo charts mandel native beep tone resolve tcpecho udpecho httpget tsrclock wordfreq)
 
 # The samples of sound, joysticks and the other devices.
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)

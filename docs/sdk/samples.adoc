@@ -98,6 +98,10 @@ VGA's 640 by 480 mode of 16 colours, with their scales, labels and legend.
 `mandel`:: The Mandelbrot set in VGA's 320 by 200 mode of 256 colours, zoomed in on the point the left button clicks and
 out with the right one, its colours cycled through the DAC with `dos64_video_set_dac` at each retrace.
 
+`native`:: Drawing on the display itself, in its own resolution and 32 bits a pixel: each frame drawn into a buffer of
+the program's, then copied to the display at the vertical retrace, with its text in the console's font and the frame
+rate shown.
+
 `beep`:: A test tone of 400 Hz, then a tune, on the PC speaker and the sound card at once, with `dos64_beep`; `BEEP
 hz milliseconds` sounds one tone of the pitch and length given. As `BEEP` is also one of COMMAND.COM's internal
 commands, which `BEEP\BEEP` runs too, the sample is run by its full name, `C:\DEV\SAMPLES\BEEP\BEEP.EXE`.
