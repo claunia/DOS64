@@ -11,9 +11,10 @@
  * @brief TrueType font rendering for Sapphire, using stb_truetype (D269).
  *
  * Glyphs are rasterized on demand at the native pixel size into a cache indexed by codepoint.
- * Each cached glyph is an 8-bit alpha bitmap; drawing plots foreground pixels where alpha
- * exceeds the threshold and background pixels elsewhere (unless the background is transparent).
- * The surface's scale handles display scaling transparently through sap_draw_pixel().
+ * Each cached glyph is an 8-bit alpha bitmap; drawing blends the foreground and the background by
+ * each pixel's coverage, so edges come out grey, and over a transparent background the foreground is
+ * plotted at its coverage for the surface to blend in. The surface's scale handles display scaling
+ * transparently through sap_draw_pixel().
  */
 
 #include "sap_ttf.h"
@@ -210,11 +211,29 @@ int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const ch
                 for(int col = 0; col < g->w; col++)
                 {
                     uint8_t alpha = g->bitmap[row * g->w + col];
+                    int     px = x + g->xoff + col, py = base_y + g->yoff + row;
 
-                    if(alpha >= 128)
-                        sap_draw_pixel(s, x + g->xoff + col, base_y + g->yoff + row, foreground);
-                    else if(!transparent && alpha > 0)
-                        sap_draw_pixel(s, x + g->xoff + col, base_y + g->yoff + row, background);
+                    if(alpha == 0) continue;  /* uncovered pixels leave what is there */
+
+                    if(transparent)
+                    {
+                        /* Grey edges over what is there: the foreground at the glyph's coverage,
+                         *  which the surface's replace mode blends in. */
+                        sap_draw_pixel(s, px, py,
+                                       (sap_colour){foreground.r, foreground.g, foreground.b,
+                                                    (uint8_t)((unsigned)foreground.a * alpha / 255)});
+                    }
+                    else
+                    {
+                        /* Grey edges between the foreground and the background, by the coverage. */
+                        unsigned a = alpha, inv = 255 - alpha;
+
+                        sap_draw_pixel(s, px, py,
+                                       (sap_colour){(uint8_t)((foreground.r * a + background.r * inv) / 255),
+                                                    (uint8_t)((foreground.g * a + background.g * inv) / 255),
+                                                    (uint8_t)((foreground.b * a + background.b * inv) / 255),
+                                                    (uint8_t)((foreground.a * a + background.a * inv) / 255)});
+                    }
                 }
         }
 

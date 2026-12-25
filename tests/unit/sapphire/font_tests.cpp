@@ -321,6 +321,94 @@ TEST_F(SapphireFontReal, Utf8MultibyteMeasurement)
     EXPECT_GT(w_utf8, 0);
 }
 
+/* ----- Grey edges (D269): the glyph's coverage blends the foreground and the background. */
+
+/** A fixture with the Arimo outline font at 16 pixels, whose rasterized glyphs have partial
+ *  coverage pixels (Atascii Basic is a pixel font and hardly antialiases at 8). */
+class SapphireFontGrey : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    /** The number of pixels whose red channel lies strictly between @p lo and @p hi. */
+    static int count_between(const TestSurface &ts, int lo, int hi)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+            {
+                int r = ts.get_pixel(x, y).r;
+                if(r > lo && r < hi) n++;
+            }
+        return n;
+    }
+};
+
+TEST_F(SapphireFontGrey, EdgesBlendForegroundAndBackground)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface ts;
+    sap_colour  white{0xFF, 0xFF, 0xFF, 0xFF};
+    sap_colour  black{0x00, 0x00, 0x00, 0xFF};
+
+    sap_ttf_draw_text(font, &ts.surface, 2, 2, "A", 1, white, black);
+
+    /* Some pixels are fully foreground, some fully background... */
+    EXPECT_GT(ts.count_nonzero_pixels(), 0);
+    /* ...and the edges are grey: strictly between the two. */
+    EXPECT_GT(count_between(ts, 0x00, 0xFF), 0) << "no grey edge pixels between black and white";
+}
+
+TEST_F(SapphireFontGrey, TransparentBackgroundBlendsOverWhatIsThere)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface ts;
+    /* Fill the surface with blue first. */
+    for(auto &px : ts.pixels)
+        px = 0;
+    for(size_t i = 0; i < ts.pixels.size(); i += 4)
+    {
+        ts.pixels[i + 0] = 0x00;
+        ts.pixels[i + 1] = 0x00;
+        ts.pixels[i + 2] = 0xAA;
+        ts.pixels[i + 3] = 0xFF;
+    }
+
+    sap_colour white{0xFF, 0xFF, 0xFF, 0xFF};
+    sap_colour none{0, 0, 0, 0};
+
+    sap_ttf_draw_text(font, &ts.surface, 2, 2, "A", 1, white, none);
+
+    /* Near-fully covered pixels are nearly white; the edges blend white over the blue, so their
+     *  red channel is partial and their blue channel lies above the background's 0xAA. */
+    bool found_core = false, found_edge = false;
+    for(int y = 0; y < TestSurface::height; y++)
+        for(int x = 0; x < TestSurface::width; x++)
+        {
+            sap_colour c = ts.get_pixel(x, y);
+            if(c.r >= 0xE0 && c.g >= 0xE0 && c.b >= 0xE0) found_core = true;
+            if(c.r > 0x00 && c.r < 0xFF && c.b > 0xAA && c.b < 0xFF) found_edge = true;
+        }
+
+    EXPECT_TRUE(found_core) << "no near-fully covered pixel";
+    EXPECT_TRUE(found_edge) << "no grey edge pixel blended over the blue";
+}
+
 /* ----- The sap_font abstraction's dispatch (D269). */
 
 /** sap_draw_text dispatches a TrueType-kind sap_font to the live renderer. */
