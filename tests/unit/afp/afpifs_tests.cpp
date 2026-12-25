@@ -272,6 +272,8 @@ protected:
         fake.nodes[mac_file].resource = 4096;
         std::memcpy(fake.nodes[mac_file].finder, "TEXTttxt", 8);
 
+        uint32_t greek = fake.Add(2, "Greek", true);
+        fake.Add(greek, "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt", false, "alpha");  // Αλφα.txt
         uint32_t many = fake.Add(2, "Many", true);
 
         for(int i = 1; i <= 120; i++)
@@ -837,6 +839,37 @@ TEST_F(AfpIfs, LocksAreTheServersCheckedAmongDos64sOwnFirst)
     process = 0x100000002ull;
     ifs_close(&a, FS_CL_FORSYS);
     EXPECT_TRUE(fake.locks.empty());
+}
+
+TEST_F(AfpIfs, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
+{
+    const std::string alpha = "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt";
+
+    ASSERT_EQ(attach(), 0);
+
+    // DOS64's own calls get the name as it is; a listing in code page 850, which lacks Greek, shows the alias (D392).
+    std::vector<Found> greek = list("X:\\Greek\\*", 0);
+
+    ASSERT_EQ(greek.size(), 1u);
+    EXPECT_EQ(greek[0].name, alpha);
+    ASSERT_FALSE(greek[0].short_name.empty());
+    EXPECT_EQ(greek[0].short_name.find('?'), std::string::npos);
+    EXPECT_FALSE(nls_codepage_spells_utf8(nls_codepage_find(850), nullptr, alpha.data(), alpha.size()));
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(850), nullptr, greek[0].short_name.data(),
+                                         greek[0].short_name.size()));
+    EXPECT_EQ(read("X:\\Greek\\" + greek[0].short_name), "alpha");
+    EXPECT_EQ(read("X:\\Greek\\" + alpha), "alpha");
+
+    // Code page 737 has the name's letters, which a listing then shows.
+    unsigned short greek_page = 737;
+
+    codepage = 737;
+    ifs_fsctl_all(FSCTL_FUNC_CODEPAGE, &greek_page, sizeof(greek_page));
+    greek = list("X:\\Greek\\*", 0);
+    ASSERT_EQ(greek.size(), 1u);
+    EXPECT_EQ(greek[0].name, alpha);
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(737), nullptr, alpha.data(), alpha.size()));
+    codepage = 850;
 }
 
 TEST_F(AfpIfs, SpeaksAfp2WithLongNamesInTheCodePagesMacEncoding)

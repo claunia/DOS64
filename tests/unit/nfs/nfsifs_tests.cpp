@@ -294,6 +294,8 @@ protected:
         fake.Add(modes, ".hidden", NF3REG, 0644, "h");
         fake.Add(modes, "fifo", NF3FIFO, 0644);
         fake.Add(modes, "bad:name", NF3REG, 0644, "colon");
+        uint64_t greek = fake.Add(root, "Greek", NF3DIR, 0755);
+        fake.Add(greek, "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt", NF3REG, 0644, "alpha");  // Αλφα.txt
         uint64_t many = fake.Add(root, "Many", NF3DIR, 0755);
 
         for(int i = 1; i <= 120; i++)
@@ -566,6 +568,37 @@ TEST_F(NfsIfs, ListsLongNamesWithAliasesAndAttributes)
     std::vector<Found> shown = list("X:\\Modes\\*", 0);
 
     EXPECT_EQ(in(shown, ".hidden"), nullptr);
+}
+
+TEST_F(NfsIfs, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
+{
+    const std::string alpha = "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt";
+
+    ASSERT_EQ(attach(), 0);
+
+    // DOS64's own calls get the name as it is; a listing in code page 437, which lacks Greek, shows the alias (D392).
+    std::vector<Found> greek = list("X:\\Greek\\*", 0);
+
+    ASSERT_EQ(greek.size(), 1u);
+    EXPECT_EQ(greek[0].name, alpha);
+    ASSERT_FALSE(greek[0].short_name.empty());
+    EXPECT_EQ(greek[0].short_name.find('?'), std::string::npos);
+    EXPECT_FALSE(nls_codepage_spells_utf8(nls_codepage_find(437), nullptr, alpha.data(), alpha.size()));
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(437), nullptr, greek[0].short_name.data(),
+                                         greek[0].short_name.size()));
+    EXPECT_EQ(read("X:\\Greek\\" + greek[0].short_name), "alpha");
+    EXPECT_EQ(read("X:\\Greek\\" + alpha), "alpha");
+
+    // Code page 737 has the name's letters, which a listing then shows.
+    unsigned short greek_page = 737;
+
+    codepage = 737;
+    ifs_fsctl_all(FSCTL_FUNC_CODEPAGE, &greek_page, sizeof(greek_page));
+    greek = list("X:\\Greek\\*", 0);
+    ASSERT_EQ(greek.size(), 1u);
+    EXPECT_EQ(greek[0].name, alpha);
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(737), nullptr, alpha.data(), alpha.size()));
+    codepage = 437;
 }
 
 TEST_F(NfsIfs, ShowsDotFilesWhenNfsIniSaysSo)

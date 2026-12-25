@@ -453,6 +453,45 @@ TEST_P(Adapter, WritesWhereTheVolumeCanBeWritten)
     EXPECT_STREQ(info.label, "RELABELED");
 }
 
+TEST_P(Adapter, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
+{
+    const std::string alpha = "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt";  // Αλφα.txt
+    ifs_target        t;
+    ifs_file          file;
+    size_t            done = 0;
+
+    if(cd()) GTEST_SKIP() << "read-only";
+
+    target(t, ("C:\\" + alpha).c_str());
+    ASSERT_EQ(
+        ifs_open(&t, DOS64_OPEN_READ_WRITE, OPEN_ACTION_FAIL_IF_EXISTS | OPEN_ACTION_CREATE_IF_NEW, 0, &file, nullptr),
+        FS_OK);
+    ASSERT_EQ(ifs_write(&file, "alpha", 5, &done), FS_OK);
+    ifs_close(&file, FS_CL_FORSYS);
+
+    // DOS64's own calls get the name as it is; a listing in code page 437, which lacks Greek, shows the alias (D392).
+    ifs_search search;
+    fs_entry   entry;
+    uint64_t   position;
+    bool       found = false;
+
+    target(t, "C:\\*");
+
+    for(fs_status s = ifs_find_first(&t, 0, &search, &entry, &position); s == FS_OK && !found;
+        s           = ifs_find_next(&search, &entry, &position))
+        found = entry.name == alpha;
+
+    ifs_find_close(&search);
+    ASSERT_TRUE(found);
+    ASSERT_NE(entry.short_name[0], '\0');
+    EXPECT_EQ(std::strchr(entry.short_name, '?'), nullptr);
+    EXPECT_FALSE(nls_codepage_spells_utf8(nls_codepage_find(437), nullptr, alpha.data(), alpha.size()));
+    EXPECT_TRUE(
+        nls_codepage_spells_utf8(nls_codepage_find(437), nullptr, entry.short_name, std::strlen(entry.short_name)));
+    EXPECT_EQ(read(("C:\\" + std::string(entry.short_name)).c_str()), "alpha");
+    EXPECT_EQ(read(("C:\\" + alpha).c_str()), "alpha");
+}
+
 TEST_P(Adapter, TellsWhetherTheVolumeKeepsDrDosPasswords)
 {
     ifs_target           t;
