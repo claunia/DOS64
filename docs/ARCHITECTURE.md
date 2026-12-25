@@ -12387,3 +12387,7 @@ showed:
   when FPMoveAndRename's new name is empty.
 - **Netatalk on AFP 2.2 mangles** the names its volume's Mac Roman cannot hold and those longer than 31 bytes
   (`A name longer than thirt#1A.txt`); Mac OS 9 cuts volume names at 27 bytes (`macuser (carpeta compartida`).
+
+2026-12-25, confirmed by the user: Apple's mapping tables are taken under the Unicode License v3, as unicode.org's Terms
+of Use put every data file under its /Public/ folder, and code page 775 (Baltic) takes Mac Central European, which holds
+the Baltic letters, beside 852.
