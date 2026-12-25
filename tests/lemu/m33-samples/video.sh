@@ -168,9 +168,14 @@ shot()
     rm -f "$shots/$1.ppm"
     hmp "screendump $shots/$1.ppm"
 
-    for _ in $(seq 1 40); do
-        [ -s "$shots/$1.ppm" ] && sleep 0.2 && return 0
-        sleep 0.1
+    # QEMU writes the file while the monitor's command returns: it is whole once its size stops changing.
+    local size=0 last=-1
+
+    for _ in $(seq 1 100); do
+        size="$(stat -c %s "$shots/$1.ppm" 2>/dev/null || echo 0)"
+        [ "$size" -gt 0 ] && [ "$size" = "$last" ] && return 0
+        last="$size"
+        sleep 0.2
     done
 
     return 1
