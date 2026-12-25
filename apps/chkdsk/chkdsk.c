@@ -34,8 +34,13 @@
 
 #include <dos64.h>
 #include <fs/check.h>
+#include <fs/names.h>
 #include <ioctl.h>
 #include <nls/dbcsfile.h>
+#include <shell/listing.h>
+
+/** Room for a path as listings show it: 260 characters of up to four bytes each in UTF-8. */
+#define LISTED_BYTES 1040
 
 typedef struct
 {
@@ -99,24 +104,16 @@ static const char *grouped(unsigned long long value, char *text, size_t size)
     return text;
 }
 
-static bool wildcard(const char *pattern, const char *name)
+/**
+ * A path of the volume as CHKDSK shows it, with the drive letter: each name the code page does not spell (an exFAT long
+ * name, a Greek one with code page 437) by its 8.3 alias, as DIR lists it.
+ */
+static const char *shown(const chkdsk_job *job, const char *path, char *out, size_t size)
 {
-    if(!*pattern) return !*name;
+    char whole[300];
 
-    if(*pattern == '*')
-    {
-        for(;; name++)
-        {
-            if(wildcard(pattern + 1, name)) return true;
-            if(!*name) return false;
-        }
-    }
-
-    if(!*name) return false;
-
-    if(*pattern != '?' && toupper((unsigned char)*pattern) != toupper((unsigned char)*name)) return false;
-
-    return wildcard(pattern + 1, name + 1);
+    snprintf(whole, sizeof(whole), "%c:%s", job->letter, path);
+    return shell_list_path(whole, out, size);
 }
 
 static void problem(void *context, fs_check_area area, const char *path, const char *text)
@@ -125,8 +122,10 @@ static void problem(void *context, fs_check_area area, const char *path, const c
 
     const chkdsk_job *job = context;
 
+    char listed[LISTED_BYTES];
+
     if(*path)
-        printf("%c:%s\n   %s\n", job->letter, path, text);
+        printf("%s\n   %s\n", shown(job, path, listed, sizeof(listed)), text);
     else
         printf("The volume %s\n", text);
 }
@@ -137,7 +136,9 @@ static void file(void *context, const char *path, uint8_t attributes, uint64_t s
 
     (void)size;
 
-    if(job->verbose) printf("%c:%s\n", job->letter, path);
+    char listed[LISTED_BYTES];
+
+    if(job->verbose) printf("%s\n", shown(job, path, listed, sizeof(listed)));
 
     if(!job->pattern[0] || (attributes & FS_ATTR_DIRECTORY)) return;
 
@@ -146,7 +147,7 @@ static void file(void *context, const char *path, uint8_t attributes, uint64_t s
     size_t      directory = slash > path ? (size_t)(slash - path) : 1;
 
     if(strlen(job->directory) != directory || dos64_strnicmp(path, job->directory, directory) ||
-       !wildcard(job->pattern, slash + 1))
+       !fs_wildcard_match(job->pattern, slash + 1))
         return;
 
     job->matched++;
@@ -154,7 +155,7 @@ static void file(void *context, const char *path, uint8_t attributes, uint64_t s
     if(fragments > 1)
     {
         job->fragmented++;
-        printf("%c:%s\n   Contains %u non-contiguous blocks\n", job->letter, path, fragments);
+        printf("%s\n   Contains %u non-contiguous blocks\n", shown(job, path, listed, sizeof(listed)), fragments);
     }
 }
 

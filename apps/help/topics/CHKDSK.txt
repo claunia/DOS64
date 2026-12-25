@@ -30,6 +30,10 @@ volumes that have no FAT or exFAT file system.
 Exit codes: 0 when the disk has no errors, 1 when errors were found or the
 drive could not be checked.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <SCANDISK>, <FORMAT>, <DIR>, <MEM>
 .page Examples
   CHKDSK

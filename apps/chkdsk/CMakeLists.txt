@@ -16,7 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds CHKDSK.EXE with the DOS64 SDK, and lib/fs's volume check with it.
+# Builds CHKDSK.EXE with the DOS64 SDK, and lib/fs's volume check with it; names the code page does not spell are shown
+# by their aliases, with lib/shell's listings, as DIR shows them.
 
 cmake_minimum_required(VERSION 3.25)
 project(chkdsk LANGUAGES C)
@@ -31,7 +32,10 @@ add_executable(chkdsk
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
-    "${lib}/nls/src/nls.c")
-target_include_directories(chkdsk PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
+    "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c")
+target_include_directories(chkdsk PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
+                                          "${lib}/shell/include")
 target_compile_options(chkdsk PRIVATE -Wall -Wextra)
 set_target_properties(chkdsk PROPERTIES OUTPUT_NAME CHKDSK SUFFIX ".EXE" C_STANDARD 17)
