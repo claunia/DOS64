@@ -2637,8 +2637,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
       in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
-      and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in
-      CONFIGURE and its HELP topic
+      and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in the
+      control panel (CPANEL.APP) and its HELP topic
 - [ ] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
       640x480 in 16 colours, with the palette; bitmaps off the screen to draw on and copy from, with the logic
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
@@ -2698,12 +2698,13 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
       controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
       calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
-- [ ] The control panel: a Sapphire program of its own, `CONTROL.APP`, in `\DOS64`, that holds every setting of
-      Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale, the keyboard and mouse,
-      the country and code page, the sound volume. As Windows 3.1's: a window showing an icon per category, and
-      double-clicking an icon opens that category's options in a dialog of its own, with HELP on each. MAXVIEW's own
-      settings (its colour scheme dialog, its file manager preferences) stay in MAXVIEW; the control panel takes over
-      Sapphire's and the system's. Opened from MAXVIEW's menu and from the desktop, as Windows' Control Panel
+- [ ] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
+      of Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale (SAPPHIRE.INI's `Scale`
+      key, D269), the keyboard and mouse, the country and code page, the sound volume. As Windows 3.1's: a window
+      showing an icon per category, and double-clicking an icon opens that category's options in a dialog of its own,
+      with HELP on each. MAXVIEW's own settings (its colour scheme dialog, its file manager preferences) stay in
+      MAXVIEW; the control panel takes over Sapphire's and the system's. Opened from MAXVIEW's menu and from the
+      desktop, as Windows' Control Panel
 - [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
       its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
       double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
