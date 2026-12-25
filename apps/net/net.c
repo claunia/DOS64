@@ -24,16 +24,16 @@
  * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one: each a drive, or a
  * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
  * kernel gives NET LOGON's logon. The name's form tells the client (netname.c): \\server\share and smb:// are
- * SMB.IFS's, server:/export and nfs:// NFS.IFS's, server:volume and afp:// AFP.IFS's; /DELETE detaches a drive from the
- * driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as when it names none, and NET LOGOFF
- * disconnects everything. NET VIEW lists a server's shares, exports or volumes, NET PASSWORD changes a password on it,
- * and NET TIME shows its clock and sets this one's, each a function of the server's client sent with OS/2's DosFSCtl,
- * given NET LOGON's logon too. NET CONFIG shows the workstation; NET START and NET STOP start and stop the
- * workstation, which is the kernel's and always there, and NET START SERVER and NET STOP SERVER
- * the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and asks to unload through its multiplex service; NET SHARE
- * lists, adds and removes the shares of that server, which keeps them in SERVER.INI, and NET USER its accounts. NET
- * SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the
- * Network Client tells them, with their numbers.
+ * SMB.IFS's, server:/export and nfs:// NFS.IFS's, server:volume and afp:// AFP.IFS's, and vboxsf://folder, a folder
+ * VirtualBox's host shares, VBOXSF.IFS's; /DELETE detaches a drive from the driver DosQueryFSAttach says has it. NET
+ * LOGON gives the user NET USE connects as when it names none, and NET LOGOFF disconnects everything. NET VIEW lists a
+ * server's shares, exports or volumes, or VirtualBox's folders, NET PASSWORD changes a password on it, and NET TIME
+ * shows its clock and sets this one's, each a function of the server's client sent with OS/2's DosFSCtl, given NET
+ * LOGON's logon too. NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which is
+ * the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a TSR
+ * that NET runs and asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of that
+ * server, which keeps them in SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join and
+ * leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their numbers.
  */
 
 #include <dos64/dos64.h>
@@ -108,6 +108,9 @@ static int error(int64_t code)
                                                   "or DEVLOAD."
                    : !strcmp(client, "AFP.IFS") ? "The AFP client is not loaded: load AFP.IFS with IFS= in CONFIG.SYS, "
                                                   "or DEVLOAD."
+                   : !strcmp(client, "VBOXSF.IFS")
+                       ? "VirtualBox's shared folders are not loaded: load VBOXSF.IFS with IFS= in CONFIG.SYS, or "
+                         "DEVLOAD, in a VirtualBox virtual machine."
                    : !strcmp(client, "SMB.IFS")
                        ? "The network client is not loaded: load SMB.IFS with IFS= in CONFIG.SYS, or DEVLOAD."
                        : "No network client is loaded: load SMB.IFS, NFS.IFS or AFP.IFS with IFS= in CONFIG.SYS, or "
@@ -337,7 +340,8 @@ static int use(int argc, char **argv)
                  "NET USE [drive: | * | LPTn:] [name [password | ?]] [/USER:[domain\\]name]\n"
                  "NET USE drive: | LPTn: /DELETE\n"
                  "name: \\\\server\\share or smb://server/share (SMB), server:/export or\n"
-                 "nfs://server/export (NFS), server:volume or afp://server/volume (AFP)");
+                 "nfs://server/export (NFS), server:volume or afp://server/volume (AFP),\n"
+                 "vboxsf://folder (VirtualBox's shared folders)");
             return 1;
         }
     }
@@ -374,14 +378,15 @@ static int use(int argc, char **argv)
 
     if(!unc) return error(-DOS64_E_BAD_NETWORK_PATH);
 
-    // The name's form tells its client: SMB.IFS, NFS.IFS or AFP.IFS.
+    // The name's form tells its client: SMB.IFS, NFS.IFS, AFP.IFS or VBOXSF.IFS.
     const char *fsd = netname_fsd(name.client);
 
     client = netname_driver(name.client);
 
     if(name.client != NETNAME_SMB && printer)
     {
-        printf("Error: an %s name cannot be a printer: only SMB's printer shares are.\n", fsd);
+        printf("Error: a%s %s name cannot be a printer: only SMB's printer shares are.\n",
+               name.client == NETNAME_VBOXSF ? "" : "n", fsd);
         return 1;
     }
 
@@ -587,10 +592,14 @@ static bool server_of(const char *text, netname *server, netname_client refused,
         return false;
     }
 
-    if(server->client == refused)
+    // VirtualBox's host has no clock or passwords to ask, as an NFS server has none.
+    if(server->client == refused || (refused != NETNAME_NONE && server->client == NETNAME_VBOXSF))
     {
-        snprintf(line, sizeof(line), "Error: %s is an %s server's name, and %s has no %s.", text,
-                 netname_fsd(server->client), netname_fsd(server->client), what);
+        if(server->client == NETNAME_VBOXSF)
+            snprintf(line, sizeof(line), "Error: %s is VirtualBox's host, which has no %s.", text, what);
+        else
+            snprintf(line, sizeof(line), "Error: %s is an %s server's name, and %s has no %s.", text,
+                     netname_fsd(server->client), netname_fsd(server->client), what);
         print_wrapped(line);
         return false;
     }
@@ -602,7 +611,7 @@ static bool server_of(const char *text, netname *server, netname_client refused,
 static bool names_server(const char *text)
 {
     return text[0] == '\\' || !dos64_strnicmp(text, "smb://", 6) || !dos64_strnicmp(text, "nfs://", 6) ||
-           !dos64_strnicmp(text, "afp://", 6);
+           !dos64_strnicmp(text, "afp://", 6) || !dos64_strnicmp(text, "vboxsf://", 9);
 }
 
 /** The server of the first SMB network drive, as "\\\\server" in @p out: NULL when there is none. */
@@ -714,7 +723,8 @@ static int view(int argc, char **argv)
             puts("Error: the syntax of this command is\n"
                  "NET VIEW \\\\computer | smb://computer [/USER:[domain\\]name]\n"
                  "NET VIEW server: | nfs://server\n"
-                 "NET VIEW afp://server [/USER:name]");
+                 "NET VIEW afp://server [/USER:name]\n"
+                 "NET VIEW vboxsf://");
             return 1;
         }
         else if(!server_of(argv[i], &named, NETNAME_NONE, ""))
@@ -737,7 +747,8 @@ static int view(int argc, char **argv)
     dos64_net_share       *shares = first_shares;
     uint32_t               length = 0;
 
-    // The name's form tells the client: NFS.IFS lists an NFS server's exports, AFP.IFS an AFP server's volumes.
+    // The name's form tells the client: NFS.IFS lists an NFS server's exports, AFP.IFS an AFP server's volumes, and
+    // VBOXSF.IFS the folders VirtualBox's host shares.
     const char *fsd = netname_fsd(named.client);
 
     client = netname_driver(named.client);
@@ -900,7 +911,7 @@ static int config(void)
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
     puts("Workstation root directory  C:\\DOS64");
     bool smb = has_redirector && client_loaded(SMB_FSD), nfs = has_redirector && client_loaded(NFS_FSD);
-    bool afp = has_redirector && client_loaded(AFP_FSD);
+    bool afp = has_redirector && client_loaded(AFP_FSD), vboxsf = has_redirector && client_loaded(VBOXSF_FSD);
 
     if(smb) puts("Redirector                  SMB.IFS: SMB1, SMB2 and SMB3 (to 3.1.1)");
 
@@ -912,7 +923,12 @@ static int config(void)
         printf("%s AFP.IFS: AFP 2.1 to 3.3, over TCP\n",
                smb || nfs ? "                           " : "Redirector                 ");
 
-    if(!smb && !nfs && !afp) puts("Redirector                  None: neither SMB.IFS, NFS.IFS nor AFP.IFS is loaded");
+    if(vboxsf)
+        printf("%s VBOXSF.IFS: VirtualBox's shared folders\n",
+               smb || nfs || afp ? "                           " : "Redirector                 ");
+
+    if(!smb && !nfs && !afp && !vboxsf)
+        puts("Redirector                  None: neither SMB.IFS, NFS.IFS, AFP.IFS nor VBOXSF.IFS is loaded");
 
     puts("The command completed successfully.");
     return 0;
@@ -1293,11 +1309,13 @@ static void help(const char *command)
              "NET USE drive: | LPTn: /DELETE\n"
              "\n"
              "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:,\n"
-             "disconnects one, or alone lists them. The name has one of six forms, which\n"
-             "tells the network client that connects it:\n"
+             "disconnects one, or alone lists them. The name's form tells the network\n"
+             "client that connects it:\n"
              "  \\\\server\\share or smb://server/share    an SMB share, through SMB.IFS\n"
              "  server:/export or nfs://server/export   an NFS export, through NFS.IFS\n"
              "  server:volume or afp://server/volume    an AFP volume, through AFP.IFS\n"
+             "  vboxsf://folder                         a folder VirtualBox's host shares,\n"
+             "                                          through VBOXSF.IFS\n"
              "A server's name has more than one letter. An afp:// name may give the user,\n"
              "the logon method and the port, never the password, as\n"
              "afp://user;AUTH=method@server:port/volume. Without /USER:, the user NET LOGON\n"
@@ -1339,10 +1357,12 @@ static void help(const char *command)
         puts("NET VIEW \\\\computer | smb://computer [/USER:[domain\\]name]\n"
              "NET VIEW server: | nfs://server\n"
              "NET VIEW afp://server [/USER:name]\n"
+             "NET VIEW vboxsf://\n"
              "\n"
              "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.\n"
-             "server: or nfs://server lists an NFS server's exports, through NFS.IFS, and\n"
-             "afp://server an AFP server's volumes, through AFP.IFS.");
+             "server: or nfs://server lists an NFS server's exports, through NFS.IFS,\n"
+             "afp://server an AFP server's volumes, through AFP.IFS, and vboxsf:// the\n"
+             "folders VirtualBox's host shares, through VBOXSF.IFS.");
     else if(command && !dos64_stricmp(command, "PASSWORD"))
         puts("NET PASSWORD [oldpassword [newpassword]]\n"
              "NET PASSWORD \\\\computer [[domain\\]user [oldpassword [newpassword]]]\n"

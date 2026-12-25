@@ -30,9 +30,10 @@
 
 #include "wifi.h"
 
-#define SMB_FSD "SMB"  ///< SMB.IFS's FS_NAME: the file system driver NET USE attaches shares and printers to.
-#define NFS_FSD "NFS"  ///< NFS.IFS's FS_NAME: the one NET USE attaches NFS exports, server:/export, to.
-#define AFP_FSD "AFP"  ///< AFP.IFS's FS_NAME: the one NET USE attaches AFP volumes, server:volume, to.
+#define SMB_FSD    "SMB"     ///< SMB.IFS's FS_NAME: the file system driver NET USE attaches shares and printers to.
+#define NFS_FSD    "NFS"     ///< NFS.IFS's FS_NAME: the one NET USE attaches NFS exports, server:/export, to.
+#define AFP_FSD    "AFP"     ///< AFP.IFS's FS_NAME: the one NET USE attaches AFP volumes, server:volume, to.
+#define VBOXSF_FSD "VBOXSF"  ///< VBOXSF.IFS's FS_NAME: the one NET USE attaches vboxsf://folder to.
 
 /** Prints @p line, broken between words so that no line passes 79 columns, the width of the screen less one. */
 void print_wrapped(const char *line);

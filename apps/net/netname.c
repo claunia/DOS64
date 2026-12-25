@@ -27,7 +27,8 @@
  * smb:// name becomes a UNC name and takes neither a port nor a user (NET USE's /USER: gives that). NFS.IFS reads
  * nfs:// itself, without a port (NFS.INI's Port=) or a user (NFS.INI's). AFP.IFS reads Apple's AFP URL, its user,
  * method and port, and decodes its %XX escapes; NET checks the escapes are whole and refuses a password, which never
- * belongs in the name.
+ * belongs in the name. vboxsf:// names no server but a folder of the virtual machine's host, which VBOXSF.IFS reads,
+ * its %XX escapes checked whole as afp://'s are.
  */
 
 #include "netname.h"
@@ -292,6 +293,26 @@ static netname_status read_colon(const char *text, bool server, netname *out)
     return NETNAME_OK;
 }
 
+/** Reads vboxsf://folder[/path], or vboxsf:// alone when @p server: a folder of VirtualBox's host, as typed. */
+static netname_status read_vboxsf(const char *text, bool server, netname *out)
+{
+    const char *folder = text + 9;
+    const char *slash  = strchr(folder, '/');
+    size_t      length = slash ? (size_t)(slash - folder) : strlen(folder);
+
+    if(server && (length || (slash && !path_empty(slash)))) return NETNAME_SHARE;
+
+    if(!server && !length) return NETNAME_NO_SHARE;
+
+    if(memchr(folder, '\\', length)) return NETNAME_UNKNOWN;
+
+    if(!escapes_whole(folder, strlen(folder))) return NETNAME_BAD_ESCAPE;
+
+    out->client = NETNAME_VBOXSF;
+    strcpy(out->name, text);
+    return NETNAME_OK;
+}
+
 static netname_status read_name(const char *text, bool server, netname *out)
 {
     memset(out, 0, sizeof(*out));
@@ -307,6 +328,8 @@ static netname_status read_name(const char *text, bool server, netname *out)
     if(starts(text, "nfs://")) return read_url(text, 6, NETNAME_NFS, server, out);
 
     if(starts(text, "afp://")) return read_url(text, 6, NETNAME_AFP, server, out);
+
+    if(starts(text, "vboxsf://")) return read_vboxsf(text, server, out);
 
     if(text[0] == '\\' || text[0] == '/') return NETNAME_UNKNOWN;
 
@@ -332,17 +355,23 @@ netname_status netname_server(const char *text, netname *out)
 }
 
 const char *netname_driver(netname_client client)
-{ return client == NETNAME_NFS ? "NFS.IFS" : client == NETNAME_AFP ? "AFP.IFS" : "SMB.IFS"; }
+{
+    return client == NETNAME_NFS      ? "NFS.IFS"
+           : client == NETNAME_AFP    ? "AFP.IFS"
+           : client == NETNAME_VBOXSF ? "VBOXSF.IFS"
+                                      : "SMB.IFS";
+}
 
 const char *netname_fsd(netname_client client)
-{ return client == NETNAME_NFS ? "NFS" : client == NETNAME_AFP ? "AFP" : "SMB"; }
+{ return client == NETNAME_NFS ? "NFS" : client == NETNAME_AFP ? "AFP" : client == NETNAME_VBOXSF ? "VBOXSF" : "SMB"; }
 
 char *netname_message(netname_status status, const char *text, bool server, char *line, size_t size)
 {
     const char *forms = server ? "A server is named \\\\server or smb://server for SMB, server: or nfs://server for "
-                                 "NFS, and afp://server for AFP."
+                                 "NFS, afp://server for AFP, and VirtualBox's host vboxsf://."
                                : "NET USE takes \\\\server\\share or smb://server/share for SMB, server:/export or "
-                                 "nfs://server/export for NFS, and server:volume or afp://server/volume for AFP.";
+                                 "nfs://server/export for NFS, server:volume or afp://server/volume for AFP, and "
+                                 "vboxsf://folder for VirtualBox's shared folders.";
     bool        nfs   = starts(text, "nfs://");
 
     switch(status)
@@ -357,7 +386,7 @@ char *netname_message(netname_status status, const char *text, bool server, char
             snprintf(line, size, "Error: %s names no server. %s", text, forms);
             break;
         case NETNAME_NO_SHARE:
-            snprintf(line, size, "Error: %s names no share, export or volume after the server. %s", text, forms);
+            snprintf(line, size, "Error: %s names no share, export, volume or folder. %s", text, forms);
             break;
         case NETNAME_SHARE:
             snprintf(line, size, "Error: %s names more than a server. %s", text, forms);
