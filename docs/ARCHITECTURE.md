@@ -13173,3 +13173,34 @@ meant for another program.
   program never locks the screen, and `sap_draw_flush` is the only call that presents.
 
 What is left out stays left out until a program needs it; each addition is a decision of its own.
+
+### D403: Loading Sapphire programs: `DOS64_SYS_LOAD_MODULE` and `DOS64_SYS_UNLOAD_MODULE` map a `.APP` into the host's address space
+
+2026-12-25. D343 gave Sapphire's programs the `sapphire` PE subsystem (5341h) and said the loader refuses them unless
+SAPPHIRE asks for them, but did not say how SAPPHIRE loads one. GEM on DOS read the `.APP` into its own memory and
+jumped to it, which real-mode DOS allowed, every program sharing one address space; DOS64, a 64-bit protected-mode
+system, does not: a ring-3 program cannot map a file's code into its own address space without the kernel. Two
+syscalls are added, a pair:
+
+- `DOS64_SYS_LOAD_MODULE` (path, flags) → image base in RAX, entry point in RDX, image size in RCX. The kernel opens
+  the file, checks it is a PE32+ image of the `sapphire` subsystem (5341h), maps its sections into the caller's
+  address space at a kernel-chosen base, applies the PE base relocations, and returns the entry point (the image's
+  AddressOfEntryPoint plus the base). The mapping is tracked per process, with a reference count. The flags are 0 for
+  now; a later flag may ask for the image to be mapped read-only after relocation.
+- `DOS64_SYS_UNLOAD_MODULE` (image base) → 0 or a negated error. The kernel drops one reference; when the count
+  reaches zero, it unmaps the sections and frees the physical memory. Unmapping an image that is not loaded, or one
+  whose reference count is already zero, is `DOS64_E_INVALID_PARAMETER`.
+
+SAPPHIRE.EXE uses them thus: `DOS64_SYS_LOAD_MODULE` maps the `.APP`; it creates a pipe pair (D253), sets the
+`sap_host_request_pipe` and `sap_host_response_pipe` globals the bindings look for, and starts a C11 thread (D084)
+at the entry point. The `.APP`'s `sap_init` finds the pipes and connects. When the `.APP` calls `sap_exit`, the host
+loop ends, SAPPHIRE joins the thread, frees the host-side resources (windows, bitmaps, pipe ends), and calls
+`DOS64_SYS_UNLOAD_MODULE`. A `.APP` that faults is cleaned up the same way: the host joins the dead thread, frees
+what it holds, and unloads. Accessories (`.ACC`) are loaded at SAPPHIRE's start and unloaded at its end, each with
+its own pipe pair and thread.
+
+The syscalls are in group `0x00` beside `DOS64_SYS_EXEC` (`0x0002`): `DOS64_SYS_LOAD_MODULE` is `0x0012` and
+`DOS64_SYS_UNLOAD_MODULE` is `0x0013`. They are declared in `kernel/include/dos64/syscalls.h` and wrapped in
+`libdos64` as `dos64_load_module` and `dos64_unload_module`. The DDK Reference documents them for driver and host
+writers; the SDK Reference documents the wrappers. The loader's refusal of subsystem 5341h through `EXEC` stays, as
+D343 says: a `.APP` run by name is told it is not a DOS64 program, and only `DOS64_SYS_LOAD_MODULE` accepts it.
