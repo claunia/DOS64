@@ -2410,7 +2410,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         NET TIME and NET PASSWORD, its HELP topic, and NET's and the User's Guide's network pages
   - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
         DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
-        left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
+        left as they were when DOS64 rewrites its data, as Netatalk's `nad ls` shows
   - [ ] AFP 2.x for AppleShare and older Mac OS servers: 32-bit offsets and the calls before the Ext ones, chosen by
         the version the server offers; names in the Macintosh encoding nearest to the active DOS code page (Mac
         Cyrillic for code page 866, Mac Central European for 852, Mac Greek for 737 and 869, Mac Turkish for 857,
