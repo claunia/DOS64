@@ -73,7 +73,7 @@ extern "C"
     uint8_t schemes_colour(int vdi);
 
     /** GEM's pattern of density @p style, 1 (lightest) to 8 (solid). */
-    const gfx_pattern *schemes_pattern(int style);
+    const sap_pattern *schemes_pattern(int style);
 
     /** A GEM fill as MAXVIEW draws it. */
     ui_fill schemes_fill(scheme_fill f);

@@ -106,9 +106,6 @@ bool view_event(view *v, const event *e);
 /** Carries out a View menu command. */
 void view_command(view *v, int command);
 
-/** Dims the View menu's commands that do not apply now, and names Show or Hide tree. */
-void view_menus(view *v, ui_menu *menu);
-
 /** Reads both windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);
 

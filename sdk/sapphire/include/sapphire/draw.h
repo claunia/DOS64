@@ -138,6 +138,9 @@ extern "C"
         uint8_t rows[8];
     } sap_pattern;
 
+    /** Common patterns: every pixel set, and a checkerboard of one pixel in two. */
+    extern const sap_pattern SAP_PATTERN_SOLID, SAP_PATTERN_HALF;
+
     /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
     void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
                                sap_colour foreground, sap_colour background);

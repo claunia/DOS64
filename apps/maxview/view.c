@@ -557,12 +557,9 @@ void view_draw(view *v)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
 
-    /* The desktop's pattern; gfx_pattern and sap_pattern share their layout, so the theme's pattern is cast. */
-    sap_pattern pat;
-    memcpy(pat.rows, v->u->theme.desktop.pattern.rows, 8);
-
-    sap_draw_pattern_fill(sh, ss, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT}, &pat,
-                          g->palette[v->u->theme.desktop.foreground & 0x0F],
+    /* The desktop's pattern. */
+    sap_draw_pattern_fill(sh, ss, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT},
+                          &v->u->theme.desktop.pattern, g->palette[v->u->theme.desktop.foreground & 0x0F],
                           g->palette[v->u->theme.desktop.background & 0x0F]);
 
     for(int i = 0; i < 2; i++)
@@ -1379,40 +1376,6 @@ void view_command(view *v, int command)
     }
 
     view_draw(v);
-}
-
-void view_menus(view *v, ui_menu *menu)
-{
-    view_window *w = &v->win[v->active];
-
-    for(int i = 0; i < menu->count; i++)
-    {
-        ui_item *it = &menu->items[i];
-
-        switch(it->command)
-        {
-            case CMD_TREE:
-                it->label   = w->split ? "&Hide tree" : "S&how tree";
-                it->enabled = w->split || (!w->c.drives && selected_count(&w->c) <= 1);
-                break;
-            case CMD_TEXT:
-                it->enabled = !w->c.text;
-                break;
-            case CMD_ICONS:
-                it->enabled = w->c.text;
-                break;
-            case CMD_CLOSE:
-                it->enabled = !w->c.drives;
-                break;
-            case CMD_NAME:
-            case CMD_TYPE:
-            case CMD_SIZE:
-            case CMD_DATE:
-            case CMD_WILDCARDS:
-                it->enabled = !w->c.drives;
-                break;
-        }
-    }
 }
 
 void view_refresh_all(view *v)

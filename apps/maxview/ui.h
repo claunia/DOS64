@@ -18,10 +18,12 @@
  */
 /**
  * @file ui.h
- * @brief MAXVIEW's menus, windows, dialogs and alerts, as the ViewMAX User Guide describes them.
+ * @brief MAXVIEW's windows and colour themes, as the ViewMAX User Guide describes them.
  *
- * Labels mark their underlined letter with &, as "&File", which Alt with the letter chooses. The layout, the hit
- * tests, the scroll bars' sliders and the editing of text fields are apart from the drawing and unit tested.
+ * Menus and dialogs are Sapphire object trees (D344, D402); this file keeps the window frame drawing, the scroll
+ * bars' geometry and the colour themes. The look is ViewMAX/2's on VGA: raised things have a black border, a light
+ * top and left edge, a dark bottom and right edge and a patterned face; title bars bear their title in a white box
+ * (D229).
  */
 
 #ifndef MAXVIEW_UI_H
@@ -32,7 +34,8 @@
 #include <stdint.h>
 
 #include "sap_compat.h"
-#include "sap_compat.h"
+
+#include <sapphire/draw.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -45,8 +48,8 @@ extern "C"
     /** A pattern in two colours. */
     typedef struct
     {
-        gfx_pattern pattern;
-        uint8_t     foreground, background;
+        sap_pattern pattern;
+        uint8_t     foreground, background;  ///< GFX_* indices, mapped through the surface's palette.
     } ui_fill;
 
     /** The colours and patterns things are drawn with, which the colour schemes change. */
@@ -76,68 +79,6 @@ extern "C"
 
     /** The default theme, ViewMAX's Colour scheme: blue desktop, cyan and grey raised things, black on white. */
     ui_theme ui_default_theme(void);
-
-    // ----- Labels
-
-    /** @p label without its &, into @p out; @p underline gets the index of the underlined letter, or -1. */
-    size_t ui_label(const char *label, char *out, size_t size, int *underline);
-
-    /** The underlined letter of @p label, in upper case, or 0. */
-    char ui_mnemonic(const char *label);
-
-    /** Pixels @p label takes across. */
-    int ui_label_width(const char *label);
-
-    /** Draws @p label with its letter underlined; returns the x after it. */
-    int ui_label_draw(ui *u, int x, int y, const char *label, uint8_t colour);
-
-    /** The letter Alt with a key gives, in upper case, or 0. */
-    char ui_alt_letter(uint16_t key, unsigned shift);
-
-    // ----- Menus
-
-    typedef struct
-    {
-        const char *label;  ///< NULL for a separator.
-        int         command;
-        bool        enabled;
-    } ui_item;
-
-    typedef struct
-    {
-        const char *title;
-        ui_item    *items;
-        int         count;
-    } ui_menu;
-
-    typedef struct
-    {
-        ui_menu *menus;
-        int      count;
-        int      right;  ///< The menus from this one on are at the bar's right end, as ViewMAX's own menu.
-        int      width;  ///< The bar's, the screen's.
-    } ui_menubar;
-
-    gfx_rect ui_menubar_title(const ui_menubar *bar, int menu);
-    gfx_rect ui_menu_box(const ui_menubar *bar, int menu);
-    gfx_rect ui_menu_item_rect(const ui_menubar *bar, int menu, int item);
-
-    /** The menu whose title is at @p x, @p y, or -1. */
-    int ui_menubar_at(const ui_menubar *bar, int x, int y);
-
-    /** The item of an open menu at @p x, @p y, separators and dimmed ones included, or -1. */
-    int ui_menu_item_at(const ui_menubar *bar, int menu, int x, int y);
-
-    /** The menu with the underlined letter @p letter, or -1. */
-    int ui_menubar_find(const ui_menubar *bar, char letter);
-
-    void ui_menubar_draw(ui *u, const ui_menubar *bar, int open);
-
-    /**
-     * Opens menu @p menu and runs it until a command is chosen or the menu is left: by the mouse when @p by_mouse, by
-     * the keyboard otherwise. Returns the command, or 0.
-     */
-    int ui_menu_run(ui *u, const ui_menubar *bar, int menu, bool by_mouse);
 
     // ----- Windows
 
@@ -191,83 +132,6 @@ extern "C"
 
     /** Draws a window's frame, title, information line and scroll bars; its contents are the caller's. */
     void ui_window_draw(ui *u, const ui_window *w);
-
-    // ----- Text fields
-
-    typedef struct
-    {
-        char text[80];
-        int  length, cursor;
-        int  max;  ///< Characters it takes, at most 79.
-    } ui_field;
-
-    void ui_field_set(ui_field *f, const char *text, int max);
-
-    /** Edits the field with a key: characters, Backspace, Ctrl+Backspace, Delete, the arrows, Home and End. False when
-     *  the key is not for it. */
-    bool ui_field_key(ui_field *f, uint16_t key, unsigned shift);
-
-    // ----- Dialogs
-
-    typedef enum
-    {
-        UI_TEXT,    ///< A label.
-        UI_FIELD,   ///< A text field, after its label.
-        UI_BUTTON,  ///< An exit button.
-        UI_CHECK,   ///< A check box, value 0 or 1.
-        UI_RADIO,   ///< A radio button of group @c group, value 1 for the chosen one.
-        UI_GROUP,   ///< A frame round other controls, its label on its top line.
-        UI_ICON,    ///< An alert's icon, value UI_ICON_*.
-        UI_LIST,    ///< A list box, value the line chosen or -1; a double click chooses the default button. With a
-                    ///< label, it is drawn as a window: the label in its title bar, over an information line.
-        UI_PANEL    ///< A framed panel in the desktop's pattern, which other controls are drawn on.
-    } ui_kind;
-
-#define UI_DEFAULT  0x01  ///< The button Enter chooses: a thicker border.
-#define UI_DISABLED 0x02  ///< Dimmed, and not chosen.
-
-#define UI_ICON_NOTE 1  ///< Make note, and go on.
-#define UI_ICON_READ 2  ///< Read the text: help.
-#define UI_ICON_STOP 3  ///< An error.
-
-    typedef struct
-    {
-        ui_kind            kind;
-        int                x, y, w, h;  ///< In the dialog, from its inside's top left.
-        const char        *label;
-        int                value;
-        int                flags;
-        int                group;
-        ui_field          *field;
-        const char *const *lines;  ///< A list box's lines.
-        int                count;  ///< How many.
-        int                top;    ///< The first shown.
-        /** Draws a list box's line @p line in @p r, the whole of the window it is drawn as, its title the line's
-         *  text: one line a page, as the Configure Application dialog's icon sets. NULL for lines of text. */
-        void (*paint)(ui *u, gfx_rect r, int line);
-    } ui_control;
-
-    typedef struct ui_dialog
-    {
-        const char *title;  ///< NULL for an alert, which has none.
-        int         w, h;   ///< Of its inside.
-        ui_control *controls;
-        int         count;
-        const char *help;  ///< The help alert's text, lines separated by \n; NULL for no ? button.
-        /** Called when a list box's chosen line changes, with its index; it may change the theme, which the dialog
-         *  is drawn with. NULL for none. */
-        void (*changed)(ui *u, struct ui_dialog *d, int control);
-        void *data;  ///< For changed.
-    } ui_dialog;
-
-    /** Runs a dialog until an exit button is chosen; returns its index in the controls, or -1 for Esc. */
-    int ui_dialog_run(ui *u, ui_dialog *d);
-
-    /**
-     * An alert: an icon, text in lines separated by \n, and buttons separated by |, as "&Cancel|&Retry", the
-     * @p default_button one the default. Returns the button chosen, from 0, or -1 for Esc.
-     */
-    int ui_alert(ui *u, int icon, const char *text, const char *buttons, int default_button);
 
 #ifdef __cplusplus
 }

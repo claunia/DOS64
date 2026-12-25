@@ -74,10 +74,10 @@ uint8_t schemes_colour(int vdi)
     return colours[vdi & 15];
 }
 
-const gfx_pattern *schemes_pattern(int style)
+const sap_pattern *schemes_pattern(int style)
 {
     // GEM's dither patterns, from an eighth of the pixels in the foreground to all of them.
-    static const gfx_pattern patterns[8] = {
+    static const sap_pattern patterns[8] = {
         {{0x44, 0x00, 0x11, 0x00, 0x44, 0x00, 0x11, 0x00}}, {{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}},
         {{0x55, 0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22}}, {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},
         {{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}}, {{0xFF, 0xAA, 0xFF, 0xAA, 0xFF, 0xAA, 0xFF, 0xAA}},
@@ -92,7 +92,7 @@ const gfx_pattern *schemes_pattern(int style)
 
 ui_fill schemes_fill(scheme_fill f)
 {
-    ui_fill out = {gfx_solid, schemes_colour(f.foreground), schemes_colour(f.background)};
+    ui_fill out = {SAP_PATTERN_SOLID, schemes_colour(f.foreground), schemes_colour(f.background)};
 
     // Hollow is GEM's colour 0, white; hatches, which no set uses, are taken as patterns.
     if(f.interior == SCHEME_HOLLOW)
