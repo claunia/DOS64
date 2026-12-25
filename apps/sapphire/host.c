@@ -419,6 +419,19 @@ void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uin
     sap_draw_dotted_hline(&p->screen, x, y, w, to_colour(r, g, b, a));
 }
 
+/* ----- SVG rendering (D344). */
+
+/* Defined in svg.c, which wraps nanosvg. */
+bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
+                  int x, int y, int width, int height);
+
+int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height)
+{
+    if(!p || !svg_data || svg_size <= 0) return -1;
+
+    return sap_svg_draw(&p->screen, svg_data, (size_t)svg_size, x, y, width, height) ? 0 : -1;
+}
+
 /* ----- Text. */
 
 /** Finds an uploaded font by its handle; the default font when NULL. */

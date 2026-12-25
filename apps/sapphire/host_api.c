@@ -150,6 +150,13 @@ static void api_draw_dotted_hline(void *ctx, int x, int y, int w, sap_colour col
     host_draw_dotted_hline((host_program *)ctx, x, y, w, colour.r, colour.g, colour.b, colour.a);
 }
 
+/* ----- SVG rendering (D344). */
+
+static int api_draw_svg(void *ctx, const char *svg_data, int svg_size, int x, int y, int width, int height)
+{
+    return host_draw_svg((host_program *)ctx, svg_data, svg_size, x, y, width, height);
+}
+
 /* ----- Text. */
 
 static int api_draw_text(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,
@@ -393,6 +400,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->draw_pattern_fill      = api_draw_pattern_fill;
     api->draw_pattern_fill_over = api_draw_pattern_fill_over;
     api->draw_dotted_hline      = api_draw_dotted_hline;
+    api->draw_svg               = api_draw_svg;
 
     api->draw_text         = api_draw_text;
     api->draw_text_measure = api_draw_text_measure;

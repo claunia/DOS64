@@ -39,6 +39,7 @@
 #include "icons.h"
 #include "ops.h"
 #include "password.h"
+#include "peicon.h"
 #include "view.h"
 
 #define TREE_W    226  ///< The left of a split window.
@@ -269,6 +270,72 @@ static int tree_width(const view_window *w)
 
 // ----- Icons, MAXVIEW's own drawings
 
+static void join_path(char *out, size_t size, const char *path, const char *name);
+
+/* ----- Program icons from .icon sections (D344). */
+
+/** Finds the cache slot for @p path, loading the icon on first use.
+ *  Returns the slot, or NULL when the file has no usable icon. */
+static view_icon_cache_entry *icon_cache_find(view *v, const char *path)
+{
+    /* Looks for an existing slot. */
+    for(int i = 0; i < VIEW_ICON_CACHE; i++)
+        if(v->icon_cache[i].path[0] && strcmp(v->icon_cache[i].path, path) == 0)
+            return &v->icon_cache[i];
+
+    /* Finds a free slot; recycles the first when full. */
+    int slot = -1;
+    for(int i = 0; i < VIEW_ICON_CACHE; i++)
+        if(!v->icon_cache[i].path[0]) { slot = i; break; }
+    if(slot < 0) slot = 0;
+
+    view_icon_cache_entry *e = &v->icon_cache[slot];
+
+    /* Frees any previous icon in the slot. */
+    free(e->svg_data);
+    e->svg_data = NULL;
+    e->svg_size = 0;
+    e->tried    = true;
+    snprintf(e->path, sizeof(e->path), "%s", path);
+
+    /* Tries to load the icon from the file. */
+    pe_icon icon;
+    if(pe_icon_load(path, &icon))
+    {
+        e->svg_data = icon.svg_data;
+        e->svg_size = icon.svg_size;
+    }
+
+    return e->svg_data ? e : NULL;
+}
+
+/** Draws a program's icon from its .icon section, or returns false when it has none (D344). */
+static bool draw_pe_icon(view *v, const item *it, int x, int y)
+{
+    /* Only for applications, and only when showing a folder (not the drives). */
+    if(it->kind != ITEM_APPLICATION) return false;
+
+    view_window *w = &v->win[v->active];
+    if(w->c.drives) return false;
+
+    /* Builds the full path. */
+    char path[VIEW_PATH];
+    join_path(path, sizeof(path), w->c.path, it->name);
+
+    view_icon_cache_entry *e = icon_cache_find(v, path);
+    if(!e || !e->svg_data) return false;
+
+    surface *g  = v->u->g;
+    sap_handle *sh = g->h;
+    sap_surface *ss = g->screen;
+
+    /* Renders the SVG at the icon cell's size (32x24 area, keeping aspect). */
+    int icon_w = 28, icon_h = 22;
+    sap_draw_svg(sh, ss, e->svg_data, e->svg_size, x + 2, y + 1, icon_w, icon_h);
+
+    return true;
+}
+
 static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
 {
     surface *g   = v->u->g;
@@ -288,8 +355,12 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
             sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 7, 28, 16}, 1, ci);
             break;
         case ITEM_APPLICATION:
+            // A program's own icon from its .icon section, or MAXVIEW's drawing (D344).
+            if(!draw_pe_icon(v, it, x, y))
+                icons_draw(g, view_icon_set(v, it), false, x, y, inverted);
+            break;
         case ITEM_DOCUMENT:
-            icons_draw(g, view_icon_set(v, it), it->kind == ITEM_DOCUMENT, x, y, inverted);
+            icons_draw(g, view_icon_set(v, it), true, x, y, inverted);
             break;
         case ITEM_DRIVE:
             sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, cp);

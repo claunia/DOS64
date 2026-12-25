@@ -35,7 +35,7 @@ set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 # DOS64_SYS_LOAD_MODULE and starts a thread at dos64_sap_start from sapcrt1.cpp, passing the pipe pair. The standard
 # crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main(request, response) instead.
 add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c fs.c grid.c
-                       icons.c items.c ops.c password.c schemes.c settings.c tree.c ui.c view.c
+                       icons.c items.c ops.c password.c peicon.c schemes.c settings.c tree.c ui.c view.c
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
                        "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c"

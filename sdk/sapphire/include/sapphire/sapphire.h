@@ -172,6 +172,12 @@ extern "C"
         void (*draw_pattern_fill_over)(void *ctx, sap_rect r, const sap_pattern *pattern, sap_colour foreground);
         void (*draw_dotted_hline)(void *ctx, int x, int y, int w, sap_colour colour);
 
+        /* ----- SVG rendering (D344). */
+
+        /** Renders SVG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels.
+         *  Returns 0 on success, -1 when the SVG cannot be parsed. */
+        int (*draw_svg)(void *ctx, const char *svg_data, int svg_size, int x, int y, int width, int height);
+
         /* ----- Text. */
 
         int (*draw_text)(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,

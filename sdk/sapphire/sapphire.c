@@ -271,6 +271,14 @@ void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, s
     (void)s;
 }
 
+int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_size,
+                 int x, int y, int width, int height)
+{
+    if(!h || !h->api->draw_svg) return -1;
+    (void)s;
+    return h->api->draw_svg(h->api->ctx, svg_data, svg_size, x, y, width, height);
+}
+
 sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r)
 {
     if(!h || !h->api->draw_save) return NULL;

@@ -114,3 +114,50 @@ function(dos64_sapphire_app target)
     target_sources(${target} PRIVATE "${DOS64_SYSROOT}/lib/sapcrt1.cpp")
     target_link_libraries(${target} PRIVATE sapphire)
 endfunction()
+
+# Adds an .icon section to a built executable (D344): the SVG or PNG icons the file manager shows.
+# The icon section binary is built by tools/icons/mkicon.py from SVG files, then embedded with
+# llvm-objcopy --add-section.
+#
+#   dos64_add_icon(<target> <svg_file> [<svg_file>...])
+#
+# Each SVG file becomes icon number 1, 2, ... in the .icon section. The first is the program's own icon.
+function(dos64_add_icon target)
+    set(svg_files ${ARGN})
+
+    if(NOT svg_files)
+        return()
+    endif()
+
+    find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+    set(mkicon "${CMAKE_SOURCE_DIR}/tools/icons/mkicon.py")
+
+    set(icon_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.bin")
+    set(icon_args "")
+
+    set(num 1)
+    foreach(svg ${svg_files})
+        list(APPEND icon_args --svg ${num}=${svg})
+        math(EXPR num "${num} + 1")
+    endforeach()
+
+    add_custom_command(
+        OUTPUT "${icon_bin}"
+        COMMAND "${DOS64_PYTHON}" -I "${mkicon}" --output "${icon_bin}" ${icon_args}
+        DEPENDS "${mkicon}" ${svg_files}
+        COMMENT "Building .icon section for ${target}"
+        VERBATIM)
+
+    add_custom_target(${target}_icon DEPENDS "${icon_bin}")
+
+    # Embeds the .icon section into the built executable after linking.
+    find_program(DOS64_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${DOS64_OBJCOPY}" --add-section ".icon=${icon_bin}"
+                --set-section-flags ".icon=readonly,data"
+                "$<TARGET_FILE:${target}>"
+        DEPENDS ${target}_icon
+        COMMENT "Embedding .icon section into $<TARGET_FILE:${target}>"
+        VERBATIM)
+endfunction()

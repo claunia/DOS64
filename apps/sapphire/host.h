@@ -87,6 +87,11 @@ extern "C"
                                      uint8_t fg, uint8_t fb, uint8_t fa);
     void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
+    /* ----- SVG rendering (D344). */
+
+    /** Renders SVG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels. Returns 0 on success. */
+    int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height);
+
     /* ----- Text. */
 
     int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,

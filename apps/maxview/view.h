@@ -33,6 +33,17 @@
 
 #define VIEW_PATH 512
 
+/** A cached icon loaded from a program's .icon section (D344). */
+typedef struct
+{
+    char      path[VIEW_PATH];  ///< The program's full path; empty when the slot is free.
+    char     *svg_data;         ///< The SVG text, or NULL when the file has no icon.
+    int       svg_size;
+    bool      tried;            ///< Whether loading was already attempted (and failed).
+} view_icon_cache_entry;
+
+#define VIEW_ICON_CACHE 32  ///< How many program icons are cached.
+
 /** What a window, or the right of a split one, shows. */
 typedef struct
 {
@@ -82,6 +93,7 @@ typedef struct
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
+    view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 } view;
 
 /** What Save preferences keeps of a window. */

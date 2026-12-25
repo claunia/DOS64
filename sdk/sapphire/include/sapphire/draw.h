@@ -130,6 +130,11 @@ extern "C"
     /** Draws a dotted line, every other pixel, as menus separate their groups. */
     void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour);
 
+    /** Renders SVG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels (D344).
+     *  Returns 0 on success, -1 when the SVG cannot be parsed. */
+    int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_size,
+                     int x, int y, int width, int height);
+
     /** Saves the pixels of @p r; sap_draw_restore() puts them back. Returns NULL without memory. */
     sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r);
 
