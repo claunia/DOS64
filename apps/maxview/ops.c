@@ -40,6 +40,19 @@
 #define MAX_CHOSEN 512
 #define PATH_BYTES 1024
 
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
+
 static void join(char *out, size_t size, const char *path, const char *name)
 {
     size_t n = strlen(path);
@@ -118,20 +131,53 @@ static totals count_chosen(const char *folder, item **chosen, int n)
 /** A dialog that only says how many folders and files an operation takes, with OK and Cancel. */
 static bool confirm_counts(view *v, const char *title, const char *what, totals t, const char *help)
 {
-    char       folders[64], files[64];
-    ui_control c[] = {
-        {UI_TEXT, 16, 12, 0, 16, folders},
-        {UI_TEXT, 16, 30, 0, 16, files},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
+    (void)help;
+
+    static sap_object root, text_folders, text_files, btn_cancel, btn_ok;
+    static char       folders[64], files[64];
 
     snprintf(folders, sizeof(folders), "Folders to %s: %6ld", what, t.folders);
     snprintf(files, sizeof(files), "Files to %s:   %6ld", what, t.files);
 
-    ui_dialog d = {title, 260, 56, c, 4, help};
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = title;
+    root.w    = 260;
+    root.h    = 56;
 
-    return ui_dialog_run(v->u, &d) == 3;
+    sap_object *prev = NULL;
+
+    memset(&text_folders, 0, sizeof(text_folders));
+    text_folders.kind = SAP_OBJ_TEXT;
+    text_folders.x = 16; text_folders.y = 12; text_folders.h = 16;
+    text_folders.text = folders;
+    link_child(&root, &text_folders, prev); prev = &text_folders;
+
+    memset(&text_files, 0, sizeof(text_files));
+    text_files.kind = SAP_OBJ_TEXT;
+    text_files.x = 16; text_files.y = 30; text_files.h = 16;
+    text_files.text = files;
+    link_child(&root, &text_files, prev); prev = &text_files;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 260 - 70 - 80 - 8; btn_cancel.y = 56 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 70; btn_ok.h = 20;
+    btn_ok.x = 260 - 70 - 8; btn_ok.y = 56 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    return sap_dialog_run(v->u->g->h, &root) == 1;
 }
 
 // ----- Copying
@@ -150,33 +196,74 @@ typedef enum
  */
 static outcome name_conflict(view *v, const char *folder, char *name, size_t size)
 {
-    char       current[96], path[PATH_BYTES], shown[ITEM_NAME], initial[sizeof(((ui_field *)0)->text)];
-    ui_field   field;
-    ui_control c[] = {
-        {UI_TEXT, 16, 12, 0, 16, current},
-        {UI_FIELD, 16, 34, 0, 20, "New name:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Stop"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
+    static sap_object root, text_current, field_obj, btn_stop, btn_cancel, btn_ok;
+    static sap_field  field;
+    static char       current[96], initial[80];
+    char              path[PATH_BYTES], shown[ITEM_NAME];
 
     join(path, sizeof(path), folder, name);
     fs_shown_name(path, shown, sizeof(shown));
     snprintf(current, sizeof(current), "Current name: %.60s", shown);
-    ui_field_set(&field, shown, 28);
+
+    memset(&field, 0, sizeof(field));
+    field.max = 28;
+    snprintf(field.text, sizeof(field.text), "%s", shown);
+    field.length = (int)strlen(field.text);
+    field.cursor = field.length;
     memcpy(initial, field.text, sizeof(initial));
 
-    ui_dialog d = {
-        "Name Conflict During Copy",
-        340,
-        62,
-        c,
-        5,
-        "A folder or file of that name is there\nalready. Type a new name for the copy,\nor keep the name to "
-        "copy over it."};
-    int r = ui_dialog_run(v->u, &d);
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Name Conflict During Copy";
+    root.w    = 340;
+    root.h    = 62;
 
-    if(r == 4 && field.length)
+    sap_object *prev = NULL;
+
+    memset(&text_current, 0, sizeof(text_current));
+    text_current.kind = SAP_OBJ_TEXT;
+    text_current.x = 16; text_current.y = 12; text_current.h = 16;
+    text_current.text = current;
+    link_child(&root, &text_current, prev); prev = &text_current;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 34; field_obj.w = 300; field_obj.h = 20;
+    field_obj.text  = "New name:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_stop, 0, sizeof(btn_stop));
+    btn_stop.kind  = SAP_OBJ_BUTTON;
+    btn_stop.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_stop.text  = "&Stop";
+    btn_stop.w = 60; btn_stop.h = 20;
+    btn_stop.x = 8; btn_stop.y = 62 - 28;
+    btn_stop.value = 2;
+    link_child(&root, &btn_stop, prev); prev = &btn_stop;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 340 - 70 - 70 - 16; btn_cancel.y = 62 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 340 - 60 - 8; btn_ok.y = 62 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    int r = sap_dialog_run(v->u->g->h, &root);
+
+    if(r == 1 && field.length)
     {
         char typed[ITEM_NAME];
 
@@ -497,10 +584,13 @@ static int64_t set_attributes(void *context, const char *path)
 
 static void file_info(view *v, const char *folder, const item *it)
 {
-    char path[PATH_BYTES], size[48], when[48], size_line[80], when_line[80], shown[sizeof(((ui_field *)0)->text)];
-    char renamed[ITEM_NAME];
-    dos64_file_info info;
-    ui_field        name;
+    static sap_object root, field_obj, text_size, text_when, frame_attr;
+    static sap_object rad_rw, rad_ro, btn_cancel, btn_ok;
+    static sap_field  name;
+    static char       size_line[80], when_line[80], shown[80];
+    char              path[PATH_BYTES], size[48], when[48];
+    char              renamed[ITEM_NAME];
+    dos64_file_info   info;
 
     join(path, sizeof(path), folder, it->name);
 
@@ -511,34 +601,91 @@ static void file_info(view *v, const char *folder, const item *it)
     snprintf(size_line, sizeof(size_line), "Size in bytes: %18s", size);
     snprintf(when_line, sizeof(when_line), "Last modified: %18s", when);
 
-    // Shown as the window shows it, by its alias where the code page does not spell it.
-    ui_field_set(&name, it->shown, 32);
+    memset(&name, 0, sizeof(name));
+    name.max = 32;
+    snprintf(name.text, sizeof(name.text), "%s", it->shown);
+    name.length = (int)strlen(name.text);
+    name.cursor = name.length;
     memcpy(shown, name.text, sizeof(shown));
 
-    bool       read_only = info.attributes & DOS64_ATTR_READ_ONLY;
-    ui_control c[]       = {
-        {UI_FIELD, 16, 8, 0, 20, "Name:", 0, 0, 0, &name},
-        {UI_TEXT, 16, 36, 0, 16, size_line},
-        {UI_TEXT, 16, 54, 0, 16, when_line},
-        {UI_GROUP, 16, 76, 240, 62, "Attributes:"},
-        {UI_RADIO, 32, 96, 120, 16, "&Read/Write", !read_only, 0, 1},
-        {UI_RADIO, 32, 116, 120, 16, "Read-O&nly", read_only, 0, 1},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"File Information / Rename",
-                   360,
-                   146,
-                   c,
-                   8,
-                   "Use this dialog to obtain information\nabout a file. You can also set the file\nattributes."};
+    bool read_only = info.attributes & DOS64_ATTR_READ_ONLY;
 
-    if(ui_dialog_run(v->u, &d) != 7) return;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "File Information / Rename";
+    root.w    = 360;
+    root.h    = 146;
 
-    if(c[5].value != read_only)
+    sap_object *prev = NULL;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 8; field_obj.w = 320; field_obj.h = 20;
+    field_obj.text  = "Name:";
+    field_obj.value = (uintptr_t)&name;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&text_size, 0, sizeof(text_size));
+    text_size.kind = SAP_OBJ_TEXT;
+    text_size.x = 16; text_size.y = 36; text_size.h = 16;
+    text_size.text = size_line;
+    link_child(&root, &text_size, prev); prev = &text_size;
+
+    memset(&text_when, 0, sizeof(text_when));
+    text_when.kind = SAP_OBJ_TEXT;
+    text_when.x = 16; text_when.y = 54; text_when.h = 16;
+    text_when.text = when_line;
+    link_child(&root, &text_when, prev); prev = &text_when;
+
+    memset(&frame_attr, 0, sizeof(frame_attr));
+    frame_attr.kind = SAP_OBJ_FRAME;
+    frame_attr.x = 16; frame_attr.y = 76; frame_attr.w = 240; frame_attr.h = 62;
+    frame_attr.text = "Attributes:";
+    link_child(&root, &frame_attr, prev); prev = &frame_attr;
+
+    memset(&rad_rw, 0, sizeof(rad_rw));
+    rad_rw.kind  = SAP_OBJ_RADIO;
+    rad_rw.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_RADIO_GROUP;
+    rad_rw.x = 32; rad_rw.y = 96; rad_rw.w = 120; rad_rw.h = 16;
+    rad_rw.text = "&Read/Write";
+    if(!read_only) rad_rw.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &rad_rw, prev); prev = &rad_rw;
+
+    memset(&rad_ro, 0, sizeof(rad_ro));
+    rad_ro.kind  = SAP_OBJ_RADIO;
+    rad_ro.flags = SAP_OBJ_FLAG_SELECTABLE;
+    rad_ro.x = 32; rad_ro.y = 116; rad_ro.w = 120; rad_ro.h = 16;
+    rad_ro.text = "Read-O&nly";
+    if(read_only) rad_ro.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &rad_ro, prev); prev = &rad_ro;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 360 - 70 - 70 - 16; btn_cancel.y = 146 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 360 - 60 - 8; btn_ok.y = 146 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
+
+    bool now_read_only = (rad_ro.state & SAP_OBJ_STATE_CHECKED) != 0;
+
+    if(now_read_only != read_only)
     {
         uint8_t attributes =
-            (uint8_t)((info.attributes & ~DOS64_ATTR_READ_ONLY) | (c[5].value ? DOS64_ATTR_READ_ONLY : 0));
+            (uint8_t)((info.attributes & ~DOS64_ATTR_READ_ONLY) | (now_read_only ? DOS64_ATTR_READ_ONLY : 0));
 
         pw_run(path, false, set_attributes, &attributes);
     }
@@ -550,11 +697,13 @@ static void file_info(view *v, const char *folder, const item *it)
 
 static void folder_info(view *v, const char *folder, const item *it)
 {
-    char            path[PATH_BYTES], when[48], lines[4][80], bytes[48], shown[sizeof(((ui_field *)0)->text)];
-    char            renamed[ITEM_NAME];
-    dos64_file_info info;
-    ui_field        name;
-    totals          t = {0};
+    static sap_object root, field_obj, text_lines[4], btn_cancel, btn_ok;
+    static sap_field  name;
+    static char       lines[4][80], shown[80];
+    char              path[PATH_BYTES], when[48], bytes[48];
+    char              renamed[ITEM_NAME];
+    dos64_file_info   info;
+    totals            t = {0};
 
     join(path, sizeof(path), folder, it->name);
     dos64_get_info(pw_apply(path), &info);
@@ -565,26 +714,58 @@ static void folder_info(view *v, const char *folder, const item *it)
     snprintf(lines[1], sizeof(lines[1]), "Number of folders: %ld", t.folders);
     snprintf(lines[2], sizeof(lines[2]), "Number of files:   %ld", t.files);
     snprintf(lines[3], sizeof(lines[3]), "Bytes used:        %s", bytes);
-    ui_field_set(&name, it->shown, 32);
+
+    memset(&name, 0, sizeof(name));
+    name.max = 32;
+    snprintf(name.text, sizeof(name.text), "%s", it->shown);
+    name.length = (int)strlen(name.text);
+    name.cursor = name.length;
     memcpy(shown, name.text, sizeof(shown));
 
-    ui_control c[] = {
-        {UI_FIELD, 16, 8, 0, 20, "Folder name:", 0, 0, 0, &name},
-        {UI_TEXT, 16, 36, 0, 16, lines[0]},
-        {UI_TEXT, 16, 54, 0, 16, lines[1]},
-        {UI_TEXT, 16, 72, 0, 16, lines[2]},
-        {UI_TEXT, 16, 90, 0, 16, lines[3]},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"Folder Information / Rename",
-                   400,
-                   114,
-                   c,
-                   7,
-                   "Use this dialog to obtain information\nabout a folder, and to rename it."};
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Folder Information / Rename";
+    root.w    = 400;
+    root.h    = 114;
 
-    if(ui_dialog_run(v->u, &d) != 6) return;
+    sap_object *prev = NULL;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 8; field_obj.w = 360; field_obj.h = 20;
+    field_obj.text  = "Folder name:";
+    field_obj.value = (uintptr_t)&name;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    for(int i = 0; i < 4; i++)
+    {
+        memset(&text_lines[i], 0, sizeof(text_lines[i]));
+        text_lines[i].kind = SAP_OBJ_TEXT;
+        text_lines[i].x = 16; text_lines[i].y = 36 + i * 18; text_lines[i].h = 16;
+        text_lines[i].text = lines[i];
+        link_child(&root, &text_lines[i], prev); prev = &text_lines[i];
+    }
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 400 - 70 - 70 - 16; btn_cancel.y = 114 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 400 - 60 - 8; btn_ok.y = 114 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
 
     fs_field_name(name.text, shown, it->name, renamed, sizeof(renamed));
     rename_to(v, folder, it->name, renamed);
@@ -593,16 +774,19 @@ static void folder_info(view *v, const char *folder, const item *it)
 
 static void disk_info(view *v, const item *it)
 {
-    char root[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'}, lines[6][96], used[48], free[48], label[96];
-    dos64_drive_info info;
-    totals           t = {0};
+    static sap_object root, text_lines[6], btn_ok;
+    static char       lines[6][96];
+    char              root_path[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'};
+    char              used[48], free[48], label[96];
+    dos64_drive_info  info;
+    totals            t = {0};
 
     memset(&info, 0, sizeof(info));
     dos64_get_drive_info(it->drive, &info);
-    count(root, &t);
+    count(root_path, &t);
     items_thousands(t.bytes, used, sizeof(used));
     items_thousands(info.free_clusters * info.cluster_size, free, sizeof(free));
-    snprintf(lines[0], sizeof(lines[0]), "Drive identifier:  %c:", root[0]);
+    snprintf(lines[0], sizeof(lines[0]), "Drive identifier:  %c:", root_path[0]);
     fs_screen_text(info.label, label, sizeof(label));
     snprintf(lines[1], sizeof(lines[1]), "Disk label:        %.32s", label);
     snprintf(lines[2], sizeof(lines[2]), "Number of folders: %ld", t.folders);
@@ -610,15 +794,33 @@ static void disk_info(view *v, const item *it)
     snprintf(lines[4], sizeof(lines[4]), "Bytes used:        %s", used);
     snprintf(lines[5], sizeof(lines[5]), "Bytes available:   %s", free);
 
-    ui_control c[7];
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Disk Information";
+    root.w    = 400;
+    root.h    = 124;
 
-    for(int i = 0; i < 6; i++) c[i] = (ui_control){UI_TEXT, 16, 10 + i * 18, 0, 16, lines[i]};
+    sap_object *prev = NULL;
 
-    c[6] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+    for(int i = 0; i < 6; i++)
+    {
+        memset(&text_lines[i], 0, sizeof(text_lines[i]));
+        text_lines[i].kind = SAP_OBJ_TEXT;
+        text_lines[i].x = 16; text_lines[i].y = 10 + i * 18; text_lines[i].h = 16;
+        text_lines[i].text = lines[i];
+        link_child(&root, &text_lines[i], prev); prev = &text_lines[i];
+    }
 
-    ui_dialog d = {"Disk Information", 400, 124, c, 7, "This dialog tells what a disk holds."};
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = (400 - 60) / 2; btn_ok.y = 124 - 28;
+    btn_ok.value = 0;
+    link_child(&root, &btn_ok, prev);
 
-    ui_dialog_run(v->u, &d);
+    sap_dialog_run(v->u->g->h, &root);
 }
 
 static void info(view *v)
@@ -717,60 +919,136 @@ static void find_in(const char *folder, const char *pattern, found *f)
 
 static void find(view *v)
 {
-    ui_field    what, drive;
-    found       f = {0};
-    char        root[8];
-    const char *folder = view_folder(v);
+    static sap_object root, field_what, field_drive, text_label, list_obj, btn_cancel, btn_goto, btn_find;
+    static sap_field  what, drive;
+    static sap_list   list_state;
+    static char       list_text[65536];  /* Newline-separated lines for the list box. */
+    found             f = {0};
+    char              root_drive[8];
+    const char       *folder = view_folder(v);
 
-    ui_field_set(&what, "*.*", 28);
-    snprintf(root, sizeof(root), "%c:\\", folder ? folder[0] : 'C');
-    ui_field_set(&drive, root, 3);
+    memset(&what, 0, sizeof(what));
+    what.max = 28;
+    snprintf(what.text, sizeof(what.text), "*.*");
+    what.length = (int)strlen(what.text);
+    what.cursor = what.length;
 
-    ui_control c[] = {
-        {UI_FIELD, 16, 8, 0, 20, "&File to find:", 0, 0, 0, &what},
-        {UI_FIELD, 16, 34, 0, 20, "&Drive to search:", 0, 0, 0, &drive},
-        {UI_TEXT, 16, 62, 0, 16, "Files Found:"},
-        {UI_LIST, 16, 80, 400, 116, NULL, -1},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Go To"},
-        {UI_BUTTON, 0, 0, 0, 0, "Fi&nd", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"Find File",
-                   432,
-                   204,
-                   c,
-                   7,
-                   "Type the files to find, with ? and *\nif you wish, and the drive to search,\nthen choose Find. "
-                   "Go To shows the file\nchosen in the window."};
+    snprintf(root_drive, sizeof(root_drive), "%c:\\", folder ? folder[0] : 'C');
+    memset(&drive, 0, sizeof(drive));
+    drive.max = 3;
+    snprintf(drive.text, sizeof(drive.text), "%s", root_drive);
+    drive.length = (int)strlen(drive.text);
+    drive.cursor = drive.length;
+
+    memset(&list_state, 0, sizeof(list_state));
+    list_state.selected = -1;
+    list_state.top = 0;
+    list_text[0] = '\0';
+
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Find File";
+    root.w    = 432;
+    root.h    = 204;
+
+    sap_object *prev = NULL;
+
+    memset(&field_what, 0, sizeof(field_what));
+    field_what.kind  = SAP_OBJ_FIELD;
+    field_what.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_what.x = 16; field_what.y = 8; field_what.w = 380; field_what.h = 20;
+    field_what.text  = "&File to find:";
+    field_what.value = (uintptr_t)&what;
+    link_child(&root, &field_what, prev); prev = &field_what;
+
+    memset(&field_drive, 0, sizeof(field_drive));
+    field_drive.kind  = SAP_OBJ_FIELD;
+    field_drive.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_drive.x = 16; field_drive.y = 34; field_drive.w = 380; field_drive.h = 20;
+    field_drive.text  = "&Drive to search:";
+    field_drive.value = (uintptr_t)&drive;
+    link_child(&root, &field_drive, prev); prev = &field_drive;
+
+    memset(&text_label, 0, sizeof(text_label));
+    text_label.kind = SAP_OBJ_TEXT;
+    text_label.x = 16; text_label.y = 62; text_label.h = 16;
+    text_label.text = "Files Found:";
+    link_child(&root, &text_label, prev); prev = &text_label;
+
+    memset(&list_obj, 0, sizeof(list_obj));
+    list_obj.kind  = SAP_OBJ_LIST;
+    list_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    list_obj.x = 16; list_obj.y = 80; list_obj.w = 400; list_obj.h = 116;
+    list_obj.text  = list_text;
+    list_obj.value = (uintptr_t)&list_state;
+    link_child(&root, &list_obj, prev); prev = &list_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 8; btn_cancel.y = 204 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_goto, 0, sizeof(btn_goto));
+    btn_goto.kind  = SAP_OBJ_BUTTON;
+    btn_goto.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_goto.text  = "&Go To";
+    btn_goto.w = 70; btn_goto.h = 20;
+    btn_goto.x = 432 - 70 - 70 - 80 - 16; btn_goto.y = 204 - 28;
+    btn_goto.value = 5;
+    link_child(&root, &btn_goto, prev); prev = &btn_goto;
+
+    memset(&btn_find, 0, sizeof(btn_find));
+    btn_find.kind  = SAP_OBJ_BUTTON;
+    btn_find.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_find.text  = "Fi&nd";
+    btn_find.w = 60; btn_find.h = 20;
+    btn_find.x = 432 - 60 - 8; btn_find.y = 204 - 28;
+    btn_find.value = 6;
+    link_child(&root, &btn_find, prev);
 
     for(;;)
     {
-        c[3].lines = (const char *const *)f.shown;
-        c[3].count = f.count;
+        /* Rebuild the list's newline-separated text from the found paths. */
+        size_t off = 0;
+        list_text[0] = '\0';
 
-        int r = ui_dialog_run(v->u, &d);
+        for(int i = 0; i < f.count && off < sizeof(list_text) - 1; i++)
+        {
+            size_t len = strlen(f.shown[i]);
+            if(off + len + 2 >= sizeof(list_text)) break;
+            if(i > 0) list_text[off++] = '\n';
+            memcpy(list_text + off, f.shown[i], len);
+            off += len;
+            list_text[off] = '\0';
+        }
+
+        int r = sap_dialog_run(v->u->g->h, &root);
 
         if(r == 6)
         {
-            // Find: the drive searched again.
+            /* Find: the drive searched again. */
             found_clear(&f);
-            snprintf(root, sizeof(root), "%c:\\", drive.length ? drive.text[0] : 'C');
-            // What was typed is in the code page; the names it is matched with are UTF-8.
-            char pattern[ITEM_NAME];
+            snprintf(root_drive, sizeof(root_drive), "%c:\\", drive.length ? drive.text[0] : 'C');
 
+            char pattern[ITEM_NAME];
             fs_typed_text(what.length ? what.text : "*.*", pattern, sizeof(pattern));
-            find_in(root, pattern, &f);
-            c[3].value = f.count ? 0 : -1;
-            c[3].top   = 0;
+            find_in(root_drive, pattern, &f);
+
+            list_state.selected = f.count ? 0 : -1;
+            list_state.top      = 0;
 
             if(!f.count) sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, "No file matches.", "&OK", 0);
 
             continue;
         }
 
-        if(r == 5 && c[3].value >= 0 && c[3].value < f.count)
+        if(r == 5 && list_state.selected >= 0 && list_state.selected < f.count)
         {
-            char *path  = f.paths[c[3].value];
+            char *path  = f.paths[list_state.selected];
             char *slash = strrchr(path, '\\');
             char  in[PATH_BYTES];
 
@@ -1040,9 +1318,11 @@ static void show_contents(view *v)
  */
 static void open_application(view *v, const char *folder, const char *shown, const char *program, const char *given)
 {
-    char     title[96], command[PATH_BYTES * 2 + 160], listed[PATH_BYTES], initial[sizeof(((ui_field *)0)->text)];
-    char     parameters[PATH_BYTES];
-    ui_field field;
+    static sap_object root, text_title, field_obj, btn_cancel, btn_ok;
+    static sap_field  field;
+    static char       title[96], initial[80];
+    char              command[PATH_BYTES * 2 + 160], listed[PATH_BYTES];
+    char              parameters[PATH_BYTES];
 
     snprintf(title, sizeof(title), "Application: %.60s", shown);
 
@@ -1050,7 +1330,6 @@ static void open_application(view *v, const char *folder, const char *shown, con
     {
         char named[PATH_BYTES];
 
-        // A name in the folder, or a whole path when it is given with its passwords.
         if(strchr(given, '\\'))
             fs_screen_text(given, listed, sizeof(listed));
         else
@@ -1062,23 +1341,54 @@ static void open_application(view *v, const char *folder, const char *shown, con
     else
         listed[0] = '\0';
 
-    ui_field_set(&field, listed, 42);
+    memset(&field, 0, sizeof(field));
+    field.max = 42;
+    snprintf(field.text, sizeof(field.text), "%s", listed);
+    field.length = (int)strlen(field.text);
+    field.cursor = field.length;
     memcpy(initial, field.text, sizeof(initial));
 
-    ui_control c[] = {
-        {UI_TEXT, 16, 10, 0, 16, title},
-        {UI_FIELD, 16, 34, 0, 20, "&Parameters:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"Open Application",
-                   470,
-                   62,
-                   c,
-                   4,
-                   "Type what the program is to be given,\nsuch as a document's name, if anything."};
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Open Application";
+    root.w    = 470;
+    root.h    = 62;
 
-    if(ui_dialog_run(v->u, &d) != 3) return;
+    sap_object *prev = NULL;
+
+    memset(&text_title, 0, sizeof(text_title));
+    text_title.kind = SAP_OBJ_TEXT;
+    text_title.x = 16; text_title.y = 10; text_title.h = 16;
+    text_title.text = title;
+    link_child(&root, &text_title, prev); prev = &text_title;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 34; field_obj.w = 430; field_obj.h = 20;
+    field_obj.text  = "&Parameters:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 470 - 70 - 70 - 16; btn_cancel.y = 62 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 470 - 60 - 8; btn_ok.y = 62 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
 
     fs_field_name(field.text, initial, given, parameters, sizeof(parameters));
     snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"%s%s" : "%s%s%s", program,
@@ -1183,31 +1493,67 @@ void ops_run_item(view *v, const item *it)
     }
 
     // Otherwise, the program to open it with is asked for.
-    char     command[PATH_BYTES + 160], typed[PATH_BYTES];
-    char     title[96];
-    ui_field field;
+    {
+        static sap_object root, text_title, field_obj, btn_cancel, btn_ok;
+        static sap_field  field;
+        static char       title[96];
+        char              command[PATH_BYTES + 160], typed[PATH_BYTES];
 
-    snprintf(title, sizeof(title), "Document: %.60s", it->shown);
-    ui_field_set(&field, "", 40);
+        snprintf(title, sizeof(title), "Document: %.60s", it->shown);
 
-    ui_control c[] = {
-        {UI_TEXT, 16, 10, 0, 16, title},
-        {UI_FIELD, 16, 34, 0, 20, "&Program:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {
-        "Open a File", 470, 62, c, 4, "Type the program to open the document\nwith; it is given the document's name."};
+        memset(&field, 0, sizeof(field));
+        field.max = 40;
 
-    if(ui_dialog_run(v->u, &d) != 3 || !field.length) return;
+        memset(&root, 0, sizeof(root));
+        root.kind = SAP_OBJ_BOX;
+        root.text = "Open a File";
+        root.w    = 470;
+        root.h    = 62;
 
-    // The program typed is in the code page; COMMAND.COM takes UTF-8.
-    fs_typed_text(field.text, typed, sizeof(typed));
-    snprintf(command, sizeof(command), strchr(document, ' ') ? "%s \"%s\"" : "%s %s", typed, document);
+        sap_object *prev = NULL;
 
-    if(v->run) v->run(folder, command, true);
+        memset(&text_title, 0, sizeof(text_title));
+        text_title.kind = SAP_OBJ_TEXT;
+        text_title.x = 16; text_title.y = 10; text_title.h = 16;
+        text_title.text = title;
+        link_child(&root, &text_title, prev); prev = &text_title;
 
-    view_refresh_all(v);
+        memset(&field_obj, 0, sizeof(field_obj));
+        field_obj.kind  = SAP_OBJ_FIELD;
+        field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+        field_obj.x = 16; field_obj.y = 34; field_obj.w = 430; field_obj.h = 20;
+        field_obj.text  = "&Program:";
+        field_obj.value = (uintptr_t)&field;
+        link_child(&root, &field_obj, prev); prev = &field_obj;
+
+        memset(&btn_cancel, 0, sizeof(btn_cancel));
+        btn_cancel.kind  = SAP_OBJ_BUTTON;
+        btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+        btn_cancel.text  = "&Cancel";
+        btn_cancel.w = 70; btn_cancel.h = 20;
+        btn_cancel.x = 470 - 70 - 70 - 16; btn_cancel.y = 62 - 28;
+        btn_cancel.value = 0;
+        link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+        memset(&btn_ok, 0, sizeof(btn_ok));
+        btn_ok.kind  = SAP_OBJ_BUTTON;
+        btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+        btn_ok.text  = "&OK";
+        btn_ok.w = 60; btn_ok.h = 20;
+        btn_ok.x = 470 - 60 - 8; btn_ok.y = 62 - 28;
+        btn_ok.value = 1;
+        link_child(&root, &btn_ok, prev);
+
+        if(sap_dialog_run(v->u->g->h, &root) != 1 || !field.length) return;
+
+        /* The program typed is in the code page; COMMAND.COM takes UTF-8. */
+        fs_typed_text(field.text, typed, sizeof(typed));
+        snprintf(command, sizeof(command), strchr(document, ' ') ? "%s \"%s\"" : "%s %s", typed, document);
+
+        if(v->run) v->run(folder, command, true);
+
+        view_refresh_all(v);
+    }
 }
 
 static void open_run(view *v)
