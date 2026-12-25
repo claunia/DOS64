@@ -25,8 +25,12 @@ project(hashdeep LANGUAGES C)
 get_filename_component(DOS64_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(xxhash "${DOS64_ROOT}/third_party/xxhash")
 
-add_executable(hashdeep main.c hashes.c known.c "${xxhash}/xxhash.c")
-target_include_directories(hashdeep PRIVATE "${xxhash}")
+set(lib "${DOS64_ROOT}/lib")
+
+add_executable(hashdeep main.c hashes.c known.c "${xxhash}/xxhash.c" "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c" "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c")
+target_include_directories(hashdeep PRIVATE "${xxhash}" "${lib}/nls/include" "${lib}/shell/include")
 target_link_libraries(hashdeep PRIVATE mbedcrypto)
 target_compile_options(hashdeep PRIVATE -Wall -Wextra)
 set_source_files_properties("${xxhash}/xxhash.c" PROPERTIES COMPILE_OPTIONS "-w")

@@ -35,6 +35,10 @@ Exit codes: 0 when all went well; with -m, -x, -M and -X, 1 when a known
 hash matched no file, and 2 when a file matched no known hash, 3 for both;
 with -a, 1 when the audit failed; 64 for a mistake in the switches.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is written by its short name, which can be typed, as
+DIR shows it.
+
 Related: <FC>
 .page Examples
   MD5DEEP -r C:\DATA > DATA.MD5

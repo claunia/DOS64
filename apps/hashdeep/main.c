@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 
 #include "hashes.h"
 #include "known.h"
@@ -99,23 +100,32 @@ static void usage(void)
 /** Says what went wrong with @p name, unless -s. */
 static void complain(const char *name, int64_t error)
 {
-    if(!run.silent) fprintf(stderr, "%s: %s\n", name, strerror(dos64_to_errno(error)));
+    char listed[800];
+
+    if(!run.silent)
+        fprintf(stderr, "%s: %s\n", shell_list_path(name, listed, sizeof(listed)), strerror(dos64_to_errno(error)));
 }
 
-/** The name a file is written with: as given with -l, without its directory with -b, else its whole path. */
+/**
+ * The name a file is written with: as given with -l, without its directory with -b, else its whole path; each name the
+ * code page does not spell by its alias, which can be typed back.
+ */
 static void display_name(const char *path, char *out, size_t size)
 {
     if(run.bare)
     {
-        const char *base = path;
+        char        listed[800];
+        const char *base = shell_list_path(path, listed, sizeof(listed));
 
-        for(const char *p = path; *p; p++)
+        for(const char *p = listed; *p; p++)
             if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
 
         snprintf(out, size, "%s", base);
     }
-    else if(run.relative || dos64_truename(path, out, size) < 0)
-        snprintf(out, size, "%s", path);
+    else if(run.relative)
+        shell_list_path(path, out, size);
+    else
+        shell_list_full_path(path, out, size);
 }
 
 /** hashdeep's header, once, before the first line in its format. */
