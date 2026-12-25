@@ -18,6 +18,8 @@ when either one matches.
 
   *.*      Every file, those without an extension too.
   *.       Only the files without an extension.
+  NAME.*   The files named NAME, with any extension or none.
+  *.TXT    The files whose last extension is TXT, as NOTES.2026.TXT.
 
 Include lists
 

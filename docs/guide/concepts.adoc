@@ -267,12 +267,16 @@ has always had are:
 |Name |Means |For example
 
 |`*.TXT`
-|Every file whose extension is TXT
-|`BANK.TXT`, `Letter to the bank.txt`
+|Every file whose extension, after its last dot, is TXT
+|`BANK.TXT`, `Letter to the bank.txt`, `notes.2026.txt`
 
 |`REPORT.*`
-|Every file named REPORT, with any extension
-|`REPORT.TXT`, `REPORT.DOC`
+|Every file named REPORT, with any extension or none
+|`REPORT.TXT`, `REPORT.DOC`, `REPORT`
+
+|`*.`
+|Every file without an extension
+|`README`, `MUSIC`
 
 |`M*`
 |Every file whose name starts with M
