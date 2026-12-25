@@ -364,3 +364,51 @@ bool usb_hid_has_application(const uint8_t *descriptor, size_t length, uint32_t 
 
     return search.found;
 }
+
+static void battery_field(const usb_hid_input *input, void *context)
+{
+    usb_hid_battery *out = context;
+
+    if(input->usage == USB_HID_USAGE_BATTERY_STRENGTH && !out->field.present && input->field.size)
+        out->field = input->field;
+}
+
+bool usb_hid_parse_battery(const uint8_t *descriptor, size_t length, usb_hid_battery *out)
+{
+    base_memset(out, 0, sizeof(*out));
+    usb_hid_walk_inputs(descriptor, length, battery_field, out, &out->report_ids);
+
+    return out->field.present;
+}
+
+int usb_hid_decode_battery(const usb_hid_battery *battery, const uint8_t *report, size_t length)
+{
+    const usb_hid_field *f = &battery->field;
+
+    if(!f->present) return -1;
+
+    if(battery->report_ids)
+    {
+        if(!length || report[0] != f->report_id) return -1;
+
+        report++;
+        length--;
+    }
+
+    // The report must hold the field's bits.
+    if((size_t)f->offset + f->size > length * 8) return -1;
+
+    int64_t value = usb_hid_field_value(f, report, length);
+    int64_t low = f->minimum, high = f->maximum;
+
+    // A descriptor with no logical range is read as percent.
+    if(high <= low)
+    {
+        low  = 0;
+        high = 100;
+    }
+
+    if(value < low || value > high) return -1;
+
+    return (int)(((value - low) * 100 + (high - low) / 2) / (high - low));
+}

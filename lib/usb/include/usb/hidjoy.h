@@ -24,7 +24,8 @@
  * in, and where its bits are; any parser of HID devices can be written on it. Joysticks and gamepads are those in an
  * application collection of Generic Desktop's Joystick, Game Pad or Multi-axis Controller (D349): their axes, from
  * Generic Desktop's X to Wheel and the Simulation Controls page's rudder, throttle, accelerator, brake and steering,
- * their hat switches and their buttons, all from the first report that has any.
+ * their hat switches and their buttons, all from the first report that has any. A device's battery is the Generic
+ * Device Controls page's Battery Strength in an input report, which wireless keyboards, mice and gamepads send.
  */
 
 #ifndef DOS64_USB_HIDJOY_H
@@ -128,6 +129,28 @@ extern "C"
     /** Decodes a report of @p length bytes (with its ID first when the device has IDs). False when it is another. */
     bool usb_hid_decode_joystick(const usb_hid_joystick *joystick, const uint8_t *report, size_t length,
                                  usb_hid_joystick_report *out);
+
+#define USB_HID_USAGE_BATTERY_STRENGTH USB_HID_USAGE(0x06, 0x20)
+
+    /** Where a device reports its battery, from its report descriptor. */
+    typedef struct
+    {
+        bool          report_ids;
+        usb_hid_field field;  ///< The first input field of Battery Strength.
+    } usb_hid_battery;
+
+    /**
+     * Parses a report descriptor for an input field of the Generic Device Controls page's Battery Strength. False when
+     * it has none: a battery reported only in a feature report, which must be asked for, is not found.
+     */
+    bool usb_hid_parse_battery(const uint8_t *descriptor, size_t length, usb_hid_battery *out);
+
+    /**
+     * The battery's level in a report of @p length bytes (with its ID first when the device has IDs), 0 to 100 %,
+     * scaled from the field's logical range: -1 when the report is another, or when the value is outside the range,
+     * as a device that does not know its level yet sends.
+     */
+    int usb_hid_decode_battery(const usb_hid_battery *battery, const uint8_t *report, size_t length);
 
 #ifdef __cplusplus
 }

@@ -267,3 +267,54 @@ TEST(HidApplication, ViaHubFirmwareHasNoKeys)
     EXPECT_FALSE(usb_hid_has_application(via_firmware, sizeof(via_firmware), USB_HID_USAGE_KEYPAD));
     EXPECT_TRUE(usb_hid_has_application(via_firmware, sizeof(via_firmware), USB_HID_USAGE(0x01, 0x09)));
 }
+
+TEST(HidBattery, MouseHasNone)
+{
+    usb_hid_battery b;
+
+    EXPECT_FALSE(usb_hid_parse_battery(mouse, sizeof(mouse), &b));
+    EXPECT_EQ(usb_hid_decode_battery(&b, mouse, sizeof(mouse)), -1);
+}
+
+TEST(HidBattery, XboxOneBluetooth)
+{
+    usb_hid_battery b;
+
+    // Report 4: Battery Strength of 8 bits, from 0 to 255.
+    ASSERT_TRUE(usb_hid_parse_battery(gamepads::xbox_one_bluetooth, sizeof(gamepads::xbox_one_bluetooth), &b));
+    EXPECT_TRUE(b.report_ids);
+    EXPECT_EQ(b.field.report_id, 4);
+    EXPECT_EQ(b.field.offset, 0);
+    EXPECT_EQ(b.field.size, 8);
+    EXPECT_EQ(b.field.maximum, 255);
+
+    const uint8_t full[] = {0x04, 0xFF}, half[] = {0x04, 0x80}, empty[] = {0x04, 0x00};
+
+    EXPECT_EQ(usb_hid_decode_battery(&b, full, sizeof(full)), 100);
+    EXPECT_EQ(usb_hid_decode_battery(&b, half, sizeof(half)), 50);
+    EXPECT_EQ(usb_hid_decode_battery(&b, empty, sizeof(empty)), 0);
+
+    // Report 1, the pad's sticks and buttons, holds no battery; nor does report 4 cut short.
+    uint8_t report[17] = {0x01, 0xFF};
+
+    EXPECT_EQ(usb_hid_decode_battery(&b, report, sizeof(report)), -1);
+    EXPECT_EQ(usb_hid_decode_battery(&b, full, 1), -1);
+}
+
+TEST(HidBattery, PercentWithNullState)
+{
+    // No report IDs: 8 bits of padding, then Battery Strength from 0 to 100, with a null state, in a keyboard's
+    // application collection.
+    const uint8_t   descriptor[] = {0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x75, 0x08, 0x95, 0x01, 0x81, 0x01, 0x05, 0x06,
+                                    0x09, 0x20, 0x15, 0x00, 0x25, 0x64, 0x75, 0x08, 0x95, 0x01, 0x81, 0x42, 0xC0};
+    usb_hid_battery b;
+
+    ASSERT_TRUE(usb_hid_parse_battery(descriptor, sizeof(descriptor), &b));
+    EXPECT_FALSE(b.report_ids);
+    EXPECT_EQ(b.field.offset, 8);
+
+    const uint8_t level[] = {0x00, 37}, unknown[] = {0x00, 0xFF};
+
+    EXPECT_EQ(usb_hid_decode_battery(&b, level, sizeof(level)), 37);
+    EXPECT_EQ(usb_hid_decode_battery(&b, unknown, sizeof(unknown)), -1);
+}
