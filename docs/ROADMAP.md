@@ -2473,7 +2473,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Programs, files and the system
 
-- [ ] `args`: the command line, the arguments as C gives them, the environment, the program's own path and the PIB
+- [x] `args`: the command line, the arguments as C gives them, the environment, the program's own path and the PIB
 - [x] `child`: runs a program, waits for it and shows its exit code and how it ended, passing it an environment of its
       own and redirecting its standard handles to files
 - [x] `ctrlc`: `Ctrl+C` and `Ctrl+Break` caught and ignored, the critical error handler's question answered by the
@@ -2491,7 +2491,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `dll`: a program and a DLL of its own, with exports by name and by ordinal, data shared between them, and the
       DLL's entry point told of the program's start and end; the DLL loaded with the program, as DOS64 loads DLLs only
       when a program starts
-- [ ] `sieve`: the sieve of Eratosthenes timed with the microsecond clock, a first benchmark
+- [x] `sieve`: the sieve of Eratosthenes timed with the microsecond clock, a first benchmark
 - [x] `alarm`: sleeps until a time given, then sounds an alarm and shows a message; and `bigclock`, the time in big
       digits that change each second
 

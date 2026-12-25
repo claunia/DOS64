@@ -8,6 +8,43 @@ and `DOS64_IMAGE_DEV`, both on by default); `BUILD` names another build director
 use, such as the main checkout's when a worktree was configured without LLVM. The samples' sources come from the tree
 the script is in, put in `\DEV\SAMPLES` over those staged.
 
+## Programs, files and the system: `progs.sh`
+
+```sh
+BUILD=/home/user/dos64/build/uefi-debug tests/lemu/m33-samples/progs.sh
+```
+
+It runs with TCG by default (`ACCEL='-accel kvm -cpu host'` where KVM works), puts the build's own staged samples on
+the disk with `\DEV`'s tools, headers and libraries from `BUILD`'s staged `\DEV` (or `DEV`), and prints PASS or FAIL.
+The disk has an empty CD-ROM drive, E:, and a USB flash drive of 16 MiB, D:. `AUTOEXEC.BAT`, its output on COM1, deletes
+the section's programs and builds them with `MAKE`, then runs:
+
+1. `ARGS one "two words" *.C /X` in `ARGS`: the words as C splits them, and `*.C` expanded to `ARGS.C`.
+2. `CHILD`: `SET` shows the child's own environment; `CHILD /UPPER`, run with its standard handles in files, copies
+   `CHILD.IN` to `CHILD.OUT` in capitals, writes `copied 3 lines` to `CHILD.ERR`, and ends normally with code 7.
+3. `CTRLC E:`: "Not ready reading drive E", answered by the program, Retry twice and then Fail; the host sends Ctrl+C
+   twice, each caught and ignored, then Esc, and the `atexit` handlers run after `main` returns. `CTRLC` again: Ctrl+C,
+   Ctrl+Break and Ctrl+C, the third ending it with `exit(3)`, its `atexit` handlers running and `ERRORLEVEL` 3.
+4. `FILELIST DLL`: the directory with long and short names.
+5. `TREE.EXE C:\DEV` in `TREE`, typed with its extension, as COMMAND.COM has a `TREE` command of its own: the host
+   presses Down twice, Right to open `INCLUDE`, and Down, takes a screenshot, and presses Enter, which writes
+   `C:\DEV\INCLUDE\` and the directory chosen.
+6. `FILEIO`: its child, with the inherited handle, meets the parent's lock (error 33) and sharing mode (error 32), opens
+   the file to read with a handle of its own, and writes a line that moves the shared position to the file's end, 163.
+7. `COUNTRY.EXE` and `COUNTRY.EXE 49` in `COUNTRY`, for the same reason: the formats, upper case and sorting of
+   countries 1 and 49.
+8. `SYSCONF`: the version, the processor, the memory, the modules and `CONFIG.SYS`'s values.
+9. `DLL`: `DLLDEMO.DLL`'s entry point before `main` and after it, the function of ordinal 2, and the data shared both
+   ways: the program's total of 35 and the DLL's count of 100, set by the program.
+10. `SIEVE 8191 1000`, then `ALARM +3 ...`: three seconds later its message, its box in a screenshot, and a key from the
+    host; `BIGCLOCK`, in a screenshot, ended by a key.
+11. `DRIVES`, then `DRIVES /E` on D: to H:, which removes the USB flash drive safely, and `DRIVES` again.
+12. The programs deleted and built again with `NINJA`, and `DLL` run again.
+
+The script checks that `MAKE` and `NINJA` built every program and the DLL, and each sample's output. After a pass its
+disks are deleted; the log, `build/<preset>/lemu/m33-progs.log`, and the screenshots `m33-progs-tree.png`,
+`m33-progs-alarm.png` and `m33-progs-bigclock.png` stay.
+
 ## Console, keyboard and mouse: `console.sh`
 
 ```sh

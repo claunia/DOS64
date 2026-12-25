@@ -254,7 +254,12 @@ the folder (see `tests/lemu/README.md`).
 |           | `tests/lemu/m30-smb`: SMB.IFS with a private Samba: NET USE of drives and printers, UNC names in DIR,
 |           | COPY, REN, DEL, RD and a program run from a share, NET VIEW, TIME and PASSWORD, sharing and locks met
 |           | through the server, IFS= and SMB1
-| M33       | `tests/lemu/m33-samples/sound.sh`: the sound, joystick and device samples built in `\DEV\SAMPLES` with
+| M33       | `tests/lemu/m33-samples/progs.sh`: the samples of programs, files and the system built in `\DEV\SAMPLES`
+|           | with MAKE and NINJA and run, their keys sent on QEMU's monitor: arguments, a child's handles in files,
+|           | Ctrl+C, Ctrl+Break and an empty CD drive's critical error answered by the program, atexit, TREE browsed,
+|           | a file shared with a child against its lock and sharing mode, the drives and a USB stick ejected, two
+|           | countries, the system, a DLL by name and ordinal, the sieve, ALARM's box and BIGCLOCK
+|           | `tests/lemu/m33-samples/sound.sh`: the sound, joystick and device samples built in `\DEV\SAMPLES` with
 |           | MAKE and NINJA and run, their keys sent on QEMU's monitor: the audio devices and their volumes, tones,
 |           | a WAV file played and one recorded, the piano, no joystick, the USB devices with a mouse plugged in and
 |           | out, the PCI functions named, no Bluetooth, the power, the UEFI variables and SMBIOS; 400 Hz in the WAV
