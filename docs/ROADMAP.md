@@ -2660,7 +2660,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       what was seen written down, and the default for menus and dialogs chosen from it
 - [ ] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
       Sapphire as themes, one chosen for the whole of DOS64 and used by every program, set by CONFIGURE's page and by
-      MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16
+      MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16. The theme is system-
+      wide: stored once, read by SAPPHIRE at start-up and by every program, not kept per program. MAXVIEW itself uses
+      the default theme like any other program; its own colour scheme dialog sets the system theme, not a private one
 - [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
       scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
       in; moving, sizing, topping and closing by mouse and by keyboard
@@ -2679,10 +2681,25 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       in every program's menu
 - [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
-- [ ] MAXVIEW as GEM's desktop: several windows of drives and folders open at once, beside the programs' windows,
-      moved, sized, topped and closed, on Sapphire's windows, menus and resources; each program shown with the icon of
-      its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs; its own accessories
-      (the calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+- [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
+      cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
+      Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
+      manager window at the drives list. The file manager recognises the executable types: `.APP` and `.ACC` files
+      are Sapphire programs, opened by SAPPHIRE in a window of its own; `.EXE` and `.COM` files are DOS64 programs,
+      run at the command line, and control returns to MAXVIEW when they finish. Each program is shown with the icon
+      of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
+      controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
+      calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+- [ ] The control panel: a Sapphire program of its own, `CONTROL.APP`, in `\DOS64`, that holds every setting of
+      Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale, the keyboard and mouse,
+      the country and code page, the sound volume — each on its own page or tab, with HELP. MAXVIEW's own settings
+      (its colour scheme dialog, its file manager preferences) stay in MAXVIEW; the control panel takes over
+      Sapphire's and the system's. Opened from MAXVIEW's menu and from the desktop, as Windows' Control Panel
+- [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
+      its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
+      double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
+      a file of MAXVIEW's, read at start-up and written when they change; a "Main" group with DOS64's own programs
+      at first start
 - [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
 - [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
