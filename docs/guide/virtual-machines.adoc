@@ -300,3 +300,209 @@ ATTRIB -R gives the owner's back. A Windows host keeps DOS's attributes as they 
 |===
 
 DOS64's log (see <<troubleshooting-log>>) tells what VirtualBox refused: VBOXSF.IFS's lines start with `vboxsf:`.
+
+[[vm-qemu]]
+=== QEMU
+
+indexterm:[QEMU] indexterm:[KVM]
+QEMU runs DOS64 on any computer, and with KVM on Linux at the speed of the processor. libvirt, with its `virsh` command
+and Virtual Machine Manager, and Proxmox VE run their virtual machines with QEMU too: what this section says of QEMU's
+devices applies to them, chosen in their own settings.
+
+[[vm-qemu-setup]]
+==== The Virtual Machine
+
+DOS64 needs the `q35` machine, the PC that QEMU models with PCI Express and AHCI, and UEFI firmware, which QEMU takes
+from OVMF, the firmware of EDK II. OVMF comes in two files: its code, which is the same for every virtual machine, and
+its variables, where the firmware keeps its settings, which each virtual machine needs a copy of. 512 MB of memory is
+enough; give more for the VDM's larger DOS programs.
+
+This command line starts DOS64 from its USB image, as a disk, with KVM:
+
+----
+OVMF=/usr/share/edk2/x64
+cp $OVMF/OVMF_VARS.4m.fd dos64-vars.fd
+qemu-system-x86_64 -machine q35 -m 512 -accel kvm -cpu host \
+    -drive if=pflash,format=raw,readonly=on,file=$OVMF/OVMF_CODE.4m.fd \
+    -drive if=pflash,format=raw,file=dos64-vars.fd \
+    -drive file=dos64-usb.img,format=raw \
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
+    -device intel-hda -device hda-duplex \
+    -serial file:dos64-com1.log
+----
+
+The folder of OVMF's files, `OVMF` above, depends on the system: Arch Linux keeps them in `/usr/share/edk2/x64`, Debian
+and Ubuntu in `/usr/share/OVMF`, Fedora in `/usr/share/edk2/ovmf`, where their names may differ too. On a host without
+KVM, leave out `-accel kvm -cpu host`: QEMU then runs DOS64 about ten times slower, which is enough for most work.
+
+The USB image starts DOS64 by itself, live, after ten seconds, or at once with kbd:[Enter]; its menu also has SETUP,
+which installs DOS64 on another disk of the virtual machine (see <<installing>>). To install from the DVD instead, give
+its image as a CD:
+
+----
+    -drive file=dos64-dvd.iso,media=cdrom
+----
+
+The devices of QEMU that DOS64 drives:
+
+[cols="1,2,2",options="header"]
+|===
+|What |QEMU's device |DOS64's driver
+|Disks |the `q35` machine's AHCI controller (`-drive` alone, or `ide-hd` and `ide-cd` on `ahci`); `nvme`; USB disks
+(`usb-storage`) |Built in
+|Network cards |`virtio-net-pci`, `e1000`, `e1000e`, `rtl8139`, `pcnet`, `ne2k_pci`, `i82559er` and the other
+EtherExpress PRO/100s, `tulip`, `igb`, `vmxnet3`, `rocker` |`VIRTIO.SYS`, `E1000.SYS`, `E1000E.SYS`, `RTL8139.SYS`,
+`PCNET.SYS`, `NE2000.SYS`, `EEPRO100.SYS`, `TULIP.SYS`, `IGB.SYS`, `VMXNET3.SYS`, `ROCKER.SYS`
+|Sound |`intel-hda` with `hda-duplex` or `hda-output`; `AC97`; the PC speaker (`-machine pcspk-audiodev=`)
+|`HDA.SYS`, `AC97.SYS`; the speaker is built in
+|USB |`qemu-xhci`, `usb-ehci`, `pci-ohci`, `piix3-usb-uhci`, with `usb-kbd`, `usb-mouse`, `usb-tablet` and hubs
+|Built in
+|Serial ports |the machine's COM1 and COM2 (`-serial`), `isa-serial`, `pci-serial` |Built in
+|Virtio console |`virtio-serial-pci`, with `virtserialport` and `virtconsole` |`VIOCON.SYS`
+|===
+
+INSTALLHW, or CONFIGURE's Hardware category, finds the drivers the virtual machine's devices need and adds them to
+`CONFIG.SYS`, as on a PC.
+
+indexterm:[kernel log]
+DOS64 writes its start-up messages, and later its log, to COM1: `-serial file:dos64-com1.log` keeps them in a file of
+the host, where they help when something goes wrong (see <<troubleshooting-log>>). `-serial stdio` shows them in the
+terminal instead.
+
+The `usb-tablet` device gives DOS64 a pointer that follows the host's mouse without capturing it: add
+`-device qemu-xhci -device usb-tablet`. With QEMU's sound, give its devices an `audiodev`, such as
+`-audiodev pa,id=snd0` and `-device hda-duplex,audiodev=snd0`, for the host's PulseAudio or PipeWire.
+
+[[vm-qemu-agent]]
+==== The QEMU Guest Agent
+
+indexterm:[QEMUGA] indexterm:[guest agent]
+The host asks a running virtual machine for its state, and tells it what to do, through QEMU's _guest agent_: a
+program in the virtual machine that answers the host's requests. With it, libvirt and Proxmox show the virtual
+machine's network addresses and drives, set its clock after it was paused, and switch it off cleanly, as you switch
+off DOS64 yourself. DOS64's agent is QEMUGA, a resident program: once started, it answers the host while you go on
+working.
+
+The host and the agent talk through a channel of the virtual machine, of one of two kinds:
+
+* A virtio console port named `org.qemu.guest_agent.0`, which libvirt and Proxmox add when you turn the guest agent
+on. In DOS64, `VIOCON.SYS` drives the virtio console device, and the port becomes the device `QEMUGA$`, which QEMUGA
+uses unless told otherwise.
+* A serial port, joined on the host to the agent's socket. QEMUGA uses it when started with `/COM:n`. Leave COM1 to
+DOS64's log, and use COM2.
+
+To run the agent on the virtio console port, add the port to the virtual machine. On QEMU's command line:
+
+----
+    -chardev socket,id=qga0,path=/tmp/dos64-qga.sock,server=on,wait=off \
+    -device virtio-serial-pci \
+    -device virtserialport,chardev=qga0,name=org.qemu.guest_agent.0
+----
+
+With libvirt, add this channel to the virtual machine's description, with `virsh edit`, or turn on the QEMU guest
+agent channel in Virtual Machine Manager:
+
+----
+<channel type='unix'>
+  <target type='virtio' name='org.qemu.guest_agent.0'/>
+</channel>
+----
+
+With Proxmox VE, check _QEMU Guest Agent_ in the virtual machine's Options.
+
+Then, in DOS64, load the driver in `CONFIG.SYS` and start the agent in `AUTOEXEC.BAT`:
+
+----
+DEVICE=C:\DOS64\VIOCON.SYS
+----
+
+----
+QEMUGA /Q
+----
+
+CONFIGURE writes both for you: INSTALLHW and the Hardware category offer `VIOCON.SYS` when the virtual machine has the
+port, and the QEMU guest agent page of the Serial ports category adds QEMUGA to `AUTOEXEC.BAT`.
+
+To run the agent on a serial port instead, join COM2 to the agent's socket, and start QEMUGA with `/COM:2`:
+
+----
+    -serial file:dos64-com1.log \
+    -chardev socket,id=qga0,path=/tmp/dos64-qga.sock,server=on,wait=off \
+    -serial chardev:qga0
+----
+
+----
+QEMUGA /COM:2 /Q
+----
+
+`QEMUGA /S` shows how many requests the agent has answered, and `QEMUGA /U` unloads it.
+
+===== Asking the Agent
+
+libvirt uses the agent for several of its commands, for a virtual machine named `dos64`:
+
+[cols="2,3",options="header"]
+|===
+|Command |What DOS64 does
+|`virsh domifaddr dos64 --source agent` |Lists its network cards, their hardware addresses and IPv4 addresses.
+|`virsh domfsinfo dos64` |Lists its drives, each with its file system.
+|`virsh domtime dos64` |Gives its clock; `--now` sets it from the host's.
+|`virsh shutdown dos64 --mode agent` |Switches DOS64 off, writing what waits to be written to the disks first.
+|`virsh reboot dos64 --mode agent` |Restarts DOS64.
+|`virsh qemu-agent-command dos64 '{"execute":"guest-ping"}'` |Answers `{"return":{}}`: any request of the agent's
+protocol can be sent this way.
+|===
+
+Proxmox VE shows the network addresses on the virtual machine's Summary, switches it off through the agent, and its
+`qm` command sends requests too: `qm agent 100 ping`, `qm guest cmd 100 get-osinfo`, or `qm guest exec 100 -- MEM`.
+
+Without libvirt, connect to the socket and type the requests, one to a line, as with `socat`:
+
+----
+$ socat - UNIX-CONNECT:/tmp/dos64-qga.sock
+{"execute":"guest-get-osinfo"}
+{"return":{"kernel-release":"0.1.0","kernel-version":"DOS64 0.1.0","machine":"x86_64","id":"dos64",...}}
+{"execute":"guest-get-host-name"}
+{"return":{"host-name":"DOS64"}}
+----
+
+The requests QEMUGA answers:
+
+guest-sync, guest-sync-delimited, guest-ping::
+Let the host find the start of the agent's answers, and check that it is there.
+
+guest-info::
+DOS64's version, and every request of QEMU's agent with whether DOS64's carries it out.
+
+guest-get-osinfo, guest-get-host-name, guest-get-timezone::
+The operating system, DOS64, and its version; the computer's name, from `HOSTNAME=` in `CONFIG.SYS`; the time zone
+in force, and its offset from UTC.
+
+guest-get-time, guest-set-time::
+The clock, in nanoseconds since 1970; setting it takes a time from the host.
+
+guest-get-fsinfo::
+Each drive with a file system: its letter, its file system, and its used and total bytes.
+
+guest-network-get-interfaces::
+Each network card: its name, hardware address, IPv4 address and counters.
+
+guest-get-users, guest-fsfreeze-status::
+No users, as DOS64 has no logons to the computer; and drives that are never frozen.
+
+guest-file-open, guest-file-read, guest-file-write, guest-file-seek, guest-file-flush, guest-file-close::
+Read and write DOS64's files from the host, as Proxmox's `file-read` and `file-write` do.
+
+guest-exec, guest-exec-status::
+Run a program, through COMMAND.COM, so that internal commands and batch files run too; its output and its exit code
+are given back. The program runs in front of the one that was running, which waits, and the screen and the keyboard
+are the program's while it runs.
+
+guest-shutdown::
+Switch DOS64 off or restart it. A halt switches it off too.
+
+The other requests of QEMU's agent, such as those for processors, memory and passwords, have no meaning on DOS64, and
+QEMUGA refuses them.
+
+NOTE: QEMUGA answers from the timer and while DOS64 waits for a key. A DOS64 program that computes for a long time
+without calling DOS64 holds the answers back until it does; the requests wait meanwhile, and none is lost.
