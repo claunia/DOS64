@@ -26,9 +26,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   /Q  Does not announce the cards on the console.
 .page Notes
 * 3C905.SYS reads the card's address from its EEPROM.
-* PCNET.SYS, TG3.SYS and TULIP.SYS work without the card's interrupt: the
-  system polls the card. RHINE.SYS uses MSI where the chip has it, and is
-  polled otherwise.
+* PCNET.SYS, TG3.SYS and TULIP.SYS use the card's interrupt where the
+  system can route it, and are polled otherwise. RHINE.SYS uses MSI where
+  the chip has it, and is polled otherwise.
 * TG3.SYS takes the address the card's boot code left, and has been tried
   on emulated BCM5701 and BCM5704 cards only.
 * TULIP.SYS leaves the media selection as the card's firmware set it, and
