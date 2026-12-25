@@ -1534,3 +1534,164 @@ TEST_F(SapphireFontRotation, UnderlineTurnsWithTheText)
     EXPECT_NE(ts.get_pixel(2, 2 + w0 - 1).r, 0) << "the line runs down the left edge";
     EXPECT_EQ(ts.get_pixel(2, 2 + w0).r, 0) << "the line stops at the pen's end";
 }
+
+/* ----- The text alignment and justification (D269) on an outline font. */
+
+class SapphireFontAlign : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    static sap_colour white() { return sap_colour{0xFF, 0xFF, 0xFF, 0xFF}; }
+    static sap_colour none()  { return sap_colour{0, 0, 0, 0}; }
+
+    static int ink_count(const TestSurface &ts)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) n++;
+        return n;
+    }
+
+    static int leftmost_ink(const TestSurface &ts)
+    {
+        for(int x = 0; x < TestSurface::width; x++)
+            for(int y = 0; y < TestSurface::height; y++)
+                if(ts.get_pixel(x, y).r != 0) return x;
+        return -1;
+    }
+
+    static int rightmost_ink(const TestSurface &ts)
+    {
+        for(int x = TestSurface::width - 1; x >= 0; x--)
+            for(int y = 0; y < TestSurface::height; y++)
+                if(ts.get_pixel(x, y).r != 0) return x;
+        return -1;
+    }
+};
+
+TEST_F(SapphireFontAlign, MeasureExReturnsTheBox)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0, w = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    sap_text_attr center{0, 0, SAP_TEXT_ALIGN_CENTER, 40};
+    sap_ttf_measure_ex(font, "A", 1, &w, &h, &center);
+    EXPECT_EQ(w, 40) << "a box makes the block the box";
+    EXPECT_EQ(h, h0);
+
+    sap_text_attr rotated{0, SAP_TEXT_ROTATE_90, SAP_TEXT_ALIGN_CENTER, 40};
+    sap_ttf_measure_ex(font, "A", 1, &w, &h, &rotated);
+    EXPECT_EQ(w, h0) << "a quarter turn swaps the box's dimensions";
+    EXPECT_EQ(h, 40);
+}
+
+TEST_F(SapphireFontAlign, CenterShiftsTheInkByTheOffset)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    TestSurface plain, centered;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+
+    sap_text_attr attr{0, 0, SAP_TEXT_ALIGN_CENTER, 40};
+    sap_ttf_draw_text_ex(font, &centered.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    int offset = (40 - w0) / 2;
+
+    EXPECT_EQ(ink_count(centered), ink_count(plain)) << "aligning moves ink, it does not lose it";
+    EXPECT_EQ(leftmost_ink(centered), leftmost_ink(plain) + offset);
+    EXPECT_EQ(rightmost_ink(centered), rightmost_ink(plain) + offset);
+}
+
+TEST_F(SapphireFontAlign, RightShiftsTheInkToTheBoxEdge)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    TestSurface plain, righted;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+
+    sap_text_attr attr{0, 0, SAP_TEXT_ALIGN_RIGHT, 40};
+    sap_ttf_draw_text_ex(font, &righted.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    int offset = 40 - w0;
+
+    EXPECT_EQ(ink_count(righted), ink_count(plain));
+    EXPECT_EQ(leftmost_ink(righted), leftmost_ink(plain) + offset);
+    EXPECT_EQ(rightmost_ink(righted), rightmost_ink(plain) + offset);
+}
+
+TEST_F(SapphireFontAlign, JustifySpreadsTheCharacters)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "AA", 2, &w0, &h0);
+
+    TestSurface plain, justified;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "AA", 2, white(), none());
+
+    sap_text_attr attr{0, 0, SAP_TEXT_JUSTIFY, w0 + 10};
+    int end = sap_ttf_draw_text_ex(font, &justified.surface, 2, 2, "AA", 2, white(), none(), &attr);
+
+    EXPECT_EQ(ink_count(justified), ink_count(plain));
+    EXPECT_EQ(leftmost_ink(justified), leftmost_ink(plain)) << "the first character stays";
+    EXPECT_EQ(rightmost_ink(justified), rightmost_ink(plain) + 10) << "the one gap takes the extra 10";
+    EXPECT_EQ(end, 2 + w0 + 10) << "the pen ends at the box's right edge";
+}
+
+TEST_F(SapphireFontAlign, JustifyWithOneCharacterKeepsTheTextAtTheLeft)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface plain, justified;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+
+    sap_text_attr attr{0, 0, SAP_TEXT_JUSTIFY, 40};
+    sap_ttf_draw_text_ex(font, &justified.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    EXPECT_EQ(ink_count(justified), ink_count(plain));
+    EXPECT_EQ(leftmost_ink(justified), leftmost_ink(plain)) << "one character has no gaps to spread over";
+}
+
+TEST_F(SapphireFontAlign, UnderlineSpansTheAlignedText)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    TestSurface   ts;
+    sap_text_attr attr{SAP_TEXT_UNDERLINED, 0, SAP_TEXT_ALIGN_RIGHT, 40};
+
+    sap_ttf_draw_text_ex(font, &ts.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    int offset = 40 - w0;
+    int row    = 2 + h0 - 1;
+
+    EXPECT_NE(ts.get_pixel(2 + offset, row).r, 0) << "the line starts at the text's start";
+    EXPECT_NE(ts.get_pixel(2 + offset + w0 - 1, row).r, 0) << "the line spans the text's advance";
+    EXPECT_EQ(ts.get_pixel(2 + offset + w0, row).r, 0) << "the line stops at the pen's end";
+    EXPECT_EQ(ts.get_pixel(2 + offset - 1, row).r, 0);
+}

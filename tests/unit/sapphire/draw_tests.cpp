@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include "sap_draw.h"
+#include "sap_text_xform.h"
 
 /** Compares two colours, for GoogleTest. */
 bool operator==(const sap_colour &a, const sap_colour &b)
@@ -1213,6 +1214,183 @@ TEST(SapphireDrawRotation, UnderlineTurnsWithTheText)
         EXPECT_EQ(t.At(9, 10), unset);
         EXPECT_EQ(t.At(8, 5), unset);
     }
+}
+
+/* ----- The text alignment and justification (D269), on a fixed 8x8 bitmap font. */
+
+TEST(SapphireDrawAlign, LayoutCompute)
+{
+    /* The shared layout helpers, directly. */
+    text_layout l = text_layout_compute(SAP_TEXT_ALIGN_LEFT, 20, 8, 1);
+    EXPECT_EQ(l.offset, 0);
+    EXPECT_EQ(l.extra, 0);
+    EXPECT_EQ(l.gaps, 0);
+
+    l = text_layout_compute(SAP_TEXT_ALIGN_CENTER, 20, 8, 1);
+    EXPECT_EQ(l.offset, 6) << "(20 - 8) / 2";
+
+    l = text_layout_compute(SAP_TEXT_ALIGN_RIGHT, 20, 8, 1);
+    EXPECT_EQ(l.offset, 12) << "20 - 8";
+
+    /* No box: no layout, whatever the alignment. */
+    l = text_layout_compute(SAP_TEXT_ALIGN_CENTER, 0, 8, 1);
+    EXPECT_EQ(l.offset, 0);
+
+    /* Justify: the extra spreads over the gaps, the remainder to the first gaps. */
+    l = text_layout_compute(SAP_TEXT_JUSTIFY, 20, 8, 3);
+    EXPECT_EQ(l.offset, 0);
+    EXPECT_EQ(l.extra, 12);
+    EXPECT_EQ(l.gaps, 2);
+    EXPECT_EQ(text_justify_share(&l, 0), 6);
+    EXPECT_EQ(text_justify_share(&l, 1), 6);
+
+    l = text_layout_compute(SAP_TEXT_JUSTIFY, 21, 8, 3);
+    EXPECT_EQ(l.extra, 13);
+    EXPECT_EQ(text_justify_share(&l, 0), 7) << "the remainder goes to the first gap";
+    EXPECT_EQ(text_justify_share(&l, 1), 6);
+
+    /* One character has no gaps: nothing to spread over. */
+    l = text_layout_compute(SAP_TEXT_JUSTIFY, 20, 8, 1);
+    EXPECT_EQ(l.gaps, 0);
+    EXPECT_EQ(text_justify_share(&l, 0), 0);
+
+    /* An overflowing text is not overlapped: the extra clamps to zero. */
+    l = text_layout_compute(SAP_TEXT_JUSTIFY, 4, 8, 2);
+    EXPECT_EQ(l.extra, 0);
+}
+
+TEST(SapphireDrawAlign, CenterCentresTheInkInTheBox)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, 0, SAP_TEXT_ALIGN_CENTER, 16};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(6, 2), SAP_RED) << "the ink shifts right by (16 - 8) / 2 = 4";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+    EXPECT_EQ(end, 2 + 4 + 8) << "the pen ends after the shifted text";
+}
+
+TEST(SapphireDrawAlign, RightEndsTheInkAtTheBoxEdge)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, 0, SAP_TEXT_ALIGN_RIGHT, 16};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(10, 2), SAP_RED) << "the ink shifts right by 16 - 8 = 8";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+    EXPECT_EQ(end, 2 + 8 + 8);
+}
+
+TEST(SapphireDrawAlign, JustifySpreadsTheCharacters)
+{
+    /* "AA" in a box of 20: the natural 16, plus 4 of extra space in the one gap. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, 0, SAP_TEXT_JUSTIFY, 20};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "AA", 2, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(2, 2), SAP_RED) << "the first character stays at the box's left edge";
+    EXPECT_EQ(t.At(14, 2), SAP_RED) << "the second character moves right by the gap's 4";
+    EXPECT_EQ(t.At(10, 2), unset) << "where the second character would sit unjustified";
+    EXPECT_EQ(t.Count(SAP_RED), 2);
+    EXPECT_EQ(end, 2 + 20) << "the pen ends at the box's right edge";
+}
+
+TEST(SapphireDrawAlign, AlignIsIgnoredWithoutABox)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, 0, SAP_TEXT_ALIGN_CENTER, 0};
+    RgbaSurface          t;
+    sap_colour           none = {0, 0, 0, 0};
+
+    sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(2, 2), SAP_RED);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+}
+
+TEST(SapphireDrawAlign, MeasureExReturnsTheBox)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    int                  w = 0, h = 0;
+
+    sap_text_attr center{0, 0, SAP_TEXT_ALIGN_CENTER, 16};
+    sap_font_measure_ex(&font, "A", 1, &w, &h, &center);
+    EXPECT_EQ(w, 16) << "a box makes the block the box";
+    EXPECT_EQ(h, 8);
+
+    sap_text_attr rotated{0, SAP_TEXT_ROTATE_90, SAP_TEXT_ALIGN_CENTER, 16};
+    sap_font_measure_ex(&font, "A", 1, &w, &h, &rotated);
+    EXPECT_EQ(w, 8) << "a quarter turn swaps the box's dimensions";
+    EXPECT_EQ(h, 16);
+}
+
+TEST(SapphireDrawAlign, UnderlineSpansTheAlignedText)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{SAP_TEXT_UNDERLINED, 0, SAP_TEXT_ALIGN_CENTER, 16};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    /* The ink sits at (6, 2); the underline runs under it, from the ink's start to the pen's end. */
+    EXPECT_EQ(t.At(6, 9), SAP_RED);
+    EXPECT_EQ(t.At(13, 9), SAP_RED);
+    EXPECT_EQ(t.At(14, 9), unset) << "the line stops at the pen's end";
+    EXPECT_EQ(t.At(5, 9), unset) << "the line starts at the text's start";
+    EXPECT_EQ(t.At(2, 9), unset);
+}
+
+TEST(SapphireDrawAlign, BoxAndRotationCompose)
+{
+    /* Centre in a box of 16, then a quarter turn: the block is 8 wide and 16 tall, and the ink, at
+     *  the unrotated offset (4, 0), turns to the screen position (9, 6). */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, SAP_TEXT_ROTATE_90, SAP_TEXT_ALIGN_CENTER, 16};
+    RgbaSurface          t;
+    sap_colour           none = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(t.At(9, 6), SAP_RED);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+    EXPECT_EQ(end, 2 + 8) << "the rotated block is the font's height wide";
 }
 
 }  // namespace

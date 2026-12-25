@@ -266,28 +266,47 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
 {
     if(!font || !s || !text || length == 0) return x;
 
-    unsigned effects  = attr ? attr->effects : 0;
-    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
-    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects   = attr ? attr->effects : 0;
+    unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
+    unsigned alignment = attr ? (attr->alignment & 3u) : 0u;
+    int      box_width = attr ? attr->box_width : 0;
+    int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
     bool transparent = background.a == 0;
     size_t pos = 0;
     uint16_t prev = 0;
     bool have_prev = false;
     int  x_start = x;
 
-    /* A rotated block turns about its top-left corner, which stays at (@p x, @p y) (D269): the unrotated
-     *  ink is measured first, and every pixel is drawn through the rotation's map. */
-    text_xform xf = {x, y, 0, 0, rotation};
+    /* A boxed or rotated block: the ink is measured first, laid out in its box, and drawn through
+     *  the rotation's map, which is the identity without a rotation (D269). */
+    text_xform  xf  = {x, y, 0, 0, rotation};
+    text_layout lay = {0, 0, 0};
+    int         gap = 0, drawn = 0, chars = 0;
 
-    if(rotation)
+    if(rotation || box_width > 0)
     {
-        int a = 0, h = 0;
+        int ink_w = 0, h = 0;
 
-        /* The block's unrotated extent: the measure with the rotation masked out (D269). */
-        sap_text_attr unrotated = {effects, 0};
-        sap_ttf_measure_ex(font, text, length, &a, &h, &unrotated);
-        xf.a = a;
+        /* The ink's natural extent: the measure with the rotation, the alignment and the box masked
+         *  out (D269). */
+        sap_text_attr natural = {effects, 0, 0, 0};
+        sap_ttf_measure_ex(font, text, length, &ink_w, &h, &natural);
+
+        /* The drawn characters, for the justify's gaps. */
+        for(size_t p = 0; p < length;)
+        {
+            size_t consumed;
+            utf8_decode(text + p, length - p, &consumed);
+
+            if(consumed == 0) break;
+            p += consumed;
+            chars++;
+        }
+
+        lay  = text_layout_compute(alignment, box_width, ink_w, chars);
+        xf.a = box_width > 0 ? box_width : ink_w;
         xf.h = h;
+        x   += lay.offset;  /* the pen starts where the layout puts the ink */
     }
 
     while(pos < length)
@@ -362,27 +381,33 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
         }
 
         x += g->advance + bold;
+        drawn++;
+
+        if(drawn < chars) x += text_justify_share(&lay, gap++);
+
         prev = g->index;
         have_prev = true;
     }
 
-    /* The underline: a line under the text, in the ink's colour; it turns with the text (D269). */
+    /* The underline: a line under the text, in the ink's colour; it spans the text's advance and
+     *  turns with the block (D269). */
     if(effects & SAP_TEXT_UNDERLINED)
     {
-        int u = x - x_start;
+        int u = x - x_start - lay.offset;
 
-        if(rotation && u > 0)
+        if(u > 0)
         {
-            switch(rotation)
-            {
-                case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x_start, y, u, foreground);                           break;
-                case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x_start + xf.a - u, y, u, foreground);                 break;
-                case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x_start + xf.h - 1, y + xf.a - u, u, foreground);     break;
-                default: break;
-            }
+            if(!rotation)
+                sap_draw_hline(s, x_start + lay.offset, y + font->ascent - font->descent - 1, u, foreground);
+            else
+                switch(rotation)
+                {
+                    case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x_start, y + lay.offset, u, foreground);                 break;
+                    case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x_start + xf.a - lay.offset - u, y, u, foreground);       break;
+                    case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x_start + xf.h - 1, y + xf.a - lay.offset - u, u, foreground); break;
+                    default: break;
+                }
         }
-        else if(!rotation)
-            sap_draw_hline(s, x_start, y + font->ascent - font->descent - 1, u, foreground);
     }
 
     return rotation ? x_start + ((rotation & 1u) ? xf.h : xf.a) : x;
@@ -403,9 +428,10 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
         return;
     }
 
-    unsigned effects  = attr ? attr->effects : 0;
-    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
-    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects   = attr ? attr->effects : 0;
+    unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
+    int      box_width = attr ? attr->box_width : 0;
+    int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     int width = 0;
     size_t pos = 0;
@@ -436,6 +462,9 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
 
     /* The italic's shear reaches past the last advance. */
     if(effects & SAP_TEXT_ITALIC) width += (font->ascent - font->descent - 1) / 4;
+
+    /* A box makes the block the box (D269). */
+    if(box_width > 0) width = box_width;
 
     /* A quarter turn swaps the block's width and height (D269). */
     int h = font->ascent - font->descent;

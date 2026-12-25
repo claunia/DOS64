@@ -75,11 +75,24 @@ extern "C"
     #define SAP_TEXT_ROTATE_180 2u  ///< Half a turn: the text reads right to left, upside down.
     #define SAP_TEXT_ROTATE_270 3u  ///< Three quarter turns clockwise: the text reads bottom to top.
 
-    /** Attributes for the _ex text calls (D269). NULL means the defaults: no effects, no rotation. */
+    /** The text alignments (D269), for sap_text_attr's alignment within its box. */
+    #define SAP_TEXT_ALIGN_LEFT   0u  ///< The text starts at the box's left edge.
+    #define SAP_TEXT_ALIGN_CENTER 1u  ///< The text centres in the box.
+    #define SAP_TEXT_ALIGN_RIGHT  2u  ///< The text ends at the box's right edge.
+    #define SAP_TEXT_JUSTIFY      3u  ///< The text spreads its characters so it fills the box.
+
+    /** Attributes for the _ex text calls (D269). NULL means the defaults: no effects, no rotation, no box.
+     *  A box (box_width above zero) makes the text block the box: the measure calls return the box's
+     *  extent, and the draw calls lay the ink out in it per the alignment — left, centred, right, or
+     *  justified, which spreads the characters so the text fills the box. A rotation turns the block
+     *  about its top-left corner, which stays where the caller put it; a quarter turn swaps the block's
+     *  width and height. A text wider than its box sticks out of it. */
     typedef struct
     {
-        unsigned effects;   ///< A bitmask of SAP_TEXT_*.
-        unsigned rotation;  ///< A SAP_TEXT_ROTATE_* value: quarter turns clockwise.
+        unsigned effects;    ///< A bitmask of SAP_TEXT_*.
+        unsigned rotation;   ///< A SAP_TEXT_ROTATE_* value: quarter turns clockwise.
+        unsigned alignment;  ///< A SAP_TEXT_ALIGN_* value; needs box_width to take effect.
+        int      box_width;  ///< The box to align within, in Sapphire pixels; 0: no box.
     } sap_text_attr;
 
     /** The header of a Sapphire bitmap font file (.SBF, D269), little-endian and 32 bytes, followed by the

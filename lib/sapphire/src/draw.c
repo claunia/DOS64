@@ -582,9 +582,11 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
 {
     if(!font || !text || length == 0) return x;
 
-    unsigned effects  = attr ? attr->effects : 0;
-    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
-    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects   = attr ? attr->effects : 0;
+    unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
+    unsigned alignment = attr ? (attr->alignment & 3u) : 0u;
+    int      box_width = attr ? attr->box_width : 0;
+    int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
         return sap_ttf_draw_text_ex(font->ttf, s, x, y, text, length, foreground, background, attr);
@@ -595,18 +597,40 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
     int  x_start     = x;
     int  height      = font->bitmap->height;
 
-    /* A rotated block turns about its top-left corner, which stays at (@p x, @p y) (D269): the unrotated
-     *  ink is measured first, and every pixel is drawn through the rotation's map. */
-    if(rotation)
+    /* A boxed or rotated block: the ink is measured first, laid out in its box, and drawn through
+     *  the rotation's map, which is the identity without a rotation (D269). */
+    if(rotation || box_width > 0)
     {
-        int a = 0, h = 0;
+        int ink_w = 0, h = 0;
 
-        /* The block's unrotated extent: the measure with the rotation masked out (D269). */
-        sap_text_attr unrotated = {effects, 0};
-        sap_font_measure_ex(font, text, length, &a, &h, &unrotated);
+        /* The ink's natural extent: the measure with the rotation, the alignment and the box masked
+         *  out (D269). */
+        sap_text_attr natural = {effects, 0, 0, 0};
+        sap_font_measure_ex(font, text, length, &ink_w, &h, &natural);
 
-        text_xform xf = {x, y, a, h, rotation};
-        int        off = 0;
+        /* The drawn characters, for the justify's gaps: a proportional font skips the characters
+         *  outside its range, in drawing and in measuring alike. */
+        int chars = 0;
+
+        if(font->bitmap->widths)
+        {
+            const sap_bitmap_font *bm = font->bitmap;
+
+            for(size_t i = 0; i < length; i++)
+            {
+                int c = (uint8_t)text[i];
+
+                if(c >= bm->first && c <= bm->last) chars++;
+            }
+        }
+        else
+            chars = (int)length;
+
+        text_layout lay = text_layout_compute(alignment, box_width, ink_w, chars);
+        int         a   = box_width > 0 ? box_width : ink_w;
+        text_xform  xf  = {x, y, a, h, rotation};
+        int         off = lay.offset;
+        int         gap = 0, drawn = 0;
 
         if(font->bitmap->widths)
         {
@@ -627,28 +651,44 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
                                 background, transparent, effects, &xf);
 
                 off += bm->widths[idx] + bold;
+                drawn++;
+
+                if(drawn < chars) off += text_justify_share(&lay, gap++);
             }
         }
         else
         {
-            for(size_t i = 0; i < length; i++, off += 8 + bold)
+            for(size_t i = 0; i < length; i++)
+            {
                 draw_bits(s, off, 0, 8, font->bitmap->height, NULL,
                           font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground,
                           background, transparent, effects, &xf);
-        }
 
-        /* The underline turns with the text: under it at 0, at its left at 90, over it at 180, at its
-         *  right at 270 (D269). */
-        if((effects & SAP_TEXT_UNDERLINED) && off > 0)
-        {
-            switch(rotation)
-            {
-                case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x, y, off, foreground);                 break;
-                case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x + a - off, y, off, foreground);       break;
-                case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x + h - 1, y + a - off, off, foreground); break;
-                default: break;
+                off += 8 + bold;
+
+                if(i + 1 < length) off += text_justify_share(&lay, gap++);
             }
         }
+
+        /* The underline spans the text's advance and turns with the block: under it at 0, at its
+         *  left at 90, over it at 180, at its right at 270 (D269). */
+        int u = off - lay.offset;
+
+        if((effects & SAP_TEXT_UNDERLINED) && u > 0)
+        {
+            if(!rotation)
+                sap_draw_hline(s, x + lay.offset, y + h - 1, u, foreground);
+            else
+                switch(rotation)
+                {
+                    case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x, y + lay.offset, u, foreground);                 break;
+                    case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x + a - lay.offset - u, y, u, foreground);         break;
+                    case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x + h - 1, y + a - lay.offset - u, u, foreground); break;
+                    default: break;
+                }
+        }
+
+        if(!rotation) return x + off;
 
         return x + ((rotation & 1u) ? h : a);
     }
@@ -704,9 +744,10 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
 
     if(!font) return;
 
-    unsigned effects  = attr ? attr->effects : 0;
-    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
-    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects   = attr ? attr->effects : 0;
+    unsigned rotation  = attr ? (attr->rotation & 3u) : 0u;
+    int      box_width = attr ? attr->box_width : 0;
+    int      bold      = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
     {
@@ -733,6 +774,9 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
         /* The italic's shear reaches past the last advance. */
         if(effects & SAP_TEXT_ITALIC) width += (bm->height - 1) / 4;
 
+        /* A box makes the block the box (D269). */
+        if(box_width > 0) width = box_width;
+
         /* A quarter turn swaps the block's width and height (D269). */
         if(rotation & 1u)
         {
@@ -748,6 +792,8 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
     }
 
     int width = (int)length * (8 + bold) + ((effects & SAP_TEXT_ITALIC) ? (font->height - 1) / 4 : 0);
+
+    if(box_width > 0) width = box_width;
 
     if(rotation & 1u)
     {
