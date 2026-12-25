@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/sapphire.
 
-dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp LIBRARIES dos64_sapphire)
+dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp window_tests.cpp LIBRARIES dos64_sapphire)

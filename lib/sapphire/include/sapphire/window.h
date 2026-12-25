@@ -155,6 +155,40 @@ extern "C"
     /** Where a scroll bar's slider is in a @p track pixels long, and how long it is. */
     void sap_window_slider(int track, sap_scroll s, int *start, int *length);
 
+    // ----- Event queue (portable: double-click detection, press/release tracking)
+
+    /** The event queue: presses, releases, double clicks and moves, given out one at a time. The host backend
+     *  feeds it from the hardware; the components take from it. Grown from MAXVIEW's input.c (D402). */
+    typedef struct sap_event_queue sap_event_queue;
+
+    /** Creates an event queue. Returns NULL when there is no memory. */
+    sap_event_queue *sap_event_queue_new(void);
+
+    /** Frees an event queue. */
+    void sap_event_queue_free(sap_event_queue *q);
+
+    /** Sets how soon a second press must come to make a double click, in milliseconds. */
+    void sap_event_queue_double_click(sap_event_queue *q, unsigned milliseconds);
+
+    /** Feeds a key event. */
+    void sap_event_queue_key(sap_event_queue *q, uint16_t key, uint8_t modifiers, int x, int y);
+
+    /** Feeds a mouse button press at @p x, @p y, with @p buttons down after it and @p now the time in milliseconds.
+     *  A press soon after the last one near it becomes a double click. */
+    void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t now);
+
+    /** Feeds a mouse button release at @p x, @p y. */
+    void sap_event_queue_release(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers);
+
+    /** Feeds a mouse move to @p x, @p y, with @p buttons down. */
+    void sap_event_queue_move(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers);
+
+    /** Takes the next event from the queue; SAP_EVENT_NONE when empty. */
+    void sap_event_queue_next(sap_event_queue *q, sap_event *e);
+
+    /** Whether the queue has events waiting. */
+    bool sap_event_queue_empty(const sap_event_queue *q);
+
 #ifdef __cplusplus
 }
 #endif

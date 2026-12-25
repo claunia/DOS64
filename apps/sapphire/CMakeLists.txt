@@ -25,11 +25,11 @@ project(sapphire LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(sapphire main.c
+add_executable(sapphire main.c input.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"
                        "${lib}/sapphire/src/resource.c")
-target_include_directories(sapphire PRIVATE "${lib}/sapphire/include")
+target_include_directories(sapphire PRIVATE "${lib}/sapphire/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

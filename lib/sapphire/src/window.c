@@ -189,3 +189,127 @@ void sap_window_slider(int track, sap_scroll s, int *start, int *length)
     if(start) *start = 0;
     if(length) *length = 0;
 }
+
+// ----- Event queue (portable: double-click detection, press/release tracking)
+
+#define SAP_DOUBLE_NEAR 4  ///< Pixels a second press may be from the first to make a double click.
+#define SAP_EVENT_QUEUE_SIZE 16
+
+struct sap_event_queue
+{
+    sap_event events[SAP_EVENT_QUEUE_SIZE];
+    int       count, next;
+    unsigned  double_click_ms;
+    int64_t   last_press;   ///< When the last press that may start a double click came, in milliseconds.
+    int       press_x, press_y;
+    bool      down;         ///< The left button, as the events given out have it.
+    int       last_x, last_y;
+};
+
+sap_event_queue *sap_event_queue_new(void)
+{
+    sap_event_queue *q = calloc(1, sizeof(sap_event_queue));
+
+    if(!q) return NULL;
+
+    q->double_click_ms = 400;
+    q->last_press      = -100000;
+    q->last_x          = -1;
+    q->last_y          = -1;
+
+    return q;
+}
+
+void sap_event_queue_free(sap_event_queue *q)
+{
+    free(q);
+}
+
+void sap_event_queue_double_click(sap_event_queue *q, unsigned milliseconds)
+{
+    if(q) q->double_click_ms = milliseconds;
+}
+
+/** Pushes an event onto the queue, if there is room. */
+static void queue_push(sap_event_queue *q, sap_event e)
+{
+    if(q->count >= SAP_EVENT_QUEUE_SIZE) return;
+
+    q->events[q->count++] = e;
+}
+
+void sap_event_queue_key(sap_event_queue *q, uint16_t key, uint8_t modifiers, int x, int y)
+{
+    if(!q) return;
+
+    queue_push(q, (sap_event){.kind = SAP_EVENT_KEY, .x = x, .y = y, .key = key, .modifiers = modifiers});
+}
+
+void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t now)
+{
+    if(!q) return;
+
+    sap_event e = {.kind = SAP_EVENT_MOUSE, .x = x, .y = y, .buttons = buttons, .modifiers = modifiers};
+
+    /* A press soon after the last one near it is a double click. */
+    if(now - q->last_press < (int64_t)q->double_click_ms && abs(x - q->press_x) <= SAP_DOUBLE_NEAR &&
+       abs(y - q->press_y) <= SAP_DOUBLE_NEAR)
+    {
+        /* A double click ends the pair: a third press starts another. */
+        q->last_press = -100000;
+        /* Mark it as a double click by setting the high bit of the key field, which is unused for mouse events. */
+        e.key = 0x8000;
+    }
+    else
+    {
+        q->last_press = now;
+    }
+
+    q->press_x = x;
+    q->press_y = y;
+    q->down    = true;
+
+    queue_push(q, e);
+}
+
+void sap_event_queue_release(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers)
+{
+    if(!q) return;
+
+    q->down = false;
+
+    queue_push(q, (sap_event){.kind = SAP_EVENT_MOUSE, .x = x, .y = y, .buttons = buttons, .modifiers = modifiers});
+}
+
+void sap_event_queue_move(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers)
+{
+    if(!q) return;
+
+    if(x == q->last_x && y == q->last_y) return;
+
+    q->last_x = x;
+    q->last_y = y;
+
+    queue_push(q, (sap_event){.kind = SAP_EVENT_MOUSE, .x = x, .y = y, .buttons = buttons, .modifiers = modifiers});
+}
+
+void sap_event_queue_next(sap_event_queue *q, sap_event *e)
+{
+    if(!q || !e) return;
+
+    if(q->next < q->count)
+    {
+        *e = q->events[q->next++];
+
+        if(q->next >= q->count) q->count = q->next = 0;
+
+        return;
+    }
+
+    e->kind = SAP_EVENT_NONE;
+}
+
+bool sap_event_queue_empty(const sap_event_queue *q)
+{
+    return !q || q->next >= q->count;
+}
