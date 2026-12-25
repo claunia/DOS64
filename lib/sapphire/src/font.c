@@ -19,8 +19,11 @@
 
 #include "sap_ttf.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "sap_gpos.h"
 
 /* stb_truetype's internal assertions fire on floating-point rounding in its rasterizer even for
  *  sound fonts (its own comments say so); a bad font is refused by sap_ttf_check() instead, so the
@@ -40,6 +43,7 @@ typedef struct
     int      w, h;     ///< Bitmap dimensions in pixels.
     int      xoff, yoff; ///< Offset from the draw origin to the bitmap's top-left.
     int      advance;  ///< Horizontal advance to the next character, in pixels.
+    uint16_t index;    ///< The glyph index, for GPOS kerning.
     bool     valid;    ///< Whether this entry has been rasterized.
 } ttf_glyph;
 
@@ -53,8 +57,41 @@ struct sap_ttf_font
     int       ascent;        ///< Scaled ascent in pixels.
     int       descent;       ///< Scaled descent in pixels (negative).
     int       line_gap;      ///< Scaled line gap in pixels.
+    sap_gpos *gpos;          ///< GPOS kerning, NULL when the font has none.
     ttf_glyph cache[TTF_CACHE_SIZE]; ///< Per-codepoint glyph cache.
 };
+
+/** Finds a table in the font's directory; the font has passed sap_ttf_check(), so the directory is
+ *  sound. Table offsets are absolute within the file. Returns false when the table is absent. */
+static bool find_table(const unsigned char *data, size_t size, size_t font_start, const char tag[4],
+                       size_t *off, size_t *len)
+{
+    if(font_start > size || size - font_start < 12) return false;
+
+    const unsigned char *d = data + font_start;
+    uint16_t             num = (uint16_t)((uint16_t)(d[4] << 8) | d[5]);
+
+    if((size_t)num > (size - font_start - 12) / 16) return false;
+
+    for(uint16_t i = 0; i < num; i++)
+    {
+        const unsigned char *rec = d + 12 + (size_t)i * 16;
+
+        if(memcmp(rec, tag, 4) != 0) continue;
+
+        uint32_t o = ((uint32_t)rec[8] << 24) | ((uint32_t)rec[9] << 16) | ((uint32_t)rec[10] << 8) |
+                     rec[11];
+        uint32_t l = ((uint32_t)rec[12] << 24) | ((uint32_t)rec[13] << 16) | ((uint32_t)rec[14] << 8) |
+                     rec[15];
+
+        if((uint64_t)o + l > size) return false;
+
+        *off = o;
+        *len = l;
+        return true;
+    }
+    return false;
+}
 
 /** Decodes one UTF-8 codepoint from @p text, advancing @p consumed past it.
  *  Returns the codepoint, or 0xFFFD on invalid UTF-8. */
@@ -112,6 +149,8 @@ static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
     if(glyph_index < 0 || glyph_index >= font->info.numGlyphs)
         glyph_index = 0;
 
+    g->index = (uint16_t)glyph_index;
+
     int advance_width, left_side_bearing;
     stbtt_GetGlyphHMetrics(&font->info, glyph_index, &advance_width, &left_side_bearing);
     g->advance = (int)(advance_width * font->scale + 0.5f);
@@ -150,7 +189,10 @@ sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float
 
     font->data = ttf_data;
 
-    if(!stbtt_InitFont(&font->info, ttf_data, stbtt_GetFontOffsetForIndex(ttf_data, 0)))
+    int font_start = stbtt_GetFontOffsetForIndex(ttf_data, 0);
+    if(font_start < 0) font_start = 0;
+
+    if(!stbtt_InitFont(&font->info, ttf_data, font_start))
     {
         free(font);
         return NULL;
@@ -165,6 +207,11 @@ sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float
     font->line_gap    = (int)(line_gap * font->scale + 0.5f);
     font->pixel_height = (int)pixel_height;
 
+    /* GPOS kerning, when the font carries any (D269). */
+    size_t gpos_off, gpos_len;
+    if(find_table(ttf_data, ttf_size, (size_t)font_start, "GPOS", &gpos_off, &gpos_len))
+        font->gpos = sap_gpos_parse(ttf_data + gpos_off, gpos_len);
+
     return font;
 }
 
@@ -175,6 +222,7 @@ void sap_ttf_free(sap_ttf_font *font)
     for(int i = 0; i < TTF_CACHE_SIZE; i++)
         free(font->cache[i].bitmap);
 
+    sap_gpos_free(font->gpos);
     free(font);
 }
 
@@ -192,6 +240,8 @@ int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const ch
 
     bool transparent = background.a == 0;
     size_t pos = 0;
+    uint16_t prev = 0;
+    bool have_prev = false;
 
     while(pos < length)
     {
@@ -202,6 +252,13 @@ int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const ch
         pos += consumed;
 
         const ttf_glyph *g = get_glyph(font, cp);
+
+        /* GPOS kerning: the pair's x advance adjustment moves the pen before this glyph (D269). */
+        if(have_prev && font->gpos)
+        {
+            int k = sap_gpos_kern(font->gpos, prev, g->index);
+            if(k != 0) x += (int)floorf((float)k * font->scale + 0.5f);
+        }
 
         if(g->bitmap && g->w > 0 && g->h > 0)
         {
@@ -238,6 +295,8 @@ int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const ch
         }
 
         x += g->advance;
+        prev = g->index;
+        have_prev = true;
     }
 
     return x;
@@ -254,6 +313,8 @@ void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w
 
     int width = 0;
     size_t pos = 0;
+    uint16_t prev = 0;
+    bool have_prev = false;
 
     while(pos < length)
     {
@@ -264,7 +325,17 @@ void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w
         pos += consumed;
 
         const ttf_glyph *g = get_glyph(font, cp);
+
+        /* The same GPOS kerning the draw applies, so the measure matches it (D269). */
+        if(have_prev && font->gpos)
+        {
+            int k = sap_gpos_kern(font->gpos, prev, g->index);
+            if(k != 0) width += (int)floorf((float)k * font->scale + 0.5f);
+        }
+
         width += g->advance;
+        prev = g->index;
+        have_prev = true;
     }
 
     if(w) *w = width;

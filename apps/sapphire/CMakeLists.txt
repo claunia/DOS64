@@ -34,7 +34,8 @@ add_executable(sapphire main.c host.c host_api.c input.c svg.c
                        "${lib}/sapphire/src/control.c"
                        "${lib}/sapphire/src/resource.c"
                        "${lib}/sapphire/src/font.c"
-                       "${lib}/sapphire/src/ttf_check.c")
+                       "${lib}/sapphire/src/ttf_check.c"
+                       "${lib}/sapphire/src/gpos.c")
 target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
                                           "${sdk}/sapphire/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"

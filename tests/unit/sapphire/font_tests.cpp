@@ -21,6 +21,7 @@
 
 #include "sap_draw.h"
 #include "sap_ttf.h"
+#include "sap_gpos.h"
 
 namespace
 {
@@ -983,4 +984,225 @@ TEST(SapphireTtfCheck, RejectsGlyphIdArrayPastSubtable)
     put16be(d + t.cmap + 12 + 22, 0xFF00);  /* idRangeOffset[0] */
 
     EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+/* ----- GPOS kerning (D269). */
+
+/** Builds a minimal GPOS table whose single 'kern' feature has one PairPos format 1 subtable:
+ *  the pair (1,2) adjusts the advance by -100, the pair (2,1) by 50. */
+static std::vector<uint8_t> build_gpos_format1()
+{
+    std::vector<uint8_t> d(76, 0);
+    uint8_t             *p = d.data();
+
+    put16be(p + 0, 1);   /* major version */
+    put16be(p + 4, 10);  /* scriptListOffset (not modelled) */
+    put16be(p + 6, 12);  /* featureListOffset */
+    put16be(p + 8, 26);  /* lookupListOffset */
+
+    put16be(p + 12, 1);  /* featureCount */
+    memcpy(p + 14, "kern", 4);
+    put16be(p + 18, 8);  /* the feature table at 12 + 8 = 20 */
+
+    put16be(p + 22, 1);  /* lookupIndexCount */
+    put16be(p + 24, 0);  /* lookupListIndices[0] */
+
+    put16be(p + 26, 1);  /* lookupCount */
+    put16be(p + 28, 4);  /* the lookup at 26 + 4 = 30 */
+
+    put16be(p + 30, 2);  /* lookupType: pair positioning */
+    put16be(p + 34, 1);  /* subTableCount */
+    put16be(p + 36, 8);  /* the subtable at 30 + 8 = 38 */
+
+    put16be(p + 38, 1);  /* posFormat 1 */
+    put16be(p + 40, 30); /* the coverage at 38 + 30 = 68 */
+    put16be(p + 42, 4);  /* valueFormat1: xAdvance */
+    put16be(p + 46, 2);  /* pairSetCount */
+    put16be(p + 48, 18); /* pairSet0 at 38 + 18 = 56 */
+    put16be(p + 50, 24); /* pairSet1 at 38 + 24 = 62 */
+
+    put16be(p + 56, 1);              /* pairValueCount */
+    put16be(p + 58, 2);              /* secondGlyph */
+    put16be(p + 60, (uint16_t)-100); /* xAdvance */
+
+    put16be(p + 62, 1);
+    put16be(p + 64, 1);
+    put16be(p + 66, 50);
+
+    put16be(p + 68, 1);  /* coverage format 1 */
+    put16be(p + 70, 2);  /* glyphCount */
+    put16be(p + 72, 1);
+    put16be(p + 74, 2);
+
+    return d;
+}
+
+/** Builds a minimal GPOS table whose 'kern' feature has one PairPos format 2 subtable: glyphs 1
+ *  and 2 are class 1 on both sides, and the class pair (1,1) adjusts the advance by -80. */
+static std::vector<uint8_t> build_gpos_format2()
+{
+    std::vector<uint8_t> d(96, 0);
+    uint8_t             *p = d.data();
+
+    put16be(p + 0, 1);
+    put16be(p + 4, 10);
+    put16be(p + 6, 12);
+    put16be(p + 8, 26);
+
+    put16be(p + 12, 1);
+    memcpy(p + 14, "kern", 4);
+    put16be(p + 18, 8);
+
+    put16be(p + 22, 1);
+    put16be(p + 24, 0);
+
+    put16be(p + 26, 1);
+    put16be(p + 28, 4);
+
+    put16be(p + 30, 2);
+    put16be(p + 34, 1);
+    put16be(p + 36, 8);
+
+    put16be(p + 38, 2);  /* posFormat 2 */
+    put16be(p + 42, 4);  /* valueFormat1: xAdvance */
+    put16be(p + 46, 38); /* classDef1 at 38 + 38 = 76 */
+    put16be(p + 48, 48); /* classDef2 at 38 + 48 = 86 */
+    put16be(p + 50, 2);  /* class1Count */
+    put16be(p + 52, 2);  /* class2Count */
+
+    /* The class matrix at 54: four value records of two bytes; only (class 1, class 1) kerns. */
+    put16be(p + 60, (uint16_t)-80);
+
+    put16be(p + 76, 1);  /* classDef1 format 1 */
+    put16be(p + 78, 1);  /* startGlyph */
+    put16be(p + 80, 2);  /* glyphCount */
+    put16be(p + 82, 1);  /* class of glyph 1 */
+    put16be(p + 84, 1);  /* class of glyph 2 */
+
+    put16be(p + 86, 2);  /* classDef2 format 2 */
+    put16be(p + 88, 1);  /* rangeCount */
+    put16be(p + 90, 1);  /* range first */
+    put16be(p + 92, 2);  /* range last */
+    put16be(p + 94, 1);  /* range class */
+
+    return d;
+}
+
+TEST(SapphireGpos, ParsesFormat1Pairs)
+{
+    std::vector<uint8_t> d = build_gpos_format1();
+    sap_gpos            *g = sap_gpos_parse(d.data(), d.size());
+    ASSERT_NE(g, nullptr);
+
+    EXPECT_EQ(sap_gpos_kern(g, 1, 2), -100);
+    EXPECT_EQ(sap_gpos_kern(g, 2, 1), 50);
+    EXPECT_EQ(sap_gpos_kern(g, 1, 1), 0);
+    EXPECT_EQ(sap_gpos_kern(g, 3, 4), 0);
+
+    sap_gpos_free(g);
+}
+
+TEST(SapphireGpos, ParsesFormat2Classes)
+{
+    std::vector<uint8_t> d = build_gpos_format2();
+    sap_gpos            *g = sap_gpos_parse(d.data(), d.size());
+    ASSERT_NE(g, nullptr);
+
+    EXPECT_EQ(sap_gpos_kern(g, 1, 2), -80);
+    EXPECT_EQ(sap_gpos_kern(g, 2, 1), -80);
+    EXPECT_EQ(sap_gpos_kern(g, 5, 5), 0);  /* glyph 5 is in no class: class 0, which does not kern */
+
+    sap_gpos_free(g);
+}
+
+TEST(SapphireGpos, RefusesMalformedTables)
+{
+    std::vector<uint8_t> d = build_gpos_format1();
+
+    EXPECT_EQ(sap_gpos_parse(nullptr, 0), nullptr);
+    EXPECT_EQ(sap_gpos_parse(d.data(), 5), nullptr);
+    EXPECT_EQ(sap_gpos_parse(d.data(), d.size() - 10), nullptr);  /* truncated: records past the end */
+
+    std::vector<uint8_t> bad = d;
+    put16be(bad.data() + 0, 2);  /* a version the parser does not read */
+    EXPECT_EQ(sap_gpos_parse(bad.data(), bad.size()), nullptr);
+
+    sap_gpos_free(nullptr);
+}
+
+/** A fixture with the Arimo outline font at 16 pixels, which carries GPOS kerning. */
+class SapphireFontKern : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+};
+
+TEST_F(SapphireFontKern, KernPairsTightenTheAdvance)
+{
+    ASSERT_NE(font, nullptr);
+
+    int wA = 0, wV = 0, wAV = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &wA, &h);
+    sap_ttf_measure(font, "V", 1, &wV, &h);
+    sap_ttf_measure(font, "AV", 2, &wAV, &h);
+
+    EXPECT_LT(wAV, wA + wV) << "Arimo kerns A+V by -152 font units";
+}
+
+TEST_F(SapphireFontKern, UnkernedPairsKeepTheirAdvances)
+{
+    ASSERT_NE(font, nullptr);
+
+    int wA = 0, wAA = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &wA, &h);
+    sap_ttf_measure(font, "AA", 2, &wAA, &h);
+
+    EXPECT_EQ(wAA, 2 * wA) << "Arimo does not kern A+A";
+}
+
+TEST_F(SapphireFontKern, DrawAdvancesByTheMeasuredWidth)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface ts;
+    sap_colour  white{0xFF, 0xFF, 0xFF, 0xFF};
+    sap_colour  none{0, 0, 0, 0};
+
+    int w = 0, h = 0;
+    sap_ttf_measure(font, "AV", 2, &w, &h);
+
+    int end = sap_ttf_draw_text(font, &ts.surface, 0, 0, "AV", 2, white, none);
+    EXPECT_EQ(end, w) << "the draw and the measure apply the same kerning";
+}
+
+TEST_F(SapphireFontKern, NoKerningWithoutGpos)
+{
+    /* Atascii Basic carries no GPOS table: pairs keep their plain advances. */
+    std::vector<unsigned char> data = load_font("Atascii-Basic.ttf");
+    ASSERT_FALSE(data.empty());
+
+    sap_ttf_font *f = sap_ttf_init(data.data(), data.size(), 8.0f);
+    ASSERT_NE(f, nullptr);
+
+    int wA = 0, wV = 0, wAV = 0, h = 0;
+    sap_ttf_measure(f, "A", 1, &wA, &h);
+    sap_ttf_measure(f, "V", 1, &wV, &h);
+    sap_ttf_measure(f, "AV", 2, &wAV, &h);
+
+    EXPECT_EQ(wAV, wA + wV);
+
+    sap_ttf_free(f);
 }

@@ -20,11 +20,12 @@
  * @file fuzz_ttf.c
  * @brief libFuzzer target for Sapphire's TrueType font table check and stb_truetype (D269).
  *
- * Feeds arbitrary bytes to sap_ttf_check(), and when the check passes, to stb_truetype itself,
- * checking that a corrupt font is refused without crashing either. Built on the host with:
+ * Feeds arbitrary bytes to sap_ttf_check(), and when the check passes, to stb_truetype itself and
+ * to the GPOS kerning parser, checking that a corrupt font is refused without crashing any of
+ * them. Built on the host with:
  *
  *   clang -fsanitize=fuzzer,address -I third_party/stb -I lib/sapphire/src \
- *       tests/fuzz/fuzz_ttf.c lib/sapphire/src/ttf_check.c -o fuzz_ttf
+ *       tests/fuzz/fuzz_ttf.c lib/sapphire/src/ttf_check.c lib/sapphire/src/gpos.c -o fuzz_ttf
  *
  * Run with: ./fuzz_ttf -max_len=1048576 corpus/
  */
@@ -32,8 +33,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "sap_ttf.h"
+#include "sap_gpos.h"
 
 /* As in lib/sapphire/src/font.c: stb_truetype's internal assertions fire on fp rounding in its
  *  rasterizer even for sound fonts, so they are disabled and a bad font is refused by the check
@@ -45,6 +48,32 @@
 
 /** The largest glyph bitmap rasterized while fuzzing, so a hostile font cannot exhaust memory. */
 #define FUZZ_MAX_BITMAP (128 * 128)
+
+/** Finds a table in the font's directory; the font has passed sap_ttf_check(), so it is sound. */
+static bool find_table(const uint8_t *data, size_t size, const char tag[4], size_t *off, size_t *len)
+{
+    if(size < 12) return false;
+
+    uint16_t num = (uint16_t)((data[4] << 8) | data[5]);
+    if((size_t)num > (size - 12) / 16) return false;
+
+    for(uint16_t i = 0; i < num; i++)
+    {
+        const uint8_t *rec = data + 12 + (size_t)i * 16;
+        if(memcmp(rec, tag, 4) != 0) continue;
+
+        uint32_t o = ((uint32_t)rec[8] << 24) | ((uint32_t)rec[9] << 16) | ((uint32_t)rec[10] << 8) |
+                     rec[11];
+        uint32_t l = ((uint32_t)rec[12] << 24) | ((uint32_t)rec[13] << 16) | ((uint32_t)rec[14] << 8) |
+                     rec[15];
+        if((uint64_t)o + l > size) return false;
+
+        *off = o;
+        *len = l;
+        return true;
+    }
+    return false;
+}
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
@@ -81,6 +110,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
         uint8_t bitmap[FUZZ_MAX_BITMAP];
         stbtt_MakeGlyphBitmap(&info, bitmap, w, h, w, scale, scale, glyph);
+    }
+
+    /* The GPOS kerning parser, when the font carries a GPOS table: it must not crash either. */
+    size_t gpos_off, gpos_len;
+    if(find_table(data, size, "GPOS", &gpos_off, &gpos_len))
+    {
+        sap_gpos *gpos = sap_gpos_parse(data + gpos_off, gpos_len);
+        if(gpos)
+        {
+            for(uint16_t a = 0; a < 64; a++)
+                for(uint16_t b = 0; b < 64; b++)
+                    (void)sap_gpos_kern(gpos, a, b);
+            sap_gpos_free(gpos);
+        }
     }
 
     return 0;
