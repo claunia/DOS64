@@ -174,11 +174,14 @@ extern "C"
 
     /* ----- List boxes (host-side). */
 
-    /** A list box's state. The object's text holds the lines, separated by \n. */
+    /** A list box's state. The object's text holds the lines, separated by \n.
+     *  When paint is not NULL, the host calls it for each visible line instead of drawing the text. */
     typedef struct
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        void (*paint)(int x, int y, int w, int h, int line, void *data);
+        void *paint_data;
     } sap_list;
 
     /* ----- Alert icons. */

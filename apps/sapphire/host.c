@@ -451,6 +451,63 @@ static sap_object *find_parent(sap_object *root, sap_object *obj)
     return NULL;
 }
 
+/** Carries out one request. Returns false when the program ended (SAP_MSG_EXIT or the pipe closed). */
+static bool dispatch(host_program *p);
+
+/** Drains pending draw commands from the request pipe. Called after a paint callback returns: the callback, running
+ *  in the program's memory (D403), sent draw commands through the pipe, and this carries them out. Only
+ *  fire-and-forget commands are safe in a paint callback — one that waits for a response deadlocks, for the host is
+ *  inside the callback and cannot answer until it returns, so the callback never returns and this is never reached. */
+static void drain_draw_commands(host_program *p)
+{
+    while(dos64_pipe_waiting(p->request) >= (int64_t)sizeof(sap_msg_request_header))
+    {
+        if(!dispatch(p)) break;
+    }
+}
+
+/** Recursively walks a tree and calls the paint callback of every SAP_OBJ_LIST that has one, for each visible line.
+ *  After each callback returns, drains the pipe to carry out the draw commands the callback sent. */
+static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy)
+{
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
+
+    int ax = ox + obj->x;
+    int ay = oy + obj->y;
+
+    if(obj->kind == SAP_OBJ_LIST && obj->value)
+    {
+        sap_list *l = (sap_list *)obj->value;
+
+        if(l->paint)
+        {
+            int visible = (obj->h - 4) / 16;
+            if(visible < 1) visible = 1;
+
+            int lines = 0;
+            if(obj->text)
+            {
+                lines = 1;
+                for(const char *t = obj->text; *t; t++)
+                    if(*t == '\n') lines++;
+            }
+
+            for(int i = 0; i < visible && l->top + i < lines; i++)
+            {
+                int line = l->top + i;
+                int lx   = ax + 2;
+                int ly   = ay + 2 + i * 16;
+
+                l->paint(lx, ly, obj->w - 4, 16, line, l->paint_data);
+                drain_draw_commands(p);
+            }
+        }
+    }
+
+    for(sap_object *c = obj->child; c; c = c->next)
+        run_paint_callbacks(p, c, ax, ay);
+}
+
 /** Draws a dialog tree centered on the screen. Returns the dialog's outer rectangle. */
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
@@ -486,6 +543,10 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     /* Draw the controls, relative to the dialog's content origin. */
     for(sap_object *c = tree->child; c; c = c->next)
         sap_tree_draw(&p->screen, &p->font, &p->theme, c, x + 8, y + 26);
+
+    /* Call the custom painters of any list boxes, and carry out the draw commands they send (D403). */
+    for(sap_object *c = tree->child; c; c = c->next)
+        run_paint_callbacks(p, c, x + 8, y + 26);
 
     /* Present. */
     dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,

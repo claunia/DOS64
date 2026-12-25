@@ -100,11 +100,22 @@ extern "C"
 
     /** A list box's state, for SAP_OBJ_LIST objects. The program allocates one of these, initializes it, and sets
      *  the object's value to point to it. The object's text holds the lines, separated by \n. The host reads and
-     *  updates this in the program's memory (D403). */
+     *  updates this in the program's memory (D403).
+     *
+     *  When @p paint is not NULL, the host calls it for each visible line instead of drawing the text itself. The
+     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings; the host drains the
+     *  pipe after the callback returns. The callback must only use fire-and-forget draw commands (draw_text,
+     *  draw_fill, draw_bitmap, ...): a command that waits for a response (get_pixel, text_measure) deadlocks, for
+     *  the host is inside the callback and cannot answer until it returns. */
     typedef struct
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        /** Custom painter for a line. @p x, @p y, @p w, @p h are the absolute screen coordinates of the line's
+         *  cell; @p line is the line's index; @p data is this struct's paint_data. The callback draws through the
+         *  sap_draw_* bindings using the program's own sap_handle. */
+        void (*paint)(int x, int y, int w, int h, int line, void *data);
+        void *paint_data;  ///< Passed to paint as its last argument.
     } sap_list;
 
     /** Registers the program's menu bar with the host (D404). @p tree is the root of the program's menu tree, which
