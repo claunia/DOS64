@@ -18,7 +18,7 @@
  */
 /**
  * @file main.c
- * @brief SAPPHIRE: the host of Sapphire, DOS64's library for graphical programs (D343, D402).
+ * @brief SAPPHIRE: the host of Sapphire, DOS64's library for graphical programs (D343, D402, D403).
  *
  * SAPPHIRE.EXE holds Sapphire's components (drawing, windows and events, controls and resources, from lib/sapphire)
  * and runs the programs, which reach them through Sapphire's bindings (sdk/sapphire) over in-process pipes (D253).
@@ -29,14 +29,21 @@
  * public symbols (sap_draw_*, sap_window_*), marshaling calls over the pipe instead of drawing directly. The two
  * are in separate binaries that communicate through the protocol of sdk/sapphire/sap_protocol.h.
  *
- * .APP loading (PE subsystem 5341h, D343) is a separate milestone task; for now the host loop is driven by the
- * integration test in tests/unit/sapphire/.
+ * A .APP is a PE32+ image of the sapphire subsystem (5341h, D343), which COMMAND.COM does not run. SAPPHIRE maps it
+ * into its own address space with DOS64_SYS_LOAD_MODULE (D403), starts a C11 thread at its entry point, and runs
+ * the host's message loop until the program ends.
  */
 
 #include <stdio.h>
 #include <string.h>
 
 #include <dos64.h>
+
+#include "sap_draw.h"
+
+#include "app.h"
+
+#define DEFAULT_APP "C:\\DOS64\\MAXVIEW.APP"
 
 static void usage(void)
 {
@@ -47,18 +54,77 @@ static void usage(void)
            "they are started from MAXVIEW or with SAPPHIRE NAME.APP.\n");
 }
 
+/** Sets up the display and maps it; gives the pixel format. False when no graphics mode is there. */
+static bool screen_open(void **pixels, int *width, int *height, int *pitch, sap_pixel_format *format,
+                        dos64_video_state *saved)
+{
+    dos64_video_map map;
+
+    dos64_video_save_restore(saved, 1);
+
+    /* The display itself, 32 bits a pixel, is best: the components draw in RGBA. */
+    if(dos64_video_set_mode(DOS64_VIDEO_NATIVE, 0) >= 0 && dos64_video_map_screen(&map) >= 0 &&
+       map.bits_per_pixel == 32)
+    {
+        *pixels = map.address;
+        *width  = map.width;
+        *height = map.height;
+        *pitch  = (int)map.pitch;
+        *format = SAP_PIXEL_RGBA;
+        return true;
+    }
+
+    /* Fall back to VESA 640x480 in 256 colours, which the components draw indexed. */
+    if(dos64_video_set_mode(DOS64_VIDEO_VESA_640X480, 0) >= 0 && dos64_video_map_screen(&map) >= 0 &&
+       map.bits_per_pixel == 8)
+    {
+        *pixels = map.address;
+        *width  = map.width;
+        *height = map.height;
+        *pitch  = (int)map.pitch;
+        *format = SAP_PIXEL_INDEXED;
+        return true;
+    }
+
+    dos64_video_save_restore(saved, 0);
+    return false;
+}
+
 int main(int argc, char **argv)
 {
+    const char *app_path = DEFAULT_APP;
+
     for(int i = 1; i < argc; i++)
+    {
         if(!strcmp(argv[i], "/?"))
         {
             usage();
             return 0;
         }
 
-    /* TODO(D343): set up the display, load .APP files as coroutines (D084 threads), run the host message loop.
-     * The components are in lib/sapphire; the host dispatches protocol messages from sdk/sapphire/sap_protocol.h
-     * to them. Programs link the bindings (sdk/sapphire), never the components. */
-    printf("SAPPHIRE: not yet implemented (.APP loading is a separate task, D343).\n");
-    return 1;
+        app_path = argv[i];
+    }
+
+    void             *pixels;
+    int              width, height, pitch;
+    sap_pixel_format format;
+    dos64_video_state saved;
+
+    if(!screen_open(&pixels, &width, &height, &pitch, &format, &saved))
+    {
+        fprintf(stderr, "SAPPHIRE: no graphics mode is available.\n");
+        return 1;
+    }
+
+    int result = app_run(app_path, pixels, width, height, pitch, format);
+
+    dos64_video_save_restore(&saved, 0);
+
+    if(result < 0)
+    {
+        fprintf(stderr, "SAPPHIRE: cannot run %s (error %d).\n", app_path, result);
+        return 1;
+    }
+
+    return result;
 }

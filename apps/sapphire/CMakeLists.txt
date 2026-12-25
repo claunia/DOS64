@@ -27,7 +27,7 @@ project(sapphire LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(sapphire main.c host.c input.c
+add_executable(sapphire main.c app.c host.c input.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"

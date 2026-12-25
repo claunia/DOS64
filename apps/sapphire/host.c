@@ -41,7 +41,7 @@
 
 #include "host.h"
 
-/** The pipes the bindings look for; set before a program's coroutine starts, cleared when it ends. */
+/** The pipes the bindings look for; set by app.c before a program's thread starts, cleared when it ends. */
 dos64_pipe *sap_host_request_pipe  = NULL;
 dos64_pipe *sap_host_response_pipe = NULL;
 
@@ -255,7 +255,7 @@ static bool dispatch(host_program *p)
 }
 
 int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pixels, int width, int height,
-                     int pitch)
+                     int pitch, sap_pixel_format format)
 {
     host_program p = {0};
 
@@ -266,20 +266,11 @@ int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pix
     p.screen_height  = height;
     p.screen_pitch   = pitch;
 
-    sap_surface_init(&p.screen, screen_pixels, pitch, width, height, SAP_PIXEL_RGBA);
-
-    /* Give the bindings the pipes. */
-    sap_host_request_pipe  = request;
-    sap_host_response_pipe = response;
-
-    /* TODO(D402): start the program's coroutine here; it calls sap_init() and runs. */
+    sap_surface_init(&p.screen, screen_pixels, pitch, width, height, format);
 
     /* The message loop: carry out requests until the program ends. */
     while(dispatch(&p))
         ;
-
-    sap_host_request_pipe  = NULL;
-    sap_host_response_pipe = NULL;
 
     return 0;
 }

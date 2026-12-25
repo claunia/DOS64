@@ -26,16 +26,22 @@
 
 #include <dos64/pipe.h>
 
+#include "sap_draw.h"
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
+    /** The pipes the bindings look for; set by app.c before a program's thread starts, cleared when it ends. */
+    extern dos64_pipe *sap_host_request_pipe;
+    extern dos64_pipe *sap_host_response_pipe;
+
     /** Runs the host's message loop for one program: reads requests from @p request, carries them out with the
      *  components, and writes answers to @p response, until the program ends. @p screen_pixels is the display's
-     *  framebuffer, @p width by @p height pixels, @p pitch bytes a row. */
+     *  framebuffer, @p width by @p height pixels, @p pitch bytes a row, in the format @p format. */
     int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pixels, int width, int height,
-                         int pitch);
+                         int pitch, sap_pixel_format format);
 
 #ifdef __cplusplus
 }
