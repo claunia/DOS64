@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+#
+# Builds SAPPHIRE.EXE, the host of Sapphire, DOS64's library for graphical programs (D343, D402).
+# The components are in lib/sapphire; the host links them and serves the programs' bindings.
+
+cmake_minimum_required(VERSION 3.25)
+project(sapphire LANGUAGES C)
+
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(sapphire main.c
+                       "${lib}/sapphire/src/draw.c"
+                       "${lib}/sapphire/src/window.c"
+                       "${lib}/sapphire/src/control.c"
+                       "${lib}/sapphire/src/resource.c")
+target_include_directories(sapphire PRIVATE "${lib}/sapphire/include")
+target_compile_options(sapphire PRIVATE -Wall -Wextra)
+set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

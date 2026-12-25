@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# lib/sapphire: Sapphire, DOS64's library for graphical programs, under the SDK runtime's licence so that any program
+# may use it (D251, D269, D402). The components (drawing, windows and events, controls and resources) live here and
+# are linked into SAPPHIRE.EXE, the host that runs Sapphire's programs; programs built with the SDK carry only the
+# bindings in sdk/libdos64/sapphire.c, never the components. The host builds this library for the unit tests.
+
+add_library(dos64_sapphire STATIC src/draw.c src/window.c src/control.c src/resource.c)
+target_include_directories(dos64_sapphire PUBLIC include)

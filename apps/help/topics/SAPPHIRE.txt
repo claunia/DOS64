@@ -1,0 +1,22 @@
+.topic SAPPHIRE
+.title SAPPHIRE
+Starts SAPPHIRE, the host of Sapphire, DOS64's library for graphical
+programs, which gives programs drawing, windows, menus, dialogs, events
+and resources, as GEM's VDI and AES gave theirs.
+
+SAPPHIRE [program.APP]
+
+Started alone, SAPPHIRE runs MAXVIEW, the Desktop, as GEM.EXE ran its
+Desktop. Started with a program, SAPPHIRE NAME.APP, it runs that program.
+Sapphire's programs are .APP files and its accessories .ACC files, which
+COMMAND.COM does not run: they are started from MAXVIEW or with SAPPHIRE
+NAME.APP at the prompt or in a batch file. MAXVIEW.EXE, the one exception,
+is a console program that starts SAPPHIRE with itself when typed at the
+prompt.
+
+Sapphire's programs carry only the bindings, the small library they link;
+the components (drawing, windows and events, controls and resources) live
+in SAPPHIRE.EXE, which programs never carry. Several programs share the
+screen at once, each in a window of its own, the top one getting the keys.
+
+Related: <MAXVIEW>, <COMMAND>
