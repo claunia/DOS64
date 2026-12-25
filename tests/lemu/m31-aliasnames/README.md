@@ -2,8 +2,10 @@
 
 Checks D392's rule on DOS64: a long name with characters the active code page lacks is listed by its 8.3 alias, never
 with `?` for them, and that alias finds the entry; once a code page that has the characters is active, the real name is
-listed. The names are on an ext4 disk read by EXT4.IFS, but the rule is COMMAND.COM's and the VDM's, whatever the file
-system: the FSD gives the name in UTF-8 as it is, with its alias.
+listed. COMMAND.COM's listings, DOS64's programs that show the files they find (XCOPY, ATTRIB, FIND, FC, MD5DEEP,
+DELTREE, REPLACE, BACKUP, RESTORE) and DOS programs in the VDM, through [DIRLIST.COM](../../programs16/dirlist.S) in
+`C:\TESTS`, follow it. The names are on an ext4 disk read by EXT4.IFS, but the rule is the programs' and the VDM's,
+whatever the file system: the FSD gives the name in UTF-8 as it is, with its alias.
 
 [mkdisk.sh](mkdisk.sh) makes `m31-aliasnames-greek.img`: MBR, one partition of type 83h, ext4, label `GREEK`, holding
 `Αλφα.txt` (`Hello from Greek`), `Ελληνικά\Βήτα.txt` (`Beta inside`) and `Plain.txt`, all dated 2026-12-25 12:00 UTC.
@@ -38,9 +40,30 @@ which shows bytes above 7Fh as dots.
    `DIR D:\` lists `Ελληνικά` and `Αλφα.txt`, TREE `/F D:\` the same with `Βήτα.txt` below `Ελληνικά`, and
    `DIR /S /B D:\` gives `D:\Ελληνικά\Βήτα.txt`, headers `Directory of  D:\Ελληνικά\*.TXT`.
 5. **Back to 437.** `COUNTRY 001`, `CHCP 437`, `DIR /S /B D:\`: the aliases again, as in step 3.
-6. `vm-power quit`.
+6. **XCOPY.** `XCOPY D:\ C:\GL\ /S /L /F` lists `D:\Plain.txt -> C:\GL\Plain.txt`, `D:\__Φα~1.TXT ->
+   C:\GL\__Φα~1.TXT` and `D:\______~1\__τα~1.TXT -> C:\GL\______~1\__τα~1.TXT` and makes nothing; `XCOPY D:\ C:\GR\
+   /S /F` the same with `C:\GR`, then `3 File(s) copied`, and `XCOPY D:\ C:\GQ\ /S` lists the sources alone.
+7. **ATTRIB, FIND, FC, MD5DEEP.** `C:\DOS64\ATTRIB C:\GR\*.* /S` lists `C:\GR\Plain.txt`, `C:\GR\__Φα~1.TXT` and
+   `C:\GR\______~1\__τα~1.TXT`, each with `A`; `FIND /C "e" D:\*.TXT` heads `D:\PLAIN.TXT: 0` and
+   `D:\__Φα~1.TXT: 1`; `FC D:\*.TXT C:\GR\` says `Comparing files D:\__Φα~1.TXT and C:\GR\__Φα~1.TXT`;
+   `MD5DEEP -r -b C:\GR` ends its lines with `Plain.txt`, `__Φα~1.TXT` and `__τα~1.TXT`, and `MD5DEEP -r -l GR` with
+   `GR\______~1\__τα~1.TXT`.
+8. **REPLACE, BACKUP, RESTORE, DELTREE.** `REPLACE D:\*.TXT C:\GR /P` asks `Replace C:\GR\__Φα~1.TXT? (Y/N)`; after `MD
+   C:\GA`, `REPLACE D:\*.TXT C:\GA /A` shows `Adding C:\GA\__Φα~1.TXT`. `BACKUP C:\GR\*.* C:\BK /S` lists
+   `\GR\__Φα~1.TXT` and `\GR\______~1\__τα~1.TXT`, and `RESTORE C:\BK C:\GR\*.* /S /D` the same. `DELTREE /Y
+   C:\GR\______~1`, then `RESTORE C:\BK C:\GR\*.* /S` lists `\GR\______~1\__τα~1.TXT`, made again. `DELTREE C:\GR\*.*`
+   asks `Delete file "C:\GR\__Φα~1.TXT"? [yn]` and `Delete directory "C:\GR\______~1" and all its subdirectories?
+   [yn]` (answer N), and `DELTREE /Y C:\GA\*.*` shows `Deleting C:\GA\__Φα~1.TXT...`.
+9. **DOS programs.** `C:\TESTS\DIRLIST D:\*.*` lists `LOST_F~1 <DIR>`, `PLAIN.TXT: Plain`, `__Φα~1.TXT: Hello from
+   Greek` and `______~1 <DIR>`: the alias in code page 437's bytes, which opens the file. `C:\TESTS\DIRLIST /L D:\*.*`
+   lists `lost+found (LOST_F~1)`, `Plain.txt` and the aliases alone, and `C:\TESTS\DIRLIST D:\______~1\*.*` gives
+   `__τα~1.TXT: Beta inside`. After `NLSFUNC`, `COUNTRY 030` and `CHCP 737`, `C:\TESTS\DIRLIST /L D:\*.*` lists
+   `Αλφα.txt (ΑΛΦΑ.TXT): Hello from Greek` and `Ελληνικά (ΕΛΛΗΝΙΚΑ) <DIR>`, opened by the long names, and
+   `C:\DOS64\ATTRIB D:\*.* /S` gives `D:\Ελληνικά\Βήτα.txt`.
+10. `vm-power quit`.
 
-Run on 2026-12-25 with the uefi-debug build: every step as written.
+Run on 2026-12-25 with the uefi-debug build: steps 1 to 5 as written. Steps 6 to 9 on 2026-12-25 (KVM=0, as the host's
+KVM failed to start VMs that day): every step as written.
 
 ## Cleaning up
 
