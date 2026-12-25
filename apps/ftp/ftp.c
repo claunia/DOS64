@@ -416,6 +416,7 @@ static int connect_once(void)
     }
 
     connected = true;
+    printf("Connected to %s.\n", server_name);
 
     if(tls_mode == TLS_IMPLICIT && !(control.tls = secure(control.socket, false, &retry)))
     {
@@ -490,7 +491,6 @@ static void open_connection(const char *host, const char *port_text)
 
     snprintf(server_name, sizeof(server_name), "%s", host);
     server_port = (uint16_t)port;
-    printf("Connected to %s.\n", host);
 
     int r = connect_once();
 
