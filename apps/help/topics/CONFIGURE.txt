@@ -134,7 +134,8 @@ File systems      When C:\DOS64 has file system drivers, .IFS files: those
                   drive's driver stays checked, as DOS64 starts with it.
                   UDF.IFS's line goes before CDFS.IFS's. NFS.IFS, the NFS
                   client, is one of them; its settings are <NFS.INI>'s.
-                  AFP.IFS, the AFP client, is another, which has none.
+                  AFP.IFS, the AFP client, is another, which has none, and
+                  so is VBOXSF.IFS, VirtualBox's shared folders.
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
                   says.

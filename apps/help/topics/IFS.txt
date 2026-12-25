@@ -48,13 +48,16 @@ A network's file system driver, such as the network client <SMB.IFS>, the
 NFS client <NFS.IFS> or the AFP client <AFP.IFS>, reads no disk: it
 connects servers' shares, which NET USE gives drive letters, and which
 names such as \\SERVER\SHARE reach without one where they are SMB's.
+<VBOXSF.IFS> connects the folders VirtualBox shares with its virtual
+machine in the same way.
 
 DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
-offers the file system drivers in C:\DOS64 to load at start-up, NFS.IFS
-and AFP.IFS among them, and the network client SMB.IFS with the network.
+offers the file system drivers in C:\DOS64 to load at start-up, NFS.IFS,
+AFP.IFS and VBOXSF.IFS among them, and the network client SMB.IFS with the
+network.
 
 Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>, <SMB.IFS>,
-<NFS.IFS>, <AFP.IFS>, <FAT.IFS>, <EXFAT.IFS>, <CDFS.IFS>
+<NFS.IFS>, <AFP.IFS>, <VBOXSF.IFS>, <FAT.IFS>, <EXFAT.IFS>, <CDFS.IFS>
 .page Examples
   IFS=C:\DOS64\FAT.IFS
   IFS=C:\DOS64\EXFAT.IFS

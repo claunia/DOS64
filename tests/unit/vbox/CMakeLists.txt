@@ -25,3 +25,17 @@ dos64_add_unit_test(vbox_tests
     SOURCES hgcm_tests.cpp "${vbox}/hgcm.c" "${vbox}/shflcall.c"
     LIBRARIES dos64_base)
 target_include_directories(vbox_tests PRIVATE "${vbox}")
+
+# VBOXSF.IFS through the kernel's router, made from its exports as the kernel makes a loaded FSD, with drivers/fs's
+# adapter; the test gives the FSH_* helpers and dos64k_* functions the driver and the router call, the PCI bus with
+# the VMM device, and the request port the fake's in vmmport.c's place.
+set(kernel "${PROJECT_SOURCE_DIR}/kernel")
+
+dos64_add_unit_test(vboxsfifs_tests
+    SOURCES vboxsfifs_tests.cpp "${vbox}/vboxsf.c" "${vbox}/hgcm.c" "${vbox}/shflcall.c" "${vbox}/vboxsffs.c"
+            "${kernel}/src/fs/ifs.c" "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c"
+    LIBRARIES dos64_base dos64_fs dos64_nls)
+target_include_directories(vboxsfifs_tests PRIVATE "${vbox}" "${kernel}/src" "${kernel}/include"
+                                                   "${PROJECT_SOURCE_DIR}/drivers/fs")
+target_compile_definitions(vboxsfifs_tests PRIVATE DOS64_KERNEL_BUILD=1)
+target_compile_options(vboxsfifs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)

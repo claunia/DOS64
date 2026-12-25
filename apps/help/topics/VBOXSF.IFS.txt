@@ -1,0 +1,80 @@
+.topic VBOXSF.IFS
+.title VBOXSF.IFS (VirtualBox shared folders)
+VBOXSF.IFS is a file system driver that connects the folders VirtualBox
+shares with its virtual machine as drives. It talks to VirtualBox through
+the machine's VirtualBox device (the VMM device), not through the network:
+no network card is needed. NET USE gives a folder a drive letter, naming
+it vboxsf://folder; NET VIEW vboxsf:// lists the folders VirtualBox
+shares.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]VBOXSF.IFS
+
+VBOXSF.IFS takes no parameters: the folder is the one NET USE names.
+
+It loads only in a VirtualBox virtual machine, which has the VirtualBox
+device; elsewhere it says so and does not stay. It needs VirtualBox 3.0 or
+later; VirtualBox 6.0 and later tell which folders to mount by themselves
+and on which letter.
+.page Notes
+A folder is shared in VirtualBox's settings of the virtual machine, under
+Shared Folders, or with VBoxManage sharedfolder add, which give it a name:
+that name, in any case, is the one NET USE takes. NET USE X:
+vboxsf://folder connects it; a directory below the folder may follow,
+vboxsf://folder/dir, and is then the drive's root. A character DOS cannot
+type, or a blank, may be written %XX, each of its UTF-8 bytes in
+hexadecimal, and each % is typed twice at COMMAND.COM's prompt and in
+batch files.
+
+VBOXSF.IFS mounts no folder by itself, not even those VirtualBox marks to
+mount automatically: NET VIEW vboxsf:// shows which they are, and the
+letter VirtualBox suggests, and NET USE lines in AUTOEXEC.BAT connect them
+at start-up.
+
+Files:
+* Names are the host's, in Unicode, shown in the code page. Each long name
+  has an 8.3 alias: a Windows host's own 8.3 name where it gives one, else
+  one made as Windows makes them. A name DOS cannot take, such as a Linux
+  or macOS file with a colon, a question mark or a backslash in its name,
+  is shown by its alias alone. Names are found without regard to case,
+  even on a host that keeps two names differing only in case: each has an
+  alias of its own.
+* Attributes are those the host gives: on a Windows host its own, on Linux
+  and macOS directories are D, files A, and a file anyone may not write is
+  read-only (R). ATTRIB +R takes away the write permissions of the file on
+  a Linux or macOS host, -R gives the owner's back.
+* Times are the host's, shown in local time, in the time zone TZ sets.
+* A folder VirtualBox shares read-only refuses every change.
+
+Sharing and locks:
+* Sharing modes go to VirtualBox, which a Windows host enforces on its own
+  programs too.
+* Locks are the host's file locks, on the open that took them; a host that
+  keeps none leaves DOS64's own locks among its programs.
+
+A folder is reached by its drive letter alone: names such as \\SERVER\SHARE
+are SMB's, the shares of Windows servers, never VirtualBox's folders, not
+even \\VBOXSVR\folder, the name Windows guests give them.
+
+NET TIME and NET PASSWORD have nothing to ask VirtualBox's host.
+
+Related: <NET>, <SMB.IFS>, <NFS.IFS>, <AFP.IFS>, <IFS>, <DEVLOAD>, <ATTRIB>,
+<SHARING>
+.page Examples
+  IFS=C:\DOS64\VBOXSF.IFS
+    In CONFIG.SYS: loads the driver of VirtualBox's shared folders.
+
+  NET USE V: vboxsf://Projects
+    With VBOXSF.IFS loaded, makes the folder VirtualBox shares as Projects
+    drive V:.
+
+  NET USE V: vboxsf://Projects/2026/Reports
+    Connects the directory 2026\Reports of the folder Projects as the
+    drive's root.
+
+  NET VIEW vboxsf://
+    Lists the folders VirtualBox shares.
+
+  NET USE V: /DELETE
+    Disconnects drive V:.

@@ -109,6 +109,13 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/afp/AFP.IFS" DESTINATION DOS64/AFP.IFS DEPENDS sdk-program-afp)
 endif()
 
+# VirtualBox's shared folders, an installable file system (D392, D400): VBOXSF.IFS in \DOS64, for IFS= or DEVLOAD.
+if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(vboxsf "${PROJECT_SOURCE_DIR}/drivers/vbox" VBOXSF.IFS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/vboxsf/VBOXSF.IFS" DESTINATION DOS64/VBOXSF.IFS
+                     DEPENDS sdk-program-vboxsf)
+endif()
+
 # Realtek's firmware for RTL8125.SYS and RTL8168.SYS, unmodified from linux-firmware, with Realtek's licence beside
 # it (D134).
 set(firmware "${PROJECT_SOURCE_DIR}/third_party/linux-firmware")
