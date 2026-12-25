@@ -24,7 +24,9 @@
  * path, made whole from the emulated DOS's current drive and directory. Those that leave DOSBox's DOS something to
  * keep, an open file or a current directory, find the file's short name and let DOSBox's DOS do the rest, so handles
  * and directories are DOSBox's as for any other function. Names are in the DOS code page in the emulated machine and
- * in UTF-8 on DOS64. Times on DOS64 are local, and FILETIMEs carry them as they are.
+ * in UTF-8 on DOS64; a long name the code page does not spell is given by its 8.3 alias, which the program can give
+ * back, and not with ? for what the code page lacks (D392). Times on DOS64 are local, and FILETIMEs carry them as they
+ * are.
  */
 
 #include "lfn.h"
@@ -66,6 +68,10 @@ std::string to_utf8(const std::string &dos) { return dos_to_utf8(dos, DosStringC
 
 std::string to_dos(const std::string &utf8)
 { return utf8_to_dos(utf8, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple); }
+
+/** A name in the code page, or empty when the code page does not spell every character of it. */
+std::string to_dos_exactly(const std::string &utf8)
+{ return utf8_to_dos(utf8, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::EmptyString); }
 
 std::string read_string(PhysPt address)
 {
@@ -124,6 +130,44 @@ int64_t other_form(uint64_t function, const std::string &path, std::string &out)
 
     if(result >= 0) out = buffer;
     return result;
+}
+
+/**
+ * A long DOS64 path in the code page: each of its names the code page does not spell given by its alias, from the
+ * short form of @p path, of which @p long_path is the long one.
+ */
+std::string dos_path(const std::string &long_path, const std::string &path)
+{
+    std::string exact = to_dos_exactly(long_path), short_path;
+
+    if(!exact.empty() || long_path.empty()) return exact;
+
+    if(other_form(DOS64_SYS_SHORT_NAME, path, short_path) < 0) return to_dos(long_path);
+
+    if(std::count(long_path.begin(), long_path.end(), '\\') != std::count(short_path.begin(), short_path.end(), '\\'))
+        return to_dos(short_path);
+
+    std::string out;
+    size_t      long_at = 0, short_at = 0;
+
+    for(;;)
+    {
+        const size_t      long_end  = std::min(long_path.find('\\', long_at), long_path.size());
+        const size_t      short_end = std::min(short_path.find('\\', short_at), short_path.size());
+        const std::string name      = to_dos_exactly(long_path.substr(long_at, long_end - long_at));
+
+        out += long_end == long_at ? std::string{}
+               : !name.empty()     ? name
+                                   : to_dos(short_path.substr(short_at, short_end - short_at));
+
+        if(long_end == long_path.size()) break;
+
+        out += '\\';
+        long_at  = long_end + 1;
+        short_at = short_end + 1;
+    }
+
+    return out;
 }
 
 uint16_t packed_date(const dos64_time &t)
@@ -235,13 +279,17 @@ void write_find_data(const dos64_find_data &found, uint16_t format)
     put32(data + 0x1C, static_cast<uint32_t>(found.info.size >> 32));
     put32(data + 0x20, static_cast<uint32_t>(found.info.size));
 
-    const std::string name = to_dos(found.name);
+    // A long name the code page does not spell is given by its alias, as both names, which the program can give back.
+    const std::string alias = to_dos(found.short_name);
+    std::string       name  = to_dos_exactly(found.name);
+
+    if(name.empty()) name = alias.empty() ? to_dos(found.name) : alias;
 
     std::memcpy(data + 0x2C, name.data(), std::min<size_t>(name.size(), MAX_PATH - 1));
 
     // The short name only when it is not the long one.
-    if(*found.short_name && dos64_stricmp(found.short_name, found.name) != 0)
-        std::memcpy(data + 0x130, found.short_name, std::min<size_t>(std::strlen(found.short_name), 13));
+    if(!alias.empty() && dos64_stricmp(alias.c_str(), name.c_str()) != 0)
+        std::memcpy(data + 0x130, alias.data(), std::min<size_t>(alias.size(), 13));
 
     MEM_BlockWrite(SegPhys(es) + reg_di, data, sizeof(data));
 }
@@ -422,7 +470,9 @@ void current_directory()
 
     if(other_form(DOS64_SYS_TRUENAME, path, long_path) < 0 || long_path.size() < 3) long_path = path;
 
-    write_string(SegPhys(ds) + reg_si, to_dos(long_path.substr(3)), MAX_PATH);
+    const std::string shown = dos_path(long_path, path);
+
+    write_string(SegPhys(ds) + reg_si, shown.size() > 3 ? shown.substr(3) : std::string{}, MAX_PATH);
     succeed();
 }
 
@@ -462,7 +512,8 @@ void true_name()
         out = path;
     }
 
-    write_string(SegPhys(es) + reg_di, to_dos(out), MAX_PATH + 1);
+    // The short form is in the code page already; the long one by its aliases where the code page cannot spell it.
+    write_string(SegPhys(es) + reg_di, (reg_cl & 3) == 1 ? to_dos(out) : dos_path(out, path), MAX_PATH + 1);
     succeed();
 }
 
