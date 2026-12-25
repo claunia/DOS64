@@ -66,6 +66,18 @@ void *dos64_thread_storage_create(void) { return (void *)dos64_syscall(DOS64_SYS
 int64_t dos64_thread_storage_free(void *storage)
 { return dos64_syscall(DOS64_SYS_TLS_FREE, (uint64_t)(storage), 0, 0, 0, 0, 0); }
 
+void *dos64_load_module(const char *path, void **entry)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_LOAD_MODULE, (uint64_t)path, 0, 0, 0, 0, 0);
+
+    if(entry && r.value >= 0) *entry = (void *)r.second;
+
+    return (void *)r.value;
+}
+
+int64_t dos64_unload_module(void *base)
+{ return dos64_syscall(DOS64_SYS_UNLOAD_MODULE, (uint64_t)base, 0, 0, 0, 0, 0); }
+
 int64_t dos64_set_handler(int which, void *handler)
 { return dos64_syscall(DOS64_SYS_SET_HANDLER, (uint64_t)(which), (uint64_t)(handler), 0, 0, 0, 0); }
 

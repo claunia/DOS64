@@ -243,23 +243,34 @@ static int64_t setup_tls(process *p, module *m)
     return 0;
 }
 
-/** Lays out an image for @p p and binds it; the module joins the process's list as soon as it is laid out. */
+/**
+ * Lays out an image for @p p and binds it; the module joins the process's list as soon as it is laid out.
+ * @p subsystem is 0 for a program or DLL (the PE_FILE_DLL characteristic must match @p dll), or the PE subsystem the
+ * image must have, as PE_SUBSYSTEM_SAPPHIRE for a .APP loaded with DOS64_SYS_LOAD_MODULE (D403): then the DLL
+ * characteristic is not checked, the entry point is always kept, and the module is not put in the start order.
+ */
 static int64_t load_image(process *p, const char *path, const uint8_t *file, size_t size, bool dll, int depth,
-                          module **out)
+                          uint16_t subsystem, module **out)
 {
     pe_image image;
 
-    if(pe_parse(&image, file, size) != PE_OK || (!dll && !image.entry_rva) ||
-       !(image.characteristics & PE_FILE_DLL) != !dll)
+    if(pe_parse(&image, file, size) != PE_OK) return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
+
+    if(subsystem)
+    {
+        if(image.subsystem != subsystem || !image.entry_rva) return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
+    }
+    else if((!dll && !image.entry_rva) || !(image.characteristics & PE_FILE_DLL) != !dll)
         return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
 
     module *m = kzalloc(sizeof(*m));
 
     if(!m) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
-    m->pages = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
-    m->base  = umem_alloc(m->pages, p->id, UMEM_WRITE | UMEM_SYSTEM);
-    m->dll   = dll;
+    m->pages    = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    m->base     = umem_alloc(m->pages, p->id, UMEM_WRITE | UMEM_SYSTEM);
+    m->dll      = dll;
+    m->refcount = 1;
 
     const char *name = file_name(path);
 
@@ -296,17 +307,21 @@ static int64_t load_image(process *p, const char *path, const uint8_t *file, siz
 
     protect(m, file);
 
-    if(dll && image.entry_rva) m->entry = m->base + image.entry_rva;
+    if((dll || subsystem) && image.entry_rva) m->entry = m->base + image.entry_rva;
 
     m->ready = true;
 
-    // Starts after everything it imports from, which finished loading before it.
-    module **link = &p->init_order;
+    if(!subsystem)
+    {
+        // Starts after everything it imports from, which finished loading before it.
+        module **link = &p->init_order;
 
-    while(*link) link = &(*link)->init_next;
+        while(*link) link = &(*link)->init_next;
 
-    *link = m;
-    *out  = m;
+        *link = m;
+    }
+
+    *out = m;
 
     return 0;
 }
@@ -407,7 +422,7 @@ static int64_t load_dll(process *p, const char *name, int depth, module **out)
             result = SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
         }
         else
-            result = load_image(p, path, (const uint8_t *)file, size, true, depth, out);
+            result = load_image(p, path, (const uint8_t *)file, size, true, depth, 0, out);
 
         umem_free(file);
     }
@@ -420,7 +435,7 @@ static int64_t load_dll(process *p, const char *name, int depth, module **out)
 int64_t modules_load_program(process *p, const uint8_t *file, size_t size, uint64_t *entry, uint64_t *stack_bytes)
 {
     module *m;
-    int64_t result = load_image(p, p->pib->program, file, size, false, 0, &m);
+    int64_t result = load_image(p, p->pib->program, file, size, false, 0, 0, &m);
 
     if(result < 0) return result;
 
@@ -592,11 +607,92 @@ static int64_t sys_tls_free(syscall_frame *frame)
     return 0;
 }
 
+/** Finds a loaded module by its base address. */
+static module *find_by_base(process *p, uint64_t base)
+{
+    for(module *m = p->modules; m; m = m->next)
+        if(m->base == base) return m;
+
+    return NULL;
+}
+
+/**
+ * DOS64_SYS_LOAD_MODULE (D403): maps a PE32+ image of the sapphire subsystem (5341h) into the caller's address space.
+ * Returns the image base; RDX holds the entry point. The image size is read from the PE header at the base.
+ */
+static int64_t sys_load_module(syscall_frame *frame)
+{
+    process    *p   = process_current();
+    const char *path = (const char *)SYSCALL_ARG0(frame);
+
+    if(!p || !path) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    // The path must be readable from the caller's address space.
+    uint64_t file;
+    size_t   size;
+
+    int64_t result = exec_read_file(path, p->id, &file, &size);
+
+    if(result < 0) return result;
+
+    module *m;
+
+    result = load_image(p, path, (const uint8_t *)file, size, false, 0, PE_SUBSYSTEM_SAPPHIRE, &m);
+
+    umem_free(file);
+
+    if(result < 0) return result;
+
+    frame->rdx = m->entry;
+
+    return (int64_t)m->base;
+}
+
+/**
+ * DOS64_SYS_UNLOAD_MODULE (D403): drops one reference to a module DOS64_SYS_LOAD_MODULE mapped; when the count reaches
+ * zero the image is unmapped and its memory freed.
+ */
+static int64_t sys_unload_module(syscall_frame *frame)
+{
+    process *p    = process_current();
+    uint64_t base = SYSCALL_ARG0(frame);
+
+    if(!p) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    module *m = find_by_base(p, base);
+
+    if(!m) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(--m->refcount > 0) return 0;
+
+    // Last reference: take the module out of the process's lists and free its memory.
+    module **link = &p->modules;
+
+    while(*link && *link != m) link = &(*link)->next;
+
+    if(*link) *link = m->next;
+
+    link = &p->init_order;
+
+    while(*link && *link != m) link = &(*link)->init_next;
+
+    if(*link) *link = m->init_next;
+
+    if(m->tls_block) umem_free(m->tls_block);
+
+    umem_free(m->base);
+    kfree(m);
+
+    return 0;
+}
+
 void modules_init(void)
 {
     syscall_register(DOS64_SYS_FIND_MODULE, sys_find_module);
     syscall_register(DOS64_SYS_TLS_CREATE, sys_tls_create);
     syscall_register(DOS64_SYS_TLS_FREE, sys_tls_free);
+    syscall_register(DOS64_SYS_LOAD_MODULE, sys_load_module);
+    syscall_register(DOS64_SYS_UNLOAD_MODULE, sys_unload_module);
 }
 
 bool modules_describe(process *p, uint64_t index, dos64_module_info *info)

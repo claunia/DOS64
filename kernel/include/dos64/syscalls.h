@@ -98,6 +98,18 @@ extern "C"
  * what an answer does, as COMMAND.COM's own: there Abort ends the command, not COMMAND.COM.
  */
 #define DOS64_SYS_CRITICAL_ASK        0x0011
+/**
+ * (path, flags): maps a PE32+ image of the sapphire subsystem (5341h) into the caller's address space, as SAPPHIRE
+ * loads a .APP (D403). Returns the image base; RDX holds the entry point. The image size is read from the PE header
+ * at the base. The mapping is reference-counted per process; flags are 0 for now. DOS64_E_BAD_FORMAT when the file is
+ * not a sapphire-subsystem PE32+ image.
+ */
+#define DOS64_SYS_LOAD_MODULE         0x0012
+/**
+ * (image base): drops one reference to a mapping DOS64_SYS_LOAD_MODULE made; when the count reaches zero the image is
+ * unmapped and its memory freed. DOS64_E_INVALID_PARAMETER when the address is not a loaded module's base.
+ */
+#define DOS64_SYS_UNLOAD_MODULE       0x0013
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and

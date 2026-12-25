@@ -13182,10 +13182,11 @@ jumped to it, which real-mode DOS allowed, every program sharing one address spa
 system, does not: a ring-3 program cannot map a file's code into its own address space without the kernel. Two
 syscalls are added, a pair:
 
-- `DOS64_SYS_LOAD_MODULE` (path, flags) → image base in RAX, entry point in RDX, image size in RCX. The kernel opens
-  the file, checks it is a PE32+ image of the `sapphire` subsystem (5341h), maps its sections into the caller's
-  address space at a kernel-chosen base, applies the PE base relocations, and returns the entry point (the image's
-  AddressOfEntryPoint plus the base). The mapping is tracked per process, with a reference count. The flags are 0 for
+- `DOS64_SYS_LOAD_MODULE` (path, flags) → image base in RAX, entry point in RDX. The kernel opens the file, checks it
+  is a PE32+ image of the `sapphire` subsystem (5341h), maps its sections into the caller's address space at a
+  kernel-chosen base, applies the PE base relocations, and returns the entry point (the image's AddressOfEntryPoint
+  plus the base). The image size is read from the PE header at the base (RCX is lost to the syscall instruction, so
+  only RAX and RDX carry results). The mapping is tracked per process, with a reference count. The flags are 0 for
   now; a later flag may ask for the image to be mapped read-only after relocation.
 - `DOS64_SYS_UNLOAD_MODULE` (image base) → 0 or a negated error. The kernel drops one reference; when the count
   reaches zero, it unmaps the sections and frees the physical memory. Unmapping an image that is not loaded, or one

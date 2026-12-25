@@ -55,6 +55,7 @@ typedef struct module
     bool           dll;
     bool           ready;    ///< Imports bound and sections protected.
     bool           started;  ///< Its entry point said yes.
+    uint32_t       refcount; ///< References from DOS64_SYS_LOAD_MODULE (D403); 1 for program images and DLLs.
 } module;
 
 /**
