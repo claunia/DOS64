@@ -695,4 +695,50 @@ TEST(SapphireWindowDraw, HiddenAndNullWindowsDrawNothing)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
+{
+    /* A surface big enough for a scroll bar's full geometry, and a window away from the origin: the bars must
+     *  be drawn at the window's absolute position, not at the content rectangle's window-relative one. */
+    constexpr int W = 100, H = 80;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    sap_window *w = sap_window_create({10, 10, 80, 70}, "");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_vscroll(w, {100, 20, 5});
+    sap_window_show(w, true);
+
+    sap_window_draw(&s, w, &tf.font, &theme, true);
+
+    /* The content rectangle is 61x50 at (1,19) in the window's own coordinates; the vertical bar hangs at its
+     *  right, at the window's absolute position. The up arrow's box is raised: highlight top left, shadow
+     *  bottom right. */
+    EXPECT_EQ(at(72, 29), theme.highlight);
+    EXPECT_EQ(at(88, 45), theme.shadow);
+
+    /* The up and down arrows' glyphs, in the text colour, at their boxes' centres. */
+    EXPECT_EQ(at(80, 37), theme.text);
+    EXPECT_EQ(at(80, 70), theme.text);
+
+    /* The track below the arrows and the slider on it: 8 of the track's 16 pixels for 20 visible of 100. */
+    EXPECT_EQ(at(80, 50), theme.face_bg);  /* The slider's face. */
+    EXPECT_EQ(at(80, 58), theme.track_bg); /* The track below the slider. */
+
+    /* The content area is left for the program, and the title bar keeps its background where no bar is. */
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+    EXPECT_EQ(at(30, 40), unset);
+    EXPECT_EQ(at(62, 19), theme.title_bg);
+
+    sap_window_destroy(w);
+}
+
 } // namespace

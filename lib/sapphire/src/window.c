@@ -518,7 +518,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     /* The vertical scroll bar. */
     if(w->vbar)
     {
-        sap_rect bar = {c.x + c.w, c.y, SAP_WIN_BOX, c.h};
+        sap_rect bar = {r.x + c.x + c.w, r.y + c.y, SAP_WIN_BOX, c.h};
 
         /* The up arrow. */
         sap_rect up = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
@@ -544,7 +544,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     /* The horizontal scroll bar. */
     if(w->hbar)
     {
-        sap_rect bar = {c.x, c.y + c.h, c.w, SAP_WIN_BOX};
+        sap_rect bar = {r.x + c.x, r.y + c.y + c.h, c.w, SAP_WIN_BOX};
 
         /* The left arrow. */
         sap_rect left = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
