@@ -56,7 +56,7 @@ gfx_rect grid_cell(const grid *g, int index, int top)
 
 int grid_at(const grid *g, int top, int count, int x, int y)
 {
-    if(!gfx_contains(g->area, x, y)) return -1;
+    if(!sap_rect_contains(g->area, x, y)) return -1;
 
     int column = (x - g->area.x) / g->cell_w, row = (y - g->area.y) / g->cell_h + top;
     int index = row * g->columns + column;

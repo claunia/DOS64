@@ -978,7 +978,7 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
     if(!add) deselect(&w->c);
 
     for(int i = 0; i < w->c.items.count; i++)
-        if(gfx_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
+        if(sap_rect_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
 }
 
 /// The mouse pointers: a hand while icons are dragged, as ViewMAX's, and the arrow. Screen masks, then cursor masks.
@@ -996,7 +996,7 @@ static bool drop_target(view *v, int x, int y, char *out, size_t size)
 {
     for(int i = 0; i < 2; i++)
     {
-        if(!visible(v, i) || !gfx_contains(window_rect(v, i), x, y)) continue;
+        if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), x, y)) continue;
 
         view_window *w = &v->win[i];
         ui_window    left, right;
@@ -1004,7 +1004,7 @@ static bool drop_target(view *v, int x, int y, char *out, size_t size)
 
         frames(v, i, &left, &right, t, in, t2, in2);
 
-        if(w->split && gfx_contains(ui_window_content(&left), x, y))
+        if(w->split && sap_rect_contains(ui_window_content(&left), x, y))
         {
             int node = w->tree_top + (y - ui_window_content(&left).y) / LINE;
 
@@ -1157,7 +1157,7 @@ static bool press(view *v, const event *e)
 {
     for(int i = 0; i < 2; i++)
     {
-        if(!visible(v, i) || !gfx_contains(window_rect(v, i), e->x, e->y)) continue;
+        if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), e->x, e->y)) continue;
 
         view_window *w = &v->win[i];
         ui_window    left, right;
@@ -1165,7 +1165,7 @@ static bool press(view *v, const event *e)
 
         frames(v, i, &left, &right, t, in, t2, in2);
 
-        bool             on_tree = w->split && gfx_contains(left.r, e->x, e->y) && e->x < right.r.x;
+        bool             on_tree = w->split && sap_rect_contains(left.r, e->x, e->y) && e->x < right.r.x;
         const ui_window *f       = on_tree ? &left : &right;
         ui_window        sized   = *f;
         grid             g       = contents_grid(&right, &w->c);

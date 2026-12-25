@@ -211,11 +211,11 @@ static gfx_rect htrack(const ui_window *w)
 
 ui_part ui_window_part(const ui_window *w, int x, int y)
 {
-    if(!gfx_contains(w->r, x, y)) return UI_NOWHERE;
+    if(!sap_rect_contains(w->r, x, y)) return UI_NOWHERE;
 
     gfx_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
 
-    if(gfx_contains(title, x, y))
+    if(sap_rect_contains(title, x, y))
     {
         if(w->close && x < title.x + BOX) return UI_CLOSE;
         if(w->resize && x >= title.x + title.w - BOX) return UI_RESIZE;
@@ -227,7 +227,7 @@ ui_part ui_window_part(const ui_window *w, int x, int y)
 
     if(w->info && y < c.y) return UI_INFO;
 
-    if(gfx_contains(c, x, y)) return UI_CONTENT;
+    if(sap_rect_contains(c, x, y)) return UI_CONTENT;
 
     if(w->vbar && x >= c.x + c.w && y >= c.y && y < c.y + c.h)
     {

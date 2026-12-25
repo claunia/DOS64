@@ -31,10 +31,25 @@
 #include <string.h>
 
 #include <sapphire/control.h>
+#include <sapphire/draw.h>
 
 #include "configure.h"
 #include "fs.h"
 #include "icons.h"
+
+/** The transparent colour, for text backgrounds that leave what is under them (gfx_text's background -1). */
+#define TRANS ((sap_colour){0, 0, 0, 0})
+
+/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use as gfx_text did. */
+static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
+{
+    gfx_font *f = (gfx_font *)font;
+
+    if(!f->handle && f->glyphs)
+        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
+
+    return f->handle;
+}
 
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
@@ -65,11 +80,16 @@ typedef struct
 } paint_ctx;
 
 /** An icon set in the Icon type window: its application and its documents, named under them.
- *  Called by the host for each visible line of the list box (D403). Draws through the compat layer's gfx_* calls,
+ *  Called by the host for each visible line of the list box (D403). Draws through sap_draw_* calls,
  *  which send fire-and-forget commands through the pipe; the host drains the pipe after this returns. */
 static void paint_set(int x, int y, int w, int h, int line, void *data)
 {
     paint_ctx *ctx = (paint_ctx *)data;
+
+    gfx_surface *g  = ctx->g;
+    sap_handle  *sh = g->h;
+    sap_surface *ss = g->screen;
+    sap_colour   fg = g->palette[ctx->text_colour & 0x0F];
 
     static const char *const labels[2] = {"application", "files"};
 
@@ -78,8 +98,8 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
         int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - 16 - 4) / 2;
 
         icons_draw(ctx->g, line, k == 1, cx - 16, iy, false);
-        gfx_text(ctx->g, ctx->font, cx - (int)strlen(labels[k]) * 4, iy + 28, labels[k], strlen(labels[k]),
-                 ctx->text_colour, -1);
+        sap_draw_text(sh, ss, ensure_font(g, ctx->font), cx - (int)strlen(labels[k]) * 4, iy + 28, labels[k],
+                      strlen(labels[k]), fg, TRANS);
     }
 }
 

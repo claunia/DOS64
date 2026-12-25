@@ -70,10 +70,8 @@ extern "C"
         GFX_WHITE
     };
 
-    typedef struct
-    {
-        int x, y, w, h;
-    } gfx_rect;
+    /* gfx_rect is layout-identical to sap_rect; the alias lets sap_rect_* functions take gfx_rect values directly. */
+    typedef sap_rect gfx_rect;
 
     /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
     typedef struct
