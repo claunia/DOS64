@@ -19,6 +19,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <dos64.h>
 
@@ -108,7 +109,7 @@ int main(void)
             char status[41];
 
             snprintf(status, sizeof(status), " MANDEL x%-6d Esc ends", 1 << zoom);
-            dos64_video_write_string(0, 0, status, 22, 15, 0);
+            dos64_video_write_string(0, 0, status, strlen(status), 15, 0);
             dos64_video_present(NULL);
 
             if(mouse) dos64_mouse_show();
