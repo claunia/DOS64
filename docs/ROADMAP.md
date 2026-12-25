@@ -2649,7 +2649,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       window and event queue logic, the control tree (objects, menus, dialogs, hit-testing), the resource readers,
       and the bindings' argument marshaling; each test builds a surface in memory, draws, and checks the pixels.
       Every task below has its host unit tests as a prerequisite: a task is not done until its tests pass
-- [ ] Icons in the `.icon` section (D344): SVG and PNG, in colour with alpha, where GEM's were one colour on a mask;
+- [x] Icons in the `.icon` section (D344): SVG and PNG, in colour with alpha, where GEM's were one colour on a mask;
       the PNG of the size asked for, then the SVG drawn at it, then the nearest PNG scaled; an SVG renderer under a
       licence the SDK's runtime allows (such as nanosvg, zlib) imported in `third_party`, the SVG checked before it is
       drawn, the check fuzzed on the host with libFuzzer and a bad icon refused, not crashing; read from a program's
