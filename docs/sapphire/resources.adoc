@@ -73,3 +73,13 @@ then the entries, 16 bytes each: the icon's number (1 is the program's own), the
 its width and height in pixels, and the picture's offset from the start of the section and its size, in 32 bits
 each. For a size, the host takes the PNG of that size, then the SVG drawn at that size, then the nearest PNG
 scaled.
+
+=== At run time
+
+SAPPHIRE loads a program's image with `DOS64_SYS_LOAD_MODULE` and reads its resources in place from the mapped
+image, copying nothing it only reads: the bindings' `sap_resource_string()`, `sap_resource_data()`,
+`sap_resource_font()`, `sap_resource_image()` and `sap_resource_icon()` go to the host through the function
+table, and the host walks the `.rsrc` tree and the `.icon` section with the readers of `lib/sapphire`. Strings
+and data are pointers into the mapped image; images and icons are decoded into colour bitmap handles the program
+draws with `sap_draw_bitmap_draw()` and frees with `sap_draw_bitmap_free()`; a font resource is a TrueType file
+loaded at the height the default font draws at. The language follows `COUNTRY=`, set at program start.

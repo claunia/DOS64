@@ -2701,7 +2701,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [x] SRSC for DOS64 and COFF output: `SRSC` built for DOS64 in `\DEV\BIN`, writing a COFF object with `.rsrc` and
       `.icon` sections linked into the program as any object (D344), instead of the current raw section binaries
       embedded with `llvm-objcopy --add-section`
-- [ ] The host serves a running program's resources (D344): SAPPHIRE's `host_resource_string`, `host_resource_data`,
+- [x] The host serves a running program's resources (D344): SAPPHIRE's `host_resource_string`, `host_resource_data`,
       `host_resource_font`, `host_resource_image` and `host_resource_icon` in `apps/sapphire/host.c`, today stubs
       returning NULL, read the program's `.rsrc` and `.icon` sections from the image `DOS64_SYS_LOAD_MODULE` mapped,
       through the resource readers of `lib/sapphire`, so a program's `sap_resource_string()` and the rest of the
