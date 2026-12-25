@@ -8,10 +8,17 @@
  */
 /**
  * @file control.h
- * @brief Sapphire's controls, as programs see them: trees of objects, menus, dialogs, alerts.
+ * @brief Sapphire's controls, as programs see them: trees of objects, menus, dialogs, alerts (D344, D402, D404).
  *
- * The AES's object, form and menu parts (D402). Every call takes the sap_handle first and goes to the host over
- * the pipe.
+ * The AES's object, form and menu parts. Everything the host draws for a program — a menu bar, a pull-down menu, a
+ * dialog, a toolbar, an alert — is a tree of objects, and the host walks the tree to draw it, to find what the
+ * pointer is over, and to edit what the keys type. The program builds the tree in its own memory; the host reads it
+ * there, for the .APP is mapped into the host's address space (D403), and nothing is copied through the pipe.
+ *
+ * A menu bar is a tree whose root is a box: each menu title is a child box with its text, and each title's own child
+ * is a box holding the pull-down's items, which are text objects whose value is the command the program is sent.
+ * A dialog is a tree whose root is a box: its children are the controls (buttons, fields, check boxes, radio
+ * buttons, lists, text), each with its position relative to its parent.
  */
 
 #ifndef DOS64_SDK_SAPPHIRE_CONTROL_H
@@ -29,41 +36,70 @@ extern "C"
 {
 #endif
 
-    /** A menu item. */
-    typedef struct
+    /** The kinds of object in a tree (D344). */
+    typedef enum
     {
-        const char *label;   ///< NULL for a separator. & marks the underlined letter.
-        int         command; ///< The command number the program is sent.
-        bool        enabled;
-        bool        checked;
-    } sap_menu_item;
+        SAP_OBJ_BOX,     ///< A box that groups other objects; draws its fill and frame.
+        SAP_OBJ_TEXT,    ///< A label; value is the command sent when chosen, 0 for none.
+        SAP_OBJ_FIELD,   ///< An editable text field; value is the longest length.
+        SAP_OBJ_BUTTON,  ///< A push button; value is the command sent when chosen.
+        SAP_OBJ_CHECK,   ///< A check box; state SAP_OBJ_STATE_CHECKED is its value.
+        SAP_OBJ_RADIO,   ///< A radio button; flags SAP_OBJ_FLAG_RADIO_GROUP starts a group.
+        SAP_OBJ_LIST,    ///< A list box; text is its strings, separated by \n.
+        SAP_OBJ_ICON,    ///< An icon from the .icon section; value is its number.
+        SAP_OBJ_IMAGE,   ///< An image from the .rsrc section; value is its number.
+        SAP_OBJ_FRAME,   ///< A frame round other objects, its text on its top line.
+        SAP_OBJ_USER     ///< The program's own drawing; the host sends SAP_EVENT_USER_DRAW.
+    } sap_obj_kind;
 
-    /** A menu: a title and its items. */
-    typedef struct
+    /** Object flags (D344). */
+#define SAP_OBJ_FLAG_SELECTABLE   0x01  ///< Can be chosen.
+#define SAP_OBJ_FLAG_DEFAULT      0x02  ///< The button Enter chooses.
+#define SAP_OBJ_FLAG_EXIT         0x04  ///< Ends the dialog.
+#define SAP_OBJ_FLAG_EDITABLE     0x08  ///< Its text can be edited.
+#define SAP_OBJ_FLAG_RADIO_GROUP  0x10  ///< The first of a radio group.
+#define SAP_OBJ_FLAG_HIDDEN       0x20  ///< Not drawn.
+#define SAP_OBJ_FLAG_FOCUS_FIRST  0x40  ///< Takes the focus first.
+#define SAP_OBJ_FLAG_SEPARATOR    0x80  ///< A menu separator (SAP_OBJ_BOX with no text).
+
+    /** Object states (D344). */
+#define SAP_OBJ_STATE_SELECTED  0x01
+#define SAP_OBJ_STATE_CHECKED   0x02
+#define SAP_OBJ_STATE_DISABLED  0x04
+#define SAP_OBJ_STATE_FOCUSED   0x08
+
+    /** An object in a tree (D344). The program builds trees of these in its own memory; the host reads them there.
+     *  Position and size are relative to the parent, in pixels. */
+    typedef struct sap_object
     {
-        const char    *title;
-        sap_menu_item *items;
-        int            count;
-    } sap_menu;
+        struct sap_object *next;    ///< The next sibling, NULL for none.
+        struct sap_object *child;   ///< The first child, NULL for none.
+        struct sap_object *last;    ///< The last child, NULL for none.
+        int               kind;     ///< SAP_OBJ_*.
+        int               flags;    ///< SAP_OBJ_FLAG_*.
+        int               state;    ///< SAP_OBJ_STATE_*, which the host changes as the user interacts.
+        int               x, y;     ///< Position relative to the parent's content origin.
+        int               w, h;     ///< Size.
+        const char       *text;     ///< UTF-8 label; & marks the underlined letter; NULL for none.
+        uintptr_t         value;    ///< The kind's value: a command, an icon or image number, a field's length.
+        uint16_t          key;      ///< The shortcut key that chooses it, 0 for none.
+        uint8_t           modifiers;///< SAP_MOD_* with the key.
+        uint8_t           reserved;
+    } sap_object;
 
-    /** A menu bar. */
-    typedef struct
-    {
-        sap_menu *menus;
-        int       count;
-        int       right;  ///< The menus from this one on are at the bar's right end.
-    } sap_menubar;
+    /** Registers the program's menu bar with the host (D404). @p tree is the root of the program's menu tree, which
+     *  the host reads in the program's memory and keeps until replaced or the program ends. The host draws the bar
+     *  and its pull-down menus and sends SAP_EVENT_MENU with the chosen item's value as e.command. */
+    void sap_menu_bar_set(sap_handle *h, const sap_object *tree);
 
-    /** Registers the program's menubar with the host (D404). The host draws the bar and its pull-down menus and
-     *  sends SAP_EVENT_MENU with the command when the user picks an item. Call once at start-up; call again to
-     *  replace the bar. */
-    void sap_menu_bar_set(sap_handle *h, const sap_menubar *bar);
-
-    /** Runs a dialog from a resource until an exit button is chosen. Returns its index, or -1 for Esc. */
-    int sap_dialog_run(sap_handle *h, int resource_id);
+    /** Runs a dialog from a tree until an exit object is chosen. @p tree is the root, in the program's memory.
+     *  Returns the chosen object's value, or -1 for Escape. The host draws the dialog, edits its fields, and tracks
+     *  its buttons; the program's event loop is not blocked (D404): the result comes as a SAP_EVENT_DIALOG event.
+     *  TODO(D404): the asynchronous form; for now this blocks. */
+    int sap_dialog_run(sap_handle *h, sap_object *tree);
 
     /** An alert: an icon, text in lines separated by \n, and buttons separated by |, as "&Cancel|&Retry".
-     *  Returns the button chosen, from 0, or -1 for Esc. */
+     *  Returns the button chosen, from 0, or -1 for Escape. */
     int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button);
 
     /** The alert icons. */

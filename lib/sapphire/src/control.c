@@ -8,11 +8,12 @@
  */
 /**
  * @file control.c
- * @brief Sapphire's controls: trees of objects, menus, dialogs, alerts.
+ * @brief Sapphire's controls: trees of objects, menus, dialogs, alerts (D344, D402, D404).
  *
- * Grown from MAXVIEW's ui.c (D402). The components live in SAPPHIRE.EXE, the host. The menu bar, pull-down menus,
- * dialog engine and alerts of MAXVIEW's ui.c move here under Sapphire's names, so that every Sapphire program
- * shares them rather than carrying its own.
+ * Grown from MAXVIEW's ui.c. The components live in SAPPHIRE.EXE, the host. Everything the host draws for a
+ * program — a menu bar, a pull-down, a dialog, an alert — is a tree of sap_object's, and the host walks the tree
+ * to draw it, to find what the pointer is over, and to edit what the keys type. The program builds the tree in its
+ * own memory; the host reads it there (D403), and nothing is copied through the pipe.
  */
 
 #include <ctype.h>
@@ -23,26 +24,8 @@
 
 #define SAP_MENU_HEIGHT 18  ///< The menu bar's height.
 #define SAP_LINE        16  ///< A line of text in the 8x16 font.
-#define SAP_BOX         17  ///< Close, resize and scroll arrow boxes, and scroll bars' width.
 
-// Keys, as BIOS gives them.
-#define SAP_KEY_ENTER     0x1C0D
-#define SAP_KEY_PAD_ENTER 0xE00D
-#define SAP_KEY_ESC       0x011B
-#define SAP_KEY_UP        0x4800
-#define SAP_KEY_DOWN      0x5000
-#define SAP_KEY_LEFT      0x4B00
-#define SAP_KEY_RIGHT     0x4D00
-
-struct sap_object
-{
-    int unused;
-};
-
-struct sap_tree
-{
-    int unused;
-};
+/* ----- The theme (D269). */
 
 sap_theme sap_theme_default(void)
 {
@@ -80,6 +63,8 @@ sap_theme sap_theme_default(void)
 
     return t;
 }
+
+/* ----- Labels. */
 
 size_t sap_label(const char *label, char *out, size_t size, int *underline)
 {
@@ -126,6 +111,23 @@ int sap_label_width(const char *label)
     return (int)sap_label(label, text, sizeof(text), &underline) * 8;
 }
 
+/* ----- Alt+letter. */
+
+static const char alt_letters[] = "QWERTYUIOP\0\0\0\0ASDFGHJKL\0\0\0\0\0ZXCVBNM";
+
+char sap_alt_letter(uint16_t key, unsigned shift)
+{
+    uint8_t scan = key >> 8;
+
+    if((key & 0xFF) && !(shift & SAP_MOD_ALT)) return 0;
+
+    if(scan >= 0x10 && scan < 0x10 + sizeof(alt_letters) - 1) return alt_letters[scan - 0x10];
+
+    return 0;
+}
+
+/* ----- Text fields. */
+
 void sap_field_set(sap_field *f, const char *text, int max)
 {
     f->max = max > 79 ? 79 : max;
@@ -151,352 +153,335 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
     return false;
 }
 
-/* ----- Menu geometry (moved from MAXVIEW's ui.c). */
+/* ----- Tree walking: draw. */
 
-/** The widest of a menu's labels. */
-static int menu_width(const sap_menu *m)
+/** Draws one object and its children, at the absolute position @p x, @p y. */
+static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+                        const sap_object *obj, int x, int y)
 {
-    int w = 0;
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
 
-    for(int i = 0; i < m->count; i++)
-        if(m->items[i].label && sap_label_width(m->items[i].label) > w) w = sap_label_width(m->items[i].label);
+    int ax = x + obj->x;
+    int ay = y + obj->y;
 
-    return w;
-}
-
-sap_rect sap_menubar_title(const sap_menubar *bar, int menu, int width)
-{
-    int x = 8;
-
-    if(menu >= bar->right)
+    switch(obj->kind)
     {
-        x = width - 8;
+        case SAP_OBJ_BOX:
+            if(obj->flags & SAP_OBJ_FLAG_SEPARATOR)
+            {
+                sap_draw_dotted_hline(s, ax, ay + obj->h / 2, obj->w, theme->text);
+            }
+            else
+            {
+                sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+                sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+            }
+            break;
 
-        for(int i = bar->count - 1; i >= menu; i--) x -= sap_label_width(bar->menus[i].title) + (i > menu ? 16 : 0);
+        case SAP_OBJ_TEXT:
+        case SAP_OBJ_BUTTON:
+        {
+            sap_colour fg = (obj->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
 
-        return (sap_rect){x - 4, 0, sap_label_width(bar->menus[menu].title) + 8, SAP_MENU_HEIGHT - 1};
+            if(obj->text)
+            {
+                char   text[256];
+                int    underline;
+                size_t n = sap_label(obj->text, text, sizeof(text), &underline);
+
+                sap_draw_text(s, font, ax, ay, text, n, fg, (sap_colour){0, 0, 0, 0});
+
+                if(underline >= 0)
+                    sap_draw_fill(s, (sap_rect){ax + underline * 8, ay + 14, 8, 2}, theme->mnemonic);
+            }
+
+            if(obj->kind == SAP_OBJ_BUTTON)
+            {
+                sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+                if(obj->flags & SAP_OBJ_FLAG_DEFAULT)
+                    sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
+            }
+
+            if(obj->state & SAP_OBJ_STATE_SELECTED)
+                sap_draw_invert(s, (sap_rect){ax, ay, obj->w, obj->h});
+            break;
+        }
+
+        case SAP_OBJ_CHECK:
+        {
+            /* A check box: a small box and its label. */
+            sap_draw_frame(s, (sap_rect){ax, ay + 2, 12, 12}, 1, theme->text);
+            if(obj->state & SAP_OBJ_STATE_CHECKED)
+                sap_draw_fill(s, (sap_rect){ax + 3, ay + 5, 6, 6}, theme->text);
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + 18, ay, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+            }
+            break;
+        }
+
+        case SAP_OBJ_RADIO:
+        {
+            /* A radio button: a small circle and its label. */
+            sap_draw_circle(s, ax + 6, ay + 8, 5, theme->text);
+            if(obj->state & SAP_OBJ_STATE_CHECKED)
+                sap_draw_disc(s, ax + 6, ay + 8, 3, theme->text);
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + 18, ay, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+            }
+            break;
+        }
+
+        case SAP_OBJ_FIELD:
+        {
+            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+            /* The field's text is in its value as a pointer to a sap_field. */
+            if(obj->value)
+            {
+                const sap_field *f = (const sap_field *)obj->value;
+                sap_draw_text(s, font, ax + 2, ay + 2, f->text, (size_t)f->length, theme->text,
+                              (sap_colour){0, 0, 0, 0});
+            }
+            break;
+        }
+
+        case SAP_OBJ_FRAME:
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + 8, ay - 8, text, strlen(text), theme->text, theme->paper);
+            }
+            break;
+
+        default:
+            break;
     }
 
-    for(int i = 0; i < menu; i++) x += sap_label_width(bar->menus[i].title) + 16;
-
-    return (sap_rect){x - 4, 0, sap_label_width(bar->menus[menu].title) + 8, SAP_MENU_HEIGHT - 1};
+    /* Draw the children, relative to this object's origin. */
+    for(const sap_object *c = obj->child; c; c = c->next)
+        object_draw(s, font, theme, c, ax, ay);
 }
 
-sap_rect sap_menu_box(const sap_menubar *bar, int menu, int width)
+void sap_tree_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+                   const sap_object *obj, int x, int y)
 {
-    sap_rect title = sap_menubar_title(bar, menu, width);
-    int      w = menu_width(&bar->menus[menu]) + 24, h = bar->menus[menu].count * SAP_LINE + 4;
-    int      x = title.x;
-
-    if(x + w > width) x = width - w;
-
-    return (sap_rect){x, SAP_MENU_HEIGHT - 1, w, h};
+    if(obj) object_draw(s, font, theme, obj, x, y);
 }
 
-sap_rect sap_menu_item_rect(const sap_menubar *bar, int menu, int item, int width)
-{
-    sap_rect box = sap_menu_box(bar, menu, width);
+/* ----- Tree walking: hit-test. */
 
-    return (sap_rect){box.x + 1, box.y + 2 + item * SAP_LINE, box.w - 2, SAP_LINE};
+/** Finds the innermost selectable object at (@p x, @p y), searching from @p obj at absolute (@p ox, @p oy). */
+static sap_object *object_find(sap_object *obj, int ox, int oy, int x, int y)
+{
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return NULL;
+
+    int ax = ox + obj->x;
+    int ay = oy + obj->y;
+
+    /* Check the children first: the innermost object wins. */
+    for(sap_object *c = obj->child; c; c = c->next)
+    {
+        sap_object *found = object_find(c, ax, ay, x, y);
+        if(found) return found;
+    }
+
+    /* Then this object itself. */
+    if((obj->flags & SAP_OBJ_FLAG_SELECTABLE) &&
+       x >= ax && y >= ay && x < ax + obj->w && y < ay + obj->h)
+        return obj;
+
+    return NULL;
 }
 
-int sap_menubar_at(const sap_menubar *bar, int x, int y, int width)
+sap_object *sap_tree_find(sap_object *obj, int ox, int oy, int x, int y)
 {
-    for(int i = 0; i < bar->count; i++)
-        if(sap_rect_contains(sap_menubar_title(bar, i, width), x, y)) return i;
+    return obj ? object_find(obj, ox, oy, x, y) : NULL;
+}
+
+/* ----- Tree walking: absolute position. */
+
+/** Finds @p obj's absolute position by walking the tree from @p root. */
+static bool object_offset(const sap_object *root, const sap_object *obj, int rx, int ry, int *x, int *y)
+{
+    if(root == obj)
+    {
+        *x = rx + root->x;
+        *y = ry + root->y;
+        return true;
+    }
+
+    int ax = rx + root->x;
+    int ay = ry + root->y;
+
+    for(const sap_object *c = root->child; c; c = c->next)
+        if(object_offset(c, obj, ax, ay, x, y)) return true;
+
+    return false;
+}
+
+void sap_tree_offset(const sap_object *root, const sap_object *obj, int root_x, int root_y, int *x, int *y)
+{
+    if(!object_offset(root, obj, root_x, root_y, x, y))
+    {
+        *x = 0;
+        *y = 0;
+    }
+}
+
+/* ----- Menu bar: a tree whose root is a box, its children the titles, each title's child its pull-down. */
+
+int sap_menu_bar_count(const sap_object *bar)
+{
+    int n = 0;
+    for(const sap_object *c = bar ? bar->child : NULL; c; c = c->next) n++;
+    return n;
+}
+
+sap_object *sap_menu_bar_title(sap_object *bar, int index)
+{
+    sap_object *c = bar ? bar->child : NULL;
+    while(c && index-- > 0) c = c->next;
+    return c;
+}
+
+sap_object *sap_menu_bar_pulldown(sap_object *bar, int index)
+{
+    sap_object *title = sap_menu_bar_title(bar, index);
+    return title ? title->child : NULL;
+}
+
+/** The width of a menu title's text. */
+static int title_width(const sap_object *title)
+{
+    return title->text ? sap_label_width(title->text) + 16 : 32;
+}
+
+sap_rect sap_menu_title_rect(sap_object *bar, int index, int width)
+{
+    (void)width;
+
+    int x = 8;
+    sap_object *c = bar ? bar->child : NULL;
+    int i = 0;
+
+    while(c && i < index)
+    {
+        x += title_width(c);
+        c = c->next;
+        i++;
+    }
+
+    if(!c) return (sap_rect){0, 0, 0, 0};
+
+    return (sap_rect){x - 4, 0, title_width(c), SAP_MENU_HEIGHT - 1};
+}
+
+int sap_menu_bar_at(sap_object *bar, int x, int y, int width)
+{
+    int n = sap_menu_bar_count(bar);
+
+    for(int i = 0; i < n; i++)
+        if(sap_rect_contains(sap_menu_title_rect(bar, i, width), x, y)) return i;
 
     return -1;
 }
 
-int sap_menu_item_at(const sap_menubar *bar, int menu, int x, int y, int width)
-{
-    for(int i = 0; i < bar->menus[menu].count; i++)
-        if(sap_rect_contains(sap_menu_item_rect(bar, menu, i, width), x, y)) return i;
-
-    return -1;
-}
-
-int sap_menubar_find(const sap_menubar *bar, char letter)
-{
-    for(int i = 0; i < bar->count; i++)
-        if(sap_mnemonic(bar->menus[i].title) == letter) return i;
-
-    return -1;
-}
-
-/* ----- Menu drawing (moved from MAXVIEW's ui.c). */
-
-/** Draws @p label with its underlined letter marked; returns the x after it. */
-static int label_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme, int x, int y,
-                      const char *label, sap_colour colour)
-{
-    char   text[128];
-    int    underline;
-    size_t n = sap_label(label, text, sizeof(text), &underline);
-
-    sap_draw_text(s, font, x, y, text, n, colour, (sap_colour){0, 0, 0, 0});
-
-    if(underline >= 0) sap_draw_fill(s, (sap_rect){x + underline * 8, y + 14, 8, 2}, theme->mnemonic);
-
-    return x + (int)n * 8;
-}
-
-/** Greys out what was drawn in @p r in colour @p ink: every other pixel becomes @p paper. */
-static void dim(sap_surface *s, sap_rect r, sap_colour ink, sap_colour paper)
-{
-    sap_rect c = sap_rect_intersect(r, s->clip);
-
-    for(int y = c.y; y < c.y + c.h; y++)
-        for(int x = c.x; x < c.x + c.w; x++)
-        {
-            /* Read the pixel, and if it is the ink and on an even cell, write the paper. */
-            uint8_t *p = (uint8_t *)s->pixels + (size_t)y * s->pitch + x * (s->format == SAP_PIXEL_RGBA ? 4 : 1);
-            sap_colour cur;
-
-            if(s->format == SAP_PIXEL_RGBA)
-                cur = (sap_colour){p[0], p[1], p[2], p[3]};
-            else if(s->palette)
-                cur = s->palette[*p];
-            else
-                continue;
-
-            if(cur.r == ink.r && cur.g == ink.g && cur.b == ink.b && ((x + y) & 1))
-            {
-                if(s->format == SAP_PIXEL_RGBA)
-                {
-                    p[0] = paper.r; p[1] = paper.g; p[2] = paper.b; p[3] = paper.a;
-                }
-                else if(s->palette)
-                {
-                    /* Find the palette index nearest the paper colour. */
-                    int best = 0, best_dist = 0x7FFFFFFF;
-
-                    for(int i = 0; i < 256; i++)
-                    {
-                        int dr = (int)paper.r - (int)s->palette[i].r;
-                        int dg = (int)paper.g - (int)s->palette[i].g;
-                        int db = (int)paper.b - (int)s->palette[i].b;
-                        int dist = dr * dr + dg * dg + db * db;
-
-                        if(dist < best_dist) { best_dist = dist; best = i; }
-                    }
-
-                    *p = (uint8_t)best;
-                }
-            }
-        }
-}
-
-/** Draws the menu bar; @p open is the menu shown open, or -1. */
-void sap_menubar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme, const sap_menubar *bar,
-                      int width, int open)
+void sap_menu_bar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+                       sap_object *bar, int width, int open)
 {
     sap_draw_fill(s, (sap_rect){0, 0, width, SAP_MENU_HEIGHT - 1}, theme->paper);
     sap_draw_hline(s, 0, SAP_MENU_HEIGHT - 1, width, theme->text);
 
-    for(int i = 0; i < bar->count; i++)
-    {
-        sap_rect r = sap_menubar_title(bar, i, width);
+    int n = sap_menu_bar_count(bar);
 
-        label_draw(s, font, theme, r.x + 4, 0, bar->menus[i].title, theme->text);
+    for(int i = 0; i < n; i++)
+    {
+        sap_object *title = sap_menu_bar_title(bar, i);
+        sap_rect   r     = sap_menu_title_rect(bar, i, width);
+
+        if(title->text)
+        {
+            char   text[128];
+            int    underline;
+            size_t len = sap_label(title->text, text, sizeof(text), &underline);
+
+            sap_draw_text(s, font, r.x + 4, 0, text, len, theme->text, (sap_colour){0, 0, 0, 0});
+
+            if(underline >= 0)
+                sap_draw_fill(s, (sap_rect){r.x + 4 + underline * 8, 14, 8, 2}, theme->mnemonic);
+        }
 
         if(i == open) sap_draw_invert(s, r);
     }
 }
 
-/** Draws an open menu with @p selected highlighted. */
-static void menu_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme, const sap_menubar *bar,
-                      int menu, int width, int selected)
+void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+                            sap_object *bar, int index, int width, int selected)
 {
-    const sap_menu *m   = &bar->menus[menu];
-    sap_rect       box = sap_menu_box(bar, menu, width);
+    sap_object *title = sap_menu_bar_title(bar, index);
+    if(!title || !title->child) return;
 
-    sap_draw_fill(s, box, theme->paper);
-    sap_draw_frame(s, box, 1, theme->text);
+    sap_rect title_r = sap_menu_title_rect(bar, index, width);
+    sap_object *pulldown = title->child;
 
-    for(int i = 0; i < m->count; i++)
+    /* The pull-down box: as wide as its widest item, as tall as its items. */
+    int w = 0, h = 4, count = 0;
+
+    for(sap_object *item = pulldown->child; item; item = item->next)
     {
-        sap_rect r = sap_menu_item_rect(bar, menu, i, width);
-
-        if(!m->items[i].label)
-        {
-            sap_draw_dotted_hline(s, r.x, r.y + SAP_LINE / 2, r.w, theme->text);
-            continue;
-        }
-
-        label_draw(s, font, theme, r.x + 11, r.y, m->items[i].label, theme->text);
-
-        if(!m->items[i].enabled)
-            dim(s, r, theme->text, theme->paper);
-        else if(i == selected)
-            sap_draw_invert(s, r);
-    }
-}
-
-/** The next item of an open menu from @p from in direction @p step that can be chosen, or @p from. */
-static int next_item(const sap_menu *m, int from, int step)
-{
-    for(int i = 1; i <= m->count; i++)
-    {
-        int at = ((from + step * i) % m->count + m->count) % m->count;
-
-        if(m->items[at].label && m->items[at].enabled) return at;
+        int iw = item->text ? sap_label_width(item->text) + 24 : 0;
+        if(iw > w) w = iw;
+        h += item->h > 0 ? item->h : SAP_LINE;
+        count++;
     }
 
-    return from;
-}
+    if(w < 64) w = 64;
 
-/* ----- Alt+letter (moved from MAXVIEW's ui.c). */
+    int x = title_r.x;
+    if(x + w > width) x = width - w;
+    int y = SAP_MENU_HEIGHT - 1;
 
-/// Scan codes of the letters, which Alt with a letter gives with no character.
-static const char alt_letters[] = "QWERTYUIOP\0\0\0\0ASDFGHJKL\0\0\0\0\0ZXCVBNM";
+    sap_draw_fill(s, (sap_rect){x, y, w, h}, theme->paper);
+    sap_draw_frame(s, (sap_rect){x, y, w, h}, 1, theme->text);
 
-char sap_alt_letter(uint16_t key, unsigned shift)
-{
-    uint8_t scan = key >> 8;
+    int iy = y + 2;
+    int i = 0;
 
-    if((key & 0xFF) && !(shift & SAP_MOD_ALT)) return 0;
-
-    if(scan >= 0x10 && scan < 0x10 + sizeof(alt_letters) - 1) return alt_letters[scan - 0x10];
-
-    return 0;
-}
-
-/* ----- The menu run loop (moved from MAXVIEW's ui.c ui_menu_run). */
-
-/**
- * Runs a menu on the host's own event queue: draws the bar and the open menu, reads events until a command is
- * chosen or the menu is left, and returns the command (0 for none). @p queue is the host's event queue, @p screen
- * the surface to draw on, @p present called after drawing to show it.
- */
-int sap_menu_run_host(sap_surface *screen, const sap_bitmap_font *font, const sap_theme *theme,
-                      const sap_menubar *bar, int width, int height, int menu, bool by_mouse, bool click_menus,
-                      sap_event_queue *queue, void (*poll)(sap_event_queue *q, void *ctx), void *poll_ctx,
-                      void (*present)(sap_rect))
-{
-    sap_rect screen_r = {0, 0, width, height};
-    int      selected = by_mouse ? -1 : next_item(&bar->menus[menu], -1, 1);
-    int      command  = 0;
-    sap_rect box      = {0};
-    bool     pressed  = false;
-    bool     was_down = false;
-
-    size_t  save_bytes = 0;
-    uint8_t *saved     = NULL;
-
-    for(bool open = true; open;)
+    for(sap_object *item = pulldown->child; item; item = item->next, i++)
     {
-        box = sap_menu_box(bar, menu, width);
+        int ih = item->h > 0 ? item->h : SAP_LINE;
 
-        save_bytes = (size_t)(screen->pitch * box.h);
-        saved = malloc(save_bytes);
-
-        if(saved) sap_draw_save(screen, box, saved, screen->format == SAP_PIXEL_RGBA ? 4 : 1);
-
-        sap_menubar_draw(screen, font, theme, bar, width, menu);
-        menu_draw(screen, font, theme, bar, menu, width, selected);
-        present(screen_r);
-
-        int next = menu;
-
-        while(next == menu && open)
+        if(item->flags & SAP_OBJ_FLAG_SEPARATOR)
         {
-            sap_event e;
+            sap_draw_dotted_hline(s, x + 1, iy + ih / 2, w - 2, theme->text);
+        }
+        else if(item->text)
+        {
+            char   text[256];
+            int    underline;
+            size_t n = sap_label(item->text, text, sizeof(text), &underline);
 
-            /* Fill the queue from the hardware when it is empty. */
-            if(sap_event_queue_empty(queue) && poll) poll(queue, poll_ctx);
+            sap_colour fg = (item->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
 
-            sap_event_queue_next(queue, &e);
+            sap_draw_text(s, font, x + 11, iy, text, n, fg, (sap_colour){0, 0, 0, 0});
 
-            if(e.kind == SAP_EVENT_NONE) continue;
+            if(underline >= 0)
+                sap_draw_fill(s, (sap_rect){x + 11 + underline * 8, iy + 14, 8, 2}, theme->mnemonic);
 
-            const sap_menu *m = &bar->menus[menu];
-
-            if(e.kind == SAP_EVENT_KEY)
-            {
-                char letter = sap_alt_letter(e.key, e.modifiers);
-
-                if(e.key == SAP_KEY_ESC)
-                    open = false;
-                else if(e.key == SAP_KEY_LEFT)
-                    next = (menu + bar->count - 1) % bar->count;
-                else if(e.key == SAP_KEY_RIGHT)
-                    next = (menu + 1) % bar->count;
-                else if(e.key == SAP_KEY_UP || e.key == SAP_KEY_DOWN)
-                    selected = next_item(m, selected < 0 ? (e.key == SAP_KEY_UP ? 0 : -1) : selected,
-                                         e.key == SAP_KEY_UP ? -1 : 1);
-                else if((e.key == SAP_KEY_ENTER || e.key == SAP_KEY_PAD_ENTER) && selected >= 0)
-                {
-                    command = m->items[selected].command;
-                    open    = false;
-                }
-                else if(letter && sap_menubar_find(bar, letter) >= 0)
-                    next = sap_menubar_find(bar, letter);
-                else
-                {
-                    char c = (char)(e.key & 0xFF);
-
-                    if(c >= 'a' && c <= 'z') c = (char)(c - 32);
-                    if(letter) c = letter;
-
-                    for(int i = 0; i < m->count; i++)
-                        if(m->items[i].label && m->items[i].enabled && sap_mnemonic(m->items[i].label) == c)
-                        {
-                            command = m->items[i].command;
-                            open    = false;
-                            break;
-                        }
-                }
-            }
-            else if(e.kind == SAP_EVENT_MOUSE)
-            {
-                int title = sap_menubar_at(bar, e.x, e.y, width);
-                int item  = sap_menu_item_at(bar, menu, e.x, e.y, width);
-
-                if(item >= 0 && (!m->items[item].label || !m->items[item].enabled)) item = -1;
-
-                bool now_down   = (e.buttons & SAP_MOUSE_LEFT) != 0;
-                bool is_release = was_down && !now_down;
-                bool is_press   = !was_down && now_down;
-                was_down = now_down;
-
-                if(is_press) pressed = true;
-
-                if(title >= 0 && title != menu && (!click_menus || is_press))
-                    next = title;
-                else if(is_release && item >= 0 && (pressed || !click_menus))
-                {
-                    command = m->items[item].command;
-                    open    = false;
-                }
-                else if(is_press && item < 0 && title < 0)
-                    open = false;
-                else if(is_release && item < 0 && title < 0 && pressed)
-                    open = false;
-                else if(item != selected)
-                {
-                    selected = item;
-                    menu_draw(screen, font, theme, bar, menu, width, selected);
-                    present(box);
-                }
-            }
+            if(i == selected) sap_draw_invert(s, (sap_rect){x + 1, iy, w - 2, ih});
         }
 
-        if(saved)
-        {
-            sap_draw_restore(screen, box, saved, screen->format == SAP_PIXEL_RGBA ? 4 : 1);
-            free(saved);
-            saved = NULL;
-        }
-
-        if(next != menu && open)
-        {
-            menu     = next;
-            selected = by_mouse ? -1 : next_item(&bar->menus[menu], -1, 1);
-        }
+        iy += ih;
     }
-
-    sap_menubar_draw(screen, font, theme, bar, width, -1);
-    present(screen_r);
-    return command;
 }

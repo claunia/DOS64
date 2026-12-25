@@ -49,7 +49,7 @@
 dos64_pipe *sap_host_request_pipe  = NULL;
 dos64_pipe *sap_host_response_pipe = NULL;
 
-/** The host's state for one program (D404): its pipes, the screen, its registered menubar, its menu tracking, and
+/** The host's state for one program (D404): its pipes, the screen, its registered menu tree, its menu tracking, and
  *  the events waiting for it. */
 typedef struct host_program
 {
@@ -62,22 +62,20 @@ typedef struct host_program
     sap_bitmap_font font;
     uint8_t     font_data[256 * 16];
 
-    /* The registered menubar (SAP_MSG_MENU_BAR_SET), owned by the host. */
-    sap_menubar  menu_bar;
-    bool         menu_bar_set;
+    /* The registered menu tree (SAP_MSG_MENU_BAR_SET), read in the program's own memory (D403). */
+    sap_object *menu_tree;
+    bool        menu_bar_set;
 
     /* Menu tracking: which menu is open, which item is selected. */
-    int          open_menu;      ///< The open menu, or -1.
-    int          menu_selected;  ///< The selected item in it, or -1.
+    int          open_menu;      ///< The open menu's index, or -1.
+    int          menu_selected;  ///< The selected item's index in it, or -1.
     bool         menu_pressed;   ///< The button went down while a menu was open.
     bool         menu_was_down;  ///< The button's state at the last event.
-    sap_rect     menu_save_rect; ///< What was under the open menu.
-    uint8_t     *menu_save;      ///< The saved pixels.
 
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
-    bool             pending_event_wait;  ///< A SAP_MSG_EVENT_WAIT is waiting for an event.
-    uint32_t         pending_wait_ms;     ///< Its timeout.
+    bool             pending_event_wait;
+    uint32_t         pending_wait_ms;
 
     /* The hardware event queue, fed by host_input_poll. */
     sap_event_queue *hw_events;
@@ -111,83 +109,7 @@ static bool read_payload(host_program *p, void *buffer, uint32_t size)
     return dos64_pipe_read_all(p->request, buffer, size) == (int64_t)size;
 }
 
-/* ----- Menubar deserialization (from the synchronous version; the format is unchanged). */
-
-static bool read_menubar(host_program *p, sap_menubar *bar, int32_t count, int32_t right)
-{
-    bar->menus = calloc((size_t)count, sizeof(sap_menu));
-    if(!bar->menus) return false;
-    bar->count = count;
-    bar->right = right;
-
-    for(int32_t i = 0; i < count; i++)
-    {
-        uint32_t title_len;
-        if(!read_payload(p, &title_len, sizeof(uint32_t))) return false;
-
-        char *title = malloc(title_len + 1);
-        if(!title) return false;
-        if(!read_payload(p, title, title_len)) { free(title); return false; }
-        title[title_len] = 0;
-        bar->menus[i].title = title;
-
-        int32_t item_count;
-        if(!read_payload(p, &item_count, sizeof(int32_t))) return false;
-
-        bar->menus[i].items = calloc((size_t)item_count, sizeof(sap_menu_item));
-        if(!bar->menus[i].items) return false;
-        bar->menus[i].count = item_count;
-
-        for(int32_t j = 0; j < item_count; j++)
-        {
-            uint8_t  flags;
-            int32_t  command;
-            uint32_t label_len;
-
-            if(!read_payload(p, &flags, sizeof(uint8_t))) return false;
-            if(!read_payload(p, &command, sizeof(int32_t))) return false;
-            if(!read_payload(p, &label_len, sizeof(uint32_t))) return false;
-
-            bar->menus[i].items[j].enabled = (flags & 0x01) != 0;
-            bar->menus[i].items[j].checked = (flags & 0x02) != 0;
-            bar->menus[i].items[j].command = command;
-
-            if(flags & 0x80 || label_len == 0)
-            {
-                bar->menus[i].items[j].label = NULL;
-            }
-            else
-            {
-                char *label = malloc(label_len + 1);
-                if(!label) return false;
-                if(!read_payload(p, label, label_len)) { free(label); return false; }
-                label[label_len] = 0;
-                bar->menus[i].items[j].label = label;
-            }
-        }
-    }
-
-    return true;
-}
-
-static void free_menubar(sap_menubar *bar)
-{
-    if(!bar->menus) return;
-
-    for(int i = 0; i < bar->count; i++)
-    {
-        free((void *)bar->menus[i].title);
-
-        for(int j = 0; j < bar->menus[i].count; j++)
-            free((void *)bar->menus[i].items[j].label);
-
-        free(bar->menus[i].items);
-    }
-
-    free(bar->menus);
-    bar->menus = NULL;
-    bar->count = 0;
-}
+/* ----- Menu support (D404): the host reads the program's menu tree in its own memory (D403). */
 
 /* ----- Event sending (D404): queue an event for the program, and answer a pending wait. */
 
@@ -228,82 +150,36 @@ static void answer_pending_wait(host_program *p)
     p->pending_event_wait = false;
 }
 
-/* ----- Menu tracking (D404): the host draws the bar and open menus, and sends SAP_EVENT_MENU on a pick. */
+/* ----- Menu tracking (D404): the host draws the bar and open menus from the program's tree, and sends
+ *  SAP_EVENT_MENU on a pick. */
 
-/** Draws the menu bar and any open menu. */
+/** Draws the menu bar and any open menu, from the program's tree. */
 static void draw_menu(host_program *p)
 {
-    if(!p->menu_bar_set) return;
+    if(!p->menu_bar_set || !p->menu_tree) return;
 
-    sap_menubar_draw(&p->screen, &p->font, &p->theme, &p->menu_bar, p->screen_width, p->open_menu);
+    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, p->menu_tree, p->screen_width, p->open_menu);
 
     if(p->open_menu >= 0)
-    {
-        /* Draw the open menu's box and items. The geometry comes from the control components. */
-        sap_rect box = sap_menu_box(&p->menu_bar, p->open_menu, p->screen_width);
+        sap_menu_pulldown_draw(&p->screen, &p->font, &p->theme, p->menu_tree, p->open_menu,
+                               p->screen_width, p->menu_selected);
 
-        sap_draw_fill(&p->screen, box, p->theme.paper);
-        sap_draw_frame(&p->screen, box, 1, p->theme.text);
-
-        const sap_menu *m = &p->menu_bar.menus[p->open_menu];
-
-        for(int i = 0; i < m->count; i++)
-        {
-            sap_rect r = sap_menu_item_rect(&p->menu_bar, p->open_menu, i, p->screen_width);
-
-            if(!m->items[i].label)
-            {
-                sap_draw_dotted_hline(&p->screen, r.x, r.y + 8, r.w, p->theme.text);
-                continue;
-            }
-
-            /* Draw the label; the mnemonic underline is the theme's. */
-            char   text[128];
-            int    underline;
-            size_t n = sap_label(m->items[i].label, text, sizeof(text), &underline);
-
-            sap_draw_text(&p->screen, &p->font, r.x + 11, r.y, text, n, p->theme.text,
-                          (sap_colour){0, 0, 0, 0});
-
-            if(underline >= 0)
-                sap_draw_fill(&p->screen, (sap_rect){r.x + 11 + underline * 8, r.y + 14, 8, 2}, p->theme.mnemonic);
-
-            if(!m->items[i].enabled)
-            {
-                /* Dim: every other pixel of the text becomes the paper. */
-                for(int y = r.y; y < r.y + r.h; y++)
-                    for(int x = r.x; x < r.x + r.w; x++)
-                        if((x + y) & 1)
-                            sap_draw_pixel(&p->screen, x, y, p->theme.paper);
-            }
-            else if(i == p->menu_selected)
-                sap_draw_invert(&p->screen, r);
-        }
-    }
-
-    /* Present the menu bar area. */
+    /* Present the menu bar area and any open pull-down. */
     dos64_rect area = {0, 0, 17, (uint16_t)(p->screen_width - 1)};
     dos64_video_present(&area);
-
-    if(p->open_menu >= 0)
-    {
-        sap_rect box = sap_menu_box(&p->menu_bar, p->open_menu, p->screen_width);
-        dos64_rect menu_area = {(uint16_t)box.y, (uint16_t)box.x,
-                                (uint16_t)(box.y + box.h - 1), (uint16_t)(box.x + box.w - 1)};
-        dos64_video_present(&menu_area);
-    }
 }
 
 /** Processes one hardware event for menu tracking. Returns true if the event was consumed by the menu. */
 static bool menu_event(host_program *p, const sap_event *e)
 {
-    if(!p->menu_bar_set) return false;
+    if(!p->menu_bar_set || !p->menu_tree) return false;
+
+    int bar_count = sap_menu_bar_count(p->menu_tree);
 
     if(e->kind == SAP_EVENT_KEY)
     {
         if(p->open_menu < 0) return false;
 
-        /* Keys while a menu is open: Escape closes, arrows navigate, Enter picks. */
         if(e->key == 0x011B)  /* Escape */
         {
             p->open_menu = -1;
@@ -313,7 +189,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4B00)  /* Left */
         {
-            p->open_menu = (p->open_menu + p->menu_bar.count - 1) % p->menu_bar.count;
+            p->open_menu = (p->open_menu + bar_count - 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
             return true;
@@ -321,7 +197,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4D00)  /* Right */
         {
-            p->open_menu = (p->open_menu + 1) % p->menu_bar.count;
+            p->open_menu = (p->open_menu + 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
             return true;
@@ -329,14 +205,27 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4800 || e->key == 0x5000)  /* Up / Down */
         {
-            const sap_menu *m = &p->menu_bar.menus[p->open_menu];
+            sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+            if(!pulldown) return true;
+
+            /* Count the items and find the next selectable one. */
+            int count = 0;
+            for(sap_object *item = pulldown->child; item; item = item->next) count++;
+            if(count == 0) return true;
+
             int step = e->key == 0x4800 ? -1 : 1;
             int from = p->menu_selected;
 
-            for(int i = 1; i <= m->count; i++)
+            for(int i = 1; i <= count; i++)
             {
-                int at = ((from + step * i) % m->count + m->count) % m->count;
-                if(m->items[at].label && m->items[at].enabled)
+                int at = ((from + step * i) % count + count) % count;
+
+                /* Find the at-th item. */
+                sap_object *item = pulldown->child;
+                for(int j = 0; j < at && item; j++) item = item->next;
+
+                if(item && !(item->flags & SAP_OBJ_FLAG_SEPARATOR) &&
+                   !(item->state & SAP_OBJ_STATE_DISABLED) && item->text)
                 {
                     p->menu_selected = at;
                     break;
@@ -349,11 +238,20 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if((e->key == 0x1C0D || e->key == 0xE00D) && p->menu_selected >= 0)  /* Enter */
         {
-            const sap_menu *m = &p->menu_bar.menus[p->open_menu];
-            int command = m->items[p->menu_selected].command;
-            p->open_menu = -1;
-            draw_menu(p);
-            queue_menu_event(p, command, e->x, e->y);
+            sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+            if(!pulldown) return true;
+
+            /* Find the selected item. */
+            sap_object *item = pulldown->child;
+            for(int j = 0; j < p->menu_selected && item; j++) item = item->next;
+
+            if(item)
+            {
+                int command = (int)item->value;
+                p->open_menu = -1;
+                draw_menu(p);
+                queue_menu_event(p, command, e->x, e->y);
+            }
             return true;
         }
 
@@ -362,7 +260,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
     if(e->kind == SAP_EVENT_MOUSE)
     {
-        int title = sap_menubar_at(&p->menu_bar, e->x, e->y, p->screen_width);
+        int title = sap_menu_bar_at(p->menu_tree, e->x, e->y, p->screen_width);
 
         bool now_down   = (e->buttons & SAP_MOUSE_LEFT) != 0;
         bool is_press   = !p->menu_was_down && now_down;
@@ -384,44 +282,80 @@ static bool menu_event(host_program *p, const sap_event *e)
             return false;  /* Not on the menu bar: the program gets it. */
         }
 
-        /* A menu is open. */
-        const sap_menu *m = &p->menu_bar.menus[p->open_menu];
-        int item = sap_menu_item_at(&p->menu_bar, p->open_menu, e->x, e->y, p->screen_width);
+        /* A menu is open. Hit-test the pull-down's items. */
+        sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+        if(!pulldown) return true;
 
-        if(item >= 0 && (!m->items[item].label || !m->items[item].enabled)) item = -1;
+        /* Find which item is at (e->x, e->y). Walk the items with their positions. */
+        int item_index = -1;
+        int idx = 0;
+        int iy = 18 - 1 + 2;  /* Below the menu bar, plus the frame. */
+
+        /* Get the pull-down's x position from the title. */
+        sap_rect title_r = sap_menu_title_rect(p->menu_tree, p->open_menu, p->screen_width);
+        int px = title_r.x;
+
+        /* Calculate the pull-down width (same as in sap_menu_pulldown_draw). */
+        int pw = 0;
+        for(sap_object *item = pulldown->child; item; item = item->next)
+        {
+            int iw = item->text ? sap_label_width(item->text) + 24 : 0;
+            if(iw > pw) pw = iw;
+        }
+        if(pw < 64) pw = 64;
+        if(px + pw > p->screen_width) px = p->screen_width - pw;
+
+        for(sap_object *item = pulldown->child; item; item = item->next, idx++)
+        {
+            int ih = item->h > 0 ? item->h : 16;
+
+            if(e->x >= px + 1 && e->x < px + pw - 1 && e->y >= iy && e->y < iy + ih)
+            {
+                if(!(item->flags & SAP_OBJ_FLAG_SEPARATOR) &&
+                   !(item->state & SAP_OBJ_STATE_DISABLED) && item->text)
+                    item_index = idx;
+                break;
+            }
+
+            iy += ih;
+        }
 
         if(is_press) p->menu_pressed = true;
 
         if(title >= 0 && title != p->open_menu && is_press)
         {
-            /* Touching another title opens its menu. */
             p->open_menu = title;
             p->menu_selected = -1;
             draw_menu(p);
             return true;
         }
 
-        if(is_release && item >= 0 && p->menu_pressed)
+        if(is_release && item_index >= 0 && p->menu_pressed)
         {
-            /* A pick: send SAP_EVENT_MENU to the program. */
-            int command = m->items[item].command;
-            p->open_menu = -1;
-            draw_menu(p);
-            queue_menu_event(p, command, e->x, e->y);
+            /* A pick: find the item and send its command. */
+            sap_object *item = pulldown->child;
+            for(int j = 0; j < item_index && item; j++) item = item->next;
+
+            if(item)
+            {
+                int command = (int)item->value;
+                p->open_menu = -1;
+                draw_menu(p);
+                queue_menu_event(p, command, e->x, e->y);
+            }
             return true;
         }
 
-        if(is_press && item < 0 && title < 0)
+        if(is_press && item_index < 0 && title < 0)
         {
-            /* Click outside: close the menu. */
             p->open_menu = -1;
             draw_menu(p);
             return true;
         }
 
-        if(item != p->menu_selected && item >= 0)
+        if(item_index != p->menu_selected && item_index >= 0)
         {
-            p->menu_selected = item;
+            p->menu_selected = item_index;
             draw_menu(p);
             return true;
         }
@@ -455,19 +389,12 @@ static bool dispatch(host_program *p)
 
             if(!read_payload(p, &pl, sizeof(pl))) return false;
 
-            /* Replace any menubar already registered. */
-            if(p->menu_bar_set) free_menubar(&p->menu_bar);
-
-            if(!read_menubar(p, &p->menu_bar, pl.count, pl.right))
-            {
-                free_menubar(&p->menu_bar);
-                p->menu_bar_set = false;
-                answer(p, -1, NULL, 0);
-                return true;
-            }
-
-            p->menu_bar_set = true;
+            /* D403 maps the .APP into this address space: the tree is read in the program's own memory. */
+            p->menu_tree    = (sap_object *)(uintptr_t)pl.tree_address;
+            p->menu_bar_set = p->menu_tree != NULL;
             p->open_menu    = -1;
+            p->menu_selected = -1;
+
             draw_menu(p);
             answer(p, 0, NULL, 0);
             return true;
@@ -699,7 +626,7 @@ int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pix
         answer_pending_wait(&p);
     }
 
-    if(p.menu_bar_set) free_menubar(&p.menu_bar);
+    /* The tree belongs to the program's memory; nothing to free here (D403). */
     if(p.program_events) sap_event_queue_free(p.program_events);
     if(p.hw_events) sap_event_queue_free(p.hw_events);
 

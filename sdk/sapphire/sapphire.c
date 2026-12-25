@@ -535,72 +535,24 @@ void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
 
 // ----- Controls
 
-void sap_menu_bar_set(sap_handle *h, const sap_menubar *bar)
+void sap_menu_bar_set(sap_handle *h, const sap_object *tree)
 {
-    if(!h || !bar) return;
+    if(!h) return;
 
-    /* Calculate the serialized size. */
-    uint32_t total = sizeof(sap_msg_menu_bar_set_payload);
-
-    for(int i = 0; i < bar->count; i++)
-    {
-        const sap_menu *m = &bar->menus[i];
-        total += sizeof(uint32_t) + (uint32_t)strlen(m->title);
-        total += sizeof(int32_t);
-
-        for(int j = 0; j < m->count; j++)
-        {
-            const sap_menu_item *it = &m->items[j];
-            total += sizeof(uint8_t) + sizeof(int32_t) + sizeof(uint32_t);
-            if(it->label) total += (uint32_t)strlen(it->label);
-        }
-    }
-
-    uint8_t *buf = malloc(total);
-    if(!buf) return;
-
-    sap_msg_menu_bar_set_payload *fixed = (sap_msg_menu_bar_set_payload *)buf;
-    *fixed = (sap_msg_menu_bar_set_payload){
-        .width  = 640,  /* TODO: ask the host for the screen size. */
-        .height = 480,
-        .right  = bar->right,
-        .count  = bar->count,
+    /* D403 maps the .APP into the host's address space, so the host reads the tree in the program's own memory;
+     * only its address crosses the pipe (D404). */
+    sap_msg_menu_bar_set_payload p = {
+        .tree_address = (uint64_t)(uintptr_t)tree,
+        .width        = 640,  /* TODO: ask the host for the screen size. */
+        .height       = 480,
     };
 
-    uint8_t *p = buf + sizeof(sap_msg_menu_bar_set_payload);
+    sap_msg_request_header req = {SAP_MSG_MENU_BAR_SET, sizeof(p)};
 
-    for(int i = 0; i < bar->count; i++)
-    {
-        const sap_menu *m = &bar->menus[i];
-        uint32_t title_len = (uint32_t)strlen(m->title);
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return;
+    if(dos64_pipe_write(h->request, &p, sizeof(p)) != (int64_t)sizeof(p)) return;
 
-        memcpy(p, &title_len, sizeof(uint32_t)); p += sizeof(uint32_t);
-        memcpy(p, m->title, title_len); p += title_len;
-
-        int32_t item_count = m->count;
-        memcpy(p, &item_count, sizeof(int32_t)); p += sizeof(int32_t);
-
-        for(int j = 0; j < m->count; j++)
-        {
-            const sap_menu_item *it = &m->items[j];
-            uint8_t flags = (it->enabled ? 0x01 : 0) | (it->checked ? 0x02 : 0) | (it->label ? 0 : 0x80);
-            uint32_t label_len = it->label ? (uint32_t)strlen(it->label) : 0;
-
-            memcpy(p, &flags, sizeof(uint8_t)); p += sizeof(uint8_t);
-            memcpy(p, &it->command, sizeof(int32_t)); p += sizeof(int32_t);
-            memcpy(p, &label_len, sizeof(uint32_t)); p += sizeof(uint32_t);
-            if(label_len) { memcpy(p, it->label, label_len); p += label_len; }
-        }
-    }
-
-    sap_msg_request_header req = {SAP_MSG_MENU_BAR_SET, total};
-
-    if(dos64_pipe_write(h->request, &req, sizeof(req)) == (int64_t)sizeof(req))
-        dos64_pipe_write(h->request, buf, total);
-
-    free(buf);
-
-    /* Read the answer (the host acknowledges the registration). */
+    /* Read the acknowledgement. */
     sap_msg_answer_header ans;
     dos64_pipe_read_all(h->response, &ans, sizeof(ans));
 
@@ -617,9 +569,10 @@ void sap_menu_bar_set(sap_handle *h, const sap_menubar *bar)
     }
 }
 
-int sap_dialog_run(sap_handle *h, int resource_id)
+int sap_dialog_run(sap_handle *h, sap_object *tree)
 {
-    (void)h; (void)resource_id;
+    (void)h; (void)tree;
+    /* TODO(D404): send the tree's address; the host runs the dialog and sends the result as an event. */
     return -1;
 }
 

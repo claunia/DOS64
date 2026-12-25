@@ -315,22 +315,14 @@ extern "C"
         /* uint8_t mask[mask_bytes], uint8_t image[image_bytes] follow. */
     } sap_msg_bitmap_upload_payload;
 
-    /** SAP_MSG_MENU_BAR_SET. The fixed part; the serialized menubar follows (D404).
-     *
-     *  The menubar is serialized as, for each menu:
-     *    uint32_t title_length, char title[title_length] (no NUL)
-     *    int32_t  item_count
-     *    for each item:
-     *      uint8_t  flags    (bit 0: enabled, bit 1: checked, bit 7: separator)
-     *      int32_t  command
-     *      uint32_t label_length, char label[label_length] (no NUL; 0 for a separator)
+    /** SAP_MSG_MENU_BAR_SET (D404): registers the program's menu tree. The host reads the tree in the program's
+     *  own memory, for the .APP is mapped into the host's address space (D403); nothing is copied through the pipe.
      */
     typedef struct
     {
+        uint64_t tree_address;  ///< The root sap_object of the menu tree, in the program's memory.
         int32_t  width;         ///< The screen's width.
         int32_t  height;        ///< The screen's height.
-        int32_t  right;         ///< Menus from this index on are right-aligned.
-        int32_t  count;         ///< How many menus follow.
     } sap_msg_menu_bar_set_payload;
 
 #ifdef __cplusplus
