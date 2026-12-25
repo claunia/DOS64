@@ -43,6 +43,7 @@
 #include <ctype.h>
 #include <dos64.h>
 #include <dos64/tls.h>
+#include <shell/listing.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1135,9 +1136,13 @@ static bool run(char *line)
 
                 for(int64_t more = search; more >= 0 && connected; more = dos64_find_next(search, &found))
                 {
+                    char listed[sizeof(path)];
+
                     snprintf(path, sizeof(path), "%.*s%s", (int)directory, words[i], found.name);
 
-                    if(confirm("mput", path)) put_file(path, found.name, false);
+                    // Asked by the alias of a name the code page does not spell; the server gets the name itself.
+                    if(confirm("mput", shell_list_path(path, listed, sizeof(listed))))
+                        put_file(path, found.name, false);
                 }
 
                 if(search >= 0) dos64_find_close(search);

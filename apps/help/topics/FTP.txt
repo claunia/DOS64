@@ -60,6 +60,9 @@ included when FTP logs on. FTP ends at the end of the file.
 Ctrl+C stops a transfer. FTP's exit code is 0, or 1 when the command line
 is wrong or the script file cannot be opened.
 
+mput asks about a local name with characters the active code page lacks by
+its short name, as DIR shows it; the server gets the long name.
+
 Related: <TELNET>, <PING>, <NET>, <IPCONFIG>
 .page Examples
   FTP ftp.example.com

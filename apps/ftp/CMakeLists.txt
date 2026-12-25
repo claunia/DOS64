@@ -21,7 +21,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(ftp LANGUAGES C)
 
-add_executable(ftp ftp.c protocol.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(ftp ftp.c protocol.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+    "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(ftp PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_link_libraries(ftp PRIVATE dos64tls mbedtls mbedx509 mbedcrypto)
 target_compile_options(ftp PRIVATE -Wall -Wextra)
 set_target_properties(ftp PROPERTIES OUTPUT_NAME FTP SUFFIX ".EXE" C_STANDARD 17)
