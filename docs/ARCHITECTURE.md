@@ -11337,6 +11337,37 @@ attached before; the server's FSD comes from the 16 remembered. The share's end 
 cdi_end with the share's root as cdi_curdir, which drivers/fs's adapter now takes to find the path on the volume,
 where it took the first name after the server too; a name that is not on the cdfsi's share keeps the first name.
 
+2026-12-25, names the code page cannot spell are listed by their aliases (the user's rule). A long name with a
+character the active code page lacks (a Greek name with code page 437, a Japanese one with 850) was shown by DIR with
+`?` in place of each, as the kernel's CON shows any character the code page lacks (D053): the name could not be typed
+back, and `?` is a wildcard. Such a name is now listed by its 8.3 alias, which every FSD gives (the aliases are the
+FSD's, above, made in the active code page, so they are always spelled in it) and which finds the entry, and by its
+long name again once a CHCP selects a code page that spells it. The FSDs do not change the names they give: FIL_DOS64
+and DOS64_SYS_FIND_FIRST keep the long name in UTF-8 as it is, with its alias beside it, so that DOS64's own programs
+that keep names rather than show them (XCOPY, COPY, BACKUP, the SMB server, FILELINK, a program that draws Unicode
+names itself) copy and serve the real name whatever the code page; changing the name in the FSDs, or in the kernel,
+would have made a tree copied with code page 437 lose its Greek names. The rule is applied once, where names are
+handed over in the code page's bytes: lib/nls's `nls_codepage_spells_utf8()` tells whether a code page spells a name
+(each character, or a letter and its marks where one byte stands for them, D059, encodes; a decomposed `é` is not
+437's 82h, which typing it gives, so it is not spelled), and lib/shell's `shell_listed_name()` and
+`shell_listed_path()` choose the long name or the alias, name by name in a path, from DOS64_SYS_TRUENAME's and
+DOS64_SYS_SHORT_NAME's forms. COMMAND.COM lists names through them: DIR's entries, headers, `/F` and `/S /B` paths and
+totals, TREE, FFIND, its ATTRIB, and Tab's completion, which completes such a name by its alias; a double-byte code
+page's pairs come from `\DOS64\DBCS.SYS`. The VDM's INT 21h AX=714Eh and 714Fh give the alias as both names of
+WIN32_FIND_DATA (cAlternateFileName empty, as for a long name that is an 8.3 name), and AX=7147h and AX=7160h (CL=0
+and 2) each name of a path the code page cannot spell by its alias, DOSBox's conversion with
+`UnicodeFallback::EmptyString` telling which; the alias they gave in UTF-8 is now in the code page. Redirected output
+is listed the same way, so that `DIR /B > LIST.TXT` holds names that can be typed and found. The FSDs' own rule for
+names DOS cannot take at all (a colon, a control character, a trailing dot), shown by their alias alone to every
+program, stays theirs: those names cannot be given to DOS64 in any code page. Commands that report a name they act on
+rather than list it (COPY's, DEL's and RENAME's messages, `FOR`'s variables, ECHO of a name) are unchanged, and show
+`?` for what the code page lacks, as any text; DOS programs' classic searches already saw the aliases alone. Tested by
+`tests/unit/nls` and `tests/unit/shell` (the choice, names and paths) and by a Greek name through NFS.IFS's and
+AFP.IFS's fakes and the adapter's FAT12, FAT16, FAT32 and exFAT images: its name kept, an alias spelled in 437 or 850
+without `?`, which opens it, and the name spelled once code page 737 is active; on DOS64 by `tests/lemu/m31-aliasnames`
+(an ext4 disk with Greek names, listed by DIR, TREE and Tab's completion with code page 437 and by their names with
+737).
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
@@ -12091,6 +12122,11 @@ a name past 259 characters. What each client is sent:
 with DOS64_SYS_FS_CTL as SMB's go to "SMB"; without a server they still take the first SMB drive's. A client not
 loaded is ERROR_NO_REDIRECTOR (280), and NET names the driver: SMB.IFS, NFS.IFS or AFP.IFS.
 
+2026-12-25, names the code page cannot spell (D392's rule). "A name DOS cannot take is shown by its alias alone"
+covers the names no DOS64 path can hold (a colon, a backslash, a control character, a trailing dot or blank); a name
+whose characters the code page lacks is given by FIL_DOS64 as it is, with its alias, and listed by its alias where
+names are shown in the code page, as every FSD's are, so that DOS64's own programs still copy it by its real name.
+
 ### D398: AFP.IFS is written from Apple's documentation, attaches `server:volume`, and opens data forks only
 
 2026-12-24. M31's AFP client is `AFP.IFS` (FS_NAME "AFP"), a remote FSD on D392's interface beside SMB.IFS and NFS.IFS
@@ -12511,3 +12547,11 @@ password expires are not used. The unit tests replay the Macintosh's MS2.0 sessi
 and drivers/afp's own sessions with both servers, recorded from the host: every logon, a wrong password, MS3.0's and
 MS2.0's changes and a logon with the new password; `afptool.py` speaks the three, and `passwd` changes a password with
 them.
+
+2026-12-25, names the code page cannot spell (D392's rule). "A character the code page lacks is shown by its alias
+alone", above, is now where names are shown in the code page rather than in AFP.IFS: AFP.IFS gives such a name
+composed and in UTF-8, with its alias, and DIR, TREE, the other listings of COMMAND.COM and the VDM's long name
+functions list it by the alias, and by its name after a CHCP to a code page that spells it; the names no DOS64 path
+can hold stay AFP.IFS's, shown by their alias alone. An AFP 2 server's names, read in the Macintosh encoding nearest the
+code page, reach the same rule. Tested by `tests/unit/afp/afpifs_tests.cpp` with a Greek name in code page 850, and
+737.
