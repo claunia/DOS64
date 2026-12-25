@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/string.h>
 #include <dos64.h>
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
@@ -446,12 +447,74 @@ static void information(void)
 }
 
 /** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it.
- *  TODO(D403): the host-side support for this is not there yet. */
+ *  A .APP or .ACC file is a Sapphire program (D343): SAPPHIRE.EXE runs it. Anything else goes to COMMAND.COM. */
 static void run(const char *folder, const char *command, bool wait)
 {
-    (void)folder; (void)command; (void)wait;
-    sap_dialog_alert(the_sap, SAP_ICON_NOTE, "Running DOS programs from MAXVIEW\nis not there yet in the Sapphire\nversion.",
-             "&OK", 0);
+    (void)wait;
+
+    /* Extracts the program path from the command: the first token, quoted when it has spaces. */
+    char program[1024];
+
+    const char *p = command;
+
+    while(*p == ' ') p++;
+
+    if(*p == '"')
+    {
+        p++;
+
+        const char *end = strchr(p, '"');
+        size_t      len = end ? (size_t)(end - p) : strlen(p);
+
+        if(len >= sizeof(program)) len = sizeof(program) - 1;
+
+        memcpy(program, p, len);
+        program[len] = 0;
+    }
+    else
+    {
+        const char *end = strchr(p, ' ');
+        size_t      len = end ? (size_t)(end - p) : strlen(p);
+
+        if(len >= sizeof(program)) len = sizeof(program) - 1;
+
+        memcpy(program, p, len);
+        program[len] = 0;
+    }
+
+    /* The full path: the program itself when it has a drive or is absolute, in @p folder otherwise. */
+    char full[2048];
+
+    if((program[0] && program[1] == ':') || program[0] == '\\')
+        snprintf(full, sizeof(full), "%s", program);
+    else
+        snprintf(full, sizeof(full), "%s\\%s", folder, program);
+
+    /* A Sapphire program (.APP/.ACC) goes to SAPPHIRE.EXE; anything else to COMMAND.COM (D343). */
+    const char *ext    = strrchr(full, '.');
+    bool        sap    = ext && (!base_strcasecmp(ext, ".APP") || !base_strcasecmp(ext, ".ACC"));
+    int64_t     result;
+
+    if(sap)
+        result = dos64_exec("C:\\DOS64\\SAPPHIRE.EXE", full, NULL, 0);
+    else
+    {
+        char cmd[2048 + 8];
+
+        snprintf(cmd, sizeof(cmd), "/C %s", command);
+        result = dos64_exec("C:\\COMMAND.COM", cmd, NULL, 0);
+    }
+
+    if(result < 0)
+    {
+        char text[256];
+
+        snprintf(text, sizeof(text), "MAXVIEW cannot run %.60s.\nError %d.", program, (int)result);
+        sap_dialog_alert(the_sap, SAP_ICON_STOP, text, "&OK", 0);
+    }
+
+    /* The program drew over the screen or changed the video mode; redraw the desktop. */
+    view_refresh_all(&desktop);
 }
 
 /** Gives the input the double click speed @p speed, 1 slow to 5 fast. */

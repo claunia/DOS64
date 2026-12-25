@@ -46,6 +46,8 @@ void apps_defaults(app_list *l)
         "(P:-1,-1) *.COM ~",
         "(P:-1,-1) *.BAT ~",
         "(P:-1,-1) *.BTM ~",
+        "(P:-1,-1) *.APP ~",
+        "(P:-1,-1) *.ACC ~",
         "(P:15,15) EDIT.EXE *.TXT,*.INI,*.LOG",
         "(P:12,12) REXX.EXE *.REX",
         "(P:12,-1) DEBUG.EXE ~",
