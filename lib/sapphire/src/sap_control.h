@@ -23,6 +23,7 @@
 
 #include "sap_draw.h"
 #include "sap_window.h"
+#include "sap_theme.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -80,31 +81,6 @@ extern "C"
         uint8_t           modifiers;
         uint8_t           reserved;
     } sap_object;
-
-    /* ----- The theme (D269): host-side. */
-
-    /** The colours and patterns things are drawn with, which the themes change (D269). */
-    typedef struct
-    {
-        sap_colour  text, paper;
-        sap_colour  mnemonic;
-        sap_colour  highlight, shadow;
-        sap_pattern desktop_pattern;
-        sap_colour  desktop_fg, desktop_bg;
-        sap_pattern face_pattern;
-        sap_colour  face_fg, face_bg;
-        sap_pattern title_pattern;
-        sap_colour  title_fg, title_bg;
-        sap_pattern inactive_pattern;
-        sap_colour  inactive_fg, inactive_bg;
-        sap_pattern info_pattern;
-        sap_colour  info_fg, info_bg;
-        sap_pattern track_pattern;
-        sap_colour  track_fg, track_bg;
-    } sap_theme;
-
-    /** The default theme, ViewMAX's Colour scheme: blue desktop, cyan and grey raised things, black on white. */
-    sap_theme sap_theme_default(void);
 
     /* ----- Labels (host-side helpers). */
 

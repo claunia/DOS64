@@ -31,47 +31,6 @@ static int menu_height(const sap_font *font)
     return font->height + 2;
 }
 
-/* ----- The theme (D269). */
-
-sap_theme sap_theme_default(void)
-{
-    sap_theme t = {0};
-
-    /* ViewMAX's Color scheme, as MAXVIEW's ui_default_theme() gave it (D269): black on white, a light blue and
-     * light grey desktop, cyan and grey raised things, light blue titles on light cyan. */
-    t.text      = SAP_BLACK;
-    t.paper     = SAP_WHITE;
-    t.mnemonic  = SAP_LIGHT_RED;
-    t.highlight = SAP_WHITE;
-    t.shadow    = SAP_DARK_GRAY;
-
-    t.desktop_pattern = sap_half;
-    t.desktop_fg      = SAP_LIGHT_BLUE;
-    t.desktop_bg      = SAP_LIGHT_GRAY;
-
-    t.face_pattern = sap_half;
-    t.face_fg      = SAP_LIGHT_CYAN;
-    t.face_bg      = SAP_LIGHT_GRAY;
-
-    t.title_pattern = (sap_pattern){{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}};
-    t.title_fg      = SAP_LIGHT_BLUE;
-    t.title_bg      = SAP_LIGHT_CYAN;
-
-    t.inactive_pattern = sap_half;
-    t.inactive_fg      = SAP_LIGHT_CYAN;
-    t.inactive_bg      = SAP_WHITE;
-
-    t.info_pattern = sap_half;
-    t.info_fg      = SAP_LIGHT_GRAY;
-    t.info_bg      = SAP_WHITE;
-
-    t.track_pattern = (sap_pattern){{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}};
-    t.track_fg      = SAP_LIGHT_CYAN;
-    t.track_bg      = SAP_LIGHT_GRAY;
-
-    return t;
-}
-
 /* ----- Labels. */
 
 size_t sap_label(const char *label, char *out, size_t size, int *underline)

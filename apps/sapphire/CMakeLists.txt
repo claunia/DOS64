@@ -32,6 +32,7 @@ add_executable(sapphire main.c host.c host_api.c input.c svg.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"
+                       "${lib}/sapphire/src/theme.c"
                        "${lib}/sapphire/src/resource.c"
                        "${lib}/sapphire/src/font.c"
                        "${lib}/sapphire/src/ttf_check.c"

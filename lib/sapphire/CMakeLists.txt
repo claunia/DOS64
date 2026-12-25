@@ -12,7 +12,7 @@
 # bindings in sdk/sapphire, never the components. The host builds this library for the unit tests.
 # The headers are private to the components (src/sap_*.h), not installed; programs use the bindings' headers.
 
-add_library(dos64_sapphire STATIC src/draw.c src/window.c src/control.c src/resource.c src/font.c src/ttf_check.c src/gpos.c src/bitmap_font.c)
+add_library(dos64_sapphire STATIC src/draw.c src/window.c src/control.c src/theme.c src/resource.c src/font.c src/ttf_check.c src/gpos.c src/bitmap_font.c)
 target_include_directories(dos64_sapphire PUBLIC src)
 # FreeType renders the TrueType fonts (D269); host builds only, so no target binary but
 # SAPPHIRE.EXE ever links it, and the SDK bindings .APP programs link never see it (D403).

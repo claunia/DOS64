@@ -18,7 +18,7 @@
 #
 # Unit tests for lib/sapphire.
 
-dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp window_tests.cpp control_tests.cpp resource_tests.cpp font_tests.cpp bitmap_font_tests.cpp LIBRARIES dos64_sapphire)
+dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp window_tests.cpp control_tests.cpp theme_tests.cpp resource_tests.cpp font_tests.cpp bitmap_font_tests.cpp LIBRARIES dos64_sapphire)
 target_include_directories(sapphire_tests PRIVATE "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
 
 # The bindings' argument marshaling: host_api.c against recording host_* stubs, without lib/sapphire.
