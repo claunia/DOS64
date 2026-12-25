@@ -33,6 +33,10 @@ wildcards.
 Exit codes: 0 when a line was found, 1 when none was, 2 after an error (a
 file not found, or a parameter that is not valid).
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <FFIND>, <SORT>, <MORE>, <FC>, <REDIRECTION>, <WILDCARDS>
 .page Examples
   FIND "ERROR" C:\LOGS\*.LOG

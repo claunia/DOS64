@@ -26,9 +26,13 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(find
     find.c
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c"
     "${lib}/text/src/chars.c"
     "${lib}/text/src/find.c")
-target_include_directories(find PRIVATE "${lib}/nls/include" "${lib}/text/include")
+target_include_directories(find PRIVATE "${lib}/nls/include" "${lib}/shell/include" "${lib}/text/include")
 target_compile_options(find PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(find PROPERTIES OUTPUT_NAME FIND SUFFIX ".EXE" C_STANDARD 17)

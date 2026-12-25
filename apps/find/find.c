@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/listing.h>
 
 #include <text/find.h>
 
@@ -48,12 +49,17 @@ static long read_handle(void *context, void *buffer, size_t bytes)
     return got < 0 ? -1 : (long)got;
 }
 
+/** A file's name as FIND shows it: a name the code page does not spell by its alias, which can be typed back. */
+static const char *shown(const char *name, char *out, size_t size) { return shell_list_path(name, out, size); }
+
 static void error(const char *message, const char *name)
 {
+    char listed[PATH_BYTES];
+
     fflush(stdout);
 
     if(name)
-        fprintf(stderr, "FIND: %s - %s\n", message, name);
+        fprintf(stderr, "FIND: %s - %s\n", message, shown(name, listed, sizeof(listed)));
     else
         fprintf(stderr, "FIND: %s\n", message);
 
@@ -75,6 +81,10 @@ static void search(int64_t handle, const char *name)
     text_line     line;
     unsigned long count = 0;
     bool          show  = !options.count && !options.names_only;
+    char          listed[PATH_BYTES];
+
+    // The name as it was given or found, a name the code page does not spell by its alias.
+    if(name) name = shown(name, listed, sizeof(listed));
 
     if(name && show)
     {
