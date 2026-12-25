@@ -16,7 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds SCANDISK.EXE with the DOS64 SDK, and with it lib/fs's volume check and lib/tui.
+# Builds SCANDISK.EXE with the DOS64 SDK, and with it lib/fs's volume check and lib/tui; names the code page does not
+# spell are shown by their aliases, with lib/shell's listings, as DIR shows them.
 
 cmake_minimum_required(VERSION 3.25)
 project(scandisk LANGUAGES C)
@@ -35,11 +36,13 @@ add_executable(scandisk
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
 target_include_directories(scandisk PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
-                                            "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+                                            "${lib}/shell/include" "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(scandisk PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(scandisk PROPERTIES OUTPUT_NAME SCANDISK SUFFIX ".EXE" C_STANDARD 17)

@@ -60,6 +60,10 @@ Exit codes:
   2  A drive could not be checked, a parameter was wrong, or the user
      stopped ScanDisk.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <CHKDSK>, <FORMAT>, <SMARTDRV>
 .page Examples
   SCANDISK

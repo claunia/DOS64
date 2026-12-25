@@ -37,6 +37,7 @@
 
 #include <fs/names.h>
 #include <nls/dbcsfile.h>
+#include <shell/listing.h>
 
 #include "scandisk.h"
 
@@ -156,10 +157,24 @@ void job_close(scan_job *job)
         for(unsigned i = 0; i < job->listed[area]; i++) free(job->lines[area][i]);
 }
 
+/**
+ * A path of the volume with its drive letter, as DIR lists it: each name the code page does not spell (an exFAT long
+ * name, a Greek one with code page 437) by its 8.3 alias.
+ */
+static const char *listed(char letter, const char *path, char *out, size_t size)
+{
+    char whole[300];
+
+    snprintf(whole, sizeof(whole), "%c:%s", letter, path);
+    return shell_list_path(whole, out, size);
+}
+
 void job_describe(const scan_job *job, const char *path, const char *text, char *out, size_t size)
 {
+    char shown[1040];
+
     if(*path)
-        snprintf(out, size, "%c:%s %s", job->letter, path, text);
+        snprintf(out, size, "%s %s", listed(job->letter, path, shown, sizeof(shown)), text);
     else
         snprintf(out, size, "The volume %s", text);
 }
@@ -173,12 +188,16 @@ void job_problem(void *context, fs_check_area area, const char *path, const char
     if(job->listed[area] >= MAX_LISTED) return;
 
     // Room for what became of it, too.
-    size_t size = strlen(path) + strlen(text) + 32;
+    char described[1400];
+
+    job_describe(job, path, text, described, sizeof(described));
+
+    size_t size = strlen(described) + 32;
     char  *line = malloc(size);
 
     if(!line) return;
 
-    job_describe(job, path, text, line, size);
+    memcpy(line, described, strlen(described) + 1);
     job->lines[area][job->listed[area]++] = line;
     job->last_listed                      = true;
     job->last_area                        = area;
@@ -955,10 +974,14 @@ static void fragment_file(void *context, const char *path, uint8_t attributes, u
 
     f->matched++;
 
+    char shown[1040];
+
+    listed(f->letter, path, shown, sizeof(shown));
+
     if(fragments <= 1)
-        printf("%c:%s %s.\n", f->letter, path, fragments ? "is not fragmented" : "holds no data");
+        printf("%s %s.\n", shown, fragments ? "is not fragmented" : "holds no data");
     else
-        printf("%c:%s contains %u noncontiguous blocks.\n", f->letter, path, fragments);
+        printf("%s contains %u noncontiguous blocks.\n", shown, fragments);
 }
 
 /** Splits a full path, "D:\DIR\NAME", into its directory without the drive ("\" for the root) and its last name. */
