@@ -178,11 +178,12 @@ TCPECHO   A TCP echo server for several clients at once, TCPECHO /S [port],
           dos64_connect, dos64_send, dos64_receive.
 UDPECHO   The same over UDP: UDPECHO /S [port], UDPECHO host [port] [text].
           dos64_send_to, dos64_receive_from, dos64_poll.
-HTTPGET   A page fetched over HTTP, or HTTPS with the SDK's TLS client:
-          HTTPGET url [file].
-          dos64_tls_connect, dos64_tls_send, dos64_tls_receive, and the
-          socket calls. Linked with -ldos64tls -lmbedtls -lmbedx509
-          -lmbedcrypto.
+HTTPGET   A page fetched over HTTP, or HTTPS with the SDK's TLS client,
+          which checks the server's certificate and describes one it
+          refuses: HTTPGET url [file].
+          dos64_tls_connect, dos64_tls_refused, dos64_tls_send,
+          dos64_tls_receive, and the socket calls. Linked with -ldos64tls
+          -lmbedtls -lmbedx509 -lmbedcrypto.
 
 Resident programs and drivers
 TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,

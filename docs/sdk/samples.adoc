@@ -171,7 +171,8 @@ echo.
 `udpecho`:: The same with UDP datagrams, the client trying again when an answer is lost.
 
 `httpget`:: A page fetched over HTTP, or over HTTPS with the SDK's TLS client, which checks the server's certificate,
-and saved to a file.
+and saved to a file. A certificate the check refuses is described: whom it names, who signed it, its dates and its
+fingerprint, and why it was refused.
 
 `tsrclock`:: A resident program that shows the time in a corner of the screen from a timer hook, and offers a
 multiplex service that a second run calls to unload it.

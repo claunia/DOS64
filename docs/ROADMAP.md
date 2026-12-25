@@ -2551,7 +2551,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `resolve`: names resolved to addresses and back, and the interfaces with their addresses, routes and DNS servers
 - [ ] `ping`: echo requests sent to a host and the times of the replies
 - [ ] `tcpecho` and `udpecho`: a TCP and a UDP echo server, each with its client, serving several clients at once
-- [ ] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
+- [x] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
 - [ ] `chat`: a chat between DOS64 computers on a network, found by UDP broadcasts
 - [ ] `netuse`: a share of a server mapped to a drive letter from a program, listed, used and dropped
 - [ ] `sniffer`: the network's packets received and shown, Ethernet, IP, TCP and UDP headers decoded

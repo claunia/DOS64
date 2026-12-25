@@ -9,7 +9,8 @@
 /**
  * @file httpget.c
  * @brief A web page fetched over HTTP, or over HTTPS with the SDK's TLS client, which checks the server's certificate
- * against the certificates DOS64 keeps: the answer's headers shown, and its body saved to a file or shown.
+ * against the certificates DOS64 keeps and describes one it refuses: the answer's headers shown, and its body saved
+ * to a file or shown.
  *
  * HTTPGET url [file], as HTTPGET https://example.com/ PAGE.HTM. It is linked with libdos64tls and mbedTLS.
  */
@@ -95,6 +96,25 @@ int main(int argc, char **argv)
 
             dos64_tls_error(error, why, sizeof(why));
             printf("TLS failed: %s\n", why);
+
+            // A certificate the check refused is described, as a browser shows it before the user decides; this
+            // sample accepts none.
+            dos64_tls_certificate refused;
+
+            if(dos64_tls_refused(&refused))
+            {
+                char fingerprint[96];
+
+                dos64_tls_fingerprint(refused.fingerprint, fingerprint, sizeof(fingerprint));
+                printf("The certificate of %s port %u was refused: %s\n", refused.host, refused.port, refused.why);
+                printf("  Subject     %s\n  Issuer      %s\n", refused.subject, refused.issuer);
+                printf("  Valid       from %s to %s UTC\n  SHA-256     %s\n", refused.valid_from, refused.valid_to,
+                       fingerprint);
+
+                if(refused.changed)
+                    printf("  Another certificate was accepted for this server: it may be an attack.\n");
+            }
+
             return 1;
         }
 
