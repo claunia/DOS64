@@ -147,7 +147,8 @@ UTF-8 instead.
 indexterm:[EDIT,opening a file]
 . Press kbd:[Alt], kbd:[F], then kbd:[O] for Open. The Open dialog box shows the files of the current directory.
 . Type the name of the file in File Name, or press kbd:[Tab] to move to Files and choose the file with the arrow keys.
-To look in another directory or drive, choose it in Dirs/Drives.
+To look in another directory or drive, choose it in Dirs/Drives. A name with characters the code page does not have,
+such as a Greek name with code page 437, is listed by its short name, as DIR lists it.
 . Press kbd:[Enter]. EDIT opens the file in a document of its own, and the documents you had open stay open.
 
 EDIT reads text in the code page, in UTF-8 and in UTF-16, with DOS's or Unix's line ends, and shows it right. A file

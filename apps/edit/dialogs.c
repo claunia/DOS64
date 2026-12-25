@@ -28,6 +28,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include <shell/encoding.h>
 
 #include "edit.h"
 
@@ -46,7 +47,7 @@ static const char *codepage_label(const editor *e)
 
 typedef struct
 {
-    char    *items[MAX_ENTRIES];  ///< The names, in UTF-8.
+    char    *items[MAX_ENTRIES];  ///< The names, in UTF-8, each followed by its 8.3 alias after its terminator.
     char    *shown[MAX_ENTRIES];  ///< The same in the screen's code page, as the list shows them.
     unsigned count;
 } entries;
@@ -63,25 +64,37 @@ static void entries_free(entries *list)
     list->count = 0;
 }
 
-/** Makes the names shown, once the list is complete and sorted; a name that cannot be converted is shown as it is. */
+/**
+ * Makes the names shown, once the list is complete and sorted: a name the code page does not spell by its alias, as DIR
+ * lists it, rather than with ? for what it lacks.
+ */
 static void entries_show(const editor *e, entries *list)
 {
     for(unsigned i = 0; i < list->count; i++)
     {
-        size_t size = strlen(list->items[i]) + 1;
+        const char *item = list->items[i];
+        const char *name = shell_listed_name(item, item + strlen(item) + 1, e->codepage);
+        size_t      size = strlen(name) + 1;
 
         list->shown[i] = malloc(size);
 
         if(list->shown[i])
-            screen_text(e, list->items[i], list->shown[i], size);
+            screen_text(e, name, list->shown[i], size);
         else
-            list->shown[i] = strdup(list->items[i]);
+            list->shown[i] = strdup(name);
     }
 }
 
-static void entries_add(entries *list, const char *text)
+/** Adds @p text, and @p alias after it, which is shown in its place where the code page does not spell it. */
+static void entries_add(entries *list, const char *text, const char *alias)
 {
-    if(list->count < MAX_ENTRIES && (list->items[list->count] = strdup(text)) != NULL) list->count++;
+    size_t length = strlen(text) + 1, more = strlen(alias) + 1;
+
+    if(list->count >= MAX_ENTRIES || (list->items[list->count] = malloc(length + more)) == NULL) return;
+
+    memcpy(list->items[list->count], text, length);
+    memcpy(list->items[list->count] + length, alias, more);
+    list->count++;
 }
 
 static int compare_entries(const void *a, const void *b)
@@ -104,7 +117,7 @@ static void list_directory(editor *e, const char *directory, const char *pattern
 
     for(bool more = search >= 0; more; more = dos64_find_next(search, &found) >= 0)
         if(!(found.info.attributes & DOS64_ATTR_DIRECTORY))
-            entries_add(files, e->short_names && found.short_name[0] ? found.short_name : found.name);
+            entries_add(files, e->short_names && found.short_name[0] ? found.short_name : found.name, found.short_name);
 
     if(search >= 0) dos64_find_close(search);
 
@@ -115,7 +128,7 @@ static void list_directory(editor *e, const char *directory, const char *pattern
 
     for(bool more = search >= 0; more; more = dos64_find_next(search, &found) >= 0)
         if(found.info.attributes & DOS64_ATTR_DIRECTORY && strcmp(found.name, "."))
-            entries_add(dirs, e->short_names && found.short_name[0] ? found.short_name : found.name);
+            entries_add(dirs, e->short_names && found.short_name[0] ? found.short_name : found.name, found.short_name);
 
     if(search >= 0) dos64_find_close(search);
 
@@ -130,7 +143,7 @@ static void list_directory(editor *e, const char *directory, const char *pattern
         if(dos64_ioctl(d, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0) continue;
 
         snprintf(drive, sizeof(drive), "[-%c-]", 'A' + d - 1);
-        entries_add(dirs, drive);
+        entries_add(dirs, drive, "");
     }
 
     entries_show(e, files);
@@ -146,6 +159,31 @@ static bool is_directory(const char *path)
     int64_t attributes = dos64_get_attributes(path);
 
     return attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY);
+}
+
+/** @p path, a full path, in the screen's code page, each name the code page does not spell by its alias, as DIR does.
+ */
+static void listed_path(const editor *e, const char *path, char *out, size_t size)
+{
+    char short_path[PATH_SIZE], listed[PATH_SIZE];
+    bool has_short = dos64_short_name(path, short_path, sizeof(short_path)) >= 0;
+
+    shell_listed_path(path, has_short ? short_path : NULL, e->codepage, listed, sizeof(listed));
+    screen_text(e, listed, out, size);
+}
+
+/** @p name, of a file in @p directory, in the screen's code page: by its alias where the code page does not spell it.
+ */
+static void listed_name(const editor *e, const char *directory, const char *name, char *out, size_t size)
+{
+    char path[PATH_SIZE], short_path[PATH_SIZE];
+
+    join(path, sizeof(path), directory, name);
+
+    const char *alias = name[0] && dos64_short_name(path, short_path, sizeof(short_path)) >= 0 ? short_path : NULL;
+    const char *slash = alias ? strrchr(alias, '\\') : NULL;
+
+    screen_text(e, shell_listed_name(name, slash ? slash + 1 : alias, e->codepage), out, size);
 }
 
 /**
@@ -177,7 +215,7 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
     for(;;)
     {
         list_directory(e, directory, pattern, &files, &dirs);
-        screen_text(e, directory, shown, sizeof(shown));
+        listed_path(e, directory, shown, sizeof(shown));
 
         // The end of a long directory, from a whole character on.
         size_t start = 0, length = strlen(shown);
@@ -185,7 +223,7 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
         while(length - start > 56) start += nls_is_lead_byte(e->codepage, (uint8_t)shown[start]) ? 2 : 1;
 
         memmove(shown, shown + start, length - start + 1);
-        screen_text(e, name, field, sizeof(field));
+        listed_name(e, directory, name, field, sizeof(field));
         memcpy(field_shown, field, sizeof(field));
 
         int         rows = format ? 22 : 19;  // The buttons below the lists, which end on row 14.

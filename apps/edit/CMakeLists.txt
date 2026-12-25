@@ -34,11 +34,12 @@ add_executable(edit
     "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(edit PRIVATE "${lib}/base/include" "${lib}/nls/include"
+target_include_directories(edit PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/shell/include"
                                         "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(edit PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(edit PROPERTIES OUTPUT_NAME EDIT SUFFIX ".EXE" C_STANDARD 17)
