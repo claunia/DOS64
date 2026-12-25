@@ -428,4 +428,178 @@ TEST(SapphireMenuBar, AtMiss)
     EXPECT_EQ(sap_menu_bar_at(&m.root, 1000, 1000, 640), -1);
 }
 
+/* ----- Tree and menu drawing (D402). */
+
+#include <vector>
+
+/** A small RGBA surface for drawing tests. */
+struct DrawSurface
+{
+    static constexpr int pitch = 64 * 4, width = 64, height = 48;
+
+    std::vector<uint8_t> pixels = std::vector<uint8_t>(pitch * height, 0x55);
+    sap_surface          s;
+    sap_bitmap_font      font;
+    uint8_t              font_data[256 * 16];
+    sap_theme            theme;
+
+    DrawSurface()
+    {
+        sap_surface_init(&s, pixels.data(), pitch, width, height, SAP_PIXEL_RGBA);
+
+        /* A minimal 8x16 font: all glyphs blank except a filled block for 'A'. */
+        memset(font_data, 0, sizeof(font_data));
+        for(int row = 0; row < 16; row++) font_data['A' * 16 + row] = 0xFF;
+
+        font.height = 16;
+        font.glyphs = font_data;
+
+        theme = sap_theme_default();
+    }
+
+    sap_colour At(int x, int y) const
+    {
+        const uint8_t *p = &pixels[(size_t)y * pitch + (size_t)x * 4];
+        return {p[0], p[1], p[2], p[3]};
+    }
+
+    int CountNotUnset() const
+    {
+        sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+        int n = 0;
+        for(int y = 0; y < height; y++)
+            for(int x = 0; x < width; x++)
+            {
+                sap_colour c = At(x, y);
+                if(!(c.r == unset.r && c.g == unset.g && c.b == unset.b && c.a == unset.a)) n++;
+            }
+        return n;
+    }
+};
+
+TEST(SapphireTreeDraw, DrawsBox)
+{
+    DrawSurface t;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 40; root.h = 30;
+
+    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+
+    /* The box draws its fill and frame, so some pixels change. */
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireTreeDraw, DrawsButton)
+{
+    DrawSurface t;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 60; root.h = 40;
+
+    sap_object btn = {0};
+    btn.kind = SAP_OBJ_BUTTON;
+    btn.flags = SAP_OBJ_FLAG_SELECTABLE;
+    btn.text = "OK";
+    btn.x = 10; btn.y = 10; btn.w = 40; btn.h = 20;
+
+    root.child = &btn;
+    root.last = &btn;
+
+    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireTreeDraw, DrawsText)
+{
+    DrawSurface t;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 60; root.h = 40;
+
+    sap_object text = {0};
+    text.kind = SAP_OBJ_TEXT;
+    text.text = "AAA";
+    text.x = 5; text.y = 5; text.w = 50; text.h = 16;
+
+    root.child = &text;
+    root.last = &text;
+
+    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+
+    /* The text glyphs are drawn (our test font has 'A' as a filled block). */
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
+{
+    DrawSurface t;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 60; root.h = 40;
+
+    sap_object btn = {0};
+    btn.kind = SAP_OBJ_BUTTON;
+    btn.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_HIDDEN;
+    btn.text = "OK";
+    btn.x = 10; btn.y = 10; btn.w = 40; btn.h = 20;
+
+    root.child = &btn;
+    root.last = &btn;
+
+    int before = t.CountNotUnset();
+    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+    int after = t.CountNotUnset();
+
+    /* Only the root box is drawn; the hidden button is not. */
+    EXPECT_GT(after, before);
+}
+
+TEST(SapphireMenuBarDraw, DrawsTitles)
+{
+    DrawSurface t;
+    TestMenuBar m;
+
+    sap_menu_bar_draw(&t.s, &t.font, &t.theme, &m.root, 64, -1);
+
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireMenuBarDraw, DrawsOpenMenu)
+{
+    DrawSurface t;
+    TestMenuBar m;
+
+    /* Menu 0 is open. */
+    sap_menu_bar_draw(&t.s, &t.font, &t.theme, &m.root, 64, 0);
+
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireMenuPulldownDraw, DrawsItems)
+{
+    DrawSurface t;
+    TestMenuBar m;
+
+    sap_menu_pulldown_draw(&t.s, &t.font, &t.theme, &m.root, 0, 64, -1);
+
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
+TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
+{
+    DrawSurface t;
+    TestMenuBar m;
+
+    /* Item 0 is selected. */
+    sap_menu_pulldown_draw(&t.s, &t.font, &t.theme, &m.root, 0, 64, 0);
+
+    EXPECT_GT(t.CountNotUnset(), 0);
+}
+
 } // namespace

@@ -237,4 +237,407 @@ TEST(SapphireEventQueue, ThirdPressStartsAnotherPair)
     sap_event_queue_free(q);
 }
 
+/* ----- Window management (D402). */
+
+/** Destroys every window, so that each test starts with a clean z-order. */
+struct WindowCleanup
+{
+    ~WindowCleanup()
+    {
+        while(sap_window *w = sap_window_first()) sap_window_destroy(w);
+        sap_window_set_desktop({0, 0, 0, 0});
+    }
+};
+
+TEST(SapphireWindow, CreateDestroy)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({10, 20, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_rect r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 10);
+    EXPECT_EQ(r.y, 20);
+    EXPECT_EQ(r.w, 200);
+    EXPECT_EQ(r.h, 100);
+
+    /* New windows are not visible and go on top. */
+    EXPECT_FALSE(sap_window_is_visible(w));
+    EXPECT_EQ(sap_window_first(), w);
+
+    sap_window_destroy(w);
+    EXPECT_EQ(sap_window_first(), nullptr);
+}
+
+TEST(SapphireWindow, MoveAndSize)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 100, 80}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_move(w, 50, 60);
+    sap_rect r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 50);
+    EXPECT_EQ(r.y, 60);
+    EXPECT_EQ(r.w, 100);
+    EXPECT_EQ(r.h, 80);
+
+    sap_window_size(w, 300, 200);
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 50);
+    EXPECT_EQ(r.y, 60);
+    EXPECT_EQ(r.w, 300);
+    EXPECT_EQ(r.h, 200);
+}
+
+TEST(SapphireWindow, TopAndZOrder)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w1 = sap_window_create({0, 0, 100, 100}, "One");
+    sap_window *w2 = sap_window_create({10, 10, 100, 100}, "Two");
+    sap_window *w3 = sap_window_create({20, 20, 100, 100}, "Three");
+
+    ASSERT_NE(w1, nullptr);
+    ASSERT_NE(w2, nullptr);
+    ASSERT_NE(w3, nullptr);
+
+    /* New windows go on top: w3, w2, w1. */
+    EXPECT_EQ(sap_window_first(), w3);
+    EXPECT_EQ(sap_window_next(w3), w2);
+    EXPECT_EQ(sap_window_next(w2), w1);
+    EXPECT_EQ(sap_window_next(w1), nullptr);
+
+    /* Topping w1 puts it first. */
+    sap_window_top(w1);
+    EXPECT_EQ(sap_window_first(), w1);
+    EXPECT_EQ(sap_window_next(w1), w3);
+    EXPECT_EQ(sap_window_next(w3), w2);
+
+    /* Topping the already-top window changes nothing. */
+    sap_window_top(w1);
+    EXPECT_EQ(sap_window_first(), w1);
+}
+
+TEST(SapphireWindow, ShowHide)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 100, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    EXPECT_FALSE(sap_window_is_visible(w));
+
+    sap_window_show(w, true);
+    EXPECT_TRUE(sap_window_is_visible(w));
+
+    sap_window_show(w, false);
+    EXPECT_FALSE(sap_window_is_visible(w));
+}
+
+TEST(SapphireWindow, AtTopmost)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w1 = sap_window_create({0, 0, 200, 200}, "Bottom");
+    sap_window *w2 = sap_window_create({50, 50, 200, 200}, "Top");
+
+    ASSERT_NE(w1, nullptr);
+    ASSERT_NE(w2, nullptr);
+
+    sap_window_show(w1, true);
+    sap_window_show(w2, true);
+
+    /* w2 is on top and covers (50,50) to (250,250). */
+    EXPECT_EQ(sap_window_at(100, 100), w2);
+
+    /* (10,10) is only in w1. */
+    EXPECT_EQ(sap_window_at(10, 10), w1);
+
+    /* Outside both. */
+    EXPECT_EQ(sap_window_at(500, 500), nullptr);
+
+    /* An invisible window is not hit. */
+    sap_window_show(w2, false);
+    EXPECT_EQ(sap_window_at(100, 100), w1);
+}
+
+TEST(SapphireWindow, Desktop)
+{
+    WindowCleanup cleanup;
+
+    sap_window_set_desktop({0, 0, 640, 480});
+
+    sap_rect d = sap_window_desktop();
+    EXPECT_EQ(d.x, 0);
+    EXPECT_EQ(d.y, 0);
+    EXPECT_EQ(d.w, 640);
+    EXPECT_EQ(d.h, 480);
+}
+
+TEST(SapphireWindow, Zoom)
+{
+    WindowCleanup cleanup;
+
+    sap_window_set_desktop({0, 0, 640, 480});
+
+    sap_window *w = sap_window_create({100, 100, 200, 150}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    /* First zoom: fills the desktop. */
+    sap_window_zoom(w);
+    sap_rect r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 0);
+    EXPECT_EQ(r.y, 0);
+    EXPECT_EQ(r.w, 640);
+    EXPECT_EQ(r.h, 480);
+
+    /* Second zoom: back to the original. */
+    sap_window_zoom(w);
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 100);
+    EXPECT_EQ(r.y, 100);
+    EXPECT_EQ(r.w, 200);
+    EXPECT_EQ(r.h, 150);
+}
+
+TEST(SapphireWindow, ContentRect)
+{
+    WindowCleanup cleanup;
+
+    /* No scroll bars, no info line. */
+    sap_window *w = sap_window_create({0, 0, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_rect c = sap_window_content(w);
+
+    /* Border + title + border at the top, border on each side. */
+    EXPECT_EQ(c.x, SAP_WIN_BORDER);
+    EXPECT_EQ(c.y, SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER);
+    EXPECT_EQ(c.w, 200 - 2 * SAP_WIN_BORDER);
+    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER) - SAP_WIN_BORDER);
+}
+
+TEST(SapphireWindow, ContentRectWithScrollBars)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_vscroll(w, {100, 10, 0});
+    sap_window_set_hscroll(w, {100, 10, 0});
+
+    sap_rect c = sap_window_content(w);
+
+    /* The vertical bar takes SAP_WIN_BOX on the right, the horizontal one below. */
+    EXPECT_EQ(c.w, 200 - 2 * SAP_WIN_BORDER - SAP_WIN_BOX);
+    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER) - SAP_WIN_BORDER - SAP_WIN_BOX);
+}
+
+TEST(SapphireWindow, ContentRectWithInfo)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_info(w, "Ready");
+
+    sap_rect c = sap_window_content(w);
+
+    /* The info line adds SAP_WIN_BOX + 1 at the top. */
+    int expected_y = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + SAP_WIN_BOX + 1;
+    EXPECT_EQ(c.y, expected_y);
+}
+
+TEST(SapphireWindow, PartAtTitle)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    /* The title bar is at the top, between the close and size boxes. */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + SAP_WIN_BOX + 5,
+                                  100 + SAP_WIN_BORDER + 5),
+              SAP_PART_TITLE);
+}
+
+TEST(SapphireWindow, PartAtCloseBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_close(w, true);
+
+    /* The close box is at the left of the title bar. */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + 2, 100 + SAP_WIN_BORDER + 2),
+              SAP_PART_CLOSE);
+}
+
+TEST(SapphireWindow, PartAtSizeBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_size(w, true);
+
+    /* The size box is at the right of the title bar. */
+    int wx = 100 + 200 - SAP_WIN_BORDER - SAP_WIN_BOX + 2;
+    EXPECT_EQ(sap_window_part_at(w, wx, 100 + SAP_WIN_BORDER + 2), SAP_PART_SIZE);
+}
+
+TEST(SapphireWindow, PartAtContent)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_rect c = sap_window_content(w);
+
+    /* The middle of the content area. */
+    int cx = 100 + c.x + c.w / 2;
+    int cy = 100 + c.y + c.h / 2;
+    EXPECT_EQ(sap_window_part_at(w, cx, cy), SAP_PART_CONTENT);
+}
+
+TEST(SapphireWindow, PartAtOutside)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    EXPECT_EQ(sap_window_part_at(w, 50, 50), SAP_PART_NONE);
+    EXPECT_EQ(sap_window_part_at(w, 500, 500), SAP_PART_NONE);
+}
+
+TEST(SapphireWindow, PartAtScrollBarArrows)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 200, 200}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_vscroll(w, {100, 20, 0});
+
+    sap_rect c = sap_window_content(w);
+
+    /* The up arrow is at the top of the vertical scroll bar. */
+    int vx = c.x + c.w + SAP_WIN_BOX / 2;
+    int vy_up = c.y + SAP_WIN_BOX / 2;
+    EXPECT_EQ(sap_window_part_at(w, vx, vy_up), SAP_PART_UP);
+
+    /* The down arrow is at the bottom. */
+    int vy_down = c.y + c.h - SAP_WIN_BOX / 2;
+    EXPECT_EQ(sap_window_part_at(w, vx, vy_down), SAP_PART_DOWN);
+}
+
+TEST(SapphireWindow, ScrollBars)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 200, 200}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    /* No scroll bars initially. */
+    sap_scroll sc;
+    EXPECT_FALSE(sap_window_get_vscroll(w, &sc));
+    EXPECT_FALSE(sap_window_get_hscroll(w, &sc));
+
+    sap_window_set_vscroll(w, {100, 20, 5});
+    sap_window_set_hscroll(w, {200, 40, 10});
+
+    ASSERT_TRUE(sap_window_get_vscroll(w, &sc));
+    EXPECT_EQ(sc.total, 100);
+    EXPECT_EQ(sc.visible, 20);
+    EXPECT_EQ(sc.first, 5);
+
+    ASSERT_TRUE(sap_window_get_hscroll(w, &sc));
+    EXPECT_EQ(sc.total, 200);
+    EXPECT_EQ(sc.visible, 40);
+    EXPECT_EQ(sc.first, 10);
+
+    /* Set positions. */
+    sap_window_set_vscroll_pos(w, 30);
+    sap_window_set_hscroll_pos(w, 50);
+
+    ASSERT_TRUE(sap_window_get_vscroll(w, &sc));
+    EXPECT_EQ(sc.first, 30);
+
+    ASSERT_TRUE(sap_window_get_hscroll(w, &sc));
+    EXPECT_EQ(sc.first, 50);
+}
+
+TEST(SapphireWindow, Slider)
+{
+    /* All lines visible: the slider fills the track. */
+    int start, length;
+    sap_window_slider(100, {10, 10, 0}, &start, &length);
+    EXPECT_EQ(start, 0);
+    EXPECT_EQ(length, 100);
+
+    /* Half visible: the slider is half the track. */
+    sap_window_slider(100, {100, 50, 0}, &start, &length);
+    EXPECT_EQ(start, 0);
+    EXPECT_EQ(length, 50);
+
+    /* Scrolled to the middle. */
+    sap_window_slider(100, {100, 50, 25}, &start, &length);
+    EXPECT_EQ(length, 50);
+    EXPECT_EQ(start, 25);  /* Half of the room (50) at half scroll. */
+
+    /* Scrolled to the end. */
+    sap_window_slider(100, {100, 50, 50}, &start, &length);
+    EXPECT_EQ(start, 50);
+
+    /* The slider has a minimum length of 8. */
+    sap_window_slider(100, {1000, 10, 0}, &start, &length);
+    EXPECT_GE(length, 8);
+}
+
+TEST(SapphireWindow, SliderFirst)
+{
+    /* Slider at the start: first line 0. */
+    EXPECT_EQ(sap_window_slider_first(100, {100, 50, 0}, 0), 0);
+
+    /* Slider at the end: first line is total - visible. */
+    EXPECT_EQ(sap_window_slider_first(100, {100, 50, 0}, 50), 50);
+
+    /* Slider in the middle. */
+    EXPECT_EQ(sap_window_slider_first(100, {100, 50, 0}, 25), 25);
+
+    /* All visible: always 0. */
+    EXPECT_EQ(sap_window_slider_first(100, {10, 10, 0}, 50), 0);
+}
+
+TEST(SapphireWindow, SetTitleInfo)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({0, 0, 200, 100}, "Initial");
+    ASSERT_NE(w, nullptr);
+
+    /* These should not crash and should accept NULL. */
+    sap_window_set_title(w, "New Title");
+    sap_window_set_title(w, nullptr);
+    sap_window_set_info(w, "Some info");
+    sap_window_set_info(w, nullptr);
+
+    /* The content rect changes when info is set. */
+    sap_window_set_info(w, "Info");
+    sap_rect with_info = sap_window_content(w);
+    sap_window_set_info(w, nullptr);
+    sap_rect without_info = sap_window_content(w);
+    EXPECT_GT(with_info.y, without_info.y);
+}
+
 }  // namespace

@@ -397,4 +397,401 @@ TEST(SapphireDraw, PatternFillOver)
     EXPECT_EQ(t.Count(SAP_BLUE), RgbaSurface::width * RgbaSurface::height / 2);
 }
 
+/* ----- Off-screen surfaces (D402). */
+
+TEST(SapphireDraw, SurfaceNewFree)
+{
+    sap_surface *s = sap_surface_new(32, 24, SAP_PIXEL_RGBA);
+    ASSERT_NE(s, nullptr);
+
+    EXPECT_EQ(s->width, 32);
+    EXPECT_EQ(s->height, 24);
+    EXPECT_EQ(s->format, SAP_PIXEL_RGBA);
+    EXPECT_EQ(s->scale, 1);
+    EXPECT_NE(s->pixels, nullptr);
+
+    /* Draw on it and read back. */
+    sap_draw_fill(s, {0, 0, 32, 24}, SAP_RED);
+
+    const uint8_t *p = (const uint8_t *)s->pixels;
+    EXPECT_EQ(p[0], SAP_RED.r);
+    EXPECT_EQ(p[1], SAP_RED.g);
+    EXPECT_EQ(p[2], SAP_RED.b);
+
+    sap_surface_free(s);
+}
+
+TEST(SapphireDraw, SurfaceScale)
+{
+    sap_surface *s = sap_surface_new(64, 48, SAP_PIXEL_RGBA);
+    ASSERT_NE(s, nullptr);
+
+    sap_surface_set_scale(s, 2);
+    EXPECT_EQ(s->scale, 2);
+
+    /* At scale 2, the Sapphire pixel dimensions are halved. */
+    sap_surface_unclip(s);
+    EXPECT_EQ(s->clip.w, 32);
+    EXPECT_EQ(s->clip.h, 24);
+
+    sap_surface_free(s);
+}
+
+/* ----- Writing modes (D402). */
+
+TEST(SapphireDraw, WriteModeReplace)
+{
+    RgbaSurface t;
+    sap_surface_set_write_mode(&t.s, SAP_WRITE_REPLACE);
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+    sap_draw_pixel(&t.s, 5, 5, SAP_RED);
+
+    EXPECT_EQ(t.At(5, 5), SAP_RED);
+}
+
+TEST(SapphireDraw, WriteModeXor)
+{
+    RgbaSurface t;
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+
+    sap_surface_set_write_mode(&t.s, SAP_WRITE_XOR);
+    sap_draw_pixel(&t.s, 5, 5, SAP_WHITE);
+
+    /* XOR with white inverts. */
+    sap_colour xored = t.At(5, 5);
+    EXPECT_NE(xored, SAP_BLUE);
+    EXPECT_NE(xored, SAP_WHITE);
+
+    /* XOR again gives the original back. */
+    sap_draw_pixel(&t.s, 5, 5, SAP_WHITE);
+    EXPECT_EQ(t.At(5, 5), SAP_BLUE);
+}
+
+TEST(SapphireDraw, Clip)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_surface_clip(&t.s, {4, 4, 8, 4});
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_GREEN);
+
+    /* Inside the clip. */
+    EXPECT_EQ(t.At(5, 5), SAP_GREEN);
+    EXPECT_EQ(t.At(11, 7), SAP_GREEN);
+
+    /* Outside the clip. */
+    EXPECT_EQ(t.At(0, 0), unset);
+    EXPECT_EQ(t.At(3, 5), unset);
+    EXPECT_EQ(t.At(12, 5), unset);
+    EXPECT_EQ(t.At(5, 3), unset);
+    EXPECT_EQ(t.At(5, 8), unset);
+
+    /* Unclip restores the whole surface. */
+    sap_surface_unclip(&t.s);
+    sap_draw_pixel(&t.s, 0, 0, SAP_RED);
+    EXPECT_EQ(t.At(0, 0), SAP_RED);
+}
+
+/* ----- Line styles (D402). */
+
+TEST(SapphireDraw, LineStyledSolid)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_line_styled(&t.s, 0, 5, 15, 5, SAP_WHITE, SAP_LINE_SOLID, 1);
+
+    /* A solid line draws every pixel. */
+    for(int x = 0; x < 16; x++) EXPECT_EQ(t.At(x, 5), SAP_WHITE) << "x=" << x;
+}
+
+TEST(SapphireDraw, LineStyledDotted)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_line_styled(&t.s, 0, 5, 15, 5, SAP_WHITE, SAP_LINE_DOTTED, 1);
+
+    /* Dotted: every other pixel. */
+    EXPECT_EQ(t.At(0, 5), SAP_WHITE);
+    EXPECT_EQ(t.At(1, 5), unset);
+    EXPECT_EQ(t.At(2, 5), SAP_WHITE);
+    EXPECT_EQ(t.At(3, 5), unset);
+}
+
+TEST(SapphireDraw, LineStyledDashed)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_line_styled(&t.s, 0, 5, 15, 5, SAP_WHITE, SAP_LINE_DASHED, 1);
+
+    /* Dashed: long dashes with gaps. The exact pattern depends on the implementation,
+     * but there should be both drawn and undrawn pixels. */
+    int drawn = 0, undrawn = 0;
+    for(int x = 0; x < 16; x++)
+    {
+        if(t.At(x, 5) == SAP_WHITE) drawn++;
+        else undrawn++;
+    }
+    EXPECT_GT(drawn, 0);
+    EXPECT_GT(undrawn, 0);
+}
+
+TEST(SapphireDraw, LineStyledWidth)
+{
+    RgbaSurface t;
+
+    /* Width 3 draws three parallel lines. */
+    sap_draw_line_styled(&t.s, 0, 5, 15, 5, SAP_WHITE, SAP_LINE_SOLID, 3);
+
+    EXPECT_EQ(t.At(5, 4), SAP_WHITE);
+    EXPECT_EQ(t.At(5, 5), SAP_WHITE);
+    EXPECT_EQ(t.At(5, 6), SAP_WHITE);
+}
+
+/* ----- Flood fill (D402). */
+
+TEST(SapphireDraw, FloodFill)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    /* Draw a blue box wall, then flood fill inside it. */
+    sap_draw_fill(&t.s, {2, 2, 12, 8}, SAP_BLUE);
+    sap_draw_fill(&t.s, {4, 4, 8, 4}, unset);
+
+    sap_draw_flood_fill(&t.s, 6, 6, SAP_RED);
+
+    /* Inside the wall is now red. */
+    EXPECT_EQ(t.At(6, 6), SAP_RED);
+    EXPECT_EQ(t.At(5, 5), SAP_RED);
+
+    /* The wall is still blue. */
+    EXPECT_EQ(t.At(2, 2), SAP_BLUE);
+    EXPECT_EQ(t.At(3, 3), SAP_BLUE);
+
+    /* Outside the wall is unchanged. */
+    EXPECT_EQ(t.At(0, 0), unset);
+}
+
+TEST(SapphireDraw, FloodFillRespectsClip)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_surface_clip(&t.s, {0, 0, 8, 6});
+
+    sap_draw_flood_fill(&t.s, 4, 3, SAP_RED);
+
+    /* Inside the clip is filled. */
+    EXPECT_EQ(t.At(4, 3), SAP_RED);
+    EXPECT_EQ(t.At(7, 5), SAP_RED);
+
+    /* Outside the clip is not. */
+    EXPECT_EQ(t.At(10, 3), unset);
+    EXPECT_EQ(t.At(4, 10), unset);
+}
+
+/* ----- Arcs and pie slices (D402). */
+
+TEST(SapphireDraw, Arc)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    /* A full circle arc (0 to 3600 tenths of a degree). */
+    sap_draw_arc(&t.s, {2, 2, 12, 8}, 0, 3600, SAP_WHITE);
+
+    /* Some pixels should be drawn. */
+    int drawn = 0;
+    for(int y = 0; y < 12; y++)
+        for(int x = 0; x < 16; x++)
+            if(t.At(x, y) == SAP_WHITE) drawn++;
+
+    EXPECT_GT(drawn, 0);
+}
+
+TEST(SapphireDraw, PieSlice)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    /* A 90-degree pie slice (0 to 900 tenths). */
+    sap_draw_pie_slice(&t.s, {2, 2, 12, 8}, 0, 900, SAP_GREEN);
+
+    /* Some pixels should be filled. */
+    int filled = 0;
+    for(int y = 0; y < 12; y++)
+        for(int x = 0; x < 16; x++)
+            if(t.At(x, y) == SAP_GREEN) filled++;
+
+    EXPECT_GT(filled, 0);
+}
+
+/* ----- Mouse cursors (D402). */
+
+TEST(SapphireDraw, CursorArrow)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_cursor(&t.s, &sap_cursor_arrow, 4, 4, SAP_WHITE, SAP_BLACK);
+
+    /* The hotspot pixel is drawn. */
+    sap_colour at_hot = t.At(4, 4);
+    EXPECT_TRUE(at_hot == SAP_WHITE || at_hot == SAP_BLACK);
+
+    /* Some pixels around the hotspot are drawn. */
+    int drawn = 0;
+    for(int y = 0; y < 12; y++)
+        for(int x = 0; x < 16; x++)
+            if(t.At(x, y) != unset) drawn++;
+
+    EXPECT_GT(drawn, 0);
+}
+
+TEST(SapphireDraw, CursorHourglass)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_cursor(&t.s, &sap_cursor_hourglass, 8, 6, SAP_WHITE, SAP_BLACK);
+
+    int drawn = 0;
+    for(int y = 0; y < 12; y++)
+        for(int x = 0; x < 16; x++)
+            if(t.At(x, y) != unset) drawn++;
+
+    EXPECT_GT(drawn, 0);
+}
+
+TEST(SapphireDraw, CursorCross)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_draw_cursor(&t.s, &sap_cursor_cross, 8, 6, SAP_WHITE, SAP_BLACK);
+
+    int drawn = 0;
+    for(int y = 0; y < 12; y++)
+        for(int x = 0; x < 16; x++)
+            if(t.At(x, y) != unset) drawn++;
+
+    EXPECT_GT(drawn, 0);
+}
+
+/* ----- Colour images (D402). */
+
+TEST(SapphireDraw, ImageNewDrawFree)
+{
+    RgbaSurface t;
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+
+    /* A 4x4 RGBA image, all red. */
+    uint8_t pixels[4 * 4 * 4];
+    for(int i = 0; i < 16; i++)
+    {
+        pixels[i * 4 + 0] = SAP_RED.r;
+        pixels[i * 4 + 1] = SAP_RED.g;
+        pixels[i * 4 + 2] = SAP_RED.b;
+        pixels[i * 4 + 3] = SAP_RED.a;
+    }
+
+    sap_image *img = sap_image_new(4, 4, SAP_PIXEL_RGBA, pixels);
+    ASSERT_NE(img, nullptr);
+
+    sap_draw_image(&t.s, img, 2, 2);
+
+    EXPECT_EQ(t.At(2, 2), SAP_RED);
+    EXPECT_EQ(t.At(5, 5), SAP_RED);
+    EXPECT_EQ(t.At(0, 0), unset);
+
+    sap_image_free(img);
+}
+
+TEST(SapphireDraw, ImageTransparency)
+{
+    RgbaSurface t;
+
+    /* Fill the surface blue, then draw an image with some transparent pixels. */
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+
+    uint8_t pixels[4 * 4 * 4];
+    for(int i = 0; i < 16; i++)
+    {
+        pixels[i * 4 + 0] = SAP_RED.r;
+        pixels[i * 4 + 1] = SAP_RED.g;
+        pixels[i * 4 + 2] = SAP_RED.b;
+        /* Every other pixel is transparent. */
+        pixels[i * 4 + 3] = (i % 2 == 0) ? 255 : 0;
+    }
+
+    sap_image *img = sap_image_new(4, 4, SAP_PIXEL_RGBA, pixels);
+    ASSERT_NE(img, nullptr);
+
+    sap_draw_image(&t.s, img, 0, 0);
+
+    /* Opaque pixels are red, transparent ones stay blue. */
+    EXPECT_EQ(t.At(0, 0), SAP_RED);   /* i=0, opaque. */
+    EXPECT_EQ(t.At(1, 0), SAP_BLUE);  /* i=1, transparent. */
+    EXPECT_EQ(t.At(2, 0), SAP_RED);   /* i=2, opaque. */
+
+    sap_image_free(img);
+}
+
+/* ----- Blit (D402). */
+
+TEST(SapphireDraw, Blit)
+{
+    RgbaSurface t;
+
+    sap_surface *src = sap_surface_new(8, 8, SAP_PIXEL_RGBA);
+    ASSERT_NE(src, nullptr);
+
+    sap_draw_fill(src, {0, 0, 8, 8}, SAP_GREEN);
+
+    sap_draw_blit(&t.s, 4, 4, src, {0, 0, 8, 8});
+
+    EXPECT_EQ(t.At(4, 4), SAP_GREEN);
+    EXPECT_EQ(t.At(11, 11), SAP_GREEN);
+
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+    EXPECT_EQ(t.At(0, 0), unset);
+    EXPECT_EQ(t.At(3, 3), unset);
+
+    sap_surface_free(src);
+}
+
+TEST(SapphireDraw, BlitTransparent)
+{
+    RgbaSurface t;
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_BLUE);
+
+    sap_surface *src = sap_surface_new(4, 4, SAP_PIXEL_RGBA);
+    ASSERT_NE(src, nullptr);
+
+    /* Half the source pixels are transparent (alpha 0). */
+    uint8_t *sp = (uint8_t *)src->pixels;
+    for(int i = 0; i < 16; i++)
+    {
+        sp[i * 4 + 0] = SAP_RED.r;
+        sp[i * 4 + 1] = SAP_RED.g;
+        sp[i * 4 + 2] = SAP_RED.b;
+        sp[i * 4 + 3] = (i % 2 == 0) ? 255 : 0;
+    }
+
+    sap_draw_blit(&t.s, 0, 0, src, {0, 0, 4, 4});
+
+    /* Opaque source pixels replace, transparent ones leave the destination. */
+    EXPECT_EQ(t.At(0, 0), SAP_RED);
+    EXPECT_EQ(t.At(1, 0), SAP_BLUE);
+
+    sap_surface_free(src);
+}
+
 }  // namespace
