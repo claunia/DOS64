@@ -63,6 +63,7 @@ PROGRAMS += snake/snake.exe dice/dice.exe gallery/gallery.exe cppdemo/cppdemo.ex
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
 OTHERS += chardev/timer.sys ramdisk/ramdisk.sys
+OTHERS += dll/dlldemo.dll dll/dll.exe
 
 all: $(PROGRAMS) $(OTHERS)
 
@@ -83,6 +84,16 @@ helloasm/helloasm.exe: helloasm/helloasm.obj
 # HTTPGET uses the SDK's TLS client, on mbedTLS.
 httpget/httpget.exe: httpget/httpget.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $< -o $@ -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto
+	$(SPLIT)
+
+# DLL.EXE and its DLL: the DLL linked with -shared, its exports from its module definition file, the linker making
+# the import library DLL.EXE is linked with.
+dll/dlldemo.dll: dll/dlldemo.c dll/dlldemo.def
+	$(CC) $(CFLAGS) -shared $(LDFLAGS) dll/dlldemo.c dll/dlldemo.def -o $@ -Wl,--out-implib,dll/dlldemo.lib
+	$(SPLIT)
+
+dll/dll.exe: dll/dll.c dll/dlldemo.dll
+	$(CC) $(CFLAGS) $(LDFLAGS) dll/dll.c dll/dlldemo.lib -o $@
 	$(SPLIT)
 
 # A driver runs in the kernel, which leaves the vector registers to programs: it is compiled without them, and linked
@@ -110,6 +121,7 @@ service/service.exe service/caller.exe: service/notes.h
 
 clean:
 	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj $(PROGRAMS:.exe=.dbg) $(PROGRAMS:.exe=.pdb) \
-	      httpget/httpget.dbg httpget/httpget.pdb chardev/timerdrv.obj ramdisk/ramdisk.obj
+	      httpget/httpget.dbg httpget/httpget.pdb chardev/timerdrv.obj ramdisk/ramdisk.obj \
+	      dll/dlldemo.lib dll/dlldemo.dbg dll/dlldemo.pdb dll/dll.dbg dll/dll.pdb
 
 .PHONY: all clean

@@ -1,0 +1,18 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+; <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+;
+; What DLLDEMO.DLL exports, as a module definition file says it: each name with its ordinal. NONAME exports a function
+; by its ordinal alone, which the import library then imports by number; DATA marks a variable, which a program
+; imports with __declspec(dllimport).
+
+LIBRARY DLLDEMO.DLL
+EXPORTS
+    dlldemo_add     @1
+    dlldemo_secret  @2 NONAME
+    dlldemo_share   @3
+    dlldemo_calls   @4 DATA

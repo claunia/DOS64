@@ -6236,6 +6236,20 @@ second after the end of its line for a new reader's, which gets a new line, rath
 protocol of its own, lines of text in UDP datagrams to port 5160, and finds the others by a hello sent to every
 network's broadcast address.
 
+2026-12-25. Where a task of M33 names two samples, as `filelist` and `tree` or `alarm` and `bigclock`, each is a
+directory of its own, as every other. `tree` and `country` keep the names their tasks give them, though COMMAND.COM has
+commands of those names, which it runs first: the samples are run as `TREE.EXE` and `COUNTRY.EXE`, with their extension,
+which COMMAND.COM takes for a program, as it does for `BEEP.EXE`. A sample of more than one image keeps them in one
+directory: `dll` holds `DLL.EXE` and `DLLDEMO.DLL`, as DOS64 looks for a program's DLLs in its directory first. The
+DLL's exports are listed by a module definition file, `dlldemo.def`, given to lld with the objects, which is how a DLL
+exports by ordinal alone (`NONAME`); lld makes the import library from it, `dlldemo.lib` with MAKE and NINJA and
+`libDLLDEMO.dll.a` with CMake, and the program imports the function exported without a name by its ordinal. The samples
+that need their own child, `child` and `fileio`, run themselves again with a switch (`/UPPER`, `/CHILD handle`), finding
+their path in the PIB, so that they stand alone. `sysconf` reads the processor with `CPUID`, through clang's
+`<cpuid.h>`, as DOS64 has no call for it and the instruction is a program's to run. `drives` tells whether a drive keeps
+long names by its file system's name, as no call gives it: a plain ISO 9660 disc keeps 8.3 names, its Joliet and Rock
+Ridge extensions long ones, and only the file system knows which it read.
+
 ### D304: Wider channels and 802.11ac: ABI 15 grown again, the device tuning the network's width itself
 
 2026-12-21. D297 joined 802.11n networks on 20 MHz alone. The layer now joins them on 40 MHz, and 802.11ac networks

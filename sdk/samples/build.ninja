@@ -38,6 +38,11 @@ rule linkasm
   command = clang -nostdlib $in -o $out
   description = LINK $out
 
+# A DLL, with its exports from its module definition file, and the import library its programs link with.
+rule linkdll
+  command = clang -shared $in -o $out -Wl,--out-implib,$implib
+  description = LINK $out
+
 rule linkcxx
   command = clang++ $in -o $out
   description = LINK $out
@@ -170,6 +175,12 @@ build country/country.exe: link build/country.obj
 build build/sysconf.obj: cc sysconf/sysconf.c
 build sysconf/sysconf.exe: link build/sysconf.obj
 
+build build/dlldemo.obj: cc dll/dlldemo.c
+build dll/dlldemo.dll | dll/dlldemo.lib: linkdll build/dlldemo.obj dll/dlldemo.def
+  implib = dll/dlldemo.lib
+build build/dll.obj: cc dll/dll.c
+build dll/dll.exe: link build/dll.obj dll/dlldemo.lib
+
 # The samples of sound, joysticks and the other devices.
 build build/devices.obj: cc devices/devices.c
 build devices/devices.exe: link build/devices.obj
@@ -255,7 +266,7 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe plasma/plasma.exe fire/fire.exe $
     edid/edid.exe sortdemo/sortdemo.exe life/life.exe beep/beep.exe tone/tone.exe resolve/resolve.exe $
     tcpecho/tcpecho.exe udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
-    ctrlc/ctrlc.exe tree/tree.exe country/country.exe sysconf/sysconf.exe $
+    ctrlc/ctrlc.exe tree/tree.exe country/country.exe sysconf/sysconf.exe dll/dll.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $

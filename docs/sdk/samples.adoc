@@ -75,6 +75,11 @@ the extension tells it from COMMAND.COM's own `COUNTRY` command.
 with `CPUID`, the memory and what uses it, the drivers, resident programs and programs loaded, and what `CONFIG.SYS`
 set.
 
+`dll`:: A program and a DLL of its own, `DLLDEMO.DLL`, whose module definition file exports its functions by name and
+one by its ordinal alone, and a variable, which the program imports with `__declspec(dllimport)`; the program gives the
+DLL a variable of its own to write, and the DLL's `DllMain` is told of the program's start and end. DOS64 loads a
+program's DLLs when it starts the program, and only then.
+
 `sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
 
 `bigclock`:: The local time in big digits, drawn again each second into the text screen's cells, with the date, the

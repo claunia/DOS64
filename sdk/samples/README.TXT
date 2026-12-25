@@ -49,6 +49,10 @@ SYSCONF   DOS64's version, the processor and its extensions, the memory,
           SYSCONF /D lists the devices too.
           dos64_version, dos64_get_memory_info, dos64_get_module_info,
           dos64_get_config_info, CPUID.
+DLL       A program and its DLL, DLLDEMO.DLL: functions imported by name
+          and by ordinal, data shared both ways, and the DLL's entry point
+          told of the program's start and end. dlldemo.def lists the DLL's
+          exports. DllMain, __declspec(dllimport), dos64_get_module_info.
 SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
           dos64_microseconds.
 BIGCLOCK  The time in big digits, each second, with the date, the time
