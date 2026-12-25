@@ -28,8 +28,17 @@ extern "C"
 
 #define DOS64_IOCTL_GET_INFO 0x00  ///< Returns DOS64_DEVICE_* bits, or the drive number for files.
 #define DOS64_IOCTL_SET_INFO 0x01  ///< (bits): sets DOS64_DEVICE_RAW on a device.
-#define DOS64_IOCTL_INPUT    0x06  ///< Returns 1 when input is ready.
-#define DOS64_IOCTL_OUTPUT   0x07  ///< Returns 1 when output can be written.
+
+/**
+ * (dos64_control_request *): reads from and writes to a character device's control channel, as INT 21h AX=4402h and
+ * AX=4403h did: what the bytes mean is the device's, as its driver documents them. They give the bytes moved;
+ * DOS64_E_INVALID_FUNCTION for a file, or for a device without DOS64_DEVICE_IOCTL in its information.
+ */
+#define DOS64_IOCTL_READ_CONTROL  0x02
+#define DOS64_IOCTL_WRITE_CONTROL 0x03  ///< (dos64_control_request *): see DOS64_IOCTL_READ_CONTROL.
+
+#define DOS64_IOCTL_INPUT  0x06  ///< Returns 1 when input is ready.
+#define DOS64_IOCTL_OUTPUT 0x07  ///< Returns 1 when output can be written.
 
 /**
  * (dos64_scsi_request *): passes a SCSI command through to a drive's device, such as an ATAPI CD drive. As with DOS's
@@ -261,6 +270,15 @@ extern "C"
 #define DOS64_DEVICE_RAW    0x0020
 #define DOS64_DEVICE_EOF    0x0040  ///< No more input.
 #define DOS64_DEVICE_CHAR   0x0080  ///< A character device, not a file.
+#define DOS64_DEVICE_IOCTL  0x4000  ///< The device takes DOS64_IOCTL_READ_CONTROL and DOS64_IOCTL_WRITE_CONTROL.
+
+    /** What DOS64_IOCTL_READ_CONTROL and DOS64_IOCTL_WRITE_CONTROL take: the bytes to read into or to write. */
+    typedef struct
+    {
+        void    *buffer;
+        uint32_t length;  ///< Bytes of buffer, at most 64 KiB.
+        uint32_t reserved;
+    } dos64_control_request;
 
 #ifdef __cplusplus
 }

@@ -56,7 +56,8 @@ extern "C"
 /// systems' (D392).
 /// 18: dos64k_tcp_connect_reserved(), a connection from a reserved port, for NFS's servers (D397).
 /// 19: dos64k_pci_no_msi(), which keeps a function off MSI and MSI-X when its driver asks (D145).
-#define DOS64_DRIVER_ABI 19
+/// 20: a character device's IOCTL, open and close functions, added by dos64k_add_char_device_size() (D031).
+#define DOS64_DRIVER_ABI 20
 
     /** What DriverEntry is told. */
     typedef struct
@@ -81,6 +82,22 @@ extern "C"
 
         /** Whether a read would return at once; NULL for always. */
         int (*input_ready)(void *context);
+
+        // From ABI 20, read only from a device added by dos64k_add_char_device_size() with a size that holds them.
+
+        /**
+         * The device's IOCTLs: DOS64_IOCTL_READ_CONTROL fills up to @p length bytes of @p buffer from the device's
+         * control channel, DOS64_IOCTL_WRITE_CONTROL takes the @p length bytes at @p buffer. The bytes moved, or a
+         * negated DOS64_E_* code, DOS64_E_INVALID_FUNCTION for a function the device does not take. NULL when the
+         * device has no IOCTLs, as before ABI 20.
+         */
+        int64_t (*ioctl)(void *context, unsigned function, void *buffer, size_t length);
+
+        /** A program opened the device: 0, or a negated DOS64_E_* code, which refuses it. NULL to be told nothing. */
+        int (*open)(void *context);
+
+        /** A program closed what it opened, its last handle of that open gone. NULL to be told nothing. */
+        void (*close)(void *context);
     } dos64_char_device;
 
     /** A block device a driver adds, which gets a drive letter. The kernel keeps the pointer. */
@@ -144,6 +161,13 @@ extern "C"
      * negated DOS64_E_* code, DOS64_E_FILE_EXISTS when another driver's device has the name, in any case.
      */
     DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device);
+
+    /**
+     * Adds a character device as dos64k_add_char_device() does, whose structure is @p size bytes, sizeof(*device) as
+     * the driver was built (ABI 20): the kernel reads the members that fit, ioctl, open and close among them.
+     * dos64k_add_char_device() reads only those of ABI 19, name to input_ready, as drivers built before ABI 20 had.
+     */
+    DOS64_KERNEL_API int dos64k_add_char_device_size(const dos64_char_device *device, size_t size);
 
     /**
      * Adds a block device with the next free drive letter: A: or B: when one is free for a removable device, else from
