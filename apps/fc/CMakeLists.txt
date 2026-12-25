@@ -26,7 +26,11 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(fc
     fc.c
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/encoding.c"
+    "${lib}/shell/src/listing.c"
     "${lib}/shell/src/select.c"
     "${lib}/text/src/chars.c"
     "${lib}/text/src/diff.c")

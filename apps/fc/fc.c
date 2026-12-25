@@ -35,6 +35,7 @@
 
 #include <dos64.h>
 
+#include <shell/listing.h>
 #include <shell/select.h>
 #include <text/diff.h>
 
@@ -66,14 +67,15 @@ static void problem(const char *format, const char *argument)
     status = EXIT_ERROR;
 }
 
-/** A file's name as FC shows it, in capitals, as MS-DOS's shows names. */
+/**
+ * A file's name as FC shows it, in capitals, as MS-DOS's shows names; a name the code page does not spell by its alias,
+ * which can be typed back.
+ */
 static void show_name(const char *path, char *out, size_t size)
 {
-    size_t i = 0;
+    shell_list_path(path, out, size);
 
-    for(; path[i] && i + 1 < size; i++) out[i] = (char)toupper((unsigned char)path[i]);
-
-    out[i] = '\0';
+    for(char *p = out; *p; p++) *p = (char)toupper((unsigned char)*p);
 }
 
 static bool binary_by_extension(const char *path)

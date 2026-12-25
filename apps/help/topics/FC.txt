@@ -48,6 +48,10 @@ list file names a file to compare with the second name.
 Exit codes: 0 when the files are the same, 1 when they differ, 2 after an
 error.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it.
+
 Related: <DISKCOMP>, <FIND>, <COPY>
 .page Examples
   FC OLD.TXT NEW.TXT
