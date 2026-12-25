@@ -2492,7 +2492,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       DLL's entry point told of the program's start and end; the DLL loaded with the program, as DOS64 loads DLLs only
       when a program starts
 - [ ] `sieve`: the sieve of Eratosthenes timed with the microsecond clock, a first benchmark
-- [ ] `alarm`: sleeps until a time given, then sounds an alarm and shows a message; and `bigclock`, the time in big
+- [x] `alarm`: sleeps until a time given, then sounds an alarm and shows a message; and `bigclock`, the time in big
       digits that change each second
 
 ### Console and keyboard

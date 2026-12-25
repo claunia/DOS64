@@ -181,6 +181,9 @@ build dll/dlldemo.dll | dll/dlldemo.lib: linkdll build/dlldemo.obj dll/dlldemo.d
 build build/dll.obj: cc dll/dll.c
 build dll/dll.exe: link build/dll.obj dll/dlldemo.lib
 
+build build/alarm.obj: cc alarm/alarm.c
+build alarm/alarm.exe: link build/alarm.obj
+
 # The samples of sound, joysticks and the other devices.
 build build/devices.obj: cc devices/devices.c
 build devices/devices.exe: link build/devices.obj
@@ -266,7 +269,7 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe plasma/plasma.exe fire/fire.exe $
     edid/edid.exe sortdemo/sortdemo.exe life/life.exe beep/beep.exe tone/tone.exe resolve/resolve.exe $
     tcpecho/tcpecho.exe udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
-    ctrlc/ctrlc.exe tree/tree.exe country/country.exe sysconf/sysconf.exe dll/dll.exe $
+    ctrlc/ctrlc.exe tree/tree.exe country/country.exe sysconf/sysconf.exe dll/dll.exe alarm/alarm.exe $
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $

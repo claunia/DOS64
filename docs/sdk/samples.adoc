@@ -82,6 +82,9 @@ program's DLLs when it starts the program, and only then.
 
 `sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
 
+`alarm`:: An alarm clock: it sleeps until a time of the day, or for some seconds, counting down, then beeps with
+`dos64_beep` and shows its message in a box until a key is pressed.
+
 `bigclock`:: The local time in big digits, drawn again each second into the text screen's cells, with the date, the
 time zone, UTC and the time since start-up.
 

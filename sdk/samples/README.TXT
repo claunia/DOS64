@@ -55,6 +55,9 @@ DLL       A program and its DLL, DLLDEMO.DLL: functions imported by name
           exports. DllMain, __declspec(dllimport), dos64_get_module_info.
 SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
           dos64_microseconds.
+ALARM     Sleeps until a time, then sounds an alarm and shows a message:
+          ALARM hh:mm[:ss] [message], or ALARM +seconds [message].
+          dos64_get_time, dos64_microseconds, dos64_sleep, dos64_beep.
 BIGCLOCK  The time in big digits, each second, with the date, the time
           zone and UTC, until a key is pressed.
           dos64_get_time, dos64_get_utc, dos64_time_zone_info,
