@@ -140,10 +140,12 @@ directory with `DIR /X`.
 
 A long name may hold characters the active code page does not have, such as a Greek name while the code page is 437.
 Such a name could not be shown or typed, so DIR, TREE and the other commands and programs that list or show the files
-they find, such as XCOPY, ATTRIB, DELTREE, FIND and REPLACE, show its short name instead, which finds the file like any
-other; DOS programs see it too. What they copy, back up or send keeps the long name. With a code page that has those
-characters, 737 for Greek, the long name is shown again. Changing the code page needs NLSFUNC, loaded once, and a
-country that uses it, `COUNTRY 030` (Greece):
+they find, such as XCOPY, ATTRIB, DELTREE, FIND, REPLACE, BACKUP and its log, RESTORE, UNDELETE and FILELINK, show its
+short name instead, which finds the file like any other; so do the file lists of EDIT's and RBASIC's Open and Save As
+dialogs and MAXVIEW's windows. DOS programs see it too. A file not there yet, such as one RESTORE or UNDELETE is about
+to put back, is shown by the short name it will get. What they copy, back up, open or send keeps the long name. With a
+code page that has those characters, 737 for Greek, the long name is shown again. Changing the code page needs
+NLSFUNC, loaded once, and a country that uses it, `COUNTRY 030` (Greece):
 
 ----
 C:\>DIR /B D:\

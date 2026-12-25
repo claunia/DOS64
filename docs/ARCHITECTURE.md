@@ -11407,6 +11407,29 @@ UTF-8, so that the alias found opens the file; AX=5F02h, 5F03h and 5F04h do the 
 `tests/programs16/dirlist.S`, a DOS program that lists a directory by AH=4Eh or AX=714Eh and opens each file by the name
 it found.
 
+2026-12-25, the rule followed by the rest of DOS64's programs (the user's decision). FILELINK's names on the cable are
+8.3 names already, as DR DOS's protocol has them; the paths of the computer's own files in its messages and password
+questions go through `shell_list_path()`, on a slave before its message goes to the master, so the master shows a
+DOS64 slave's names as the slave lists them. EDIT's and RBASIC's Open and Save As dialogs list files and directories,
+the directory above them and the name in File Name by aliases, keeping the long names to open, and a name left as it
+was keeps it; the documents' titles too. lib/tui has no file dialog: each program has its own, and Sapphire, M34's,
+does not exist yet, so MAXVIEW's windows, tree, title bars and Find File's list do it themselves. RBASIC and MAXVIEW
+drew names in UTF-8 as code page bytes, wrong for any character above 7Fh; they now convert them to the screen's code
+page, and RBASIC takes a name typed from it. BACKUP's log is only read by people: RESTORE reads the CONTROL files and
+never the log, so the log lists names as the screen does, by aliases, and the backup keeps the long names. Names not
+there yet are listed by the alias they will get rather than by a stored one: RESTORE /D's directories not on the disk
+had none, and UNDELETE's deleted entries have lost the first byte of theirs. `shell_made_alias()` (lib/shell's
+madealias.c, with lib/fs's `fs_alias_make()`) makes the alias as the target's file system will, in the active code
+page, unique among the names its directory has, and `shell_list_made_path()` lists the names of a path not there yet
+by them; storing the source's aliases in the backup was not chosen, as the alias a restore gets is the target's, made
+in the code page active then and unique in the target directory, which the source's need not be, and it would have
+changed the CONTROL format and left older backups out. RESTORE lists a file not restored yet the same way, in place of
+the alias it was backed up with. Two directories not there yet in one RESTORE /D listing, side by side in a new
+directory, can be shown with the same alias, as neither is there to be counted. Tested by `tests/unit/shell`
+(`shell_made_alias()`), `tests/unit/maxview` (the tree's names) and on DOS64 by `tests/lemu/m31-aliasnames`, extended
+with BACKUP's log, RESTORE /D, UNDELETE, EDIT's, RBASIC's and MAXVIEW's dialogs, with code pages 437 and 737; FILELINK,
+which needs a second computer, was not run on DOS64.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
