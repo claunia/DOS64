@@ -80,6 +80,10 @@ WAVREC    A WAV file recorded from the input, with a level meter: WAVREC
           file.wav [seconds] [hz].
           dos64_audio_get_default, dos64_audio_open, dos64_audio_read,
           dos64_audio_get_status, dos64_audio_close.
+PIANO     The keyboard as a piano: notes held while their keys are, mixed
+          in one stream, each with an envelope; Esc ends.
+          dos64_keyboard_raw, dos64_keyboard_keys, dos64_audio_open,
+          dos64_audio_write.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved
