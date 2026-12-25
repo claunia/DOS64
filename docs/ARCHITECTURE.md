@@ -12595,6 +12595,77 @@ can hold stay AFP.IFS's, shown by their alias alone. An AFP 2 server's names, re
 code page, reach the same rule. Tested by `tests/unit/afp/afpifs_tests.cpp` with a Greek name in code page 850, and
 737.
 
+### D399: VMHGFS.IFS speaks HGFS through the backdoor's guest RPC, and attaches `.host:/share`
+
+2026-12-25. M32's client of VMware's shared folders is `VMHGFS.IFS` (FS_NAME "VMHGFS"), a remote FSD on D392's
+interface beside SMB.IFS, NFS.IFS (D397) and AFP.IFS (D398), in `drivers/vmware`, staged in `\DOS64`.
+
+- **The backdoor, not VMCI**: VMware's guests reach the host's HGFS server two ways, the backdoor's guest RPC and VMCI's
+  datagrams or sockets. VMCI is a PCI device (15AD:0740) with its own queue pairs, doorbells and interrupts, a driver of
+  its own to write first, and Workstation still serves HGFS over the backdoor, which VMware's own Linux and Windows
+  tools used for years. The backdoor is I/O port 5658h: `IN EAX, DX` with EAX 564D5868h ('VMXh') and ECX the command;
+  command 30 (MESSAGE) opens a channel of protocol 49435052h ('RPCI', the guest RPC), with cookies where the machine
+  gives them; it carries a message by its size, then four bytes a step in EBX, its answer back the same way, or, when
+  the answer to SENDSIZE or RECVSIZE says MESSAGE_STATUS_HB, in one `REP OUTSB`/`REP INSB` on port 5659h with RBP and
+  RSI or RDI holding the cookies; a step that answers MESSAGE_STATUS_CPT (a checkpoint) restarts the message. The driver
+  loads only where CPUID's hypervisor leaf 40000000h says "VMwareVMware" and GETVERSION (command 10) gives the magic
+  back in EBX. `guestrpc.c` takes the port's three instructions through `guestrpc_port`, so the host's tests answer them
+  with a fake machine; `vmhgfs.c` gives the real ones in inline assembly, RBP swapped in and out with XCHG, no stack
+  used.
+- **HGFS, written from the protocol's layout**: a guest RPC "f " and an HGFS packet is answered "1 " and the reply.
+  Version 3's operations (op numbers 24 to 37: OPEN, READ, WRITE, CLOSE, SEARCH_OPEN, SEARCH_READ, SEARCH_CLOSE,
+  GETATTR, SETATTR, CREATE_DIR, DELETE_FILE, DELETE_DIR, RENAME, QUERY_VOLUME_INFO) are sent under version 4's 52-byte
+  header in a session CREATE_SESSION_V4 (41) opens, DESTROY_SESSION_V4 (42) closing it, or under the 8-byte header of
+  versions 1 to 3 (request ID and op; reply ID and status) where the host refuses the session. Names are HGFS's
+  cross-platform names, UTF-8 components separated by zero bytes, the share's first, the empty name the host's root
+  listing the shares; SEARCH_READ gives one entry a call, by index. A READ or WRITE moves 60 KiB at most, 15 pages, as
+  every host since Workstation 6 takes (its packets of 63488 bytes), less where the session's maximum packet is smaller.
+  Version 4's own operations (READ_FAST, byte-range locks, notifications) are not used: none is needed for DOS's calls,
+  and the transport's packets carry the data.
+- **open-vm-tools read, not ported**: the layouts were read in open-vm-tools' `lib/include/hgfsProto.h`, `hgfs.h`,
+  `backdoor_def.h`, `guest_msg_def.h`, `rpcout.h`, and how they are used in `lib/message/message.c`,
+  `lib/backdoor/backdoorGcc64.c`, `lib/rpcOut/rpcout.c`, `lib/hgfsBd/hgfsBd.c` and `lib/hgfsServer/`
+  (`hgfsServerParameters.c`, `hgfsServerLinux.c`, `hgfsServer.c`), file by file: each says "GNU Lesser General Public
+  License as published by the Free Software Foundation version 2.1 and no later version" (`hgfsBd.c` also offers the
+  CDDL 1.0). The LGPL 2.1's section 3 would let them become GPL-2.0-or-later and so GPL-3.0-or-later, but nothing is
+  copied: DOS64's encoders and decoders are its own, with its own names, as the protocol's constants and offsets are
+  facts. The Linux kernel module `modules/linux/vmhgfs`, GPL-2.0, was not read.
+- **One channel and one session for every drive**: opened at the first attachment (or NET VIEW) and closed with the last
+  drive, as the kernel runs one operation at a time (D156). A call that gets no reply, or a version 4 status of
+  STALE_SESSION or TRANSPORT_ERROR, as after the machine was suspended, has the channel and the session opened again
+  and is made once more, when it names a path; open handles are lost with the session. A host answering "0 " to "f "
+  has its shared folders off: NET USE fails with ERROR_BAD_NETPATH (53).
+- **Paths as numbers, as smbfs's**: `hgfsfs.c` makes lib/fs's volume, giving each path below the drive's root a number
+  and keeping the path of each, names kept as the host spells them, case-sensitively, as a Linux host's two names may
+  differ in case alone; lookups are lib/fs's, in the listings, without regard to case. A listing is kept two seconds
+  until something changes through the volume. The host's "." and ".." are dropped, and drivers/fs's adapter makes its
+  own. Long names, and names DOS cannot take, get 8.3 aliases made as Windows makes them, unique in their directory.
+  HGFS's client-side escaping of names illegal on a Windows host is not done: a DOS name never holds such characters.
+- **Attributes**: the host's flags are DOS's: HIDDEN (and HIDDEN_FORCED, a Unix host's dot names), SYSTEM, ARCHIVE and
+  READONLY, which VMware's server sets itself on a Unix host for a file no one may write. ATTRIB sends the flags, and,
+  where the host gives permissions, +R takes the write bits from owner, group and others, -R gives the owner's back, as
+  NFS.IFS does. Times are Windows' FILETIME, UTC, taken as local time. Creation sends OPEN with CREATE_SAFE and the
+  owner's read and write (read alone for a read-only file); truncation is SETATTR's size by handle; a rename never
+  replaces another entry, which DOS64 checks in the listing first, as a Linux host's name may differ in case alone, and
+  sends RENAME's NO_REPLACE_EXISTING hint too.
+- **Sharing and locks**: a program's open sends its sharing mode as OPEN's share access (Windows' FILE_SHARE_* bits),
+  which a Windows host keeps; HGFS's version 3 has no byte-range locks, so VMHGFS.IFS does not set FSA_LOCK and the
+  kernel checks DOS64's own, which the host's programs do not meet.
+- **The host's root**: `.host:/` attaches the host's root, whose directories are the shares, as VMware's Linux guests
+  mount `.host:/`; nothing can be made in it, and the shares cannot be renamed, deleted or changed through it.
+
+**Naming a shared folder: a proposal for the user to decide**
+
+- **`.host:/share[/path]`**, the name VMware's own Linux guests mount shared folders by (`vmhgfs-fuse .host:/share`),
+  is NET USE's form, through DOS64_SYS_FS_ATTACH with the FSD's name "VMHGFS". NET tells it from NFS's `server:/export`
+  by the server `.host`, without regard to case, a name no network's computer has (a host name never starts with a
+  dot). `.host:` and `.host:/` alone name the host for NET VIEW, which lists the shares (SEARCH of the host's root).
+  `.host:share`, without the slash, is refused, so that AFP's form keeps meaning AFP's. This adds a seventh form to the
+  six of M31's task, and has no URL form: `hgfs://share` or `vmhgfs://share` would be one if the user wants it, its
+  "host" then a share's name. Until the user decides, `.host:/share` is what is built.
+- **No UNC names**: `\\SERVER\SHARE` is SMB's alone; VMHGFS.IFS has no FSA_UNC (VMware's Windows guests' own
+  `\\vmware-host\Shared Folders\share` is a UNC name, and so not taken). NET TIME and NET PASSWORD are not supported.
+
 ### D400: VBOXSF.IFS calls VirtualBox's shared folders through HGCM, attaches `vboxsf://folder`, and mounts none itself
 
 2026-12-25. M32's VirtualBox client is `VBOXSF.IFS` (FS_NAME "VBOXSF"), a remote FSD on D392's interface beside
