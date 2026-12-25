@@ -18,7 +18,7 @@
  */
 /**
  * @file bmp.h
- * @brief Reading BMP pictures, for the start-up logo.
+ * @brief Reading BMP pictures and shrinking them to fit the screen, for the start-up logo.
  */
 
 #ifndef DOS64_BOOT_BMP_H
@@ -41,5 +41,19 @@ bool bmp_size(const uint8_t *data, size_t size, uint32_t *width, uint32_t *heigh
  * an alpha channel is laid over black. False when bmp_size() is.
  */
 bool bmp_decode(const uint8_t *data, size_t size, uint32_t *out);
+
+/**
+ * The size a @p width by @p height picture is shown at to fit in @p most_width by @p most_height, its proportions
+ * kept: unchanged when it fits; a side may come out 0 for a picture far longer one way than the room.
+ */
+void bmp_fit(uint32_t width, uint32_t height, uint32_t most_width, uint32_t most_height, uint32_t *shown_width,
+             uint32_t *shown_height);
+
+/**
+ * Shrinks @p pixels, @p width by @p height as bmp_decode() gives them, into @p out, @p shown_width by @p shown_height
+ * (neither larger than the picture's, nor 0), each pixel the average of those it covers.
+ */
+void bmp_shrink(const uint32_t *pixels, uint32_t width, uint32_t height, uint32_t *out, uint32_t shown_width,
+                uint32_t shown_height);
 
 #endif  // DOS64_BOOT_BMP_H

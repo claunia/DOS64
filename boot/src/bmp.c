@@ -18,7 +18,7 @@
  */
 /**
  * @file bmp.c
- * @brief Reading BMP pictures, for the start-up logo.
+ * @brief Reading BMP pictures and shrinking them to fit the screen, for the start-up logo.
  *
  * Windows' BMP: a BITMAPFILEHEADER, then a BITMAPINFOHEADER or one of its longer versions (V4, V5), the palette of a
  * picture of 8 bits or fewer, and the rows, the bottom one first unless the height is negative, each padded to four
@@ -152,4 +152,59 @@ bool bmp_decode(const uint8_t *data, size_t size, uint32_t *out)
     }
 
     return true;
+}
+
+void bmp_fit(uint32_t width, uint32_t height, uint32_t most_width, uint32_t most_height, uint32_t *shown_width,
+             uint32_t *shown_height)
+{
+    uint32_t w = width, h = height;
+
+    if(w > most_width)
+    {
+        h = (uint32_t)((uint64_t)h * most_width / w);
+        w = most_width;
+    }
+
+    if(h > most_height)
+    {
+        w = (uint32_t)((uint64_t)w * most_height / h);
+        h = most_height;
+    }
+
+    *shown_width  = w;
+    *shown_height = h;
+}
+
+void bmp_shrink(const uint32_t *pixels, uint32_t width, uint32_t height, uint32_t *out, uint32_t shown_width,
+                uint32_t shown_height)
+{
+    for(uint32_t y = 0; y < shown_height; y++)
+    {
+        uint32_t y0 = (uint32_t)((uint64_t)y * height / shown_height);
+        uint32_t y1 = (uint32_t)((uint64_t)(y + 1) * height / shown_height);
+
+        if(y1 <= y0) y1 = y0 + 1;
+
+        for(uint32_t x = 0; x < shown_width; x++)
+        {
+            uint32_t x0  = (uint32_t)((uint64_t)x * width / shown_width);
+            uint32_t x1  = (uint32_t)((uint64_t)(x + 1) * width / shown_width);
+            uint64_t red = 0, green = 0, blue = 0, count = 0;
+
+            if(x1 <= x0) x1 = x0 + 1;
+
+            for(uint32_t sy = y0; sy < y1; sy++)
+                for(uint32_t sx = x0; sx < x1; sx++, count++)
+                {
+                    uint32_t p = pixels[(uint64_t)sy * width + sx];
+
+                    red += p >> 16 & 0xFF;
+                    green += p >> 8 & 0xFF;
+                    blue += p & 0xFF;
+                }
+
+            out[(uint64_t)y * shown_width + x] =
+                (uint32_t)(red / count) << 16 | (uint32_t)(green / count) << 8 | (uint32_t)(blue / count);
+        }
+    }
 }

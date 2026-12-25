@@ -186,3 +186,54 @@ TEST(Bmp, Refused)
 
     EXPECT_FALSE(bmp_size(none.data(), none.size(), &width, &height));
 }
+
+TEST(Bmp, Fit)
+{
+    uint32_t w, h;
+
+    // DOS64's logo on 1280x800: it fits in 853x400 as it is.
+    bmp_fit(600, 265, 1280 * 2 / 3, 800 / 2, &w, &h);
+    EXPECT_EQ(w, 600u);
+    EXPECT_EQ(h, 265u);
+
+    // On 640x480: too wide for 426, its height kept in proportion.
+    bmp_fit(600, 265, 640 * 2 / 3, 480 / 2, &w, &h);
+    EXPECT_EQ(w, 426u);
+    EXPECT_EQ(h, 188u);
+
+    // Too tall: the height first, then the width in proportion.
+    bmp_fit(100, 1000, 500, 250, &w, &h);
+    EXPECT_EQ(w, 25u);
+    EXPECT_EQ(h, 250u);
+
+    // Far wider than the room is tall: no rows left.
+    bmp_fit(4096, 1, 100, 100, &w, &h);
+    EXPECT_EQ(w, 100u);
+    EXPECT_EQ(h, 0u);
+}
+
+TEST(Bmp, Shrink)
+{
+    // 4x2 to 2x1: each pixel the average of the 2x2 it covers.
+    const uint32_t in[8] = {0x000000, 0x404040, 0xFF0000, 0xFF0000, 0x808080, 0xC0C0C0, 0x0000FF, 0x0000FF};
+    uint32_t       out[2];
+
+    bmp_shrink(in, 4, 2, out, 2, 1);
+    EXPECT_EQ(out[0], 0x606060u);
+    EXPECT_EQ(out[1], 0x7F007Fu);
+
+    // The same size: unchanged.
+    uint32_t same[8];
+
+    bmp_shrink(in, 4, 2, same, 4, 2);
+
+    for(int i = 0; i < 8; i++) EXPECT_EQ(same[i], in[i]);
+
+    // 3 to 2 across: the pixels each one covers, at least one.
+    const uint32_t row[3] = {0x0000FF, 0x00FF00, 0xFF0000};
+    uint32_t       two[2];
+
+    bmp_shrink(row, 3, 1, two, 2, 1);
+    EXPECT_EQ(two[0], 0x0000FFu);
+    EXPECT_EQ(two[1], 0x7F7F00u);
+}
