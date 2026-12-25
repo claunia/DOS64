@@ -90,3 +90,45 @@ which the decoder undoes top-down. `gemfonts` refuses a corrupt or truncated fil
 
 The system fonts are Linux PSF1 console fonts (magic `36 04`, 256 fixed 8-pixel characters), which `gemfonts`
 also reads, taking the face name from the file's name.
+
+=== Drawing and measuring text
+
+Every draw and measure call has an attributed form — `sap_draw_text_ex()` and `sap_font_measure_ex()` in the
+host, `sap_draw_text_ex()` and `sap_draw_text_measure_ex()` in the SDK bindings — that takes a
+`sap_text_attr` (NULL: the defaults, which are the plain calls' behaviour). The host reads the struct in the
+program's memory, as it reads menu trees (D403); the SDK's header mirrors the host's own field for field.
+
+The attributes, as GEM's VDI gave them and improved:
+
+* *Effects*, a bitmask in the style of `vst_effects`: `SAP_TEXT_BOLD` plots every ink pixel also one to the
+  right and widens the advance by one a character; `SAP_TEXT_LIGHT` plots only every other ink pixel;
+  `SAP_TEXT_ITALIC` shifts the upper rows right; `SAP_TEXT_UNDERLINED` draws a line on the cell's last row
+  from the text's start to the pen's end; `SAP_TEXT_OUTLINED` plots only the ink's edge pixels. They style
+  the ink; the background is plotted as it is.
+* *Rotation*, quarter turns clockwise in the style of `vst_rotation`: `SAP_TEXT_ROTATE_90` reads top to
+  bottom, `SAP_TEXT_ROTATE_180` right to left upside down, `SAP_TEXT_ROTATE_270` bottom to top. The text
+  block turns about its top-left corner, which stays where the caller put it; the underline turns with it.
+* *Alignment and justification* within a box: with `box_width` above zero the text block is the box, and
+  `SAP_TEXT_ALIGN_LEFT`, `SAP_TEXT_ALIGN_CENTER`, `SAP_TEXT_ALIGN_RIGHT` or `SAP_TEXT_JUSTIFY` lays the ink
+  out in it — justify spreads the characters over the gaps so the text fills the box, the remainder going to
+  the first gaps. A text wider than its box sticks out of it; without a box the alignment is ignored.
+* *Encoding*: `SAP_TEXT_ENCODING_DEFAULT` keeps each path's own — a bitmap font's bytes are code-page codes
+  and a TrueType font's text is UTF-8, as the plain calls have always drawn them. `SAP_TEXT_ENCODING_CODEPAGE`
+  converts the bytes through the attr's code page (0: 437, the system's default) where a path needs Unicode,
+  so a TrueType font draws a code-page byte string; `SAP_TEXT_ENCODING_UTF8` decodes UTF-8 and maps each
+  character back through the code page for a bitmap font, skipping a character the code page lacks, as a
+  proportional font skips one outside its range. The conversions are DOS64's own lib/nls. Double-byte code
+  pages draw byte by byte for now.
+
+The measure calls return the block the draw calls plot: the ink's own extent, or the box's when the attr has
+one, swapped by a quarter-turn rotation — so a caller measures before it draws. The draw calls return the
+pen's x after the text, or, under a rotation, the x just past the rotated block's right edge.
+
+==== TrueType fonts
+
+A TrueType font is rasterized live with stb_truetype, in any size, with grey edges (each pixel blends the
+foreground and the background by its coverage) and `GPOS` kerning (PairPos formats 1 and 2; the legacy `kern`
+table is not read). The font's tables are checked in full before stb_truetype reads them — `sap_ttf_check()`,
+fuzzed on the host with libFuzzer — so a corrupt font is refused, not crashing the host. Only fonts with
+TrueType (glyf) outlines are read: CFF-based OpenType (`.otf` with a `CFF ` table) is refused, since
+stb_truetype cannot rasterize CFF outlines and the CFF tables are not checked.
