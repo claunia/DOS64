@@ -21,6 +21,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]EEPRO100.SYS [/Q]
 
   /Q  Does not announce the cards on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 * E1000.SYS and E1000E.SYS are the same driver built twice: one for the PCI
   cards and one for the PCI Express ones. Load the one the card needs, or

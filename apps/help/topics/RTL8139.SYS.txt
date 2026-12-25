@@ -18,6 +18,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]RTL8125.SYS [/Q]
 
   /Q  Does not announce the cards on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 Firmware: RTL8168.SYS (for the 8168D and later) and RTL8125.SYS load
 Realtek's microcode for the chip from \DOS64\FIRMWARE\rtl_nic on the boot

@@ -20,6 +20,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]ROCKER.SYS [/Q]
 
   /Q  Does not announce the cards on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 VIRTIO.SYS:
 * PCI cards are driven through virtio 1.x. Old cards that only offer the
