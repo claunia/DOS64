@@ -9029,6 +9029,26 @@ attribution; BlueZ and Linux's `btusb`, GPL-2.0, only to learn how controllers b
   the devices around with their names and kinds, and, as their tasks come, pairs, lists the paired devices,
   connects, disconnects and forgets them.
 
+2026-12-25, as the user decided: DOS64 retrieves Bluetooth devices' battery levels and passes them to programs.
+
+- **Where the levels come from**, while a paired device is connected: a Low Energy device's Battery Service (180Fh),
+  its Battery Level (2A19h) read once encrypted and then followed through its notifications, by HID over GATT's
+  set-up for keyboards, mice and gamepads and, for a device with a Battery Service and no HID service (headphones, a
+  phone), by the same set-up, which reads the battery and enables its notifications before ending with "no HID";
+  a HID device's input reports, over BR/EDR or LE, when its report descriptor has the Generic Device Controls page's
+  Battery Strength (06h, 20h) in an input field, scaled from its logical range (`lib/usb`'s
+  `usb_hid_parse_battery()`; one told only in a feature report, which must be asked for, is not read); and Sony's
+  DualShock 4 and DualSense, from their full report's status byte, in tens of percent.
+- **Kept with the bond**: the last level a device told is kept in memory beside its keys (`bt_bond`), not in
+  `BLUETOOTH.INI`, until DOS64 restarts or the device is forgotten, so that it stays known while the device is away;
+  only paired devices are kept, as the HID host runs only on encrypted links. Each report is compared with the level
+  kept for its session, so that a gamepad's 250 reports a second do not look up its bond each time.
+- **Passed to programs** in `dos64_bluetooth_device`, by `DOS64_SYS_BLUETOOTH_DEVICES` and the driver ABI's
+  `dos64k_bluetooth_paired()`: the byte that was the first reserved one is `battery`, 0 to 100, and the new flag
+  `DOS64_BLUETOOTH_DEVICE_BATTERY` says it holds. The structure keeps its size and layout, so programs built before it
+  see the flag clear, and the call needs no new number. `BLUETOOTH`'s lists and view, and the SDK's `btdevs` sample,
+  show it.
+
 ### D359: Bluetooth's first layer: controllers over USB, set up, scanning, and BLUETOOTH's list
 
 2026-12-22. The first part of D358's host: controllers come and go, are set up and turned on and off, and scan.

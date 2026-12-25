@@ -29,7 +29,9 @@
  * reports come as notifications. Sony's pads are decoded by sonypad.c, which asks for their full report and lights
  * their LEDs. Keyboards go to the kernel's keyboard, their keys repeated by the kernel's tick as USB's are, their LEDs
  * sent as output reports; mice to the mouse; gamepads to the joystick interface (D349). A device that goes has its
- * keys and buttons released and its devices taken away.
+ * keys and buttons released and its devices taken away. Battery levels, from HID over GATT's Battery Service (read even
+ * on a device with no HID service), from reports with Battery Strength and from Sony's full reports, are kept with the
+ * device's bond for DOS64_SYS_BLUETOOTH_DEVICES.
  *
  * Everything runs from deferred work but the keys' repetition, which runs in the tick's interrupt on keyboards of a
  * static table.
@@ -151,7 +153,9 @@ typedef struct
     usb_hid_pointer  pointer;
     int              joystick;  ///< The kernel's, or -1.
     usb_hid_joystick joy;
-    uint8_t          sony;  ///< SONYPAD_*.
+    usb_hid_battery  battery;      ///< Where the report descriptor tells the battery, when it does.
+    int              battery_now;  ///< The level last kept, 0 to 100, or -1.
+    uint8_t          sony;         ///< SONYPAD_*.
     bool             sony_full;
     uint8_t          sony_sequence;
     uint8_t          logged;
@@ -206,12 +210,13 @@ static session *session_for(uint32_t link)
         return NULL;
     }
 
-    s->link       = link;
-    s->le         = info.le;
-    s->controller = info.controller;
-    s->keyboard   = -1;
-    s->mouse      = -1;
-    s->joystick   = -1;
+    s->link        = link;
+    s->le          = info.le;
+    s->controller  = info.controller;
+    s->keyboard    = -1;
+    s->mouse       = -1;
+    s->joystick    = -1;
+    s->battery_now = -1;
     base_memcpy(s->address, info.address, 6);
     hids_init(&s->hs, info.incoming);
 
@@ -541,6 +546,17 @@ static void sony_lights(session *s)
     if(n && s->interrupt_cid) bt_l2cap_send(s->link, s->interrupt_cid, message, n);
 }
 
+/** A battery level the device told, from its reports or HID over GATT's Battery Service: kept with its bond. */
+static void battery_told(session *s, int level)
+{
+    controller *c = controller_of(s);
+
+    if(level < 0 || level > 100 || level == s->battery_now || !c) return;
+
+    s->battery_now = level;
+    bt_security_set_battery(c, s->address, (uint8_t)level);
+}
+
 static void attach(session *s)
 {
     const uint8_t *d = s->descriptor;
@@ -557,6 +573,11 @@ static void attach(session *s)
     bool joystick = s->sony || usb_hid_parse_joystick(d, n, &s->joy);
     bool keys     = usb_hid_parse_keyboard(d, n, &s->keys);
     bool pointer  = !joystick && usb_hid_parse_pointer(d, n, &s->pointer);
+
+    // A battery's level in the input reports, as many keyboards, mice and gamepads send; Sony's pads tell theirs in
+    // their full report.
+    if(!s->sony && usb_hid_parse_battery(d, n, &s->battery))
+        klog("bluetooth", "link %u: its reports tell its battery", s->link);
 
     // A BR/EDR boot device whose descriptor DOS64 cannot read is put in the boot protocol, as USB's keyboards are.
     if(!joystick && !keys && !pointer && !s->le && s->boot_device)
@@ -652,6 +673,8 @@ static void input(session *s, const uint8_t *report, size_t length)
         return;
     }
 
+    if(s->battery.field.present) battery_told(s, usb_hid_decode_battery(&s->battery, report, length));
+
     if(s->joystick >= 0)
     {
         if(s->sony)
@@ -662,6 +685,8 @@ static void input(session *s, const uint8_t *report, size_t length)
             if(sonypad_decode(s->sony, report, length, &state, &full))
             {
                 joystick_report(s->joystick, state.axes, &state.hat, state.buttons);
+
+                if(state.battery != SONYPAD_NO_BATTERY) battery_told(s, state.battery);
 
                 if(full && !s->sony_full) klog("bluetooth", "link %u: the pad sends its full reports", s->link);
 
@@ -1084,9 +1109,10 @@ static void le_report(void *context, uint8_t kind, uint8_t id, const uint8_t *da
     session *s = context;
     uint8_t  report[ATT_MTU_MAX + 1];
 
+    // The Battery Service's level, read once and then notified.
     if(kind == HOGP_BATTERY)
     {
-        klog("bluetooth", "link %u: battery at %u%%", s->link, data[0]);
+        battery_told(s, data[0]);
         return;
     }
 

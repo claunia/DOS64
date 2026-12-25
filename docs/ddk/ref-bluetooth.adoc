@@ -229,8 +229,8 @@ The `dos64k_bluetooth_paired` function lists the devices paired with the control
 turn, as `BLUETOOTH PAIRED` shows them. It writes at most `max` of them to `out`, each a `dos64_bluetooth_paired`: its
 `controller`, numbered as `BLUETOOTH` numbers them, and its `device`, a `dos64_bluetooth_device` as
 `DOS64_SYS_BLUETOOTH_DEVICES` describes one: the device's address, its kind, its name, and flags that tell whether it
-was heard over BR/EDR or LE, is connected, and its connection encrypted. A device that changes its LE address is given
-by its identity address.
+was heard over BR/EDR or LE, is connected, and its connection encrypted, and the last level of its battery it told. A
+device that changes its LE address is given by its identity address.
 
 The list is read from the kernel's tables: it does not read `\DOS64\BLUETOOTH.INI`, which the kernel has read as the
 first controller started. A driver looks at it again from a timer to see devices paired after it loaded, and those

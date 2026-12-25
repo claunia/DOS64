@@ -889,6 +889,8 @@ static int64_t sys_devices(syscall_frame *frame)
 
         base_strlcpy(out.name, d->name, sizeof(out.name));
 
+        if(bt_security_battery(c, d->address, &out.battery)) out.flags |= DOS64_BLUETOOTH_DEVICE_BATTERY;
+
         int64_t w = user_write(&to[i], &out, sizeof(out));
 
         if(w < 0) r = w;

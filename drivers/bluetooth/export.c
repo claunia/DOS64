@@ -440,6 +440,9 @@ DOS64_KERNEL_API int dos64k_bluetooth_paired(dos64_bluetooth_paired *out, int ma
                     reversed(o->address, d->address);
 
                 base_strlcpy(o->name, d->name, sizeof(o->name));
+
+                if(bt_security_battery(c, d->address, &o->battery)) o->flags |= DOS64_BLUETOOTH_DEVICE_BATTERY;
+
                 out[n].controller = index;
             }
 

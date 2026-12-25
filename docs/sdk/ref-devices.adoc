@@ -493,8 +493,9 @@ device or its appearance; `DOS64_BLUETOOTH_DEVICE_CONNECTABLE` when it takes con
 `DOS64_BLUETOOTH_DEVICE_HEARD` when the controller heard it, which a device paired but not heard lacks, its `signal`
 and `age` then meaning nothing; `DOS64_BLUETOOTH_DEVICE_PAIRED` when it is paired with the controller,
 `DOS64_BLUETOOTH_DEVICE_CONNECTED` when it is connected to it, and `DOS64_BLUETOOTH_DEVICE_ENCRYPTED` when that
-connection is encrypted. A paired Low Energy device that changes its address is listed as paired under each address
-its keys recognise.
+connection is encrypted; and `DOS64_BLUETOOTH_DEVICE_BATTERY` when it told its battery's level, which `battery`
+then holds. A paired Low Energy device that changes its address is listed as paired under each address its keys
+recognise.
 
 `name`::: Its name, in UTF-8 and ending with a NUL, at most `DOS64_BLUETOOTH_NAME_MAX` (64) bytes of it, cut at a
 character's end; empty when it gave none.
@@ -510,6 +511,12 @@ character's end; empty when it gave none.
 one beside the computer; `DOS64_BLUETOOTH_NO_SIGNAL` when the controller did not tell it.
 
 `age`::: The seconds since it was last heard.
+
+`battery`::: The last level of its battery that a paired device told, from 0 to 100 %, with
+`DOS64_BLUETOOTH_DEVICE_BATTERY`; 0 without it. DOS64 reads it, and follows it as it changes, while the device is
+connected: a Low Energy device's Battery Service, a keyboard's, mouse's or gamepad's reports that carry its Battery
+Strength, and the full reports of Sony's DualShock 4 and DualSense. The level stays once the device goes, until DOS64
+restarts or the device is forgotten; `DOS64_BLUETOOTH_DEVICE_CONNECTED` tells whether it is still current.
 --
 
 Returns::

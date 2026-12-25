@@ -69,6 +69,16 @@ const bt_bond *bt_security_bonds(int *count, uint32_t *changed);
 /** The bond of a device with controller @p c, found as bond_of() finds it: false when it is not paired. */
 bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *out);
 
+/**
+ * Keeps the battery level, 0 to 100 %, that a paired device told over a connection from @p address, its own or one its
+ * IRK resolves, until DOS64 restarts or the device is forgotten. A device not paired, or a level above 100, is passed
+ * over. From deferred work.
+ */
+void bt_security_set_battery(const controller *c, const uint8_t address[6], uint8_t level);
+
+/** The last battery level a device paired with @p c told, into @p level: false when it told none. */
+bool bt_security_battery(const controller *c, const uint8_t address[6], uint8_t *level);
+
 /** Whether a pairing goes on over the connection @p link. */
 bool bt_security_pairing_on(uint32_t link);
 

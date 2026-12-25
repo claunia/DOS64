@@ -1451,7 +1451,10 @@ int bt_security_unheard(controller *c, const bt_table *heard, dos64_bluetooth_de
            (le && connected_to(index, b->address, true, b, &encrypted)))
             flags |= (uint16_t)(DOS64_BLUETOOTH_DEVICE_CONNECTED | (encrypted ? DOS64_BLUETOOTH_DEVICE_ENCRYPTED : 0));
 
-        out[n] = (dos64_bluetooth_device){.kind = b->kind, .signal = DOS64_BLUETOOTH_NO_SIGNAL, .flags = flags};
+        if(b->has_battery) flags |= DOS64_BLUETOOTH_DEVICE_BATTERY;
+
+        out[n] = (dos64_bluetooth_device){
+            .kind = b->kind, .signal = DOS64_BLUETOOTH_NO_SIGNAL, .flags = flags, .battery = b->battery};
 
         for(int k = 0; k < 6; k++) out[n].address[k] = b->address[5 - k];
 
@@ -1481,6 +1484,35 @@ bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *ou
 
     if(out) *out = bonds[i];
 
+    return true;
+}
+
+void bt_security_set_battery(const controller *c, const uint8_t address[6], uint8_t level)
+{
+    int i = bond_of(c, address);
+
+    if(i < 0 || level > 100) return;
+
+    // Logged as it changes: notifications repeat the same level.
+    if(!bonds[i].has_battery || bonds[i].battery != level)
+    {
+        char text[18];
+
+        address_text(bonds[i].address, text);
+        klog("bluetooth", "%s: %s's battery at %u%%", c->name, text, level);
+    }
+
+    bonds[i].battery     = level;
+    bonds[i].has_battery = true;
+}
+
+bool bt_security_battery(const controller *c, const uint8_t address[6], uint8_t *level)
+{
+    int i = bond_of(c, address);
+
+    if(i < 0 || !bonds[i].has_battery) return false;
+
+    *level = bonds[i].battery;
     return true;
 }
 

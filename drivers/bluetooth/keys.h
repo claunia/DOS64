@@ -71,6 +71,8 @@ extern "C"
         uint8_t  irk[16];
         uint8_t  identity[6];
         bool     identity_random;  ///< A static random identity address.
+        bool     has_battery;      ///< The device told its battery's level since DOS64 started: not in the file.
+        uint8_t  battery;          ///< That level, 0 to 100 %.
     } bt_bond;
 
     /**
