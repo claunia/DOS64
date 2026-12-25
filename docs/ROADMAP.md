@@ -2435,6 +2435,9 @@ SMB's is (M30).
 - [ ] VirtualBox shared folders as drive letters: a remote installable file system, `VBOXSF.IFS`, calling the shared
       folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
       offers
+- [ ] The User's Guide's chapter on running DOS64 in virtual machines, in three parts: VMware (the virtual machine's
+      configuration for DOS64: UEFI firmware, disk, network card, sound, serial port; and its shared folders),
+      VirtualBox (the same, and its shared folders) and QEMU (its configuration, and the QEMU Guest Agent)
 
 **Exit criteria:** in VMware and in VirtualBox, the folders the host shares are mapped to drive letters, and `DIR`,
 `COPY` and `XCOPY` work on them both ways, long names included.
