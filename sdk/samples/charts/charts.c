@@ -222,12 +222,12 @@ int main(void)
     pitch  = map.pitch;
 
     // The legend of the two charts of figures by product, on the top row.
-    text(8, 0, "CHARTS: a year's sales of three products - press a key", 14);
+    text(8, 0, "CHARTS: a year's sales - press a key", 14);
 
     for(int p = 0; p < PRODUCTS; p++)
     {
-        box(472 + p * 56, 2, 480 + p * 56, 12, colours[p]);
-        text(488 + p * 56, 0, products[p], 7);
+        box(400 + p * 80, 2, 410 + p * 80, 12, colours[p]);
+        text(416 + p * 80, 0, products[p], 7);
     }
 
     bar_chart(0, 16, 319, 239);
