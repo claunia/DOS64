@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file resource.h
+ * @brief Sapphire's resources, as programs see them: the .rsrc trees and .icon sections of D344.
+ *
+ * Resources are inside the executable, in PE's .rsrc section with Sapphire's named types. Every call takes the
+ * sap_handle first and goes to the host over the pipe; the host walks the tree in place.
+ */
+
+#ifndef DOS64_SDK_SAPPHIRE_RESOURCE_H
+#define DOS64_SDK_SAPPHIRE_RESOURCE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <sapphire/draw.h>
+#include <sapphire/sapphire.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** The resource types (D344). */
+    typedef enum
+    {
+        SAP_RESTYPE_TREE = 1,   ///< A tree of objects: a dialog, a form, a toolbar.
+        SAP_RESTYPE_MENU = 2,   ///< A menu bar and its menus.
+        SAP_RESTYPE_STRING = 3, ///< A table of strings.
+        SAP_RESTYPE_IMAGE = 4,  ///< An image (PNG).
+        SAP_RESTYPE_CURSOR = 6, ///< A mouse pointer.
+        SAP_RESTYPE_FONT = 7,   ///< A font.
+        SAP_RESTYPE_DATA = 8    ///< Bytes the program reads itself.
+    } sap_resource_type;
+
+    /** A string from a string table, by its number. Returns NULL when it is not there. */
+    const char *sap_resource_string(sap_handle *h, int table_id, int string_id);
+
+    /** A resource's data and size. Returns NULL when it is not there. */
+    const void *sap_resource_data(sap_handle *h, sap_resource_type type, int number, size_t *size);
+
+    /** Loads a font from a resource. Returns NULL when the font is corrupt. */
+    sap_font *sap_resource_font(sap_handle *h, int resource_id);
+
+    /** Frees a font. */
+    void sap_resource_font_free(sap_handle *h, sap_font *f);
+
+    /** Loads an image from a resource. Returns NULL when the image is corrupt. */
+    sap_bitmap *sap_resource_image(sap_handle *h, int resource_id);
+
+    /** Loads an icon from the .icon section at the size asked for. Returns NULL when there is none. */
+    sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_SDK_SAPPHIRE_RESOURCE_H

@@ -400,8 +400,20 @@ ExternalProject_Add(sdk-tls
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libdos64tls.a"
     DEPENDS sdk-mbedtls)
 
+# The Sapphire bindings (sdk/sapphire, Apache-2.0 WITH LLVM-exception), the small library Sapphire's programs link to
+# reach the host, SAPPHIRE.EXE, over in-process pipes (D253, D343, D402). The components are in lib/sapphire, inside
+# the host; programs carry only these bindings (D269).
+ExternalProject_Add(sdk-sapphire
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sapphire"
+    BINARY_DIR "${DOS64_SDK_DIR}/sapphire-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libsapphire.a"
+    DEPENDS sdk-libdos64)
+
 add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls
-                                  sdk-mbedtls-driver sdk-tls sdk-zstd sdk-zlib)
+                                  sdk-mbedtls-driver sdk-tls sdk-zstd sdk-zlib sdk-sapphire)
 
 # What programs link from the sysroot: when it changes, they are linked again.
 set(DOS64_SDK_LIBRARIES
@@ -411,7 +423,7 @@ set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto.a" "${DOS64_SYSROOT}/lib/libdos64tls.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libmbedtls_driver.a"
-    "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a"
+    "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a" "${DOS64_SYSROOT}/lib/libsapphire.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
