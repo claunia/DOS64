@@ -516,7 +516,7 @@ list(APPEND sdk_samples
 
 # The samples of the network, the TSRs and the drivers.
 list(APPEND sdk_samples ping/PING.EXE chat/CHAT.EXE netuse/NETUSE.EXE sniffer/SNIFFER.EXE snap/SNAP.EXE
-     service/SERVICE.EXE service/CALLER.EXE)
+     service/SERVICE.EXE service/CALLER.EXE chardev/TIMER.SYS chardev/TIMER.EXE)
 
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")

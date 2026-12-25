@@ -196,6 +196,10 @@ and a timer hook writes the file.
 `service`:: `SERVICE.EXE`, a resident program that offers a multiplex service, `NOTES`, which keeps notes, and
 `CALLER.EXE`, a program that calls it: it finds it, gives it a note, lists the notes, and unloads it.
 
+`chardev`:: `TIMER.SYS`, a driver of a character device, `TIMER$`: a timer of microseconds, counted from the processor's
+time stamp counter, which reads as a line of text and is set by writing a number to it; and `TIMER.EXE`, which reads
+it, sets it and times a wait with it.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 

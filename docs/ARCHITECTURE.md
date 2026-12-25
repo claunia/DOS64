@@ -6203,6 +6203,17 @@ itself, by the layout `tools/ids/mkids.py` describes, as DOS64 has no call that 
 that programs read: what is added to it keeps its version, 1, and the sections programs know, and a change that
 would break them gives the file another version, which the sample then refuses, showing the numbers alone.
 
+2026-12-25. The samples of the network and of the TSRs and drivers use only what DOS64 gives programs and drivers,
+and three of them do with less than their tasks name. RESOLVE turns addresses back into names by asking the DNS server
+for their PTR records itself, in UDP datagrams, as `dos64_net_resolve()` gives only a name's addresses. SNIFFER shows
+what a packet channel receives, the frames sent to the channel's own address and every broadcast and multicast, as no
+call gives a program every frame its card sees. TIMER.SYS, CHARDEV's driver, is read and set as text, as a driver's
+character device (`dos64_char_device`) has a read, a write and a readiness function but no IOCTL function; and as the
+kernel does not tell a character device when it is opened or closed, `TIMER$` takes a read more than a tenth of a
+second after the end of its line for a new reader's, which gets a new line, rather than the end. CHAT speaks a
+protocol of its own, lines of text in UDP datagrams to port 5160, and finds the others by a hello sent to every
+network's broadcast address.
+
 ### D304: Wider channels and 802.11ac: ABI 15 grown again, the device tuning the network's width itself
 
 2026-12-21. D297 joined 802.11n networks on 20 MHz alone. The layer now joins them on 40 MHz, and 802.11ac networks

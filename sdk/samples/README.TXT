@@ -215,6 +215,11 @@ SERVICE   SERVICE.EXE, a TSR that offers NOTES, a multiplex service that
 DRIVER    SAMPLE.SYS, a driver of a character device, SAMPLE$: DEVLOAD
           DRIVER\SAMPLE.SYS, then TYPE SAMPLE$. Built from the DDK.
           <dos64/driver.h>: dos64k_add_char_device, dos64k_log.
+CHARDEV   TIMER.SYS, a driver of TIMER$, a timer of microseconds from the
+          processor's time stamp counter, read and set as text; and
+          TIMER.EXE, which reads it, sets it and times a wait with it:
+          DEVLOAD CHARDEV\TIMER.SYS, then CHARDEV\TIMER [microseconds].
+          <dos64/driver.h>: dos64k_add_char_device, dos64k_ticks.
 
 Languages
 HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends
