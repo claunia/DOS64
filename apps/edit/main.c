@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <shell/encoding.h>
 #include <tui/dos64.h>
 
 #include "edit.h"
@@ -193,19 +194,26 @@ const char *document_title(editor *e, const document *d, bool mark, char *out, s
     }
 
     const char *name = d->path;
+    static char short_path[PATH_SIZE];
+    bool        has_short = dos64_short_name(d->path, short_path, sizeof(short_path)) >= 0;
 
     // /S: the short name, as MS-DOS 7's EDIT showed with it.
-    if(e->short_names)
-    {
-        static char short_path[PATH_SIZE];
-
-        if(dos64_short_name(d->path, short_path, sizeof(short_path)) >= 0) name = short_path;
-    }
+    if(e->short_names && has_short) name = short_path;
 
     const char *slash = strrchr(name, '\\');
     char        title[PATH_SIZE + 4];
 
-    snprintf(title, sizeof(title), "%s%s", slash ? slash + 1 : name, mark && d->buffer.modified ? " *" : "");
+    name = slash ? slash + 1 : name;
+
+    // A name the code page does not spell by its alias, as DIR lists it.
+    if(has_short && name != short_path)
+    {
+        const char *alias = strrchr(short_path, '\\');
+
+        name = shell_listed_name(name, alias ? alias + 1 : short_path, e->codepage);
+    }
+
+    snprintf(title, sizeof(title), "%s%s", name, mark && d->buffer.modified ? " *" : "");
     screen_text(e, title, out, size);
     return out;
 }
