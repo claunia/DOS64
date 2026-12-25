@@ -22,7 +22,7 @@
 if(DOS64_BUILD_SDK)
     foreach(program access alarm append assign attrib bluetooth chkdsk choice configure debug defrag deltree devload
                     dpms edit edlin eject emm386 exe2bin fc fdisk fep filelink find format ftp help himem installhw
-                    ipconfig iphone join joystick keyb label lock login maxview mem mirror mixer mode more net nlsfunc
+                    ipconfig iphone join joystick keyb label lock login mem mirror mixer mode more net nlsfunc
                     ntp password ping pkg power print qemuga replace rexx sapphire scandisk scheduler server setup
                     setver smartdrv sort subst sys sysinfo telnet undelete unformat xcopy xdf xdfcopy)
         string(TOUPPER ${program} name)
@@ -30,6 +30,14 @@ if(DOS64_BUILD_SDK)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/${program}/${name}.EXE" DESTINATION DOS64/${name}.EXE
                          DEPENDS sdk-program-${program})
     endforeach()
+
+    # MAXVIEW, the Desktop: MAXVIEW.APP, a Sapphire program in \DOS64\SAPPHIRE (D343), and MAXVIEW.EXE, the
+    # console-subsystem stub in \DOS64 that starts SAPPHIRE with it.
+    dos64_add_sdk_program(maxview "${CMAKE_CURRENT_SOURCE_DIR}/maxview" MAXVIEW.APP MAXVIEW.EXE)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/maxview/MAXVIEW.APP" DESTINATION DOS64/SAPPHIRE/MAXVIEW.APP
+                     DEPENDS sdk-program-maxview)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/maxview/MAXVIEW.EXE" DESTINATION DOS64/MAXVIEW.EXE
+                     DEPENDS sdk-program-maxview)
 
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
     dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)

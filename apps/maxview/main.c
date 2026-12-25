@@ -795,7 +795,7 @@ int maxview_main(sap_handle *h)
     view_init(&desktop, &u, &the_small_font);
     pw_init(&u);
     desktop.apps = &programs;
-    find_settings("C:\\DOS64\\MAXVIEW.APP");
+    find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");
     load_settings(&u);
     desktop.run = run;
 

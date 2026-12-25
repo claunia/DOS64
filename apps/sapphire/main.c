@@ -38,7 +38,7 @@
 
 #include "host.h"
 
-#define DEFAULT_APP "C:\\DOS64\\MAXVIEW.APP"
+#define DEFAULT_APP "C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP"
 
 /** Fills the API table with the host's functions; defined in host_api.c. */
 extern void host_api_init(sap_host_api *api, void *ctx);

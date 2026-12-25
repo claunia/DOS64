@@ -31,7 +31,7 @@
 
 int main(int argc, char **argv)
 {
-    const char *app = argc > 1 ? argv[1] : "C:\\DOS64\\MAXVIEW.APP";
+    const char *app = argc > 1 ? argv[1] : "C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP";
 
     int64_t result = dos64_exec("C:\\DOS64\\SAPPHIRE.EXE", app, NULL, 0);
 

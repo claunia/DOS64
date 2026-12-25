@@ -2626,6 +2626,11 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       without the host; `SAPPHIRE` alone starts MAXVIEW, and `MAXVIEW.EXE`, the one exception, of the console
       subsystem, starts SAPPHIRE with itself when typed at the prompt; COMMAND.COM's HELP and the User's Guide saying
       how they are started
+- [ ] Sapphire's files in `C:\DOS64\SAPPHIRE`: every included Sapphire application and accessory goes in
+      `C:\DOS64\SAPPHIRE`, with its configuration; the host `SAPPHIRE.EXE` and its configuration `SAPPHIRE.INI` stay in
+      `C:\DOS64`. With the included programs: `C:\DOS64\SAPPHIRE.EXE`, `C:\DOS64\SAPPHIRE.INI`,
+      `C:\DOS64\SAPPHIRE\MAXVIEW.APP`, `C:\DOS64\SAPPHIRE\MAXVIEW.INI`, `C:\DOS64\SAPPHIRE\CALC.ACC`,
+      `C:\DOS64\SAPPHIRE\CLOCK.ACC`; the host, the MAXVIEW stub and the accessories' paths follow
 - [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
       in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
