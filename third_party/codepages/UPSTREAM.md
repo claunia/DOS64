@@ -2,12 +2,14 @@
 
 Unicode mappings of DOS code pages that Python's codecs do not have, which `tools/nls/gen_codepages.py` reads to
 generate `lib/nls/src/codepages.c`. They give the code pages the FreeDOS keyboard layouts (`third_party/keyb_lay`) and
-fonts (`third_party/cpidos`) use.
+fonts (`third_party/cpidos`) use. Apple's mappings of the Macintosh encodings, which `tools/nls/gen_macencodings.py`
+reads to generate `lib/nls/src/macencodings.c`, give AFP.IFS the names of AFP 2's servers (D398).
 
 | Files                  | Origin | Version | License
 |------------------------|--------|---------|--------
 | `icu/*.ucm`            | ICU's charset data, https://github.com/unicode-org/icu-data, `charset/data/ucm` | commit 6eac2f4d349d9f4a0825103bb41845d8e5ab7add | Unicode License v3 (`icu/LICENSE`); the files' own notices say IBM and others
 | `libiconv/cp853.h`     | GNU libiconv, https://git.savannah.gnu.org/git/libiconv.git, `lib/cp853.h` | commit 71d2eed23e94264abb1fff81a2caedff0a6ce170 | LGPL-2.1-or-later (`libiconv/COPYING.LIB`)
+| `apple/*`              | Apple's mappings of the Mac OS legacy encodings, https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ | the files' version c02 or c03 of 2005-04-04 and 2005-04-05, downloaded 2026-12-25 | Unicode License v3 (`apple/LICENSE`), as unicode.org's Terms of Use give every data file under https://www.unicode.org/Public/; each file's own notice: "Copyright (c) 1994-2002, 2005 by Apple Computer, Inc., all rights reserved", with Apple's disclaimer of warranty
 | `dosbox-staging/*`     | DOSBox Staging, https://github.com/dosbox-staging/dosbox-staging, `resources/mapping`, `resources/mapping-freedos.org` and `resources/mapping-wikipedia.org` | commit f293ff395acd917b175fb42ca36449a33c64a85b | GPL-2.0-or-later (`dosbox-staging/LICENSE`, `dosbox-staging/GPL-2.0.txt`)
 
 Imported 2026-12-16, unmodified:
@@ -35,3 +37,14 @@ the fonts and published references:
 characters (D051).
 
 Only the mapping data is used: the tables of 0x80-0xFF, from which DOS64's own tables are generated.
+
+Imported 2026-12-25 from unicode.org, unmodified, for AFP 2's names in the Macintosh encoding nearest the DOS code
+page: `ROMAN.TXT`, `CENTEURO.TXT` (Central European), `CYRILLIC.TXT`, `GREEK.TXT`, `TURKISH.TXT`, `ICELAND.TXT`,
+`HEBREW.TXT`, `ARABIC.TXT`, `JAPANESE.TXT`, `CHINSIMP.TXT` (Simplified Chinese), `CHINTRAD.TXT` (Traditional Chinese)
+and `KOREAN.TXT`, with Apple's `ReadMe.txt`. `LICENSE` is the Unicode License v3, from
+https://www.unicode.org/license.txt.
+unicode.org's Terms of Use (https://www.unicode.org/copyright.html) put every computer data file under
+https://www.unicode.org/Public/ under that license "unless otherwise indicated by specific restriction, permission, or
+license identified at the point of release"; Apple's files carry Apple's copyright, "all rights reserved", and a
+disclaimer of warranty, and name no other license or restriction but the Apple logo's trademark (U+F8FF). Only the
+mapping data is used: the generator takes each byte's or pair's Unicode character from them.
