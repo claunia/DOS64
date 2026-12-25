@@ -51,7 +51,7 @@ PROGRAMS += devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/pian
             smbios/smbios.exe
 
 # The samples of the network, the TSRs and the programs beside the drivers.
-PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe
+PROGRAMS += ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe

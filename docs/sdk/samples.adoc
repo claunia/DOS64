@@ -190,6 +190,9 @@ broadcast and multicast, not those between DOS64 and other computers.
 `tsrclock`:: A resident program that shows the time in a corner of the screen from a timer hook, and offers a
 multiplex service that a second run calls to unload it.
 
+`snap`:: A resident program that saves the text screen to a file at a hot key, Shift+F12: a keyboard hook takes the key
+and a timer hook writes the file.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 

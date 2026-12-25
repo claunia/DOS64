@@ -204,6 +204,10 @@ TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,
           it unloads itself.
           dos64_hook, dos64_service_add, dos64_service_call,
           dos64_keep_resident, dos64_release_resident.
+SNAP      A TSR that saves the text screen to SNAPnnnn.TXT at Shift+F12;
+          run again, it unloads itself.
+          dos64_hook (DOS64_HOOK_KEYBOARD, DOS64_HOOK_TIMER),
+          dos64_video_read_cells, dos64_create, dos64_write.
 DRIVER    SAMPLE.SYS, a driver of a character device, SAMPLE$: DEVLOAD
           DRIVER\SAMPLE.SYS, then TYPE SAMPLE$. Built from the DDK.
           <dos64/driver.h>: dos64k_add_char_device, dos64k_log.
