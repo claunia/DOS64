@@ -2497,9 +2497,9 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Console and keyboard
 
-- [ ] `keys`: each key's scan code, character and shift states as it is pressed and released, with the keyboard
+- [x] `keys`: each key's scan code, character and shift states as it is pressed and released, with the keyboard
       events, the typematic rate set and the Num, Caps and Scroll Lock lights changed
-- [ ] `textui`: the console's calls for a full-screen text program: cells written with their colours, a window
+- [x] `textui`: the console's calls for a full-screen text program: cells written with their colours, a window
       scrolled, the cursor's shape and position, blinking off for 16 background colours, and 25, 43 and 50 lines
 - [x] `font`: a console font of its own loaded, characters redrawn and the original restored
 - [x] `terminal`: a terminal for a serial port, with its speed, parity and flow control set, a break sent, and a

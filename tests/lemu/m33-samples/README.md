@@ -1,8 +1,53 @@
 # M33: the SDK's samples
 
-Each section of M33's samples has its script here, which builds its samples in `\DEV\SAMPLES` on DOS64 with `MAKE` and
-`NINJA`, runs them and checks their output or their screen. Each runs without a person, on the `uefi-debug` images
-built with `\DEV`'s clang, in LEMU's QEMU when `LEMU_QEMU` is set, and exits with the number of checks that failed.
+Each section of M33's samples has a script here that builds its samples in `\DEV\SAMPLES` with `MAKE` and `NINJA` on
+DOS64, runs each, and checks its output or its screen. They run without a person, in QEMU with KVM and `-cpu host`
+(LEMU's QEMU when `LEMU_QEMU` is set; `ACCEL="-accel tcg"` without KVM, which makes clang about ten times slower), and
+exit with the number of checks that failed. They need a build with the self-hosted SDK in `\DEV` (`DOS64_BUILD_LLVM`
+and `DOS64_IMAGE_DEV`, both on by default); `BUILD` names another build directory whose staged tree and `mkimage` to
+use, such as the main checkout's when a worktree was configured without LLVM. The samples' sources come from the tree
+the script is in, put in `\DEV\SAMPLES` over those staged.
+
+## Console, keyboard and mouse: `console.sh`
+
+```sh
+tests/lemu/m33-samples/console.sh
+```
+
+It boots a FAT disk of the build's staged tree whose `AUTOEXEC.BAT` builds `KEYS`, `TEXTUI`, `FONT`, `TERMINAL`,
+`EDITOR`, `MOUSE` and `CHASER` with `MAKE`, deletes them and builds them again with `NINJA`, runs `NINJA` a second
+time, then runs each in turn and switches off. The script presses keys and moves the mouse through QEMU's monitor
+(`sendkey`, `mouse_move`, `mouse_button`), reads the text screen with the debug monitor's `screen` command on COM1, and
+takes the graphics screens with the monitor's `screendump`, whose pixels it counts. COM2 is joined to `modem.sh`, a
+Hayes modem on the host's side, which echoes commands, answers `ATZ` and `ATH0` with `OK` and `ATDT` with `CONNECT`
+and a greeting, echoes data back online, and keeps what it received in `modem.log`.
+
+1. `MAKE` runs clang on each of the seven and ends with code 0, without warnings; `NINJA` builds them again, and a
+   second `NINJA` says `ninja: no work to do.`
+2. `KEYS`: `A` shows `1E pressed 1E61 a` and its release, Shift+B `LShift` in the shift state, Right its `E0` prefix;
+   Esc twice ends it.
+3. `TEXTUI`: the 16 backgrounds, the scrolling window and the block cursor, then 43 and 50 rows (the debug monitor
+   reads the screen as 80x43 and 80x50), and 25 rows again at the end.
+4. `FONT`: the screen taken at each step: the bold font changes the characters' pixels, the picture changes those of
+   its eight characters, and the font put back gives the very pixels the first screen had.
+5. `TERMINAL COM2 19200 /P:E /D:8 /S:2 /F:RTS`: its status row shows `COM2 19200 E82 RTS/CTS` and the modem's lines;
+   Alt+I sends `ATZ` (`OK`), Alt+D asks for a number and dials `ATDT5551234` (`CONNECT 19200` and the greeting), a
+   line typed comes back, Alt+B sends a break, Alt+S goes to 38400, Alt+H sends `+++` and `ATH0` (`OK`), and Alt+X
+   ends. The modem received each of them, and `MODE COM2` shows the same settings after `TERMINAL` as before it.
+6. `EDITOR C:\M33.TXT`: a new file, three lines typed, Ctrl+Home and a word inserted, Up, Down and End moving the
+   cursor, a click with the mouse at the bottom right putting it on the last line's column 80, `!` typed there, F2
+   saving three lines, and Esc ending; `TYPE` shows the file with the three lines.
+7. `MOUSE`: a move and a click show mickeys, the handler's moves and one click; `+` and `-` set the speed to 60 and 40,
+   `C` changes the text cursor twice; `G` goes to the graphics mode, where the left button held while the mouse moves
+   draws yellow pixels; a key comes back to the text screen, and Esc ends.
+8. `CHASER`: the mouse moved to the left edge, then to the right one: the cat, its orange pixels counted, is drawn in
+   the left quarter of the screen, then in the right one; four seconds later its second row says it sleeps; a key
+   ends it.
+9. Nothing faults.
+
+Every screen read is kept in `screens.log`. With `SHOTS` set to a directory, the graphics screens are copied there as
+PNG files. Once every check has passed, the script deletes its disks in `build/<preset>/lemu/m33-console` and keeps
+`serial.log`, `modem.log` and `screens.log` there; after a failure, they stay, to be examined.
 
 ## Sound, joysticks and other devices: `sound.sh`
 
