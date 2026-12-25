@@ -324,7 +324,61 @@ Errors::
 `DOS64_E_INVALID_DATA` for a `size` smaller than the structure.
 
 See Also::
-`dos64_power_setting`
+`dos64_power_setting`, `dos64_set_power_timers`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_power_timers
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_set_power_timers(const dos64_power_timers *timers,
+                               dos64_power_timers *old);
+----
+
+Description::
++
+--
+The `dos64_set_power_timers` function reads and changes the power timers, which PMSET sets: after how long without use the
+disks stand by, the monitor is blanked, the computer sleeps and it switches off. `old`, when it is not `NULL`, gets
+the timers as they were; `timers`, when it is not `NULL`, replaces them all, so a program changing one reads them
+first. The program sets the `size` of each structure it passes to `sizeof(dos64_power_timers)`.
+
+`size`::: The size of the structure.
+
+`disk`::: The seconds a disk waits after its last transfer before it is put on standby, its motor stopped; the next
+transfer starts it again.
+
+`monitor`::: The seconds without a key or a movement of the mouse before the screen is blanked. The next key, which
+is not typed, or movement of the mouse shows it again.
+
+`sleep`::: The seconds without a key, the mouse or a disk transfer before the computer goes to sleep.
+
+`off`::: The seconds without them before the computer switches itself off, as `dos64_power_off` does.
+
+`idle`::: Given back in `old`: the seconds since the last key or movement of the mouse.
+
+`flags`::: Given back in `old`: `DOS64_POWER_CAN_SLEEP` when the computer can sleep, `DOS64_POWER_CAN_OFF` when it can
+switch itself off, and `DOS64_POWER_BLANK` while the monitor is blank.
+
+A time of 0 is never. Each time counts from the last use it watches, or from when it was set.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a `size` smaller than the structure. `DOS64_E_NOT_SUPPORTED` for a `sleep` time when the
+computer cannot sleep, or an `off` time when it cannot switch itself off.
+
+See Also::
+`dos64_get_power_status`, `dos64_power_off`
 
 Systems::
 DOS64

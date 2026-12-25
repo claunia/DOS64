@@ -477,6 +477,9 @@ int64_t dos64_power_setting(int setting)
 int64_t dos64_get_power_status(dos64_power_status *status)
 { return dos64_syscall(DOS64_SYS_POWER_STATUS, (uintptr_t)status, 0, 0, 0, 0, 0); }
 
+int64_t dos64_set_power_timers(const dos64_power_timers *timers, dos64_power_timers *old)
+{ return dos64_syscall(DOS64_SYS_POWER_TIMERS, (uintptr_t)timers, (uintptr_t)old, 0, 0, 0, 0); }
+
 int64_t dos64_get_config_info(dos64_config_info *info)
 { return dos64_syscall(DOS64_SYS_CONFIG_INFO, (uintptr_t)info, 0, 0, 0, 0, 0); }
 

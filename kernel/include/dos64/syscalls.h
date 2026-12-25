@@ -615,6 +615,26 @@ extern "C"
         dos64_battery batteries[DOS64_BATTERIES];
     } dos64_power_status;
 
+#define DOS64_POWER_CAN_SLEEP 0x01  ///< dos64_power_timers.flags: the computer can sleep, so sleep may be set.
+#define DOS64_POWER_CAN_OFF   0x02  ///< The computer can switch itself off.
+#define DOS64_POWER_BLANK     0x04  ///< The monitor is blank now.
+
+    /**
+     * DOS64_SYS_POWER_TIMERS's settings: after how many seconds without a key, the mouse or a disk transfer the disks
+     * stand by, the monitor is blanked, the computer sleeps and it switches off; 0 for never.
+     */
+    typedef struct
+    {
+        uint32_t size;     ///< Of this structure, set by the caller.
+        uint32_t disk;     ///< Seconds since a disk's last transfer before it stands by.
+        uint32_t monitor;  ///< Seconds without a key or the mouse before the monitor is blanked.
+        uint32_t sleep;    ///< Seconds without a key, the mouse or a disk transfer before the computer sleeps.
+        uint32_t off;      ///< Seconds without them before it switches off.
+        uint32_t idle;     ///< Given back: seconds since the last key or mouse movement.
+        uint32_t flags;    ///< Given back: DOS64_POWER_CAN_SLEEP, _CAN_OFF and _BLANK.
+        uint32_t reserved;
+    } dos64_power_timers;
+
     /** A drive's delete protection: DOS64_SYS_SET_PROTECTION and DOS64_SYS_GET_PROTECTION. */
     typedef struct
     {
@@ -1237,6 +1257,14 @@ extern "C"
 #define DOS64_POWER_ADV_MIN 2  ///< A program is halted after 64 polls in a row that found nothing.
 #define DOS64_POWER_ADV_REG 3  ///< After 8: the default.
 #define DOS64_POWER_ADV_MAX 4  ///< After every one.
+
+/**
+ * (const dos64_power_timers *new or NULL, dos64_power_timers *old or NULL): the power timers (D406): when the disks
+ * stand by, the monitor is blanked, the computer sleeps and it switches off, after a time without use. @p old gets
+ * the settings before the change; @p new, when given, replaces them all. DOS64_E_NOT_SUPPORTED for a sleep time on a
+ * computer that cannot sleep, or a time to switch off on one that cannot do it itself.
+ */
+#define DOS64_SYS_POWER_TIMERS 0x0824
 
 /// UEFI variable attributes.
 #define DOS64_UEFI_NON_VOLATILE 0x01

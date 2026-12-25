@@ -414,6 +414,8 @@ extern "C"
     int64_t dos64_power_setting(int setting);
     /** The power setting, the processor's idle time, the AC adapter and the batteries. */
     int64_t dos64_get_power_status(dos64_power_status *status);
+    /** The power timers: @p old gets them, and @p timers, when not NULL, replaces them; seconds, 0 for never. */
+    int64_t dos64_set_power_timers(const dos64_power_timers *timers, dos64_power_timers *old);
     /** What CONFIG.SYS set, in as much of @p info as its size field, set by the caller, says. */
     int64_t dos64_get_config_info(dos64_config_info *info);
     /** The computer's name, CONFIG.SYS's HOSTNAME or DOS64, in @p name, of @p size bytes; returns its length. */
