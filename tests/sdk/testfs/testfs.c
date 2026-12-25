@@ -29,7 +29,7 @@
  *
  * - /ONLY:pattern: the instance shows only the files whose names match the pattern, as DIR matches them.
  * - /LABEL:label: the instance takes only volumes of that label, refusing the others in FS_MOUNT.
- * - /FAIL: FS_INIT fails, as a driver that cannot start does.
+ * - /FAIL: FS_INIT fails, as a driver that cannot start does; another parameter is refused, as a bad command line.
  *
  * What FS_INIT is given goes to the console and the kernel log, as "TESTFS.IFS: ...".
  */
@@ -220,7 +220,7 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
     if(usInstance >= INSTANCES)
     {
         dos64k_print("TESTFS.IFS: no more than %d instances", INSTANCES);
-        return ERROR_INVALID_PARAMETER;
+        return ERROR_NOT_ENOUGH_MEMORY;
     }
 
     zero(&instances[usInstance], sizeof(instances[0]));
@@ -246,11 +246,12 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
         else if(same_name(word, "/FAIL"))
         {
             dos64k_print("TESTFS.IFS: /FAIL: FS_INIT fails");
-            return ERROR_INVALID_PARAMETER;
+            return ERROR_GEN_FAILURE;
         }
         else
         {
-            dos64k_print("TESTFS.IFS: unknown parameter %s", word);
+            // Refused, saying nothing on the console, as the kernel tells the user (D279).
+            dos64k_log("TESTFS.IFS: unknown parameter %s", word);
             return ERROR_INVALID_PARAMETER;
         }
     }

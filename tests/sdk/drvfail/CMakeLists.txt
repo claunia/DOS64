@@ -23,5 +23,6 @@ cmake_minimum_required(VERSION 3.25)
 project(drvfail LANGUAGES C)
 
 add_library(drvfail MODULE drvfail.c)
+target_include_directories(drvfail PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(drvfail PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(drvfail PROPERTIES OUTPUT_NAME DRVFAIL SUFFIX ".SYS" C_STANDARD 17)

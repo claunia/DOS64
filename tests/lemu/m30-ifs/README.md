@@ -40,7 +40,7 @@ line end after each) and read the console with the debug monitor's `screen` comm
 2. **An FS_INIT that fails unloads the driver.** `DEVLOAD C:\TESTS\TESTFS.IFS /FAIL`: the console shows
    `TESTFS.IFS: instance 0, parameters "/FAIL"`, `TESTFS.IFS: /FAIL: FS_INIT fails` and `Bad or missing
    C:\TESTS\TESTFS.IFS: the driver did not start`; COM1 `[driver] C:\TESTS\TESTFS.IFS at 0xffffffffa0039000: file
-   system driver TESTFS`, after the boot drive's FAT.IFS, and `FS_INIT failed (87)`.
+   system driver TESTFS`, after the boot drive's FAT.IFS, and `FS_INIT failed (31)`.
 3. **DEVLOAD loads it.** `DEVLOAD C:\TESTS\TESTFS.IFS`, `DIR D:` and `TYPE D:\BRAVO.TXT`: `C:\TESTS\TESTFS.IFS
    loaded.`, the volume `TESTFS VOL`, serial `1234:abcd`, its four files dated 12-24-2026 12:00, 1,395 bytes in 4
    files; BRAVO.TXT's 24 lines. COM1: `TESTFS.IFS: instance 0 mounts volume TESTFS VOL, 4 files`.
@@ -72,9 +72,11 @@ line end after each) and read the console with the debug monitor's `screen` comm
 
    Before `kernel ready`, COM1 has instances 0, 1 and 2 made, line 3 `an instance of TESTFS made already`, line 5
    `TESTFS.IFS: a file system driver, which IFS= loads, not DEVICE=.`, line 6 `DRVFAIL.SYS: not a file system driver,
-   which IFS= loads.`, line 7 `FS_INIT of instance 3 failed (87)`, each refused line followed by `Bad or missing` and
-   `Error in CONFIG.SYS line N`; then, after the lines, `instance 0 mounts`, `instance 1 mounts`, `[vfs] E: instance 1
-   of TESTFS, on the volume of D:` and `instance 2 refuses volume TESTFS VOL`: E: has its letter before the shell.
+   which IFS= loads.`, each followed by `Bad or missing` and `Error in CONFIG.SYS line N`, and line 7 `FS_INIT of
+   instance 3 failed (87)` and `CONFIG.SYS line 7: unknown or incorrect parameter in command line`, the console
+   showing only `Unknown or incorrect parameter in command line` for it; then, after the lines, `instance 0 mounts`,
+   `instance 1 mounts`, `[vfs] E: instance 1 of TESTFS, on the volume of D:` and `instance 2 refuses volume TESTFS
+   VOL`: E: has its letter before the shell.
 7. `DIR D: /B` lists the four files, `DIR E:` `BETA.TXT` and `BRAVO.TXT`, 1,350 bytes in 2 files, and
    `TYPE E:\BETA.TXT` answers `beta`.
 8. `vm-power quit`.

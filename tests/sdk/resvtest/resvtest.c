@@ -103,13 +103,12 @@ int DriverEntry(const dos64_driver_info *info)
 
     while(*a == ' ') a++;
 
-    while(*a >= '0' && *a <= '9') port = port * 10 + (unsigned)(*a++ - '0');
+    while(*a >= '0' && *a <= '9' && port <= 65535) port = port * 10 + (unsigned)(*a++ - '0');
 
-    if(!n || !port || port > 65535)
-    {
-        dos64k_print("RESVTEST.SYS: host port");
-        return -DOS64_E_INVALID_PARAMETER;
-    }
+    while(*a == ' ') a++;
+
+    // Anything else is refused, saying nothing, as the kernel tells the user.
+    if(!n || !port || port > 65535 || *a) return -DOS64_E_INVALID_PARAMETER;
 
     // Two at once take two reserved ports; the third comes from an ordinary one.
     int64_t first  = open_one(host, (uint16_t)port, 1, true);

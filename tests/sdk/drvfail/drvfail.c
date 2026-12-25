@@ -36,6 +36,7 @@
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 
 #define SECTOR  512
 #define SECTORS 2880  ///< A 1.44 MB diskette's.
@@ -182,23 +183,6 @@ static void tick(void *context)
     if(++ticks == 1) dos64k_log("DRVFAIL.SYS: the timer still runs, after DriverEntry failed");
 }
 
-/** True when the command line has @p word as a switch, in any case. */
-static bool has_switch(const char *arguments, const char *word)
-{
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-    {
-        if(*s != '/' || (s != arguments && s[-1] != ' ')) continue;
-
-        size_t i = 0;
-
-        while(word[i] && (s[1 + i] | 0x20) == (word[i] | 0x20)) i++;
-
-        if(!word[i] && (s[1 + i] == 0 || s[1 + i] == ' ' || s[1 + i] == '/')) return true;
-    }
-
-    return false;
-}
-
 int DriverEntry(const dos64_driver_info *info)
 {
     // ABI 13 brought the removable disk's A: or B:, and a failed DriverEntry() that keeps what it added.
@@ -208,17 +192,21 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    const char *a     = info->arguments;
-    bool        timer = has_switch(a, "timer"), removable = has_switch(a, "removable");
-    bool        twice = has_switch(a, "twice"), not_ready = has_switch(a, "notready");
-    bool        protect = has_switch(a, "protect");
-    int         r;
+    bool timer = false, removable = false, twice = false, not_ready = false, protect = false;
+    int  r;
 
-    if(!timer && !removable && !twice && !not_ready && !protect)
-    {
-        dos64k_print("DRVFAIL.SYS: /TIMER, /REMOVABLE, /NOTREADY, /PROTECT or /TWICE");
+    // One switch at least, and nothing else: anything else is refused, saying nothing, as the kernel tells the user.
+    const drvargs_switch switches[] = {
+        {    "TIMER",     &timer},
+        {"REMOVABLE", &removable},
+        {    "TWICE",     &twice},
+        { "NOTREADY", &not_ready},
+        {  "PROTECT",   &protect},
+        {       NULL,       NULL}
+    };
+
+    if(!drvargs_switches(info->arguments, switches) || (!timer && !removable && !twice && !not_ready && !protect))
         return -DOS64_E_INVALID_PARAMETER;
-    }
 
     if(removable && (r = add_disk(&removable_device, &removable_disk, "DRVFAIL A  ", 0, 0)) < 0) return r;
 
