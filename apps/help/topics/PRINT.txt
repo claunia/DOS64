@@ -44,6 +44,10 @@ retry for ever holds the system until it takes what is sent.
 Exit codes: 0 done, 1 an invalid parameter, a file not found or the queue
 full.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown in the queue by its short name, which can
+be typed to cancel it, as DIR shows it.
+
 Related: <MODE>, <COPY>, <NET>
 .page Examples
   PRINT /D:LPT1 REPORT.TXT

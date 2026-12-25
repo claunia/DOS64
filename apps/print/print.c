@@ -39,6 +39,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include <shell/listing.h>
 
 #define SERVICE    "PRINT"
 #define QUEUE_MAX  32
@@ -301,13 +302,17 @@ static void list(void)
 
     for(unsigned i = 0; i < s->count; i++)
     {
+        // A name the code page does not spell by its alias, which can be typed back to cancel it.
+        char listed[PATH_BYTES];
+
+        shell_list_path(s->files[i], listed, sizeof(listed));
+
         if(i == 0 && s->size)
-            printf("    %s is being printed, %llu%% done\n", s->files[0],
-                   (unsigned long long)(s->printed * 100 / s->size));
+            printf("    %s is being printed, %llu%% done\n", listed, (unsigned long long)(s->printed * 100 / s->size));
         else if(i == 0)
-            printf("    %s is being printed\n", s->files[0]);
+            printf("    %s is being printed\n", listed);
         else
-            printf("    %s is in the queue\n", s->files[i]);
+            printf("    %s is in the queue\n", listed);
     }
 
     free(s);

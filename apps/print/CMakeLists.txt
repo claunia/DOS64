@@ -21,6 +21,10 @@
 cmake_minimum_required(VERSION 3.25)
 project(print LANGUAGES C)
 
-add_executable(print print.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(print print.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+    "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c")
+target_include_directories(print PRIVATE "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(print PRIVATE -Wall -Wextra)
 set_target_properties(print PROPERTIES OUTPUT_NAME PRINT SUFFIX ".EXE" C_STANDARD 17)
