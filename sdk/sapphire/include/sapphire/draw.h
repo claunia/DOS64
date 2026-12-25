@@ -25,12 +25,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <sapphire/sapphire.h>
-
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
+    typedef struct sap_handle sap_handle;
 
     /** A colour: red, green, blue, alpha, 8 bits each (D269). */
     typedef struct

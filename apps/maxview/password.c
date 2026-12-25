@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <sapphire/control.h>
 
 #include "fs.h"
 #include "password.h"
@@ -260,7 +261,7 @@ void pw_assign(const char *path, bool folder)
     {
         if(!field.length || !valid(field.text))
         {
-            ui_alert(screen_ui, UI_ICON_STOP,
+            sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP,
                      "Type a password of letters, digits\nand signs, without blanks or any of\n; . , \\ / : * ? \" < > "
                      "| + = [ ]",
                      "&OK", 0);
@@ -279,7 +280,7 @@ void pw_assign(const char *path, bool folder)
     if(result < 0)
     {
         if(result != -DOS64_E_INVALID_PASSWORD)
-            ui_alert(screen_ui, UI_ICON_STOP, "The password cannot be changed here:\nthe disk may not take passwords.",
+            sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP, "The password cannot be changed here:\nthe disk may not take passwords.",
                      "&OK", 0);
         return;
     }

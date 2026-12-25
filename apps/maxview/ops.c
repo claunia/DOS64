@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <sapphire/control.h>
 
 #include "commands.h"
 #include "fs.h"
@@ -316,7 +317,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
 
             fs_shown_path(from, shown, sizeof(shown));
             snprintf(text, sizeof(text), "%.60s\ncannot be copied.", shown);
-            return ui_alert(v->u, UI_ICON_STOP, text, "&Stop|&Go on", 1) == 0 ? STOPPED : SKIPPED;
+            return sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, "&Stop|&Go on", 1) == 0 ? STOPPED : SKIPPED;
         }
 
         return GO_ON;
@@ -327,7 +328,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
 
     if(!strncmp(target, from, n) && (target[n] == '\\' || !target[n]))
     {
-        ui_alert(v->u, UI_ICON_STOP, "A folder cannot be copied into itself.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "A folder cannot be copied into itself.", "&OK", 0);
         return STOPPED;
     }
 
@@ -346,7 +347,7 @@ void ops_copy_to(view *v, const char *folder)
 
     if(!folder)
     {
-        ui_alert(v->u, UI_ICON_NOTE, "Open the folder to copy to in the\nother window first.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, "Open the folder to copy to in the\nother window first.", "&OK", 0);
         return;
     }
 
@@ -398,7 +399,7 @@ static bool delete_tree(view *v, const char *path)
             fs_shown_path(path, shown, sizeof(shown));
             snprintf(text, sizeof(text), "%.60s is read-only.\nChange it to Read/Write with Info/Rename\nto delete it.",
                      shown);
-            ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
+            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, "&OK", 0);
             return false;
         }
 
@@ -488,7 +489,7 @@ static void rename_to(view *v, const char *folder, const char *old, const char *
     join(to, sizeof(to), folder, name);
 
     if(pw_run(from, is_folder(from), rename_item, to) < 0)
-        ui_alert(v->u, UI_ICON_STOP, "It cannot be renamed: a folder or file\nof that name may be there.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "It cannot be renamed: a folder or file\nof that name may be there.", "&OK", 0);
 }
 
 static int64_t set_attributes(void *context, const char *path)
@@ -762,7 +763,7 @@ static void find(view *v)
             c[3].value = f.count ? 0 : -1;
             c[3].top   = 0;
 
-            if(!f.count) ui_alert(v->u, UI_ICON_NOTE, "No file matches.", "&OK", 0);
+            if(!f.count) sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, "No file matches.", "&OK", 0);
 
             continue;
         }
@@ -1167,7 +1168,7 @@ void ops_run_item(view *v, const item *it)
             snprintf(text, sizeof(text),
                      "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path.",
                      application, it->shown);
-            ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
+            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, "&OK", 0);
             return;
         }
 
@@ -1232,7 +1233,7 @@ static void format_diskette(view *v)
 
     if(view_chosen(v, chosen, 1) < 1 || chosen[0]->kind != ITEM_DRIVE || chosen[0]->drive_type != DRIVE_DISKETTE)
     {
-        ui_alert(v->u, UI_ICON_NOTE,
+        sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE,
                  "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes.", "&OK", 0);
         return;
     }

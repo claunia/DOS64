@@ -28,13 +28,14 @@
 #include <stdint.h>
 
 #include <sapphire/draw.h>
-#include <sapphire/sapphire.h>
-#include <sapphire/window.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
+    typedef struct sap_handle sap_handle;
 
     /** The kinds of object in a tree (D344). */
     typedef enum

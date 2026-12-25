@@ -22,12 +22,14 @@
 #include <stdint.h>
 
 #include <sapphire/draw.h>
-#include <sapphire/sapphire.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
+
+    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
+    typedef struct sap_handle sap_handle;
 
     /** A window. Opaque to programs; the host owns it. */
     typedef struct sap_window sap_window;

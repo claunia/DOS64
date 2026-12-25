@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include <dos64.h>
+#include <sapphire/control.h>
 
 #include "commands.h"
 #include "fs.h"
@@ -557,7 +558,7 @@ static void new_folder(view *v, view_window *w)
     join_path(path, sizeof(path), w->c.path, typed);
 
     if(dos64_mkdir(path) < 0)
-        ui_alert(v->u, UI_ICON_STOP, "The folder cannot be made: a file or\nfolder of that name may be there.", "&OK",
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "The folder cannot be made: a file or\nfolder of that name may be there.", "&OK",
                  0);
 
     refresh(w);

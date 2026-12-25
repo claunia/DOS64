@@ -30,6 +30,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <sapphire/control.h>
+
 #include "configure.h"
 #include "fs.h"
 #include "icons.h"
@@ -74,7 +76,7 @@ void configure_application(view *v)
 
     if(!v->apps || !configure_possible(v))
     {
-        ui_alert(v->u, UI_ICON_NOTE, "Select the application to configure,\nor one of its documents.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, "Select the application to configure,\nor one of its documents.", "&OK", 0);
         return;
     }
 
@@ -90,7 +92,7 @@ void configure_application(view *v)
 
         if(!current)
         {
-            ui_alert(v->u, UI_ICON_NOTE,
+            sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE,
                      "No application is configured for this\ndocument. Select its application and\nconfigure it.",
                      "&OK", 0);
             return;
@@ -201,7 +203,7 @@ void configure_application(view *v)
 
         if(!apps_configure(v->apps, &a))
         {
-            ui_alert(v->u, UI_ICON_STOP, "MAXVIEW cannot configure more\napplications.", "&OK", 0);
+            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW cannot configure more\napplications.", "&OK", 0);
             return;
         }
     }
