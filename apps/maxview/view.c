@@ -63,6 +63,19 @@ static sap_font *ensure_font(gfx_surface *g, const gfx_font *font)
     return f->handle;
 }
 
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
+
 #define KEY_TAB       0x0F09
 #define KEY_SHIFT_TAB 0x0F00
 #define KEY_ENTER     0x1C0D
@@ -584,17 +597,47 @@ static void join_path(char *out, size_t size, const char *path, const char *name
 /** The New Folder dialog, and the folder made. */
 static void new_folder(view *v, view_window *w)
 {
-    ui_field   name;
-    ui_control c[] = {
-        { UI_FIELD, 16, 12, 0, 20,   "Name:", 0,          0, 0, &name},
-        {UI_BUTTON,  0,  0, 0,  0, "&Cancel", 0,          0, 0,  NULL},
-        {UI_BUTTON,  0,  0, 0,  0,     "&OK", 0, UI_DEFAULT, 0,  NULL},
-    };
-    ui_dialog d = {"New Folder", 300, 44, c, 3, "Type the name of the folder to make in\nthis window's folder."};
+    static sap_object root, field_obj, btn_cancel, btn_ok;
+    static sap_field  name;
 
-    ui_field_set(&name, "", 28);
+    memset(&name, 0, sizeof(name));
+    name.max = 28;
 
-    if(ui_dialog_run(v->u, &d) != 2 || !name.length) return;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "New Folder";
+    root.w    = 300;
+    root.h    = 44;
+
+    sap_object *prev = NULL;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 12; field_obj.w = 260; field_obj.h = 20;
+    field_obj.text  = "Name:";
+    field_obj.value = (uintptr_t)&name;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 300 - 70 - 70 - 16; btn_cancel.y = 44 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 300 - 60 - 8; btn_ok.y = 44 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(v->u->g->h, &root) != 1 || !name.length) return;
 
     char path[VIEW_PATH + ITEM_NAME], typed[ITEM_NAME];
 
@@ -1234,28 +1277,55 @@ bool view_event(view *v, const event *e)
 
 static void wildcards(view *v, view_window *w)
 {
-    ui_field   field;
-    ui_control c[] = {
-        { UI_FIELD, 16, 12, 0, 20, "&Wildcards:", 0,          0, 0, &field},
-        {UI_BUTTON,  0,  0, 0,  0,     "&Cancel", 0,          0, 0,   NULL},
-        {UI_BUTTON,  0,  0, 0,  0,         "&OK", 0, UI_DEFAULT, 0,   NULL},
-    };
-    ui_dialog d = {"Display by Wildcard",
-                   260,
-                   44,
-                   c,
-                   3,
-                   "Type the files to show: ? stands for\nany one character, * for any number\nof them, as *.BAT or "
-                   "CHAP*.*."};
+    static sap_object root, field_obj, btn_cancel, btn_ok;
+    static sap_field  field;
+    static char       shown[80];
 
     // The wildcard is kept in UTF-8, as the names it is matched with, and typed and shown in the code page.
-    char shown[sizeof(field.text)];
-
     fs_screen_text(w->c.wildcard, shown, sizeof(shown));
-    ui_field_set(&field, shown, 12);
+
+    memset(&field, 0, sizeof(field));
+    field.max = 12;
+    snprintf(field.text, sizeof(field.text), "%s", shown);
+    field.length = (int)strlen(field.text);
+    field.cursor = field.length;
     memcpy(shown, field.text, sizeof(shown));
 
-    if(ui_dialog_run(v->u, &d) != 2) return;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Display by Wildcard";
+    root.w    = 260;
+    root.h    = 44;
+
+    sap_object *prev = NULL;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 16; field_obj.y = 12; field_obj.w = 220; field_obj.h = 20;
+    field_obj.text  = "&Wildcards:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 260 - 70 - 70 - 16; btn_cancel.y = 44 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 260 - 60 - 8; btn_ok.y = 44 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
 
     char typed[sizeof(w->c.wildcard)];
 
