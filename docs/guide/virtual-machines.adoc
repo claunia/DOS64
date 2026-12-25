@@ -29,6 +29,131 @@ DOS64 runs in the virtual machines of VMware, VirtualBox and QEMU as on a real c
 firmware and drives the devices they give it, disks, network cards and sound cards alike. Each also offers DOS64
 something of its own, which this chapter tells how to set up.
 
+[[vm-vmware]]
+=== VMware
+
+indexterm:[VMware]
+VMware Workstation, VMware Player and VMware Fusion run DOS64 in a virtual machine whose firmware is UEFI. DOS64 drives
+the devices VMware gives the virtual machine, and connects the folders VMware shares with it as drives.
+
+[[vm-vmware-setup]]
+==== Setting Up the Virtual Machine
+
+In VMware Workstation, choose File, New Virtual Machine, Custom, and then:
+
+* *Operating system*: Other, "Other 64-bit". VMware has no entry for DOS64; "Other 64-bit" gives it 64-bit devices.
+* *Firmware*: UEFI, on the Firmware Type page, or later in the virtual machine's settings, Options, Advanced. Leave
+  Secure Boot off: DOS64's loader is not signed. DOS64 does not start with the BIOS firmware.
+* *Memory*: 512 MB or more.
+* *Disk*: a SATA disk, which DOS64 drives as an AHCI disk, or an NVMe disk. To start DOS64 at once, use DOS64's
+  USB image as the disk: convert `dos64-usb.img` to VMware's disk format with `qemu-img convert -f raw -O vmdk
+  dos64-usb.img dos64.vmdk`, and choose "Use an existing virtual disk" with `dos64.vmdk`. To install DOS64 on a new
+  virtual disk instead, connect `dos64-dvd.iso` to the CD/DVD drive and choose "Start installation" in its start-up
+  menu (see <<installing>>).
+* *Network*: VMware's network adapter types e1000 (Intel 82545EM), e1000e (Intel 82574L) and VMXNET3 are each driven by
+  DOS64: E1000.SYS drives the first two, VMXNET3.SYS the third. The type is chosen in the virtual machine's `.vmx`
+  file, as `ethernet0.virtualDev = "e1000"`, `"e1000e"` or `"vmxnet3"`; load the driver as <<network>> tells.
+* *Sound*: VMware's sound card is High Definition Audio, which HDA.SYS drives (see the chapter on sound).
+* *Serial port*: add one that writes to a file. DOS64 writes its start-up log to the first serial port, COM1, so the
+  file then holds the log, which helps when DOS64 does not start (see <<troubleshooting-log>>).
+* *USB*: DOS64 drives VMware's USB controllers, USB 1.1, 2.0 and 3.x, and the keyboards, mice and disks connected to
+  them.
+
+[[vm-vmware-folders]]
+==== Using the Folders VMware Shares
+
+indexterm:[VMware]
+indexterm:[VMHGFS.IFS]
+indexterm:[shared folders (VMware)]
+When DOS64 runs in a virtual machine of VMware Workstation, VMware Player or VMware Fusion, the computer running VMware,
+the host, can share some of its folders with the virtual machine. DOS64 connects each shared folder to a drive letter
+with VMHGFS.IFS, and you then use it as any other drive: DIR, COPY, XCOPY, EDIT and all your programs, DOS programs
+too, work on its files, which are the host's own. This is the easiest way to move files in and out of a virtual
+machine: no network is needed.
+
+==== Sharing a Folder in VMware
+
+The folders are shared in the virtual machine's settings, on the Options page, under Shared Folders. Choose "Always
+enabled", or "Enabled until next power off or suspend", then Add, the folder on the host, and the name the virtual
+machine sees it by, such as Projects. A folder may be shared read-only, and the virtual machine then cannot change it.
+The virtual machine may be running while you do this.
+
+==== Loading VMHGFS.IFS
+
+VMHGFS.IFS is a file system driver, loaded by an IFS line of CONFIG.SYS:
+
+----
+IFS=C:\DOS64\VMHGFS.IFS
+----
+
+CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it at
+once, without restarting, type `DEVLOAD C:\DOS64\VMHGFS.IFS`. VMHGFS.IFS loads only in a VMware virtual machine; on
+another computer it says so and is not loaded. It needs no network card.
+
+==== Connecting a Shared Folder
+
+indexterm:[NET USE,VMware shared folders]
+To list the folders VMware shares, type `NET VIEW .host:`:
+
+----
+C:\>NET VIEW .host:
+Shared resources at .host:
+
+Sharename    Type    Comment
+-------------------------------------------------------------------------------
+Projects     Disk    VMware shared folder
+The command completed successfully.
+----
+
+To connect one as a drive, type NET USE, the drive letter, and `.host:/` followed by the folder's name, as VMware's own
+virtual machines name it. For example, to connect Projects as drive V:, type:
+
+----
+NET USE V: .host:/Projects
+----
+
+`.host:/Projects/Letters` connects the directory Letters of Projects as the drive's root, and `.host:/` alone connects
+every shared folder at once, each a directory of the drive; those directories cannot be renamed or deleted. No user
+or password is asked for: VMware shares the folders with this virtual machine alone. `NET USE V: /DELETE` disconnects
+the drive.
+
+==== How a Shared Folder Differs from a Disk
+
+* Names keep the host's upper and lower case, and each long name has an 8.3 name for programs that know no others,
+  as on a disk. When the host is Linux, two names may differ only in case; DOS64 finds a name without regard to case.
+* On a Windows host, the attributes are those Windows keeps. On a Linux or macOS host, a name that starts with a dot
+  is hidden, and a file nobody may write is read-only; ATTRIB +R takes the write permission away, and -R gives it back
+  to the file's owner.
+* VMware keeps no locks: DOS64 checks sharing modes and locks among its own programs, and the host's programs do not
+  meet them.
+* When the virtual machine is suspended and resumed, DOS64 connects to VMware again by itself, but files that were
+  open must be opened again.
+
+==== When Something Goes Wrong
+
+[cols="1,2"]
+|===
+|What happens |What to do
+
+|DEVLOAD says this is not a VMware virtual machine.
+|VMHGFS.IFS works only in VMware. In VirtualBox, QEMU or on a real computer, use a network share instead.
+
+|NET says `Error 280` and that the client of VMware's shared folders is not loaded.
+|Load VMHGFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+
+|NET says `Error 53` (the computer cannot be located).
+|The shared folders are disabled: enable them in the virtual machine's settings, as above.
+
+|NET says `Error 67` (the network name cannot be found).
+|No folder is shared under that name: list them with `NET VIEW .host:`.
+
+|NET says `Error 65` (access denied), or a file cannot be written.
+|The folder is shared read-only, or the host does not let VMware write that file.
+|===
+
+For what DOS64 asked VMware and what it answered, read DOS64's log (see <<troubleshooting-log>>): VMHGFS.IFS's lines
+start with `vmhgfs:`.
+
 [[vm-virtualbox]]
 === VirtualBox
 
