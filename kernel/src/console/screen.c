@@ -162,6 +162,14 @@ static struct
     volatile bool leaving;
 } logo;
 
+/// The power timers' blank screen (D406): the cells change unseen, and everything is drawn again when it ends.
+static struct
+{
+    volatile bool on;
+    volatile bool drawn;    ///< The screen was filled black.
+    volatile bool leaving;  ///< Shown again since: draw everything.
+} blank;
+
 uint32_t screen_columns(void) { return screen.columns; }
 
 uint32_t screen_rows(void) { return screen.rows; }
@@ -1100,11 +1108,61 @@ void screen_logo_hide(void)
     mark_dirty();
 }
 
+bool screen_set_blank(bool on)
+{
+    if(on && (logo.shown || (graphics_active() && graphics_native()))) return false;
+
+    if(on == blank.on) return true;
+
+    if(on)
+        blank.drawn = false;
+    else
+        blank.leaving = true;
+
+    blank.on = on;
+    mark_dirty();
+    return true;
+}
+
+bool screen_blank(void) { return blank.on; }
+
+/** Draws everything again at this flush: after the logo, or a blank screen. */
+static void draw_everything(void)
+{
+    if(graphics_active())
+        graphics_invalidate();
+    else
+    {
+        framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
+        draw_border();
+
+        for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+    }
+}
+
 void screen_flush(void)
 {
     if(!screen.ready) return;
 
     screen.dirty = false;
+
+    // A blank screen is filled black once, and drawn again whole when it ends.
+    if(blank.on)
+    {
+        if(!blank.drawn)
+        {
+            framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
+            blank.drawn = true;
+        }
+
+        return;
+    }
+
+    if(blank.leaving)
+    {
+        blank.leaving = false;
+        draw_everything();
+    }
 
     // Behind the logo the cells change unseen; once it leaves, everything is drawn again.
     if(logo.shown)
@@ -1113,16 +1171,7 @@ void screen_flush(void)
 
         logo.shown   = false;
         logo.leaving = false;
-
-        if(graphics_active())
-            graphics_invalidate();
-        else
-        {
-            framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
-            draw_border();
-
-            for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
-        }
+        draw_everything();
     }
 
     if(graphics_active())

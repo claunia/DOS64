@@ -207,6 +207,16 @@ bool screen_logo_shown(void);
 void screen_logo_hide(void);
 
 /**
+ * Blanks the screen, for the power timers (D406), or shows it again, at the next flush; from interrupts too. Blanking
+ * is refused, false, behind the start-up logo and in the native graphics mode, whose display programs draw on
+ * themselves.
+ */
+bool screen_set_blank(bool blank);
+
+/** Whether the screen is blank. */
+bool screen_blank(void);
+
+/**
  * The cells of every page, SCREEN_COLUMNS to a row and SCREEN_MAX_ROWS * SCREEN_COLUMNS to a page, for mapping into a
  * program: their physical address and size in pages, and the offset of the page shown.
  */

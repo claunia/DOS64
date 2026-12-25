@@ -135,6 +135,8 @@ bool graphics_enter(uint32_t width, uint32_t height, uint32_t bits)
 
     if(bits == 32)
     {
+        // A blank screen cannot hide what the program draws on the display itself (D406).
+        screen_set_blank(false);
         g.native = true;
         width    = framebuffer_width();
         height   = framebuffer_height();
