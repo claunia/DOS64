@@ -8,8 +8,8 @@
 #
 # lib/nls: code pages, Unicode and case folding, and country data.
 
-add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/dbcs.c src/font.c src/nls.c src/normalize.c
-            src/normalize_data.c)
+add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/dbcs.c src/font.c src/macencoding.c
+            src/macencodings.c src/nls.c src/normalize.c src/normalize_data.c)
 target_include_directories(dos64_nls PUBLIC include)
 
 if(NOT DOS64_HOST)

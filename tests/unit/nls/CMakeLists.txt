@@ -20,7 +20,7 @@
 # Unit tests for lib/nls.
 
 dos64_add_unit_test(nls_tests SOURCES nls_tests.cpp console_tests.cpp country_tests.cpp dbcs_tests.cpp
-                    dbcsfile_tests.cpp font_tests.cpp normalize_tests.cpp
+                    dbcsfile_tests.cpp font_tests.cpp macencoding_tests.cpp normalize_tests.cpp
                     LIBRARIES dos64_nls dos64_nls_file)
 
 # The country, DBCS and font tests read the COUNTRY.SYS, DBCS.SYS and DBCSFONT.SYS the build makes.
