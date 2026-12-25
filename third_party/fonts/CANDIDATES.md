@@ -76,22 +76,16 @@ missing or unreadable. Rendered at the native 8-pixel size; the surface scale
 
 ## Comparison on screen
 
-Screenshots of MAXVIEW with the Atascii Basic default font captured in LEMU (QEMU q35,
-1280x800 framebuffer, 512 MiB) at each scale, set by `Scale=` in SAPPHIRE.INI:
-
-- **Scale 1**: glyphs rasterized at the native 8 pixels, drawn 1:1. Text is crisp and
-  legible; MAXVIEW's windows keep their Sapphire-pixel sizes, so they occupy the top-left
-  of the 1280x800 desktop.
-- **Scale 2**: each Sapphire pixel becomes a 2x2 display block (16-pixel-effective text).
-  The 640x400 desktop fills the screen; this is the scale all earlier testing used.
-- **Scale 3**: 3x3 blocks (24-pixel-effective text). The desktop is 426x266 Sapphire
-  pixels, so MAXVIEW's layout extends past the right edge; glyphs stay sharp.
-
-At every scale the font renders through the same path: stb_truetype rasterizes at 8
-pixels and the surface scale multiplies each pixel, so glyphs stay pixel-sharp with no
-blur. The side-by-side comparison against GEM's own bitmap fonts is blocked on the
-"GEM's bitmap fonts (D269)" task, which imports GEM's system font from the GPL release;
-when that lands, the comparison should be repeated and written down here.
+The side-by-side comparison against GEM's own bitmap fonts (`STANDARD.SBF`,
+`SWISS14.SBF`, `DUTCH14.SBF`) was done on a running DOS64 in LEMU: nine boots,
+each candidate staged as the default font, at `Scale=` 1, 2 and 3, with the
+screenshots kept in `onscreen/`. Method, findings and conclusions are written
+down in `ONSCREEN.md`. In short: the host rasterizes the default outline font
+at a fixed 8 pixels whatever the scale, so Atascii Basic (a pixel font designed
+for 8 px) stays legible at every scale while Arimo and Tinos are mush at that
+size and only become usable if the host rasterizes at a larger, scale-aware
+size — follow-up work. The surface scale block-magnifies text instead of
+rerasterizing it.
 
 ---
 
