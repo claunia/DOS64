@@ -33,6 +33,8 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include <shell/encoding.h>
+#include <shell/listing.h>
 #include <tui/dos64.h>
 
 #include "calendar.h"
@@ -256,6 +258,8 @@ static void draw(void)
 // ----- Browse
 
 static char *browse_items[BROWSE_MAX];
+static char  browse_bytes[BROWSE_MAX][48];  ///< The items in the code page's bytes, which the screen's cells take.
+static char *browse_shown[BROWSE_MAX];
 static int   browse_count;
 
 static void browse_free(void)
@@ -346,9 +350,20 @@ static bool browse(char *out, size_t size)
     {
         browse_list(directory);
 
-        size_t length = strlen(directory);
+        // The directory as DIR lists it, each name the code page does not spell by its alias, as its items are, and
+        // all in the code page's bytes, as the screen's cells take them.
+        const nls_codepage *codepage = shell_listing_codepage();
+        char                listed[PATH_SIZE * 4], bytes[PATH_SIZE * 4];
+        size_t              length =
+            shell_screen_text(shell_list_path(directory, listed, sizeof(listed)), codepage, bytes, sizeof(bytes));
 
-        snprintf(shown, sizeof(shown), "%s", length > 44 ? directory + length - 44 : directory);
+        snprintf(shown, sizeof(shown), "%s", length > 44 ? bytes + length - 44 : bytes);
+
+        for(int i = 0; i < browse_count; i++)
+        {
+            shell_screen_text(browse_items[i], codepage, browse_bytes[i], sizeof(browse_bytes[i]));
+            browse_shown[i] = browse_bytes[i];
+        }
 
         tui_control controls[] = {
             {.kind = TUI_LABEL, .row = 1, .column = 2, .label = shown},
@@ -357,7 +372,7 @@ static bool browse(char *out, size_t size)
              .column = 2,
              .width  = 44,
              .height = 12,
-             .items  = (const char *const *)browse_items,
+             .items  = (const char *const *)browse_shown,
              .count  = (unsigned)browse_count},
             {.kind = TUI_BUTTON, .row = 16, .column = 10, .label = "OK", .id = 1, .is_default = true},
             {.kind = TUI_BUTTON, .row = 16, .column = 26, .label = "Cancel", .id = 0, .is_cancel = true},

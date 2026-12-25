@@ -59,6 +59,10 @@ SCHEDULER's own: <ALARM> sets another, and the computer switches itself on
 at the earlier of them. The computer has to have an alarm in its clock that
 can switch it on; see <ALARM>.
 
+Browse lists programs and directories by their short names, and shows
+the directory it is in with the short name of each name the active code
+page lacks characters for.
+
 Related: <AUTOEXEC.BAT>, <ALARM>, <PRINT>, <COMMAND>
 .page Examples
   SCHEDULER
