@@ -1,0 +1,29 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+Accept a numeric subsystem value for custom subsystems (D343): Sapphire programs and accessories carry the
+subsystem 5341h ("SA"), which COMMAND.COM does not run; only SAPPHIRE.EXE loads them. lld's parseSubsystem()
+only knew the standard named subsystems and refused any other value; a decimal or hexadecimal number gives the
+subsystem field directly.
+
+--- a/COFF/DriverUtils.cpp
++++ b/COFF/DriverUtils.cpp
+@@ -134,8 +134,14 @@
+              .Case("windows", IMAGE_SUBSYSTEM_WINDOWS_GUI)
+              .Case("xbox", IMAGE_SUBSYSTEM_XBOX)
+              .Default(IMAGE_SUBSYSTEM_UNKNOWN);
+-  if (*sys == IMAGE_SUBSYSTEM_UNKNOWN && sysStrLower != "default")
+-    Fatal(ctx) << "unknown subsystem: " << sysStr;
++  if (*sys == IMAGE_SUBSYSTEM_UNKNOWN && sysStrLower != "default") {
++    // DOS64: a number gives a custom subsystem directly (D343).
++    uint32_t value;
++    if (!sysStr.getAsInteger(0, value) && value <= 0xFFFF)
++      *sys = static_cast<WindowsSubsystem>(value);
++    else
++      Fatal(ctx) << "unknown subsystem: " << sysStr;
++  }
+   if (!ver.empty())
+     parseVersion(ver, major, minor);
+   if (gotVersion)
