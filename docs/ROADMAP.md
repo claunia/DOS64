@@ -2532,7 +2532,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `devices`: the audio devices with their formats, the default one chosen, and the volumes read and set
 - [x] `beep`: beeps of given tones and lengths on the PC speaker and the sound card, and a tune played with them
 - [x] `tone`: a stream opened and fed with a sine, square, triangle and sawtooth at a frequency the keys change
-- [ ] `wavplay` and `wavrec`: a WAV file played through a stream, and one recorded from the input with a level meter
+- [x] `wavplay` and `wavrec`: a WAV file played through a stream, and one recorded from the input with a level meter
 - [ ] `piano`: the keyboard as a piano, notes held while their keys are held, mixed in a stream with an envelope
 
 ### Joysticks and other devices

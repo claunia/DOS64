@@ -76,6 +76,10 @@ WAVPLAY   A WAV file played through a stream in its own format, the time
           shown as it plays; a key stops it: WAVPLAY file.wav.
           dos64_audio_open, dos64_audio_write, dos64_audio_get_status,
           dos64_audio_close.
+WAVREC    A WAV file recorded from the input, with a level meter: WAVREC
+          file.wav [seconds] [hz].
+          dos64_audio_get_default, dos64_audio_open, dos64_audio_read,
+          dos64_audio_get_status, dos64_audio_close.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

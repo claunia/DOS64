@@ -89,6 +89,9 @@ and `/V:device,control,left,right` sets a volume.
 `wavplay`:: A WAV file's chunks read and its samples played through a stream opened in the file's own format, which
 the kernel converts to the device's, with the time played from the stream's status; a key stops it.
 
+`wavrec`:: A WAV file recorded from the default input, a tenth of a second at a time, with a level meter of the
+loudest sample of each, for the seconds and at the rate given.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
