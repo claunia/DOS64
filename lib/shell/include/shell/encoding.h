@@ -23,7 +23,8 @@
  * COMMAND.COM keeps its lines in UTF-8, as DOS64's interfaces do (D053). A line it reads from a batch file, a file of
  * aliases, a command line or redirected input may have been written by a DOS program in the bytes of a code page, so
  * a line that is valid UTF-8 is taken as it is and any other line as bytes of the active code page (D057). The choice
- * is made for each line on its own, so a file may mix them.
+ * is made for each line on its own, so a file may mix them. Names are listed by their 8.3 aliases where the code page
+ * does not spell them.
  */
 
 #ifndef DOS64_SHELL_ENCODING_H
@@ -56,6 +57,22 @@ extern "C"
      * @return The text, malloc()ed and terminated, with its length in @p converted; NULL when memory ran out.
      */
     char *shell_text_to_utf8(const char *text, size_t length, const nls_codepage *codepage, size_t *converted);
+
+    /**
+     * The name a listing shows of an entry whose long name is @p name and whose 8.3 alias is @p alias: the long name,
+     * or the alias when @p codepage does not spell the long name, which would be shown with ? and could not be typed
+     * back, while the alias finds the entry (D392). The long name when there is no alias or no code page.
+     */
+    const char *shell_listed_name(const char *name, const char *alias, const nls_codepage *codepage);
+
+    /**
+     * A full path as a listing shows it, in @p out (always terminated): the long path @p long_path, with each name
+     * @p codepage does not spell given by the same name of @p short_path, the path in 8.3 names (NULL when there is
+     * none). @p short_path whole when the two do not have the same names.
+     * @return The bytes written.
+     */
+    size_t shell_listed_path(const char *long_path, const char *short_path, const nls_codepage *codepage, char *out,
+                             size_t size);
 
 #ifdef __cplusplus
 }

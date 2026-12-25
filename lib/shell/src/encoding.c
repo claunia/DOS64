@@ -22,6 +22,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -121,4 +122,61 @@ char *shell_text_to_utf8(const char *text, size_t length, const nls_codepage *co
     if(converted) *converted = n;
 
     return out;
+}
+
+static bool spelled(const nls_codepage *codepage, const char *name, size_t length)
+{ return !codepage || nls_codepage_spells_utf8(codepage, NULL, name, length); }
+
+const char *shell_listed_name(const char *name, const char *alias, const nls_codepage *codepage)
+{ return !alias || !alias[0] || spelled(codepage, name, strlen(name)) ? name : alias; }
+
+static size_t separators(const char *path)
+{
+    size_t count = 0;
+
+    for(; *path; path++) count += *path == '\\';
+
+    return count;
+}
+
+size_t shell_listed_path(const char *long_path, const char *short_path, const nls_codepage *codepage, char *out,
+                         size_t size)
+{
+    size_t n = 0;
+
+    if(!size) return 0;
+
+    out[0] = '\0';
+
+    if(spelled(codepage, long_path, strlen(long_path)) || !short_path ||
+       separators(long_path) != separators(short_path))
+    {
+        snprintf(out, size, "%s",
+                 !short_path || spelled(codepage, long_path, strlen(long_path)) ? long_path : short_path);
+        return strlen(out);
+    }
+
+    // Name by name, the long one where the code page spells it, else the short one.
+    while(*long_path)
+    {
+        size_t      long_length  = strcspn(long_path, "\\");
+        size_t      short_length = strcspn(short_path, "\\");
+        bool        own          = spelled(codepage, long_path, long_length);
+        const char *name         = own ? long_path : short_path;
+        size_t      length       = own ? long_length : short_length;
+        bool        more         = long_path[long_length] != '\0';
+
+        if(n + length + more >= size) break;
+
+        memcpy(out + n, name, length);
+        n += length;
+
+        if(more) out[n++] = '\\';
+
+        out[n] = '\0';
+        long_path += long_length + more;
+        short_path += short_length + (short_path[short_length] != '\0');
+    }
+
+    return n;
 }

@@ -121,3 +121,44 @@ TEST(ShellEncoding, TextLinesAreDecidedEachOnTheirOwn)
     EXPECT_EQ(text("caf\xC3\xA9\r\ncaf\x82\r\nplain\n\x9D", 850), "caf\xC3\xA9\r\ncaf\xC3\xA9\r\nplain\n\xC3\x98");
     EXPECT_EQ(text("", 850), "");
 }
+
+TEST(ListedNames, ANameTheCodePageCannotSpellIsListedByItsAlias)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437), *cp737 = nls_codepage_find(737);
+    const char         *alpha = "\xCE\x91\xCE\xBB\xCF\x86\xCE\xB1.txt";  // Αλφα.txt
+
+    EXPECT_STREQ(shell_listed_name(alpha, "____~1.TXT", cp437), "____~1.TXT");
+    EXPECT_STREQ(shell_listed_name(alpha, "____~1.TXT", cp737), alpha);
+    EXPECT_STREQ(shell_listed_name("Caf\xC3\xA9.txt", "CAF\xC3\x89.TXT", cp437), "Caf\xC3\xA9.txt");
+    EXPECT_STREQ(shell_listed_name(alpha, "", cp437), alpha) << "nothing better to show";
+    EXPECT_STREQ(shell_listed_name(alpha, nullptr, cp437), alpha);
+}
+
+TEST(ListedNames, PathsTakeTheAliasesOfTheNamesTheCodePageCannotSpell)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437), *cp737 = nls_codepage_find(737);
+    const std::string   greek = "\xCE\x91\xCE\xBB\xCF\x86\xCE\xB1";  // Αλφα
+    const std::string   path  = "C:\\" + greek + "\\Long name\\" + greek + ".txt";
+    char                out[256];
+
+    EXPECT_EQ(shell_listed_path(path.c_str(), "C:\\____~1\\LONGNA~1\\____~1.TXT", cp437, out, sizeof(out)), 30u);
+    EXPECT_STREQ(out, "C:\\____~1\\Long name\\____~1.TXT");
+    shell_listed_path(path.c_str(), "C:\\____~1\\LONGNA~1\\____~1.TXT", cp737, out, sizeof(out));
+    EXPECT_EQ(out, path);
+
+    // A path the code page spells, a missing short path, and paths whose names differ.
+    shell_listed_path("C:\\DOS64\\Long name", "C:\\DOS64\\LONGNA~1", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "C:\\DOS64\\Long name");
+    shell_listed_path(path.c_str(), nullptr, cp437, out, sizeof(out));
+    EXPECT_EQ(out, path);
+    shell_listed_path(path.c_str(), "C:\\____~1.TXT", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "C:\\____~1.TXT");
+
+    // The root, a UNC name, and a buffer too small, which stops before a name that does not fit.
+    shell_listed_path("C:\\", "C:\\", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "C:\\");
+    shell_listed_path(("\\\\server\\share\\" + greek).c_str(), "\\\\server\\share\\____", cp437, out, sizeof(out));
+    EXPECT_STREQ(out, "\\\\server\\share\\____");
+    EXPECT_EQ(shell_listed_path(path.c_str(), "C:\\____~1\\LONGNA~1\\____~1.TXT", cp437, out, 12), 10u);
+    EXPECT_STREQ(out, "C:\\____~1\\");
+}
