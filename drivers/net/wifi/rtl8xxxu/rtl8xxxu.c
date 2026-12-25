@@ -76,6 +76,7 @@
  */
 
 #include <dos64/driver.h>
+#include <drvargs/drvargs.h>
 #include <stdarg.h>
 #include <string.h>
 
@@ -3228,14 +3229,6 @@ static const dos64_usb_driver rtl8xxxu_driver = {
     .disconnect = rtl8xxxu_disconnect,
 };
 
-static bool has_quiet(const char *arguments)
-{
-    for(const char *a = arguments; a && *a; a++)
-        if((a[0] == '/' || a[0] == '-') && (a[1] == 'Q' || a[1] == 'q')) return true;
-
-    return false;
-}
-
 /** Registers with the USB core and stays loaded: adapters are taken as they are plugged in, now or later. */
 int DriverEntry(const dos64_driver_info *info)
 {
@@ -3246,7 +3239,13 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    quiet = has_quiet(info->arguments);
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    const drvargs_switch switches[] = {
+        { "Q", &quiet},
+        {NULL,   NULL}
+    };
+
+    if(!drvargs_switches(info->arguments, switches)) return -DOS64_E_INVALID_PARAMETER;
 
     int result = dos64k_usb_register(&rtl8xxxu_driver);
 

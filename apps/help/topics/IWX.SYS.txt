@@ -80,6 +80,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
              card had neither 802.11ac nor 802.11ax: for trying 802.11n
              with an access point of 802.11ac or 802.11ax. The card has no
              6 GHz then, which takes 802.11ax.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 For each card, the driver tells its model, its hardware revision and its
 radio. It then loads the card's microcode, which the card starts itself,

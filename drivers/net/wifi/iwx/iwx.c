@@ -113,6 +113,7 @@
  */
 
 #include <dos64/driver.h>
+#include <drvargs/drvargs.h>
 #include <stdarg.h>
 #include <string.h>
 
@@ -5365,25 +5366,6 @@ static const dos64_pci_match ids[] = {
 /// The IDs go in the .SYS for INSTALLHW (D175).
 DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, ids);
 
-/** Whether the driver's arguments have the switch @p name, in upper case, whatever its case. */
-static bool has_switch(const char *arguments, const char *name)
-{
-    for(const char *a = arguments; a && *a; a++)
-    {
-        if(a[0] != '/' && a[0] != '-') continue;
-
-        size_t n = 0;
-
-        while(name[n] && (a[1 + n] == name[n] || a[1 + n] == name[n] + ('a' - 'A'))) n++;
-
-        char end = a[1 + n];
-
-        if(!name[n] && (end == 0 || end == ' ' || end == '\t' || end == '/')) return true;
-    }
-
-    return false;
-}
-
 /** Takes each AX200 and AX210 there is: loaded when one at least becomes a Wi-Fi device. */
 int DriverEntry(const dos64_driver_info *info)
 {
@@ -5394,12 +5376,20 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    quiet       = has_switch(info->arguments, "Q");
-    soft_ccmp   = has_switch(info->arguments, "SOFTCCMP");
-    no_ampdu    = has_switch(info->arguments, "NOAMPDU");
-    ht_only     = has_switch(info->arguments, "11N");
-    no_ampdu_tx = no_ampdu || has_switch(info->arguments, "NOAMPDUTX");
-    layer_scan  = has_switch(info->arguments, "LAYERSCAN");
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    const drvargs_switch switches[] = {
+        {        "Q",       &quiet},
+        { "SOFTCCMP",   &soft_ccmp},
+        {  "NOAMPDU",    &no_ampdu},
+        {      "11N",     &ht_only},
+        {"NOAMPDUTX", &no_ampdu_tx},
+        {"LAYERSCAN",  &layer_scan},
+        {       NULL,         NULL}
+    };
+
+    if(!drvargs_switches(info->arguments, switches)) return -DOS64_E_INVALID_PARAMETER;
+
+    no_ampdu_tx = no_ampdu_tx || no_ampdu;
 
     unsigned       count = 0, found = 0;
     dos64_pci_info pci;

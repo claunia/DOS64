@@ -31,6 +31,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   /Q  Does not announce the driver nor the adapters; they still go in the
       system's log.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 When an adapter is plugged in, the driver powers its chip on, reads its
 settings and its address, loads the chip's firmware, sets up the radio,

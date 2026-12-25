@@ -37,6 +37,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
   /Q  Does not announce the driver nor the adapters; they still go in the
       system's log.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 When an adapter is plugged in, the driver tells its chip (RTL8188CUS,
 RTL8192CU, RTL8188EU...), its antennas for sending and receiving (1T1R,

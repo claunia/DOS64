@@ -25,5 +25,6 @@ cmake_minimum_required(VERSION 3.25)
 project(rtw88 LANGUAGES C)
 
 add_library(rtw88 MODULE rtw88.c chip.c phy.c port.c ra.c rx.c sec.c tables.c tx.c)
+target_include_directories(rtw88 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../lib/drvargs/include")
 target_compile_options(rtw88 PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(rtw88 PROPERTIES OUTPUT_NAME RTW88 SUFFIX ".SYS" C_STANDARD 17)

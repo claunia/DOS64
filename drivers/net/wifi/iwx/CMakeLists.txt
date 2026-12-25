@@ -24,5 +24,6 @@ cmake_minimum_required(VERSION 3.25)
 project(iwx LANGUAGES C)
 
 add_library(iwx MODULE iwx.c cmd.c fw.c nvm.c rx.c)
+target_include_directories(iwx PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../lib/drvargs/include")
 target_compile_options(iwx PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(iwx PROPERTIES OUTPUT_NAME IWX SUFFIX ".SYS" C_STANDARD 17)
