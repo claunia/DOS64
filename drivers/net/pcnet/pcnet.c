@@ -24,7 +24,9 @@
  * GPL-2.0-only, so it is not ported. The chip is driven through its 16-bit I/O ports (RAP selects a CSR or BCR, RDP
  * and BDP reach it) with 32-bit software structures (SWSTYLE 2): an initialization block, and rings of 32 receive and
  * 16 transmit descriptors whose 1536-byte buffers frames are copied in and out of. The card pads short frames itself.
- * Its legacy interrupt line is not used, so the kernel polls it (dos64k_pci_interrupt), and only the poll touches RAP.
+ * Its interrupt comes on its INTx line where ACPI routes it, else the kernel polls it (dos64k_pci_interrupt); either
+ * way the handler may run between another path's write of RAP and its access of RDP, so it puts RAP back as it found
+ * it.
  */
 
 #define DRV_NAME        "pcnet"
@@ -272,16 +274,23 @@ static int pcnet_poll(struct napi_struct *napi, int budget)
     return done;
 }
 
-/** Each millisecond, as the kernel polls the card: acknowledges what CSR0 says and schedules the poll. */
+/** On the card's interrupt, or as the kernel polls it: acknowledges what CSR0 and CSR4 say and schedules the poll. */
 static irqreturn_t pcnet_interrupt(int irq, void *context)
 {
     struct pcnet *p = context;
     (void)irq;
 
+    // The register another path selected, which may be about to read or write it.
+    u16       rap  = inw((u16)(p->port + REG_RAP));
     u16       csr0 = read_csr(p, 0);
     pcnet_ack ack;
+    bool      ours = pcnet_acknowledge(csr0, read_csr(p, 4), &ack);
 
-    if(!pcnet_acknowledge(csr0, read_csr(p, 4), &ack)) return IRQ_NONE;
+    if(!ours)
+    {
+        outw(rap, (u16)(p->port + REG_RAP));
+        return IRQ_NONE;
+    }
 
     if(csr0 & PCNET_CSR0_MISS) p->netdev->stats.rx_missed_errors++;
 
@@ -291,6 +300,7 @@ static irqreturn_t pcnet_interrupt(int irq, void *context)
     if(ack.csr4_write) write_csr(p, 4, ack.csr4);
 
     write_csr(p, 0, ack.csr0);
+    outw(rap, (u16)(p->port + REG_RAP));
     napi_schedule(&p->napi);
     return IRQ_HANDLED;
 }
