@@ -40,6 +40,7 @@
 #include "cpu/registers.h"
 #include "dos/dos.h"
 #include "hardware/memory.h"
+#include "misc/unicode.h"
 
 #include <dos64.h>
 
@@ -83,6 +84,12 @@ std::string read_string(PhysPt address, size_t max)
 
     return text;
 }
+
+/** A share's name, which DOS64 keeps in UTF-8, in the code page DOS programs give and take it in. */
+std::string to_dos(const std::string &utf8)
+{ return utf8_to_dos(utf8, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple); }
+
+std::string to_utf8(const std::string &dos) { return dos_to_utf8(dos, DosStringConvertMode::NoSpecialCharacters); }
 
 void write_string(PhysPt address, const std::string &text, size_t size)
 {
@@ -151,7 +158,7 @@ void get_entry()
         info.printer ? "LPT" + std::to_string(info.printer) : std::string(1, 'A' + info.drive - 1) + ":";
 
     write_string(SegPhys(ds) + reg_si, local, 16);
-    write_string(SegPhys(es) + reg_di, info.unc, 128);
+    write_string(SegPhys(es) + reg_di, to_dos(info.unc), 128);
     reg_bh = info.connected ? 0 : 1;
     reg_bl = info.printer ? TYPE_PRINTER : TYPE_DISK;
     reg_cx = user_data[info.printer ? DRIVES + info.printer - 1 : info.drive - 1u];
@@ -182,7 +189,7 @@ void redirect()
 
     use.printer = static_cast<uint8_t>(printer);
     use.drive   = static_cast<uint8_t>(drive < 0 ? 0 : drive + 1);
-    std::strncpy(use.unc, unc.c_str(), sizeof(use.unc) - 1);
+    std::strncpy(use.unc, to_utf8(unc).c_str(), sizeof(use.unc) - 1);
     std::strncpy(use.password, word.c_str(), sizeof(use.password) - 1);
 
     const int64_t result = dos64_net_map(&use);
@@ -212,7 +219,7 @@ void cancel()
     dos64_net_use_info info;
 
     for(unsigned i = 0; !printer && drive < 0 && entry(i, info); i++)
-        if(!dos64_stricmp(info.unc, name.c_str()))
+        if(!dos64_stricmp(info.unc, to_utf8(name).c_str()))
         {
             printer = info.printer;
             drive   = info.printer ? -1 : info.drive - 1;
