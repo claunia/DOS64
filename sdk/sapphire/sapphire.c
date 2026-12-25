@@ -26,7 +26,7 @@
 
 #include <sapphire/sapphire.h>
 
-#include "../sap_protocol.h"
+#include "sap_protocol.h"
 
 /** The colours, as the components define them; the bindings give them to programs. */
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};

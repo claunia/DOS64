@@ -29,7 +29,7 @@
 
 #include <dos64.h>
 
-#include <sapphire/window.h>
+#include "sap_window.h"
 
 #include "input.h"
 

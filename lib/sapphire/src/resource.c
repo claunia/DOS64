@@ -16,7 +16,7 @@
 
 #include <string.h>
 
-#include <sapphire/resource.h>
+#include "sap_resource.h"
 
 /* TODO(D402): implement the .rsrc tree walk and .icon section reader of D344. */
 

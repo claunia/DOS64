@@ -26,7 +26,7 @@
 
 #include <gtest/gtest.h>
 
-#include <sapphire/draw.h>
+#include "sap_draw.h"
 
 /** Compares two colours, for GoogleTest. */
 bool operator==(const sap_colour &a, const sap_colour &b)

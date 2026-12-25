@@ -24,7 +24,7 @@
 #ifndef SAPPHIRE_HOST_INPUT_H
 #define SAPPHIRE_HOST_INPUT_H
 
-#include <sapphire/window.h>
+#include "sap_window.h"
 
 #ifdef __cplusplus
 extern "C"

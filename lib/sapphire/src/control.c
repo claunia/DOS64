@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <sapphire/control.h>
+#include "sap_control.h"
 
 /* TODO(D402): move MAXVIEW's ui.c here, under Sapphire's names. */
 

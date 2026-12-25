@@ -34,8 +34,8 @@
 
 #include <dos64/pipe.h>
 
-#include <sapphire/draw.h>
-#include <sapphire/window.h>
+#include "sap_draw.h"
+#include "sap_window.h"
 
 #include "../../sdk/sapphire/sap_protocol.h"
 

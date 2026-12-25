@@ -23,7 +23,7 @@
 
 #include <gtest/gtest.h>
 
-#include <sapphire/window.h>
+#include "sap_window.h"
 
 namespace
 {

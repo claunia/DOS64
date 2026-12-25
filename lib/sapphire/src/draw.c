@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <sapphire/draw.h>
+#include "sap_draw.h"
 
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
 const sap_colour SAP_BLUE          = {0x00, 0x00, 0xAA, 0xFF};

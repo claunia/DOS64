@@ -20,8 +20,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <sapphire/draw.h>
-#include <sapphire/window.h>
+#include "sap_draw.h"
+#include "sap_window.h"
 
 #ifdef __cplusplus
 extern "C"

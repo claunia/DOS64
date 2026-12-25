@@ -23,7 +23,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <sapphire/draw.h>
+#include "sap_draw.h"
 
 #ifdef __cplusplus
 extern "C"

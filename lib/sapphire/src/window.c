@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <sapphire/window.h>
+#include "sap_window.h"
 
 /* TODO(D402): move MAXVIEW's window and input code here, under Sapphire's names. */
 

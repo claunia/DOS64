@@ -19,19 +19,26 @@
 #
 # Builds SAPPHIRE.EXE, the host of Sapphire, DOS64's library for graphical programs (D343, D402).
 # The components are in lib/sapphire; the host links them and serves the programs' bindings.
+# For the first integration test, the bindings (sdk/sapphire/sapphire.c) and a test program are statically linked.
 
 cmake_minimum_required(VERSION 3.25)
 project(sapphire LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(sapphire main.c input.c host.c
+add_executable(sapphire main.c host.c input.c testprog.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"
-                       "${lib}/sapphire/src/resource.c")
-target_include_directories(sapphire PRIVATE "${lib}/sapphire/include" "${CMAKE_CURRENT_SOURCE_DIR}"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/sapphire"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk/libdos64/include")
+                       "${lib}/sapphire/src/resource.c"
+                       "${sdk}/sapphire/sapphire.c"
+                       "${sdk}/libdos64/pipe.c")
+target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
+                                           "${sdk}/sapphire/include"
+                                           "${sdk}/sapphire"
+                                           "${sdk}/libdos64/include"
+                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
+                                           "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

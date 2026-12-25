@@ -9,7 +9,8 @@
 # lib/sapphire: Sapphire, DOS64's library for graphical programs, under the SDK runtime's licence so that any program
 # may use it (D251, D269, D402). The components (drawing, windows and events, controls and resources) live here and
 # are linked into SAPPHIRE.EXE, the host that runs Sapphire's programs; programs built with the SDK carry only the
-# bindings in sdk/libdos64/sapphire.c, never the components. The host builds this library for the unit tests.
+# bindings in sdk/sapphire, never the components. The host builds this library for the unit tests.
+# The headers are private to the components (src/sap_*.h), not installed; programs use the bindings' headers.
 
 add_library(dos64_sapphire STATIC src/draw.c src/window.c src/control.c src/resource.c)
-target_include_directories(dos64_sapphire PUBLIC include)
+target_include_directories(dos64_sapphire PUBLIC src)

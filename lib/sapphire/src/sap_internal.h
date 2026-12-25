@@ -24,9 +24,9 @@
 #ifndef DOS64_SAPPHIRE_SAPPHIRE_H
 #define DOS64_SAPPHIRE_SAPPHIRE_H
 
-#include <sapphire/draw.h>
-#include <sapphire/window.h>
-#include <sapphire/control.h>
-#include <sapphire/resource.h>
+#include "sap_draw.h"
+#include "sap_window.h"
+#include "sap_control.h"
+#include "sap_resource.h"
 
 #endif  // DOS64_SAPPHIRE_SAPPHIRE_H
