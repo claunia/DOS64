@@ -39,6 +39,8 @@
 #include <linux/netdevice.h>
 #include <linux/pci.h>
 
+#include "3c905.h"
+
 /// Registers.
 #define REG_COMMAND     0x0E  ///< Written: a command. Read: the interrupt status.
 #define REG_DMA_CTRL    0x20
@@ -73,18 +75,6 @@
 #define STALL_UP_UNSTALL   1
 #define STALL_DOWN         2
 #define STALL_DOWN_UNSTALL 3
-
-#define INT_LATCH       0x0001
-#define INT_HOST_ERROR  0x0002
-#define INT_TX_COMPLETE 0x0004
-#define INT_RX_COMPLETE 0x0010
-#define INT_REQUESTED   0x0040
-#define INT_LINK_EVENT  0x0100
-#define INT_DN_COMPLETE 0x0200
-#define INT_UP_COMPLETE 0x0400
-#define INT_CMD_BUSY    0x1000
-#define INTERRUPTS      (INT_HOST_ERROR | INT_LINK_EVENT | INT_DN_COMPLETE | INT_UP_COMPLETE | INT_REQUESTED)
-#define INT_ACK         (INT_LATCH | INT_REQUESTED | INT_LINK_EVENT | INT_DN_COMPLETE | INT_UP_COMPLETE)
 
 #define FILTER_STATION   0x01
 #define FILTER_MULTICAST 0x02
@@ -158,7 +148,7 @@ static void command(struct tc905 *c, u16 cmd)
 {
     w16(c, REG_COMMAND, cmd);
 
-    for(int i = 0; i < 10000 && (r16(c, REG_COMMAND) & INT_CMD_BUSY); i++) udelay(10);
+    for(int i = 0; i < 10000 && (r16(c, REG_COMMAND) & TC905_INT_CMD_BUSY); i++) udelay(10);
 }
 
 static void window(struct tc905 *c, unsigned w) { command(c, CMD(CMD_SELECT_WINDOW, w)); }
@@ -245,9 +235,9 @@ static void start_chip(struct tc905 *c)
     }
 
     command(c, CMD(CMD_SET_RX_FILTER, rx_filter(c)));
-    command(c, CMD(CMD_SET_STATUS_ENB, INTERRUPTS));
+    command(c, CMD(CMD_SET_STATUS_ENB, TC905_INTERRUPTS));
     command(c, CMD(CMD_ACK_INTR, 0x7FF));
-    command(c, CMD(CMD_SET_INTR_ENB, INTERRUPTS));
+    command(c, CMD(CMD_SET_INTR_ENB, TC905_INTERRUPTS));
     command(c, CMD(CMD_STALL, STALL_UP_UNSTALL));
     command(c, CMD(CMD_RX_ENABLE, 0));
     command(c, CMD(CMD_TX_ENABLE, 0));
@@ -276,9 +266,9 @@ static int tc905_poll(struct napi_struct *napi, int budget)
     int           done   = 0;
     u16           status = r16(c, REG_COMMAND);
 
-    command(c, CMD(CMD_ACK_INTR, status & INT_ACK));
+    command(c, CMD(CMD_ACK_INTR, status & TC905_INT_ACK));
 
-    if(status & INT_LINK_EVENT) check_link(c);
+    if(status & TC905_INT_LINK_EVENT) check_link(c);
 
     reclaim_tx(c);
 
@@ -321,7 +311,7 @@ static int tc905_poll(struct napi_struct *napi, int budget)
     if(done < budget)
     {
         napi_complete_done(napi, done);
-        command(c, CMD(CMD_SET_INTR_ENB, INTERRUPTS));
+        command(c, CMD(CMD_SET_INTR_ENB, TC905_INTERRUPTS));
     }
 
     return done;
@@ -334,7 +324,7 @@ static irqreturn_t tc905_interrupt(int irq, void *context)
 
     u16 status = r16(c, REG_COMMAND);
 
-    if(!(status & INT_LATCH) || status == 0xFFFF) return IRQ_NONE;
+    if(!(status & TC905_INT_LATCH) || status == 0xFFFF) return IRQ_NONE;
 
     w16(c, REG_COMMAND, CMD(CMD_SET_INTR_ENB, 0));
     napi_schedule(&c->napi);
