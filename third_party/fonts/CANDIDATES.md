@@ -152,10 +152,14 @@ letterforms.
 - **Why left**: rounder, wider letterforms further from GEM's bitmaps in the comparison;
   GPL copyleft less permissive than OFL.
 
-## Decision record (2026-12-25)
+## Decision record (2026-12-25, confirmed from the on-screen comparison)
 
 Arimo and Tinos are adopted as the outline equivalents of GEM's Swiss and Dutch
 families, staged in `\DOS64\SAPPHIRE`. They do **not** replace Atascii Basic:
-the default font for menus and dialogs remains Atascii Basic. Font selection
-between the families is future work (the text task's font system and the
-control panel).
+the default font for menus and dialogs remains Atascii Basic, chosen from the
+on-screen comparison in `ONSCREEN.md` — at the host's fixed 8-pixel
+rasterization Atascii is the only candidate that stays legible at scales 1, 2
+and 3, while Arimo and Tinos are mush at that size. Serving Arimo or Tinos as
+defaults needs the host to rasterize the default font at a larger, scale-aware
+size first; that is follow-up work. Font selection between the families is
+future work (the text task's font system and the control panel).
