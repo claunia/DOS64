@@ -176,6 +176,7 @@ controllers' setups.
 |17 |The network redirector's functions of ABI 9 and printers' of ABI 12 removed: installable file system drivers give
 network drives and printers.
 |18 |`dos64k_tcp_connect_reserved()`, a TCP connection from a reserved port.
+|19 |`dos64k_pci_no_msi()`, which keeps a PCI function off MSI and MSI-X.
 |===
 
 A missing function already keeps a driver from loading, so the version is for what the linker cannot see: a

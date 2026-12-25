@@ -54,7 +54,8 @@ Description::
 --
 The `dos64k_pci_interrupt` function calls `handler`, with `context`, on the interrupts of the PCI function `index`. It
 takes one of the drivers' vectors, and sets the function's first MSI-X message to it; without MSI-X, its MSI, with one
-message; without either, its INTx line, through the I/O APIC, where ACPI's `_PRT` routes it.
+message; without either, or when its driver asked for neither with `dos64k_pci_no_msi`, its INTx line, through the I/O
+APIC, where ACPI's `_PRT` routes it.
 
 An INTx line is level triggered, and other functions may share its global system interrupt: the kernel calls each of
 their handlers on each interrupt, so a handler checks whether its device asks for anything, and quiets it before it
@@ -83,7 +84,7 @@ driver claimed the function or it has a handler already, and `-DOS64_E_NOT_READY
 taken, or the function would be polled and the kernel cannot add the poll to the timer's interrupt.
 
 See Also::
-`dos64k_pci_enable`, `dos64k_defer`, `dos64k_gsi_interrupt`
+`dos64k_pci_enable`, `dos64k_pci_no_msi`, `dos64k_defer`, `dos64k_gsi_interrupt`
 
 Example::
 +
@@ -123,6 +124,57 @@ int card_interrupts(uint32_t index, card *c)
 {
     dos64k_pci_enable(index);
     return dos64k_pci_interrupt(index, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_pci_no_msi
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_pci_no_msi(uint32_t index);
+----
+
+Description::
++
+--
+The `dos64k_pci_no_msi` function keeps `dos64k_pci_interrupt` from using the MSI-X and MSI of the PCI function `index`,
+for a device that has them but does not get them right: from the next call of `dos64k_pci_interrupt` on, the function
+takes its INTx line where ACPI's `_PRT` routes it, and is polled where it cannot. The kernel turns the function's MSI
+off then, and its log says the function was kept off MSI and MSI-X at its driver's request.
+
+The kernel does not read drivers' command lines: a driver that lets its user choose, as with a switch, reads its own
+in `DriverEntry`, and calls `dos64k_pci_no_msi` for each function it claims, after `dos64k_pci_claim` and before
+`dos64k_pci_interrupt`. The request lasts until the computer restarts; there is no call that takes it back.
+--
+
+Returns::
+`true`, or `false` when there is no function `index` or no driver claimed it.
+
+See Also::
+`dos64k_pci_claim`, `dos64k_pci_interrupt`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+static bool no_msi;  // Set by DriverEntry from the command line.
+
+int card_interrupts(uint32_t index, dos64_callback handler, void *c)
+{
+    if(no_msi) dos64k_pci_no_msi(index);
+
+    dos64k_pci_enable(index);
+    return dos64k_pci_interrupt(index, handler, c);
 }
 ----
 

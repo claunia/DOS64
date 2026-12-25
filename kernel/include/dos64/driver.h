@@ -55,7 +55,8 @@ extern "C"
 /// 17: the network redirector's functions of ABI 9 and 12 removed: network drives and printers are installable file
 /// systems' (D392).
 /// 18: dos64k_tcp_connect_reserved(), a connection from a reserved port, for NFS's servers (D397).
-#define DOS64_DRIVER_ABI 18
+/// 19: dos64k_pci_no_msi(), which keeps a function off MSI and MSI-X when its driver asks (D145).
+#define DOS64_DRIVER_ABI 19
 
     /** What DriverEntry is told. */
     typedef struct
@@ -237,6 +238,13 @@ extern "C"
      * DOS64_E_ACCESS_DENIED when the driver has not claimed the function, or the function has a handler already.
      */
     DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
+
+    /**
+     * Keeps dos64k_pci_interrupt() from using the function's MSI-X and MSI, which some devices have but do not get
+     * right, from the next call on (ABI 19): it takes the INTx line, else polls. False when the driver has not claimed
+     * the function.
+     */
+    DOS64_KERNEL_API bool dos64k_pci_no_msi(uint32_t index);
 
     /** Takes the handler away, and turns the function's interrupts off: MSI and MSI-X disabled, INTx masked. */
     DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index);

@@ -20,8 +20,9 @@
  * @file hardware.c
  * @brief What loadable drivers of PCI cards get: configuration space, DMA memory, interrupts and deferred work (D128).
  *
- * Interrupts come through MSI-X or MSI on the vectors 0x70-0x7F, one per function; a function without either is
- * polled every tick, its handler called from deferred work. Timers run from deferred work too.
+ * Interrupts come through MSI-X or MSI on the vectors 0x70-0x7F, one per function, unless its driver asked for neither;
+ * a function without either takes its INTx line where ACPI's _PRT routes it, else is polled every tick, its handler
+ * called from deferred work. Timers run from deferred work too.
  */
 
 #include <base/string.h>
@@ -75,6 +76,7 @@ typedef struct
 } timer;
 
 static bool      claimed[PCI_MAX_DEVICES];
+static bool      no_msi[PCI_MAX_DEVICES];  ///< Its driver asked for it to be kept off MSI and MSI-X.
 static interrupt interrupts[VECTOR_COUNT];
 static timer     timers[TIMER_COUNT];
 static bool      ticking;
@@ -321,9 +323,16 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
     *i = (interrupt){handler, context, index, -1, vector, false, true, false, false};
     idt_set_handler(vector, dispatch);
 
-    if(pci_enable_msix(d, 0, vector)) return 2;
-
-    if(pci_enable_msi(d, vector)) return 1;
+    // MSI-X or MSI, unless the driver asked for neither, as for a device that does not get them right.
+    if(no_msi[index])
+    {
+        pci_disable_msi(d);
+        klog("pci", "%02x:%02x.%x: MSI and MSI-X left off, as its driver asked", d->bus, d->device, d->function);
+    }
+    else if(pci_enable_msix(d, 0, vector))
+        return 2;
+    else if(pci_enable_msi(d, vector))
+        return 1;
 
     // The INTx line, where ACPI's _PRT routes it: level triggered, and shared with other functions' on its GSI.
     uint32_t gsi;
@@ -368,6 +377,14 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
 
     i->polled = true;
     return 0;
+}
+
+DOS64_KERNEL_API bool dos64k_pci_no_msi(uint32_t index)
+{
+    if(!pci_get(index) || !claimed[index]) return false;
+
+    no_msi[index] = true;
+    return true;
 }
 
 DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index)
