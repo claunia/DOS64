@@ -760,12 +760,19 @@ static bool find_volume(session *s, const char *wanted, int32_t *server_time, af
     return found;
 }
 
-/** The offset of the server's clock from DOS64's UTC, from FPGetSrvrParms' time. */
+/**
+ * The offset of the server's clock from DOS64's UTC, from FPGetSrvrParms' time, to the nearest minute: the seconds two
+ * clocks set by the network differ by, and the time the reply took, would otherwise move every time shown.
+ */
 static int64_t clock_offset(int32_t server_time)
 {
     int64_t utc = utc_now();
 
-    return utc ? (int64_t)server_time - (utc - AFP_EPOCH) : 0;
+    if(!utc) return 0;
+
+    int64_t offset = (int64_t)server_time - (utc - AFP_EPOCH);
+
+    return (offset >= 0 ? offset + 30 : offset - 30) / 60 * 60;
 }
 
 /** FPOpenVol of the mount's volume, with its password when it has one: AFP's result. */
@@ -1659,8 +1666,7 @@ DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void 
 
     boot_time = (uint32_t)utc_now();
 
-    if(!usInstance)
-        dos64k_print("AFP.IFS: drives of AFP servers' volumes, AFP 2.1 to 3.3, for NET USE X: server:volume");
+    if(!usInstance) dos64k_print("AFP.IFS: drives of AFP volumes, AFP 2.1 to 3.3, for NET USE X: server:volume");
 
     return 0;
 }

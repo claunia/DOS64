@@ -616,7 +616,7 @@ TEST_F(AfpIfs, ListsComposedNamesWithAliasesAndAttributes)
 
 TEST_F(AfpIfs, TakesTheServersClockOffsetAway)
 {
-    fake.server_time += 3600;  // The server's clock an hour ahead.
+    fake.server_time += 3600 + 20;  // The server's clock an hour ahead, and 20 seconds, which do not count.
     ASSERT_EQ(attach(), 0);
 
     std::vector<Found> root = list("X:\\*");
