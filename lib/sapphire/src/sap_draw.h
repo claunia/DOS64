@@ -62,6 +62,15 @@ extern "C"
         SAP_PIXEL_INDEXED ///< 1 byte a pixel, an index into the palette.
     } sap_pixel_format;
 
+    /** The writing modes (D402). */
+    typedef enum
+    {
+        SAP_WRITE_REPLACE,            ///< Pixels replace what is there.
+        SAP_WRITE_TRANSPARENT,        ///< The background is left; only the foreground is drawn.
+        SAP_WRITE_XOR,                ///< Pixels are XORed with what is there; twice gives them back.
+        SAP_WRITE_REVERSE_TRANSPARENT ///< The foreground is left; only the background is drawn.
+    } sap_write_mode;
+
     /** What is drawn on, and the rectangle drawing is clipped to. */
     typedef struct
     {
@@ -73,6 +82,7 @@ extern "C"
         sap_rect        clip;    ///< The rectangle drawing is clipped to, in Sapphire pixels.
         uint8_t         red_shift, green_shift, blue_shift; ///< SAP_PIXEL_RGBA: bit shifts in the 32-bit pixel.
         int             scale;   ///< Display pixels per Sapphire pixel, 1 or more (D269).
+        sap_write_mode  write_mode; ///< How drawn pixels combine with what is there (D402).
     } sap_surface;
 
     /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */
@@ -96,19 +106,13 @@ extern "C"
         const uint8_t *image;
     } sap_bitmap;
 
-    /** The writing modes (D402). */
-    typedef enum
-    {
-        SAP_WRITE_REPLACE,            ///< Pixels replace what is there.
-        SAP_WRITE_TRANSPARENT,        ///< The background is left; only the foreground is drawn.
-        SAP_WRITE_XOR,                ///< Pixels are XORed with what is there; twice gives them back.
-        SAP_WRITE_REVERSE_TRANSPARENT ///< The foreground is left; only the background is drawn.
-    } sap_write_mode;
-
     extern const sap_pattern sap_solid, sap_half;  ///< Every pixel; every other one, as GEM's grey desktop.
 
     /** Initializes a surface over @p pixels; sap_surface_unclip() gives the whole surface back. */
     void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int height, sap_pixel_format format);
+
+    /** Sets the writing mode: how drawn pixels combine with what is there (D402). */
+    void sap_surface_set_write_mode(sap_surface *s, sap_write_mode mode);
 
     /** Clips drawing to @p r within the surface; sap_surface_unclip() gives the whole surface back. */
     void sap_surface_clip(sap_surface *s, sap_rect r);
@@ -166,6 +170,31 @@ extern "C"
 
     /** A line from @p x0, @p y0 to @p x1, @p y1 (Bresenham). */
     void sap_draw_line(sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour);
+
+    /** Line styles (D402). */
+    typedef enum
+    {
+        SAP_LINE_SOLID,   ///< A continuous line.
+        SAP_LINE_DOTTED,  ///< Every other pixel.
+        SAP_LINE_DASHED,  ///< Long dashes.
+        SAP_LINE_DASHDOT  ///< A dash, a gap, a dot, a gap.
+    } sap_line_style;
+
+    /** A line with a style and width; @p style repeats every 8 Sapphire pixels, @p width draws that many
+     *  parallel lines (D402). */
+    void sap_draw_line_styled(sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour,
+                              sap_line_style style, int width);
+
+    /** Flood fill: from @p x, @p y, replaces the connected area of the colour found there with @p colour
+     *  (D402). */
+    void sap_draw_flood_fill(sap_surface *s, int x, int y, sap_colour colour);
+
+    /** An arc inside @p r, from @p start_angle to @p end_angle, in tenths of a degree, counterclockwise from
+     *  3 o'clock (D402). */
+    void sap_draw_arc(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour);
+
+    /** A pie slice inside @p r, from @p start_angle to @p end_angle, filled (D402). */
+    void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour);
 
     /** A filled rectangle with rounded corners of radius @p radius. */
     void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colour);

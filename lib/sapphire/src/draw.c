@@ -69,13 +69,49 @@ static uint8_t nearest_colour(const sap_colour *palette, sap_colour colour)
     return (uint8_t)best;
 }
 
-/** Writes a colour to a display pixel, in the surface's format, blending by the colour's alpha (D269): a colour
- *  with alpha 255 replaces, with alpha 0 leaves what is there, and in between blends. */
+/** Writes a colour to a display pixel, in the surface's format, following the surface's writing mode (D402):
+ *  replace blends by the colour's alpha; transparent skips fully transparent pixels and replaces the rest; XOR
+ *  exclusive-ors the colour channels; reverse transparent skips visible pixels and replaces the transparent ones. */
 static void put_pixel(sap_surface *s, int x, int y, sap_colour colour)
 {
     if(s->format == SAP_PIXEL_RGBA)
     {
         uint32_t *at = (uint32_t *)((uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4);
+
+        switch(s->write_mode)
+        {
+            case SAP_WRITE_TRANSPARENT:
+                if(colour.a == 0) return;
+                /* Falls through: replaces, no blending. */
+                *at = ((uint32_t)colour.r << s->red_shift) | ((uint32_t)colour.g << s->green_shift) |
+                      ((uint32_t)colour.b << s->blue_shift) | ((uint32_t)colour.a << 24);
+                return;
+
+            case SAP_WRITE_XOR:
+            {
+                uint32_t px = *at;
+                uint32_t sr = (uint32_t)colour.r << s->red_shift;
+                uint32_t sg = (uint32_t)colour.g << s->green_shift;
+                uint32_t sb = (uint32_t)colour.b << s->blue_shift;
+                /* XORs each channel in place; alpha is kept. */
+                uint32_t mask_r = (uint32_t)0xFF << s->red_shift;
+                uint32_t mask_g = (uint32_t)0xFF << s->green_shift;
+                uint32_t mask_b = (uint32_t)0xFF << s->blue_shift;
+                *at = (px & ~(mask_r | mask_g | mask_b)) | ((px ^ sr) & mask_r) | ((px ^ sg) & mask_g) |
+                      ((px ^ sb) & mask_b);
+                return;
+            }
+
+            case SAP_WRITE_REVERSE_TRANSPARENT:
+                if(colour.a != 0) return;
+                *at = ((uint32_t)colour.r << s->red_shift) | ((uint32_t)colour.g << s->green_shift) |
+                      ((uint32_t)colour.b << s->blue_shift) | ((uint32_t)colour.a << 24);
+                return;
+
+            case SAP_WRITE_REPLACE:
+            default:
+                break;
+        }
 
         if(colour.a == 0) return;
 
@@ -101,9 +137,39 @@ static void put_pixel(sap_surface *s, int x, int y, sap_colour colour)
     }
     else
     {
-        if(colour.a == 0) return;
-
         uint8_t *at = (uint8_t *)s->pixels + (size_t)y * s->pitch + x;
+
+        switch(s->write_mode)
+        {
+            case SAP_WRITE_TRANSPARENT:
+                if(colour.a == 0) return;
+                *at = s->palette ? nearest_colour(s->palette, colour) : (uint8_t)(colour.r >> 4);
+                return;
+
+            case SAP_WRITE_XOR:
+                if(s->palette)
+                {
+                    /* XORs in RGB, then takes the nearest palette entry. */
+                    sap_colour dst = s->palette[*at];
+                    sap_colour xored = {(uint8_t)(dst.r ^ colour.r), (uint8_t)(dst.g ^ colour.g),
+                                        (uint8_t)(dst.b ^ colour.b), 0xFF};
+                    *at = nearest_colour(s->palette, xored);
+                }
+                else
+                    *at ^= (uint8_t)(colour.r >> 4);
+                return;
+
+            case SAP_WRITE_REVERSE_TRANSPARENT:
+                if(colour.a != 0) return;
+                *at = s->palette ? nearest_colour(s->palette, colour) : (uint8_t)(colour.r >> 4);
+                return;
+
+            case SAP_WRITE_REPLACE:
+            default:
+                break;
+        }
+
+        if(colour.a == 0) return;
 
         if(colour.a < 0xFF && s->palette)
         {
@@ -184,6 +250,7 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     s->format  = format;
     s->palette = NULL;
     s->scale   = 1;
+    s->write_mode = SAP_WRITE_REPLACE;
     /* Default byte order: red in the low byte, as a little-endian RGBA pixel. The host sets the shifts from
      * the video map's when they differ (D269). */
     s->red_shift   = 0;
@@ -191,6 +258,8 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     s->blue_shift  = 16;
     sap_surface_unclip(s);
 }
+
+void sap_surface_set_write_mode(sap_surface *s, sap_write_mode mode) { s->write_mode = mode; }
 
 void sap_surface_unclip(sap_surface *s) { s->clip = (sap_rect){0, 0, sap_width(s), sap_height(s)}; }
 
@@ -544,4 +613,223 @@ void sap_draw_polygon(sap_surface *s, const sap_point *points, int count, sap_co
     }
 
     free(xs);
+}
+
+/* ----- Line styles (D402). */
+
+/** The pattern of a line style, a bit a Sapphire pixel, repeated every 8. */
+static uint8_t line_style_pattern(sap_line_style style)
+{
+    switch(style)
+    {
+        case SAP_LINE_DOTTED:   return 0xAA;  /* 10101010: every other pixel. */
+        case SAP_LINE_DASHED:   return 0xF0;  /* 11110000: four on, four off. */
+        case SAP_LINE_DASHDOT:  return 0xE8;  /* 11101000: dash, gap, dot, gap. */
+        case SAP_LINE_SOLID:
+        default:                return 0xFF;
+    }
+}
+
+void sap_draw_line_styled(sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour,
+                          sap_line_style style, int width)
+{
+    if(width < 1) width = 1;
+
+    uint8_t pattern = line_style_pattern(style);
+
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+    int step = 0;
+
+    for(;;)
+    {
+        if(pattern & (0x80 >> (step & 7)))
+        {
+            /* Draws the pixel, and width-1 more beside it, perpendicular to the line. */
+            for(int w = 0; w < width; w++)
+            {
+                int ox = 0, oy = 0;
+
+                if(dx > dy) oy = w - width / 2;  /* Horizontal line: width goes down. */
+                else        ox = w - width / 2;  /* Vertical line: width goes across. */
+
+                sap_draw_pixel(s, x0 + ox, y0 + oy, colour);
+            }
+        }
+
+        if(x0 == x1 && y0 == y1) break;
+
+        int e2 = 2 * err;
+
+        if(e2 > -dy) { err -= dy; x0 += sx; }
+        if(e2 < dx)  { err += dx; y0 += sy; }
+
+        step++;
+    }
+}
+
+/* ----- Flood fill (D402). */
+
+void sap_draw_flood_fill(sap_surface *s, int x, int y, sap_colour colour)
+{
+    if(!sap_rect_contains(s->clip, x, y)) return;
+
+    sap_colour target = get_pixel_sap(s, x, y);
+
+    /* The same colour: nothing to do. */
+    if(target.r == colour.r && target.g == colour.g && target.b == colour.b && target.a == colour.a) return;
+
+    int w = sap_width(s), h = sap_height(s);
+
+    /* A scanline flood fill with an explicit stack, to stay off the call stack. */
+    int  stack_size = w * h;
+    int *stack = malloc((size_t)stack_size * 2 * sizeof(int));
+
+    if(!stack) return;
+
+    int sp = 0;
+    stack[sp * 2] = x; stack[sp * 2 + 1] = y; sp++;
+
+    while(sp > 0)
+    {
+        sp--;
+        int px = stack[sp * 2], py = stack[sp * 2 + 1];
+
+        if(px < 0 || py < 0 || px >= w || py >= h) continue;
+        if(!sap_rect_contains(s->clip, px, py)) continue;
+
+        sap_colour c = get_pixel_sap(s, px, py);
+
+        if(c.r != target.r || c.g != target.g || c.b != target.b || c.a != target.a) continue;
+
+        /* Finds the extent of the row. */
+        int left = px, right = px;
+
+        while(left > 0 && sap_rect_contains(s->clip, left - 1, py))
+        {
+            sap_colour l = get_pixel_sap(s, left - 1, py);
+            if(l.r != target.r || l.g != target.g || l.b != target.b || l.a != target.a) break;
+            left--;
+        }
+
+        while(right < w - 1 && sap_rect_contains(s->clip, right + 1, py))
+        {
+            sap_colour r = get_pixel_sap(s, right + 1, py);
+            if(r.r != target.r || r.g != target.g || r.b != target.b || r.a != target.a) break;
+            right++;
+        }
+
+        /* Fills the row and pushes the rows above and below. */
+        for(int fx = left; fx <= right; fx++)
+        {
+            put_pixel_sap(s, fx, py, colour);
+
+            if(sp + 2 < stack_size)
+            {
+                if(py > 0)                              { stack[sp * 2] = fx; stack[sp * 2 + 1] = py - 1; sp++; }
+                if(py < h - 1)                          { stack[sp * 2] = fx; stack[sp * 2 + 1] = py + 1; sp++; }
+            }
+        }
+    }
+
+    free(stack);
+}
+
+/* ----- Arcs and pie slices (D402). */
+
+/** The angle of a point from a centre, in tenths of a degree, counterclockwise from 3 o'clock. */
+static int point_angle(int cx, int cy, int x, int y)
+{
+    /* atan2 gives radians, -pi to pi, counterclockwise from 3 o'clock; converts to tenths of a degree, 0 to
+     * 3600. A small integer approximation avoids the floating-point library. */
+    int dx = x - cx, dy = cy - y;  /* y is up, not down. */
+
+    if(dx == 0 && dy == 0) return 0;
+
+    /* Octant-based approximation: each octant is 450 tenths. */
+    int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    int octant;
+
+    if(dx >= 0 && dy >= 0)      octant = ady > adx ? 1 : 0;
+    else if(dx < 0 && dy >= 0)  octant = ady > adx ? 2 : 3;
+    else if(dx < 0 && dy < 0)   octant = ady > adx ? 4 : 5;
+    else                        octant = ady > adx ? 6 : 7;
+
+    /* Within the octant, interpolates linearly. */
+    int base = octant * 450;
+    int num  = (octant % 2 == 0) ? ady : adx;
+    int den  = (octant % 2 == 0) ? adx : ady;
+
+    if(den == 0) return base;
+
+    int frac = num * 450 / den;
+
+    return (octant % 2 == 0) ? base + frac : base + (450 - frac);
+}
+
+void sap_draw_arc(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    int rx = r.w / 2, ry = r.h / 2;
+
+    if(rx <= 0 || ry <= 0) return;
+
+    /* Normalizes the angles to 0..3600. */
+    while(start_angle < 0)    start_angle += 3600;
+    while(start_angle >= 3600) start_angle -= 3600;
+    while(end_angle < 0)      end_angle += 3600;
+    while(end_angle >= 3600)  end_angle -= 3600;
+
+    for(int y = -ry; y <= ry; y++)
+        for(int x = -rx; x <= rx; x++)
+        {
+            int64_t d = (int64_t)x * x * ry * ry + (int64_t)y * y * rx * rx;
+            int64_t r2 = (int64_t)rx * rx * ry * ry;
+
+            /* On the ellipse's edge. */
+            if(d > r2 + rx * ry || d <= r2 - rx * ry) continue;
+
+            int angle = point_angle(cx, cy, cx + x, cy + y);
+
+            bool in_arc;
+            if(start_angle <= end_angle)
+                in_arc = angle >= start_angle && angle <= end_angle;
+            else
+                in_arc = angle >= start_angle || angle <= end_angle;
+
+            if(in_arc) sap_draw_pixel(s, cx + x, cy + y, colour);
+        }
+}
+
+void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour)
+{
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    int rx = r.w / 2, ry = r.h / 2;
+
+    if(rx <= 0 || ry <= 0) return;
+
+    while(start_angle < 0)    start_angle += 3600;
+    while(start_angle >= 3600) start_angle -= 3600;
+    while(end_angle < 0)      end_angle += 3600;
+    while(end_angle >= 3600)  end_angle -= 3600;
+
+    for(int y = -ry; y <= ry; y++)
+        for(int x = -rx; x <= rx; x++)
+        {
+            int64_t d = (int64_t)x * x * ry * ry + (int64_t)y * y * rx * rx;
+            int64_t r2 = (int64_t)rx * rx * ry * ry;
+
+            if(d > r2 + rx * ry) continue;  /* Outside the ellipse. */
+
+            int angle = point_angle(cx, cy, cx + x, cy + y);
+
+            bool in_arc;
+            if(start_angle <= end_angle)
+                in_arc = angle >= start_angle && angle <= end_angle;
+            else
+                in_arc = angle >= start_angle || angle <= end_angle;
+
+            if(in_arc) sap_draw_pixel(s, cx + x, cy + y, colour);
+        }
 }
