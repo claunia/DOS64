@@ -41,8 +41,7 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            textui/textui.exe font/font.exe terminal/terminal.exe editor/editor.exe mouse/mouse.exe \
            chaser/chaser.exe modes/modes.exe grdemo/grdemo.exe charts/charts.exe mandel/mandel.exe native/native.exe \
            plasma/plasma.exe fire/fire.exe edid/edid.exe sortdemo/sortdemo.exe life/life.exe \
-           beep/beep.exe \
-           tone/tone.exe \
+           beep/beep.exe tone/tone.exe \
            resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
            wordfreq/wordfreq.exe
 
