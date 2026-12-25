@@ -80,6 +80,9 @@ bits:
 
 |`DOS64_DEVICE_EOF`
 |The device has no more input.
+
+|`DOS64_DEVICE_IOCTL`
+|The device has a control channel, which `DOS64_IOCTL_READ_CONTROL` and `DOS64_IOCTL_WRITE_CONTROL` read and write.
 |===
 
 For a file, it is the file's drive, 0 for A:, without `DOS64_DEVICE_CHAR`.
@@ -124,6 +127,104 @@ produces the following, when its output is not redirected:
 +
 ....
 Output goes to a device, the console
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_READ_CONTROL, DOS64_IOCTL_WRITE_CONTROL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_READ_CONTROL,
+                    dos64_control_request *request);
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_WRITE_CONTROL,
+                    const dos64_control_request *request);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_READ_CONTROL` reads from the control channel of a character device, and `DOS64_IOCTL_WRITE_CONTROL`
+writes to it, as INT 21h AX=4402h and AX=4403h did. The control channel carries a device's settings and state, apart
+from the data that reading and writing the handle move: a driver that has one documents the structures it gives and
+takes, and the device has `DOS64_DEVICE_IOCTL` in its device information. A `dos64_control_request` says where the
+bytes go or come from:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`buffer`
+|The bytes: filled by `DOS64_IOCTL_READ_CONTROL`, read by `DOS64_IOCTL_WRITE_CONTROL`.
+
+|`length`
+|The size of `buffer`, at most 64 KB.
+
+|`reserved`
+|0.
+|===
+
+The device's driver answers them while the program waits, as it answers a read.
+--
+
+Returns::
+The bytes the device gave or took.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open; `DOS64_E_INVALID_FUNCTION` for a file, or a device without
+`DOS64_DEVICE_IOCTL`; `DOS64_E_INVALID_PARAMETER` for a `length` over 64 KB; and the device's own, as
+`DOS64_E_INVALID_DATA` for bytes it does not take.
+
+See Also::
+`DOS64_IOCTL_GET_INFO`, `dos64_open`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+// COUNT$'s control channel: a counter, and how many programs have it open.
+typedef struct
+{
+    uint32_t count;
+    uint32_t opened;
+} count_state;
+
+int main(void)
+{
+    count_state           state   = {0};
+    dos64_control_request request = {&state, sizeof(state), 0};
+    int64_t               handle  = dos64_open("COUNT$", DOS64_OPEN_READ_WRITE, 0);
+
+    if(handle < 0) return 1;
+
+    if(!(dos64_ioctl(handle, DOS64_IOCTL_GET_INFO, 0) & DOS64_DEVICE_IOCTL) ||
+       dos64_ioctl(handle, DOS64_IOCTL_READ_CONTROL, (uint64_t)&request) < 0)
+        return 1;
+
+    printf("COUNT$ counts %lu, open %lu times\n", (unsigned long)state.count,
+           (unsigned long)state.opened);
+
+    // Back to 0.
+    state.count = 0;
+    dos64_ioctl(handle, DOS64_IOCTL_WRITE_CONTROL, (uint64_t)&request);
+    dos64_close(handle);
+    return 0;
+}
+----
++
+produces the following, with the device of the DDK's example of `dos64k_add_char_device_size` loaded:
++
+....
+COUNT$ counts 0, open 1 times
 ....
 
 Systems::

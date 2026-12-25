@@ -30,7 +30,7 @@ structure of `<dos64/driver.h>`, which the driver fills in with its functions, a
 |===
 |Kind |The driver fills in |And gives it with
 
-|Character device |`dos64_char_device` |`dos64k_add_char_device()`
+|Character device |`dos64_char_device` |`dos64k_add_char_device()` or `dos64k_add_char_device_size()`
 |Block device |`dos64_block_device` |`dos64k_add_block_device()`
 |Console filter |a `dos64_console_filter` function |`dos64k_set_console_filter()`
 |Network card |`dos64_net_device` |`dos64k_net_register()`
@@ -94,11 +94,15 @@ makes every read give 0, the end.
 `write`:: Writes `length` bytes from `buffer`: the bytes written, or a negated `DOS64_E_*` code. `NULL` takes every
 byte and drops it, as `NUL` does.
 `input_ready`:: Whether a read would return at once. `NULL` says it always would.
+`ioctl`:: The device's IOCTL functions, its control channel: `NULL` for none.
+`open`, `close`:: Told when a program opens the device and when it closes what it opened: `NULL` to be told nothing.
 
 `dos64k_add_char_device()` adds the device: 0, `-DOS64_E_INVALID_PARAMETER` for a name that is empty or longer than 8
 characters, `-DOS64_E_FILE_EXISTS` when a device another driver added has the name, and `-DOS64_E_TOO_MANY_OPEN` when
 the kernel already has 32 devices from drivers. The kernel copies the name, but keeps the pointer to the structure,
-which must stay valid.
+which must stay valid. It reads the structure as drivers built before driver ABI 20 have it, up to `input_ready`: a
+device with `ioctl`, `open` or `close` is added by `dos64k_add_char_device_size()`, which is given the structure's
+size, `sizeof` it as the driver was built, and reads the fields that fit.
 
 The kernel calls `read` and `write` in the system call of the program that reads or writes the device, with the
 program's own buffer, which the kernel has checked, or one of the kernel's: the driver reads and writes it directly.
@@ -108,11 +112,20 @@ critical error, as on DOS: "Not ready writing device ECHO$" for `-DOS64_E_NOT_RE
 The kernel calls `input_ready` for the IOCTL that asks whether input is ready, and for the console's status call when
 the device is a program's standard input.
 
-A device has no IOCTL functions of its own. The kernel answers the IOCTLs a program makes on a handle of the device
-itself: the device information gives `DOS64_DEVICE_CHAR`, setting it is accepted and changes nothing, input status is
-`input_ready`, and output status is always ready. A driver that needs to be told more than bytes takes commands in
-what is written to it, as printers take escape sequences. The driver is not told when a program opens or closes the
-device.
+The kernel answers most of the IOCTLs a program makes on a handle of the device itself: the device information gives
+`DOS64_DEVICE_CHAR`, setting it is accepted and changes nothing, input status is `input_ready`, and output status is
+always ready. The device's control channel, which a program reads with `DOS64_IOCTL_READ_CONTROL` and writes with
+`DOS64_IOCTL_WRITE_CONTROL`, as INT 21h AX=4402h and AX=4403h did on DOS, is the driver's `ioctl`: what goes through
+it is the device's settings and state, in structures the driver documents, apart from the data that `read` and
+`write` move, as a timer's resolution or a port's line settings. With `ioctl`, the device information has
+`DOS64_DEVICE_IOCTL` too; without it, both functions give `DOS64_E_INVALID_FUNCTION`. The kernel calls `ioctl` in
+the program's system call, as it calls `read`, with the program's buffer, checked, of at most 64 KB.
+
+`open` is called as a program opens the device by its name, and may refuse it with a negated `DOS64_E_*` code, which
+the open gives the program. `close` is called when what that open made is closed, its last handle gone, as the
+program closes it or ends: duplicated and inherited handles share one open, so every `open` let has one `close`. The
+handles a program starts with, its console, `AUX` and `PRN`, are not opened by name, and a driver that takes one of
+those names is not told of them.
 
 This driver adds `ECHO$`, which gives back what was written to it, until a program reads it all:
 

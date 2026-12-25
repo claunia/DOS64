@@ -64,7 +64,16 @@ every byte and drops it, as `NUL` does.
 
 |`input_ready`
 |Whether a read would return at once, as INT 21h AH=44h AL=06h asks: nonzero when it would. NULL for always.
+
+|`ioctl`
+|Not read by `dos64k_add_char_device`: see `dos64k_add_char_device_size`.
+
+|`open`, `close`
+|Not read by `dos64k_add_char_device` either.
 |===
+
+The function reads the structure as drivers built before driver ABI 20 have it, up to `input_ready`, so that they keep
+working. A driver whose device has an `ioctl`, `open` or `close` function adds it with `dos64k_add_char_device_size`.
 
 A device added is found before the built-in ones, as the device chain of DOS had them: a driver may add a device with a
 built-in one's name, which programs then open instead. Two drivers' devices never share a name, in any case: the second
@@ -82,7 +91,7 @@ Errors::
 already; `DOS64_E_NO_MEMORY`.
 
 See Also::
-`dos64k_add_block_device`, `dos64k_format`
+`dos64k_add_char_device_size`, `dos64k_add_block_device`, `dos64k_format`
 
 Example::
 +
@@ -126,6 +135,145 @@ int DriverEntry(const dos64_driver_info *info)
 {
     (void)info;
     return dos64k_add_char_device(&ticks);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_add_char_device_size
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_add_char_device_size(const dos64_char_device *device,
+                                size_t size);
+----
+
+Description::
++
+--
+The `dos64k_add_char_device_size` function adds a character device as `dos64k_add_char_device` does, from a
+`dos64_char_device` of `size` bytes, which the driver gives as `sizeof(*device)`: the kernel reads the fields that fit
+in it, so that a driver built with an older `<dos64/driver.h>` keeps working on a newer kernel. Besides the fields that
+`dos64k_add_char_device` reads, it reads these, each of which may be NULL:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`ioctl`
+|The device's IOCTL functions, which a program asks for with `dos64_ioctl` on a handle of the device, as INT 21h
+AX=4402h and AX=4403h asked a DOS device driver. `function` is `DOS64_IOCTL_READ_CONTROL`, to fill up to `length` bytes
+of `buffer` from the device's control channel, or `DOS64_IOCTL_WRITE_CONTROL`, to take the `length` bytes at `buffer`,
+at most 64 KB either way. What the bytes mean is the device's: a driver documents the structures it reads and gives, so
+that its programs can set it up and ask it how it is, apart from the data it reads and writes. It returns the bytes read
+or taken, or a negated `DOS64_E_*` code, which the program gets: `DOS64_E_INVALID_FUNCTION` for a function it does not
+take, as later versions may bring others. A device with this function has `DOS64_DEVICE_IOCTL` in its device
+information; one without gives `DOS64_E_INVALID_FUNCTION` for both, as before.
+
+|`open`
+|Called when a program opens the device by its name: 0 lets it, a negated `DOS64_E_*` code refuses it, and the program's
+open fails with that code, as a device that only one program may use at a time refuses a second.
+
+|`close`
+|Called when what an open made is closed: when its last handle goes, as a program ends or closes it, so that each
+`open` the device let has its `close`, however many handles a program duplicated or a child inherited.
+|===
+
+The kernel calls the three functions in the system call of the program, as it calls `read` and `write`: `buffer` is
+the program's own, which the kernel has checked, and they may wait. The handles every program starts with, its
+console, `AUX` and `PRN`, are not opened by name, so a driver that takes one of those names is not told of them.
+
+It came with driver ABI 20: a kernel before it does not load a driver that calls it, and says on the console that the
+driver needs a function it does not have.
+--
+
+Returns::
+0.
+
+Errors::
+As `dos64k_add_char_device`, and `DOS64_E_INVALID_PARAMETER` for a `size` smaller than the structure of driver ABI 19.
+
+See Also::
+`dos64k_add_char_device`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// COUNT$: its IOCTLs read and set a counter that each read increases,
+// and say how many programs have it open.
+typedef struct
+{
+    uint32_t count;
+    uint32_t opened;
+} count_state;
+
+static count_state state;
+
+static int64_t count_read(void *context, void *buffer, size_t length)
+{
+    (void)context;
+    (void)buffer;
+    (void)length;
+    state.count++;
+    return 0;
+}
+
+static int64_t count_ioctl(void *context, unsigned function,
+                           void *buffer, size_t length)
+{
+    (void)context;
+
+    if(length < sizeof(state)) return -DOS64_E_INVALID_DATA;
+
+    if(function == DOS64_IOCTL_READ_CONTROL)
+    {
+        *(count_state *)buffer = state;
+        return sizeof(state);
+    }
+
+    if(function == DOS64_IOCTL_WRITE_CONTROL)
+    {
+        state.count = ((const count_state *)buffer)->count;
+        return sizeof(state);
+    }
+
+    return -DOS64_E_INVALID_FUNCTION;
+}
+
+static int count_open(void *context)
+{
+    (void)context;
+    state.opened++;
+    return 0;
+}
+
+static void count_close(void *context)
+{
+    (void)context;
+    state.opened--;
+}
+
+static const dos64_char_device count = {
+    .name  = "COUNT$",
+    .read  = count_read,
+    .ioctl = count_ioctl,
+    .open  = count_open,
+    .close = count_close,
+};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_add_char_device_size(&count, sizeof(count));
 }
 ----
 
