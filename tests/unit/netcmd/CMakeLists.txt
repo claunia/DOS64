@@ -16,14 +16,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for the NET program's Wi-Fi words and lists (apps/net/wifi.c), built for the host from NET's own source,
-# and of the edits of NET.CFG that NET JOIN /SAVE and NET FORGET make with lib/wificfg.
+# Unit tests for the NET program's Wi-Fi words and lists (apps/net/wifi.c) and its names of network drives
+# (apps/net/netname.c), built for the host from NET's own sources, and of the edits of NET.CFG that NET JOIN /SAVE and
+# NET FORGET make with lib/wificfg.
 
 set(net "${PROJECT_SOURCE_DIR}/apps/net")
 
 set(wificfg "${PROJECT_SOURCE_DIR}/lib/wificfg")
 
-dos64_add_unit_test(netcmd_tests SOURCES saved_tests.cpp wifi_tests.cpp "${net}/wifi.c" "${wificfg}/src/edit.c"
-                                         "${wificfg}/src/line.c"
+dos64_add_unit_test(netcmd_tests SOURCES netname_tests.cpp saved_tests.cpp wifi_tests.cpp "${net}/netname.c"
+                                         "${net}/wifi.c" "${wificfg}/src/edit.c" "${wificfg}/src/line.c"
                     LIBRARIES dos64_base)
 target_include_directories(netcmd_tests PRIVATE "${net}" "${wificfg}/include" "${PROJECT_SOURCE_DIR}/kernel/include")

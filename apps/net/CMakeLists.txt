@@ -26,6 +26,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(net
     net.c
     netcfg.c
+    netname.c
     wifi.c
     wifi_cmd.c
     wifi_ui.c

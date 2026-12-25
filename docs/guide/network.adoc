@@ -597,6 +597,7 @@ IPHONE UNPAIR
 The iPhone forgets this computer, and DOS64 deletes its pairing from \DOS64\LOCKDOWN. To share the iPhone's
 connection again, pair it again. For IPHONE's other uses, type `HELP IPHONE`.
 
+[[network-smb]]
 === Using the Files of Other Computers
 
 indexterm:[network drive]
@@ -607,7 +608,9 @@ share PUBLIC of the computer FILESRV. DOS64 connects a share to a drive letter, 
 any other drive: DIR, COPY, EDIT and all your programs, DOS programs too, work on its files.
 
 The computers speak SMB with each other, the protocol of Windows' file sharing. DOS64 speaks every version Windows
-and Samba use, with the signing and encryption they ask for.
+and Samba use, with the signing and encryption they ask for. UNIX servers share theirs with NFS instead (see
+<<network-unix>>), and Macintosh computers with AFP; how you name a share tells DOS64 which of them it is (see
+<<network-names>>).
 
 ==== Loading the Network Client
 
@@ -677,7 +680,7 @@ NET VIEW \\FILESRV
 ----
 
 NET VIEW lists each share with its type, Disk for a directory or Print for a printer, and its comment. DOS64 does not
-list the computers of the network: you name the computer.
+list the computers of the network: you name the computer. It can also be named as a URL: `NET VIEW smb://FILESRV`.
 
 ==== Connecting a Network Drive
 
@@ -710,6 +713,9 @@ Drive Z: is now connected to \\FILESRV\PUBLIC.
 
 The command completed successfully.
 ----
+* The share can also be named as a URL, with slashes: `NET USE F: smb://FILESRV/PUBLIC` connects the same share, and
+NET USE lists it as `\\FILESRV\PUBLIC`. Such a URL has no port, as DOS64 reaches Windows servers on port 445, and no
+user, which /USER: gives.
 * To connect as another user than the one you logged on as, add /USER: and the user, and a question mark for the
 password: `NET USE F: \\FILESRV\DATA ? /USER:OFFICE\ANNA`.
 * The drive letters you can use go from C: to the one CONFIG.SYS's LASTDRIVE= gives, Z: unless it says otherwise.
@@ -845,6 +851,7 @@ C:\DOS64\NFS.IFS loaded.
 
 NFS.IFS needs the network: load the network card's driver too, as the first sections of this chapter tell.
 
+[[network-unix-who]]
 ==== Telling the Server Who You Are
 
 indexterm:[NFS.INI]
@@ -890,8 +897,8 @@ C:\>NET USE N: 10.0.2.100:/export
 The command completed successfully.
 ----
 
-The export can also be named as a URL: `NET USE N: nfs://10.0.2.100/export` connects the same export. Then use the
-drive as any other:
+The export can also be named as a URL: `NET USE N: nfs://10.0.2.100/export` connects the same export. Such a URL has
+no port: NFS.INI's `Port=` gives one (see <<network-unix-who>>). Then use the drive as any other:
 
 ----
 C:\>DIR N:\
@@ -909,7 +916,7 @@ NET USE alone lists the export with the shares, as `server:/export`, and `NET US
 what a server exports, type NET VIEW, the server's name and a colon, as `NET VIEW NAS:`.
 
 An export is reached by its drive letter: names that start with two backslashes, as `\\NAS\PUBLIC`, are the shares of
-Windows servers alone.
+Windows servers alone. The server's name has more than one letter: `C:/export` is a path on drive C:.
 
 ==== Choosing the Version of NFS
 
@@ -979,6 +986,65 @@ With version 4, check `Domain=` and `User=` too.
 
 For what DOS64 tried and what the server answered, read DOS64's log (see <<troubleshooting-log>>): NFS.IFS's lines
 start with `nfs:`.
+
+[[network-names]]
+=== Naming What You Connect
+
+indexterm:[NET USE,names]
+indexterm:[AFP]
+indexterm:[AFP.IFS]
+NET USE takes the name of a share, an export or a volume in six forms, and no others. The form tells DOS64 which kind
+of server it is, and so which of its network clients connects the drive; that client must be loaded:
+
+[cols="2,2,1"]
+|===
+|Name |What it is |Client
+
+|`\\server\share` +
+`smb://server/share`
+|A share of a Windows computer, of Samba or of another DOS64 (see <<network-smb>>)
+|SMB.IFS
+
+|`server:/export` +
+`nfs://server/export`
+|An export of a UNIX server, with a slash after the colon (see <<network-unix>>)
+|NFS.IFS
+
+|`server:volume` +
+`afp://server/volume`
+|A volume of a Macintosh, or of a server for Macintosh computers, with no slash after the colon
+|AFP.IFS
+|===
+
+The server is named by its name, which DNS resolves, or by its address. Its name has more than one letter: `C:DATA` is
+a path on drive C:, never a server's volume. A name of two backslashes is a Windows share's alone, in NET USE and in
+every command; exports and volumes are reached only by the drive letters NET USE gives them. Any other form, such as
+`//server/share` or `ftp://server/share`, is refused, and NET says why.
+
+For example, to connect the volume Projects of the Macintosh server MACSRV as drive M:, type:
+
+----
+NET USE M: MACSRV:Projects
+----
+
+The `afp://` form is Apple's address of a volume, in full. Besides the server and the volume, it may give the user,
+the logon method after `;AUTH=` and the port after the server, but never the password, which you give after the name,
+or have NET ask for with a question mark:
+
+----
+NET USE M: afp://alice;AUTH=DHX2@files.example.com:548/Projects ?
+----
+
+connects as alice, logging on with DHX2, to port 548 of files.example.com and its volume Projects. A character DOS
+cannot type, or a blank in a method's name, is written `%` and two hexadecimal digits for each of its UTF-8 bytes:
+`;AUTH=2-Way%20Randnum%20exchange`. COMMAND.COM takes `%` for its variables, so type each `%` twice, at the prompt
+as in a batch file: `NET USE M: afp://alice;AUTH=2-Way%%20Randnum%%20exchange@files.example.com/Projects ?`. Without a
+user, a method or a port, `afp://files.example.com/Projects` connects as
+the user you logged on as, with the strongest method both computers know, to port 548.
+
+NET VIEW, NET TIME and NET PASSWORD name a server alone in the same way: `\\server` or `smb://server`, `server:` or
+`nfs://server` (NET VIEW only), and `afp://server`. When the client a name needs is not loaded, NET says `Error 280`
+and which one to load: SMB.IFS, NFS.IFS or AFP.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
 
 === Sharing Your Files with Other Computers
 

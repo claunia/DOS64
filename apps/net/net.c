@@ -23,12 +23,13 @@
  * NET USE lists the network drives; NET USE drive: \\server\share [password | ?] [/USER:[domain\]name] connects one,
  * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one: each a drive, or a
  * printer \DEV\LPTn, attached to SMB.IFS, the SMB client's file system driver, with OS/2's DosFSAttach, which the
- * kernel gives NET LOGON's logon. NET USE drive: server:/export attaches an NFS export to NFS.IFS instead, and /DELETE
- * detaches a drive from the driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as when it
- * names none, and NET LOGOFF disconnects everything. NET VIEW lists a server's shares, or its NFS exports where SMB.IFS
- * cannot, NET PASSWORD changes a password on it, and NET TIME shows its clock and sets this one's, each a function of
- * SMB.IFS sent with OS/2's DosFSCtl, given NET LOGON's logon too. NET CONFIG shows the workstation; NET START and NET
- * STOP start and stop the workstation, which is the kernel's and always there, and NET START SERVER and NET STOP SERVER
+ * kernel gives NET LOGON's logon. The name's form tells the client (netname.c): \\server\share and smb:// are
+ * SMB.IFS's, server:/export and nfs:// NFS.IFS's, server:volume and afp:// AFP.IFS's; /DELETE detaches a drive from the
+ * driver DosQueryFSAttach says has it. NET LOGON gives the user NET USE connects as when it names none, and NET LOGOFF
+ * disconnects everything. NET VIEW lists a server's shares, exports or volumes, NET PASSWORD changes a password on it,
+ * and NET TIME shows its clock and sets this one's, each a function of the server's client sent with OS/2's DosFSCtl,
+ * given NET LOGON's logon too. NET CONFIG shows the workstation; NET START and NET STOP start and stop the
+ * workstation, which is the kernel's and always there, and NET START SERVER and NET STOP SERVER
  * the SMB server, \DOS64\SERVER.EXE, a TSR that NET runs and asks to unload through its multiplex service; NET SHARE
  * lists, adds and removes the shares of that server, which keeps them in SERVER.INI, and NET USER its accounts. NET
  * SCAN, NET JOIN and NET LEAVE find, join and leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the
@@ -43,6 +44,7 @@
 #include <string.h>
 
 #include "net.h"
+#include "netname.h"
 
 void print_wrapped(const char *line)
 {
@@ -99,11 +101,14 @@ static int error(int64_t code)
             text = "The server asks for what this client does not do, such as an SMB 1 dialect older than NT LM 0.12.";
             break;
         case DOS64_E_NO_REDIRECTOR:
-            text = !strcmp(client, "NFS.IFS") ? "The NFS client is not loaded: load NFS.IFS with IFS= in CONFIG.SYS, "
-                                                "or DEVLOAD."
+            text = !strcmp(client, "NFS.IFS")   ? "The NFS client is not loaded: load NFS.IFS with IFS= in CONFIG.SYS, "
+                                                  "or DEVLOAD."
+                   : !strcmp(client, "AFP.IFS") ? "The AFP client is not loaded: load AFP.IFS with IFS= in CONFIG.SYS, "
+                                                  "or DEVLOAD."
                    : !strcmp(client, "SMB.IFS")
                        ? "The network client is not loaded: load SMB.IFS with IFS= in CONFIG.SYS, or DEVLOAD."
-                       : "No network client is loaded: load SMB.IFS or NFS.IFS with IFS= in CONFIG.SYS, or DEVLOAD.";
+                       : "No network client is loaded: load SMB.IFS, NFS.IFS or AFP.IFS with IFS= in CONFIG.SYS, or "
+                         "DEVLOAD.";
             break;
         default:
             text = "An error occurred.";
@@ -125,6 +130,9 @@ bool option(const char *argument, const char *name)
     return (argument[0] == '/' || argument[0] == '-') && !dos64_strnicmp(argument + 1, name, length) &&
            (argument[1 + length] == '\0' || argument[1 + length] == ':');
 }
+
+/** Whether @p argument is a switch, /name or -name: //server/share is a name, refused as one, not a switch. */
+static bool is_switch(const char *argument) { return argument[0] == '-' || (argument[0] == '/' && argument[1] != '/'); }
 
 /** Splits [domain\]name into @p use's domain and user. */
 static void user_of(const char *text, dos64_net_use *use)
@@ -191,33 +199,6 @@ void ask_password(const char *prompt, char *password, size_t size)
     puts("");
 }
 
-/** Whether @p name starts with "nfs://", NFS's URL. */
-static bool is_nfs_url(const char *name) { return !dos64_strnicmp(name, "nfs://", 6); }
-
-/**
- * Whether @p name is an NFS export: server:/export, a server of more than one character (a name, an IPv4 address, or
- * an IPv6 one in brackets), a colon, and a slash, where "C:/" is a drive's path; or nfs://server/export.
- */
-static bool is_export(const char *name)
-{
-    if(is_nfs_url(name)) return name[6] && name[6] != '/' && strchr(name + 6, '/');
-
-    const char *colon = name[0] == '[' ? strchr(name, ']') : name;
-
-    if(!colon) return false;
-
-    colon = strchr(colon, ':');
-    return colon && colon - name > 1 && colon[1] == '/' && name[0] != '\\' && name[0] != '/';
-}
-
-/** Whether @p name is an NFS server for NET VIEW: server:, of more than one character, or nfs://server. */
-static bool is_nfs_server(const char *name)
-{
-    size_t length = strlen(name);
-
-    return is_nfs_url(name) ? name[6] && name[6] != '/' : length > 2 && name[length - 1] == ':' && name[0] != '\\';
-}
-
 /** The printer LPTn or LPTn: names, 1 for LPT1, or 0 when it names none. */
 static unsigned printer_of(const char *name)
 {
@@ -262,6 +243,7 @@ static int use(int argc, char **argv)
     const char   *drive = NULL, *unc = NULL, *password = NULL, *user = NULL;
     bool          remove = false;
     dos64_net_use request;
+    netname       name;
 
     memset(&request, 0, sizeof(request));
     request.size = sizeof(request);
@@ -276,24 +258,37 @@ static int use(int argc, char **argv)
             user = strchr(a, ':') ? strchr(a, ':') + 1 : "";
         else if(option(a, "YES") || option(a, "Y") || option(a, "NO") || option(a, "N") || option(a, "SAVEPW"))
             continue;
-        else if(a[0] == '/' || a[0] == '-')
+        else if(is_switch(a))
         {
             printf("Error: unknown option %s.\n", a);
             return 1;
         }
         else if(!drive && !unc && (!strcmp(a, "*") || (a[1] == ':' && a[2] == '\0') || printer_of(a)))
             drive = a;
-        else if(!unc && (a[0] == '\\' || is_export(a)))
+        else if(!unc)
+        {
+            // One of the six forms, which tells the client; any other is refused, saying why.
+            netname_status status = netname_parse(a, &name);
+
+            if(status != NETNAME_OK)
+            {
+                char line[512];
+
+                print_wrapped(netname_message(status, a, false, line, sizeof(line)));
+                return 1;
+            }
+
             unc = a;
+        }
         else if(unc && !password)
             password = a;
         else
         {
             puts("Error: the syntax of this command is\n"
-                 "NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
-                 "        [/USER:[domain\\]name]\n"
-                 "NET USE [drive: | *] server:/export | nfs://server/export\n"
-                 "NET USE drive: | LPTn: /DELETE");
+                 "NET USE [drive: | * | LPTn:] [name [password | ?]] [/USER:[domain\\]name]\n"
+                 "NET USE drive: | LPTn: /DELETE\n"
+                 "name: \\\\server\\share or smb://server/share (SMB), server:/export or\n"
+                 "nfs://server/export (NFS), server:volume or afp://server/volume (AFP)");
             return 1;
         }
     }
@@ -330,21 +325,20 @@ static int use(int argc, char **argv)
 
     if(!unc) return error(-DOS64_E_BAD_NETWORK_PATH);
 
-    // An NFS export goes to NFS.IFS, a UNC name to SMB.IFS.
-    bool        nfs = is_export(unc);
-    const char *fsd = nfs ? NFS_FSD : SMB_FSD;
+    // The name's form tells its client: SMB.IFS, NFS.IFS or AFP.IFS.
+    const char *fsd = netname_fsd(name.client);
 
-    client = nfs ? "NFS.IFS" : "SMB.IFS";
+    client = netname_driver(name.client);
 
-    if(nfs && printer)
+    if(name.client != NETNAME_SMB && printer)
     {
-        puts("Error: an NFS export cannot be a printer.");
+        printf("Error: an %s name cannot be a printer: only SMB's printer shares are.\n", fsd);
         return 1;
     }
 
     request.drive   = drive && *drive != '*' && !printer ? (uint8_t)((drive[0] | 0x20) - 'a' + 1) : 0;
     request.printer = (uint8_t)printer;
-    strncpy(request.unc, unc, sizeof(request.unc) - 1);
+    strncpy(request.unc, name.name, sizeof(request.unc) - 1);
 
     if(user) user_of(user, &request);
 
@@ -520,14 +514,42 @@ static int64_t fsd_fsctl(const char *fsd, uint32_t function, void *parameters, u
                         DOS64_FSCTL_FSDNAME);
 }
 
-/** The same, to SMB.IFS. */
-static int64_t net_fsctl(uint32_t function, void *parameters, uint32_t parameters_size, void *data, uint32_t data_size,
-                         uint32_t *data_length)
-{ return fsd_fsctl(SMB_FSD, function, parameters, parameters_size, data, data_size, data_length); }
-
 /** Whether the network client @p fsd is loaded: DosFSCtl finds a redirector of its name. */
 static bool client_loaded(const char *fsd)
 { return fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_SERVER_TIME, NULL, 0, NULL, 0, NULL) != -DOS64_E_NO_REDIRECTOR; }
+
+/**
+ * Reads @p text as a server for NET VIEW, NET TIME or NET PASSWORD into @p server: false, with the reason told, when
+ * it is not one; and when it is one of a client in @p refused's, which has no such function, said with @p what.
+ */
+static bool server_of(const char *text, netname *server, netname_client refused, const char *what)
+{
+    char           line[512];
+    netname_status status = netname_server(text, server);
+
+    if(status != NETNAME_OK)
+    {
+        print_wrapped(netname_message(status, text, true, line, sizeof(line)));
+        return false;
+    }
+
+    if(server->client == refused)
+    {
+        snprintf(line, sizeof(line), "Error: %s is an %s server's name, and %s has no %s.", text,
+                 netname_fsd(server->client), netname_fsd(server->client), what);
+        print_wrapped(line);
+        return false;
+    }
+
+    return true;
+}
+
+/** Whether @p text names a server rather than being a user or a password: \\server, or one of the URLs. */
+static bool names_server(const char *text)
+{
+    return text[0] == '\\' || !dos64_strnicmp(text, "smb://", 6) || !dos64_strnicmp(text, "nfs://", 6) ||
+           !dos64_strnicmp(text, "afp://", 6);
+}
 
 /** The server of the first SMB network drive, as "\\\\server" in @p out: NULL when there is none. */
 static const char *first_server(char *out, size_t size)
@@ -559,6 +581,7 @@ static int net_time(int argc, char **argv)
     const char *server = NULL;
     bool        set = false, yes = false;
     char        first[260];
+    netname     named = {.client = NETNAME_SMB};
 
     for(int i = 0; i < argc; i++)
     {
@@ -566,7 +589,14 @@ static int net_time(int argc, char **argv)
             set = true;
         else if(option(argv[i], "YES") || option(argv[i], "Y"))
             yes = true;
-        else if(argv[i][0] == '\\')
+        else if(is_switch(argv[i]))
+        {
+            printf("Error: unknown option %s.\n", argv[i]);
+            return 1;
+        }
+        else if(!server_of(argv[i], &named, NETNAME_NFS, "clock NET can read"))
+            return 1;
+        else
             server = argv[i];
     }
 
@@ -580,18 +610,20 @@ static int net_time(int argc, char **argv)
     char     name[260];
     uint64_t filetime;
 
-    snprintf(name, sizeof(name), "%s", server);
+    // \\server and smb://server go to SMB.IFS as \\server, afp://server to AFP.IFS as it was typed.
+    snprintf(name, sizeof(name), "%s", named.name[0] ? named.name : server);
+    client = netname_driver(named.client);
 
-    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_SERVER_TIME, name, (uint32_t)strlen(name) + 1, &filetime,
-                          sizeof(filetime), NULL);
+    int64_t r = fsd_fsctl(netname_fsd(named.client), DOS64_FSCTL_FUNC_NET_SERVER_TIME, name, (uint32_t)strlen(name) + 1,
+                          &filetime, sizeof(filetime), NULL);
 
     if(r < 0) return error(r);
 
     dos64_time t;
 
     date_of(filetime, &t);
-    printf("Current time at %s%s is %02u-%02u-%04u %02u:%02u:%02u\n", server[0] == '\\' ? "" : "\\\\", server, t.month,
-           t.day, t.year, t.hour, t.minute, t.second);
+    printf("Current time at %s is %02u-%02u-%04u %02u:%02u:%02u\n", server, t.month, t.day, t.year, t.hour, t.minute,
+           t.second);
 
     if(set)
     {
@@ -613,22 +645,28 @@ static int view(int argc, char **argv)
 {
     dos64_net_use request;
     const char   *server = NULL;
+    netname       named;
 
     memset(&request, 0, sizeof(request));
     request.size = sizeof(request);
 
     for(int i = 0; i < argc; i++)
-        if(argv[i][0] == '\\' || is_nfs_server(argv[i]))
-            server = argv[i];
-        else if(option(argv[i], "USER"))
+        if(option(argv[i], "USER"))
             user_of(strchr(argv[i], ':') ? strchr(argv[i], ':') + 1 : "", &request);
-        else if(!option(argv[i], "YES") && !option(argv[i], "Y"))
+        else if(option(argv[i], "YES") || option(argv[i], "Y"))
+            continue;
+        else if(is_switch(argv[i]) || server)
         {
             puts("Error: the syntax of this command is\n"
-                 "NET VIEW \\\\computer [/USER:[domain\\]name]\n"
-                 "NET VIEW server: | nfs://server");
+                 "NET VIEW \\\\computer | smb://computer [/USER:[domain\\]name]\n"
+                 "NET VIEW server: | nfs://server\n"
+                 "NET VIEW afp://server [/USER:name]");
             return 1;
         }
+        else if(!server_of(argv[i], &named, NETNAME_NONE, ""))
+            return 1;
+        else
+            server = argv[i];
 
     // DOS64 has no browser to list the workgroup's computers: only a computer's shares.
     if(!server)
@@ -637,18 +675,18 @@ static int view(int argc, char **argv)
         return 1;
     }
 
-    snprintf(request.unc, sizeof(request.unc), "%s", server);
+    // \\computer and smb://computer go to SMB.IFS as \\computer; NFS's and AFP's names as they were typed.
+    snprintf(request.unc, sizeof(request.unc), "%s", named.name);
 
     // 256 shares at first, and all of them when the server has more.
     static dos64_net_share first_shares[256];
     dos64_net_share       *shares = first_shares;
     uint32_t               length = 0;
 
-    // \\computer is an SMB server's alone; server: and nfs://server are an NFS server's, whose exports NFS.IFS lists.
-    bool        nfs = server[0] != '\\';
-    const char *fsd = nfs ? NFS_FSD : SMB_FSD;
+    // The name's form tells the client: NFS.IFS lists an NFS server's exports, AFP.IFS an AFP server's volumes.
+    const char *fsd = netname_fsd(named.client);
 
-    client = nfs ? "NFS.IFS" : "SMB.IFS";
+    client = netname_driver(named.client);
 
     int64_t r =
         fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
@@ -707,10 +745,20 @@ static int password(int argc, char **argv)
     memset(&change, 0, sizeof(change));
     change.size = sizeof(change);
 
+    netname server = {.client = NETNAME_SMB};
+
     for(int i = 0; i < argc; i++)
-        if(argv[i][0] == '\\')
+        if(names_server(argv[i]))
         {
-            strncpy(change.server, argv[i], sizeof(change.server) - 1);
+            if(named || !server_of(argv[i], &server, NETNAME_NFS, "passwords NET can change"))
+            {
+                if(named) puts("Error: name one computer.");
+
+                memset(&change, 0, sizeof(change));
+                return 1;
+            }
+
+            strncpy(change.server, server.name, sizeof(change.server) - 1);
             named = true;
         }
         else if(option(argv[i], "DOMAIN"))
@@ -767,7 +815,11 @@ static int password(int argc, char **argv)
         }
     }
 
-    int64_t r = net_fsctl(DOS64_FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL);
+    // \\computer and smb://computer to SMB.IFS, afp://server to AFP.IFS.
+    client = netname_driver(server.client);
+
+    int64_t r =
+        fsd_fsctl(netname_fsd(server.client), DOS64_FSCTL_FUNC_NET_PASSWORD, &change, sizeof(change), NULL, 0, NULL);
 
     memset(&change, 0, sizeof(change));
 
@@ -1178,15 +1230,19 @@ static int stop(int argc, char **argv)
 static void help(const char *command)
 {
     if(command && !dos64_stricmp(command, "USE"))
-        puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
-             "        [/USER:[domain\\]name]\n"
-             "NET USE [drive: | *] server:/export | nfs://server/export\n"
+        puts("NET USE [drive: | * | LPTn:] [name [password | ?]] [/USER:[domain\\]name]\n"
              "NET USE drive: | LPTn: /DELETE\n"
              "\n"
              "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:,\n"
-             "disconnects one, or alone lists them. Without /USER:, the user NET LOGON gave\n"
-             "is used. server:/export or nfs://server/export connects an NFS export,\n"
-             "through NFS.IFS, as the user NFS.INI gives.");
+             "disconnects one, or alone lists them. The name has one of six forms, which\n"
+             "tells the network client that connects it:\n"
+             "  \\\\server\\share or smb://server/share    an SMB share, through SMB.IFS\n"
+             "  server:/export or nfs://server/export   an NFS export, through NFS.IFS\n"
+             "  server:volume or afp://server/volume    an AFP volume, through AFP.IFS\n"
+             "A server's name has more than one letter. An afp:// name may give the user,\n"
+             "the logon method and the port, never the password, as\n"
+             "afp://user;AUTH=method@server:port/volume. Without /USER:, the user NET LOGON\n"
+             "gave is used; NFS.IFS connects as the user NFS.INI gives.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
@@ -1220,17 +1276,21 @@ static void help(const char *command)
              "one. /ENCRYPT has clients encrypt what they send and receive. The server must\n"
              "be running (NET START SERVER); what changes is kept in \\DOS64\\SERVER.INI.");
     else if(command && !dos64_stricmp(command, "VIEW"))
-        puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
+        puts("NET VIEW \\\\computer | smb://computer [/USER:[domain\\]name]\n"
              "NET VIEW server: | nfs://server\n"
+             "NET VIEW afp://server [/USER:name]\n"
              "\n"
              "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.\n"
-             "server: or nfs://server lists an NFS server's exports, through NFS.IFS.");
+             "server: or nfs://server lists an NFS server's exports, through NFS.IFS, and\n"
+             "afp://server an AFP server's volumes, through AFP.IFS.");
     else if(command && !dos64_stricmp(command, "PASSWORD"))
         puts("NET PASSWORD [oldpassword [newpassword]]\n"
              "NET PASSWORD \\\\computer [[domain\\]user [oldpassword [newpassword]]]\n"
              "\n"
              "Changes a password on a computer: by default, the user NET LOGON gave on the\n"
-             "computer of the first network drive. Passwords not given are asked for.");
+             "computer of the first network drive. Passwords not given are asked for.\n"
+             "The computer may be named smb://computer too, or afp://server for an AFP\n"
+             "server, through AFP.IFS.");
     else if(command && !dos64_stricmp(command, "SCAN"))
         puts("NET SCAN [interface] [/LIST]\n"
              "\n"
@@ -1263,10 +1323,11 @@ static void help(const char *command)
              "Leaves the Wi-Fi network joined. /INTERFACE:n names the Wi-Fi interface, the\n"
              "first by default.");
     else if(command && !dos64_stricmp(command, "TIME"))
-        puts("NET TIME [\\\\computer] [/SET [/YES]]\n"
+        puts("NET TIME [\\\\computer | smb://computer | afp://server] [/SET [/YES]]\n"
              "\n"
              "Shows a computer's clock, that of the first network drive's by default,\n"
-             "and with /SET sets this one's.");
+             "and with /SET sets this one's. afp://server asks an AFP server, through\n"
+             "AFP.IFS.");
     else
         puts("NET commands:\n"
              "\n"

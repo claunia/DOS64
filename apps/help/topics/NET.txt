@@ -1,7 +1,8 @@
 .topic NET
 .title NET
 Connects drive letters and printers to the shares of other computers, and
-drive letters to NFS servers' exports, and runs DOS64's SMB server: its
+drive letters to NFS servers' exports and AFP servers' volumes, and runs
+DOS64's SMB server: its
 shares, its accounts, starting and stopping it. It also logs on, changes
 passwords and reads a server's clock, and finds, joins and leaves Wi-Fi
 networks.
@@ -10,26 +11,36 @@ NET command [options]
 NET HELP [command]
 NET command /?
 
-Client commands, which need the network client, SMB.IFS, or for NFS
-exports the NFS client, NFS.IFS:
-  NET USE [drive: | * | LPTn:] [\\computer\share [password | ?]]
+Client commands, which need the network client of the server: SMB.IFS,
+the NFS client NFS.IFS for NFS exports, or AFP.IFS for AFP volumes:
+  NET USE [drive: | * | LPTn:] [name [password | ?]]
           [/USER:[domain\]name]
-  NET USE [drive: | *] server:/export | nfs://server/export
   NET USE drive: | LPTn: /DELETE
       Connects a share to a drive letter, or a printer share to LPT1: to
-      LPT3:, or an NFS export to a drive letter, disconnects one, or alone
-      lists them. * takes the highest free letter.
+      LPT3:, disconnects one, or alone lists them. * takes the highest
+      free letter.
+  name
+      The share, in one of six forms, which tell the client:
+        \\server\share          An SMB share, through SMB.IFS.
+        smb://server/share
+        server:/export          An NFS export, through NFS.IFS.
+        nfs://server/export
+        server:volume           An AFP volume, through AFP.IFS.
+        afp://server/volume
   NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
       Gives the user NET USE connects as.
   NET LOGOFF [/YES]
       Disconnects every network drive and printer, and forgets the user.
-  NET VIEW \\computer [/USER:[domain\]name]
+  NET VIEW \\computer | smb://computer [/USER:[domain\]name]
   NET VIEW server: | nfs://server
-      Lists a computer's shares, or its NFS exports.
+  NET VIEW afp://server [/USER:name]
+      Lists a computer's shares, an NFS server's exports, or an AFP
+      server's volumes.
   NET PASSWORD [oldpassword [newpassword]]
   NET PASSWORD \\computer [[domain\]user [oldpassword [newpassword]]]
-      Changes a password on a computer.
-  NET TIME [\\computer] [/SET [/YES]]
+      Changes a password on a computer, which may be named smb://computer
+      too, or afp://server for an AFP server.
+  NET TIME [\\computer | smb://computer | afp://server] [/SET [/YES]]
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
       Shows the workstation's settings and its redirectors, SMB.IFS and
@@ -88,14 +99,37 @@ connects to servers by name, which DNS resolves, or by IPv4 address, on
 TCP port 445. It speaks SMB 1 (NT LM 0.12), SMB 2 and SMB 3, with signing
 and encryption when the server asks for them, and logs on with NTLMv2.
 
+Network names:
+NET USE takes the six forms above, and no others; the form says which
+client connects the drive. A server is named by its name, which DNS
+resolves, or its IPv4 address, and always has more than one letter: C:DIR
+is a path on drive C:, never a server's. \\server\share is an SMB share's
+name alone, in NET USE and in every command. smb://server/share is the
+same as \\server\share, listed as that; SMB.IFS connects to port 445, so
+an smb:// name has no port, and no user, which /USER: gives. Any other
+form is refused, saying why.
+
 NET USE drive: server:/export connects an export of an NFS server through
 <NFS.IFS>: the server's name or address, a colon, and the export's path as
 the server names it, as NET USE N: nas:/srv/nfs; nfs://server/export, as
-nfs://nas.example.org/srv/nfs, is the same. \\computer\share is an SMB
-share's name alone, never an NFS export's. NFS has no logon: the
+nfs://nas.example.org/srv/nfs, is the same; an nfs:// name has no port,
+which NFS.INI's Port= gives. NFS has no logon: the
 user and groups the server trusts are those of <NFS.INI>, and NET USE's
 password and /USER: are not used. NET USE alone lists the export as
 server:/export, and NET USE N: /DELETE disconnects it, as a share.
+
+NET USE drive: server:volume connects a volume of an AFP server, a
+Macintosh or a server for Macintosh computers, through AFP.IFS: the
+server, a colon and the volume's name, without a slash, as NET USE M:
+macsrv:Projects. afp://server/volume is the same, and is Apple's AFP URL
+in full: it may give the user, the logon method after ;AUTH= and the
+port, as afp://alice;AUTH=DHX2@files.example.com:548/Projects, never the
+password, which is given after the name or asked for with ?. A character
+DOS cannot type, or a blank in a method's name, is written %XX, each of
+its UTF-8 bytes in hexadecimal: ;AUTH=2-Way%20Randnum%20exchange. As
+COMMAND.COM takes % for its variables, each % is typed twice at the
+prompt and in batch files: ;AUTH=2-Way%%20Randnum%%20exchange. Without
+AFP.IFS loaded, NET says the AFP client is not loaded.
 
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
@@ -122,9 +156,10 @@ but keeps the logon.
 
 NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
 NET VIEW server: or nfs://server asks NFS.IFS for an NFS server's exports,
-each listed by its path with the computers it is offered to. NET PASSWORD
-and NET TIME, which NFS does not have, use the computer of the first
-network drive connected to a share when none is named. NET TIME /SET asks
+each listed by its path with the computers it is offered to, and NET VIEW
+afp://server asks AFP.IFS for an AFP server's volumes. NET PASSWORD and
+NET TIME, which NFS does not have, use the computer of the first network
+drive connected to a share when none is named. NET TIME /SET asks
 before setting the clock, unless /YES is given; DOS64 has no time zone and
 takes the server's time as it is.
 
@@ -249,6 +284,18 @@ Related: <SERVER>, <SMB.IFS>, <NFS.IFS>, <NFS.INI>, <IPCONFIG>, <NET.CFG>,
 
   NET USE N: nas:/srv/nfs
     Connects the NFS export /srv/nfs of NAS as drive N:, through NFS.IFS.
+
+  NET USE S: smb://files.example.com/public
+    Connects the share public of files.example.com through SMB.IFS; NET
+    USE lists it as \\files.example.com\public.
+
+  NET USE M: macsrv:Projects
+    Connects the volume Projects of the AFP server MACSRV as drive M:,
+    through AFP.IFS, as the user NET LOGON gave.
+
+  NET USE M: afp://alice;AUTH=DHX2@files.example.com:548/Projects ?
+    Connects the volume Projects of files.example.com's port 548 as user
+    alice, logging on with DHX2 and asking for the password.
 
   NET USE LPT1: \\FILESRV\LASER
     Prints what goes to LPT1 and PRN on the printer share LASER.

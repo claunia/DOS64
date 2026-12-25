@@ -12065,6 +12065,33 @@ disconnected by NET LOGOFF, nor shown by their names, and NET CONFIG said no cli
 one of a remote FSD (FSA_REMOTE), NET LOGON, LOGOFF and WHO need one loaded, and DOS64_SYS_FS_ATTACH shows a remote
 FSD's drive by NET's name of it; only an FSD with FSA_UNC gets NET LOGON's logon and UNC names.
 
+2026-12-25, NET's names of network drives, all six forms (M31's task, the user's rule). NET reads a name with
+`apps/net/netname.c`, which the host's tests compile, and its form alone tells the FSD: two backslashes and `smb://`
+"SMB", `server:/path` and `nfs://` "NFS", `server:volume` and `afp://` "AFP" (schemes without regard to case). A
+server of one letter is a drive (`C:share`, `C:/dir` and `C:\dir` are refused as paths), a server is a name, an IPv4
+address or an IPv6 one in brackets, and anything else is refused by NET with its reason and the six forms: another
+scheme (`ftp://`, `cifs://`), `//server/share`, a single backslash, a lone word, a missing server, share or volume, or
+a name past 259 characters. What each client is sent:
+
+- **`smb://server/share/path` becomes `\\server\share\path`**, slashes made backslashes and those at the end dropped,
+  because SMB.IFS takes UNC names alone; NET USE's list shows that name. SMB.IFS connects to port 445 and has no other,
+  so a port is refused (in `smb://` and in `\\server:port\share`) rather than ignored, and so is a user (`user@`,
+  `domain;user@`), which `/USER:` gives. `%` is not decoded: a UNC name holds the code page's characters, not UTF-8.
+- **NFS's two forms go as typed**, NFS.IFS reading them (above); NET refuses `nfs://`'s port, which NFS.INI's `Port=`
+  gives, and a user, which NFS.INI gives, before NFS.IFS would answer ERROR_BAD_NETWORK_PATH without saying why.
+- **AFP's two forms go as typed**, AFP.IFS reading the URL (D398). NET checks what it can tell without the server: a
+  password in the URL (a colon before the `@`) is refused, never sent; every `%` must be followed by two hexadecimal
+  digits; a port is a number from 1 to 65535. A printer share is SMB's alone. COMMAND.COM expands `%` on the
+  command line as in a batch file (`%2` a parameter, `%%` a `%`), as 4DOS does, so the manuals tell the user to type
+  each `%` of a URL twice; NET sees the URL with single ones.
+
+**NET VIEW, NET TIME and NET PASSWORD** name a server alone in the same forms, settling D398's open question: SMB's
+`\\server` and `smb://server` (sent as `\\server`), NFS's `server:`, `server:/` and `nfs://server`, and AFP's
+`afp://[user[;AUTH=method]@]server[:port]`. `server:` stays NFS's, as above, so AFP's colon form has no server alone:
+`afp://server` names it. NET TIME and NET PASSWORD refuse an NFS server, which has neither, and send AFP's to "AFP"
+with DOS64_SYS_FS_CTL as SMB's go to "SMB"; without a server they still take the first SMB drive's. A client not
+loaded is ERROR_NO_REDIRECTOR (280), and NET names the driver: SMB.IFS, NFS.IFS or AFP.IFS.
+
 ### D398: AFP.IFS is written from Apple's documentation, attaches `server:volume`, and opens data forks only
 
 2026-12-24. M31's AFP client is `AFP.IFS` (FS_NAME "AFP"), a remote FSD on D392's interface beside SMB.IFS and NFS.IFS
@@ -12294,3 +12321,7 @@ the defaults (NET LOGON's user, the strongest method, port 548). **An AppleShare
 beside the user's logon, is asked for when it is needed: when FPOpenVol answers that the volume has a password, `NET
 USE` asks `Password for volume Projects:`, as it asks for a share's password, and tries again with it, up to 8 bytes; a
 volume without one asks nothing, and the logon's password is never sent as the volume's.
+
+2026-12-25, how NET names an AFP server. D397's paragraph of this date settles it: `afp://server` (with the URL's user,
+method and port) in NET VIEW, NET TIME and NET PASSWORD, `server:` remaining NFS's; NET checks an `afp://` name's
+escapes and port and refuses a password in it before AFP.IFS is asked.
