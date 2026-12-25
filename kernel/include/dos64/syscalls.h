@@ -955,7 +955,8 @@ extern "C"
 #define DOS64_BLUETOOTH_DEVICE_PAIRED      0x0100  ///< It is paired with the controller.
 #define DOS64_BLUETOOTH_DEVICE_CONNECTED   0x0200  ///< It is connected to the controller.
 #define DOS64_BLUETOOTH_DEVICE_ENCRYPTED   0x0400  ///< Its connection is encrypted.
-#define DOS64_BLUETOOTH_DEVICE_HEARD 0x0800  ///< The controller heard it since it was turned on: signal and age hold.
+#define DOS64_BLUETOOTH_DEVICE_HEARD   0x0800  ///< The controller heard it since it was turned on: signal and age hold.
+#define DOS64_BLUETOOTH_DEVICE_BATTERY 0x1000  ///< It told its battery's level since DOS64 started: battery holds.
 
     /** A device a controller heard: DOS64_SYS_BLUETOOTH_DEVICES. */
     typedef struct
@@ -968,7 +969,8 @@ extern "C"
         uint32_t device_class;  ///< BR/EDR's 24-bit class of device, with DOS64_BLUETOOTH_DEVICE_CLASS.
         uint32_t age;           ///< Seconds since it was last heard.
         char     name[DOS64_BLUETOOTH_NAME_MAX + 1];  ///< UTF-8, ending with a NUL; empty when it told none.
-        uint8_t  reserved[3];
+        uint8_t  battery;  ///< Its battery's last level, 0 to 100 %, with DOS64_BLUETOOTH_DEVICE_BATTERY; else 0.
+        uint8_t  reserved[2];
     } dos64_bluetooth_device;
 
 /// Where an address comes from, in dos64_bluetooth_address's type.
