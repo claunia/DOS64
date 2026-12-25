@@ -223,6 +223,9 @@ build build/ramdisk.obj: cc ramdisk/ramdisk.c
   cflags = -O2 -Wall -mgeneral-regs-only
 build ramdisk/ramdisk.sys: linkdriver build/ramdisk.obj
 
+build build/snake.obj: cc snake/snake.c
+build snake/snake.exe: link build/snake.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
@@ -234,5 +237,6 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $
     ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe service/service.exe $
-    service/caller.exe chardev/timer.sys chardev/timer.exe ramdisk/ramdisk.sys
+    service/caller.exe chardev/timer.sys chardev/timer.exe ramdisk/ramdisk.sys $
+    snake/snake.exe
 default all

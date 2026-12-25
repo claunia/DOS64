@@ -518,6 +518,9 @@ list(APPEND sdk_samples
 list(APPEND sdk_samples ping/PING.EXE chat/CHAT.EXE netuse/NETUSE.EXE sniffer/SNIFFER.EXE snap/SNAP.EXE
      service/SERVICE.EXE service/CALLER.EXE chardev/TIMER.SYS chardev/TIMER.EXE ramdisk/RAMDISK.SYS)
 
+# The games and the C++ sample.
+list(APPEND sdk_samples snake/SNAKE.EXE)
+
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
 add_dependencies(sdk-program-samples sdk-host-nasm)

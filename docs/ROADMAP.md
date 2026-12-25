@@ -2568,7 +2568,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Games
 
-- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
+- [x] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
       and let go (M20's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
       and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
 - [ ] `dice`: a game of five dice in text mode, played with the keys and the mouse

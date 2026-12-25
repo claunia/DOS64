@@ -203,6 +203,10 @@ it, sets it and times a wait with it.
 `ramdisk`:: `RAMDISK.SYS`, a driver of a block device: a disk in memory, of the size its `DEVICE=` line gives in
 kilobytes, which it formats with FAT as it loads, and which gets the next free drive letter.
 
+`snake`:: A simplified Snake in VGA's 320 by 200 mode: the keyboard's presses and releases as a game takes them, the
+arrows turning the snake and Space held making it run, the microsecond clock pacing it, a beep when it eats and a
+falling tone through an audio stream that never waits when it crashes.
+
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 

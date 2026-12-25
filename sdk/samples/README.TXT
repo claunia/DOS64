@@ -226,6 +226,14 @@ RAMDISK   RAMDISK.SYS, a driver of a block device: a disk in memory,
           DEVICE=C:\DEV\SAMPLES\RAMDISK\RAMDISK.SYS 4096 in CONFIG.SYS.
           <dos64/driver.h>: dos64k_add_block_device, dos64k_alloc.
 
+Games
+SNAKE     A simplified Snake in 320x200: the arrows turn it, and it runs
+          while Space is held. Each press and release, the clock pacing
+          it, beeps and a sound through a stream.
+          dos64_keyboard_raw, dos64_keyboard_keys, dos64_microseconds,
+          dos64_video_map_screen, dos64_video_present, dos64_beep,
+          dos64_audio_open, dos64_audio_set_option, dos64_audio_write.
+
 Languages
 HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends
           with code 3, for ERRORLEVEL.
