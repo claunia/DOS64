@@ -2418,6 +2418,9 @@ servers and AFP's volumes from AppleShare and macOS servers.
 
 **Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4) and a Netatalk volume are each mapped to a drive
 letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names included.
+Met on 2026-12-25, as the user decided: shown by `tests/lemu/m31-nfs` (NFSv3 on ganesha and unfs3, NFSv4.0 and 4.1 on
+ganesha and nfs4j) and `tests/lemu/m31-afp` (Netatalk, and Windows' Services for Macintosh and Mac OS 9.1 too), each run
+as its client was merged.
 
 ---
 
