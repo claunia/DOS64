@@ -2504,7 +2504,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `font`: a console font of its own loaded, characters redrawn and the original restored
 - [x] `terminal`: a terminal for a serial port, with its speed, parity and flow control set, a break sent, and a
       Hayes modem's commands for dialling, after the MS OS/2 SDK's TERMINAL
-- [ ] `editor`: a small full-screen text editor of one file, with the keys and the mouse, after the MS OS/2 SDK's SSE
+- [x] `editor`: a small full-screen text editor of one file, with the keys and the mouse, after the MS OS/2 SDK's SSE
 
 ### Mouse
 

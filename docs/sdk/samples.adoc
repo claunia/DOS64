@@ -73,6 +73,10 @@ speed, parity, data and stop bits, and XON/XOFF or RTS/CTS flow control from its
 what is typed sent, a break sent with `dos64_port_break`, and a Hayes modem's commands to reset it, dial a number and
 hang up.
 
+`editor`:: A small full-screen editor of one file, with the keys and the mouse: the text drawn a row of cells at a
+time, the cursor moved, the keys read as key words without waiting, the mouse's clicks putting the cursor on the cell
+under it and its wheel scrolling.
+
 `mouse`:: The mouse's position, buttons, wheel and movement in mickeys shown as they change, a handler that counts its
 events, the area the pointer may go in, its speed set with `dos64_mouse_set_sensitivity`, two software text cursors
 and the hardware one, and in VGA's 640 by 480 graphics mode a cursor of the program's own, drawn in with the left

@@ -52,6 +52,10 @@ TERMINAL  A terminal for a serial port, which dials a Hayes modem:
           break, Alt+X ends.
           dos64_port_get, dos64_port_set, dos64_port_break, dos64_open,
           dos64_ioctl, dos64_read, dos64_write, dos64_keyboard_read.
+EDITOR    A small full-screen editor of one file, with the keys and the
+          mouse: EDITOR file. F2 saves, Esc ends.
+          dos64_video_write_cells, dos64_video_set_cursor,
+          dos64_keyboard_read, dos64_mouse_get_status.
 MOUSE     The mouse's position, buttons, wheel and mickeys as they change,
           with a handler counting its events; + and - set its speed, C its
           text cursor, G a graphics mode with a cursor of its own.
