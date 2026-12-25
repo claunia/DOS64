@@ -2665,7 +2665,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       released under the GPL, imported in `third_party/gem-fonts` with their origin, version and the licence read from
       the release itself; a host tool converting them to Sapphire's format; installed as files of their own, read at
       run time and never built into Sapphire or a program
-- [ ] Outline fonts that come with DOS64: open-source TrueType or OpenType fonts that look close enough to GEM's
+- [x] Outline fonts that come with DOS64: open-source TrueType or OpenType fonts that look close enough to GEM's
       system font, Swiss and Dutch, found by comparing candidates' glyphs side by side with GEM's bitmaps (shapes,
       proportions, weight, x-height, widths), with a licence that lets DOS64 redistribute them, modified or not (such
       as the SIL Open Font License, or the GPL with the font exception), and that stb_truetype reads; the candidates
