@@ -100,8 +100,8 @@ by a DEVICE= line in your CONFIG.SYS file, so it loads every time DOS64 starts.
 
 indexterm:[TG3.SYS]
 A Broadcom Tigon3 card interrupts by MSI where it has it, but these cards do not always get MSI right. If the network
-of such a card stalls, keep it on its interrupt line: add the /NOMSI switch to TG3.SYS's DEVICE= line. No other driver
-takes /NOMSI.
+of such a card stalls, keep it on its interrupt line: add the /NOMSI switch to TG3.SYS's DEVICE= line, or choose "`The
+card's interrupt line`" on CONFIGURE's "`TG3.SYS's interrupts`" page. No other driver takes /NOMSI.
 
 ==== Finding the Driver with INSTALLHW
 

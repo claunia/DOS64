@@ -18,13 +18,14 @@
  */
 /**
  * @file hardware.c
- * @brief CONFIGURE's Hardware category: the drivers of CONFIG.SYS, and the settings of the ISA network cards'.
+ * @brief CONFIGURE's Hardware category: the drivers of CONFIG.SYS, the ISA network cards' settings, TG3.SYS's /NOMSI.
  *
  * The drivers are those of \DOS64 that declare their hardware (D175), as INSTALLHW finds them through lib/hwmatch, each
  * checked when CONFIG.SYS loads it or when the machine has hardware it fits, the latter only once the Drivers page
  * has been seen, so that going through other categories adds no driver; USB devices' drivers are offered too, for
  * devices not plugged in yet. NE2000.SYS and WD8003.SYS can drive ISA cards, which nothing detects: their port,
- * IRQ and memory are asked for. A driver with settings to ask for needs its pages here (AGENTS.md).
+ * IRQ and memory are asked for. TG3.SYS is asked whether its cards keep off MSI, its own /NOMSI. A driver with
+ * settings to ask for needs its pages here (AGENTS.md).
  */
 
 #include <ctype.h>
@@ -59,6 +60,9 @@ static struct
     unsigned count;
 
     isa_card ne2000, was_ne2000, wd8003, was_wd8003;
+
+    unsigned tg3_no_msi, was_tg3_no_msi;  ///< TG3.SYS's interrupts: 0 MSI where the card has it, 1 /NOMSI.
+    char     tg3_rest[128];               ///< What else TG3.SYS's line has.
 } c;
 
 /// DOS64's network card drivers, as NETDRIVERS lists them: the Time and Network categories need one. A Wi-Fi card is a
@@ -184,6 +188,27 @@ static void parse_card(const char *driver, isa_card *card)
     }
 }
 
+/** Reads TG3.SYS's line: whether it has /NOMSI, and what else it has. */
+static void parse_tg3(void)
+{
+    char arguments[256];
+
+    c.tg3_no_msi  = 0;
+    c.tg3_rest[0] = '\0';
+
+    if(!config_device_arguments(configure_original(FILE_CONFIG), "TG3", arguments, sizeof(arguments))) return;
+
+    for(char *token = strtok(arguments, " \t"); token; token = strtok(NULL, " \t"))
+    {
+        size_t used = strlen(c.tg3_rest);
+
+        if((token[0] == '/' || token[0] == '-') && !dos64_stricmp(token + 1, "NOMSI"))
+            c.tg3_no_msi = 1;
+        else
+            snprintf(c.tg3_rest + used, sizeof(c.tg3_rest) - used, "%s%s", used ? " " : "", token);
+    }
+}
+
 static void read(void)
 {
     hw_catalog_read(&c.catalog, configure.directory);
@@ -225,6 +250,8 @@ static void read(void)
     parse_card("WD8003", &c.wd8003);
     c.was_ne2000 = c.ne2000;
     c.was_wd8003 = c.wd8003;
+    parse_tg3();
+    c.was_tg3_no_msi = c.tg3_no_msi;
 }
 
 static int drivers_page(bool first)
@@ -256,6 +283,8 @@ static bool ne2000_chosen(void) { return chosen("NE2000"); }
 static bool ne2000_isa(void) { return ne2000_chosen() && c.ne2000.port[0]; }
 
 static bool wd8003_chosen(void) { return chosen("WD8003"); }
+
+static bool tg3_chosen(void) { return chosen("TG3"); }
 
 static bool hex_in(const char *value, unsigned long low, unsigned long high, unsigned long *out)
 {
@@ -358,6 +387,20 @@ static int wd8003_memory_page(bool first)
         "Shared memory:", c.wd8003.memory, sizeof(c.wd8003.memory), valid_memory, first);
 }
 
+static int tg3_page(bool first)
+{
+    static const char *const choices[] = {"MSI, where the card has it",
+                                          "The card's interrupt line, without MSI (/NOMSI)"};
+
+    return configure_choice_page(
+        "TG3.SYS's interrupts",
+        "Broadcom's BCM5700 to BCM5704 cards have MSI, a way of interrupting without an interrupt line, but do not "
+        "always get it right: some lose interrupts with it, and the network then stalls. TG3.SYS uses MSI where the "
+        "card has it, unless /NOMSI keeps its cards on their interrupt line. Choose the interrupt line if the card's "
+        "network stalls.",
+        "TG3.SYS's cards interrupt by:", choices, 2, &c.tg3_no_msi, first);
+}
+
 static bool same_card(const isa_card *a, const isa_card *b)
 { return !dos64_stricmp(a->port, b->port) && !strcmp(a->irq, b->irq) && !dos64_stricmp(a->memory, b->memory); }
 
@@ -389,9 +432,10 @@ static void apply(void)
 
         snprintf(name, sizeof(name), "%.*s", (int)(strchr(c.names[i], '.') - c.names[i]), c.names[i]);
 
-        bool ne2000 = !strcmp(name, "NE2000"), wd8003 = !strcmp(name, "WD8003");
-        bool card_changed =
-            (ne2000 && !same_card(&c.ne2000, &c.was_ne2000)) || (wd8003 && !same_card(&c.wd8003, &c.was_wd8003));
+        bool ne2000 = !strcmp(name, "NE2000"), wd8003 = !strcmp(name, "WD8003"), tg3 = !strcmp(name, "TG3");
+        bool card_changed = (ne2000 && !same_card(&c.ne2000, &c.was_ne2000)) ||
+                            (wd8003 && !same_card(&c.wd8003, &c.was_wd8003)) ||
+                            (tg3 && c.tg3_no_msi != c.was_tg3_no_msi);
 
         if(!c.checks[i])
         {
@@ -404,6 +448,9 @@ static void apply(void)
 
         if(ne2000 || wd8003)
             card_line(name, ne2000 ? &c.ne2000 : &c.wd8003, line, sizeof(line));
+        else if(tg3)
+            snprintf(line, sizeof(line), "DEVICE=%s\\TG3.SYS%s%s%s", configure.directory, c.tg3_no_msi ? " /NOMSI" : "",
+                     c.tg3_rest[0] ? " " : "", c.tg3_rest);
         else
             snprintf(line, sizeof(line), "DEVICE=%s\\%s", configure.directory, c.names[i]);
 
@@ -418,6 +465,7 @@ static const configure_page pages[] = {
     {         "WD8003 ISA card",   wd8003_port_page, wd8003_chosen},
     {   "WD8003 ISA card's IRQ",    wd8003_irq_page, wd8003_chosen},
     {"WD8003 ISA card's memory", wd8003_memory_page, wd8003_chosen},
+    {    "TG3.SYS's interrupts",           tg3_page,    tg3_chosen},
 };
 
 const configure_subject configure_hardware = {"Hardware", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

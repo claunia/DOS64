@@ -92,6 +92,9 @@ WD8003 ISA card's IRQ
                   Its IRQ, /IRQ:, or none.
 WD8003 ISA card's memory
                   Its shared memory, /MEM:, D0000 when empty.
+TG3.SYS's interrupts
+                  With TG3.SYS checked: MSI where its card has it, or the
+                  card's interrupt line, TG3.SYS's /NOMSI.
 
 Network, when a network card's driver is chosen:
 Network card      For each network driver's card, up to four: DHCP, or a
