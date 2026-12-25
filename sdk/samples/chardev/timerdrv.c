@@ -134,7 +134,8 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(!command_line(info->arguments, &quiet)) return -DOS64_E_INVALID_PARAMETER;
 
-    // The counter's rate: its counts over a tenth of a second of the kernel's clock, started on a tick's edge.
+    // The counter's rate: its counts over a tenth of a second of the kernel's clock, started and ended on a tick's
+    // edge, as a millisecond more or less at either end would make it a hundredth wrong.
     uint64_t start = dos64k_ticks();
 
     while(dos64k_ticks() == start) {}
@@ -143,8 +144,12 @@ int DriverEntry(const dos64_driver_info *info)
 
     dos64k_sleep(100);
 
+    for(start = dos64k_ticks(); dos64k_ticks() == start;) {}
+
+    uint64_t end = __builtin_ia32_rdtsc();
+
     ticks = dos64k_ticks() - ticks;
-    rate  = (__builtin_ia32_rdtsc() - counts) * 1000 / (ticks ? ticks : 1);
+    rate  = (end - counts) * 1000 / (ticks ? ticks : 1);
 
     if(!rate) return -DOS64_E_NOT_SUPPORTED;
 
