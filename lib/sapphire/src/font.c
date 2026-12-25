@@ -21,6 +21,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* stb_truetype's internal assertions fire on floating-point rounding in its rasterizer even for
+ *  sound fonts (its own comments say so); a bad font is refused by sap_ttf_check() instead, so the
+ *  assertions are disabled here, as in a release build, and never abort the host. */
+#define STBTT_assert(x) ((void)0)
+
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 
@@ -101,6 +106,11 @@ static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
     if(glyph_index == 0 && codepoint != 0)
         glyph_index = stbtt_FindGlyphIndex(&font->info, 0xFFFD);
 
+    /* A cmap can map outside the glyph range (its idDelta arithmetic wraps); stbtt_GetGlyphHMetrics
+     *  does not range-check its glyph index, so clamp here. */
+    if(glyph_index < 0 || glyph_index >= font->info.numGlyphs)
+        glyph_index = 0;
+
     int advance_width, left_side_bearing;
     stbtt_GetGlyphHMetrics(&font->info, glyph_index, &advance_width, &left_side_bearing);
     g->advance = (int)(advance_width * font->scale + 0.5f);
@@ -129,6 +139,9 @@ static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
 sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height)
 {
     if(!ttf_data || ttf_size == 0 || pixel_height <= 0) return NULL;
+
+    /* Refuse a corrupt font before stb_truetype reads its tables (D269). */
+    if(!sap_ttf_check(ttf_data, ttf_size)) return NULL;
 
     sap_ttf_font *font = calloc(1, sizeof(sap_ttf_font));
 

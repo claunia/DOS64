@@ -33,6 +33,12 @@ extern "C"
     /** An opaque TrueType font with its glyph cache. */
     typedef struct sap_ttf_font sap_ttf_font;
 
+    /** Checks a font's tables before stb_truetype reads them: the directory, and head, hhea, maxp, hmtx,
+     *  loca and cmap consistent and inside the file. Returns false when @p data is not a structurally
+     *  valid TrueType or OpenType font, so a corrupt font is refused instead of crashing the renderer.
+     *  Fuzzed on the host with libFuzzer (tests/fuzz/fuzz_ttf.c). */
+    bool sap_ttf_check(const unsigned char *data, size_t size);
+
     /** Initializes a TrueType font from @p ttf_data, rasterizing glyphs at @p pixel_height pixels.
      *  Returns NULL when the data is not a valid font or without memory. */
     sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height);

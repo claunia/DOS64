@@ -14,6 +14,8 @@
 
 #include <vector>
 #include <fstream>
+#include <cstdio>
+#include <cstring>
 
 #include <gtest/gtest.h>
 
@@ -26,17 +28,20 @@ namespace
 /** A minimal TrueType font header for testing initialization failure. */
 constexpr unsigned char kInvalidTtf[] = {0x00, 0x01, 0x00, 0x00, 0x00};
 
-/** Loads the Atascii Basic font from the source tree for positive test cases. */
-std::vector<unsigned char> load_atascii_font()
+/** Loads a font from third_party/fonts in the source tree for positive test cases. */
+std::vector<unsigned char> load_font(const char *name)
 {
-    const char *paths[] = {
-        "../../third_party/fonts/Atascii-Basic.ttf",
-        "../../../third_party/fonts/Atascii-Basic.ttf",
-        "third_party/fonts/Atascii-Basic.ttf",
+    const char *dirs[] = {
+        "../../third_party/fonts/",
+        "../../../third_party/fonts/",
+        "third_party/fonts/",
     };
 
-    for(const char *path : paths)
+    for(const char *dir : dirs)
     {
+        char path[256];
+        snprintf(path, sizeof(path), "%s%s", dir, name);
+
         std::ifstream f(path, std::ios::binary | std::ios::ate);
         if(!f) continue;
 
@@ -196,7 +201,7 @@ protected:
 
     void SetUp() override
     {
-        font_data = load_atascii_font();
+        font_data = load_font("Atascii-Basic.ttf");
         if(!font_data.empty())
             font = sap_ttf_init(font_data.data(), font_data.size(), 8.0f);
     }
@@ -368,4 +373,526 @@ TEST(SapphireFont, AbstractionNullFontIsSafe)
     sap_font_measure(nullptr, "Hi", 2, &w, &h);
     EXPECT_EQ(w, 0);
     EXPECT_EQ(h, 0);
+}
+
+/* ----- The font table checker (D269): a corrupt font is refused before stb_truetype reads it. */
+
+/** Big-endian writers for building and corrupting test fonts. */
+static void put16be(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+
+static void put32be(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+/**
+ * A minimal but structurally valid TrueType font built around an arbitrary glyf table: seven tables
+ * (cmap, glyf, head, hhea, hmtx, loca, maxp), one glyph and one format-4 cmap subtable on platform 3,
+ * encoding 1. The default glyph is empty.
+ */
+class MinimalTtf
+{
+public:
+    /* The table data offsets, computed by the build. */
+    size_t cmap, glyf, head, hhea, hmtx, loca, maxp;
+
+    /** Directory record i is at 12 + i*16: tag, checksum, offset at +8, length at +12. */
+    static constexpr size_t record(size_t i) { return 12 + i * 16; }
+
+    std::vector<uint8_t> data;
+
+    explicit MinimalTtf(std::vector<uint8_t> glyph_bytes = {})
+    {
+        /* Short loca entries count in twos, so the glyf table is padded to an even size. */
+        if(glyph_bytes.size() & 1) glyph_bytes.push_back(0);
+
+        data.assign(12 + 7 * 16, 0);  /* the offset table and the directory */
+
+        cmap = append(36);
+        glyf = append(glyph_bytes.size());
+        head = append(54);
+        hhea = append(36);
+        hmtx = append(4);
+        loca = append(4);
+        maxp = append(32);
+
+        uint8_t *d = data.data();
+
+        put32be(d + 0, 0x00010000); /* sfnt version */
+        put16be(d + 4, 7);          /* numTables */
+        put16be(d + 6, 64);         /* searchRange */
+        put16be(d + 8, 2);          /* entrySelector */
+        put16be(d + 10, 48);        /* rangeShift */
+
+        directory(d, 0, "cmap", cmap, 36);
+        directory(d, 1, "glyf", glyf, glyph_bytes.size());
+        directory(d, 2, "head", head, 54);
+        directory(d, 3, "hhea", hhea, 36);
+        directory(d, 4, "hmtx", hmtx, 4);
+        directory(d, 5, "loca", loca, 4);
+        directory(d, 6, "maxp", maxp, 32);
+
+        build_cmap(d + cmap);
+        if(!glyph_bytes.empty()) memcpy(d + glyf, glyph_bytes.data(), glyph_bytes.size());
+        build_head(d + head);
+        build_hhea(d + hhea);
+        build_hmtx(d + hmtx);
+        build_loca(d + loca, (uint16_t)(glyph_bytes.size() / 2));
+        build_maxp(d + maxp);
+    }
+
+private:
+    /** Appends a zeroed, 4-aligned table of @p size bytes and returns its offset. */
+    size_t append(size_t size)
+    {
+        while(data.size() & 3) data.push_back(0);
+        size_t off = data.size();
+        data.resize(off + size, 0);
+        return off;
+    }
+
+    static void directory(uint8_t *d, size_t i, const char tag[4], size_t off, size_t len)
+    {
+        memcpy(d + record(i), tag, 4);
+        put32be(d + record(i) + 8, (uint32_t)off);
+        put32be(d + record(i) + 12, (uint32_t)len);
+    }
+
+    static void build_cmap(uint8_t *c)
+    {
+        put16be(c + 0, 0);  /* version */
+        put16be(c + 2, 1);  /* numTables */
+        put16be(c + 4, 3);  /* platformID: Windows */
+        put16be(c + 6, 1);  /* encodingID: Unicode BMP */
+        put32be(c + 8, 12); /* subtable offset */
+
+        /* A format 4 subtable with the single last segment. */
+        put16be(c + 12, 4);     /* format */
+        put16be(c + 14, 24);    /* length */
+        put16be(c + 16, 0);     /* language */
+        put16be(c + 18, 2);     /* segCountX2 */
+        put16be(c + 20, 2);     /* searchRange */
+        put16be(c + 22, 0);     /* entrySelector */
+        put16be(c + 24, 0);     /* rangeShift */
+        put16be(c + 26, 0xFFFF); /* endCount[0] */
+        put16be(c + 28, 0);     /* reservedPad */
+        put16be(c + 30, 0xFFFF); /* startCount[0] */
+        put16be(c + 32, 1);     /* idDelta[0] */
+        put16be(c + 34, 0);     /* idRangeOffset[0] */
+    }
+
+    static void build_head(uint8_t *h)
+    {
+        put32be(h + 0, 0x00010000);  /* version */
+        put32be(h + 12, 0x5F0F3CF5); /* magic */
+        put16be(h + 18, 1000);       /* unitsPerEm */
+        put16be(h + 48, 2);          /* fontDirectionHint */
+        put16be(h + 50, 0);          /* indexToLocFormat: short */
+    }
+
+    static void build_hhea(uint8_t *h)
+    {
+        put32be(h + 0, 0x00010000); /* version */
+        put16be(h + 4, 800);        /* ascender */
+        put16be(h + 6, (uint16_t)-200); /* descender */
+        put16be(h + 34, 1);         /* numberOfHMetrics */
+    }
+
+    static void build_hmtx(uint8_t *m)
+    {
+        put16be(m + 0, 500); /* advanceWidth */
+        put16be(m + 2, 0);   /* leftSideBearing */
+    }
+
+    static void build_loca(uint8_t *l, uint16_t glyph_end)
+    {
+        put16be(l + 0, 0);          /* glyph 0 starts at glyf 0 */
+        put16be(l + 2, glyph_end);  /* and ends at the glyf table's size (short entries count in 2s) */
+    }
+
+    static void build_maxp(uint8_t *m)
+    {
+        put32be(m + 0, 0x00010000); /* version 1.0 */
+        put16be(m + 4, 1);          /* numGlyphs */
+    }
+};
+
+TEST(SapphireTtfCheck, AcceptsMinimalFont)
+{
+    MinimalTtf t;
+    EXPECT_TRUE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, AcceptsRealFonts)
+{
+    for(const char *name : {"Atascii-Basic.ttf", "Arimo-Regular.ttf", "Tinos-Regular.ttf"})
+    {
+        std::vector<unsigned char> f = load_font(name);
+        ASSERT_FALSE(f.empty()) << name;
+        EXPECT_TRUE(sap_ttf_check(f.data(), f.size())) << name;
+    }
+}
+
+TEST(SapphireTtfCheck, RejectsNullAndTiny)
+{
+    MinimalTtf t;
+    EXPECT_FALSE(sap_ttf_check(nullptr, 0));
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), 0));
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), 11));
+}
+
+TEST(SapphireTtfCheck, RejectsBadSfntVersion)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + 0, 0xDEADBEEF);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsZeroTables)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + 4, 0);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsTruncatedDirectory)
+{
+    MinimalTtf t;
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), 100));
+}
+
+TEST(SapphireTtfCheck, RejectsTablePastTheEnd)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(0) + 8, 300); /* cmap at 300, 36 bytes: past the end */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsTableInsideTheDirectory)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(0) + 8, 13);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsMissingHead)
+{
+    MinimalTtf t;
+    memcpy(t.data.data() + MinimalTtf::record(2), "xead", 4);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsMissingOutlines)
+{
+    MinimalTtf t;
+    memcpy(t.data.data() + MinimalTtf::record(1), "XLyf", 4); /* no glyf */
+    memcpy(t.data.data() + MinimalTtf::record(5), "Xoca", 4); /* no loca, no CFF either */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadHeadMagic)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + t.head + 12, 0);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadUnitsPerEm)
+{
+    for(uint16_t v : {0, 8, 20000})
+    {
+        MinimalTtf t;
+        put16be(t.data.data() + t.head + 18, v);
+        EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size())) << v;
+    }
+}
+
+TEST(SapphireTtfCheck, RejectsBadLocFormat)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.head + 50, 2);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsShortHead)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(2) + 12, 40);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadMaxpVersion)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + t.maxp, 0x00020000);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsZeroGlyphs)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.maxp + 4, 0);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsShortMaxp)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(6) + 12, 16);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadHMetrics)
+{
+    for(uint16_t v : {0, 2}) /* 0, or more than the font's one glyph */
+    {
+        MinimalTtf t;
+        put16be(t.data.data() + t.hhea + 34, v);
+        EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size())) << v;
+    }
+}
+
+TEST(SapphireTtfCheck, RejectsShortHmtx)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(4) + 12, 2);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsShortLoca)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + MinimalTtf::record(5) + 12, 2);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsLocaPastGlyf)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.loca + 2, 100); /* glyph 0 ends at glyf 200, past its 10 bytes */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsLocaNotMonotonic)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.loca, 6); /* glyph 0 starts at 12, after its end at 10 */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadCmapVersion)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap, 1);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsZeroCmapTables)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 2, 0);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCmapSubtablePastTheEnd)
+{
+    MinimalTtf t;
+    put32be(t.data.data() + t.cmap + 8, 1000);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsSubtableLengthPastTheEnd)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 14, 1000); /* the format 4 subtable's length */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsOddSegCount)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 18, 3); /* segCountX2 must be even */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsNoUsableSubtable)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 12, 99); /* a format stb_truetype does not read */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, InitRefusesACorruptFont)
+{
+    std::vector<unsigned char> f = load_font("Atascii-Basic.ttf");
+    ASSERT_FALSE(f.empty());
+
+    /* Truncated: the directory points past the end of the data. */
+    EXPECT_EQ(sap_ttf_init(f.data(), f.size() / 2, 8.0f), nullptr);
+
+    /* A bad sfnt version. */
+    std::vector<unsigned char> bad = f;
+    bad[0] = 0xFF;
+    EXPECT_EQ(sap_ttf_init(bad.data(), bad.size(), 8.0f), nullptr);
+}
+
+/* ----- The glyph-level checks: a glyph's own data must be sound for stb_truetype to walk. */
+
+/** A simple glyph: one contour of three on-curve points with two-byte coordinates, no instructions. */
+static std::vector<uint8_t> simple_glyph()
+{
+    std::vector<uint8_t> g(10 + 2 + 2 + 3 + 6 + 6, 0);  /* header, endpoint, ins, flags, x, y */
+
+    put16be(g.data() + 0, 1);   /* numberOfContours */
+    put16be(g.data() + 10, 2);  /* endPtsOfContours[0]: three points */
+    put16be(g.data() + 12, 0);  /* instructionLength */
+    g[14] = 0x01;
+    g[15] = 0x01;               /* flags: on-curve, two-byte x and y */
+    g[16] = 0x01;
+    /* The x and y coordinates stay zero. */
+    return g;
+}
+
+/** A composite glyph: one component with xy arguments in bytes, no scale, no further components. */
+static std::vector<uint8_t> composite_glyph(uint16_t flags, uint16_t component)
+{
+    std::vector<uint8_t> g(10 + 4 + 2, 0);
+
+    put16be(g.data() + 0, 0xFFFF);  /* numberOfContours -1: composite */
+    put16be(g.data() + 10, flags);
+    put16be(g.data() + 12, component);
+    /* The two argument bytes stay zero. */
+    return g;
+}
+
+TEST(SapphireTtfCheck, AcceptsSimpleGlyph)
+{
+    MinimalTtf t(simple_glyph());
+    EXPECT_TRUE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsTruncatedGlyphHeader)
+{
+    MinimalTtf t(std::vector<uint8_t>(5, 0));  /* shorter than the ten-byte header */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsEndpointsNotIncreasing)
+{
+    std::vector<uint8_t> g(10 + 4 + 2, 0);
+    put16be(g.data() + 0, 2);   /* two contours */
+    put16be(g.data() + 10, 5);  /* first endpoint */
+    put16be(g.data() + 12, 3);  /* second, before the first */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsInstructionsPastGlyph)
+{
+    std::vector<uint8_t> g(10 + 2 + 2, 0);
+    put16be(g.data() + 0, 1);
+    put16be(g.data() + 10, 2);
+    put16be(g.data() + 12, 0xFFFF);  /* instructionLength past the glyph */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsFlagsPastGlyph)
+{
+    std::vector<uint8_t> g(10 + 2 + 2 + 3, 0);
+    put16be(g.data() + 0, 1);
+    put16be(g.data() + 10, 100);  /* 101 points, but only three flag bytes */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsReservedFlagBits)
+{
+    std::vector<uint8_t> g(10 + 2 + 2 + 1, 0);
+    put16be(g.data() + 0, 1);
+    put16be(g.data() + 10, 0);  /* one point */
+    g[14] = 0xC1;               /* reserved bits set */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCoordinatesPastGlyph)
+{
+    std::vector<uint8_t> g(10 + 2 + 2 + 1, 0);
+    put16be(g.data() + 0, 1);
+    put16be(g.data() + 10, 0);  /* one point */
+    g[14] = 0x01;               /* on-curve, two-byte x and y: four coordinate bytes, none present */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCompositeCycle)
+{
+    MinimalTtf t(composite_glyph(0x0002, 0));  /* xy arguments in bytes; the component is the glyph itself */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCompositeBadComponent)
+{
+    MinimalTtf t(composite_glyph(0x0002, 7));  /* the font has one glyph */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCompositePointMatched)
+{
+    MinimalTtf t(composite_glyph(0x0000, 0));  /* the arguments are not xy values */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsCompositeTruncated)
+{
+    std::vector<uint8_t> g(12, 0);
+    put16be(g.data() + 0, 0xFFFF);  /* composite, but only two of the four component header bytes */
+
+    MinimalTtf t(g);
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+/* ----- The format 4 cmap subtable's own consistency. */
+
+TEST(SapphireTtfCheck, RejectsBadSearchRange)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 12 + 8, 4);  /* searchRange: one segment needs 2 */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadEntrySelector)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 12 + 10, 5);  /* entrySelector: one segment needs 0 */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsBadRangeShift)
+{
+    MinimalTtf t;
+    put16be(t.data.data() + t.cmap + 12 + 12, 2);  /* rangeShift must be segCountX2 - searchRange = 0 */
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+TEST(SapphireTtfCheck, RejectsGlyphIdArrayPastSubtable)
+{
+    MinimalTtf t;
+    uint8_t *d = t.data.data();
+
+    /* The single segment maps 'A'..'Z' through a glyphIdArray far past the subtable. */
+    put16be(d + t.cmap + 12 + 14, 0x005A);  /* endCount[0] */
+    put16be(d + t.cmap + 12 + 18, 0x0041);  /* startCount[0] */
+    put16be(d + t.cmap + 12 + 22, 0xFF00);  /* idRangeOffset[0] */
+
+    EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
 }
