@@ -26,3 +26,7 @@ dos64_add_unit_test(afp_tests
             "${afp}/afpcall.c" "${afp}/afpname.c" "${afp}/afpsrv.c" "${afp}/cast128.c" "${afp}/dsi.c" "${afp}/logon.c"
     LIBRARIES dos64_base dos64_nls dos64_smb)
 target_include_directories(afp_tests PRIVATE "${afp}")
+
+# The names of AFP 2's Japanese servers need code page 932's pairs, from the DBCS.SYS the build makes.
+add_dependencies(afp_tests dos64_dbcs_sys)
+target_compile_definitions(afp_tests PRIVATE "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")

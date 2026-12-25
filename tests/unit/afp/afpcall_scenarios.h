@@ -414,6 +414,247 @@ inline void NetatalkVolumePassword(afp_client *client, Checker &c)
                    "right");
     SCENARIO_CHECK(c, afp_close_vol(client, volume.id) == AFP_NO_ERR, "");
 }
+
+/** What an AFP 2 server holds, and what a scenario does on it. */
+struct Afp2Server
+{
+    const char               *volume;     ///< The volume opened, UTF-8.
+    std::vector<const char *> names;      ///< Names its root holds, UTF-8.
+    const char               *read_name;  ///< A file of the root read whole, or NULL.
+    const char               *read_text;  ///< What it holds.
+    const char               *new_dir;    ///< A directory made in the root, or NULL where the user may not write.
+    const char               *new_name;   ///< A file made in it, written, read, locked, truncated, renamed, moved.
+    const char               *renamed;
+};
+
+/**
+ * An AFP 2 server: its volumes by their names in the Macintosh encoding, FPEnumerate's listing, FPRead, and where the
+ * user may write a directory and a file made, written with FPWrite, locked with FPByteRangeLock, truncated, set,
+ * renamed, moved and deleted, the names in the Macintosh encoding nearest the code page.
+ */
+inline void Afp2(afp_client *client, Checker &c, const Afp2Server &server)
+{
+    afp_volume volume;
+
+    SCENARIO_CHECK(c, OpenNamed(client, c, server.volume, &volume) == AFP_NO_ERR, server.volume);
+
+    afp_volume parms;
+
+    SCENARIO_CHECK(c, afp_get_vol_parms(client, volume.id, afp_volume_bitmap(client), &parms) == AFP_NO_ERR, "");
+    SCENARIO_CHECK(c, parms.signature == AFP_VOL_FIXED_DIRID, "fixed directory IDs");
+    SCENARIO_CHECK(c, parms.bytes_total > 0 && parms.bytes_free <= parms.bytes_total, "free space");
+
+    Listing root;
+    int     requests = 0;
+
+    SCENARIO_CHECK(c, ListAll(client, volume.id, AFP_ROOT_DIR_ID, 100, false, root, &requests) == AFP_NO_ERR, "");
+    for(const char *name : server.names) SCENARIO_CHECK(c, root.names.count(name) == 1, name);
+
+    // A file read whole with FPRead.
+    uint16_t  fork = 0;
+    afp_entry entry;
+    char      data[512];
+    size_t    got = 0;
+
+    if(server.read_name)
+    {
+        std::string read = Wire(client, server.read_name);
+
+        SCENARIO_CHECK(c,
+                       afp_open_fork(client, volume.id, AFP_ROOT_DIR_ID, read.data(), read.size(), AFP_ACCESS_READ,
+                                     afp_file_bitmap(client, false), &fork, &entry) == AFP_NO_ERR,
+                       server.read_name);
+        SCENARIO_CHECK(c, entry.data_length == strlen(server.read_text), server.read_name);
+        SCENARIO_CHECK(c, afp_read(client, fork, 0, data, sizeof(data), &got) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, std::string(data, got) == server.read_text, server.read_name);
+        SCENARIO_CHECK(c, afp_close_fork(client, fork) == AFP_NO_ERR, "");
+    }
+
+    // A Long Name holds 31 bytes.
+    char   out[AFP_NAME_MAX + 1];
+    size_t length = 0;
+
+    SCENARIO_CHECK(c,
+                   afp_name_from_utf8(client, "A name longer than thirty-one by", 32, out, sizeof(out), &length) ==
+                       AFP_E_NAME_TOO_LONG,
+                   "");
+
+    if(server.new_dir)
+    {
+        std::string made = Wire(client, server.new_dir);
+        std::string name = Wire(client, server.new_name);
+        uint32_t    dir  = 0;
+
+        SCENARIO_CHECK(c,
+                       afp_create_dir(client, volume.id, AFP_ROOT_DIR_ID, made.data(), made.size(), &dir) == AFP_NO_ERR,
+                       server.new_dir);
+        SCENARIO_CHECK(c, afp_create_file(client, volume.id, dir, name.data(), name.size(), false) == AFP_NO_ERR,
+                       server.new_name);
+        SCENARIO_CHECK(c,
+                       afp_open_fork(client, volume.id, dir, name.data(), name.size(),
+                                     AFP_ACCESS_READ | AFP_ACCESS_WRITE | AFP_ACCESS_DENY_WRITE, 0, &fork,
+                                     nullptr) == AFP_NO_ERR,
+                       "");
+
+        char pattern[300];
+
+        for(size_t i = 0; i < sizeof(pattern); i++) pattern[i] = (char)('A' + i % 26);
+
+        size_t written = 0;
+
+        SCENARIO_CHECK(c, afp_write(client, fork, 0, pattern, sizeof(pattern), &written) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, written == sizeof(pattern), "");
+        SCENARIO_CHECK(c, afp_flush_fork(client, fork) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, afp_get_fork_parms(client, fork, AFP_FILE_DATA_FORK_LEN, &entry) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, entry.data_length == sizeof(pattern), "");
+        SCENARIO_CHECK(c, afp_read(client, fork, 0, data, sizeof(data), &got) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, got == sizeof(pattern) && memcmp(data, pattern, got) == 0, "read back");
+        SCENARIO_CHECK(c, afp_byte_range_lock(client, fork, false, 10, 20) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, afp_byte_range_lock(client, fork, true, 10, 20) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, afp_byte_range_lock(client, fork, false, 0x80000000ull, 1) == AFP_E_OUT_OF_RANGE, "");
+        SCENARIO_CHECK(c, afp_set_fork_length(client, fork, 10) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, afp_get_fork_parms(client, fork, AFP_FILE_DATA_FORK_LEN, &entry) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, entry.data_length == 10, "truncated");
+        SCENARIO_CHECK(c, afp_close_fork(client, fork) == AFP_NO_ERR, "");
+
+        afp_entry set = {};
+
+        set.modified = CONTENT_TIME;
+        SCENARIO_CHECK(c,
+                       afp_set_parms(client, AFP_SET_FILE_PARMS, volume.id, dir, name.data(), name.size(),
+                                     AFP_FD_MOD_DATE, &set) == AFP_NO_ERR,
+                       "");
+        SCENARIO_CHECK(c,
+                       afp_get_file_dir_parms(client, volume.id, dir, name.data(), name.size(),
+                                              afp_file_bitmap(client, false), 0, &entry) == AFP_NO_ERR,
+                       "");
+        SCENARIO_CHECK(c, entry.modified == CONTENT_TIME && entry.data_length == 10, "");
+        SCENARIO_CHECK(c, Utf8(client, entry.name, entry.name_length) == server.new_name, server.new_name);
+
+        std::string renamed = Wire(client, server.renamed);
+
+        SCENARIO_CHECK(c,
+                       afp_rename(client, volume.id, dir, name.data(), name.size(), renamed.data(), renamed.size()) ==
+                           AFP_NO_ERR,
+                       server.renamed);
+        SCENARIO_CHECK(c,
+                       afp_move_and_rename(client, volume.id, dir, renamed.data(), renamed.size(), AFP_ROOT_DIR_ID, "",
+                                           0) == AFP_NO_ERR,
+                       "");
+
+        Listing moved;
+
+        SCENARIO_CHECK(c, ListAll(client, volume.id, AFP_ROOT_DIR_ID, 100, false, moved, &requests) == AFP_NO_ERR, "");
+        SCENARIO_CHECK(c, moved.names.count(server.renamed) == 1, server.renamed);
+        SCENARIO_CHECK(c, afp_delete(client, volume.id, AFP_ROOT_DIR_ID, renamed.data(), renamed.size()) == AFP_NO_ERR,
+                       "");
+        SCENARIO_CHECK(c, afp_delete(client, volume.id, AFP_ROOT_DIR_ID, made.data(), made.size()) == AFP_NO_ERR, "");
+    }
+    SCENARIO_CHECK(c, afp_close_vol(client, volume.id) == AFP_NO_ERR, "");
+}
+
+/** Netatalk's volume on AFP 2.2, in Mac Roman: names it cannot hold, or longer than 31 bytes, come mangled. */
+inline const Afp2Server NETATALK_22 = {
+    "Netatalk",
+    {"Long file name.txt", "Caf\xC3\xA9 cr\xC3\xA8me.txt", "Sub Dir", "A name longer than thirt#1A.txt", "Empty dir"},
+    "Long file name.txt",
+    "Hello from Netatalk\n",
+    "Carpeta \xC3\xB1",
+    "A\xC3\xB1o nuevo.txt",
+    "Ping\xC3\xBC"
+    "ino.txt"
+};
+
+/** Services for Macintosh's volume DOS64, on Windows 2000 Server and Windows Server 2003. */
+inline const Afp2Server SFM_2000 = {
+    "DOS64",
+    {"Long file name.txt", "Caf\xC3\xA9 cr\xC3\xA8me.txt", "Sub Dir"},
+    "Long file name.txt",
+    "Hello from SFM\r\n",
+    "Carpeta \xC3\xB1",
+    "A\xC3\xB1o nuevo.txt",
+    "Ping\xC3\xBC"
+    "ino.txt"
+};
+inline const Afp2Server SFM_2003 = {
+    "DOS64",
+    {"Long file name.txt", "Caf\xC3\xA9 cr\xC3\xA8me.txt", "Sub Dir"},
+    "Long file name.txt",
+    "Hello from SFM 2003\r\n",
+    "Carpeta \xC3\xB1",
+    "A\xC3\xB1o nuevo.txt",
+    "Ping\xC3\xBC"
+    "ino.txt"
+};
+/** Mac OS 9.1's File Sharing: what each holds, "Hello from Mac OS 9.1" and a carriage return in every file. */
+constexpr const char *MAC_TEXT = "Hello from Mac OS 9.1\r";
+
+/** Spanish: the owner's whole disk, and the guest's shared folder; Mac Roman, with code page 850. */
+inline const Afp2Server MAC_ES_OWNER = {
+    "sin t\xC3\xADtulo",
+    {"Desktop Folder", "Carpeta del Sistema", "Comprobaci\xC3\xB3n al apagar", "Noticias de \xC3\xBAltima hora"},
+    nullptr,
+    nullptr,
+    "Carpeta \xC3\xB1",
+    "Canci\xC3\xB3n.txt",
+    "Ping\xC3\xBC"
+    "ino.txt"
+};
+inline const Afp2Server MAC_ES_GUEST = {
+    "macuser (carpeta compartida",
+    {"A\xC3\xB1o nuevo.txt", "Caf\xC3\xA9 cr\xC3\xA8me.txt", "Long file name.txt"},
+    "A\xC3\xB1o nuevo.txt",
+    MAC_TEXT,
+    nullptr,
+    nullptr,
+    nullptr
+};
+
+/** Italian: Mac Roman, with code page 850. */
+inline const Afp2Server MAC_IT_OWNER = {
+    "senza titolo",
+    {"Desktop Folder", "Cartella Sistema", "Ultime Novit\xC3\xA0"},
+    nullptr,
+    nullptr,
+    "Prova gi\xC3\xA0",
+    "Perch\xC3\xA9.txt",
+    "Cos\xC3\xAC.txt"
+};
+inline const Afp2Server MAC_IT_GUEST = {
+    "macuser (cartella condivisa",
+    {"Citt\xC3\xA0 gi\xC3\xA0 pi\xC3\xB9.txt", "Long file name.txt"},
+    "Citt\xC3\xA0 gi\xC3\xA0 pi\xC3\xB9.txt",
+    MAC_TEXT,
+    nullptr,
+    nullptr,
+    nullptr
+};
+
+/** Japanese: Mac Japanese, with code page 932 and its pairs. */
+constexpr const char *JA_SYSTEM_FOLDER =
+    "\xE3\x82\xB7\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xA0\xE3\x83\x95\xE3\x82\xA9\xE3\x83\xAB\xE3\x83\x80";
+constexpr const char *JA_ERASE_AT_START = "\xE8\xB5\xB7\xE5\x8B\x95\xE6\x99\x82\xE3\x81\xAB\xE6\xB6\x88\xE5\x8E\xBB\xE3"
+                                          "\x81\x99\xE3\x82\x8B\xE9\xA0\x85\xE7\x9B\xAE";
+
+inline const Afp2Server MAC_JA_OWNER = {
+    "\xE5\x90\x8D\xE7\xA7\xB0\xE6\x9C\xAA\xE8\xA8\xAD\xE5\xAE\x9A",
+    {"Desktop Folder", JA_SYSTEM_FOLDER, JA_ERASE_AT_START},
+    nullptr,
+    nullptr,
+    "\xE3\x83\x95\xE3\x82\xA9\xE3\x83\xAB\xE3\x83\x80",
+    "\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88.txt",
+    "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x83\x95\xE3\x82\xA1\xE3\x82\xA4\xE3\x83\xAB\xE5\x90\x8D.txt"
+};
+inline const Afp2Server MAC_JA_GUEST = {
+    "macuser \xE3\x81\xAE\xE5\x85\xB1\xE6\x9C\x89\xE3\x83\x95\xE3\x82\xA1\xE3\x82\xA4\xE3\x83\xAB",
+    {"Long file name.txt",
+      "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE3\x83\x95\xE3\x82\xA1\xE3\x82\xA4\xE3\x83\xAB.txt"},
+    "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE3\x83\x95\xE3\x82\xA1\xE3\x82\xA4\xE3\x83\xAB.txt",
+    MAC_TEXT,
+    nullptr,
+    nullptr,
+    nullptr
+};
 }  // namespace scenario
 
 #endif  // DOS64_TESTS_AFP_AFPCALL_SCENARIOS_H

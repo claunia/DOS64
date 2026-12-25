@@ -18,14 +18,17 @@
  */
 /**
  * @file afpcall_tests.cpp
- * @brief Tests of AFP's volume, directory, file and fork calls and of AFP 3's names, on sessions recorded with real
- * servers (afpcall_scenarios.h) and on replies made up to break them.
+ * @brief Tests of AFP's volume, directory, file and fork calls and of the names of AFP 3 and AFP 2, on sessions
+ * recorded with real servers (afpcall_scenarios.h) and on replies made up to break them.
  */
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+#include <iterator>
 #include <memory>
 
+#include "afp2_exchanges.h"
 #include "afpcall.h"
 #include "afpcall_exchanges.h"
 #include "afpcall_scenarios.h"
@@ -43,8 +46,52 @@ struct GtestChecker : Checker
     { EXPECT_TRUE(ok) << what << " (" << detail << ")"; }
 };
 
-/** No random bytes: the recordings log on with Cleartxt Passwrd. */
-void NoRandom(void *, void *data, size_t length) { memset(data, 0, length); }
+/** The recordings' random bytes: byte n of a session is (n + 1) * 37 + 11. */
+struct RandomBytes
+{
+    uint8_t next = 1;
+
+    static void Fill(void *context, void *data, size_t length)
+    {
+        auto *self = static_cast<RandomBytes *>(context);
+
+        for(size_t i = 0; i < length; i++) static_cast<uint8_t *>(data)[i] = (uint8_t)(self->next++ * 37 + 11);
+    }
+};
+
+/** Who a recorded session logged on as, and its code page. */
+struct Who
+{
+    afp_version version;
+    afp_uam     uam;
+    const char *uam_name;  ///< As the server spelled it.
+    const char *user, *password;
+    uint16_t    codepage;  ///< 0: none set, the names' hint 0.
+};
+
+const Who NETATALK_3_3  = {AFP_VERSION_3_3, AFP_UAM_CLEARTEXT, nullptr, "alice", "Alice123", 0};
+const Who NETATALK_3_0  = {AFP_VERSION_3_0, AFP_UAM_CLEARTEXT, nullptr, "alice", "Alice123", 0};
+const Who NETATALK_2_2  = {AFP_VERSION_2_2, AFP_UAM_CLEARTEXT, nullptr, "alice", "Alice123", 850};
+const Who SFM           = {AFP_VERSION_2_2, AFP_UAM_RANDNUM, "Randnum Exchange", "macuser", "Mac12345", 850};
+const Who MAC_OWNER_850 = {AFP_VERSION_2_2, AFP_UAM_TWO_WAY, "2-Way Randnum exchange", "macuser", "Mac12345", 850};
+const Who MAC_GUEST_850 = {AFP_VERSION_2_2, AFP_UAM_GUEST, "No User Authent", "", "", 850};
+const Who MAC_OWNER_932 = {AFP_VERSION_2_2, AFP_UAM_TWO_WAY, "2-Way Randnum exchange", "macuser", "Mac12345", 932};
+const Who MAC_GUEST_932 = {AFP_VERSION_2_2, AFP_UAM_GUEST, "No User Authent", "", "", 932};
+
+/** The pairs of a double-byte code page, from the DBCS.SYS the build makes. */
+const nls_dbcs *Pairs(uint16_t codepage)
+{
+    static std::vector<uint8_t> file;
+    static nls_dbcs             found;
+
+    if(file.empty())
+    {
+        std::ifstream in(DOS64_DBCS_SYS, std::ios::binary);
+
+        file.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    return nls_dbcs_find(file.data(), file.size(), codepage, &found) ? &found : nullptr;
+}
 
 /** A recorded session: the server's bytes given, the client's checked. */
 struct Recorded
@@ -53,6 +100,7 @@ struct Recorded
     std::unique_ptr<uint8_t[]>  buffer{new uint8_t[scenario::BUFFER_SIZE]};
     dsi_session                 dsi;
     std::unique_ptr<afp_client> client{new afp_client()};
+    RandomBytes                 random;
     const uint8_t              *expected;
     size_t                      expected_length;
 
@@ -65,17 +113,22 @@ struct Recorded
 
     /** Opens the session and logs on as the recorder did, runs @p run, and logs off. */
     template <typename Run>
-    void Session(afp_version version, uint32_t encoding_hint, Run run)
+    void Session(const Who &who, Run run)
     {
-        const char *password = "Alice123";
-        afp_logon   logon = {version, AFP_UAM_CLEARTEXT, nullptr, "alice", reinterpret_cast<const uint8_t *>(password),
-                             8,       NoRandom,          nullptr};
+        afp_logon logon = {who.version,
+                           who.uam,
+                           who.uam_name,
+                           who.user,
+                           reinterpret_cast<const uint8_t *>(who.password),
+                           strlen(who.password),
+                           RandomBytes::Fill,
+                           &random};
 
         ASSERT_EQ(DSI_OK, dsi_open_session(&dsi, 1024));
         ASSERT_EQ(AFP_NO_ERR, afp_login(&dsi, &logon));
-        client->dsi           = &dsi;
-        client->version       = version;
-        client->encoding_hint = encoding_hint;
+        client->dsi     = &dsi;
+        client->version = who.version;
+        if(who.codepage) afp_client_set_codepage(client.get(), who.codepage, Pairs(who.codepage));
 
         GtestChecker checker;
 
@@ -120,7 +173,7 @@ TEST(AfpCall, NetatalkAfp33)
 {
     Recorded session(netatalk_afp33_sent, netatalk_afp33_received);
 
-    session.Session(AFP_VERSION_3_3, 0, scenario::NetatalkAfp3);
+    session.Session(NETATALK_3_3, scenario::NetatalkAfp3);
     session.CheckAsRecorded();
 }
 
@@ -129,7 +182,7 @@ TEST(AfpCall, NetatalkAfp30)
 {
     Recorded session(netatalk_afp30_sent, netatalk_afp30_received);
 
-    session.Session(AFP_VERSION_3_0, 0, scenario::NetatalkAfp30);
+    session.Session(NETATALK_3_0, scenario::NetatalkAfp30);
     session.CheckAsRecorded();
 }
 
@@ -138,9 +191,48 @@ TEST(AfpCall, NetatalkVolumePassword)
 {
     Recorded session(netatalk_volpw_sent, netatalk_volpw_received);
 
-    session.Session(AFP_VERSION_3_3, 0, scenario::NetatalkVolumePassword);
+    session.Session(NETATALK_3_3, scenario::NetatalkVolumePassword);
     session.CheckAsRecorded();
 }
+
+/** Runs the AFP 2 scenario on @p server, as recorded. */
+template <size_t S, size_t R>
+void CheckAfp2(const uint8_t (&sent)[S], const uint8_t (&received)[R], const Who &who,
+               const scenario::Afp2Server &server)
+{
+    Recorded session(sent, received);
+
+    session.Session(who, [&](afp_client *client, Checker &checker) { scenario::Afp2(client, checker, server); });
+    session.CheckAsRecorded();
+}
+
+// Netatalk on AFP 2.2: Long Names in Mac Roman, FPEnumerate, FPRead and FPWrite.
+TEST(Afp2, Netatalk) { CheckAfp2(netatalk_afp22_sent, netatalk_afp22_received, NETATALK_2_2, scenario::NETATALK_22); }
+
+// Services for Macintosh of Windows 2000 Server and Windows Server 2003, with Randnum Exchange.
+TEST(Afp2, ServicesForMacintosh2000) { CheckAfp2(sfm_2000_sent, sfm_2000_received, SFM, scenario::SFM_2000); }
+
+TEST(Afp2, ServicesForMacintosh2003) { CheckAfp2(sfm_2003_sent, sfm_2003_received, SFM, scenario::SFM_2003); }
+
+// Mac OS 9.1's File Sharing in Spanish and Italian: Mac Roman's accented names with code page 850.
+TEST(Afp2, MacOs9SpanishOwner)
+{ CheckAfp2(mac_es_owner_sent, mac_es_owner_received, MAC_OWNER_850, scenario::MAC_ES_OWNER); }
+
+TEST(Afp2, MacOs9SpanishGuest)
+{ CheckAfp2(mac_es_guest_sent, mac_es_guest_received, MAC_GUEST_850, scenario::MAC_ES_GUEST); }
+
+TEST(Afp2, MacOs9ItalianOwner)
+{ CheckAfp2(mac_it_owner_sent, mac_it_owner_received, MAC_OWNER_850, scenario::MAC_IT_OWNER); }
+
+TEST(Afp2, MacOs9ItalianGuest)
+{ CheckAfp2(mac_it_guest_sent, mac_it_guest_received, MAC_GUEST_850, scenario::MAC_IT_GUEST); }
+
+// Mac OS 9.1's File Sharing in Japanese: Mac Japanese names, volumes and files, with code page 932.
+TEST(Afp2, MacOs9JapaneseOwner)
+{ CheckAfp2(mac_ja_owner_sent, mac_ja_owner_received, MAC_OWNER_932, scenario::MAC_JA_OWNER); }
+
+TEST(Afp2, MacOs9JapaneseGuest)
+{ CheckAfp2(mac_ja_guest_sent, mac_ja_guest_received, MAC_GUEST_932, scenario::MAC_JA_GUEST); }
 
 // The pathnames of each version: AFP 3's AFPName with the encoding hint, AFP 2's Long Name.
 TEST(AfpCall, Pathnames)
@@ -249,4 +341,37 @@ TEST(AfpName, Afp3)
     EXPECT_EQ(AFP_E_NAME_TOO_LONG,
               afp_name_from_utf8(&client, too_long.data(), too_long.size(), out, sizeof(out), &length));
     EXPECT_EQ(AFP_E_BAD_NAME, afp_name_from_utf8(&client, "\xC3", 1, out, sizeof(out), &length));
+}
+
+// AFP 2's names: the Macintosh encoding nearest the code page, at most 31 bytes; a character it lacks refused.
+TEST(AfpName, Afp2)
+{
+    afp_client client = {};
+    char       out[AFP_NAME_MAX + 1];
+    size_t     length = 0;
+
+    client.version = AFP_VERSION_2_2;
+    afp_client_set_codepage(&client, 866, nullptr);
+    EXPECT_EQ(7u, client.encoding_hint);
+    ASSERT_EQ(AFP_NO_ERR, afp_name_from_utf8(&client, "\xD0\xA0\xD1\x83\xD1\x81", 6, out, sizeof(out), &length));
+    EXPECT_EQ(std::string("\x90\xF3\xF1"), std::string(out, length));
+    ASSERT_EQ(AFP_NO_ERR, afp_name_to_utf8(&client, "\x90\xF3\xF1", 3, out, sizeof(out)));
+    EXPECT_STREQ("\xD0\xA0\xD1\x83\xD1\x81", out);
+    EXPECT_EQ(AFP_E_BAD_NAME, afp_name_from_utf8(&client, "\xC3\xA9\xE6\x97\xA5", 5, out, sizeof(out), &length));
+
+    // 31 bytes of two-byte characters and ASCII.
+    afp_client_set_codepage(&client, 932, Pairs(932));
+    std::string fifteen;
+
+    for(int i = 0; i < 15; i++) fifteen += "\xE6\x97\xA5";
+    EXPECT_EQ(AFP_NO_ERR,
+              afp_name_from_utf8(&client, (fifteen + "x").data(), fifteen.size() + 1, out, sizeof(out), &length));
+    EXPECT_EQ(31u, length);
+    EXPECT_EQ(AFP_E_NAME_TOO_LONG,
+              afp_name_from_utf8(&client, (fifteen + "xy").data(), fifteen.size() + 2, out, sizeof(out), &length));
+
+    // A byte Mac Roman leaves undefined cannot be given back to the server as it was.
+    afp_client_set_codepage(&client, 437, nullptr);
+    EXPECT_EQ(0u, client.encoding_hint);
+    EXPECT_EQ(AFP_E_BAD_NAME, afp_name_to_utf8(&client, "a\0b", 3, out, sizeof(out)));
 }

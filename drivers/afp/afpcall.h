@@ -29,6 +29,7 @@
 #ifndef DOS64_AFP_AFPCALL_H
 #define DOS64_AFP_AFPCALL_H
 
+#include <nls/macencoding.h>
 #include "afpsrv.h"
 #include "dsi.h"
 #include "logon.h"
@@ -51,8 +52,10 @@ extern "C"
     {
         dsi_session *dsi;
         afp_version  version;
-        uint32_t     encoding_hint;  ///< AFP 3's names' text encoding hint: the Macintosh encoding of the code page.
-        uint8_t      request[AFP_REQUEST_MAX];
+        uint32_t     encoding_hint;    ///< AFP 3's names' text encoding hint: the Macintosh encoding of the code page.
+        const nls_mac_encoding *mac;   ///< AFP 2's names' encoding, the one nearest the code page; NULL: Mac Roman.
+        const nls_dbcs         *dbcs;  ///< Its code page's pairs, for the double-byte ones; NULL: those registered.
+        uint8_t                 request[AFP_REQUEST_MAX];
     } afp_client;
 
     /** A volume of FPGetSrvrParms' list. */

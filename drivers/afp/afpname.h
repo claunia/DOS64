@@ -39,6 +39,13 @@ extern "C"
 #define AFP_NAME_CHARACTERS_MAX 255  ///< An AFP 3 name, in characters.
 
     /**
+     * Sets the names of @p client for DOS code page @p codepage: AFP 2's encoding, the Macintosh encoding nearest it,
+     * and AFP 3's text encoding hint, that encoding's number; @p dbcs is the code page's pairs, or NULL for those
+     * registered.
+     */
+    void afp_client_set_codepage(afp_client *client, uint16_t codepage, const nls_dbcs *dbcs);
+
+    /**
      * The server's spelling of @p name, UTF-8 of @p length bytes, into @p out of @p size bytes, terminated:
      * AFP_E_NAME_TOO_LONG past 255 characters on AFP 3 or 31 bytes on AFP 2, AFP_E_BAD_NAME for a character the
      * encoding lacks. @p out_length gets its length.
