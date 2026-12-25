@@ -27,7 +27,22 @@
 
 #include <string.h>
 
+#include <sapphire/control.h>
+
 #include "schemes.h"
+
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
 
 void schemes_defaults(scheme_list *l)
 {
@@ -126,55 +141,73 @@ void schemes_palette(uint8_t rgb[16][3])
 
 // ----- The Color Schemes dialog
 
-enum
-{
-    PANEL,
-    LIST,
-    CANCEL,
-    OK
-};
-
-/** Previews the set chosen in the dialog. */
-static void preview(ui *u, ui_dialog *d, int control)
-{
-    scheme_list *l = d->data;
-    int          i = d->controls[control].value;
-
-    if(i >= 0 && i < l->count) schemes_apply(&l->sets[i], &u->theme);
-}
+/* Button values returned by sap_dialog_run. */
+#define BTN_CANCEL 0
+#define BTN_OK     1
 
 bool schemes_dialog(ui *u, scheme_list *l)
 {
-    const char *names[SCHEMES_MAX];
-    ui_theme    before = u->theme;
+    /* Build the newline-separated scheme names for the list box. */
+    static char names[SCHEMES_MAX * 40];
+    names[0] = '\0';
 
-    for(int i = 0; i < l->count; i++) names[i] = l->sets[i].name;
+    for(int i = 0; i < l->count; i++)
+    {
+        if(i > 0) strcat(names, "\n");
+        strcat(names, l->sets[i].name);
+    }
 
-    ui_control controls[] = {
-        [PANEL]  = {UI_PANEL, 0, 0, 330, 162},
-        [LIST]   = {UI_LIST, 24, 14, 282, 134, "Available Color Schemes", l->current, 0, 0, NULL, names, l->count,
-                    l->current > 5 ? l->current - 5 : 0},
-        [CANCEL] = {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        [OK]     = {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"Color Schemes",
-                   330,
-                   162,
-                   controls,
-                   4,
-                   "Use this dialog to set the color scheme\n"
-                   "for MAXVIEW. When you select a scheme,\n"
-                   "it is previewed in this dialog.",
-                   preview,
-                   l};
+    /* The dialog as a tree of sap_object's (D344, D402).
+     *
+     * The old UI_PANEL is dropped: the dialog root already draws its background. The live preview (the old
+     * preview() callback, which changed u->theme as the selection moved) is also dropped: the host owns the theme
+     * during a dialog and the program cannot change it. The chosen scheme is applied after the dialog closes. */
+    static sap_object root, list_obj, btn_cancel, btn_ok;
+    static sap_list   list_state;
 
-    int chosen = ui_dialog_run(u, &d);
+    memset(&list_state, 0, sizeof(list_state));
+    list_state.selected = l->current;
+    list_state.top      = l->current > 5 ? l->current - 5 : 0;
 
-    u->theme = before;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Color Schemes";
+    root.w    = 330;
+    root.h    = 162;
 
-    if(chosen != OK || controls[LIST].value < 0) return false;
+    sap_object *prev = NULL;
 
-    l->current = controls[LIST].value;
+    memset(&list_obj, 0, sizeof(list_obj));
+    list_obj.kind  = SAP_OBJ_LIST;
+    list_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    list_obj.x = 24; list_obj.y = 14; list_obj.w = 282; list_obj.h = 134;
+    list_obj.text  = names;
+    list_obj.value = (uintptr_t)&list_state;
+    link_child(&root, &list_obj, prev); prev = &list_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 330 - 70 - 70 - 16; btn_cancel.y = 162 - 28;
+    btn_cancel.value = BTN_CANCEL;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 60; btn_ok.h = 20;
+    btn_ok.x = 330 - 60 - 8; btn_ok.y = 162 - 28;
+    btn_ok.value = BTN_OK;
+    link_child(&root, &btn_ok, prev);
+
+    int chosen = sap_dialog_run(u->g->h, &root);
+
+    if(chosen != BTN_OK || list_state.selected < 0) return false;
+
+    l->current = list_state.selected;
     schemes_apply(&l->sets[l->current], &u->theme);
     return true;
 }
