@@ -93,8 +93,7 @@ static const calc_button buttons[] = {
 
 static sap_handle  *the_sap;
 static sap_surface *the_screen;
-static sap_font    *the_font;
-static uint8_t      font_data[256 * 16];
+static int          line_h = 16;  ///< The system font's line height, queried at startup (D269).
 static calc         the_calc;
 static int          origin_x, origin_y;  ///< The calculator's top-left on screen.
 static int          screen_w, screen_h;
@@ -136,7 +135,7 @@ static void build_menu(void)
     menu_file_exit.flags = SAP_OBJ_FLAG_SELECTABLE;
     menu_file_exit.text  = "E&xit";
     menu_file_exit.value = CMD_EXIT;
-    menu_file_exit.h     = 16;
+    menu_file_exit.h     = 0;  /* The host gives pull-down items the system font's line height (D269). */
 
     link_child(&menu_file_box, &menu_file_exit, NULL);
     link_child(&menu_root, &menu_file_title, NULL);
@@ -167,7 +166,7 @@ static void draw_calculator(void)
 
     /* The title. */
     sap_draw_fill(h, s, (sap_rect){origin_x + 2, origin_y + 2, CALC_W - 4, 20}, SAP_BLUE);
-    sap_draw_text(h, s, the_font, origin_x + 8, origin_y + 5, "Calculator", 10, SAP_WHITE, SAP_BLUE);
+    sap_draw_text(h, s, NULL, origin_x + 8, origin_y + 2 + (20 - line_h) / 2, "Calculator", 10, SAP_WHITE, SAP_BLUE);
 
     /* The value window: the value at its right, an m at its left when the memory holds one. */
     sap_rect value = {origin_x + VALUE_X, origin_y + VALUE_Y, VALUE_W, VALUE_H};
@@ -175,22 +174,26 @@ static void draw_calculator(void)
     sap_draw_frame(h, s, value, 1, SAP_BLACK);
 
     calc_display(&the_calc, text, sizeof(text));
-    int text_w = (int)strlen(text) * 8;
-    sap_draw_text(h, s, the_font, value.x + value.w - 4 - text_w, value.y + 4, text, strlen(text), SAP_BLACK, SAP_YELLOW);
+    int text_w = 0;
+    sap_draw_text_measure(h, NULL, text, strlen(text), &text_w, NULL);
+    sap_draw_text(h, s, NULL, value.x + value.w - 4 - text_w, value.y + (VALUE_H - line_h) / 2, text, strlen(text),
+                  SAP_BLACK, SAP_YELLOW);
 
     if(calc_memory(&the_calc))
-        sap_draw_text(h, s, the_font, value.x + 4, value.y + 4, "m", 1, SAP_BLACK, SAP_YELLOW);
+        sap_draw_text(h, s, NULL, value.x + 4, value.y + (VALUE_H - line_h) / 2, "m", 1, SAP_BLACK, SAP_YELLOW);
 
     /* The buttons. */
     for(int i = 0; i < BUTTONS; i++)
     {
         sap_rect r = button_rect(&buttons[i]);
         int      n = (int)strlen(buttons[i].label);
+        int      label_w = 0;
 
         sap_draw_fill(h, s, r, buttons[i].digit ? SAP_WHITE : SAP_LIGHT_CYAN);
         sap_draw_frame(h, s, r, 1, SAP_BLACK);
-        sap_draw_text(h, s, the_font, r.x + (r.w - n * 8) / 2, r.y + 6, buttons[i].label, (size_t)n, SAP_BLACK,
-                      buttons[i].digit ? SAP_WHITE : SAP_LIGHT_CYAN);
+        sap_draw_text_measure(h, NULL, buttons[i].label, (size_t)n, &label_w, NULL);
+        sap_draw_text(h, s, NULL, r.x + (r.w - label_w) / 2, r.y + (BTN_H - line_h) / 2, buttons[i].label, (size_t)n,
+                      SAP_BLACK, buttons[i].digit ? SAP_WHITE : SAP_LIGHT_CYAN);
     }
 
     sap_draw_flush(h, (sap_rect){origin_x, origin_y, CALC_W, CALC_H});
@@ -230,15 +233,8 @@ int app_main(const sap_host_api *api)
         return 1;
     }
 
-    /* Upload the 8x16 font for text. */
-    dos64_video_get_font(16, font_data);
-    the_font = sap_font_upload(h, 16, font_data);
-
-    if(!the_font)
-    {
-        sap_exit(h);
-        return 1;
-    }
+    /* The system font's line height; text uses the default font, never an uploaded one (D269). */
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
 
     /* Centre the calculator on the screen. */
     screen_w = 640;
@@ -297,7 +293,6 @@ int app_main(const sap_host_api *api)
         }
     }
 
-    sap_font_free(h, the_font);
     sap_exit(h);
     return 0;
 }

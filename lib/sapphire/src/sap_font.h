@@ -18,44 +18,45 @@
  */
 /**
  * @file sap_font.h
- * @brief TrueType font rendering for Sapphire, using stb_truetype (D269).
+ * @brief Sapphire's fonts: a bitmap font of fixed cells or a TrueType font rasterized live (D269).
  *
- * The default system font is Atascii Basic, an 8x8 proportional pixel font based on the
- * Atari ST charset (GEM's origin platform), licensed under SIL OFL 1.1. Glyphs are rasterized
- * on demand at the native pixel size and cached; the surface's scale handles display scaling.
+ * Everything that draws or measures text takes a sap_font, so the same code serves the BIOS bitmap font,
+ * a program's uploaded bitmap font and the system's TrueType font. The struct is standalone: sap_draw.h
+ * includes it, and sap_ttf.h includes sap_draw.h, so nothing here may include either.
  */
 
 #ifndef DOS64_SAPPHIRE_SAP_FONT_H
 #define DOS64_SAPPHIRE_SAP_FONT_H
 
-#include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
-
-#include "sap_draw.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-    /** An opaque TrueType font with its glyph cache. */
-    typedef struct sap_ttf_font sap_ttf_font;
+    /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
+    typedef struct
+    {
+        int            height;
+        const uint8_t *glyphs;
+    } sap_bitmap_font;
 
-    /** Initializes a TrueType font from @p ttf_data, rasterizing glyphs at @p pixel_height pixels.
-     *  Returns NULL when the data is not a valid font or without memory. */
-    sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height);
+    /** Which kind of font a sap_font wraps. */
+    typedef enum
+    {
+        SAP_FONT_BITMAP,    ///< A sap_bitmap_font of fixed 8-pixel wide cells.
+        SAP_FONT_TRUETYPE   ///< A sap_ttf_font rasterized live with stb_truetype.
+    } sap_font_kind;
 
-    /** Frees the font and its glyph cache. */
-    void sap_ttf_free(sap_ttf_font *font);
-
-    /** Draws @p length bytes of UTF-8 @p text from @p x, @p y (its top) on @p s.
-     *  Returns the x after the last character. */
-    int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
-                          sap_colour foreground, sap_colour background);
-
-    /** Measures @p length bytes of UTF-8 @p text: its width and height in Sapphire pixels. */
-    void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w, int *height);
+    /** A font, whichever its kind: the line height and the font itself. */
+    typedef struct
+    {
+        sap_font_kind        kind;
+        int                  height;  ///< The line height in Sapphire pixels.
+        const sap_bitmap_font *bitmap; ///< When kind is SAP_FONT_BITMAP.
+        struct sap_ttf_font  *ttf;    ///< When kind is SAP_FONT_TRUETYPE.
+    } sap_font;
 
 #ifdef __cplusplus
 }

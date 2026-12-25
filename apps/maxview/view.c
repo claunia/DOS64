@@ -46,24 +46,13 @@
 #define FULL_TOP  25
 #define FULL_H    455
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
-#define LINE      16
+#define LINE      ui_line_h  ///< A tree row's height: the system font's line height (D269).
 
 /* ----- Sapphire drawing helpers (D402): the surface carries the sap_handle and sap_surface; GFX_* colour
  * indices map through its palette to the sap_colour the sap_draw_* bindings take. */
 
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
-
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
-static sap_font *ensure_font(surface *g, const font_desc *font)
-{
-    font_desc *f = (font_desc *)font;
-
-    if(!f->handle && f->glyphs)
-        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
-
-    return f->handle;
-}
 
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
@@ -158,11 +147,10 @@ static void show_drives(view_window *w)
     load_contents(&w->c);
 }
 
-void view_init(view *v, ui *u, const font_desc *small)
+void view_init(view *v, ui *u)
 {
     memset(v, 0, sizeof(*v));
     v->u     = u;
-    v->small = small;
     v->full  = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
@@ -368,7 +356,7 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
         case ITEM_DRIVE:
             sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, cp);
             sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, 1, ci);
-            sap_draw_text(sh, ss, ensure_font(g, v->small), x + 5, y + 4, it->name, 1, ci, TRANS);
+            sap_draw_text(sh, ss, NULL, x + 5, y + 4, it->name, 1, ci, TRANS);
 
             switch(it->drive_type)
             {
@@ -484,7 +472,7 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
                 snprintf(line + n, sizeof(line) - (size_t)n, "  %c%c%c", it->attributes & 0x20 ? 'a' : '-',
                          it->attributes & 0x10 ? 'd' : '-', it->attributes & 0x01 ? 'r' : '-');
 
-            sap_draw_text(sh, ss, ensure_font(gs, v->u->font), cell.x + 4, cell.y, line, strlen(line), black, TRANS);
+            sap_draw_text(sh, ss, NULL, cell.x + 4, cell.y + (cell.h - ui_line_h) / 2, line, strlen(line), black, TRANS);
 
             if(it->selected) sap_draw_invert(sh, ss, (sap_rect){cell.x, cell.y, cell.w, cell.h});
         }
@@ -496,11 +484,13 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
 
             const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->shown;
             size_t      n    = cut(name, (size_t)(cell.w / 8), label);
-            int         lx   = cell.x + (cell.w - (int)n * 8) / 2;
+            int         label_w = 0;
+            sap_draw_text_measure(sh, NULL, label, n, &label_w, NULL);
+            int         lx   = cell.x + (cell.w - label_w) / 2;
 
-            if(it->selected) sap_draw_fill(sh, ss, (sap_rect){lx - 1, y + 27, (int)n * 8 + 2, 10}, black);
+            if(it->selected) sap_draw_fill(sh, ss, (sap_rect){lx - 1, y + 27, label_w + 2, 10}, black);
 
-            sap_draw_text(sh, ss, ensure_font(gs, v->small), lx, y + 28, label, n,
+            sap_draw_text(sh, ss, NULL, lx, y + 28, label, n,
                           it->selected ? white : black, TRANS);
         }
 
@@ -575,14 +565,16 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 
         if(n->has_children) snprintf(marker, sizeof(marker), "[%c]", n->open ? '-' : '+');
 
-        sap_draw_text(sh, ss, ensure_font(g, v->u->font), x, y, marker, 3, black,
+        sap_draw_text(sh, ss, NULL, x, y, marker, 3, black,
                       n->has_children ? white : TRANS);
 
         int      tx   = x + 24 + (n->depth ? 12 : 0);
-        sap_rect text = {tx - 1, y, (int)strlen(n->shown) * 8 + 2, LINE};
+        int      name_w = 0;
+        sap_draw_text_measure(sh, NULL, n->shown, strlen(n->shown), &name_w, NULL);
+        sap_rect text = {tx - 1, y, name_w + 2, LINE};
 
         sap_draw_fill(sh, ss, (sap_rect){text.x, text.y, text.w, text.h}, white);
-        sap_draw_text(sh, ss, ensure_font(g, v->u->font), tx, y, n->shown, strlen(n->shown), black, TRANS);
+        sap_draw_text(sh, ss, NULL, tx, y, n->shown, strlen(n->shown), black, TRANS);
 
         // The selection bar on the folder the right shows, the frame where the keys are.
         if(i == w->tree_bar) sap_draw_invert(sh, ss, (sap_rect){area.x, y, area.w, LINE});

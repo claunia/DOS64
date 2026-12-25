@@ -18,7 +18,7 @@
 #include <gtest/gtest.h>
 
 #include "sap_draw.h"
-#include "sap_font.h"
+#include "sap_ttf.h"
 
 namespace
 {
@@ -314,4 +314,58 @@ TEST_F(SapphireFontReal, Utf8MultibyteMeasurement)
 
     EXPECT_GT(w_ascii, 0);
     EXPECT_GT(w_utf8, 0);
+}
+
+/* ----- The sap_font abstraction's dispatch (D269). */
+
+/** sap_draw_text dispatches a TrueType-kind sap_font to the live renderer. */
+TEST_F(SapphireFontReal, AbstractionDrawsTrueType)
+{
+    ASSERT_NE(font, nullptr);
+
+    sap_font abstract{SAP_FONT_TRUETYPE, sap_ttf_line_height(font), nullptr, font};
+    TestSurface ts;
+    sap_colour white{0xFF, 0xFF, 0xFF, 0xFF};
+    sap_colour none{0, 0, 0, 0};
+
+    EXPECT_FALSE(ts.any_pixel_set());
+    int end = sap_draw_text(&ts.surface, &abstract, 2, 2, "Hi", 2, white, none);
+    EXPECT_GT(end, 2);
+    EXPECT_TRUE(ts.any_pixel_set());
+}
+
+/** sap_font_measure dispatches both kinds: TrueType measures, bitmap multiplies cells. */
+TEST_F(SapphireFontReal, AbstractionMeasuresBothKinds)
+{
+    ASSERT_NE(font, nullptr);
+
+    sap_font ttf{SAP_FONT_TRUETYPE, sap_ttf_line_height(font), nullptr, font};
+    int w = 0, h = 0;
+    sap_font_measure(&ttf, "Hello", 5, &w, &h);
+    EXPECT_GT(w, 0);
+    EXPECT_EQ(h, sap_ttf_line_height(font));
+
+    uint8_t data[256 * 16] = {};
+    sap_bitmap_font bitmap{16, data};
+    sap_font bmp{SAP_FONT_BITMAP, 16, &bitmap, nullptr};
+    w = 0; h = 0;
+    sap_font_measure(&bmp, "Hello", 5, &w, &h);
+    EXPECT_EQ(w, 5 * 8);
+    EXPECT_EQ(h, 16);
+}
+
+/** A null font draws nothing and measures zero. */
+TEST(SapphireFont, AbstractionNullFontIsSafe)
+{
+    TestSurface ts;
+    sap_colour white{0xFF, 0xFF, 0xFF, 0xFF};
+    sap_colour none{0, 0, 0, 0};
+
+    EXPECT_EQ(sap_draw_text(&ts.surface, nullptr, 5, 5, "Hi", 2, white, none), 5);
+    EXPECT_FALSE(ts.any_pixel_set());
+
+    int w = -1, h = -1;
+    sap_font_measure(nullptr, "Hi", 2, &w, &h);
+    EXPECT_EQ(w, 0);
+    EXPECT_EQ(h, 0);
 }

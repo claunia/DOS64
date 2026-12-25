@@ -52,9 +52,8 @@
  *
  * The root is a box; each menu title is a child box with its text; each title's own child is a box holding the
  * pull-down's items, which are text objects whose value is the command sent on a pick. Separators are boxes with
- * SAP_OBJ_FLAG_SEPARATOR. The host reads this tree in this program's memory (D403). */
-
-#define MENU_ITEM_HEIGHT 16
+ * SAP_OBJ_FLAG_SEPARATOR. The host reads this tree in this program's memory (D403). Items and separators leave
+ * their height 0: the host gives them the system font's line height (D269). */
 
 static sap_object menu_root;
 static sap_object menu_file_title, menu_file_box;
@@ -114,7 +113,6 @@ static void init_item(sap_object *item, const char *text, int command)
     item->flags = SAP_OBJ_FLAG_SELECTABLE;
     item->text  = text;
     item->value = (uintptr_t)command;
-    item->h     = MENU_ITEM_HEIGHT;
 }
 
 /** Sets up a separator: a box with the separator flag. */
@@ -124,7 +122,6 @@ static void init_separator(sap_object *sep)
 
     sep->kind  = SAP_OBJ_BOX;
     sep->flags = SAP_OBJ_FLAG_SEPARATOR;
-    sep->h     = MENU_ITEM_HEIGHT;
 }
 
 /** Builds the menu tree. Called once at start-up; the host reads it in this program's memory. */
@@ -255,9 +252,10 @@ static void build_menu_tree(void)
 /* ----- The rest of MAXVIEW: desktop, settings, dialogs, command dispatch. */
 
 static surface the_surface;
-static font_desc    the_font, the_small_font;
-static uint8_t     font16_data[256 * 16], font8_data[256 * 8];
 static sap_handle *the_sap;
+
+/** The system font's line height, queried from the host at startup; text uses the default font (D269). */
+int ui_line_h = 16;
 
 static void present(sap_rect r) { surface_present(&the_surface, r); }
 
@@ -421,11 +419,14 @@ static void information(void)
     sap_object *prev = NULL;
     for(int i = 0; i < 8; i++)
     {
+        int w = 0;
+        sap_draw_text_measure(the_sap, NULL, lines[i], strlen(lines[i]), &w, NULL);
+
         memset(&text[i], 0, sizeof(text[i]));
         text[i].kind = SAP_OBJ_TEXT;
-        text[i].x    = (WIDTH - (int)strlen(lines[i]) * 8) / 2;
+        text[i].x    = (WIDTH - w) / 2;
         text[i].y    = 12 + i * 16;
-        text[i].w    = (int)strlen(lines[i]) * 8;
+        text[i].w    = w;
         text[i].h    = 16;
         text[i].text = lines[i];
         link_child(&root, &text[i], prev);
@@ -775,24 +776,21 @@ int maxview_main(sap_handle *h)
 {
     the_sap = h;
 
-    dos64_video_get_font(16, font16_data);
-    dos64_video_get_font(8, font8_data);
-
-    the_font       = (font_desc){16, font16_data, NULL};
-    the_small_font = (font_desc){8, font8_data, NULL};
+    /* The system font's line height; all text uses the default font, never an uploaded one (D269). */
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &ui_line_h);
 
     if(!surface_open(&the_surface, h, SCREEN_WIDTH, SCREEN_HEIGHT))
         return 1;
 
     event_init();
 
-    ui u = {&the_surface, &the_font, ui_default_theme(), false, present};
+    ui u = {&the_surface, ui_default_theme(), false, present};
 
     schemes_defaults(&colour_sets);
     schemes_apply(&colour_sets.sets[colour_sets.current], &u.theme);
 
     apps_defaults(&programs);
-    view_init(&desktop, &u, &the_small_font);
+    view_init(&desktop, &u);
     pw_init(&u);
     desktop.apps = &programs;
     find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");

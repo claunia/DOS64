@@ -205,7 +205,8 @@ TEST(SapphireDraw, Text)
     std::vector<uint8_t> glyphs(256 * 2, 0);
     glyphs['A' * 2]     = 0x80;
     glyphs['A' * 2 + 1] = 0x80;
-    sap_bitmap_font font{2, glyphs.data()};
+    sap_bitmap_font bitmap{2, glyphs.data()};
+    sap_font        font{SAP_FONT_BITMAP, 2, &bitmap, nullptr};
     RgbaSurface     t;
     sap_colour      unset = {0x55, 0x55, 0x55, 0x55};
     sap_colour      none  = {0, 0, 0, 0};

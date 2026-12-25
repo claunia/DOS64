@@ -447,7 +447,7 @@ static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
     }
 }
 
-void sap_window_draw(sap_surface *s, const sap_window *w, const sap_bitmap_font *font,
+void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                      const sap_theme *theme, bool active)
 {
     if(!w || !w->visible) return;

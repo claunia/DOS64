@@ -114,8 +114,8 @@ extern "C"
     /** The underlined letter of @p label, in upper case, or 0. */
     char sap_mnemonic(const char *label);
 
-    /** Pixels @p label takes across in the 8-pixel font. */
-    int sap_label_width(const char *label);
+    /** Pixels @p label takes across in @p font. */
+    int sap_label_width(const sap_font *font, const char *label);
 
     /** The letter Alt with a key gives, in upper case, or 0. */
     char sap_alt_letter(uint16_t key, unsigned shift);
@@ -123,7 +123,7 @@ extern "C"
     /* ----- Tree walking (host-side): draw, hit-test, measure. */
 
     /** Draws a tree on @p s, from @p obj and its children, at the absolute position @p x, @p y. */
-    void sap_tree_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+    void sap_tree_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                        const sap_object *obj, int x, int y);
 
     /** Finds the innermost selectable object at @p x, @p y in the tree from @p obj, whose absolute position is
@@ -145,24 +145,24 @@ extern "C"
     /** The pull-down tree of the @p index th menu title. */
     sap_object *sap_menu_bar_pulldown(sap_object *bar, int index);
 
-    /** Where the @p index th menu title is drawn, in a bar @p width wide. */
-    sap_rect sap_menu_title_rect(sap_object *bar, int index, int width);
+    /** Where the @p index th menu title is drawn, in a bar @p width wide, with @p font's metrics. */
+    sap_rect sap_menu_title_rect(const sap_font *font, sap_object *bar, int index, int width);
 
     /** The menu title whose rectangle holds @p x, @p y, or -1. */
-    int sap_menu_bar_at(sap_object *bar, int x, int y, int width);
+    int sap_menu_bar_at(const sap_font *font, sap_object *bar, int x, int y, int width);
 
     /** Draws a menu bar tree on @p s; @p open is the index of the open menu, or -1. */
-    void sap_menu_bar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+    void sap_menu_bar_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                            sap_object *bar, int width, int open);
 
     /** Draws an open pull-down menu on @p s. */
-    void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+    void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                                 sap_object *bar, int index, int width, int selected);
 
     /** Draws a window's frame: title bar, close and size boxes, borders, scroll bars and information line.
      *  @p active says whether the window is the top one (its title is highlighted). The content area is left
      *  for the program to draw (D402). Declared here, beside the theme, which it needs. */
-    void sap_window_draw(sap_surface *s, const sap_window *w, const sap_bitmap_font *font,
+    void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                          const sap_theme *theme, bool active);
 
     /* ----- Text fields (host-side). */

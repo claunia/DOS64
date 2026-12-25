@@ -31,6 +31,14 @@
 namespace
 {
 
+/** A 16-pixel bitmap font wrapped in the sap_font abstraction (D269), for the drawing and geometry tests. */
+struct TestFont
+{
+    uint8_t         data[256 * 16] = {};
+    sap_bitmap_font bitmap{16, data};
+    sap_font        font{SAP_FONT_BITMAP, 16, &bitmap, nullptr};
+};
+
 /* ----- The theme. */
 
 TEST(SapphireTheme, Default)
@@ -119,9 +127,10 @@ TEST(SapphireMnemonic, NoneWithoutAmpersand)
 
 TEST(SapphireLabelWidth, Pixels)
 {
-    EXPECT_EQ(sap_label_width("File"), 4 * 8);
-    EXPECT_EQ(sap_label_width("&File"), 4 * 8);
-    EXPECT_EQ(sap_label_width(""), 0);
+    TestFont f;
+    EXPECT_EQ(sap_label_width(&f.font, "File"), 4 * 8);
+    EXPECT_EQ(sap_label_width(&f.font, "&File"), 4 * 8);
+    EXPECT_EQ(sap_label_width(&f.font, ""), 0);
 }
 
 /* ----- Alt+letter. */
@@ -326,6 +335,7 @@ struct TestMenuBar
     sap_object title1, title2;
     sap_object pull1, pull2;
     sap_object item1, item2;
+    TestFont   tf;
 
     TestMenuBar()
     {
@@ -405,11 +415,11 @@ TEST(SapphireMenuBar, TitleRect)
 {
     TestMenuBar m;
 
-    sap_rect r0 = sap_menu_title_rect(&m.root, 0, 640);
+    sap_rect r0 = sap_menu_title_rect(&m.tf.font, &m.root, 0, 640);
     EXPECT_GT(r0.w, 0);
     EXPECT_GT(r0.h, 0);
 
-    sap_rect r1 = sap_menu_title_rect(&m.root, 1, 640);
+    sap_rect r1 = sap_menu_title_rect(&m.tf.font, &m.root, 1, 640);
     EXPECT_GT(r1.x, r0.x);  /* Second title is to the right of the first. */
 }
 
@@ -417,15 +427,15 @@ TEST(SapphireMenuBar, AtHitTest)
 {
     TestMenuBar m;
 
-    sap_rect r0 = sap_menu_title_rect(&m.root, 0, 640);
-    int hit = sap_menu_bar_at(&m.root, r0.x + 1, r0.y + 1, 640);
+    sap_rect r0 = sap_menu_title_rect(&m.tf.font, &m.root, 0, 640);
+    int hit = sap_menu_bar_at(&m.tf.font, &m.root, r0.x + 1, r0.y + 1, 640);
     EXPECT_EQ(hit, 0);
 }
 
 TEST(SapphireMenuBar, AtMiss)
 {
     TestMenuBar m;
-    EXPECT_EQ(sap_menu_bar_at(&m.root, 1000, 1000, 640), -1);
+    EXPECT_EQ(sap_menu_bar_at(&m.tf.font, &m.root, 1000, 1000, 640), -1);
 }
 
 /* ----- Tree and menu drawing (D402). */
@@ -439,8 +449,7 @@ struct DrawSurface
 
     std::vector<uint8_t> pixels = std::vector<uint8_t>(pitch * height, 0x55);
     sap_surface          s;
-    sap_bitmap_font      font;
-    uint8_t              font_data[256 * 16];
+    TestFont             tf;
     sap_theme            theme;
 
     DrawSurface()
@@ -448,11 +457,7 @@ struct DrawSurface
         sap_surface_init(&s, pixels.data(), pitch, width, height, SAP_PIXEL_RGBA);
 
         /* A minimal 8x16 font: all glyphs blank except a filled block for 'A'. */
-        memset(font_data, 0, sizeof(font_data));
-        for(int row = 0; row < 16; row++) font_data['A' * 16 + row] = 0xFF;
-
-        font.height = 16;
-        font.glyphs = font_data;
+        for(int row = 0; row < 16; row++) tf.data['A' * 16 + row] = 0xFF;
 
         theme = sap_theme_default();
     }
@@ -485,7 +490,7 @@ TEST(SapphireTreeDraw, DrawsBox)
     root.kind = SAP_OBJ_BOX;
     root.x = 0; root.y = 0; root.w = 40; root.h = 30;
 
-    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
 
     /* The box draws its fill and frame, so some pixels change. */
     EXPECT_GT(t.CountNotUnset(), 0);
@@ -508,7 +513,7 @@ TEST(SapphireTreeDraw, DrawsButton)
     root.child = &btn;
     root.last = &btn;
 
-    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
 
     EXPECT_GT(t.CountNotUnset(), 0);
 }
@@ -529,7 +534,7 @@ TEST(SapphireTreeDraw, DrawsText)
     root.child = &text;
     root.last = &text;
 
-    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
 
     /* The text glyphs are drawn (our test font has 'A' as a filled block). */
     EXPECT_GT(t.CountNotUnset(), 0);
@@ -553,7 +558,7 @@ TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
     root.last = &btn;
 
     int before = t.CountNotUnset();
-    sap_tree_draw(&t.s, &t.font, &t.theme, &root, 0, 0);
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
     int after = t.CountNotUnset();
 
     /* Only the root box is drawn; the hidden button is not. */
@@ -565,7 +570,7 @@ TEST(SapphireMenuBarDraw, DrawsTitles)
     DrawSurface t;
     TestMenuBar m;
 
-    sap_menu_bar_draw(&t.s, &t.font, &t.theme, &m.root, 64, -1);
+    sap_menu_bar_draw(&t.s, &t.tf.font, &t.theme, &m.root, 64, -1);
 
     EXPECT_GT(t.CountNotUnset(), 0);
 }
@@ -576,7 +581,7 @@ TEST(SapphireMenuBarDraw, DrawsOpenMenu)
     TestMenuBar m;
 
     /* Menu 0 is open. */
-    sap_menu_bar_draw(&t.s, &t.font, &t.theme, &m.root, 64, 0);
+    sap_menu_bar_draw(&t.s, &t.tf.font, &t.theme, &m.root, 64, 0);
 
     EXPECT_GT(t.CountNotUnset(), 0);
 }
@@ -586,7 +591,7 @@ TEST(SapphireMenuPulldownDraw, DrawsItems)
     DrawSurface t;
     TestMenuBar m;
 
-    sap_menu_pulldown_draw(&t.s, &t.font, &t.theme, &m.root, 0, 64, -1);
+    sap_menu_pulldown_draw(&t.s, &t.tf.font, &t.theme, &m.root, 0, 64, -1);
 
     EXPECT_GT(t.CountNotUnset(), 0);
 }
@@ -597,7 +602,7 @@ TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
     TestMenuBar m;
 
     /* Item 0 is selected. */
-    sap_menu_pulldown_draw(&t.s, &t.font, &t.theme, &m.root, 0, 64, 0);
+    sap_menu_pulldown_draw(&t.s, &t.tf.font, &t.theme, &m.root, 0, 64, 0);
 
     EXPECT_GT(t.CountNotUnset(), 0);
 }

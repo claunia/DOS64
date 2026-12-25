@@ -28,32 +28,17 @@ project(sapphire LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-# Embeds the Atascii Basic TrueType font as a C header (D269).
-# The font is SIL OFL 1.1, based on the Atari ST charset — GEM's origin platform.
-set(FONT_TTF "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fonts/Atascii-Basic.ttf")
-set(FONT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/font_data.h")
-
-add_custom_command(
-    OUTPUT "${FONT_HEADER}"
-    COMMAND ${CMAKE_COMMAND} -DFONT_TTF="${FONT_TTF}" -DFONT_HEADER="${FONT_HEADER}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
-    DEPENDS "${FONT_TTF}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
-    COMMENT "Embedding Atascii Basic font"
-)
-
 add_executable(sapphire main.c host.c host_api.c input.c svg.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"
                        "${lib}/sapphire/src/resource.c"
-                       "${lib}/sapphire/src/font.c"
-                       "${FONT_HEADER}")
+                       "${lib}/sapphire/src/font.c")
 target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
                                           "${sdk}/sapphire/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/nanosvg"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/stb"
-                                          "${CMAKE_CURRENT_SOURCE_DIR}"
-                                          "${CMAKE_CURRENT_BINARY_DIR}")
+                                          "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

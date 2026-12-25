@@ -27,6 +27,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "sap_font.h"
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -91,13 +93,6 @@ extern "C"
         uint8_t rows[8];
     } sap_pattern;
 
-    /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
-    typedef struct
-    {
-        int            height;
-        const uint8_t *glyphs;
-    } sap_bitmap_font;
-
     /** A 1-bit image: @c mask says which pixels are drawn, @c image which of those take the foreground. */
     typedef struct
     {
@@ -153,9 +148,14 @@ extern "C"
     void sap_draw_invert(sap_surface *s, sap_rect r);
 
     /** Draws @p length bytes of @p text from @p x, @p y, its top; the background too unless it is transparent.
+     *  Dispatches on @p font's kind: a bitmap font's cells or a TrueType font rasterized live (D269).
      *  Returns the x after it. */
-    int sap_draw_text(sap_surface *s, const sap_bitmap_font *font, int x, int y, const char *text, size_t length,
+    int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background);
+
+    /** Measures @p length bytes of @p text in @p font: its width and the font's line height, in Sapphire pixels.
+     *  Either output may be NULL. */
+    void sap_font_measure(const sap_font *font, const char *text, size_t length, int *w, int *h);
 
     /** Draws a bitmap with its top left at @p x, @p y. */
     void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground,

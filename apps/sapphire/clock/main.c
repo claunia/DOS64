@@ -59,8 +59,7 @@
 
 static sap_handle  *the_sap;
 static sap_surface *the_screen;
-static sap_font    *the_font;
-static uint8_t      font_data[256 * 16];
+static int          line_h = 16;  ///< The system font's line height, queried at startup (D269).
 static int          origin_x, origin_y;
 static int          screen_w, screen_h;
 
@@ -110,7 +109,7 @@ static void build_menu(void)
     menu_file_exit.flags = SAP_OBJ_FLAG_SELECTABLE;
     menu_file_exit.text  = "E&xit";
     menu_file_exit.value = CMD_EXIT;
-    menu_file_exit.h     = 16;
+    menu_file_exit.h     = 0;  /* The host gives pull-down items the system font's line height (D269). */
 
     link_child(&menu_file_box, &menu_file_exit, NULL);
     link_child(&menu_root, &menu_file_title, NULL);
@@ -153,7 +152,7 @@ static void draw_clock(void)
 
     /* The title. */
     sap_draw_fill(h, s, (sap_rect){cx + 2, cy + 2, CLOCK_W - 4, 20}, SAP_BLUE);
-    sap_draw_text(h, s, the_font, cx + 8, cy + 5, "Clock", 5, SAP_WHITE, SAP_BLUE);
+    sap_draw_text(h, s, NULL, cx + 8, cy + 2 + (20 - line_h) / 2, "Clock", 5, SAP_WHITE, SAP_BLUE);
 
     int content_y = cy + 30;
     int content_h = CLOCK_H - 40;
@@ -162,15 +161,19 @@ static void draw_clock(void)
     sap_rect mode = {cx + 8, content_y, MODE_W, 20};
     sap_draw_fill(h, s, mode, SAP_WHITE);
     sap_draw_frame(h, s, mode, 1, SAP_BLACK);
-    sap_draw_text(h, s, the_font, mode.x + 8, mode.y + 4, alarm_mode ? "A" : "C", 1, SAP_BLACK, SAP_WHITE);
+    int mw = 0;
+    sap_draw_text_measure(h, NULL, alarm_mode ? "A" : "C", 1, &mw, NULL);
+    sap_draw_text(h, s, NULL, mode.x + (MODE_W - mw) / 2, mode.y + (20 - line_h) / 2, alarm_mode ? "A" : "C", 1,
+                  SAP_BLACK, SAP_WHITE);
 
     /* The time. */
     sap_rect time_r = {cx + 8 + MODE_W + 4, content_y, CLOCK_W - 16 - MODE_W - NOTE_W - 8, 20};
     sap_draw_fill(h, s, time_r, SAP_LIGHT_GREEN);
     sap_draw_frame(h, s, time_r, 1, SAP_BLACK);
-    int tw = (int)strlen(time_str) * 8;
-    sap_draw_text(h, s, the_font, time_r.x + (time_r.w - tw) / 2, time_r.y + 4, time_str, strlen(time_str), SAP_BLACK,
-                  SAP_LIGHT_GREEN);
+    int tw = 0;
+    sap_draw_text_measure(h, NULL, time_str, strlen(time_str), &tw, NULL);
+    sap_draw_text(h, s, NULL, time_r.x + (time_r.w - tw) / 2, time_r.y + (20 - line_h) / 2, time_str,
+                  strlen(time_str), SAP_BLACK, SAP_LIGHT_GREEN);
 
     /* The alarm note: an eighth note, dimmed while the alarm is off. */
     sap_rect note = {cx + CLOCK_W - 8 - NOTE_W, content_y, NOTE_W, 20};
@@ -190,18 +193,23 @@ static void draw_clock(void)
     sap_rect date = {cx + 8, content_y + 26, CLOCK_W - 16, content_h - 30};
     sap_draw_fill(h, s, date, SAP_LIGHT_CYAN);
     sap_draw_frame(h, s, date, 1, SAP_BLACK);
-    int dw = (int)strlen(date_str) * 8;
-    sap_draw_text(h, s, the_font, date.x + (date.w - dw) / 2, date.y + (date.h - 16) / 2, date_str, strlen(date_str),
+    int dw = 0;
+    sap_draw_text_measure(h, NULL, date_str, strlen(date_str), &dw, NULL);
+    sap_draw_text(h, s, NULL, date.x + (date.w - dw) / 2, date.y + (date.h - line_h) / 2, date_str, strlen(date_str),
                   SAP_BLACK, SAP_LIGHT_CYAN);
 
     /* The field highlight. */
     if(field != FACE_NONE)
     {
         sap_rect line = field <= FACE_AMPM ? time_r : date;
-        int      n    = (int)strlen(field <= FACE_AMPM ? time_str : date_str);
-        int      fx   = line.x + (line.w - n * 8) / 2;
+        const char *str = field <= FACE_AMPM ? time_str : date_str;
+        int      n    = (int)strlen(str);
+        int      str_w = 0, col_w = 0;
+        sap_draw_text_measure(h, NULL, str, (size_t)n, &str_w, NULL);
+        sap_draw_text_measure(h, NULL, str, 1, &col_w, NULL);
+        int      fx   = line.x + (line.w - str_w) / 2;
 
-        sap_rect fr = {fx + at[field][0] * 8, line.y + (line.h - 16) / 2, at[field][1] * 8, 16};
+        sap_rect fr = {fx + at[field][0] * col_w, line.y + (line.h - line_h) / 2, at[field][1] * col_w, line_h};
         sap_draw_invert(h, s, fr);
     }
 
@@ -288,15 +296,8 @@ int app_main(const sap_host_api *api)
         return 1;
     }
 
-    /* Upload the 8x16 font for text. */
-    dos64_video_get_font(16, font_data);
-    the_font = sap_font_upload(h, 16, font_data);
-
-    if(!the_font)
-    {
-        sap_exit(h);
-        return 1;
-    }
+    /* The system font's line height; text uses the default font, never an uploaded one (D269). */
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
 
     screen_w = 640;
     screen_h = 480;
@@ -397,7 +398,6 @@ int app_main(const sap_host_api *api)
         }
     }
 
-    sap_font_free(h, the_font);
     sap_exit(h);
     return 0;
 }

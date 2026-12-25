@@ -26,7 +26,7 @@
  * The surface's scale handles display scaling transparently through sap_draw_pixel().
  */
 
-#include "sap_font.h"
+#include "sap_ttf.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -172,6 +172,13 @@ void sap_ttf_free(sap_ttf_font *font)
         free(font->cache[i].bitmap);
 
     free(font);
+}
+
+int sap_ttf_line_height(const sap_ttf_font *font)
+{
+    if(!font) return 0;
+
+    return font->ascent - font->descent + font->line_gap;
 }
 
 int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,

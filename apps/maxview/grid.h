@@ -26,15 +26,16 @@
 #define MAXVIEW_GRID_H
 
 #include "surface.h"
+#include "ui.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-#define GRID_ICON_W 96  ///< A cell of an icon and its name, in the 8x8 font.
+#define GRID_ICON_W 96  ///< A cell of an icon and its name, in the system font.
 #define GRID_ICON_H 44
-#define GRID_TEXT_H 16
+#define GRID_TEXT_H ui_line_h  ///< A text row's height: the system font's line height (D269).
 
     typedef struct
     {

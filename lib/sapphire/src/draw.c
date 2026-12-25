@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "sap_draw.h"
+#include "sap_ttf.h"
 
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
 const sap_colour SAP_BLUE          = {0x00, 0x00, 0xAA, 0xFF};
@@ -423,16 +424,41 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
     }
 }
 
-int sap_draw_text(sap_surface *s, const sap_bitmap_font *font, int x, int y, const char *text, size_t length,
+int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                   sap_colour foreground, sap_colour background)
 {
+    if(!font || !text || length == 0) return x;
+
+    if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
+        return sap_ttf_draw_text(font->ttf, s, x, y, text, length, foreground, background);
+
+    if(!font->bitmap) return x;
+
     bool transparent = background.a == 0;
 
     for(size_t i = 0; i < length; i++, x += 8)
-        draw_bits(s, x, y, 8, font->height, NULL, font->glyphs + (size_t)(uint8_t)text[i] * font->height, foreground,
-                  background, transparent);
+        draw_bits(s, x, y, 8, font->bitmap->height, NULL,
+                  font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground, background,
+                  transparent);
 
     return x;
+}
+
+void sap_font_measure(const sap_font *font, const char *text, size_t length, int *w, int *h)
+{
+    if(w) *w = 0;
+    if(h) *h = 0;
+
+    if(!font) return;
+
+    if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
+    {
+        sap_ttf_measure(font->ttf, text, length, w, h);
+        return;
+    }
+
+    if(w) *w = (int)length * 8;
+    if(h) *h = font->height;
 }
 
 void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground, sap_colour background)

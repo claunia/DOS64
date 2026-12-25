@@ -22,8 +22,14 @@
 
 #include "sap_control.h"
 
-#define SAP_MENU_HEIGHT 18  ///< The menu bar's height.
-#define SAP_LINE        16  ///< A line of text in the 8x16 font.
+/* Text metrics derive from the font (D269): the line height is the font's, so the same code serves the 8-pixel
+ * TrueType system font and the 16-pixel BIOS bitmap fallback. Horizontal gutters stay fixed pixels. */
+
+/** The menu bar's height: the line height and a pixel above and below. */
+static int menu_height(const sap_font *font)
+{
+    return font->height + 2;
+}
 
 /* ----- The theme (D269). */
 
@@ -105,12 +111,16 @@ char sap_mnemonic(const char *label)
     return c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
 }
 
-int sap_label_width(const char *label)
+int sap_label_width(const sap_font *font, const char *label)
 {
     char text[128];
     int  underline;
+    int  w = 0;
 
-    return (int)sap_label(label, text, sizeof(text), &underline) * 8;
+    sap_label(label, text, sizeof(text), &underline);
+    sap_font_measure(font, text, strlen(text), &w, NULL);
+
+    return w;
 }
 
 /* ----- Alt+letter. */
@@ -158,13 +168,22 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 /* ----- Tree walking: draw. */
 
 /** Draws one object and its children, at the absolute position @p x, @p y. */
-static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                         const sap_object *obj, int x, int y)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
 
     int ax = x + obj->x;
     int ay = y + obj->y;
+
+    /* Text centers vertically within its object, so a tree built for one font size stays right with another
+     * (D269). A check box or radio button's side derives from the line height, with a minimum so the control
+     * stays visible with a small font. */
+    int ty = ay + (obj->h - font->height) / 2;
+    if(ty < ay) ty = ay;
+
+    int box = font->height - 4;
+    if(box < 7) box = 7;
 
     switch(obj->kind)
     {
@@ -190,11 +209,25 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
                 char   text[256];
                 int    underline;
                 size_t n = sap_label(obj->text, text, sizeof(text), &underline);
+                int    tx = ax;
 
-                sap_draw_text(s, font, ax, ay, text, n, fg, (sap_colour){0, 0, 0, 0});
+                if(obj->kind == SAP_OBJ_BUTTON)
+                {
+                    int tw = 0;
+                    sap_font_measure(font, text, n, &tw, NULL);
+                    tx = ax + (obj->w - tw) / 2;
+                    if(tx < ax) tx = ax;
+                }
+
+                sap_draw_text(s, font, tx, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
 
                 if(underline >= 0)
-                    sap_draw_fill(s, (sap_rect){ax + underline * 8, ay + 14, 8, 2}, theme->mnemonic);
+                {
+                    int ux = 0, uw = 0;
+                    sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                    sap_font_measure(font, text + underline, 1, &uw, NULL);
+                    sap_draw_fill(s, (sap_rect){tx + ux, ty + font->height - 2, uw, 2}, theme->mnemonic);
+                }
             }
 
             if(obj->kind == SAP_OBJ_BUTTON)
@@ -211,32 +244,42 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
 
         case SAP_OBJ_CHECK:
         {
-            /* A check box: a small box and its label. */
-            sap_draw_frame(s, (sap_rect){ax, ay + 2, 12, 12}, 1, theme->text);
+            /* A check box: a small box centered in the object and its label. */
+            int by = ay + (obj->h - box) / 2;
+            if(by < ay) by = ay;
+            sap_draw_frame(s, (sap_rect){ax, by, box, box}, 1, theme->text);
             if(obj->state & SAP_OBJ_STATE_CHECKED)
-                sap_draw_fill(s, (sap_rect){ax + 3, ay + 5, 6, 6}, theme->text);
+            {
+                int inset = box / 4;
+                sap_draw_fill(s, (sap_rect){ax + inset, by + inset, box - 2 * inset, box - 2 * inset}, theme->text);
+            }
             if(obj->text)
             {
                 char text[256];
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
-                sap_draw_text(s, font, ax + 18, ay, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+                sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
             }
             break;
         }
 
         case SAP_OBJ_RADIO:
         {
-            /* A radio button: a small circle and its label. */
-            sap_draw_circle(s, ax + 6, ay + 8, 5, theme->text);
+            /* A radio button: a small circle centered in the object and its label. */
+            int cx = ax + box / 2, cy = ay + obj->h / 2, r = box / 2 - 1;
+            sap_draw_circle(s, cx, cy, r, theme->text);
             if(obj->state & SAP_OBJ_STATE_CHECKED)
-                sap_draw_disc(s, ax + 6, ay + 8, 3, theme->text);
+            {
+                int dr = r - 2;
+                if(dr < 1) dr = 1;
+                sap_draw_disc(s, cx, cy, dr, theme->text);
+            }
             if(obj->text)
             {
                 char text[256];
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
-                sap_draw_text(s, font, ax + 18, ay, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+                sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
             }
             break;
         }
@@ -249,7 +292,9 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
             if(obj->value)
             {
                 const sap_field *f = (const sap_field *)obj->value;
-                sap_draw_text(s, font, ax + 2, ay + 2, f->text, (size_t)f->length, theme->text,
+                int ty = ay + (obj->h - font->height) / 2;
+                if(ty < ay + 1) ty = ay + 1;
+                sap_draw_text(s, font, ax + 2, ty, f->text, (size_t)f->length, theme->text,
                               (sap_colour){0, 0, 0, 0});
             }
             break;
@@ -266,7 +311,7 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
             sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
 
             int inner_h = obj->h - 4;
-            int visible = inner_h / 16;
+            int visible = inner_h / font->height;
             if(visible < 1) visible = 1;
 
             int top = 0, selected = -1;
@@ -282,8 +327,8 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
             /* Draw the selection highlight even when a paint callback draws the lines. */
             if(selected >= top && selected < top + visible)
             {
-                int ly = ay + 2 + (selected - top) * 16;
-                sap_draw_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, 16}, theme->title_bg);
+                int ly = ay + 2 + (selected - top) * font->height;
+                sap_draw_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, font->height}, theme->title_bg);
             }
 
             /* Draw the text lines only when there is no custom painter; the host calls the painter instead. */
@@ -299,7 +344,7 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
 
                     if(line >= top)
                     {
-                        int ly = ay + 2 + (line - top) * 16;
+                        int ly = ay + 2 + (line - top) * font->height;
                         sap_colour fg = (line == selected) ? theme->title_fg : theme->text;
                         sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), fg, (sap_colour){0, 0, 0, 0});
                     }
@@ -318,7 +363,7 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
                 char text[256];
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
-                sap_draw_text(s, font, ax + 8, ay - 8, text, strlen(text), theme->text, theme->paper);
+                sap_draw_text(s, font, ax + 8, ay - font->height / 2, text, strlen(text), theme->text, theme->paper);
             }
             break;
 
@@ -331,7 +376,7 @@ static void object_draw(sap_surface *s, const sap_bitmap_font *font, const sap_t
         object_draw(s, font, theme, c, ax, ay);
 }
 
-void sap_tree_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+void sap_tree_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                    const sap_object *obj, int x, int y)
 {
     if(obj) object_draw(s, font, theme, obj, x, y);
@@ -419,13 +464,13 @@ sap_object *sap_menu_bar_pulldown(sap_object *bar, int index)
     return title ? title->child : NULL;
 }
 
-/** The width of a menu title's text. */
-static int title_width(const sap_object *title)
+/** The width of a menu title's text, with its padding. */
+static int title_width(const sap_font *font, const sap_object *title)
 {
-    return title->text ? sap_label_width(title->text) + 16 : 32;
+    return title->text ? sap_label_width(font, title->text) + 16 : 32;
 }
 
-sap_rect sap_menu_title_rect(sap_object *bar, int index, int width)
+sap_rect sap_menu_title_rect(const sap_font *font, sap_object *bar, int index, int width)
 {
     (void)width;
 
@@ -435,38 +480,40 @@ sap_rect sap_menu_title_rect(sap_object *bar, int index, int width)
 
     while(c && i < index)
     {
-        x += title_width(c);
+        x += title_width(font, c);
         c = c->next;
         i++;
     }
 
     if(!c) return (sap_rect){0, 0, 0, 0};
 
-    return (sap_rect){x - 4, 0, title_width(c), SAP_MENU_HEIGHT - 1};
+    return (sap_rect){x - 4, 0, title_width(font, c), menu_height(font) - 1};
 }
 
-int sap_menu_bar_at(sap_object *bar, int x, int y, int width)
+int sap_menu_bar_at(const sap_font *font, sap_object *bar, int x, int y, int width)
 {
     int n = sap_menu_bar_count(bar);
 
     for(int i = 0; i < n; i++)
-        if(sap_rect_contains(sap_menu_title_rect(bar, i, width), x, y)) return i;
+        if(sap_rect_contains(sap_menu_title_rect(font, bar, i, width), x, y)) return i;
 
     return -1;
 }
 
-void sap_menu_bar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+void sap_menu_bar_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                        sap_object *bar, int width, int open)
 {
-    sap_draw_fill(s, (sap_rect){0, 0, width, SAP_MENU_HEIGHT - 1}, theme->paper);
-    sap_draw_hline(s, 0, SAP_MENU_HEIGHT - 1, width, theme->text);
+    int mh = menu_height(font);
+
+    sap_draw_fill(s, (sap_rect){0, 0, width, mh - 1}, theme->paper);
+    sap_draw_hline(s, 0, mh - 1, width, theme->text);
 
     int n = sap_menu_bar_count(bar);
 
     for(int i = 0; i < n; i++)
     {
         sap_object *title = sap_menu_bar_title(bar, i);
-        sap_rect   r     = sap_menu_title_rect(bar, i, width);
+        sap_rect   r     = sap_menu_title_rect(font, bar, i, width);
 
         if(title->text)
         {
@@ -474,23 +521,29 @@ void sap_menu_bar_draw(sap_surface *s, const sap_bitmap_font *font, const sap_th
             int    underline;
             size_t len = sap_label(title->text, text, sizeof(text), &underline);
 
-            sap_draw_text(s, font, r.x + 4, 0, text, len, theme->text, (sap_colour){0, 0, 0, 0});
+            sap_draw_text(s, font, r.x + 4, (mh - font->height) / 2, text, len, theme->text,
+                          (sap_colour){0, 0, 0, 0});
 
             if(underline >= 0)
-                sap_draw_fill(s, (sap_rect){r.x + 4 + underline * 8, 14, 8, 2}, theme->mnemonic);
+            {
+                int ux = 0, uw = 0;
+                sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                sap_font_measure(font, text + underline, 1, &uw, NULL);
+                sap_draw_fill(s, (sap_rect){r.x + 4 + ux, font->height - 2, uw, 2}, theme->mnemonic);
+            }
         }
 
         if(i == open) sap_draw_invert(s, r);
     }
 }
 
-void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const sap_theme *theme,
+void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                             sap_object *bar, int index, int width, int selected)
 {
     sap_object *title = sap_menu_bar_title(bar, index);
     if(!title || !title->child) return;
 
-    sap_rect title_r = sap_menu_title_rect(bar, index, width);
+    sap_rect title_r = sap_menu_title_rect(font, bar, index, width);
     sap_object *pulldown = title->child;
 
     /* The pull-down box: as wide as its widest item, as tall as its items. */
@@ -498,9 +551,9 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const s
 
     for(sap_object *item = pulldown->child; item; item = item->next)
     {
-        int iw = item->text ? sap_label_width(item->text) + 24 : 0;
+        int iw = item->text ? sap_label_width(font, item->text) + 24 : 0;
         if(iw > w) w = iw;
-        h += item->h > 0 ? item->h : SAP_LINE;
+        h += item->h > 0 ? item->h : font->height;
         count++;
     }
 
@@ -508,7 +561,7 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const s
 
     int x = title_r.x;
     if(x + w > width) x = width - w;
-    int y = SAP_MENU_HEIGHT - 1;
+    int y = menu_height(font) - 1;
 
     sap_draw_fill(s, (sap_rect){x, y, w, h}, theme->paper);
     sap_draw_frame(s, (sap_rect){x, y, w, h}, 1, theme->text);
@@ -518,7 +571,7 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const s
 
     for(sap_object *item = pulldown->child; item; item = item->next, i++)
     {
-        int ih = item->h > 0 ? item->h : SAP_LINE;
+        int ih = item->h > 0 ? item->h : font->height;
 
         if(item->flags & SAP_OBJ_FLAG_SEPARATOR)
         {
@@ -532,10 +585,16 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_bitmap_font *font, const s
 
             sap_colour fg = (item->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
 
-            sap_draw_text(s, font, x + 11, iy, text, n, fg, (sap_colour){0, 0, 0, 0});
+            sap_draw_text(s, font, x + 11, iy + (ih - font->height) / 2, text, n, fg, (sap_colour){0, 0, 0, 0});
 
             if(underline >= 0)
-                sap_draw_fill(s, (sap_rect){x + 11 + underline * 8, iy + 14, 8, 2}, theme->mnemonic);
+            {
+                int ux = 0, uw = 0;
+                sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                sap_font_measure(font, text + underline, 1, &uw, NULL);
+                sap_draw_fill(s, (sap_rect){x + 11 + ux, iy + (ih - font->height) / 2 + font->height - 2, uw, 2},
+                              theme->mnemonic);
+            }
 
             if(i == selected) sap_draw_invert(s, (sap_rect){x + 1, iy, w - 2, ih});
         }

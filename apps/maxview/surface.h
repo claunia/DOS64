@@ -64,14 +64,6 @@ extern "C"
         GFX_WHITE
     };
 
-    /** A font of 8-pixel wide characters, 256 of them, each @c height bytes, a row a byte, its left pixel bit 7. */
-    typedef struct
-    {
-        int            height;
-        const uint8_t *glyphs;
-        sap_font      *handle;  ///< The host's font, once uploaded; NULL before.
-    } font_desc;
-
     /** What is drawn on: the Sapphire screen surface, and the palette colours map through. */
     typedef struct
     {

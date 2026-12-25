@@ -39,16 +39,17 @@
 #include "sap_window.h"
 #include "sap_control.h"
 #include "sap_font.h"
+#include "sap_ttf.h"
 
 #include "host.h"
 #include "input.h"
-#include "font_data.h"
 
-/** A font the program uploaded; the handle the program sees is the sap_bitmap_font's address. */
+/** A font the program uploaded; the handle the program sees is the sap_font's address. */
 struct host_font
 {
-    sap_bitmap_font  font;
-    uint8_t         *glyphs;
+    sap_font        font;    /* The handle: a bitmap-kind sap_font wrapping the bitmap below. */
+    sap_bitmap_font bitmap;
+    uint8_t        *glyphs;
     struct host_font *next;
 };
 
@@ -71,7 +72,9 @@ struct host_program
     sap_theme   theme;
     sap_bitmap_font font;
     uint8_t    *font_data;  /* 256 * 16 bytes, on the heap: the stack is too small for it. */
-    sap_ttf_font *ttf_font;  /* The default TrueType font (Atascii Basic), NULL when unavailable (D269). */
+    sap_ttf_font *ttf_font;  /* The default TrueType font, NULL when unavailable (D269). */
+    uint8_t    *ttf_data;    /* The font file's bytes, kept while ttf_font uses them. */
+    sap_font    default_font; /* What a NULL font handle means: the TrueType font, or the BIOS bitmap (D269). */
 
     /* The directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343). */
     char        sapphire_dir[512];
@@ -164,6 +167,55 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 
 /* ----- Lifecycle. */
 
+/** The default TrueType font's file name, in the Sapphire directory (D269). */
+#define DEFAULT_FONT_FILE "ATASCIIC.TTF"
+
+/** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at 8 pixels, their native
+ *  size. Returns the font and keeps the file's bytes in @p data_out, which the caller frees after
+ *  sap_ttf_free(); returns NULL, with @p data_out NULL, when the file is missing, unreadable or not a font,
+ *  and the caller falls back to the BIOS bitmap font. */
+static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s\\%s", dir, DEFAULT_FONT_FILE);
+
+    *data_out = NULL;
+
+    FILE *f = fopen(path, "rb");
+
+    if(!f) return NULL;
+
+    if(fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+
+    long size = ftell(f);
+
+    if(size <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+
+    uint8_t *data = malloc((size_t)size);
+
+    if(!data) { fclose(f); return NULL; }
+
+    if(fread(data, 1, (size_t)size, f) != (size_t)size)
+    {
+        free(data);
+        fclose(f);
+        return NULL;
+    }
+
+    fclose(f);
+
+    sap_ttf_font *font = sap_ttf_init(data, (size_t)size, 8.0f);
+
+    if(!font)
+    {
+        free(data);
+        return NULL;
+    }
+
+    *data_out = data;
+    return font;
+}
+
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
                                const char *sapphire_dir, int scale)
@@ -203,9 +255,14 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     dos64_video_get_font(16, p->font_data);
     p->font = (sap_bitmap_font){16, p->font_data};
 
-    /* The default TrueType font: Atascii Basic at 8 pixels, the native size (D269).
-     * Falls back to the BIOS bitmap font above when unavailable. */
-    p->ttf_font = sap_ttf_init(atascii_ttf, atascii_ttf_size, 8.0f);
+    /* The default TrueType font, read from the Sapphire directory at run time, never built into the host
+     * (D269). Falls back to the BIOS bitmap font above when the file is missing or not a font. */
+    p->ttf_font = load_default_font(p->sapphire_dir, &p->ttf_data);
+
+    if(p->ttf_font)
+        p->default_font = (sap_font){SAP_FONT_TRUETYPE, sap_ttf_line_height(p->ttf_font), NULL, p->ttf_font};
+    else
+        p->default_font = (sap_font){SAP_FONT_BITMAP, p->font.height, &p->font, NULL};
 
     /* The desktop is the whole screen, in Sapphire pixels (D402). */
     int sap_w = width / (scale > 1 ? scale : 1), sap_h = height / (scale > 1 ? scale : 1);
@@ -219,6 +276,7 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
         if(p->program_events) sap_event_queue_free(p->program_events);
         if(p->hw_events) sap_event_queue_free(p->hw_events);
         if(p->ttf_font) sap_ttf_free(p->ttf_font);
+        free(p->ttf_data);
         free(p->font_data);
         free(p->saved);
         free(p);
@@ -236,6 +294,7 @@ void host_program_free(host_program *p)
     if(p->hw_events) sap_event_queue_free(p->hw_events);
 
     if(p->ttf_font) sap_ttf_free(p->ttf_font);
+    free(p->ttf_data);
 
     while(p->fonts)
     {
@@ -454,40 +513,26 @@ int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, 
 /* ----- Text. */
 
 /** Finds an uploaded font by its handle; the default font when NULL. */
-static const sap_bitmap_font *find_font(host_program *p, void *font)
+static const sap_font *find_font(host_program *p, void *font)
 {
-    if(!font) return &p->font;
+    if(!font) return &p->default_font;
 
     for(struct host_font *f = p->fonts; f; f = f->next)
         if(&f->font == font) return &f->font;
 
-    return &p->font;
+    return &p->default_font;
 }
 
 int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr, uint8_t fg,
                    uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
-    /* The default font (NULL handle) is the TrueType Atascii Basic; uploaded fonts are bitmap fonts (D269). */
-    if(!font && p->ttf_font)
-        return sap_ttf_draw_text(p->ttf_font, &p->screen, x, y, text, length, to_colour(fr, fg, fb, fa),
-                                 to_colour(br, bg, bb, ba));
-
-    const sap_bitmap_font *f = find_font(p, font);
-    return sap_draw_text(&p->screen, f, x, y, text, length, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
+    return sap_draw_text(&p->screen, find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
+                         to_colour(br, bg, bb, ba));
 }
 
 void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height)
 {
-    if(!font && p->ttf_font)
-    {
-        sap_ttf_measure(p->ttf_font, text, length, w, height);
-        return;
-    }
-
-    const sap_bitmap_font *f = find_font(p, font);
-    if(w) *w = (int)(length * 8);
-    if(height) *height = f->height;
-    (void)text;
+    sap_font_measure(find_font(p, font), text, length, w, height);
 }
 
 /* ----- Bitmaps. */
@@ -601,8 +646,8 @@ void *host_font_upload(host_program *p, int height, const uint8_t *glyphs)
     }
 
     memcpy(f->glyphs, glyphs, bytes);
-    f->font.height = height;
-    f->font.glyphs = f->glyphs;
+    f->bitmap = (sap_bitmap_font){height, f->glyphs};
+    f->font   = (sap_font){SAP_FONT_BITMAP, height, &f->bitmap, NULL};
     f->next = p->fonts;
     p->fonts = f;
 
@@ -637,10 +682,10 @@ static void draw_menu(host_program *p)
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int sap_w = p->screen_width / scale;
 
-    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
+    sap_menu_bar_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
 
     if(p->open_menu >= 0)
-        sap_menu_pulldown_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
+        sap_menu_pulldown_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
                                sap_w, p->menu_selected);
 
     /* The menu bar is 18 Sapphire pixels high; presents the display pixels. */
@@ -666,7 +711,7 @@ static bool menu_event(host_program *p, const sap_event *e)
     /* Accessory shortcuts (D343): F11 runs CLOCK.ACC, F12 runs CALC.ACC, from the Sapphire directory. */
     if(e->kind == SAP_EVENT_KEY)
     {
-        if(e->key == 0x5700)  /* F11 */
+        if(e->key == 0x8500)  /* F11 (BIOS key word, D343) */
         {
             char path[1024];
             snprintf(path, sizeof(path), "%s\\CLOCK.ACC", p->sapphire_dir);
@@ -674,7 +719,7 @@ static bool menu_event(host_program *p, const sap_event *e)
             return true;
         }
 
-        if(e->key == 0x5800)  /* F12 */
+        if(e->key == 0x8600)  /* F12 (BIOS key word, D343) */
         {
             char path[1024];
             snprintf(path, sizeof(path), "%s\\CALC.ACC", p->sapphire_dir);
@@ -771,7 +816,7 @@ static bool menu_event(host_program *p, const sap_event *e)
         int scale = p->screen.scale > 1 ? p->screen.scale : 1;
         int sap_w = p->screen_width / scale;
 
-        int title = sap_menu_bar_at(tree, e->x, e->y, sap_w);
+        int title = sap_menu_bar_at(&p->default_font, tree, e->x, e->y, sap_w);
 
         bool now_down   = (e->buttons & SAP_MOUSE_LEFT) != 0;
         bool is_press   = !p->menu_was_down && now_down;
@@ -797,15 +842,15 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         int item_index = -1;
         int idx = 0;
-        int iy = 18 - 1 + 2;
+        int iy = p->default_font.height + 1 + 2;
 
-        sap_rect title_r = sap_menu_title_rect(tree, p->open_menu, sap_w);
+        sap_rect title_r = sap_menu_title_rect(&p->default_font, tree, p->open_menu, sap_w);
         int px = title_r.x;
 
         int pw = 0;
         for(sap_object *item = pulldown->child; item; item = item->next)
         {
-            int iw = item->text ? sap_label_width(item->text) + 24 : 0;
+            int iw = item->text ? sap_label_width(&p->default_font, item->text) + 24 : 0;
             if(iw > pw) pw = iw;
         }
         if(pw < 64) pw = 64;
@@ -813,7 +858,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         for(sap_object *item = pulldown->child; item; item = item->next, idx++)
         {
-            int ih = item->h > 0 ? item->h : 16;
+            int ih = item->h > 0 ? item->h : p->default_font.height;
 
             if(e->x >= px + 1 && e->x < px + pw - 1 && e->y >= iy && e->y < iy + ih)
             {
@@ -979,11 +1024,11 @@ static void draw_desktop(host_program *p)
         {
             sap_rect wr = sap_window_rect(w);
             sap_window_move(w, wr.x + wobble_offset(p), wr.y);
-            sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
             sap_window_move(w, wr.x, wr.y);
         }
         else
-            sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
     }
 
     /* The dragged window, 50% translucent. */
@@ -995,11 +1040,11 @@ static void draw_desktop(host_program *p)
         {
             sap_rect wr = sap_window_rect(dragged);
             sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
-            sap_window_draw(&p->screen, dragged, &p->font, &trans, true);
+            sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
             sap_window_move(dragged, wr.x, wr.y);
         }
         else
-            sap_window_draw(&p->screen, dragged, &p->font, &trans, true);
+            sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
     }
 
     /* Presents the whole screen. */
@@ -1020,30 +1065,30 @@ static bool window_event(host_program *p, const sap_event *e)
 
         switch(e->key)
         {
-            case 0x6200:  /* Alt+F4: close. */
+            case 0x6B00:  /* Alt+F4: close. */
                 queue_window_event(p, SAP_EVENT_CLOSED, top, (sap_rect){0, 0, 0, 0});
                 return true;
 
-            case 0x6300:  /* Alt+F5: zoom. */
+            case 0x6C00:  /* Alt+F5: zoom. */
                 sap_window_zoom(top);
                 wobble_start(p, top);
                 draw_desktop(p);
                 queue_window_event(p, SAP_EVENT_SIZED, top, (sap_rect){0, 0, 0, 0});
                 return true;
 
-            case 0x4800:  /* Alt+Up: move up. */
-            case 0x5000:  /* Alt+Down: move down. */
-            case 0x4B00:  /* Alt+Left: move left. */
-            case 0x4D00:  /* Alt+Right: move right. */
+            case 0x9800:  /* Alt+Up: move up. */
+            case 0xA000:  /* Alt+Down: move down. */
+            case 0x9B00:  /* Alt+Left: move left. */
+            case 0x9D00:  /* Alt+Right: move right. */
             {
                 sap_rect r = sap_window_rect(top);
                 int step = (e->modifiers & SAP_MOD_SHIFT) ? 16 : 1;
                 int dx = 0, dy = 0;
 
-                if(e->key == 0x4800) dy = -step;
-                if(e->key == 0x5000) dy = step;
-                if(e->key == 0x4B00) dx = -step;
-                if(e->key == 0x4D00) dx = step;
+                if(e->key == 0x9800) dy = -step;
+                if(e->key == 0xA000) dy = step;
+                if(e->key == 0x9B00) dx = -step;
+                if(e->key == 0x9D00) dx = step;
 
                 if(e->modifiers & SAP_MOD_SHIFT)
                     sap_window_size(top, r.w + dx, r.h + dy);
@@ -1311,7 +1356,8 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
 
         if(l->paint)
         {
-            int visible = (obj->h - 4) / 16;
+            int line_h = p->default_font.height;
+            int visible = (obj->h - 4) / line_h;
             if(visible < 1) visible = 1;
 
             int lines = 0;
@@ -1326,9 +1372,9 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
             {
                 int line = l->top + i;
                 int lx   = ax + 2;
-                int ly   = ay + 2 + i * 16;
+                int ly   = ay + 2 + i * line_h;
 
-                l->paint(lx, ly, obj->w - 4, 16, line, l->paint_data);
+                l->paint(lx, ly, obj->w - 4, line_h, line, l->paint_data);
             }
         }
     }
@@ -1363,17 +1409,24 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         char   text[128];
         int    underline;
         size_t n = sap_label(tree->text, text, sizeof(text), &underline);
-        int    tx = x + (w - (int)n * 8) / 2;
+        int    tw = 0;
+        int    bar_h = p->default_font.height + 2;
 
-        sap_draw_fill(&p->screen, (sap_rect){x + 2, y + 2, w - 4, 18}, p->theme.title_bg);
-        sap_draw_text(&p->screen, &p->font, tx, y + 4, text, n, p->theme.title_fg, (sap_colour){0, 0, 0, 0});
+        sap_font_measure(&p->default_font, text, n, &tw, NULL);
+        int tx = x + (w - tw) / 2;
+
+        sap_draw_fill(&p->screen, (sap_rect){x + 2, y + 2, w - 4, bar_h}, p->theme.title_bg);
+        sap_draw_text(&p->screen, &p->default_font, tx, y + 2 + (bar_h - p->default_font.height) / 2, text, n,
+                      p->theme.title_fg, (sap_colour){0, 0, 0, 0});
     }
 
-    for(sap_object *c = tree->child; c; c = c->next)
-        sap_tree_draw(&p->screen, &p->font, &p->theme, c, x + 8, y + 26);
+    int tree_y = y + 2 + (p->default_font.height + 2) + 6;
 
     for(sap_object *c = tree->child; c; c = c->next)
-        run_paint_callbacks(p, c, x + 8, y + 26);
+        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, x + 8, tree_y);
+
+    for(sap_object *c = tree->child; c; c = c->next)
+        run_paint_callbacks(p, c, x + 8, tree_y);
 
     dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
                        (uint16_t)(display_outer.y + display_outer.h - 1),
@@ -1973,7 +2026,10 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     if(text_lines > MAX_LINES) text_lines = MAX_LINES;
     if(button_count > MAX_BUTTONS) button_count = MAX_BUTTONS;
 
-    int height = 20 + text_lines * 16 + 16 + 30;
+    int lh  = p->default_font.height;
+    int top = lh + 4;
+
+    int height = top + text_lines * lh + lh + lh + 14;
 
     static sap_object root, lines[MAX_LINES], btns[MAX_BUTTONS];
     static char       line_text[MAX_LINES][128];
@@ -2004,8 +2060,8 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
                 memset(&lines[line], 0, sizeof(lines[line]));
                 lines[line].kind = SAP_OBJ_TEXT;
                 lines[line].x    = 16;
-                lines[line].y    = 20 + line * 16;
-                lines[line].h    = 16;
+                lines[line].y    = top + line * lh;
+                lines[line].h    = lh;
                 lines[line].text = line_text[line];
 
                 lines[line].next = NULL;
@@ -2042,9 +2098,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
                 btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
                 if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
                 btns[btn].x     = bx + btn * 90;
-                btns[btn].y     = height - 30;
+                btns[btn].y     = height - 10 - (lh + 4);
                 btns[btn].w     = 80;
-                btns[btn].h     = 20;
+                btns[btn].h     = lh + 4;
                 btns[btn].text  = btn_text[btn];
                 btns[btn].value = (uintptr_t)btn;
 

@@ -174,6 +174,11 @@ if(DOS64_BUILD_SDK)
     # SAPPHIRE.INI, the host's settings: the directory Sapphire's programs and accessories are in (D343).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.INI" DESTINATION DOS64/SAPPHIRE.INI)
 
+    # The default TrueType font, Atascii Basic (SIL OFL 1.1, D269): a file of its own in \DOS64\SAPPHIRE,
+    # read at run time, never built into SAPPHIRE.EXE or a program.
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Atascii-Basic.ttf"
+                     DESTINATION DOS64/SAPPHIRE/ATASCIIC.TTF)
+
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)

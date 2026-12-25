@@ -81,7 +81,6 @@ typedef struct
 typedef struct
 {
     ui             *u;
-    const font_desc *small;  ///< The 8x8 font, for icons' names.
     view_window     win[2];
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
@@ -110,7 +109,7 @@ typedef struct
 } view_state;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
-void view_init(view *v, ui *u, const font_desc *small);
+void view_init(view *v, ui *u);
 
 void view_draw(view *v);
 

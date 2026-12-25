@@ -17,9 +17,10 @@ licence, similarity to that font, and stb_truetype compatibility.
   bundling with both Apache-2.0 (Sapphire components) and GPL-3.0 (applications) code.
 - **Similarity**: based on the Atari ASCII and Atari ST charsets. The Atari ST is GEM's
   home platform and its system font is the direct ancestor of the GEM for DOS font.
-  8x8 pixel design with wide strokes, meant for low-resolution screens. Proportional
-  (`Atascii-Basic.ttf`; a monospaced `Atascii-Mono.ttf` also exists). Covers Western
-  European languages, Greek, Hebrew and legacy computing symbols.
+  8x8 pixel design with wide strokes, meant for low-resolution screens. Monospaced
+  (every glyph advances exactly 1 em; a proportional `Atascii-Mono.ttf` variant also
+  exists in the project). Covers Western European languages, Greek, Hebrew and legacy
+  computing symbols.
 - **stb_truetype**: reads it correctly; 19 host unit tests pass against the real font
   data (init, measure, draw, glyph cache, UTF-8 multibyte).
 - **Why taken**: closest ancestry to GEM's font, most permissive licence, designed for
@@ -59,18 +60,19 @@ licence, similarity to that font, and stb_truetype compatibility.
 
 ### font-atascii full variant — noted
 
-- The same project also ships `Atascii-Mono.ttf` (monospaced) and a variant with legacy
-  computing symbols. The Basic proportional variant without the legacy symbols was
-  chosen for the smaller size and because Sapphire's text rendering is UTF-8 based.
+- The same project also ships `Atascii-Mono.ttf` (a different monospaced design) and a
+  variant with legacy computing symbols. The Basic variant without the legacy symbols
+  was chosen for the smaller size and because Sapphire's text rendering is UTF-8 based.
 
 ## Result
 
-`third_party/fonts/Atascii-Basic.ttf` (SIL OFL 1.1, see `OFL.txt`), embedded into
-SAPPHIRE.EXE at build time by `apps/sapphire/embed_font.cmake` and rasterized with
-stb_truetype v1.28 (`third_party/stb/stb_truetype.h`, public domain). It is the default
-font for menus, dialogs and program text; programs can still upload their own bitmap
-fonts. Rendered at the native 8-pixel size; the surface scale (SAPPHIRE.INI `Scale=`)
-handles display scaling.
+`third_party/fonts/Atascii-Basic.ttf` (SIL OFL 1.1, see `OFL.txt`), staged as
+`C:\DOS64\SAPPHIRE\ATASCIIC.TTF` — a file of its own, read by SAPPHIRE.EXE at run
+time, never built into the host or a program. Rasterized with stb_truetype v1.28
+(`third_party/stb/stb_truetype.h`, public domain). It is the default font for menus,
+dialogs and program text; the BIOS bitmap font remains the fallback when the file is
+missing or unreadable. Rendered at the native 8-pixel size; the surface scale
+(SAPPHIRE.INI `Scale=`) handles display scaling.
 
 ## Comparison on screen
 

@@ -42,8 +42,12 @@ extern "C"
 {
 #endif
 
-#define UI_MENU_HEIGHT 18  ///< The menu bar's.
-#define UI_LINE        16  ///< A line of text in the 8x16 font.
+/** The system font's line height in Sapphire pixels, queried from the host at startup (D269). Text uses the
+ *  system's default font, never an uploaded one; the menu bar's height is this plus a pixel above and below. */
+extern int ui_line_h;
+
+#define UI_MENU_HEIGHT (ui_line_h + 2)  ///< The menu bar's height, as the host derives it.
+#define UI_LINE        ui_line_h         ///< A line of text in the system font.
 
     /** A pattern in two colours. */
     typedef struct
@@ -71,7 +75,6 @@ extern "C"
     typedef struct
     {
         surface    *g;
-        const font_desc *font;
         ui_theme        theme;
         bool            click_menus;  ///< Menus drop down when their title is clicked, not touched.
         void (*present)(sap_rect r);  ///< Shows what was drawn; NULL in the tests.

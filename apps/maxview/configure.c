@@ -40,17 +40,6 @@
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
-static sap_font *ensure_font(surface *g, const font_desc *font)
-{
-    font_desc *f = (font_desc *)font;
-
-    if(!f->handle && f->glyphs)
-        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
-
-    return f->handle;
-}
-
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
 {
@@ -75,7 +64,6 @@ bool configure_possible(view *v)
 typedef struct
 {
     surface    *g;
-    const font_desc *font;
     uint8_t         text_colour;
 } paint_ctx;
 
@@ -95,10 +83,12 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
 
     for(int k = 0; k < 2; k++)
     {
-        int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - 16 - 4) / 2;
+        int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - ui_line_h - 4) / 2;
+        int label_w = 0;
 
         icons_draw(ctx->g, line, k == 1, cx - 16, iy, false);
-        sap_draw_text(sh, ss, ensure_font(g, ctx->font), cx - (int)strlen(labels[k]) * 4, iy + 28, labels[k],
+        sap_draw_text_measure(sh, NULL, labels[k], strlen(labels[k]), &label_w, NULL);
+        sap_draw_text(sh, ss, NULL, cx - label_w / 2, iy + 24 + 4, labels[k],
                       strlen(labels[k]), fg, TRANS);
     }
 }
@@ -199,7 +189,6 @@ void configure_application(view *v)
     static paint_ctx  ctx;
 
     ctx.g           = v->u->g;
-    ctx.font        = v->u->font;
     ctx.text_colour = v->u->theme.text;
 
     memset(&list_state, 0, sizeof(list_state));

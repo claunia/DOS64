@@ -45,17 +45,6 @@
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
-static sap_font *ensure_font(surface *g, const font_desc *font)
-{
-    font_desc *f = (font_desc *)font;
-
-    if(!f->handle && f->glyphs)
-        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
-
-    return f->handle;
-}
-
 /** Links @p obj into its parent's child list, after @p prev (NULL for first). */
 static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
 {
@@ -1166,7 +1155,7 @@ static void show_contents(view *v)
         .hbar   = true
     };
     sap_rect area = ui_window_content(&w);
-    int      rows = area.h / 16, columns = area.w / 8;
+    int      rows = area.h / ui_line_h, columns = area.w / 8;
 
     surface *g  = v->u->g;
     sap_handle  *sh = g->h;
@@ -1230,7 +1219,7 @@ static void show_contents(view *v)
             }
 
             if(len > left)
-                sap_draw_text(sh, ss, ensure_font(g, v->u->font), area.x + 2, area.y + r * 16, line + left,
+                sap_draw_text(sh, ss, NULL, area.x + 2, area.y + r * ui_line_h, line + left,
                               (size_t)(len - left), black_c, TRANS);
         }
 

@@ -35,17 +35,6 @@
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Ensures @p font is uploaded to the host and returns its handle, uploading on first use. */
-static sap_font *ensure_font(surface *g, const font_desc *font)
-{
-    font_desc *f = (font_desc *)font;
-
-    if(!f->handle && f->glyphs)
-        f->handle = sap_font_upload(g->h, f->height, f->glyphs);
-
-    return f->handle;
-}
-
 ui_theme ui_default_theme(void)
 {
     // ViewMAX's Color scheme in GEM's palette, which MAXVIEW loads (schemes.c), as its colour set 1 gives it.
@@ -137,11 +126,14 @@ static void boxed_title(ui *u, sap_rect r, const char *title, bool boxed, bool d
     sap_colour text_c  = g->palette[t->text & 0x0F];
     sap_colour paper_c = g->palette[t->paper & 0x0F];
 
-    int w = (int)strlen(title) * 8, x = r.x + (r.w - w) / 2, y = r.y + (r.h - UI_LINE) / 2;
+    int w = 0, x, y;
+    sap_draw_text_measure(sh, NULL, title, strlen(title), &w, NULL);
+    x = r.x + (r.w - w) / 2;
+    y = r.y + (r.h - UI_LINE) / 2;
 
     if(boxed) sap_draw_fill(sh, ss, (sap_rect){x - 4, r.y, w + 8, r.h}, paper_c);
 
-    sap_draw_text(sh, ss, ensure_font(g, u->font), x, y, title, strlen(title), text_c, TRANS);
+    sap_draw_text(sh, ss, NULL, x, y, title, strlen(title), text_c, TRANS);
 
     if(dimmed) dim(u, (sap_rect){x, y, w, UI_LINE}, t->text, t->paper);
 }
@@ -372,7 +364,7 @@ void ui_window_draw(ui *u, const ui_window *w)
         sap_rect info = {w->r.x + 1, title.y + title.h + 1, w->r.w - 2, BOX};
 
         fill(u, info, &t->info);
-        sap_draw_text(sh, ss, ensure_font(g, u->font), info.x + 2, info.y, w->info, strlen(w->info), text_c, TRANS);
+        sap_draw_text(sh, ss, NULL, info.x + 2, info.y + (BOX - UI_LINE) / 2, w->info, strlen(w->info), text_c, TRANS);
         sap_draw_hline(sh, ss, w->r.x, info.y + info.h, w->r.w, text_c);
     }
 
