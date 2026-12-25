@@ -585,6 +585,10 @@ dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EX
 # ninja for DOS64 (D119), from the release in third_party/ninja.
 dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE NO_DEBUG)
 
+# SRSC for DOS64 (D344), Sapphire's resource compiler, from tools/srsc: it compiles .SRS scripts on DOS64 itself,
+# and \DEV\BIN stages it as SRSC.EXE.
+dos64_add_sdk_program(srsc "${PROJECT_SOURCE_DIR}/tools/srsc" SRSC.EXE NO_DEBUG)
+
 # CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of cmake, ctest and cpack, from a copy
 # of its sources with DOS64's patches (apps/cmake/patches) and libuv's (apps/cmake/libuv), without its tests. Its
 # modules are where it looks for them from \DEV\BIN: \DEV\SHARE\CMAKE.
@@ -676,8 +680,8 @@ if(DOS64_BUILD_LLVM)
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-llvm)
 
     # The self-hosted SDK in \DEV on the images (D116): the tools, each once under the name it is run by, GNU make,
-    # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which puts
-    # them on the PATH, beside the samples, which sdk-stage-samples stages.
+    # NASM and NDISASM, ninja, SRSC, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which
+    # puts them on the PATH, beside the samples, which sdk-stage-samples stages.
     if(DOS64_IMAGE_DEV)
         set(dev_stamp "${DOS64_SDK_DIR}/dev-stage.stamp")
 
@@ -686,6 +690,7 @@ if(DOS64_BUILD_LLVM)
                     "-DSYSROOT=${DOS64_SYSROOT}"
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
+                    "-DSRSC_EXE=${DOS64_SDK_DIR}/programs/srsc/SRSC.EXE"
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe"
                     "-DCTEST_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/ctest.exe"
                     "-DCPACK_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cpack.exe" "-DCMAKE_SOURCE=${cmake_source}"
@@ -696,7 +701,7 @@ if(DOS64_BUILD_LLVM)
             COMMENT "Staging DEV"
             VERBATIM)
         add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
-                         sdk-program-ninja sdk-program-cmake)
+                         sdk-program-ninja sdk-program-cmake sdk-program-srsc)
         dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}")
         set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-stage-dev)
     endif()
