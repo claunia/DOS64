@@ -6371,6 +6371,25 @@ every 2 seconds, 14 seconds to MCS 7, most of an upload: it starts by the access
 rate from -60 dBm, the middle one from -70 dBm, as the chip falls back to slower rates by itself when it sends a
 frame again.
 
+2026-12-25. ICMP's errors reach TCP and UDP. Until now only PING heard of them, and a connection kept sending its SYN to
+a host a router said could not be reached: in VirtualBox, whose NAT answers a SYN to 10.0.2.2 with "network unreachable"
+when the host's loopback cannot be reached, WGET waited out its connect's timeout. `icmp.c` now hands a destination
+unreachable or time exceeded that quotes a TCP segment or UDP datagram sent from one of the stack's addresses to the
+protocol, but one sent to a broadcast address or about a fragment past the first. TCP takes it only when it names a
+connection, by both addresses and ports, and its quoted sequence number is between SND.UNA and SND.MAX (RFC 5927). Then:
+- **Opening (SYN-SENT, SYN-RECEIVED):** any error ends the connection at once, as Linux's does and RFC 5461 tells
+  many stacks do: port or protocol unreachable as a refusal (`DOS64_E_CONNECTION_REFUSED`, as a reset is), any other
+  as `DOS64_E_HOST_UNREACHABLE`, which now also means a router's word and not only a missing route. RFC 1122 4.2.3.9
+  takes host and network unreachable for soft errors, which must not abort, but a SYN has nothing to lose, and waiting
+  out its retries only hides the reason.
+- **Open:** no error ends it, the hard ones neither, as RFC 5927 advises against blind resets and Linux does; the last
+  one is kept (`soft_error`) and given instead of `DOS64_E_TIMED_OUT` if the connection times out, and forgotten when
+  an ACK moves SND.UNA on.
+- **UDP:** a port can have an error handler (`net_udp_set_error_handler()`). A connected socket keeps the error about
+  its peer for its next call, after the datagrams already queued, as BSD's sockets do and RFC 1122 4.1.3.3 asks: port
+  or protocol unreachable as `DOS64_E_CONNECTION_REFUSED`, the rest as `DOS64_E_HOST_UNREACHABLE`; a socket not
+  connected hears nothing, as it cannot tell which datagram was meant.
+
 ### D308: One workflow builds DOS64 in stages on GitHub, and a tag makes the release
 
 2026-12-21. The cross toolchain, the SDK, the kernel and the host tests each had a workflow on GitHub, the SDK's and the

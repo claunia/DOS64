@@ -58,6 +58,7 @@ typedef struct
     uint32_t timeout;
     uint8_t *queue;
     uint32_t head, length;
+    int64_t  error;  ///< A connected UDP socket's: what an ICMP error about its peer said, told once, or 0.
 } ksocket;
 
 static ksocket sockets[SOCKETS];
@@ -159,7 +160,16 @@ static bool stream_writable(ksocket *k)
     return !c || c->state == TCP_CLOSED || NET_TCP_BUFFER - c->send_length > 0;
 }
 
-static bool datagram_waiting(ksocket *k) { return k->length > 0; }
+static bool datagram_waiting(ksocket *k) { return k->length > 0 || k->error; }
+
+/** Takes a connected UDP socket's error, which is told once. */
+static int64_t take_error(ksocket *k)
+{
+    int64_t error = k->error;
+
+    k->error = 0;
+    return error;
+}
 
 /** Copies @p size bytes into a UDP socket's queue, a ring, at @p offset from its head. */
 static void queue_write(ksocket *k, uint32_t offset, const uint8_t *in, size_t size)
@@ -209,12 +219,36 @@ static void udp_handler(net_stack *s, void *context, const net_udp_datagram *d)
     k->length += need;
 }
 
+/**
+ * Keeps what an ICMP error about a datagram to a connected socket's peer says (RFC 1122, 4.1.3.3), for its next call,
+ * as BSD's sockets do: a port or a protocol that is not there refuses, anything else does not reach. A socket that is
+ * not connected hears nothing of them, as it could not tell which of its datagrams they were about.
+ */
+static void udp_error(net_stack *s, void *context, const net_icmp_error *e)
+{
+    (void)s;
+
+    ksocket *k = context;
+
+    // The datagram that needed fragments is lost, as any can be: the program sends again.
+    if(!k->used || !k->remote || e->destination != k->remote || e->destination_port != k->remote_port ||
+       (e->type == NET_ICMP_UNREACHABLE && e->code == NET_ICMP_NEEDS_FRAGMENTING))
+        return;
+
+    k->error = e->type == NET_ICMP_UNREACHABLE &&
+                       (e->code == NET_ICMP_PROTOCOL_UNREACHABLE || e->code == NET_ICMP_PORT_UNREACHABLE)
+                   ? SYSCALL_ERROR(DOS64_E_CONNECTION_REFUSED)
+                   : SYSCALL_ERROR(DOS64_E_HOST_UNREACHABLE);
+}
+
 static int64_t bind_udp(ksocket *k, uint16_t port)
 {
-    uint16_t bound = net_udp_bind(ipstack_stack(), port, udp_handler, k);
+    net_stack *s     = ipstack_stack();
+    uint16_t   bound = net_udp_bind(s, port, udp_handler, k);
 
     if(!bound) return SYSCALL_ERROR(DOS64_E_ADDRESS_IN_USE);
 
+    net_udp_set_error_handler(s, bound, udp_error);
     k->port = bound;
     return 0;
 }
@@ -278,6 +312,7 @@ static int64_t sys_connect(syscall_frame *frame)
     {
         k->remote      = address;
         k->remote_port = port;
+        k->error       = 0;
         return k->port ? 0 : bind_udp(k, 0);
     }
 
@@ -440,8 +475,11 @@ static int64_t sys_send(syscall_frame *frame)
     if(!k) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
 
     if(k->type == DOS64_SOCKET_DATAGRAM)
-        return k->remote ? send_datagram(k, buffer, length, k->remote, k->remote_port)
-                         : SYSCALL_ERROR(DOS64_E_NOT_CONNECTED);
+    {
+        if(!k->remote) return SYSCALL_ERROR(DOS64_E_NOT_CONNECTED);
+
+        return k->error ? take_error(k) : send_datagram(k, buffer, length, k->remote, k->remote_port);
+    }
 
     if(k->tcp < 0 || k->listening) return SYSCALL_ERROR(DOS64_E_NOT_CONNECTED);
 
@@ -515,6 +553,9 @@ static int64_t receive(ksocket *k, uint8_t *buffer, uint64_t length, void *from_
         dos64_net_peer from = {0};
 
         if((r = wait_for(k, datagram_waiting)) < 0) return r;
+
+        // What came is read before the error.
+        if(!k->length) return take_error(k);
 
         if((r = take_datagram(k, buffer, length, &from)) < 0) return r;
 
@@ -683,7 +724,9 @@ static uint16_t events_of(ksocket *k)
 {
     uint16_t events = 0;
 
-    if(k->type == DOS64_SOCKET_DATAGRAM) return (uint16_t)((k->length ? DOS64_POLL_READ : 0) | DOS64_POLL_WRITE);
+    if(k->type == DOS64_SOCKET_DATAGRAM)
+        return (uint16_t)((k->length ? DOS64_POLL_READ : 0) | (k->error ? DOS64_POLL_ERROR | DOS64_POLL_READ : 0) |
+                          DOS64_POLL_WRITE);
 
     if(k->listening) return can_accept(k) ? DOS64_POLL_READ : 0;
 

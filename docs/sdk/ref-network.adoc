@@ -498,9 +498,11 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_CONNECTION_REFUSED`, `DOS64_E_TIMED_OUT`, `DOS64_E_HOST_UNREACHABLE` when no interface reaches the address,
-and `DOS64_E_ADDRESS_IN_USE` when the bound port has a connection already, or one to the same server and port that has
-not yet waited out its closing.
+`DOS64_E_CONNECTION_REFUSED` when the server has nothing on the port or does not take TCP, `DOS64_E_TIMED_OUT` when it
+does not answer, `DOS64_E_HOST_UNREACHABLE` when no interface reaches the address, or a router on the way says the
+server or its network cannot be reached, and `DOS64_E_ADDRESS_IN_USE` when the bound port has a connection already, or
+one to the same server and port that has not yet waited out its closing. A refusal or a router's word ends the wait at
+once.
 
 See Also::
 `dos64_socket`, `dos64_net_resolve`
@@ -563,8 +565,11 @@ Returns::
 The bytes sent or received; for `dos64_receive`, 0 at the end of a stream.
 
 Errors::
-`DOS64_E_NOT_CONNECTED`, `DOS64_E_CONNECTION_RESET`, `DOS64_E_TIMED_OUT`, and `DOS64_E_WOULD_BLOCK` for a socket that
-does not wait.
+`DOS64_E_NOT_CONNECTED`, `DOS64_E_CONNECTION_RESET`, `DOS64_E_TIMED_OUT`, `DOS64_E_HOST_UNREACHABLE` when a stream
+stopped being answered after a router said the server cannot be reached, and `DOS64_E_WOULD_BLOCK` for a socket that
+does not wait. A connected datagram socket whose server said it has nothing on the port gives
+`DOS64_E_CONNECTION_REFUSED`, and one a router said cannot reach its server `DOS64_E_HOST_UNREACHABLE`, once, at the
+next call, after the datagrams that came before.
 
 See Also::
 `dos64_send_to`, `dos64_poll`
@@ -651,8 +656,8 @@ The `dos64_poll` function waits until one of `count` sockets is ready, as `poll`
 `milliseconds`, or for as long as it takes with 0xFFFFFFFF. Each `dos64_net_poll` names a socket in `socket` and the
 events wanted in `events`: `DOS64_POLL_READ`, for data, a connection to accept, or the end of the stream, and
 `DOS64_POLL_WRITE`, for room to send. The function sets its `revents` to those that hold, with `DOS64_POLL_ERROR` when
-the connection failed and `DOS64_POLL_HANGUP` when the peer sends no more, which are given whether they are wanted or
-not.
+the connection failed, or a connected datagram socket has an error to give, and `DOS64_POLL_HANGUP` when the peer sends
+no more, which are given whether they are wanted or not.
 
 Returns::
 How many sockets are ready; 0 when the time ran out.

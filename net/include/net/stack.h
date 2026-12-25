@@ -174,6 +174,29 @@ extern "C"
 
     typedef void (*net_icmp_handler)(void *context, const net_icmp_event *event);
 
+#define NET_ICMP_NET_UNREACHABLE      0
+#define NET_ICMP_HOST_UNREACHABLE     1
+#define NET_ICMP_PROTOCOL_UNREACHABLE 2
+#define NET_ICMP_PORT_UNREACHABLE     3
+#define NET_ICMP_NEEDS_FRAGMENTING    4  ///< And the datagram said not to (RFC 1191).
+
+    /**
+     * An ICMP error about a TCP segment or a UDP datagram this stack sent (RFC 792, RFC 1122 3.2.2), for the protocol
+     * that sent it: what the error quotes of it.
+     */
+    typedef struct
+    {
+        uint8_t        type;  ///< NET_ICMP_UNREACHABLE or NET_ICMP_TIME_EXCEEDED.
+        uint8_t        code;
+        uint32_t       from;                 ///< The router or host that sent the error.
+        uint32_t       source, destination;  ///< The quoted datagram's.
+        uint16_t       source_port, destination_port;
+        uint16_t       mtu;        ///< NET_ICMP_NEEDS_FRAGMENTING: the next hop's MTU, 0 when the router did not say.
+        uint16_t       sent;       ///< The quoted datagram's length, as it was sent.
+        const uint8_t *transport;  ///< Its first bytes past its IPv4 header: 8 at least.
+        size_t         length;
+    } net_icmp_error;
+
     /** A UDP datagram received. */
     typedef struct
     {
@@ -187,6 +210,9 @@ extern "C"
 
     /** Handles the datagrams for a UDP port. */
     typedef void (*net_udp_handler)(net_stack *stack, void *context, const net_udp_datagram *datagram);
+
+    /** Handles the ICMP errors about what a UDP port sent, with its datagram handler's context. */
+    typedef void (*net_udp_error_handler)(net_stack *stack, void *context, const net_icmp_error *error);
 
 #define NET_UDP_PORTS  16
 #define NET_UDP_HEADER 8
@@ -237,10 +263,10 @@ extern "C"
     typedef enum
     {
         TCP_ERROR_NONE,
-        TCP_ERROR_REFUSED,  ///< The peer answered the SYN with a reset.
-        TCP_ERROR_RESET,    ///< The peer reset the connection.
-        TCP_ERROR_TIMEOUT,  ///< The peer stopped answering.
-        TCP_ERROR_NO_ROUTE,
+        TCP_ERROR_REFUSED,   ///< The peer answered the SYN with a reset.
+        TCP_ERROR_RESET,     ///< The peer reset the connection.
+        TCP_ERROR_TIMEOUT,   ///< The peer stopped answering.
+        TCP_ERROR_NO_ROUTE,  ///< A router or the peer said the peer cannot be reached (ICMP).
     } net_tcp_error;
 
     /** A TCP connection, or a listener (RFC 793). */
@@ -249,6 +275,7 @@ extern "C"
         bool          used;
         net_tcp_state state;
         net_tcp_error error;
+        net_tcp_error soft_error;   ///< The last ICMP error about it, told if it times out (RFC 1122, 4.2.3.9).
         bool          user_closed;  ///< The program is done with it: it goes once the connection ends.
         bool          fin_queued;   ///< The program shut sending down.
         bool          fin_sent;
@@ -328,9 +355,10 @@ extern "C"
 
         struct
         {
-            uint16_t        port;
-            net_udp_handler handler;
-            void           *context;
+            uint16_t              port;
+            net_udp_handler       handler;
+            net_udp_error_handler error;
+            void                 *context;
         } udp_ports[NET_UDP_PORTS];
 
         uint16_t         udp_next_port;             ///< The next ephemeral port to try.
@@ -413,6 +441,12 @@ extern "C"
     /** Stops handling @p port. */
     void net_udp_unbind(net_stack *stack, uint16_t port);
 
+    /** Hands the ICMP errors about what bound @p port sent to @p handler, until it is unbound. */
+    void net_udp_set_error_handler(net_stack *stack, uint16_t port, net_udp_error_handler handler);
+
+    /** Hands an ICMP error about a UDP datagram to the handler of the port that sent it. */
+    void net_udp_icmp_error(net_stack *stack, const net_icmp_error *error);
+
     /** Sends a datagram, as net_ipv4_send() sends packets. */
     net_result net_udp_send(net_stack *stack, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
                             uint16_t destination_port, const void *data, size_t length);
@@ -477,6 +511,12 @@ extern "C"
 
     /** Runs the retransmission, persist and TIME-WAIT timers; every NET_TICK_MS or so. */
     void net_tcp_tick(net_stack *stack);
+
+    /**
+     * Takes an ICMP error about a TCP segment (RFC 1122 4.2.3.9, RFC 5461, RFC 5927): it ends a connection being
+     * opened, and is kept to be told if an open one times out.
+     */
+    void net_tcp_icmp_error(net_stack *stack, const net_icmp_error *error);
 
     /** The class's netmask of @p address: 255.0.0.0 for class A, and so on. */
     uint32_t net_class_netmask(uint32_t address);

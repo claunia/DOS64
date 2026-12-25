@@ -117,6 +117,7 @@ uint16_t net_udp_bind(net_stack *s, uint16_t port, net_udp_handler handler, void
         {
             s->udp_ports[i].port    = port;
             s->udp_ports[i].handler = handler;
+            s->udp_ports[i].error   = NULL;
             s->udp_ports[i].context = context;
             return port;
         }
@@ -128,7 +129,25 @@ void net_udp_unbind(net_stack *s, uint16_t port)
 {
     int i = find_port(s, port);
 
-    if(i >= 0) s->udp_ports[i].handler = NULL;
+    if(i >= 0)
+    {
+        s->udp_ports[i].handler = NULL;
+        s->udp_ports[i].error   = NULL;
+    }
+}
+
+void net_udp_set_error_handler(net_stack *s, uint16_t port, net_udp_error_handler handler)
+{
+    int i = find_port(s, port);
+
+    if(i >= 0) s->udp_ports[i].error = handler;
+}
+
+void net_udp_icmp_error(net_stack *s, const net_icmp_error *error)
+{
+    int i = find_port(s, error->source_port);
+
+    if(i >= 0 && s->udp_ports[i].error) s->udp_ports[i].error(s, s->udp_ports[i].context, error);
 }
 
 net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source_port, uint32_t destination,

@@ -562,6 +562,68 @@ TEST_F(Stack, DeliversUdpToItsPort)
     EXPECT_EQ(2u, got.size());
 }
 
+namespace
+{
+struct UdpError
+{
+    uint8_t  type, code;
+    uint32_t from, destination;
+    uint16_t source_port, destination_port;
+};
+
+void CollectError(net_stack *, void *context, const net_icmp_error *e)
+{
+    static_cast<std::vector<UdpError> *>(context)->push_back(
+        {e->type, e->code, e->from, e->destination, e->source_port, e->destination_port});
+}
+}  // namespace
+
+TEST_F(Stack, HandsErrorsAboutUdpToThePortThatSent)
+{
+    Configure();
+    net_udp_init(&stack);
+    net_icmp_init(&stack, nullptr, nullptr);
+
+    std::vector<Datagram> got;
+    std::vector<UdpError> errors;
+
+    // An ICMP error from the peer, about a UDP datagram from source to destination's port 53.
+    auto UdpErrorAbout = [&](uint32_t source, uint32_t destination, uint16_t from, uint8_t type, uint8_t code)
+    {
+        auto datagram = Ipv4(source, destination, NET_PROTOCOL_UDP, Udp(source, destination, from, 53, {1}));
+        std::vector<uint8_t> error(NET_ICMP_HEADER + NET_IPV4_HEADER + 8);
+
+        error[0] = type;
+        error[1] = code;
+        std::memcpy(error.data() + 8, datagram.data() + 14, NET_IPV4_HEADER + 8);
+        net_put16(error.data() + 2, net_checksum(error.data(), error.size()));
+        return Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_ICMP, error);
+    };
+
+    ASSERT_EQ(1234, net_udp_bind(&stack, 1234, Collect, &errors));
+    Input(UdpErrorAbout(kOurIp, kFarIp, 1234, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));
+    EXPECT_TRUE(errors.empty());  // No error handler yet.
+
+    net_udp_set_error_handler(&stack, 1234, CollectError);
+    Input(UdpErrorAbout(kOurIp, kFarIp, 1234, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));
+    Input(UdpErrorAbout(kOurIp, kFarIp, 1235, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));   // Not its port.
+    Input(UdpErrorAbout(kFarIp, kPeerIp, 1234, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));  // Not ours.
+
+    ASSERT_EQ(1u, errors.size());
+    EXPECT_EQ(NET_ICMP_UNREACHABLE, errors[0].type);
+    EXPECT_EQ(NET_ICMP_PORT_UNREACHABLE, errors[0].code);
+    EXPECT_EQ(kPeerIp, errors[0].from);
+    EXPECT_EQ(kFarIp, errors[0].destination);
+    EXPECT_EQ(1234, errors[0].source_port);
+    EXPECT_EQ(53, errors[0].destination_port);
+
+    // Binding the port again forgets the handler.
+    net_udp_unbind(&stack, 1234);
+    ASSERT_EQ(1234, net_udp_bind(&stack, 1234, Collect, &got));
+    Input(UdpErrorAbout(kOurIp, kFarIp, 1234, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));
+    EXPECT_EQ(1u, errors.size());
+}
+
 TEST_F(Stack, ChoosesEphemeralPorts)
 {
     net_udp_init(&stack);

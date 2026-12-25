@@ -943,9 +943,11 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
 
         if(seq_lt(c->high_rxt, c->snd_una)) c->high_rxt = c->snd_una;
 
-        c->retries = 0;
-        c->dupacks = 0;
-        c->limited = 0;
+        // The peer is reached: an ICMP error from before tells nothing now.
+        c->retries    = 0;
+        c->soft_error = TCP_ERROR_NONE;
+        c->dupacks    = 0;
+        c->limited    = 0;
     }
 
     // RFC 6675's Update(), and its duplicate ACK: one that SACKs what was not. An ACK without blocks, or from a peer
@@ -1370,6 +1372,44 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
     segment_input(s, c, seq, ack, flags, flags & SYN ? wnd : wnd << c->snd_scale, data, length, blocks, count);
 }
 
+void net_tcp_icmp_error(net_stack *s, const net_icmp_error *e)
+{
+    // The quote has the segment's ports and sequence number.
+    if(e->length < 8) return;
+
+    uint32_t      seq = net_get32(e->transport + 4);
+    net_tcp_conn *c   = NULL;
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS && !c; i++)
+    {
+        net_tcp_conn *k = &s->tcp[i];
+
+        if(k->used && k->state != TCP_CLOSED && k->state != TCP_LISTEN && k->local == e->source &&
+           k->local_port == e->source_port && k->remote == e->destination && k->remote_port == e->destination_port)
+            c = k;
+    }
+
+    // An error about a segment not in flight is forged, or old (RFC 5927): its sequence number is from SND.UNA to the
+    // last one sent.
+    if(!c || seq_lt(seq, c->snd_una) || !seq_lt(seq, c->snd_max)) return;
+
+    // The path's MTU is not learned yet.
+    if(e->type == NET_ICMP_UNREACHABLE && e->code == NET_ICMP_NEEDS_FRAGMENTING) return;
+
+    // A protocol or a port that is not there is as a reset; anything else says the peer cannot be reached.
+    net_tcp_error error = e->type == NET_ICMP_UNREACHABLE &&
+                                  (e->code == NET_ICMP_PROTOCOL_UNREACHABLE || e->code == NET_ICMP_PORT_UNREACHABLE)
+                              ? TCP_ERROR_REFUSED
+                              : TCP_ERROR_NO_ROUTE;
+
+    // A connection being opened gives up at once, with the error, as Linux's and others do (RFC 5461); an open
+    // one does not, whatever the error (RFC 5927), but tells it if it then times out (RFC 1122, 4.2.3.9).
+    if(c->state == TCP_SYN_SENT || c->state == TCP_SYN_RECEIVED)
+        drop(s, c, error);
+    else
+        c->soft_error = error;
+}
+
 void net_tcp_tick(net_stack *s)
 {
     uint64_t t = now(s);
@@ -1392,7 +1432,8 @@ void net_tcp_tick(net_stack *s)
 
             if(c->retries >= (syn ? SYN_RETRIES : RETRIES))
             {
-                drop(s, c, TCP_ERROR_TIMEOUT);
+                // What a router last said of the peer is a better reason than silence (RFC 1122, 4.2.3.9).
+                drop(s, c, c->soft_error ? c->soft_error : TCP_ERROR_TIMEOUT);
                 continue;
             }
 

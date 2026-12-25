@@ -45,6 +45,7 @@ const uint8_t  kMacA[6] = {0x52, 0x54, 0x00, 0x00, 0x00, 0x0A};
 const uint8_t  kMacB[6] = {0x52, 0x54, 0x00, 0x00, 0x00, 0x0B};
 const uint32_t kIpA     = 0x0A000001;
 const uint32_t kIpB     = 0x0A000002;
+const uint32_t kRouter  = 0x0A0000FE;  ///< Where the ICMP errors come from.
 
 class Tcp : public ::testing::Test
 {
@@ -67,6 +68,7 @@ protected:
 
             net_init(&sides[i].stack, &platform);
             net_tcp_init(&sides[i].stack);
+            net_icmp_init(&sides[i].stack, nullptr, nullptr);
             net_interface_add(&sides[i].stack, 1, i ? kMacB : kMacA, 1500);
             net_interface_set_ipv4(&sides[i].stack, 0, i ? kIpB : kIpA, 0xFFFFFF00, 0);
         }
@@ -299,6 +301,61 @@ protected:
 
         return text;
     }
+
+    /**
+     * An ICMP error to A about @p sent, a frame A sent, from @p from: its IPv4 header and first 8 bytes, as RFC 792
+     * quotes them; @p to is A's address, or a broadcast one.
+     */
+    static std::vector<uint8_t> IcmpError(const std::vector<uint8_t> &sent, uint8_t type, uint8_t code,
+                                          uint16_t mtu = 0, uint32_t from = kRouter, uint32_t to = kIpA)
+    {
+        const uint8_t       *ip    = sent.data() + 14;
+        size_t               quote = std::min<size_t>(net_get16(ip + 2), (size_t)(ip[0] & 15) * 4 + 8);
+        std::vector<uint8_t> f(14 + 20 + 8 + quote);
+
+        std::memcpy(f.data(), kMacA, 6);
+        std::memcpy(f.data() + 6, kMacB, 6);
+        net_put16(f.data() + 12, NET_TYPE_IPV4);
+
+        uint8_t *h = f.data() + 14;
+
+        h[0] = 0x45;
+        net_put16(h + 2, (uint16_t)(20 + 8 + quote));
+        h[8] = 64;
+        h[9] = NET_PROTOCOL_ICMP;
+        net_put32(h + 12, from);
+        net_put32(h + 16, to);
+        net_put16(h + 10, net_checksum(h, 20));
+
+        uint8_t *m = h + 20;
+
+        m[0] = type;
+        m[1] = code;
+        net_put16(m + 6, mtu);
+        std::memcpy(m + 8, ip, quote);
+        net_put16(m + 2, net_checksum(m, 8 + quote));
+        return f;
+    }
+
+    /** Opens a connection from A to B's port 80 whose SYN never reaches B: the SYN, for the errors about it. */
+    std::vector<uint8_t> SynLost(int &client)
+    {
+        std::vector<uint8_t> syn;
+
+        client = net_tcp_connect(A(), kIpB, 80);
+        Pump(
+            [&](int to, const std::vector<uint8_t> &f)
+            {
+                if(to != 1 || FlagsOf(f) != 0x02) return false;
+
+                syn = f;
+                return true;
+            });
+
+        return syn;
+    }
+
+    void ToA(const std::vector<uint8_t> &frame) { net_input(A(), 1, frame.data(), frame.size()); }
 
     Side                                             sides[2];
     std::deque<std::pair<int, std::vector<uint8_t>>> wire;
@@ -1459,4 +1516,126 @@ TEST_F(Tcp, RecoversFromSeveralLossesInAWindowWithoutATimeout)
         EXPECT_FALSE(A()->tcp[client].recovering);
         EXPECT_TRUE(sent == Read(B(), server));
     }
+}
+
+TEST_F(Tcp, GivesUpOpeningAtOnceWhenARouterSaysTheHostCannotBeReached)
+{
+    int  client;
+    auto syn = SynLost(client);
+
+    ASSERT_FALSE(syn.empty());
+    ASSERT_EQ(TCP_SYN_SENT, A()->tcp[client].state);
+    ToA(IcmpError(syn, NET_ICMP_UNREACHABLE, NET_ICMP_NET_UNREACHABLE));
+    EXPECT_EQ(TCP_CLOSED, A()->tcp[client].state);
+    EXPECT_EQ(TCP_ERROR_NO_ROUTE, A()->tcp[client].error);
+
+    // The time to live running out on the way says the same.
+    syn = SynLost(client);
+    ToA(IcmpError(syn, NET_ICMP_TIME_EXCEEDED, 0));
+    EXPECT_EQ(TCP_ERROR_NO_ROUTE, A()->tcp[client].error);
+}
+
+TEST_F(Tcp, IsRefusedWhenThePeerSaysThePortOrProtocolIsNotThere)
+{
+    int  client;
+    auto syn = SynLost(client);
+
+    ToA(IcmpError(syn, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE, 0, kIpB));
+    EXPECT_EQ(TCP_CLOSED, A()->tcp[client].state);
+    EXPECT_EQ(TCP_ERROR_REFUSED, A()->tcp[client].error);
+
+    syn = SynLost(client);
+    ToA(IcmpError(syn, NET_ICMP_UNREACHABLE, NET_ICMP_PROTOCOL_UNREACHABLE, 0, kIpB));
+    EXPECT_EQ(TCP_ERROR_REFUSED, A()->tcp[client].error);
+}
+
+TEST_F(Tcp, IgnoresErrorsNotAboutWhatItSent)
+{
+    int  client;
+    auto syn = SynLost(client);
+
+    // Another sequence number than the SYN's: forged, or old.
+    auto     other = syn;
+    uint8_t *t     = other.data() + 14 + 20;
+
+    net_put32(t + 4, net_get32(t + 4) + 1000);
+    ToA(IcmpError(other, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE));
+
+    // Another port.
+    other = syn;
+    t     = other.data() + 14 + 20;
+    net_put16(t, (uint16_t)(net_get16(t) + 1));
+    ToA(IcmpError(other, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE));
+
+    // Another peer.
+    other = syn;
+    net_put32(other.data() + 14 + 16, kRouter);
+    ToA(IcmpError(other, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE));
+
+    // Sent to a broadcast address.
+    ToA(IcmpError(syn, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE, 0, kRouter, 0x0A0000FF));
+
+    // A bad checksum.
+    auto bad = IcmpError(syn, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE);
+
+    bad[14 + 20 + 2] ^= 1;
+    ToA(bad);
+
+    EXPECT_EQ(TCP_SYN_SENT, A()->tcp[client].state);
+}
+
+TEST_F(Tcp, KeepsAnOpenConnectionAndTellsTheErrorWhenItTimesOut)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    std::vector<uint8_t> segment;
+    auto                 lose = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to != 1 || net_get16(f.data() + 12) != NET_TYPE_IPV4) return false;
+
+        if(segment.empty() && PayloadOf(f)) segment = f;
+
+        return true;
+    };
+
+    ASSERT_EQ(5, net_tcp_send(A(), client, "hello", 5));
+    Pump(lose);
+    ASSERT_FALSE(segment.empty());
+
+    // Even a hard error leaves an open connection be (RFC 5927): the peer may be reached again.
+    ToA(IcmpError(segment, NET_ICMP_UNREACHABLE, NET_ICMP_PORT_UNREACHABLE));
+    ToA(IcmpError(segment, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE));
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[client].state);
+
+    Advance(600000, lose);
+    EXPECT_EQ(TCP_CLOSED, A()->tcp[client].state);
+    EXPECT_EQ(TCP_ERROR_NO_ROUTE, A()->tcp[client].error);
+}
+
+TEST_F(Tcp, ForgetsAnErrorOnceThePeerAnswers)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    std::vector<uint8_t> segment;
+    auto                 first = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to != 1 || !PayloadOf(f) || !segment.empty()) return false;
+
+        segment = f;
+        return true;
+    };
+
+    ASSERT_EQ(5, net_tcp_send(A(), client, "hello", 5));
+    Pump(first);
+    ToA(IcmpError(segment, NET_ICMP_UNREACHABLE, NET_ICMP_HOST_UNREACHABLE));
+    EXPECT_EQ(TCP_ERROR_NO_ROUTE, A()->tcp[client].soft_error);
+
+    // The segment goes again, and its ACK comes.
+    Advance(3000);
+    EXPECT_EQ("hello", Read(B(), server));
+    EXPECT_EQ(TCP_ERROR_NONE, A()->tcp[client].soft_error);
 }
