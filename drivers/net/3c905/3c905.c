@@ -126,7 +126,8 @@ struct tc905
     void __iomem      *io;
     struct shared     *shared;
     dma_addr_t         shared_dma;
-    bool               polls;  ///< A Cyclone or later, whose engines poll their lists.
+    bool               polls;       ///< A Cyclone or later, whose engines poll their lists.
+    u16                interrupts;  ///< The causes enabled: TC905_INTERRUPTS, less hostError once it came.
     unsigned           rx_next, tx_next, tx_clean, tx_busy;
 };
 
@@ -235,9 +236,10 @@ static void start_chip(struct tc905 *c)
     }
 
     command(c, CMD(CMD_SET_RX_FILTER, rx_filter(c)));
-    command(c, CMD(CMD_SET_STATUS_ENB, TC905_INTERRUPTS));
+    c->interrupts = TC905_INTERRUPTS;
+    command(c, CMD(CMD_SET_STATUS_ENB, c->interrupts));
     command(c, CMD(CMD_ACK_INTR, 0x7FF));
-    command(c, CMD(CMD_SET_INTR_ENB, TC905_INTERRUPTS));
+    command(c, CMD(CMD_SET_INTR_ENB, c->interrupts));
     command(c, CMD(CMD_STALL, STALL_UP_UNSTALL));
     command(c, CMD(CMD_RX_ENABLE, 0));
     command(c, CMD(CMD_TX_ENABLE, 0));
@@ -267,6 +269,17 @@ static int tc905_poll(struct napi_struct *napi, int budget)
     u16           status = r16(c, REG_COMMAND);
 
     command(c, CMD(CMD_ACK_INTR, status & TC905_INT_ACK));
+
+    // hostError is not acknowledged: only a reset clears it, and the interrupt line would stay up. It is taken out of
+    // the status and interrupt enables, until the card is opened again.
+    u16 enables = tc905_enables_after(status, c->interrupts);
+
+    if(enables != c->interrupts)
+    {
+        netdev_err(c->netdev, "host error (status %04x)", status);
+        c->interrupts = enables;
+        command(c, CMD(CMD_SET_STATUS_ENB, c->interrupts));
+    }
 
     if(status & TC905_INT_LINK_EVENT) check_link(c);
 
@@ -311,7 +324,7 @@ static int tc905_poll(struct napi_struct *napi, int budget)
     if(done < budget)
     {
         napi_complete_done(napi, done);
-        command(c, CMD(CMD_SET_INTR_ENB, TC905_INTERRUPTS));
+        command(c, CMD(CMD_SET_INTR_ENB, c->interrupts));
     }
 
     return done;

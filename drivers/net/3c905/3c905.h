@@ -18,7 +18,10 @@
  */
 /**
  * @file 3c905.h
- * @brief 3C905.SYS: the EtherLink XL's interrupt status bits.
+ * @brief 3C905.SYS: the EtherLink XL's interrupt status bits, and what the driver decides from them away from the card.
+ *
+ * 3c905chip.c holds what decides from the registers' values alone, so that the host's unit tests compile it; 3c905.c
+ * is the module, on DOS64's Linux driver interface.
  */
 
 #ifndef DOS64_3C905_H
@@ -33,7 +36,7 @@ extern "C"
 
 /// IntStatus, read at 0Eh: the line is up while a cause set is enabled in both SetStatusEnb and SetIntrEnb.
 #define TC905_INT_LATCH       0x0001
-#define TC905_INT_HOST_ERROR  0x0002
+#define TC905_INT_HOST_ERROR  0x0002  ///< A bus error: only a reset clears it, AckIntr does not.
 #define TC905_INT_TX_COMPLETE 0x0004
 #define TC905_INT_RX_COMPLETE 0x0010
 #define TC905_INT_REQUESTED   0x0040
@@ -47,6 +50,12 @@ extern "C"
 /// The causes AckIntr clears.
 #define TC905_INT_ACK \
     (TC905_INT_LATCH | TC905_INT_REQUESTED | TC905_INT_LINK_EVENT | TC905_INT_DN_COMPLETE | TC905_INT_UP_COMPLETE)
+
+    /**
+     * The causes to leave enabled once the poll has seen @p status with @p enabled: hostError, which no acknowledgement
+     * clears and which would hold the line up, is taken out once it came.
+     */
+    uint16_t tc905_enables_after(uint16_t status, uint16_t enabled);
 
 #ifdef __cplusplus
 }
