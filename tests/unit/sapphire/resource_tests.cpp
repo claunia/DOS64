@@ -337,6 +337,68 @@ TEST(SapphireResourceFindLang, FallbackToAvailable)
     ASSERT_NE(r, nullptr);
 }
 
+/* ----- Tests for the preferred language (sap_resource_set_language / sap_resource_language). */
+
+TEST(SapphireResourceLanguage, DefaultIsUsEnglish)
+{
+    EXPECT_EQ(sap_resource_language(), 0x0409);
+}
+
+TEST(SapphireResourceLanguage, SetAndGetRoundTrip)
+{
+    sap_resource_set_language(0x040C);
+    EXPECT_EQ(sap_resource_language(), 0x040C);
+
+    /* Restore the default: the preferred language is global state. */
+    sap_resource_set_language(0x0409);
+    EXPECT_EQ(sap_resource_language(), 0x0409);
+}
+
+TEST(SapphireResourceLanguage, CountryLangidMapsCountries)
+{
+    EXPECT_EQ(sap_resource_country_langid(1), 0x0409);   /* United States. */
+    EXPECT_EQ(sap_resource_country_langid(31), 0x0413);  /* Netherlands. */
+    EXPECT_EQ(sap_resource_country_langid(33), 0x040C);  /* France. */
+    EXPECT_EQ(sap_resource_country_langid(34), 0x040A);  /* Spain. */
+    EXPECT_EQ(sap_resource_country_langid(39), 0x0410);  /* Italy. */
+    EXPECT_EQ(sap_resource_country_langid(49), 0x0407);  /* Germany. */
+    EXPECT_EQ(sap_resource_country_langid(93), 0x0411);  /* Japan. */
+}
+
+TEST(SapphireResourceLanguage, CountryLangidDefaultsToUsEnglish)
+{
+    EXPECT_EQ(sap_resource_country_langid(0), 0x0409);
+    EXPECT_EQ(sap_resource_country_langid(999), 0x0409);
+}
+
+TEST(SapphireResourceLanguage, FindUsesPreferredLanguage)
+{
+    TestPeImage img;
+
+    /* Default US English: exact 0x0409 variant. */
+    sap_resource *r = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+    ASSERT_NE(r, nullptr);
+    EXPECT_STREQ(sap_resource_string(r, 1), "Hello");
+
+    /* UK English (0x0809): no exact variant, same primary language as 0x0409. */
+    sap_resource_set_language(0x0809);
+    r = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+    ASSERT_NE(r, nullptr);
+    EXPECT_STREQ(sap_resource_string(r, 1), "Hello");
+
+    /* French (0x040C): absent, no relative; falls back to the neutral variant. */
+    sap_resource_set_language(0x040C);
+    r = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+    ASSERT_NE(r, nullptr);
+    EXPECT_STREQ(sap_resource_string(r, 1), "Hola");
+
+    /* Restore the default: the preferred language is global state. */
+    sap_resource_set_language(0x0409);
+    r = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+    ASSERT_NE(r, nullptr);
+    EXPECT_STREQ(sap_resource_string(r, 1), "Hello");
+}
+
 /* ----- Tests for sap_resource_string. */
 
 TEST(SapphireResourceString, NullTable)
