@@ -2577,7 +2577,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### C++
 
-- [ ] `cppdemo`: classes, templates, the standard library's containers, strings and streams, exceptions and RTTI,
+- [x] `cppdemo`: classes, templates, the standard library's containers, strings and streams, exceptions and RTTI,
       after Open Watcom's C++ samples
 
 ### Testing

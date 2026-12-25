@@ -217,6 +217,11 @@ into one audio stream, kept a little ahead of what plays.
 `wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
 exceptions for what goes wrong.
 
+`cppdemo`:: C{pp}, a part at a time: classes with virtual functions and operators, templates with a concept, a fold
+and a specialisation, the containers, strings and streams, a file written and read back, exceptions of the program's
+own and the standard library's, and RTTI with `typeid` and `dynamic_cast`; each part checked, the exit code the
+number of checks that failed.
+
 On a host, a sample builds as any CMake project, with the SDK's toolchain file, and the `samples` directory builds them
 all, each in a directory of the build's:
 

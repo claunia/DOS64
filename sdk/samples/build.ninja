@@ -232,6 +232,9 @@ build dice/dice.exe: link build/dice.obj
 build build/gallery.obj: cc gallery/gallery.c
 build gallery/gallery.exe: link build/gallery.obj
 
+build build/cppdemo.obj: cxx cppdemo/cppdemo.cpp
+build cppdemo/cppdemo.exe: linkcxx build/cppdemo.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
@@ -244,5 +247,5 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     smbios/smbios.exe $
     ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe snap/snap.exe service/service.exe $
     service/caller.exe chardev/timer.sys chardev/timer.exe ramdisk/ramdisk.sys $
-    snake/snake.exe dice/dice.exe gallery/gallery.exe
+    snake/snake.exe dice/dice.exe gallery/gallery.exe cppdemo/cppdemo.exe
 default all

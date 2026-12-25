@@ -253,6 +253,9 @@ HELLOASM  x86-64 assembly for NASM, on the macros of dos64.inc, without the
           C library.
 WORDFREQ  C++: the words of files counted, with <filesystem>, <fstream>,
           std::map, algorithms and exceptions: WORDFREQ [file or dir...].
+CPPDEMO   C++: classes, templates, containers, strings, streams,
+          exceptions and RTTI, each part checked; its exit code is the
+          number of checks that failed.
 
 Building them on DOS64
 Set up the SDK once in a session, then build every sample with MAKE, or
