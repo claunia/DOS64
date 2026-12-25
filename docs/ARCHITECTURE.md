@@ -12431,3 +12431,25 @@ Passwrd's logons, AFP 3 and AFP 2's calls, deny modes and locks between forks, s
 Netatalk 4.6.2 on the host before DOS64: DHX2's logon, listings of decomposed names, reads and writes of 3,000,000
 bytes, a moved and renamed file, ATTRIB, deny modes and locks between two opens, and the Mac volume's resource fork
 (4,096 bytes, the same MD5) and Finder information (`TEXT`, `ttxt`) left as they were after its data was written.
+
+2026-12-25, the LEMU scenarios of AFP.IFS (tests/lemu/m31-afp's README, DOS64's steps). On DOS64 in LEMU, Netatalk's
+volumes were attached with DHX2 by the URL and by `server:volume`, as the guest and as NET LOGON's user; listings,
+copies both ways compared with FC, XCOPY, MD, REN, MOVE, ATTRIB, DEL and RD worked, a rewritten file kept its resource
+fork and Finder information, HOLDTEST's two programs met each other's locks and deny modes, NET USE asked for the
+Locked volume's password, NET VIEW, NET TIME and NET PASSWORD (Randnum exchange) answered, and a restart of afpd was
+taken as its attention and reconnected. Then Windows 2000 Server's and Windows Server 2003's Services for Macintosh
+(Randnum Exchange, AFP 2.2) and Mac OS 9.1's File Sharing in Spanish, Italian and Japanese, as owner and guest: copies
+both ways and names in Mac Roman with code page 850 (`Año nuevo.txt`, `Città già più.txt`) and in Mac Japanese with
+932 (`日本語のファイル.txt`). What they showed, fixed in AFP.IFS and the kernel:
+
+- **Services for Macintosh gives fewer bytes than asked** to a large FPRead, without kFPEOFErr, as it gives at a fork's
+  end: `afp_read()` stops at a short reply, as the recorded sessions need, and afpfs asks again for the rest while the
+  fork has more, so that FC's large reads compared whole files.
+- **The clocks' second**: Netatalk's and DOS64's clocks differ by a second, which the offset of the logon made every
+  file of 12:00:00 show 11:59; the offset is taken to the nearest minute.
+- **NET TIME of `afp://server`** reached AFP.IFS as "afp:", the kernel cutting the server at the first slash: a name
+  with a scheme now goes whole.
+- **Two sets of the VMs**: start-vm.sh's fixed ports let another agent's Services for Macintosh VMs answer on them when
+  this one's could not start; `AFP_VM_PORT` moves them.
+
+Microsoft's UAMs are not in these runs: they are their task's.

@@ -39,9 +39,10 @@
 #   bob    Bob4567    another user, of the same group
 #   guest             No User Authent, as nobody
 #
-# The volume, "Netatalk", holds the files content.py writes, and "Mac" a file whose resource fork and Finder
-# information afptool.py sets when afpd starts. Files are stored as Netatalk does on Linux: Finder information in the
-# extended attribute user.org.netatalk.Metadata, resource forks in "._" AppleDouble files beside them.
+# The volume "Netatalk" holds the files content.py writes, "Mac" a file whose resource fork and Finder information
+# afptool.py sets when afpd starts, and "Locked" one file behind the volume password Vol12345. Files are stored as
+# Netatalk does on Linux: Finder information in the extended attribute user.org.netatalk.Metadata, resource forks in
+# "._" AppleDouble files beside them.
 #
 # Environment:
 #   AFP_DIR     afpd's files: configuration, users, CNID databases, logs, pid file (default: build/<preset>/lemu/afp)
@@ -129,6 +130,7 @@ vol dbpath = $dir/cnid/
 log file = $dir/afpd.log
 log level = default:note
 afpstats = no
+set password = yes
 
 [Netatalk]
 volume name = Netatalk
@@ -139,6 +141,13 @@ directory perm = 0777
 [Mac]
 volume name = Mac
 path = $dir/mac
+file perm = 0666
+directory perm = 0777
+
+[Locked]
+volume name = Locked
+path = $dir/locked
+password = Vol12345
 file perm = 0666
 directory perm = 0777
 CONF
@@ -172,8 +181,12 @@ start() {
         printf 'Data fork of a Macintosh file.\r' > "$dir/mac/Mac file.txt"
         fresh_mac=1
     fi
+    if [ ! -d "$dir/locked" ]; then
+        mkdir -p "$dir/locked"
+        printf 'Behind the volume password.\r\n' > "$dir/locked/Secret.txt"
+    fi
     # The users are other than the host's: the files must be theirs to write by their modes.
-    chmod -R a+rwX "$volume" "$dir/mac"
+    chmod -R a+rwX "$volume" "$dir/mac" "$dir/locked"
     FAKEID="$tools/fakeid.so" setsid bash -c "$(declare -f in_namespace); dir='$dir'; in_namespace \
         '$netatalk/sbin/afpd' -d -F '$dir/etc/afp.conf'" > "$dir/afpd.out" 2>&1 &
     echo $! > "$dir/afpd.pid"
@@ -212,7 +225,8 @@ stop() {
 
 status() {
     if running; then
-        echo "afpd: runs, session $(cat "$dir/afpd.pid"); AFP on 127.0.0.1:$port; volumes Netatalk ($volume), Mac"
+        echo "afpd: runs, session $(cat "$dir/afpd.pid"); AFP on 127.0.0.1:$port; volumes Netatalk ($volume), Mac," \
+            "Locked (password Vol12345)"
     else
         echo "afpd: stopped"
     fi

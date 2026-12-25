@@ -2,7 +2,7 @@
 
 The servers of AFP.IFS's scenarios, and how each was prepared: a Netatalk volume of the host, run without root; Windows
 2000 Server's and Windows Server 2003's Services for Macintosh, and Mac OS 9.1's File Sharing in Japanese, Spanish and
-Italian, in VMs of the user's beside DOS64's. DOS64's own steps come with AFP.IFS.
+Italian, in VMs of the user's beside DOS64's; then DOS64's steps with AFP.IFS against each (below, "DOS64's steps").
 
 None of these is part of DOS64. `afptool.py`, a small AFP client written for these scenarios from Apple's AFP
 Programming Guide and Reference and the DSI specification, checks each server from the host: DSI, FPGetSrvrInfo, every
@@ -55,7 +55,7 @@ Ninja, Clang, libgcrypt, libevent, iniparser, SQLite and OpenSSL's command (for 
 | bob   | Bob4567  | another user of the same group               |
 |       |          | No User Authent, as `nobody`                 |
 
-Two volumes:
+Three volumes:
 
 - **Netatalk** is `content.py`'s folder (`AFP_VOLUME`, by default `build/uefi-debug/lemu/afp/volume`): `Long file
   name.txt`, `Sub Dir\inner.txt`, `A name longer than thirty-one characters.txt`, `Café crème.txt`, `日本語.txt`,
@@ -108,10 +108,11 @@ originals are never changed. Everything is in `/mnt/datos2/dos64/afp-vms` (`AFP_
 | `logs/`                       | the VMs' QEMU logs                                                                 |
 
 `start-vm.sh VM` starts one in LEMU (`w2000`, `w2003`, `macos91-ja`, `macos91-es`, `macos91-it`), with its port 548
-forwarded to the host's 127.0.0.1:15481 to 15485. By default a run starts from the prepared disk and forgets what it
-wrote (QEMU's `-snapshot`): `WRITE=1` keeps it. `start-vm.sh guestfwd` prints the guest's addresses for run-vm.sh's
-`NET_GUESTFWD`. The Windows VMs run on LEMU's `qemu-system-x86_64` with KVM, the Macintoshes on LEMU's
-`build/qemu-system-ppc`, machine `mac99`, 512 MiB.
+forwarded to the host's 127.0.0.1:15481 to 15485, or from `AFP_VM_PORT` on, so that two agents' VMs do not take each
+other's ports (QEMU fails to start when its port is taken, and the port then answers with the other's VM). By default a
+run starts from the prepared disk and forgets what it wrote (QEMU's `-snapshot`): `WRITE=1` keeps it. `start-vm.sh
+guestfwd` prints the guest's addresses for run-vm.sh's `NET_GUESTFWD`. The Windows VMs run on LEMU's
+`qemu-system-x86_64` with KVM, the Macintoshes on LEMU's `build/qemu-system-ppc`, machine `mac99`, 512 MiB.
 
 ```sh
 tests/lemu/m31-afp/start-vm.sh w2003
@@ -192,6 +193,96 @@ coordinates. Menus need press and hold (`mouse-button` down, moves, up). In the 
 Kotoeri to roman input before typing names and passwords. Finder type-selects icons by name. A `screenshot` with
 `pointer: true` crashed LEMU's `qemu-system-ppc` once ("double free or corruption"), and the disk it was writing
 needed its Users & Groups Data File removed from the Preferences folder.
+
+## DOS64's steps: AFP.IFS
+
+AFP.IFS against Netatalk, then against Services for Macintosh and Mac OS 9.1's File Sharing. The servers above run
+(here with `AFP_VM_PORT=15581` for the Windows VMs, as another agent's took 15481 and 15482), and a disk of DOS64 has
+`COUNTRY=081` in its CONFIG.SYS, so that `CHCP` takes 850 and 932:
+
+```sh
+cmake --build --preset uefi-debug --target images
+tests/lemu/m31-afp/serve.sh start
+AFP_VM_PORT=15581 VM_NAME=m31-afpifs-w2000 tests/lemu/m31-afp/start-vm.sh w2000
+AFP_VM_PORT=15581 VM_NAME=m31-afpifs-w2003 tests/lemu/m31-afp/start-vm.sh w2003
+for l in ja es it; do VM_NAME=m31-afpifs-$l tests/lemu/m31-afp/start-vm.sh macos91-$l; done
+tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/m31-afpifs.img
+printf 'FILES=40\r\nCOUNTRY=081\r\n' > CONFIG.SYS
+mcopy -o -i build/uefi-debug/lemu/m31-afpifs.img@@1M CONFIG.SYS ::/CONFIG.SYS
+NET_GUESTFWD="10.0.2.110:548-10548 10.0.2.111:548-15581 10.0.2.112:548-15582 10.0.2.113:548-15483"
+NET_GUESTFWD="$NET_GUESTFWD 10.0.2.114:548-15484 10.0.2.115:548-15485"
+DISK_IMAGE=build/uefi-debug/lemu/m31-afpifs.img NET_GUESTFWD="$NET_GUESTFWD" \
+    LEMU_QEMU=$HOME/Development/lemu/build-x86_64/qemu-system-x86_64 tests/lemu/vms/run-vm.sh net -name m31-afpifs &
+```
+
+`serial-expect` `shell ready` from cursor 0; type each group of commands with `type-text`, after `CLS`, and read the
+console with the debug monitor's `screen` command (`serial-write` `screen\r`); its dump shows bytes past ASCII as dots,
+which a `screenshot` shows as they are.
+
+### Netatalk
+
+1. **No client.** `NET USE X: afp://alice;AUTH=DHX2@10.0.2.110/Netatalk Alice123`: `Error 280: The AFP client is not
+   loaded`. `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\AFP.IFS` (`AFP.IFS: drives of AFP volumes, AFP 2.1 to
+   3.3, for NET USE X: server:volume`); `NET CONFIG` lists `Redirector  AFP.IFS: AFP 2.1 to 3.3, over TCP`.
+2. **The URL, DHX2.** The same NET USE; `NET USE` lists `OK  X:  afp://alice;AUTH=DHX2@10.0.2.110/Netatalk`; COM1
+   `afp: X: is ..., AFP3.3, DHX2 as alice`. `DIR X:\`: volume `Netatalk`, the five folders, `A name longer than
+   thirty-one characters.txt`, `Café crème.txt` (Netatalk's decomposed name, composed), `large.bin` of 3,000,000 bytes,
+   `Long file name.txt` of 20, the Japanese and Russian names as `???.txt` in code page 437, every one 12-24-2026 12:00.
+   `DIR X:\Many | FIND "bytes"`: 300 files.
+3. **Copies.** `TYPE "X:\Long file name.txt"` (`Hello from Netatalk`), `TYPE "X:\Sub Dir\inner.txt"`; `COPY
+   C:\COMMAND.COM "X:\A long copied name.com"`, back to `C:\BACK.COM`, `FC /B`: no differences; `COPY X:\large.bin
+   C:\` (3,000,000 bytes); `XCOPY X:\Deep C:\DEEP /S /E /I` (deep.txt eight levels down), `XCOPY C:\EFI X:\EFI /S /E
+   /I` and `FC /B` of BOOTX64.EFI: no differences.
+4. **Names and attributes.** `MD "X:\New folder"`, `REN "X:\A long copied name.com" "Renamed command.com"`, `MOVE` it
+   into the folder, `DIR /B` shows it; `ATTRIB +R` gives `R__A_`; `DEL` of it says `Can't delete`, `ECHO x>` over it
+   `Cannot create`; `ATTRIB -R`, `DEL`, `RD "X:\New folder"`.
+5. **The resource fork kept.** `NET USE M: 10.0.2.110:Mac Alice123 /USER:alice`, `ECHO Rewritten by DOS64> "M:\Mac
+   file.txt"`, `TYPE` shows it. On the host: `serve.sh nad Mac "ls -l"` still `TEXT ttxt`, and `afptool.py getmeta ...
+   Mac "Mac file.txt"` gives type `TEXT`, creator `ttxt`, the resource fork's 4,096 bytes with the same MD5,
+   `2bcd3c4de20c918e19fab5c36249c70d`; the data fork is 20 bytes.
+6. **Locks and sharing.** `ECHO hello world from a shared file> X:\SHARE.TXT`; `C:\TESTS\HOLDTEST X:\SHARE.TXT 42 0 10
+   C:\TESTS\HOLDTEST X:\SHARE.TXT 42 0 10`: `open 5`, `read 10`, `lock 0`, then `open 6`, `read -33`, `lock -33`;
+   `HOLDTEST X:\SHARE.TXT 12 0 0 C:\TESTS\HOLDTEST X:\SHARE.TXT 40 0 0`: the second `open -32`; `... 42 0 10 ... 42 20
+   5`: the second's lock elsewhere `lock 0`.
+7. **The volume password.** `NET USE L: afp://alice@10.0.2.110/Locked Alice123`: `Password for volume Locked:`; a wrong
+   one gives `Error 86: The volume's password is not correct.`, `Vol12345` connects, `TYPE L:\Secret.txt`.
+8. **The guest, NET LOGON, NET VIEW, NET TIME, NET PASSWORD.** `NET USE G: 10.0.2.110:Netatalk` (COM1 `as a guest`),
+   `DIR G:\Case` lists `Name.txt` and `NAME.TXT`. After a restart, `NET LOGON alice Alice123` and `NET USE X:
+   10.0.2.110:Netatalk`: COM1 `DHX2 as alice`. `NET VIEW afp://10.0.2.110` lists `Locked` (`Has a volume password`),
+   `Mac` and `Netatalk`; `NET TIME afp://10.0.2.110` the host's UTC time. `NET PASSWORD
+   afp://bob;AUTH=Randnum%%20exchange@10.0.2.110 bob Bob4567 Bob9999`, then back from Bob9999 to Bob4567: both
+   `completed successfully`. `DIR \\10.0.2.110\Netatalk` is refused: UNC names are SMB's.
+9. **Reconnection.** `serve.sh stop` and `start` while X: is connected: the next `TYPE "X:\Long file name.txt"` works,
+   COM1 `afp: 10.0.2.110 shuts down in 0 minutes` (afpd's attention) and `... connected again`.
+
+### Services for Macintosh and Mac OS 9.1
+
+`NLSFUNC`, `CHCP 850`:
+
+1. **Windows 2000 Server, Randnum Exchange.** `NET USE V: 10.0.2.111:DOS64 Mac12345 /USER:macuser`, `DIR V:\`: `Sub
+   Dir`, `Café crème.txt`, `Long file name.txt`. `COPY C:\COMMAND.COM "V:\Copia de command.com"` and `FC /B` against
+   it: no differences; `XCOPY C:\EFI "V:\Carpeta EFI" /S /E /I`.
+2. **Windows Server 2003.** `NET USE W: afp://macuser@10.0.2.112/DOS64 Mac12345`; the same names; `XCOPY C:\EFI
+   "W:\Carpeta EFI" /S /E /I`, `FC /B` of BOOTX64.EFI there, `XCOPY "W:\Carpeta EFI" C:\EFIW /S /E /I` and `FC /B`: no
+   differences. Its files show today's date, as its clock is set back to 2010 and its offset taken away.
+3. **Mac OS 9.1, Spanish.** `NET USE S: afp://macuser@10.0.2.114/sin%%20t%%C3%%ADtulo Mac12345` (the owner's disk,
+   volume `sin título`), `NET USE G: afp://10.0.2.114/macuser%%20(carpeta%%20compartida` (the guest's folder): `DIR
+   G:\` shows `Año nuevo.txt`, `Café crème.txt`, `Long file name.txt`; `DIR S:\Not*` `Noticias de última hora` (a file
+   of a resource fork alone, size 0). `XCOPY C:\EFI "G:\Carpeta EFI" /S /E /I` and `FC /B`: no differences; `XCOPY G:\
+   C:\MACES /S /E /I` copies the three names to FAT's long names.
+4. **Mac OS 9.1, Italian.** `NET USE I: afp://10.0.2.115/macuser%%20(cartella%%20condivisa`: `DIR I:\` shows `Città già
+   più.txt`.
+5. **Mac OS 9.1, Japanese.** `CHCP 932`, `NET USE J:
+   afp://10.0.2.113/macuser%%20%%E3%%81%%AE%%E5%%85%%B1%%E6%%9C%%89%%E3%%83%%95%%E3%%82%%A1%%E3%%82%%A4%%E3%%83%%AB`
+   (`macuser の共有ファイル`): `DIR J:\` shows the volume `macuser の共有ファイル` and `日本語のファイル.txt`, from Mac
+   Japanese.
+
+Then `vm-power quit` each VM, `serve.sh stop`, and `tests/lemu/vms/clean.sh`.
+
+Expected result: AFP.IFS loads by DEVLOAD and attaches Netatalk's volumes with DHX2, its guest and NET LOGON's user, by
+both forms of names; long names, aliases and attributes show; copies come back the same both ways; a rewritten file
+keeps its resource fork and Finder information; DOS64's programs meet each other's sharing modes and locks; a volume's
+own password is asked for; and the AFP 2 servers' names show in the code page's Macintosh encoding.
 
 ## Microsoft's UAMs: what is still to do
 

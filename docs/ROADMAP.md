@@ -2404,11 +2404,11 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         FPWriteExt with 64-bit offsets, FPSetForkParms, FPCreateFile, FPCreateDir, FPDelete, FPMoveAndRename,
         FPByteRangeLockExt; FPGetSrvrParms' clock and volumes, FPGetVolParms' free space; unit tested on recorded
         exchanges
-  - [ ] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE X: server:volume` and
+  - [x] `AFP.IFS` on the IFS interface, a remote driver: volumes attached by `NET USE X: server:volume` and
         `afp://server/volume` (NET sending such names to "AFP"; no UNC names, which are SMB's alone), every file call
         over AFP, tickles and reconnection, resource forks and Finder information kept as the decision says, NET VIEW,
         NET TIME and NET PASSWORD, its HELP topic, and NET's and the User's Guide's network pages
-  - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
+  - [x] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
         DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
         left as they were when DOS64 rewrites its data, as Netatalk's `nad ls` shows
   - [x] AFP 2.x for AppleShare and older Mac OS servers: 32-bit offsets and the calls before the Ext ones, chosen by
@@ -2423,11 +2423,12 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         Windows Server 2003; Mac OS 7.6 to 9.2.2 and Mac OS X 10.0 to 10.4); the binaries read only where the
         exchanges leave a question, never their code copied; what was learned recorded in a decision; then written in
         AFP.IFS and tested against those servers
-  - [ ] LEMU scenario: Windows 2000 Server's and Windows Server 2003's Services for Macintosh, AFP 2's servers, with
+  - [x] LEMU scenario: Windows 2000 Server's and Windows Server 2003's Services for Macintosh, AFP 2's servers, with
         the Microsoft UAM and with Randnum, in VMs beside DOS64's: a volume mapped to a drive, `DIR`, `COPY` and
         `XCOPY` both ways with names in the code page's Macintosh encoding; and Mac OS 9.1's own File Sharing, an AFP 2
         server over TCP, installed in Japanese, Spanish and Italian from the user's Developer CD Series of March 2001,
-        its names read in Mac Japanese with code page 932 and in Mac Roman with 850
+        its names read in Mac Japanese with code page 932 and in Mac Roman with 850 (the Microsoft UAM's logons are
+        its task's, above)
   - [ ] The User's Guide's chapter on connecting to Macintosh servers, beside its chapters on Windows and UNIX
         servers: AppleShare, Mac OS's File Sharing, Mac OS X and macOS servers, Netatalk and Windows' Services for
         Macintosh; naming a volume with `NET USE`, the logon methods and which one is taken, what becomes of resource

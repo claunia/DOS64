@@ -44,6 +44,8 @@
 #   CAPTURE     a pcap file that gets every frame of the VM's first card (QEMU's filter-dump), such as for the
 #               logons of Microsoft's UAM
 #   VM_NAME     the VM's name in LEMU (default: m31-afp-VM)
+#   AFP_VM_PORT the host's port of w2000's AFP, the others' following it (default: 15481), so that two sets of these
+#               VMs can run at once
 #   DISPLAY_UI  QEMU display, such as gtk (default: none; LEMU's screenshots work without one)
 
 set -euo pipefail
@@ -52,7 +54,9 @@ vms="${AFP_VMS:-/mnt/datos2/dos64/afp-vms}"
 lemu="${LEMU_DIR:-$HOME/Development/lemu}"
 dumps="/mnt/dumps/Macintosh/Development/Developer CD Series March 2001"
 
-declare -A ports=([w2000]=15481 [w2003]=15482 [macos91-ja]=15483 [macos91-es]=15484 [macos91-it]=15485)
+base="${AFP_VM_PORT:-15481}"
+declare -A ports=([w2000]=$base [w2003]=$((base + 1)) [macos91-ja]=$((base + 2)) [macos91-es]=$((base + 3))
+    [macos91-it]=$((base + 4)))
 declare -A addresses=([w2000]=111 [w2003]=112 [macos91-ja]=113 [macos91-es]=114 [macos91-it]=115)
 declare -A cds=([ja]="Disk 2 Japanese" [es]="Disk 3 Spanish" [it]="Disk 1 Italian")
 
@@ -76,7 +80,7 @@ esac
 name="${VM_NAME:-m31-afp-$vm}"
 args=(-name "$name" -display "${DISPLAY_UI:-none}")
 [ "${WRITE:-0}" = 1 ] || args+=(-snapshot)
-port="${ports[$vm]:-15489}"
+port="${ports[$vm]:-$((base + 8))}"
 net="user,id=n0,hostfwd=tcp:127.0.0.1:$port-:548"
 [ -n "${CAPTURE:-}" ] && args+=(-object "filter-dump,id=dump0,netdev=n0,file=$CAPTURE")
 
