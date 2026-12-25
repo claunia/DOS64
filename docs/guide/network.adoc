@@ -609,8 +609,8 @@ any other drive: DIR, COPY, EDIT and all your programs, DOS programs too, work o
 
 The computers speak SMB with each other, the protocol of Windows' file sharing. DOS64 speaks every version Windows
 and Samba use, with the signing and encryption they ask for. UNIX servers share theirs with NFS instead (see
-<<network-unix>>), and Macintosh computers with AFP; how you name a share tells DOS64 which of them it is (see
-<<network-names>>).
+<<network-unix>>), and Macintosh computers with AFP (see <<network-mac>>); how you name a share tells DOS64 which of
+them it is (see <<network-names>>).
 
 ==== Loading the Network Client
 
@@ -987,6 +987,252 @@ With version 4, check `Domain=` and `User=` too.
 For what DOS64 tried and what the server answered, read DOS64's log (see <<troubleshooting-log>>): NFS.IFS's lines
 start with `nfs:`.
 
+[[network-mac]]
+=== Using the Files of Macintosh Servers
+
+indexterm:[AFP]
+indexterm:[AFP.IFS]
+indexterm:[volume (AFP)]
+indexterm:[Macintosh servers]
+Macintosh computers share their disks and folders with AFP, the Apple Filing Protocol: AppleShare and Mac OS's own File
+Sharing on the classic Macintosh, Mac OS X and macOS, and the servers made for Macintosh computers, Netatalk on Linux
+and the BSDs and Services for Macintosh of Windows 2000 Server and Windows Server 2003. Each disk or folder a server
+shares is a volume, named by the server: `MACSRV:Projects` is the volume Projects of the computer MACSRV. DOS64 connects
+a volume to a drive letter with its AFP client, AFP.IFS, and you then use it as any other drive: DIR, COPY, EDIT and
+all your programs, DOS programs too, work on its files.
+
+DOS64 speaks AFP over TCP, from version 3.3 down to 2.1, and takes the highest the server offers. It does not speak
+AppleTalk: a server must offer AFP over TCP/IP, as every one since Mac OS 8.5 and AppleShare IP does. On Mac OS 9, turn
+on File Sharing in the File Sharing control panel and check "Enable File Sharing clients to connect over TCP/IP".
+
+==== Loading the AFP Client
+
+The AFP client is a file system driver, loaded by an IFS line of CONFIG.SYS:
+
+----
+IFS=C:\DOS64\AFP.IFS
+----
+
+CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it at
+once, without restarting, type `DEVLOAD C:\DOS64\AFP.IFS`:
+
+----
+C:\>DEVLOAD C:\DOS64\AFP.IFS
+AFP.IFS: drives of AFP volumes, AFP 2.1 to 3.3, for NET USE X: server:volume
+C:\DOS64\AFP.IFS loaded.
+----
+
+AFP.IFS needs the network: load the network card's driver too, as the first sections of this chapter tell. NET CONFIG
+lists it among the redirectors.
+
+==== Seeing a Server's Volumes
+
+To list a server's volumes, type NET VIEW and the server as `afp://server`. Without a user, DOS64 asks as the server's
+guest; `afp://user@server`, /USER:, or NET LOGON's user asks as that user, who may see more:
+
+----
+C:\>NET VIEW afp://10.0.2.110
+Shared resources at afp://10.0.2.110
+
+Sharename    Type    Comment
+-------------------------------------------------------------------------------
+Locked       Disk    Has a volume password
+Mac          Disk
+Netatalk     Disk
+The command completed successfully.
+----
+
+==== Connecting a Volume
+
+indexterm:[NET USE,AFP volumes]
+To connect a volume as a drive, type NET USE, the drive letter, the server's name or address, a colon and the volume's
+name, then the password. For example, to connect the volume Netatalk of the server at 10.0.2.110 as drive X:, as the
+user alice:
+
+----
+C:\>NET USE X: 10.0.2.110:Netatalk Alice123 /USER:alice
+The command completed successfully.
+----
+
+Without /USER:, DOS64 logs on as the user you gave NET LOGON (see <<network-smb>>); without either, as the server's
+guest, which sees what the server shares with everybody, such as a Macintosh's shared folder. A folder of the volume
+can be the drive's root: `NET USE P: MACSRV:Projects/Reports`.
+
+The volume can also be named by Apple's AFP address, which can say the user, the logon method and the server's port,
+but never the password (see <<network-names>>):
+
+----
+C:\>NET USE X: afp://alice;AUTH=DHX2@10.0.2.110/Netatalk Alice123
+The command completed successfully.
+C:\>DIR X:\
+ Volume in drive X is Netatalk       Serial number is B74F:79C0
+ Directory of  X:\*
+
+12-24-2026  12:00          <DIR>  Case
+12-24-2026  12:00          <DIR>  Deep
+12-24-2026  12:00          <DIR>  Empty dir
+12-24-2026  12:00          <DIR>  Many
+12-24-2026  12:00          <DIR>  Sub Dir
+12-24-2026  12:00             33  A name longer than thirty-one characters.txt
+12-24-2026  12:00             16  Café crème.txt
+12-24-2026  12:00              0  empty.txt
+12-24-2026  12:00      3,000,000  large.bin
+12-24-2026  12:00             20  Long file name.txt
+12-24-2026  12:00             37  ???????.txt
+12-24-2026  12:00             41  ???.txt
+----
+
+A name with characters DOS cannot type, such as a volume's accented name, is written with `%` and the hexadecimal
+digits of its UTF-8 bytes, each `%` typed twice at the prompt. Mac OS 9's Spanish disk "sin título" is
+`afp://macuser@10.0.2.114/sin%%20t%%C3%%ADtulo`.
+
+NET USE alone lists the volume by the name you gave it, and `NET USE X: /DELETE` disconnects it. A volume is reached by
+its drive letter: names that start with two backslashes are the shares of Windows servers alone.
+
+==== Volumes with a Password of Their Own
+
+AppleShare and Mac OS's File Sharing can give a volume a password of its own, besides the users' passwords. When a
+volume has one, NET USE asks for it after logging on, without showing what you type:
+
+----
+C:\>NET USE L: afp://alice@10.0.2.110/Locked Alice123
+Password for volume Locked:
+The command completed successfully.
+----
+
+A volume password has at most eight characters. A wrong one gives `Error 86: The volume's password is not correct.`
+A volume without one asks nothing, and your own password is never sent as a volume's.
+
+==== How DOS64 Logs On
+
+A server offers several logon methods, and DOS64 takes the strongest it knows of those, in this order:
+
+[cols="1,2"]
+|===
+|Method |What it does
+
+|DHX2
+|Agrees on a key with the server and sends the password encrypted with it; passwords of up to 256 characters. Mac OS X
+10.2 and later, macOS and Netatalk.
+
+|DHCAST128 (DHX)
+|The same with a smaller key; passwords of up to 64 characters. Mac OS X, AppleShare IP and Netatalk.
+
+|2-Way Randnum exchange
+|Proves the password without sending it, and has the server prove it knows it too; up to 8 characters. Mac OS's File
+Sharing, Services for Macintosh and Netatalk.
+
+|Randnum exchange
+|Proves the password without sending it; up to 8 characters.
+
+|Cleartxt Passwrd
+|Sends the password as it is, which anybody on the network can read. DOS64 uses it only when the server offers nothing
+better, and the log says so.
+
+|No User Authent
+|The guest, without a user.
+|===
+
+To choose the method yourself, name it in the address after `;AUTH=`, with `%20` (typed `%%20`) for each blank:
+`afp://bob;AUTH=Randnum%%20exchange@10.0.2.110/Netatalk`. A server that does not offer it, or a password longer than it
+takes, refuses the connection. DOS64 does not speak Kerberos. NET PASSWORD changes your password on an AFP server with
+the method you name, `NET PASSWORD afp://bob;AUTH=Randnum%%20exchange@10.0.2.110 bob oldpassword newpassword`, where the
+server lets users change their passwords; Netatalk changes them only with Randnum exchange.
+
+==== Resource Forks and Finder Information
+
+A Macintosh file has two parts: its data, which is what DOS sees, and its resource fork, where classic Macintosh
+programs keep icons, fonts and code. The Finder also keeps each file's type and creator, which tell it which program
+opens the file, and its flags and comment. DOS64 shows only the data, and keeps the rest:
+
+* A file you change or write over keeps its resource fork, its type, its creator and its creation date: DOS64 truncates
+the data in place instead of making a new file. A new file gets the type and creator the server gives it.
+* A file you rename or move keeps them; deleting a file deletes them too, as the Finder does.
+* Copying a file to a DOS disk, or to another server, copies its data alone: the resource fork and the Finder
+information stay behind, as when a Macintosh copies to any DOS disk. So does a program that saves by writing a new file
+and renaming it over the old one.
+* A file that has only a resource fork, such as a classic Macintosh application or a font suitcase, shows with a size of
+0.
+
+==== Names and the Code Page
+
+Mac OS X, macOS, Netatalk and the other AFP 3 servers keep names in Unicode, which DOS64 shows in the code page as it
+shows any long name. AFP 2 servers, the classic Mac OS and Services for Macintosh, give names in a Macintosh character
+set, and DOS64 reads them in the one nearest the code page: Mac Roman for 437 and 850, Mac Japanese for 932, Mac Central
+European for 852, Mac Cyrillic for 866, Mac Greek for 737 and 869, and so on. A Spanish Mac OS 9 server's names read so
+with code page 850:
+
+----
+C:\>CHCP 850
+C:\>DIR G:\
+ Volume in drive G is macuser (carpeta compartida   Serial number is 3C24:D93F
+ Directory of  G:\*
+
+2026-12-24  21:43             22  Año nuevo.txt
+2026-12-24  21:43             22  Café crème.txt
+2026-12-24  21:43             22  Long file name.txt
+----
+
+and a Japanese one's with code page 932, after CHCP 932, as `日本語のファイル.txt`. CHCP changes the character set of
+the drives already connected too.
+
+* An AFP 2 server's names have at most 31 characters; a longer one is refused as too long.
+* Names are found without regard to case, as the Finder finds them, and each long name has an 8.3 alias for DOS
+programs.
+* A name DOS cannot take, such as one with a slash or the Finder's own Icon file, shows by its alias alone, and a
+character the code page lacks shows as a question mark, as with any long name.
+
+==== How a Volume Differs from a Windows Share
+
+* A file is read-only when it is locked in the Finder, when the volume is read-only, or, on Mac OS X and Netatalk, when
+its permissions do not let you write it. ATTRIB +R locks it in the Finder, ATTRIB -R unlocks it. A file is hidden when
+it is invisible in the Finder or its name starts with a dot, and ATTRIB +H makes it invisible. The archive attribute is
+not kept.
+* Sharing modes and locks are the server's, so programs of other computers meet them, as on a Windows server.
+* Times are those of the server's clock, which DOS64 compares with its own when it connects: a server whose clock is set
+to another time, or keeps local time, still shows its files' times right in yours.
+* A server drops a connection that says nothing for a while; DOS64 tells it every 30 seconds that a drive is still
+there. A connection lost anyway is made again at the next command; files opened without a sharing mode stay open, the
+others fail until they are opened again.
+* NET TIME `afp://server` tells a server's clock.
+
+==== When Something Goes Wrong
+
+[cols="1,2"]
+|===
+|What happens |What to do
+
+|NET says `Error 280` and that the AFP client is not loaded.
+|Load AFP.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+
+|NET says `Error 53` (the computer cannot be located).
+|Check the server's name or address with PING. The server must offer AFP over TCP/IP, on port 548 unless the address
+names another.
+
+|NET says `Error 67` (the network name cannot be found).
+|The server has no volume of that name for you: list them with `NET VIEW afp://server`.
+
+|NET says `Error 65` (access denied).
+|The server refused your user or password, or has no guest: check them, give /USER:, or log on with NET LOGON. A
+password the server says has expired must be changed on a Macintosh first.
+
+|NET says `Error 50` (not supported).
+|The server offers no version or logon method DOS64 speaks, or not the one the address names after `;AUTH=`. Servers
+that take only Microsoft's logon methods or Kerberos refuse DOS64.
+
+|NET says `Error 86`.
+|The volume's own password is wrong: type it again, upper and lower case as they are.
+
+|NET says `Error 87` with a method named after `;AUTH=`.
+|Your password is longer than that method takes: 8 characters for the Randnum methods and Cleartxt Passwrd.
+
+|A file's icon or type is lost on the Macintosh after a program saved it.
+|The program saved by writing a new file. Copy such files with a Macintosh, or keep them on a Macintosh disk.
+|===
+
+For what DOS64 tried and what the server answered, read DOS64's log (see <<troubleshooting-log>>): AFP.IFS's lines
+start with `afp:`, and tell the method and version it took, as `afp: X: is 10.0.2.110:Netatalk, AFP3.3, DHX2 as alice`.
+
 [[network-names]]
 === Naming What You Connect
 
@@ -1012,7 +1258,7 @@ of server it is, and so which of its network clients connects the drive; that cl
 
 |`server:volume` +
 `afp://server/volume`
-|A volume of a Macintosh, or of a server for Macintosh computers, with no slash after the colon
+|A volume of a Macintosh, or of a server for Macintosh computers, with no slash after the colon (see <<network-mac>>)
 |AFP.IFS
 |===
 

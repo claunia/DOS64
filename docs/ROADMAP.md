@@ -2429,7 +2429,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         server over TCP, installed in Japanese, Spanish and Italian from the user's Developer CD Series of March 2001,
         its names read in Mac Japanese with code page 932 and in Mac Roman with 850 (the Microsoft UAM's logons are
         its task's, above)
-  - [ ] The User's Guide's chapter on connecting to Macintosh servers, beside its chapters on Windows and UNIX
+  - [x] The User's Guide's chapter on connecting to Macintosh servers, beside its chapters on Windows and UNIX
         servers: AppleShare, Mac OS's File Sharing, Mac OS X and macOS servers, Netatalk and Windows' Services for
         Macintosh; naming a volume with `NET USE`, the logon methods and which one is taken, what becomes of resource
         forks and Finder information, names in AFP 2's Macintosh encodings and the code page, and what goes wrong and
