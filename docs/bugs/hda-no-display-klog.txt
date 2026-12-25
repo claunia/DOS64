@@ -1,0 +1,339 @@
+[kernel] DOS64 kernel starting
+[kernel] kernel at 0xffffffff80000000, 3036 KiB, physical ab172000
+[video] framebuffer 3840x2160
+[cpu] GDT and TSS loaded
+[cpu] IDT loaded
+[cpu] SSE, AVX, AVX2 for programs, 832 bytes of state through XSAVE
+[cpu] syscall entry ready
+[cpu] user-mode instruction prevention on
+[mm] 64815 MiB of RAM, 64488 MiB free
+[mm] virtual memory ready, identity map removed
+[mm] kernel heap ready
+[acpi] ACPI revision 2, XSDT, OEM ALASKA
+[acpi] 16 CPUs, local APIC at fee00000, 2 I/O APICs, 2 overrides, 8259 PICs present
+[acpi] HPET at fed00000, 1 PCI ECAM ranges, reset register present, boot flags 0
+[apic] I/O APIC 17: interrupts 0 to 23
+[apic] I/O APIC 18: interrupts 24 to 55
+[apic] local APIC 0, version 10, enabled in xAPIC mode
+[irq] interrupts through the APICs
+[timer] HPET at 14318 kHz
+[timer] local APIC timer tick at 1000 Hz, calibrated with the HPET (6251 kHz after the divider)
+[rtc] 2026-12-25 02:33:45 from the UEFI clock
+[smp] 15 of 15 other processors parked at 9e000
+[mm] reclaimed 324904 KiB of boot memory, 64806 MiB free
+[pci] configuration space through ECAM
+[pci] 00:00.0 1022:1630 class 06.00.00
+[pci] 00:00.2 1022:1631 class 08.06.00
+[pci] 00:01.0 1022:1632 class 06.00.00
+[pci] 00:01.1 1022:1633 class 06.04.00
+[pci] 01:00.0 10de:2f04 class 03.00.00
+[pci] 01:00.1 10de:2f80 class 04.03.00
+[pci] 00:02.0 1022:1632 class 06.00.00
+[pci] 00:02.1 1022:1634 class 06.04.00
+[pci] 02:00.0 1022:43ee class 0c.03.30
+[pci] 02:00.1 1022:43eb class 01.06.01
+[pci] 02:00.2 1022:43e9 class 06.04.00
+[pci] 03:00.0 1022:43ea class 06.04.00
+[pci] 03:04.0 1022:43ea class 06.04.00
+[pci] 05:00.0 c0a9:5426 class 01.08.02
+[pci] 03:08.0 1022:43ea class 06.04.00
+[pci] 06:00.0 8086:2725 class 02.80.00
+[pci] 03:09.0 1022:43ea class 06.04.00
+[pci] 07:00.0 10ec:8125 class 02.00.00
+[pci] 00:02.2 1022:1634 class 06.04.00
+[pci] 08:00.0 15b7:5017 class 01.08.02
+[pci] 00:08.0 1022:1632 class 06.00.00
+[pci] 00:08.1 1022:1635 class 06.04.00
+[pci] 09:00.0 1002:1638 class 03.00.00
+[pci] 09:00.1 1002:1637 class 04.03.00
+[pci] 09:00.2 1022:15df class 10.80.00
+[pci] 09:00.3 1022:1639 class 0c.03.30
+[pci] 09:00.4 1022:1639 class 0c.03.30
+[pci] 09:00.6 1022:15e3 class 04.03.00
+[pci] 00:14.0 1022:790b class 0c.05.00
+[pci] 00:14.3 1022:790e class 06.01.00
+[pci] 00:18.0 1022:166a class 06.00.00
+[pci] 00:18.1 1022:166b class 06.00.00
+[pci] 00:18.2 1022:166c class 06.00.00
+[pci] 00:18.3 1022:166d class 06.00.00
+[pci] 00:18.4 1022:166e class 06.00.00
+[pci] 00:18.5 1022:166f class 06.00.00
+[pci] 00:18.6 1022:1670 class 06.00.00
+[pci] 00:18.7 1022:1671 class 06.00.00
+[pci] 38 devices
+[acpi] AML namespace: DSDT revision 2, 9 SSDTs, 2601 objects
+[acpi] 11 _INI methods run
+[acpi] no floppy disk controller (PNP0700)
+[block] 16384 disk buffers of 4096 bytes
+[ahci] controller 02:00.1, AHCI 1.3, 6 ports, MSI
+[nvme] nvme0: controller 05:00.0, NVMe 1.4, "CT2000P310SSD8", serial "25034D7A9F00", 1 namespaces, MSI-X, 4 commands of 256 KiB at once
+[nvme] nvme0n1: 3907029168 sectors of 512 bytes (1907729 MiB)
+[nvme] nvme1: controller 08:00.0, NVMe 1.4, "WD_BLACK SN770 2TB", serial "2321DN400056", 1 namespaces, MSI-X, 1 commands of 1024 KiB at once
+[nvme] nvme1n1: 3907029168 sectors of 512 bytes (1907729 MiB)
+[xhci] controller 02:00.0, xHCI 1.10, 127 slots, 14 ports, MSI-X
+[usb] xhci0:1: 2109:0822, super+ speed, class hub
+[usb] xhci0:1: hub, 4 ports
+[usb] xhci0:1.4: 0bda:0411, super speed, class hub
+[usb] xhci0:1.4: hub, 4 ports
+[usb] xhci0:3: 0930:6545, super speed, class storage
+[usb] usb0: TOSHIBA USB FLASH DRIVE, disk, removable, 59568 MiB in 512 byte sectors
+[block] usb0: MBR, 2 partitions
+[block] usb0p1: type ef, sectors 2048 to 18431 (8 MiB)
+[block] usb0p2: type 07, sectors 18432 to 2103295 (1018 MiB)
+[usb] xhci0:5: 2109:2822, high speed, class hub
+[usb] xhci0:5: hub, 4 ports, a transaction translator a port
+[usb] xhci0:5.4: 0bda:5411, high speed, class hub
+[usb] xhci0:5.4: hub, 4 ports, a transaction translator a port
+[usb] xhci0:5.4.3: 05e3:0608, high speed, class hub
+[usb] xhci0:5.4.3: hub, 2 ports, one transaction translator
+[usb] xhci0:5.4.3.1: 041e:3243, full speed, class other
+[usb] xhci0:5.4.3.1: interface 0, class 01/01/00, has no driver
+[usb] xhci0:5.4.3.1: interface 1, class 01/02/00, has no driver
+[usb] xhci0:5.4.3.1: interface 2, class 01/02/00, has no driver
+[usb] xhci0:5.4.3.1: interface 3, class 03/00/00, has no driver
+[usb] xhci0:10: 0b05:1939, full speed, class other
+[usb] xhci0:10: interface 0, class ff/ff/ff, has no driver
+[usb] xhci0:10: interface 2, class 03/00/00, has no driver
+[usb] xhci0:11: 05e3:0608, high speed, class hub
+[usb] xhci0:11: hub, 4 ports, one transaction translator
+[usb] xhci0:11.2: 8087:0032, full speed, class other
+[usb] xhci0:11.2: Bluetooth controller
+[xhci] controller 09:00.3, xHCI 1.10, 64 slots, 6 ports, MSI-X
+[bluetooth] hci0: ACL buffers: 4 of 1021 bytes; LE's: 6 of 251 bytes; SCO's: 6 of 96 bytes
+[bluetooth] hci0: isochronous channels: CIS central and peripheral, 8 ISO buffers of 248 bytes
+[bluetooth] hci0: 4C:03:4F:A0:06:AD, Bluetooth 5.4 (HCI revision 314b, LMP 5.4 subversion 314b), manufacturer 2, BR/EDR and LE
+[usb] xhci1:1: 0fe6:9700, full speed, class other
+[usb] xhci1:1: interface 0, class 00/00/00, has no driver
+[xhci] controller 09:00.4, xHCI 1.10, 64 slots, 6 ports, MSI-X
+[usb] xhci2:1: 05e3:0610, high speed, class hub
+[usb] xhci2:1: hub, 4 ports, one transaction translator
+[usb] xhci2:1.2: 05f6:1003, high speed, class hub
+[usb] xhci2:1.2: hub, 5 ports, a transaction translator a port
+[usb] xhci2:1.2.1: 2109:2211, high speed, class hub
+[usb] xhci2:1.2.1: hub, 5 ports, a transaction translator a port
+[usb] xhci2:1.2.1.5: 2109:8888, high speed, class HID
+[usb] xhci2:1.2.1.5: interface 0 is labelled a boot keyboard, but its reports have no keys: left alone
+[usb] xhci2:1.2.1.5: interface 0, class 03/01/01, has no driver
+[usb] xhci2:1.2.5: 2109:8883, high speed, class other
+[usb] xhci2:1.2.5: interface 0, class 11/00/00, has no driver
+[usb] xhci2:1.3: 320f:505b, full speed, class HID
+[usb] xhci2:1.3: keyboard
+[mouse] USB mouse xhci2:1.3: 5 buttons and a wheel
+[usb] xhci2:1.3: mouse
+[usb] xhci2:1.3: report 5: buttons 5 at bit 0, X 16 bits at 8, Y 16 bits at 24, wheel 8 bits at 40
+[usb] xhci2:1.4: 258a:1007, full speed, class HID
+[mouse] USB mouse xhci2:1.4: 5 buttons and a wheel
+[usb] xhci2:1.4: mouse
+[usb] xhci2:1.4: report 0: buttons 5 at bit 0, X 16 bits at 8, Y 16 bits at 24, wheel 8 bits at 40
+[usb] xhci2:1.4: keyboard
+[usb] xhci2:5: 05e3:0626, super speed, class hub
+[usb] xhci2:5: hub, 4 ports
+[usb] xhci2:5.2: 05f6:1004, super speed, class hub
+[usb] xhci2:5.2: hub, 4 ports
+[usb] xhci2:5.2.1: 2109:0211, super speed, class hub
+[usb] xhci2:5.2.1: hub, 1 ports
+[block] nvme0n1: GPT, 2 partitions
+[block] nvme0n1p1: type ee, sectors 34 to 32767 (15 MiB)
+[block] nvme0n1p2: type ee, sectors 32768 to 3907026943 (1907712 MiB)
+[block] nvme1n1: GPT, 5 partitions
+[block] nvme1n1p1: type ee, sectors 2048 to 206847 (100 MiB)
+[block] nvme1n1p2: type ee, sectors 206848 to 239615 (16 MiB)
+[block] nvme1n1p3: type ee, sectors 239616 to 3747317759 (1829628 MiB)
+[block] nvme1n1p4: type ee, sectors 3747317760 to 3749443583 (1038 MiB)
+[block] nvme1n1p5: type ee, sectors 3749448368 to 3750728368 (625 MiB)
+[drives] nvme0n1p2: NTFS, no drive letter
+[drives] nvme1n1p3: NTFS, no drive letter
+[drives] C: usb0p2, fixed, 1018 MiB, boot drive
+[driver] mini file system driver EXFAT at 0xffffffffa0000000
+[ifs] C: mounted by C:\EXFAT.MFS, the mini driver
+[ifs] CONFIG.SYS line 27 names the boot drive's file system driver
+[driver] C:\DOS64\EXFAT.IFS at 0xffffffffa0018000: file system driver EXFAT
+[ifs] C: handed over to C:\DOS64\EXFAT.IFS
+[vfs] C: exFAT, label "DOS64"
+[vfs] C:\CDFS.MFS
+[vfs] C:\COMMAND.COM
+[vfs] C:\DEMOS\
+[vfs] C:\DEV\
+[vfs] C:\DOS64\
+[vfs] C:\DOS64.SYS
+[vfs] C:\EFI\
+[vfs] C:\EXFAT.MFS
+[vfs] C:\FAT.MFS
+[vfs] C:\LOGO.SYS
+[vfs] C:\PACKAGES\
+[vfs] C:\CONFIG.SYS
+[vfs] C:\AUTOEXEC.BAT
+[vfs] C:\DOSBENCH\
+[vfs] C:\System Volume Information\
+[vfs] C:\CONFIG.BAK
+[console] text screen 80x25
+[ps2] no keyboard (reset answered 0)
+[console] no PS/2 keyboard
+[ps2] no mouse
+[config] C:\CONFIG.SYS, 1578 bytes
+[config] lines not in UTF-8 read in code page 437
+[config] the [MENU] menu shows 2 items, choosing LIVE in 10 s
+[config] menu item LIVE
+[config] lines not in UTF-8 read in code page 437
+[driver] C:\DOS64\EXFAT.IFS : an instance of EXFAT made already
+[driver] C:\DOS64\FAT.IFS at 0xffffffffa003a000: file system driver FAT
+[driver] C:\DOS64\UDF.IFS at 0xffffffffa0059000: file system driver UDF
+[driver] UDF.IFS: instance 0
+[driver] C:\DOS64\CDFS.IFS at 0xffffffffa0069000: file system driver CDFS
+[driver] C:\DOS64\BTAUDIO.SYS at 0xffffffffa0084000
+[driver] btaudio: the headset profile's audio gateway on RFCOMM channel 1
+[driver] btaudio: controller 0: CIS central, 8 ISO buffers of 248 bytes
+[driver] BTAUDIO.SYS: waiting for paired Bluetooth headphones and speakers
+[driver] C:\DOS64\BTINTEL.SYS at 0xffffffffa00ed000
+[driver] BTINTEL.SYS: Intel Bluetooth firmware loader
+[bluetooth] BTINTEL's setup registered
+[bluetooth] hci0: BTINTEL sets it up
+[driver] BTINTEL.SYS: hci0: its firmware runs already (build 0001414b)
+[driver] C:\DOS64\HDA.SYS at 0xffffffffa00f6000
+[driver] hda: snooping on, register 4Eh 0F, was 00
+[bluetooth] hci0: CIG ee set up, 1 CIS
+[driver] btaudio: LE Audio: CIG ee set up, CIS handle 900
+[driver] btaudio: LE Audio: ISO data path over HCI on CIS 900 before it is established: error 00
+[bluetooth] hci0: CIG ee removed
+[driver] btaudio: LE Audio: CIG removed (error 00)
+[bluetooth] hci0: ACL buffers: 4 of 1021 bytes; LE's: 6 of 251 bytes; SCO's: 6 of 96 bytes
+[bluetooth] hci0: isochronous channels: CIS central and peripheral, 8 ISO buffers of 248 bytes
+[bluetooth] hci0: 4C:03:4F:A0:06:AD, Bluetooth 5.4 (HCI revision 314b, LMP 5.4 subversion 314b), manufacturer 2, BR/EDR and LE
+[driver] hda: codec 0, 10DE00AF, has no way to play
+[driver] HDA.SYS: the controller at PCI 01:00.1 has no display connected to its HDMI or DisplayPort outputs
+[driver] hda: codec 0, 1002AA01, has no way to play
+[driver] HDA.SYS: the controller at PCI 09:00.1 has no display connected to its HDMI or DisplayPort outputs
+[driver] hda: snooping on, register 42h 00, was 00
+[audio] device 0: Intel HD Audio, codec 10EC:0B00 at 48000 Hz, with input
+[driver] HDA.SYS: audio device 0, Intel HD Audio, codec 10EC:0B00, DAC 2, 4 pins
+[driver]     PCI 09:00.6, memory FC580000h-FC587FFFh, MSI
+[driver]     Records from the microphone
+[driver] hda: codec 0, AFG 1, DAC 2, 4 output pins, ADC 8 from pin 24
+[driver] C:\DOS64\IWX.SYS at 0xffffffffa0104000
+[driver] IWX.SYS: iwx0 (06:00.0): Intel Wi-Fi 6E AX210 (8086:2725, subsystem 8086:0024), hardware revision 420 (MAC type 042, step 0), RF 0010D000 (type 10D), CRF 00400410, CNV 00400410
+[driver] iwx: iwx0 (06:00.0): PCI 06:00.0, registers at FC700000, 16384 bytes, PCI Express capability at 40
+[driver] iwx: iwx0 (06:00.0): microcode FIRMWARE\iwlwifi\iwlwifi-ty-a0-gf-a0-77.ucode, 1594276 bytes: version 77.f92b5fed.0, 196 TLVs (120 skipped), 56 sections (LMAC 15, UMAC 16, paging 23), image loader 13944 bytes, platform NVM 0 bytes
+[driver] iwx: iwx0 (06:00.0): API FD9BFFFB FFF7FFFF 00000003 00000000; capabilities 9DEF037F BF7FFAEE DB91EEDB 00005BBC 00000000; PHY SKU 00330018; 191 command versions
+[driver] iwx: iwx0 (06:00.0): command versions: PHY_CONTEXT 4, RLC_CONFIG 2, SCD_QUEUE_CONFIG 3, ALIVE 6, TX 7, NVM_GET_INFO 1, MCC_UPDATE 6; CDB no, binding CDB yes, ultra high band yes, LAR yes
+[driver] iwx: iwx0 (06:00.0): interrupts: MSI-X
+[driver] iwx: iwx0 (06:00.0): powered up: GP_CNTRL 0C040005, HW_IF_CONFIG 18880000, radio on
+[driver] iwx: iwx0 (06:00.0): microcode in DMA memory: 15 LMAC sections, 16 UMAC sections, 23 paging sections
+[driver] iwx: iwx0 (06:00.0): microcode handed to the device: context information at 46B3000
+[driver] iwx: iwx0 (06:00.0): ALIVE, version 6: status OK, LMAC error log at 004F26E8, UMAC error log at 00880128, SKU 000510D0 00000000 00000000
+[driver] iwx: iwx0 (06:00.0): platform NVM from FIRMWARE\iwlwifi\iwlwifi-ty-a0-gf-a0.pnvm: version E1C4FA8E, 2 sections, 13704 bytes
+[driver] iwx: iwx0 (06:00.0): INIT_COMPLETE
+[driver] iwx: iwx0 (06:00.0): NVM version 127E, 4 addresses, address 4C:03:4F:A0:06:A9, MAC SKU 0000001F: 2.4 GHz yes, 5 GHz yes, 802.11n yes, ac yes, ax yes, MIMO on; TX antennas 3, RX antennas 3, LAR on
+[driver] iwx: iwx0 (06:00.0): 38 channels from the NVM
+[driver] iwx: iwx0 (06:00.0):   2.4 GHz: 13 channels, 0 passive (p), widest past 20 MHz unless /20, /40 or /80: 1/40 2/40 3/40 4/40 5/40 6/40 7/40 8/40 9/40 10/40 11/40 12/40 13/40
+[driver] iwx: iwx0 (06:00.0):   5 GHz: 25 channels, 25 passive (p), widest past 20 MHz unless /20, /40 or /80: 36p 40p 44p 48p 52p 56p 60p 64p 100p 104p 108p 112p 116p 120p 124p 128p 132p/80 136p/80 140p/80 144p/80 149p/80 153p/80 157p/80 161p/80 165p/4
+[driver] iwx: iwx0 (06:00.0):   6 GHz: no channel
+[driver] iwx: iwx0 (06:00.0): 802.11n: HT capabilities 01EE (40 MHz, short GI at 20 and 40 MHz, SM power save off, RX STBC, TX STBC), A-MPDU parameters 17, MCS FF FF: MCS 0 to 15, two streams, on 20 and 40 MHz; TX antennas 3, RX antennas 3
+[driver] iwx: iwx0 (06:00.0): 802.11ac: VHT capabilities 038001A0, VHT-MCS FFFA (0 to 9, two streams), up to 80 MHz
+[driver] iwx: iwx0 (06:00.0): 802.11ax: HE PHY capabilities 0E600C0000000000008000 (40 MHz at 2.4 GHz, 40 and 80 at 5 and 6 GHz, 160, LDPC, STBC), HE-MCS FFFA, at 160 MHz FFFA: HE-MCS 0 to 11, two streams; 6 GHz band capabilities 061D
+[driver] iwx: iwx0 (06:00.0): MCC_UPDATE of "ZZ" (source 16): regulatory domain 00, status 1 (same channel profile), capabilities 217E, source 7, 110 channels
+[driver] iwx: iwx0 (06:00.0): 38 channels from the regulatory domain
+[driver] iwx: iwx0 (06:00.0):   2.4 GHz: 13 channels, 0 passive (p), widest past 20 MHz unless /20, /40 or /80: 1/40 2/40 3/40 4/40 5/40 6/40 7/40 8/40 9/40 10/40 11/40 12/40 13/40
+[driver] iwx: iwx0 (06:00.0):   5 GHz: 25 channels, 25 passive (p), widest past 20 MHz unless /20, /40 or /80: 36p 40p 44p 48p 52p 56p 60p 64p 100p 104p 108p 112p 116p 120p 124p 128p 132p/80 136p/80 140p/80 144p/80 149p/80 153p/80 157p/80 161p/80 165p/4
+[driver] iwx: iwx0 (06:00.0):   6 GHz: no channel
+[driver] iwx: iwx0 (06:00.0): firmware up: 0 frames received while starting, 0 dropped
+[wifi] wlan0: 802.11n; QoS yes; data rates chosen by the device, told of the access point, telling its rate
+[wifi] wlan0: A-MPDUs: received, their frames put in order by the layer; not sent
+[wifi] wlan0: HT capabilities 01EE, A-MPDU parameters 17, MCS FF FF 00 00, TX MCS set 01
+[wifi] wlan0: channels of 20, 40, 80 MHz; 802.11ac yes
+[wifi] wlan0: VHT capabilities 038001A0, RX MCS map FFFA, TX MCS map FFFA, highest 0 Mbit/s
+[wifi] wlan0: 802.11ax: HE PHY capabilities 0E600C0000000000008000 (widths: 20 MHz, 40 at 2.4 GHz, 40 and 80 at 5 and 6 GHz, 160), HE-MCS RX FFFA TX FFFA, at 160 MHz RX FFFA TX FFFA; 6 GHz band capabilities 061D
+[wifi] wlan0: IWX device xx:xx:xx:xx:xx:xx, 38 channels from 2412 to 5825 MHz
+[driver] iwx: iwx0 (06:00.0): MCC_UPDATE of "ZZ" (source 16): regulatory domain 00, status 1 (same channel profile), capabilities 217E, source 7, 110 channels
+[driver] iwx: iwx0 (06:00.0): 38 channels from the country's regulatory domain
+[driver] iwx: iwx0 (06:00.0):   2.4 GHz: 13 channels, 0 passive (p), widest past 20 MHz unless /20, /40 or /80: 1/40 2/40 3/40 4/40 5/40 6/40 7/40 8/40 9/40 10/40 11/40 12/40 13/40
+[driver] iwx: iwx0 (06:00.0):   5 GHz: 25 channels, 25 passive (p), widest past 20 MHz unless /20, /40 or /80: 36p 40p 44p 48p 52p 56p 60p 64p 100p 104p 108p 112p 116p 120p 124p 128p 132p/80 136p/80 140p/80 144p/80 149p/80 153p/80 157p/80 161p/80 165p/4
+[driver] iwx: iwx0 (06:00.0):   6 GHz: no channel
+[wifi] wlan0: country 000 (CONFIG.SYS names none), "00" in ISO 3166: the world's rules; the device took it (0)
+[wifi] wlan0: 38 channels of the device's 38, as the device keeps the country's rules itself: 2.4 GHz 13 (0 passive), 5 GHz 25 (25 passive), 6 GHz 0 (0 passive, 0 preferred scanning channels active)
+[driver] iwx: iwx0 (06:00.0): queue 1 of station 2, TID 15, enabled (SCD_QUEUE_CONFIG version 3)
+[driver] iwx: iwx0 (06:00.0): listening on channel 1 of 2.4 GHz (2412 MHz): PHY context, listener MAC context, binding, station 2 and queue 1 added
+[wifi] wlan0: scanning 38 channels, by the device itself
+[driver] IWX.SYS: iwx0 (06:00.0): Wi-Fi device wlan0, 4C:03:4F:A0:06:A9, 38 channels
+[driver] C:\DOS64\RTL8125.SYS at 0xffffffffa0127000
+[driver] 0000:07:00.0: firmware rtl8125b-2_0.0.2 07/13/20
+[driver] rtl8125: interrupts by MSI-X
+[net] no C:\DOS64\NET.CFG: every card, by DHCP
+[net] eth0: RTL8125 card 58:11:22:AF:07:68, MTU 1500
+[net] eth0: asking DHCP for an address
+[driver] RTL8125.SYS: eth0, Realtek RTL8125B, address 58:11:22:af:07:68
+[driver]     PCI 07:00.0, memory FC600000h-FC60FFFFh, MSI-X
+[driver] 0000:07:00.0: Realtek RTL8125B card eth0
+[driver] C:\DOS64\SR9700.SYS at 0xffffffffa0142000
+[driver] xhci1:1: interface 0: bulk IN 81 (64 bytes), bulk OUT 02 (64 bytes)
+[driver] iwx: iwx0 (06:00.0): station 2 flushed: 1 queues
+[driver] iwx: iwx0 (06:00.0): queue 1 of station 2 removed
+[driver] iwx: iwx0 (06:00.0): the listener is taken away: queue, station 2, binding, MAC and PHY contexts removed
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 1: SCAN_REQ_UMAC of version 15, 1940 bytes, 53 channels of 2.4 and 5 GHz with 6 GHz's 15 preferred scanning channels listened to, none being enabled, 0 access points reported, 0 BSSIDs and 0 short SSIDs 
+[wifi] wlan0: the device scans 38 channels of 2.4 and 5 GHz, 0 access points reported there to probe for
+[driver] iwx: iwx0 (06:00.0): frame 1 on channel 1 of 2.4 GHz: 511 bytes, type 0 subtype 8, rate 00004003, -51 dBm, from xx:xx:xx:xx:xx:xx
+[wifi] wlan0: xx:xx:xx:xx:xx:xx's neighbour report names xx:xx:xx:xx:xx:xx, operating class 134, channel 85 (6375 MHz), short SSID xxxxxxxx, BSS parameters 4A
+[wifi] wlan0: xx:xx:xx:xx:xx:xx's neighbour report names xx:xx:xx:xx:xx:xx, operating class 134, channel 85 (6375 MHz), short SSID xxxxxxxx, BSS parameters 48
+[driver] iwx: iwx0 (06:00.0): frame 2 on channel 1 of 2.4 GHz: 525 bytes, type 0 subtype 8, rate 00004003, -54 dBm, from 36:C5:99:E1:A1:54
+[driver] iwx: iwx0 (06:00.0): frame 3 on channel 1 of 2.4 GHz: 425 bytes, type 0 subtype 8, rate 00004003, -52 dBm, from xx:xx:xx:xx:xx:xx
+[driver] xhci1:1: CoreChip SR9700, full speed USB, address 00:e0:4c:53:44:58
+[driver] xhci1:1: interrupt IN 83 (8 bytes) tells the link
+[net] eth1: SR9700 card 00:E0:4C:53:44:58, MTU 1500
+[net] eth1: asking DHCP for an address
+[driver] SR9700.SYS: eth1, CoreChip SR9700 USB Ethernet, address 00:e0:4c:53:44:58
+[driver]     USB xhci1:1
+[driver] SR9700.SYS: waiting for CoreChip SR9700 USB Ethernet adapters
+[nls] country 1, code page 437
+[kernel] DOS64: kernel ready
+[config] shell: C:\COMMAND.COM /P
+[driver] eth1: first frame received, 60 bytes
+[net] eth1: DHCP gave address 172.21.3.214, netmask 255.255.0.0, router 172.21.254.254, lease 3600 s
+[shell] DOS64: shell ready
+[driver] xhci1:1: link up at 10 Mbit/s, half duplex
+[net] eth1: link up
+[driver] iwx: iwx0 (06:00.0): frame 4 on channel 11 of 2.4 GHz: 330 bytes, type 0 subtype 8, rate 00004000, -59 dBm, from xx:xx:xx:xx:xx:xx
+[driver] iwx: iwx0 (06:00.0): frame 5 on channel 149 of 5 GHz: 56 bytes, type 0 subtype 8, rate 00004100, -73 dBm, from xx:xx:xx:xx:xx:xx
+[driver] iwx: iwx0 (06:00.0): frame 6 on channel 112 of 5 GHz: 280 bytes, type 0 subtype 8, rate 00004100, -78 dBm, from xx:xx:xx:xx:xx:xx
+[driver] iwx: iwx0 (06:00.0): frame 7 on channel 112 of 5 GHz: 383 bytes, type 0 subtype 8, rate 00004100, -68 dBm, from xx:xx:xx:xx:xx:xx
+[driver] iwx: iwx0 (06:00.0): frame 8 on channel 112 of 5 GHz: 338 bytes, type 0 subtype 8, rate 00004100, -68 dBm, from xx:xx:xx:xx:xx:xx
+[driver] eth0: link up at 1000 Mbit/s, full duplex
+[net] eth0: link up
+[net] eth0: no DHCP offer yet: DISCOVER sent again (try 2)
+[net] eth0: DHCP gave address 172.21.2.5, netmask 255.255.0.0, router 172.21.254.254, lease 3600 s
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 1: an iteration of 38 channels ends, status 1, last channel 36
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 1 ends after 4336 ms: status 1 (completed), EBS status 3, last iteration 0; 12 frames handed on
+[driver] iwx: iwx0 (06:00.0): the firmware finds the regulatory domain GB, source 5: asked for at the next channel
+[driver] iwx: iwx0 (06:00.0): MCC_UPDATE of "GB" (source 5): regulatory domain GB, status 0 (new channel profile), capabilities 397F, source 5, 110 channels
+[driver] iwx: iwx0 (06:00.0): 61 channels from the regulatory domain the firmware found
+[driver] iwx: iwx0 (06:00.0):   2.4 GHz: 13 channels, 0 passive (p), widest past 20 MHz unless /20, /40 or /80: 1/40 2/40 3/40 4/40 5/40 6/40 7/40 8/40 9/40 10/40 11/40 12/40 13/40
+[driver] iwx: iwx0 (06:00.0):   5 GHz: 24 channels, 19 passive (p), widest past 20 MHz unless /20, /40 or /80: 36p 40p 44p 48p 52p 56p 60p 64p 100p 104p 108p 112p 116p 120p 124p 128p 132p/80 136p/80 140p/80 149/80 153/80 157/80 161/80 165/40
+[driver] iwx: iwx0 (06:00.0):   6 GHz: 24 channels, 24 passive (p), widest past 20 MHz unless /20, /40 or /80: 1p 5p 9p 13p 17p 21p 25p 29p 33p 37p 41p 45p 49p 53p 57p 61p 65p 69p 73p 77p 81p 85p 89p 93p
+[driver] iwx: iwx0 (06:00.0): queue 1 of station 2, TID 15, enabled (SCD_QUEUE_CONFIG version 3)
+[driver] iwx: iwx0 (06:00.0): listening on channel 1 of 2.4 GHz (2412 MHz): PHY context, listener MAC context, binding, station 2 and queue 1 added
+[wifi] wlan0: the device's scan of 2.4 and 5 GHz ended after 4342 ms: 12 frames, 12 beacons and probe responses, 0 of them probe responses
+[wifi] wlan0: the device changed its channels during the scan: taken again
+[wifi] wlan0: 61 channels of the device's 61, as the device keeps the country's rules itself: 2.4 GHz 13 (0 passive), 5 GHz 24 (19 passive), 6 GHz 24 (24 passive, 0 preferred scanning channels active)
+[driver] iwx: iwx0 (06:00.0): station 2 flushed: 1 queues
+[driver] iwx: iwx0 (06:00.0): queue 1 of station 2 removed
+[driver] iwx: iwx0 (06:00.0): the listener is taken away: queue, station 2, binding, MAC and PHY contexts removed
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 2: SCAN_REQ_UMAC of version 15, 1940 bytes, 6 channels of 6 GHz, 2 access points reported, 2 BSSIDs and 2 short SSIDs probed for; the listener taken away meanwhile
+[wifi] wlan0: the device scans 24 channels of 6 GHz, 2 access points reported there to probe for
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 2: an iteration of 6 channels ends, status 1, last channel 85
+[driver] iwx: iwx0 (06:00.0): the firmware's scan 2 ends after 168 ms: status 1 (completed), EBS status 3, last iteration 0; 2 frames handed on
+[driver] iwx: iwx0 (06:00.0): queue 1 of station 2, TID 15, enabled (SCD_QUEUE_CONFIG version 3)
+[driver] iwx: iwx0 (06:00.0): listening on channel 1 of 2.4 GHz (2412 MHz): PHY context, listener MAC context, binding, station 2 and queue 1 added
+[wifi] wlan0: the device's scan of 6 GHz ended after 174 ms: 2 frames, 2 beacons and probe responses, 0 of them probe responses
+[wifi] wlan0: scan done in 4539 ms by the device: 14 networks; on channel 1 of 2.4 GHz
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 1 of 2.4 GHz, -51 dBm, WPA2/WPA3, 802.11n, 802.11ax, 54 Mbit/s: "(hidden)" (hidden)
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 85 of 6 GHz (6375 MHz), reported by a neighbour, not heard yet: "(hidden)" (name not told)
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 85 of 6 GHz (6375 MHz), reported by a neighbour, not heard yet: "(hidden)" (name not told)
+[wifi] wlan0: 36:C5:99:E1:A1:54 channel 1 of 2.4 GHz, -54 dBm, WPA2/WPA3, 802.11n, 802.11ax, 54 Mbit/s: "Claunia.com"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 1 of 2.4 GHz, -52 dBm, WPA2, 802.11n, 802.11ax, 54 Mbit/s: "(hidden)" (hidden)
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 11 of 2.4 GHz, -59 dBm, WPA2, 802.11n, 802.11ax, 54 Mbit/s: "(name removed)"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 149 of 5 GHz, -73 dBm, WEP, 0 Mbit/s: "(hidden)" (hidden)
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 112 of 5 GHz, -78 dBm, WPA2, 802.11n, 54 Mbit/s: "(name removed)"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 112 of 5 GHz, -68 dBm, WPA2, 802.11n, 802.11ax, 54 Mbit/s: "(name removed)"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 112 of 5 GHz, -68 dBm, WPA2, 802.11n, 802.11ax, 54 Mbit/s: "(hidden)" (hidden)
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 100 of 5 GHz, -73 dBm, WPA2, 802.11n, 54 Mbit/s: "(name removed)"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 100 of 5 GHz, -73 dBm, WPA2, 802.11n, 54 Mbit/s: "(name removed)"
+[wifi] wlan0: xx:xx:xx:xx:xx:xx channel 44 of 5 GHz, -45 dBm, WPA2/WPA3, 802.11n, 802.11ax, 54 Mbit/s: "(hidden)" (hidden)
+[wifi] wlan0: 36:C5:99:E1:A1:55 channel 44 of 5 GHz, -45 dBm, WPA2/WPA3, 802.11n, 802.11ax, 54 Mbit/s: "Claunia.com"

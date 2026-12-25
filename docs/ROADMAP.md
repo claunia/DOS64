@@ -2840,6 +2840,20 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       instrument editors take keys and the mouse; a song saved and loaded again is the same; a WAV file rendered from
       it is the sound played
 
+## Known bugs
+
+Faults seen on real hardware and not fixed yet. Each is fixed, or moved into a milestone's tasks, when it is looked
+into.
+
+- [ ] PC Player's Benchmark at 640x480 shows glitches
+- [ ] DOOM's test for faster PCs: the diskette icon of loading appears and the scene freezes; not always reproduced
+- [ ] DOOM's timedemo stutters all the time
+- [ ] DOOM suddenly stops receiving the keyboard's keys
+- [ ] HDA.SYS detects no monitor connected to the graphics cards' HDMI or DisplayPort outputs, on a machine with an
+      NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
+      display connected" for both, while the board's codec (09:00.6) plays; the kernel's log is
+      `docs/bugs/hda-no-display-klog.txt`
+
 ## Backlog
 
 Wanted someday, not scheduled in any milestone.

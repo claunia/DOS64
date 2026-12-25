@@ -113,11 +113,12 @@ for file in "${files[@]}"; do
 
     # In a patch, the lines it keeps or removes are upstream's, whatever their length: only its own are checked. The
     # listing of the VDM's settings has one line a setting, as VDM /SETTINGS writes it, with DOSBox Staging's help.
+    # The kernel logs attached to known bugs (docs/bugs/*-klog.txt) are kept as DOS64 wrote them.
     patch=0
     listing=0
     case "$file" in
         *.patch) patch=1 ;;
-        tools/vdm/settings.txt) listing=1 ;;
+        tools/vdm/settings.txt | docs/bugs/*-klog.txt) listing=1 ;;
     esac
 
     awk -v f="$file" -v patch=$patch -v listing=$listing '
