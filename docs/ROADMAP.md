@@ -2654,7 +2654,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       licence the SDK's runtime allows (such as nanosvg, zlib) imported in `third_party`, the SVG checked before it is
       drawn, the check fuzzed on the host with libFuzzer and a bad icon refused, not crashing; read from a program's
       file through its section table, without loading it; GEM's own, from a `.RSC` file, converted to PNG
-- [ ] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType
+- [x] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType
       and OpenType with TrueType (glyf) outlines — CFF-based ones are refused, not crashing — drawn by
       stb_truetype (MIT or public domain, imported in `third_party/stb`) with grey edges and
       `GPOS` kerning; a font's tables checked before stb_truetype reads them, the check fuzzed on the host with
