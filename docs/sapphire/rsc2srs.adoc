@@ -67,9 +67,20 @@ icon (to an icon block) and image (to a bit block) types, and a raw value for bo
   coordinates. Boxes become `BOX`, text objects `TEXT`, buttons `BUTTON` (command <object index + 1>), and
   ftext/fbox text `FIELD` (maximum length: the larger of the TEDINFO's text and template buffer lengths,
   minus the NUL).
+* GEM's 1bpp bit maps (bit blocks, including free images) are written as PNG files next to the output
+  script and referenced by `IMAGE` statements: set bits take the bit block's GEM color (the Atari ST
+  default palette), clear bits the background (white). Icons (icon blocks) are written as RGBA PNGs
+  referenced by `ICON` statements, the mask as the alpha channel and the data bits black on white. PC GEM
+  stores bitmaps as little-endian 16-bit words, leftmost pixel in the most significant bit; the PNGs use
+  stored deflate blocks, so no compression library is needed and any decoder reads them. Dialog comments
+  reference the `IMAGE` or `ICON` number of each converted object.
 * GEM PC marks keyboard shortcuts with `_` before the letter; it is converted to Sapphire's `&`.
-* GEM images, icons, box characters and user-defined objects are listed as comments with their geometry, not
-  converted; object flags and states are not converted either (disabled objects are noted in comments).
+* G_BOXCHAR and user-defined objects are listed as comments, not converted; object flags and states are
+  not converted either (disabled objects are noted in comments).
+
+The PNG files are written next to the output script and referenced by bare file name, so SRSC must run
+with the script's directory as its working directory (`sapphire_add_resources()` does this). Resource
+numbers run consecutively from `--base` in emission order: string table, trees, bit maps, icons.
 
 The output header comment records the source file, the coordinate assumptions and the number mappings, so the
 porter can trace every converted object back to its GEM object index.

@@ -2690,9 +2690,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [x] GEM `.RSC` to `.SRS` converter: a host tool that reads a GEM `.RSC` file and writes a `.SRS` resource script,
       to help ports; needs GEM's sources or `.RSC` files imported first. `rsc2srs` in `tools/rsc2srs` (C17, host),
       reading PC GEM's little-endian format (root-relative links, circular sibling lists, character cells plus
-      pixel offsets in each coordinate word), converting free strings, menus and dialogs, with GEM images and
-      icons listed as comments; unit tested on the host and round-tripped through SRSC on the FreeGEM `.RSC`
-      files; documented in the Sapphire book (`docs/sapphire/`)
+      pixel offsets in each coordinate word), converting free strings, menus and dialogs, and writing GEM's 1bpp
+      bit maps and icons as PNG files next to the script referenced by `IMAGE` and `ICON` statements (bit maps
+      in the GEM color over white, icons with the mask as alpha); unit tested on the host and round-tripped
+      through SRSC on the FreeGEM `.RSC` files; documented in the Sapphire book (`docs/sapphire/`)
 - [x] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host, writing the
       `.rsrc` and `.icon` section binaries and the C header of the numbers, unit tested on the host;
       `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the Sapphire book
