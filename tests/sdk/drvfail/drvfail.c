@@ -173,7 +173,7 @@ static int64_t char_write(void *context, const void *buffer, size_t length)
     return (int64_t)length;
 }
 
-static const dos64_char_device char_device = {"drvfail", 0, char_read, char_write, 0};
+static const dos64_char_device char_device = {.name = "drvfail", .read = char_read, .write = char_write};
 
 static void tick(void *context)
 {
