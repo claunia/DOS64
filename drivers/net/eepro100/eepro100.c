@@ -29,7 +29,9 @@
  *   marked as the end of the list, a mark that moves as the driver gives descriptors back; when the RU runs out, it is
  *   started again at the driver's next one;
  * - the address is read from the serial EEPROM, whose address width is found as the manual says.
- * The 8255x have no MSI, so the kernel polls them (dos64k_pci_interrupt), and only the poll touches the SCB.
+ * The 8255x have no MSI: the interrupt comes on the card's INTx line where ACPI routes it, else the kernel polls the
+ * card (dos64k_pci_interrupt). The handler touches only the SCB's STAT/ACK byte, acknowledging every cause, and its
+ * interrupt mask byte, which it sets until the poll is done; the command byte is the poll's and the transmit's.
  */
 
 #define DRV_NAME        "eepro100"
