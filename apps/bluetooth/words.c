@@ -155,6 +155,14 @@ void bt_signal_text(int8_t signal, char *text, size_t size)
         snprintf(text, size, "%d dBm", signal);
 }
 
+void bt_battery_text(const dos64_bluetooth_device *device, char *text, size_t size)
+{
+    if(device->flags & DOS64_BLUETOOTH_DEVICE_BATTERY)
+        snprintf(text, size, "%u%%", device->battery);
+    else
+        snprintf(text, size, "-");
+}
+
 unsigned bt_pick(const dos64_bluetooth_device *devices, unsigned total, bt_which which, unsigned *items)
 {
     unsigned n    = 0;

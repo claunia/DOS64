@@ -21,7 +21,8 @@ BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
               told, 60 at most. How long VISIBLE lets the computer be
               found: 120 unless told, 300 at most.
   PAIR        Pairs the device, which must be in pairing mode.
-  PAIRED      Lists the paired devices, and whether they are connected.
+  PAIRED      Lists the paired devices, whether they are connected, and
+              their batteries' levels.
   CONNECT     Connects a paired device.
   DISCONNECT  Disconnects a device.
   FORGET      Forgets a paired device and its keys.
@@ -57,9 +58,10 @@ address, whether it is on, and whether it scans or is visible:
                they are paired or connected. While a scan runs, they
                show up as they are heard.
                Below the list: the device's full name, its kinds of
-               Bluetooth, and whether it is paired and connected.
-  Paired       The devices paired with the controller, and whether each
-               is connected, and encrypted.
+               Bluetooth, whether it is paired and connected, and its
+               battery's level.
+  Paired       The devices paired with the controller, whether each is
+               connected, and encrypted, and its battery's level.
   Controllers  The controllers, as BLUETOOTH /LIST lists them; an
                asterisk marks the one the other tabs show.
 
@@ -150,8 +152,12 @@ Or pair from DOS64's side: open the phone's Bluetooth settings, so that
 it can be found, and give BLUETOOTH PAIR the address BLUETOOTH SCAN
 lists for it.
 
-BLUETOOTH PAIRED lists the devices paired with the controller, and
-whether each is connected, and encrypted. BLUETOOTH CONNECT connects a
+BLUETOOTH PAIRED lists the devices paired with the controller, whether
+each is connected, and encrypted, and the level of its battery, from 0
+to 100%, or a dash when the device has told none. DOS64 reads it while
+the device is connected, from what keyboards, mice, gamepads and Low
+Energy devices such as headphones report, and keeps the last level once
+the device goes, until DOS64 restarts. BLUETOOTH CONNECT connects a
 paired device and encrypts the connection; a Low Energy device that
 changes its address must have been heard by a scan first. BLUETOOTH
 DISCONNECT ends a device's connection, and BLUETOOTH FORGET forgets a

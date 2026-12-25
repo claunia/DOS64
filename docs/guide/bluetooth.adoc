@@ -108,10 +108,11 @@ does the same as pressing it.
 Devices::
 The devices the controller heard, the strongest signal first, with their names, what kind of device each says it is,
 how strong its signal was, its address, and whether it is paired or connected. Below the list are the highlighted
-device's full name, whether it speaks classic Bluetooth, Low Energy or both, and whether it is paired and connected.
+device's full name, whether it speaks classic Bluetooth, Low Energy or both, whether it is paired and connected, and
+its battery's level when it has told one.
 
 Paired::
-The devices paired with the controller, and whether each is connected, and encrypted.
+The devices paired with the controller, whether each is connected, and encrypted, and its battery's level.
 
 Controllers::
 The controllers, with the details BLUETOOTH /LIST gives.
@@ -347,15 +348,22 @@ To see the devices paired with the computer, type:
 BLUETOOTH PAIRED
 ----
 
-BLUETOOTH lists each with its address, its kind of Bluetooth, what it is, whether it is connected, and its name:
+BLUETOOTH lists each with its address, its kind of Bluetooth, what it is, whether it is connected, its battery's
+level, and its name:
 
 ----
-Address            Type        Kind      State                 Name
-00:11:22:33:44:66  BR/EDR      Phone     Not connected         Example Phone
-00:11:22:33:44:77  BR/EDR      Gamepad   Connected, encrypted  Example Gamepad
+Address            Type        Kind      State                 Battery  Name
+00:11:22:33:44:66  BR/EDR      Phone     Not connected         -        Example Phone
+00:11:22:33:44:77  BR/EDR      Gamepad   Connected, encrypted  75%      Example Gamepad
 
 2 paired devices
 ----
+
+indexterm:[Bluetooth,battery]
+The battery's level goes from 0 to 100%; a dash means the device has not told it. DOS64 reads it while the device is
+connected, and follows it as it changes: from keyboards, mice and gamepads that report it, Sony's DualShock 4 and
+DualSense among them, and from the other Low Energy devices that give it. Once the device goes, its last level stays
+listed, until DOS64 restarts.
 
 BLUETOOTH SCAN marks the paired devices it hears with "`(paired)`". A Low Energy device that changes its address is
 recognised by the keys it gave when it was paired, under whatever address it has.

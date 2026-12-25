@@ -73,6 +73,9 @@ extern "C"
     /** A device's signal: "-52 dBm", or "-" when none was told. */
     void bt_signal_text(int8_t signal, char *text, size_t size);
 
+    /** A device's battery level as a list shows it, "75%", or "-" when it told none. */
+    void bt_battery_text(const dos64_bluetooth_device *device, char *text, size_t size);
+
     /** Which devices a list shows. */
     typedef enum
     {

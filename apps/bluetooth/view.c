@@ -22,13 +22,13 @@
  *
  * Three tabs: Devices, those the controller heard, the strongest first, updated twice a second while a scan runs, with
  * their names, kinds, signals, addresses and whether they are paired or connected; Paired, the devices paired with
- * it and whether each is connected and encrypted; and Controllers, each controller with its name, address, version,
- * kinds, state and maker, the one the other tabs show marked. S scans, Enter pairs the device highlighted in Devices
- * (connects it in Paired, shows the controller in Controllers), C connects, D disconnects, F forgets, O turns the
- * controller on or off. A pairing runs in a window that follows its states: the number to compare, answered with Yes
- * or No; the passkey to type on the device, with a star for each digit it tells; the passkey the device shows, typed
- * in a field. The key bar's keys take a click too. With no controller, the view says so, and shows one as soon as it
- * is plugged in.
+ * it, whether each is connected and encrypted, and its battery's level; and Controllers, each controller with its name,
+ * address, version, kinds, state and maker, the one the other tabs show marked. S scans, Enter pairs the device
+ * highlighted in Devices (connects it in Paired, shows the controller in Controllers), C connects, D disconnects, F
+ * forgets, O turns the controller on or off. A pairing runs in a window that follows its states: the number to compare,
+ * answered with Yes or No; the passkey to type on the device, with a star for each digit it tells; the passkey the
+ * device shows, typed in a field. The key bar's keys take a click too. With no controller, the view says so, and shows
+ * one as soon as it is plugged in.
  */
 
 #include <stdio.h>
@@ -102,6 +102,7 @@ static const tui_column paired_columns[] = {
     {   "Name",  0, false},
     {   "Kind",  8, false},
     {  "State", 20, false},
+    {"Battery",  7,  true},
     {"Address", 17, false}
 };
 static const tui_column controller_columns[] = {
@@ -292,9 +293,21 @@ static const char *device_cell(void *context, unsigned row, unsigned column)
             bt_signal_text(d->signal, text, sizeof(text));
             return text;
         case 3:
+            if(v.tab == TAB_PAIRED)
+            {
+                bt_battery_text(d, text, sizeof(text));
+                return text;
+            }
+
             bt_address_text(d->address, text);
             return text;
         default:
+            if(v.tab == TAB_PAIRED)
+            {
+                bt_address_text(d->address, text);
+                return text;
+            }
+
             return d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED ? "Connected"
                    : d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED  ? "Paired"
                                                                : "";
@@ -480,12 +493,19 @@ static void draw_footing(void)
     if(d && !hint)
     {
         screen_name(d->name[0] ? d->name : "-", name, sizeof(name));
-        snprintf(text, sizeof(text), "%s; %s%s%s", bt_type_name(d->flags),
+        char battery[48] = "";
+
+        // The battery's level, which a device that went told before it went.
+        if(d->flags & DOS64_BLUETOOTH_DEVICE_BATTERY)
+            snprintf(battery, sizeof(battery), "; battery at %u%%%s", d->battery,
+                     d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED ? "" : " when last connected");
+
+        snprintf(text, sizeof(text), "%s; %s%s%s%s", bt_type_name(d->flags),
                  d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED ? "paired, " : "",
                  d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED || d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED
                      ? bt_connection_name(d->flags)
                      : "not paired",
-                 d->flags & DOS64_BLUETOOTH_DEVICE_HEARD && d->age >= 60 ? "; not heard for a minute" : "");
+                 battery, d->flags & DOS64_BLUETOOTH_DEVICE_HEARD && d->age >= 60 ? "; not heard for a minute" : "");
         tui_text(&v.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4, name, theme()->dialog, true);
         tui_text(&v.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4, text, theme()->dialog, true);
         return;

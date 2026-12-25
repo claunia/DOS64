@@ -32,7 +32,8 @@
  * Alone, it shows its full-screen view (view.c) when its output is the console, and lists the controllers when it is
  * not, or with /LIST, as batch files want; ON and OFF turn one on and off; SCAN scans for the devices around it and
  * lists them, with their addresses, what they are, their signals and their names. PAIR pairs a device, showing the
- * number to compare or the passkey to type; PAIRED lists the paired devices and whether they are connected; CONNECT,
+ * number to compare or the passkey to type; PAIRED lists the paired devices, whether they are connected and their
+ * batteries' levels; CONNECT,
  * DISCONNECT and FORGET do as they say. VISIBLE lets other devices find the computer and pair with it (visible.c).
  */
 
@@ -70,7 +71,8 @@ static void usage(void)
            "              60 at most; how long VISIBLE lets the computer be found, 120\n"
            "              unless told, 300 at most.\n"
            "  PAIR        Pairs the device, which must be in pairing mode.\n"
-           "  PAIRED      Lists the paired devices, and whether they are connected.\n"
+           "  PAIRED      Lists the paired devices, whether they are connected, and\n"
+           "              their batteries' levels.\n"
            "  CONNECT     Connects a paired device.\n"
            "  DISCONNECT  Disconnects a device.\n"
            "  FORGET      Forgets a paired device and its keys.\n"
@@ -486,10 +488,14 @@ static int paired(unsigned index)
 
         if(!(d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED)) continue;
 
-        if(!n++) printf("Address            Type        Kind      State                 Name\n");
+        char battery[8];
 
+        if(!n++) printf("Address            Type        Kind      State                 Battery  Name\n");
+
+        bt_battery_text(d, battery, sizeof(battery));
         print_address(d->address);
-        printf("  %-10s  %-8s  %-20s  ", bt_type_name(d->flags), bt_kind_name(d->kind), bt_connection_name(d->flags));
+        printf("  %-10s  %-8s  %-20s  %-7s  ", bt_type_name(d->flags), bt_kind_name(d->kind),
+               bt_connection_name(d->flags), battery);
         print_name(d->name[0] ? d->name : "-", NAME_COLUMNS);
         putchar('\n');
     }

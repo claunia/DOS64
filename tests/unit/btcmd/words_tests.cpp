@@ -121,6 +121,23 @@ TEST(BluetoothWords, Signals)
     EXPECT_STREQ(text, "-");
 }
 
+TEST(BluetoothWords, Battery)
+{
+    char                   text[8];
+    dos64_bluetooth_device d = {};
+
+    bt_battery_text(&d, text, sizeof(text));
+    EXPECT_STREQ(text, "-");
+
+    // The level holds only with its flag: 0 % is a level too.
+    d.flags = DOS64_BLUETOOTH_DEVICE_BATTERY;
+    bt_battery_text(&d, text, sizeof(text));
+    EXPECT_STREQ(text, "0%");
+    d.battery = 100;
+    bt_battery_text(&d, text, sizeof(text));
+    EXPECT_STREQ(text, "100%");
+}
+
 TEST(BluetoothWords, HeardAndPaired)
 {
     const uint16_t         heard = DOS64_BLUETOOTH_DEVICE_HEARD, paired = DOS64_BLUETOOTH_DEVICE_PAIRED;
