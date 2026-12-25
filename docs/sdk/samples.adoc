@@ -58,8 +58,9 @@ names, sizes, attributes and times, sorted; `/S` lists the directories below it 
 read when it is opened; `Enter` ends it and writes the full name of the directory chosen. It is run as `TREE.EXE`, with
 its extension, as COMMAND.COM has a `TREE` command of its own.
 
-`fileio`:: A file with a long name made, written, read, sought, truncated, a range of it locked, dated, made read-only,
-renamed and deleted, with its short and full names, by the file handle calls.
+`fileio`:: A file with a long name made, written, read, sought, a range of it locked, shared with a child that uses
+the handle it inherited and opens the file itself, against the parent's sharing mode and lock, truncated, dated, made
+read-only, renamed and deleted, with its short and full names, by the file handle calls.
 
 `drives`:: Every drive letter: its kind, file system, label, serial number, free space and disk model, and the SUBST,
 JOIN and ASSIGN in effect.

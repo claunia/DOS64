@@ -27,10 +27,11 @@ TREE      A directory tree browsed with the arrow keys in a text window;
           its extension, as COMMAND.COM has a TREE command of its own.
           dos64_find_first, dos64_console_read, dos64_video_write_cells,
           dos64_video_read_cells.
-FILEIO    A file with a long name made, written, read, sought, truncated,
-          locked, dated, made read-only, renamed and deleted.
-          dos64_create, dos64_open, dos64_read, dos64_write, dos64_seek,
-          dos64_truncate, dos64_lock, dos64_set_times,
+FILEIO    A file with a long name made, written, read, sought, shared with
+          a child, locked, truncated, dated, made read-only, renamed and
+          deleted.
+          dos64_open, dos64_read, dos64_write, dos64_seek, dos64_exec,
+          dos64_lock, dos64_truncate, dos64_set_times,
           dos64_set_attributes, dos64_short_name, dos64_rename.
 DRIVES    Every drive: kind, file system, label, serial number, free space
           and disk model, and the SUBST, JOIN and ASSIGN in effect.
