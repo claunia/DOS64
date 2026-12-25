@@ -104,7 +104,8 @@ backs it up, and DOS64 sets it again when the file changes. `/A` adds them to th
 it. Without `/A`, BACKUP erases the backup in the destination, after a warning, before it writes the new one.
 
 To back up only the files changed since a date, add `/D:` and the date, as in `/D:12-01-2026`. To keep a list of the
-files backed up, add `/L`: the list goes in BACKUP.LOG, in the root directory of the drive backed up. For BACKUP's
+files backed up, add `/L`: the list goes in BACKUP.LOG, in the root directory of the drive backed up, with the names
+as BACKUP shows them, short names for those the code page cannot show. For BACKUP's
 other switches, type `HELP BACKUP`.
 
 [TIP]

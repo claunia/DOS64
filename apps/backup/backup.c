@@ -458,7 +458,7 @@ static void back_up(const char *path, const dos64_find_data *found)
     f.time       = dos_time(&found->info.modified);
     f.date       = dos_date(&found->info.modified);
 
-    // Its name as listings show it; the log and the backup keep the name itself.
+    // Its name as listings show it, on the screen and in the log, which only people read; the backup keeps the name.
     char listed[PATH_BYTES];
 
     printf("%s\n", shell_list_path(path, listed, sizeof(listed)) + 2);
@@ -520,7 +520,7 @@ static void back_up(const char *path, const dos64_find_data *found)
     // Backed up: its archive bit goes, so that /M leaves it until it changes again.
     if(f.attributes & DOS64_ATTR_ARCHIVE) dos64_set_attributes(path, f.attributes & ~DOS64_ATTR_ARCHIVE);
 
-    if(b.log_file) fprintf(b.log_file, "%03u  %s\n", first, path + 2);
+    if(b.log_file) fprintf(b.log_file, "%03u  %s\n", first, listed + 2);
 }
 
 /**

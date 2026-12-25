@@ -56,7 +56,8 @@ up, 4 for an error, or when a file could not be backed up.
 
 A name with characters the active code page lacks (a Greek name with code
 page 437, for example) is shown by its short name, which can be typed, as
-DIR shows it; the backup keeps the long name.
+DIR shows it, and so is it written in the log, which is for reading; the
+backup keeps the long name, which RESTORE puts back.
 
 Related: <RESTORE>, <XCOPY>, <ATTRIB>, <DISKCOPY>
 .page Examples
