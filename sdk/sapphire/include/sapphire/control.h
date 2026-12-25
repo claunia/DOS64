@@ -54,8 +54,10 @@ extern "C"
         int       right;  ///< The menus from this one on are at the bar's right end.
     } sap_menubar;
 
-    /** Runs a menu bar until a command is chosen. Returns the command, or 0. */
-    int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu, bool by_mouse);
+    /** Registers the program's menubar with the host (D404). The host draws the bar and its pull-down menus and
+     *  sends SAP_EVENT_MENU with the command when the user picks an item. Call once at start-up; call again to
+     *  replace the bar. */
+    void sap_menu_bar_set(sap_handle *h, const sap_menubar *bar);
 
     /** Runs a dialog from a resource until an exit button is chosen. Returns its index, or -1 for Esc. */
     int sap_dialog_run(sap_handle *h, int resource_id);

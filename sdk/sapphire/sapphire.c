@@ -469,9 +469,62 @@ sap_rect sap_window_content(sap_handle *h, sap_window *w)
 
 void sap_event_wait(sap_handle *h, sap_event *e, unsigned milliseconds)
 {
-    (void)h; (void)milliseconds;
-    if(e) e->kind = SAP_EVENT_NONE;
-    /* TODO(D402). */
+    if(!h || !e)
+        return;
+
+    e->kind = SAP_EVENT_NONE;
+
+    sap_msg_event_wait_payload p = {milliseconds};
+    sap_msg_request_header     req = {SAP_MSG_EVENT_WAIT, sizeof(p)};
+
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return;
+    if(dos64_pipe_write(h->request, &p, sizeof(p)) != (int64_t)sizeof(p)) return;
+
+    sap_msg_answer_header ans;
+
+    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return;
+
+    if(ans.payload_size >= sizeof(sap_msg_event_payload))
+    {
+        sap_msg_event_payload ep;
+
+        if(dos64_pipe_read_all(h->response, &ep, sizeof(ep)) == (int64_t)sizeof(ep))
+        {
+            e->kind      = (sap_event_kind)ep.kind;
+            e->window    = (sap_window *)(intptr_t)ep.window_handle;
+            e->x         = ep.x;
+            e->y         = ep.y;
+            e->buttons   = ep.buttons;
+            e->modifiers = ep.modifiers;
+            e->key       = ep.key;
+            e->rect      = (sap_rect){ep.rect.x, ep.rect.y, ep.rect.w, ep.rect.h};
+            e->command   = ep.command;
+            e->timer_id  = ep.timer_id;
+        }
+
+        /* Drain any rest. */
+        uint32_t left = ans.payload_size - sizeof(ep);
+        uint8_t  dump[256];
+
+        while(left)
+        {
+            uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return;
+            left -= n;
+        }
+    }
+    else if(ans.payload_size)
+    {
+        uint8_t  dump[256];
+        uint32_t left = ans.payload_size;
+
+        while(left)
+        {
+            uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
+            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return;
+            left -= n;
+        }
+    }
 }
 
 void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
@@ -482,20 +535,18 @@ void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
 
 // ----- Controls
 
-int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu, bool by_mouse)
+void sap_menu_bar_set(sap_handle *h, const sap_menubar *bar)
 {
-    (void)w;
-
-    if(!h || !bar || menu < 0 || menu >= bar->count) return 0;
+    if(!h || !bar) return;
 
     /* Calculate the serialized size. */
-    uint32_t total = sizeof(sap_msg_menu_run_payload);
+    uint32_t total = sizeof(sap_msg_menu_bar_set_payload);
 
     for(int i = 0; i < bar->count; i++)
     {
         const sap_menu *m = &bar->menus[i];
-        total += sizeof(uint32_t) + (uint32_t)strlen(m->title);  /* title_length + title */
-        total += sizeof(int32_t);                                 /* item_count */
+        total += sizeof(uint32_t) + (uint32_t)strlen(m->title);
+        total += sizeof(int32_t);
 
         for(int j = 0; j < m->count; j++)
         {
@@ -506,23 +557,17 @@ int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu,
     }
 
     uint8_t *buf = malloc(total);
-    if(!buf) return 0;
+    if(!buf) return;
 
-    /* Fill the fixed part. */
-    sap_msg_menu_run_payload *fixed = (sap_msg_menu_run_payload *)buf;
-    *fixed = (sap_msg_menu_run_payload){
-        .menu_index = menu,
-        .by_mouse   = by_mouse ? 1 : 0,
-        .click_menus = 0,  /* TODO: get from the program's preference. */
-        .reserved   = 0,
-        .width      = 640,  /* TODO: ask the host for the screen size. */
-        .height     = 480,
-        .right      = bar->right,
-        .count      = bar->count,
+    sap_msg_menu_bar_set_payload *fixed = (sap_msg_menu_bar_set_payload *)buf;
+    *fixed = (sap_msg_menu_bar_set_payload){
+        .width  = 640,  /* TODO: ask the host for the screen size. */
+        .height = 480,
+        .right  = bar->right,
+        .count  = bar->count,
     };
 
-    /* Serialize the menubar. */
-    uint8_t *p = buf + sizeof(sap_msg_menu_run_payload);
+    uint8_t *p = buf + sizeof(sap_msg_menu_bar_set_payload);
 
     for(int i = 0; i < bar->count; i++)
     {
@@ -548,20 +593,17 @@ int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu,
         }
     }
 
-    /* Send the request. */
-    sap_msg_request_header req = {SAP_MSG_MENU_RUN, total};
+    sap_msg_request_header req = {SAP_MSG_MENU_BAR_SET, total};
 
-    if(dos64_pipe_write(h->request, &req, sizeof(req)) != (int64_t)sizeof(req)) { free(buf); return 0; }
-    if(dos64_pipe_write(h->request, buf, total) != (int64_t)total) { free(buf); return 0; }
+    if(dos64_pipe_write(h->request, &req, sizeof(req)) == (int64_t)sizeof(req))
+        dos64_pipe_write(h->request, buf, total);
 
     free(buf);
 
-    /* Read the answer. */
+    /* Read the answer (the host acknowledges the registration). */
     sap_msg_answer_header ans;
+    dos64_pipe_read_all(h->response, &ans, sizeof(ans));
 
-    if(dos64_pipe_read_all(h->response, &ans, sizeof(ans)) != (int64_t)sizeof(ans)) return 0;
-
-    /* Drain any payload. */
     if(ans.payload_size)
     {
         uint8_t dump[256];
@@ -569,12 +611,10 @@ int sap_menu_run(sap_handle *h, sap_window *w, const sap_menubar *bar, int menu,
         while(left)
         {
             uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
-            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return 0;
+            if(dos64_pipe_read_all(h->response, dump, n) != (int64_t)n) return;
             left -= n;
         }
     }
-
-    return (int)ans.result;
 }
 
 int sap_dialog_run(sap_handle *h, int resource_id)

@@ -189,6 +189,10 @@ extern "C"
     /** Whether the queue has events waiting. */
     bool sap_event_queue_empty(const sap_event_queue *q);
 
+    /** Pushes a full event onto the queue, for the kinds the typed feeds do not cover (menu picks, redraws,
+     *  timers, window messages). Dropped when the queue is full. */
+    void sap_event_queue_push(sap_event_queue *q, const sap_event *e);
+
 #ifdef __cplusplus
 }
 #endif

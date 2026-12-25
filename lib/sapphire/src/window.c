@@ -245,6 +245,13 @@ void sap_event_queue_key(sap_event_queue *q, uint16_t key, uint8_t modifiers, in
     queue_push(q, (sap_event){.kind = SAP_EVENT_KEY, .x = x, .y = y, .key = key, .modifiers = modifiers});
 }
 
+void sap_event_queue_push(sap_event_queue *q, const sap_event *e)
+{
+    if(!q || !e) return;
+
+    queue_push(q, *e);
+}
+
 void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t now)
 {
     if(!q) return;

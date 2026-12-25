@@ -85,7 +85,7 @@ extern "C"
         SAP_MSG_EVENT_WAIT,
         SAP_MSG_EVENT_TIMER,
         /* Controls (control.h) */
-        SAP_MSG_MENU_RUN,
+        SAP_MSG_MENU_BAR_SET,   ///< Register the program's menubar (D404: once, async events).
         SAP_MSG_DIALOG_RUN,
         SAP_MSG_DIALOG_ALERT,
         /* Resources (resource.h) */
@@ -315,7 +315,7 @@ extern "C"
         /* uint8_t mask[mask_bytes], uint8_t image[image_bytes] follow. */
     } sap_msg_bitmap_upload_payload;
 
-    /** SAP_MSG_MENU_RUN. The fixed part; the serialized menubar follows.
+    /** SAP_MSG_MENU_BAR_SET. The fixed part; the serialized menubar follows (D404).
      *
      *  The menubar is serialized as, for each menu:
      *    uint32_t title_length, char title[title_length] (no NUL)
@@ -327,15 +327,11 @@ extern "C"
      */
     typedef struct
     {
-        int32_t  menu_index;    ///< Which menu to open.
-        uint8_t  by_mouse;      ///< 1 if chosen by mouse.
-        uint8_t  click_menus;   ///< 1 if menus drop only when clicked.
-        uint16_t reserved;
         int32_t  width;         ///< The screen's width.
         int32_t  height;        ///< The screen's height.
         int32_t  right;         ///< Menus from this index on are right-aligned.
         int32_t  count;         ///< How many menus follow.
-    } sap_msg_menu_run_payload;
+    } sap_msg_menu_bar_set_payload;
 
 #ifdef __cplusplus
 }
