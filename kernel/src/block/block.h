@@ -173,6 +173,12 @@ typedef struct
 
     /** Optional: the device's health, read from it now (D203); BLOCK_UNSUPPORTED without SMART. */
     block_status (*smart)(block_device *device, dos64_disk_smart *out);
+
+    /**
+     * Optional, for disks: puts the disk on standby, its motor stopped, until its next transfer starts it again (D406).
+     * Without it, a disk with a SCSI operation is sent START STOP UNIT with the STANDBY power condition.
+     */
+    block_status (*standby)(block_device *device);
 } block_operations;
 
 struct block_device
@@ -209,6 +215,11 @@ struct block_device
     uint8_t  disk_guid[16];
     uint32_t security_master;  ///< DR-DOS's system security: the Master Key's hash in the MBR, or 0 (D241).
     bool     security_open;    ///< Its secured partitions may be used: DOS64 started from it, or its key was given.
+
+    // Disks only, for the power timers (D406).
+    uint64_t last_transfer;   ///< The tick of the last read or write.
+    bool     standing_by;     ///< Put on standby since then.
+    bool     standby_failed;  ///< Asked to stand by since then, and could not: not asked again until a transfer.
 };
 
 /** Adds a device. Its name must be unique. Returns false when the table is full. */
@@ -230,6 +241,15 @@ block_status block_submit(block_device *device, const block_request *request);
 block_status block_read(block_device *device, uint64_t sector, uint32_t count, void *buffer);
 block_status block_write(block_device *device, uint64_t sector, uint32_t count, const void *buffer);
 block_status block_flush(block_device *device);
+
+/**
+ * Puts a disk on standby (D406), after writing its cache: through its driver's standby operation, or START STOP UNIT
+ * with the STANDBY power condition. BLOCK_UNSUPPORTED for other devices, partitions, and disks that can do neither.
+ */
+block_status block_standby(block_device *disk);
+
+/** Called with the disk's tick after each read or write it does: the power timers' disk activity. Set once. */
+extern void (*block_on_transfer)(uint64_t tick);
 
 /** Checks removable media; for fixed devices returns BLOCK_OK at once. */
 block_status block_check_media(block_device *device);

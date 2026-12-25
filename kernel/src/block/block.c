@@ -29,6 +29,7 @@
 #include "block/block.h"
 #include "core/log.h"
 #include "core/work.h"
+#include "dev/timer.h"
 #include "mm/kheap.h"
 
 static block_device *devices[BLOCK_MAX_DEVICES];
@@ -159,11 +160,62 @@ block_status block_submit(block_device *device, const block_request *request)
         return block_submit(device->parent, &on_parent);
     }
 
+    // A disk on standby has written its cache: a flush has nothing to write, and would only spin it up.
+    if(request->operation == BLOCK_FLUSH && device->standing_by) return BLOCK_OK;
+
     work_busy_enter();
 
     block_status status = device->operations->submit(device, request);
 
     work_busy_leave();
+
+    if(request->operation != BLOCK_FLUSH)
+    {
+        device->last_transfer  = timer_ticks();
+        device->standing_by    = false;
+        device->standby_failed = false;
+
+        if(block_on_transfer) block_on_transfer(device->last_transfer);
+    }
+
+    return status;
+}
+
+void (*block_on_transfer)(uint64_t tick);
+
+block_status block_standby(block_device *disk)
+{
+    if(disk->parent || disk->kind != BLOCK_DISK || (disk->removable && !disk->media_present)) return BLOCK_UNSUPPORTED;
+
+    if(!disk->operations->standby && !disk->operations->scsi) return BLOCK_UNSUPPORTED;
+
+    block_flush(disk);
+    work_busy_enter();
+
+    block_status status;
+
+    if(disk->operations->standby)
+        status = disk->operations->standby(disk);
+    else
+    {
+        // START STOP UNIT, POWER CONDITION 3 (STANDBY): commands that reach the media make it active again (SBC-3).
+        block_scsi_request scsi = {
+            .cdb = {0x1B, 0, 0, 0, 0x30},
+              .cdb_length = 6, .direction = BLOCK_SCSI_NONE
+        };
+
+        status = disk->operations->scsi(disk, &scsi);
+
+        if(status == BLOCK_OK && scsi.status) status = BLOCK_ERROR;
+    }
+
+    work_busy_leave();
+
+    if(status == BLOCK_OK)
+        disk->standing_by = true;
+    else
+        disk->standby_failed = true;
+
     return status;
 }
 
