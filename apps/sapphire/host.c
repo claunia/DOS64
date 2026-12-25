@@ -93,6 +93,7 @@ struct host_program
     sap_ttf_font *ttf_font;  /* The default TrueType font, NULL when unavailable (D269). */
     uint8_t    *ttf_data;    /* The font file's bytes, kept while ttf_font uses them. */
     sap_font    default_font; /* What a NULL font handle means: the TrueType font, or the BIOS bitmap (D269). */
+    float       default_font_em; /* The default font's em size in pixels; resource fonts load at it (D344). */
 
     /* The directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343). */
     char        sapphire_dir[512];
@@ -197,10 +198,14 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 /** The default TrueType font's file name, in the Sapphire directory (D269). */
 #define DEFAULT_FONT_FILE "ATASCIIC.TTF"
 
-/** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at 8 pixels, their native
- *  size. Returns the font and keeps the file's bytes in @p data_out, which the caller frees after
- *  sap_ttf_free(); returns NULL, with @p data_out NULL, when the file is missing, unreadable or not a font,
- *  and the caller falls back to the BIOS bitmap font. */
+/** The default TrueType font's em size in pixels (D269): 16, the class of GEM's 8x16 system font
+ *  cell, so menus and dialogs read at the size GEM's own bitmap fonts draw at. */
+#define DEFAULT_FONT_EM 16.0f
+
+/** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at a
+ *  DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the
+ *  caller frees after sap_ttf_free(); returns NULL, with @p data_out NULL, when the file is missing,
+ *  unreadable or not a font, and the caller falls back to the BIOS bitmap font. */
 static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 {
     char path[512];
@@ -231,7 +236,7 @@ static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 
     fclose(f);
 
-    sap_ttf_font *font = sap_ttf_init(data, (size_t)size, 8.0f);
+    sap_ttf_font *font = sap_ttf_init(data, (size_t)size, DEFAULT_FONT_EM);
 
     if(!font)
     {
@@ -295,6 +300,8 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     /* The default TrueType font, read from the Sapphire directory at run time, never built into the host
      * (D269). Falls back to the BIOS bitmap font above when the file is missing or not a font. */
     p->ttf_font = load_default_font(p->sapphire_dir, &p->ttf_data);
+
+    p->default_font_em = DEFAULT_FONT_EM;
 
     if(p->ttf_font)
         p->default_font = (sap_font){SAP_FONT_TRUETYPE, sap_ttf_line_height(p->ttf_font), NULL, p->ttf_font};
@@ -2262,8 +2269,8 @@ void *host_resource_font(host_program *p, int resource_id)
 {
     if(!p || !p->image_base) return NULL;
 
-    /* A font resource is a TrueType file, loaded at the height the host's default font draws at (D344). The
-     *  font references the resource's bytes, which stay mapped while the program runs. */
+    /* A font resource is a TrueType file, loaded at the em size the host's default font draws at (D344).
+     *  The font references the resource's bytes, which stay mapped while the program runs. */
     sap_resource *r = sap_resource_find(p->image_base, SAP_RESTYPE_FONT, resource_id);
 
     if(!r) return NULL;
@@ -2273,8 +2280,8 @@ void *host_resource_font(host_program *p, int resource_id)
 
     if(!data || size == 0) return NULL;
 
-    int height = p->default_font.height > 0 ? p->default_font.height : 16;
-    sap_ttf_font *ttf = sap_ttf_init(data, size, (float)height);
+    float em = p->default_font_em > 0 ? p->default_font_em : DEFAULT_FONT_EM;
+    sap_ttf_font *ttf = sap_ttf_init(data, size, em);
 
     if(!ttf) return NULL;
 

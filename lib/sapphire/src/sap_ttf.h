@@ -39,9 +39,11 @@ extern "C"
      *  Fuzzed on the host with libFuzzer (tests/fuzz/fuzz_ttf.c). */
     bool sap_ttf_check(const unsigned char *data, size_t size);
 
-    /** Initializes a TrueType font from @p ttf_data, rasterizing glyphs at @p pixel_height pixels.
-     *  Returns NULL when the data is not a valid font or without memory. */
-    sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height);
+    /** Initializes a TrueType font from @p ttf_data, rasterizing glyphs at @p em_pixels pixels of em
+     *  size — the way OS point sizes work (8pt at 72dpi is an 8-pixel em), so the same nominal size
+     *  renders the same size here as elsewhere. Returns NULL when the data is not a valid font or
+     *  without memory. */
+    sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float em_pixels);
 
     /** Frees the font and its glyph cache. */
     void sap_ttf_free(sap_ttf_font *font);

@@ -54,8 +54,8 @@ struct sap_ttf_font
 {
     stbtt_fontinfo info;     ///< stb_truetype's font information.
     const unsigned char *data; ///< The font file data, owned by the caller.
-    float     scale;         ///< stb_truetype scale factor for the target pixel height.
-    int       pixel_height;  ///< The target height in pixels.
+    float     scale;         ///< stb_truetype scale factor for the target em size.
+    int       em_pixels;     ///< The em size in pixels.
     int       ascent;        ///< Scaled ascent in pixels.
     int       descent;       ///< Scaled descent in pixels (negative).
     int       line_gap;      ///< Scaled line gap in pixels.
@@ -172,9 +172,9 @@ static const ttf_glyph *get_glyph(sap_ttf_font *font, uint32_t codepoint)
     return g;
 }
 
-sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float pixel_height)
+sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float em_pixels)
 {
-    if(!ttf_data || ttf_size == 0 || pixel_height <= 0) return NULL;
+    if(!ttf_data || ttf_size == 0 || em_pixels <= 0) return NULL;
 
     /* Refuse a corrupt font before stb_truetype reads its tables (D269). */
     if(!sap_ttf_check(ttf_data, ttf_size)) return NULL;
@@ -194,14 +194,17 @@ sap_ttf_font *sap_ttf_init(const unsigned char *ttf_data, size_t ttf_size, float
         return NULL;
     }
 
-    font->scale = stbtt_ScaleForPixelHeight(&font->info, pixel_height);
+    /* The size is the em's pixel size, the way OS point sizes work (8pt at 72dpi is an 8-pixel em),
+     *  not the ascent-plus-descent height stbtt_ScaleForPixelHeight would give: at small sizes the
+     *  latter renders far smaller than the same nominal size everywhere else (D269). */
+    font->scale = stbtt_ScaleForMappingEmToPixels(&font->info, em_pixels);
 
     int ascent, descent, line_gap;
     stbtt_GetFontVMetrics(&font->info, &ascent, &descent, &line_gap);
     font->ascent      = (int)(ascent * font->scale + 0.5f);
     font->descent     = (int)(descent * font->scale + 0.5f);
     font->line_gap    = (int)(line_gap * font->scale + 0.5f);
-    font->pixel_height = (int)pixel_height;
+    font->em_pixels = (int)em_pixels;
 
     /* GPOS kerning, when the font carries any (D269). */
     size_t gpos_off, gpos_len;
