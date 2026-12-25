@@ -176,9 +176,15 @@ int main(int argc, char **argv)
                 printf("  Text:          %s\n", text);
                 break;
             case 0xFD:
-                printf("  Ranges:        %u to %u Hz vertically, %u to %u kHz horizontally, up to %u MHz\n", d[5], d[6],
-                       d[7], d[8], d[9] * 10u);
+            {
+                // EDID 1.4 adds 255 to a maximum whose bit of byte 4 is set, and to its minimum too with the next.
+                unsigned v_min = d[5] + (d[4] & 0x03) / 3 * 255u, v_max = d[6] + (d[4] & 0x02) / 2 * 255u;
+                unsigned h_min = d[7] + (d[4] & 0x0C) / 12 * 255u, h_max = d[8] + (d[4] & 0x08) / 8 * 255u;
+
+                printf("  Ranges:        %u to %u Hz vertically, %u to %u kHz horizontally, up to %u MHz\n", v_min,
+                       v_max, h_min, h_max, d[9] * 10u);
                 break;
+            }
             default:
                 break;
         }
