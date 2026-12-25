@@ -120,30 +120,50 @@ when it always would. The kernel keeps a pointer to the structure, not a copy of
 
 [source,c]
 ----
-/** True when the command line has /Q. */
-static bool quiet(const char *arguments)
+/** Reads the command line: /Q sets *quiet. False for anything else. */
+static bool read_switches(const char *arguments, bool *quiet)
 {
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' &&
-           (s[2] == 0 || s[2] == ' ' || s[2] == '/'))
-            return true;
+    for(const char *s = arguments ? arguments : ""; *s;)
+    {
+        if(*s == ' ' || *s == '\t')
+        {
+            s++;
+            continue;
+        }
 
-    return false;
+        // /Q or -Q, as a whole word, is the only switch it takes.
+        if((*s != '/' && *s != '-') || (s[1] | 0x20) != 'q' ||
+           (s[2] != 0 && s[2] != ' ' && s[2] != '\t' && s[2] != '/'))
+            return false;
+
+        *quiet = true;
+        s += 2;
+    }
+
+    return true;
 }
 ----
 
 A driver reads its own arguments: they are a string, what followed the driver's name on its line, and the kernel
-splits nothing. `/Q` is the switch with which every DOS64 driver loads silently.
+splits nothing. `/Q` is the switch with which every DOS64 driver loads silently. Anything else, a switch it does not
+take or a word that is none, is an error.
 
 [source,c]
 ----
 int DriverEntry(const dos64_driver_info *info)
 {
+    bool quiet = false;
+
+    // A command line it does not take: it does not load, and says
+    // nothing, as DOS64 tells the user.
+    if(!read_switches(info->arguments, &quiet))
+        return -DOS64_E_INVALID_PARAMETER;
+
     int r = dos64k_add_char_device(&device);
 
     // Drivers say what they are as they load, unless their command
     // line has /Q.
-    if(r == 0 && !quiet(info->arguments))
+    if(r == 0 && !quiet)
         dos64k_print("SAMPLE.SYS: the SAMPLE$ device, from %s",
                      info->path);
 
@@ -151,9 +171,11 @@ int DriverEntry(const dos64_driver_info *info)
 }
 ----
 
-`DriverEntry()` adds the device, which programs can open from then on, and, when that worked, says so on the
-console with `dos64k_print()`. It returns what `dos64k_add_char_device()` returned: 0, and the driver stays, or a
-negated `DOS64_E_*` code, and DOS64 unloads it.
+`DriverEntry()` reads its command line first, and refuses one it does not take with `-DOS64_E_INVALID_PARAMETER`,
+before it adds anything: DOS64 then says "Unknown or incorrect parameter in command line", and the driver says nothing
+itself. It then adds the device, which programs can open from then on, and, when that worked, says so on the console
+with `dos64k_print()`. It returns what `dos64k_add_char_device()` returned: 0, and the driver stays, or a negated
+`DOS64_E_*` code, and DOS64 unloads it.
 
 === Building with CMake
 

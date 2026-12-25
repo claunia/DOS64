@@ -52,21 +52,40 @@ static int64_t sample_write(void *context, const void *buffer, size_t length)
 
 static const dos64_char_device device = {"SAMPLE$", NULL, sample_read, sample_write, NULL};
 
-/** True when the command line has /Q. */
-static bool quiet(const char *arguments)
+/** Reads the command line: /Q sets *quiet. False for anything else. */
+static bool read_switches(const char *arguments, bool *quiet)
 {
-    for(const char *s = arguments ? arguments : ""; *s; s++)
-        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
+    for(const char *s = arguments ? arguments : ""; *s;)
+    {
+        if(*s == ' ' || *s == '\t')
+        {
+            s++;
+            continue;
+        }
 
-    return false;
+        // /Q or -Q, as a whole word, is the only switch it takes.
+        if((*s != '/' && *s != '-') || (s[1] | 0x20) != 'q' ||
+           (s[2] != 0 && s[2] != ' ' && s[2] != '\t' && s[2] != '/'))
+            return false;
+
+        *quiet = true;
+        s += 2;
+    }
+
+    return true;
 }
 
 int DriverEntry(const dos64_driver_info *info)
 {
+    bool quiet = false;
+
+    // A command line it does not take: it does not load, and says nothing, as DOS64 tells the user.
+    if(!read_switches(info->arguments, &quiet)) return -DOS64_E_INVALID_PARAMETER;
+
     int r = dos64k_add_char_device(&device);
 
     // Drivers say what they are as they load, unless their command line has /Q.
-    if(r == 0 && !quiet(info->arguments)) dos64k_print("SAMPLE.SYS: the SAMPLE$ device, from %s", info->path);
+    if(r == 0 && !quiet) dos64k_print("SAMPLE.SYS: the SAMPLE$ device, from %s", info->path);
 
     return r;
 }
