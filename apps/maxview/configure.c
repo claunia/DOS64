@@ -36,6 +36,19 @@
 #include "fs.h"
 #include "icons.h"
 
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
+
 bool configure_possible(view *v)
 {
     item *chosen[1];
@@ -43,32 +56,37 @@ bool configure_possible(view *v)
     return view_chosen(v, chosen, 1) == 1 && (chosen[0]->kind == ITEM_APPLICATION || chosen[0]->kind == ITEM_DOCUMENT);
 }
 
-/** An icon set in the Icon type window: its application and its documents, named under them. */
-static void paint_set(ui *u, gfx_rect r, int set)
+/** The context the icon-set painter needs, passed through sap_list's paint_data (D403). */
+typedef struct
 {
+    gfx_surface    *g;
+    const gfx_font *font;
+    uint8_t         text_colour;
+} paint_ctx;
+
+/** An icon set in the Icon type window: its application and its documents, named under them.
+ *  Called by the host for each visible line of the list box (D403). Draws through the compat layer's gfx_* calls,
+ *  which send fire-and-forget commands through the pipe; the host drains the pipe after this returns. */
+static void paint_set(int x, int y, int w, int h, int line, void *data)
+{
+    paint_ctx *ctx = (paint_ctx *)data;
+
     static const char *const labels[2] = {"application", "files"};
 
     for(int k = 0; k < 2; k++)
     {
-        int cx = r.x + r.w * (1 + 2 * k) / 4, y = r.y + (r.h - 24 - UI_LINE - 4) / 2;
+        int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - 16 - 4) / 2;
 
-        icons_draw(u->g, set, k == 1, cx - 16, y, false);
-        gfx_text(u->g, u->font, cx - (int)strlen(labels[k]) * 4, y + 28, labels[k], strlen(labels[k]), u->theme.text,
-                 -1);
+        icons_draw(ctx->g, line, k == 1, cx - 16, iy, false);
+        gfx_text(ctx->g, ctx->font, cx - (int)strlen(labels[k]) * 4, iy + 28, labels[k], strlen(labels[k]),
+                 ctx->text_colour, -1);
     }
 }
 
-enum
-{
-    NAME,
-    PARAMETERS,
-    ICONS,
-    DOCUMENTS,
-    REMOVE = DOCUMENTS + APPS_TYPES,
-    CANCEL,
-    INSTALL,
-    COUNT
-};
+/* Button values returned by sap_dialog_run. */
+#define BTN_CANCEL  0
+#define BTN_INSTALL 1
+#define BTN_REMOVE  2
 
 void configure_application(view *v)
 {
@@ -131,7 +149,7 @@ void configure_application(view *v)
     snprintf(label, sizeof(label), "Application name:  %-8.40s  %s%s", stem, *type ? "." : "", type);
 
     // && shows an & in a label.
-    char shown[sizeof(label) * 2];
+    static char shown[sizeof(label) * 2];
     int  k = 0;
 
     for(const char *p = label; *p && k < (int)sizeof(shown) - 2; p++)
@@ -143,46 +161,125 @@ void configure_application(view *v)
 
     shown[k] = '\0';
 
-    const char *names[ICONS_SETS];
+    /* Build the newline-separated icon set names for the list box. */
+    static char icon_names[ICONS_SETS * 32];
+    icon_names[0] = '\0';
+    for(int i = 0; i < ICONS_SETS; i++)
+    {
+        if(i > 0) strcat(icon_names, "\n");
+        strcat(icon_names, icons_name(i));
+    }
 
-    for(int i = 0; i < ICONS_SETS; i++) names[i] = icons_name(i);
+    /* The dialog as a tree of sap_object's (D344, D402). */
+    static sap_object root, text_name, chk_params, list_icons;
+    static sap_object field_objs[APPS_TYPES];
+    static sap_object btn_remove, btn_cancel, btn_install;
+    static sap_field  fields[APPS_TYPES];
+    static sap_list   list_state;
+    static paint_ctx  ctx;
 
-    ui_field   fields[APPS_TYPES];
-    ui_control c[COUNT] = {
-        [NAME]       = {UI_TEXT, 16, 14, 0, 16, shown},
-        [PARAMETERS] = {UI_CHECK, 168, 40, 180, 16, "&Takes parameters", a.parameters},
-        [ICONS]      = {UI_LIST, 16, 66, 234, 132, "Icon type", a.app_icon, 0, 0, NULL, names, ICONS_SETS, a.app_icon,
-                        paint_set},
-        [REMOVE]     = {UI_BUTTON, 0, 0, 0, 0, "&Remove", 0, current ? 0 : UI_DISABLED},
-        [CANCEL]     = {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        [INSTALL]    = {UI_BUTTON, 0, 0, 0, 0, "&Install", 0, UI_DEFAULT},
-    };
+    ctx.g           = v->u->g;
+    ctx.font        = v->u->font;
+    ctx.text_colour = v->u->theme.text;
+
+    memset(&list_state, 0, sizeof(list_state));
+    list_state.selected   = a.app_icon;
+    list_state.top        = a.app_icon;
+    list_state.paint      = paint_set;
+    list_state.paint_data = &ctx;
 
     for(int i = 0; i < APPS_TYPES; i++)
     {
-        ui_field_set(&fields[i], i < a.type_count ? a.types[i] : "", 3);
-        c[DOCUMENTS + i] =
-            (ui_control){UI_FIELD, i ? 344 : 264, 66 + 22 * i, 0, 20, i ? "" : "&Documents:", 0, 0, 0, &fields[i]};
+        memset(&fields[i], 0, sizeof(fields[i]));
+        fields[i].max = 3;
+        if(i < a.type_count)
+        {
+            snprintf(fields[i].text, sizeof(fields[i].text), "%s", a.types[i]);
+            fields[i].length = (int)strlen(fields[i].text);
+            fields[i].cursor = fields[i].length;
+        }
     }
 
-    ui_dialog d = {"Configure Application",
-                   418,
-                   250,
-                   c,
-                   COUNT,
-                   "Give the types of the documents the\n"
-                   "application opens, whether it takes\n"
-                   "parameters, and the icons that show\n"
-                   "it and its documents; then Install."};
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Configure Application";
+    root.w    = 418;
+    root.h    = 250;
 
-    int chosen_button = ui_dialog_run(v->u, &d);
+    sap_object *prev = NULL;
 
-    if(chosen_button == REMOVE)
-        apps_remove(v->apps, a.name);
-    else if(chosen_button == INSTALL)
+    memset(&text_name, 0, sizeof(text_name));
+    text_name.kind = SAP_OBJ_TEXT;
+    text_name.x = 16; text_name.y = 14; text_name.h = 16;
+    text_name.text = shown;
+    link_child(&root, &text_name, prev); prev = &text_name;
+
+    memset(&chk_params, 0, sizeof(chk_params));
+    chk_params.kind  = SAP_OBJ_CHECK;
+    chk_params.flags = SAP_OBJ_FLAG_SELECTABLE;
+    chk_params.x = 168; chk_params.y = 40; chk_params.w = 180; chk_params.h = 16;
+    chk_params.text = "&Takes parameters";
+    if(a.parameters) chk_params.state |= SAP_OBJ_STATE_CHECKED;
+    link_child(&root, &chk_params, prev); prev = &chk_params;
+
+    memset(&list_icons, 0, sizeof(list_icons));
+    list_icons.kind  = SAP_OBJ_LIST;
+    list_icons.flags = SAP_OBJ_FLAG_SELECTABLE;
+    list_icons.x = 16; list_icons.y = 66; list_icons.w = 234; list_icons.h = 132;
+    list_icons.text  = icon_names;
+    list_icons.value = (uintptr_t)&list_state;
+    link_child(&root, &list_icons, prev); prev = &list_icons;
+
+    for(int i = 0; i < APPS_TYPES; i++)
     {
-        a.parameters = c[PARAMETERS].value;
-        a.app_icon = a.doc_icon = c[ICONS].value == ICONS_GENERIC ? APPS_GENERIC : c[ICONS].value;
+        memset(&field_objs[i], 0, sizeof(field_objs[i]));
+        field_objs[i].kind  = SAP_OBJ_FIELD;
+        field_objs[i].flags = SAP_OBJ_FLAG_SELECTABLE;
+        field_objs[i].x = i ? 344 : 264;
+        field_objs[i].y = 66 + 22 * i;
+        field_objs[i].w = 60;
+        field_objs[i].h = 20;
+        field_objs[i].text  = i ? "" : "&Documents:";
+        field_objs[i].value = (uintptr_t)&fields[i];
+        link_child(&root, &field_objs[i], prev); prev = &field_objs[i];
+    }
+
+    memset(&btn_remove, 0, sizeof(btn_remove));
+    btn_remove.kind  = SAP_OBJ_BUTTON;
+    btn_remove.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    if(!current) btn_remove.state |= SAP_OBJ_STATE_DISABLED;
+    btn_remove.text  = "&Remove";
+    btn_remove.w = 70; btn_remove.h = 20;
+    btn_remove.x = 8; btn_remove.y = 250 - 28;
+    btn_remove.value = BTN_REMOVE;
+    link_child(&root, &btn_remove, prev); prev = &btn_remove;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 418 - 70 - 80 - 16; btn_cancel.y = 250 - 28;
+    btn_cancel.value = BTN_CANCEL;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_install, 0, sizeof(btn_install));
+    btn_install.kind  = SAP_OBJ_BUTTON;
+    btn_install.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_install.text  = "&Install";
+    btn_install.w = 70; btn_install.h = 20;
+    btn_install.x = 418 - 70 - 8; btn_install.y = 250 - 28;
+    btn_install.value = BTN_INSTALL;
+    link_child(&root, &btn_install, prev);
+
+    int chosen_button = sap_dialog_run(v->u->g->h, &root);
+
+    if(chosen_button == BTN_REMOVE)
+        apps_remove(v->apps, a.name);
+    else if(chosen_button == BTN_INSTALL)
+    {
+        a.parameters = (chk_params.state & SAP_OBJ_STATE_CHECKED) != 0;
+        a.app_icon = a.doc_icon = list_state.selected == ICONS_GENERIC ? APPS_GENERIC : list_state.selected;
         a.type_count            = 0;
 
         for(int i = 0; i < APPS_TYPES; i++)
