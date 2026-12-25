@@ -102,6 +102,12 @@ out with the right one, its colours cycled through the DAC with `dos64_video_set
 the program's, then copied to the display at the vertical retrace, with its text in the console's font and the frame
 rate shown.
 
+`plasma`:: The plasma, a classic demo effect: each pixel a sum of sines of its position and of time, looked up in a
+table, in a palette that turns a step at each retrace.
+
+`fire`:: The fire, a classic demo effect: heat that rises from the bottom row and cools, each pixel the average of those
+below it, turned into flames by the palette, a frame at each retrace.
+
 `beep`:: A test tone of 400 Hz, then a tune, on the PC speaker and the sound card at once, with `dos64_beep`; `BEEP
 hz milliseconds` sounds one tone of the pitch and length given. As `BEEP` is also one of COMMAND.COM's internal
 commands, which `BEEP\BEEP` runs too, the sample is run by its full name, `C:\DEV\SAMPLES\BEEP\BEEP.EXE`.

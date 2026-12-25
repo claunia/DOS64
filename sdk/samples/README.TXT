@@ -95,6 +95,14 @@ NATIVE    Squares bouncing on the display itself, in its own resolution:
           DOS64_VIDEO_NATIVE, dos64_video_map_screen,
           dos64_video_wait_retrace, dos64_video_get_font,
           dos64_microseconds.
+PLASMA    The plasma, a demo effect: sines from a table, a palette turned
+          each frame.
+          dos64_video_set_dac, dos64_video_wait_retrace,
+          dos64_video_present.
+FIRE      The fire, a demo effect: heat that rises and cools, through a
+          palette of flames.
+          dos64_video_set_dac, dos64_video_wait_retrace,
+          dos64_video_present.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.

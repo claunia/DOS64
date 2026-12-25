@@ -503,7 +503,9 @@ set(sdk_samples
     hello/HELLO.EXE hellocpp/HELLOCPP.EXE helloasm/HELLOASM.EXE driver/SAMPLE.SYS args/ARGS.EXE child/CHILD.EXE
     filelist/FILELIST.EXE fileio/FILEIO.EXE drives/DRIVES.EXE sieve/SIEVE.EXE bigclock/BIGCLOCK.EXE keys/KEYS.EXE
     textui/TEXTUI.EXE font/FONT.EXE terminal/TERMINAL.EXE editor/EDITOR.EXE mouse/MOUSE.EXE chaser/CHASER.EXE
-    modes/MODES.EXE grdemo/GRDEMO.EXE charts/CHARTS.EXE mandel/MANDEL.EXE native/NATIVE.EXE beep/BEEP.EXE tone/TONE.EXE
+    modes/MODES.EXE grdemo/GRDEMO.EXE charts/CHARTS.EXE mandel/MANDEL.EXE native/NATIVE.EXE plasma/PLASMA.EXE
+    fire/FIRE.EXE
+    beep/BEEP.EXE tone/TONE.EXE
     resolve/RESOLVE.EXE tcpecho/TCPECHO.EXE udpecho/UDPECHO.EXE httpget/HTTPGET.EXE tsrclock/TSRCLOCK.EXE
     wordfreq/WORDFREQ.EXE)
 
