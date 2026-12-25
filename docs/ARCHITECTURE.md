@@ -10909,7 +10909,8 @@ places may move: an FSD keeps no pointer to them, as OS/2 says. The FSD's parts 
   extension and `*.TXT` the last extension of `A.B.TXT`; a `?` at a dot or at the end matches nothing (DOS_QM), so
   `FO??` matches FO, FOO and FOOX and `FO??.TXT` FO.TXT; a dot that `*`, `?` or the end follows also matches the end
   of a name without one (DOS_DOT), so `FOO.*`, `FOO.???` and `FOO.` match FOO; before, `FOO.*` left FOO out and
-  `FO??` left FO out. lib/shell's `shell_wildcard()`, COMMAND.COM's, already matched so and is tested for the same.
+  `FO??` left FO out. lib/shell's `shell_wildcard()`, COMMAND.COM's, already matched so and is tested for the same;
+  SCANDISK's /FRAGMENT pattern now uses `fs_wildcard_match()` rather than a matcher of its own.
   Two quirks of MS-DOS's
   are not taken for long names, as Windows does not take them: its FindFirst matches the 11 bytes of an FCB, so
   characters after a `*` in a part are ignored (`F*O.*` matches FOOX) and `*` alone matches only names without an

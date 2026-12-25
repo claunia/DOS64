@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fs/names.h>
 #include <nls/dbcsfile.h>
 
 #include "scandisk.h"
@@ -928,29 +929,6 @@ typedef struct
     unsigned matched;
 } fragment_search;
 
-/** DOS's wildcards, without regard to case: '*' for any characters, '?' for one; "*.*" is every name. */
-static bool wild_match(const char *pattern, const char *name)
-{
-    if(!strcmp(pattern, "*.*")) pattern = "*";
-
-    for(; *pattern; pattern++, name++)
-    {
-        if(*pattern == '*')
-        {
-            for(const char *rest = name;; rest++)
-            {
-                if(wild_match(pattern + 1, rest)) return true;
-                if(!*rest) return false;
-            }
-        }
-
-        if(!*name || (*pattern != '?' && toupper((unsigned char)*pattern) != toupper((unsigned char)*name)))
-            return false;
-    }
-
-    return !*name;
-}
-
 static void fragment_file(void *context, const char *path, uint8_t attributes, uint64_t size, uint32_t fragments)
 {
     fragment_search *f    = context;
@@ -970,7 +948,7 @@ static void fragment_file(void *context, const char *path, uint8_t attributes, u
         const char *d = f->directory[i];
 
         if(*d && (length ? strlen(d) == length && !dos64_strnicmp(d, path, length) : !strcmp(d, "\\"))) in = true;
-        if(f->pattern[i][0] && wild_match(f->pattern[i], name + 1)) named = true;
+        if(f->pattern[i][0] && fs_wildcard_match(f->pattern[i], name + 1)) named = true;
     }
 
     if(!in || !named) return;
