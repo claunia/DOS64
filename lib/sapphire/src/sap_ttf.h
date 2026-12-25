@@ -54,14 +54,15 @@ extern "C"
     int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
                           sap_colour foreground, sap_colour background);
 
-    /** Draws text with @p attr's effects (NULL: none); the pen's x after it (D269). */
+    /** Draws text with @p attr's effects and rotation (NULL: none); the pen's x after it, or, under a
+     *  rotation, the x just past the rotated block's right edge (D269). */
     int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
                              sap_colour foreground, sap_colour background, const sap_text_attr *attr);
 
     /** Measures @p length bytes of UTF-8 @p text: its width and height in Sapphire pixels. */
     void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w, int *height);
 
-    /** Measures text with @p attr's effects (NULL: none): the ink's extent (D269). */
+    /** Measures text with @p attr's effects and rotation (NULL: none): the rotated block's extent (D269). */
     void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int *w, int *height,
                             const sap_text_attr *attr);
 

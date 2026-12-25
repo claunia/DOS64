@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "sap_draw.h"
+#include "sap_text_xform.h"
 #include "sap_ttf.h"
 
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
@@ -418,8 +419,15 @@ static int effect_dx(unsigned effects, int row, int rows)
     return (effects & SAP_TEXT_ITALIC) ? (rows - 1 - row) / 4 : 0;
 }
 
+/** Draws a Sapphire pixel where the surface's clip allows it. */
+static void put_pixel_clipped(sap_surface *s, int x, int y, sap_colour colour)
+{
+    if(sap_rect_contains(s->clip, x, y)) put_pixel_sap(s, x, y, colour);
+}
+
 static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const uint8_t *mask, const uint8_t *image,
-                      sap_colour foreground, sap_colour background, bool transparent_bg, unsigned effects)
+                      sap_colour foreground, sap_colour background, bool transparent_bg, unsigned effects,
+                      const text_xform *xf)
 {
     int bytes = (width + 7) / 8;
 
@@ -427,7 +435,7 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
     {
         int py = y + row;
 
-        if(py < s->clip.y || py >= s->clip.y + s->clip.h) continue;
+        if(!xf && (py < s->clip.y || py >= s->clip.y + s->clip.h)) continue;
 
         for(int column = 0; column < width; column++)
         {
@@ -435,7 +443,7 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
             uint8_t bit = (uint8_t)(0x80 >> (column & 7));
             size_t  at  = (size_t)row * bytes + column / 8;
 
-            if(px < s->clip.x || px >= s->clip.x + s->clip.w) continue;
+            if(!xf && (px < s->clip.x || px >= s->clip.x + s->clip.w)) continue;
 
             if(mask && !(mask[at] & bit)) continue;
 
@@ -450,13 +458,39 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
 
                 int tx = px + effect_dx(effects, row, rows);
 
-                if(tx < s->clip.x + s->clip.w)
-                    put_pixel_sap(s, tx, py, foreground);
-                if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
-                    put_pixel_sap(s, tx + 1, py, foreground);
+                if(xf)
+                {
+                    int sx, sy;
+
+                    text_map(xf, tx, py, &sx, &sy);
+                    put_pixel_clipped(s, sx, sy, foreground);
+
+                    if(effects & SAP_TEXT_BOLD)
+                    {
+                        text_map(xf, tx + 1, py, &sx, &sy);
+                        put_pixel_clipped(s, sx, sy, foreground);
+                    }
+                }
+                else
+                {
+                    if(tx < s->clip.x + s->clip.w)
+                        put_pixel_sap(s, tx, py, foreground);
+                    if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
+                        put_pixel_sap(s, tx + 1, py, foreground);
+                }
             }
             else if(!transparent_bg)
-                put_pixel_sap(s, px, py, background);
+            {
+                if(xf)
+                {
+                    int sx, sy;
+
+                    text_map(xf, px, py, &sx, &sy);
+                    put_pixel_clipped(s, sx, sy, background);
+                }
+                else
+                    put_pixel_sap(s, px, py, background);
+            }
         }
     }
 }
@@ -475,19 +509,19 @@ static bool atlas_bit_at(const uint8_t *atlas, int stride, int col0, int width, 
 
 static void draw_atlas_bits(sap_surface *s, int x, int y, const uint8_t *atlas, int stride, int col0, int width,
                             int rows, sap_colour foreground, sap_colour background, bool transparent_bg,
-                            unsigned effects)
+                            unsigned effects, const text_xform *xf)
 {
     for(int row = 0; row < rows; row++)
     {
         int py = y + row;
 
-        if(py < s->clip.y || py >= s->clip.y + s->clip.h) continue;
+        if(!xf && (py < s->clip.y || py >= s->clip.y + s->clip.h)) continue;
 
         for(int column = 0; column < width; column++)
         {
             int px = x + column;
 
-            if(px < s->clip.x || px >= s->clip.x + s->clip.w) continue;
+            if(!xf && (px < s->clip.x || px >= s->clip.x + s->clip.w)) continue;
 
             if(atlas_bit_at(atlas, stride, col0, width, rows, column, row))
             {
@@ -500,13 +534,39 @@ static void draw_atlas_bits(sap_surface *s, int x, int y, const uint8_t *atlas, 
 
                 int tx = px + effect_dx(effects, row, rows);
 
-                if(tx < s->clip.x + s->clip.w)
-                    put_pixel_sap(s, tx, py, foreground);
-                if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
-                    put_pixel_sap(s, tx + 1, py, foreground);
+                if(xf)
+                {
+                    int sx, sy;
+
+                    text_map(xf, tx, py, &sx, &sy);
+                    put_pixel_clipped(s, sx, sy, foreground);
+
+                    if(effects & SAP_TEXT_BOLD)
+                    {
+                        text_map(xf, tx + 1, py, &sx, &sy);
+                        put_pixel_clipped(s, sx, sy, foreground);
+                    }
+                }
+                else
+                {
+                    if(tx < s->clip.x + s->clip.w)
+                        put_pixel_sap(s, tx, py, foreground);
+                    if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
+                        put_pixel_sap(s, tx + 1, py, foreground);
+                }
             }
             else if(!transparent_bg)
-                put_pixel_sap(s, px, py, background);
+            {
+                if(xf)
+                {
+                    int sx, sy;
+
+                    text_map(xf, px, py, &sx, &sy);
+                    put_pixel_clipped(s, sx, sy, background);
+                }
+                else
+                    put_pixel_sap(s, px, py, background);
+            }
         }
     }
 }
@@ -522,8 +582,9 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
 {
     if(!font || !text || length == 0) return x;
 
-    unsigned effects = attr ? attr->effects : 0;
-    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects  = attr ? attr->effects : 0;
+    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
+    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
         return sap_ttf_draw_text_ex(font->ttf, s, x, y, text, length, foreground, background, attr);
@@ -533,6 +594,64 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
     bool transparent = background.a == 0;
     int  x_start     = x;
     int  height      = font->bitmap->height;
+
+    /* A rotated block turns about its top-left corner, which stays at (@p x, @p y) (D269): the unrotated
+     *  ink is measured first, and every pixel is drawn through the rotation's map. */
+    if(rotation)
+    {
+        int a = 0, h = 0;
+
+        /* The block's unrotated extent: the measure with the rotation masked out (D269). */
+        sap_text_attr unrotated = {effects, 0};
+        sap_font_measure_ex(font, text, length, &a, &h, &unrotated);
+
+        text_xform xf = {x, y, a, h, rotation};
+        int        off = 0;
+
+        if(font->bitmap->widths)
+        {
+            const sap_bitmap_font *bm = font->bitmap;
+
+            for(size_t i = 0; i < length; i++)
+            {
+                int c = (uint8_t)text[i];
+
+                if(c < bm->first || c > bm->last) continue;
+
+                int idx = c - bm->first;
+                int col = 0;
+
+                for(int k = 0; k < idx; k++) col += bm->widths[k];
+
+                draw_atlas_bits(s, off, 0, bm->glyphs, bm->stride, col, bm->widths[idx], bm->height, foreground,
+                                background, transparent, effects, &xf);
+
+                off += bm->widths[idx] + bold;
+            }
+        }
+        else
+        {
+            for(size_t i = 0; i < length; i++, off += 8 + bold)
+                draw_bits(s, off, 0, 8, font->bitmap->height, NULL,
+                          font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground,
+                          background, transparent, effects, &xf);
+        }
+
+        /* The underline turns with the text: under it at 0, at its left at 90, over it at 180, at its
+         *  right at 270 (D269). */
+        if((effects & SAP_TEXT_UNDERLINED) && off > 0)
+        {
+            switch(rotation)
+            {
+                case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x, y, off, foreground);                 break;
+                case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x + a - off, y, off, foreground);       break;
+                case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x + h - 1, y + a - off, off, foreground); break;
+                default: break;
+            }
+        }
+
+        return x + ((rotation & 1u) ? h : a);
+    }
 
     /* A proportional font: each character's cell is drawn from the atlas and the pen advances by its width.
      *  Characters outside the font's range are skipped, in drawing and in measuring alike. */
@@ -552,7 +671,7 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
             for(int k = 0; k < idx; k++) col += bm->widths[k];
 
             draw_atlas_bits(s, x, y, bm->glyphs, bm->stride, col, bm->widths[idx], bm->height, foreground,
-                            background, transparent, effects);
+                            background, transparent, effects, NULL);
 
             x += bm->widths[idx] + bold;
         }
@@ -562,7 +681,7 @@ int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const c
         for(size_t i = 0; i < length; i++, x += 8 + bold)
             draw_bits(s, x, y, 8, font->bitmap->height, NULL,
                       font->bitmap->glyphs + (size_t)(uint8_t)text[i] * font->bitmap->height, foreground, background,
-                      transparent, effects);
+                      transparent, effects, NULL);
     }
 
     /* The underline: a line under the text, in the ink's colour (D269). */
@@ -585,8 +704,9 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
 
     if(!font) return;
 
-    unsigned effects = attr ? attr->effects : 0;
-    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects  = attr ? attr->effects : 0;
+    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
+    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
     {
@@ -613,18 +733,37 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
         /* The italic's shear reaches past the last advance. */
         if(effects & SAP_TEXT_ITALIC) width += (bm->height - 1) / 4;
 
-        if(w) *w = width;
-        if(h) *h = font->height;
+        /* A quarter turn swaps the block's width and height (D269). */
+        if(rotation & 1u)
+        {
+            if(w) *w = font->height;
+            if(h) *h = width;
+        }
+        else
+        {
+            if(w) *w = width;
+            if(h) *h = font->height;
+        }
         return;
     }
 
-    if(w) *w = (int)length * (8 + bold) + ((effects & SAP_TEXT_ITALIC) ? (font->height - 1) / 4 : 0);
-    if(h) *h = font->height;
+    int width = (int)length * (8 + bold) + ((effects & SAP_TEXT_ITALIC) ? (font->height - 1) / 4 : 0);
+
+    if(rotation & 1u)
+    {
+        if(w) *w = font->height;
+        if(h) *h = width;
+    }
+    else
+    {
+        if(w) *w = width;
+        if(h) *h = font->height;
+    }
 }
 
 void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground, sap_colour background)
 {
-    draw_bits(s, x, y, b->width, b->height, b->mask, b->image, foreground, background, background.a == 0, 0);
+    draw_bits(s, x, y, b->width, b->height, b->mask, b->image, foreground, background, background.a == 0, 0, NULL);
 }
 
 void sap_draw_blit(sap_surface *dst, int x, int y, const sap_surface *src, sap_rect r)

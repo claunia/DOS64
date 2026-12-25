@@ -1051,4 +1051,168 @@ TEST(SapphireDrawEffects, MeasureExIncludesTheEffects)
     EXPECT_EQ(w, 8 + 1 + (8 - 1) / 4);
 }
 
+/* ----- The right-angle rotations (D269), on a fixed 8x8 bitmap font. */
+
+TEST(SapphireDrawRotation, Rotate90TurnsTheBlockAboutItsTopLeft)
+{
+    /* One ink pixel at the unrotated block's top-left; a quarter turn clockwise sends it to the
+     *  block's top-right. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, SAP_TEXT_ROTATE_90};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8) << "a quarter turn returns the x past the rotated block's right edge";
+    EXPECT_EQ(t.At(9, 2), SAP_RED) << "the top-left ink pixel turns to the top-right";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+}
+
+TEST(SapphireDrawRotation, Rotate180TurnsTheBlockUpsideDown)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, SAP_TEXT_ROTATE_180};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8);
+    EXPECT_EQ(t.At(9, 9), SAP_RED) << "the top-left ink pixel turns to the bottom-right";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+}
+
+TEST(SapphireDrawRotation, Rotate270TurnsTheBlockTheOtherWay)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, SAP_TEXT_ROTATE_270};
+    RgbaSurface          t;
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8);
+    EXPECT_EQ(t.At(2, 9), SAP_RED) << "the top-left ink pixel turns to the bottom-left";
+    EXPECT_EQ(t.At(2, 2), unset);
+    EXPECT_EQ(t.Count(SAP_RED), 1);
+}
+
+TEST(SapphireDrawRotation, Rotate90ReadsTopToBottom)
+{
+    /* Two characters, each with an ink pixel at its cell's top-left: at 90 they stack downwards. */
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        attr{0, SAP_TEXT_ROTATE_90};
+    RgbaSurface          t;
+    sap_colour           none = {0, 0, 0, 0};
+
+    int end = sap_draw_text_ex(&t.s, &font, 2, 2, "AA", 2, SAP_RED, none, &attr);
+
+    EXPECT_EQ(end, 2 + 8) << "the block is the font's height wide";
+    EXPECT_EQ(t.At(9, 2), SAP_RED) << "the first character's ink";
+    EXPECT_EQ(t.At(9, 10), SAP_RED) << "the second character's ink, one advance below";
+    EXPECT_EQ(t.Count(SAP_RED), 2);
+}
+
+TEST(SapphireDrawRotation, MeasureExSwapsTheBlockDimensions)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    int                  w = 0, h = 0;
+
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, nullptr);
+    EXPECT_EQ(w, 16);
+    EXPECT_EQ(h, 8);
+
+    sap_text_attr r90{0, SAP_TEXT_ROTATE_90};
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, &r90);
+    EXPECT_EQ(w, 8) << "a quarter turn swaps the block's width and height";
+    EXPECT_EQ(h, 16);
+
+    sap_text_attr r180{0, SAP_TEXT_ROTATE_180};
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, &r180);
+    EXPECT_EQ(w, 16);
+    EXPECT_EQ(h, 8);
+
+    sap_text_attr r270{0, SAP_TEXT_ROTATE_270};
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, &r270);
+    EXPECT_EQ(w, 8);
+    EXPECT_EQ(h, 16);
+
+    /* The effects compose with the rotation: bold widens the unrotated ink, which the quarter turn
+     *  becomes the height. */
+    sap_text_attr bold90{SAP_TEXT_BOLD, SAP_TEXT_ROTATE_90};
+    sap_font_measure_ex(&font, "AA", 2, &w, &h, &bold90);
+    EXPECT_EQ(w, 8);
+    EXPECT_EQ(h, 18);
+}
+
+TEST(SapphireDrawRotation, UnderlineTurnsWithTheText)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_colour           unset = {0x55, 0x55, 0x55, 0x55};
+    sap_colour           none  = {0, 0, 0, 0};
+
+    /* At 90 the underline runs down the block's left edge. */
+    {
+        sap_text_attr attr{SAP_TEXT_UNDERLINED, SAP_TEXT_ROTATE_90};
+        RgbaSurface   t;
+
+        sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+        EXPECT_EQ(t.At(2, 2), SAP_RED);
+        EXPECT_EQ(t.At(2, 9), SAP_RED) << "the line runs down the left edge";
+        EXPECT_EQ(t.At(2, 10), unset);
+        EXPECT_EQ(t.At(3, 5), unset);
+    }
+
+    /* At 180 it runs along the block's top edge. */
+    {
+        sap_text_attr attr{SAP_TEXT_UNDERLINED, SAP_TEXT_ROTATE_180};
+        RgbaSurface   t;
+
+        sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+        EXPECT_EQ(t.At(2, 2), SAP_RED);
+        EXPECT_EQ(t.At(9, 2), SAP_RED) << "the line runs along the top edge";
+        EXPECT_EQ(t.At(10, 2), unset);
+        EXPECT_EQ(t.At(5, 3), unset);
+    }
+
+    /* At 270 it runs down the block's right edge. */
+    {
+        sap_text_attr attr{SAP_TEXT_UNDERLINED, SAP_TEXT_ROTATE_270};
+        RgbaSurface   t;
+
+        sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
+
+        EXPECT_EQ(t.At(9, 2), SAP_RED);
+        EXPECT_EQ(t.At(9, 9), SAP_RED) << "the line runs down the right edge";
+        EXPECT_EQ(t.At(9, 10), unset);
+        EXPECT_EQ(t.At(8, 5), unset);
+    }
+}
+
 }  // namespace

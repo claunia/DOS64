@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "sap_gpos.h"
+#include "sap_text_xform.h"
 
 /* stb_truetype's internal assertions fire on floating-point rounding in its rasterizer even for
  *  sound fonts (its own comments say so); a bad font is refused by sap_ttf_check() instead, so the
@@ -265,13 +266,29 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
 {
     if(!font || !s || !text || length == 0) return x;
 
-    unsigned effects = attr ? attr->effects : 0;
-    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects  = attr ? attr->effects : 0;
+    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
+    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
     bool transparent = background.a == 0;
     size_t pos = 0;
     uint16_t prev = 0;
     bool have_prev = false;
     int  x_start = x;
+
+    /* A rotated block turns about its top-left corner, which stays at (@p x, @p y) (D269): the unrotated
+     *  ink is measured first, and every pixel is drawn through the rotation's map. */
+    text_xform xf = {x, y, 0, 0, rotation};
+
+    if(rotation)
+    {
+        int a = 0, h = 0;
+
+        /* The block's unrotated extent: the measure with the rotation masked out (D269). */
+        sap_text_attr unrotated = {effects, 0};
+        sap_ttf_measure_ex(font, text, length, &a, &h, &unrotated);
+        xf.a = a;
+        xf.h = h;
+    }
 
     while(pos < length)
     {
@@ -308,31 +325,38 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
                                      glyph_bit(g, col - 1, row), glyph_bit(g, col + 1, row)))
                         continue;
 
-                    int tx = px + effect_dx(effects, row, g->h);
+                    sap_colour c;
 
                     if(transparent)
-                    {
                         /* Grey edges over what is there: the foreground at the glyph's coverage,
                          *  which the surface's replace mode blends in. */
-                        sap_draw_pixel(s, tx, py,
-                                       (sap_colour){foreground.r, foreground.g, foreground.b,
-                                                    (uint8_t)((unsigned)foreground.a * alpha / 255)});
-                        if(effects & SAP_TEXT_BOLD)
-                            sap_draw_pixel(s, tx + 1, py,
-                                           (sap_colour){foreground.r, foreground.g, foreground.b,
-                                                        (uint8_t)((unsigned)foreground.a * alpha / 255)});
-                    }
+                        c = (sap_colour){foreground.r, foreground.g, foreground.b,
+                                         (uint8_t)((unsigned)foreground.a * alpha / 255)};
                     else
                     {
                         /* Grey edges between the foreground and the background, by the coverage. */
                         unsigned a = alpha, inv = 255 - alpha;
 
-                        sap_colour c = {(uint8_t)((foreground.r * a + background.r * inv) / 255),
-                                        (uint8_t)((foreground.g * a + background.g * inv) / 255),
-                                        (uint8_t)((foreground.b * a + background.b * inv) / 255),
-                                        (uint8_t)((foreground.a * a + background.a * inv) / 255)};
-                        sap_draw_pixel(s, tx, py, c);
-                        if(effects & SAP_TEXT_BOLD) sap_draw_pixel(s, tx + 1, py, c);
+                        c = (sap_colour){(uint8_t)((foreground.r * a + background.r * inv) / 255),
+                                         (uint8_t)((foreground.g * a + background.g * inv) / 255),
+                                         (uint8_t)((foreground.b * a + background.b * inv) / 255),
+                                         (uint8_t)((foreground.a * a + background.a * inv) / 255)};
+                    }
+
+                    int ux = px + effect_dx(effects, row, g->h), uy = py;
+                    int sx = ux, sy = uy;
+
+                    if(rotation) text_map(&xf, ux - x_start, uy - y, &sx, &sy);
+
+                    sap_draw_pixel(s, sx, sy, c);
+
+                    if(effects & SAP_TEXT_BOLD)
+                    {
+                        int bsx = ux + 1, bsy = uy;
+
+                        if(rotation) text_map(&xf, ux + 1 - x_start, uy - y, &bsx, &bsy);
+
+                        sap_draw_pixel(s, bsx, bsy, c);
                     }
                 }
         }
@@ -342,11 +366,26 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
         have_prev = true;
     }
 
-    /* The underline: a line under the text, in the ink's colour (D269). */
+    /* The underline: a line under the text, in the ink's colour; it turns with the text (D269). */
     if(effects & SAP_TEXT_UNDERLINED)
-        sap_draw_hline(s, x_start, y + font->ascent - font->descent - 1, x - x_start, foreground);
+    {
+        int u = x - x_start;
 
-    return x;
+        if(rotation && u > 0)
+        {
+            switch(rotation)
+            {
+                case SAP_TEXT_ROTATE_90:  sap_draw_vline(s, x_start, y, u, foreground);                           break;
+                case SAP_TEXT_ROTATE_180: sap_draw_hline(s, x_start + xf.a - u, y, u, foreground);                 break;
+                case SAP_TEXT_ROTATE_270: sap_draw_vline(s, x_start + xf.h - 1, y + xf.a - u, u, foreground);     break;
+                default: break;
+            }
+        }
+        else if(!rotation)
+            sap_draw_hline(s, x_start, y + font->ascent - font->descent - 1, u, foreground);
+    }
+
+    return rotation ? x_start + ((rotation & 1u) ? xf.h : xf.a) : x;
 }
 
 void sap_ttf_measure(sap_ttf_font *font, const char *text, size_t length, int *w, int *height)
@@ -364,8 +403,9 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
         return;
     }
 
-    unsigned effects = attr ? attr->effects : 0;
-    int      bold    = (effects & SAP_TEXT_BOLD) ? 1 : 0;
+    unsigned effects  = attr ? attr->effects : 0;
+    unsigned rotation = attr ? (attr->rotation & 3u) : 0u;
+    int      bold     = (effects & SAP_TEXT_BOLD) ? 1 : 0;
 
     int width = 0;
     size_t pos = 0;
@@ -397,6 +437,17 @@ void sap_ttf_measure_ex(sap_ttf_font *font, const char *text, size_t length, int
     /* The italic's shear reaches past the last advance. */
     if(effects & SAP_TEXT_ITALIC) width += (font->ascent - font->descent - 1) / 4;
 
-    if(w) *w = width;
-    if(height) *height = font->ascent - font->descent;
+    /* A quarter turn swaps the block's width and height (D269). */
+    int h = font->ascent - font->descent;
+
+    if(rotation & 1u)
+    {
+        if(w) *w = h;
+        if(height) *height = width;
+    }
+    else
+    {
+        if(w) *w = width;
+        if(height) *height = h;
+    }
 }

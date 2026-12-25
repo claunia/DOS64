@@ -153,9 +153,11 @@ extern "C"
     int sap_draw_text(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background);
 
-    /** Draws text with @p attr's effects (NULL: none), and returns the pen's x after it. The effects style
-     *  the ink; the ink can reach past the returned x (italic), so measure with sap_font_measure_ex for
-     *  the ink's extent (D269). */
+    /** Draws text with @p attr's effects and rotation (NULL: none), and returns the pen's x after it. The
+     *  effects style the ink; the ink can reach past the returned x (italic), so measure with
+     *  sap_font_measure_ex for the ink's extent (D269). A rotation turns the text block about its
+     *  top-left corner, which stays at (@p x, @p y); the call then returns the x just past the rotated
+     *  block's right edge. */
     int sap_draw_text_ex(sap_surface *s, const sap_font *font, int x, int y, const char *text, size_t length,
                          sap_colour foreground, sap_colour background, const sap_text_attr *attr);
 
@@ -163,8 +165,8 @@ extern "C"
      *  Either output may be NULL. */
     void sap_font_measure(const sap_font *font, const char *text, size_t length, int *w, int *h);
 
-    /** Measures text with @p attr's effects (NULL: none): the ink's extent, so it bounds what
-     *  sap_draw_text_ex plots (D269). Either output may be NULL. */
+    /** Measures text with @p attr's effects and rotation (NULL: none): the rotated block's extent, so it
+     *  bounds what sap_draw_text_ex plots (D269). Either output may be NULL. */
     void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, int *w, int *h,
                              const sap_text_attr *attr);
 

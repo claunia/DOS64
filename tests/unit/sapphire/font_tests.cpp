@@ -1375,3 +1375,162 @@ TEST_F(SapphireFontEffects, MeasureExIncludesTheEffects)
     sap_ttf_measure_ex(font, "AA", 2, &w, &h, nullptr);
     EXPECT_EQ(w, w_plain) << "a null attribute measures as the plain call";
 }
+
+/* ----- The right-angle rotations (D269) on an outline font. */
+
+class SapphireFontRotation : public ::testing::Test
+{
+protected:
+    std::vector<unsigned char> font_data;
+    sap_ttf_font              *font = nullptr;
+
+    void SetUp() override
+    {
+        font_data = load_font("Arimo-Regular.ttf");
+        if(!font_data.empty())
+            font = sap_ttf_init(font_data.data(), font_data.size(), 16.0f);
+    }
+
+    void TearDown() override
+    {
+        if(font) sap_ttf_free(font);
+    }
+
+    static sap_colour white() { return sap_colour{0xFF, 0xFF, 0xFF, 0xFF}; }
+    static sap_colour none()  { return sap_colour{0, 0, 0, 0}; }
+
+    static int ink_count(const TestSurface &ts)
+    {
+        int n = 0;
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0) n++;
+        return n;
+    }
+};
+
+TEST_F(SapphireFontRotation, MeasureExSwapsTheBlockDimensions)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0, w = 0, h = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    sap_text_attr r90{0, SAP_TEXT_ROTATE_90};
+    sap_ttf_measure_ex(font, "A", 1, &w, &h, &r90);
+    EXPECT_EQ(w, h0) << "a quarter turn swaps the block's width and height";
+    EXPECT_EQ(h, w0);
+
+    sap_text_attr r180{0, SAP_TEXT_ROTATE_180};
+    sap_ttf_measure_ex(font, "A", 1, &w, &h, &r180);
+    EXPECT_EQ(w, w0);
+    EXPECT_EQ(h, h0);
+
+    sap_text_attr r270{0, SAP_TEXT_ROTATE_270};
+    sap_ttf_measure_ex(font, "A", 1, &w, &h, &r270);
+    EXPECT_EQ(w, h0);
+    EXPECT_EQ(h, w0);
+}
+
+TEST_F(SapphireFontRotation, RotationPreservesTheInk)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    TestSurface plain;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+    int plain_ink = ink_count(plain);
+    ASSERT_GT(plain_ink, 0);
+
+    struct
+    {
+        unsigned rotation;
+        int      bw, bh;  /* the rotated block's width and height */
+    } cases[3] = {
+        {SAP_TEXT_ROTATE_90, h0, w0},
+        {SAP_TEXT_ROTATE_180, w0, h0},
+        {SAP_TEXT_ROTATE_270, h0, w0},
+    };
+
+    for(const auto &c : cases)
+    {
+        TestSurface   ts;
+        sap_text_attr attr{0, c.rotation};
+
+        int end = sap_ttf_draw_text_ex(font, &ts.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+        EXPECT_EQ(ink_count(ts), plain_ink) << "rotation moves ink, it does not lose it";
+        EXPECT_EQ(end, 2 + c.bw) << "the x past the rotated block's right edge";
+
+        /* Every ink pixel lies inside the measured block. */
+        for(int y = 0; y < TestSurface::height; y++)
+            for(int x = 0; x < TestSurface::width; x++)
+                if(ts.get_pixel(x, y).r != 0)
+                {
+                    EXPECT_GE(x, 2);
+                    EXPECT_LT(x, 2 + c.bw);
+                    EXPECT_GE(y, 2);
+                    EXPECT_LT(y, 2 + c.bh);
+                }
+    }
+}
+
+TEST_F(SapphireFontRotation, Rotate180MirrorsThePlainDraw)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    TestSurface plain, rotated;
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "A", 1, white(), none());
+
+    sap_text_attr attr{0, SAP_TEXT_ROTATE_180};
+    sap_ttf_draw_text_ex(font, &rotated.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    /* A half turn maps the block offset (dx, dy) to (a-1-dx, h-1-dy): the plain image mirrored
+     *  both ways within the block, pixel for pixel, coverage included. */
+    for(int y = 0; y < TestSurface::height; y++)
+        for(int x = 0; x < TestSurface::width; x++)
+        {
+            sap_colour p = plain.get_pixel(x, y);
+
+            if(p.r == 0) continue;
+
+            int mx = 2 + (w0 - 1) - (x - 2);
+            int my = 2 + (h0 - 1) - (y - 2);
+
+            ASSERT_GE(mx, 0);
+            ASSERT_LT(mx, TestSurface::width);
+            ASSERT_GE(my, 0);
+            ASSERT_LT(my, TestSurface::height);
+
+            sap_colour r = rotated.get_pixel(mx, my);
+
+            EXPECT_EQ(r.r, p.r) << "pixel (" << x << "," << y << ") mirrors to (" << mx << "," << my << ")";
+            EXPECT_EQ(r.g, p.g);
+            EXPECT_EQ(r.b, p.b);
+        }
+}
+
+TEST_F(SapphireFontRotation, UnderlineTurnsWithTheText)
+{
+    ASSERT_NE(font, nullptr);
+
+    int w0 = 0, h0 = 0;
+    sap_ttf_measure(font, "A", 1, &w0, &h0);
+
+    /* At 90 the underline runs down the block's left edge, as long as the text's advance; 'A' has
+     *  no descender, so no glyph ink shares that column. */
+    TestSurface   ts;
+    sap_text_attr attr{SAP_TEXT_UNDERLINED, SAP_TEXT_ROTATE_90};
+
+    int end = sap_ttf_draw_text_ex(font, &ts.surface, 2, 2, "A", 1, white(), none(), &attr);
+
+    EXPECT_EQ(end, 2 + h0);
+    EXPECT_NE(ts.get_pixel(2, 2).r, 0);
+    EXPECT_NE(ts.get_pixel(2, 2 + w0 - 1).r, 0) << "the line runs down the left edge";
+    EXPECT_EQ(ts.get_pixel(2, 2 + w0).r, 0) << "the line stops at the pen's end";
+}

@@ -67,10 +67,19 @@ extern "C"
     #define SAP_TEXT_UNDERLINED 0x08u  ///< A line under the text.
     #define SAP_TEXT_OUTLINED   0x10u  ///< Hollow: only the ink's edge pixels are plotted.
 
-    /** Attributes for the _ex text calls (D269). NULL means the defaults: no effects. */
+    /** The right-angle rotations (D269), as GEM's vst_rotation gave them in tenths of degrees: quarter
+     *  turns clockwise, for sap_text_attr's rotation. The text block turns about its top-left corner,
+     *  which stays where the caller put it. */
+    #define SAP_TEXT_ROTATE_0   0u  ///< No rotation.
+    #define SAP_TEXT_ROTATE_90  1u  ///< A quarter turn clockwise: the text reads top to bottom.
+    #define SAP_TEXT_ROTATE_180 2u  ///< Half a turn: the text reads right to left, upside down.
+    #define SAP_TEXT_ROTATE_270 3u  ///< Three quarter turns clockwise: the text reads bottom to top.
+
+    /** Attributes for the _ex text calls (D269). NULL means the defaults: no effects, no rotation. */
     typedef struct
     {
-        unsigned effects;  ///< A bitmask of SAP_TEXT_*.
+        unsigned effects;   ///< A bitmask of SAP_TEXT_*.
+        unsigned rotation;  ///< A SAP_TEXT_ROTATE_* value: quarter turns clockwise.
     } sap_text_attr;
 
     /** The header of a Sapphire bitmap font file (.SBF, D269), little-endian and 32 bytes, followed by the
