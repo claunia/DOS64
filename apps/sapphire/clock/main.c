@@ -59,6 +59,8 @@
 
 static sap_handle  *the_sap;
 static sap_surface *the_screen;
+static sap_font    *the_font;
+static uint8_t      font_data[256 * 16];
 static int          origin_x, origin_y;
 static int          screen_w, screen_h;
 
@@ -151,7 +153,7 @@ static void draw_clock(void)
 
     /* The title. */
     sap_draw_fill(h, s, (sap_rect){cx + 2, cy + 2, CLOCK_W - 4, 20}, SAP_BLUE);
-    sap_draw_text(h, s, NULL, cx + 8, cy + 5, "Clock", 5, SAP_WHITE, SAP_BLUE);
+    sap_draw_text(h, s, the_font, cx + 8, cy + 5, "Clock", 5, SAP_WHITE, SAP_BLUE);
 
     int content_y = cy + 30;
     int content_h = CLOCK_H - 40;
@@ -160,14 +162,14 @@ static void draw_clock(void)
     sap_rect mode = {cx + 8, content_y, MODE_W, 20};
     sap_draw_fill(h, s, mode, SAP_WHITE);
     sap_draw_frame(h, s, mode, 1, SAP_BLACK);
-    sap_draw_text(h, s, NULL, mode.x + 8, mode.y + 4, alarm_mode ? "A" : "C", 1, SAP_BLACK, SAP_WHITE);
+    sap_draw_text(h, s, the_font, mode.x + 8, mode.y + 4, alarm_mode ? "A" : "C", 1, SAP_BLACK, SAP_WHITE);
 
     /* The time. */
     sap_rect time_r = {cx + 8 + MODE_W + 4, content_y, CLOCK_W - 16 - MODE_W - NOTE_W - 8, 20};
     sap_draw_fill(h, s, time_r, SAP_LIGHT_GREEN);
     sap_draw_frame(h, s, time_r, 1, SAP_BLACK);
     int tw = (int)strlen(time_str) * 8;
-    sap_draw_text(h, s, NULL, time_r.x + (time_r.w - tw) / 2, time_r.y + 4, time_str, strlen(time_str), SAP_BLACK,
+    sap_draw_text(h, s, the_font, time_r.x + (time_r.w - tw) / 2, time_r.y + 4, time_str, strlen(time_str), SAP_BLACK,
                   SAP_LIGHT_GREEN);
 
     /* The alarm note: an eighth note, dimmed while the alarm is off. */
@@ -189,7 +191,7 @@ static void draw_clock(void)
     sap_draw_fill(h, s, date, SAP_LIGHT_CYAN);
     sap_draw_frame(h, s, date, 1, SAP_BLACK);
     int dw = (int)strlen(date_str) * 8;
-    sap_draw_text(h, s, NULL, date.x + (date.w - dw) / 2, date.y + (date.h - 16) / 2, date_str, strlen(date_str),
+    sap_draw_text(h, s, the_font, date.x + (date.w - dw) / 2, date.y + (date.h - 16) / 2, date_str, strlen(date_str),
                   SAP_BLACK, SAP_LIGHT_CYAN);
 
     /* The field highlight. */
@@ -281,6 +283,16 @@ int app_main(void)
     the_screen = sap_draw_screen(h);
 
     if(!the_screen)
+    {
+        sap_exit(h);
+        return 1;
+    }
+
+    /* Upload the 8x16 font for text. */
+    dos64_video_get_font(16, font_data);
+    the_font = sap_font_upload(h, 16, font_data);
+
+    if(!the_font)
     {
         sap_exit(h);
         return 1;
@@ -385,6 +397,7 @@ int app_main(void)
         }
     }
 
+    sap_font_free(h, the_font);
     sap_exit(h);
     return 0;
 }
