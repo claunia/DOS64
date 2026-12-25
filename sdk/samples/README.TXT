@@ -153,7 +153,8 @@ PCIDEVS   The PCI functions with their IDs, classes, BARs and interrupts,
           and their names from \DOS64\SYSINFO.IDS.
           dos64_get_pci_function, dos64_get_pci_config.
 BTDEVS    The Bluetooth controllers and the devices they heard or paired,
-          with their kinds and signals; /S[:seconds] scans first.
+          with their kinds, signals and battery levels; /S[:seconds]
+          scans first.
           dos64_bluetooth_controller_info, dos64_bluetooth_scan,
           dos64_bluetooth_scanning, dos64_bluetooth_devices.
 POWER     The power source, the batteries' charge and state and the power

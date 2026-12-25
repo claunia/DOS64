@@ -9,10 +9,10 @@
 /**
  * @file btdevs.c
  * @brief The Bluetooth controllers, and the devices each heard and those paired with it: each device's address, name,
- * kind, signal, and whether it is paired, connected and encrypted.
+ * kind, signal, battery level, and whether it is paired, connected and encrypted.
  *
  * BTDEVS lists what the controllers know; BTDEVS /S[:seconds] scans first, for 10 seconds unless told, for the
- * devices in range. DOS64 does not tell a device's battery level, which the program would show beside its kind.
+ * devices in range. A paired device's battery level is the last it told: the program says when it is not connected.
  */
 
 #include <stdio.h>
@@ -54,6 +54,12 @@ static void list_devices(unsigned index)
                d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED ? ", paired" : "",
                d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED ? ", connected" : "",
                d->flags & DOS64_BLUETOOTH_DEVICE_ENCRYPTED ? ", encrypted" : "");
+
+        // The battery's level holds only when the device told one, since DOS64 started; one that is not connected
+        // now told it before it went.
+        if(d->flags & DOS64_BLUETOOTH_DEVICE_BATTERY)
+            printf("    Battery at %u%%%s\n", d->battery,
+                   d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED ? "" : ", when it was last connected");
 
         // The signal and the age hold only for a device heard since the controller was turned on.
         if(d->flags & DOS64_BLUETOOTH_DEVICE_HEARD)

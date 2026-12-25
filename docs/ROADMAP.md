@@ -2541,7 +2541,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
 - [x] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
-- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
+- [x] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [x] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [x] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS

@@ -121,7 +121,7 @@ do, without a warning. Then it runs each, its output on COM1, the keys sent thro
 Then the sound: QEMU's WAV file must hold 400 Hz for two seconds or more, from `BEEP`, `TONE` and `WAVPLAY`, and TONE's
 423.8 and 211.9 Hz. Once every check has passed, the disk goes, and `serial.log` and `audio.wav` stay in
 `build/uefi-debug/lemu/m33-sound`. Not checked: a joystick's axes and buttons as they move, as QEMU has no USB joystick
-and the host's devices are left alone, and a Bluetooth device's battery level, which DOS64 does not tell.
+and the host's devices are left alone, and a Bluetooth device's battery level, as QEMU has no Bluetooth controller.
 
 ## Network, TSRs and drivers: `netdrv.sh`
 
