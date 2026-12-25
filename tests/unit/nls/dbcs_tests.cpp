@@ -192,6 +192,11 @@ TEST(Dbcs, Conversions)
     EXPECT_EQ(encode(932, nullptr, U"日"), "");
     EXPECT_EQ(encode(437, &cp932, U"日"), "");
 
+    // A double-byte code page spells the names its pairs hold, and not those of another script.
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(932), &cp932, "\xE6\x97\xA5\xE6\x9C\xAC.txt", 10));
+    EXPECT_FALSE(nls_codepage_spells_utf8(nls_codepage_find(932), &cp932, "\xEA\xB0\x80", 3));  // 가
+    EXPECT_FALSE(nls_codepage_spells_utf8(nls_codepage_find(932), nullptr, "\xE6\x97\xA5", 3)) << "without its pairs";
+
     // Every pair of each code page comes back to itself, and every character back to its pair.
     for(nls_dbcs *dbcs : {&cp932, &cp936, &cp949, &cp950})
     {

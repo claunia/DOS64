@@ -230,6 +230,13 @@ extern "C"
                                     char *out, size_t *count);
 
     /**
+     * Whether a code page spells every character of UTF-8 text, as nls_codepage_encode_utf8() encodes them: a name it
+     * does not spell would be shown with `?` for what it lacks, and could not be typed back, so it is shown by its
+     * 8.3 alias instead (D392). @p dbcs as nls_codepage_encode() takes it. Malformed text is not spelled.
+     */
+    bool nls_codepage_spells_utf8(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length);
+
+    /**
      * Converts @p count bytes of text in a code page, pairs included, to a terminated UTF-8 string, with the registered
      * pairs; a byte that stands for a letter and its marks gives all of them. A 0 byte ends the text.
      * @return The UTF-8 length; it stops before a character that does not fit.

@@ -352,6 +352,30 @@ TEST(CodePage, LettersWithMarksInUtf8)
     EXPECT_EQ((uint8_t)out[0], 0xC6);
 }
 
+TEST(CodePage, NamesACodePageSpells)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437), *cp737 = nls_codepage_find(737);
+    const char          greek[] = "\xCE\x91\xCE\xBB\xCF\x86\xCE\xB1.txt";  // Αλφα.txt
+
+    // A name is spelled when the code page has each of its characters, which a name shown with ? for one is not.
+    EXPECT_TRUE(nls_codepage_spells_utf8(cp437, nullptr, "README.TXT", 10));
+    EXPECT_TRUE(nls_codepage_spells_utf8(cp437, nullptr, "Caf\xC3\xA9.txt", 9));
+    EXPECT_TRUE(nls_codepage_spells_utf8(cp437, nullptr, "", 0));
+    EXPECT_FALSE(nls_codepage_spells_utf8(cp437, nullptr, greek, sizeof(greek) - 1));
+    EXPECT_TRUE(nls_codepage_spells_utf8(cp737, nullptr, greek, sizeof(greek) - 1));
+    EXPECT_FALSE(nls_codepage_spells_utf8(cp437, nullptr, "\xE6\x97\xA5.txt", 7));  // 日.txt
+    EXPECT_FALSE(nls_codepage_spells_utf8(nullptr, nullptr, "a", 1));
+
+    // A letter and its marks where one byte stands for them (D059); a decomposed é is not 437's 82h, which typing it
+    // gives, so it is not spelled.
+    EXPECT_FALSE(nls_codepage_spells_utf8(cp437, nullptr, "Cafe\xCC\x81", 6));
+    EXPECT_TRUE(nls_codepage_spells_utf8(nls_codepage_find(777), nullptr, "a\xCC\xA8\xCC\x81", 5));
+
+    // Malformed text is not.
+    EXPECT_FALSE(nls_codepage_spells_utf8(cp437, nullptr, "\xFF", 1));
+    EXPECT_FALSE(nls_codepage_spells_utf8(cp437, nullptr, "\xC3", 1));
+}
+
 TEST(CodePage, GlyphsTheFontsLeaveOpen)
 {
     // What the fonts DOS64 loads show (D059): 30027's breves, which its layout types with the breve dead key.

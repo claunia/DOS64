@@ -261,6 +261,23 @@ size_t nls_codepage_encode_utf8(const nls_codepage *codepage, const nls_dbcs *db
     return *count ? ends[0] : 0;
 }
 
+bool nls_codepage_spells_utf8(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length)
+{
+    if(!codepage) return false;
+
+    for(size_t at = 0; at < length;)
+    {
+        char   bytes[2];
+        size_t count = 0, used = nls_codepage_encode_utf8(codepage, dbcs, text + at, length - at, bytes, &count);
+
+        if(!used) return false;
+
+        at += used;
+    }
+
+    return true;
+}
+
 size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size_t count, char *out, size_t size)
 {
     size_t n = 0;
