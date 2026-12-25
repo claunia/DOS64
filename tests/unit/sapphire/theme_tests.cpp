@@ -22,6 +22,7 @@
  *        DR DOS 6's eight colour sets), and GEM's VDI colours and dither patterns.
  */
 
+#include <cstdio>
 #include <cstring>
 
 #include <gtest/gtest.h>
@@ -325,6 +326,218 @@ TEST(SapphireThemeGemPattern, DensitiesDiffer)
     for(int a = 1; a <= 8; a++)
         for(int b = a + 1; b <= 8; b++)
             EXPECT_FALSE(*sap_theme_gem_pattern(a) == *sap_theme_gem_pattern(b)) << a << " vs " << b;
+}
+
+/* ----- SAPPHIRE.INI. */
+
+/** Feeds formatted INI text back through sap_theme_ini_pair, line by line. */
+static void parse_ini(sap_theme *theme, const char *text)
+{
+    char buf[SAP_THEME_INI_MAX];
+
+    snprintf(buf, sizeof(buf), "%s", text);
+
+    char *save = nullptr;
+
+    for(char *line = strtok_r(buf, "\r\n", &save); line; line = strtok_r(nullptr, "\r\n", &save))
+    {
+        char *eq = strchr(line, '=');
+
+        ASSERT_NE(eq, nullptr) << "line " << line;
+        *eq = 0;
+        sap_theme_ini_pair(theme, line, eq + 1);
+    }
+}
+
+TEST(SapphireThemeIni, PresetByName)
+{
+    sap_theme t = sap_theme_default();
+    sap_theme want;
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_FREEGEM, &want));
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme", "FreeGEM"), SAP_THEME_INI_PRESET);
+    expect_same_theme(t, want);
+}
+
+TEST(SapphireThemeIni, KeysAndValuesAreCaseInsensitive)
+{
+    sap_theme t = sap_theme_default();
+    sap_theme want;
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_SUNSET, &want));
+    EXPECT_EQ(sap_theme_ini_pair(&t, "theme", "sunset"), SAP_THEME_INI_PRESET);
+    expect_same_theme(t, want);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "THEME.TEXT", "ff0000"), SAP_THEME_INI_FIELD);
+    EXPECT_EQ(t.text, (sap_colour{0xFF, 0x00, 0x00, 0xFF}));
+}
+
+TEST(SapphireThemeIni, CustomLeavesTheThemeAlone)
+{
+    sap_theme t = sap_theme_default();
+    sap_theme want = t;
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme", "Custom"), SAP_THEME_INI_CUSTOM);
+    expect_same_theme(t, want);
+}
+
+TEST(SapphireThemeIni, UnknownPresetNameIsAnError)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme", "NoSuchTheme"), SAP_THEME_INI_ERROR);
+}
+
+TEST(SapphireThemeIni, ScalarField)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Mnemonic", "  12aB34"), SAP_THEME_INI_FIELD);
+    EXPECT_EQ(t.mnemonic, (sap_colour{0x12, 0xAB, 0x34, 0xFF}));
+}
+
+TEST(SapphireThemeIni, PartFieldWithGemDensity)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Desktop", "AAAA00,AAAAAA,4"), SAP_THEME_INI_FIELD);
+    EXPECT_EQ(t.desktop_fg, (sap_colour{0xAA, 0xAA, 0x00, 0xFF}));
+    EXPECT_EQ(t.desktop_bg, SAP_LIGHT_GRAY);
+    EXPECT_EQ(t.desktop_pattern, sap_half);
+}
+
+TEST(SapphireThemeIni, PartFieldWithRawPattern)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Title", "FF0000,00FF00,AA77AADDAA77AADD"), SAP_THEME_INI_FIELD);
+    EXPECT_EQ(t.title_fg, (sap_colour{0xFF, 0x00, 0x00, 0xFF}));
+    EXPECT_EQ(t.title_bg, (sap_colour{0x00, 0xFF, 0x00, 0xFF}));
+    EXPECT_EQ(t.title_pattern, (sap_pattern{{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}}));
+}
+
+TEST(SapphireThemeIni, MalformedValuesAreErrors)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Text", "FF00"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Text", "GG0000"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Text", "FF000000"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Desktop", "AAAA00,AAAAAA"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Desktop", "AAAA00,AAAAAA,9"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Desktop", "AAAA00,AAAAAA,XYZ"), SAP_THEME_INI_ERROR);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Desktop", "AAAA00,AAA,4"), SAP_THEME_INI_ERROR);
+}
+
+TEST(SapphireThemeIni, UnrelatedAndUnknownKeysAreIgnored)
+{
+    sap_theme t = sap_theme_default();
+
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Directory", "C:\\DOS64\\SAPPHIRE"), SAP_THEME_INI_IGNORED);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Scale", "2"), SAP_THEME_INI_IGNORED);
+    EXPECT_EQ(sap_theme_ini_pair(&t, "ThemeX", "1"), SAP_THEME_INI_IGNORED);
+    /* An unknown Theme.* key is skipped, so a newer SAPPHIRE's keys do not break an older one. */
+    EXPECT_EQ(sap_theme_ini_pair(&t, "Theme.Font", "8"), SAP_THEME_INI_IGNORED);
+}
+
+TEST(SapphireThemeIni, PresetMatch)
+{
+    for(int i = 0; i < sap_theme_preset_count(); i++)
+    {
+        sap_theme t;
+
+        ASSERT_TRUE(sap_theme_preset(i, &t));
+        /* Default and DR DOS's Color are the same scheme, so either matches the first, Default. */
+        int want = i == SAP_THEME_PRESET_COLOR ? SAP_THEME_PRESET_DEFAULT : i;
+        EXPECT_EQ(sap_theme_preset_match(&t), want) << "index " << i;
+    }
+
+    sap_theme custom = sap_theme_default();
+    custom.text = (sap_colour){0x12, 0x34, 0x56, 0xFF};
+    EXPECT_EQ(sap_theme_preset_match(&custom), -1);
+}
+
+TEST(SapphireThemeIni, FormatPresetIsOneLine)
+{
+    char buf[SAP_THEME_INI_MAX];
+
+    for(int i = 0; i < sap_theme_preset_count(); i++)
+    {
+        sap_theme t;
+        char      want[64];
+
+        ASSERT_TRUE(sap_theme_preset(i, &t));
+        /* Default and DR DOS's Color are the same scheme, so both are written as Default. */
+        const char *name = i == SAP_THEME_PRESET_COLOR ? "Default" : sap_theme_preset_name(i);
+        snprintf(want, sizeof(want), "Theme=%s\r\n", name);
+        size_t n = sap_theme_ini_format(&t, buf, sizeof(buf));
+        EXPECT_STREQ(buf, want) << "index " << i;
+        EXPECT_EQ(n, std::strlen(want)) << "index " << i;
+    }
+}
+
+TEST(SapphireThemeIni, FormatCustomListsEveryField)
+{
+    sap_theme t = sap_theme_default();
+    char      buf[SAP_THEME_INI_MAX];
+
+    t.text = (sap_colour){0x12, 0x34, 0x56, 0xFF};
+    /* A pattern that is none of GEM's, so it is written as sixteen hex digits. */
+    t.track_pattern = (sap_pattern){{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}};
+
+    size_t n = sap_theme_ini_format(&t, buf, sizeof(buf));
+
+    EXPECT_EQ(n, std::strlen(buf));
+    EXPECT_EQ(std::strncmp(buf, "Theme=Custom\r\n", 14), 0);
+    EXPECT_NE(std::strstr(buf, "Theme.Text=123456\r\n"), nullptr);
+    EXPECT_NE(std::strstr(buf, "Theme.Track="), nullptr);
+    EXPECT_NE(std::strstr(buf, "123456789ABCDEF0"), nullptr);
+}
+
+TEST(SapphireThemeIni, RoundTripCustom)
+{
+    sap_theme t = sap_theme_default();
+    char      buf[SAP_THEME_INI_MAX];
+
+    t.text          = (sap_colour){0x12, 0x34, 0x56, 0xFF};
+    t.desktop_fg    = (sap_colour){0xAA, 0xAA, 0x00, 0xFF};
+    t.track_pattern = (sap_pattern){{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}};
+
+    sap_theme_ini_format(&t, buf, sizeof(buf));
+
+    sap_theme back = sap_theme_default();
+    parse_ini(&back, buf);
+    expect_same_theme(back, t);
+}
+
+TEST(SapphireThemeIni, RoundTripEveryPreset)
+{
+    char buf[SAP_THEME_INI_MAX];
+
+    for(int i = 0; i < sap_theme_preset_count(); i++)
+    {
+        sap_theme t, back = sap_theme_default();
+
+        ASSERT_TRUE(sap_theme_preset(i, &t));
+        sap_theme_ini_format(&t, buf, sizeof(buf));
+        parse_ini(&back, buf);
+        expect_same_theme(back, t);
+    }
+}
+
+TEST(SapphireThemeIni, FormatTruncatesButReportsTheFullLength)
+{
+    sap_theme t = sap_theme_default();
+    char      small[12];
+    char      full[SAP_THEME_INI_MAX];
+
+    t.text = (sap_colour){0x12, 0x34, 0x56, 0xFF};
+
+    size_t want = sap_theme_ini_format(&t, full, sizeof(full));
+    size_t n    = sap_theme_ini_format(&t, small, sizeof(small));
+
+    EXPECT_EQ(n, want);
+    EXPECT_LT(std::strlen(small), sizeof(small));
+    EXPECT_EQ(std::strncmp(small, full, sizeof(small) - 1), 0);
 }
 
 } // namespace

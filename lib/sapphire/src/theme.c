@@ -16,6 +16,9 @@
  * look was measured from OpenGEM Release 7 RC3 running on VGA, its GEM.CFG decoded through GEM's VDI colours.
  */
 
+#include <stdio.h>
+#include <string.h>
+
 #include "sap_theme.h"
 
 /* ----- GEM's dither patterns. */
@@ -233,7 +236,7 @@ const char *sap_theme_preset_name(int index)
 
 bool sap_theme_preset(int index, sap_theme *theme)
 {
-    if(index < 0 || index >= SAP_THEME_PRESET_COUNT || theme == 0) return false;
+    if(index < 0 || index >= SAP_THEME_PRESET_COUNT || theme == NULL) return false;
 
     switch(index)
     {
@@ -247,4 +250,290 @@ bool sap_theme_preset(int index, sap_theme *theme)
     }
 
     return true;
+}
+
+/* ----- SAPPHIRE.INI. */
+
+/** The scalar colours of a theme, by their SAPPHIRE.INI key names. */
+typedef struct
+{
+    const char *name;
+    size_t      offset; ///< Offset of the sap_colour in sap_theme.
+} theme_scalar;
+
+static const theme_scalar theme_scalars[] = {
+    {"Text", offsetof(sap_theme, text)},       {"Paper", offsetof(sap_theme, paper)},
+    {"Mnemonic", offsetof(sap_theme, mnemonic)}, {"Highlight", offsetof(sap_theme, highlight)},
+    {"Shadow", offsetof(sap_theme, shadow)},
+};
+
+/** The six filled parts of a theme, by their SAPPHIRE.INI key names. */
+typedef struct
+{
+    const char *name;
+    size_t      pattern, fg, bg; ///< Offsets in sap_theme.
+} theme_part;
+
+static const theme_part theme_parts[] = {
+    {"Desktop", offsetof(sap_theme, desktop_pattern), offsetof(sap_theme, desktop_fg), offsetof(sap_theme, desktop_bg)},
+    {"Face", offsetof(sap_theme, face_pattern), offsetof(sap_theme, face_fg), offsetof(sap_theme, face_bg)},
+    {"Title", offsetof(sap_theme, title_pattern), offsetof(sap_theme, title_fg), offsetof(sap_theme, title_bg)},
+    {"Inactive", offsetof(sap_theme, inactive_pattern), offsetof(sap_theme, inactive_fg),
+     offsetof(sap_theme, inactive_bg)},
+    {"Info", offsetof(sap_theme, info_pattern), offsetof(sap_theme, info_fg), offsetof(sap_theme, info_bg)},
+    {"Track", offsetof(sap_theme, track_pattern), offsetof(sap_theme, track_fg), offsetof(sap_theme, track_bg)},
+};
+
+#define theme_scalars_count (sizeof(theme_scalars) / sizeof(theme_scalars[0]))
+#define theme_parts_count   (sizeof(theme_parts) / sizeof(theme_parts[0]))
+
+/** Two themes agree when every field agrees; member by member, so no padding is ever compared. */
+static bool theme_equal(const sap_theme *a, const sap_theme *b)
+{
+    for(size_t i = 0; i < theme_scalars_count; i++)
+        if(memcmp((const char *)a + theme_scalars[i].offset, (const char *)b + theme_scalars[i].offset,
+                  sizeof(sap_colour)) != 0)
+            return false;
+
+    for(size_t i = 0; i < theme_parts_count; i++)
+    {
+        const theme_part *p = &theme_parts[i];
+
+        if(memcmp((const char *)a + p->pattern, (const char *)b + p->pattern, sizeof(sap_pattern)) != 0 ||
+           memcmp((const char *)a + p->fg, (const char *)b + p->fg, sizeof(sap_colour)) != 0 ||
+           memcmp((const char *)a + p->bg, (const char *)b + p->bg, sizeof(sap_colour)) != 0)
+            return false;
+    }
+
+    return true;
+}
+
+int sap_theme_preset_match(const sap_theme *theme)
+{
+    for(int i = 0; i < SAP_THEME_PRESET_COUNT; i++)
+    {
+        sap_theme p;
+
+        sap_theme_preset(i, &p);
+
+        if(theme_equal(theme, &p)) return i;
+    }
+
+    return -1;
+}
+
+/* ----- Parsing and formatting the values. */
+
+static int hex_digit(char c)
+{
+    if(c >= '0' && c <= '9') return c - '0';
+    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+
+    return -1;
+}
+
+static char lower(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+}
+
+/** Case-insensitive equality. */
+static bool ci_equal(const char *a, const char *b)
+{
+    while(*a && *b)
+    {
+        if(lower(*a) != lower(*b)) return false;
+        a++;
+        b++;
+    }
+
+    return *a == *b;
+}
+
+/** Whether @p s begins with @p prefix, case-insensitively. */
+static bool ci_prefix(const char *s, const char *prefix)
+{
+    while(*prefix)
+    {
+        if(!*s || lower(*s) != lower(*prefix)) return false;
+        s++;
+        prefix++;
+    }
+
+    return true;
+}
+
+/** Parses six hex digits RRGGBB into @p out, opaque; false when malformed. */
+static bool parse_colour(const char *s, sap_colour *out)
+{
+    int v[6];
+
+    if(strlen(s) != 6) return false;
+
+    for(int i = 0; i < 6; i++)
+    {
+        v[i] = hex_digit(s[i]);
+        if(v[i] < 0) return false;
+    }
+
+    out->r = (uint8_t)(v[0] * 16 + v[1]);
+    out->g = (uint8_t)(v[2] * 16 + v[3]);
+    out->b = (uint8_t)(v[4] * 16 + v[5]);
+    out->a = 0xFF;
+
+    return true;
+}
+
+/** Parses a pattern: a GEM density digit 1 to 8, or sixteen hex digits, two a row; false when malformed. */
+static bool parse_pattern(const char *s, sap_pattern *out)
+{
+    size_t len = strlen(s);
+
+    if(len == 1 && s[0] >= '1' && s[0] <= '8')
+    {
+        *out = *sap_theme_gem_pattern(s[0] - '0');
+        return true;
+    }
+
+    if(len != 16) return false;
+
+    for(int i = 0; i < 8; i++)
+    {
+        int hi = hex_digit(s[i * 2]), lo = hex_digit(s[i * 2 + 1]);
+
+        if(hi < 0 || lo < 0) return false;
+        out->rows[i] = (uint8_t)(hi * 16 + lo);
+    }
+
+    return true;
+}
+
+/** Parses a part's value, "RRGGBB,RRGGBB,P": the foreground, the background and the pattern. */
+static bool parse_part(const char *value, sap_pattern *pattern, sap_colour *fg, sap_colour *bg)
+{
+    const char *c1 = strchr(value, ',');
+    const char *c2 = c1 ? strchr(c1 + 1, ',') : NULL;
+    char       buf[7];
+
+    if(!c1 || !c2 || c1 - value != 6 || c2 - c1 - 1 != 6) return false;
+
+    memcpy(buf, value, 6);
+    buf[6] = 0;
+    if(!parse_colour(buf, fg)) return false;
+
+    memcpy(buf, c1 + 1, 6);
+    buf[6] = 0;
+    if(!parse_colour(buf, bg)) return false;
+
+    return parse_pattern(c2 + 1, pattern);
+}
+
+/** Formats a pattern into @p out (17 bytes): the GEM density digit when it is one of GEM's patterns, else
+ *  sixteen hex digits. */
+static void format_pattern(char out[17], const sap_pattern *p)
+{
+    for(int d = 1; d <= 8; d++)
+        if(memcmp(p->rows, sap_theme_gem_pattern(d)->rows, sizeof(p->rows)) == 0)
+        {
+            out[0] = (char)('0' + d);
+            out[1] = 0;
+            return;
+        }
+
+    for(int i = 0; i < 8; i++)
+        snprintf(out + i * 2, 3, "%02X", p->rows[i]);
+}
+
+sap_theme_ini_result sap_theme_ini_pair(sap_theme *theme, const char *key, const char *value)
+{
+    while(*value == ' ' || *value == '\t')
+        value++;
+
+    if(ci_equal(key, "Theme"))
+    {
+        if(ci_equal(value, "Custom")) return SAP_THEME_INI_CUSTOM;
+
+        for(int i = 0; i < SAP_THEME_PRESET_COUNT; i++)
+            if(ci_equal(value, sap_theme_preset_name(i)))
+            {
+                sap_theme_preset(i, theme);
+                return SAP_THEME_INI_PRESET;
+            }
+
+        return SAP_THEME_INI_ERROR;
+    }
+
+    if(!ci_prefix(key, "Theme.")) return SAP_THEME_INI_IGNORED;
+
+    const char *name = key + 6;
+
+    for(size_t i = 0; i < theme_scalars_count; i++)
+        if(ci_equal(name, theme_scalars[i].name))
+            return parse_colour(value, (sap_colour *)((char *)theme + theme_scalars[i].offset))
+                       ? SAP_THEME_INI_FIELD
+                       : SAP_THEME_INI_ERROR;
+
+    for(size_t i = 0; i < theme_parts_count; i++)
+        if(ci_equal(name, theme_parts[i].name))
+        {
+            const theme_part *p = &theme_parts[i];
+
+            return parse_part(value, (sap_pattern *)((char *)theme + p->pattern),
+                              (sap_colour *)((char *)theme + p->fg), (sap_colour *)((char *)theme + p->bg))
+                       ? SAP_THEME_INI_FIELD
+                       : SAP_THEME_INI_ERROR;
+        }
+
+    /* An unknown Theme.* key: skipped, so a newer SAPPHIRE's keys do not break an older one. */
+    return SAP_THEME_INI_IGNORED;
+}
+
+size_t sap_theme_ini_format(const sap_theme *theme, char *out, size_t size)
+{
+    char   buf[SAP_THEME_INI_MAX];
+    size_t n   = 0;
+    int    preset = sap_theme_preset_match(theme);
+
+    n += snprintf(buf + n, sizeof(buf) - n, "Theme=%s\r\n",
+                  preset >= 0 ? sap_theme_preset_name(preset) : "Custom");
+
+    if(preset < 0)
+    {
+        for(size_t i = 0; i < theme_scalars_count && n < sizeof(buf); i++)
+        {
+            const sap_colour *c = (const sap_colour *)((const char *)theme + theme_scalars[i].offset);
+
+            n += snprintf(buf + n, sizeof(buf) - n, "Theme.%s=%02X%02X%02X\r\n", theme_scalars[i].name, c->r,
+                          c->g, c->b);
+        }
+
+        for(size_t i = 0; i < theme_parts_count && n < sizeof(buf); i++)
+        {
+            const theme_part *p = &theme_parts[i];
+            const sap_pattern *pat = (const sap_pattern *)((const char *)theme + p->pattern);
+            const sap_colour *fg = (const sap_colour *)((const char *)theme + p->fg);
+            const sap_colour *bg = (const sap_colour *)((const char *)theme + p->bg);
+            char              patbuf[17];
+
+            format_pattern(patbuf, pat);
+            n += snprintf(buf + n, sizeof(buf) - n, "Theme.%s=%02X%02X%02X,%02X%02X%02X,%s\r\n", p->name, fg->r,
+                          fg->g, fg->b, bg->r, bg->g, bg->b, patbuf);
+        }
+    }
+
+    /* The length actually in buf: snprintf truncates rather than overflows, and n is the would-be length. */
+    size_t len = 0;
+
+    while(len < sizeof(buf) - 1 && buf[len]) len++;
+
+    if(size)
+    {
+        size_t copy = len < size - 1 ? len : size - 1;
+
+        memcpy(out, buf, copy);
+        out[copy] = 0;
+    }
+
+    return n;
 }

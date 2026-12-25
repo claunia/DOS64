@@ -87,6 +87,42 @@ extern "C"
     /** GEM's dither pattern of density @p style, 1 (lightest) to 8 (solid); out-of-range styles are clamped. */
     const sap_pattern *sap_theme_gem_pattern(int style);
 
+    /* ----- SAPPHIRE.INI (D269). */
+
+    /** The most sap_theme_ini_format() writes, including the ending. */
+#define SAP_THEME_INI_MAX 512
+
+    /** What sap_theme_ini_pair() made of a key=value pair. */
+    typedef enum
+    {
+        SAP_THEME_INI_IGNORED, ///< Not a theme key, or an unknown Theme.* key, skipped for forward compatibility.
+        SAP_THEME_INI_PRESET,  ///< "Theme=name": @p theme now holds that preset.
+        SAP_THEME_INI_CUSTOM,  ///< "Theme=Custom": the Theme.* keys give the theme field by field.
+        SAP_THEME_INI_FIELD,   ///< A "Theme.*" key: one field of @p theme changed.
+        SAP_THEME_INI_ERROR,   ///< A theme key whose value could not be parsed.
+    } sap_theme_ini_result;
+
+    /**
+     * Parses one SAPPHIRE.INI key=value pair, without the '=', case-insensitively, into @p theme. "Theme" names
+     * a preset or "Custom"; "Theme.Text", "Theme.Paper", "Theme.Mnemonic", "Theme.Highlight" and "Theme.Shadow"
+     * take a colour as six hex digits RRGGBB; "Theme.Desktop", "Theme.Face", "Theme.Title", "Theme.Inactive",
+     * "Theme.Info" and "Theme.Track" take "RRGGBB,RRGGBB,P", the foreground, the background and the pattern,
+     * which is a GEM density digit 1 to 8 or sixteen hex digits, two a row. The field keys apply whenever they
+     * appear, over whatever the theme holds, so they override a preset too.
+     */
+    sap_theme_ini_result sap_theme_ini_pair(sap_theme *theme, const char *key, const char *value);
+
+    /** The first preset @p theme equals in every field, or -1 when it is none of them (a custom theme). The
+     *  default theme and DR DOS 6's Color set are the same scheme, so a theme of either matches Default. */
+    int sap_theme_preset_match(const sap_theme *theme);
+
+    /**
+     * Formats @p theme as SAPPHIRE.INI lines into @p out of @p size, each ending in CRLF: "Theme=name" when the
+     * theme is exactly a preset, otherwise "Theme=Custom" and the eleven Theme.* keys. Returns the length that
+     * would have been written, so a too-small @p out is detectable.
+     */
+    size_t sap_theme_ini_format(const sap_theme *theme, char *out, size_t size);
+
 #ifdef __cplusplus
 }
 #endif
