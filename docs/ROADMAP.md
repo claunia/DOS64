@@ -2644,7 +2644,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
       rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
       transparent, XOR, reverse transparent); clipping; images; the mouse pointer's shapes
-- [ ] Host unit tests for every Sapphire component that allows them: the drawing primitives (pixels, fills, lines
+- [x] Host unit tests for every Sapphire component that allows them: the drawing primitives (pixels, fills, lines
       with styles, shapes, flood fill, arcs, pie slices, writing modes, clipping, scaling, alpha blending), the
       window and event queue logic, the control tree (objects, menus, dialogs, hit-testing), the resource readers,
       and the bindings' argument marshaling; each test builds a surface in memory, draws, and checks the pixels.
