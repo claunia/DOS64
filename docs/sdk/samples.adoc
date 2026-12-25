@@ -82,6 +82,10 @@ commands, which `BEEP\BEEP` runs too, the sample is run by its full name, `C:\DE
 at 400 Hz or the pitch given; the arrows change the pitch by a semitone or by 10 Hz, Page Up and Page Down by an
 octave, and 1 to 4 or Space change the wave, while it plays.
 
+`devices`:: The audio devices, each with the rate it plays at, the stream formats it takes, whether it records, and its
+volume controls, with the system's volume; `/O:n` and `/I:n` make a device the default one that plays or records,
+and `/V:device,control,left,right` sets a volume.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the

@@ -66,6 +66,12 @@ TONE      A sine, a square, a triangle or a sawtooth wave played through a
           arrows, Page Up and Down, 1 to 4 and Space; Esc ends.
           dos64_audio_get_default, dos64_audio_info, dos64_audio_open,
           dos64_audio_write, dos64_audio_close, dos64_keyboard_read.
+DEVICES   The audio devices with their rates, the stream formats they take
+          and their volumes; /O:n and /I:n choose the default devices, and
+          /V:device,control,left[,right] sets a volume.
+          dos64_audio_info, dos64_audio_get_default,
+          dos64_audio_set_default, dos64_audio_get_volume,
+          dos64_audio_set_volume, dos64_audio_open, dos64_audio_close.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved

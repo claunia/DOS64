@@ -506,6 +506,10 @@ set(sdk_samples
     resolve/RESOLVE.EXE tcpecho/TCPECHO.EXE udpecho/UDPECHO.EXE httpget/HTTPGET.EXE tsrclock/TSRCLOCK.EXE
     wordfreq/WORDFREQ.EXE)
 
+# The samples of sound, joysticks and the other devices.
+list(APPEND sdk_samples
+     devices/DEVICES.EXE)
+
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
 add_dependencies(sdk-program-samples sdk-host-nasm)

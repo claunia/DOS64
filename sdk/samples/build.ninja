@@ -121,9 +121,14 @@ build tsrclock/tsrclock.exe: link build/tsrclock.obj
 build build/wordfreq.obj: cxx wordfreq/wordfreq.cpp
 build wordfreq/wordfreq.exe: linkcxx build/wordfreq.obj
 
+# The samples of sound, joysticks and the other devices.
+build build/devices.obj: cc devices/devices.c
+build devices/devices.exe: link build/devices.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe mouse/mouse.exe modes/modes.exe $
     grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
-    udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe
+    udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
+    devices/devices.exe
 default all

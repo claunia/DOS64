@@ -16,6 +16,9 @@ set(samples
     hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui mouse modes grdemo beep
     tone resolve tcpecho udpecho httpget tsrclock wordfreq)
 
+# The samples of sound, joysticks and the other devices.
+list(APPEND samples devices)
+
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
 endforeach()

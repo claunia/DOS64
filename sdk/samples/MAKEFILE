@@ -42,6 +42,9 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
            wordfreq/wordfreq.exe
 
+# The samples of sound, joysticks and the other devices.
+PROGRAMS += devices/devices.exe
+
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
 
