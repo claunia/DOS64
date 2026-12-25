@@ -2634,7 +2634,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       `C:\DOS64\SAPPHIRE\MAXVIEW.INI`, `C:\DOS64\SAPPHIRE\CPANEL.APP` (the control panel, to implement),
       `C:\DOS64\SAPPHIRE\*.GRP` (MAXVIEW's program groups), `C:\DOS64\SAPPHIRE\CALC.ACC`,
       `C:\DOS64\SAPPHIRE\CLOCK.ACC`; the host, the MAXVIEW stub and the accessories' paths follow
-- [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
+- [x] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
       in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
       and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in the
