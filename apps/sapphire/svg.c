@@ -22,7 +22,7 @@
  *
  * nanosvg (zlib licence, third_party/nanosvg) parses SVG data and rasterizes it.
  * stb_image (public domain, third_party/stb) decodes PNG data.
- * Both produce an RGBA pixel buffer which is drawn on the surface.
+ * Both produce an RGBA pixel buffer which is drawn on the surface or handed to the host's resource handlers.
  *
  * SVG data is validated before parsing: size limits prevent memory exhaustion,
  * and dangerous content (scripts, external references) is refused (D344).
@@ -31,7 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "sap_draw.h"
+#include "svg.h"
 
 #define NANOSVG_IMPLEMENTATION
 #include "nanosvg.h"
@@ -119,10 +119,10 @@ static void draw_rgba(sap_surface *s, const unsigned char *pixels, int width, in
 
 /* ----- SVG rendering. */
 
-bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
-                  int x, int y, int width, int height)
+bool sap_svg_rasterize(const char *svg_data, size_t svg_size, int width, int height, unsigned char **rgba_out)
 {
-    if(!s || width <= 0 || height <= 0) return false;
+    if(rgba_out) *rgba_out = NULL;
+    if(!rgba_out || width <= 0 || height <= 0) return false;
     if((size_t)(width * height) > ICON_MAX_PIXELS) return false;
 
     /* Validates before parsing (D344). */
@@ -168,27 +168,37 @@ bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
 
     nsvgRasterize(rast, image, 0, 0, scale, pixels, width, height, width * 4);
 
-    draw_rgba(s, pixels, width, height, x, y);
-
-    free(pixels);
     nsvgDeleteRasterizer(rast);
     nsvgDelete(image);
 
+    *rgba_out = pixels;
+    return true;
+}
+
+bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
+                  int x, int y, int width, int height)
+{
+    if(!s) return false;
+
+    unsigned char *pixels = NULL;
+
+    if(!sap_svg_rasterize(svg_data, svg_size, width, height, &pixels)) return false;
+
+    draw_rgba(s, pixels, width, height, x, y);
+
+    free(pixels);
     return true;
 }
 
 /* ----- PNG rendering. */
 
-/**
- * Renders PNG data onto a surface at (@p x, @p y). When the PNG's size differs
- * from @p width by @p height, it is scaled with bilinear interpolation.
- * Returns false when the PNG cannot be decoded.
- */
-bool sap_png_draw(sap_surface *s, const unsigned char *png_data, size_t png_size,
-                  int x, int y, int width, int height)
+bool sap_png_decode(const unsigned char *png_data, size_t png_size, int width, int height,
+                    unsigned char **rgba_out, int *out_width, int *out_height)
 {
-    if(!s || !png_data || png_size == 0 || png_size > PNG_MAX_SIZE) return false;
-    if(width <= 0 || height <= 0 || (size_t)(width * height) > ICON_MAX_PIXELS) return false;
+    if(rgba_out) *rgba_out = NULL;
+    if(!rgba_out || !png_data || png_size == 0 || png_size > PNG_MAX_SIZE) return false;
+    if((width <= 0) != (height <= 0)) return false;  /* Both or neither. */
+    if(width > 0 && (size_t)(width * height) > ICON_MAX_PIXELS) return false;
 
     int pw, ph, channels;
     unsigned char *rgba = stbi_load_from_memory(png_data, (int)png_size, &pw, &ph, &channels, 4);
@@ -202,57 +212,83 @@ bool sap_png_draw(sap_surface *s, const unsigned char *png_data, size_t png_size
         return false;
     }
 
-    if(pw == width && ph == height)
-    {
-        /* Exact size: draw directly. */
-        draw_rgba(s, rgba, width, height, x, y);
-        stbi_image_free(rgba);
-        return true;
-    }
+    int tw = width > 0 ? width : pw;
+    int th = height > 0 ? height : ph;
 
-    /* Scale with bilinear interpolation. */
-    unsigned char *scaled = malloc((size_t)width * height * 4);
-    if(!scaled)
+    unsigned char *out = malloc((size_t)tw * th * 4);
+
+    if(!out)
     {
         stbi_image_free(rgba);
         return false;
     }
 
-    for(int dy = 0; dy < height; dy++)
+    if(pw == tw && ph == th)
     {
-        /* Source Y coordinate, as a fixed-point value. */
-        int sy = (int)((int64_t)dy * ph * 256 / height);
-        int y0 = sy >> 8;
-        int y1 = y0 + 1 < ph ? y0 + 1 : ph - 1;
-        int fy = sy & 0xFF;
-
-        for(int dx = 0; dx < width; dx++)
+        /* Exact size: copy as it is. */
+        memcpy(out, rgba, (size_t)tw * th * 4);
+    }
+    else
+    {
+        /* Scale with bilinear interpolation. */
+        for(int dy = 0; dy < th; dy++)
         {
-            int sx = (int)((int64_t)dx * pw * 256 / width);
-            int x0 = sx >> 8;
-            int x1 = x0 + 1 < pw ? x0 + 1 : pw - 1;
-            int fx = sx & 0xFF;
+            /* Source Y coordinate, as a fixed-point value. */
+            int sy = (int)((int64_t)dy * ph * 256 / th);
+            int y0 = sy >> 8;
+            int y1 = y0 + 1 < ph ? y0 + 1 : ph - 1;
+            int fy = sy & 0xFF;
 
-            const unsigned char *p00 = &rgba[((size_t)y0 * pw + x0) * 4];
-            const unsigned char *p01 = &rgba[((size_t)y0 * pw + x1) * 4];
-            const unsigned char *p10 = &rgba[((size_t)y1 * pw + x0) * 4];
-            const unsigned char *p11 = &rgba[((size_t)y1 * pw + x1) * 4];
-
-            unsigned char *out = &scaled[((size_t)dy * width + dx) * 4];
-
-            for(int c = 0; c < 4; c++)
+            for(int dx = 0; dx < tw; dx++)
             {
-                /* Bilinear: top = p00 + (p01 - p00) * fx/256, etc. */
-                int top    = p00[c] + ((p01[c] - p00[c]) * fx >> 8);
-                int bottom = p10[c] + ((p11[c] - p10[c]) * fx >> 8);
-                out[c] = (unsigned char)(top + ((bottom - top) * fy >> 8));
+                int sx = (int)((int64_t)dx * pw * 256 / tw);
+                int x0 = sx >> 8;
+                int x1 = x0 + 1 < pw ? x0 + 1 : pw - 1;
+                int fx = sx & 0xFF;
+
+                const unsigned char *p00 = &rgba[((size_t)y0 * pw + x0) * 4];
+                const unsigned char *p01 = &rgba[((size_t)y0 * pw + x1) * 4];
+                const unsigned char *p10 = &rgba[((size_t)y1 * pw + x0) * 4];
+                const unsigned char *p11 = &rgba[((size_t)y1 * pw + x1) * 4];
+
+                unsigned char *o = &out[((size_t)dy * tw + dx) * 4];
+
+                for(int c = 0; c < 4; c++)
+                {
+                    /* Bilinear: top = p00 + (p01 - p00) * fx/256, etc. */
+                    int top    = p00[c] + ((p01[c] - p00[c]) * fx >> 8);
+                    int bottom = p10[c] + ((p11[c] - p10[c]) * fx >> 8);
+                    o[c] = (unsigned char)(top + ((bottom - top) * fy >> 8));
+                }
             }
         }
     }
 
-    draw_rgba(s, scaled, width, height, x, y);
-
-    free(scaled);
     stbi_image_free(rgba);
+
+    *rgba_out = out;
+    if(out_width) *out_width = tw;
+    if(out_height) *out_height = th;
+    return true;
+}
+
+/**
+ * Renders PNG data onto a surface at (@p x, @p y). When the PNG's size differs
+ * from @p width by @p height, it is scaled with bilinear interpolation.
+ * Returns false when the PNG cannot be decoded.
+ */
+bool sap_png_draw(sap_surface *s, const unsigned char *png_data, size_t png_size,
+                  int x, int y, int width, int height)
+{
+    if(!s || width <= 0 || height <= 0) return false;
+
+    unsigned char *pixels = NULL;
+    int           w = 0, h = 0;
+
+    if(!sap_png_decode(png_data, png_size, width, height, &pixels, &w, &h)) return false;
+
+    draw_rgba(s, pixels, w, h, x, y);
+
+    free(pixels);
     return true;
 }

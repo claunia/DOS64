@@ -46,11 +46,12 @@ extern "C"
      *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). @p red_shift,
      *  @p green_shift and @p blue_shift are the bit shifts of each colour in a 32-bit pixel, from the video map.
      *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343).
-     *  @p scale is the display pixels per Sapphire pixel, 1 or more (D269).
+     *  @p scale is the display pixels per Sapphire pixel, 1 or more (D269). @p image_base is the program's loaded
+     *  image, whose .rsrc and .icon sections the resource handlers read in place (D344).
      *  Returns NULL without memory. */
     host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                    uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
-                                   const char *sapphire_dir, int scale);
+                                   const char *sapphire_dir, int scale, const void *image_base);
 
     /** Frees the host's state. */
     void host_program_free(host_program *p);
@@ -106,9 +107,16 @@ extern "C"
     /* ----- Bitmaps. */
 
     void *host_draw_bitmap_new(host_program *p, int w, int height);
+
+    /** Frees a colour bitmap the resource handlers decoded (D344). Other bitmaps are not the host's yet (D402). */
     void host_draw_bitmap_free(host_program *p, void *b);
+
     void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh);
     void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image);
+
+    /** Draws a bitmap with its top left at (@p x, @p y). A colour bitmap the resource handlers decoded (D344) is
+     *  drawn as it is, alpha blended, and the colours are ignored; they apply to uploaded 1-bit bitmaps, which are
+     *  not the host's yet (D402). */
     void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
                                uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
 
@@ -156,13 +164,31 @@ extern "C"
     int host_dialog_run(host_program *p, void *tree);
     int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button);
 
-    /* ----- Resources. */
+    /* ----- Resources (D344). */
 
+    /** A string from one of the program's string table resources, read in place from its loaded image.
+     *  Returns NULL when it is not there. */
     const char *host_resource_string(host_program *p, int table_id, int string_id);
+
+    /** A resource's data and size, read in place from the program's loaded image. Returns NULL when it is not
+     *  there. */
     const void *host_resource_data(host_program *p, int type, int number, size_t *size);
+
+    /** Loads a font resource, a TrueType file, at the height the host's default font draws at. The handle goes to
+     *  host_resource_font_free(). Returns NULL when there is no such resource or it is not a font. */
     void *host_resource_font(host_program *p, int resource_id);
+
+    /** Frees a font host_resource_font() loaded. */
     void host_resource_font_free(host_program *p, void *f);
+
+    /** Decodes an image resource, a PNG file, at its own size into a colour bitmap handle. The handle goes to
+     *  host_draw_bitmap_free() and is drawn with host_draw_bitmap_draw(). Returns NULL when there is no such
+     *  resource or the PNG cannot be decoded. */
     void *host_resource_image(host_program *p, int resource_id);
+
+    /** Decodes one of the program's .icon entries at @p width by @p height into a colour bitmap handle: a PNG of
+     *  the exact size first, then an SVG rasterized at the size, then the nearest PNG scaled. The handle goes to
+     *  host_draw_bitmap_free() and is drawn with host_draw_bitmap_draw(). Returns NULL when there is none. */
     void *host_resource_icon(host_program *p, int icon_id, int width, int height);
 
     /* ----- Accessories (D343). */

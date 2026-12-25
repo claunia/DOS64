@@ -192,7 +192,7 @@ int app_run(const char *path, const char *sapphire_dir, int scale, void *screen_
     if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
 
     host_program *prog = host_program_new(screen_pixels, width, height, pitch, format,
-                                           red_shift, green_shift, blue_shift, sapphire_dir, scale);
+                                           red_shift, green_shift, blue_shift, sapphire_dir, scale, base);
 
     if(!prog)
     {

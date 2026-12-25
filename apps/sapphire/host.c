@@ -40,9 +40,11 @@
 #include "sap_control.h"
 #include "sap_font.h"
 #include "sap_ttf.h"
+#include "sap_resource.h"
 
 #include "host.h"
 #include "input.h"
+#include "svg.h"
 
 /** A font the program uploaded; the handle the program sees is the sap_font's address. */
 struct host_font
@@ -60,6 +62,22 @@ struct host_save
     int      w, h;
     int      bytes_per_pixel;
     struct host_save *next;
+};
+
+/** A colour bitmap the host decoded for a program (a resource image or icon, D344); the handle is its address. */
+struct host_bitmap
+{
+    int      w, h;
+    uint8_t *rgba;               /* w * h * 4 bytes, R, G, B, A a pixel. */
+    struct host_bitmap *next;
+};
+
+/** A font loaded from a resource (D344); the handle is the sap_font's address. */
+struct host_rfont
+{
+    sap_font       font;         /* The handle: a TrueType-kind sap_font wrapping ttf below. */
+    sap_ttf_font  *ttf;
+    struct host_rfont *next;
 };
 
 /** The host's state for one program (D404). */
@@ -144,6 +162,15 @@ struct host_program
 
     /* Save buffers the program created. */
     struct host_save *saves;
+
+    /* The program's loaded image, whose .rsrc and .icon sections the resource handlers read (D344). */
+    const void *image_base;
+
+    /* Colour bitmaps the resource handlers decoded for the program (D344). */
+    struct host_bitmap *bitmaps;
+
+    /* Fonts the resource handlers loaded for the program (D344). */
+    struct host_rfont *resource_fonts;
 };
 
 /* ----- Helpers to convert between host.h's primitive types and lib/sapphire's types. */
@@ -218,11 +245,13 @@ static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
-                               const char *sapphire_dir, int scale)
+                               const char *sapphire_dir, int scale, const void *image_base)
 {
     host_program *p = calloc(1, sizeof(host_program));
 
     if(!p) return NULL;
+
+    p->image_base = image_base;
 
     p->font_data = malloc(256 * 16);
     p->saved     = malloc(512 * 512 * 4);
@@ -254,6 +283,14 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->theme = sap_theme_default();
     dos64_video_get_font(16, p->font_data);
     p->font = (sap_bitmap_font){16, p->font_data};
+
+    /* The resources' language follows COUNTRY= (D344): the readers choose the copy that matches it. Set on every
+     *  program start, which is idempotent. */
+    dos64_country_info country_info;
+    int64_t country = dos64_get_country(0, 0, &country_info);
+
+    if(country > 0)
+        sap_resource_set_language(sap_resource_country_langid((uint16_t)country));
 
     /* The default TrueType font, read from the Sapphire directory at run time, never built into the host
      * (D269). Falls back to the BIOS bitmap font above when the file is missing or not a font. */
@@ -309,6 +346,22 @@ void host_program_free(host_program *p)
         struct host_save *dead = p->saves;
         p->saves = dead->next;
         free(dead->pixels);
+        free(dead);
+    }
+
+    while(p->bitmaps)
+    {
+        struct host_bitmap *dead = p->bitmaps;
+        p->bitmaps = dead->next;
+        free(dead->rgba);
+        free(dead);
+    }
+
+    while(p->resource_fonts)
+    {
+        struct host_rfont *dead = p->resource_fonts;
+        p->resource_fonts = dead->next;
+        sap_ttf_free(dead->ttf);
         free(dead);
     }
 
@@ -490,12 +543,6 @@ void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uin
 
 /* ----- SVG rendering (D344). */
 
-/* Defined in svg.c, which wraps nanosvg and stb_image. */
-bool sap_svg_draw(sap_surface *s, const char *svg_data, size_t svg_size,
-                  int x, int y, int width, int height);
-bool sap_png_draw(sap_surface *s, const unsigned char *png_data, size_t png_size,
-                  int x, int y, int width, int height);
-
 int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height)
 {
     if(!p || !svg_data || svg_size <= 0) return -1;
@@ -546,7 +593,23 @@ void *host_draw_bitmap_new(host_program *p, int w, int height)
 
 void host_draw_bitmap_free(host_program *p, void *b)
 {
-    (void)p; (void)b;
+    if(!p || !b) return;
+
+    /* Frees a colour bitmap the resource handlers decoded (D344); other handles are not the host's yet (D402). */
+    struct host_bitmap **link = &p->bitmaps;
+
+    while(*link)
+    {
+        if(*link == b)
+        {
+            struct host_bitmap *dead = *link;
+            *link = dead->next;
+            free(dead->rgba);
+            free(dead);
+            return;
+        }
+        link = &(*link)->next;
+    }
 }
 
 void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh)
@@ -564,8 +627,28 @@ void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint
 void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
                            uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
-    /* TODO(D402). */
-    (void)p; (void)b; (void)x; (void)y; (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
+    if(!p || !b) return;
+
+    /* A colour bitmap the resource handlers decoded (D344) is drawn as it is, alpha blended; the foreground and
+     *  background colours apply to uploaded 1-bit bitmaps, which are not the host's yet (D402). */
+    for(struct host_bitmap *bm = p->bitmaps; bm; bm = bm->next)
+    {
+        if(bm != b) continue;
+
+        for(int py = 0; py < bm->h; py++)
+            for(int px = 0; px < bm->w; px++)
+            {
+                const uint8_t *px_rgba = &bm->rgba[((size_t)py * bm->w + px) * 4];
+
+                if(px_rgba[3] == 0) continue;
+
+                sap_draw_pixel(&p->screen, x + px, y + py,
+                               (sap_colour){px_rgba[0], px_rgba[1], px_rgba[2], px_rgba[3]});
+            }
+        return;
+    }
+
+    (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
 }
 
 /* ----- Save and restore. */
@@ -2119,28 +2202,169 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     return dialog_run(p, &root);
 }
 
-/* ----- Resources. */
+/* ----- Resources (D344): the program's .rsrc and .icon sections, read in place from its loaded image. */
+
+/** Creates a colour bitmap handle from an RGBA buffer, which the handle takes over. */
+static void *host_bitmap_new(host_program *p, int w, int h, uint8_t *rgba)
+{
+    struct host_bitmap *bm = calloc(1, sizeof(*bm));
+
+    if(!bm)
+    {
+        free(rgba);
+        return NULL;
+    }
+
+    bm->w = w;
+    bm->h = h;
+    bm->rgba = rgba;
+    bm->next = p->bitmaps;
+    p->bitmaps = bm;
+
+    return bm;
+}
 
 const char *host_resource_string(host_program *p, int table_id, int string_id)
 {
-    (void)p; (void)table_id; (void)string_id;
-    return NULL;
+    if(!p || !p->image_base) return NULL;
+
+    sap_resource *table = sap_resource_find(p->image_base, SAP_RESTYPE_STRING, table_id);
+
+    return table ? sap_resource_string(table, string_id) : NULL;
 }
 
 const void *host_resource_data(host_program *p, int type, int number, size_t *size)
 {
-    (void)p; (void)type; (void)number;
     if(size) *size = 0;
-    return NULL;
+    if(!p || !p->image_base) return NULL;
+
+    sap_resource *r = sap_resource_find(p->image_base, (sap_resource_type)type, number);
+
+    return r ? sap_resource_data(r, size) : NULL;
 }
 
-void *host_resource_font(host_program *p, int resource_id) { (void)p; (void)resource_id; return NULL; }
-void host_resource_font_free(host_program *p, void *f) { (void)p; (void)f; }
-void *host_resource_image(host_program *p, int resource_id) { (void)p; (void)resource_id; return NULL; }
+void *host_resource_font(host_program *p, int resource_id)
+{
+    if(!p || !p->image_base) return NULL;
+
+    /* A font resource is a TrueType file, loaded at the height the host's default font draws at (D344). The
+     *  font references the resource's bytes, which stay mapped while the program runs. */
+    sap_resource *r = sap_resource_find(p->image_base, SAP_RESTYPE_FONT, resource_id);
+
+    if(!r) return NULL;
+
+    size_t size = 0;
+    const void *data = sap_resource_data(r, &size);
+
+    if(!data || size == 0) return NULL;
+
+    int height = p->default_font.height > 0 ? p->default_font.height : 16;
+    sap_ttf_font *ttf = sap_ttf_init(data, size, (float)height);
+
+    if(!ttf) return NULL;
+
+    struct host_rfont *rf = calloc(1, sizeof(*rf));
+
+    if(!rf)
+    {
+        sap_ttf_free(ttf);
+        return NULL;
+    }
+
+    rf->ttf = ttf;
+    rf->font = (sap_font){SAP_FONT_TRUETYPE, sap_ttf_line_height(ttf), NULL, ttf};
+    rf->next = p->resource_fonts;
+    p->resource_fonts = rf;
+
+    return &rf->font;
+}
+
+void host_resource_font_free(host_program *p, void *f)
+{
+    if(!p || !f) return;
+
+    struct host_rfont **link = &p->resource_fonts;
+
+    while(*link)
+    {
+        if(&(*link)->font == f)
+        {
+            struct host_rfont *dead = *link;
+            *link = dead->next;
+            sap_ttf_free(dead->ttf);
+            free(dead);
+            return;
+        }
+        link = &(*link)->next;
+    }
+}
+
+void *host_resource_image(host_program *p, int resource_id)
+{
+    if(!p || !p->image_base) return NULL;
+
+    /* An image resource is a PNG file, decoded at its own size (D344). */
+    sap_resource *r = sap_resource_find(p->image_base, SAP_RESTYPE_IMAGE, resource_id);
+
+    if(!r) return NULL;
+
+    size_t size = 0;
+    const void *data = sap_resource_data(r, &size);
+
+    if(!data || size == 0) return NULL;
+
+    unsigned char *rgba = NULL;
+    int w = 0, h = 0;
+
+    if(!sap_png_decode(data, size, 0, 0, &rgba, &w, &h)) return NULL;
+
+    return host_bitmap_new(p, w, h, rgba);
+}
+
 void *host_resource_icon(host_program *p, int icon_id, int width, int height)
 {
-    (void)p; (void)icon_id; (void)width; (void)height;
-    return NULL;
+    if(!p || !p->image_base || width <= 0 || height <= 0) return NULL;
+
+    size_t section_size = 0;
+    const void *section = sap_icon_section(p->image_base, &section_size);
+
+    if(!section) return NULL;
+
+    const sap_icon_entry *entry = NULL;
+    sap_icon_choice choice = sap_icon_choose(section, section_size, icon_id, width, height, &entry);
+
+    if(choice == SAP_ICON_CHOICE_NONE || !entry) return NULL;
+
+    /* The entry's data lies in the section at its offset; both are checked against the section (D344). */
+    if(entry->offset > section_size || entry->size > section_size - entry->offset) return NULL;
+
+    const uint8_t *data = (const uint8_t *)section + entry->offset;
+    size_t size = entry->size;
+
+    unsigned char *rgba = NULL;
+    int w = 0, h = 0;
+
+    switch(choice)
+    {
+        case SAP_ICON_CHOICE_PNG_EXACT:
+            if(!sap_png_decode(data, size, 0, 0, &rgba, &w, &h)) return NULL;
+            break;
+
+        case SAP_ICON_CHOICE_SVG:
+            if(!sap_svg_rasterize((const char *)data, size, width, height, &rgba)) return NULL;
+            w = width;
+            h = height;
+            break;
+
+        case SAP_ICON_CHOICE_PNG_SCALED:
+            if(!sap_png_decode(data, size, width, height, &rgba, &w, &h)) return NULL;
+            break;
+
+        default:
+            return NULL;
+    }
+
+    return host_bitmap_new(p, w, h, rgba);
 }
 
 /* ----- Accessories (D343). */
