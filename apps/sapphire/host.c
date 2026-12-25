@@ -42,6 +42,7 @@
 
 #include "../../sdk/sapphire/sap_protocol.h"
 
+#include "app.h"
 #include "host.h"
 #include "input.h"
 
@@ -58,6 +59,7 @@ typedef struct host_program
     sap_surface screen;
     void       *screen_pixels;
     int         screen_width, screen_height, screen_pitch;
+    sap_pixel_format format;
     sap_theme   theme;
     sap_bitmap_font font;
     uint8_t     font_data[256 * 16];
@@ -173,8 +175,45 @@ static void draw_menu(host_program *p)
 }
 
 /** Processes one hardware event for menu tracking. Returns true if the event was consumed by the menu. */
+/** Runs an accessory .ACC (D343): saves the current program's pipe globals, runs the .ACC through app_run() (which
+ *  sets its own globals and runs a nested host loop), and restores the globals so the current program continues.
+ *  The .ACC is mapped into this address space (D403) and runs as a coroutine on its own thread. */
+static void run_accessory(host_program *p, const char *path)
+{
+    dos64_pipe *saved_request  = sap_host_request_pipe;
+    dos64_pipe *saved_response = sap_host_response_pipe;
+
+    app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch, p->format);
+
+    sap_host_request_pipe  = saved_request;
+    sap_host_response_pipe = saved_response;
+
+    /* The accessory drew over the screen; ask the program to redraw. */
+    sap_event e = {0};
+    e.kind = SAP_EVENT_REDRAW;
+    e.rect = (sap_rect){0, 0, p->screen_width, p->screen_height};
+    sap_event_queue_push(p->program_events, &e);
+}
+
 static bool menu_event(host_program *p, const sap_event *e)
 {
+    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC. These work whether or not the program
+     * has set a menu bar, and whether or not a menu is open. */
+    if(e->kind == SAP_EVENT_KEY)
+    {
+        if(e->key == 0x5700)  /* F11 */
+        {
+            run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CALC.ACC");
+            return true;
+        }
+
+        if(e->key == 0x5800)  /* F12 */
+        {
+            run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+            return true;
+        }
+    }
+
     if(!p->menu_bar_set || !p->menu_tree) return false;
 
     int bar_count = sap_menu_bar_count(p->menu_tree);
@@ -992,6 +1031,7 @@ int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pix
     p.screen_width   = width;
     p.screen_height  = height;
     p.screen_pitch   = pitch;
+    p.format         = format;
     p.open_menu      = -1;
     p.menu_selected  = -1;
 
