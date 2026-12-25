@@ -254,6 +254,11 @@ the folder (see `tests/lemu/README.md`).
 |           | `tests/lemu/m30-smb`: SMB.IFS with a private Samba: NET USE of drives and printers, UNC names in DIR,
 |           | COPY, REN, DEL, RD and a program run from a share, NET VIEW, TIME and PASSWORD, sharing and locks met
 |           | through the server, IFS= and SMB1
+| M33       | `tests/lemu/m33-samples/sound.sh`: the sound, joystick and device samples built in `\DEV\SAMPLES` with
+|           | MAKE and NINJA and run, their keys sent on QEMU's monitor: the audio devices and their volumes, tones,
+|           | a WAV file played and one recorded, the piano, no joystick, the USB devices with a mouse plugged in and
+|           | out, the PCI functions named, no Bluetooth, the power, the UEFI variables and SMBIOS; 400 Hz in the WAV
+|           | file QEMU writes
 
 ### Debugging with LEMU
 

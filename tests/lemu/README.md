@@ -128,3 +128,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m31-nfs](m31-nfs/)         | M31: NFS.IFS on exports of the host by nfs-ganesha and unfs3, run without root
 | [m31-resvport](m31-resvport/) | M31: TCP connections from reserved ports, for NFS servers, seen in a capture
 | [m32-nicirq](m32-nicirq/)   | M32: the PCI network cards without MSI on their INTx line: DHCP, PING, WGET, idle
+| [m33-samples](m33-samples/) | M33: the SDK's samples built with MAKE and NINJA in `\DEV\SAMPLES` and run
