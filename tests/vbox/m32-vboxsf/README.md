@@ -64,5 +64,5 @@ Run on 2026-12-25 with VirtualBox 7.2.22 r175245 on CachyOS (Linux 7.3), the hos
 above, and all seven checks of `compare` PASS. The files copied keep their times; files DOS64 creates are 0644 on the
 host (its umask). By hand, with F5: E1000.SYS (Intel PRO/1000 MT Desktop) gets an address from VirtualBox's NAT, HDA.SYS
 finds the Intel HD Audio controller, and the xHCI controller is found, all beside VBOXSF.IFS. PCNET.SYS, with
-VirtualBox's default PCnet-FAST III, stops DOS64 when it loads, with VBOXSF.IFS loaded or not: a fault of PCNET.SYS
-in VirtualBox, outside this scenario.
+VirtualBox's default PCnet-FAST III, stopped DOS64 when it loaded, with VBOXSF.IFS loaded or not; since its fix it
+gets an address, and PING and a WGET of 3,000,000 bytes from the host work through it.
