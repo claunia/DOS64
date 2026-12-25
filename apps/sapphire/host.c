@@ -198,9 +198,9 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 /** The default TrueType font's file name, in the Sapphire directory (D269). */
 #define DEFAULT_FONT_FILE "ATASCIIC.TTF"
 
-/** The default TrueType font's em size in pixels (D269): 16, the class of GEM's 8x16 system font
- *  cell, so menus and dialogs read at the size GEM's own bitmap fonts draw at. */
-#define DEFAULT_FONT_EM 16.0f
+/** The default TrueType font's em size in pixels (D269): 8, Atascii Basic's native design size —
+ *  the size the default render has always used, so MAXVIEW's layout is unchanged. */
+#define DEFAULT_FONT_EM 8.0f
 
 /** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at a
  *  DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the

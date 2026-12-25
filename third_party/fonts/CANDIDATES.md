@@ -2,11 +2,11 @@
 
 Task: find an open-source TrueType font that looks close enough to GEM's (for DOS)
 system font to serve as DOS64's system-wide default for menus and dialogs, with a
-licence that lets DOS64 redistribute it, and that stb_truetype reads.
+licence that lets DOS64 redistribute it, and that the renderer reads.
 
 GEM for DOS / ViewMAX used an 8x8 proportional sans-serif bitmap font, descended
 from the Atari ST system font (GEM's origin platform). Candidates were compared on
-licence, similarity to that font, and stb_truetype compatibility.
+licence, similarity to that font, and renderer compatibility.
 
 ## Candidates seen
 
@@ -21,7 +21,7 @@ licence, similarity to that font, and stb_truetype compatibility.
   (every glyph advances exactly 1 em; a proportional `Atascii-Mono.ttf` variant also
   exists in the project). Covers Western European languages, Greek, Hebrew and legacy
   computing symbols.
-- **stb_truetype**: reads it correctly; 19 host unit tests pass against the real font
+- **Renderer**: FreeType reads it correctly; the host unit tests pass against the real font
   data (init, measure, draw, glyph cache, UTF-8 multibyte).
 - **Why taken**: closest ancestry to GEM's font, most permissive licence, designed for
   exactly our use case (low-resolution pixel rendering).
@@ -68,8 +68,8 @@ licence, similarity to that font, and stb_truetype compatibility.
 
 `third_party/fonts/Atascii-Basic.ttf` (SIL OFL 1.1, see `OFL.txt`), staged as
 `C:\DOS64\SAPPHIRE\ATASCIIC.TTF` — a file of its own, read by SAPPHIRE.EXE at run
-time, never built into the host or a program. Rasterized with stb_truetype v1.28
-(`third_party/stb/stb_truetype.h`, public domain). It is the default font for menus,
+time, never built into the host or a program. Rasterized with FreeType
+(`third_party/freetype`, FTL license). It is the default font for menus,
 dialogs and program text; the BIOS bitmap font remains the fallback when the file is
 missing or unreadable. Rendered at the native 8-pixel size; the surface scale
 (SAPPHIRE.INI `Scale=`) handles display scaling.
@@ -143,7 +143,7 @@ letterforms.
 - **Licence**: AGPL-3.0 with font exception
 - **Why left**: letter-for-letter what GEM shipped as outlines, but AGPL copyleft sits
   awkwardly next to the SDK's Apache-2.0 components; OFL candidates were preferred.
-  Also CFF-outline OTF, which stb_truetype does not read.
+  Also CFF-outline OTF, which the font check refuses.
 
 ### FreeSans / FreeSerif — left
 
@@ -164,8 +164,7 @@ defaults needs the host to rasterize the default font at a larger, scale-aware
 size first; that is follow-up work. Font selection between the families is
 future work (the text task's font system and the control panel).
 
-Note (2026-12-25): the renderer switched from stb_truetype to FreeType with hinting, and the
-default moved to a 16-pixel em, so the legibility reasoning above described the old unhinted path —
-Arimo hinted at em 16 is now crisp and legible (see ONSCREEN.md's addendum and
-`onscreen/vm-ft-arimo-scale1.png`). The decision to keep Atascii Basic as the default stands; it
-was made for the pixel font's GEM look.
+Note (2026-12-25): the renderer is now FreeType with hinting, so the legibility reasoning above
+described the old unhinted path — Arimo hinted is crisp and legible (see ONSCREEN.md's addendum).
+The default stays at Atascii Basic's native 8-pixel em, and the decision to keep Atascii Basic as
+the default stands; it was made for the pixel font's GEM look.

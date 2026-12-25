@@ -83,15 +83,13 @@ The default for menus and dialogs chosen from this comparison is recorded in
 
 ## Addendum (2026-12-25): the renderer switched to FreeType
 
-The comparison above was made with stb_truetype, which does no hinting; its legibility findings
-described that renderer. The renderer is now FreeType (FTL license, vendored in
-`third_party/freetype`), which runs the font's TrueType hinting bytecode (classic v35 interpreter)
-and snaps stems to the pixel grid. `onscreen/ft-compare-1x.png` (and `ft-compare-4x.png`) shows the
-same string at the same em sizes rendered three ways — the old stb path, FreeType unhinted, and
-FreeType hinted: the hinted rows are dark and crisp where the old rows were grey mush, and Atascii
-Basic is byte-identical in all three (a pixel font without instructions renders unhinted either
-way). Two LEMU boots verify the new host in the VM at the 16-pixel em default:
-`onscreen/vm-ft-atascii-scale1.png` (Atascii Basic as the default font) and
-`onscreen/vm-ft-arimo-scale1.png` (Arimo staged as the default font) — Arimo hinted at em 16 is
-crisp and fully legible in MAXVIEW, which the fixed-8-pixel stb rendering never achieved. The
-default-font decision (Atascii Basic) is unchanged; see CANDIDATES.md's decision record.
+The comparison above was made with the previous unhinted renderer; its legibility findings described
+that path. The renderer is now FreeType (FTL license, vendored in `third_party/freetype`), which runs
+the font's TrueType hinting bytecode (classic v35 interpreter) and snaps stems to the pixel grid.
+`onscreen/ft-compare-1x.png` (and `ft-compare-4x.png`) shows the same string at the same em sizes
+rendered three ways — the old unhinted path, FreeType unhinted, and FreeType hinted: the hinted rows
+are dark and crisp where the old rows were grey mush, and Atascii Basic is byte-identical in all
+three (a pixel font without instructions renders unhinted either way). A LEMU boot verifies the new
+host in the VM at the default 8-pixel em, Scale auto: `onscreen/vm-ft-default.png` — MAXVIEW renders
+with its layout exactly as before, text crisp. The default-font decision (Atascii Basic) is
+unchanged; see CANDIDATES.md's decision record.
