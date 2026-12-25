@@ -24,10 +24,12 @@
  * is GPL-2.0-only, so it is not ported. The controller runs with its send rings in host memory (HOST_SENDBDS) and
  * descriptors in host order (word swap of non-frame data): one send ring of 64 descriptors, the standard receive
  * producer ring of 512 descriptors (511 posted) and its return ring, and a status block that the host coalescing
- * engine writes after every completion, which the kernel's poll of the card reads (these chips have no MSI, so
- * dos64k_pci_interrupt polls them). Ring control blocks are written through the memory window into the NIC's SRAM. The
- * address is the one the bootcode leaves in SRAM's board data, else in MAC_ADDR_0. 1536-byte buffers frames are
- * copied in and out of, no offloads. Tested on LEMU's bcm5701 and bcm5704 only.
+ * engine writes after every completion. The interrupt comes on the card's INTx line where the kernel routes it, else
+ * the kernel calls the handler every millisecond: the handler masks it at interrupt mailbox 0, which takes the line
+ * down, and the poll unmasks it when it is done and runs again for a status block written meanwhile, which the chip
+ * does not tell. Ring control blocks are written through the memory window into the NIC's SRAM, only while the chip is
+ * set up. The address is the one the bootcode leaves in SRAM's board data, else in MAC_ADDR_0. 1536-byte buffers frames
+ * are copied in and out of, no offloads. Tested on LEMU's bcm5701 and bcm5704 only.
  */
 
 #define DRV_NAME        "tg3"
@@ -39,18 +41,13 @@
 #include <linux/netdevice.h>
 #include <linux/pci.h>
 
+#include "tg3.h"
+
 /// PCI configuration registers.
 #define PCI_MISC_HOST_CTRL 0x68
 #define PCI_MEM_WIN_BASE   0x7C
 
-#define MHC_CLEAR_INT       0x00000001
-#define MHC_MASK_PCI_INT    0x00000002
-#define MHC_WORD_SWAP       0x00000008
-#define MHC_PCISTATE_RW     0x00000010
-#define MHC_INDIRECT_ACCESS 0x00000080
-
 /// Registers.
-#define REG_INT_MAILBOX        0x0204  ///< Interrupt mailbox 0, low word.
 #define REG_RX_STD_PROD        0x026C
 #define REG_RX_RET_CONS        0x0284
 #define REG_TX_HOST_PROD       0x0304
@@ -233,12 +230,28 @@ static void phy_write(struct tg3 *t, unsigned reg, u16 value)
     for(int i = 0; i < 5000 && (r32(t, REG_MI_COM) & MI_COM_START); i++) udelay(10);
 }
 
+/** Sets up the host interface with the interrupt masked and INTA down, as it stays until the card is opened. */
 static void set_misc_host_ctrl(struct tg3 *t)
 {
-    // Registers in host order, indirect access and PCI state writable, the legacy interrupt masked: the card is polled.
-    pci_write_config_dword(t->pdev, PCI_MISC_HOST_CTRL,
-                           MHC_CLEAR_INT | MHC_MASK_PCI_INT | MHC_PCISTATE_RW | MHC_INDIRECT_ACCESS);
+    pci_write_config_dword(t->pdev, PCI_MISC_HOST_CTRL, TG3_MHC_SETUP | TG3_MHC_CLEAR_INT | TG3_MHC_MASK_PCI_INT);
     pci_write_config_dword(t->pdev, PCI_MEM_WIN_BASE, 0);
+}
+
+/** Masks the interrupt at mailbox 0, read back so that the line is down before the handler returns. */
+static void mask_interrupt(struct tg3 *t)
+{
+    w32(t, TG3_REG_INT_MAILBOX, 1);
+    r32(t, TG3_REG_INT_MAILBOX);
+}
+
+/** Unmasks the interrupt, and polls again for a status block written while it was masked. */
+static void unmask_interrupt(struct tg3 *t)
+{
+    w32(t, TG3_REG_INT_MAILBOX, 0);
+    r32(t, TG3_REG_INT_MAILBOX);
+    rmb();
+
+    if(tg3_poll_again(le32_to_cpu(READ_ONCE(t->shared->status.status)))) napi_schedule(&t->napi);
 }
 
 /** Resets the core, with the bootcode's handshake: it answers FW_MAGIC with its complement once it is done. */
@@ -354,7 +367,7 @@ static void start_chip(struct tg3 *t)
     w32(t, REG_TX_MODE, MODE_ENABLE);
     set_rx_mode(t);
 
-    w32(t, REG_INT_MAILBOX, 1);
+    mask_interrupt(t);
     w32(t, REG_RX_RET_CONS, 0);
     w32(t, REG_RX_STD_PROD, t->rx_std_prod);
     phy_write(t, MII_BMCR, BMCR_ANENABLE | BMCR_ANRESTART);
@@ -383,10 +396,10 @@ static int tg3_poll(struct napi_struct *napi, int budget)
 
     // Taken before the indices are read: an update after it sets it again.
     flags = le32_to_cpu(READ_ONCE(t->shared->status.status));
-    WRITE_ONCE(t->shared->status.status, cpu_to_le32(flags & ~3U));
+    WRITE_ONCE(t->shared->status.status, cpu_to_le32(flags & ~(TG3_SB_UPDATED | TG3_SB_LINK_CHANGED)));
     rmb();
 
-    if(flags & 2) check_link(t);
+    if(flags & TG3_SB_LINK_CHANGED) check_link(t);
 
     reclaim_tx(t);
 
@@ -434,19 +447,28 @@ static int tg3_poll(struct napi_struct *napi, int budget)
         w32(t, REG_RX_STD_PROD, t->rx_std_prod);
     }
 
-    if(done < budget) napi_complete_done(napi, done);
+    if(done < budget)
+    {
+        napi_complete_done(napi, done);
+        unmask_interrupt(t);
+    }
 
     return done;
 }
 
-/** Each millisecond, as the kernel polls the card: the status block says whether there is anything. */
+/**
+ * On the card's interrupt, or each millisecond as the kernel polls it. INTA is level triggered and stays asserted
+ * until mailbox 0 masks it, so the handler masks it whenever the card interrupts, and leaves the rest to the poll.
+ */
 static irqreturn_t tg3_interrupt(int irq, void *context)
 {
     struct tg3 *t = context;
     (void)irq;
 
-    if(!(le32_to_cpu(READ_ONCE(t->shared->status.status)) & 1)) return IRQ_NONE;
+    if(!tg3_interrupt_is_ours(le32_to_cpu(READ_ONCE(t->shared->status.status)), r32(t, TG3_REG_PCI_STATE)))
+        return IRQ_NONE;
 
+    mask_interrupt(t);
     napi_schedule(&t->napi);
     return IRQ_HANDLED;
 }
@@ -512,6 +534,10 @@ static int tg3_open(struct net_device *netdev)
     napi_enable(&t->napi);
     netif_start_queue(netdev);
     check_link(t);
+
+    // INTA allowed from now on, mailbox 0 masking and unmasking it.
+    pci_write_config_dword(t->pdev, PCI_MISC_HOST_CTRL, TG3_MHC_SETUP);
+    unmask_interrupt(t);
     return 0;
 }
 
@@ -519,6 +545,8 @@ static int tg3_stop(struct net_device *netdev)
 {
     struct tg3 *t = netdev_priv(netdev);
 
+    mask_interrupt(t);
+    pci_write_config_dword(t->pdev, PCI_MISC_HOST_CTRL, TG3_MHC_SETUP | TG3_MHC_MASK_PCI_INT);
     w32(t, REG_RX_MODE, 0);
     w32(t, REG_TX_MODE, 0);
     w32(t, REG_HOSTCC_MODE, 0);
