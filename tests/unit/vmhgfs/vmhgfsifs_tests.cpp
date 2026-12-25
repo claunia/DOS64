@@ -440,6 +440,23 @@ TEST_F(VmhgfsIfs, RefusesWhatItCannotAttach)
     EXPECT_EQ(fake.opened_channels, fake.closed_channels);
 }
 
+TEST_F(VmhgfsIfs, AttachesVmwareUrlsAsTheSameFolders)
+{
+    ASSERT_EQ(attach("vmware://docs/Sub Dir"), 0);
+    EXPECT_EQ(read("X:\\inner.txt"), "inner");
+
+    dos64_net_use_info use_info;
+    unsigned short     length = sizeof(use_info);
+
+    ASSERT_EQ(ifs_attach_info(hvpb, &use_info, &length), 0);
+    EXPECT_STREQ(use_info.unc, "vmware://docs/Sub Dir");
+    ifs_release(hvpb);
+    hvpb = 0;
+
+    ASSERT_EQ(attach("VMWARE://photos"), 0);
+    EXPECT_EQ(read("X:\\cat.jpg"), "meow");
+}
+
 TEST_F(VmhgfsIfs, SpeaksVersion3sHeaderToHostsWithoutSessions)
 {
     fake.sessions = false;
@@ -641,7 +658,7 @@ TEST_F(VmhgfsIfs, NetViewListsTheSharedFolders)
     dos64_net_share shares[4];
     unsigned long   length = 0;
 
-    for(const char *name : {".host:", ".HOST:/"})
+    for(const char *name : {".host:", ".HOST:/", "vmware://", "VMware:///"})
     {
         std::strcpy(use.unc, name);
         ASSERT_EQ(ifs_fsctl_fsd(&vmhgfs, FSCTL_FUNC_NET_VIEW, &use, sizeof(use), shares, sizeof(shares), &length), 0);

@@ -3,7 +3,8 @@
 VMHGFS.IFS connects the folders VMware Workstation, Player and Fusion share
 with a virtual machine as drives, when DOS64 runs in one. NET USE gives a
 shared folder a drive letter, naming it as VMware's own guests do, as in
-NET USE V: .host:/share; NET VIEW .host: lists the shared folders.
+NET USE V: .host:/share, or as a URL, vmware://share; NET VIEW .host:
+lists the shared folders.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -16,9 +17,10 @@ talks to VMware through the virtual machine itself.
 The folders are shared in the virtual machine's settings, on the Options
 page, under Shared Folders, which must be enabled (Always enabled, or
 Enabled until next power off or suspend). Each folder has a name, which is
-the share's: NET USE X: .host:/name connects it. NET USE X: .host:/name/dir
-connects a directory below it as the drive's root, and NET USE X: .host:/
-connects the shared folders all together, each a directory of the drive,
+the share's: NET USE X: .host:/name, or NET USE X: vmware://name, connects
+it. NET USE X: .host:/name/dir connects a directory below it as the
+drive's root, and NET USE X: .host:/ connects the shared folders all
+together, each a directory of the drive,
 which cannot be renamed or deleted, and in which nothing else can be made.
 A folder shared read-only refuses every change.
 
@@ -46,8 +48,8 @@ Files:
 A shared folder is reached by its drive letter alone: names such as
 \\SERVER\SHARE are SMB's, never VMware's.
 
-NET VIEW .host: lists the shared folders. NET TIME and NET PASSWORD are not
-supported.
+NET VIEW .host: (or vmware://) lists the shared folders. NET TIME and NET
+PASSWORD are not supported.
 
 Related: <NET>, <SMB.IFS>, <NFS.IFS>, <AFP.IFS>, <IFS>, <DEVLOAD>
 .page Examples
@@ -62,6 +64,9 @@ Related: <NET>, <SMB.IFS>, <NFS.IFS>, <AFP.IFS>, <IFS>, <DEVLOAD>
 
   NET USE V: .host:/Projects
     Makes the shared folder Projects drive V:.
+
+  NET USE V: vmware://Projects/Letters
+    Makes the directory Letters of the shared folder Projects drive V:.
 
   NET USE W: .host:/
     Makes every shared folder a directory of drive W:.

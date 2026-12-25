@@ -23,10 +23,10 @@
  *
  * A remote file system driver (FSA_REMOTE), loaded by IFS= or DEVLOAD only inside a VMware virtual machine (CPUID's
  * hypervisor leaf says "VMwareVMware" and the backdoor answers GETVERSION). The kernel attaches a drive to it with
- * FS_ATTACH for `NET USE X: .host:/share`, the name VMware's own guests mount its shared folders by, a directory below
- * the share allowed after it, and `.host:/` for the host's root, whose directories are the shares. NET's dos64_net_use
- * names the folder in its unc; its user and password are not used, as the host shares its folders with its guest
- * alone.
+ * FS_ATTACH for `NET USE X: .host:/share`, the name VMware's own guests mount its shared folders by, or its URL form
+ * `vmware://share`, a directory below the share allowed after either, and `.host:/` for the host's root, whose
+ * directories are the shares. NET's dos64_net_use names the folder in its unc; its user and password are not used, as
+ * the host shares its folders with its guest alone.
  *
  * Every drive goes through one RPCI channel of the backdoor, opened at the first attachment and closed with the last
  * drive, and one HGFS session on it (version 4's, version 3's header where the host has no sessions); each request
@@ -36,7 +36,7 @@
  * kernel checks DOS64's own (no FSA_LOCK).
  *
  * UNC names, `\\server\share`, are SMB's alone, as the user decided: VMHGFS.IFS has no FSA_UNC. NET VIEW `.host:`
- * lists the shared folders; NET TIME and NET PASSWORD are not supported.
+ * (or `vmware://`) lists the shared folders; NET TIME and NET PASSWORD are not supported.
  */
 
 #include <base/format.h>
@@ -51,7 +51,8 @@
 
 #define MOUNTS 32
 #define BUFFER (HGFS_HEADROOM + 65536)  ///< The packets, a READ's or WRITE's of 60 KiB the largest.
-#define HOST   ".host:"                 ///< What every name of a shared folder starts with.
+#define HOST   ".host:"                 ///< What a name of a shared folder starts with, as VMware's guests name them.
+#define URL    "vmware://"              ///< VMware's URL form of the same names.
 
 typedef struct
 {
@@ -269,15 +270,21 @@ static int use_of(const void *pParm, unsigned long length, dos64_net_use *use)
 }
 
 /**
- * Reads ".host:/share/dir" into the host's path "share\dir" in @p path, "" for ".host:/": false when it is not such a
- * name. @p label gets the share's name.
+ * Reads ".host:/share/dir" or "vmware://share/dir" into the host's path "share\dir" in @p path, "" for ".host:/" and
+ * "vmware:///": false when it is not such a name. @p label gets the share's name.
  */
 static bool parse_name(const char *name, char *path, size_t size, char *label, size_t label_size)
 {
-    if(base_strncasecmp(name, HOST, 6) || name[6] != '/') return false;
+    const char *p;
 
-    const char *p = name + 6;
-    size_t      n = 0;
+    if(!base_strncasecmp(name, URL, 9))
+        p = name + 9;
+    else if(!base_strncasecmp(name, HOST, 6) && name[6] == '/')
+        p = name + 6;
+    else
+        return false;
+
+    size_t n = 0;
 
     while(*p == '/') p++;
 
@@ -435,7 +442,9 @@ static int view(const char *pParm, unsigned long lenParm, char *pData, unsigned 
 
     if(error) return error;
 
-    if(base_strcasecmp(use.unc, HOST) && base_strcasecmp(use.unc, HOST "/")) return DOS64_E_BAD_NETWORK_PATH;
+    if(base_strcasecmp(use.unc, HOST) && base_strcasecmp(use.unc, HOST "/") && base_strcasecmp(use.unc, URL) &&
+       base_strcasecmp(use.unc, URL "/"))
+        return DOS64_E_BAD_NETWORK_PATH;
 
     if((error = connect())) return error;
 

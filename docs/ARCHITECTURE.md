@@ -12654,15 +12654,18 @@ interface beside SMB.IFS, NFS.IFS (D397) and AFP.IFS (D398), in `drivers/vmware`
 - **The host's root**: `.host:/` attaches the host's root, whose directories are the shares, as VMware's Linux guests
   mount `.host:/`; nothing can be made in it, and the shares cannot be renamed, deleted or changed through it.
 
-**Naming a shared folder: a proposal for the user to decide**
+**Naming a shared folder, as the user decided**
 
 - **`.host:/share[/path]`**, the name VMware's own Linux guests mount shared folders by (`vmhgfs-fuse .host:/share`),
-  is NET USE's form, through DOS64_SYS_FS_ATTACH with the FSD's name "VMHGFS". NET tells it from NFS's `server:/export`
-  by the server `.host`, without regard to case, a name no network's computer has (a host name never starts with a
-  dot). `.host:` and `.host:/` alone name the host for NET VIEW, which lists the shares (SEARCH of the host's root).
-  `.host:share`, without the slash, is refused, so that AFP's form keeps meaning AFP's. This adds a seventh form to the
-  six of M31's task, and has no URL form: `hgfs://share` or `vmhgfs://share` would be one if the user wants it, its
-  "host" then a share's name. Until the user decides, `.host:/share` is what is built.
+  proposed here and accepted by the user, is a NET USE form, through DOS64_SYS_FS_ATTACH with the FSD's name "VMHGFS".
+  NET tells it from NFS's `server:/export` by the server `.host`, without regard to case, a name no network's computer
+  has (a host name never starts with a dot). `.host:/` connects the host's root. `.host:share`, without the slash, is
+  refused, so that AFP's form keeps meaning AFP's.
+- **`vmware://share[/path]`**, VMware's URL form, which the user added beside `.host:/`, reaches the same folder: NET
+  sends it as typed and VMHGFS.IFS reads both. `vmware://` alone names no folder for NET USE.
+- **NET VIEW** takes `.host:`, `.host:/`, `vmware://` and `vmware:///` for the host, listing the shares (SEARCH of the
+  host's root). These two forms join the six of M31's task and VirtualBox's `vboxsf://folder` (D400), which the user
+  accepted at the same time.
 - **No UNC names**: `\\SERVER\SHARE` is SMB's alone; VMHGFS.IFS has no FSA_UNC (VMware's Windows guests' own
   `\\vmware-host\Shared Folders\share` is a UNC name, and so not taken). NET TIME and NET PASSWORD are not supported.
 
