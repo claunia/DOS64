@@ -54,6 +54,10 @@ reads drive `d:` first, an empty CD-ROM drive for instance.
 `filelist`:: A directory listed with `dos64_find_first`, `dos64_find_next` and `dos64_find_close`: long and short
 names, sizes, attributes and times, sorted; `/S` lists the directories below it too.
 
+`tree`:: A directory tree browsed with the arrow keys in a text window drawn into the screen's cells, each directory
+read when it is opened; `Enter` ends it and writes the full name of the directory chosen. It is run as `TREE.EXE`, with
+its extension, as COMMAND.COM has a `TREE` command of its own.
+
 `fileio`:: A file with a long name made, written, read, sought, truncated, a range of it locked, dated, made read-only,
 renamed and deleted, with its short and full names, by the file handle calls.
 

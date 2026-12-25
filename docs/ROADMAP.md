@@ -2478,7 +2478,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       own and redirecting its standard handles to files
 - [x] `ctrlc`: `Ctrl+C` and `Ctrl+Break` caught and ignored, the critical error handler's question answered by the
       program, and `atexit` handlers that run however the program ends
-- [ ] `filelist`: a directory listed with long and short names, sizes, attributes and times, sorted, recursing with
+- [x] `filelist`: a directory listed with long and short names, sizes, attributes and times, sorted, recursing with
       `/S`; and `tree`, a directory tree browsed with the arrow keys in a text window
 - [ ] `fileio`: files created, written, read, seeked, truncated, locked and shared between a program and its child,
       with their times and attributes changed

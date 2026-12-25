@@ -22,6 +22,11 @@ FILELIST  A directory listed with long and short names, sizes, attributes
           and times, sorted; /S lists the directories below too.
           dos64_find_first, dos64_find_next, dos64_find_close,
           dos64_truename, dos64_stricmp.
+TREE      A directory tree browsed with the arrow keys in a text window;
+          Enter writes the directory chosen: TREE.EXE [directory], with
+          its extension, as COMMAND.COM has a TREE command of its own.
+          dos64_find_first, dos64_console_read, dos64_video_write_cells,
+          dos64_video_read_cells.
 FILEIO    A file with a long name made, written, read, sought, truncated,
           locked, dated, made read-only, renamed and deleted.
           dos64_create, dos64_open, dos64_read, dos64_write, dos64_seek,
