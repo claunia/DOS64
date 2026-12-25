@@ -2432,7 +2432,7 @@ SMB's is (M30).
 - [ ] VMware shared folders as drive letters: a remote installable file system, `VMHGFS.IFS`, speaking VMware's HGFS
       protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB's is, with
       `NET USE`-style mapping of the shares the host offers
-- [ ] VirtualBox shared folders as drive letters: a remote installable file system, `VBOXSF.IFS`, calling the shared
+- [x] VirtualBox shared folders as drive letters: a remote installable file system, `VBOXSF.IFS`, calling the shared
       folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
       offers
 - [ ] The User's Guide's chapter on running DOS64 in virtual machines, in three parts: VMware (the virtual machine's
