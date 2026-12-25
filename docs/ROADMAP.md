@@ -2554,7 +2554,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
 - [x] `chat`: a chat between DOS64 computers on a network, found by UDP broadcasts
 - [x] `netuse`: a share of a server mapped to a drive letter from a program, listed, used and dropped
-- [ ] `sniffer`: the network's packets received and shown, Ethernet, IP, TCP and UDP headers decoded
+- [x] `sniffer`: the network's packets received and shown, Ethernet, IP, TCP and UDP headers decoded
 
 ### TSRs, hooks and drivers
 

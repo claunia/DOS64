@@ -200,6 +200,9 @@ build chat/chat.exe: link build/chat.obj
 build build/netuse.obj: cc netuse/netuse.c
 build netuse/netuse.exe: link build/netuse.obj
 
+build build/sniffer.obj: cc sniffer/sniffer.c
+build sniffer/sniffer.exe: link build/sniffer.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe font/font.exe terminal/terminal.exe $
@@ -210,5 +213,5 @@ build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe dri
     devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe $
     usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe $
     smbios/smbios.exe $
-    ping/ping.exe chat/chat.exe netuse/netuse.exe
+    ping/ping.exe chat/chat.exe netuse/netuse.exe sniffer/sniffer.exe
 default all

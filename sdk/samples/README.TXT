@@ -194,6 +194,10 @@ CHAT      A chat between DOS64 computers, which find each other by UDP
 NETUSE    A server's share mapped to a drive letter, listed, used and
           dropped: NETUSE \\server\share [user [password]].
           dos64_net_map, dos64_net_mapping, dos64_net_unmap.
+SNIFFER   The network's packets received raw and shown, with their
+          Ethernet, ARP, IP, ICMP, TCP and UDP headers decoded:
+          SNIFFER [interface] [/N:count] [/T:seconds].
+          dos64_packet_open, dos64_packet_receive, dos64_packet_close.
 
 Resident programs and drivers
 TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,
