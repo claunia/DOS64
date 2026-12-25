@@ -36,6 +36,19 @@
 
 static ui *screen_ui;
 
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
+
 /** The passwords given while MAXVIEW runs: each item's, by its path. */
 static struct
 {
@@ -113,28 +126,63 @@ const char *pw_apply(const char *path)
 /** The Password Protected File or Folder dialog; false for Cancel. */
 static bool ask(const char *path, bool folder, bool wrong, char *out)
 {
-    ui_field   field;
-    char       shown[ITEM_NAME];
-    ui_control c[] = {
-        {UI_GROUP, 16, 8, 232, 72, shown},
-        {UI_TEXT, 72, 26, 0, 16, wrong ? "Wrong Password" : ""},
-        {UI_FIELD, 48, 48, 0, 20, "&Password:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {folder ? "Password Protected Folder" : "Password Protected File",
-                   264,
-                   88,
-                   c,
-                   5,
-                   folder ? "This folder has a password. Type it to\nopen the folder, or to work on it."
-                          : "This file has a password. Type it to\nwork on the file."};
+    static sap_object root, frame, msg_text, field_obj, btn_cancel, btn_ok;
+    static sap_field  field;
+    char              shown[ITEM_NAME];
 
-    // The name as the window shows it, by its alias where the code page does not spell it.
+    /* The name as the window shows it, by its alias where the code page does not spell it. */
     fs_shown_name(path, shown, sizeof(shown));
-    ui_field_set(&field, "", CHARS);
 
-    if(!screen_ui || ui_dialog_run(screen_ui, &d) != 4) return false;
+    memset(&field, 0, sizeof(field));
+    field.max = CHARS;
+
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = folder ? "Password Protected Folder" : "Password Protected File";
+    root.w    = 264;
+    root.h    = 88;
+
+    sap_object *prev = NULL;
+
+    memset(&frame, 0, sizeof(frame));
+    frame.kind = SAP_OBJ_FRAME;
+    frame.x = 16; frame.y = 8; frame.w = 232; frame.h = 72;
+    frame.text = shown;
+    link_child(&root, &frame, prev); prev = &frame;
+
+    memset(&msg_text, 0, sizeof(msg_text));
+    msg_text.kind = SAP_OBJ_TEXT;
+    msg_text.x = 72; msg_text.y = 26; msg_text.h = 16;
+    msg_text.text = wrong ? "Wrong Password" : "";
+    link_child(&root, &msg_text, prev); prev = &msg_text;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 48; field_obj.y = 48; field_obj.w = 180; field_obj.h = 20;
+    field_obj.text  = "&Password:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 264 - 70 - 80 - 8; btn_cancel.y = 88 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_ok, 0, sizeof(btn_ok));
+    btn_ok.kind  = SAP_OBJ_BUTTON;
+    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_ok.text  = "&OK";
+    btn_ok.w = 70; btn_ok.h = 20;
+    btn_ok.x = 264 - 70 - 8; btn_ok.y = 88 - 28;
+    btn_ok.value = 1;
+    link_child(&root, &btn_ok, prev);
+
+    if(!screen_ui || sap_dialog_run(screen_ui->g->h, &root) != 1) return false;
 
     snprintf(out, CHARS + 1, "%s", field.text);
     return true;
@@ -205,59 +253,108 @@ static int64_t set_password(void *context, const char *path)
 
 void pw_assign(const char *path, bool folder)
 {
-    char       name[PATH_BYTES + 16];
-    ui_field   field;
-    int64_t    rights = dos64_password_get(pw_apply(path));
-    int        level  = rights == DOS64_PASSWORD_READ ? 2 : rights == DOS64_PASSWORD_WRITE ? 1 : 0;
-    ui_control file[] = {
-        {UI_TEXT, 24, 8, 0, 16, name},
-        {UI_FIELD, 24, 30, 0, 20, "&Password:", 0, 0, 0, &field},
-        {UI_GROUP, 24, 60, 224, 86, "Protection:"},
-        {UI_RADIO, 40, 80, 160, 16, "&Delete", level == 0, 0, 1},
-        {UI_RADIO, 40, 102, 160, 16, "Delete/&Write", level == 1, 0, 1},
-        {UI_RADIO, 40, 124, 180, 16, "Delete/Write/R&ead", level == 2, 0, 1},
-        {UI_BUTTON, 0, 0, 0, 0, "&Remove"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Assign", 0, UI_DEFAULT},
-    };
-    ui_control folder_c[] = {
-        {UI_TEXT, 24, 8, 0, 16, name},
-        {UI_FIELD, 24, 30, 0, 20, "&Password:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Remove"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Assign", 0, UI_DEFAULT},
-    };
-    ui_dialog d =
-        folder ? (ui_dialog){"Assign / Remove Folder Password",
-                             300,
-                             56,
-                             folder_c,
-                             5,
-                             "Type a password and choose Assign to\nprotect the folder: no one can open it,\n"
-                             "or anything in it, without the password.\nRemove takes its password away."}
-               : (ui_dialog){"Assign / Remove File Password",
-                             300,
-                             154,
-                             file,
-                             9,
-                             "Type a password, choose what it protects,\nand choose Assign: Delete keeps the file\n"
-                             "from being deleted or renamed, Write also\nfrom being changed, Read from being\n"
-                             "read at all. Remove takes it away."};
+    static sap_object root, name_text, field_obj, frame_prot;
+    static sap_object rad_delete, rad_write, rad_read;
+    static sap_object btn_remove, btn_cancel, btn_assign;
+    static sap_field  field;
+    char              name[PATH_BYTES + 16];
+    int64_t           rights = dos64_password_get(pw_apply(path));
+    int               level  = rights == DOS64_PASSWORD_READ ? 2 : rights == DOS64_PASSWORD_WRITE ? 1 : 0;
 
     char shown[ITEM_NAME];
 
     fs_shown_name(path, shown, sizeof(shown));
     snprintf(name, sizeof(name), "%s %.40s", folder ? "Folder:" : "Name:", shown);
-    ui_field_set(&field, "", CHARS);
 
-    int chosen = ui_dialog_run(screen_ui, &d);
-    int remove = folder ? 2 : 6, apply = folder ? 4 : 8;
+    memset(&field, 0, sizeof(field));
+    field.max = CHARS;
 
-    if(chosen != remove && chosen != apply) return;
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = folder ? "Assign / Remove Folder Password" : "Assign / Remove File Password";
+    root.w    = 300;
+    root.h    = folder ? 56 : 154;
+
+    sap_object *prev = NULL;
+
+    memset(&name_text, 0, sizeof(name_text));
+    name_text.kind = SAP_OBJ_TEXT;
+    name_text.x = 24; name_text.y = 8; name_text.h = 16;
+    name_text.text = name;
+    link_child(&root, &name_text, prev); prev = &name_text;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 24; field_obj.y = 30; field_obj.w = 240; field_obj.h = 20;
+    field_obj.text  = "&Password:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    if(!folder)
+    {
+        memset(&frame_prot, 0, sizeof(frame_prot));
+        frame_prot.kind = SAP_OBJ_FRAME;
+        frame_prot.x = 24; frame_prot.y = 60; frame_prot.w = 224; frame_prot.h = 86;
+        frame_prot.text = "Protection:";
+        link_child(&root, &frame_prot, prev); prev = &frame_prot;
+
+        static struct { sap_object *obj; const char *label; int y; int lvl; } radios[] = {
+            {&rad_delete, "&Delete",             80,  0},
+            {&rad_write,  "Delete/&Write",       102, 1},
+            {&rad_read,   "Delete/Write/R&ead",  124, 2},
+        };
+
+        for(int i = 0; i < 3; i++)
+        {
+            memset(radios[i].obj, 0, sizeof(*radios[i].obj));
+            radios[i].obj->kind  = SAP_OBJ_RADIO;
+            radios[i].obj->flags = SAP_OBJ_FLAG_SELECTABLE;
+            if(i == 0) radios[i].obj->flags |= SAP_OBJ_FLAG_RADIO_GROUP;
+            radios[i].obj->x = 40; radios[i].obj->y = radios[i].y;
+            radios[i].obj->w = 180; radios[i].obj->h = 16;
+            radios[i].obj->text = radios[i].label;
+            if(level == radios[i].lvl) radios[i].obj->state |= SAP_OBJ_STATE_CHECKED;
+            link_child(&root, radios[i].obj, prev); prev = radios[i].obj;
+        }
+    }
+
+    int btn_y = folder ? 56 - 28 : 154 - 28;
+
+    memset(&btn_remove, 0, sizeof(btn_remove));
+    btn_remove.kind  = SAP_OBJ_BUTTON;
+    btn_remove.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_remove.text  = "&Remove";
+    btn_remove.w = 70; btn_remove.h = 20;
+    btn_remove.x = 8; btn_remove.y = btn_y;
+    btn_remove.value = 2;
+    link_child(&root, &btn_remove, prev); prev = &btn_remove;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 300 - 70 - 80 - 8; btn_cancel.y = btn_y;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_assign, 0, sizeof(btn_assign));
+    btn_assign.kind  = SAP_OBJ_BUTTON;
+    btn_assign.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_assign.text  = "&Assign";
+    btn_assign.w = 70; btn_assign.h = 20;
+    btn_assign.x = 300 - 70 - 8; btn_assign.y = btn_y;
+    btn_assign.value = 1;
+    link_child(&root, &btn_assign, prev);
+
+    int chosen = sap_dialog_run(screen_ui->g->h, &root);
+
+    if(chosen != 2 && chosen != 1) return;
 
     assignment a = {NULL, DOS64_PASSWORD_READ};
 
-    if(chosen == apply)
+    if(chosen == 1)
     {
         if(!field.length || !valid(field.text))
         {
@@ -269,9 +366,15 @@ void pw_assign(const char *path, bool folder)
         }
 
         a.password = field.text;
-        a.level    = folder || file[5].value ? DOS64_PASSWORD_READ
-                     : file[4].value         ? DOS64_PASSWORD_WRITE
-                                             : DOS64_PASSWORD_DELETE;
+
+        if(folder)
+            a.level = DOS64_PASSWORD_READ;
+        else if(rad_read.state & SAP_OBJ_STATE_CHECKED)
+            a.level = DOS64_PASSWORD_READ;
+        else if(rad_write.state & SAP_OBJ_STATE_CHECKED)
+            a.level = DOS64_PASSWORD_WRITE;
+        else
+            a.level = DOS64_PASSWORD_DELETE;
     }
 
     // A password the item has is asked for, in the Password Protected dialog.
@@ -294,24 +397,56 @@ void pw_assign(const char *path, bool folder)
 
 void pw_global(void)
 {
-    ui_field   field;
-    ui_control c[] = {
-        {UI_FIELD, 48, 16, 0, 20, "&Password:", 0, 0, 0, &field},
-        {UI_BUTTON, 0, 0, 0, 0, "&Remove"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
-        {UI_BUTTON, 0, 0, 0, 0, "&Assign", 0, UI_DEFAULT},
-    };
-    ui_dialog d = {"Assign / Remove Global Password",
-                   280,
-                   52,
-                   c,
-                   4,
-                   "The global password is tried for every\nfolder and file that has a password,\n"
-                   "until it is removed or DOS64 starts again."};
+    static sap_object root, field_obj, btn_remove, btn_cancel, btn_assign;
+    static sap_field  field;
 
-    ui_field_set(&field, "", CHARS);
+    memset(&field, 0, sizeof(field));
+    field.max = CHARS;
 
-    int chosen = ui_dialog_run(screen_ui, &d);
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.text = "Assign / Remove Global Password";
+    root.w    = 280;
+    root.h    = 52;
+
+    sap_object *prev = NULL;
+
+    memset(&field_obj, 0, sizeof(field_obj));
+    field_obj.kind  = SAP_OBJ_FIELD;
+    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    field_obj.x = 48; field_obj.y = 16; field_obj.w = 200; field_obj.h = 20;
+    field_obj.text  = "&Password:";
+    field_obj.value = (uintptr_t)&field;
+    link_child(&root, &field_obj, prev); prev = &field_obj;
+
+    memset(&btn_remove, 0, sizeof(btn_remove));
+    btn_remove.kind  = SAP_OBJ_BUTTON;
+    btn_remove.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_remove.text  = "&Remove";
+    btn_remove.w = 70; btn_remove.h = 20;
+    btn_remove.x = 8; btn_remove.y = 52 - 28;
+    btn_remove.value = 1;
+    link_child(&root, &btn_remove, prev); prev = &btn_remove;
+
+    memset(&btn_cancel, 0, sizeof(btn_cancel));
+    btn_cancel.kind  = SAP_OBJ_BUTTON;
+    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+    btn_cancel.text  = "&Cancel";
+    btn_cancel.w = 70; btn_cancel.h = 20;
+    btn_cancel.x = 280 - 70 - 80 - 8; btn_cancel.y = 52 - 28;
+    btn_cancel.value = 0;
+    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+    memset(&btn_assign, 0, sizeof(btn_assign));
+    btn_assign.kind  = SAP_OBJ_BUTTON;
+    btn_assign.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+    btn_assign.text  = "&Assign";
+    btn_assign.w = 70; btn_assign.h = 20;
+    btn_assign.x = 280 - 70 - 8; btn_assign.y = 52 - 28;
+    btn_assign.value = 3;
+    link_child(&root, &btn_assign, prev);
+
+    int chosen = sap_dialog_run(screen_ui->g->h, &root);
 
     if(chosen == 1) dos64_password_global(NULL);
 
