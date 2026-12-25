@@ -539,8 +539,18 @@ static bool apply(void *context, const config_line *line)
             }
 
             // IFS= loads file system drivers, DEVICE= the others (D392).
-            if(!path_length || vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK ||
-               driver_load(canonical, arguments, line->directive == CONFIG_IFS ? DRIVER_FSD : DRIVER_DEVICE) != 0)
+            int64_t loaded = -DOS64_E_FILE_NOT_FOUND;
+
+            if(path_length && vfs_resolve(path, &drive, canonical, sizeof(canonical)) == FS_OK)
+                loaded = driver_load(canonical, arguments, line->directive == CONFIG_IFS ? DRIVER_FSD : DRIVER_DEVICE);
+
+            // A driver that refused its command line: that is all that is said, the line in the log (D279).
+            if(loaded == -DOS64_E_INVALID_PARAMETER)
+            {
+                klog("config", "CONFIG.SYS line %u: unknown or incorrect parameter in command line", line->number);
+                say("Unknown or incorrect parameter in command line");
+            }
+            else if(loaded != 0)
             {
                 say("Bad or missing %s", path);
                 error_at(line);

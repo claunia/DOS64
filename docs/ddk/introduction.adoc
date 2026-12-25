@@ -100,7 +100,9 @@ the hardware, installs its interrupt handlers and timers, and adds its devices. 
 stays loaded.
 
 When it cannot work, because its hardware is not there, an argument is wrong or there is not the memory it needs, it
-returns a negated `DOS64_E_*` code, from `<dos64/syscalls.h>`, and DOS64 unloads it: it unmaps the image and frees
+returns a negated `DOS64_E_*` code, from `<dos64/syscalls.h>`, `-DOS64_E_INVALID_PARAMETER` for an argument it does
+not take, about which it says nothing, as DOS64 says "Unknown or incorrect parameter in command line" itself, and DOS64
+unloads it: it unmaps the image and frees
 its memory at once. Before returning an error, the driver gives back everything it took: the interrupt handlers it
 installed, the timers it added, its network cards, audio devices and USB registration, the memory and the PCI
 functions' interrupts. The kernel cannot take any of them back, as only the driver knows how to quiet its hardware

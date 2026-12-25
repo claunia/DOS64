@@ -230,9 +230,14 @@ void ifs_boot(void)
 
     if(!file) panic("%s cannot be read: DOS64 cannot read drive %c: without it", path, letter);
 
-    ifs_fsd *full = driver_load_boot_fsd(path, parms, file, size, left);
+    int64_t  why  = 0;
+    ifs_fsd *full = driver_load_boot_fsd(path, parms, file, size, left, &why);
 
     kfree(file);
+
+    // The IFS= line's parameters, which the driver refused, are all that is said of them (D279).
+    if(!full && why == -DOS64_E_INVALID_PARAMETER)
+        panic("Unknown or incorrect parameter in command line: IFS=%s %s", path, parms);
 
     if(!full) panic("%s did not start: DOS64 cannot read drive %c: without it", path, letter);
 

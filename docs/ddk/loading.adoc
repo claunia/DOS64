@@ -60,7 +60,9 @@ IFS=C:\DOS64\NAME.IFS /OPTION
 come before the file system driver of its volumes, and a driver after it be loaded from them. `IFS?=`, kbd:[F8], the
 boot menu's blocks and `CHAIN` treat `IFS=` lines as they treat `DEVICE=` lines. The kernel tells a file system driver
 by its `FS_NAME` export: a `DEVICE=` line that names one, or an `IFS=` line that names any other driver, is refused
-with "Bad or missing", and the kernel says on the console why.
+with "Bad or missing", and the kernel says on the console why. An `FS_INIT` that refuses its parameters, with
+`ERROR_INVALID_PARAMETER`, gives "Unknown or incorrect parameter in command line" instead, as a `DriverEntry()` that
+refuses its arguments does, as "When a Driver Does Not Load" tells below.
 
 The kernel lays the image out as any driver's, checks its exports, `FS_NAME`, `FS_ATTRIBUTE` and every `FS_*` entry
 point it calls, and calls `FS_INIT`, never `DriverEntry`. An `FS_INIT` that returns an error code, as a driver that
@@ -318,6 +320,10 @@ static int parse(const char *s)
 }
 ----
 
+A switch it does not take, a value out of its range or a word that is no switch at all makes `parse()` fail, and
+`DriverEntry()` returns its `-DOS64_E_INVALID_PARAMETER` without saying anything: DOS64 says what is wrong, as the
+next section tells.
+
 === Documenting a Driver
 
 Every driver of DOS64's own has a topic in `HELP`, which gives its `DEVICE=` line with each argument and switch, says
@@ -341,7 +347,15 @@ Bad or missing C:\DOS64\MYDRV.SYS
 Error in CONFIG.SYS line 12
 ----
 
-`DEVLOAD` says why, in one line, and ends with exit code 1:
+A driver that refuses its command line, from `DriverEntry()` or `FS_INIT`, shows one line instead, whatever line
+loaded it, and `CONFIG.SYS` goes on with the next:
+
+----
+Unknown or incorrect parameter in command line
+----
+
+`DEVLOAD` shows the same line, and ends with exit code 1. For any other reason it says why, in one line, and ends with
+exit code 1 too:
 
 ----
 C:\DOS64>DEVLOAD MYDRV.SYS
@@ -354,12 +368,20 @@ The reasons are those of the DOS64 Drivers chapter: the file is not found; it is
 or an MS-DOS driver is not; it needs a newer DOS64, as it calls a kernel function this DOS64 does not have, which the
 kernel names above, with its own driver ABI version, on a `DEVICE=` line too; there is not the memory for it; it cannot
 be read; a file system driver of the same `FS_NAME`, from another file, is loaded already; or `DriverEntry()`, or a file
-system driver's `FS_INIT`, returned an error, whatever its code, `the driver did not start`. A file system driver on a
-`DEVICE=` line, another driver on an `IFS=` line, and a file system driver whose exports are not those of this
-interface, its name, its attributes or an entry point, are not DOS64 drivers of that line, which the kernel says above,
-as `MYFS.IFS: lacks FS_FINDFROMNAME, which every file system driver exports.` As both messages are short, the driver
-says what went wrong itself, with `dos64k_print()`, before it returns: the user then reads, above DOS64's message, which
-argument was wrong or which hardware was not there.
+system driver's `FS_INIT`, returned an error, whatever its code but the command line's, `the driver did not start`. A
+file system driver on a `DEVICE=` line, another driver on an `IFS=` line, and a file system driver whose exports are not
+those of this interface, its name, its attributes or an entry point, are not DOS64 drivers of that line, which the
+kernel says above, as `MYFS.IFS: lacks FS_FINDFROMNAME, which every file system driver exports.` As both messages are
+short, a driver that did not start says what went wrong itself, with `dos64k_print()`, before it returns: the user then
+reads, above DOS64's message, which hardware was not there or what it lacked.
+
+A command line the driver does not take is the exception: a switch it does not know, a value that is not a number or
+is out of its range, a word too many. `DriverEntry()` then returns `-DOS64_E_INVALID_PARAMETER`, and `FS_INIT`
+`ERROR_INVALID_PARAMETER`, and the driver says nothing about it, neither which word nor what it takes: the one line
+above is all the user is told, the same for every driver, and the driver's topic in `HELP` or its documentation tells
+what its line takes. The kernel's log names the driver and the arguments it refused. A driver returns that code for
+its command line only, never for something else that went wrong, which the user would then not be told of. The
+program that loaded the driver gets `DOS64_E_INVALID_PARAMETER` too, rather than `DOS64_E_DLL_INIT_FAILED`.
 
 The kernel's log tells more. It names the driver as it loads, with the address it was loaded at; a function it needs
 and the kernel does not export; a module other than `DOS64.SYS` it imports from; and the code `DriverEntry()`

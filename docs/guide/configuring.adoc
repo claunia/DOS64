@@ -438,6 +438,13 @@ Bad or missing C:\DOS64\RAMDRIV.SYS
 Error in CONFIG.SYS line 2
 ----
 
+A driver given a switch it does not take, or a wrong value, as `DEVICE=C:\DOS64\RAMDRIVE.SYS 99999999`, is not loaded
+either, and DOS64 says only:
+
+----
+Unknown or incorrect parameter in command line
+----
+
 indexterm:[HIMEM]indexterm:[EMM386]
 If your CONFIG.SYS comes from MS-DOS, its `DEVICE=C:\DOS\HIMEM.SYS` and `DEVICE=C:\DOS\EMM386.EXE` lines can stay,
 with DOS64's paths: `DEVICE=C:\DOS64\HIMEM.EXE` and `DEVICE=C:\DOS64\EMM386.EXE`. On DOS64 they are programs that

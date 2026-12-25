@@ -42,7 +42,9 @@ other driver: DOS64 says the file is not a driver of that kind, then "Bad
 or missing filename" and "Error in CONFIG.SYS line n". So it says when the
 driver is for another version of DOS64, lacks something every file system
 driver has, or has the name of one already loaded, and when the driver
-refuses to start.
+refuses to start. A driver that refuses its parameters is not loaded
+either, and DOS64 says only "Unknown or incorrect parameter in command
+line".
 
 A network's file system driver, such as the network client <SMB.IFS>, the
 NFS client <NFS.IFS> or the AFP client <AFP.IFS>, reads no disk: it

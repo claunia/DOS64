@@ -724,6 +724,14 @@ static int fsd_init(const ifs_fsd *fsd, const char *path, const char *arguments,
 }
 
 /**
+ * What the program that loaded a driver is told when FS_INIT returned @p error: DOS64_E_INVALID_PARAMETER when the
+ * driver refused its command line, which says "Unknown or incorrect parameter in command line"; DOS64_E_DLL_INIT_FAILED
+ * for any other code.
+ */
+static int64_t init_failed(int error)
+{ return error == ERROR_INVALID_PARAMETER ? -DOS64_E_INVALID_PARAMETER : -DOS64_E_DLL_INIT_FAILED; }
+
+/**
  * A further IFS= line, or DEVLOAD, naming the file of an FSD loaded: another instance, made by FS_INIT with its
  * parameters, the image not loaded again; a line the same as an earlier one makes none.
  */
@@ -755,7 +763,7 @@ static int64_t fsd_instance(ifs_fsd *fsd, const char *path, const char *argument
     if(error)
     {
         klog("driver", "%s: FS_INIT of instance %u failed (%d)", path, instance, error);
-        return -DOS64_E_DLL_INIT_FAILED;
+        return init_failed(error);
     }
 
     ifs_add_instance(fsd, arguments);
@@ -820,7 +828,7 @@ static int64_t fsd_start(const pe_image *image, uint64_t base, uint64_t pages, c
     {
         klog("driver", "%s: FS_INIT failed (%d)", path, error);
         kfree(fsd);
-        return -DOS64_E_DLL_INIT_FAILED;
+        return init_failed(error);
     }
 
     ifs_register(fsd, arguments);
@@ -958,8 +966,13 @@ static int64_t load_image(const char *path, const char *arguments, driver_kind k
     {
         klog("driver", "%s did not load (%d)", path, (int)result);
 
-        // The kernel's own reasons tell what is wrong with the file; a driver that refused to start said why itself.
-        if(started) result = -DOS64_E_DLL_INIT_FAILED;
+        // The kernel's own reasons tell what is wrong with the file; a driver that refused to start said why itself,
+        // but for its command line, which the program that loaded it is told of.
+        if(started && result != -DOS64_E_INVALID_PARAMETER) result = -DOS64_E_DLL_INIT_FAILED;
+
+        if(result == -DOS64_E_INVALID_PARAMETER)
+            klog("driver", "%s: unknown or incorrect parameter in command line \"%s\"", path,
+                 arguments ? arguments : "");
 
         // What it left registered would call into its image: it stays, as a driver that loaded does.
         if(!started || !held)
@@ -1001,9 +1014,12 @@ int64_t driver_load(const char *path, const char *arguments, driver_kind kind)
     return result;
 }
 
-ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini)
+ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini,
+                              int64_t *why)
 {
     uint8_t *copy = size >= 64 && size <= DRIVER_MAX_BYTES ? kmalloc(size) : NULL;
+
+    *why = copy ? 0 : -DOS64_E_NO_MEMORY;
 
     if(!copy) return NULL;
 
@@ -1014,6 +1030,8 @@ ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const voi
 
     int64_t  result = load_image(path, arguments, DRIVER_FSD, copy, size);
     ifs_fsd *fsd    = result == 0 ? boot_fsd_loaded : NULL;
+
+    *why = result;
 
     boot_mini_data = NULL;
     loading--;

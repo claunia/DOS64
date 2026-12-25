@@ -2759,7 +2759,9 @@ Linux driver interface's `DriverEntry` now refuses a switch its driver does not 
 `RAMDRIVE.SYS` already did, instead of ignoring it: the driver says which switch and what it takes, and does not load.
 A driver of the interface names its own switches with `DOS64_LINK_SWITCHES` and the oldest driver ABI it works with
 with `DOS64_LINK_ABI`. `NE2000.SYS` reads its switches before it takes its PCI cards, so that a wrong one no longer
-leaves them registered behind a failed `DriverEntry`. The Wi-Fi drivers still ignore switches they do not know.
+leaves them registered behind a failed `DriverEntry`. The Wi-Fi drivers still ignore switches they do not know. The
+same day, by the user's decision recorded in D279, a refused command line became one message the kernel says, the
+driver saying nothing, and the Wi-Fi drivers and every other refuse what they do not take too.
 `TG3.SYS` alone asks the kernel to keep its cards off MSI, with its own `/NOMSI` switch, which every other driver
 refuses: it calls `dos64k_pci_no_msi()` for each card it claims. CONFIGURE asks for it on a page of its own, shown
 when TG3.SYS is checked. LEMU's `bcm5701` has no MSI, so `/NOMSI` changes nothing there but the log's line; the
@@ -5292,6 +5294,22 @@ refuses leaves nothing behind (no registration, no drive), names longer than 15 
 cut, a taken name gives `DOS64_E_FILE_EXISTS`, and a removable device takes A: or B: when one is free, then C: up to
 LASTDRIVE. Driver ABI 13 says so, which RAMDRIVE checks to know whether it may free a refused disk. Drivers check the
 ABI they need, not the header's latest, and give `DOS64_E_NOT_SUPPORTED` with a message naming it.
+
+2026-12-25, the user's decision: a driver that refuses its command line shows one message, "Unknown or incorrect
+parameter in command line", whoever loaded it, and nothing else: not "Bad or missing", not "Error in CONFIG.SYS line
+n", and not the driver's own words. Drivers had each said it their own way ("unknown switch /X; use /Q", "RAMDRIVE:
+invalid switch - /X", "takes no parameters", ...), then the kernel added "Bad or missing" as for a file it could not
+find, and many drivers ignored what they did not know. Now a driver that does not take a word of its command line (a
+switch it does not know, a value that is not a number or is out of its range, a word that is no switch, a word too
+many) returns `-DOS64_E_INVALID_PARAMETER` from `DriverEntry`, or `ERROR_INVALID_PARAMETER` from `FS_INIT`, and says
+nothing on the console; the loader passes that code on, rather than `DOS64_E_DLL_INIT_FAILED`, and logs the driver's
+path and arguments; `CONFIG.SYS`'s `DEVICE=` and `IFS=` lines and DEVLOAD then say the one message, DEVLOAD with exit
+code 1, the line's number going to the log only. "Bad or missing" stays for a file that is not there or is not a
+driver of that line, and a driver still says why when it does not start for another reason, as when its hardware is not
+there. A driver returns the code for its command line only. The drivers of switches only read them with `lib/drvargs`,
+a header they include, as each is built apart; NE2000, WD8003 and RAMDRIVE keep their own reading of values, made as
+strict. The boot drive's file system driver, loaded at the hand-over with its `IFS=` line's parameters, stops DOS64 on
+the panic screen with the same message when it refuses them, as it cannot read the drive without it.
 
 ### D280: One disk's sector that cannot be written never stops another's transfer
 

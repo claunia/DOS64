@@ -64,9 +64,10 @@ int64_t driver_load(const char *path, const char *arguments, driver_kind kind);
 /**
  * Loads the boot volume's full file system driver at the hand-over (D392), from its file's @p size bytes at @p file,
  * read through the mini driver: its first instance's FS_INIT is given @p arguments and @p mini, what MFS_INIT left. The
- * FSD registered, or NULL when it did not load.
+ * FSD registered, or NULL when it did not load, and why in @p why, as driver_load() returns it.
  */
-ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini);
+ifs_fsd *driver_load_boot_fsd(const char *path, const char *arguments, const void *file, size_t size, void *mini,
+                              int64_t *why);
 
 /** A mini file system driver laid out (D392): its FSD, its MFS_* entry points, and its memory. */
 typedef struct
