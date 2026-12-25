@@ -86,6 +86,9 @@ octave, and 1 to 4 or Space change the wave, while it plays.
 volume controls, with the system's volume; `/O:n` and `/I:n` make a device the default one that plays or records,
 and `/V:device,control,left,right` sets a volume.
 
+`wavplay`:: A WAV file's chunks read and its samples played through a stream opened in the file's own format, which
+the kernel converts to the device's, with the time played from the stream's status; a key stops it.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the

@@ -43,7 +43,7 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            wordfreq/wordfreq.exe
 
 # The samples of sound, joysticks and the other devices.
-PROGRAMS += devices/devices.exe
+PROGRAMS += devices/devices.exe wavplay/wavplay.exe
 
 # The samples built by rules of their own.
 OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe

@@ -125,10 +125,13 @@ build wordfreq/wordfreq.exe: linkcxx build/wordfreq.obj
 build build/devices.obj: cc devices/devices.c
 build devices/devices.exe: link build/devices.obj
 
+build build/wavplay.obj: cc wavplay/wavplay.c
+build wavplay/wavplay.exe: link build/wavplay.obj
+
 build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
     child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
     bigclock/bigclock.exe keys/keys.exe textui/textui.exe mouse/mouse.exe modes/modes.exe $
     grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
     udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe $
-    devices/devices.exe
+    devices/devices.exe wavplay/wavplay.exe
 default all

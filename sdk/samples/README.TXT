@@ -72,6 +72,10 @@ DEVICES   The audio devices with their rates, the stream formats they take
           dos64_audio_info, dos64_audio_get_default,
           dos64_audio_set_default, dos64_audio_get_volume,
           dos64_audio_set_volume, dos64_audio_open, dos64_audio_close.
+WAVPLAY   A WAV file played through a stream in its own format, the time
+          shown as it plays; a key stops it: WAVPLAY file.wav.
+          dos64_audio_open, dos64_audio_write, dos64_audio_get_status,
+          dos64_audio_close.
 
 Network
 RESOLVE   The network interfaces with their addresses, and names resolved
