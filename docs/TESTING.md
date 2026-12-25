@@ -264,6 +264,11 @@ the folder (see `tests/lemu/README.md`).
 |           | mouse: every mode MODES /T sets, GRDEMO's fills, CHARTS's colours, MANDEL cycling and zooming at a click,
 |           | NATIVE, PLASMA and FIRE moving, SORTDEMO's bars in order and its tones between 100 and 500 Hz, LIFE's
 |           | cells set with the mouse, EDID and MODES's lists
+|           | `tests/lemu/m33-samples/netdrv.sh`: the network samples, TSRs and drivers built in `\DEV\SAMPLES` with
+|           | MAKE and NINJA and run, with host servers on unprivileged ports and a second computer on a QEMU
+|           | multicast network: names resolved both ways, PING, TCP and UDP echo with three clients at once, HTTP and
+|           | HTTPS with a refused certificate, a Samba share mapped, used and dropped, frames sniffed, a chat, SNAP's
+|           | file with TSRCLOCK's clock, the NOTES service, TIMER$, and RAM disks from CONFIG.SYS and DEVLOAD
 
 ### Debugging with LEMU
 

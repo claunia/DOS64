@@ -122,3 +122,45 @@ Then the sound: QEMU's WAV file must hold 400 Hz for two seconds or more, from `
 423.8 and 211.9 Hz. Once every check has passed, the disk goes, and `serial.log` and `audio.wav` stay in
 `build/uefi-debug/lemu/m33-sound`. Not checked: a joystick's axes and buttons as they move, as QEMU has no USB joystick
 and the host's devices are left alone, and a Bluetooth device's battery level, which DOS64 does not tell.
+
+## Network, TSRs and drivers: `netdrv.sh`
+
+RESOLVE, PING, TCPECHO, UDPECHO, HTTPGET, CHAT, NETUSE and SNIFFER; TSRCLOCK, SNAP, SERVICE and CALLER, TIMER.SYS and
+TIMER, and RAMDISK.SYS.
+
+`netdrv.sh` boots a FAT disk of DOS64 made by `tests/lemu/vms/make-disk.sh`, with the self-hosted SDK in `\DEV`
+(`DEV_DIR` names a staged `\DEV` with clang when the preset was built without the self-hosted LLVM) and the samples'
+sources from the tree, with KVM by default (`ACCEL`). Unlike the others, it prints PASS or FAIL and exits with 0 or 1,
+and its QEMU is LEMU's by default (`QEMU`). The VM has two network cards: a virtio-net on QEMU's user
+network, by DHCP, and an e1000 on a QEMU multicast socket, 192.168.77.10 by `NET.CFG`, whose other computer,
+192.168.77.20, is `netdrv-host.py`. The host serves, on unprivileged ports of 127.0.0.1 and without root, an echo on TCP
+and UDP, a page over HTTP, a page over HTTPS whose certificate a test CA signed (`start-tls-server.sh`) and a share with
+Samba (`start-samba.sh`, reached as `\\10.0.2.100\share`). `CONFIG.SYS` loads VIRTIO.SYS, E1000.SYS, SMB.IFS and
+`RAMDISK.SYS 4096`. `AUTOEXEC.BAT`, its output on COM1:
+
+1. Deletes the programs, builds them with `MAKE`, four to a line, and again: each is up to date. Deletes them, builds
+   them with `NINJA`, and again: no work to do.
+2. `RESOLVE dns.google 8.8.8.8`: the interfaces, their routes and DNS server, both names' addresses, and the addresses'
+   names, `dns.google`, from their PTR records (the Internet's DNS).
+3. `PING 10.0.2.2 3`: three replies, none lost.
+4. `TCPECHO` and `UDPECHO` to the host's echo; then each as a server on port 7, to which `netdrv-host.py` connects three
+   clients at once through QEMU's forwards, then presses Enter through QEMU's monitor.
+5. `HTTPGET` of the host's page over HTTP; over HTTPS from the host, which it refuses, describing the certificate,
+   `CN=dos64test.local`; and of `https://www.freedos.org/` (the Internet), saved to a file.
+6. `NETUSE \\10.0.2.100\share user Dos64Test!`: the drive mapped, listed, a file written, read back and deleted, the
+   share's `Long file name.txt` listed, and the drive dropped.
+7. `SNIFFER 1 /N:8 /T:30` on the e1000, while `netdrv-host.py` broadcasts an ARP question, an ICMP echo request, a TCP
+   SYN and a UDP datagram: each decoded.
+8. `CHAT ALICE /T:30`: `netdrv-host.py`, as BOB, hears its hello, answers and says a line, which CHAT shows; it types
+   `hi bob` and `/who` through the monitor, and gets ALICE's line and her goodbye.
+9. `TSRCLOCK`, `SNAP`, then Shift+F12 through the monitor: `SNAP0001.TXT` holds the screen, with TSRCLOCK's time in its
+   first row. Both are run again, and unload.
+10. `SERVICE` twice (the second finds it loaded), `CALLER first note`, `CALLER second note` (two notes), `CALLER /U`
+    (unloaded), `CALLER` (not loaded).
+11. `DEVLOAD CHARDEV\TIMER.SYS`, `CHARDEV\TIMER`: a wait of 250 ms timed by `TIMER$`; `TYPE TIMER$`; `CHARDEV\TIMER
+    5000000`, which sets it.
+12. The RAM disk of `CONFIG.SYS`, D:, FAT16 of 4096 KB, takes a file; `DEVLOAD RAMDISK\RAMDISK.SYS 1024` adds E:,
+    FAT12, which takes one too, after `DEVLOAD RAMDISK\RAMDISK.SYS /X`, which it refuses. `REBOOT /P`.
+
+The script checks each step in the log and in what `netdrv-host.py` saw, and prints PASS or FAIL. `SKIP_BUILD=1`
+leaves out step 1, running the programs built on the host, to check them quickly.

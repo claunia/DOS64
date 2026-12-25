@@ -2550,7 +2550,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 - [x] `resolve`: names resolved to addresses and back, and the interfaces with their addresses, routes and DNS servers
 - [x] `ping`: echo requests sent to a host and the times of the replies
-- [ ] `tcpecho` and `udpecho`: a TCP and a UDP echo server, each with its client, serving several clients at once
+- [x] `tcpecho` and `udpecho`: a TCP and a UDP echo server, each with its client, serving several clients at once
 - [x] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
 - [x] `chat`: a chat between DOS64 computers on a network, found by UDP broadcasts
 - [x] `netuse`: a share of a server mapped to a drive letter from a program, listed, used and dropped
@@ -2558,7 +2558,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### TSRs, hooks and drivers
 
-- [ ] `tsrclock`: a TSR that shows the time in a corner of the screen, unloaded by running it again
+- [x] `tsrclock`: a TSR that shows the time in a corner of the screen, unloaded by running it again
 - [x] `snap`: a TSR that saves the screen to a file at a hot key, after Microsoft C's SNAP
 - [x] `service`: a multiplex service offered by a TSR and called by another program
 - [ ] `chardev`: a character device driver of a high-resolution timer, read and set by a program through IOCTLs, after
