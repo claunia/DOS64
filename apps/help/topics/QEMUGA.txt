@@ -1,0 +1,75 @@
+.topic QEMUGA
+.title QEMUGA
+Answers QEMU's guest agent requests from the computer running DOS64, as a
+resident program.
+
+QEMUGA [/VIRTIO | /COM:n] [/Q]
+QEMUGA /S | /U
+
+  /VIRTIO  Talks to the host through the virtio console port QEMU names
+           org.qemu.guest_agent.0, which VIOCON.SYS makes QEMUGA$: the
+           default.
+  /COM:n   Talks to the host through serial port COMn, 1 to 4.
+  /Q       Says only what went wrong.
+  /S       Shows what the resident QEMUGA has done.
+  /U       Unloads the resident QEMUGA.
+
+The switches start with /.
+.page Notes
+QEMUGA lets the computer running DOS64 in a virtual machine, with QEMU,
+libvirt or Proxmox, ask DOS64 what it is doing and tell it what to do: the
+time, the computer's name, its drives and network cards, files to read
+and write, programs to run, and when to switch off or restart. It speaks
+the protocol of QEMU's own guest agent, so the host's tools need nothing
+of their own for DOS64.
+
+The virtual machine needs a channel for it, either of:
+* A virtio console port named org.qemu.guest_agent.0, which libvirt and
+  Proxmox add when the guest agent is turned on. Load VIOCON.SYS in
+  CONFIG.SYS: the port becomes the device QEMUGA$, the default.
+* A serial port, joined on the host to the agent's socket, for /COM:n.
+  COM1 also carries the kernel's log, unless the loader's settings send it
+  elsewhere: use another port.
+
+Resident, QEMUGA reads what the host sends from the timer and while the
+system waits for a key, never waiting itself: programs and the prompt go
+on meanwhile. A program that computes without calling DOS64 holds the
+answers back until it does.
+
+The requests it answers: guest-sync, guest-sync-delimited, guest-ping,
+guest-info, guest-get-osinfo, guest-get-host-name, guest-get-time,
+guest-set-time (with a time), guest-get-timezone, guest-get-users (none:
+DOS64 has no users), guest-get-fsinfo (the drives), guest-network-get-
+interfaces, guest-fsfreeze-status (never frozen), guest-shutdown,
+guest-file-open, -read, -write, -seek, -flush and -close, guest-exec and
+guest-exec-status. The other requests of QEMU's agent are refused as
+disabled; guest-info lists them all.
+
+guest-shutdown switches the computer off or restarts it, after writing
+what waits to be written to the disks; halt switches it off as powerdown
+does. guest-exec runs its program through COMMAND.COM /C, once it has
+answered, in front of the program that was running, as SCHEDULER runs its
+events; the screen and the keyboard are the program's while it runs. What
+it writes is kept, 32 KiB of each, when the host asks for it, in files in
+TEMP's folder, or C:\, which are deleted afterwards. guest-exec-status
+gives its exit code once it has ended.
+
+Exit codes: 0 when QEMUGA stays resident or did what was asked; 1 when it
+is resident already, or not resident for /S and /U; 2 when the device
+cannot be opened or the switches are wrong.
+
+Related: <VIOCON.SYS>, <MODE>, <SCHEDULER>
+.page Examples
+  DEVICE=C:\DOS64\VIOCON.SYS
+  QEMUGA /Q
+    In CONFIG.SYS and AUTOEXEC.BAT: the agent on the virtio console port
+    that libvirt and Proxmox add.
+
+  QEMUGA /COM:2
+    The agent on COM2, which the host joins to its socket.
+
+  QEMUGA /S
+    Shows how many requests the agent has answered, and the last.
+
+  QEMUGA /U
+    Unloads the agent.

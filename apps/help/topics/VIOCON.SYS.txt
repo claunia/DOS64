@@ -33,7 +33,7 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 
 A driver that finds no device does not stay loaded.
 
-Related: <INSTALLHW>, <DEVICE>, <DEVLOAD>, <MODE>
+Related: <QEMUGA>, <INSTALLHW>, <DEVICE>, <DEVLOAD>, <MODE>
 .page Examples
   DEVICE=C:\DOS64\VIOCON.SYS
     Takes QEMU's virtio-serial device and gives its ports their devices.
