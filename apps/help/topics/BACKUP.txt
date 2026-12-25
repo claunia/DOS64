@@ -54,6 +54,10 @@ the log.
 Exit codes: 0 when every file was backed up, 1 when no file was found to back
 up, 4 for an error, or when a file could not be backed up.
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it; the backup keeps the long name.
+
 Related: <RESTORE>, <XCOPY>, <ATTRIB>, <DISKCOPY>
 .page Examples
   BACKUP C:\DOCS A: /S

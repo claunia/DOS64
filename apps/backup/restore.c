@@ -38,6 +38,7 @@
 #include <copy/copy.h>
 #include <dos64.h>
 #include <nls/codepage.h>
+#include <shell/listing.h>
 
 #include "format.h"
 
@@ -193,7 +194,9 @@ static void wait_key(void)
 /** Asks @p question about @p path: true for Y. */
 static bool ask(const char *path, const char *question)
 {
-    printf("Warning! File %s\n%s\nReplace the file (Y/N)?", path, question);
+    char listed[PATH_BYTES];
+
+    printf("Warning! File %s\n%s\nReplace the file (Y/N)?", shell_list_path(path, listed, sizeof(listed)), question);
     fflush(stdout);
 
     for(;;)
@@ -330,14 +333,19 @@ static bool visit(void *context, const bk_file *f)
 
         if(!wanted(path, f)) return true;
 
-        printf("%s\n", path + 2);
+        // Its directories are made first, so that their names the code page does not spell are shown by their aliases;
+        // the file's own name by the alias it was backed up with until it is restored.
+        char listed[PATH_BYTES + BK_NAME_MAX];
+
+        if(!r.display) make_directories(path);
+
+        shell_list_new_path(path, r.format == BK_DOS64 ? f->short_name : NULL, listed, sizeof(listed));
+        printf("%s\n", listed + 2);
         r.files++;
         snprintf(r.current, sizeof(r.current), "%s", path);
     }
 
     if(r.display) return true;
-
-    make_directories(path);
 
     if(!(f->flags & BK_COMPLETE) || !restore_part(path, f))
     {

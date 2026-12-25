@@ -46,6 +46,10 @@ Exit codes: 0 when the files were restored, 1 when no file was found to
 restore, 4 for an error (no backup in the source, a parameter that is not
 valid, or a file that could not be restored).
 
+A name with characters the active code page lacks (a Greek name with code
+page 437, for example) is shown by its short name, which can be typed, as
+DIR shows it; the file is restored with its long name.
+
 Related: <BACKUP>, <XCOPY>, <ATTRIB>
 .page Examples
   RESTORE A: C:\DOCS\*.* /S

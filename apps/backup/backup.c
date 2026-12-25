@@ -39,6 +39,7 @@
 
 #include <copy/copy.h>
 #include <dos64.h>
+#include <shell/listing.h>
 
 #include "format.h"
 
@@ -457,7 +458,10 @@ static void back_up(const char *path, const dos64_find_data *found)
     f.time       = dos_time(&found->info.modified);
     f.date       = dos_date(&found->info.modified);
 
-    printf("%s\n", path + 2);
+    // Its name as listings show it; the log and the backup keep the name itself.
+    char listed[PATH_BYTES];
+
+    printf("%s\n", shell_list_path(path, listed, sizeof(listed)) + 2);
 
     uint8_t  first = b.disk;
     uint64_t left  = f.size;
