@@ -8,12 +8,12 @@
  */
 /**
  * @file sapcrt1.cpp
- * @brief crt0 of Sapphire .APP programs and .ACC accessories: from the host's thread start to app_main and back
+ * @brief crt0 of Sapphire .APP programs and .ACC accessories: from the host's call to app_main and back
  *        (D343, D403).
  *
  * A .APP is its own format, neither an executable nor a DLL. SAPPHIRE.EXE maps it into its address space with
- * DOS64_SYS_LOAD_MODULE and starts a C11 thread at dos64_sap_start, passing the pipe pair. The constructors run,
- * app_main runs the program's event loop, and when it returns the destructors run before the thread ends.
+ * DOS64_SYS_LOAD_MODULE and calls dos64_sap_start on the same thread, passing the sap_host_api function table.
+ * The constructors run, app_main runs the program's event loop, and when it returns the destructors run.
  *
  * This file is compiled into each .APP/.ACC directly (not installed as a separate object in the sysroot) because
  * it is small and the Sapphire SDK is still evolving. It is C++ because the constructor and destructor lists are
@@ -21,6 +21,8 @@
  */
 
 #include <dos64/syscalls.h>
+
+#include <sapphire/sapphire.h>
 
 extern "C" {
 
@@ -32,7 +34,7 @@ extern dos64_constructor __CTOR_LIST__[];
 extern dos64_constructor __DTOR_LIST__[];
 
 // Defined by the .APP's app_entry.c or main.c.
-int app_main(void *request, void *response);
+int app_main(const sap_host_api *api);
 
 void __cxa_finalize(void *);
 
@@ -65,11 +67,11 @@ void run_destructors() {
 // Called by the compiler at the start of main in MinGW mode.
 void __main(void) { run_constructors(); }
 
-// The entry point SAPPHIRE.EXE's thread starts at. The host passes the request pipe as the first argument and the
-// response pipe as the second; app_main stores them in the globals the Sapphire bindings look for.
-int dos64_sap_start(void *request, void *response) {
+// The entry point SAPPHIRE.EXE calls. The host passes the sap_host_api function table; app_main takes it from
+// there.
+int dos64_sap_start(const sap_host_api *api) {
   run_constructors();
-  int result = app_main(request, response);
+  int result = app_main(api);
   __cxa_finalize(nullptr);
   run_destructors();
   return result;

@@ -8,8 +8,8 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
  *
@@ -21,30 +21,23 @@
  * @brief MAXVIEW's .APP entry point: app_main(), sap_init(), the desktop loop, sap_exit() (D343, D403).
  *
  * A .APP is its own format (D343, D403), neither an executable nor a DLL: SAPPHIRE.EXE maps this image into its
- * address space with DOS64_SYS_LOAD_MODULE and starts a C11 thread at dos64_sap_start from sapcrt1.cpp, passing
- * the pipe pair as arguments. app_main stores them in the globals the bindings look for, and sap_init() finds
- * them there; sap_exit() disconnects, which ends the host's message loop.
+ * address space with DOS64_SYS_LOAD_MODULE and calls dos64_sap_start from sapcrt1.cpp on the same thread, passing
+ * the sap_host_api function table. app_main takes the table, sap_init() connects through it, and sap_exit()
+ * disconnects.
  */
 
-#include <dos64/pipe.h>
+#include <dos64.h>
 
 #include <sapphire/sapphire.h>
-
-/** The host's pipes, which the bindings look for; set from app_main's arguments before sap_init(). */
-dos64_pipe *sap_host_request_pipe  = NULL;
-dos64_pipe *sap_host_response_pipe = NULL;
 
 /** MAXVIEW's main loop, in main.c: everything but the screen setup and the host connection. */
 int maxview_main(sap_handle *h);
 
-/** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls. The host passes the request pipe as the
- *  first argument and the response pipe as the second. */
-int app_main(dos64_pipe *request, dos64_pipe *response)
+/** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls. The host passes the sap_host_api function
+ *  table. */
+int app_main(const sap_host_api *api)
 {
-    sap_host_request_pipe  = request;
-    sap_host_response_pipe = response;
-
-    sap_handle *h = sap_init();
+    sap_handle *h = sap_init(api);
 
     if(!h) return 1;
 

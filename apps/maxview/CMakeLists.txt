@@ -39,7 +39,7 @@ add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c f
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
                        "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c"
-                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp" "${sdk}/libdos64/pipe.c")
+                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(maxview PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                            "${lib}/shell/include"
                                            "${sdk}/sapphire" "${sdk}/sapphire/include"

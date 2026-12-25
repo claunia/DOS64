@@ -8,8 +8,8 @@
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 #
-# This program is distributed in the hope that it will be useful, but
-# WITHOUT ANY WARRANTY; without even the implied warranty of
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 # General Public License for more details.
 #
@@ -19,7 +19,8 @@
 #
 # Builds SAPPHIRE.EXE, the host of Sapphire, DOS64's library for graphical programs (D343, D402).
 # The host links the components (lib/sapphire), never the bindings (sdk/sapphire): the bindings are what programs
-# link, and they define the same public symbols, marshaling calls over the pipe instead of drawing directly.
+# link, and they define the same public symbols. The host passes the sap_host_api function table to each .APP's
+# entry point and calls it on the same thread (D343, D403): one thread, one address space, no pipes.
 
 cmake_minimum_required(VERSION 3.25)
 project(sapphire LANGUAGES C)
@@ -27,16 +28,14 @@ project(sapphire LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(sapphire main.c app.c host.c input.c
+add_executable(sapphire main.c host.c host_api.c input.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/window.c"
                        "${lib}/sapphire/src/control.c"
-                       "${lib}/sapphire/src/resource.c"
-                       "${sdk}/libdos64/pipe.c")
+                       "${lib}/sapphire/src/resource.c")
 target_include_directories(sapphire PRIVATE "${lib}/sapphire/src"
-                                           "${sdk}/sapphire"
-                                           "${sdk}/libdos64/include"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}")
+                                          "${sdk}/sapphire/include"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES OUTPUT_NAME SAPPHIRE SUFFIX ".EXE" C_STANDARD 17)

@@ -19,8 +19,8 @@
 #
 # Builds CALC.ACC, Sapphire's Calculator accessory (D343).
 # A .ACC is its own format, neither an executable nor a DLL: SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE
-# and starts a thread at dos64_sap_start from sapcrt1.cpp, passing the pipe pair. The standard crt1.o is left out
-# (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main(request, response) instead.
+# and calls dos64_sap_start from sapcrt1.cpp on the same thread, passing the sap_host_api function table.
+# The standard crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main(api) instead.
 # The PE subsystem is 5341h ("SA"), which COMMAND.COM does not run.
 
 cmake_minimum_required(VERSION 3.25)
@@ -29,10 +29,9 @@ project(calc LANGUAGES C CXX)
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../../sdk")
 
 add_executable(calc main.c calc.c
-                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp" "${sdk}/libdos64/pipe.c")
+                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(calc PRIVATE
                                            "${sdk}/sapphire" "${sdk}/sapphire/include"
-                                           "${sdk}/libdos64/include"
                                            "${CMAKE_CURRENT_SOURCE_DIR}/../../../kernel/include")
 target_compile_options(calc PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_options(calc PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)

@@ -11,11 +11,12 @@
  * @brief Sapphire, DOS64's library for graphical programs (D251, D269, D343, D402): drawing, windows and events,
  * controls and resources, as GEM's VDI and AES gave theirs, with an API of its own.
  *
- * Programs include <sapphire/sapphire.h> and link the bindings (sdk/sapphire), which reach the host, SAPPHIRE.EXE,
- * over an in-process pipe (D253). Programs never carry the components; the host holds them (lib/sapphire).
+ * Programs include <sapphire/sapphire.h> and link the bindings (sdk/sapphire). The host, SAPPHIRE.EXE, maps the
+ * program's .APP into its address space (D403) and passes a sap_host_api function table to its entry point: the
+ * bindings call through the table, and the host carries each call out with the components of lib/sapphire. One
+ * thread, one address space, no pipes (D343, D402).
  *
- * sap_init() connects to the host and gives the sap_handle every other call takes; it returns NULL when the host is
- * not there (D343). sap_exit() disconnects.
+ * sap_init() takes the table the host passed and gives the sap_handle every other call takes. sap_exit() disconnects.
  *
  * The layers, each with its header:
  * - <sapphire/draw.h>: surfaces, pixels, lines, shapes, fills, bitmaps, text, clipping, the writing modes.
@@ -27,6 +28,10 @@
 #ifndef DOS64_SDK_SAPPHIRE_SAPPHIRE_H
 #define DOS64_SDK_SAPPHIRE_SAPPHIRE_H
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -35,9 +40,199 @@ extern "C"
     /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
     typedef struct sap_handle sap_handle;
 
-    /** Connects to the host, SAPPHIRE.EXE. Returns NULL when the host is not there: a Sapphire program run without
-     *  the host says so and exits (D343). */
-    sap_handle *sap_init(void);
+    /* ----- The host API table (D343, D402, D403). */
+
+    /* Forward declarations of the opaque handle types, defined in the layer headers below. */
+    typedef struct sap_surface sap_surface;
+    typedef struct sap_bitmap sap_bitmap;
+    typedef struct sap_font sap_font;
+    typedef struct sap_window sap_window;
+    typedef struct sap_save sap_save;
+    typedef struct sap_object sap_object;
+
+    /** A colour: red, green, blue, alpha, 8 bits each (D269). */
+    typedef struct
+    {
+        uint8_t r, g, b, a;
+    } sap_colour;
+
+    /** A rectangle: x, y, width, height. */
+    typedef struct
+    {
+        int x, y, w, h;
+    } sap_rect;
+
+    /** A point. */
+    typedef struct
+    {
+        int x, y;
+    } sap_point;
+
+    /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */
+    typedef struct
+    {
+        uint8_t rows[8];
+    } sap_pattern;
+
+    /** A 1-bit image: mask says which pixels are drawn, image which take the foreground. */
+    typedef struct
+    {
+        int            width, height;
+        const uint8_t *mask;
+        const uint8_t *image;
+    } sap_1bit_bitmap;
+
+    /** Event kinds (D402). */
+    typedef enum
+    {
+        SAP_EVENT_NONE,
+        SAP_EVENT_KEY,
+        SAP_EVENT_MOUSE,
+        SAP_EVENT_ENTER,
+        SAP_EVENT_LEAVE,
+        SAP_EVENT_TIMER,
+        SAP_EVENT_REDRAW,
+        SAP_EVENT_TOPPED,
+        SAP_EVENT_CLOSED,
+        SAP_EVENT_MOVED,
+        SAP_EVENT_SIZED,
+        SAP_EVENT_SCROLLED,
+        SAP_EVENT_MENU,
+        SAP_EVENT_MESSAGE
+    } sap_event_kind;
+
+    /** An event (D402). */
+    typedef struct
+    {
+        sap_event_kind kind;
+        sap_window    *window;
+        int            x, y;
+        uint8_t        buttons;
+        uint16_t       key;
+        uint8_t        modifiers;
+        sap_rect       rect;
+        int            command;
+        int            timer_id;
+        void          *data;
+        int            data_size;
+    } sap_event;
+
+    /** The resource types (D344). */
+    typedef enum
+    {
+        SAP_RESTYPE_TREE = 1,
+        SAP_RESTYPE_MENU = 2,
+        SAP_RESTYPE_STRING = 3,
+        SAP_RESTYPE_IMAGE = 4,
+        SAP_RESTYPE_CURSOR = 6,
+        SAP_RESTYPE_FONT = 7,
+        SAP_RESTYPE_DATA = 8
+    } sap_resource_type;
+
+    /**
+     * The host's function table (D343, D402, D403). SAPPHIRE.EXE fills this in and passes it to the .APP's entry
+     * point. The bindings call through it; the host carries each call out with the components of lib/sapphire.
+     *
+     * The first argument of every function is the host's context pointer, which the host sets in @c ctx and the
+     * bindings pass back unchanged. Opaque handles (sap_surface*, sap_bitmap*, sap_font*, sap_window*, sap_save*)
+     * are the host's, and the bindings pass them back unchanged. Object trees (sap_object*) are the program's, and
+     * the host reads them in the program's memory (D403).
+     */
+    typedef struct sap_host_api
+    {
+        /** The host's context, passed as the first argument to every function below. */
+        void *ctx;
+
+        /* ----- Screen. */
+
+        /** The screen surface, in Sapphire's pixels. */
+        sap_surface *(*draw_screen)(void *ctx);
+
+        /* ----- Drawing. */
+
+        void (*draw_clip)(void *ctx, sap_rect r);
+        void (*draw_unclip)(void *ctx);
+        void (*draw_pixel)(void *ctx, int x, int y, sap_colour colour);
+        void (*draw_fill)(void *ctx, sap_rect r, sap_colour colour);
+        void (*draw_hline)(void *ctx, int x, int y, int w, sap_colour colour);
+        void (*draw_vline)(void *ctx, int x, int y, int height, sap_colour colour);
+        void (*draw_frame)(void *ctx, sap_rect r, int thickness, sap_colour colour);
+        void (*draw_line)(void *ctx, int x0, int y0, int x1, int y1, sap_colour colour);
+        void (*draw_round_box)(void *ctx, sap_rect r, int radius, sap_colour colour);
+        void (*draw_disc)(void *ctx, int cx, int cy, int r, sap_colour colour);
+        void (*draw_circle)(void *ctx, int cx, int cy, int r, sap_colour colour);
+        void (*draw_ellipse)(void *ctx, sap_rect r, sap_colour colour);
+        void (*draw_polygon)(void *ctx, const sap_point *points, int count, sap_colour colour);
+        void (*draw_polyline)(void *ctx, const sap_point *points, int count, sap_colour colour);
+        void (*draw_invert)(void *ctx, sap_rect r);
+        void (*draw_flush)(void *ctx, sap_rect r);
+        sap_colour (*draw_get_pixel)(void *ctx, int x, int y);
+        void (*draw_pattern_fill)(void *ctx, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
+                                  sap_colour background);
+        void (*draw_pattern_fill_over)(void *ctx, sap_rect r, const sap_pattern *pattern, sap_colour foreground);
+        void (*draw_dotted_hline)(void *ctx, int x, int y, int w, sap_colour colour);
+
+        /* ----- Text. */
+
+        int (*draw_text)(void *ctx, sap_font *font, int x, int y, const char *text, size_t length,
+                         sap_colour foreground, sap_colour background);
+        void (*draw_text_measure)(void *ctx, sap_font *font, const char *text, size_t length, int *w, int *height);
+
+        /* ----- Bitmaps. */
+
+        sap_bitmap *(*draw_bitmap_new)(void *ctx, int w, int height);
+        void (*draw_bitmap_free)(void *ctx, sap_bitmap *b);
+        void (*draw_copy)(void *ctx, int x, int y, sap_rect r);
+        sap_bitmap *(*draw_bitmap_upload)(void *ctx, const sap_1bit_bitmap *b);
+        void (*draw_bitmap_draw)(void *ctx, sap_bitmap *b, int x, int y, sap_colour foreground,
+                                 sap_colour background);
+
+        /* ----- Save and restore. */
+
+        sap_save *(*draw_save)(void *ctx, sap_rect r);
+        void (*draw_restore)(void *ctx, sap_save *save, sap_rect r);
+        void (*draw_save_free)(void *ctx, sap_save *save);
+
+        /* ----- Fonts. */
+
+        sap_font *(*font_upload)(void *ctx, int height, const uint8_t *glyphs);
+        void (*font_free)(void *ctx, sap_font *f);
+
+        /* ----- Events. */
+
+        void (*event_wait)(void *ctx, sap_event *e, unsigned milliseconds);
+        void (*event_timer)(void *ctx, int timer_id, unsigned milliseconds);
+
+        /* ----- Windows. */
+
+        sap_window *(*window_create)(void *ctx, sap_rect r, const char *title);
+        void (*window_destroy)(void *ctx, sap_window *w);
+        void (*window_show)(void *ctx, sap_window *w, bool show);
+        void (*window_top)(void *ctx, sap_window *w);
+        void (*window_move)(void *ctx, sap_window *w, int x, int y);
+        void (*window_size)(void *ctx, sap_window *w, int width, int height);
+        void (*window_set_title)(void *ctx, sap_window *w, const char *title);
+        sap_rect (*window_content)(void *ctx, sap_window *w);
+
+        /* ----- Menus and dialogs. */
+
+        void (*menu_bar_set)(void *ctx, const sap_object *tree);
+        int (*dialog_run)(void *ctx, sap_object *tree);
+        int (*dialog_alert)(void *ctx, int icon, const char *text, const char *buttons, int default_button);
+
+        /* ----- Resources. */
+
+        const char *(*resource_string)(void *ctx, int table_id, int string_id);
+        const void *(*resource_data)(void *ctx, sap_resource_type type, int number, size_t *size);
+        sap_font *(*resource_font)(void *ctx, int resource_id);
+        void (*resource_font_free)(void *ctx, sap_font *f);
+        sap_bitmap *(*resource_image)(void *ctx, int resource_id);
+        sap_bitmap *(*resource_icon)(void *ctx, int icon_id, int width, int height);
+    } sap_host_api;
+
+    /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
+     *  Returns NULL when @p api is NULL: a Sapphire program run without the host says so and exits (D343). */
+    sap_handle *sap_init(const sap_host_api *api);
 
     /** Disconnects from the host. */
     void sap_exit(sap_handle *h);

@@ -13,12 +13,9 @@
  * The AES's object, form and menu parts. Everything the host draws for a program — a menu bar, a pull-down menu, a
  * dialog, a toolbar, an alert — is a tree of objects, and the host walks the tree to draw it, to find what the
  * pointer is over, and to edit what the keys type. The program builds the tree in its own memory; the host reads it
- * there, for the .APP is mapped into the host's address space (D403), and nothing is copied through the pipe.
+ * there, for the .APP is mapped into the host's address space (D403).
  *
- * A menu bar is a tree whose root is a box: each menu title is a child box with its text, and each title's own child
- * is a box holding the pull-down's items, which are text objects whose value is the command the program is sent.
- * A dialog is a tree whose root is a box: its children are the controls (buttons, fields, check boxes, radio
- * buttons, lists, text), each with its position relative to its parent.
+ * The types (sap_object, sap_obj_kind, sap_field, sap_list) are defined here; the host shares them (D403).
  */
 
 #ifndef DOS64_SDK_SAPPHIRE_CONTROL_H
@@ -27,15 +24,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <sapphire/draw.h>
+#include <sapphire/sapphire.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
-    typedef struct sap_handle sap_handle;
 
     /** The kinds of object in a tree (D344). */
     typedef enum
@@ -71,7 +65,7 @@ extern "C"
 
     /** An object in a tree (D344). The program builds trees of these in its own memory; the host reads them there.
      *  Position and size are relative to the parent, in pixels. */
-    typedef struct sap_object
+    struct sap_object
     {
         struct sap_object *next;    ///< The next sibling, NULL for none.
         struct sap_object *child;   ///< The first child, NULL for none.
@@ -86,7 +80,7 @@ extern "C"
         uint16_t          key;      ///< The shortcut key that chooses it, 0 for none.
         uint8_t           modifiers;///< SAP_MOD_* with the key.
         uint8_t           reserved;
-    } sap_object;
+    };
 
     /** An editable text field, for SAP_OBJ_FIELD objects. The program allocates one of these, initializes it, and
      *  sets the object's value to point to it. The host reads and edits it in the program's memory (D403). */
@@ -103,10 +97,7 @@ extern "C"
      *  updates this in the program's memory (D403).
      *
      *  When @p paint is not NULL, the host calls it for each visible line instead of drawing the text itself. The
-     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings; the host drains the
-     *  pipe after the callback returns. The callback must only use fire-and-forget draw commands (draw_text,
-     *  draw_fill, draw_bitmap, ...): a command that waits for a response (get_pixel, text_measure) deadlocks, for
-     *  the host is inside the callback and cannot answer until it returns. */
+     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings. */
     typedef struct
     {
         int top;       ///< The first visible line.
@@ -125,8 +116,7 @@ extern "C"
 
     /** Runs a dialog from a tree until an exit object is chosen. @p tree is the root, in the program's memory.
      *  Returns the chosen object's value, or -1 for Escape. The host draws the dialog, edits its fields, and tracks
-     *  its buttons; the program's event loop is not blocked (D404): the result comes as a SAP_EVENT_DIALOG event.
-     *  TODO(D404): the asynchronous form; for now this blocks. */
+     *  its buttons. */
     int sap_dialog_run(sap_handle *h, sap_object *tree);
 
     /** An alert: an icon, text in lines separated by \n, and buttons separated by |, as "&Cancel|&Retry".

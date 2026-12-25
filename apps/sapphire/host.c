@@ -8,8 +8,8 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
  *
@@ -18,101 +18,493 @@
  */
 /**
  * @file host.c
- * @brief SAPPHIRE's host: owns the event loop, the menu bar, the window chrome, and dispatches events to programs
- * (D343, D402, D404).
+ * @brief SAPPHIRE's host: owns the screen, the menu bar, the event queue, and carries out the program's calls with
+ * the components of lib/sapphire (D343, D402, D404).
  *
- * The host runs its own main loop: it polls the keyboard and mouse, tracks which menu is open and what the pointer
- * is over, draws the menu bar and the window chrome, and sends each program the events that are for it. A program
- * registers its menubar once (SAP_MSG_MENU_BAR_SET) and then waits for events (SAP_MSG_EVENT_WAIT); a menu pick
- * arrives as a SAP_EVENT_MENU, a key as a SAP_EVENT_KEY, and so on, through the same queue (D404).
+ * The host runs the .APP on the same thread (D343): it loads the image, fills the sap_host_api table with the
+ * functions declared in host.h, and calls the entry point. Each function here carries one call out with the
+ * components of lib/sapphire. The program's object trees are read in its own memory (D403).
  *
- * Drawing requests (SAP_MSG_DRAW_*) are carried out at once with the components of lib/sapphire; the screen surface
- * and the bitmaps and windows the program creates are the host's, and the program only ever sees opaque handles.
+ * The host tracks the menu bar and open pull-down menus, runs dialogs modally, and polls the keyboard and mouse
+ * through input.c. Events wait in a queue until the program's sap_event_wait() takes them (D404).
  */
 
 #include <stdlib.h>
 #include <string.h>
 
 #include <dos64.h>
-#include <dos64/pipe.h>
 
 #include "sap_draw.h"
 #include "sap_window.h"
 #include "sap_control.h"
 
-#include "../../sdk/sapphire/sap_protocol.h"
-
-#include "app.h"
 #include "host.h"
 #include "input.h"
 
-/** The host's state for one program (D404): its pipes, the screen, its registered menu tree, its menu tracking, and
- *  the events waiting for it. */
-typedef struct host_program
+/** A font the program uploaded; the handle the program sees is the sap_bitmap_font's address. */
+struct host_font
 {
-    dos64_pipe *request;
-    dos64_pipe *response;
+    sap_bitmap_font  font;
+    uint8_t         *glyphs;
+    struct host_font *next;
+};
+
+/** A saved rectangle's pixels, for pop-up menus and dialogs. */
+struct host_save
+{
+    uint8_t *pixels;
+    int      w, h;
+    int      bytes_per_pixel;
+    struct host_save *next;
+};
+
+/** The host's state for one program (D404). */
+struct host_program
+{
     sap_surface screen;
     void       *screen_pixels;
     int         screen_width, screen_height, screen_pitch;
     sap_pixel_format format;
     sap_theme   theme;
     sap_bitmap_font font;
-    uint8_t     font_data[256 * 16];
+    uint8_t    *font_data;  /* 256 * 16 bytes, on the heap: the stack is too small for it. */
 
-    /* The registered menu tree (SAP_MSG_MENU_BAR_SET), read in the program's own memory (D403). */
-    sap_object *menu_tree;
-    bool        menu_bar_set;
+    /* The registered menu tree, read in the program's own memory (D403). */
+    const sap_object *menu_tree;
+    bool              menu_bar_set;
 
     /* Menu tracking: which menu is open, which item is selected. */
-    int          open_menu;      ///< The open menu's index, or -1.
-    int          menu_selected;  ///< The selected item's index in it, or -1.
-    bool         menu_pressed;   ///< The button went down while a menu was open.
-    bool         menu_was_down;  ///< The button's state at the last event.
+    int          open_menu;
+    int          menu_selected;
+    bool         menu_pressed;
+    bool         menu_was_down;
 
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
-    bool             pending_event_wait;
-    uint32_t         pending_wait_ms;
 
     /* The hardware event queue, fed by host_input_poll. */
     sap_event_queue *hw_events;
 
-    /* Scratch buffer for save/restore under dialogs and menus. */
-    uint8_t saved[512 * 512 * 4];
-} host_program;
+    /* Scratch buffer for save/restore under dialogs and menus, on the heap. */
+    uint8_t *saved;
 
-/** Converts a protocol colour to a component colour. */
-static sap_colour to_colour(sap_msg_colour c)
+    /* Fonts the program uploaded. */
+    struct host_font *fonts;
+
+    /* Save buffers the program created. */
+    struct host_save *saves;
+};
+
+/* ----- Helpers to convert between host.h's primitive types and lib/sapphire's types. */
+
+static sap_colour to_colour(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    return (sap_colour){c.r, c.g, c.b, c.a};
+    return (sap_colour){r, g, b, a};
 }
 
-/** Converts a protocol rect to a component rect. */
-static sap_rect to_rect(sap_msg_rect r)
+static sap_rect to_rect(int x, int y, int w, int h)
 {
-    return (sap_rect){r.x, r.y, r.w, r.h};
+    return (sap_rect){x, y, w, h};
 }
 
-/** Writes an answer header and payload. */
-static void answer(host_program *p, int64_t result, const void *payload, uint32_t payload_size)
+/* ----- Lifecycle. */
+
+host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format)
 {
-    sap_msg_answer_header ans = {result, payload_size};
+    host_program *p = calloc(1, sizeof(host_program));
 
-    dos64_pipe_write(p->response, &ans, sizeof(ans));
+    if(!p) return NULL;
 
-    if(payload_size) dos64_pipe_write(p->response, payload, payload_size);
+    p->font_data = malloc(256 * 16);
+    p->saved     = malloc(512 * 512 * 4);
+
+    if(!p->font_data || !p->saved)
+    {
+        free(p->font_data);
+        free(p->saved);
+        free(p);
+        return NULL;
+    }
+
+    p->screen_pixels  = screen_pixels;
+    p->screen_width   = width;
+    p->screen_height  = height;
+    p->screen_pitch   = pitch;
+    p->format         = format == 0 ? SAP_PIXEL_RGBA : SAP_PIXEL_INDEXED;
+    p->open_menu      = -1;
+    p->menu_selected  = -1;
+
+    sap_surface_init(&p->screen, screen_pixels, pitch, width, height, p->format);
+
+    p->theme = sap_theme_default();
+    dos64_video_get_font(16, p->font_data);
+    p->font = (sap_bitmap_font){16, p->font_data};
+
+    p->program_events = sap_event_queue_new();
+    p->hw_events      = sap_event_queue_new();
+
+    if(!p->program_events || !p->hw_events)
+    {
+        if(p->program_events) sap_event_queue_free(p->program_events);
+        if(p->hw_events) sap_event_queue_free(p->hw_events);
+        free(p->font_data);
+        free(p->saved);
+        free(p);
+        return NULL;
+    }
+
+    return p;
 }
 
-/** Reads a payload of @p size bytes into @p buffer. Returns false when the pipe ends. */
-static bool read_payload(host_program *p, void *buffer, uint32_t size)
+void host_program_free(host_program *p)
 {
-    return dos64_pipe_read_all(p->request, buffer, size) == (int64_t)size;
+    if(!p) return;
+
+    if(p->program_events) sap_event_queue_free(p->program_events);
+    if(p->hw_events) sap_event_queue_free(p->hw_events);
+
+    while(p->fonts)
+    {
+        struct host_font *dead = p->fonts;
+        p->fonts = dead->next;
+        free(dead->glyphs);
+        free(dead);
+    }
+
+    while(p->saves)
+    {
+        struct host_save *dead = p->saves;
+        p->saves = dead->next;
+        free(dead->pixels);
+        free(dead);
+    }
+
+    free(p->font_data);
+    free(p->saved);
+    free(p);
+}
+
+/* ----- Screen. */
+
+void *host_draw_screen(host_program *p)
+{
+    /* The screen surface stays in the host; the program sees an opaque handle (D402). */
+    return &p->screen;
+}
+
+/* ----- Drawing. */
+
+void host_draw_clip(host_program *p, int x, int y, int w, int h)
+{
+    sap_surface_clip(&p->screen, to_rect(x, y, w, h));
+}
+
+void host_draw_unclip(host_program *p)
+{
+    sap_surface_unclip(&p->screen);
+}
+
+void host_draw_pixel(host_program *p, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_pixel(&p->screen, x, y, to_colour(r, g, b, a));
+}
+
+void host_draw_fill(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_fill(&p->screen, to_rect(x, y, w, h), to_colour(r, g, b, a));
+}
+
+void host_draw_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_hline(&p->screen, x, y, w, to_colour(r, g, b, a));
+}
+
+void host_draw_vline(host_program *p, int x, int y, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_vline(&p->screen, x, y, height, to_colour(r, g, b, a));
+}
+
+void host_draw_frame(host_program *p, int x, int y, int w, int h, int thickness, uint8_t r, uint8_t g, uint8_t b,
+                     uint8_t a)
+{
+    sap_draw_frame(&p->screen, to_rect(x, y, w, h), thickness, to_colour(r, g, b, a));
+}
+
+void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_line(&p->screen, x0, y0, x1, y1, to_colour(r, g, b, a));
+}
+
+void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
+                         uint8_t a)
+{
+    sap_draw_round_box(&p->screen, to_rect(x, y, w, h), radius, to_colour(r, g, b, a));
+}
+
+void host_draw_disc(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_disc(&p->screen, cx, cy, radius, to_colour(r, g, b, a));
+}
+
+void host_draw_circle(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_circle(&p->screen, cx, cy, radius, to_colour(r, g, b, a));
+}
+
+void host_draw_ellipse(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_ellipse(&p->screen, to_rect(x, y, w, h), to_colour(r, g, b, a));
+}
+
+void host_draw_polygon(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_polygon(&p->screen, (const sap_point *)points, count, to_colour(r, g, b, a));
+}
+
+void host_draw_polyline(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_polyline(&p->screen, (const sap_point *)points, count, to_colour(r, g, b, a));
+}
+
+void host_draw_invert(host_program *p, int x, int y, int w, int h)
+{
+    sap_draw_invert(&p->screen, to_rect(x, y, w, h));
+}
+
+void host_draw_flush(host_program *p, int x, int y, int w, int h)
+{
+    dos64_rect area = {(uint16_t)y, (uint16_t)x, (uint16_t)(y + h - 1), (uint16_t)(x + w - 1)};
+    dos64_video_present(&area);
+}
+
+void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, uint8_t *b, uint8_t *a)
+{
+    *r = *g = *b = 0;
+    *a = 0xFF;
+
+    if(x < 0 || x >= p->screen_width || y < 0 || y >= p->screen_height) return;
+
+    uint8_t *row = (uint8_t *)p->screen_pixels + y * p->screen_pitch;
+
+    if(p->format == SAP_PIXEL_RGBA)
+    {
+        uint32_t *px = (uint32_t *)(row + x * 4);
+        *r = (*px >> 16) & 0xFF;
+        *g = (*px >> 8) & 0xFF;
+        *b = *px & 0xFF;
+        *a = (*px >> 24) & 0xFF;
+    }
+    else
+    {
+        uint8_t idx = row[x];
+        if(p->screen.palette)
+        {
+            sap_colour c = p->screen.palette[idx];
+            *r = c.r; *g = c.g; *b = c.b; *a = c.a;
+        }
+    }
+}
+
+void host_draw_pattern_fill(host_program *p, int x, int y, int w, int h, const uint8_t *pattern, uint8_t fr,
+                            uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
+{
+    sap_pattern pat;
+    memcpy(pat.rows, pattern, 8);
+    sap_draw_pattern_fill(&p->screen, to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
+}
+
+void host_draw_pattern_fill_over(host_program *p, int x, int y, int w, int h, const uint8_t *pattern, uint8_t fr,
+                                 uint8_t fg, uint8_t fb, uint8_t fa)
+{
+    sap_pattern pat;
+    memcpy(pat.rows, pattern, 8);
+    sap_draw_pattern_fill_over(&p->screen, to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa));
+}
+
+void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    sap_draw_dotted_hline(&p->screen, x, y, w, to_colour(r, g, b, a));
+}
+
+/* ----- Text. */
+
+/** Finds an uploaded font by its handle; the default font when NULL. */
+static const sap_bitmap_font *find_font(host_program *p, void *font)
+{
+    if(!font) return &p->font;
+
+    for(struct host_font *f = p->fonts; f; f = f->next)
+        if(&f->font == font) return &f->font;
+
+    return &p->font;
+}
+
+int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr, uint8_t fg,
+                   uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
+{
+    const sap_bitmap_font *f = find_font(p, font);
+    return sap_draw_text(&p->screen, f, x, y, text, length, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
+}
+
+void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height)
+{
+    const sap_bitmap_font *f = find_font(p, font);
+    if(w) *w = (int)(length * 8);
+    if(height) *height = f->height;
+    (void)text;
+}
+
+/* ----- Bitmaps. */
+
+void *host_draw_bitmap_new(host_program *p, int w, int height)
+{
+    /* TODO(D402): off-screen bitmaps. */
+    (void)p; (void)w; (void)height;
+    return NULL;
+}
+
+void host_draw_bitmap_free(host_program *p, void *b)
+{
+    (void)p; (void)b;
+}
+
+void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh)
+{
+    sap_draw_copy(&p->screen, to_rect(rx, ry, rw, rh), x, y);
+}
+
+void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image)
+{
+    /* TODO(D402): uploaded bitmaps. */
+    (void)p; (void)width; (void)height; (void)mask; (void)image;
+    return NULL;
+}
+
+void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
+                           uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
+{
+    /* TODO(D402). */
+    (void)p; (void)b; (void)x; (void)y; (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
+}
+
+/* ----- Save and restore. */
+
+void *host_draw_save(host_program *p, int x, int y, int w, int h)
+{
+    struct host_save *s = calloc(1, sizeof(*s));
+
+    if(!s) return NULL;
+
+    int bpp = p->format == SAP_PIXEL_RGBA ? 4 : 1;
+    size_t size = sap_draw_save_size(to_rect(x, y, w, h), bpp);
+
+    s->pixels = malloc(size);
+
+    if(!s->pixels)
+    {
+        free(s);
+        return NULL;
+    }
+
+    s->w = w;
+    s->h = h;
+    s->bytes_per_pixel = bpp;
+
+    sap_draw_save(&p->screen, to_rect(x, y, w, h), s->pixels, bpp);
+
+    s->next = p->saves;
+    p->saves = s;
+
+    return s;
+}
+
+void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h)
+{
+    struct host_save *s = save;
+
+    if(!s) return;
+
+    sap_draw_restore(&p->screen, to_rect(x, y, w, h), s->pixels, s->bytes_per_pixel);
+}
+
+void host_draw_save_free(host_program *p, void *save)
+{
+    struct host_save *s = save;
+    struct host_save **link = &p->saves;
+
+    while(*link)
+    {
+        if(*link == s)
+        {
+            *link = s->next;
+            free(s->pixels);
+            free(s);
+            return;
+        }
+        link = &(*link)->next;
+    }
+}
+
+/* ----- Fonts. */
+
+void *host_font_upload(host_program *p, int height, const uint8_t *glyphs)
+{
+    struct host_font *f = calloc(1, sizeof(*f));
+
+    if(!f) return NULL;
+
+    size_t bytes = 256 * (size_t)height;
+    f->glyphs = malloc(bytes);
+
+    if(!f->glyphs)
+    {
+        free(f);
+        return NULL;
+    }
+
+    memcpy(f->glyphs, glyphs, bytes);
+    f->font.height = height;
+    f->font.glyphs = f->glyphs;
+    f->next = p->fonts;
+    p->fonts = f;
+
+    return &f->font;
+}
+
+void host_font_free(host_program *p, void *font)
+{
+    struct host_font **link = &p->fonts;
+
+    while(*link)
+    {
+        if(&(*link)->font == font)
+        {
+            struct host_font *dead = *link;
+            *link = dead->next;
+            free(dead->glyphs);
+            free(dead);
+            return;
+        }
+        link = &(*link)->next;
+    }
 }
 
 /* ----- Menu support (D404): the host reads the program's menu tree in its own memory (D403). */
 
-/* ----- Event sending (D404): queue an event for the program, and answer a pending wait. */
+/** Draws the menu bar and any open menu, from the program's tree. */
+static void draw_menu(host_program *p)
+{
+    if(!p->menu_bar_set || !p->menu_tree) return;
+
+    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, p->screen_width, p->open_menu);
+
+    if(p->open_menu >= 0)
+        sap_menu_pulldown_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
+                               p->screen_width, p->menu_selected);
+
+    dos64_rect area = {0, 0, 17, (uint16_t)(p->screen_width - 1)};
+    dos64_video_present(&area);
+}
 
 /** Queues a menu pick for the program (D404). */
 static void queue_menu_event(host_program *p, int command, int x, int y)
@@ -125,88 +517,30 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
     sap_event_queue_push(p->program_events, &e);
 }
 
-/** Answers a pending SAP_MSG_EVENT_WAIT with the next queued event, if there is one. */
-static void answer_pending_wait(host_program *p)
-{
-    if(!p->pending_event_wait) return;
-    if(sap_event_queue_empty(p->program_events)) return;
-
-    sap_event e;
-    sap_event_queue_next(p->program_events, &e);
-
-    sap_msg_event_payload ep = {
-        .kind          = (uint32_t)e.kind,
-        .window_handle = 0,
-        .x             = e.x,
-        .y             = e.y,
-        .buttons       = e.buttons,
-        .modifiers     = e.modifiers,
-        .key           = e.key,
-        .rect          = {(int32_t)e.rect.x, (int32_t)e.rect.y, (int32_t)e.rect.w, (int32_t)e.rect.h},
-        .command       = e.command,
-        .timer_id      = e.timer_id,
-    };
-
-    answer(p, 0, &ep, sizeof(ep));
-    p->pending_event_wait = false;
-}
-
-/* ----- Menu tracking (D404): the host draws the bar and open menus from the program's tree, and sends
- *  SAP_EVENT_MENU on a pick. */
-
-/** Draws the menu bar and any open menu, from the program's tree. */
-static void draw_menu(host_program *p)
-{
-    if(!p->menu_bar_set || !p->menu_tree) return;
-
-    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, p->menu_tree, p->screen_width, p->open_menu);
-
-    if(p->open_menu >= 0)
-        sap_menu_pulldown_draw(&p->screen, &p->font, &p->theme, p->menu_tree, p->open_menu,
-                               p->screen_width, p->menu_selected);
-
-    /* Present the menu bar area and any open pull-down. */
-    dos64_rect area = {0, 0, 17, (uint16_t)(p->screen_width - 1)};
-    dos64_video_present(&area);
-}
-
-/** Processes one hardware event for menu tracking. Returns true if the event was consumed by the menu. */
-/** Runs an accessory .ACC (D343): runs the .ACC through app_run(), which passes its own pipe pair to the entry
- *  point and runs a nested host loop. The .ACC is mapped into this address space (D403) and runs as a coroutine on
- *  its own thread. */
-static void run_accessory(host_program *p, const char *path)
-{
-    app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch, p->format);
-
-    /* The accessory drew over the screen; ask the program to redraw. */
-    sap_event e = {0};
-    e.kind = SAP_EVENT_REDRAW;
-    e.rect = (sap_rect){0, 0, p->screen_width, p->screen_height};
-    sap_event_queue_push(p->program_events, &e);
-}
+/* ----- Menu tracking (D404). */
 
 static bool menu_event(host_program *p, const sap_event *e)
 {
-    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC. These work whether or not the program
-     * has set a menu bar, and whether or not a menu is open. */
+    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC. */
     if(e->kind == SAP_EVENT_KEY)
     {
         if(e->key == 0x5700)  /* F11 */
         {
-            run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CALC.ACC");
+            host_run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CALC.ACC");
             return true;
         }
 
         if(e->key == 0x5800)  /* F12 */
         {
-            run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+            host_run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
             return true;
         }
     }
 
     if(!p->menu_bar_set || !p->menu_tree) return false;
 
-    int bar_count = sap_menu_bar_count(p->menu_tree);
+    sap_object *tree = (sap_object *)p->menu_tree;
+    int bar_count = sap_menu_bar_count(tree);
 
     if(e->kind == SAP_EVENT_KEY)
     {
@@ -237,10 +571,9 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4800 || e->key == 0x5000)  /* Up / Down */
         {
-            sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+            sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
             if(!pulldown) return true;
 
-            /* Count the items and find the next selectable one. */
             int count = 0;
             for(sap_object *item = pulldown->child; item; item = item->next) count++;
             if(count == 0) return true;
@@ -251,8 +584,6 @@ static bool menu_event(host_program *p, const sap_event *e)
             for(int i = 1; i <= count; i++)
             {
                 int at = ((from + step * i) % count + count) % count;
-
-                /* Find the at-th item. */
                 sap_object *item = pulldown->child;
                 for(int j = 0; j < at && item; j++) item = item->next;
 
@@ -270,10 +601,9 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if((e->key == 0x1C0D || e->key == 0xE00D) && p->menu_selected >= 0)  /* Enter */
         {
-            sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+            sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
             if(!pulldown) return true;
 
-            /* Find the selected item. */
             sap_object *item = pulldown->child;
             for(int j = 0; j < p->menu_selected && item; j++) item = item->next;
 
@@ -287,12 +617,12 @@ static bool menu_event(host_program *p, const sap_event *e)
             return true;
         }
 
-        return true;  /* Other keys are consumed while a menu is open. */
+        return true;
     }
 
     if(e->kind == SAP_EVENT_MOUSE)
     {
-        int title = sap_menu_bar_at(p->menu_tree, e->x, e->y, p->screen_width);
+        int title = sap_menu_bar_at(tree, e->x, e->y, p->screen_width);
 
         bool now_down   = (e->buttons & SAP_MOUSE_LEFT) != 0;
         bool is_press   = !p->menu_was_down && now_down;
@@ -301,7 +631,6 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(p->open_menu < 0)
         {
-            /* No menu open: a press on a title opens it. */
             if(is_press && title >= 0)
             {
                 p->open_menu = title;
@@ -311,23 +640,19 @@ static bool menu_event(host_program *p, const sap_event *e)
                 return true;
             }
 
-            return false;  /* Not on the menu bar: the program gets it. */
+            return false;
         }
 
-        /* A menu is open. Hit-test the pull-down's items. */
-        sap_object *pulldown = sap_menu_bar_pulldown(p->menu_tree, p->open_menu);
+        sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
         if(!pulldown) return true;
 
-        /* Find which item is at (e->x, e->y). Walk the items with their positions. */
         int item_index = -1;
         int idx = 0;
-        int iy = 18 - 1 + 2;  /* Below the menu bar, plus the frame. */
+        int iy = 18 - 1 + 2;
 
-        /* Get the pull-down's x position from the title. */
-        sap_rect title_r = sap_menu_title_rect(p->menu_tree, p->open_menu, p->screen_width);
+        sap_rect title_r = sap_menu_title_rect(tree, p->open_menu, p->screen_width);
         int px = title_r.x;
 
-        /* Calculate the pull-down width (same as in sap_menu_pulldown_draw). */
         int pw = 0;
         for(sap_object *item = pulldown->child; item; item = item->next)
         {
@@ -364,7 +689,6 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(is_release && item_index >= 0 && p->menu_pressed)
         {
-            /* A pick: find the item and send its command. */
             sap_object *item = pulldown->child;
             for(int j = 0; j < item_index && item; j++) item = item->next;
 
@@ -392,16 +716,14 @@ static bool menu_event(host_program *p, const sap_event *e)
             return true;
         }
 
-        return true;  /* Mouse events are consumed while a menu is open. */
+        return true;
     }
 
     return false;
 }
 
-/* ----- Dialog running (D404): the host draws a dialog tree, tracks its controls, and returns the chosen
- *  exit object's value. The tree is read in the program's memory (D403). */
+/* ----- Dialog running (D404). */
 
-/** Recursively collects the focusable objects of a tree, in depth-first order. */
 static void collect_focusable(sap_object *obj, sap_object **out, int *count, int max)
 {
     for(sap_object *c = obj->child; c && *count < max; c = c->next)
@@ -413,7 +735,6 @@ static void collect_focusable(sap_object *obj, sap_object **out, int *count, int
     }
 }
 
-/** Recursively finds the default button in a tree. */
 static sap_object *find_default_button(sap_object *obj)
 {
     for(sap_object *c = obj->child; c; c = c->next)
@@ -426,7 +747,6 @@ static sap_object *find_default_button(sap_object *obj)
     return NULL;
 }
 
-/** Recursively hit-tests a tree. Returns the innermost selectable object at (@p x, @p y), or NULL. */
 static sap_object *dialog_hit_test(sap_object *obj, int ox, int oy, int x, int y)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return NULL;
@@ -434,7 +754,6 @@ static sap_object *dialog_hit_test(sap_object *obj, int ox, int oy, int x, int y
     int ax = ox + obj->x;
     int ay = oy + obj->y;
 
-    /* Children first: the innermost object wins. */
     for(sap_object *c = obj->child; c; c = c->next)
     {
         sap_object *found = dialog_hit_test(c, ax, ay, x, y);
@@ -448,17 +767,13 @@ static sap_object *dialog_hit_test(sap_object *obj, int ox, int oy, int x, int y
     return NULL;
 }
 
-/** Clears the checked state of every radio button in the same group as @p selected.
- *  A group starts at a radio with SAP_OBJ_FLAG_RADIO_GROUP and runs to the next such flag among the siblings. */
 static void clear_radio_group(sap_object *parent, sap_object *selected)
 {
-    /* Find the group's first radio: walk backwards from selected to the previous RADIO_GROUP marker. */
     sap_object *first = selected;
     for(sap_object *c = parent->child; c && c != selected; c = c->next)
         if(c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP))
             first = c;
 
-    /* Clear from first to the next RADIO_GROUP marker (or the end of the siblings). */
     bool in_group = false;
     for(sap_object *c = parent->child; c; c = c->next)
     {
@@ -468,7 +783,6 @@ static void clear_radio_group(sap_object *parent, sap_object *selected)
     }
 }
 
-/** Finds the parent of @p obj in the tree rooted at @p root, or NULL. */
 static sap_object *find_parent(sap_object *root, sap_object *obj)
 {
     for(sap_object *c = root->child; c; c = c->next)
@@ -480,23 +794,6 @@ static sap_object *find_parent(sap_object *root, sap_object *obj)
     return NULL;
 }
 
-/** Carries out one request. Returns false when the program ended (SAP_MSG_EXIT or the pipe closed). */
-static bool dispatch(host_program *p);
-
-/** Drains pending draw commands from the request pipe. Called after a paint callback returns: the callback, running
- *  in the program's memory (D403), sent draw commands through the pipe, and this carries them out. Only
- *  fire-and-forget commands are safe in a paint callback — one that waits for a response deadlocks, for the host is
- *  inside the callback and cannot answer until it returns, so the callback never returns and this is never reached. */
-static void drain_draw_commands(host_program *p)
-{
-    while(dos64_pipe_waiting(p->request) >= (int64_t)sizeof(sap_msg_request_header))
-    {
-        if(!dispatch(p)) break;
-    }
-}
-
-/** Recursively walks a tree and calls the paint callback of every SAP_OBJ_LIST that has one, for each visible line.
- *  After each callback returns, drains the pipe to carry out the draw commands the callback sent. */
 static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
@@ -528,7 +825,6 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
                 int ly   = ay + 2 + i * 16;
 
                 l->paint(lx, ly, obj->w - 4, 16, line, l->paint_data);
-                drain_draw_commands(p);
             }
         }
     }
@@ -537,23 +833,19 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
         run_paint_callbacks(p, c, ax, ay);
 }
 
-/** Draws a dialog tree centered on the screen. Returns the dialog's outer rectangle. */
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
-    /* Calculate the dialog's size from the root and its children. */
     int w = tree->w > 0 ? tree->w : 320;
     int h = tree->h > 0 ? tree->h : 200;
 
     int x = (p->screen_width - w) / 2;
     int y = (p->screen_height - h) / 2;
 
-    /* Save what is under the dialog. */
     sap_rect outer = {x - 4, y - 4, w + 8, h + 8};
 
     if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
         sap_draw_save(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
 
-    /* Draw the dialog frame and title. */
     sap_draw_fill(&p->screen, (sap_rect){x, y, w, h}, p->theme.paper);
     sap_draw_frame(&p->screen, (sap_rect){x, y, w, h}, 2, p->theme.text);
 
@@ -565,19 +857,15 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         int    tx = x + (w - (int)n * 8) / 2;
 
         sap_draw_fill(&p->screen, (sap_rect){x + 2, y + 2, w - 4, 18}, p->theme.title_bg);
-        sap_draw_text(&p->screen, &p->font, tx, y + 4, text, n, p->theme.title_fg,
-                      (sap_colour){0, 0, 0, 0});
+        sap_draw_text(&p->screen, &p->font, tx, y + 4, text, n, p->theme.title_fg, (sap_colour){0, 0, 0, 0});
     }
 
-    /* Draw the controls, relative to the dialog's content origin. */
     for(sap_object *c = tree->child; c; c = c->next)
         sap_tree_draw(&p->screen, &p->font, &p->theme, c, x + 8, y + 26);
 
-    /* Call the custom painters of any list boxes, and carry out the draw commands they send (D403). */
     for(sap_object *c = tree->child; c; c = c->next)
         run_paint_callbacks(p, c, x + 8, y + 26);
 
-    /* Present. */
     dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
                        (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
     dos64_video_present(&area);
@@ -585,10 +873,8 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     return outer;
 }
 
-/** Finds the next focusable control in a dialog tree, from @p from in direction @p step. */
 static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int step)
 {
-    /* Collect focusable controls in order, walking the whole tree. */
     sap_object *controls[128];
     int         count = 0;
 
@@ -609,7 +895,6 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     return from;
 }
 
-/** Counts the lines of a list box's text. */
 static int list_line_count(const char *text)
 {
     if(!text) return 0;
@@ -619,22 +904,18 @@ static int list_line_count(const char *text)
     return count;
 }
 
-/** Runs a dialog tree on the host's event queue. Returns the chosen exit object's value, or -1 for Escape. */
 static int dialog_run(host_program *p, sap_object *tree)
 {
     sap_rect outer = dialog_draw(p, tree);
 
-    /* Find the first focusable control. */
     sap_object *focus = dialog_next_focus(tree, NULL, 1);
 
-    /* Mark the focus. */
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
 
-    int result = -2;  /* -2 = still running. */
+    int result = -2;
 
     while(result == -2)
     {
-        /* Poll hardware. */
         host_input_poll(p->hw_events, 100);
 
         sap_event e;
@@ -664,7 +945,6 @@ static int dialog_run(host_program *p, sap_object *tree)
                 }
                 else if(e.key == 0x1C0D || e.key == 0xE00D)  /* Enter */
                 {
-                    /* The default button, else the focused one. */
                     sap_object *def    = find_default_button(tree);
                     sap_object *target = def ? def : focus;
 
@@ -674,7 +954,6 @@ static int dialog_run(host_program *p, sap_object *tree)
                         result = (int)target->value;
                     else if(target && target->kind == SAP_OBJ_LIST && target->value)
                     {
-                        /* Enter on a list chooses the selected line and activates the default button. */
                         sap_list *l = (sap_list *)target->value;
                         if(l->selected >= 0 && def) result = (int)def->value;
                     }
@@ -696,27 +975,25 @@ static int dialog_run(host_program *p, sap_object *tree)
                 }
                 else if(focus && focus->kind == SAP_OBJ_FIELD && focus->value)
                 {
-                    /* Edit the field. */
                     sap_field *f = (sap_field *)focus->value;
                     if(sap_field_key(f, e.key, e.modifiers))
                         dialog_draw(p, tree);
                 }
                 else if(focus && focus->kind == SAP_OBJ_LIST && focus->value)
                 {
-                    /* Navigate the list. */
                     sap_list *l     = (sap_list *)focus->value;
                     int       lines = list_line_count(focus->text);
                     int       visible = (focus->h - 4) / 16;
                     if(visible < 1) visible = 1;
                     bool      redraw  = false;
 
-                    if(e.key == 0x4800 && l->selected > 0)  /* Up */
+                    if(e.key == 0x4800 && l->selected > 0)
                     {
                         l->selected--;
                         if(l->selected < l->top) l->top = l->selected;
                         redraw = true;
                     }
-                    else if(e.key == 0x5000 && l->selected < lines - 1)  /* Down */
+                    else if(e.key == 0x5000 && l->selected < lines - 1)
                     {
                         l->selected++;
                         if(l->selected >= l->top + visible) l->top = l->selected - visible + 1;
@@ -735,7 +1012,6 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                 if(is_press)
                 {
-                    /* Hit-test the whole tree. The dialog's content origin is at (outer.x+4+8, outer.y+4+26). */
                     int ox = outer.x + 4 + 8;
                     int oy = outer.y + 4 + 26;
 
@@ -759,7 +1035,6 @@ static int dialog_run(host_program *p, sap_object *tree)
                         }
                         else if(hit->kind == SAP_OBJ_LIST && hit->value)
                         {
-                            /* Select the clicked line. */
                             sap_list *l = (sap_list *)hit->value;
                             int       rel_y = e.y - (oy + hit->y);
                             int       line  = l->top + (rel_y - 2) / 16;
@@ -774,15 +1049,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                 }
             }
         }
-
-        /* If a program request arrived while the dialog runs, carry it out (draw calls, etc.). */
-        if(result == -2 && dos64_pipe_waiting(p->request) >= sizeof(sap_msg_request_header))
-        {
-            /* Don't dispatch here: the dialog owns the loop. The program is blocked in sap_dialog_run. */
-        }
     }
 
-    /* Restore what was under the dialog. */
     if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
         sap_draw_restore(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
 
@@ -793,283 +1061,252 @@ static int dialog_run(host_program *p, sap_object *tree)
     return result;
 }
 
-/** Carries out one request. Returns false when the program ended (SAP_MSG_EXIT or the pipe closed). */
-static bool dispatch(host_program *p)
+/* ----- Events. */
+
+void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
+                     uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
+                     unsigned milliseconds)
 {
-    sap_msg_request_header req;
+    *kind = SAP_EVENT_NONE;
 
-    if(dos64_pipe_read_all(p->request, &req, sizeof(req)) != (int64_t)sizeof(req)) return false;
+    int64_t deadline = dos64_ticks() + milliseconds;
 
-    switch(req.function)
+    for(;;)
     {
-        case SAP_MSG_INIT:
-            answer(p, 0, NULL, 0);
-            return true;
+        /* Poll the hardware and feed the program's event queue. */
+        host_input_poll(p->hw_events, 0);
 
-        case SAP_MSG_EXIT:
-            answer(p, 0, NULL, 0);
-            return false;
-
-        case SAP_MSG_MENU_BAR_SET:
+        sap_event e;
+        while(!sap_event_queue_empty(p->hw_events))
         {
-            sap_msg_menu_bar_set_payload pl;
+            sap_event_queue_next(p->hw_events, &e);
 
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-
-            /* D403 maps the .APP into this address space: the tree is read in the program's own memory. */
-            p->menu_tree    = (sap_object *)(uintptr_t)pl.tree_address;
-            p->menu_bar_set = p->menu_tree != NULL;
-            p->open_menu    = -1;
-            p->menu_selected = -1;
-
-            draw_menu(p);
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DIALOG_RUN:
-        {
-            sap_msg_dialog_run_payload pl;
-
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-
-            /* D403 maps the .APP into this address space: the tree is read in the program's own memory. */
-            sap_object *tree = (sap_object *)(uintptr_t)pl.tree_address;
-            int result = dialog_run(p, tree);
-            answer(p, result, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_EVENT_WAIT:
-        {
-            sap_msg_event_wait_payload pl;
-
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-
-            /* If an event is already queued, answer at once; otherwise hold the wait (D404). */
-            if(!sap_event_queue_empty(p->program_events))
+            if(!menu_event(p, &e))
             {
-                p->pending_event_wait = true;
-                p->pending_wait_ms    = pl.milliseconds;
-                answer_pending_wait(p);
+                if(e.kind == SAP_EVENT_KEY)
+                    sap_event_queue_key(p->program_events, e.key, e.modifiers, e.x, e.y);
+                else if(e.kind == SAP_EVENT_MOUSE)
+                    sap_event_queue_move(p->program_events, e.x, e.y, e.buttons, e.modifiers);
             }
-            else
-            {
-                p->pending_event_wait = true;
-                p->pending_wait_ms    = pl.milliseconds;
-                /* The main loop answers when an event arrives. */
-            }
-
-            return true;
         }
 
-        case SAP_MSG_DRAW_PIXEL:
+        /* Take the next event for the program. */
+        if(!sap_event_queue_empty(p->program_events))
         {
-            sap_msg_draw_line_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_pixel(&p->screen, pl.x, pl.y, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
+            sap_event_queue_next(p->program_events, &e);
+
+            *kind      = e.kind;
+            *window    = e.window;
+            *x         = e.x;
+            *y         = e.y;
+            *buttons   = e.buttons;
+            *key       = e.key;
+            *modifiers = e.modifiers;
+            *rx        = e.rect.x;
+            *ry        = e.rect.y;
+            *rw        = e.rect.w;
+            *rh        = e.rect.h;
+            *command   = e.command;
+            *timer_id  = e.timer_id;
+            return;
         }
 
-        case SAP_MSG_DRAW_FILL:
-        {
-            sap_msg_draw_rect_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_fill(&p->screen, to_rect(pl.rect), to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
+        if(dos64_ticks() >= deadline) return;
 
-        case SAP_MSG_DRAW_HLINE:
-        {
-            sap_msg_draw_line_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_hline(&p->screen, pl.x, pl.y, pl.length, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_VLINE:
-        {
-            sap_msg_draw_line_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_vline(&p->screen, pl.x, pl.y, pl.length, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_FRAME:
-        {
-            sap_msg_draw_rect_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_frame(&p->screen, to_rect(pl.rect), pl.thickness, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_LINE:
-        {
-            sap_msg_draw_line_to_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_line(&p->screen, pl.x0, pl.y0, pl.x1, pl.y1, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_CLIP:
-        {
-            sap_msg_draw_rect_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_surface_clip(&p->screen, to_rect(pl.rect));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_UNCLIP:
-            sap_surface_unclip(&p->screen);
-            answer(p, 0, NULL, 0);
-            return true;
-
-        case SAP_MSG_DRAW_INVERT:
-        {
-            sap_msg_draw_rect_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_invert(&p->screen, to_rect(pl.rect));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_FLUSH:
-        {
-            sap_msg_draw_flush_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            dos64_rect area = {(uint16_t)pl.rect.y, (uint16_t)pl.rect.x,
-                               (uint16_t)(pl.rect.y + pl.rect.h - 1), (uint16_t)(pl.rect.x + pl.rect.w - 1)};
-            dos64_video_present(&area);
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_GET_PIXEL:
-        {
-            sap_msg_draw_get_pixel_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_msg_colour ans = {0, 0, 0, 0xFF};  /* TODO(D402): read the pixel. */
-            answer(p, 0, &ans, sizeof(ans));
-            return true;
-        }
-
-        case SAP_MSG_DRAW_PATTERN_FILL:
-        {
-            sap_msg_draw_pattern_payload pl;
-            sap_pattern pattern;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            memcpy(pattern.rows, pl.pattern, 8);
-            sap_draw_pattern_fill(&p->screen, to_rect(pl.rect), &pattern, to_colour(pl.foreground),
-                                  to_colour(pl.background));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_PATTERN_FILL_OVER:
-        {
-            sap_msg_draw_pattern_payload pl;
-            sap_pattern pattern;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            memcpy(pattern.rows, pl.pattern, 8);
-            sap_draw_pattern_fill_over(&p->screen, to_rect(pl.rect), &pattern, to_colour(pl.foreground));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        case SAP_MSG_DRAW_DOTTED_HLINE:
-        {
-            sap_msg_draw_dotted_payload pl;
-            if(!read_payload(p, &pl, sizeof(pl))) return false;
-            sap_draw_dotted_hline(&p->screen, pl.x, pl.y, pl.w, to_colour(pl.colour));
-            answer(p, 0, NULL, 0);
-            return true;
-        }
-
-        /* The remaining draw and resource messages stay as they were. */
-        default:
-            if(req.payload_size)
-            {
-                uint8_t dump[256];
-                uint32_t left = req.payload_size;
-                while(left)
-                {
-                    uint32_t n = left < sizeof(dump) ? left : sizeof(dump);
-                    if(!read_payload(p, dump, n)) return false;
-                    left -= n;
-                }
-            }
-            answer(p, -1, NULL, 0);
-            return true;
+        dos64_sleep(1);
     }
 }
 
-int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pixels, int width, int height,
-                     int pitch, sap_pixel_format format)
+void host_event_timer(host_program *p, int timer_id, unsigned milliseconds)
 {
-    host_program p = {0};
+    /* TODO(D404): timers. */
+    (void)p; (void)timer_id; (void)milliseconds;
+}
 
-    p.request        = request;
-    p.response       = response;
-    p.screen_pixels  = screen_pixels;
-    p.screen_width   = width;
-    p.screen_height  = height;
-    p.screen_pitch   = pitch;
-    p.format         = format;
-    p.open_menu      = -1;
-    p.menu_selected  = -1;
+/* ----- Windows. */
 
-    sap_surface_init(&p.screen, screen_pixels, pitch, width, height, format);
+void *host_window_create(host_program *p, int x, int y, int w, int h, const char *title)
+{
+    /* TODO(D402): windows. */
+    (void)p; (void)x; (void)y; (void)w; (void)h; (void)title;
+    return NULL;
+}
 
-    p.theme = sap_theme_default();
-    dos64_video_get_font(16, p.font_data);
-    p.font = (sap_bitmap_font){16, p.font_data};
+void host_window_destroy(host_program *p, void *w) { (void)p; (void)w; }
+void host_window_show(host_program *p, void *w, bool show) { (void)p; (void)w; (void)show; }
+void host_window_top(host_program *p, void *w) { (void)p; (void)w; }
+void host_window_move(host_program *p, void *w, int x, int y) { (void)p; (void)w; (void)x; (void)y; }
+void host_window_size(host_program *p, void *w, int width, int height) { (void)p; (void)w; (void)width; (void)height; }
+void host_window_set_title(host_program *p, void *w, const char *title) { (void)p; (void)w; (void)title; }
 
-    p.program_events = sap_event_queue_new();
-    p.hw_events      = sap_event_queue_new();
+void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height)
+{
+    (void)p; (void)w;
+    *x = *y = *width = *height = 0;
+}
 
-    /* The host's own main loop (D404): poll the hardware, track the menus, carry out the program's requests, and
-     * answer its event waits. */
-    bool running = true;
+/* ----- Menus and dialogs. */
 
-    while(running)
+void host_menu_bar_set(host_program *p, const void *tree)
+{
+    p->menu_tree    = (const sap_object *)tree;
+    p->menu_bar_set = p->menu_tree != NULL;
+    p->open_menu    = -1;
+    p->menu_selected = -1;
+
+    draw_menu(p);
+}
+
+int host_dialog_run(host_program *p, void *tree)
+{
+    return dialog_run(p, (sap_object *)tree);
+}
+
+int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button)
+{
+    /* Builds a simple dialog tree from the text and buttons, then runs it. */
+    (void)icon;
+
+    int text_lines = 1;
+    for(const char *s = text; *s; s++)
+        if(*s == '\n') text_lines++;
+
+    int button_count = 1;
+    for(const char *s = buttons; *s; s++)
+        if(*s == '|') button_count++;
+
+    enum { MAX_LINES = 16, MAX_BUTTONS = 8, WIDTH = 360 };
+
+    if(text_lines > MAX_LINES) text_lines = MAX_LINES;
+    if(button_count > MAX_BUTTONS) button_count = MAX_BUTTONS;
+
+    int height = 20 + text_lines * 16 + 16 + 30;
+
+    static sap_object root, lines[MAX_LINES], btns[MAX_BUTTONS];
+    static char       line_text[MAX_LINES][128];
+    static char       btn_text[MAX_BUTTONS][32];
+
+    memset(&root, 0, sizeof(root));
+    root.kind = SAP_OBJ_BOX;
+    root.w    = WIDTH;
+    root.h    = height;
+
+    sap_object *prev = NULL;
+
     {
-        /* 1. Poll the hardware; feed the hardware event queue. */
-        host_input_poll(p.hw_events, 10);
+        const char *start = text;
+        int         line  = 0;
 
-        /* 2. Take hardware events: the menu tracks them first; what it does not consume goes to the program. */
-        sap_event e;
-        while(!sap_event_queue_empty(p.hw_events))
+        for(const char *s = text;; s++)
         {
-            sap_event_queue_next(p.hw_events, &e);
-
-            if(!menu_event(&p, &e))
+            if(*s == '\n' || *s == 0)
             {
-                /* Not consumed by the menu: forward to the program's queue. */
-                if(e.kind == SAP_EVENT_KEY)
-                    sap_event_queue_key(p.program_events, e.key, e.modifiers, e.x, e.y);
-                else if(e.kind == SAP_EVENT_MOUSE)
-                    sap_event_queue_move(p.program_events, e.x, e.y, e.buttons, e.modifiers);
+                if(line >= MAX_LINES) break;
+
+                size_t len = (size_t)(s - start);
+                if(len >= sizeof(line_text[0])) len = sizeof(line_text[0]) - 1;
+                memcpy(line_text[line], start, len);
+                line_text[line][len] = 0;
+
+                memset(&lines[line], 0, sizeof(lines[line]));
+                lines[line].kind = SAP_OBJ_TEXT;
+                lines[line].x    = 16;
+                lines[line].y    = 20 + line * 16;
+                lines[line].h    = 16;
+                lines[line].text = line_text[line];
+
+                lines[line].next = NULL;
+                if(prev) prev->next = &lines[line]; else root.child = &lines[line];
+                root.last = &lines[line];
+                prev = &lines[line];
+
+                line++;
+                if(*s == 0) break;
+                start = s + 1;
             }
         }
-
-        /* 3. Carry out the program's requests, if any are waiting. */
-        if(dos64_pipe_waiting(p.request) >= sizeof(sap_msg_request_header))
-            running = dispatch(&p);
-
-        /* 4. Answer a pending event wait if an event is queued. */
-        answer_pending_wait(&p);
     }
 
-    /* The tree belongs to the program's memory; nothing to free here (D403). */
-    if(p.program_events) sap_event_queue_free(p.program_events);
-    if(p.hw_events) sap_event_queue_free(p.hw_events);
+    {
+        const char *start = buttons;
+        int         btn   = 0;
+        int         total_width = button_count * 90;
+        int         bx = (WIDTH - total_width) / 2;
 
-    return 0;
+        for(const char *s = buttons;; s++)
+        {
+            if(*s == '|' || *s == 0)
+            {
+                if(btn >= MAX_BUTTONS) break;
+
+                size_t len = (size_t)(s - start);
+                if(len >= sizeof(btn_text[0])) len = sizeof(btn_text[0]) - 1;
+                memcpy(btn_text[btn], start, len);
+                btn_text[btn][len] = 0;
+
+                memset(&btns[btn], 0, sizeof(btns[btn]));
+                btns[btn].kind  = SAP_OBJ_BUTTON;
+                btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+                if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
+                btns[btn].x     = bx + btn * 90;
+                btns[btn].y     = height - 30;
+                btns[btn].w     = 80;
+                btns[btn].h     = 20;
+                btns[btn].text  = btn_text[btn];
+                btns[btn].value = (uintptr_t)btn;
+
+                btns[btn].next = NULL;
+                if(prev) prev->next = &btns[btn]; else root.child = &btns[btn];
+                root.last = &btns[btn];
+                prev = &btns[btn];
+
+                btn++;
+                if(*s == 0) break;
+                start = s + 1;
+            }
+        }
+    }
+
+    return dialog_run(p, &root);
+}
+
+/* ----- Resources. */
+
+const char *host_resource_string(host_program *p, int table_id, int string_id)
+{
+    (void)p; (void)table_id; (void)string_id;
+    return NULL;
+}
+
+const void *host_resource_data(host_program *p, int type, int number, size_t *size)
+{
+    (void)p; (void)type; (void)number;
+    if(size) *size = 0;
+    return NULL;
+}
+
+void *host_resource_font(host_program *p, int resource_id) { (void)p; (void)resource_id; return NULL; }
+void host_resource_font_free(host_program *p, void *f) { (void)p; (void)f; }
+void *host_resource_image(host_program *p, int resource_id) { (void)p; (void)resource_id; return NULL; }
+void *host_resource_icon(host_program *p, int icon_id, int width, int height)
+{
+    (void)p; (void)icon_id; (void)width; (void)height;
+    return NULL;
+}
+
+/* ----- Accessories (D343). */
+
+/** Runs an accessory .ACC by path. Defined in main.c, which owns the loading. */
+extern int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format);
+
+void host_run_accessory(host_program *p, const char *path)
+{
+    app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
+            p->format == SAP_PIXEL_RGBA ? 0 : 1);
+
+    /* The accessory drew over the screen; ask the program to redraw. */
+    sap_event e = {0};
+    e.kind = SAP_EVENT_REDRAW;
+    e.rect = (sap_rect){0, 0, p->screen_width, p->screen_height};
+    sap_event_queue_push(p->program_events, &e);
 }

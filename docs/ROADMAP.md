@@ -2977,6 +2977,15 @@ Wanted someday, not scheduled in any milestone.
       ejecting it) and force-closes the VDM when its program hangs, after asking; the keys taken by the kernel before
       the VDM sees them, so a hung program cannot keep them; Esc closes it and the program goes on; its HELP topic,
       the User's Guide, and a LEMU scenario changing a floppy image and closing a hung program
+- [ ] Sapphire: crash isolation for .APP programs, so that a program's fault does not bring down SAPPHIRE.EXE and
+      every other program it runs. Today the host maps each .APP into its own address space (D403) and calls its
+      entry point on the same thread (D343); a null pointer dereference in the program page-faults in the host's
+      address space and the kernel kills the whole SAPPHIRE.EXE process. Two ways: each .APP as a separate DOS64
+      process with its own address space, the sap_host_api table becoming an IPC protocol (syscalls, shared memory
+      or message ports) instead of a function table, which loses D403's zero-copy reading of object trees in the
+      program's memory; or a kernel "safe call" mechanism, as the kernel gives TSR callbacks, where the host
+      registers an exception handler, calls into the program, and the kernel longjmps back to the host on a fault
+      instead of killing the process, containing the crash without full process isolation
 - [x] Native DPMI clients' video memory at native speed: the VDM's linear framebuffer, and the VGA window in the
       modes it is linear in, mapped straight into the client's address space, as a new DOS64 call that aliases the
       VDM's memory, so that a write no longer faults and goes through the emulated CPU (D101, D375). PC Player

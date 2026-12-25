@@ -11,7 +11,9 @@
  * @brief Sapphire's resources, as programs see them: the .rsrc trees and .icon sections of D344.
  *
  * Resources are inside the executable, in PE's .rsrc section with Sapphire's named types. Every call takes the
- * sap_handle first and goes to the host over the pipe; the host walks the tree in place.
+ * sap_handle first and goes to the host through the function table (D343); the host walks the tree in place.
+ *
+ * The type (sap_resource_type) is defined in <sapphire/sapphire.h>, which includes this header.
  */
 
 #ifndef DOS64_SDK_SAPPHIRE_RESOURCE_H
@@ -20,27 +22,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <sapphire/draw.h>
+#include <sapphire/sapphire.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
-    typedef struct sap_handle sap_handle;
-
-    /** The resource types (D344). */
-    typedef enum
-    {
-        SAP_RESTYPE_TREE = 1,   ///< A tree of objects: a dialog, a form, a toolbar.
-        SAP_RESTYPE_MENU = 2,   ///< A menu bar and its menus.
-        SAP_RESTYPE_STRING = 3, ///< A table of strings.
-        SAP_RESTYPE_IMAGE = 4,  ///< An image (PNG).
-        SAP_RESTYPE_CURSOR = 6, ///< A mouse pointer.
-        SAP_RESTYPE_FONT = 7,   ///< A font.
-        SAP_RESTYPE_DATA = 8    ///< Bytes the program reads itself.
-    } sap_resource_type;
 
     /** A string from a string table, by its number. Returns NULL when it is not there. */
     const char *sap_resource_string(sap_handle *h, int table_id, int string_id);

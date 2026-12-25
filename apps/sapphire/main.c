@@ -8,8 +8,8 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
  *
@@ -21,17 +21,12 @@
  * @brief SAPPHIRE: the host of Sapphire, DOS64's library for graphical programs (D343, D402, D403).
  *
  * SAPPHIRE.EXE holds Sapphire's components (drawing, windows and events, controls and resources, from lib/sapphire)
- * and runs the programs, which reach them through Sapphire's bindings (sdk/sapphire) over in-process pipes (D253).
- * Started alone, it runs MAXVIEW, as GEM.EXE ran its Desktop; started with a program, `SAPPHIRE NAME.APP`, it runs
- * that program.
- *
- * The host links the components, never the bindings: the bindings are what programs link, and they define the same
- * public symbols (sap_draw_*, sap_window_*), marshaling calls over the pipe instead of drawing directly. The two
- * are in separate binaries that communicate through the protocol of sdk/sapphire/sap_protocol.h.
+ * and runs the programs, which reach them through the sap_host_api function table (D343). Started alone, it runs
+ * MAXVIEW, as GEM.EXE ran its Desktop; started with a program, `SAPPHIRE NAME.APP`, it runs that program.
  *
  * A .APP is a PE32+ image of the sapphire subsystem (5341h, D343), which COMMAND.COM does not run. SAPPHIRE maps it
- * into its own address space with DOS64_SYS_LOAD_MODULE (D403), starts a C11 thread at its entry point, and runs
- * the host's message loop until the program ends.
+ * into its own address space with DOS64_SYS_LOAD_MODULE (D403), fills the sap_host_api table with the host's
+ * functions, and calls the entry point on the same thread. One thread, one address space, no pipes.
  */
 
 #include <stdio.h>
@@ -39,11 +34,17 @@
 
 #include <dos64.h>
 
-#include "sap_draw.h"
+#include <sapphire/sapphire.h>
 
-#include "app.h"
+#include "host.h"
 
 #define DEFAULT_APP "C:\\DOS64\\MAXVIEW.APP"
+
+/** Fills the API table with the host's functions; defined in host_api.c. */
+extern void host_api_init(sap_host_api *api, void *ctx);
+
+/** A .APP's entry point: takes the host's function table, returns the exit code. */
+typedef int (*app_entry_fn)(const sap_host_api *api);
 
 static void usage(void)
 {
@@ -55,7 +56,7 @@ static void usage(void)
 }
 
 /** Sets up the display and maps it; gives the pixel format. False when no graphics mode is there. */
-static bool screen_open(void **pixels, int *width, int *height, int *pitch, sap_pixel_format *format,
+static bool screen_open(void **pixels, int *width, int *height, int *pitch, int *format,
                         dos64_video_state *saved)
 {
     dos64_video_map map;
@@ -70,7 +71,7 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, sap_
         *width  = map.width;
         *height = map.height;
         *pitch  = (int)map.pitch;
-        *format = SAP_PIXEL_RGBA;
+        *format = 0;  /* SAP_PIXEL_RGBA */
         return true;
     }
 
@@ -82,12 +83,40 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, sap_
         *width  = map.width;
         *height = map.height;
         *pitch  = (int)map.pitch;
-        *format = SAP_PIXEL_INDEXED;
+        *format = 1;  /* SAP_PIXEL_INDEXED */
         return true;
     }
 
     dos64_video_save_restore(saved, 0);
     return false;
+}
+
+/** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error. */
+int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format)
+{
+    void *entry = NULL;
+    void *base  = dos64_load_module(path, &entry);
+
+    if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
+
+    host_program *prog = host_program_new(screen_pixels, width, height, pitch, format);
+
+    if(!prog)
+    {
+        dos64_unload_module(base);
+        return -1;
+    }
+
+    sap_host_api api;
+    host_api_init(&api, prog);
+
+    /* Calls the .APP's entry point on this thread (D343): one thread, one address space, no pipes. */
+    int result = ((app_entry_fn)entry)(&api);
+
+    host_program_free(prog);
+    dos64_unload_module(base);
+
+    return result;
 }
 
 int main(int argc, char **argv)
@@ -106,8 +135,7 @@ int main(int argc, char **argv)
     }
 
     void             *pixels;
-    int              width, height, pitch;
-    sap_pixel_format format;
+    int              width, height, pitch, format;
     dos64_video_state saved;
 
     if(!screen_open(&pixels, &width, &height, &pitch, &format, &saved))

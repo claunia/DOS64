@@ -8,8 +8,8 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
  *
@@ -18,26 +18,133 @@
  */
 /**
  * @file host.h
- * @brief SAPPHIRE's host message loop: carries out a program's requests with the components of lib/sapphire.
+ * @brief SAPPHIRE's host: the functions the API table calls, declared with void* and primitive types so that
+ * host_api.c (which includes the SDK headers) and host.c (which includes the lib/sapphire headers) can both
+ * include this header without type conflicts (D343, D402, D403).
+ *
+ * The host runs the .APP on the same thread: it loads the image, fills the sap_host_api table with these
+ * functions, and calls the entry point. Each function carries the call out with the components of lib/sapphire.
+ * Object trees are read in the program's memory (D403).
  */
 
 #ifndef SAPPHIRE_HOST_HOST_H
 #define SAPPHIRE_HOST_HOST_H
 
-#include <dos64/pipe.h>
-
-#include "sap_draw.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-    /** Runs the host's message loop for one program: reads requests from @p request, carries them out with the
-     *  components, and writes answers to @p response, until the program ends. @p screen_pixels is the display's
-     *  framebuffer, @p width by @p height pixels, @p pitch bytes a row, in the format @p format. */
-    int host_run_program(dos64_pipe *request, dos64_pipe *response, void *screen_pixels, int width, int height,
-                         int pitch, sap_pixel_format format);
+    /** The host's state for one program, opaque to host_api.c. */
+    typedef struct host_program host_program;
+
+    /** Creates the host's state for one program. @p screen_pixels is the display's framebuffer, @p width by
+     *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). Returns NULL
+     *  without memory. */
+    host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format);
+
+    /** Frees the host's state. */
+    void host_program_free(host_program *p);
+
+    /* ----- Screen. */
+
+    void *host_draw_screen(host_program *p);
+
+    /* ----- Drawing. */
+
+    void host_draw_clip(host_program *p, int x, int y, int w, int h);
+    void host_draw_unclip(host_program *p);
+    void host_draw_pixel(host_program *p, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_fill(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_vline(host_program *p, int x, int y, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_frame(host_program *p, int x, int y, int w, int h, int thickness, uint8_t r, uint8_t g, uint8_t b,
+                         uint8_t a);
+    void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
+                             uint8_t a);
+    void host_draw_disc(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_circle(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_ellipse(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_polygon(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_polyline(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_invert(host_program *p, int x, int y, int w, int h);
+    void host_draw_flush(host_program *p, int x, int y, int w, int h);
+    void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, uint8_t *b, uint8_t *a);
+    void host_draw_pattern_fill(host_program *p, int x, int y, int w, int h, const uint8_t *pattern,
+                                uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb,
+                                uint8_t ba);
+    void host_draw_pattern_fill_over(host_program *p, int x, int y, int w, int h, const uint8_t *pattern, uint8_t fr,
+                                     uint8_t fg, uint8_t fb, uint8_t fa);
+    void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+
+    /* ----- Text. */
+
+    int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                       uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
+    void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height);
+
+    /* ----- Bitmaps. */
+
+    void *host_draw_bitmap_new(host_program *p, int w, int height);
+    void host_draw_bitmap_free(host_program *p, void *b);
+    void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh);
+    void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image);
+    void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
+                               uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
+
+    /* ----- Save and restore. */
+
+    void *host_draw_save(host_program *p, int x, int y, int w, int h);
+    void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h);
+    void host_draw_save_free(host_program *p, void *save);
+
+    /* ----- Fonts. */
+
+    void *host_font_upload(host_program *p, int height, const uint8_t *glyphs);
+    void host_font_free(host_program *p, void *f);
+
+    /* ----- Events. */
+
+    void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
+                         uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
+                         unsigned milliseconds);
+    void host_event_timer(host_program *p, int timer_id, unsigned milliseconds);
+
+    /* ----- Windows. */
+
+    void *host_window_create(host_program *p, int x, int y, int w, int h, const char *title);
+    void host_window_destroy(host_program *p, void *w);
+    void host_window_show(host_program *p, void *w, bool show);
+    void host_window_top(host_program *p, void *w);
+    void host_window_move(host_program *p, void *w, int x, int y);
+    void host_window_size(host_program *p, void *w, int width, int height);
+    void host_window_set_title(host_program *p, void *w, const char *title);
+    void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height);
+
+    /* ----- Menus and dialogs. */
+
+    void host_menu_bar_set(host_program *p, const void *tree);
+    int host_dialog_run(host_program *p, void *tree);
+    int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button);
+
+    /* ----- Resources. */
+
+    const char *host_resource_string(host_program *p, int table_id, int string_id);
+    const void *host_resource_data(host_program *p, int type, int number, size_t *size);
+    void *host_resource_font(host_program *p, int resource_id);
+    void host_resource_font_free(host_program *p, void *f);
+    void *host_resource_image(host_program *p, int resource_id);
+    void *host_resource_icon(host_program *p, int icon_id, int width, int height);
+
+    /* ----- Accessories (D343). */
+
+    /** Runs an accessory .ACC by path, nested inside the current program. */
+    void host_run_accessory(host_program *p, const char *path);
 
 #ifdef __cplusplus
 }

@@ -30,16 +30,11 @@
 #include <string.h>
 
 #include <dos64.h>
-#include <dos64/pipe.h>
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
 #include <sapphire/draw.h>
 
 #include "calc.h"
-
-/** The host's pipes, which the bindings look for; set from the entry point's arguments before sap_init(). */
-dos64_pipe *sap_host_request_pipe  = NULL;
-dos64_pipe *sap_host_response_pipe = NULL;
 
 /* ----- Layout (ViewMAX User Guide's chapter 6). */
 
@@ -220,12 +215,9 @@ static void press_button(int x, int y)
 
 /* ----- The main loop. */
 
-int app_main(dos64_pipe *request, dos64_pipe *response)
+int app_main(const sap_host_api *api)
 {
-    sap_host_request_pipe  = request;
-    sap_host_response_pipe = response;
-
-    sap_handle *h = sap_init();
+    sap_handle *h = sap_init(api);
 
     if(!h) return 1;
 

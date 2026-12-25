@@ -10,12 +10,15 @@
  * @file draw.h
  * @brief Sapphire's drawing, as programs see it: surfaces, pixels, lines, shapes, fills, bitmaps, text, clipping.
  *
- * The VDI's part (D402). Every call takes the sap_handle first and goes to the host over the pipe; the host draws
- * with the components of lib/sapphire. A program draws in Sapphire's pixels, the display's times a whole-number
- * scale (D269), in true colour, red, green, blue and alpha, 8 bits each.
+ * The VDI's part (D402). Every call takes the sap_handle first and goes to the host through the function table
+ * (D343); the host draws with the components of lib/sapphire. A program draws in Sapphire's pixels, the display's
+ * times a whole-number scale (D269), in true colour, red, green, blue and alpha, 8 bits each.
  *
  * A program never draws outside a redraw message: the host sends SAP_EVENT_REDRAW with the rectangle that became
  * visible or invalid, the program draws clipped to it and calls sap_draw_flush().
+ *
+ * The types (sap_colour, sap_rect, sap_point, sap_surface, sap_bitmap, sap_font, sap_pattern, sap_save,
+ * sap_1bit_bitmap) are defined in <sapphire/sapphire.h>, which includes this header.
  */
 
 #ifndef DOS64_SDK_SAPPHIRE_DRAW_H
@@ -25,45 +28,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <sapphire/sapphire.h>
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    /** The connection to the host, which sap_init() gives and sap_exit() takes back. */
-    typedef struct sap_handle sap_handle;
-
-    /** A colour: red, green, blue, alpha, 8 bits each (D269). */
-    typedef struct
-    {
-        uint8_t r, g, b, a;
-    } sap_colour;
 
     /** GEM's 16 colours, as named constants (D269). */
     extern const sap_colour SAP_BLACK, SAP_BLUE, SAP_GREEN, SAP_CYAN, SAP_RED, SAP_MAGENTA, SAP_BROWN, SAP_LIGHT_GRAY,
         SAP_DARK_GRAY, SAP_LIGHT_BLUE, SAP_LIGHT_GREEN, SAP_LIGHT_CYAN, SAP_LIGHT_RED, SAP_LIGHT_MAGENTA, SAP_YELLOW,
         SAP_WHITE;
 
-    /** A rectangle: x, y, width, height. */
-    typedef struct
-    {
-        int x, y, w, h;
-    } sap_rect;
-
-    /** A point. */
-    typedef struct
-    {
-        int x, y;
-    } sap_point;
-
-    /** A surface: what is drawn on. Opaque to programs; the host owns it. */
-    typedef struct sap_surface sap_surface;
-
-    /** A bitmap off the screen, to draw on and copy from. Opaque. */
-    typedef struct sap_bitmap sap_bitmap;
-
-    /** A font, bitmap or outline. Opaque. */
-    typedef struct sap_font sap_font;
+    /** The common patterns. */
+    extern const sap_pattern SAP_PATTERN_SOLID, SAP_PATTERN_HALF;
 
     /** The screen surface, in Sapphire's pixels. */
     sap_surface *sap_draw_screen(sap_handle *h);
@@ -132,15 +110,6 @@ extern "C"
     /** The colour of the pixel at @p x, @p y. */
     sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y);
 
-    /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */
-    typedef struct
-    {
-        uint8_t rows[8];
-    } sap_pattern;
-
-    /** Common patterns: every pixel set, and a checkerboard of one pixel in two. */
-    extern const sap_pattern SAP_PATTERN_SOLID, SAP_PATTERN_HALF;
-
     /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
     void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
                                sap_colour foreground, sap_colour background);
@@ -152,9 +121,6 @@ extern "C"
     /** Draws a dotted line, every other pixel, as menus separate their groups. */
     void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour);
 
-    /** A saved rectangle's pixels, for pop-up menus and dialogs. Opaque. */
-    typedef struct sap_save sap_save;
-
     /** Saves the pixels of @p r; sap_draw_restore() puts them back. Returns NULL without memory. */
     sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r);
 
@@ -163,14 +129,6 @@ extern "C"
 
     /** Frees a save buffer. */
     void sap_draw_save_free(sap_handle *h, sap_save *save);
-
-    /** A 1-bit image: @c mask says which pixels are drawn, @c image which take the foreground. */
-    typedef struct
-    {
-        int            width, height;  ///< Width a multiple of 8.
-        const uint8_t *mask;
-        const uint8_t *image;
-    } sap_1bit_bitmap;
 
     /** Uploads a 1-bit bitmap to the host. Returns a handle for sap_draw_bitmap_draw(), or NULL. */
     sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b);

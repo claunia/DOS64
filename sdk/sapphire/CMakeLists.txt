@@ -6,8 +6,9 @@
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# Builds the Sapphire bindings, the small library programs link to reach the host, SAPPHIRE.EXE, over in-process
-# pipes (D253, D343, D402). The components are in lib/sapphire, inside the host; programs carry only these bindings.
+# Builds the Sapphire bindings, the small library programs link to reach the host, SAPPHIRE.EXE, through the
+# sap_host_api function table the host passes to each .APP's entry point (D343, D402, D403). The components are in
+# lib/sapphire, inside the host; programs carry only these bindings. One thread, one address space, no pipes.
 # The license is Apache-2.0 WITH LLVM-exception, as for the rest of the SDK's runtime (D027, D269).
 
 cmake_minimum_required(VERSION 3.25)

@@ -106,6 +106,8 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
 
         if(dos64_ticks() >= until) break;
 
-        dos64_sleep(10);
+        /* Sleeps a millisecond between polls; the host runs the program on the same thread (D343), so there is
+         * no other fiber to starve. */
+        dos64_sleep(1);
     }
 }
