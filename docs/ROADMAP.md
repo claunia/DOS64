@@ -2830,9 +2830,9 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       `libcdda_paranoia` LGPL-2.1-or-later) as `third_party/cdparanoia`; document the pinned version and the licenses
 - [ ] cdparanoia: its interface's DOS64 section, reading a drive's audio sectors with READ CD through
       `DOS64_IOCTL_SCSI` and the table of contents with READ TOC, instead of Linux's SG and CDROM ioctls; drives named
-      by their letter (`-d E:`); built as `CDPARANO.EXE` with the SDK on DOS64's API, in `C:\APPS\CDPARANO` with its
+      by their letter (`-d E:`); built as `CDPARANOIA.EXE` with the SDK on DOS64's API, in `C:\APPS\CDPARANOIA` with its
       package (D247) and its manual
-- [ ] LEMU scenario: `CDPARANO` rips an audio CD's tracks from an ATAPI and a USB CD drive to WAV files that match
+- [ ] LEMU scenario: `CDPARANOIA` rips an audio CD's tracks from an ATAPI and a USB CD drive to WAV files that match
       the CD image's audio, with paranoia's checks on, and `-Q` lists its table of contents
 - [ ] A CD and DVD burner: cdrtools' `cdrecord` (Jörg Schilling's, CDDL-1.0) or cdrkit's `wodim` (its GPL-2.0 fork),
       with `mkisofs` or `genisoimage` beside it; decide which by their licenses, their support of DVD and Blu-ray
