@@ -29,6 +29,7 @@
  * through input.c. Events wait in a queue until the program's sap_event_wait() takes them (D404).
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -68,6 +69,9 @@ struct host_program
     sap_theme   theme;
     sap_bitmap_font font;
     uint8_t    *font_data;  /* 256 * 16 bytes, on the heap: the stack is too small for it. */
+
+    /* The directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343). */
+    char        sapphire_dir[512];
 
     /* The registered menu tree, read in the program's own memory (D403). */
     const sap_object *menu_tree;
@@ -110,7 +114,8 @@ static sap_rect to_rect(int x, int y, int w, int h)
 /* ----- Lifecycle. */
 
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
-                               uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
+                               uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
+                               const char *sapphire_dir)
 {
     host_program *p = calloc(1, sizeof(host_program));
 
@@ -134,6 +139,8 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->format         = format == 0 ? SAP_PIXEL_RGBA : SAP_PIXEL_INDEXED;
     p->open_menu      = -1;
     p->menu_selected  = -1;
+
+    snprintf(p->sapphire_dir, sizeof(p->sapphire_dir), "%s", sapphire_dir ? sapphire_dir : "C:\\DOS64\\SAPPHIRE");
 
     sap_surface_init(&p->screen, screen_pixels, pitch, width, height, p->format);
     p->screen.red_shift   = red_shift;
@@ -525,18 +532,22 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
 
 static bool menu_event(host_program *p, const sap_event *e)
 {
-    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC. */
+    /* Accessory shortcuts (D343): F11 runs CALC.ACC, F12 runs CLOCK.ACC, from the Sapphire directory. */
     if(e->kind == SAP_EVENT_KEY)
     {
         if(e->key == 0x5700)  /* F11 */
         {
-            host_run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CALC.ACC");
+            char path[1024];
+            snprintf(path, sizeof(path), "%s\\CALC.ACC", p->sapphire_dir);
+            host_run_accessory(p, path);
             return true;
         }
 
         if(e->key == 0x5800)  /* F12 */
         {
-            host_run_accessory(p, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+            char path[1024];
+            snprintf(path, sizeof(path), "%s\\CLOCK.ACC", p->sapphire_dir);
+            host_run_accessory(p, path);
             return true;
         }
     }
@@ -1301,12 +1312,12 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
 /* ----- Accessories (D343). */
 
 /** Runs an accessory .ACC by path. Defined in main.c, which owns the loading. */
-extern int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format,
-                   uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
+extern int app_run(const char *path, const char *sapphire_dir, void *screen_pixels, int width, int height,
+                   int pitch, int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
 
 void host_run_accessory(host_program *p, const char *path)
 {
-    app_run(path, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
+    app_run(path, p->sapphire_dir, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
             p->format == SAP_PIXEL_RGBA ? 0 : 1,
             p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift);
 

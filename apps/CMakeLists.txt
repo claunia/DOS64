@@ -171,6 +171,9 @@ if(DOS64_BUILD_SDK)
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
 
+    # SAPPHIRE.INI, the host's settings: the directory Sapphire's programs and accessories are in (D343).
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.INI" DESTINATION DOS64/SAPPHIRE.INI)
+
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)

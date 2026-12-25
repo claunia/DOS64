@@ -30,6 +30,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <dos64.h>
@@ -38,7 +39,8 @@
 
 #include "host.h"
 
-#define DEFAULT_APP "C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP"
+#define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
+#define SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
 
 /** Fills the API table with the host's functions; defined in host_api.c. */
 extern void host_api_init(sap_host_api *api, void *ctx);
@@ -53,6 +55,49 @@ static void usage(void)
            "Started alone, SAPPHIRE runs MAXVIEW, the Desktop. Started with a program, it runs that program.\n"
            "Sapphire's programs are .APP files and its accessories .ACC files, which COMMAND.COM does not run:\n"
            "they are started from MAXVIEW or with SAPPHIRE NAME.APP.\n");
+}
+
+/** Reads SAPPHIRE.INI and returns the directory Sapphire's programs are in, into @p dir of @p size.
+ *  The `Directory` key names it; the default is C:\\DOS64\\SAPPHIRE. */
+static void sapphire_directory(char *dir, size_t size)
+{
+    snprintf(dir, size, "%s", DEFAULT_SAPPHIRE_DIR);
+
+    FILE *f = fopen(SAPPHIRE_INI, "rb");
+
+    if(!f) return;
+
+    char line[512];
+
+    while(fgets(line, sizeof(line), f))
+    {
+        /* Strips the line ending and leading spaces. */
+        char *p = line;
+
+        while(*p == ' ' || *p == '\t') p++;
+
+        size_t len = strlen(p);
+
+        while(len && (p[len - 1] == '\r' || p[len - 1] == '\n' || p[len - 1] == ' ' || p[len - 1] == '\t'))
+            p[--len] = 0;
+
+        /* Skips comments and empty lines. */
+        if(!*p || *p == ';' || *p == '#') continue;
+
+        /* Looks for Directory=... */
+        if(strncmp(p, "Directory=", 10) == 0 || strncmp(p, "directory=", 10) == 0)
+        {
+            const char *value = p + 10;
+
+            while(*value == ' ' || *value == '\t') value++;
+
+            if(*value) snprintf(dir, size, "%s", value);
+
+            break;
+        }
+    }
+
+    fclose(f);
 }
 
 /** Sets up the display and maps it; gives the pixel format and the colour shifts. False when no graphics mode is
@@ -97,9 +142,10 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
     return false;
 }
 
-/** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error. */
-int app_run(const char *path, void *screen_pixels, int width, int height, int pitch, int format,
-            uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
+/** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error.
+ *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI. */
+int app_run(const char *path, const char *sapphire_dir, void *screen_pixels, int width, int height, int pitch,
+            int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
 {
     void *entry = NULL;
     void *base  = dos64_load_module(path, &entry);
@@ -107,7 +153,7 @@ int app_run(const char *path, void *screen_pixels, int width, int height, int pi
     if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
 
     host_program *prog = host_program_new(screen_pixels, width, height, pitch, format,
-                                           red_shift, green_shift, blue_shift);
+                                           red_shift, green_shift, blue_shift, sapphire_dir);
 
     if(!prog)
     {
@@ -129,7 +175,13 @@ int app_run(const char *path, void *screen_pixels, int width, int height, int pi
 
 int main(int argc, char **argv)
 {
-    const char *app_path = DEFAULT_APP;
+    char sapphire_dir[512];
+    char default_app[1024];
+
+    sapphire_directory(sapphire_dir, sizeof(sapphire_dir));
+    snprintf(default_app, sizeof(default_app), "%s\\MAXVIEW.APP", sapphire_dir);
+
+    const char *app_path = default_app;
 
     for(int i = 1; i < argc; i++)
     {
@@ -153,7 +205,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    int result = app_run(app_path, pixels, width, height, pitch, format, red_shift, green_shift, blue_shift);
+    int result = app_run(app_path, sapphire_dir, pixels, width, height, pitch, format,
+                         red_shift, green_shift, blue_shift);
 
     dos64_video_save_restore(&saved, 0);
 
