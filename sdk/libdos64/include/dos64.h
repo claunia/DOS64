@@ -532,8 +532,10 @@ extern "C"
     int64_t dos64_video_map_screen(dos64_video_map *map);
     /** Shows what changed in mapped memory now. */
     int64_t dos64_video_present(const dos64_rect *area);
-    /** Waits for the next frame. */
+    /** Waits for the display's next frame. */
     int64_t dos64_video_wait_retrace(void);
+    /** The display's refresh rate in millihertz; how it is known, DOS64_REFRESH_*, in @p source when not NULL. */
+    int64_t dos64_video_refresh_rate(unsigned *source);
     /** Saves (1) or restores (0) the video state. */
     int64_t dos64_video_save_restore(dos64_video_state *state, int save);
     /** The cursor of a text page; also its shape, first scan line << 8 | last, when @p shape is not NULL. */

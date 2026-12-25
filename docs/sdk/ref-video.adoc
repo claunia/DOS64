@@ -543,7 +543,7 @@ and VBE's linear framebuffer, and describes it in the `dos64_video_map` at `map`
 bytes from one row to the next; `width` and `height`, its size; `bits_per_pixel`; and in 32-bit modes `red_shift`,
 `green_shift` and `blue_shift`, the bit each colour's byte starts at. A text mode's cells are
 `uint16_t`, character and attribute; a graphics mode's pixels are a byte each up to 8 bits a pixel. What the program
-writes there is shown at the next tick, 60 times a second, or at once with `dos64_video_present`.
+writes there is shown at the start of the display's next frame, or at once with `dos64_video_present`.
 
 Returns::
 0.
@@ -592,14 +592,56 @@ int64_t dos64_video_wait_retrace(void);
 ----
 
 Description::
-The `dos64_video_wait_retrace` function waits for the next frame, 60 a second, as programs polled port 3DAh for the
-vertical retrace.
+The `dos64_video_wait_retrace` function waits for the start of the display's next frame, as programs polled port 3DAh
+for the vertical retrace. The frames come at the display's refresh rate, which `dos64_video_refresh_rate` gives, in
+every mode: the classic modes are drawn on the display in its own mode, and a mapped screen's changes are shown at the
+start of each frame. Where the display's own retrace can be seen, the function waits for it; elsewhere the frames are
+timed by the clock.
 
 Returns::
 0.
 
 See Also::
-`dos64_video_present`
+`dos64_video_present`, `dos64_video_refresh_rate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_refresh_rate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_video_refresh_rate(unsigned *source);
+----
+
+Description::
++
+--
+The `dos64_video_refresh_rate` function gives the display's refresh rate, the frames a second it shows, in millihertz:
+59940 for 59.94 Hz. It is the same in every video mode, as the classic modes are drawn on the display in its own
+mode, and `dos64_video_wait_retrace` waits for the frames it gives. When `source` is not NULL, it receives how the
+rate is known.
+
+`DOS64_REFRESH_ASSUMED`::: Nothing tells it, and 60 Hz is assumed: the firmware gave no EDID, or the EDID has no
+timing of the display's mode.
+
+`DOS64_REFRESH_DERIVED`::: From the timing of the display's mode in its EDID: the pixel clock over the pixels and
+lines of a frame, blanking included.
+
+`DOS64_REFRESH_MEASURED`::: From the display's vertical retraces, seen and timed, which `dos64_video_wait_retrace`
+then waits for.
+--
+
+Returns::
+The rate in millihertz.
+
+See Also::
+`dos64_video_edid`, `dos64_video_wait_retrace`
 
 Systems::
 DOS64

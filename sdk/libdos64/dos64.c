@@ -690,6 +690,15 @@ int64_t dos64_video_present(const dos64_rect *area)
 
 int64_t dos64_video_wait_retrace(void) { return dos64_syscall(DOS64_SYS_VIDEO_WAIT_RETRACE, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_video_refresh_rate(unsigned *source)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_VIDEO_REFRESH, 0, 0, 0, 0, 0, 0);
+
+    if(r.value >= 0 && source) *source = (unsigned)r.second;
+
+    return r.value;
+}
+
 int64_t dos64_video_save_restore(dos64_video_state *state, int save)
 { return dos64_syscall(DOS64_SYS_VIDEO_STATE, (uint64_t)(state), (uint64_t)(save), 0, 0, 0, 0); }
 
