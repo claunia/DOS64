@@ -2876,7 +2876,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
         kept off the screen while it is blank
   - [ ] The monitor turned off, not only blanked, through the native display drivers' power states (DPMS), with M35's
         display power
-  - [ ] The disks: after DISK minutes without a transfer, ATA's STANDBY IMMEDIATE to AHCI's disks and START STOP UNIT
+  - [x] The disks: after DISK minutes without a transfer, ATA's STANDBY IMMEDIATE to AHCI's disks and START STOP UNIT
         with the STANDBY power condition to USB's; the next transfer spins them up again
   - [ ] The disks: NVMe's, put in a non-operational power state after DISK minutes, or handed to its autonomous power
         state transitions (APST) with DISK as their idle time
@@ -2889,17 +2889,18 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
         built-in drivers brought back after a resume: PS/2, AHCI, NVMe, the USB controllers, the network cards, the
         sound cards
   - [ ] Sleep after SLEEP minutes, woken by a key, the mouse, the power button or the RTC's alarm; until then
-        `DOS64_SYS_POWER_TIMERS` refuses a SLEEP time as not supported
+        `DOS64_SYS_POWER_TIMERS` refuses a SLEEP time as not supported; `tests/lemu/pmset` then suspends the computer
+        (`-global ICH9-LPC.disable_s3=0`) and resumes it (the monitor's `system_wakeup`), with the keyboard, the disk
+        and the network working after it
   - [x] `PMSET.EXE`: `/DISK:`, `/MONITOR:`, `/SLEEP:` and `/OFF:` in minutes or `OFF`, the settings shown with no
         switch, applied at once and written to CONFIG.SYS's `POWERSAVE=`; its `/?`, HELP topic and the User's Guide's
         power management section
   - [ ] CONFIGURE's page for `POWERSAVE=`
   - [ ] The SDK: `dos64_set_power_timers()` in libdos64, its SDK Reference entry, and M33's `power` sample showing the
         settings
-  - [ ] LEMU scenario `tests/lemu/pmset`: the monitor blanked and woken by a key, the disk sent STANDBY IMMEDIATE (seen
-        in QEMU's trace), the computer switched off after its time, and, once sleep is done, suspended and resumed
-        (`-global ICH9-LPC.disable_s3=0`, the monitor's `system_wakeup`) with the keyboard, the disk and the network
-        working after it
+  - [x] LEMU scenario `tests/lemu/pmset`: the monitor blanked and woken by a key that is not typed, the SATA disk sent
+        STANDBY IMMEDIATE and the USB disk START STOP UNIT (seen in QEMU's traces), PMSET's output and the line it
+        writes, and the computer switched off after its time
 
 ## Known bugs
 
