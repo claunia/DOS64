@@ -57,8 +57,8 @@ In VMware Workstation, choose File, New Virtual Machine, Custom, and then:
 * *Sound*: VMware's sound card is High Definition Audio, which HDA.SYS drives (see the chapter on sound).
 * *Serial port*: add one that writes to a file. DOS64 writes its start-up log to the first serial port, COM1, so the
   file then holds the log, which helps when DOS64 does not start (see <<troubleshooting-log>>).
-* *USB*: DOS64 drives VMware's USB 2.0 and 3.x controllers, and the keyboards, mice and disks connected to them;
-  VMware's own pointer, a USB tablet, moves DOS64's mouse pointer where the host's is.
+* *USB*: DOS64 drives VMware's USB 1.1, 2.0 and 3.x controllers, and the keyboards, mice and disks connected to
+  them; VMware's own pointer, a USB tablet, moves DOS64's mouse pointer where the host's is.
 
 [[vm-vmware-folders]]
 ==== Using the Folders VMware Shares
