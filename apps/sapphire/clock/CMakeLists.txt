@@ -18,21 +18,22 @@
 #
 #
 # Builds CLOCK.ACC, Sapphire's Clock accessory (D343).
-# The PE subsystem is 5341h ("SA"), which COMMAND.COM does not run: SAPPHIRE.EXE loads it
-# with DOS64_SYS_LOAD_MODULE and offers it in every program's menu.
+# A .ACC is its own format, neither an executable nor a DLL: SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE
+# and starts a thread at dos64_sap_start from sapcrt1.cpp, passing the pipe pair. The standard crt1.o is left out
+# (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main(request, response) instead.
+# The PE subsystem is 5341h ("SA"), which COMMAND.COM does not run.
 
 cmake_minimum_required(VERSION 3.25)
-project(clock LANGUAGES C)
+project(clock LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../../sdk")
 
 add_executable(clock main.c clockface.c
-                       "${sdk}/sapphire/sapphire.c" "${sdk}/libdos64/pipe.c")
+                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp" "${sdk}/libdos64/pipe.c")
 target_include_directories(clock PRIVATE
                                            "${sdk}/sapphire" "${sdk}/sapphire/include"
                                            "${sdk}/libdos64/include"
                                            "${CMAKE_CURRENT_SOURCE_DIR}/../../../kernel/include")
 target_compile_options(clock PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-# The sapphire subsystem (5341h) marks this as a .ACC only SAPPHIRE.EXE loads (D343).
-target_link_options(clock PRIVATE -Wl,--subsystem,0x5341 -Wl,--entry,app_main)
-set_target_properties(clock PROPERTIES OUTPUT_NAME CLOCK SUFFIX ".ACC" C_STANDARD 17)
+target_link_options(clock PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
+set_target_properties(clock PROPERTIES OUTPUT_NAME CLOCK SUFFIX ".ACC" C_STANDARD 17 CXX_STANDARD 17)

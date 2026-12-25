@@ -409,6 +409,3 @@ int app_main(dos64_pipe *request, dos64_pipe *response)
     sap_exit(h);
     return 0;
 }
-
-/** The C runtime's entry (crt1.o references main); the PE entry point is app_main, so this is never called. */
-int main(void) { return app_main(NULL, NULL); }
