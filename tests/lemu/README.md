@@ -127,3 +127,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m30-smb](m30-smb/)         | M30: SMB.IFS, the SMB client as a file system driver: drives, UNC names, printers
 | [m31-nfs](m31-nfs/)         | M31: NFS.IFS on exports of the host by nfs-ganesha and unfs3, run without root
 | [m31-resvport](m31-resvport/) | M31: TCP connections from reserved ports, for NFS servers, seen in a capture
+| [m32-nicirq](m32-nicirq/)   | M32: the PCI network cards without MSI on their INTx line: DHCP, PING, WGET, idle
