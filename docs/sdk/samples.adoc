@@ -85,8 +85,9 @@ button.
 `chaser`:: A cat that chases the mouse's cursor across VGA's 320 by 200 mode of 256 colours, sprites drawn into the
 mapped screen at each frame, and the cursor a mouse whose masks the program makes from a picture of it.
 
-`modes`:: Every video mode with its size, colours and pages; `/T` sets each graphics mode in turn and draws in its
-mapped screen.
+`modes`:: Every video mode with its kind, size, colours and pages; `/T` sets each mode in turn and draws in it: a frame
+and its description in the cells of a text mode, and in a graphics mode's mapped screen a frame, a cross and a bar of
+every colour it has, in hues in the display's own mode of 32 bits a pixel.
 
 `grdemo`:: Points, lines, rectangles, circles, an ellipse, fills, a palette and text, drawn into VGA's 320 by 200 mode
 of 256 colours through its mapped screen.

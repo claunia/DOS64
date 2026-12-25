@@ -69,10 +69,12 @@ CHASER    A cat that chases the mouse's cursor, a mouse, across VGA's
           dos64_video_set_dac, dos64_video_wait_retrace.
 
 Video and sound
-MODES     Every video mode with its size and colours; MODES /T sets each
-          graphics mode and draws in it, going on at each key.
+MODES     Every video mode with its kind, size and colours; MODES /T sets
+          each mode, text or graphics, and draws in it: a frame, its
+          description and, in graphics, a bar of every colour it has.
           dos64_video_next_mode, dos64_video_mode_info,
-          dos64_video_set_mode, dos64_video_map_screen.
+          dos64_video_set_mode, dos64_video_map_screen,
+          dos64_video_write_cells, dos64_video_write_string.
 GRDEMO    Points, lines, rectangles, circles, an ellipse, fills, a palette
           and text in VGA's 320x200 mode of 256 colours.
           dos64_video_set_mode, dos64_video_map_screen, dos64_video_set_dac,
