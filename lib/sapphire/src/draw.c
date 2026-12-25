@@ -698,10 +698,11 @@ void sap_draw_round_box(sap_surface *s, sap_rect r, int radius, sap_colour colou
     sap_draw_fill(s, (sap_rect){r.x, r.y + radius, radius, r.h - 2 * radius}, colour);
     sap_draw_fill(s, (sap_rect){r.x + r.w - radius, r.y + radius, radius, r.h - 2 * radius}, colour);
 
-    /* Corners: a quarter disc each. */
+    /* Corners: a quarter disc each, centred at the inner corner of the corner square, so the very corner is
+     * rounded off. The pixel centres are compared in doubled coordinates. */
     for(int dy = 0; dy < radius; dy++)
         for(int dx = 0; dx < radius; dx++)
-            if(dx * dx + dy * dy <= radius * radius)
+            if((2 * dx + 1) * (2 * dx + 1) + (2 * dy + 1) * (2 * dy + 1) <= 4 * radius * radius)
             {
                 sap_draw_pixel(s, r.x + radius - 1 - dx, r.y + radius - 1 - dy, colour);
                 sap_draw_pixel(s, r.x + r.w - radius + dx, r.y + radius - 1 - dy, colour);
