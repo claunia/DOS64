@@ -40,8 +40,8 @@ Syntax of every driver (in CONFIG.SYS, or after DEVLOAD):
 
   /Q  Does not announce the cards on the console (-Q works too).
 
-A wired card's driver given a switch it does not take says so on the
-console and does not load.
+A driver given a switch it does not take, or a word that is no switch, does
+not load, and DOS64 says "Unknown or incorrect parameter in command line".
 
 NE2000.SYS and WD8003.SYS also take /IO:, /IRQ: and /MEM: for ISA cards:
 see <NE2000.SYS>.

@@ -24,6 +24,6 @@ project(vmxnet3 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(vmxnet3 MODULE vmxnet3.c "${linux}/linux.c")
-target_include_directories(vmxnet3 PRIVATE "${linux}/include")
+target_include_directories(vmxnet3 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(vmxnet3 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(vmxnet3 PROPERTIES OUTPUT_NAME VMXNET3 SUFFIX ".SYS" C_STANDARD 17)

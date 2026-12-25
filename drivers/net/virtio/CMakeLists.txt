@@ -24,6 +24,6 @@ project(virtio_net LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(virtio MODULE virtio_net.c "${linux}/linux.c")
-target_include_directories(virtio PRIVATE "${linux}/include")
+target_include_directories(virtio PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(virtio PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(virtio PROPERTIES OUTPUT_NAME VIRTIO SUFFIX ".SYS" C_STANDARD 17)

@@ -24,6 +24,6 @@ project(rtl8168 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(rtl8168 MODULE rtl8168.c ../realtek/firmware.c "${linux}/linux.c")
-target_include_directories(rtl8168 PRIVATE "${linux}/include")
+target_include_directories(rtl8168 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(rtl8168 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(rtl8168 PROPERTIES OUTPUT_NAME RTL8168 SUFFIX ".SYS" C_STANDARD 17)

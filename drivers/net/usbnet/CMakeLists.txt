@@ -38,7 +38,7 @@ foreach(module usbnet:classes ipheth:${ipheth} asix:asix ax88179:ax88179 rtl8152
     string(REPLACE "," ";" sources "${sources}")
     list(TRANSFORM sources APPEND ".c")
     add_library(${target} MODULE usbnet.c ${sources} "${linux}/linux.c")
-    target_include_directories(${target} PRIVATE "${linux}/include")
+    target_include_directories(${target} PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
     target_compile_options(${target} PRIVATE -Wall -Wextra -mgeneral-regs-only)
     string(TOUPPER ${target} name)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} SUFFIX ".SYS" C_STANDARD 17)

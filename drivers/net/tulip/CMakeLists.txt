@@ -24,6 +24,6 @@ project(tulip LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(tulip MODULE tulip.c "${linux}/linux.c")
-target_include_directories(tulip PRIVATE "${linux}/include")
+target_include_directories(tulip PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(tulip PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(tulip PROPERTIES OUTPUT_NAME TULIP SUFFIX ".SYS" C_STANDARD 17)

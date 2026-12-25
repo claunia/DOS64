@@ -24,6 +24,6 @@ project(pcnet LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(pcnet MODULE pcnet.c pcnetchip.c "${linux}/linux.c")
-target_include_directories(pcnet PRIVATE "${linux}/include")
+target_include_directories(pcnet PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(pcnet PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(pcnet PROPERTIES OUTPUT_NAME PCNET SUFFIX ".SYS" C_STANDARD 17)

@@ -24,6 +24,6 @@ project(rhine LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(rhine MODULE rhine.c "${linux}/linux.c")
-target_include_directories(rhine PRIVATE "${linux}/include")
+target_include_directories(rhine PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(rhine PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(rhine PROPERTIES OUTPUT_NAME RHINE SUFFIX ".SYS" C_STANDARD 17)

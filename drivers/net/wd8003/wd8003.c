@@ -34,6 +34,7 @@
 #define DRV_NAME        "wd8003"
 #define DOS64_LINK_NAME "WD8003"
 
+#include <drvargs/drvargs.h>
 #include <linux/etherdevice.h>
 #include <linux/interrupt.h>
 #include <linux/module.h>
@@ -480,7 +481,7 @@ static bool add_card(u16 port, u32 memory, int irq)
     return true;
 }
 
-/** Reads a number in @p base after a switch's colon or equals sign: false when there is none. */
+/** Reads a number in @p base after a switch's colon or equals sign: false when there is none, or more. */
 static bool number(const char **text, unsigned base, unsigned *value)
 {
     const char *s      = *text;
@@ -507,7 +508,9 @@ static bool number(const char **text, unsigned base, unsigned *value)
 
     *text  = s;
     *value = v;
-    return digits > 0;
+
+    // The number is the whole of the switch's value, and fits.
+    return digits > 0 && digits <= 8 && drvargs_word_end(*s);
 }
 
 static bool switch_is(const char **text, const char *name)
@@ -542,15 +545,23 @@ int DriverEntry(const dos64_driver_info *info)
     {
         unsigned value;
 
-        if(*s != '/' && *s != '-')
+        if(*s == ' ' || *s == '\t')
         {
             s++;
             continue;
         }
 
+        // A word that is no switch is refused, as is a switch it does not take or a wrong value, the driver saying
+        // nothing on the console (D279).
+        if(*s != '/' && *s != '-')
+        {
+            dos64k_log("wd8003: %s is no switch", s);
+            return -DOS64_E_INVALID_PARAMETER;
+        }
+
         s++;
 
-        if((*s | 0x20) == 'q' && (s[1] == 0 || s[1] == ' ' || s[1] == '/'))
+        if(drvargs_is(s, "Q"))
         {
             dos64_quiet = true;
             s++;

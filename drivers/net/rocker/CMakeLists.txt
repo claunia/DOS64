@@ -24,6 +24,6 @@ project(rocker LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(rocker MODULE rocker.c "${linux}/linux.c")
-target_include_directories(rocker PRIVATE "${linux}/include")
+target_include_directories(rocker PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(rocker PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(rocker PROPERTIES OUTPUT_NAME ROCKER SUFFIX ".SYS" C_STANDARD 17)

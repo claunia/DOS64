@@ -21,6 +21,7 @@
  * @brief Linux's interface for network card drivers, on DOS64's driver interface (D128).
  */
 
+#include <drvargs/drvargs.h>
 #include <linux/dos64_compat.h>
 
 /// The C library's few string functions a driver needs.
@@ -695,69 +696,32 @@ static int dos64_transmit(void *context, const void *frame, size_t length)
 
 bool dos64_quiet;
 
-/** Whether the switch at @p s, after its slash, is @p name, as a whole word: case does not matter. */
-static bool switch_is(const char *s, const char *name)
-{
-    for(; *name; s++, name++)
-        if((*s | 0x20) != (*name | 0x20)) return false;
-
-    return *s == 0 || *s == ' ' || *s == '\t' || *s == '/';
-}
-
 bool dos64_parse_arguments(const char *arguments, const dos64_switch *own)
 {
     const char *s = arguments ? arguments : "";
 
-    while(*s)
+    for(;;)
     {
-        if(*s == ' ' || *s == '\t')
-        {
-            s++;
-            continue;
-        }
+        while(*s == ' ' || *s == '\t') s++;
 
-        const char *start = s;
-        bool        known = false;
+        if(!*s) return true;
 
-        if(*s == '/' || *s == '-')
-        {
-            s++;
+        // A word that is no switch, or a switch it does not take, is refused, the driver saying nothing (D279).
+        if(*s != '/' && *s != '-') return false;
 
-            if(switch_is(s, "Q"))
-            {
-                dos64_quiet = true;
-                known       = true;
-            }
+        s++;
 
-            for(const dos64_switch *w = own; w && w->name && !known; w++)
-                if(switch_is(s, w->name))
-                {
-                    *w->set = true;
-                    known   = true;
-                }
-        }
+        unsigned length = drvargs_is(s, "Q");
 
-        // The word, up to the next blank or switch.
-        while(*s && *s != ' ' && *s != '\t' && *s != '/') s++;
+        if(length) dos64_quiet = true;
 
-        if(!known)
-        {
-            char takes[64];
-            int  n = 0;
+        for(const dos64_switch *w = own; !length && w && w->name; w++)
+            if((length = drvargs_is(s, w->name)) != 0) *w->set = true;
 
-            for(const dos64_switch *w = own; w && w->name && n < (int)sizeof(takes); w++)
-                n += dos64k_format(takes + n, sizeof(takes) - (size_t)n, "/%s and ", w->name);
+        if(!length) return false;
 
-            if(n >= (int)sizeof(takes)) n = 0;
-
-            takes[n] = '\0';
-            dos64k_print("%s.SYS: unknown %s %.*s; use %s/Q", dos64_link_name,
-                         *start == '/' || *start == '-' ? "switch" : "argument", (int)(s - start), start, takes);
-            return false;
-        }
+        s += length;
     }
-
-    return true;
 }
 
 /** Says on the console which card a new interface is, and what ports, memory and interrupt it uses (D135). */

@@ -24,6 +24,6 @@ project(xennet LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(xennet MODULE xen.c xennet.c "${linux}/linux.c")
-target_include_directories(xennet PRIVATE "${linux}/include")
+target_include_directories(xennet PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(xennet PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(xennet PROPERTIES OUTPUT_NAME XENNET SUFFIX ".SYS" C_STANDARD 17)

@@ -24,6 +24,6 @@ project(wd8003 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(wd8003 MODULE wd8003.c "${linux}/linux.c")
-target_include_directories(wd8003 PRIVATE "${linux}/include")
+target_include_directories(wd8003 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(wd8003 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(wd8003 PROPERTIES OUTPUT_NAME WD8003 SUFFIX ".SYS" C_STANDARD 17)

@@ -24,6 +24,6 @@ project(eepro100 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(eepro100 MODULE eepro100.c "${linux}/linux.c")
-target_include_directories(eepro100 PRIVATE "${linux}/include")
+target_include_directories(eepro100 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(eepro100 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(eepro100 PROPERTIES OUTPUT_NAME EEPRO100 SUFFIX ".SYS" C_STANDARD 17)

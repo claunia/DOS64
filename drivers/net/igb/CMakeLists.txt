@@ -24,6 +24,6 @@ project(igb LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(igb MODULE igb.c "${linux}/linux.c")
-target_include_directories(igb PRIVATE "${linux}/include")
+target_include_directories(igb PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(igb PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(igb PROPERTIES OUTPUT_NAME IGB SUFFIX ".SYS" C_STANDARD 17)

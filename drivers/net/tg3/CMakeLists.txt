@@ -24,6 +24,6 @@ project(tg3 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(tg3 MODULE tg3.c tg3chip.c "${linux}/linux.c")
-target_include_directories(tg3 PRIVATE "${linux}/include")
+target_include_directories(tg3 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(tg3 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(tg3 PROPERTIES OUTPUT_NAME TG3 SUFFIX ".SYS" C_STANDARD 17)

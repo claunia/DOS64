@@ -26,7 +26,7 @@ set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 foreach(target e1000 e1000e)
     add_library(${target} MODULE e1000.c "${linux}/linux.c")
-    target_include_directories(${target} PRIVATE "${linux}/include")
+    target_include_directories(${target} PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
     target_compile_options(${target} PRIVATE -Wall -Wextra -mgeneral-regs-only)
     string(TOUPPER ${target} name)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} SUFFIX ".SYS" C_STANDARD 17)

@@ -24,6 +24,6 @@ project(ne2000 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(ne2000 MODULE ne2000.c "${linux}/linux.c")
-target_include_directories(ne2000 PRIVATE "${linux}/include")
+target_include_directories(ne2000 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(ne2000 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(ne2000 PROPERTIES OUTPUT_NAME NE2000 SUFFIX ".SYS" C_STANDARD 17)

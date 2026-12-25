@@ -1088,8 +1088,8 @@ typedef struct
 
 /**
  * Reads the switches of the driver's command line: /Q, which every driver takes, and @p own, the driver's, which ends
- * with an entry without a name, or NULL. A switch it does not know is an error: the driver says which, and what it
- * takes, and does not load. False then.
+ * with an entry without a name, or NULL. Anything else is an error, about which the driver says nothing: false then,
+ * and DriverEntry returns DOS64_E_INVALID_PARAMETER, which the kernel tells the user of (D279).
  */
 bool dos64_parse_arguments(const char *arguments, const dos64_switch *own);
 

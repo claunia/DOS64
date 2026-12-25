@@ -36,8 +36,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   on emulated BCM5701 and BCM5704 cards only, which have no MSI. With
   /NOMSI, the system log says that each card was kept off MSI at the
   driver's request.
-* A switch a driver does not take is an error: the driver says so and
-  does not load.
+* A switch a driver does not take is an error: the driver does not load,
+  and DOS64 says "Unknown or incorrect parameter in command line".
 * TULIP.SYS leaves the media selection as the card's firmware set it, and
   takes the link as up.
 

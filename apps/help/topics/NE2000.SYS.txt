@@ -46,8 +46,10 @@ The ports, IRQ and memory used are shown when each card is announced (see
 port, since it cannot detect ISA cards. NET.CFG's Link Driver sections
 name these drivers NE2000 and WD8003.
 
-Errors: a port or IRQ out of range, /IRQ: or /MEM: before any /IO:, more
-than four cards, or an unknown switch stop the driver with a message.
+Errors: a port, IRQ or address out of range or not a number, /IRQ: or
+/MEM: before any /IO:, more than four cards, an unknown switch or a word
+that is no switch: the driver does not load, and DOS64 says "Unknown or
+incorrect parameter in command line".
 
 Related: <NETDRIVERS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples

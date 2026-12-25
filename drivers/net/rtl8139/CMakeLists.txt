@@ -24,6 +24,6 @@ project(rtl8139 LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 add_library(rtl8139 MODULE rtl8139.c "${linux}/linux.c")
-target_include_directories(rtl8139 PRIVATE "${linux}/include")
+target_include_directories(rtl8139 PRIVATE "${linux}/include" "${linux}/../../../lib/drvargs/include")
 target_compile_options(rtl8139 PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(rtl8139 PROPERTIES OUTPUT_NAME RTL8139 SUFFIX ".SYS" C_STANDARD 17)
