@@ -14,9 +14,10 @@
  * work on surfaces directly. Programs never include this header; they use the bindings in the SDK, which reach the
  * host over a pipe (D343).
  *
- * Colours are red, green, blue and alpha, 8 bits each (D269). Surfaces are in the display's format, or indexed
- * with a palette for the classic modes. A program draws in Sapphire's pixels, the display's times a whole-number
- * scale.
+ * Colours are red, green, blue and alpha, 8 bits each (D269); a colour with alpha below 255 blends with what is
+ * under it. Surfaces are in the display's format, or indexed with a palette for the classic modes. A program draws
+ * in Sapphire's pixels, the display's divided by a whole-number scale: at scale 2, a Sapphire pixel is 2x2 display
+ * pixels, and the surface's width and height in Sapphire pixels are the display's divided by the scale.
  */
 
 #ifndef DOS64_SAPPHIRE_DRAW_H
@@ -66,11 +67,12 @@ extern "C"
     {
         void           *pixels;  ///< The pixels, in the format's size a pixel.
         int             pitch;   ///< Bytes a row.
-        int             width, height;
+        int             width, height;  ///< In display pixels.
         sap_pixel_format format;
         sap_colour     *palette; ///< SAP_PIXEL_INDEXED: the palette, 256 entries; NULL for none.
-        sap_rect        clip;    ///< The rectangle drawing is clipped to.
+        sap_rect        clip;    ///< The rectangle drawing is clipped to, in Sapphire pixels.
         uint8_t         red_shift, green_shift, blue_shift; ///< SAP_PIXEL_RGBA: bit shifts in the 32-bit pixel.
+        int             scale;   ///< Display pixels per Sapphire pixel, 1 or more (D269).
     } sap_surface;
 
     /** An 8x8 pattern: a byte a row, bit 7 its left pixel. */

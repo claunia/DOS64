@@ -46,10 +46,11 @@ extern "C"
      *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). @p red_shift,
      *  @p green_shift and @p blue_shift are the bit shifts of each colour in a 32-bit pixel, from the video map.
      *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343).
+     *  @p scale is the display pixels per Sapphire pixel, 1 or more (D269).
      *  Returns NULL without memory. */
     host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                    uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
-                                   const char *sapphire_dir);
+                                   const char *sapphire_dir, int scale);
 
     /** Frees the host's state. */
     void host_program_free(host_program *p);

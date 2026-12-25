@@ -111,11 +111,18 @@ static sap_rect to_rect(int x, int y, int w, int h)
     return (sap_rect){x, y, w, h};
 }
 
+/** Converts a rectangle in Sapphire pixels to display pixels, by the surface's scale (D269). */
+static sap_rect to_display_rect(const host_program *p, sap_rect r)
+{
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    return (sap_rect){r.x * scale, r.y * scale, r.w * scale, r.h * scale};
+}
+
 /* ----- Lifecycle. */
 
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
-                               const char *sapphire_dir)
+                               const char *sapphire_dir, int scale)
 {
     host_program *p = calloc(1, sizeof(host_program));
 
@@ -146,6 +153,7 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->screen.red_shift   = red_shift;
     p->screen.green_shift = green_shift;
     p->screen.blue_shift  = blue_shift;
+    p->screen.scale       = scale > 1 ? scale : 1;
 
     p->theme = sap_theme_default();
     dos64_video_get_font(16, p->font_data);
@@ -284,7 +292,17 @@ void host_draw_invert(host_program *p, int x, int y, int w, int h)
 
 void host_draw_flush(host_program *p, int x, int y, int w, int h)
 {
-    dos64_rect area = {(uint16_t)y, (uint16_t)x, (uint16_t)(y + h - 1), (uint16_t)(x + w - 1)};
+    /* The rectangle is in Sapphire pixels; the display's is the display pixels (D269). */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int dx = x * scale, dy = y * scale, dw = w * scale, dh = h * scale;
+
+    if(dx < 0) { dw += dx; dx = 0; }
+    if(dy < 0) { dh += dy; dy = 0; }
+    if(dx + dw > p->screen_width)  dw = p->screen_width - dx;
+    if(dy + dh > p->screen_height) dh = p->screen_height - dy;
+    if(dw <= 0 || dh <= 0) return;
+
+    dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
     dos64_video_present(&area);
 }
 
@@ -293,21 +311,25 @@ void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, 
     *r = *g = *b = 0;
     *a = 0xFF;
 
-    if(x < 0 || x >= p->screen_width || y < 0 || y >= p->screen_height) return;
+    /* The coordinates are in Sapphire pixels; reads the top-left display pixel of the block (D269). */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int dx = x * scale, dy = y * scale;
 
-    uint8_t *row = (uint8_t *)p->screen_pixels + y * p->screen_pitch;
+    if(dx < 0 || dx >= p->screen_width || dy < 0 || dy >= p->screen_height) return;
+
+    uint8_t *row = (uint8_t *)p->screen_pixels + dy * p->screen_pitch;
 
     if(p->format == SAP_PIXEL_RGBA)
     {
-        uint32_t *px = (uint32_t *)(row + x * 4);
-        *r = (*px >> 16) & 0xFF;
-        *g = (*px >> 8) & 0xFF;
-        *b = *px & 0xFF;
+        uint32_t *px = (uint32_t *)(row + dx * 4);
+        *r = (*px >> p->screen.red_shift) & 0xFF;
+        *g = (*px >> p->screen.green_shift) & 0xFF;
+        *b = (*px >> p->screen.blue_shift) & 0xFF;
         *a = (*px >> 24) & 0xFF;
     }
     else
     {
-        uint8_t idx = row[x];
+        uint8_t idx = row[dx];
         if(p->screen.palette)
         {
             sap_colour c = p->screen.palette[idx];
@@ -406,8 +428,10 @@ void *host_draw_save(host_program *p, int x, int y, int w, int h)
 
     if(!s) return NULL;
 
-    int bpp = p->format == SAP_PIXEL_RGBA ? 4 : 1;
-    size_t size = sap_draw_save_size(to_rect(x, y, w, h), bpp);
+    /* The rectangle is in Sapphire pixels; the save buffer holds display pixels (D269). */
+    sap_rect display = to_display_rect(p, to_rect(x, y, w, h));
+    int      bpp     = p->format == SAP_PIXEL_RGBA ? 4 : 1;
+    size_t   size    = sap_draw_save_size(display, bpp);
 
     s->pixels = malloc(size);
 
@@ -417,11 +441,11 @@ void *host_draw_save(host_program *p, int x, int y, int w, int h)
         return NULL;
     }
 
-    s->w = w;
-    s->h = h;
+    s->w = display.w;
+    s->h = display.h;
     s->bytes_per_pixel = bpp;
 
-    sap_draw_save(&p->screen, to_rect(x, y, w, h), s->pixels, bpp);
+    sap_draw_save(&p->screen, display, s->pixels, bpp);
 
     s->next = p->saves;
     p->saves = s;
@@ -435,7 +459,7 @@ void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h)
 
     if(!s) return;
 
-    sap_draw_restore(&p->screen, to_rect(x, y, w, h), s->pixels, s->bytes_per_pixel);
+    sap_draw_restore(&p->screen, to_display_rect(p, to_rect(x, y, w, h)), s->pixels, s->bytes_per_pixel);
 }
 
 void host_draw_save_free(host_program *p, void *save)
@@ -507,13 +531,17 @@ static void draw_menu(host_program *p)
 {
     if(!p->menu_bar_set || !p->menu_tree) return;
 
-    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, p->screen_width, p->open_menu);
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int sap_w = p->screen_width / scale;
+
+    sap_menu_bar_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
 
     if(p->open_menu >= 0)
         sap_menu_pulldown_draw(&p->screen, &p->font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
-                               p->screen_width, p->menu_selected);
+                               sap_w, p->menu_selected);
 
-    dos64_rect area = {0, 0, 17, (uint16_t)(p->screen_width - 1)};
+    /* The menu bar is 18 Sapphire pixels high; presents the display pixels. */
+    dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(p->screen_width - 1)};
     dos64_video_present(&area);
 }
 
@@ -637,7 +665,10 @@ static bool menu_event(host_program *p, const sap_event *e)
 
     if(e->kind == SAP_EVENT_MOUSE)
     {
-        int title = sap_menu_bar_at(tree, e->x, e->y, p->screen_width);
+        int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+        int sap_w = p->screen_width / scale;
+
+        int title = sap_menu_bar_at(tree, e->x, e->y, sap_w);
 
         bool now_down   = (e->buttons & SAP_MOUSE_LEFT) != 0;
         bool is_press   = !p->menu_was_down && now_down;
@@ -665,7 +696,7 @@ static bool menu_event(host_program *p, const sap_event *e)
         int idx = 0;
         int iy = 18 - 1 + 2;
 
-        sap_rect title_r = sap_menu_title_rect(tree, p->open_menu, p->screen_width);
+        sap_rect title_r = sap_menu_title_rect(tree, p->open_menu, sap_w);
         int px = title_r.x;
 
         int pw = 0;
@@ -675,7 +706,7 @@ static bool menu_event(host_program *p, const sap_event *e)
             if(iw > pw) pw = iw;
         }
         if(pw < 64) pw = 64;
-        if(px + pw > p->screen_width) px = p->screen_width - pw;
+        if(px + pw > sap_w) px = sap_w - pw;
 
         for(sap_object *item = pulldown->child; item; item = item->next, idx++)
         {
@@ -850,16 +881,21 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
 
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int sap_w = p->screen_width / scale, sap_h = p->screen_height / scale;
+
     int w = tree->w > 0 ? tree->w : 320;
     int h = tree->h > 0 ? tree->h : 200;
 
-    int x = (p->screen_width - w) / 2;
-    int y = (p->screen_height - h) / 2;
+    int x = (sap_w - w) / 2;
+    int y = (sap_h - h) / 2;
 
     sap_rect outer = {x - 4, y - 4, w + 8, h + 8};
+    sap_rect display_outer = to_display_rect(p, outer);
 
-    if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
-        sap_draw_save(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
+    /* The save buffer holds 512x512 display pixels; checks the scaled size. */
+    if(display_outer.w > 0 && display_outer.h > 0 && display_outer.w <= 512 && display_outer.h <= 512)
+        sap_draw_save(&p->screen, display_outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
 
     sap_draw_fill(&p->screen, (sap_rect){x, y, w, h}, p->theme.paper);
     sap_draw_frame(&p->screen, (sap_rect){x, y, w, h}, 2, p->theme.text);
@@ -881,8 +917,9 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     for(sap_object *c = tree->child; c; c = c->next)
         run_paint_callbacks(p, c, x + 8, y + 26);
 
-    dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
-                       (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
+    dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
+                       (uint16_t)(display_outer.y + display_outer.h - 1),
+                       (uint16_t)(display_outer.x + display_outer.w - 1)};
     dos64_video_present(&area);
 
     return outer;
@@ -933,10 +970,19 @@ static int dialog_run(host_program *p, sap_object *tree)
     {
         host_input_poll(p->hw_events, 100);
 
+        int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+
         sap_event e;
         while(!sap_event_queue_empty(p->hw_events) && result == -2)
         {
             sap_event_queue_next(p->hw_events, &e);
+
+            /* The hardware gives display pixels; dialogs work in Sapphire pixels (D269). */
+            if(e.kind == SAP_EVENT_MOUSE && scale > 1)
+            {
+                e.x /= scale;
+                e.y /= scale;
+            }
 
             if(e.kind == SAP_EVENT_KEY)
             {
@@ -1066,8 +1112,10 @@ static int dialog_run(host_program *p, sap_object *tree)
         }
     }
 
-    if(outer.w > 0 && outer.h > 0 && outer.w <= 512 && outer.h <= 512)
-        sap_draw_restore(&p->screen, outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
+    sap_rect display_outer = to_display_rect(p, outer);
+
+    if(display_outer.w > 0 && display_outer.h > 0 && display_outer.w <= 512 && display_outer.h <= 512)
+        sap_draw_restore(&p->screen, display_outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
 
     dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
                        (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
@@ -1091,10 +1139,19 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         /* Poll the hardware and feed the program's event queue. */
         host_input_poll(p->hw_events, 0);
 
+        int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+
         sap_event e;
         while(!sap_event_queue_empty(p->hw_events))
         {
             sap_event_queue_next(p->hw_events, &e);
+
+            /* The hardware gives display pixels; programs and menus work in Sapphire pixels (D269). */
+            if(e.kind == SAP_EVENT_MOUSE && scale > 1)
+            {
+                e.x /= scale;
+                e.y /= scale;
+            }
 
             if(!menu_event(p, &e))
             {
@@ -1312,18 +1369,19 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
 /* ----- Accessories (D343). */
 
 /** Runs an accessory .ACC by path. Defined in main.c, which owns the loading. */
-extern int app_run(const char *path, const char *sapphire_dir, void *screen_pixels, int width, int height,
-                   int pitch, int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
+extern int app_run(const char *path, const char *sapphire_dir, int scale, void *screen_pixels, int width,
+                   int height, int pitch, int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift);
 
 void host_run_accessory(host_program *p, const char *path)
 {
-    app_run(path, p->sapphire_dir, p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
-            p->format == SAP_PIXEL_RGBA ? 0 : 1,
+    app_run(path, p->sapphire_dir, p->screen.scale, p->screen_pixels, p->screen_width, p->screen_height,
+            p->screen_pitch, p->format == SAP_PIXEL_RGBA ? 0 : 1,
             p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift);
 
-    /* The accessory drew over the screen; ask the program to redraw. */
+    /* The accessory drew over the screen; ask the program to redraw, in Sapphire pixels (D269). */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     sap_event e = {0};
     e.kind = SAP_EVENT_REDRAW;
-    e.rect = (sap_rect){0, 0, p->screen_width, p->screen_height};
+    e.rect = (sap_rect){0, 0, p->screen_width / scale, p->screen_height / scale};
     sap_event_queue_push(p->program_events, &e);
 }

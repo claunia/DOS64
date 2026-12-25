@@ -69,20 +69,69 @@ static uint8_t nearest_colour(const sap_colour *palette, sap_colour colour)
     return (uint8_t)best;
 }
 
-/** Writes a colour to a pixel, in the surface's format. */
+/** Writes a colour to a display pixel, in the surface's format, blending by the colour's alpha (D269): a colour
+ *  with alpha 255 replaces, with alpha 0 leaves what is there, and in between blends. */
 static void put_pixel(sap_surface *s, int x, int y, sap_colour colour)
 {
     if(s->format == SAP_PIXEL_RGBA)
     {
         uint32_t *at = (uint32_t *)((uint8_t *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4);
+
+        if(colour.a == 0) return;
+
+        if(colour.a < 0xFF)
+        {
+            /* Blends: result = (src * a + dst * (255 - a)) / 255, per channel. */
+            uint32_t  px = *at;
+            sap_colour dst;
+            dst.r = (uint8_t)(px >> s->red_shift);
+            dst.g = (uint8_t)(px >> s->green_shift);
+            dst.b = (uint8_t)(px >> s->blue_shift);
+            dst.a = (uint8_t)(px >> 24);
+
+            unsigned a = colour.a, inv = 255 - a;
+            colour.r = (uint8_t)(((unsigned)colour.r * a + (unsigned)dst.r * inv) / 255);
+            colour.g = (uint8_t)(((unsigned)colour.g * a + (unsigned)dst.g * inv) / 255);
+            colour.b = (uint8_t)(((unsigned)colour.b * a + (unsigned)dst.b * inv) / 255);
+            colour.a = (uint8_t)(a + (unsigned)dst.a * inv / 255);
+        }
+
         *at = ((uint32_t)colour.r << s->red_shift) | ((uint32_t)colour.g << s->green_shift) |
               ((uint32_t)colour.b << s->blue_shift) | ((uint32_t)colour.a << 24);
     }
     else
     {
+        if(colour.a == 0) return;
+
         uint8_t *at = (uint8_t *)s->pixels + (size_t)y * s->pitch + x;
+
+        if(colour.a < 0xFF && s->palette)
+        {
+            /* Blends in RGB, then takes the nearest palette entry. */
+            sap_colour dst = s->palette[*at];
+            unsigned   a = colour.a, inv = 255 - a;
+            colour.r = (uint8_t)(((unsigned)colour.r * a + (unsigned)dst.r * inv) / 255);
+            colour.g = (uint8_t)(((unsigned)colour.g * a + (unsigned)dst.g * inv) / 255);
+            colour.b = (uint8_t)(((unsigned)colour.b * a + (unsigned)dst.b * inv) / 255);
+        }
+
         *at = s->palette ? nearest_colour(s->palette, colour) : (uint8_t)(colour.r >> 4);
     }
+}
+
+/** Draws a Sapphire pixel: a scale by scale block of display pixels at (@p x * scale, @p y * scale) (D269). */
+static void put_pixel_sap(sap_surface *s, int x, int y, sap_colour colour)
+{
+    int scale = s->scale > 1 ? s->scale : 1;
+    int dx = x * scale, dy = y * scale;
+
+    for(int row = 0; row < scale; row++)
+        for(int col = 0; col < scale; col++)
+        {
+            int px = dx + col, py = dy + row;
+
+            if(px >= 0 && py >= 0 && px < s->width && py < s->height) put_pixel(s, px, py, colour);
+        }
 }
 
 /** Reads a pixel as a colour, in the surface's format. */
@@ -115,6 +164,17 @@ static sap_colour get_pixel(const sap_surface *s, int x, int y)
     return c;
 }
 
+/** The surface's dimensions in Sapphire pixels: the display's divided by the scale (D269). */
+static int sap_width(const sap_surface *s) { return s->width / (s->scale > 1 ? s->scale : 1); }
+static int sap_height(const sap_surface *s) { return s->height / (s->scale > 1 ? s->scale : 1); }
+
+/** Reads a Sapphire pixel: the top-left display pixel of its scale by scale block (D269). */
+static sap_colour get_pixel_sap(const sap_surface *s, int x, int y)
+{
+    int scale = s->scale > 1 ? s->scale : 1;
+    return get_pixel(s, x * scale, y * scale);
+}
+
 void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int height, sap_pixel_format format)
 {
     s->pixels  = pixels;
@@ -123,6 +183,7 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     s->height  = height;
     s->format  = format;
     s->palette = NULL;
+    s->scale   = 1;
     /* Default byte order: red in the low byte, as a little-endian RGBA pixel. The host sets the shifts from
      * the video map's when they differ (D269). */
     s->red_shift   = 0;
@@ -131,7 +192,7 @@ void sap_surface_init(sap_surface *s, void *pixels, int pitch, int width, int he
     sap_surface_unclip(s);
 }
 
-void sap_surface_unclip(sap_surface *s) { s->clip = (sap_rect){0, 0, s->width, s->height}; }
+void sap_surface_unclip(sap_surface *s) { s->clip = (sap_rect){0, 0, sap_width(s), sap_height(s)}; }
 
 sap_rect sap_rect_intersect(sap_rect a, sap_rect b)
 {
@@ -145,11 +206,14 @@ sap_rect sap_rect_intersect(sap_rect a, sap_rect b)
 
 bool sap_rect_contains(sap_rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
 
-void sap_surface_clip(sap_surface *s, sap_rect r) { s->clip = sap_rect_intersect(r, (sap_rect){0, 0, s->width, s->height}); }
+void sap_surface_clip(sap_surface *s, sap_rect r)
+{
+    s->clip = sap_rect_intersect(r, (sap_rect){0, 0, sap_width(s), sap_height(s)});
+}
 
 void sap_draw_pixel(sap_surface *s, int x, int y, sap_colour colour)
 {
-    if(sap_rect_contains(s->clip, x, y)) put_pixel(s, x, y, colour);
+    if(sap_rect_contains(s->clip, x, y)) put_pixel_sap(s, x, y, colour);
 }
 
 void sap_draw_fill(sap_surface *s, sap_rect r, sap_colour colour)
@@ -157,7 +221,7 @@ void sap_draw_fill(sap_surface *s, sap_rect r, sap_colour colour)
     r = sap_rect_intersect(r, s->clip);
 
     for(int y = r.y; y < r.y + r.h; y++)
-        for(int x = r.x; x < r.x + r.w; x++) put_pixel(s, x, y, colour);
+        for(int x = r.x; x < r.x + r.w; x++) put_pixel_sap(s, x, y, colour);
 }
 
 void sap_draw_hline(sap_surface *s, int x, int y, int w, sap_colour colour)
@@ -188,7 +252,7 @@ void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *patter
         uint8_t row = pattern->rows[y & 7];
 
         for(int x = r.x; x < r.x + r.w; x++)
-            put_pixel(s, x, y, row & (0x80 >> (x & 7)) ? foreground : background);
+            put_pixel_sap(s, x, y, row & (0x80 >> (x & 7)) ? foreground : background);
     }
 }
 
@@ -201,7 +265,7 @@ void sap_draw_pattern_fill_over(sap_surface *s, sap_rect r, const sap_pattern *p
         uint8_t row = pattern->rows[y & 7];
 
         for(int x = r.x; x < r.x + r.w; x++)
-            if(row & (0x80 >> (x & 7))) put_pixel(s, x, y, foreground);
+            if(row & (0x80 >> (x & 7))) put_pixel_sap(s, x, y, foreground);
     }
 }
 
@@ -212,16 +276,17 @@ void sap_draw_invert(sap_surface *s, sap_rect r)
     for(int y = r.y; y < r.y + r.h; y++)
         for(int x = r.x; x < r.x + r.w; x++)
         {
-            sap_colour c = get_pixel(s, x, y);
+            sap_colour c = get_pixel_sap(s, x, y);
             c.r = (uint8_t)~c.r;
             c.g = (uint8_t)~c.g;
             c.b = (uint8_t)~c.b;
-            put_pixel(s, x, y, c);
+            put_pixel_sap(s, x, y, c);
         }
 }
 
-/** Draws @p rows of 8-pixel rows, @p bytes a row, from @p x, @p y: @p mask's set pixels, foreground where @p image's
- *  are set. A NULL mask draws every pixel; a transparent background leaves the clear ones. */
+/** Draws @p rows of 8-pixel rows, @p bytes a row, from @p x, @p y in Sapphire pixels: @p mask's set pixels,
+ *  foreground where @p image's are set. A NULL mask draws every pixel; a transparent background leaves the clear
+ *  ones. Each bit becomes a scale by scale block of display pixels (D269). */
 static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const uint8_t *mask, const uint8_t *image,
                       sap_colour foreground, sap_colour background, bool transparent_bg)
 {
@@ -244,9 +309,9 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
             if(mask && !(mask[at] & bit)) continue;
 
             if(image[at] & bit)
-                put_pixel(s, px, py, foreground);
+                put_pixel_sap(s, px, py, foreground);
             else if(!transparent_bg)
-                put_pixel(s, px, py, background);
+                put_pixel_sap(s, px, py, background);
         }
     }
 }

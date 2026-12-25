@@ -57,11 +57,13 @@ static void usage(void)
            "they are started from MAXVIEW or with SAPPHIRE NAME.APP.\n");
 }
 
-/** Reads SAPPHIRE.INI and returns the directory Sapphire's programs are in, into @p dir of @p size.
- *  The `Directory` key names it; the default is C:\\DOS64\\SAPPHIRE. */
-static void sapphire_directory(char *dir, size_t size)
+/** Reads SAPPHIRE.INI and returns the directory Sapphire's programs are in, into @p dir of @p size, and the scale
+ *  into @p scale. The `Directory` key names the directory (default C:\\DOS64\\SAPPHIRE); the `Scale` key the display
+ *  pixels per Sapphire pixel (0, the default, chooses it from the display's size and EDID, D269). */
+static void sapphire_settings(char *dir, size_t size, int *scale)
 {
     snprintf(dir, size, "%s", DEFAULT_SAPPHIRE_DIR);
+    *scale = 0;
 
     FILE *f = fopen(SAPPHIRE_INI, "rb");
 
@@ -92,12 +94,48 @@ static void sapphire_directory(char *dir, size_t size)
             while(*value == ' ' || *value == '\t') value++;
 
             if(*value) snprintf(dir, size, "%s", value);
+        }
+        /* Looks for Scale=... */
+        else if(strncmp(p, "Scale=", 6) == 0 || strncmp(p, "scale=", 6) == 0)
+        {
+            const char *value = p + 6;
 
-            break;
+            while(*value == ' ' || *value == '\t') value++;
+
+            if(*value) *scale = atoi(value);
         }
     }
 
     fclose(f);
+}
+
+/** Chooses the scale: display pixels per Sapphire pixel (D269). A `Scale` key in SAPPHIRE.INI overrides; otherwise
+ *  the display's physical size from EDID gives the dots per inch, and the scale brings them near 96; without EDID,
+ *  the scale gives at least 640 Sapphire pixels across. */
+static int sapphire_scale(int configured, int width, int height)
+{
+    if(configured > 0) return configured;
+
+    /* Tries EDID for the physical size: bytes 21 and 22 are the width and height in centimetres. */
+    uint8_t edid[128];
+
+    if(dos64_video_edid(edid, sizeof(edid)) >= 128 && edid[21] && edid[22])
+    {
+        /* Dots per inch horizontally, then the scale that brings them near 96. */
+        int dpi_x = width * 254 / ((int)edid[21] * 10);
+        int dpi_y = height * 254 / ((int)edid[22] * 10);
+        int dpi   = dpi_x < dpi_y ? dpi_x : dpi_y;
+        int scale = (dpi + 48) / 96;
+
+        if(scale >= 1 && scale <= 4) return scale;
+    }
+
+    /* Without EDID: at least 640 Sapphire pixels across, and 400 down. */
+    int scale_x = (width + 639) / 640;
+    int scale_y = (height + 399) / 400;
+    int scale   = scale_x > scale_y ? scale_x : scale_y;
+
+    return scale >= 1 && scale <= 4 ? scale : 1;
 }
 
 /** Sets up the display and maps it; gives the pixel format and the colour shifts. False when no graphics mode is
@@ -143,9 +181,10 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
 }
 
 /** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error.
- *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI. */
-int app_run(const char *path, const char *sapphire_dir, void *screen_pixels, int width, int height, int pitch,
-            int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
+ *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI.
+ *  @p scale is the display pixels per Sapphire pixel (D269). */
+int app_run(const char *path, const char *sapphire_dir, int scale, void *screen_pixels, int width, int height,
+            int pitch, int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
 {
     void *entry = NULL;
     void *base  = dos64_load_module(path, &entry);
@@ -153,7 +192,7 @@ int app_run(const char *path, const char *sapphire_dir, void *screen_pixels, int
     if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
 
     host_program *prog = host_program_new(screen_pixels, width, height, pitch, format,
-                                           red_shift, green_shift, blue_shift, sapphire_dir);
+                                           red_shift, green_shift, blue_shift, sapphire_dir, scale);
 
     if(!prog)
     {
@@ -177,8 +216,9 @@ int main(int argc, char **argv)
 {
     char sapphire_dir[512];
     char default_app[1024];
+    int  configured_scale;
 
-    sapphire_directory(sapphire_dir, sizeof(sapphire_dir));
+    sapphire_settings(sapphire_dir, sizeof(sapphire_dir), &configured_scale);
     snprintf(default_app, sizeof(default_app), "%s\\MAXVIEW.APP", sapphire_dir);
 
     const char *app_path = default_app;
@@ -205,7 +245,9 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    int result = app_run(app_path, sapphire_dir, pixels, width, height, pitch, format,
+    int scale = sapphire_scale(configured_scale, width, height);
+
+    int result = app_run(app_path, sapphire_dir, scale, pixels, width, height, pitch, format,
                          red_shift, green_shift, blue_shift);
 
     dos64_video_save_restore(&saved, 0);
