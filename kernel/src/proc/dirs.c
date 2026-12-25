@@ -535,10 +535,16 @@ static int64_t sys_mkdir(syscall_frame *frame)
     return result == FS_NOT_DIRECTORY ? SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND) : syscall_fs_error(result);
 }
 
-/** True when @p canonical is the current directory of its drive. */
+static int64_t named_path(const char *canonical, bool short_names, char *out, size_t size);
+
+/** True when @p canonical is the current directory of its drive, given by its long names or by its aliases. */
 static bool is_current_directory(const char *canonical)
 {
-    int drive = canonical[0] - 'A';
+    char named[PATH_BYTES];
+    int  drive = canonical[0] - 'A';
+
+    // The current directories are kept by their long names (D392).
+    if(named_path(canonical, false, named, sizeof(named)) >= 0) canonical = named;
 
     // A SUBST drive's directory, or its current one, is in use as well.
     return drive >= 0 && drive < DRIVE_COUNT &&
