@@ -12396,3 +12396,38 @@ the Baltic letters, beside 852.
 password, when NET USE named no user, only for an FSD with FSA_UNC (D392's paragraph of 2026-12-24). AFP.IFS has no
 FSA_UNC and logs on with that user, as this decision says, so every remote FSD gets it now; NFS.IFS, which has no logon,
 leaves it unused. UNC names stay FSA_UNC's alone.
+
+2026-12-25, AFP.IFS on the IFS interface. `afp.c` (the entry points, NET's names, the sessions, tickles, reconnection
+and NET's functions) and `afpfs.c` (a volume as lib/fs's, served by drivers/fs's adapter) are written, as the decision
+says, with what it left open settled so:
+
+- **The volume's own password** reaches AFP.IFS after the terminating zero of `dos64_net_use`'s unc, which NET USE's
+  list never shows and which no public structure has a field for: NET USE puts the password it asked for there, up to
+  eight characters, and tries again. AFP.IFS answers a volume that wants it, without it or with a wrong one, with
+  ERROR_INVALID_PASSWORD, which NET turns into `Password for volume X:` once, then `Error 86`. A password longer than
+  the method the URL names takes is ERROR_INVALID_PARAMETER rather than ERROR_INVALID_PASSWORD, so that NET does not
+  take it for the volume's.
+- **Names**: a name DOS cannot take (a slash, a control character such as the Finder's `Icon\r`) has its alias made
+  from what can be kept of it (`ICON_~1`), not from `_`, as it is valid UTF-8; a name the encoding cannot give back is
+  shown by `_~n`. The server's offspring count is not trusted to end a listing: Netatalk gave a directory's as 0 right
+  after a file was moved into it, so a listing is read until kFPObjectNotFound. A listing is kept while its directory's
+  modification date and offspring stay as they were, and dropped by DOS64's own changes; the listings of a code page
+  are made again in the next one.
+- **Results** the decision did not name: kFPFileBusy (deleting an open file) is ERROR_SHARING_VIOLATION; kFPCantMove,
+  kFPCantRename and kFPObjectTypeErr ERROR_ACCESS_DENIED; a server's kFPRangeNotLocked ERROR_LOCK_VIOLATION, as DOS64's
+  own check refuses such an unlock first; a name longer than the server takes ERROR_FILENAME_EXCED_RANGE, which the
+  router gives programs as ERROR_INVALID_NAME's status.
+- **A file created read-only** is writable through the open that created it, as DOS has it, and made read-only (the
+  three inhibit bits) when that open closes; hidden and system are set at once.
+- **Reconnection**: Netatalk 4.6.2 offers FPGetSessionToken but not kSupportsReconnect in its flags, so it gets the
+  reconnection without a token: seen with the host's Netatalk when DOS64's side of the connection was shut, a file
+  opened denying writes then failing with ERROR_NOT_READY and the listing after it read on the new session. The token's
+  path is unit tested against the fake server.
+- **Microsoft's UAMs** come in by `afp_choose_uam()`'s order and `afp_login()`, which AFP.IFS calls for every method:
+  their task adds them there, and AFP.IFS takes them without a change of its own.
+
+It is unit tested through the kernel's router against a fake AFP server of the tests (DSI, the guest's and Cleartxt
+Passwrd's logons, AFP 3 and AFP 2's calls, deny modes and locks between forks, session tokens), and was run against
+Netatalk 4.6.2 on the host before DOS64: DHX2's logon, listings of decomposed names, reads and writes of 3,000,000
+bytes, a moved and renamed file, ATTRIB, deny modes and locks between two opens, and the Mac volume's resource fork
+(4,096 bytes, the same MD5) and Finder information (`TEXT`, `ttxt`) left as they were after its data was written.

@@ -103,6 +103,12 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/nfs/NFS.IFS" DESTINATION DOS64/NFS.IFS DEPENDS sdk-program-nfs)
 endif()
 
+# The AFP client, an installable file system (D392, D398): AFP.IFS in \DOS64, for IFS= or DEVLOAD.
+if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(afp "${PROJECT_SOURCE_DIR}/drivers/afp" AFP.IFS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/afp/AFP.IFS" DESTINATION DOS64/AFP.IFS DEPENDS sdk-program-afp)
+endif()
+
 # Realtek's firmware for RTL8125.SYS and RTL8168.SYS, unmodified from linux-firmware, with Realtek's licence beside
 # it (D134).
 set(firmware "${PROJECT_SOURCE_DIR}/third_party/linux-firmware")

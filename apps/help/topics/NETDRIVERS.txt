@@ -72,13 +72,14 @@ in range and join open, WPA2-Personal and WPA3-Personal networks, through
 NET SCAN and NET JOIN, or by themselves those NET.CFG's Wi-Fi sections
 save; a card joined to a network becomes a network interface.
 
-FTP, TELNET, PING, the network client SMB.IFS, the NFS client NFS.IFS and
-the other network programs need a card's driver loaded.
+FTP, TELNET, PING, the network client SMB.IFS, the NFS client NFS.IFS, the
+AFP client AFP.IFS and the other network programs need a card's driver
+loaded.
 
 Related: <E1000.SYS>, <RTL8139.SYS>, <3C905.SYS>, <NE2000.SYS>,
 <VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <RTW88.SYS>, <IWX.SYS>,
 <IPCONFIG>, <NET.CFG>,
-<SMB.IFS>, <NFS.IFS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
+<SMB.IFS>, <NFS.IFS>, <AFP.IFS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\E1000.SYS
     Loads the driver of Intel's 8254x cards at startup.

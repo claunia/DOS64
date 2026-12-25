@@ -1,0 +1,113 @@
+.topic AFP.IFS
+.title AFP.IFS (AFP network client)
+AFP.IFS is DOS64's AFP client, a file system driver: it connects the
+volumes of AppleShare, Mac OS File Sharing, Mac OS X and macOS servers,
+Netatalk and Windows' Services for Macintosh as drives, over TCP. NET USE
+gives a volume a drive letter, naming it server:volume, or as Apple's AFP
+URL, afp://server/volume; NET VIEW lists a server's volumes.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]AFP.IFS
+
+AFP.IFS takes no parameters: the server, the volume, the user and the
+logon method are those NET USE gives.
+
+The network card's driver may come before or after it: AFP.IFS reaches the
+network only when a volume is connected.
+.page Notes
+NET USE X: server:volume connects a volume: the server by its name, which
+DNS resolves, or its address, then a colon and the volume's name as the
+server lists it, in any case; a directory below the volume may follow,
+server:volume/dir, and is then the drive's root. NET USE X:
+afp://server/volume is the same volume, and the URL may give the user,
+the logon method and the server's port, never the password:
+afp://user;AUTH=method@server:port/volume. A character DOS cannot type, or
+a blank, is written %XX, each of its UTF-8 bytes in hexadecimal, and each
+% is typed twice at COMMAND.COM's prompt and in batch files.
+
+The logon:
+* The user is the URL's, else NET USE's /USER:, else NET LOGON's, with its
+  password. Without one, AFP.IFS logs on as the server's guest, where the
+  server takes guests.
+* The method is the one the URL names after ;AUTH=, which the server must
+  offer, or the strongest both know, in this order: DHX2, DHCAST128,
+  2-Way Randnum exchange, Randnum exchange, and last Cleartxt Passwrd,
+  which sends the password as it is: the log says so when it is used.
+  Kerberos is not spoken. A password longer than a method takes (8
+  characters for the Randnum methods and Cleartxt Passwrd, 64 for
+  DHCAST128, 256 for DHX2) passes that method over.
+* A volume with a password of its own, as AppleShare and File Sharing
+  give, has NET USE ask for it: "Password for volume Projects:". The
+  logon's password is never sent as the volume's.
+* The version is the highest both know, from AFP 3.3 down to AFP 2.1.
+
+Each drive has its own session. A session silent for 30 seconds is told
+the drive is still there, so that the server keeps it. A connection the
+server drops is made again at the next call: open files stay open where
+the server takes back the old session, else those opened without a
+sharing mode or locks are opened again, and the others fail until opened
+again. The log tells a server's messages and when it shuts down.
+
+Files:
+* Names are those the server shows: AFP 3 servers' in Unicode, AFP 2
+  servers' in the Macintosh character set nearest the code page (Mac Roman
+  for 437 and 850, Mac Japanese for 932, Mac Cyrillic for 866, and so on);
+  CHCP changes it. Each long name has an 8.3 alias; a name DOS cannot take,
+  such as one with a slash or the Finder's Icon file, is shown by its alias
+  alone. AFP 2 names are at most 31 characters. Names are found without
+  regard to case.
+* Only a file's data is a file: its resource fork and its Finder
+  information (type, creator, flags and comment) are never shown, and DOS
+  programs keep them: a file written over keeps them, a renamed or moved
+  file keeps them, and deleting a file deletes them. A new file gets the
+  type and creator the server gives it. Copying a file to another disk
+  copies its data alone, as copying it from a Macintosh to any DOS disk
+  does.
+* Directories are D, files A. A file is read-only (R) when it is locked in
+  the Finder, the volume is read-only, or, on a server that tells it, the
+  user may not write it; ATTRIB +R locks it, -R unlocks it. A file is
+  hidden (H) when it is invisible in the Finder or its name starts with a
+  dot, and system (S) when the Finder's system flag is set; ATTRIB sets
+  both.
+* Times are taken from the server's clock and shown in local time, in the
+  time zone TZ sets.
+
+Sharing and locks:
+* Sharing modes are the server's: a file DOS64 opened denying writes
+  keeps out writers of every computer, and DOS64's own other programs.
+* Locks are the server's too, on the open that took them; DOS64's own
+  programs meet each other's first. A lock beyond 4 GB is refused by an
+  AFP 2 server. Each lock belongs to the program that took it, and goes
+  when the program closes the file.
+
+A volume is reached by its drive letter alone: names such as
+\\SERVER\SHARE are SMB's, the shares of Windows servers, never AFP volumes.
+
+NET VIEW afp://server lists a server's volumes, as its guest or as the
+user NET LOGON or /USER: gives; NET TIME afp://server tells its clock; NET
+PASSWORD afp://server changes a user's password, with the logon method.
+
+Related: <NET>, <SMB.IFS>, <NFS.IFS>, <NETDRIVERS>, <IFS>, <DEVLOAD>, <CHCP>,
+<SHARING>
+.page Examples
+  DEVICE=C:\DOS64\E1000.SYS
+  IFS=C:\DOS64\AFP.IFS
+    In CONFIG.SYS: loads a network card's driver and the AFP client.
+
+  NET USE M: macsrv:Projects
+    With AFP.IFS loaded, makes the volume Projects of MACSRV drive M:, as
+    the user NET LOGON gave.
+
+  NET USE M: afp://alice;AUTH=DHX2@files.example.com:548/Projects ?
+    Connects the volume Projects as alice, logging on with DHX2 and asking
+    for the password.
+
+  NET USE M: macsrv:Projects/Reports
+    Connects the folder Reports of the volume Projects as the drive's root.
+
+  NET VIEW afp://macsrv
+    Lists the volumes of MACSRV.
+
+  NET USE M: /DELETE
+    Disconnects drive M:.

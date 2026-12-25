@@ -44,17 +44,17 @@ driver is for another version of DOS64, lacks something every file system
 driver has, or has the name of one already loaded, and when the driver
 refuses to start.
 
-A network's file system driver, such as the network client <SMB.IFS> or
-the NFS client <NFS.IFS>, reads no disk: it connects servers' shares, which
-NET USE gives drive letters and which names such as \\SERVER\SHARE reach
-without one.
+A network's file system driver, such as the network client <SMB.IFS>, the
+NFS client <NFS.IFS> or the AFP client <AFP.IFS>, reads no disk: it
+connects servers' shares, which NET USE gives drive letters, and which
+names such as \\SERVER\SHARE reach without one where they are SMB's.
 
 DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
 offers the file system drivers in C:\DOS64 to load at start-up, NFS.IFS
-among them, and the network client SMB.IFS with the network.
+and AFP.IFS among them, and the network client SMB.IFS with the network.
 
 Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>, <SMB.IFS>,
-<NFS.IFS>, <FAT.IFS>, <EXFAT.IFS>, <CDFS.IFS>
+<NFS.IFS>, <AFP.IFS>, <FAT.IFS>, <EXFAT.IFS>, <CDFS.IFS>
 .page Examples
   IFS=C:\DOS64\FAT.IFS
   IFS=C:\DOS64\EXFAT.IFS

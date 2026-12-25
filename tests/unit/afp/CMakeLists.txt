@@ -30,3 +30,18 @@ target_include_directories(afp_tests PRIVATE "${afp}")
 # The names of AFP 2's Japanese servers need code page 932's pairs, from the DBCS.SYS the build makes.
 add_dependencies(afp_tests dos64_dbcs_sys)
 target_compile_definitions(afp_tests PRIVATE "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")
+
+# AFP.IFS through the kernel's router, made from its exports as the kernel makes a loaded FSD, with drivers/fs's
+# adapter; the test gives the FSH_* helpers and dos64k_* functions the driver and the router call, its TCP the fake
+# server's.
+set(kernel "${PROJECT_SOURCE_DIR}/kernel")
+
+dos64_add_unit_test(afpifs_tests
+    SOURCES afpifs_tests.cpp "${afp}/afp.c" "${afp}/afpcall.c" "${afp}/afpfs.c" "${afp}/afpname.c" "${afp}/afpsrv.c"
+            "${afp}/cast128.c" "${afp}/dsi.c" "${afp}/logon.c" "${kernel}/src/fs/ifs.c"
+            "${PROJECT_SOURCE_DIR}/drivers/fs/fsd.c"
+    LIBRARIES dos64_base dos64_fs dos64_nls dos64_smb)
+target_include_directories(afpifs_tests PRIVATE "${afp}" "${kernel}/src" "${kernel}/include"
+                                                "${PROJECT_SOURCE_DIR}/drivers/fs")
+target_compile_definitions(afpifs_tests PRIVATE DOS64_KERNEL_BUILD=1)
+target_compile_options(afpifs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
