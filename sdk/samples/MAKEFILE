@@ -45,6 +45,9 @@ PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe f
            resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
            wordfreq/wordfreq.exe
 
+# The samples of programs, files and the system.
+PROGRAMS += ctrlc/ctrlc.exe
+
 # The samples of sound, joysticks and the other devices.
 PROGRAMS += devices/devices.exe wavplay/wavplay.exe wavrec/wavrec.exe piano/piano.exe joystick/joystick.exe \
             usbdevs/usbdevs.exe pcidevs/pcidevs.exe btdevs/btdevs.exe power/power.exe uefivars/uefivars.exe \

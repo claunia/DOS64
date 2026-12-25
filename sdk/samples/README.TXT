@@ -14,6 +14,10 @@ CHILD     Runs COMMAND /C SET with an environment of its own, and itself
           one's exit code and how it ended. CHILD program [arguments] runs
           another program.
           dos64_exec, dos64_return_code, dos64_duplicate, dos64_redirect.
+CTRLC     Ctrl+C and Ctrl+Break caught and ignored, a critical error's
+          question answered by the program, and atexit handlers that run
+          however it ends: CTRLC [drive:] reads an empty drive first.
+          dos64_set_handler, dos64_set_break, atexit.
 FILELIST  A directory listed with long and short names, sizes, attributes
           and times, sorted; /S lists the directories below too.
           dos64_find_first, dos64_find_next, dos64_find_close,

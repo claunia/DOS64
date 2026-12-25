@@ -17,6 +17,9 @@ set(samples
     mouse chaser modes grdemo charts mandel native plasma fire edid sortdemo life beep tone resolve tcpecho udpecho
     httpget tsrclock wordfreq)
 
+# The samples of programs, files and the system.
+list(APPEND samples ctrlc)
+
 # The samples of sound, joysticks and the other devices.
 list(APPEND samples devices wavplay wavrec piano joystick usbdevs pcidevs btdevs power uefivars smbios)
 

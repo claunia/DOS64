@@ -2476,7 +2476,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [ ] `args`: the command line, the arguments as C gives them, the environment, the program's own path and the PIB
 - [x] `child`: runs a program, waits for it and shows its exit code and how it ended, passing it an environment of its
       own and redirecting its standard handles to files
-- [ ] `ctrlc`: `Ctrl+C` and `Ctrl+Break` caught and ignored, the critical error handler's question answered by the
+- [x] `ctrlc`: `Ctrl+C` and `Ctrl+Break` caught and ignored, the critical error handler's question answered by the
       program, and `atexit` handlers that run however the program ends
 - [ ] `filelist`: a directory listed with long and short names, sizes, attributes and times, sorted, recursing with
       `/S`; and `tree`, a directory tree browsed with the arrow keys in a text window

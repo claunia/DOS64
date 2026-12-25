@@ -46,6 +46,11 @@ sample itself, run again, with its standard input, output and error in files, by
 `dos64_redirect`; each one's exit code and how it ended, also from `dos64_return_code`. `CHILD program arguments` runs
 another.
 
+`ctrlc`:: A program that keeps control: `Ctrl+C` and `Ctrl+Break` caught by its handler and ignored, a critical
+error's question, "Not ready reading drive D", answered by its own handler, Retry twice and then Fail, both installed
+with `dos64_set_handler`, and `atexit` handlers that run whether it returns from `main` or calls `exit`. `CTRLC d:`
+reads drive `d:` first, an empty CD-ROM drive for instance.
+
 `filelist`:: A directory listed with `dos64_find_first`, `dos64_find_next` and `dos64_find_close`: long and short
 names, sizes, attributes and times, sorted; `/S` lists the directories below it too.
 
