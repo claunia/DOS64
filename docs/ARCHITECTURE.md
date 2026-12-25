@@ -679,6 +679,25 @@ in the VDM, which emulates them. Only the 8-bit VESA modes are offered: a progra
 native mode, the display itself. Text written in a graphics mode is drawn into the pixels with the screen's fonts,
 the 14-line cells of 350-line modes taking the middle 14 lines of the 8x16 glyphs.
 
+2026-12-25, the user's decision. `DOS64_SYS_VIDEO_WAIT_RETRACE` waited for the next of 60 frames a second whatever the
+display showed, and the kernel redrew the screen every 16 ms. Now both follow the display's real refresh rate, which
+`DOS64_SYS_VIDEO_REFRESH` (0x0A1D) gives in millihertz, with how it is known in RDX (`DOS64_REFRESH_ASSUMED`,
+`_DERIVED`, `_MEASURED`). Every mode is a surface drawn on the display in the mode the firmware set, so the rate is the
+display's in every mode: mode 13h's 70 Hz and 640x480's 60 Hz were the VGA's own timings, which the display never
+runs at here; DOS programs in the VDM keep their emulated VGA's timings at port 3DAh. UEFI's GOP gives no rate and
+DOS64 has no display driver of its own (M35's will give their programmed timings), so the rate comes from the EDID the
+firmware gave (D219): the first detailed timing of the GOP mode's size, in the base block, then in the CEA-861
+extensions, its pixel clock over the frame's pixels and lines, blanking included; else a standard timing of that size,
+in whole hertz; else 60 Hz is assumed, as on QEMU, whose OVMF gives no EDID. The VGA's input status register, 3DAh
+bit 3, shows the display's own retrace only where the VGA part makes the picture: in GOP modes it may be a VGA timing
+the display does not follow, QEMU's VGA turns it over at each read, and ports nothing decodes read FFh. So, with the
+HPET to time it, it is watched for five and a half frames at start-up only when the EDID gave a rate, and believed
+only when its rises are even and at that rate within 1%; then WAIT_RETRACE sleeps until 2 ms before the retrace is
+due and watches the bit for it, the frames starting again from each one seen, and after three waits in a row without
+it the clock times them. Otherwise frames are counted on the timer's clock, 10^12 / rate nanoseconds each, and a frame
+starts at the first millisecond tick at or after its time: WAIT_RETRACE wakes at that tick, and the screen is redrawn
+at it, so that a program drawing a frame after each wait has each one shown once.
+
 ### D022: ClamAV instead of MSAV and VSAFE
 
 2026-12-15. DOS64 does not write a virus scanner of its own. It bundles ClamAV (GPL-2.0-only, a separate program,

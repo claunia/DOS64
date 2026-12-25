@@ -43,15 +43,15 @@
 #include "core/work.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
+#include "dev/refresh.h"
 #include "dev/timer.h"
 #include "mm/pmm.h"
 
-#define FLUSH_INTERVAL 16  ///< Milliseconds between batched redraws.
-#define CELL_DOTS      9   ///< A character cell's dots across, as VGA's text modes clock them: the glyph's 8 and one.
-#define MAX_SCALE      8
-#define NOT_DRAWN      0xFFFFFFFFU
-#define CURSOR_BLINK   229  ///< Milliseconds between cursor blinks, as on VGA.
-#define TEXT_BLINK     457  ///< Milliseconds between blinking text phases, as on VGA.
+#define CELL_DOTS    9  ///< A character cell's dots across, as VGA's text modes clock them: the glyph's 8 and one.
+#define MAX_SCALE    8
+#define NOT_DRAWN    0xFFFFFFFFU
+#define CURSOR_BLINK 229  ///< Milliseconds between cursor blinks, as on VGA.
+#define TEXT_BLINK   457  ///< Milliseconds between blinking text phases, as on VGA.
 
 /// Bits of a cell's appearance above the character and attribute.
 #define LOOK_CURSOR 0x10000U   ///< The cursor is drawn over the cell.
@@ -523,9 +523,12 @@ static void on_tick(uint64_t ticks)
         screen.dirty      = screen.dirty || screen.blink;
     }
 
-    if(ticks % FLUSH_INTERVAL == 0 && (screen.mapped || graphics_active())) screen.dirty = true;
+    // Redrawn at the start of each of the display's frames, when WAIT_RETRACE wakes.
+    bool frame = refresh_frame_starts(ticks);
 
-    if(ticks % FLUSH_INTERVAL || !screen.dirty || screen.flush_queued) return;
+    if(frame && (screen.mapped || graphics_active())) screen.dirty = true;
+
+    if(!frame || !screen.dirty || screen.flush_queued) return;
 
     screen.flush_queued = work_defer(flush_work, NULL);
 }

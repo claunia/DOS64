@@ -36,7 +36,7 @@
 #include "core/kernel.h"
 #include "core/syscall.h"
 #include "dev/framebuffer.h"
-#include "dev/timer.h"
+#include "dev/refresh.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
 #include "proc/umem.h"
@@ -538,14 +538,16 @@ static int64_t sys_present(syscall_frame *frame)
 static int64_t sys_wait_retrace(syscall_frame *frame)
 {
     (void)frame;
-
-    // The start of the next of 60 frames a second.
-    uint64_t now  = timer_ticks();
-    uint64_t next = ((now * 60 / 1000 + 1) * 1000 + 59) / 60;
-
-    timer_sleep(next - now);
+    refresh_wait();
 
     return 0;
+}
+
+static int64_t sys_refresh(syscall_frame *frame)
+{
+    frame->rdx = refresh_source();
+
+    return refresh_millihertz();
 }
 
 static int64_t sys_set_dac(syscall_frame *frame)
@@ -720,4 +722,5 @@ void video_syscalls_init(void)
     syscall_register(DOS64_SYS_VIDEO_MAP, sys_map);
     syscall_register(DOS64_SYS_VIDEO_PRESENT, sys_present);
     syscall_register(DOS64_SYS_VIDEO_WAIT_RETRACE, sys_wait_retrace);
+    syscall_register(DOS64_SYS_VIDEO_REFRESH, sys_refresh);
 }

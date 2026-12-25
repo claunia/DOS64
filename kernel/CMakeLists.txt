@@ -80,6 +80,7 @@ dos64_add_kernel_image(kernel
     src/core/syscall.c
     src/core/work.c
     src/dev/chardev.c
+    src/dev/display_timing.c
     src/dev/framebuffer.c
     src/fs/drives.c
     src/fs/fsh.c
@@ -101,6 +102,7 @@ dos64_add_kernel_image(kernel
     src/dev/ps2kbd.c
     src/dev/ps2mouse.c
     src/dev/random.c
+    src/dev/refresh.c
     src/dev/rtc.c
     src/dev/serial.c
     src/dev/uart.c

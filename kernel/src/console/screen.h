@@ -22,7 +22,7 @@
  *
  * Like VGA text mode, each cell holds a code page 437 character and an attribute: foreground colour in bits 0-3,
  * background in bits 4-6, and bit 7 for blinking text or, when blinking is off, a bright background. Changes are kept
- * in the cell grid and drawn in batches, about 60 times a second or when screen_flush() is called.
+ * in the cell grid and drawn in batches, at each of the display's frames or when screen_flush() is called.
  */
 
 #ifndef DOS64_KERNEL_CONSOLE_SCREEN_H

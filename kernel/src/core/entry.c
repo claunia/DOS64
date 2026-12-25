@@ -74,6 +74,7 @@
 #include "dev/framebuffer.h"
 #include "dev/joystick.h"
 #include "dev/mouse.h"
+#include "dev/refresh.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
@@ -231,6 +232,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     cpu_enable_interrupts();
     rtc_init();
     clock_init();
+    refresh_init();
 
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
