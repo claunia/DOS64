@@ -105,6 +105,9 @@ hangs from, found by its place on the bus; `/W` lists them again each time one c
 `pcidevs`:: The PCI functions, with their addresses, IDs and classes, the ranges of their BARs and their interrupts,
 and the names DOS64 knows for their makers, themselves and their classes, read from `\DOS64\SYSINFO.IDS`.
 
+`btdevs`:: The Bluetooth controllers, and the devices each heard or paired, with their kinds and signals and whether
+they are connected; `/S` scans for the devices in range first.
+
 `resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
