@@ -11388,6 +11388,25 @@ without `?`, which opens it, and the name spelled once code page 737 is active; 
 (an ext4 disk with Greek names, listed by DIR, TREE and Tab's completion with code page 437 and by their names with
 737).
 
+2026-12-25, the rule followed by DOS64's programs and by the VDM's classic searches. DOS64's programs that show the
+files they find use it too: XCOPY's listing and `/F` lines, ATTRIB, DELTREE's questions and messages, FIND's and FC's
+headings, MD5DEEP's names, REPLACE, BACKUP's and RESTORE's listings, PRINT's queue and FTP's `mput` questions, through
+lib/shell's listing.c (`shell_list_entry()`, `shell_list_path()`, `shell_list_full_path()`, `shell_list_new_path()`),
+which asks DOS64 for the active code page and the 8.3 forms and leaves the choice to encoding.c, as COMMAND.COM now does
+too. A path is shown as it was given, relative or not, each name it does not spell by its alias, the names matched from
+the end of its 8.3 form (`shell_listed_given()`, host-tested); names not there yet have no alias, so a copy about to be
+made (XCOPY `/F`, REPLACE `/A`, RESTORE) is shown by its source's alias, which the copy's is but for a clash, and XCOPY
+and RESTORE make the directories first, so that theirs are the real ones (XCOPY `/L`, which makes none, shows the
+source's). What the programs keep (the copies, the backup and its log, what FTP sends) keeps the long name; messages
+that echo what the user typed stay as typed. The VDM's drives gave DOS programs' classic searches (INT 21h AH=4Eh and
+4Fh) DOS64's short name in UTF-8: an alias with a character above 7Fh, `__Φα~1.TXT` with code page 437, took more than
+the DTA's 13 bytes and was left out, and a label or a current directory with one was shown as other characters. The
+drive now gives every name, label and directory in the code page's bytes and takes DOS programs' paths from them to
+UTF-8, so that the alias found opens the file; AX=5F02h, 5F03h and 5F04h do the same with shares' names. Tested by
+`tests/unit/shell` (paths as given) and on DOS64 by `tests/lemu/m31-aliasnames`, extended with those programs and with
+`tests/programs16/dirlist.S`, a DOS program that lists a directory by AH=4Eh or AX=714Eh and opens each file by the name
+it found.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag
