@@ -2619,14 +2619,14 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       MAXVIEW, now a program SAPPHIRE runs, showing nothing changed; Sapphire's bindings, the small library programs
       link, under the SDK runtime's licence (D269), with their public header in the SDK, reach the components in
       SAPPHIRE, which programs never carry; SAPPHIRE's HELP topic and `/?`
-- [ ] Starting a Sapphire program (D343): programs are `.APP` files and accessories `.ACC` files, of the `sapphire`
+- [x] Starting a Sapphire program (D343): programs are `.APP` files and accessories `.ACC` files, of the `sapphire`
       subsystem (5341h) that DOS64's LLD gains and the SDK's CMake files give them; from MAXVIEW, which has SAPPHIRE
       run it in a window of its own, or with `SAPPHIRE NAME.APP` at the prompt and in batch files; the loader refusing
       an image of that subsystem unless SAPPHIRE asks for it, whatever its name, and the bindings refusing to start
       without the host; `SAPPHIRE` alone starts MAXVIEW, and `MAXVIEW.EXE`, the one exception, of the console
       subsystem, starts SAPPHIRE with itself when typed at the prompt; COMMAND.COM's HELP and the User's Guide saying
       how they are started
-- [ ] Sapphire's files in `C:\DOS64\SAPPHIRE`: every included Sapphire application and accessory goes in
+- [x] Sapphire's files in `C:\DOS64\SAPPHIRE`: every included Sapphire application and accessory goes in
       `C:\DOS64\SAPPHIRE`, with its configuration; the host `SAPPHIRE.EXE` and its configuration `SAPPHIRE.INI` stay in
       `C:\DOS64`. `SAPPHIRE.INI` names `C:\DOS64\SAPPHIRE` as the directory the host searches for MAXVIEW, which is
       always loaded, and the accessories, which are always loaded too. With the included programs:
