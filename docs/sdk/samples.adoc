@@ -161,7 +161,9 @@ setting of how DOS64 halts it while programs wait; `/S:n` changes the setting an
 `smbios`:: The machine as its firmware describes it in SMBIOS: its maker, model and serial number, its BIOS, board and
 chassis, its processors and its memory slots.
 
-`resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
+`resolve`:: The network interfaces with their addresses, the routes they make and their DNS servers, and host names
+resolved through DNS to their addresses, and the addresses back to their names: for those, the sample asks the DNS
+server for the PTR records itself, in UDP datagrams, to show a protocol spoken with the socket calls.
 
 `tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
 echo.

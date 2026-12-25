@@ -2548,7 +2548,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Network
 
-- [ ] `resolve`: names resolved to addresses and back, and the interfaces with their addresses, routes and DNS servers
+- [x] `resolve`: names resolved to addresses and back, and the interfaces with their addresses, routes and DNS servers
 - [ ] `ping`: echo requests sent to a host and the times of the replies
 - [ ] `tcpecho` and `udpecho`: a TCP and a UDP echo server, each with its client, serving several clients at once
 - [ ] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
