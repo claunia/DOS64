@@ -34,6 +34,7 @@
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -439,12 +440,15 @@ static int add_card(ac97 *c, uint32_t index, const dos64_pci_info *pci, bool sil
     return 0;
 }
 
-static bool quiet(const char *arguments)
+/** Reads the command line, whose only switch is /Q, into @p quiet: false for anything else (D279). */
+static bool read_switches(const char *arguments, bool *quiet)
 {
-    for(const char *a = arguments; *a; a++)
-        if(a[0] == '/' && (a[1] == 'Q' || a[1] == 'q')) return true;
+    const drvargs_switch switches[] = {
+        { "Q", quiet},
+        {NULL,  NULL}
+    };
 
-    return false;
+    return drvargs_switches(arguments, switches);
 }
 
 /** Every controller the driver knows, up to CARDS: loaded when one at least plays. */
@@ -457,10 +461,13 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    bool           silent = quiet(info->arguments);
+    bool           silent = false;
     unsigned       count = 0, found = 0;
     int            error = -DOS64_E_FILE_NOT_FOUND;
     dos64_pci_info pci;
+
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    if(!read_switches(info->arguments, &silent)) return -DOS64_E_INVALID_PARAMETER;
 
     for(uint32_t i = 0; count < CARDS && dos64k_pci_get(i, &pci) == 0; i++)
         if(known(&pci) && !pci.claimed && dos64k_pci_claim(i))

@@ -22,5 +22,6 @@ cmake_minimum_required(VERSION 3.25)
 project(ac97 LANGUAGES C)
 
 add_library(ac97 MODULE ac97.c)
+target_include_directories(ac97 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(ac97 PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(ac97 PROPERTIES OUTPUT_NAME AC97 SUFFIX ".SYS" C_STANDARD 17)

@@ -14,6 +14,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]BTAUDIO.SYS [/Q]
 
   /Q  Does not announce the driver, nor the devices it takes as it loads.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 Pair the device first, with BLUETOOTH PAIR, while it is in pairing mode.
 The driver takes the paired devices that call themselves headphones,

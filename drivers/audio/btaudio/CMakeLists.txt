@@ -40,6 +40,7 @@ set_target_properties(btaudio_lc3 PROPERTIES C_STANDARD 17)
 add_library(btaudio MODULE btaudio.c a2dp.c avdtp.c avrcp.c pace.c sbc.c at.c hsp.c headset.c hfprate.c bap.c leiso.c
                            leaudio.c "${bluetooth}/sdp.c" "${bluetooth}/att.c" "${bluetooth}/gatt.c"
                            $<TARGET_OBJECTS:btaudio_lc3>)
-target_include_directories(btaudio PRIVATE "${bluetooth}" "${liblc3}/include")
+target_include_directories(btaudio PRIVATE "${bluetooth}" "${liblc3}/include"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(btaudio PRIVATE -O2 -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(btaudio PROPERTIES OUTPUT_NAME BTAUDIO SUFFIX ".SYS" C_STANDARD 17)

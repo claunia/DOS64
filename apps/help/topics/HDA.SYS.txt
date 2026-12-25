@@ -10,6 +10,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]HDA.SYS [/Q]
 
   /Q  Does not announce the audio devices on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 HDA.SYS takes every PCI function of class 04h, subclass 03h (any vendor's
 High Definition Audio controller), up to four, each a device of its own in

@@ -22,5 +22,6 @@ cmake_minimum_required(VERSION 3.25)
 project(hda LANGUAGES C)
 
 add_library(hda MODULE hda.c codec.c)
+target_include_directories(hda PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib/drvargs/include")
 target_compile_options(hda PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(hda PROPERTIES OUTPUT_NAME HDA SUFFIX ".SYS" C_STANDARD 17)

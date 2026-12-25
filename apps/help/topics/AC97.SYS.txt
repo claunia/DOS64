@@ -10,6 +10,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]AC97.SYS [/Q]
 
   /Q  Does not announce the audio devices on the console.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 AC97.SYS takes every PCI function of class 04h, subclass 01h made by
 Intel, AMD or NVIDIA, whose controllers work like Intel's ICH, up to four,

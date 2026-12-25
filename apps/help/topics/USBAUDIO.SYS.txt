@@ -12,6 +12,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
   DEVICE=[drive:][path]USBAUDIO.SYS [/Q]
 
   /Q  Does not announce the driver, nor each device as it comes and goes.
+
+A switch the driver does not take, or any other word, keeps it from
+loading, and DOS64 says "Unknown or incorrect parameter in command line".
 .page Notes
 Each device is announced with its audio device number and its name, then
 how it plays and how it records: its channels, its sample size and its

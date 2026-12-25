@@ -35,6 +35,7 @@
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include <drvargs/drvargs.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -634,8 +635,13 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    for(const char *a = info->arguments; *a; a++)
-        if(a[0] == '/' && (a[1] == 'Q' || a[1] == 'q')) quiet = true;
+    // A command line it does not take: it does not load, and says nothing, as the kernel tells the user (D279).
+    const drvargs_switch switches[] = {
+        { "Q", &quiet},
+        {NULL,   NULL}
+    };
+
+    if(!drvargs_switches(info->arguments, switches)) return -DOS64_E_INVALID_PARAMETER;
 
     int r = dos64k_usb_register(&driver);
 
