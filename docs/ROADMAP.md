@@ -2844,6 +2844,10 @@ into.
 
 Wanted someday, not scheduled in any milestone.
 
+- [ ] VDMEDIT: a full-screen program on `lib/tui` that edits the VDM settings of one of the DOS programs in the
+      current directory, as Windows' PIF Editor did: it lists the programs there, chooses one, and writes its
+      `NAME.VDM` beside it (the settings `\DOS64\VDM\PROGRAMS\NAME.INI` and `VDM.INI` give shown as the defaults), each
+      setting explained; its HELP topic and `/?` text
 - [ ] REXX off its POSIX layer (D111): Regina's `apps/rexx/include` headers and `apps/rexx/dos64.c` give it `open()`,
       `read()`, `stat()`, `dup2()` and the rest on DOS64's calls (D220), which AGENTS.md does not allow; Regina gets a
       DOS64 section beside its DOS, OS/2 and Windows ones, in its patch, calling DOS64's API, and the layer goes
