@@ -2385,7 +2385,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
   - [ ] SMB.IFS's QUIC transport: SMB2's messages over a QUIC stream, as Windows and Samba carry them, beside its TCP
         one, chosen by `NET USE \\server\share /TRANSPORT:QUIC` or when port 445 cannot be reached, with the
         certificate's checks and acceptance above
-- [ ] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
+- [x] AFP over TCP client, `AFP.IFS`: AppleShare and macOS file servers' volumes as drive letters, as SMB's are (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
   - [x] A decision on AFP.IFS: written from Apple's AFP Programming Guide and Reference, or ported from a client whose
         license allows it (afpfs-ng's checked); how `NET USE` names a volume (`server:volume` and `afp://server/volume`,
