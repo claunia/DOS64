@@ -17,9 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # AFP.IFS, the AFP client as an installable file system (D392, D398): afp.c, the protocol's sources beside it written
-# from Apple's documentation, drivers/fs's adapter from the FS_* entry points to lib/fs's volumes, lib/smb's DES and
-# MD5, the parts of lib/fs, lib/nls and lib/base they need built in, without SIMD, as drivers are, and mbedTLS's bignum
-# for Diffie-Hellman from the SDK's libmbedcrypto_driver.
+# from Apple's documentation, drivers/fs's adapter from the FS_* entry points to lib/fs's volumes, lib/smb's DES, MD5
+# and NTLM (Microsoft's UAMs), the parts of lib/fs, lib/nls and lib/base they need built in, without SIMD, as drivers
+# are, and mbedTLS's bignum for Diffie-Hellman from the SDK's libmbedcrypto_driver.
 
 cmake_minimum_required(VERSION 3.25)
 project(afp LANGUAGES C)
@@ -51,7 +51,8 @@ add_library(afp MODULE
     "${lib}/nls/src/nls.c"
     "${lib}/nls/src/normalize.c"
     "${lib}/nls/src/normalize_data.c"
-    "${lib}/smb/src/crypto.c")
+    "${lib}/smb/src/crypto.c"
+    "${lib}/smb/src/ntlm.c")
 target_include_directories(afp PRIVATE "${fsd}" "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                        "${lib}/smb/include")
 target_compile_options(afp PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)

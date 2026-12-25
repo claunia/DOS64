@@ -31,6 +31,16 @@
 #include "netatalk_exchanges.h"
 
 // DSIGetStatus as Netatalk answered it: its name, machine, versions (AFP3.4 not among AFP.IFS's), UAMs and signature.
+namespace
+{
+/** Apple's UAMs, every one Netatalk offers. */
+uint32_t Apples()
+{
+    return 1u << AFP_UAM_GUEST | 1u << AFP_UAM_CLEARTEXT | 1u << AFP_UAM_RANDNUM | 1u << AFP_UAM_TWO_WAY |
+           1u << AFP_UAM_DHCAST128 | 1u << AFP_UAM_DHX2;
+}
+}  // namespace
+
 TEST(ServerInfo, NetatalksStatus)
 {
     FakeTransport fake;
@@ -57,7 +67,7 @@ TEST(ServerInfo, NetatalksStatus)
               info.versions);
     EXPECT_EQ(AFP_VERSION_3_3, afp_choose_version(info.versions));
     EXPECT_EQ(6, info.uam_count);
-    EXPECT_EQ(0x7Eu, info.uams);
+    EXPECT_EQ(Apples(), info.uams);
     EXPECT_STREQ("2-Way Randnum exchange", info.uam_names[AFP_UAM_TWO_WAY]);
     EXPECT_STREQ("Randnum exchange", info.uam_names[AFP_UAM_RANDNUM]);
     EXPECT_STREQ("DHX2", info.uam_names[AFP_UAM_DHX2]);
@@ -98,12 +108,17 @@ TEST(ServerInfo, VersionsAndUams)
     EXPECT_EQ(AFP_UAM_TWO_WAY, afp_uam_from_name("2-way randnum EXCHANGE", 22));
     EXPECT_EQ(AFP_UAM_RANDNUM, afp_uam_from_name("Randnum exchange", 16));
     EXPECT_EQ(AFP_UAM_NONE, afp_uam_from_name("Client Krb v2", 13));
+    EXPECT_EQ(AFP_UAM_MS1, afp_uam_from_name("Microsoft V1.0", 14));
+    EXPECT_EQ(AFP_UAM_MS2, afp_uam_from_name("MS2.0", 5));
+    EXPECT_EQ(AFP_UAM_MS3, afp_uam_from_name("ms3.0", 5));
+    EXPECT_EQ(14u, afp_uam_password_max(AFP_UAM_MS1));
+    EXPECT_EQ(64u, afp_uam_password_max(AFP_UAM_MS3));
 }
 
 // The strongest UAM offered, its password limit met; the guest's alone without a user; Cleartxt Passwrd last.
 TEST(ServerInfo, UamChoice)
 {
-    uint32_t all = 0x7E;
+    uint32_t all = Apples();
 
     EXPECT_EQ(AFP_UAM_DHX2, afp_choose_uam(all, 0, true, 8));
     EXPECT_EQ(AFP_UAM_DHCAST128, afp_choose_uam(all, 1u << AFP_UAM_DHX2, true, 8));
@@ -113,4 +128,19 @@ TEST(ServerInfo, UamChoice)
     EXPECT_EQ(AFP_UAM_CLEARTEXT, afp_choose_uam(1u << AFP_UAM_CLEARTEXT | 1u << AFP_UAM_GUEST, 0, true, 3));
     EXPECT_EQ(AFP_UAM_GUEST, afp_choose_uam(all, 0, false, 0));
     EXPECT_EQ(AFP_UAM_NONE, afp_choose_uam(all & ~(1u << AFP_UAM_GUEST), 0, false, 0));
+}
+
+// Services for Macintosh's UAMs: Microsoft's, the newest first, before Apple's Randnums; Microsoft V1.0 to 14 bytes.
+TEST(ServerInfo, MicrosoftUamChoice)
+{
+    uint32_t w2003 = 1u << AFP_UAM_MS1 | 1u << AFP_UAM_MS2 | 1u << AFP_UAM_MS3 | 1u << AFP_UAM_RANDNUM;
+    uint32_t w2000 = w2003 & ~(1u << AFP_UAM_MS3);
+
+    EXPECT_EQ(AFP_UAM_MS3, afp_choose_uam(w2003, 0, true, 8));
+    EXPECT_EQ(AFP_UAM_MS2, afp_choose_uam(w2000, 0, true, 8));
+    EXPECT_EQ(AFP_UAM_MS1, afp_choose_uam(w2000, 1u << AFP_UAM_MS2, true, 14));
+    EXPECT_EQ(AFP_UAM_NONE, afp_choose_uam(w2000, 1u << AFP_UAM_MS2, true, 15));
+    EXPECT_EQ(AFP_UAM_RANDNUM, afp_choose_uam(w2000, 1u << AFP_UAM_MS2 | 1u << AFP_UAM_MS1, true, 8));
+    EXPECT_EQ(AFP_UAM_MS1, afp_choose_uam(1u << AFP_UAM_MS1 | 1u << AFP_UAM_TWO_WAY, 0, true, 8));
+    EXPECT_EQ(AFP_UAM_DHX2, afp_choose_uam(w2003 | 1u << AFP_UAM_DHX2, 0, true, 8));
 }

@@ -32,11 +32,14 @@ The logon:
   server takes guests.
 * The method is the one the URL names after ;AUTH=, which the server must
   offer, or the strongest both know, in this order: DHX2, DHCAST128,
-  2-Way Randnum exchange, Randnum exchange, and last Cleartxt Passwrd,
-  which sends the password as it is: the log says so when it is used.
-  Kerberos is not spoken. A password longer than a method takes (8
-  characters for the Randnum methods and Cleartxt Passwrd, 64 for
-  DHCAST128, 256 for DHX2) passes that method over.
+  Services for Macintosh's MS3.0, MS2.0 and Microsoft V1.0, 2-Way Randnum
+  exchange, Randnum exchange, and last Cleartxt Passwrd, which sends the
+  password as it is: the log says so when it is used. Kerberos is not
+  spoken. A password longer than a method takes (8 characters for the
+  Randnum methods and Cleartxt Passwrd, 14 for Microsoft V1.0, 64 for
+  MS2.0, MS3.0 and DHCAST128, 256 for DHX2) passes that method over. With
+  Microsoft's methods the user may be DOMAIN\user, and the server sees
+  the computer's name.
 * A volume with a password of its own, as AppleShare and File Sharing
   give, has NET USE ask for it: "Password for volume Projects:". The
   logon's password is never sent as the volume's.

@@ -2416,7 +2416,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         Cyrillic for code page 866, Mac Central European for 852, Mac Greek for 737 and 869, Mac Turkish for 857,
         Mac Icelandic for 861, Mac Hebrew and Mac Arabic for theirs, Mac Japanese, Chinese and Korean for the
         double-byte ones, Mac Roman for 437, 850 and the others), a table of them in lib/nls
-  - [ ] Microsoft's UAMs, those Windows' Services for Macintosh offers (Microsoft V1.0, V2.0 and V3.0): learned from
+  - [x] Microsoft's UAMs, those Windows' Services for Macintosh offers (Microsoft V1.0, V2.0 and V3.0): learned from
         their exchanges, as DOS64 learns DOS, by capturing the logons and password changes between Mac clients with
         Microsoft's UAM, installed from the server's Microsoft UAM Volume, and Windows servers with Services for
         Macintosh, with known passwords, in VMs of the user's (Windows NT 3.1 Advanced Server, Windows 2000 Server,

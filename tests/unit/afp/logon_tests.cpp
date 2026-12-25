@@ -117,7 +117,8 @@ void CheckChange(const uint8_t (&sent)[S], const uint8_t (&received)[R], afp_ver
 
     ASSERT_EQ(DSI_OK, dsi_open_session(&session.dsi, 1024));
     ASSERT_EQ(AFP_NO_ERR, afp_login(&session.dsi, &logon));
-    EXPECT_EQ(AFP_NO_ERR, afp_change_password(&session.dsi, &logon, reinterpret_cast<const uint8_t *>("pw2"), 3));
+    EXPECT_EQ(AFP_NO_ERR,
+              afp_change_password(&session.dsi, &logon, reinterpret_cast<const uint8_t *>("pw2"), 3, nullptr));
     EXPECT_EQ(AFP_NO_ERR, afp_logout(&session.dsi));
     EXPECT_EQ(DSI_OK, dsi_close_session(&session.dsi));
     session.CheckAsRecorded();

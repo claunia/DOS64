@@ -26,6 +26,7 @@
 #include <base/string.h>
 #include <mbedtls/bignum.h>
 #include <smb/crypto.h>
+#include <smb/ntlm.h>
 #include "afpproto.h"
 #include "cast128.h"
 
@@ -519,6 +520,393 @@ static int32_t login_dhx2(dsi_session *dsi, const afp_logon *logon)
     return result;
 }
 
+// Microsoft's UAMs (D398): FPLogin's reply is eight random bytes, then the server's OEM code page for the Macintosh
+// characters 80h to FFh, FFh where it has none.
+
+#define MS_CHALLENGE 8    ///< The server's random bytes.
+#define MS_TABLE     128  ///< Its table of characters, after them.
+#define MS_REPLY     (MS_CHALLENGE + MS_TABLE)
+#define MS_OEM_MAX   14     ///< Microsoft V1.0's and MS2.0's changes: LM's limit.
+#define MS_BUFFER    516    ///< SAMR's encrypted password: 512 bytes and the length.
+#define MS3_CHANGE   0x120  ///< MS3.0's change: its structure's length.
+
+/** Mac Roman's lower-case letters from 80h and their capitals, as Microsoft's UAM upper-cases a password for LM. */
+static const uint8_t mac_roman_capitals[][2] = {
+    {0x87, 0xE7},
+    {0x88, 0xCB},
+    {0x89, 0xE5},
+    {0x8A, 0x80},
+    {0x8B, 0xCC},
+    {0x8C, 0x81},
+    {0x8D, 0x82},
+    {0x8E, 0x83},
+    {0x8F, 0xE9},
+    {0x90, 0xE6},
+    {0x91, 0xE8},
+    {0x92, 0xEA},
+    {0x93, 0xED},
+    {0x94, 0xEB},
+    {0x95, 0xEC},
+    {0x96, 0x84},
+    {0x97, 0xEE},
+    {0x98, 0xF1},
+    {0x99, 0xEF},
+    {0x9A, 0x85},
+    {0x9B, 0xCD},
+    {0x9C, 0xF2},
+    {0x9D, 0xF4},
+    {0x9E, 0xF3},
+    {0x9F, 0x86},
+    {0xBE, 0xAE},
+    {0xBF, 0xAF},
+    {0xCF, 0xCE},
+    {0xD8, 0xD9},
+};
+
+static void put32le(request *r, uint32_t value)
+{
+    uint8_t bytes[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16), (uint8_t)(value >> 24)};
+
+    put(r, bytes, 4);
+}
+
+/** DES with a key of seven bytes, spread over eight with the parity bits left out, as LM and NTLM use it. */
+static void des7(const uint8_t key[7], const uint8_t in[8], uint8_t out[8])
+{
+    uint8_t spread[8] = {key[0],
+                         (uint8_t)(key[0] << 7 | key[1] >> 1),
+                         (uint8_t)(key[1] << 6 | key[2] >> 2),
+                         (uint8_t)(key[2] << 5 | key[3] >> 3),
+                         (uint8_t)(key[3] << 4 | key[4] >> 4),
+                         (uint8_t)(key[4] << 3 | key[5] >> 5),
+                         (uint8_t)(key[5] << 2 | key[6] >> 6),
+                         (uint8_t)(key[6] << 1)};
+
+    smb_des_encrypt(spread, in, out);
+    wipe(spread, sizeof(spread));
+}
+
+/** Sixteen bytes encrypted with a key of sixteen: each half with seven bytes of it, as SAMR hides one hash by another.
+ */
+static void des16(const uint8_t key[16], const uint8_t in[16], uint8_t out[16])
+{
+    des7(key, in, out);
+    des7(key + 7, in + 8, out + 8);
+}
+
+/** LM's hash of an OEM password, upper-cased already, of at most 14 bytes. */
+static void lm_hash(const uint8_t *password, size_t length, uint8_t hash[16])
+{
+    static const uint8_t magic[8] = {'K', 'G', 'S', '!', '@', '#', '$', '%'};
+    uint8_t              padded14[14];
+
+    padded(password, length, padded14, sizeof(padded14));
+    des7(padded14, magic, hash);
+    des7(padded14 + 7, magic, hash + 8);
+    wipe(padded14, sizeof(padded14));
+}
+
+/** LM's response: the challenge encrypted with the hash, padded with zeros to 21 bytes, in three keys. */
+static void lm_response(const uint8_t hash[16], const uint8_t challenge[8], uint8_t response[24])
+{
+    uint8_t key[21] = {0};
+
+    base_memcpy(key, hash, 16);
+    des7(key, challenge, response);
+    des7(key + 7, challenge, response + 8);
+    des7(key + 14, challenge, response + 16);
+    wipe(key, sizeof(key));
+}
+
+/**
+ * A password in the Macintosh encoding as Microsoft's UAM gives it to LM: at most 14 bytes, upper-cased where @p upper
+ * (ASCII's letters and Mac Roman's), each byte from 80h through the server's @p table. In @p out, @p *out_length
+ * bytes.
+ */
+static int32_t ms_oem(const uint8_t *password, size_t length, const uint8_t table[MS_TABLE], bool upper,
+                      uint8_t out[MS_OEM_MAX], size_t *out_length)
+{
+    if(length > MS_OEM_MAX) return AFP_E_PASSWORD_TOO_LONG;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        uint8_t c = password[i];
+
+        if(upper && c >= 'a' && c <= 'z') c = (uint8_t)(c - ('a' - 'A'));
+
+        if(upper && c >= 0x80)
+            for(size_t k = 0; k < sizeof(mac_roman_capitals) / sizeof(mac_roman_capitals[0]); k++)
+                if(mac_roman_capitals[k][0] == c)
+                {
+                    c = mac_roman_capitals[k][1];
+                    break;
+                }
+
+        if(c >= 0x80)
+        {
+            c = table[c - 0x80];
+
+            if(c == 0xFF)
+            {
+                wipe(out, MS_OEM_MAX);
+                return AFP_E_PASSWORD_CHARACTER;
+            }
+        }
+
+        out[i] = c;
+    }
+
+    *out_length = length;
+    return 0;
+}
+
+/** A password as a C string, for lib/smb's NTLM: its UTF-8 where given, else its bytes as they are. */
+static int32_t ms_unicode(const char *utf8, const uint8_t *password, size_t length, char out[65])
+{
+    if(!utf8)
+    {
+        if(length > 64) return AFP_E_PASSWORD_TOO_LONG;
+
+        base_memcpy(out, password, length);
+        out[length] = 0;
+        return 0;
+    }
+
+    if(base_strlen(utf8) > 64) return AFP_E_PASSWORD_TOO_LONG;
+
+    base_strlcpy(out, utf8, 65);
+    return 0;
+}
+
+/**
+ * Microsoft's FPLogin: the version, the UAM, the user's name as typed ("DOMAIN\user" too) and the computer's name,
+ * or two zero bytes for Microsoft V1.0 without one. The server's random bytes and table are left in @p reply.
+ */
+static int32_t ms_login_start(dsi_session *dsi, const afp_logon *logon, uint8_t reply[MS_REPLY])
+{
+    request r = {0};
+
+    put8(&r, AFP_LOGIN);
+
+    if(!put_pascal(&r, afp_version_string(logon->version)) || !put_pascal(&r, uam_name(logon, logon->uam)) ||
+       !put_pascal(&r, logon->user))
+        return AFP_E_NAME_TOO_LONG;
+
+    if(logon->workstation && *logon->workstation)
+    {
+        if(!put_pascal(&r, logon->workstation)) return AFP_E_NAME_TOO_LONG;
+    }
+    else if(logon->uam == AFP_UAM_MS1)
+        put16(&r, 0);
+
+    align(&r);
+
+    int32_t result = send_request(dsi, &r);
+
+    if(result != AFP_AUTH_CONTINUE) return result ? result : AFP_E_BAD_REPLY;
+    if(dsi->length < MS_REPLY) return AFP_E_BAD_REPLY;
+
+    base_memcpy(reply, dsi->buffer, MS_REPLY);
+    return result;
+}
+
+/**
+ * LMv2's response for MS2.0 and MS3.0: NTOWFv2 of the UTF-8 password over the user's name and the domain, which a
+ * "DOMAIN\user" name gives (none otherwise), and eight random bytes of the client's.
+ */
+static int32_t ms_lmv2(const afp_logon *logon, const uint8_t challenge[8], uint8_t response[24])
+{
+    const char *name       = logon->utf8_user ? logon->utf8_user : logon->user;
+    const char *slash      = name;
+    char        domain[16] = {0}, user[256], password[65];
+    uint8_t     key[16], mine[8];
+
+    while(*slash && *slash != '\\') slash++;
+
+    if(*slash)
+    {
+        size_t n = (size_t)(slash - name);
+
+        if(n >= sizeof(domain)) return AFP_E_NAME_TOO_LONG;
+
+        base_memcpy(domain, name, n);
+        name = slash + 1;
+    }
+
+    if(base_strlen(name) >= sizeof(user)) return AFP_E_NAME_TOO_LONG;
+
+    base_strlcpy(user, name, sizeof(user));
+
+    int32_t result = ms_unicode(logon->utf8_password, logon->password, logon->password_length, password);
+
+    if(result) return result;
+
+    smb_ntowfv2(user, domain, password, key);
+    logon->random(logon->random_context, mine, sizeof(mine));
+    smb_lmv2_response(key, challenge, mine, response);
+    wipe(password, sizeof(password));
+    wipe(key, sizeof(key));
+    return 0;
+}
+
+/** Microsoft V1.0, MS2.0 and MS3.0: FPLogin, then FPLoginCont with the response alone. The table in @p table. */
+static int32_t login_ms(dsi_session *dsi, const afp_logon *logon, uint8_t table[MS_TABLE])
+{
+    uint8_t reply[MS_REPLY], response[24];
+
+    if(logon->password_length > afp_uam_password_max(logon->uam)) return AFP_E_PASSWORD_TOO_LONG;
+
+    int32_t result = ms_login_start(dsi, logon, reply);
+
+    if(result != AFP_AUTH_CONTINUE) return result;
+
+    if(logon->uam == AFP_UAM_MS1)
+    {
+        uint8_t oem[MS_OEM_MAX], hash[16];
+        size_t  length;
+
+        result = ms_oem(logon->password, logon->password_length, reply + MS_CHALLENGE, true, oem, &length);
+
+        if(result) return result;
+
+        lm_hash(oem, length, hash);
+        lm_response(hash, reply, response);
+        wipe(oem, sizeof(oem));
+        wipe(hash, sizeof(hash));
+    }
+    else if((result = ms_lmv2(logon, reply, response)))
+        return result;
+
+    request r = {0};
+
+    put8(&r, AFP_LOGIN_CONT);
+    put8(&r, 0);
+    put(&r, response, sizeof(response));
+    wipe(response, sizeof(response));
+
+    if(table) base_memcpy(table, reply + MS_CHALLENGE, MS_TABLE);
+
+    // A logon that succeeds answers with four bytes, the seconds until the password expires, which are not used.
+    return send_request(dsi, &r);
+}
+
+/** Microsoft's FPChangePassword: the length of the new password, the UAM and the user's name, each at an even offset.
+ */
+static bool ms_change_start(request *r, const afp_logon *logon, size_t length)
+{
+    put8(r, AFP_CHANGE_PASSWORD);
+    put8(r, (uint8_t)length);
+
+    if(!put_pascal(r, uam_name(logon, logon->uam))) return false;
+
+    align(r);
+
+    if(!put_pascal(r, logon->user)) return false;
+
+    align(r);
+    return true;
+}
+
+/** SAMR's encrypted password: @p length bytes of @p password at the end of 512 random ones, its length, under RC4. */
+static void ms_buffer(const afp_logon *logon, const uint8_t key[16], const uint8_t *password, size_t length,
+                      uint8_t buffer[MS_BUFFER])
+{
+    logon->random(logon->random_context, buffer, 512 - length);
+    base_memcpy(buffer + 512 - length, password, length);
+    buffer[512] = (uint8_t)length;
+    buffer[513] = (uint8_t)(length >> 8);
+    buffer[514] = 0;
+    buffer[515] = 0;
+    smb_rc4(key, 16, buffer, MS_BUFFER);
+}
+
+static int32_t change_ms(dsi_session *dsi, const afp_logon *logon, const uint8_t *password, size_t length,
+                         const char *utf8_password)
+{
+    if(logon->uam != AFP_UAM_MS3 && (logon->password_length > MS_OEM_MAX || length > MS_OEM_MAX))
+        return AFP_E_PASSWORD_TOO_LONG;
+    if(length > 64) return AFP_E_PASSWORD_TOO_LONG;
+
+    uint8_t table[MS_TABLE];
+    int32_t result = login_ms(dsi, logon, table);
+
+    if(result) return result;
+
+    request r = {0};
+    uint8_t old_hash[16], new_hash[16], verifier[16], buffer[MS_BUFFER], old_oem[MS_OEM_MAX], new_oem[MS_OEM_MAX],
+        new_as_typed[MS_OEM_MAX];
+    size_t old_length = 0, new_length = 0, typed_length = 0;
+
+    if(!ms_change_start(&r, logon, length)) return AFP_E_NAME_TOO_LONG;
+
+    if(logon->uam == AFP_UAM_MS3)
+    {
+        // SAMR's Unicode change: the NT hashes, the new password in UTF-16LE, and the second half of the buffer.
+        char    old_text[65], new_text[65];
+        uint8_t utf16[128];
+
+        if((result = ms_unicode(logon->utf8_password, logon->password, logon->password_length, old_text)) ||
+           (result = ms_unicode(utf8_password, password, length, new_text)))
+            return result;
+
+        size_t n = smb_utf16(new_text, utf16, sizeof(utf16));
+
+        if(!n && *new_text) result = AFP_E_PASSWORD_TOO_LONG;
+
+        smb_nt_hash(old_text, old_hash);
+        smb_nt_hash(new_text, new_hash);
+        wipe(old_text, sizeof(old_text));
+        wipe(new_text, sizeof(new_text));
+
+        if(!result)
+        {
+            ms_buffer(logon, old_hash, utf16, n, buffer);
+            des16(new_hash, old_hash, verifier);
+            put(&r, "ChP", 4);
+            put32le(&r, MS3_CHANGE);
+            put32le(&r, 1);
+            put(&r, buffer + MS_BUFFER / 2, MS_BUFFER / 2);
+            put(&r, verifier, sizeof(verifier));
+            put16(&r, 0);
+        }
+
+        wipe(utf16, sizeof(utf16));
+    }
+    else if(!(result = ms_oem(logon->password, logon->password_length, table, true, old_oem, &old_length)) &&
+            !(result = ms_oem(password, length, table, true, new_oem, &new_length)))
+    {
+        lm_hash(old_oem, old_length, old_hash);
+        lm_hash(new_oem, new_length, new_hash);
+
+        if(logon->uam == AFP_UAM_MS1)
+        {
+            // Both LM hashes, the old then the new.
+            put(&r, old_hash, 16);
+            put(&r, new_hash, 16);
+        }
+        else if(!(result = ms_oem(password, length, table, false, new_as_typed, &typed_length)))
+        {
+            // SAMR's OEM change: the old LM hash under the new, then the new password as typed under the old hash.
+            des16(new_hash, old_hash, verifier);
+            ms_buffer(logon, old_hash, new_as_typed, typed_length, buffer);
+            put(&r, verifier, sizeof(verifier));
+            put(&r, buffer, sizeof(buffer));
+        }
+    }
+
+    if(!result) result = send_request(dsi, &r);
+
+    wipe(&r, sizeof(r));
+    wipe(old_hash, sizeof(old_hash));
+    wipe(new_hash, sizeof(new_hash));
+    wipe(verifier, sizeof(verifier));
+    wipe(buffer, sizeof(buffer));
+    wipe(old_oem, sizeof(old_oem));
+    wipe(new_oem, sizeof(new_oem));
+    wipe(new_as_typed, sizeof(new_as_typed));
+    return result;
+}
+
 int32_t afp_login(dsi_session *dsi, const afp_logon *logon)
 {
     switch(logon->uam)
@@ -540,6 +928,10 @@ int32_t afp_login(dsi_session *dsi, const afp_logon *logon)
             return login_dhx(dsi, logon);
         case AFP_UAM_DHX2:
             return login_dhx2(dsi, logon);
+        case AFP_UAM_MS1:
+        case AFP_UAM_MS2:
+        case AFP_UAM_MS3:
+            return login_ms(dsi, logon, NULL);
         default:
             return AFP_E_BAD_UAM;
     }
@@ -675,7 +1067,8 @@ static int32_t change_dhx2(dsi_session *dsi, const afp_logon *logon, const uint8
     return result;
 }
 
-int32_t afp_change_password(dsi_session *dsi, const afp_logon *logon, const uint8_t *password, size_t length)
+int32_t afp_change_password(dsi_session *dsi, const afp_logon *logon, const uint8_t *password, size_t length,
+                            const char *utf8_password)
 {
     switch(logon->uam)
     {
@@ -688,6 +1081,10 @@ int32_t afp_change_password(dsi_session *dsi, const afp_logon *logon, const uint
             return change_dhx(dsi, logon, password, length);
         case AFP_UAM_DHX2:
             return change_dhx2(dsi, logon, password, length);
+        case AFP_UAM_MS1:
+        case AFP_UAM_MS2:
+        case AFP_UAM_MS3:
+            return change_ms(dsi, logon, password, length, utf8_password);
         default:
             return AFP_E_BAD_UAM;
     }

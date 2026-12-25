@@ -12163,9 +12163,10 @@ and Windows' Services for Macintosh.
   wiped at FSA_DETACH.
 - **Which UAM**: the one `;AUTH=` names, refused with ERROR_NOT_SUPPORTED when the server does not offer it or AFP.IFS
   does not know it; else the strongest of those the server offers and AFP.IFS knows, in this order: DHX2, DHCAST128,
-  Microsoft's (their place settled with their task), 2-Way Randnum, Randnum Exchange, Cleartxt Passwrd (logged, as the
-  password crosses the network as it is). A UAM whose password limit the password exceeds (8 bytes for Cleartxt and
-  both Randnums, 64 for DHCAST128, 256 for DHX2) is passed over, or refused with ERROR_INVALID_PASSWORD when named,
+  Microsoft's (MS3.0, MS2.0, Microsoft V1.0, as their paragraph of 2026-12-25 settles), 2-Way Randnum, Randnum Exchange,
+  Cleartxt Passwrd (logged, as the password crosses the network as it is). A UAM whose password limit the password
+  exceeds (8 bytes for Cleartxt and both Randnums, 14 for Microsoft V1.0, 64 for MS2.0, MS3.0 and DHCAST128, 256 for
+  DHX2) is passed over, or refused with ERROR_INVALID_PASSWORD when named,
   as truncating would let a shorter password in. kFPBadUAM moves to the next UAM; any other refusal ends the logon,
   as a failed logon counts against the account. Kerberos ("Client Krb v2"), Recon1 and Netatalk's SRP are not taken.
 - **Its form**: AFP 3 logs on with FPLoginExt, the user's name UTF-8 (type 3) and an empty Open Directory path; AFP 2
@@ -12453,3 +12454,61 @@ both ways and names in Mac Roman with code page 850 (`Año nuevo.txt`, `Città g
   this one's could not start; `AFP_VM_PORT` moves them.
 
 Microsoft's UAMs are not in these runs: they are their task's.
+
+2026-12-25, Microsoft's UAMs, learned from their exchanges as DOS64 learns DOS. Mac OS 9.2.2 (AppleShare Client 3.9.2)
+logged on to Windows 2000 Server's and Windows Server 2003's Services for Macintosh, in the user's VMs, with Microsoft's
+UAM 5.0.4 from Windows 2000's Microsoft UAM Volume (copied into the System Folder's AppleShare Folder: its installer
+fails with error -35 or -120 on an English system), with known passwords, a wrong one, and a password change; QEMU's
+`filter-dump` kept the client's frames, and its user network's `guestfwd` took the client's connections to each
+server's address to the host's forward of the server's port 548, so neither root nor a bridge was needed. Windows
+Server 2003's UAM 5.0.11 ("Microsoft Authentication V5.0 (v2)", the only one that knows MS3.0) does not appear among
+AppleShare Client 3.9.2's methods, and neither server's volume has Microsoft's UAM for Mac OS X (Mac OS X 10.2.8's own
+client shares no method with them), so MS3.0 was not captured: for it, and for Microsoft V1.0's forms, which a client
+offered MS2.0 never uses, the code of UAM 5.0.11 (PowerPC, with its functions' names) was read where the captures left a
+question, its code never copied. What the computations are was derived on the host from the known passwords, against
+LM's and NT's hashes and responses, and every form below was then sent to both servers from the host and taken.
+
+- **The names**: "Microsoft V1.0" and "MS2.0" (Windows 2000), and "MS3.0" (Windows Server 2003), with "Randnum
+  Exchange" beside them when the server is set to "Apple Encrypted or Microsoft". The servers speak AFP 2.0 to 2.2, so
+  FPLogin is the only form.
+- **FPLogin**: the version, the UAM, the user's name as typed (a Pascal string, "DOMAIN\user" too), then the
+  computer's name, a Pascal string (UAM 5.0.4 sends the Macintosh's description, "PowerPC G4 512.0MB"); without one,
+  Microsoft V1.0 sends two zero bytes and the others nothing; a zero byte then makes the length even.
+- **Its answer**: kFPAuthContinue with 136 bytes and no ID: eight random bytes, then a table of 128, the server's OEM
+  code page's character for each of Mac Roman's 80h to FFh (code page 850 on these Spanish servers: 80h Ä is 8Eh), 3Fh
+  where it has only an approximation and FFh where it has none. A password for LM is upper-cased as the Toolbox's
+  UpperString does on Mac Roman (ASCII's and the accented letters, diacritics kept), at most 14 bytes, and each byte
+  from 80h replaced through the table; one that becomes FFh fails the logon before anything is sent.
+- **FPLoginCont**: 13h, a zero byte, then the response alone, no ID. Microsoft V1.0's is LM's: the challenge encrypted
+  with DES under the LM hash (`KGS!@#$%` under each half of the password padded with zeros to 14 bytes), padded with
+  zeros to 21 bytes, in three keys of seven: 24 bytes. UAM 5.0.4 answers MS2.0 the same, with eight zero bytes after;
+  UAM 5.0.11 answers MS2.0 and MS3.0 with LMv2's response alone: HMAC-MD5 under NTOWFv2 (HMAC-MD5 under MD4 of the
+  password's UTF-16LE, over the upper-cased user's name and the domain, in UTF-16LE; the domain is what precedes a
+  backslash in the name, else none) of the server's eight bytes and eight random ones of the client's, followed by
+  those eight: 24 bytes. Either server takes LM's, NTLM's or LMv2's 24 bytes under any of the three names, so the form
+  is the client's choice. A wrong password is kFPUserNotAuth.
+- **Its answer**, on success, is four bytes for MS2.0 and MS3.0 (none for Microsoft V1.0): the seconds until the
+  password expires, little-endian, which the UAM shows when they are 14 days or fewer.
+- **FPChangePassword**: the UAM logs on afresh, as above, then sends on that session 24h, the new password's length in
+  bytes, the UAM's name, a zero byte where the length is odd, the user's name, another to an even length, and then:
+  Microsoft V1.0, the old password's LM hash and the new one's, 32 bytes, which both servers refuse with kFPMiscErr
+  (Windows NT 4's, whose method it is, was not tried); MS2.0, SAMR's OEM change: the old LM hash encrypted with DES
+  under the new one's two halves of seven bytes, then 516 bytes encrypted with RC4 under the old LM hash, 512 bytes
+  ending with the new password as typed (through the table, not upper-cased) and its length, 32 bits little-endian
+  (both UAMs send zeros before it); MS3.0, SAMR's Unicode change in a structure of 288 bytes: "ChP" and a zero byte,
+  120h and 1 (32 bits little-endian each), the last 258 bytes of 516 encrypted with RC4 under the old NT hash, 512
+  bytes ending with the new password in UTF-16LE and its length in bytes, then the old NT hash encrypted with DES under
+  the new one's halves, and two bytes of the UAM's stack. Passwords are at most 14 bytes for the first two, 64 for
+  MS3.0. The UAM then logs out and closes the session.
+
+What AFP.IFS does, settled here: MS3.0, MS2.0 and Microsoft V1.0 come after DHX2 and DHCAST128 and before 2-Way
+Randnum, MS2.0 and MS3.0 answered with LMv2 as UAM 5.0.11 does (stronger than LM, and both servers take it for MS2.0),
+Microsoft V1.0 with LM. `logon.c` sends DOS64's computer name, given by AFP.IFS, takes the password in the Macintosh
+encoding for LM and SAMR's OEM change and in UTF-8 for LMv2 and the Unicode change (`afp_logon`'s `utf8_user` and
+`utf8_password`), upper-cases the user's name for NTOWFv2 as lib/smb's NTLMv2 does (ASCII), fills SAMR's 512 bytes with
+random ones (the servers ignore them; MS-SAMR asks for them), and sends zeros for MS3.0's last two bytes. A password
+change with a Microsoft UAM runs on a session of its own, opened for it, as the UAM's does; the seconds until the
+password expires are not used. The unit tests replay the Macintosh's MS2.0 sessions, its password change byte for byte,
+and drivers/afp's own sessions with both servers, recorded from the host: every logon, a wrong password, MS3.0's and
+MS2.0's changes and a logon with the new password; `afptool.py` speaks the three, and `passwd` changes a password with
+them.

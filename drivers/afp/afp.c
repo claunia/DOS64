@@ -92,6 +92,7 @@ typedef struct
     char            login_user[256];  ///< The user as the logon sent it: UTF-8, or the Macintosh encoding.
     uint8_t         login_password[256];
     size_t          login_password_length;
+    char            utf8_password[384];  ///< The password in UTF-8, precomposed, for Microsoft's UAMs' NTLM.
     afp_logon       logon;
     bool            logged_on;
 } session;
@@ -454,6 +455,7 @@ static void wipe_secrets(session *s)
 {
     base_memset(s->password, 0, sizeof(s->password));
     base_memset(s->login_password, 0, sizeof(s->login_password));
+    base_memset(s->utf8_password, 0, sizeof(s->utf8_password));
     s->login_password_length = 0;
 }
 
@@ -515,6 +517,8 @@ static int logon_strings(session *s)
     if(!to_utf8(s->password, base_strlen(s->password), false, password, sizeof(password)))
         return DOS64_E_NETWORK_ACCESS_DENIED;
 
+    nls_utf8_compose(password, base_strlen(password), s->utf8_password, sizeof(s->utf8_password));
+
     if(s->client.version >= AFP_VERSION_3_0)
     {
         base_strlcpy(s->login_user, s->user, sizeof(s->login_user));
@@ -559,7 +563,10 @@ static int32_t log_on_with(session *s, afp_uam uam)
                            s->login_password,
                            s->login_password_length,
                            random_bytes,
-                           NULL};
+                           NULL,
+                           dos64k_host_name(),  // Microsoft's UAMs: the computer's name, which the server shows.
+                           s->user,
+                           s->utf8_password};
 
     if(uam == AFP_UAM_CLEARTEXT)
         dos64k_log("afp: %s offers no stronger logon than Cleartxt Passwrd: the password crosses the network as it is",
@@ -693,6 +700,24 @@ static int session_connect(session *s)
     }
 
     return 0;
+}
+
+/** A new DSI session to the session's server, not logged on, for Microsoft's password changes: AFP's result. */
+static int32_t session_reopen(session *s)
+{
+    session_end(s);
+
+    if(link_open(&s->link, s->server, s->port)) return AFP_E_DSI(DSI_E_TRANSPORT);
+
+    dsi_init(&s->dsi, &s->transport, s->buffer, BUFFER, 0);
+
+    dsi_status status = dsi_open_session(&s->dsi, ATTENTION_QUANTUM);
+
+    if(status != DSI_OK) return AFP_E_DSI(status);
+
+    // The change logs on: the session then ends as a logged-on one does.
+    s->logged_on = true;
+    return s->dsi.error;
 }
 
 /** Fills a session to @p name's server for @p user (UTF-8) with @p password, of the code page. */
@@ -1423,9 +1448,18 @@ static int change_password(const char *pParm, unsigned long lenParm)
                              : nls_mac_from_utf8(s->client.mac, s->client.dbcs, utf8, base_strlen(utf8), spelled,
                                                  sizeof(spelled));
 
-            int32_t result = length == (size_t)-1
-                                 ? AFP_PARAM_ERR
-                                 : afp_change_password(&s->dsi, &s->logon, (const uint8_t *)spelled, length);
+            int32_t result                 = length == (size_t)-1 ? AFP_PARAM_ERR : AFP_NO_ERR;
+            char    composed[sizeof(utf8)] = {0};
+
+            if(!result) nls_utf8_compose(utf8, base_strlen(utf8), composed, sizeof(composed));
+
+            // Microsoft's UAMs change on a session of their own, which logs on again, as Microsoft's UAM does.
+            if(!result && (s->uam == AFP_UAM_MS1 || s->uam == AFP_UAM_MS2 || s->uam == AFP_UAM_MS3))
+                result = session_reopen(s);
+
+            if(!result) result = afp_change_password(&s->dsi, &s->logon, (const uint8_t *)spelled, length, composed);
+
+            base_memset(composed, 0, sizeof(composed));
 
             base_memset(utf8, 0, sizeof(utf8));
             base_memset(spelled, 0, sizeof(spelled));

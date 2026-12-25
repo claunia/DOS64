@@ -56,6 +56,9 @@ extern "C"
         AFP_UAM_CLEARTEXT,  ///< "Cleartxt Passwrd"
         AFP_UAM_RANDNUM,    ///< "Randnum Exchange"
         AFP_UAM_TWO_WAY,    ///< "2-Way Randnum"
+        AFP_UAM_MS1,        ///< "Microsoft V1.0", Services for Macintosh's: LM's challenge and response.
+        AFP_UAM_MS2,        ///< "MS2.0", Windows 2000's: LMv2's response.
+        AFP_UAM_MS3,        ///< "MS3.0", Windows Server 2003's: LMv2's response, NTLM's password change.
         AFP_UAM_DHCAST128,  ///< "DHCAST128"
         AFP_UAM_DHX2,       ///< "DHX2"
         AFP_UAM_COUNT

@@ -182,7 +182,7 @@ TEST(DhxChange, Dhcast128)
                                         &random};
 
     dsi_init(&dsi, &fake.transport, buffer.get(), 4096, 0);
-    ASSERT_EQ(AFP_NO_ERR, afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5));
+    ASSERT_EQ(AFP_NO_ERR, afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5, nullptr));
 
     std::vector<Bytes> requests = Requests(fake.sent);
 
@@ -251,7 +251,7 @@ TEST(DhxChange, Dhx2)
                        RandomBytes::Fill, &random};
 
     dsi_init(&dsi, &fake.transport, buffer.get(), 4096, 0);
-    ASSERT_EQ(AFP_NO_ERR, afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5));
+    ASSERT_EQ(AFP_NO_ERR, afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5, nullptr));
 
     std::vector<Bytes> requests = Requests(fake.sent);
 
@@ -311,6 +311,6 @@ TEST(DhxChange, Dhx2WrongNonce)
 
     dsi_init(&dsi, &fake.transport, buffer.get(), 4096, 0);
     EXPECT_EQ(AFP_E_SERVER_NOT_AUTHENTIC,
-              afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5));
+              afp_change_password(&dsi, &logon, reinterpret_cast<const uint8_t *>("newer"), 5, nullptr));
     EXPECT_EQ(2u, Requests(fake.sent).size());
 }

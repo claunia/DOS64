@@ -1118,6 +1118,16 @@ A server offers several logon methods, and DOS64 takes the strongest it knows of
 |DHCAST128 (DHX)
 |The same with a smaller key; passwords of up to 64 characters. Mac OS X, AppleShare IP and Netatalk.
 
+|MS3.0, MS2.0
+|Microsoft's methods: prove the password without sending it, as Windows proves it to Windows (NTLMv2); up to 64
+characters, upper and lower case as they are. Windows Server 2003's Services for Macintosh offers MS3.0, Windows 2000
+Server's MS2.0. The user may be written `DOMAIN\user` for a domain's account, and the server sees your computer's
+name.
+
+|Microsoft V1.0
+|Microsoft's older method (LM): proves the password without sending it; up to 14 characters, upper and lower case
+alike. Every Services for Macintosh offers it.
+
 |2-Way Randnum exchange
 |Proves the password without sending it, and has the server prove it knows it too; up to 8 characters. Mac OS's File
 Sharing, Services for Macintosh and Netatalk.
@@ -1137,7 +1147,8 @@ To choose the method yourself, name it in the address after `;AUTH=`, with `%20`
 `afp://bob;AUTH=Randnum%%20exchange@10.0.2.110/Netatalk`. A server that does not offer it, or a password longer than it
 takes, refuses the connection. DOS64 does not speak Kerberos. NET PASSWORD changes your password on an AFP server with
 the method you name, `NET PASSWORD afp://bob;AUTH=Randnum%%20exchange@10.0.2.110 bob oldpassword newpassword`, where the
-server lets users change their passwords; Netatalk changes them only with Randnum exchange.
+server lets users change their passwords; Netatalk changes them only with Randnum exchange, and Services for
+Macintosh with MS3.0 and MS2.0, not with Microsoft V1.0. With MS2.0 the new password has at most 14 characters.
 
 ==== Resource Forks and Finder Information
 
@@ -1218,13 +1229,14 @@ password the server says has expired must be changed on a Macintosh first.
 
 |NET says `Error 50` (not supported).
 |The server offers no version or logon method DOS64 speaks, or not the one the address names after `;AUTH=`. Servers
-that take only Microsoft's logon methods or Kerberos refuse DOS64.
+that take only Kerberos refuse DOS64.
 
 |NET says `Error 86`.
 |The volume's own password is wrong: type it again, upper and lower case as they are.
 
 |NET says `Error 87` with a method named after `;AUTH=`.
-|Your password is longer than that method takes: 8 characters for the Randnum methods and Cleartxt Passwrd.
+|Your password is longer than that method takes: 8 characters for the Randnum methods and Cleartxt Passwrd, 14 for
+Microsoft V1.0.
 
 |A file's icon or type is lost on the Macintosh after a program saved it.
 |The program saved by writing a new file. Copy such files with a Macintosh, or keep them on a Macintosh disk.

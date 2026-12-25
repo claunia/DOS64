@@ -33,9 +33,15 @@ static const char *const versions[AFP_VERSION_COUNT] = {
 };
 
 static const char *const uams[AFP_UAM_COUNT] = {
-    [AFP_UAM_GUEST] = "No User Authent",    [AFP_UAM_CLEARTEXT] = "Cleartxt Passwrd",
-    [AFP_UAM_RANDNUM] = "Randnum Exchange", [AFP_UAM_TWO_WAY] = "2-Way Randnum",
-    [AFP_UAM_DHCAST128] = "DHCAST128",      [AFP_UAM_DHX2] = "DHX2",
+    [AFP_UAM_GUEST]     = "No User Authent",
+    [AFP_UAM_CLEARTEXT] = "Cleartxt Passwrd",
+    [AFP_UAM_RANDNUM]   = "Randnum Exchange",
+    [AFP_UAM_TWO_WAY]   = "2-Way Randnum",
+    [AFP_UAM_MS1]       = "Microsoft V1.0",
+    [AFP_UAM_MS2]       = "MS2.0",
+    [AFP_UAM_MS3]       = "MS3.0",
+    [AFP_UAM_DHCAST128] = "DHCAST128",
+    [AFP_UAM_DHX2]      = "DHX2",
 };
 
 /// Other spellings servers give: AppleShare's and Netatalk's "2-Way Randnum exchange".
@@ -202,6 +208,10 @@ size_t afp_uam_password_max(afp_uam uam)
         case AFP_UAM_RANDNUM:
         case AFP_UAM_TWO_WAY:
             return 8;
+        case AFP_UAM_MS1:
+            return 14;
+        case AFP_UAM_MS2:
+        case AFP_UAM_MS3:
         case AFP_UAM_DHCAST128:
             return 64;
         case AFP_UAM_DHX2:
@@ -213,8 +223,8 @@ size_t afp_uam_password_max(afp_uam uam)
 
 afp_uam afp_choose_uam(uint32_t offered, uint32_t tried, bool user, size_t password_length)
 {
-    static const afp_uam order[] = {AFP_UAM_DHX2, AFP_UAM_DHCAST128, AFP_UAM_TWO_WAY, AFP_UAM_RANDNUM,
-                                    AFP_UAM_CLEARTEXT};
+    static const afp_uam order[] = {AFP_UAM_DHX2, AFP_UAM_DHCAST128, AFP_UAM_MS3,     AFP_UAM_MS2,
+                                    AFP_UAM_MS1,  AFP_UAM_TWO_WAY,   AFP_UAM_RANDNUM, AFP_UAM_CLEARTEXT};
 
     uint32_t left = offered & ~tried;
 
