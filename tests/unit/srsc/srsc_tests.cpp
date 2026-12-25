@@ -326,4 +326,167 @@ TEST(Srsc, MenuStatement)
     EXPECT_NE(header.find("SAPP_MENU_200"), std::string::npos);
 }
 
+/* ----- COFF object output (D344). */
+
+struct CoffSection
+{
+    std::string name;
+    uint32_t size = 0;
+    uint32_t raw_ptr = 0;
+    uint32_t characteristics = 0;
+    std::vector<uint8_t> data;
+};
+
+static uint16_t rd16(const std::vector<uint8_t> &d, size_t o)
+{
+    return (uint16_t)(d[o] | (d[o + 1] << 8));
+}
+
+static uint32_t rd32(const std::vector<uint8_t> &d, size_t o)
+{
+    return (uint32_t)rd16(d, o) | ((uint32_t)rd16(d, o + 2) << 16);
+}
+
+/** Parses the COFF object header and sections; returns false when malformed. */
+static bool parse_coff(const std::vector<uint8_t> &d, uint16_t &machine, uint32_t &num_symbols,
+                       uint32_t &string_table_size, std::vector<CoffSection> &sections)
+{
+    if(d.size() < 20) return false;
+
+    machine = rd16(d, 0);
+    uint16_t count = rd16(d, 2);
+    uint32_t symtab = rd32(d, 8);
+    num_symbols = rd32(d, 12);
+
+    if(d.size() < 20u + (size_t)count * 40u) return false;
+
+    for(uint16_t i = 0; i < count; i++)
+    {
+        size_t        o = 20u + (size_t)i * 40u;
+        CoffSection   sec;
+        const char   *name = (const char *)&d[o];
+        size_t        len = 0;
+        while(len < 8 && name[len]) len++;
+        sec.name = std::string(name, len);
+        sec.size = rd32(d, o + 16);
+        sec.raw_ptr = rd32(d, o + 20);
+        sec.characteristics = rd32(d, o + 36);
+
+        if(sec.size > 0)
+        {
+            if(sec.raw_ptr + sec.size > d.size()) return false;
+            sec.data.assign(d.begin() + sec.raw_ptr, d.begin() + sec.raw_ptr + sec.size);
+        }
+        sections.push_back(sec);
+    }
+
+    if((size_t)symtab + (size_t)num_symbols * 18u + 4u > d.size()) return false;
+    string_table_size = rd32(d, symtab + num_symbols * 18u);
+    return true;
+}
+
+TEST(Srsc, CoffObjectWithIcon)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    /* The icon file is embedded raw; its content does not need to be a real SVG. */
+    ASSERT_TRUE(write_file(d.file("icon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n"));
+
+    std::string script = "STRINGTABLE 1\n"
+                         "BEGIN\n"
+                         "    1 \"Hello\"\n"
+                         "END\n"
+                         "\n"
+                         "DIALOG 100\n"
+                         "BEGIN\n"
+                         "    BOX 0,0,200,100\n"
+                         "    BUTTON 70,60,60,20,\"&OK\",1\n"
+                         "END\n"
+                         "\n"
+                         "ICON 1 \"" + d.file("icon.svg") + "\"\n";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    /* The COFF run alone: --rsrc is not required when --coff is given. */
+    int rc = run_srsc(d.file("test.srs") + " --coff " + d.file("out.obj"));
+    ASSERT_EQ(rc, 0);
+
+    /* A second run produces the raw section binaries to compare against. */
+    rc = run_srsc(d.file("test.srs") + " --rsrc " + d.file("rsrc.bin") +
+                  " --icon " + d.file("icon.bin"));
+    ASSERT_EQ(rc, 0);
+
+    auto obj = read_binary(d.file("out.obj"));
+    auto rsrc = read_binary(d.file("rsrc.bin"));
+    auto icon = read_binary(d.file("icon.bin"));
+    ASSERT_GT(obj.size(), 0u);
+    ASSERT_GT(rsrc.size(), 0u);
+    ASSERT_GT(icon.size(), 0u);
+
+    uint16_t machine = 0;
+    uint32_t num_symbols = 1, string_table_size = 0;
+    std::vector<CoffSection> sections;
+    ASSERT_TRUE(parse_coff(obj, machine, num_symbols, string_table_size, sections));
+
+    EXPECT_EQ(machine, 0x8664u);           /* AMD64. */
+    EXPECT_EQ(num_symbols, 0u);
+    EXPECT_EQ(string_table_size, 4u);
+    ASSERT_EQ(sections.size(), 2u);
+
+    EXPECT_EQ(sections[0].name, ".rsrc");
+    EXPECT_EQ(sections[1].name, ".icon");
+
+    for(const auto &sec : sections)
+    {
+        EXPECT_EQ(sec.characteristics, 0x40500040u);  /* ALLOC_16 | INITIALIZED_DATA | MEM_READ. */
+        EXPECT_EQ(sec.raw_ptr % 16u, 0u);             /* Section data is 16-byte aligned. */
+    }
+
+    /* The sections carry exactly what --rsrc/--icon write. */
+    EXPECT_EQ(sections[0].data, rsrc);
+    EXPECT_EQ(sections[1].data, icon);
+}
+
+TEST(Srsc, CoffObjectWithoutIcon)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = R"(
+STRINGTABLE 1
+BEGIN
+    1 "Hello"
+END
+)";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    int rc = run_srsc(d.file("test.srs") + " --coff " + d.file("out.obj"));
+    ASSERT_EQ(rc, 0);
+
+    rc = run_srsc(d.file("test.srs") + " --rsrc " + d.file("rsrc.bin"));
+    ASSERT_EQ(rc, 0);
+
+    auto obj = read_binary(d.file("out.obj"));
+    auto rsrc = read_binary(d.file("rsrc.bin"));
+    ASSERT_GT(obj.size(), 0u);
+    ASSERT_GT(rsrc.size(), 0u);
+
+    uint16_t machine = 0;
+    uint32_t num_symbols = 1, string_table_size = 0;
+    std::vector<CoffSection> sections;
+    ASSERT_TRUE(parse_coff(obj, machine, num_symbols, string_table_size, sections));
+
+    /* A script without ICON statements yields only the .rsrc section. */
+    ASSERT_EQ(sections.size(), 1u);
+    EXPECT_EQ(sections[0].name, ".rsrc");
+    EXPECT_EQ(sections[0].data, rsrc);
+}
+
+TEST(Srsc, CoffRejectsMissingScript)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+    EXPECT_NE(run_srsc(d.file("nonexistent.srs") + " --coff " + d.file("out.obj")), 0);
+}
+
 } // namespace
