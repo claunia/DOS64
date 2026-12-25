@@ -110,6 +110,10 @@ EDID      The monitor's maker, model, name, serial number, size and timings,
 SORTDEMO  Six sorting algorithms as bars that move, each move with a low
           tone, timed: a key picks each, T the tones, Esc ends.
           dos64_beep, dos64_sleep, dos64_microseconds, dos64_keyboard_read.
+LIFE      Conway's game of life, its cells set and cleared with the mouse;
+          Space, N, C and R run, step, clear and fill it.
+          dos64_mouse_get_status, dos64_mouse_show, dos64_mouse_hide,
+          dos64_video_wait_retrace.
 BEEP      A test tone of 400 Hz, then a tune, on the PC speaker and the
           sound card at once; BEEP hz [ms] sounds one tone. COMMAND has a
           BEEP of its own: run this one as C:\DEV\SAMPLES\BEEP\BEEP.EXE.

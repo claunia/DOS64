@@ -2525,7 +2525,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [x] `edid`: the monitor's name, maker, sizes and modes, read from its EDID
 - [x] `sortdemo`: six sorting algorithms shown as bars that move, with a tone for each swap, after Microsoft C's
       SORTDEMO
-- [ ] `life`: Conway's game of life in a graphics mode, its cells set with the mouse, after CodeView's tutorial
+- [x] `life`: Conway's game of life in a graphics mode, its cells set with the mouse, after CodeView's tutorial
 
 ### Sound
 

@@ -115,6 +115,9 @@ established, standard and detailed timings, its preferred mode among them, and i
 VGA's 640 by 480 mode of 16 colours, each move sounding a low tone of the bar's length with `dos64_beep`, and each sort
 timed.
 
+`life`:: Conway's game of life in VGA's 320 by 200 mode of 256 colours, a generation at each retrace, its cells set and
+cleared with the mouse's buttons.
+
 `beep`:: A test tone of 400 Hz, then a tune, on the PC speaker and the sound card at once, with `dos64_beep`; `BEEP
 hz milliseconds` sounds one tone of the pitch and length given. As `BEEP` is also one of COMMAND.COM's internal
 commands, which `BEEP\BEEP` runs too, the sample is run by its full name, `C:\DEV\SAMPLES\BEEP\BEEP.EXE`.

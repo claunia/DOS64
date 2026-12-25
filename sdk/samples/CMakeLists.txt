@@ -14,7 +14,8 @@ project(dos64_samples LANGUAGES C CXX)
 
 set(samples
     hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui font terminal editor
-    mouse chaser modes grdemo charts mandel native plasma fire edid sortdemo beep tone resolve tcpecho udpecho httpget
+    mouse chaser modes grdemo charts mandel native plasma fire edid sortdemo life beep tone resolve tcpecho udpecho
+    httpget
     tsrclock
     wordfreq)
 
