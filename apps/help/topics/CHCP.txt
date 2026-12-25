@@ -14,6 +14,10 @@ When NLSFUNC is not installed, CHCP shows "NLSFUNC not installed". When the
 country information file cannot be read, or the code page cannot be used
 for all devices, it says so. Either way it ends with exit code 1.
 
+File names are shown in the active code page: a long name with characters
+it lacks is listed by DIR by its short name, which can be typed, and by its
+long name once CHCP selects a code page that has them.
+
 To change only the display's code page, use MODE CON CP SELECT, which does
 not need NLSFUNC.
 

@@ -9,6 +9,12 @@ layout instead, with the short 8.3 name first and the description from
 DESCRIPT.ION after it (see <DESCRIBE>). /X adds the short names to the
 default layout.
 
+A long name with characters the active code page lacks (Greek names with
+code page 437, for example) is shown by its short name instead, which can
+be typed and finds the file; after CHCP to a code page that has them, the
+long name is shown. TREE, FFIND, ATTRIB and the completion of names with
+Tab do the same.
+
 Hidden and system entries are left out unless /A or /A: selects them.
 The . and .. entries are shown unless /H, /B or /F is given, or the
 attributes chosen leave directories out.

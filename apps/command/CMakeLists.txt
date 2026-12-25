@@ -82,6 +82,8 @@ add_executable(command
     "${shell_library}/src/search.c"
     "${shell_library}/src/select.c"
     "${nls_library}/src/codepages.c"
+    "${nls_library}/src/dbcs.c"
+    "${nls_library}/src/dbcsfile.c"
     "${nls_library}/src/nls.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${nls_library}/include"
                                            "${CMAKE_CURRENT_SOURCE_DIR}")

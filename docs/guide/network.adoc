@@ -1190,8 +1190,8 @@ the drives already connected too.
 * An AFP 2 server's names have at most 31 characters; a longer one is refused as too long.
 * Names are found without regard to case, as the Finder finds them, and each long name has an 8.3 alias for DOS
 programs.
-* A name DOS cannot take, such as one with a slash or the Finder's own Icon file, shows by its alias alone, and a
-character the code page lacks shows as a question mark, as with any long name.
+* A name DOS cannot take, such as one with a slash or the Finder's own Icon file, shows by its alias alone, and a name
+with a character the code page lacks is listed by its alias, as any long name is (see <<concepts-short-names>>).
 
 ==== How a Volume Differs from a Windows Share
 

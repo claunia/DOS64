@@ -143,10 +143,10 @@ static const dos64_time *chosen_time(const dir_options *options, const dos64_fin
                                   : &data->info.modified;
 }
 
-/** The name to show: long or short, in the case asked for. */
+/** The name to show: long or short, in the case asked for; the short one where the code page cannot spell the long. */
 static void shown_name(const dir_options *options, const dos64_find_data *data, bool use_short, char *out, size_t size)
 {
-    snprintf(out, size, "%s", use_short && data->short_name[0] ? data->short_name : data->name);
+    snprintf(out, size, "%s", use_short && data->short_name[0] ? data->short_name : listed_name(data));
 
     for(char *p = out; *p; p++)
         if(options->lower)
@@ -236,10 +236,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
             char path[PATH_BYTES], full[PATH_BYTES];
 
             snprintf(path, sizeof(path), "%s%s", directory, data->name);
-
-            if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
-
-            line(state, "%s", full);
+            line(state, "%s", listed_path(path, full, sizeof(full)));
         }
         else
             line(state, "%s", name);
@@ -284,7 +281,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
     {
         char short_name[sizeof(data->short_name)] = "";
 
-        if(data->short_name[0] && strcmp(data->short_name, data->name))
+        if(data->short_name[0] && strcmp(data->short_name, listed_name(data)))
             shown_name(o, data, true, short_name, sizeof(short_name));
 
         line(state, "%s  %s  %13s  %s%s%s%-*s  %s", date, time, size, sum, o->attributes ? attributes : "",
@@ -542,7 +539,7 @@ static void show_header(dir_state *state, const char *directory, const char *pat
 
     char full[PATH_BYTES];
 
-    if(dos64_truename(directory, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", directory);
+    listed_path(directory, full, sizeof(full));
 
     size_t length = strlen(full);
 
@@ -812,8 +809,10 @@ static void list_name(dir_state *state, const char *name)
         {
             char full[PATH_BYTES];
 
-            if(dos64_truename(directory[0] ? directory : ".", full, sizeof(full)) < 0)
-                snprintf(full, sizeof(full), "%s", directory);
+            if(!directory[0])
+                listed_path(".", full, sizeof(full));
+            else
+                listed_path(directory, full, sizeof(full));
 
             line(state, "%s", "");
             line(state, "    Total for:  %s%s%s", full, full[strlen(full) - 1] == '\\' ? "" : "\\", shown);

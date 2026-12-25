@@ -46,12 +46,8 @@ static void attribute_text(uint8_t attributes, char *out)
     out[5] = '\0';
 }
 
-static const char *full_name(const char *path, char *out, size_t size)
-{
-    if(dos64_truename(path, out, size) < 0) snprintf(out, size, "%s", path);
-
-    return out;
-}
+/** A full name as listings show it: by its aliases where the code page cannot spell its long names. */
+static const char *full_name(const char *path, char *out, size_t size) { return listed_path(path, out, size); }
 
 // ----- ATTRIB
 
@@ -795,9 +791,10 @@ static void tree(tree_state *state, const char *directory, const char *prefix, i
             tree_line(state, "%s%s", extra, full_name(path, full, sizeof(full)));
         }
         else if(state->ascii)
-            tree_line(state, "%s%s%s%s", extra, prefix, last ? "\\---" : "+---", entry->name);
+            tree_line(state, "%s%s%s%s", extra, prefix, last ? "\\---" : "+---", listed_name(entry));
         else
-            tree_line(state, "%s%s%s%s", extra, prefix, last ? "\xC0\xC4\xC4\xC4" : "\xC3\xC4\xC4\xC4", entry->name);
+            tree_line(state, "%s%s%s%s", extra, prefix, last ? "\xC0\xC4\xC4\xC4" : "\xC3\xC4\xC4\xC4",
+                      listed_name(entry));
 
         if((entry->info.attributes & DOS64_ATTR_DIRECTORY) && depth < 64)
         {
@@ -883,7 +880,7 @@ static int cmd_tree(const char *arguments)
         snprintf(directory, sizeof(directory), "%s%s", names[i],
                  length && names[i][length - 1] != '\\' && names[i][length - 1] != ':' ? "\\" : "");
 
-        if(!state.bare) tree_line(&state, "%s", full);
+        if(!state.bare) tree_line(&state, "%s", full_name(names[i], full, sizeof(full)));
 
         tree(&state, directory, "", 0);
     }

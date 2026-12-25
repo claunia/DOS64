@@ -138,6 +138,24 @@ names, see the short ones.
 You may type either name: DOS64 finds the file by its long name or by its short one. To see the short names, list a
 directory with `DIR /X`.
 
+A long name may hold characters the active code page does not have, such as a Greek name while the code page is 437.
+Such a name could not be shown or typed, so DIR, TREE and the other commands that list files show its short name
+instead, which finds the file like any other; DOS programs see it too. With a code page that has those characters, 737
+for Greek (after `COUNTRY 030`, Greece), the long name is shown again:
+
+----
+C:\>DIR /B D:\
+______~1
+Plain.txt
+C:\>TYPE D:\______~1\README.TXT
+Hello
+C:\>COUNTRY 030
+C:\>CHCP 737
+C:\>DIR /B D:\
+Ελληνικά
+Plain.txt
+----
+
 A short name has only capital letters, digits, and these characters: `_ ^ $ ~ ! # % & - { } @ ' ( )`.
 A name that fits these rules, such as `SMITH.DOC`, is its own short name.
 

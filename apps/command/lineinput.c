@@ -226,18 +226,20 @@ static bool completion_start(void)
         {
             do
             {
-                bool directory = data.info.attributes & DOS64_ATTR_DIRECTORY;
+                bool        directory = data.info.attributes & DOS64_ATTR_DIRECTORY;
+                const char *listed    = listed_name(&data);
 
                 if(!strcmp(data.name, ".") || !strcmp(data.name, "..")) continue;
-                if(!shell_wildcard(pattern, data.name)) continue;
+                if(!shell_wildcard(pattern, listed)) continue;
 
                 // At the start of a line, only what can be run, and directories to change to.
-                if(first && !directory && !is_program(data.name)) continue;
+                if(first && !directory && !is_program(listed)) continue;
 
                 char shown[PATH_BYTES];
 
-                // A directory ends with \ at the start of a line, and everywhere with AppendToDir.
-                snprintf(shown, sizeof(shown), "%s%s", data.name,
+                // A directory ends with \ at the start of a line, and everywhere with AppendToDir. A name the code page
+                // cannot spell is completed by its alias, which can be typed.
+                snprintf(shown, sizeof(shown), "%s%s", listed,
                          directory && (first || shell.append_to_directories) ? "\\" : "");
                 add_match(shown);
             } while(dos64_find_next(handle, &data) >= 0);

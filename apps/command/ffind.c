@@ -398,7 +398,7 @@ static void found_file_show(ffind_state *state, found_file *f)
 {
     char full[PATH_BYTES];
 
-    if(dos64_truename(f->path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", f->path);
+    listed_path(f->path, full, sizeof(full));
 
     if(on(state, 'E') || shell.upper_case)
         for(char *c = full; *c; c++) *c = (char)toupper((unsigned char)*c);

@@ -11,7 +11,8 @@ instead, which every printer and code page shows.
 sorted with its subdirectories. /S puts each file's size before it, and
 /T the date and time of its last write (/T:C the creation, /T:A the last
 access). /B shows each entry's full path on a line of its own, without
-the tree lines or the starting directory.
+the tree lines or the starting directory. A name with characters the
+active code page lacks is shown by its short name, as DIR shows it.
 
 Hidden and system directories and files are left out unless /H is given.
 Several starting places may be given; each gets its own tree. A path

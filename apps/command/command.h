@@ -295,6 +295,18 @@ void line_to_utf8(char *line, size_t size);
 char *text_to_utf8(char *text, size_t *length);
 
 /**
+ * The name a listing shows of an entry: its long name, or its 8.3 alias when the active code page does not spell the
+ * long name, which would be shown with ? and could not be typed back, while the alias finds it (D392).
+ */
+const char *listed_name(const dos64_find_data *data);
+
+/**
+ * The full path of @p path as listings show it, in @p out: its truename, with each name the active code page does not
+ * spell given by its 8.3 alias, as listed_name() gives them; @p path itself when it has no truename.
+ */
+const char *listed_path(const char *path, char *out, size_t size);
+
+/**
  * A date in the country's order and separator: 12-06-26 or 06.12.2026; @p blank pads the first number with a blank
  * rather than a zero, as DIR does.
  */
