@@ -49,6 +49,38 @@ Every screen read is kept in `screens.log`. With `SHOTS` set to a directory, the
 PNG files. Once every check has passed, the script deletes its disks in `build/<preset>/lemu/m33-console` and keeps
 `serial.log`, `modem.log` and `screens.log` there; after a failure, they stay, to be examined.
 
+## Video and graphics: `video.sh`
+
+    DEV_DIR=<a staged \DEV with BIN\CLANG.EXE> tests/lemu/m33-samples/video.sh
+
+`DEV_DIR` defaults to this build's `stage/DEV`, which has the tools only in a build with `DOS64_BUILD_LLVM`; another
+checkout's staged `\DEV` serves as well, as the samples' sources and build files come from this build. The script
+takes the screen through QEMU's monitor (`screendump`), measures its colours with Python, and drives the samples with
+`sendkey`, `mouse_move` and `mouse_button`:
+
+1. **Built.** `MAKE` and then `NINJA`, each after the ten programs were deleted, make `MODES`, `GRDEMO`, `CHARTS`,
+   `MANDEL`, `NATIVE`, `PLASMA`, `FIRE`, `EDID`, `SORTDEMO` and `LIFE`.
+2. **EDID** shows the maker's code and product, the timings with their pixel clocks, and with `/D` the bytes, from
+   `00 FF FF FF FF FF FF 00`. **MODES** lists mode 13h as 320x200 of 256 colours, and the display's own mode, 0200h.
+3. **MODES /T** sets every mode in turn, each screen with the frame it draws, ten modes at least.
+4. **GRDEMO** draws in twenty colours at least; its star is flood filled in light magenta and the ellipse around it
+   in blue.
+5. **CHARTS** draws the bars, lines and slices of its three products in light red, light green and light blue.
+6. **MANDEL** draws the set in sixty colours at least, which cycle from one screen to the next; Space stops them, and a
+   click of the left button zooms in, the picture changing.
+7. **NATIVE**, **PLASMA** and **FIRE** move from one screen to the next; NATIVE draws its squares, PLASMA a hundred
+   colours at least, and FIRE red and yellow flames.
+8. **SORTDEMO** starts with its bars shuffled, and Q's quick sort leaves them in order, each one longer than the one
+   above. Its tones, taken from the PC speaker while it sorts (`wavcapture`), stay between 100 and 500 Hz.
+9. **LIFE**'s generations go by; C clears the board, Space stops it, and a drag with the left button sets cells.
+10. Each graphical sample ends with code 0.
+
+The screens stay in `build/<preset>/lemu/m33-video/screens`, as PPM files, with `serial.log`.
+
+Last run on 2026-12-25, in LEMU's QEMU with KVM: all 46 checks as written. OVMF gives no EDID for QEMU's VGA, so EDID
+says so there; its decoding was checked on the EDIDs of two monitors, against edid-decode. SORTDEMO's tones measured
+195 to 470 Hz.
+
 ## Sound, joysticks and other devices: `sound.sh`
 
 ```sh

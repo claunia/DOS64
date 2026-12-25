@@ -259,6 +259,11 @@ the folder (see `tests/lemu/README.md`).
 |           | a WAV file played and one recorded, the piano, no joystick, the USB devices with a mouse plugged in and
 |           | out, the PCI functions named, no Bluetooth, the power, the UEFI variables and SMBIOS; 400 Hz in the WAV
 |           | file QEMU writes
+|           | `tests/lemu/m33-samples/video.sh`: the video samples built in `\DEV\SAMPLES` with MAKE and NINJA and
+|           | run, their screens taken with QEMU's `screendump` and measured by colour, driven with `sendkey` and the
+|           | mouse: every mode MODES /T sets, GRDEMO's fills, CHARTS's colours, MANDEL cycling and zooming at a click,
+|           | NATIVE, PLASMA and FIRE moving, SORTDEMO's bars in order and its tones between 100 and 500 Hz, LIFE's
+|           | cells set with the mouse, EDID and MODES's lists
 
 ### Debugging with LEMU
 
