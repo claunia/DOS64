@@ -165,6 +165,12 @@ extern "C"
     /** The window at @p x, @p y in desktop coordinates, the topmost first; NULL for the desktop. */
     sap_window *sap_window_at(int x, int y);
 
+    /** A window's rectangle, in desktop coordinates. */
+    sap_rect sap_window_rect(const sap_window *w);
+
+    /** Whether a window is visible. */
+    bool sap_window_is_visible(const sap_window *w);
+
     /** The first window in the z-order (the top one), or NULL. */
     sap_window *sap_window_first(void);
 

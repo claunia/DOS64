@@ -83,6 +83,13 @@ struct host_program
     bool         menu_pressed;
     bool         menu_was_down;
 
+    /* Window drag tracking (D402): moving or sizing a window by its title or size box. */
+    sap_window  *drag_window;
+    int          drag_part;       ///< The sap_window_part being dragged.
+    int          drag_start_x, drag_start_y;  ///< Where the drag started, in desktop coordinates.
+    int          drag_orig_x, drag_orig_y;    ///< The window's original position.
+    int          drag_orig_w, drag_orig_h;    ///< The window's original size.
+
     /* Events for the program: keys, mouse, menu picks, redraws (D404). */
     sap_event_queue *program_events;
 
@@ -158,6 +165,10 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->theme = sap_theme_default();
     dos64_video_get_font(16, p->font_data);
     p->font = (sap_bitmap_font){16, p->font_data};
+
+    /* The desktop is the whole screen, in Sapphire pixels (D402). */
+    int sap_w = width / (scale > 1 ? scale : 1), sap_h = height / (scale > 1 ? scale : 1);
+    sap_window_set_desktop((sap_rect){0, 0, sap_w, sap_h});
 
     p->program_events = sap_event_queue_new();
     p->hw_events      = sap_event_queue_new();
@@ -768,7 +779,155 @@ static bool menu_event(host_program *p, const sap_event *e)
     return false;
 }
 
-/* ----- Dialog running (D404). */
+/* ----- Window events and desktop compositing (D402). */
+
+/** Queues a window event for the program (D402). */
+static void queue_window_event(host_program *p, sap_event_kind kind, sap_window *w, sap_rect rect)
+{
+    sap_event e = {0};
+    e.kind   = kind;
+    e.window = w;
+    e.rect   = rect;
+    sap_event_queue_push(p->program_events, &e);
+}
+
+/** Draws the desktop: the background pattern, then every visible window from back to front (D402).
+ *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request. */
+static void draw_desktop(host_program *p)
+{
+    sap_rect desk = sap_window_desktop();
+
+    if(desk.w <= 0 || desk.h <= 0)
+        desk = (sap_rect){0, 0, p->screen_width / (p->screen.scale > 1 ? p->screen.scale : 1),
+                          p->screen_height / (p->screen.scale > 1 ? p->screen.scale : 1)};
+
+    /* The desktop background. */
+    sap_draw_pattern_fill(&p->screen, desk, &p->theme.desktop_pattern, p->theme.desktop_fg, p->theme.desktop_bg);
+
+    /* The windows, from the bottom of the z-order up, so that the top ones overwrite. */
+    int count = 0;
+
+    for(sap_window *w = sap_window_first(); w; w = sap_window_next(w)) count++;
+
+    /* Draws in reverse: the last in the list (the bottom) first. */
+    for(int i = count - 1; i >= 0; i--)
+    {
+        sap_window *w = sap_window_first();
+
+        for(int j = 0; j < i && w; j++) w = sap_window_next(w);
+
+        if(w) sap_window_draw(&p->screen, w, &p->font, &p->theme, i == 0);
+    }
+
+    /* Presents the whole screen. */
+    dos64_rect area = {0, 0, (uint16_t)(p->screen_height - 1), (uint16_t)(p->screen_width - 1)};
+    dos64_video_present(&area);
+}
+
+/** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
+ *  scroll events (D402). Returns true when the event was consumed by the window manager. */
+static bool window_event(host_program *p, const sap_event *e)
+{
+    if(e->kind != SAP_EVENT_MOUSE) return false;
+
+    bool now_down = (e->buttons & SAP_MOUSE_LEFT) != 0;
+    bool is_press = !p->menu_was_down && now_down;
+    bool is_release = p->menu_was_down && !now_down;
+
+    /* Continues a drag in progress. */
+    if(p->drag_window && now_down)
+    {
+        int dx = e->x - p->drag_start_x, dy = e->y - p->drag_start_y;
+
+        if(p->drag_part == SAP_PART_TITLE)
+        {
+            sap_window_move(p->drag_window, p->drag_orig_x + dx, p->drag_orig_y + dy);
+            draw_desktop(p);
+        }
+        else if(p->drag_part == SAP_PART_SIZE)
+        {
+            int nw = p->drag_orig_w + dx, nh = p->drag_orig_h + dy;
+            if(nw < 64) nw = 64;
+            if(nh < 48) nh = 48;
+            sap_window_size(p->drag_window, nw, nh);
+            draw_desktop(p);
+        }
+
+        return true;
+    }
+
+    /* Ends a drag. */
+    if(p->drag_window && is_release)
+    {
+        sap_window *w = p->drag_window;
+        int part = p->drag_part;
+        p->drag_window = NULL;
+        p->drag_part = SAP_PART_NONE;
+
+        if(part == SAP_PART_TITLE)
+            queue_window_event(p, SAP_EVENT_MOVED, w, (sap_rect){0, 0, 0, 0});
+        else if(part == SAP_PART_SIZE)
+            queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
+
+        return true;
+    }
+
+    if(!is_press) return false;
+
+    /* A press: hit-tests the window at the point. */
+    sap_window *w = sap_window_at(e->x, e->y);
+
+    if(!w) return false;  /* The desktop: not consumed. */
+
+    /* Tops the window. */
+    if(sap_window_first() != w)
+    {
+        sap_window_top(w);
+        queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
+        draw_desktop(p);
+    }
+
+    sap_window_part part = sap_window_part_at(w, e->x, e->y);
+
+    switch(part)
+    {
+        case SAP_PART_CLOSE:
+            queue_window_event(p, SAP_EVENT_CLOSED, w, (sap_rect){0, 0, 0, 0});
+            return true;
+
+        case SAP_PART_TITLE:
+        case SAP_PART_SIZE:
+        {
+            p->drag_window = w;
+            p->drag_part = part;
+            p->drag_start_x = e->x;
+            p->drag_start_y = e->y;
+
+            sap_rect wr = sap_window_rect(w);
+            p->drag_orig_x = wr.x;
+            p->drag_orig_y = wr.y;
+            p->drag_orig_w = wr.w;
+            p->drag_orig_h = wr.h;
+            return true;
+        }
+
+        case SAP_PART_UP:
+        case SAP_PART_DOWN:
+        case SAP_PART_PAGE_UP:
+        case SAP_PART_PAGE_DOWN:
+        case SAP_PART_VSLIDER:
+        case SAP_PART_LEFT:
+        case SAP_PART_RIGHT:
+        case SAP_PART_PAGE_LEFT:
+        case SAP_PART_PAGE_RIGHT:
+        case SAP_PART_HSLIDER:
+            queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, 0, 0, 0});
+            return true;
+
+        default:
+            return false;  /* Content and other parts go to the program. */
+    }
+}
 
 static void collect_focusable(sap_object *obj, sap_object **out, int *count, int max)
 {
@@ -1153,7 +1312,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
                 e.y /= scale;
             }
 
-            if(!menu_event(p, &e))
+            /* The window manager gets first pick: close boxes, title drags, scroll bars (D402). */
+            if(!window_event(p, &e) && !menu_event(p, &e))
             {
                 if(e.kind == SAP_EVENT_KEY)
                     sap_event_queue_key(p->program_events, e.key, e.modifiers, e.x, e.y);

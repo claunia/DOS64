@@ -317,6 +317,16 @@ sap_window *sap_window_at(int x, int y)
     return NULL;
 }
 
+sap_rect sap_window_rect(const sap_window *w)
+{
+    return w ? w->r : (sap_rect){0, 0, 0, 0};
+}
+
+bool sap_window_is_visible(const sap_window *w)
+{
+    return w ? w->visible : false;
+}
+
 sap_window *sap_window_first(void) { return windows; }
 
 sap_window *sap_window_next(const sap_window *w) { return w ? w->next : NULL; }
