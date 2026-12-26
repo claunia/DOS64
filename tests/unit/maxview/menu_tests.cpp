@@ -306,32 +306,55 @@ static std::vector<std::pair<int, std::vector<DlgControl>>> dialog_scripts()
         std::string kw = stripped.substr(0, sp);
         DlgControl  c{kw, -1, ""};
 
-        if(kw == "BUTTON" || kw == "CHECK" || kw == "RADIO")
+        if(kw == "BUTTON" || kw == "CHECK" || kw == "RADIO" || kw == "TEXT")
         {
-            /* The value is the number after the label's closing quote. */
+            /* The value is the number after the label's closing quote, when the statement has one;
+             * the search stops at the comment, so a comment's digits are not read as the value. */
             size_t q1 = stripped.find('"');
             size_t q2 = q1 == std::string::npos ? std::string::npos : stripped.find('"', q1 + 1);
 
             if(q2 != std::string::npos)
             {
+                size_t end = stripped.find(';', q2);
+
+                if(end == std::string::npos) end = stripped.size();
+
                 size_t num = stripped.find_first_of("0123456789", q2);
 
-                if(num != std::string::npos) c.value = atoi(stripped.c_str() + num);
+                if(num != std::string::npos && num < end) c.value = atoi(stripped.c_str() + num);
             }
         }
         else if(kw == "FIELD")
         {
-            /* The value is the field's max: the last number before the flags or the comment. */
-            size_t end = stripped.find(';');
+            /* The value is the field's max: the last number before its optional label, the flags or the
+             * comment, read in full. Quoted sections are dropped first, so a label's digits are not read
+             * as the max. */
+            std::string bare;
+            bool        in_quote = false;
 
-            if(end == std::string::npos) end = stripped.size();
+            for(char ch : stripped)
+            {
+                if(ch == '"') { in_quote = !in_quote; continue; }
+                if(!in_quote) bare += ch;
+            }
+
+            size_t end = bare.find(';');
+
+            if(end == std::string::npos) end = bare.size();
 
             size_t num = std::string::npos;
 
             for(size_t i = 0; i < end; i++)
-                if(isdigit((unsigned char)stripped[i])) num = i;
+                if(isdigit((unsigned char)bare[i])) num = i;
 
-            if(num != std::string::npos) c.value = atoi(stripped.c_str() + num);
+            if(num != std::string::npos)
+            {
+                size_t start = num;
+
+                while(start > 0 && isdigit((unsigned char)bare[start - 1])) start--;
+
+                c.value = atoi(bare.c_str() + start);
+            }
         }
 
         size_t semi = stripped.find(';');

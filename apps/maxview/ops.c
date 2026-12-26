@@ -49,19 +49,6 @@
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
-static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
-{
-    obj->next = NULL;
-
-    if(prev)
-        prev->next = obj;
-    else
-        parent->child = obj;
-
-    parent->last = obj;
-}
-
 static void join(char *out, size_t size, const char *path, const char *name)
 {
     size_t n = strlen(path);
@@ -619,7 +606,7 @@ static void file_info(view *v, const char *folder, const item *it)
 
 static void folder_info(view *v, const char *folder, const item *it)
 {
-    static sap_object root, field_obj, text_lines[4], btn_cancel, btn_ok;
+    static sap_object objects[12];
     static sap_field  name;
     static char       lines[4][80], shown[80];
     char              path[PATH_BYTES], when[48], bytes[48];
@@ -637,57 +624,39 @@ static void folder_info(view *v, const char *folder, const item *it)
     snprintf(lines[2], sizeof(lines[2]), "Number of files:   %ld", t.files);
     snprintf(lines[3], sizeof(lines[3]), "Bytes used:        %s", bytes);
 
+    /* The dialog is maxview.srs's DIALOG 109 (D344); the four lines and the name field are patched in,
+     * the field's maximum length coming from the resource. */
+    sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_109, objects, 12);
+
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
+    }
+
+    for(int i = 0; i < 4; i++)
+    {
+        sap_object *line = mv_find(root, 501 + i);
+
+        if(line) line->text = lines[i];
+    }
+
     memset(&name, 0, sizeof(name));
-    name.max = 32;
+
+    sap_object *f = mv_find_kind(root, SAP_OBJ_FIELD);
+
+    if(f)
+    {
+        name.max = (int)f->value; /* the maximum length, from the resource */
+        f->value = (uintptr_t)&name;
+    }
+
     snprintf(name.text, sizeof(name.text), "%s", it->shown);
     name.length = (int)strlen(name.text);
     name.cursor = name.length;
     memcpy(shown, name.text, sizeof(shown));
 
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = "Folder Information / Rename";
-    root.w    = 400;
-    root.h    = 114;
-
-    sap_object *prev = NULL;
-
-    memset(&field_obj, 0, sizeof(field_obj));
-    field_obj.kind  = SAP_OBJ_FIELD;
-    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
-    field_obj.x = 16; field_obj.y = 8; field_obj.w = 360; field_obj.h = 20;
-    field_obj.text  = "Folder name:";
-    field_obj.value = (uintptr_t)&name;
-    link_child(&root, &field_obj, prev); prev = &field_obj;
-
-    for(int i = 0; i < 4; i++)
-    {
-        memset(&text_lines[i], 0, sizeof(text_lines[i]));
-        text_lines[i].kind = SAP_OBJ_TEXT;
-        text_lines[i].x = 16; text_lines[i].y = 36 + i * 18; text_lines[i].h = 16;
-        text_lines[i].text = lines[i];
-        link_child(&root, &text_lines[i], prev); prev = &text_lines[i];
-    }
-
-    memset(&btn_cancel, 0, sizeof(btn_cancel));
-    btn_cancel.kind  = SAP_OBJ_BUTTON;
-    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-    btn_cancel.text  = "&Cancel";
-    btn_cancel.w = 70; btn_cancel.h = 20;
-    btn_cancel.x = 400 - 70 - 70 - 16; btn_cancel.y = 114 - 28;
-    btn_cancel.value = 0;
-    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
-
-    memset(&btn_ok, 0, sizeof(btn_ok));
-    btn_ok.kind  = SAP_OBJ_BUTTON;
-    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    btn_ok.text  = "&OK";
-    btn_ok.w = 60; btn_ok.h = 20;
-    btn_ok.x = 400 - 60 - 8; btn_ok.y = 114 - 28;
-    btn_ok.value = 1;
-    link_child(&root, &btn_ok, prev);
-
-    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
+    if(sap_dialog_run(v->u->g->h, root) != 1) return;
 
     fs_field_name(name.text, shown, it->name, renamed, sizeof(renamed));
     rename_to(v, folder, it->name, renamed);
@@ -696,7 +665,7 @@ static void folder_info(view *v, const char *folder, const item *it)
 
 static void disk_info(view *v, const item *it)
 {
-    static sap_object root, text_lines[6], btn_ok;
+    static sap_object objects[12];
     static char       lines[6][96];
     char              root_path[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'};
     char              used[48], free[48], label[96];
@@ -716,33 +685,23 @@ static void disk_info(view *v, const item *it)
     snprintf(lines[4], sizeof(lines[4]), "Bytes used:        %s", used);
     snprintf(lines[5], sizeof(lines[5]), "Bytes available:   %s", free);
 
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = "Disk Information";
-    root.w    = 400;
-    root.h    = 124;
+    /* The dialog is maxview.srs's DIALOG 110 (D344); the six lines are patched in. */
+    sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_110, objects, 12);
 
-    sap_object *prev = NULL;
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
+    }
 
     for(int i = 0; i < 6; i++)
     {
-        memset(&text_lines[i], 0, sizeof(text_lines[i]));
-        text_lines[i].kind = SAP_OBJ_TEXT;
-        text_lines[i].x = 16; text_lines[i].y = 10 + i * 18; text_lines[i].h = 16;
-        text_lines[i].text = lines[i];
-        link_child(&root, &text_lines[i], prev); prev = &text_lines[i];
+        sap_object *line = mv_find(root, 511 + i);
+
+        if(line) line->text = lines[i];
     }
 
-    memset(&btn_ok, 0, sizeof(btn_ok));
-    btn_ok.kind  = SAP_OBJ_BUTTON;
-    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    btn_ok.text  = "&OK";
-    btn_ok.w = 60; btn_ok.h = 20;
-    btn_ok.x = (400 - 60) / 2; btn_ok.y = 124 - 28;
-    btn_ok.value = 0;
-    link_child(&root, &btn_ok, prev);
-
-    sap_dialog_run(v->u->g->h, &root);
+    sap_dialog_run(v->u->g->h, root);
 }
 
 static void info(view *v)
@@ -841,7 +800,7 @@ static void find_in(const char *folder, const char *pattern, found *f)
 
 static void find(view *v)
 {
-    static sap_object root, field_what, field_drive, text_label, list_obj, btn_cancel, btn_goto, btn_find;
+    static sap_object objects[12];
     static sap_field  what, drive;
     static sap_list   list_state;
     static char       list_text[65536];  /* Newline-separated lines for the list box. */
@@ -849,88 +808,54 @@ static void find(view *v)
     char              root_drive[8];
     const char       *folder = view_folder(v);
 
+    /* The dialog is maxview.srs's DIALOG 111 (D344); the two fields are found by their labels and their
+     * sap_field's patched in (their maximum lengths from the resource), and the list's lines and its
+     * sap_list are patched in too. */
+    sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_111, objects, 12);
+
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
+    }
+
+    sap_object *field_what  = mv_find_label(root, "&File to find:");
+    sap_object *field_drive = mv_find_label(root, "&Drive to search:");
+    sap_object *list_obj    = mv_find_kind(root, SAP_OBJ_LIST);
+
     memset(&what, 0, sizeof(what));
-    what.max = 28;
     snprintf(what.text, sizeof(what.text), "*.*");
     what.length = (int)strlen(what.text);
     what.cursor = what.length;
 
+    if(field_what)
+    {
+        what.max      = (int)field_what->value; /* the maximum length, from the resource */
+        field_what->value = (uintptr_t)&what;
+    }
+
     snprintf(root_drive, sizeof(root_drive), "%c:\\", folder ? folder[0] : 'C');
     memset(&drive, 0, sizeof(drive));
-    drive.max = 3;
     snprintf(drive.text, sizeof(drive.text), "%s", root_drive);
     drive.length = (int)strlen(drive.text);
     drive.cursor = drive.length;
+
+    if(field_drive)
+    {
+        drive.max      = (int)field_drive->value; /* the maximum length, from the resource */
+        field_drive->value = (uintptr_t)&drive;
+    }
 
     memset(&list_state, 0, sizeof(list_state));
     list_state.selected = -1;
     list_state.top = 0;
     list_text[0] = '\0';
 
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = "Find File";
-    root.w    = 432;
-    root.h    = 204;
-
-    sap_object *prev = NULL;
-
-    memset(&field_what, 0, sizeof(field_what));
-    field_what.kind  = SAP_OBJ_FIELD;
-    field_what.flags = SAP_OBJ_FLAG_SELECTABLE;
-    field_what.x = 16; field_what.y = 8; field_what.w = 380; field_what.h = 20;
-    field_what.text  = "&File to find:";
-    field_what.value = (uintptr_t)&what;
-    link_child(&root, &field_what, prev); prev = &field_what;
-
-    memset(&field_drive, 0, sizeof(field_drive));
-    field_drive.kind  = SAP_OBJ_FIELD;
-    field_drive.flags = SAP_OBJ_FLAG_SELECTABLE;
-    field_drive.x = 16; field_drive.y = 34; field_drive.w = 380; field_drive.h = 20;
-    field_drive.text  = "&Drive to search:";
-    field_drive.value = (uintptr_t)&drive;
-    link_child(&root, &field_drive, prev); prev = &field_drive;
-
-    memset(&text_label, 0, sizeof(text_label));
-    text_label.kind = SAP_OBJ_TEXT;
-    text_label.x = 16; text_label.y = 62; text_label.h = 16;
-    text_label.text = "Files Found:";
-    link_child(&root, &text_label, prev); prev = &text_label;
-
-    memset(&list_obj, 0, sizeof(list_obj));
-    list_obj.kind  = SAP_OBJ_LIST;
-    list_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
-    list_obj.x = 16; list_obj.y = 80; list_obj.w = 400; list_obj.h = 116;
-    list_obj.text  = list_text;
-    list_obj.value = (uintptr_t)&list_state;
-    link_child(&root, &list_obj, prev); prev = &list_obj;
-
-    memset(&btn_cancel, 0, sizeof(btn_cancel));
-    btn_cancel.kind  = SAP_OBJ_BUTTON;
-    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-    btn_cancel.text  = "&Cancel";
-    btn_cancel.w = 70; btn_cancel.h = 20;
-    btn_cancel.x = 8; btn_cancel.y = 204 - 28;
-    btn_cancel.value = 0;
-    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
-
-    memset(&btn_goto, 0, sizeof(btn_goto));
-    btn_goto.kind  = SAP_OBJ_BUTTON;
-    btn_goto.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-    btn_goto.text  = "&Go To";
-    btn_goto.w = 70; btn_goto.h = 20;
-    btn_goto.x = 432 - 70 - 70 - 80 - 16; btn_goto.y = 204 - 28;
-    btn_goto.value = 5;
-    link_child(&root, &btn_goto, prev); prev = &btn_goto;
-
-    memset(&btn_find, 0, sizeof(btn_find));
-    btn_find.kind  = SAP_OBJ_BUTTON;
-    btn_find.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    btn_find.text  = "Fi&nd";
-    btn_find.w = 60; btn_find.h = 20;
-    btn_find.x = 432 - 60 - 8; btn_find.y = 204 - 28;
-    btn_find.value = 6;
-    link_child(&root, &btn_find, prev);
+    if(list_obj)
+    {
+        list_obj->text  = list_text;
+        list_obj->value = (uintptr_t)&list_state;
+    }
 
     for(;;)
     {
@@ -948,7 +873,7 @@ static void find(view *v)
             list_text[off] = '\0';
         }
 
-        int r = sap_dialog_run(v->u->g->h, &root);
+        int r = sap_dialog_run(v->u->g->h, root);
 
         if(r == 6)
         {
@@ -1255,7 +1180,7 @@ static void show_contents(view *v)
  */
 static void open_application(view *v, const char *folder, const char *shown, const char *program, const char *given)
 {
-    static sap_object root, text_title, field_obj, btn_cancel, btn_ok;
+    static sap_object objects[8];
     static sap_field  field;
     static char       title[96], initial[80];
     char              command[PATH_BYTES * 2 + 160], listed[PATH_BYTES];
@@ -1278,54 +1203,36 @@ static void open_application(view *v, const char *folder, const char *shown, con
     else
         listed[0] = '\0';
 
+    /* The dialog is maxview.srs's DIALOG 112 (D344); the title line and the parameters field are
+     * patched in, the field's maximum length coming from the resource. */
+    sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_112, objects, 8);
+
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
+    }
+
+    sap_object *text_title = mv_find(root, 521);
+
+    if(text_title) text_title->text = title;
+
     memset(&field, 0, sizeof(field));
-    field.max = 42;
     snprintf(field.text, sizeof(field.text), "%s", listed);
+
+    sap_object *field_obj = mv_find_kind(root, SAP_OBJ_FIELD);
+
+    if(field_obj)
+    {
+        field.max = (int)field_obj->value; /* the maximum length, from the resource */
+        field_obj->value = (uintptr_t)&field;
+    }
+
     field.length = (int)strlen(field.text);
     field.cursor = field.length;
     memcpy(initial, field.text, sizeof(initial));
 
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = "Open Application";
-    root.w    = 470;
-    root.h    = 62;
-
-    sap_object *prev = NULL;
-
-    memset(&text_title, 0, sizeof(text_title));
-    text_title.kind = SAP_OBJ_TEXT;
-    text_title.x = 16; text_title.y = 10; text_title.h = 16;
-    text_title.text = title;
-    link_child(&root, &text_title, prev); prev = &text_title;
-
-    memset(&field_obj, 0, sizeof(field_obj));
-    field_obj.kind  = SAP_OBJ_FIELD;
-    field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
-    field_obj.x = 16; field_obj.y = 34; field_obj.w = 430; field_obj.h = 20;
-    field_obj.text  = "&Parameters:";
-    field_obj.value = (uintptr_t)&field;
-    link_child(&root, &field_obj, prev); prev = &field_obj;
-
-    memset(&btn_cancel, 0, sizeof(btn_cancel));
-    btn_cancel.kind  = SAP_OBJ_BUTTON;
-    btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-    btn_cancel.text  = "&Cancel";
-    btn_cancel.w = 70; btn_cancel.h = 20;
-    btn_cancel.x = 470 - 70 - 70 - 16; btn_cancel.y = 62 - 28;
-    btn_cancel.value = 0;
-    link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
-
-    memset(&btn_ok, 0, sizeof(btn_ok));
-    btn_ok.kind  = SAP_OBJ_BUTTON;
-    btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    btn_ok.text  = "&OK";
-    btn_ok.w = 60; btn_ok.h = 20;
-    btn_ok.x = 470 - 60 - 8; btn_ok.y = 62 - 28;
-    btn_ok.value = 1;
-    link_child(&root, &btn_ok, prev);
-
-    if(sap_dialog_run(v->u->g->h, &root) != 1) return;
+    if(sap_dialog_run(v->u->g->h, root) != 1) return;
 
     fs_field_name(field.text, initial, given, parameters, sizeof(parameters));
     snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"%s%s" : "%s%s%s", program,
@@ -1431,57 +1338,38 @@ void ops_run_item(view *v, const item *it)
 
     // Otherwise, the program to open it with is asked for.
     {
-        static sap_object root, text_title, field_obj, btn_cancel, btn_ok;
+        static sap_object objects[8];
         static sap_field  field;
         static char       title[96];
         char              command[PATH_BYTES + 160], typed[PATH_BYTES];
 
         snprintf(title, sizeof(title), "Document: %.60s", it->shown);
 
+        /* The dialog is maxview.srs's DIALOG 113 (D344); the title line and the program field are
+         * patched in, the field's maximum length coming from the resource. */
+        sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_113, objects, 8);
+
+        if(!root)
+        {
+            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+            return;
+        }
+
+        sap_object *text_title = mv_find(root, 531);
+
+        if(text_title) text_title->text = title;
+
         memset(&field, 0, sizeof(field));
-        field.max = 40;
 
-        memset(&root, 0, sizeof(root));
-        root.kind = SAP_OBJ_BOX;
-        root.text = "Open a File";
-        root.w    = 470;
-        root.h    = 62;
+        sap_object *field_obj = mv_find_kind(root, SAP_OBJ_FIELD);
 
-        sap_object *prev = NULL;
+        if(field_obj)
+        {
+            field.max = (int)field_obj->value; /* the maximum length, from the resource */
+            field_obj->value = (uintptr_t)&field;
+        }
 
-        memset(&text_title, 0, sizeof(text_title));
-        text_title.kind = SAP_OBJ_TEXT;
-        text_title.x = 16; text_title.y = 10; text_title.h = 16;
-        text_title.text = title;
-        link_child(&root, &text_title, prev); prev = &text_title;
-
-        memset(&field_obj, 0, sizeof(field_obj));
-        field_obj.kind  = SAP_OBJ_FIELD;
-        field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
-        field_obj.x = 16; field_obj.y = 34; field_obj.w = 430; field_obj.h = 20;
-        field_obj.text  = "&Program:";
-        field_obj.value = (uintptr_t)&field;
-        link_child(&root, &field_obj, prev); prev = &field_obj;
-
-        memset(&btn_cancel, 0, sizeof(btn_cancel));
-        btn_cancel.kind  = SAP_OBJ_BUTTON;
-        btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-        btn_cancel.text  = "&Cancel";
-        btn_cancel.w = 70; btn_cancel.h = 20;
-        btn_cancel.x = 470 - 70 - 70 - 16; btn_cancel.y = 62 - 28;
-        btn_cancel.value = 0;
-        link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
-
-        memset(&btn_ok, 0, sizeof(btn_ok));
-        btn_ok.kind  = SAP_OBJ_BUTTON;
-        btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-        btn_ok.text  = "&OK";
-        btn_ok.w = 60; btn_ok.h = 20;
-        btn_ok.x = 470 - 60 - 8; btn_ok.y = 62 - 28;
-        btn_ok.value = 1;
-        link_child(&root, &btn_ok, prev);
-
-        if(sap_dialog_run(v->u->g->h, &root) != 1 || !field.length) return;
+        if(sap_dialog_run(v->u->g->h, root) != 1 || !field.length) return;
 
         /* The program typed is in the code page; COMMAND.COM takes UTF-8. */
         fs_typed_text(field.text, typed, sizeof(typed));

@@ -269,3 +269,66 @@ BEGIN
     BUTTON 204,118,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 292,118,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Folder Information / Rename dialog: the four lines (values 501 to 504) and the name field's
+; sap_field (its maximum, 32, from the resource) are patched in.
+DIALOG 109
+BEGIN
+    BOX 0,0,400,114,"Folder Information / Rename"
+    FIELD 16,8,360,20,32,"Folder name:",SELECTABLE
+    TEXT 16,36,0,16,"",501
+    TEXT 16,54,0,16,"",502
+    TEXT 16,72,0,16,"",503
+    TEXT 16,90,0,16,"",504
+    BUTTON 244,86,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 332,86,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Disk Information dialog: the six lines (values 511 to 516) are patched in.
+DIALOG 110
+BEGIN
+    BOX 0,0,400,124,"Disk Information"
+    TEXT 16,10,0,16,"",511
+    TEXT 16,28,0,16,"",512
+    TEXT 16,46,0,16,"",513
+    TEXT 16,64,0,16,"",514
+    TEXT 16,82,0,16,"",515
+    TEXT 16,100,0,16,"",516
+    BUTTON 170,96,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Find File dialog: the two fields are found by their labels and their sap_field's patched in (their
+; maximums, 28 and 3, from the resource), and the list's lines and sap_list are patched in.
+DIALOG 111
+BEGIN
+    BOX 0,0,432,204,"Find File"
+    FIELD 16,8,380,20,28,"&File to find:",SELECTABLE
+    FIELD 16,34,380,20,3,"&Drive to search:",SELECTABLE
+    TEXT 16,62,0,16,"Files Found:"
+    LIST 16,80,400,116,SELECTABLE
+    BUTTON 8,176,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 216,176,70,20,"&Go To",5,SELECTABLE|EXIT
+    BUTTON 364,176,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Open Application dialog: the title line (value 521) and the parameters field's sap_field (its
+; maximum, 42, from the resource) are patched in.
+DIALOG 112
+BEGIN
+    BOX 0,0,470,62,"Open Application"
+    TEXT 16,10,0,16,"",521
+    FIELD 16,34,430,20,42,"&Parameters:",SELECTABLE
+    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Open a File dialog (a document with no program configured for its type): the title line (value 531)
+; and the program field's sap_field (its maximum, 40, from the resource) are patched in.
+DIALOG 113
+BEGIN
+    BOX 0,0,470,62,"Open a File"
+    TEXT 16,10,0,16,"",531
+    FIELD 16,34,430,20,40,"&Program:",SELECTABLE
+    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
