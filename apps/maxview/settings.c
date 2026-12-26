@@ -21,8 +21,8 @@
  * @brief MAXVIEW.INI: the preferences, the windows and the programs list, in the layout of ViewMAX's
  *        VIEWMAX.INI. The colour scheme is not here: the theme is system-wide, kept in SAPPHIRE.INI (D269).
  *
- * [Prefs] has ViewMAX's keys; [Window1] and [Window2] its Tree, View, Sort, Path and Wildcards, and MAXVIEW's Full;
- * [Programs] its lines (apps.c). A # starts a comment, as in VIEWMAX.INI.
+ * [Prefs] has ViewMAX's keys; [Window1], [Window2] and so on its Tree, View, Sort, Path and Wildcards, and
+ * MAXVIEW's Full; [Programs] its lines (apps.c). A # starts a comment, as in VIEWMAX.INI.
  */
 
 #include <ctype.h>
@@ -39,6 +39,15 @@ static bool same(const char *a, const char *b)
         if(toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
 
     return *a == *b;
+}
+
+/** Whether @p a begins with @p b, letter case aside. */
+static bool begins(const char *a, const char *b)
+{
+    for(; *b; a++, b++)
+        if(toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
+
+    return true;
 }
 
 /** ViewMAX's Sort numbers: name, date, size, type. */
@@ -163,17 +172,26 @@ void settings_read(const char *text, size_t length, settings *s)
             else if(same(key, "Sound"))
                 s->prefs.sound = number != 0;
         }
-        else if(same(section, "Window1") || same(section, "Window2"))
+        else if(begins(section, "Window") && section[6] >= '0' && section[6] <= '9')
         {
-            view_state *w = &s->windows[section[6] - '1'];
+            int idx = atoi(section + 6) - 1;
+
+            if(idx < 0 || idx >= VIEW_MAX_WINDOWS) continue;
+
+            view_state *w = &s->windows[idx];
 
             if(!s->have_windows)
             {
                 memset(s->windows, 0, sizeof(s->windows));
-                snprintf(s->windows[0].wildcard, sizeof(s->windows[0].wildcard), "*.*");
-                snprintf(s->windows[1].wildcard, sizeof(s->windows[1].wildcard), "*.*");
+
+                for(int k = 0; k < VIEW_MAX_WINDOWS; k++)
+                    snprintf(s->windows[k].wildcard, sizeof(s->windows[k].wildcard), "*.*");
+
                 s->have_windows = true;
+                s->nwindows     = 0;
             }
+
+            if(idx >= s->nwindows) s->nwindows = idx + 1;
 
             read_window(w, key, value);
         }
@@ -213,7 +231,7 @@ size_t settings_write(const settings *s, char *out, size_t size)
         s->prefs.confirm_deletes, s->prefs.confirm_copies, s->prefs.double_click - 1, s->prefs.confirm_overwrites);
     put(&w, "MenuKind=%d\r\nAutoSave=%d\r\nSound=%d\r\n", s->click_menus, s->prefs.save_on_exit, s->prefs.sound);
 
-    for(int i = 0; i < 2 && s->have_windows; i++)
+    for(int i = 0; i < s->nwindows && s->have_windows; i++)
     {
         const view_state *v    = &s->windows[i];
         int               sort = 0;

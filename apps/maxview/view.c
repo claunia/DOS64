@@ -77,6 +77,8 @@
 #define KEY_ALT_F5    0x6C00
 #define KEY_PLUS      0x4E2B
 #define KEY_MINUS     0x4A2D
+#define KEY_BACKSPACE 0x0E08
+#define KEY_CTRL_N    0x310E
 
 static void present(view *v, sap_rect r)
 {
@@ -136,6 +138,31 @@ static void show_drives(view_window *w)
     load_contents(&w->c);
 }
 
+/** Initializes the window slot @p i as the desktop's windows start: no host window yet, the wildcard and
+ *  the tree's readers set (D253). */
+static void window_slot_init(view *v, int i)
+{
+    view_window *w = &v->win[i];
+
+    memset(w, 0, sizeof(*w));
+    snprintf(w->c.wildcard, sizeof(w->c.wildcard), "*.*");
+    w->tree.list = fs_subfolders;
+    w->tree.show = fs_shown_folder;
+}
+
+/** The rectangle of a window cascaded a step down and right of @p base, kept inside @p desk (D253). */
+static sap_rect cascade_rect(sap_rect desk, sap_rect base)
+{
+    sap_rect r = {base.x + 24, base.y + 24, base.w, base.h};
+
+    if(r.x + r.w > desk.x + desk.w) r.x = desk.x + desk.w - r.w;
+    if(r.y + r.h > desk.y + desk.h) r.y = desk.y + desk.h - r.h;
+    if(r.x < desk.x) r.x = desk.x;
+    if(r.y < desk.y) r.y = desk.y;
+
+    return r;
+}
+
 void view_init(view *v, ui *u)
 {
     memset(v, 0, sizeof(*v));
@@ -143,7 +170,7 @@ void view_init(view *v, ui *u)
     v->full  = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
-    /* The two windows fill the desktop below the menu bar, one over the other (D253). */
+    /* Two windows fill the desktop below the menu bar, one over the other, as ViewMAX starts (D253). */
     sap_rect desk = sap_desktop_rect(u->g->h);
 
     if(desk.w <= 0 || desk.h <= 0)
@@ -152,15 +179,16 @@ void view_init(view *v, ui *u)
     int gap = 8;
     int h   = (desk.h - 3 * gap) / 2;
 
+    v->nwin = 2;
+
+    for(int i = 0; i < v->nwin; i++) window_slot_init(v, i);
+
     v->win[0].r = (sap_rect){desk.x + gap, desk.y + gap, desk.w - 2 * gap, h};
     v->win[1].r = (sap_rect){desk.x + gap, desk.y + 2 * gap + h, desk.w - 2 * gap, h};
 
-    for(int i = 0; i < 2; i++)
-    {
-        snprintf(v->win[i].c.wildcard, sizeof(v->win[i].c.wildcard), "*.*");
-        v->win[i].tree.list = fs_subfolders;
-        v->win[i].tree.show = fs_shown_folder;
-    }
+    /* The bottom window first: new windows go on top, and the top window is the active one (D253). */
+    v->zorder[0] = 1;
+    v->zorder[1] = 0;
 
     char current[VIEW_PATH];
 
@@ -620,13 +648,11 @@ static void draw_window(view *v, int i)
 void view_draw(view *v)
 {
     /* The host draws the desktop's pattern and the windows' frames; this draws the panes' contents and
-     * syncs what the frames show (D253). Both windows share this program's surface, so the lower one is
-     * drawn first: where they overlap, what shows must be the top one's content (D253). */
-    int order[2] = {1 - v->ztop, v->ztop};
-
-    for(int k = 0; k < 2; k++)
+     * syncs what the frames show (D253). All the windows share this program's surface, so they are drawn
+     * bottom to top: where they overlap, what shows must be the top one's content (D253). */
+    for(int k = 0; k < v->nwin; k++)
     {
-        int i = order[k];
+        int i = v->zorder[k];
 
         if(visible(v, i) && v->win[i].sw)
         {
@@ -639,7 +665,7 @@ void view_draw(view *v)
 /** The desktop's window that is @p sw, or -1. */
 static int window_index(const view *v, const sap_window *sw)
 {
-    for(int i = 0; i < 2; i++)
+    for(int i = 0; i < v->nwin; i++)
         if(v->win[i].sw == sw) return i;
 
     return -1;
@@ -650,8 +676,9 @@ void view_windows_open(view *v)
     sap_handle *h = v->u->g->h;
 
     /* The bottom window first: new windows go on top, and the top window is the active one (D253). */
-    for(int i = 1; i >= 0; i--)
+    for(int k = 0; k < v->nwin; k++)
     {
+        int          i = v->zorder[k];
         view_window *w = &v->win[i];
 
         w->sw = sap_window_create(h, window_rect(v, i), "");
@@ -662,9 +689,6 @@ void view_windows_open(view *v)
         sync_window(v, i);
     }
 
-    /* The last window created is the top one (D253). */
-    v->ztop = v->win[0].sw ? 0 : 1;
-
     /* A window the saved state had whole fills the desktop (D253). */
     if(v->full >= 0 && v->win[v->full].sw)
     {
@@ -673,6 +697,81 @@ void view_windows_open(view *v)
     }
 
     view_draw(v);
+}
+
+/** Opens a window showing what the active one shows, cascaded on top of it: File's New Window and Ctrl+N
+ *  (D253). */
+static void window_new(view *v)
+{
+    sap_handle *h = v->u->g->h;
+
+    if(v->nwin >= VIEW_MAX_WINDOWS)
+    {
+        sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
+        return;
+    }
+
+    int          i = v->nwin;
+    view_window *w = &v->win[i];
+    view_window *a = &v->win[v->active];
+
+    window_slot_init(v, i);
+    w->r = cascade_rect(sap_desktop_rect(h), a->r);
+
+    w->sw = sap_window_create(h, w->r, "");
+
+    if(!w->sw) return;
+
+    snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", a->c.wildcard);
+    w->c.text  = a->c.text;
+    w->c.order = a->c.order;
+
+    if(a->c.drives)
+        show_drives(w);
+    else
+    {
+        w->split = a->split;
+        show_folder(w, a->c.path);
+    }
+
+    sap_window_show(h, w->sw, true);
+
+    /* The new window is the top one and takes the selection frame (D253). */
+    v->zorder[v->nwin++] = i;
+    v->active            = i;
+    v->tree_side         = false;
+
+    sync_window(v, i);
+    view_draw(v);
+}
+
+/** Destroys the window @p i: the host's window, its items and tree, and its place in the list; the top
+ *  remaining window takes the selection frame (D253). */
+static void window_remove(view *v, int i)
+{
+    sap_handle  *h = v->u->g->h;
+    view_window *w = &v->win[i];
+    int          old = v->nwin;
+
+    if(w->sw) sap_window_destroy(h, w->sw);
+
+    items_free(&w->c.items);
+    tree_free(&w->tree);
+
+    /* The z-order list loses the window and the indices above it shift down, as the array does. */
+    panes_zorder_remove(v->zorder, &v->nwin, i);
+    memmove(&v->win[i], &v->win[i + 1], (size_t)(old - i - 1) * sizeof(v->win[0]));
+    memset(&v->win[v->nwin], 0, sizeof(v->win[0]));
+
+    v->active = panes_index_after_remove(v->active, i);
+    v->full   = panes_index_after_remove(v->full, i);
+
+    if(v->active < 0)
+    {
+        /* The active window closed: the top remaining one takes the frame. */
+        v->active    = v->zorder[v->nwin - 1];
+        v->tree_side = false;
+    }
 }
 
 void view_window_event(view *v, const sap_event *e)
@@ -703,13 +802,17 @@ void view_window_event(view *v, const sap_event *e)
             /* The topped window takes the selection frame, as a press in it does (D253). */
             v->active    = i;
             v->tree_side = false;
-            v->ztop      = i;
+            panes_zorder_top(v->zorder, v->nwin, i);
             view_draw(v);
             break;
 
         case SAP_EVENT_CLOSED:
-            /* The close box and Alt+F4 go up a level, as ViewMAX's did (D253). */
-            close_level(w);
+            /* The close box and Alt+F4 destroy the window; the last one goes up a level instead, so the
+             * desktop is never empty (D253). View's Close goes up a level in any window. */
+            if(v->nwin > 1)
+                window_remove(v, i);
+            else
+                close_level(w);
             view_draw(v);
             break;
 
@@ -1024,10 +1127,10 @@ static bool contents_key(view *v, view_window *w, const event *e)
 /** Moves the frame to the next window or half, as Tab does, or the previous one. */
 static void next_place(view *v, int step)
 {
-    // The places in turn: the top window's tree and contents, the bottom's.
-    int places[4][2], n = 0, at = 0;
+    // The places in turn: each window's tree and contents, in the windows' order.
+    int places[2 * VIEW_MAX_WINDOWS][2], n = 0, at = 0;
 
-    for(int i = 0; i < 2; i++)
+    for(int i = 0; i < v->nwin; i++)
     {
         if(!visible(v, i)) continue;
 
@@ -1126,8 +1229,11 @@ static const uint16_t arrow_pointer[32] = {0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03F
 /** Where icons dropped at @p x, @p y are copied: a folder or drive icon there, else the folder of the window there. */
 static bool drop_target(view *v, int x, int y, char *out, size_t size)
 {
-    for(int i = 0; i < 2; i++)
+    /* The topmost window under the pointer takes the drop (D253). */
+    for(int k = v->nwin - 1; k >= 0; k--)
     {
+        int i = v->zorder[k];
+
         if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), x, y)) continue;
 
         view_window *w = &v->win[i];
@@ -1288,14 +1394,18 @@ static bool press(view *v, const event *e)
 {
     int i = -1;
 
-    /* The host names the window; without one (the desktop, or an old host), hit-tests the windows' places. */
+    /* The host names the window; without one (the desktop, or an old host), hit-tests the windows' places,
+     * topmost first (D253). */
     if(e->window)
-        for(int k = 0; k < 2; k++)
+        for(int k = 0; k < v->nwin; k++)
             if(v->win[k].sw == e->window) i = k;
 
     if(i < 0)
-        for(int k = 0; k < 2; k++)
-            if(visible(v, k) && sap_rect_contains(window_rect(v, k), e->x, e->y)) { i = k; break; }
+        for(int k = v->nwin - 1; k >= 0; k--)
+        {
+            int j = v->zorder[k];
+            if(visible(v, j) && sap_rect_contains(window_rect(v, j), e->x, e->y)) { i = j; break; }
+        }
 
     if(i < 0) return false;
 
@@ -1336,6 +1446,13 @@ bool view_event(view *v, const event *e)
         next_place(v, -1);
     else if(e->key == KEY_F5)
         refresh(w);
+    else if(e->key == KEY_BACKSPACE)
+        /* Backspace goes up a level, as View's Close does (D253). */
+        close_level(w);
+    else if(e->key == KEY_CTRL_N ||
+            ((e->shift & INPUT_CTRL) && ((e->key & 0xFF) == 'n' || (e->key & 0xFF) == 'N')))
+        /* Ctrl+N opens a window, as File's New Window does (D253). */
+        window_new(v);
     /* Alt+F4 and Alt+F5 are the host's: they close and zoom the top window and arrive as SAP_EVENT_CLOSED
      * and SAP_EVENT_SIZED (D253). */
     else if(w->split && v->tree_side)
@@ -1397,6 +1514,9 @@ void view_command(view *v, int command)
 
     switch(command)
     {
+        case CMD_NEWWINDOW:
+            window_new(v);
+            break;
         case CMD_CLOSE:
             close_level(w);
             break;
@@ -1440,7 +1560,7 @@ void view_command(view *v, int command)
 
 void view_refresh_all(view *v)
 {
-    for(int i = 0; i < 2; i++) refresh(&v->win[i]);
+    for(int i = 0; i < v->nwin; i++) refresh(&v->win[i]);
 }
 
 int view_chosen(view *v, item **out, int max)
@@ -1463,9 +1583,19 @@ const char *view_folder(view *v) { return v->win[v->active].c.drives ? NULL : v-
 
 const char *view_other_folder(view *v)
 {
-    view_window *w = &v->win[1 - v->active];
+    /* The topmost window but the active one (D253). */
+    for(int k = v->nwin - 1; k >= 0; k--)
+    {
+        int i = v->zorder[k];
 
-    return w->c.drives ? NULL : w->c.path;
+        if(i == v->active) continue;
+
+        view_window *w = &v->win[i];
+
+        return w->c.drives ? NULL : w->c.path;
+    }
+
+    return NULL;
 }
 
 void view_go_to(view *v, const char *folder, const char *name)
@@ -1499,9 +1629,11 @@ int view_icon_set(const view *v, const item *it)
     return set == APPS_GENERIC ? ICONS_GENERIC : set;
 }
 
-void view_save_state(const view *v, view_state out[2])
+int view_save_state(const view *v, view_state *out, int max)
 {
-    for(int i = 0; i < 2; i++)
+    int n = v->nwin < max ? v->nwin : max;
+
+    for(int i = 0; i < n; i++)
     {
         const view_window *w = &v->win[i];
 
@@ -1510,13 +1642,39 @@ void view_save_state(const view *v, view_state out[2])
         snprintf(out[i].path, sizeof(out[i].path), "%s", w->c.path);
         snprintf(out[i].wildcard, sizeof(out[i].wildcard), "%s", w->c.wildcard);
     }
+
+    return n;
 }
 
-void view_load_state(view *v, const view_state in[2])
+void view_load_state(view *v, const view_state *in, int count)
 {
     v->full = -1;
 
-    for(int i = 0; i < 2; i++)
+    if(count < 1) count = 1;
+    if(count > VIEW_MAX_WINDOWS) count = VIEW_MAX_WINDOWS;
+
+    /* No host windows exist yet: the list grows or shrinks to the saved count, and the host's windows are
+     * opened afterwards, in view_windows_open (D253). */
+    while(v->nwin > count)
+    {
+        v->nwin--;
+        items_free(&v->win[v->nwin].c.items);
+        tree_free(&v->win[v->nwin].tree);
+        memset(&v->win[v->nwin], 0, sizeof(v->win[0]));
+    }
+
+    sap_rect desk = sap_desktop_rect(v->u->g->h);
+
+    while(v->nwin < count)
+    {
+        sap_rect base = v->nwin ? v->win[v->nwin - 1].r : desk;
+
+        window_slot_init(v, v->nwin);
+        v->win[v->nwin].r = cascade_rect(desk, base);
+        v->nwin++;
+    }
+
+    for(int i = 0; i < v->nwin; i++)
     {
         view_window *w = &v->win[i];
 
@@ -1540,6 +1698,9 @@ void view_load_state(view *v, const view_state in[2])
         else
             show_drives(w);
     }
+
+    /* The first window on top, as view_init leaves them (D253). */
+    for(int k = 0; k < v->nwin; k++) v->zorder[k] = v->nwin - 1 - k;
 
     if(v->full >= 0) v->active = v->full;
 }

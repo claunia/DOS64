@@ -59,6 +59,47 @@ extern "C"
         return full == i ? -1 : full;
     }
 
+    /** Moves window @p i to the top of a z-order list of @p n window indices, bottom to top (D253). */
+    static inline void panes_zorder_top(int *zorder, int n, int i)
+    {
+        int at = 0;
+
+        while(at < n && zorder[at] != i) at++;
+
+        if(at == n) return;
+
+        for(int k = at; k < n - 1; k++) zorder[k] = zorder[k + 1];
+
+        zorder[n - 1] = i;
+    }
+
+    /** Removes window @p i from a z-order list of @p n window indices, bottom to top: the windows above it
+     *  in the array shift down one and the list's new length goes back in @p n (D253). */
+    static inline void panes_zorder_remove(int *zorder, int *n, int i)
+    {
+        int at = 0;
+
+        while(at < *n && zorder[at] != i) at++;
+
+        if(at == *n) return;
+
+        for(int k = at; k < *n - 1; k++) zorder[k] = zorder[k + 1];
+
+        (*n)--;
+
+        for(int k = 0; k < *n; k++)
+            if(zorder[k] > i) zorder[k]--;
+    }
+
+    /** An index's fix-up after the window @p removed leaves the array: -1 when it was that window, else the
+     *  index shifted down when it was above it (D253). */
+    static inline int panes_index_after_remove(int idx, int removed)
+    {
+        if(idx == removed) return -1;
+
+        return idx > removed ? idx - 1 : idx;
+    }
+
 #ifdef __cplusplus
 }
 #endif

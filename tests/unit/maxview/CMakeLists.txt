@@ -83,3 +83,18 @@ target_include_directories(maxview_icons_tests PRIVATE "${maxview}" "${sdk}/sapp
 target_compile_definitions(maxview_icons_tests PRIVATE MAXVIEW_DIR="${maxview}"
                                                        MAXVIEW_RES_BIN="${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin")
 add_dependencies(maxview_icons_tests maxview_res_header)
+
+# MAXVIEW.INI's windows list: any number of [WindowN] sections read and written back (D253). settings.c
+# needs the programs list (apps.c), which asks items.c about names; items.c reads its texts from
+# STRINGTABLE 1 (mvstrings.c), so the test generates maxview_res.h like the items tests do.
+dos64_add_unit_test(maxview_settings_tests SOURCES settings_windows_tests.cpp
+                    "${maxview}/settings.c"
+                    "${maxview}/apps.c"
+                    "${maxview}/items.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_settings_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
+                                                          "${PROJECT_SOURCE_DIR}/lib/nls/include"
+                                                          "${sdk}/sapphire/include"
+                                                          "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_settings_tests maxview_res_header)

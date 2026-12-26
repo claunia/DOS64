@@ -128,11 +128,13 @@ BEGIN
 96 "application" ; MV_STR_CONFIGURE_APP_LABEL
 97 "files" ; MV_STR_CONFIGURE_FILES_LABEL
 98 "Application name:  %-8.40s  %s%s" ; MV_STR_CONFIGURE_NAME_FMT
+99 "MAXVIEW cannot open more windows." ; MV_STR_TOO_MANY_WINDOWS
 END
 
 MENU 1
 BEGIN
 "&File"
+    "New &Window",33 ; CMD_NEWWINDOW
     "&Open/Run...",1 ; CMD_OPEN
     "&Show contents",2 ; CMD_SHOW
     "Fi&nd...",3 ; CMD_FIND

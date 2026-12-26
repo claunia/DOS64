@@ -39,7 +39,8 @@ extern "C"
         view_prefs   prefs;
         bool         click_menus;
         bool         have_windows;  ///< The file gave the windows.
-        view_state   windows[2];
+        int          nwindows;      ///< How many of windows[] the file gave.
+        view_state   windows[VIEW_MAX_WINDOWS];
         app_list    *apps;     ///< Replaced when the file has a [Programs] section.
     } settings;
 

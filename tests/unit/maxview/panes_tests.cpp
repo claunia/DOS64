@@ -19,7 +19,8 @@
 /**
  * @file panes_tests.cpp
  * @brief Unit tests for the pure rules of MAXVIEW's panes under the host's windows (D253): which pane the
- *        scroll bars drive, what a scroll event moves, and which window fills the desktop.
+ *        scroll bars drive, what a scroll event moves, which window fills the desktop, and how the z-order
+ *        list tracks the windows opened, topped and closed.
  */
 
 #include <gtest/gtest.h>
@@ -73,6 +74,66 @@ TEST(MaxviewPanes, SizedWindowFillsTheDesktop)
     /* Another window sized: the filled one is unchanged. */
     EXPECT_EQ(panes_full_after(desk, own, 0, 1), 0);
     EXPECT_EQ(panes_full_after(desk, own, -1, 1), -1);
+}
+
+TEST(MaxviewPanes, ToppingMovesTheWindowToTheTopOfTheZOrder)
+{
+    /* Three windows, bottom to top: 0, 1, 2. */
+    int zorder[3] = {0, 1, 2};
+
+    /* Topping the bottom one leaves the others in their order. */
+    panes_zorder_top(zorder, 3, 0);
+    EXPECT_EQ(zorder[0], 1);
+    EXPECT_EQ(zorder[1], 2);
+    EXPECT_EQ(zorder[2], 0);
+
+    /* Topping the one already on top changes nothing. */
+    panes_zorder_top(zorder, 3, 0);
+    EXPECT_EQ(zorder[0], 1);
+    EXPECT_EQ(zorder[1], 2);
+    EXPECT_EQ(zorder[2], 0);
+
+    /* Topping the middle one. */
+    panes_zorder_top(zorder, 3, 1);
+    EXPECT_EQ(zorder[0], 2);
+    EXPECT_EQ(zorder[1], 0);
+    EXPECT_EQ(zorder[2], 1);
+
+    /* A window not in the list changes nothing. */
+    panes_zorder_top(zorder, 3, 7);
+    EXPECT_EQ(zorder[0], 2);
+    EXPECT_EQ(zorder[1], 0);
+    EXPECT_EQ(zorder[2], 1);
+}
+
+TEST(MaxviewPanes, ClosingRemovesTheWindowAndShiftsTheIndicesAboveIt)
+{
+    /* Three windows, bottom to top: 0, 1, 2; the middle one closes. */
+    int zorder[3] = {0, 1, 2};
+    int n         = 3;
+
+    panes_zorder_remove(zorder, &n, 1);
+    EXPECT_EQ(n, 2);
+    EXPECT_EQ(zorder[0], 0);
+    EXPECT_EQ(zorder[1], 1);  // was 2, shifted down
+
+    /* The bottom one closes. */
+    panes_zorder_remove(zorder, &n, 0);
+    EXPECT_EQ(n, 1);
+    EXPECT_EQ(zorder[0], 0);  // was 1, shifted down
+
+    /* A window not in the list changes nothing. */
+    panes_zorder_remove(zorder, &n, 5);
+    EXPECT_EQ(n, 1);
+    EXPECT_EQ(zorder[0], 0);
+}
+
+TEST(MaxviewPanes, IndicesAfterARemoval)
+{
+    EXPECT_EQ(panes_index_after_remove(1, 1), -1);  // the removed window itself
+    EXPECT_EQ(panes_index_after_remove(0, 1), 0);   // below it: unchanged
+    EXPECT_EQ(panes_index_after_remove(2, 1), 1);   // above it: shifted down
+    EXPECT_EQ(panes_index_after_remove(-1, 1), -1); // no window: unchanged
 }
 
 }  // namespace

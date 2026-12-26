@@ -142,6 +142,7 @@ enum
     MV_STR_CONFIGURE_APP_LABEL = 96,
     MV_STR_CONFIGURE_FILES_LABEL = 97,
     MV_STR_CONFIGURE_NAME_FMT = 98,
+    MV_STR_TOO_MANY_WINDOWS   = 99,
 
     MV_STR_COUNT /**< The number of slots of mv_strings. */
 };

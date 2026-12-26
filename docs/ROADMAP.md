@@ -2716,6 +2716,12 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       browser), each format named and the receiving program choosing by order of preference
 - [x] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
+- [x] MAXVIEW's window list is dynamic (D253): up to 32 windows open at once, not ViewMAX's fixed two. File's New
+      Window (Ctrl+N) opens a window showing what the active one shows, cascaded on top of it; double-click and
+      Enter on a folder or drive navigate the same window in place; the close box and Alt+F4 destroy the window,
+      and the last one goes up a level instead, so the desktop is never empty; Backspace and View's Close go up a
+      level; Tab cycles through all the windows' panes; Save preferences keeps every window in MAXVIEW.INI
+      ([Window1] to [WindowN]), and the next start restores them
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file

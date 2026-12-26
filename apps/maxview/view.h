@@ -18,7 +18,7 @@
  */
 /**
  * @file view.h
- * @brief MAXVIEW's desktop: its two windows, each the drives or a folder, split into a tree and the folder or not.
+ * @brief MAXVIEW's desktop: its windows, each the drives or a folder, split into a tree and the folder or not.
  */
 
 #ifndef MAXVIEW_VIEW_H
@@ -34,6 +34,8 @@
 #include <sapphire/window.h>
 
 #define VIEW_PATH 512
+
+#define VIEW_MAX_WINDOWS 32  ///< The most windows the desktop keeps open at once.
 
 #include "peicon.h"
 
@@ -85,10 +87,11 @@ typedef struct
 typedef struct
 {
     ui             *u;
-    view_window     win[2];
+    view_window     win[VIEW_MAX_WINDOWS];
+    int             nwin;       ///< How many of win[] are open.
+    int             zorder[VIEW_MAX_WINDOWS];  ///< The open windows' indices, bottom to top (D253).
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
-    int             ztop;       ///< The window on top of the other (D253).
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
@@ -113,7 +116,7 @@ typedef struct
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
 void view_init(view *v, ui *u);
 
-/** Opens the host's windows for the desktop's two, once the saved state is loaded (D253): the host draws
+/** Opens the host's windows for the desktop's, once the saved state is loaded (D253): the host draws
  *  their frames, tracks their drags and sends their events; a window the state had whole is zoomed. */
 void view_windows_open(view *v);
 
@@ -129,7 +132,7 @@ bool view_event(view *v, const event *e);
 /** Carries out a View menu command. */
 void view_command(view *v, int command);
 
-/** Reads both windows' folders again, as after something changed them. */
+/** Reads the open windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);
 
 /** The items File's commands act on: those selected in the active window, else the one in its selection frame; none
@@ -139,17 +142,18 @@ int view_chosen(view *v, item **out, int max);
 /** The folder the active window shows, or NULL when it shows the drives. */
 const char *view_folder(view *v);
 
-/** The other window's folder, where Copy copies to, or NULL. */
+/** The topmost other window's folder, where Copy copies to, or NULL. */
 const char *view_other_folder(view *v);
 
 /** Shows @p folder in the active window, its item @p name in the selection frame and selected. */
 void view_go_to(view *v, const char *folder, const char *name);
 
-/** The windows' states, for Save preferences. */
-void view_save_state(const view *v, view_state out[2]);
+/** The windows' states, for Save preferences; how many were written, at most @p max. */
+int view_save_state(const view *v, view_state *out, int max);
 
-/** Shows what the windows' states say; a folder that cannot be read, as a drive with no diskette, gives the drives. */
-void view_load_state(view *v, const view_state in[2]);
+/** Shows what the windows' states say, growing or shrinking the list to @p count; a folder that cannot be
+ *  read, as a drive with no diskette, gives the drives. No host windows exist yet when this is called. */
+void view_load_state(view *v, const view_state *in, int count);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

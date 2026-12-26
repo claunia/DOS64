@@ -289,14 +289,14 @@ static void load_settings(ui *u)
     u->click_menus = s.click_menus;
     set_double_click(s.prefs.double_click);
 
-    if(s.have_windows) view_load_state(&desktop, s.windows);
+    if(s.have_windows) view_load_state(&desktop, s.windows, s.nwindows);
 }
 
 static bool save_settings(ui *u)
 {
     settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .have_windows = true,
                   .apps = &programs};
-    view_save_state(&desktop, s.windows);
+    s.nwindows = view_save_state(&desktop, s.windows, VIEW_MAX_WINDOWS);
 
     static char text[65536];
     size_t      length = settings_write(&s, text, sizeof(text));
@@ -404,7 +404,7 @@ static bool dispatch_command(ui *u, int command)
 
         case CMD_CLOSE: case CMD_RESIZE: case CMD_REFRESH: case CMD_TREE:
         case CMD_TEXT: case CMD_ICONS: case CMD_NAME: case CMD_TYPE:
-        case CMD_SIZE: case CMD_DATE: case CMD_WILDCARDS:
+        case CMD_SIZE: case CMD_DATE: case CMD_WILDCARDS: case CMD_NEWWINDOW:
             view_command(&desktop, command);
             break;
 
