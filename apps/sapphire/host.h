@@ -197,6 +197,9 @@ extern "C"
     void host_window_move(host_program *p, void *w, int x, int y);
     void host_window_size(host_program *p, void *w, int width, int height);
     void host_window_set_title(host_program *p, void *w, const char *title);
+    void host_window_set_info(host_program *p, void *w, const char *info);
+    void host_window_set_vscroll(host_program *p, void *w, int total, int visible, int first);
+    void host_window_set_hscroll(host_program *p, void *w, int total, int visible, int first);
     void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height);
 
     /* ----- Draw target (D402). */

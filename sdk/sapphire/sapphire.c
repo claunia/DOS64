@@ -406,6 +406,24 @@ void sap_window_set_title(sap_handle *h, sap_window *w, const char *title)
     h->api->window_set_title(h->api->ctx, w, title);
 }
 
+void sap_window_set_info(sap_handle *h, sap_window *w, const char *info)
+{
+    if(!h || !h->api->window_set_info) return;
+    h->api->window_set_info(h->api->ctx, w, info);
+}
+
+void sap_window_set_vscroll(sap_handle *h, sap_window *w, sap_scroll scroll)
+{
+    if(!h || !h->api->window_set_vscroll) return;
+    h->api->window_set_vscroll(h->api->ctx, w, scroll);
+}
+
+void sap_window_set_hscroll(sap_handle *h, sap_window *w, sap_scroll scroll)
+{
+    if(!h || !h->api->window_set_hscroll) return;
+    h->api->window_set_hscroll(h->api->ctx, w, scroll);
+}
+
 sap_rect sap_window_content(sap_handle *h, sap_window *w)
 {
     if(!h || !h->api->window_content) return (sap_rect){0, 0, 0, 0};

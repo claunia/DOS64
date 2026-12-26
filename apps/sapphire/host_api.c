@@ -324,6 +324,21 @@ static void api_window_set_title(void *ctx, sap_window *w, const char *title)
     host_window_set_title((host_program *)ctx, w, title);
 }
 
+static void api_window_set_info(void *ctx, sap_window *w, const char *info)
+{
+    host_window_set_info((host_program *)ctx, w, info);
+}
+
+static void api_window_set_vscroll(void *ctx, sap_window *w, sap_scroll scroll)
+{
+    host_window_set_vscroll((host_program *)ctx, w, scroll.total, scroll.visible, scroll.first);
+}
+
+static void api_window_set_hscroll(void *ctx, sap_window *w, sap_scroll scroll)
+{
+    host_window_set_hscroll((host_program *)ctx, w, scroll.total, scroll.visible, scroll.first);
+}
+
 static sap_rect api_window_content(void *ctx, sap_window *w)
 {
     sap_rect r = {0, 0, 0, 0};
@@ -572,6 +587,9 @@ void host_api_init(sap_host_api *api, void *ctx)
 
     api->file_selector = api_file_selector;
     api->exec          = api_exec;
+    api->window_set_info    = api_window_set_info;
+    api->window_set_vscroll = api_window_set_vscroll;
+    api->window_set_hscroll = api_window_set_hscroll;
 }
 
 /* ----- The program's coroutine (D253). */

@@ -128,8 +128,14 @@ extern "C"
     /** Sets a window's title. */
     void sap_window_set_title(sap_window *w, const char *title);
 
+    /** The window's title, NULL for none. */
+    const char *sap_window_title(const sap_window *w);
+
     /** Sets a window's information line; NULL for none. */
     void sap_window_set_info(sap_window *w, const char *info);
+
+    /** The window's information line, NULL for none. */
+    const char *sap_window_info(const sap_window *w);
 
     /** Shows or hides a window's close box. */
     void sap_window_set_close(sap_window *w, bool close);

@@ -610,6 +610,26 @@ int host_exec(host_program *p, const char *path)
     return g_return_int;
 }
 
+void host_window_set_info(host_program *p, void *w, const char *info)
+{
+    record("host_window_set_info", p);
+    g_call.ptrs = {w, info};
+}
+
+void host_window_set_vscroll(host_program *p, void *w, int total, int visible, int first)
+{
+    record("host_window_set_vscroll", p);
+    g_call.ptrs = {w};
+    g_call.ints = {total, visible, first};
+}
+
+void host_window_set_hscroll(host_program *p, void *w, int total, int visible, int first)
+{
+    record("host_window_set_hscroll", p);
+    g_call.ptrs = {w};
+    g_call.ints = {total, visible, first};
+}
+
 void host_program_finished(host_program *p, int exit_code)
 {
     record("host_program_finished", p);
@@ -1304,6 +1324,33 @@ TEST_F(HostApiTest, ExecPassesPathThrough)
     EXPECT_EQ(g_call.name, "host_exec");
     EXPECT_EQ(g_call.ctx, &ctx_sentinel);
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "WINDEMO.APP");
+}
+
+TEST_F(HostApiTest, WindowSetInfoPassesThrough)
+{
+    sap_window *w = reinterpret_cast<sap_window *>(0x1234);
+    api.window_set_info(api.ctx, w, "3 files");
+    EXPECT_EQ(g_call.name, "host_window_set_info");
+    EXPECT_EQ(g_call.ptrs[0], (void *)w);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "3 files");
+}
+
+TEST_F(HostApiTest, WindowSetVscrollPassesFieldsThrough)
+{
+    sap_window *w = reinterpret_cast<sap_window *>(0x1234);
+    api.window_set_vscroll(api.ctx, w, (sap_scroll){100, 20, 5});
+    EXPECT_EQ(g_call.name, "host_window_set_vscroll");
+    EXPECT_EQ(g_call.ptrs[0], (void *)w);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{100, 20, 5}));
+}
+
+TEST_F(HostApiTest, WindowSetHscrollPassesFieldsThrough)
+{
+    sap_window *w = reinterpret_cast<sap_window *>(0x1234);
+    api.window_set_hscroll(api.ctx, w, (sap_scroll){256, 80, 12});
+    EXPECT_EQ(g_call.name, "host_window_set_hscroll");
+    EXPECT_EQ(g_call.ptrs[0], (void *)w);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{256, 80, 12}));
 }
 
 }  // namespace

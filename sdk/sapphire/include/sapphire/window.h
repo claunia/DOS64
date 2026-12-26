@@ -61,6 +61,16 @@ extern "C"
     /** Sets a window's title. */
     void sap_window_set_title(sap_handle *h, sap_window *w, const char *title);
 
+    /** Sets the window's information line, under its title bar; NULL or empty for none. */
+    void sap_window_set_info(sap_handle *h, sap_window *w, const char *info);
+
+    /** Sets what the window's vertical scroll bar shows; the host draws the slider and sends
+     *  SAP_EVENT_SCROLLED when the user drags it. */
+    void sap_window_set_vscroll(sap_handle *h, sap_window *w, sap_scroll scroll);
+
+    /** Sets what the window's horizontal scroll bar shows. */
+    void sap_window_set_hscroll(sap_handle *h, sap_window *w, sap_scroll scroll);
+
     /** Where a window shows its contents, in the window's coordinates. */
     sap_rect sap_window_content(sap_handle *h, sap_window *w);
 

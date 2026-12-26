@@ -62,6 +62,13 @@ extern "C"
         int x, y, w, h;
     } sap_rect;
 
+    /** What a scroll bar shows: @p first of @p total lines, @p visible at once. Mirrors the host's
+     *  sap_scroll field for field (D403). */
+    typedef struct
+    {
+        int total, visible, first;
+    } sap_scroll;
+
     /** A point. */
     typedef struct
     {
@@ -401,6 +408,15 @@ extern "C"
          * Returns 0 when the program was started, -1 when the image could not be loaded or started.
          */
         int (*exec)(void *ctx, const char *path);
+
+        /** Sets the window's information line, under its title bar; NULL or empty for none (D402). */
+        void (*window_set_info)(void *ctx, sap_window *w, const char *info);
+
+        /** Sets what the window's vertical scroll bar shows (D402). */
+        void (*window_set_vscroll)(void *ctx, sap_window *w, sap_scroll scroll);
+
+        /** Sets what the window's horizontal scroll bar shows (D402). */
+        void (*window_set_hscroll)(void *ctx, sap_window *w, sap_scroll scroll);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

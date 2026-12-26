@@ -718,6 +718,30 @@ TEST(SapphireWindow, OwnerSetAndRead)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindow, TitleAndInfoSetAndRead)
+{
+    sap_window *w = sap_window_create((sap_rect){10, 10, 100, 80}, "T");
+    ASSERT_NE(w, nullptr);
+
+    EXPECT_STREQ(sap_window_title(w), "T");
+    EXPECT_EQ(sap_window_info(w), nullptr);
+
+    sap_window_set_title(w, "Folder");
+    sap_window_set_info(w, "3 files");
+    EXPECT_STREQ(sap_window_title(w), "Folder");
+    EXPECT_STREQ(sap_window_info(w), "3 files");
+
+    sap_window_set_title(w, nullptr);
+    sap_window_set_info(w, nullptr);
+    EXPECT_EQ(sap_window_title(w), nullptr);
+    EXPECT_EQ(sap_window_info(w), nullptr);
+
+    EXPECT_EQ(sap_window_title(nullptr), nullptr);
+    EXPECT_EQ(sap_window_info(nullptr), nullptr);
+
+    sap_window_destroy(w);
+}
+
 TEST(SapphireWindow, OwnerSurvivesNullWindow)
 {
     EXPECT_EQ(sap_window_owner(nullptr), nullptr);

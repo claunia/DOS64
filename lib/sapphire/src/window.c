@@ -134,6 +134,11 @@ void sap_window_set_title(sap_window *w, const char *title)
     }
 }
 
+const char *sap_window_title(const sap_window *w)
+{
+    return w ? w->title : NULL;
+}
+
 void sap_window_set_info(sap_window *w, const char *info)
 {
     if(!w) return;
@@ -146,6 +151,11 @@ void sap_window_set_info(sap_window *w, const char *info)
         w->info = malloc(strlen(info) + 1);
         if(w->info) strcpy(w->info, info);
     }
+}
+
+const char *sap_window_info(const sap_window *w)
+{
+    return w ? w->info : NULL;
 }
 
 void sap_window_set_close(sap_window *w, bool close)

@@ -2656,9 +2656,57 @@ void host_window_size(host_program *p, void *w, int width, int height)
 
 void host_window_set_title(host_program *p, void *w, const char *title)
 {
-    (void)p;
+    if(!w) return;
 
-    if(w) sap_window_set_title((sap_window *)w, title);
+    /* Repaints only on a change: a program that syncs its title on every redraw must not loop (D253). */
+    const char *old = sap_window_title((sap_window *)w);
+
+    if((old == NULL) != (title == NULL) || (old && title && strcmp(old, title) != 0))
+    {
+        sap_window_set_title((sap_window *)w, title);
+        draw_desktop(p);
+    }
+}
+
+void host_window_set_info(host_program *p, void *w, const char *info)
+{
+    if(!w) return;
+
+    const char *old = sap_window_info((sap_window *)w);
+
+    if((old == NULL) != (info == NULL) || (old && info && strcmp(old, info) != 0))
+    {
+        sap_window_set_info((sap_window *)w, info);
+        draw_desktop(p);
+    }
+}
+
+void host_window_set_vscroll(host_program *p, void *w, int total, int visible, int first)
+{
+    if(!w) return;
+
+    sap_scroll old;
+
+    if(!sap_window_get_vscroll((sap_window *)w, &old) || old.total != total || old.visible != visible ||
+       old.first != first)
+    {
+        sap_window_set_vscroll((sap_window *)w, (sap_scroll){total, visible, first});
+        draw_desktop(p);
+    }
+}
+
+void host_window_set_hscroll(host_program *p, void *w, int total, int visible, int first)
+{
+    if(!w) return;
+
+    sap_scroll old;
+
+    if(!sap_window_get_hscroll((sap_window *)w, &old) || old.total != total || old.visible != visible ||
+       old.first != first)
+    {
+        sap_window_set_hscroll((sap_window *)w, (sap_scroll){total, visible, first});
+        draw_desktop(p);
+    }
 }
 
 void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height)
