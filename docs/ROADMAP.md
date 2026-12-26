@@ -2939,9 +2939,9 @@ into.
 - [ ] Sapphire shows no mouse pointer
 - [ ] Sapphire's resource data lookups come from a static pool of 64 in `lib/sapphire/src/resource.c`: the 65th
       lookup in a SAPPHIRE session returns NULL, so a long session that loads many images loses them
-- [ ] MAXVIEW's self-drawn interface and the programs' Sapphire windows do not coexist yet: a host desktop
-      repaint covers MAXVIEW's drawing, and the order between MAXVIEW's redraw and the windows' content draws is
-      not ordered; MAXVIEW's own windows become Sapphire windows in the MAXVIEW-as-desktop task above
+- [x] MAXVIEW's self-drawn interface and the programs' Sapphire windows did not coexist: MAXVIEW's own windows
+      are Sapphire windows now (the MAXVIEW-as-desktop task above), drawn in z-order, and the flush cascade no
+      longer answers a program's own flush with a redraw to itself
 - [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
       under the translucent dragged window until the release
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
