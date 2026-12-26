@@ -2937,8 +2937,9 @@ into.
 - [ ] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
       430 wide and the buttons sit on its row), and its Find File dialog's list runs on behind its buttons
       row, so the list takes the clicks meant for the Go To button; the Assign / Remove dialogs' field and
-      lowest protection radio likewise run on behind their buttons row (the layouts come from the original
-      hand-built dialogs, kept as-was when they moved into DIALOG resources)
+      lowest protection radio likewise run on behind their buttons row, as do the New Folder and Display by
+      Wildcard dialogs' fields (the layouts come from the original hand-built dialogs, kept as-was when they
+      moved into DIALOG resources)
 - [ ] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
       the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
       kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
@@ -2952,8 +2953,6 @@ into.
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
       meant for it (the layout comes from the original hand-built dialog, kept as-was)
-- [ ] MAXVIEW's other program dialogs (view) are not yet audited on a booted VM under
-      the dialog content-area convention; the Color Schemes dialog needed layout fixes under it, so others may too
 - [ ] Sapphire shows no mouse pointer
 - [ ] Sapphire's resource data lookups come from a static pool of 64 in `lib/sapphire/src/resource.c`: the 65th
       lookup in a SAPPHIRE session returns NULL, so a long session that loads many images loses them
