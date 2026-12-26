@@ -54,6 +54,10 @@ add_dependencies(maxview_theme_tests maxview_res_header)
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
+# The desktop's Computer icon cell (D402): its place and hit test, pure helpers in desktop.h.
+dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp)
+target_include_directories(maxview_desktop_icon_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
+
 # The item kinds: which names are programs, documents and folders (D343). items.c reads its information
 # line's texts from STRINGTABLE 1 (mvstrings.c), so the test links the loader and the SDK bindings and
 # generates maxview_res.h like the theme tests do; the tests never call items_info(), so no strings are

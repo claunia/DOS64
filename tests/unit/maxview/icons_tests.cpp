@@ -271,7 +271,7 @@ TEST(MaxviewIcons, ScriptMatchesIconsC)
     std::map<int, DataRes> data = script_data();
     std::string            src  = read_file("icons.c");
 
-    ASSERT_EQ(data.size(), (size_t)76) << "maxview.srs must have 76 DATA statements";
+    ASSERT_EQ(data.size(), (size_t)78) << "maxview.srs must have 78 DATA statements";
 
     /* Every number once, every file there, under icons/. */
     std::set<int> numbers;

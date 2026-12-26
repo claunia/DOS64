@@ -459,6 +459,7 @@ int maxview_main(sap_handle *h)
 
     /* The host's windows for the desktop's two, with the saved state loaded (D253). */
     view_windows_open(&desktop);
+    view_desktop_open(&desktop);
 
     /* Load the menu bar from its MENU resource and register it with the host (D404). The host draws the bar and
      * its pull-downs and sends SAP_EVENT_MENU when the user picks an item. */
