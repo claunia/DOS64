@@ -168,6 +168,14 @@ extern "C"
     /** A window's rectangle, in desktop coordinates. */
     sap_rect sap_window_rect(const sap_window *w);
 
+    /** The smallest rectangle covering both (D253). */
+    sap_rect sap_rect_union(sap_rect a, sap_rect b);
+
+    /** The program that owns the window, set by the host with sap_window_set_owner(); the components never read
+     *  it, the host routes the window's events by it (D253). */
+    void  sap_window_set_owner(sap_window *w, void *owner);
+    void *sap_window_owner(const sap_window *w);
+
     /** Whether a window is visible. */
     bool sap_window_is_visible(const sap_window *w);
 

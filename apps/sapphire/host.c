@@ -47,6 +47,7 @@
 #include "alert_draw.h"
 #include "accessories.h"
 #include "selector.h"
+#include "route.h"
 
 #include "host.h"
 #include "theme_ini.h"
@@ -205,6 +206,9 @@ struct host_program
     volatile bool    finished;
     bool             join_waited;   ///< Another coroutine joins the thread; the reaper leaves it to them.
     host_program    *next;          ///< The registry of the programs running, the eldest first.
+
+    /* Modal dialogs running on this coroutine (D253): while above zero, it captures every event. */
+    int              modal_depth;
 };
 
 /* ----- Helpers to convert between host.h's primitive types and lib/sapphire's types. */
@@ -548,6 +552,16 @@ static void app_reap_one(host_program *p)
 
     const void *base = p->image_base;
 
+    /* Closes the ended program's windows (D253). */
+    for(sap_window *w = sap_window_first(); w; )
+    {
+        sap_window *next = sap_window_next(w);
+
+        if(sap_window_owner(w) == p) sap_window_destroy(w);
+
+        w = next;
+    }
+
     for(host_program *q = programs; q; q = q->next)
     {
         int scale = q->screen.scale > 1 ? q->screen.scale : 1;
@@ -591,6 +605,169 @@ int app_wait_all(void)
     }
 
     return first_exit_code;
+}
+
+/* ----- Input routing (D253): every event goes to the program it is for. */
+
+static void draw_menu(host_program *p);
+
+/** The pointer's last position, in Sapphire pixels, whatever coroutine saw it (D253). */
+static int host_mouse_x, host_mouse_y;
+
+/** Asks every program but @p actor to redraw @p rect, in Sapphire pixels and desktop coordinates: what a
+ *  window change uncovered is stale pixels until its owner redraws (D253). */
+static void redraw_others(host_program *actor, sap_rect rect)
+{
+    for(host_program *q = programs; q; q = q->next)
+    {
+        if(q == actor) continue;
+
+        sap_event e = {0};
+        e.kind = SAP_EVENT_REDRAW;
+        e.rect = rect;
+        sap_event_queue_push(q->program_events, &e);
+    }
+}
+
+/** The program whose menu bar shows (D253): the newest modal dialog that has a bar, else the top window's
+ *  owner when it has one, else the eldest program that has one. A dialog without a bar leaves the bar alone. */
+static host_program *front_bar_program(void)
+{
+    host_program *front = NULL;
+
+    for(host_program *p = programs; p; p = p->next)
+        if(p->modal_depth > 0 && p->menu_bar_set) front = p;
+
+    if(front) return front;
+
+    sap_window *top = sap_window_first();
+
+    if(top && sap_window_owner(top))
+    {
+        host_program *owner = (host_program *)sap_window_owner(top);
+
+        if(owner->menu_bar_set) return owner;
+    }
+
+    for(host_program *p = programs; p; p = p->next)
+        if(p->menu_bar_set) return p;
+
+    return NULL;
+}
+
+/** The program an event is for (D253): a modal dialog captures everything; an active drag or open menu keeps
+ *  its program; a key goes to the top window's program, the mouse to the window under the pointer's, the menu
+ *  bar strip to the bar's program, and the desktop to the eldest program. @p x and @p y are display pixels.
+ *  The priority order is route_rule_for()'s, tested in the host unit tests. */
+static host_program *route_target(host_program *from, int kind, int x, int y)
+{
+    host_program *modal = NULL, *capture = NULL;
+
+    for(host_program *p = programs; p; p = p->next)
+    {
+        if(p->modal_depth > 0) modal = p;                    /* the newest modal dialog */
+        if(p->drag_window || p->open_menu >= 0) capture = p; /* the newest capture */
+    }
+
+    int scale = from->screen.scale > 1 ? from->screen.scale : 1;
+    int sx = x / scale, sy = y / scale;
+
+    bool in_bar = kind != SAP_EVENT_KEY && sy < 18;  /* the menu bar strip, as draw_menu presents */
+
+    host_program *bar = in_bar ? front_bar_program() : NULL;
+    sap_window   *top = kind == SAP_EVENT_KEY ? sap_window_first() : NULL;
+    sap_window   *w   = (kind != SAP_EVENT_KEY && !in_bar) ? sap_window_at(sx, sy) : NULL;
+
+    switch(route_rule_for(kind == SAP_EVENT_KEY ? 0 : 1, modal != NULL, capture != NULL, in_bar, bar != NULL,
+                          top && sap_window_owner(top), w && sap_window_owner(w)))
+    {
+        case ROUTE_BY_MODAL:   return modal;
+        case ROUTE_BY_CAPTURE: return capture;
+        case ROUTE_BY_TOP:     return (host_program *)sap_window_owner(top);
+        case ROUTE_BY_BAR:     return bar;
+        case ROUTE_BY_WINDOW:  return (host_program *)sap_window_owner(w);
+        default:               return programs;  /* the desktop's program, the eldest */
+    }
+}
+
+/** Repaints the menu bar strip when the bar's program changes (D253): the desktop's pattern, then that
+ *  program's bar. */
+static void note_front(host_program *from)
+{
+    static host_program *last_front = NULL;
+    host_program        *front      = front_bar_program();
+
+    if(front == last_front) return;
+
+    last_front = front;
+
+    int scale = from->screen.scale > 1 ? from->screen.scale : 1;
+    int sap_w = from->screen_width / scale;
+
+    /* The bar strip is 18 Sapphire pixels high, as draw_menu presents. */
+    sap_draw_pattern_fill(&from->screen, (sap_rect){0, 0, sap_w, 18}, &from->theme.desktop_pattern,
+                          from->theme.desktop_fg, from->theme.desktop_bg);
+
+    if(front) draw_menu(front);
+
+    dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(from->screen_width - 1)};
+    dos64_video_present(&area);
+}
+
+/** Remembers the pointer's position, in Sapphire pixels (D253). */
+static void note_mouse(host_program *from, int x, int y)
+{
+    int scale = from->screen.scale > 1 ? from->screen.scale : 1;
+
+    host_mouse_x = x / scale;
+    host_mouse_y = y / scale;
+}
+
+void host_route_key(host_program *from, uint16_t key, uint8_t modifiers)
+{
+    host_program *target = route_target(from, SAP_EVENT_KEY, 0, 0);
+
+    if(target) sap_event_queue_key(target->hw_events, key, modifiers, 0, 0);
+
+    note_front(from);
+}
+
+void host_route_press(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t ticks)
+{
+    note_mouse(from, x, y);
+
+    host_program *target = route_target(from, SAP_EVENT_MOUSE, x, y);
+
+    if(target) sap_event_queue_press(target->hw_events, x, y, buttons, modifiers, ticks);
+
+    note_front(from);
+}
+
+void host_route_release(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers)
+{
+    note_mouse(from, x, y);
+
+    host_program *target = route_target(from, SAP_EVENT_MOUSE, x, y);
+
+    if(target) sap_event_queue_release(target->hw_events, x, y, buttons, modifiers);
+
+    note_front(from);
+}
+
+void host_route_move(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers)
+{
+    note_mouse(from, x, y);
+
+    host_program *target = route_target(from, SAP_EVENT_MOUSE, x, y);
+
+    if(target) sap_event_queue_move(target->hw_events, x, y, buttons, modifiers);
+
+    note_front(from);
+}
+
+bool host_input_waiting(host_program *p)
+{
+    return !sap_event_queue_empty(p->hw_events);
 }
 
 /* ----- Screen. */
@@ -984,6 +1161,9 @@ void host_font_free(host_program *p, void *font)
 static void draw_menu(host_program *p)
 {
     if(!p->menu_bar_set || !p->menu_tree) return;
+
+    /* Only the bar's program shows its bar, unless its own pull-down is open (D253). */
+    if(p != front_bar_program() && p->open_menu < 0) return;
 
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int sap_w = p->screen_width / scale;
@@ -1397,7 +1577,11 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
     e.kind   = kind;
     e.window = w;
     e.rect   = rect;
-    sap_event_queue_push(p->program_events, &e);
+
+    /* The event is for the window's owner, not necessarily the program that caused it (D253). */
+    host_program *target = (w && sap_window_owner(w)) ? (host_program *)sap_window_owner(w) : p;
+
+    sap_event_queue_push(target->program_events, &e);
 }
 
 /* Forward declarations for functions defined later (D402). */
@@ -1593,6 +1777,10 @@ static bool window_event(host_program *p, const sap_event *e)
         {
             wobble_start(p, w);
             draw_desktop(p);
+
+            /* What the drag uncovered is stale until its owners redraw (D253). */
+            sap_rect old = {p->drag_orig_x, p->drag_orig_y, p->drag_orig_w, p->drag_orig_h};
+            redraw_others(p, sap_rect_union(old, sap_window_rect(w)));
         }
 
         if(part == SAP_PART_TITLE)
@@ -1901,6 +2089,9 @@ static int list_line_count(const char *text)
 
 static int dialog_run(host_program *p, sap_object *tree)
 {
+    /* A modal dialog captures every event while it runs (D253). */
+    p->modal_depth++;
+
     /* Saves what the dialog covers once, before the first draw, into the scratch buffer grown to the
      * dialog's size, so closing puts back what was under it whatever the dialog's size (D402). */
     sap_rect outer         = dialog_rect(p, tree);
@@ -1940,7 +2131,7 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     while(result == -2)
     {
-        host_input_poll(p->hw_events, 100);
+        host_input_poll(p, 100);
 
         int scale = p->screen.scale > 1 ? p->screen.scale : 1;
 
@@ -2098,6 +2289,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                        (uint16_t)(display_outer.x + display_outer.w - 1)};
     dos64_video_present(&area);
 
+    p->modal_depth--;
+
     return result;
 }
 
@@ -2144,8 +2337,12 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
             }
         }
 
-        /* Poll the hardware and feed the program's event queue. */
-        host_input_poll(p->hw_events, 0);
+        /* Polls the hardware; the router feeds each event to the program it is for (D253). */
+        host_input_poll(p, 0);
+
+        /* The pointer's position, whatever coroutine saw it last (D253). */
+        p->mouse_x = host_mouse_x;
+        p->mouse_y = host_mouse_y;
 
         int scale = p->screen.scale > 1 ? p->screen.scale : 1;
 
@@ -2161,13 +2358,6 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
                 e.y /= scale;
             }
 
-            /* Tracks the pointer's position for enter/leave detection (D404). */
-            if(e.kind == SAP_EVENT_MOUSE)
-            {
-                p->mouse_x = e.x;
-                p->mouse_y = e.y;
-            }
-
             /* The window manager gets first pick: close boxes, title drags, scroll bars (D402). */
             if(!window_event(p, &e) && !menu_event(p, &e))
             {
@@ -2178,13 +2368,15 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
             }
         }
 
-        /* Detects the pointer entering or leaving a window (D404). */
+        /* Detects the pointer entering or leaving one of this program's windows (D404, D253). */
         {
             sap_window *under = sap_window_at(p->mouse_x, p->mouse_y);
 
+            if(under && sap_window_owner(under) != p) under = NULL;
+
             if(under != p->mouse_window)
             {
-                if(p->mouse_window)
+                if(p->mouse_window && sap_window_owner(p->mouse_window) == p)
                 {
                     sap_event le = {0};
                     le.kind   = SAP_EVENT_LEAVE;
@@ -2281,12 +2473,11 @@ void host_event_timer(host_program *p, int timer_id, unsigned milliseconds)
 
 void *host_window_create(host_program *p, int x, int y, int w, int h, const char *title)
 {
-    (void)p;
-
     sap_window *win = sap_window_create((sap_rect){x, y, w, h}, title);
 
     if(win)
     {
+        sap_window_set_owner(win, p);  /* The program the window's events are for (D253). */
         sap_window_set_close(win, true);
         sap_window_set_size(win, true);
     }
@@ -2296,9 +2487,25 @@ void *host_window_create(host_program *p, int x, int y, int w, int h, const char
 
 void host_window_destroy(host_program *p, void *w)
 {
-    (void)p;
+    if(!w) return;
 
-    if(w) sap_window_destroy((sap_window *)w);
+    sap_rect r = sap_window_rect((sap_window *)w);
+
+    /* Forgets the window where this program tracked it. */
+    if(p->mouse_window == w) p->mouse_window = NULL;
+    if(p->drag_window == w)  p->drag_window = NULL;
+    if(p->draw_window == w)  p->draw_window = NULL;
+
+    if(p->wobble_window == w)
+    {
+        p->wobble_window    = NULL;
+        p->wobble_amplitude = 0;
+    }
+
+    sap_window_destroy((sap_window *)w);
+
+    /* What it covered is stale pixels until its owner redraws (D253). */
+    redraw_others(p, r);
 }
 
 void host_window_show(host_program *p, void *w, bool show)
@@ -2327,6 +2534,8 @@ void host_window_move(host_program *p, void *w, int x, int y)
 
     sap_rect new = sap_window_rect((sap_window *)w);
     mark_dirty(p, new);
+
+    redraw_others(p, sap_rect_union(old, new));
 }
 
 void host_window_size(host_program *p, void *w, int width, int height)
@@ -2340,6 +2549,8 @@ void host_window_size(host_program *p, void *w, int width, int height)
 
     sap_rect new = sap_window_rect((sap_window *)w);
     mark_dirty(p, new);
+
+    redraw_others(p, sap_rect_union(old, new));
 }
 
 void host_window_set_title(host_program *p, void *w, const char *title)

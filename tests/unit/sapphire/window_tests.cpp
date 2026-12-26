@@ -701,4 +701,54 @@ TEST(SapphireEventQueue, PressAndReleaseUpdateTheLastEvent)
     sap_event_queue_free(q);
 }
 
+TEST(SapphireWindow, OwnerSetAndRead)
+{
+    sap_window *w = sap_window_create((sap_rect){10, 10, 100, 80}, "T");
+    ASSERT_NE(w, nullptr);
+
+    EXPECT_EQ(sap_window_owner(w), nullptr);
+
+    int marker = 0;
+    sap_window_set_owner(w, &marker);
+    EXPECT_EQ(sap_window_owner(w), &marker);
+
+    sap_window_set_owner(w, nullptr);
+    EXPECT_EQ(sap_window_owner(w), nullptr);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindow, OwnerSurvivesNullWindow)
+{
+    EXPECT_EQ(sap_window_owner(nullptr), nullptr);
+    sap_window_set_owner(nullptr, nullptr);  /* No crash. */
+}
+
+TEST(SapphireRect, UnionCoversBoth)
+{
+    sap_rect u = sap_rect_union((sap_rect){10, 10, 20, 20}, (sap_rect){40, 50, 10, 10});
+    EXPECT_EQ(u.x, 10);
+    EXPECT_EQ(u.y, 10);
+    EXPECT_EQ(u.w, 40);
+    EXPECT_EQ(u.h, 50);
+}
+
+TEST(SapphireRect, UnionOfOverlapping)
+{
+    sap_rect u = sap_rect_union((sap_rect){0, 0, 100, 100}, (sap_rect){50, 50, 100, 100});
+    EXPECT_EQ(u.x, 0);
+    EXPECT_EQ(u.y, 0);
+    EXPECT_EQ(u.w, 150);
+    EXPECT_EQ(u.h, 150);
+}
+
+TEST(SapphireRect, UnionOfContained)
+{
+    sap_rect u = sap_rect_union((sap_rect){0, 0, 100, 100}, (sap_rect){10, 10, 20, 20});
+    EXPECT_EQ(u.x, 0);
+    EXPECT_EQ(u.y, 0);
+    EXPECT_EQ(u.w, 100);
+    EXPECT_EQ(u.h, 100);
+}
+
 }  // namespace

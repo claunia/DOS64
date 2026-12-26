@@ -18,11 +18,11 @@
  */
 /**
  * @file input.c
- * @brief SAPPHIRE's host backend for input: polls the keyboard and mouse through DOS64's calls and feeds the
- * portable event queue of lib/sapphire.
+ * @brief SAPPHIRE's host backend for input: polls the keyboard and mouse through DOS64's calls and routes each
+ *        event to the program it is for (D253).
  *
  * Grown from MAXVIEW's input.c (D402). The double-click detection and event queuing are portable, in
- * lib/sapphire/src/window.c; this file only reads the hardware.
+ * lib/sapphire/src/window.c; this file only reads the hardware and hands each event to the router in host.c.
  */
 
 #include <stdlib.h>
@@ -48,7 +48,7 @@ static unsigned shift_state(void)
     return shift;
 }
 
-void host_input_poll(sap_event_queue *q, unsigned milliseconds)
+void host_input_poll(host_program *p, unsigned milliseconds)
 {
     int64_t until = dos64_ticks() + milliseconds;
 
@@ -61,7 +61,7 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
             /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's. */
             if((key & 0xFF) == 0xE0 && (key >> 8)) key &= 0xFF00;
 
-            sap_event_queue_key(q, (uint16_t)key, (uint8_t)shift_state(), 0, 0);
+            host_route_key(p, (uint16_t)key, (uint8_t)shift_state());
             return;
         }
 
@@ -76,23 +76,23 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
             dos64_mouse_releases(0, &releases);
 
             unsigned shift = shift_state();
-            int      p = presses.count, r = releases.count;
+            int      pc = presses.count, rc = releases.count;
             bool     down = false;
 
             /* The transitions in turn. */
-            while(p > 0 || r > 0)
+            while(pc > 0 || rc > 0)
             {
-                if(!down && p > 0)
+                if(!down && pc > 0)
                 {
-                    sap_event_queue_press(q, presses.x, presses.y, (uint8_t)status.buttons, (uint8_t)shift,
-                                          dos64_ticks());
-                    p--;
+                    host_route_press(p, presses.x, presses.y, (uint8_t)status.buttons, (uint8_t)shift,
+                                     dos64_ticks());
+                    pc--;
                     down = true;
                 }
-                else if(down && r > 0)
+                else if(down && rc > 0)
                 {
-                    sap_event_queue_release(q, releases.x, releases.y, (uint8_t)status.buttons, (uint8_t)shift);
-                    r--;
+                    host_route_release(p, releases.x, releases.y, (uint8_t)status.buttons, (uint8_t)shift);
+                    rc--;
                     down = false;
                 }
                 else
@@ -101,10 +101,10 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
 
             /* The position, or a button transition the counts brought, even at the screen's corner. */
             if(status.x != 0 || status.y != 0 || status.buttons != 0 || presses.count || releases.count)
-                sap_event_queue_move(q, status.x, status.y, (uint8_t)status.buttons, (uint8_t)shift);
+                host_route_move(p, status.x, status.y, (uint8_t)status.buttons, (uint8_t)shift);
         }
 
-        if(!sap_event_queue_empty(q)) return;
+        if(host_input_waiting(p)) return;
 
         if(dos64_ticks() >= until) break;
 

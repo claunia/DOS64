@@ -90,6 +90,16 @@ extern "C"
      *  @p out_thread. Returns 0 on success. */
     int host_api_start(host_program *p, void *entry, thrd_t *out_thread);
 
+    /* ----- Input routing (D253): each hardware event goes to the program it is for. */
+
+    void host_route_key(host_program *from, uint16_t key, uint8_t modifiers);
+    void host_route_press(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t ticks);
+    void host_route_release(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers);
+    void host_route_move(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers);
+
+    /** True when an event is queued for the program. */
+    bool host_input_waiting(host_program *p);
+
     /* ----- Screen. */
 
     void *host_draw_screen(host_program *p);

@@ -62,3 +62,9 @@ target_include_directories(accessories_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps
 dos64_add_unit_test(selector_tests SOURCES selector_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/selector.c")
 target_include_directories(selector_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")
+
+# The host's input routing decision: route.c's priority order, pure so it is tested here and verified
+# in a booted VM with several programs at once.
+dos64_add_unit_test(route_tests SOURCES route_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/route.c")
+target_include_directories(route_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")

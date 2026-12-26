@@ -24,16 +24,16 @@
 #ifndef SAPPHIRE_HOST_INPUT_H
 #define SAPPHIRE_HOST_INPUT_H
 
-#include "sap_window.h"
+#include "host.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-    /** Polls the keyboard and mouse for up to @p milliseconds, feeding the event queue @p q. Returns when an event
-     *  is queued or the time is up. */
-    void host_input_poll(sap_event_queue *q, unsigned milliseconds);
+    /** Polls the keyboard and mouse for up to @p milliseconds, routing each event to the program it is for
+     *  (D253). Returns when an event is queued for @p p or the time is up. */
+    void host_input_poll(host_program *p, unsigned milliseconds);
 
 #ifdef __cplusplus
 }

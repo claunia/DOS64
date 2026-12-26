@@ -35,6 +35,9 @@ struct sap_window
     /* Zoom state (D402): the position and size before Alt+F5 maximised the window. */
     bool          zoomed;
     sap_rect      restore;
+
+    /* The program that owns the window, set by the host; the components never read it (D253). */
+    void         *owner;
 };
 
 /** The z-order: the first is the top window. */
@@ -324,6 +327,28 @@ sap_window *sap_window_at(int x, int y)
 sap_rect sap_window_rect(const sap_window *w)
 {
     return w ? w->r : (sap_rect){0, 0, 0, 0};
+}
+
+/** The smallest rectangle covering both (D253). */
+sap_rect sap_rect_union(sap_rect a, sap_rect b)
+{
+    int x = a.x < b.x ? a.x : b.x;
+    int y = a.y < b.y ? a.y : b.y;
+    int r = (a.x + a.w) > (b.x + b.w) ? (a.x + a.w) : (b.x + b.w);
+    int d = (a.y + a.h) > (b.y + b.h) ? (a.y + a.h) : (b.y + b.h);
+
+    return (sap_rect){x, y, r - x, d - y};
+}
+
+/** Sets the program that owns the window; the components never read it, the host routes events by it (D253). */
+void sap_window_set_owner(sap_window *w, void *owner)
+{
+    if(w) w->owner = owner;
+}
+
+void *sap_window_owner(const sap_window *w)
+{
+    return w ? w->owner : NULL;
 }
 
 bool sap_window_is_visible(const sap_window *w)
