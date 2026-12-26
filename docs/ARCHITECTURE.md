@@ -13261,3 +13261,29 @@ What GEM's model costs is accepted: the host is a real event dispatcher with per
 and a program that wants to draw outside a redraw (a rubber-band box, a drag) asks the host, which decides. What it
 gives is a porting path from GEM programs that is mechanical, and an event model that does not fall apart when two
 things happen at once.
+
+### D405: Sapphire's programs call through a function table on their own coroutines, not through pipes
+
+2026-12-26. D402 and D403 described the bindings marshaling every call into messages on a pipe pair per program,
+the host's main loop waiting on every program's pipe and carrying the calls out. As built, the bindings call
+through the `sap_host_api` function table the host passes to the program's entry point — one address space, no
+pipes — and each program runs as its own coroutine, a C11 thread (D253's fibers) the host starts at the entry
+point and joins when the program ends. The pipe descriptions in D402 and D403 are superseded by this entry; what
+they decided about loading (D403's syscalls) and the event model (D404) stands.
+
+*Porting.* A GEM program makes direct VDI and AES calls — `vsl_color`, `wind_create`, `evnt_multi` — into a
+library in its own address space. A function table is the mechanical equivalent of that: the ported call keeps
+its shape, its arguments and its return, and only its target changes. Marshaling every call into pipe messages
+would put a serializer between the ported code and every call it makes, which is a rewrite of each call site, not
+a port.
+
+*Quality.* A pipe per call costs a context switch and a copy for every pixel operation, and it puts the drawing
+in the host where D404 says the program's is: the host would do all drawing and the program would never touch a
+pixel, which contradicts the redraw model both entries describe. The function table lets the host carry each call
+out with the components of `lib/sapphire` directly, on the program's own coroutine, so several programs run at
+once and interleave by yielding; a blocked coroutine (one waiting for an accessory) is routed around, not around
+the block. The table grows only at its end, so the programs already built keep their table's layout.
+
+The corollaries are recorded with the model in `docs/sapphire/architecture.adoc`: the registry and the reaper,
+the input routing priority, the coalesced redraw a desktop repaint asks for, and the flush cascade that draws
+back what higher windows cover.
