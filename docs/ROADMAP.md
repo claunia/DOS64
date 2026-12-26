@@ -2683,6 +2683,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
+- [ ] Proper maximize and minimize widgets for the windows: buttons in the title bar, beside the close box,
+      that maximize a window over the desktop and restore it, and minimize it out of the way, with their
+      appropriate functionality
 - [x] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
       lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
       edited; menus and dialogs made from them; resources inside the program, in its `.rsrc` section (D344): PE's
