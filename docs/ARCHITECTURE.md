@@ -13522,4 +13522,8 @@ semantics and its last valid setting, removes every duplicate on writing, and ma
 keeps the old file as `LOADER.BAK`; a full reboot is required and is never implied. CONFIGURE has lost its theme pages
 and keeps only a Scale page while the categories move to CPANEL one at a time; its Sapphire subject recognizes the same
 `Scale=` and `scale=` keys in 512-byte chunks and removes every recognized duplicate when the choice changes. The
-roadmap's umbrella item stays open until the mirror is complete.
+roadmap's umbrella item stays open until the mirror is complete. Regional settings is the first ported category:
+its Country, Code page and Keyboard tabs enumerate COUNTRY.SYS and KEYBOARD.SYS, and its OK applies COUNTRY= and KEYB
+through the same line editors as CONFIGURE, with original/working texts, `.BAK` backups and AUTOEXEC.BAT's `@ECHO OFF`.
+Cancel remains memory-only. It derives the boot drive from `dos64_get_pib()->program`, not `getenv()`: Sapphire's CRT
+does not initialize LLVM libc's environment manager, which a `getenv()` call faults in.

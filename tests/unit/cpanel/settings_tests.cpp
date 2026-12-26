@@ -37,15 +37,22 @@ namespace
 struct TempIni
 {
     char path[64];
+    char backup[64];
 
     TempIni()
     {
         static int counter = 0;
         snprintf(path, sizeof(path), "/tmp/dos64-cpanel-settings-%d-%d.ini", (int)getpid(), counter++);
+        snprintf(backup, sizeof(backup), "%s.bak", path);
         std::remove(path);
+        std::remove(backup);
     }
 
-    ~TempIni() { std::remove(path); }
+    ~TempIni()
+    {
+        std::remove(path);
+        std::remove(backup);
+    }
 
     void write(const std::string &content)
     {
@@ -255,6 +262,62 @@ TEST(CpanelSettings, ResolutionWriteCreatesAMissingFileAndRejectsAnInvalidSize)
     out = cp_settings_resolution_write(nullptr, 0, "keep", &size);
     EXPECT_EQ(out, nullptr);
     EXPECT_EQ(size, 0);
+}
+
+TEST(CpanelSettings, TextWriteLeavesAnUnchangedFileAndItsBackupAlone)
+{
+    TempIni           ini;
+    cp_text_file      file     = {};
+    const std::string original = "REM keep\r\nFILES=40\r\n";
+
+    ini.write(original);
+    ASSERT_TRUE(cp_settings_text_open(&file, ini.path, ini.backup));
+    EXPECT_FALSE(cp_settings_text_changed(&file));
+    EXPECT_TRUE(cp_settings_text_write(&file));
+    EXPECT_EQ(ini.read(), original);
+
+    FILE *backup = std::fopen(ini.backup, "rb");
+    EXPECT_EQ(backup, nullptr);
+    if(backup) std::fclose(backup);
+
+    cp_settings_text_close(&file);
+}
+
+TEST(CpanelSettings, TextWritePreservesOtherLinesAndBacksUpTheOriginal)
+{
+    TempIni           ini;
+    cp_text_file      file     = {};
+    const std::string original = "REM keep\r\nFILES=40\r\n";
+
+    ini.write(original);
+    ASSERT_TRUE(cp_settings_text_open(&file, ini.path, ini.backup));
+    ASSERT_TRUE(config_set_directive(&file.text, "FILES", "200"));
+    EXPECT_TRUE(cp_settings_text_write(&file));
+    EXPECT_EQ(ini.read(), "REM keep\r\nFILES=200\r\n");
+
+    FILE *f = std::fopen(ini.backup, "rb");
+    ASSERT_NE(f, nullptr);
+    char   buffer[64] = {};
+    size_t size       = std::fread(buffer, 1, sizeof(buffer), f);
+    std::fclose(f);
+    EXPECT_EQ(std::string(buffer, size), original);
+
+    cp_settings_text_close(&file);
+}
+
+TEST(CpanelSettings, AutoexecWriteNormalizesEchoOff)
+{
+    TempIni      ini;
+    cp_text_file file = {};
+
+    ini.write("ECHO OFF\r\nKEYB GR,850\r\nPATH C:\\DOS64\r\n");
+    ASSERT_TRUE(cp_settings_text_open(&file, ini.path, ini.backup));
+    config_remove_command(&file.text, "KEYB");
+    EXPECT_TRUE(cp_settings_autoexec_echo_off(&file));
+    EXPECT_TRUE(cp_settings_text_write(&file));
+    EXPECT_EQ(ini.read(), "@ECHO OFF\r\nPATH C:\\DOS64\r\n");
+
+    cp_settings_text_close(&file);
 }
 
 }  // namespace

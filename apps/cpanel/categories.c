@@ -27,16 +27,32 @@
 #include "cpanel.h"
 #include "cpanel_res.h"
 #include "display.h"
+#include "regional.h"
 #include "theme.h"
 
 #define CP_CATEGORY(name, icon) \
     {.name_id = (name), .icon_res = (icon), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
 
-static const int theme_tabs[]   = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
-static const int display_tabs[] = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
+static const int regional_tabs[] = {CP_STR_TAB_COUNTRY, CP_STR_TAB_CODEPAGE, CP_STR_TAB_KEYBOARD};
+static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
+static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
 const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
-    [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL, SAPP_DATA_1),
+    [CP_CATEGORY_REGIONAL] =
+        {
+                             .name_id   = CP_STR_CATEGORY_REGIONAL,
+                             .icon_res  = SAPP_DATA_1,
+                             .tab_count = 3,
+                             .tab_ids   = regional_tabs,
+                             .w         = 480,
+                             .h         = 340,
+                             .help_id   = CP_STR_REGIONAL_HELP,
+                             .ctx       = &regional_state,
+                             .build     = cp_regional_build,
+                             .sync      = cp_regional_sync,
+                             .apply     = cp_regional_apply,
+                             .open      = cp_regional_open,
+                                },
     [CP_CATEGORY_TIME]     = CP_CATEGORY(CP_STR_CATEGORY_TIME, SAPP_DATA_2),
     [CP_CATEGORY_SCREEN]   = CP_CATEGORY(CP_STR_CATEGORY_SCREEN, SAPP_DATA_3),
     [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM, SAPP_DATA_4),
@@ -63,7 +79,7 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .sync      = cp_theme_sync,
                              .apply     = cp_theme_apply,
                              .open      = cp_theme_open,
-                             },
+                                },
     [CP_CATEGORY_DISPLAY] =
         {
                              .name_id   = CP_STR_CATEGORY_DISPLAY,
@@ -78,5 +94,5 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .sync      = cp_display_sync,
                              .apply     = cp_display_apply,
                              .open      = cp_display_open,
-                             },
+                                },
 };

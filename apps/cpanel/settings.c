@@ -28,6 +28,7 @@
 
 #include "settings.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -418,4 +419,148 @@ uint8_t *cp_settings_resolution_write(const uint8_t *data, size_t size, const ch
 fail:
     free(output.data);
     return NULL;
+}
+
+void *cp_settings_read_file(const char *path, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+
+    *size = 0;
+
+    if(!f) return NULL;
+
+    fseek(f, 0, SEEK_END);
+
+    long  length = ftell(f);
+    void *data   = length > 0 ? malloc((size_t)length) : NULL;
+
+    fseek(f, 0, SEEK_SET);
+
+    if(data && fread(data, 1, (size_t)length, f) != (size_t)length)
+    {
+        free(data);
+        data = NULL;
+    }
+
+    fclose(f);
+
+    if(data) *size = (size_t)length;
+
+    return data;
+}
+
+void cp_settings_text_close(cp_text_file *file)
+{
+    config_text_free(&file->original);
+    config_text_free(&file->text);
+    memset(file, 0, sizeof(*file));
+}
+
+bool cp_settings_text_open(cp_text_file *file, const char *path, const char *backup)
+{
+    cp_settings_text_close(file);
+    snprintf(file->path, sizeof(file->path), "%s", path);
+    snprintf(file->backup, sizeof(file->backup), "%s", backup);
+
+    FILE *existing = fopen(path, "rb");
+
+    if(existing)
+    {
+        file->exists = true;
+        fclose(existing);
+    }
+
+    size_t size = 0;
+    void  *data = cp_settings_read_file(path, &size);
+    bool   ok   = config_text_read(&file->original, data ? data : "", size);
+
+    if(!ok) ok = config_text_read(&file->original, "", 0);
+
+    if(ok) ok = config_text_copy(&file->text, &file->original);
+
+    free(data);
+    return ok;
+}
+
+bool cp_settings_text_changed(const cp_text_file *file) { return !config_text_equal(&file->original, &file->text); }
+
+bool cp_settings_text_write(cp_text_file *file)
+{
+    if(!cp_settings_text_changed(file)) return true;
+
+    size_t length = 0;
+    char  *data   = config_text_write(&file->text, &length);
+
+    if(!data) return false;
+
+    if(file->exists)
+    {
+        remove(file->backup);
+
+        if(rename(file->path, file->backup) != 0)
+        {
+            free(data);
+            return false;
+        }
+    }
+
+    FILE *f  = fopen(file->path, "wb");
+    bool  ok = f && fwrite(data, 1, length, f) == length;
+
+    if(f && fclose(f)) ok = false;
+
+    free(data);
+
+    if(ok) file->exists = true;
+
+    return ok;
+}
+
+static int ascii_nicmp(const char *a, const char *b, size_t length)
+{
+    for(size_t i = 0; i < length; i++)
+    {
+        int x = tolower((unsigned char)a[i]), y = tolower((unsigned char)b[i]);
+
+        if(x != y || !x) return x - y;
+    }
+
+    return 0;
+}
+
+/** Whether @p line is ECHO OFF, with its @ or without, in any case and with any blanks. */
+static bool text_echo_off_line(const char *line, bool *at)
+{
+    while(*line == ' ' || *line == '\t') line++;
+
+    *at = *line == '@';
+    line += *at;
+
+    while(*line == ' ' || *line == '\t') line++;
+
+    if(ascii_nicmp(line, "ECHO", 4)) return false;
+
+    line += 4;
+
+    if(*line != ' ' && *line != '\t') return false;
+
+    while(*line == ' ' || *line == '\t') line++;
+
+    if(ascii_nicmp(line, "OFF", 3)) return false;
+
+    for(line += 3; *line == ' ' || *line == '\t'; line++) {}
+
+    return !*line;
+}
+
+bool cp_settings_autoexec_echo_off(cp_text_file *file)
+{
+    if(!file->text.count || !cp_settings_text_changed(file)) return true;
+
+    bool at;
+
+    if(text_echo_off_line(file->text.lines[0], &at))
+        return at ? true : config_text_replace(&file->text, 0, "@ECHO OFF");
+
+    return config_text_insert(&file->text, 0, "@ECHO OFF");
 }

@@ -10,8 +10,17 @@ C:\DOS64\SAPPHIRE, beside MAXVIEW.APP. Sapphire runs it in a window of
 its own over the desktop.
 
 The main window presents the settings categories as icons. A click
-selects a category's icon. Double-click Theme or Display to open its
-dialog.
+selects a category's icon. Double-click a category to open its dialog.
+
+Regional settings has Country, Code page and Keyboard tabs. The country
+lists the countries in COUNTRY.SYS and chooses its own code page when it
+changes. The code page lists that country's choices. The keyboard lists
+the layouts in KEYBOARD.SYS, or none for the US layout.
+
+OK saves the country and code page in CONFIG.SYS and the keyboard's KEYB
+command in AUTOEXEC.BAT, taking effect when DOS64 starts again. Cancel
+leaves both files unchanged. Saving keeps their old copies as CONFIG.BAK
+and AUTOEXEC.BAK.
 
 The Preset tab chooses a built-in colour scheme. The other three tabs
 edit the theme's seventeen colours as six hex digits, RRGGBB; changing

@@ -28,5 +28,16 @@ target_compile_definitions(cpanel_strings_tests PRIVATE CPANEL_DIR="${cpanel}")
 dos64_add_unit_test(cpanel_icons_tests SOURCES icons_tests.cpp)
 target_compile_definitions(cpanel_icons_tests PRIVATE CPANEL_DIR="${cpanel}")
 
-# SAPPHIRE.INI's Scale key and LOADER.INI's resolution: exact reading semantics and byte-preserving writers.
-dos64_add_unit_test(cpanel_settings_tests SOURCES settings_tests.cpp "${cpanel}/settings.c")
+# SAPPHIRE.INI's Scale key, LOADER.INI's resolution, and the shared line-edited system files.
+dos64_add_unit_test(cpanel_settings_tests SOURCES settings_tests.cpp "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+
+# Regional settings' real country/code-page/keyboard enumeration and CONFIG.SYS/AUTOEXEC.BAT edits.
+dos64_add_unit_test(cpanel_regional_tests SOURCES regional_tests.cpp "${cpanel}/regional.c"
+                    "${cpanel}/settings.c" "${cpanel}/../configure/edit.c" LIBRARIES dos64_nls)
+target_include_directories(cpanel_regional_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                         "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                         "${PROJECT_SOURCE_DIR}/kernel/include")
+target_compile_definitions(cpanel_regional_tests PRIVATE "DOS64_COUNTRY_SYS=\"${DOS64_COUNTRY_SYS}\""
+                                                         "DOS64_KEYBOARD_SYS=\"${DOS64_KEYBOARD_SYS}\"")
+add_dependencies(cpanel_regional_tests dos64_country_sys dos64_keyboard_sys)
