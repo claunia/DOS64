@@ -18,16 +18,14 @@
  */
 /**
  * @file icons.c
- * @brief MAXVIEW's icons: the authentic GEM art as SVG resources (D344), loaded once at start-up.
+ * @brief MAXVIEW's icons: its own drawings in colour, SVG resources (D344), loaded once at start-up.
  *
- * The icons were MAXVIEW's own procedural drawings; they are now the GEM art of Digital Research's
- * ViewMAX — MAXVIEW's namesake — converted from its icon library (VIEWHI.ICN, DR DOS 6.0) into the
- * SVGs under icons/ by tools/icons/gemicn2svg.py, and compiled into the program by maxview.srs's
- * DATA statements. Each icon is a 32x32 SVG of two paths, ink #000000 and paper #FFFFFF, transparent
- * elsewhere, and comes with its selected variant at the next resource number: the same art with the
- * two colours swapped, which is what the old drawings did by swapping their ink and paper. GEM 1991
- * has no CD-ROM or RAM drive icon, so those two are original drawings in the same style, built on
- * the hard disk icon's own box.
+ * The icons are the SVGs under icons/, compiled into the program by maxview.srs's DATA statements: the
+ * sixteen sets' applications and documents, the folder, the five kinds of drive and the computer, each
+ * drawn in true colour on a 32x32 grid, as the programs' own icons of apps/icons are. Each comes with its
+ * selected variant ("_inv") at the next resource number: the same drawing with every colour inverted, as
+ * GEM showed a selected icon. A drive's icon has a white plate on its front, where its letter is written;
+ * the plate is black in the selected variant, and the letter white.
  *
  * icons_load() fetches every icon once at start-up, so drawing never asks the host for a resource
  * again; a missing icon draws a plain frame, not nothing.
@@ -182,16 +180,16 @@ void icons_draw_computer(surface *g, int x, int y, bool inverted)
 
 void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted)
 {
-    /* Where ViewMAX puts the drive's letter on each icon, in the icon's own pixels. */
+    /* The drive's letter goes on the plate of each icon's front, in the icon's own pixels. */
     static const struct
     {
         int x, y;
     } letter_at[] = {
-        {4, 11}, /* diskette */
-        {5, 11}, /* hard disk */
-        {5, 11}, /* cdrom */
+        {5, 15}, /* diskette */
+        {5, 15}, /* hard disk */
+        {5, 15}, /* cdrom */
         {5, 11}, /* network */
-        {5, 11}, /* ram */
+        {5, 15}, /* ram */
     };
 
     draw_pair(g, &drive_icons[kind], x, y, inverted);

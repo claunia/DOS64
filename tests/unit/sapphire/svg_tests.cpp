@@ -19,7 +19,7 @@
 /**
  * @file svg_tests.cpp
  * @brief Unit tests for the host's icon rendering (D344): svg.c's check of SVG data, gradients in both of SVG's
- * units, and every icon of apps/icons rasterized at the sizes MAXVIEW shows them.
+ * units, and every icon of apps/icons and of MAXVIEW's rasterized at the sizes MAXVIEW shows them.
  */
 
 #include <gtest/gtest.h>
@@ -161,4 +161,34 @@ TEST(SvgTest, EveryApplicationIconIsDrawnInColour)
     }
 
     EXPECT_GT(icons, 0);
+}
+
+/** Every icon of MAXVIEW's, the selected ones too, is accepted and draws something at 32 pixels. */
+TEST(SvgTest, EveryMaxviewIconIsDrawn)
+{
+    int icons = 0;
+
+    for(const auto &entry : std::filesystem::directory_iterator(DOS64_MAXVIEW_ICONS_DIR))
+    {
+        if(entry.path().extension() != ".svg") continue;
+
+        std::ifstream     file(entry.path(), std::ios::binary);
+        std::stringstream text;
+        text << file.rdbuf();
+        const std::string svg = text.str();
+
+        icons++;
+        EXPECT_TRUE(sap_svg_validate(svg.data(), svg.size())) << entry.path();
+
+        Picture picture;
+        ASSERT_TRUE(rasterize(svg, 32, picture)) << entry.path();
+
+        int opaque = 0;
+        for(int i = 0; i < 32 * 32; i++)
+            if(picture.rgba[(size_t)i * 4 + 3] >= 128) opaque++;
+
+        EXPECT_GT(opaque, 32 * 32 / 5) << entry.path();
+    }
+
+    EXPECT_EQ(icons, 78);
 }

@@ -1,4 +1,29 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's selected icon of the documents of no other kind: a sheet.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#000000" d="M0 1h26v1h-26zM0 2h27v1h-27zM0 3h3v26h-3zM24 3h4v1h-4zM4 4h18v5h-18zM25 4h4v1h-4zM23 5h1v1h-1zM26 5h4v1h-4zM23 6h2v1h-2zM27 6h4v1h-4zM23 7h3v1h-3zM28 7h4v1h-4zM29 8h3v21h-3zM4 9h24v19h-24zM0 29h32v3h-32z"/>
-<path fill="#FFFFFF" d="M3 3h21v1h-21zM3 4h1v24h-1zM22 4h3v1h-3zM22 5h1v3h-1zM24 5h2v1h-2zM25 6h2v1h-2zM26 7h2v1h-2zM22 8h7v1h-7zM28 9h1v19h-1zM3 28h26v1h-26z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#1c160e"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#0b0906"/><stop offset="1" stop-color="#473e32"/></linearGradient>
+</defs>
+<g transform="translate(5 2)"><path d="M.5 .5H15.5L21.5 6.5V27.5H.5z" fill="url(#g1)" stroke="#a99f8f" stroke-width="1" stroke-linejoin="round"/><path d="M15.5 .5V6.5H21.5z" fill="url(#g2)" stroke="#a99f8f" stroke-width="0.8" stroke-linejoin="round"/></g>
+<path d="M6.8 4V28.5" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
 </svg>

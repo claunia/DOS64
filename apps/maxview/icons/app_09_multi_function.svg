@@ -1,4 +1,52 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of programs with several functions: a row of volumes.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v2h-28zM2 6h4v1h-4zM13 6h2v1h-2zM22 6h2v1h-2zM2 7h3v1h-3zM6 7h5v1h-5zM13 7h1v1h-1zM15 7h5v1h-5zM22 7h1v1h-1zM24 7h5v1h-5zM2 8h2v1h-2zM5 8h5v1h-5zM11 8h1v1h-1zM14 8h5v1h-5zM20 8h1v1h-1zM23 8h5v1h-5zM29 8h1v1h-1zM2 9h1v18h-1zM10 9h1v1h-1zM19 9h1v1h-1zM28 9h1v1h-1zM4 10h5v1h-5zM11 10h1v1h-1zM13 10h5v1h-5zM20 10h1v1h-1zM22 10h5v1h-5zM29 10h1v1h-1zM4 11h2v11h-2zM7 11h2v11h-2zM10 11h1v1h-1zM13 11h2v5h-2zM16 11h2v5h-2zM19 11h1v1h-1zM22 11h2v3h-2zM25 11h2v3h-2zM28 11h1v1h-1zM11 12h1v1h-1zM20 12h1v1h-1zM29 12h1v1h-1zM10 13h1v1h-1zM19 13h1v1h-1zM28 13h1v1h-1zM11 14h1v1h-1zM20 14h1v1h-1zM22 14h5v1h-5zM29 14h1v1h-1zM10 15h1v1h-1zM19 15h1v1h-1zM22 15h2v3h-2zM25 15h2v3h-2zM28 15h1v1h-1zM11 16h1v1h-1zM13 16h5v1h-5zM20 16h1v1h-1zM29 16h1v1h-1zM10 17h1v1h-1zM13 17h2v5h-2zM16 17h2v5h-2zM19 17h1v1h-1zM28 17h1v1h-1zM11 18h1v1h-1zM20 18h1v1h-1zM22 18h5v1h-5zM29 18h1v1h-1zM10 19h1v1h-1zM19 19h1v1h-1zM22 19h2v3h-2zM25 19h2v3h-2zM28 19h1v1h-1zM11 20h1v1h-1zM20 20h1v1h-1zM29 20h1v1h-1zM10 21h1v1h-1zM19 21h1v1h-1zM28 21h1v1h-1zM4 22h5v4h-5zM11 22h1v1h-1zM13 22h5v4h-5zM20 22h1v1h-1zM22 22h5v4h-5zM29 22h1v1h-1zM10 23h1v1h-1zM19 23h1v1h-1zM28 23h1v1h-1zM11 25h1v1h-1zM20 25h1v1h-1zM29 25h1v1h-1zM10 26h2v1h-2zM19 26h2v1h-2zM28 26h2v1h-2zM2 27h28v2h-28zM0 30h32v2h-32z"/>
-<path fill="#000000" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v2h-1zM6 6h7v1h-7zM15 6h7v1h-7zM24 6h7v1h-7zM5 7h1v1h-1zM11 7h2v1h-2zM14 7h1v1h-1zM20 7h2v1h-2zM23 7h1v1h-1zM29 7h2v1h-2zM4 8h1v1h-1zM10 8h1v1h-1zM12 8h2v1h-2zM19 8h1v1h-1zM21 8h2v1h-2zM28 8h1v1h-1zM30 8h1v1h-1zM3 9h7v1h-7zM11 9h8v1h-8zM20 9h8v1h-8zM29 9h2v1h-2zM3 10h1v16h-1zM9 10h2v1h-2zM12 10h1v1h-1zM18 10h2v1h-2zM21 10h1v1h-1zM27 10h2v1h-2zM30 10h1v1h-1zM6 11h1v11h-1zM9 11h1v1h-1zM11 11h2v1h-2zM15 11h1v5h-1zM18 11h1v1h-1zM20 11h2v1h-2zM24 11h1v3h-1zM27 11h1v1h-1zM29 11h2v1h-2zM9 12h2v1h-2zM12 12h1v1h-1zM18 12h2v1h-2zM21 12h1v1h-1zM27 12h2v1h-2zM30 12h1v1h-1zM9 13h1v1h-1zM11 13h2v1h-2zM18 13h1v1h-1zM20 13h2v1h-2zM27 13h1v1h-1zM29 13h2v1h-2zM9 14h2v1h-2zM12 14h1v1h-1zM18 14h2v1h-2zM21 14h1v1h-1zM27 14h2v1h-2zM30 14h1v1h-1zM9 15h1v1h-1zM11 15h2v1h-2zM18 15h1v1h-1zM20 15h2v1h-2zM24 15h1v3h-1zM27 15h1v1h-1zM29 15h2v1h-2zM9 16h2v1h-2zM12 16h1v1h-1zM18 16h2v1h-2zM21 16h1v1h-1zM27 16h2v1h-2zM30 16h1v1h-1zM9 17h1v1h-1zM11 17h2v1h-2zM15 17h1v5h-1zM18 17h1v1h-1zM20 17h2v1h-2zM27 17h1v1h-1zM29 17h2v1h-2zM9 18h2v1h-2zM12 18h1v1h-1zM18 18h2v1h-2zM21 18h1v1h-1zM27 18h2v1h-2zM30 18h1v1h-1zM9 19h1v1h-1zM11 19h2v1h-2zM18 19h1v1h-1zM20 19h2v1h-2zM24 19h1v3h-1zM27 19h1v1h-1zM29 19h2v1h-2zM9 20h2v1h-2zM12 20h1v1h-1zM18 20h2v1h-2zM21 20h1v1h-1zM27 20h2v1h-2zM30 20h1v1h-1zM9 21h1v1h-1zM11 21h2v1h-2zM18 21h1v1h-1zM20 21h2v1h-2zM27 21h1v1h-1zM29 21h2v1h-2zM9 22h2v1h-2zM12 22h1v1h-1zM18 22h2v1h-2zM21 22h1v1h-1zM27 22h2v1h-2zM30 22h1v1h-1zM9 23h1v1h-1zM11 23h2v1h-2zM18 23h1v1h-1zM20 23h2v1h-2zM27 23h1v1h-1zM29 23h2v1h-2zM9 24h4v1h-4zM18 24h4v1h-4zM27 24h4v1h-4zM9 25h2v1h-2zM12 25h1v1h-1zM18 25h2v1h-2zM21 25h1v1h-1zM27 25h2v1h-2zM30 25h1v4h-1zM3 26h7v1h-7zM12 26h7v1h-7zM21 26h7v1h-7zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#e8b878"/><stop offset="1" stop-color="#a86a28"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="0.5" stop-color="#e8432e"/><stop offset="1" stop-color="#b01c10"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#fff7a8"/><stop offset="0.5" stop-color="#ffd93b"/><stop offset="1" stop-color="#e8a800"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#c9b3ff"/><stop offset="0.5" stop-color="#8257e6"/><stop offset="1" stop-color="#4c27a8"/></linearGradient>
+</defs>
+<rect x="0.5" y="27.5" width="31" height="3" rx="0.6" fill="url(#g1)" stroke="#4a2c08" stroke-width="0.9"/>
+<rect x="1.5" y="4" width="5.4" height="23.5" rx="0.6" fill="url(#g2)" stroke="#6e0d06" stroke-width="0.9"/>
+<rect x="2.4" y="7" width="3.6" height="1.4" fill="#ffffff" opacity="0.8"/>
+<rect x="2.4" y="22.5" width="3.6" height="2.4" fill="#6e0d06" opacity="0.55"/>
+<rect x="3.1" y="10.5" width="2.2" height="6" rx="0.4" fill="#ffffff" opacity="0.45"/>
+<rect x="7.3" y="2" width="5.4" height="25.5" rx="0.6" fill="url(#g3)" stroke="#0f2f6b" stroke-width="0.9"/>
+<rect x="8.2" y="5" width="3.6" height="1.4" fill="#ffffff" opacity="0.8"/>
+<rect x="8.2" y="22.5" width="3.6" height="2.4" fill="#0f2f6b" opacity="0.55"/>
+<rect x="8.9" y="8.5" width="2.2" height="6" rx="0.4" fill="#ffffff" opacity="0.45"/>
+<rect x="13.1" y="5.5" width="5.4" height="22" rx="0.6" fill="url(#g4)" stroke="#14560b" stroke-width="0.9"/>
+<rect x="14" y="8.5" width="3.6" height="1.4" fill="#ffffff" opacity="0.8"/>
+<rect x="14" y="22.5" width="3.6" height="2.4" fill="#14560b" opacity="0.55"/>
+<rect x="14.7" y="12" width="2.2" height="6" rx="0.4" fill="#ffffff" opacity="0.45"/>
+<rect x="18.9" y="3" width="5.4" height="24.5" rx="0.6" fill="url(#g5)" stroke="#8a5a00" stroke-width="0.9"/>
+<rect x="19.8" y="6" width="3.6" height="1.4" fill="#ffffff" opacity="0.8"/>
+<rect x="19.8" y="22.5" width="3.6" height="2.4" fill="#8a5a00" opacity="0.55"/>
+<rect x="20.5" y="9.5" width="2.2" height="6" rx="0.4" fill="#ffffff" opacity="0.45"/>
+<rect x="24.7" y="6.5" width="5.4" height="21" rx="0.6" fill="url(#g6)" stroke="#2a1570" stroke-width="0.9"/>
+<rect x="25.6" y="9.5" width="3.6" height="1.4" fill="#ffffff" opacity="0.8"/>
+<rect x="25.6" y="22.5" width="3.6" height="2.4" fill="#2a1570" opacity="0.55"/>
+<rect x="26.3" y="13" width="2.2" height="6" rx="0.4" fill="#ffffff" opacity="0.45"/>
 </svg>

@@ -1,4 +1,42 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of publications: a page laid out.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 1h26v1h-26zM0 2h27v1h-27zM0 3h3v26h-3zM24 3h4v1h-4zM4 4h18v2h-18zM25 4h4v1h-4zM23 5h1v1h-1zM26 5h4v1h-4zM4 6h2v6h-2zM14 6h4v6h-4zM21 6h1v1h-1zM23 6h2v1h-2zM27 6h4v1h-4zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM19 7h3v2h-3zM23 7h3v1h-3zM28 7h4v1h-4zM7 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM29 8h3v21h-3zM8 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM19 9h9v1h-9zM7 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM19 10h6v6h-6zM26 10h2v7h-2zM4 12h14v2h-14zM4 14h2v12h-2zM14 14h4v3h-4zM7 15h6v4h-6zM14 17h14v2h-14zM19 19h2v7h-2zM26 19h2v7h-2zM7 20h11v5h-11zM22 20h1v1h-1zM24 20h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM22 24h1v1h-1zM24 24h1v1h-1zM4 26h24v2h-24zM0 29h32v3h-32z"/>
-<path fill="#000000" d="M3 3h21v1h-21zM3 4h1v24h-1zM22 4h3v1h-3zM22 5h1v3h-1zM24 5h2v1h-2zM6 6h8v1h-8zM18 6h3v1h-3zM25 6h2v1h-2zM6 7h2v1h-2zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM18 7h1v9h-1zM26 7h2v1h-2zM6 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h2v1h-2zM22 8h7v1h-7zM6 9h2v1h-2zM9 9h1v1h-1zM11 9h1v1h-1zM13 9h1v1h-1zM28 9h1v19h-1zM6 10h1v1h-1zM8 10h1v1h-1zM10 10h1v1h-1zM12 10h2v1h-2zM25 10h1v6h-1zM6 11h8v1h-8zM6 14h8v1h-8zM6 15h1v4h-1zM13 15h1v4h-1zM18 16h8v1h-8zM6 19h13v1h-13zM21 19h5v1h-5zM6 20h1v5h-1zM18 20h1v5h-1zM21 20h1v1h-1zM23 20h1v1h-1zM25 20h1v1h-1zM21 21h5v1h-5zM21 22h1v1h-1zM23 22h1v1h-1zM25 22h1v1h-1zM21 23h5v1h-5zM21 24h1v1h-1zM23 24h1v1h-1zM25 24h1v1h-1zM6 25h13v1h-13zM21 25h5v1h-5zM3 28h26v1h-26z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f1"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#b8c1cd"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#d6f0ff"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#7ad85a"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="1" stop-color="#3f84e5"/></linearGradient>
+</defs>
+<g transform="translate(5 2)"><path d="M.5 .5H15.5L21.5 6.5V27.5H.5z" fill="url(#g1)" stroke="#566070" stroke-width="1" stroke-linejoin="round"/><path d="M15.5 .5V6.5H21.5z" fill="url(#g2)" stroke="#566070" stroke-width="0.8" stroke-linejoin="round"/></g>
+<rect x="8" y="5" width="10.5" height="2.6" fill="#2b323d"/>
+<rect x="8" y="8.6" width="10.5" height="0.8" fill="#e8432e"/>
+<rect x="8" y="11" width="8" height="6.5" fill="url(#g3)" stroke="#1d2633" stroke-width="0.6"/><circle cx="14.08" cy="12.95" r="1.04" fill="#ffd93b" stroke="#b58900" stroke-width="0.3"/><path d="M8.3 17.2V15.42L10.56 13.28L12.8 15.55L14.08 14.64L15.7 15.81V17.2z" fill="url(#g4)" stroke="#14560b" stroke-width="0.4" stroke-linejoin="round"/>
+<rect x="17.5" y="11" width="7" height="1" fill="#8fa0b8"/>
+<rect x="17.5" y="13.1" width="7" height="1" fill="#8fa0b8"/>
+<rect x="17.5" y="15.2" width="7" height="1" fill="#8fa0b8"/>
+<rect x="17.5" y="19.5" width="7" height="7" fill="url(#g5)" stroke="#0f2f6b" stroke-width="0.5"/>
+<rect x="8" y="19.5" width="8" height="1" fill="#8fa0b8"/>
+<rect x="8" y="21.5" width="8" height="1" fill="#8fa0b8"/>
+<rect x="8" y="23.5" width="8" height="1" fill="#8fa0b8"/>
+<rect x="8" y="25.5" width="8" height="1" fill="#8fa0b8"/>
 </svg>

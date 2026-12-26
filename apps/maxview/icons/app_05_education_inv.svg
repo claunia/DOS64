@@ -1,4 +1,37 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's selected icon of educational programs: a mortarboard.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#000000" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v4h-28zM2 8h8v1h-8zM29 8h1v1h-1zM2 9h7v1h-7zM11 9h15v1h-15zM28 9h2v1h-2zM2 10h6v1h-6zM10 10h15v1h-15zM27 10h3v2h-3zM2 11h5v1h-5zM9 11h6v1h-6zM17 11h7v1h-7zM2 12h4v1h-4zM8 12h6v1h-6zM28 12h2v5h-2zM2 13h3v1h-3zM7 13h8v1h-8zM17 13h5v1h-5zM25 13h2v2h-2zM2 14h2v1h-2zM6 14h15v1h-15zM23 14h1v1h-1zM2 15h1v2h-1zM5 15h15v1h-15zM22 15h1v1h-1zM24 15h3v2h-3zM21 16h1v1h-1zM2 17h5v1h-5zM9 17h12v1h-12zM23 17h3v1h-3zM29 17h1v9h-1zM2 18h6v1h-6zM10 18h9v1h-9zM22 18h4v1h-4zM2 19h7v1h-7zM20 19h6v1h-6zM2 20h24v6h-24zM2 26h28v3h-28zM0 30h32v2h-32z"/>
-<path fill="#FFFFFF" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v25h-1zM10 8h19v1h-19zM9 9h2v1h-2zM26 9h2v1h-2zM8 10h2v1h-2zM25 10h2v1h-2zM7 11h2v1h-2zM15 11h2v1h-2zM24 11h3v1h-3zM6 12h2v1h-2zM14 12h14v1h-14zM5 13h2v1h-2zM15 13h2v1h-2zM22 13h3v1h-3zM27 13h1v4h-1zM4 14h2v1h-2zM21 14h2v1h-2zM24 14h1v1h-1zM3 15h2v1h-2zM20 15h2v1h-2zM23 15h1v1h-1zM3 16h18v1h-18zM22 16h2v1h-2zM7 17h2v1h-2zM21 17h2v1h-2zM26 17h3v9h-3zM8 18h2v1h-2zM19 18h3v1h-3zM9 19h11v1h-11zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c5b587"/><stop offset="1" stop-color="#e5dbb7"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#95833f"/><stop offset="0.5" stop-color="#cbbb75"/><stop offset="1" stop-color="#e3d7a7"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#000c5f"/><stop offset="0.5" stop-color="#0036d7"/><stop offset="1" stop-color="#2671ff"/></linearGradient>
+</defs>
+<path d="M7.5 14.5V22.5C7.5 26.5 24.5 26.5 24.5 22.5V14.5L16 18.5z" fill="url(#g1)" stroke="#f5efd7" stroke-width="1" stroke-linejoin="round"/>
+<path d="M9 22.6C11 24.6 21 24.6 23 22.6" fill="none" stroke="#705f27" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<path d="M16 4.5L31 11.5L16 18.5L1 11.5z" fill="url(#g2)" stroke="#f5efd7" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M16 6.2L5 11.4" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.4"/>
+<path d="M16 11.5L26.5 13.5V22" fill="none" stroke="#85b5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 11.5L26.5 13.5V22" fill="none" stroke="#0026c4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 21.5h3l.8 7h-4.6z" fill="url(#g3)" stroke="#85b5ff" stroke-width="0.7" stroke-linejoin="round"/>
+<path d="M26 23.5v4M27.2 23.5v4" fill="none" stroke="#85b5ff" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="16" cy="11.5" r="1.5" fill="url(#g3)" stroke="#85b5ff" stroke-width="0.6"/>
 </svg>

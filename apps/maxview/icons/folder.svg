@@ -1,4 +1,28 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of a directory: a folder.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M3 9h12v1h-12zM3 10h1v1h-1zM14 10h1v1h-1zM2 11h2v1h-2zM5 11h8v2h-8zM14 11h15v1h-15zM1 12h1v1h-1zM28 12h2v1h-2zM0 13h1v14h-1zM2 13h26v1h-26zM29 13h2v1h-2zM2 14h2v1h-2zM30 14h2v1h-2zM2 15h1v12h-1zM4 15h26v13h-26zM31 15h1v14h-1zM0 27h2v1h-2zM0 28h3v1h-3zM0 29h32v3h-32z"/>
-<path fill="#000000" d="M4 10h10v1h-10zM4 11h1v1h-1zM13 11h1v1h-1zM2 12h3v1h-3zM13 12h15v1h-15zM1 13h1v14h-1zM28 13h1v1h-1zM4 14h26v1h-26zM3 15h1v12h-1zM30 15h1v13h-1zM2 27h2v1h-2zM3 28h28v1h-28z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#f0b93a"/><stop offset="1" stop-color="#c98a12"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff0a6"/><stop offset="0.5" stop-color="#ffd24d"/><stop offset="1" stop-color="#f2aa1f"/></linearGradient>
+</defs>
+<g transform="translate(0.5 4) scale(1.41)"><path d="M.5 2.5a1 1 0 0 1 1-1H8l2 2.2H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g1)" stroke="#7a4f00" stroke-width="1" stroke-linejoin="round"/><path d="M.5 6.5a1 1 0 0 1 1-1H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g2)" stroke="#7a4f00" stroke-width="1" stroke-linejoin="round"/><path d="M1.8 6.7H20.2" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.7" stroke-linejoin="round"/></g>
 </svg>

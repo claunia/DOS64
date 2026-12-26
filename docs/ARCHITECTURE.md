@@ -4182,8 +4182,9 @@ take parameters, and DOS64's EDIT, REXX and DEBUG. The last application configur
 the guide says, found in the document's folder or else on PATH, the search path; one that takes parameters asks for them
 in the Open Application dialog, the document's name filled in, and one that does not runs at once. A program with no
 entry of its own takes its pattern's. MAXVIEW's sixteen icon sets are the kinds of program the guide's chapter 5 names
-(Accounting to Word Processor), in its own drawings: an application is a window and a document a folded page, as the
-generic ones, each with the set's sign; a set's number in the list is MAXVIEW's, so ViewMAX's numbers past them are
+(Accounting to Word Processor), in its own drawings, in colour: an application is what its kind of program works
+with (a telephone, a filing cabinet, a typewriter), a window for the generic one, and a document a folded page with
+the set's sign, each with its selected variant, the same drawing with its colours inverted; a set's number in the list is MAXVIEW's, so ViewMAX's numbers past them are
 taken as the generic set. A list box can show one page a line, drawn by its dialog, as the Icon type window shows one
 set at a time; Configure application is dimmed unless an application or a document is selected, as in ViewMAX.
 

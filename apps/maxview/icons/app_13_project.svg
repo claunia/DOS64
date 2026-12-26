@@ -1,4 +1,40 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of project planning programs: the steps of a plan.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v2h-28zM2 6h2v1h-2zM10 6h3v1h-3zM19 6h11v1h-11zM2 7h1v3h-1zM4 7h6v3h-6zM11 7h1v1h-1zM13 7h6v3h-6zM20 7h10v1h-10zM25 8h5v6h-5zM11 9h1v1h-1zM20 9h4v1h-4zM2 10h2v1h-2zM10 10h3v1h-3zM19 10h5v1h-5zM2 11h22v3h-22zM2 14h2v1h-2zM10 14h12v1h-12zM28 14h2v1h-2zM2 15h1v3h-1zM4 15h6v3h-6zM11 15h10v1h-10zM22 15h6v3h-6zM29 15h1v1h-1zM16 16h5v2h-5zM11 17h4v1h-4zM29 17h1v1h-1zM2 18h2v1h-2zM10 18h3v1h-3zM19 18h3v1h-3zM28 18h2v1h-2zM2 19h10v3h-10zM13 19h6v3h-6zM20 19h4v1h-4zM25 19h5v2h-5zM20 21h10v1h-10zM2 22h2v1h-2zM10 22h3v1h-3zM19 22h11v1h-11zM2 23h1v3h-1zM4 23h6v3h-6zM11 23h4v1h-4zM16 23h14v2h-14zM11 25h19v1h-19zM2 26h2v1h-2zM10 26h20v1h-20zM2 27h28v2h-28zM0 30h32v2h-32z"/>
-<path fill="#000000" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v12h-1zM4 6h6v1h-6zM13 6h6v1h-6zM3 7h1v3h-1zM10 7h1v1h-1zM12 7h1v1h-1zM19 7h1v1h-1zM10 8h3v1h-3zM19 8h6v1h-6zM10 9h1v1h-1zM12 9h1v1h-1zM19 9h1v1h-1zM24 9h1v5h-1zM4 10h6v1h-6zM13 10h6v1h-6zM4 14h6v1h-6zM22 14h6v1h-6zM3 15h1v3h-1zM10 15h1v1h-1zM21 15h1v3h-1zM28 15h1v1h-1zM10 16h6v1h-6zM28 16h3v1h-3zM10 17h1v1h-1zM15 17h1v1h-1zM28 17h1v1h-1zM30 17h1v12h-1zM4 18h6v1h-6zM13 18h6v1h-6zM22 18h6v1h-6zM12 19h1v3h-1zM19 19h1v1h-1zM24 19h1v1h-1zM19 20h6v1h-6zM19 21h1v1h-1zM4 22h6v1h-6zM13 22h6v1h-6zM3 23h1v3h-1zM10 23h1v1h-1zM15 23h1v1h-1zM10 24h6v1h-6zM10 25h1v1h-1zM4 26h6v1h-6zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff7a8"/><stop offset="0.5" stop-color="#ffd93b"/><stop offset="1" stop-color="#e8a800"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c9b3ff"/><stop offset="0.5" stop-color="#8257e6"/><stop offset="1" stop-color="#4c27a8"/></linearGradient>
+</defs>
+<path d="M12 6H20M6.5 9V16H9M23 16H25.5V9M16 21V26M12 26H20" fill="none" stroke="#39414d" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1.5" y="2.5" width="10.5" height="6.5" rx="3.2" fill="url(#g1)" stroke="#14560b" stroke-width="1"/>
+<rect x="20" y="2.5" width="10.5" height="6.5" rx="0.8" fill="url(#g2)" stroke="#0f2f6b" stroke-width="1"/>
+<path d="M16 10.5L23.5 16L16 21.5L8.5 16z" fill="url(#g3)" stroke="#8a5a00" stroke-width="1" stroke-linejoin="round"/>
+<rect x="1.5" y="23" width="10.5" height="6.5" rx="0.8" fill="url(#g4)" stroke="#7a3f00" stroke-width="1"/>
+<rect x="20" y="23" width="10.5" height="6.5" rx="0.8" fill="url(#g5)" stroke="#2a1570" stroke-width="1"/>
+<rect x="3.5" y="5" width="6.5" height="1.2" rx="0.5" fill="#ffffff" opacity="0.85"/>
+<rect x="22" y="5" width="6.5" height="1.2" rx="0.5" fill="#ffffff" opacity="0.85"/>
+<rect x="3.5" y="25.5" width="6.5" height="1.2" rx="0.5" fill="#ffffff" opacity="0.85"/>
+<rect x="22" y="25.5" width="6.5" height="1.2" rx="0.5" fill="#ffffff" opacity="0.85"/>
 </svg>

@@ -23,7 +23,9 @@
  *        SDK bindings against a fake host that serves the compiled resources (resource_server.cpp).
  */
 
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <set>
@@ -424,8 +426,8 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     want = test_resource_data(SAP_RESTYPE_DATA, folder_number + 1, &size);
     EXPECT_EQ(g_svg_data, (const char *)want);
 
-    /* The drives, with their letters where ViewMAX puts them. */
-    const struct { int x, y; } letter_at[] = {{4, 11}, {5, 11}, {5, 11}, {5, 11}, {5, 11}};
+    /* The drives, with their letters on the plates of their fronts. */
+    const struct { int x, y; } letter_at[] = {{5, 15}, {5, 15}, {5, 15}, {5, 11}, {5, 15}};
 
     for(size_t k = 0; k < drives.size(); k++)
     {
@@ -455,14 +457,14 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     }
 }
 
-TEST(MaxviewIcons, SelectedIsTheColourSwap)
+TEST(MaxviewIcons, SelectedIsTheNormalInverted)
 {
     FakeHost host;
     (void)host;
 
     std::map<int, DataRes> data = script_data();
 
-    /* Every normal icon's selected variant is the same SVG with ink and paper swapped. */
+    /* Every normal icon's selected variant is the same SVG with each of its colours inverted. */
     for(auto &kv : data)
     {
         if(kv.second.comment.find("(selected)") != std::string::npos) continue;
@@ -474,28 +476,32 @@ TEST(MaxviewIcons, SelectedIsTheColourSwap)
         ASSERT_NE(normal, nullptr) << "DATA " << kv.first;
         ASSERT_NE(selected, nullptr) << "DATA " << kv.first + 1;
 
-        std::string marked(normal, nsize);
-        size_t      at = 0;
-        /* Swap via a marker so the two colours can be told apart mid-swap. */
-        while((at = marked.find("#000000", at)) != std::string::npos)
+        /* The drawings start at their <svg> element: what comes before is the files' header. */
+        std::string inverted(normal, nsize), want(selected, ssize);
+        ASSERT_NE(inverted.find("<svg"), std::string::npos) << "DATA " << kv.first;
+        ASSERT_NE(want.find("<svg"), std::string::npos) << "DATA " << kv.first + 1;
+        inverted.erase(0, inverted.find("<svg"));
+        want.erase(0, want.find("<svg"));
+
+        int colours = 0;
+
+        for(size_t at = 0; (at = inverted.find('#', at)) != std::string::npos; at++)
         {
-            marked.replace(at, 7, "#000001");
-            at += 7;
-        }
-        at = 0;
-        while((at = marked.find("#FFFFFF", at)) != std::string::npos)
-        {
-            marked.replace(at, 7, "#000000");
-            at += 7;
-        }
-        at = 0;
-        while((at = marked.find("#000001", at)) != std::string::npos)
-        {
-            marked.replace(at, 7, "#FFFFFF");
-            at += 7;
+            if(at + 7 > inverted.size()) break;
+
+            bool hex = true;
+            for(int i = 1; i <= 6; i++) hex = hex && isxdigit((unsigned char)inverted[at + i]);
+            if(!hex) continue;
+
+            unsigned long colour = strtoul(inverted.substr(at + 1, 6).c_str(), nullptr, 16) ^ 0xFFFFFFul;
+            char          text[8];
+            snprintf(text, sizeof text, "#%06lx", colour);
+            inverted.replace(at, 7, text);
+            colours++;
         }
 
-        EXPECT_EQ(marked, std::string(selected, ssize)) << "DATA " << kv.first << " selected variant drift";
+        EXPECT_GT(colours, 0) << "DATA " << kv.first;
+        EXPECT_EQ(inverted, want) << "DATA " << kv.first << " selected variant drift";
     }
 }
 

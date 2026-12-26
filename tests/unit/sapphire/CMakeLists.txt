@@ -92,4 +92,5 @@ target_include_directories(svg_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphir
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src"
                            "${PROJECT_SOURCE_DIR}/third_party/nanosvg"
                            "${PROJECT_SOURCE_DIR}/third_party/stb")
-target_compile_definitions(svg_tests PRIVATE "DOS64_ICONS_DIR=\"${PROJECT_SOURCE_DIR}/apps/icons\"")
+target_compile_definitions(svg_tests PRIVATE "DOS64_ICONS_DIR=\"${PROJECT_SOURCE_DIR}/apps/icons\""
+                           "DOS64_MAXVIEW_ICONS_DIR=\"${PROJECT_SOURCE_DIR}/apps/maxview/icons\"")

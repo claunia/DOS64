@@ -18,12 +18,11 @@
  */
 /**
  * @file icons.h
- * @brief MAXVIEW's icons: the authentic GEM art as SVG resources (D344), loaded once at start-up.
+ * @brief MAXVIEW's icons: its own drawings in colour, SVG resources (D344), loaded once at start-up.
  *
- * The icons are DATA resources of maxview.srs — 32x32 SVGs converted from Digital Research's
- * ViewMAX icon library by tools/icons/gemicn2svg.py — each with its selected variant (the same art
- * with ink and paper swapped) at the next resource number. icons_load() fetches them all once,
- * so drawing never asks the host for a resource again.
+ * The icons are DATA resources of maxview.srs, 32x32 SVGs in true colour, each with its selected
+ * variant (the same drawing with every colour inverted) at the next resource number. icons_load()
+ * fetches them all once, so drawing never asks the host for a resource again.
  */
 
 #ifndef MAXVIEW_ICONS_H
@@ -62,7 +61,7 @@ extern "C"
     void icons_draw_computer(surface *g, int x, int y, bool inverted);
 
     /** Draws drive @p kind's icon in the 32x32 cell at @p x, @p y, with its letter (the first
-     *  character of @p name) where ViewMAX puts it. */
+     *  character of @p name) on the plate of its front. */
     void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted);
 
 #ifdef __cplusplus

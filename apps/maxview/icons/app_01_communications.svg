@@ -1,4 +1,44 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of communications programs: a telephone.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v6h-28zM2 10h6v1h-6zM24 10h6v1h-6zM2 11h4v1h-4zM8 11h16v1h-16zM26 11h4v1h-4zM2 12h2v1h-2zM6 12h5v1h-5zM15 12h2v2h-2zM21 12h5v1h-5zM28 12h2v1h-2zM2 13h1v4h-1zM4 13h7v1h-7zM12 13h2v2h-2zM18 13h2v2h-2zM21 13h7v1h-7zM29 13h1v4h-1zM4 14h5v1h-5zM23 14h5v1h-5zM9 15h14v1h-14zM7 16h5v1h-5zM14 16h1v1h-1zM17 16h1v1h-1zM20 16h5v1h-5zM2 17h3v1h-3zM6 17h20v1h-20zM27 17h3v1h-3zM2 18h2v7h-2zM5 18h7v1h-7zM14 18h1v1h-1zM17 18h1v1h-1zM20 18h7v1h-7zM28 18h2v7h-2zM5 19h22v1h-22zM5 20h7v1h-7zM14 20h1v1h-1zM17 20h1v1h-1zM20 20h7v1h-7zM5 21h22v1h-22zM5 22h7v1h-7zM14 22h1v1h-1zM17 22h1v1h-1zM20 22h7v1h-7zM5 23h22v1h-22zM2 25h4v1h-4zM13 25h6v1h-6zM26 25h4v1h-4zM2 26h28v3h-28zM0 30h32v2h-32z"/>
-<path fill="#000000" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v25h-1zM8 10h16v1h-16zM6 11h2v1h-2zM24 11h2v1h-2zM4 12h2v1h-2zM11 12h4v1h-4zM17 12h4v1h-4zM26 12h2v1h-2zM3 13h1v2h-1zM11 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM20 13h1v1h-1zM28 13h1v2h-1zM9 14h3v1h-3zM14 14h4v1h-4zM20 14h3v1h-3zM3 15h6v1h-6zM23 15h6v1h-6zM3 16h4v1h-4zM12 16h2v1h-2zM15 16h2v1h-2zM18 16h2v1h-2zM25 16h4v1h-4zM5 17h1v1h-1zM26 17h1v1h-1zM4 18h1v6h-1zM12 18h2v1h-2zM15 18h2v1h-2zM18 18h2v1h-2zM27 18h1v6h-1zM12 20h2v1h-2zM15 20h2v1h-2zM18 20h2v1h-2zM12 22h2v1h-2zM15 22h2v1h-2zM18 22h2v1h-2zM4 24h24v1h-24zM6 25h7v1h-7zM19 25h7v1h-7zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="0.5" stop-color="#e8432e"/><stop offset="1" stop-color="#b01c10"/></linearGradient>
+<radialGradient id="g2" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#eef2f6"/><stop offset="1" stop-color="#b4bcc8"/></radialGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff8a78"/><stop offset="0.5" stop-color="#d0301c"/><stop offset="1" stop-color="#8a140a"/></linearGradient>
+</defs>
+<path d="M7 16.5C7 14 11 13 16 13S25 14 25 16.5L29.5 27a2 2 0 0 1-2 2.5H4.5a2 2 0 0 1-2-2.5z" fill="url(#g1)" stroke="#6e0d06" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M8.6 15.6C11 14.6 21 14.6 23.4 15.6" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+<circle cx="16" cy="22" r="5.6" fill="url(#g2)" stroke="#39414d" stroke-width="0.9"/>
+<circle cx="19.7" cy="22" r="0.85" fill="#39414d"/>
+<circle cx="18.62" cy="24.62" r="0.85" fill="#39414d"/>
+<circle cx="16" cy="25.7" r="0.85" fill="#39414d"/>
+<circle cx="13.38" cy="24.62" r="0.85" fill="#39414d"/>
+<circle cx="12.3" cy="22" r="0.85" fill="#39414d"/>
+<circle cx="13.38" cy="19.38" r="0.85" fill="#39414d"/>
+<circle cx="16" cy="18.3" r="0.85" fill="#39414d"/>
+<circle cx="18.62" cy="19.38" r="0.85" fill="#39414d"/>
+<circle cx="16" cy="22" r="1.5" fill="#e8432e" stroke="#6e0d06" stroke-width="0.5"/>
+<rect x="10" y="10.5" width="3" height="3.5" rx="0.6" fill="#39414d"/>
+<rect x="19" y="10.5" width="3" height="3.5" rx="0.6" fill="#39414d"/>
+<path d="M1.5 9.5C1.5 4.5 8 2.5 16 2.5S30.5 4.5 30.5 9.5V11a1.5 1.5 0 0 1-1.5 1.5H24a1.5 1.5 0 0 1-1.5-1.5V9.2C20 8.2 12 8.2 9.5 9.2V11A1.5 1.5 0 0 1 8 12.5H3A1.5 1.5 0 0 1 1.5 11z" fill="url(#g3)" stroke="#6e0d06" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M5 6.2C8 4.4 12 4 16 4" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
 </svg>

@@ -1,4 +1,41 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's selected icon of accounting programs: money.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#000000" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v1h-28zM2 5h11v3h-11zM15 5h2v3h-2zM19 5h11v3h-11zM2 8h7v1h-7zM23 8h7v1h-7zM2 9h5v7h-5zM25 9h5v3h-5zM10 10h3v5h-3zM15 10h2v5h-2zM19 10h3v2h-3zM19 12h11v3h-11zM23 15h7v1h-7zM2 16h7v1h-7zM25 16h5v8h-5zM2 17h11v3h-11zM15 17h2v6h-2zM19 17h3v6h-3zM2 20h5v4h-5zM10 20h3v3h-3zM2 24h7v1h-7zM23 24h7v1h-7zM2 25h11v3h-11zM15 25h2v3h-2zM19 25h11v3h-11zM2 28h28v1h-28zM0 30h32v2h-32z"/>
-<path fill="#FFFFFF" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v25h-1zM13 5h2v3h-2zM17 5h2v3h-2zM9 8h14v1h-14zM7 9h18v1h-18zM7 10h3v5h-3zM13 10h2v5h-2zM17 10h2v5h-2zM22 10h3v2h-3zM7 15h16v1h-16zM9 16h16v1h-16zM13 17h2v6h-2zM17 17h2v6h-2zM22 17h3v6h-3zM7 20h3v3h-3zM7 23h18v1h-18zM9 24h14v1h-14zM13 25h2v3h-2zM17 25h2v3h-2zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#000c5f"/><stop offset="0.5" stop-color="#0036d7"/><stop offset="1" stop-color="#2671ff"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#591775"/><stop offset="0.5" stop-color="#b34fc5"/><stop offset="1" stop-color="#d887e3"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#150027"/><stop offset="1" stop-color="#4f1767"/></linearGradient>
+</defs>
+<ellipse cx="8" cy="9.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="8" cy="7.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="8" cy="5.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="23" cy="8.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="23" cy="6.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="23" cy="4.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<ellipse cx="23" cy="2.5" rx="5.5" ry="2.2" fill="url(#g1)" stroke="#85b5ff" stroke-width="0.8"/>
+<rect x="1.5" y="12.5" width="29" height="17" rx="1.5" fill="url(#g2)" stroke="#edbbf5" stroke-width="1.1"/>
+<rect x="3.6" y="14.6" width="24.8" height="12.8" rx="0.8" fill="none" stroke="#29003b" stroke-width="0.8" opacity="0.8"/>
+<ellipse cx="16" cy="21" rx="5.6" ry="6" fill="url(#g3)" stroke="#edbbf5" stroke-width="0.7"/>
+<g transform="translate(16 21) scale(0.56)"><path d="M4 -3.2C4 -6.4 -4 -6.4 -4 -2.6C-4 1.2 4 -1.2 4 2.6C4 6.4 -4 6.4 -4 3.2M0 -8.2V8.2" fill="none" stroke="#eda9f5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="6.5" cy="21" r="1.6" fill="#29003b" stroke="#edbbf5" stroke-width="0.5"/>
+<circle cx="25.5" cy="21" r="1.6" fill="#29003b" stroke="#edbbf5" stroke-width="0.5"/>
 </svg>

@@ -1,4 +1,42 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of plans: tasks along the time they take.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 1h26v1h-26zM0 2h27v1h-27zM0 3h3v26h-3zM24 3h4v1h-4zM4 4h3v2h-3zM8 4h3v2h-3zM12 4h3v2h-3zM16 4h3v2h-3zM20 4h2v2h-2zM25 4h4v1h-4zM23 5h1v1h-1zM26 5h4v1h-4zM23 6h2v1h-2zM27 6h4v1h-4zM4 7h3v3h-3zM8 7h3v3h-3zM12 7h3v3h-3zM16 7h3v8h-3zM20 7h2v2h-2zM23 7h3v1h-3zM28 7h4v1h-4zM29 8h3v21h-3zM20 9h3v6h-3zM24 9h3v11h-3zM14 10h1v2h-1zM4 12h3v3h-3zM8 12h3v3h-3zM12 12h3v3h-3zM22 15h1v2h-1zM4 17h3v11h-3zM8 17h3v3h-3zM12 17h3v3h-3zM16 17h3v3h-3zM20 17h3v3h-3zM8 20h1v2h-1zM8 22h3v6h-3zM12 22h3v6h-3zM16 22h3v3h-3zM20 22h3v3h-3zM24 22h3v3h-3zM16 25h1v2h-1zM16 27h3v1h-3zM20 27h3v1h-3zM24 27h3v1h-3zM0 29h32v3h-32z"/>
-<path fill="#000000" d="M3 3h21v1h-21zM3 4h1v2h-1zM7 4h1v2h-1zM11 4h1v2h-1zM15 4h1v2h-1zM19 4h1v2h-1zM22 4h3v1h-3zM22 5h1v1h-1zM24 5h2v1h-2zM3 6h20v1h-20zM25 6h2v1h-2zM3 7h1v3h-1zM7 7h1v3h-1zM11 7h1v3h-1zM15 7h1v8h-1zM19 7h1v8h-1zM22 7h1v1h-1zM26 7h2v1h-2zM22 8h7v1h-7zM23 9h1v11h-1zM27 9h2v11h-2zM3 10h11v2h-11zM3 12h1v3h-1zM7 12h1v3h-1zM11 12h1v3h-1zM3 15h19v2h-19zM3 17h1v11h-1zM7 17h1v11h-1zM11 17h1v3h-1zM15 17h1v3h-1zM19 17h1v3h-1zM9 20h20v2h-20zM11 22h1v6h-1zM15 22h1v6h-1zM19 22h1v3h-1zM23 22h1v3h-1zM27 22h2v3h-2zM17 25h12v2h-12zM19 27h1v1h-1zM23 27h1v1h-1zM27 27h2v1h-2zM3 28h26v1h-26z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f1"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#b8c1cd"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="0.5" stop-color="#e8432e"/><stop offset="1" stop-color="#b01c10"/></linearGradient>
+<linearGradient id="g7" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c9b3ff"/><stop offset="0.5" stop-color="#8257e6"/><stop offset="1" stop-color="#4c27a8"/></linearGradient>
+</defs>
+<g transform="translate(5 2)"><path d="M.5 .5H15.5L21.5 6.5V27.5H.5z" fill="url(#g1)" stroke="#566070" stroke-width="1" stroke-linejoin="round"/><path d="M15.5 .5V6.5H21.5z" fill="url(#g2)" stroke="#566070" stroke-width="0.8" stroke-linejoin="round"/></g>
+<path d="M12 9.5V27M16.2 9.5V27M20.4 9.5V27" fill="none" stroke="#c5d0de" stroke-width="0.5" stroke-linejoin="round"/>
+<path d="M8 10H24.8" fill="none" stroke="#39414d" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="8" y="11.5" width="6" height="2.2" rx="0.6" fill="url(#g3)" stroke="#0f2f6b" stroke-width="0.5"/>
+<rect x="11" y="14.6" width="7" height="2.2" rx="0.6" fill="url(#g4)" stroke="#14560b" stroke-width="0.5"/>
+<rect x="15" y="17.7" width="5" height="2.2" rx="0.6" fill="url(#g5)" stroke="#7a3f00" stroke-width="0.5"/>
+<rect x="17.5" y="20.8" width="7" height="2.2" rx="0.6" fill="url(#g6)" stroke="#6e0d06" stroke-width="0.5"/>
+<rect x="13" y="23.9" width="8" height="2.2" rx="0.6" fill="url(#g7)" stroke="#2a1570" stroke-width="0.5"/>
+<path d="M21.5 5.2L23 7.5L20 7.5z" fill="#e8432e"/>
+<path d="M21.5 7.5V27" fill="none" stroke="#e8432e" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 1"/>
 </svg>

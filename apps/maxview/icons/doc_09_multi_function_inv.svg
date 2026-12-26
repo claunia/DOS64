@@ -1,4 +1,41 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's selected icon of documents of several kinds: text, a chart and a table.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#000000" d="M0 1h26v1h-26zM0 2h27v1h-27zM0 3h3v26h-3zM24 3h4v1h-4zM4 4h18v1h-18zM25 4h4v1h-4zM4 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM20 5h2v1h-2zM23 5h1v1h-1zM26 5h4v1h-4zM4 6h2v1h-2zM7 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM15 6h1v1h-1zM17 6h1v1h-1zM19 6h1v1h-1zM21 6h1v1h-1zM23 6h2v1h-2zM27 6h4v1h-4zM4 7h18v1h-18zM23 7h3v1h-3zM28 7h4v1h-4zM4 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h2v1h-2zM29 8h3v21h-3zM4 9h2v1h-2zM7 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM17 9h1v1h-1zM19 9h1v1h-1zM21 9h7v1h-7zM4 10h24v1h-24zM4 11h3v3h-3zM8 11h1v3h-1zM10 11h2v3h-2zM13 11h1v3h-1zM15 11h2v3h-2zM18 11h1v3h-1zM20 11h2v3h-2zM23 11h1v3h-1zM25 11h3v3h-3zM4 14h24v1h-24zM4 15h3v3h-3zM8 15h1v3h-1zM10 15h2v3h-2zM13 15h1v3h-1zM15 15h2v3h-2zM18 15h1v3h-1zM20 15h2v3h-2zM23 15h1v3h-1zM25 15h3v3h-3zM4 18h24v1h-24zM4 19h5v1h-5zM10 19h3v1h-3zM14 19h5v1h-5zM20 19h1v1h-1zM22 19h3v1h-3zM26 19h2v1h-2zM4 20h4v1h-4zM9 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h3v1h-3zM19 20h3v1h-3zM23 20h1v1h-1zM25 20h3v1h-3zM4 21h3v1h-3zM8 21h3v1h-3zM12 21h3v1h-3zM16 21h1v1h-1zM18 21h5v1h-5zM24 21h4v1h-4zM4 22h2v1h-2zM7 22h9v1h-9zM17 22h11v1h-11zM4 23h24v1h-24zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM20 24h1v1h-1zM22 24h1v1h-1zM24 24h1v1h-1zM26 24h2v1h-2zM4 25h2v1h-2zM7 25h1v1h-1zM9 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM19 25h1v1h-1zM21 25h1v1h-1zM23 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM4 26h24v2h-24zM0 29h32v3h-32z"/>
-<path fill="#FFFFFF" d="M3 3h21v1h-21zM3 4h1v24h-1zM22 4h3v1h-3zM5 5h1v1h-1zM7 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM13 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM19 5h1v1h-1zM22 5h1v3h-1zM24 5h2v1h-2zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM25 6h2v1h-2zM26 7h2v1h-2zM5 8h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM22 8h7v1h-7zM6 9h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM28 9h1v19h-1zM7 11h1v3h-1zM9 11h1v3h-1zM12 11h1v3h-1zM14 11h1v3h-1zM17 11h1v3h-1zM19 11h1v3h-1zM22 11h1v3h-1zM24 11h1v3h-1zM7 15h1v3h-1zM9 15h1v3h-1zM12 15h1v3h-1zM14 15h1v3h-1zM17 15h1v3h-1zM19 15h1v3h-1zM22 15h1v3h-1zM24 15h1v3h-1zM9 19h1v1h-1zM13 19h1v1h-1zM19 19h1v1h-1zM21 19h1v1h-1zM25 19h1v1h-1zM8 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM18 20h1v1h-1zM22 20h1v1h-1zM24 20h1v1h-1zM7 21h1v1h-1zM11 21h1v1h-1zM15 21h1v1h-1zM17 21h1v1h-1zM23 21h1v1h-1zM6 22h1v1h-1zM16 22h1v1h-1zM5 24h1v1h-1zM7 24h1v1h-1zM9 24h1v1h-1zM11 24h1v1h-1zM13 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM23 24h1v1h-1zM25 24h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM12 25h1v1h-1zM14 25h1v1h-1zM16 25h1v1h-1zM18 25h1v1h-1zM20 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM26 25h1v1h-1zM3 28h26v1h-26z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#1c160e"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#0b0906"/><stop offset="1" stop-color="#473e32"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#000857"/><stop offset="1" stop-color="#0026c4"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#006575"/><stop offset="1" stop-color="#17bcd1"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#591181"/><stop offset="1" stop-color="#b33fd0"/></linearGradient>
+</defs>
+<g transform="translate(5 2)"><path d="M.5 .5H15.5L21.5 6.5V27.5H.5z" fill="url(#g1)" stroke="#a99f8f" stroke-width="1" stroke-linejoin="round"/><path d="M15.5 .5V6.5H21.5z" fill="url(#g2)" stroke="#a99f8f" stroke-width="0.8" stroke-linejoin="round"/></g>
+<rect x="8" y="5.5" width="9" height="1.2" fill="#c07b1a"/>
+<rect x="8" y="8" width="9" height="1.1" fill="#705f47"/>
+<circle cx="12" cy="15" r="3.8" fill="url(#g3)" stroke="#75a5ff" stroke-width="0.7"/>
+<path d="M12 15V11.2A3.8 3.8 0 0 1 15.6 16.3z" fill="url(#g4)" stroke="#91f2f9" stroke-width="0.7" stroke-linejoin="round"/>
+<rect x="17.5" y="11.5" width="7" height="1.1" fill="#705f47"/>
+<rect x="17.5" y="14" width="7" height="1.1" fill="#705f47"/>
+<rect x="17.5" y="16.5" width="5" height="1.1" fill="#705f47"/>
+<rect x="8" y="20.5" width="16.5" height="6" fill="#000000" stroke="#eba9f4" stroke-width="0.6"/>
+<rect x="8" y="20.5" width="16.5" height="2" fill="url(#g5)"/>
+<path d="M13.5 20.5V26.5M19 20.5V26.5M8 22.5H24.5M8 24.5H24.5" fill="none" stroke="#eba9f4" stroke-width="0.5" stroke-linejoin="round"/>
 </svg>

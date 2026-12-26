@@ -1,4 +1,40 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of a CD-ROM drive.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 6h32v1h-32zM0 7h1v22h-1zM31 7h1v22h-1zM2 8h28v2h-28zM2 10h19v1h-19zM24 10h6v1h-6zM2 11h17v1h-17zM26 11h4v1h-4zM2 12h15v2h-15zM19 12h7v1h-7zM28 12h2v2h-2zM18 13h3v1h-3zM22 13h5v1h-5zM2 14h14v2h-14zM17 14h2v2h-2zM21 14h7v1h-7zM29 14h1v2h-1zM20 15h1v1h-1zM24 15h4v1h-4zM2 16h13v3h-13zM17 16h1v1h-1zM19 16h1v1h-1zM22 16h1v1h-1zM25 16h3v3h-3zM17 17h3v2h-3zM21 17h3v1h-3zM22 18h1v1h-1zM2 19h14v2h-14zM17 19h4v1h-4zM24 19h4v1h-4zM29 19h1v2h-1zM17 20h11v1h-11zM2 21h15v2h-15zM18 21h9v1h-9zM28 21h2v2h-2zM19 22h7v1h-7zM2 23h17v1h-17zM26 23h4v1h-4zM2 24h19v1h-19zM24 24h6v1h-6zM2 25h28v3h-28zM0 29h32v3h-32z"/>
-<path fill="#000000" d="M1 7h30v1h-30zM1 8h1v20h-1zM30 8h1v8h-1zM21 10h3v1h-3zM19 11h7v1h-7zM17 12h2v1h-2zM26 12h2v1h-2zM17 13h1v1h-1zM21 13h1v1h-1zM27 13h1v1h-1zM16 14h1v2h-1zM19 14h2v1h-2zM28 14h1v2h-1zM19 15h1v1h-1zM21 15h3v1h-3zM15 16h2v3h-2zM18 16h1v1h-1zM20 16h2v1h-2zM23 16h2v1h-2zM28 16h3v3h-3zM20 17h1v1h-1zM24 17h1v1h-1zM20 18h2v1h-2zM23 18h2v1h-2zM16 19h1v2h-1zM21 19h3v1h-3zM28 19h1v2h-1zM30 19h1v9h-1zM17 21h1v1h-1zM27 21h1v1h-1zM17 22h2v1h-2zM26 22h2v1h-2zM19 23h7v1h-7zM21 24h3v1h-3zM1 28h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fdfbf4"/><stop offset="1" stop-color="#e8e3d3"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#e8e3d3"/><stop offset="1" stop-color="#c2bca8"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#6b665a"/><stop offset="1" stop-color="#3a372f"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#ff9ad8"/><stop offset="0.25" stop-color="#ffe66a"/><stop offset="0.5" stop-color="#7af0b0"/><stop offset="0.75" stop-color="#6ab8ff"/><stop offset="1" stop-color="#c9a8ff"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.15"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.7"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fdfbf4"/><stop offset="1" stop-color="#b7b19e"/></linearGradient>
+</defs>
+<path d="M6 5.5H26L30.5 12.5H1.5z" fill="url(#g1)" stroke="#5a5546" stroke-width="1" stroke-linejoin="round"/><rect x="1.5" y="12.5" width="29" height="13.5" rx="1.2" fill="url(#g2)" stroke="#5a5546" stroke-width="1"/><path d="M2.6 13.6H29.4" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/><rect x="3.5" y="13.5" width="10.5" height="11.5" rx="1" fill="#ffffff" stroke="#39414d" stroke-width="0.8"/>
+<path d="M8 7.5H24M7 9.3H25M6 11.1H26" fill="none" stroke="#b7b19e" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="15.5" y="14.8" width="13.5" height="2" rx="0.5" fill="#2b2a25" stroke="#11100c" stroke-width="0.5"/>
+<path d="M15 17.5H29.5L31 22.5H13.5z" fill="url(#g3)" stroke="#11100c" stroke-width="0.8" stroke-linejoin="round"/>
+<ellipse cx="22.2" cy="19.9" rx="7" ry="2.1" fill="url(#g4)" stroke="#4a5261" stroke-width="0.6"/>
+<ellipse cx="22.2" cy="19.9" rx="7" ry="2.1" fill="url(#g5)"/>
+<ellipse cx="22.2" cy="19.9" rx="1.9" ry="0.6" fill="#f4f6f9" stroke="#4a5261" stroke-width="0.5"/>
+<rect x="24.5" y="23.2" width="4.5" height="1.6" rx="0.4" fill="url(#g6)" stroke="#5a5546" stroke-width="0.5"/>
+<circle cx="16.8" cy="24" r="0.9" fill="#58e03a" stroke="#14560b" stroke-width="0.4"/>
 </svg>

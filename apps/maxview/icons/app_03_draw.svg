@@ -1,4 +1,38 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+MAXVIEW's icon of drawing programs: a set square, a circle and a pencil.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-<path fill="#FFFFFF" d="M0 0h32v1h-32zM0 1h1v29h-1zM31 1h1v29h-1zM2 4h28v2h-28zM2 6h6v1h-6zM17 6h13v1h-13zM2 7h4v1h-4zM8 7h9v1h-9zM19 7h11v1h-11zM2 8h2v1h-2zM6 8h13v1h-13zM21 8h9v1h-9zM2 9h1v1h-1zM22 9h6v1h-6zM29 9h1v2h-1zM2 10h8v1h-8zM11 10h3v1h-3zM15 10h12v1h-12zM2 11h1v17h-1zM4 11h6v1h-6zM11 11h1v1h-1zM15 11h1v1h-1zM28 11h2v10h-2zM5 12h5v1h-5zM11 12h3v1h-3zM15 12h2v1h-2zM18 12h9v1h-9zM4 13h1v1h-1zM6 13h4v1h-4zM11 13h1v1h-1zM15 13h3v1h-3zM26 13h1v6h-1zM4 14h2v1h-2zM7 14h3v1h-3zM11 14h3v1h-3zM15 14h7v2h-7zM23 14h2v1h-2zM4 15h3v1h-3zM8 15h2v1h-2zM11 15h1v1h-1zM24 15h1v1h-1zM4 16h4v1h-4zM9 16h1v1h-1zM11 16h3v1h-3zM15 16h8v1h-8zM4 17h5v1h-5zM11 17h1v1h-1zM15 17h10v4h-10zM4 18h6v1h-6zM11 18h3v1h-3zM4 19h2v6h-2zM7 19h4v1h-4zM12 19h1v1h-1zM8 20h4v1h-4zM13 20h1v1h-1zM7 21h1v1h-1zM9 21h4v1h-4zM15 21h11v1h-11zM27 21h3v1h-3zM7 22h2v1h-2zM10 22h4v1h-4zM15 22h15v1h-15zM7 23h3v1h-3zM11 23h4v1h-4zM16 23h14v1h-14zM12 24h4v1h-4zM17 24h13v1h-13zM4 25h13v1h-13zM18 25h12v1h-12zM4 26h14v1h-14zM19 26h11v1h-11zM20 27h10v1h-10zM2 28h8v1h-8zM11 28h3v1h-3zM15 28h15v1h-15zM0 30h32v2h-32z"/>
-<path fill="#000000" d="M1 1h30v3h-30zM1 4h1v25h-1zM30 4h1v25h-1zM8 6h9v1h-9zM6 7h2v1h-2zM17 7h2v1h-2zM4 8h2v1h-2zM19 8h2v1h-2zM3 9h19v1h-19zM28 9h1v1h-1zM10 10h1v7h-1zM14 10h1v1h-1zM27 10h2v1h-2zM3 11h1v1h-1zM12 11h3v1h-3zM16 11h12v1h-12zM3 12h2v1h-2zM14 12h1v1h-1zM17 12h1v1h-1zM27 12h1v7h-1zM3 13h1v14h-1zM5 13h1v1h-1zM12 13h3v1h-3zM18 13h8v1h-8zM6 14h1v1h-1zM14 14h1v1h-1zM22 14h1v1h-1zM25 14h1v2h-1zM7 15h1v1h-1zM12 15h3v1h-3zM22 15h2v1h-2zM8 16h1v1h-1zM14 16h1v1h-1zM23 16h3v1h-3zM9 17h2v1h-2zM12 17h3v1h-3zM25 17h1v2h-1zM10 18h1v1h-1zM14 18h1v1h-1zM6 19h1v1h-1zM11 19h1v1h-1zM13 19h2v1h-2zM25 19h3v2h-3zM6 20h2v1h-2zM12 20h1v1h-1zM14 20h1v1h-1zM6 21h1v3h-1zM8 21h1v1h-1zM13 21h2v1h-2zM26 21h1v1h-1zM9 22h1v1h-1zM14 22h1v1h-1zM10 23h1v1h-1zM15 23h1v1h-1zM6 24h6v1h-6zM16 24h1v1h-1zM17 25h1v1h-1zM18 26h1v1h-1zM3 27h17v1h-17zM10 28h1v1h-1zM14 28h1v1h-1zM1 29h30v1h-30z"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3ecf7"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#9af0e4"/><stop offset="0.5" stop-color="#1fb8a6"/><stop offset="1" stop-color="#0b7d70"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbe3b8"/><stop offset="1" stop-color="#d9a968"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff3a0"/><stop offset="0.5" stop-color="#ffc928"/><stop offset="1" stop-color="#e59a00"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#8d95a3"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffb3bf"/><stop offset="1" stop-color="#e85d78"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="29" height="29" rx="1.5" fill="url(#g1)" stroke="#566070" stroke-width="1"/>
+<path d="M6.5 2V30M11.5 2V30M16.5 2V30M21.5 2V30M26.5 2V30M2 6.5H30M2 11.5H30M2 16.5H30M2 21.5H30M2 26.5H30" fill="none" stroke="#b8d0ee" stroke-width="0.4" stroke-linejoin="round"/>
+<path d="M4.5 27.5V8.5L23.5 27.5zM8 24V17L15 24z" fill="url(#g2)" stroke="#054a42" stroke-width="0.9" fill-rule="evenodd" opacity="0.92" stroke-linejoin="round"/>
+<path d="M5.6 24.5h1.3M5.6 21.5h1.3M5.6 18.5h1.3M5.6 15.5h1.3M5.6 12.5h1.3" fill="none" stroke="#054a42" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="21" cy="10" r="6" fill="none" stroke="#e8432e" stroke-width="1.6"/>
+<circle cx="21" cy="10" r="0.9" fill="#e8432e"/>
+<g transform="translate(17 22) rotate(-48) scale(1.05)"><path d="M0 0L5 -2.2V2.2z" fill="url(#g3)" stroke="#6a4410" stroke-width="0.6" stroke-linejoin="round"/><path d="M0 0L1.9 -.85V.85z" fill="#2b2f36"/><rect x="5" y="-2.2" width="7" height="4.4" fill="url(#g4)" stroke="#7a4a00" stroke-width="0.7"/><rect x="5" y="-0.6" width="7" height="0.9" fill="#ffffff" opacity="0.45"/><rect x="12" y="-2.2" width="2" height="4.4" fill="url(#g5)" stroke="#434b58" stroke-width="0.6"/><rect x="14" y="-2.2" width="3" height="4.4" rx="1" fill="url(#g6)" stroke="#8a1f38" stroke-width="0.6"/></g>
 </svg>

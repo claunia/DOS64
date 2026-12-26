@@ -548,15 +548,11 @@ BEGIN
     BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
-; The icons (D344): MAXVIEW's drawings replaced by the authentic GEM art, converted from Digital
-; Research's ViewMAX icon library (VIEWHI.ICN, DR DOS 6.0) by tools/icons/gemicn2svg.py into the
-; SVGs under icons/. Each icon is a 32x32 SVG of two paths — ink #000000, paper #FFFFFF, transparent
-; elsewhere — and comes twice: the normal one and the selected one ("_inv"), which swaps the two
-; colours, as icons_draw() did with its ink and paper. The numbers pair up: an icon and its selected
-; variant are consecutive, so icons.c finds the selected one at number + 1. The trailing comments
-; name the icon set of icons.c's tables; the host test maxview_icons_tests checks the two never
-; drift apart. GEM 1991 has no CD-ROM or RAM drive icon, so those two are original drawings in the
-; same style, built on the hard disk icon's own box (gemicn2svg.py).
+; The icons (D344): MAXVIEW's own drawings, the SVGs under icons/, each 32x32 and in true colour. Each
+; comes twice: the normal one and the selected one ("_inv"), which is the same drawing with every
+; colour inverted. The numbers pair up: an icon and its selected variant are consecutive, so icons.c
+; finds the selected one at number + 1. The trailing comments name the icon set of icons.c's tables;
+; the host test maxview_icons_tests checks the two never drift apart.
 
 
 DATA  1 "icons/app_00_accounting.svg" ; app icon, set 0 accounting
