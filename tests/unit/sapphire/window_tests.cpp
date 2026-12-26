@@ -640,4 +640,65 @@ TEST(SapphireWindow, SetTitleInfo)
     EXPECT_GT(with_info.y, without_info.y);
 }
 
+TEST(SapphireEventQueue, MoveDroppedOnlyAsExactDuplicate)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    ASSERT_NE(q, nullptr);
+
+    sap_event e;
+
+    /* A move to a new position is given out. */
+    sap_event_queue_move(q, 100, 50, 0, 0);
+    EXPECT_FALSE(sap_event_queue_empty(q));
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_MOUSE);
+    EXPECT_EQ(e.x, 100);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    /* The same move again is an exact duplicate: dropped. */
+    sap_event_queue_move(q, 100, 50, 0, 0);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    /* The same position with the button down is a transition: given out. */
+    sap_event_queue_move(q, 100, 50, SAP_MOUSE_LEFT, 0);
+    EXPECT_FALSE(sap_event_queue_empty(q));
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.buttons, SAP_MOUSE_LEFT);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    /* The button up at the still pointer is the release transition: given out. */
+    sap_event_queue_move(q, 100, 50, 0, 0);
+    EXPECT_FALSE(sap_event_queue_empty(q));
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.buttons, 0);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
+TEST(SapphireEventQueue, PressAndReleaseUpdateTheLastEvent)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    ASSERT_NE(q, nullptr);
+
+    sap_event e;
+
+    /* A press at a still pointer, then the move the hardware poll brings with the same buttons: duplicate. */
+    sap_event_queue_press(q, 100, 50, SAP_MOUSE_LEFT, 0, 1000);
+    sap_event_queue_move(q, 100, 50, SAP_MOUSE_LEFT, 0);
+
+    /* The release, then the move with the button up: duplicate of the release. */
+    sap_event_queue_release(q, 100, 50, 0, 0);
+    sap_event_queue_move(q, 100, 50, 0, 0);
+
+    /* Exactly the press and the release were given out. */
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.buttons, SAP_MOUSE_LEFT);
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.buttons, 0);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
 }  // namespace

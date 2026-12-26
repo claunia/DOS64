@@ -98,7 +98,8 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
                     break;
             }
 
-            if(status.x != 0 || status.y != 0 || status.buttons != 0)
+            /* The position, or a button transition the counts brought, even at the screen's corner. */
+            if(status.x != 0 || status.y != 0 || status.buttons != 0 || presses.count || releases.count)
                 sap_event_queue_move(q, status.x, status.y, (uint8_t)status.buttons, (uint8_t)shift);
         }
 

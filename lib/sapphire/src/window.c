@@ -582,6 +582,7 @@ struct sap_event_queue
     int       press_x, press_y;
     bool      down;         ///< The left button, as the events given out have it.
     int       last_x, last_y;
+    uint8_t   last_buttons; ///< The buttons of the last mouse event given out, for duplicate moves.
 };
 
 sap_event_queue *sap_event_queue_new(void)
@@ -594,6 +595,7 @@ sap_event_queue *sap_event_queue_new(void)
     q->last_press      = -100000;
     q->last_x          = -1;
     q->last_y          = -1;
+    q->last_buttons    = 0xff;
 
     return q;
 }
@@ -654,6 +656,10 @@ void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, ui
     q->press_y = y;
     q->down    = true;
 
+    q->last_x       = x;
+    q->last_y       = y;
+    q->last_buttons = buttons;
+
     queue_push(q, e);
 }
 
@@ -663,6 +669,10 @@ void sap_event_queue_release(sap_event_queue *q, int x, int y, uint8_t buttons, 
 
     q->down = false;
 
+    q->last_x       = x;
+    q->last_y       = y;
+    q->last_buttons = buttons;
+
     queue_push(q, (sap_event){.kind = SAP_EVENT_MOUSE, .x = x, .y = y, .buttons = buttons, .modifiers = modifiers});
 }
 
@@ -670,10 +680,13 @@ void sap_event_queue_move(sap_event_queue *q, int x, int y, uint8_t buttons, uin
 {
     if(!q) return;
 
-    if(x == q->last_x && y == q->last_y) return;
+    /* Only an exact duplicate of the last mouse event given out is dropped: a button changing at the same
+     * position is a transition (a release at a still pointer) and must be given out. */
+    if(x == q->last_x && y == q->last_y && buttons == q->last_buttons) return;
 
-    q->last_x = x;
-    q->last_y = y;
+    q->last_x       = x;
+    q->last_y       = y;
+    q->last_buttons = buttons;
 
     queue_push(q, (sap_event){.kind = SAP_EVENT_MOUSE, .x = x, .y = y, .buttons = buttons, .modifiers = modifiers});
 }
