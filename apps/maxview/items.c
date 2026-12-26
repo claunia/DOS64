@@ -79,7 +79,7 @@ static int compare_ci(const char *a, const char *b)
 
 item_kind items_kind_of(const char *name, uint8_t attributes)
 {
-    static const char *const programs[] = {"EXE", "COM", "BAT", "BTM"};
+    static const char *const programs[] = {"EXE", "COM", "BAT", "BTM", "APP", "ACC"};
     const char              *type       = items_type(name);
 
     if(attributes & 0x10) return ITEM_FOLDER;

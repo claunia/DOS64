@@ -31,3 +31,8 @@ target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapp
 # The pure rules of the panes under the host's windows (D253).
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
+
+# The item kinds: which names are programs, documents and folders (D343).
+dos64_add_unit_test(maxview_items_tests SOURCES items_tests.cpp "${maxview}/items.c")
+target_include_directories(maxview_items_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/nls/include")
