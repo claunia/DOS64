@@ -17,24 +17,49 @@ General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program. If not, see https://www.gnu.org/licenses/.
 
-MAXVIEW's selected icon of a CD-ROM drive.
+MAXVIEW's selected icon of a CD-ROM drive: a compact disc.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <defs>
-<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#02040b"/><stop offset="1" stop-color="#171c2c"/></linearGradient>
-<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#171c2c"/><stop offset="1" stop-color="#3d4357"/></linearGradient>
-<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#9499a5"/><stop offset="1" stop-color="#c5c8d0"/></linearGradient>
-<linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#006527"/><stop offset="0.25" stop-color="#001995"/><stop offset="0.5" stop-color="#850f4f"/><stop offset="0.75" stop-color="#954700"/><stop offset="1" stop-color="#365700"/></linearGradient>
-<linearGradient id="g5" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#000000" stop-opacity="0.85"/><stop offset="0.5" stop-color="#000000" stop-opacity="0.15"/><stop offset="1" stop-color="#000000" stop-opacity="0.7"/></linearGradient>
-<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#02040b"/><stop offset="1" stop-color="#484e61"/></linearGradient>
+<radialGradient id="g1" cx="30%" cy="25%" r="90%"><stop offset="0" stop-color="#000000"/><stop offset="0.5" stop-color="#191510"/><stop offset="1" stop-color="#554d40"/></radialGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#070503"/><stop offset="1" stop-color="#2a251d"/></linearGradient>
 </defs>
-<path d="M6 5.5H26L30.5 12.5H1.5z" fill="url(#g1)" stroke="#a5aab9" stroke-width="1" stroke-linejoin="round"/><rect x="1.5" y="12.5" width="29" height="13.5" rx="1.2" fill="url(#g2)" stroke="#a5aab9" stroke-width="1"/><path d="M2.6 13.6H29.4" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/><rect x="3.5" y="13.5" width="10.5" height="11.5" rx="1" fill="#000000" stroke="#c6beb2" stroke-width="0.8"/>
-<path d="M8 7.5H24M7 9.3H25M6 11.1H26" fill="none" stroke="#484e61" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="15.5" y="14.8" width="13.5" height="2" rx="0.5" fill="#d4d5da" stroke="#eeeff3" stroke-width="0.5"/>
-<path d="M15 17.5H29.5L31 22.5H13.5z" fill="url(#g3)" stroke="#eeeff3" stroke-width="0.8" stroke-linejoin="round"/>
-<ellipse cx="22.2" cy="19.9" rx="7" ry="2.1" fill="url(#g4)" stroke="#b5ad9e" stroke-width="0.6"/>
-<ellipse cx="22.2" cy="19.9" rx="7" ry="2.1" fill="url(#g5)"/>
-<ellipse cx="22.2" cy="19.9" rx="1.9" ry="0.6" fill="#0b0906" stroke="#b5ad9e" stroke-width="0.5"/>
-<rect x="24.5" y="23.2" width="4.5" height="1.6" rx="0.4" fill="url(#g6)" stroke="#a5aab9" stroke-width="0.5"/>
-<circle cx="16.8" cy="24" r="0.9" fill="#a71fc5" stroke="#eba9f4" stroke-width="0.4"/>
+<path d="M1.7 16a14.3 14.3 0 1 0 28.6 0a14.3 14.3 0 1 0 -28.6 0zM13.6 16a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z" fill="url(#g1)" stroke="#b5ad9e" stroke-width="1" fill-rule="evenodd" stroke-linejoin="round"/>
+<path d="M18.85 2.6A13.7 13.7 0 0 1 20.01 2.9L17.64 10.64A5.6 5.6 0 0 0 17.16 10.52z" fill="#009f9f" opacity="0.21"/>
+<path d="M19.91 2.87A13.7 13.7 0 0 1 21.04 3.26L18.06 10.79A5.6 5.6 0 0 0 17.6 10.63z" fill="#00669f" opacity="0.4"/>
+<path d="M20.95 3.23A13.7 13.7 0 0 1 22.05 3.71L18.47 10.98A5.6 5.6 0 0 0 18.03 10.78z" fill="#002e9f" opacity="0.53"/>
+<path d="M21.96 3.67A13.7 13.7 0 0 1 23.01 4.23L18.87 11.19A5.6 5.6 0 0 0 18.44 10.96z" fill="#0b009f" opacity="0.63"/>
+<path d="M22.93 4.18A13.7 13.7 0 0 1 23.94 4.83L19.24 11.44A5.6 5.6 0 0 0 18.83 11.17z" fill="#43009f" opacity="0.71"/>
+<path d="M23.86 4.78A13.7 13.7 0 0 1 24.81 5.51L19.6 11.71A5.6 5.6 0 0 0 19.21 11.41z" fill="#7c009f" opacity="0.75"/>
+<path d="M24.73 5.44A13.7 13.7 0 0 1 25.62 6.25L19.93 12.01A5.6 5.6 0 0 0 19.57 11.69z" fill="#9f0089" opacity="0.78"/>
+<path d="M25.55 6.18A13.7 13.7 0 0 1 26.37 7.05L20.24 12.34A5.6 5.6 0 0 0 19.9 11.99z" fill="#9f0051" opacity="0.78"/>
+<path d="M26.31 6.98A13.7 13.7 0 0 1 27.06 7.91L20.52 12.69A5.6 5.6 0 0 0 20.21 12.31z" fill="#9f0019" opacity="0.75"/>
+<path d="M27 7.83A13.7 13.7 0 0 1 27.67 8.82L20.77 13.07A5.6 5.6 0 0 0 20.5 12.66z" fill="#9f2000" opacity="0.71"/>
+<path d="M27.62 8.74A13.7 13.7 0 0 1 28.21 9.78L20.99 13.46A5.6 5.6 0 0 0 20.75 13.03z" fill="#9f5900" opacity="0.63"/>
+<path d="M28.16 9.7A13.7 13.7 0 0 1 28.67 10.78L21.18 13.87A5.6 5.6 0 0 0 20.97 13.42z" fill="#9f9100" opacity="0.53"/>
+<path d="M28.63 10.69A13.7 13.7 0 0 1 29.04 11.81L21.33 14.29A5.6 5.6 0 0 0 21.16 13.83z" fill="#749f00" opacity="0.4"/>
+<path d="M29.01 11.72A13.7 13.7 0 0 1 29.34 12.87L21.45 14.72A5.6 5.6 0 0 0 21.32 14.25z" fill="#3c9f00" opacity="0.21"/>
+<path d="M13.15 29.4A13.7 13.7 0 0 1 11.99 29.1L14.36 21.36A5.6 5.6 0 0 0 14.84 21.48z" fill="#009f9f" opacity="0.21"/>
+<path d="M12.09 29.13A13.7 13.7 0 0 1 10.96 28.74L13.94 21.21A5.6 5.6 0 0 0 14.4 21.37z" fill="#00669f" opacity="0.4"/>
+<path d="M11.05 28.77A13.7 13.7 0 0 1 9.95 28.29L13.53 21.02A5.6 5.6 0 0 0 13.97 21.22z" fill="#002e9f" opacity="0.53"/>
+<path d="M10.04 28.33A13.7 13.7 0 0 1 8.99 27.77L13.13 20.81A5.6 5.6 0 0 0 13.56 21.04z" fill="#0b009f" opacity="0.63"/>
+<path d="M9.07 27.82A13.7 13.7 0 0 1 8.06 27.17L12.76 20.56A5.6 5.6 0 0 0 13.17 20.83z" fill="#43009f" opacity="0.71"/>
+<path d="M8.14 27.22A13.7 13.7 0 0 1 7.19 26.49L12.4 20.29A5.6 5.6 0 0 0 12.79 20.59z" fill="#7c009f" opacity="0.75"/>
+<path d="M7.27 26.56A13.7 13.7 0 0 1 6.38 25.75L12.07 19.99A5.6 5.6 0 0 0 12.43 20.31z" fill="#9f0089" opacity="0.78"/>
+<path d="M6.45 25.82A13.7 13.7 0 0 1 5.63 24.95L11.76 19.66A5.6 5.6 0 0 0 12.1 20.01z" fill="#9f0051" opacity="0.78"/>
+<path d="M5.69 25.02A13.7 13.7 0 0 1 4.94 24.09L11.48 19.31A5.6 5.6 0 0 0 11.79 19.69z" fill="#9f0019" opacity="0.75"/>
+<path d="M5 24.17A13.7 13.7 0 0 1 4.33 23.18L11.23 18.93A5.6 5.6 0 0 0 11.5 19.34z" fill="#9f2000" opacity="0.71"/>
+<path d="M4.38 23.26A13.7 13.7 0 0 1 3.79 22.22L11.01 18.54A5.6 5.6 0 0 0 11.25 18.97z" fill="#9f5900" opacity="0.63"/>
+<path d="M3.84 22.3A13.7 13.7 0 0 1 3.33 21.22L10.82 18.13A5.6 5.6 0 0 0 11.03 18.58z" fill="#9f9100" opacity="0.53"/>
+<path d="M3.37 21.31A13.7 13.7 0 0 1 2.96 20.19L10.67 17.71A5.6 5.6 0 0 0 10.84 18.17z" fill="#749f00" opacity="0.4"/>
+<path d="M2.99 20.28A13.7 13.7 0 0 1 2.66 19.13L10.55 17.28A5.6 5.6 0 0 0 10.68 17.75z" fill="#3c9f00" opacity="0.21"/>
+<path d="M9.57 3.9A13.7 13.7 0 0 1 17.43 2.38L16.59 10.43A5.6 5.6 0 0 0 13.37 11.06z" fill="#000000" opacity="0.9"/>
+<path d="M7.95 4.92A13.7 13.7 0 0 1 9.57 3.9L13.37 11.06A5.6 5.6 0 0 0 12.71 11.47z" fill="#000000" opacity="0.45"/>
+<path d="M22.43 28.1A13.7 13.7 0 0 1 14.57 29.62L15.41 21.57A5.6 5.6 0 0 0 18.63 20.94z" fill="#000000" opacity="0.7"/>
+<path d="M24.05 27.08A13.7 13.7 0 0 1 22.43 28.1L18.63 20.94A5.6 5.6 0 0 0 19.29 20.53z" fill="#000000" opacity="0.35"/>
+<circle cx="16" cy="16" r="13.7" fill="none" stroke="#000000" stroke-width="0.6" opacity="0.7"/>
+<circle cx="16" cy="16" r="9.6" fill="none" stroke="#726a5c" stroke-width="0.3" opacity="0.5"/>
+<path d="M10.4 16a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0 -11.2 0zM13.6 16a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z" fill="url(#g2)" stroke="#948979" stroke-width="0.7" fill-rule="evenodd" opacity="0.92" stroke-linejoin="round"/>
+<circle cx="16" cy="16" r="3.7" fill="none" stroke="#726a5c" stroke-width="0.5"/>
+<rect x="1.5" y="19" width="10.5" height="11.5" rx="1" fill="#000000" stroke="#c6beb2" stroke-width="0.8"/>
 </svg>

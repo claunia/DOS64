@@ -426,8 +426,8 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     want = test_resource_data(SAP_RESTYPE_DATA, folder_number + 1, &size);
     EXPECT_EQ(g_svg_data, (const char *)want);
 
-    /* The drives, with their letters on the plates of their fronts. */
-    const struct { int x, y; } letter_at[] = {{5, 15}, {5, 15}, {5, 15}, {5, 11}, {5, 15}};
+    /* The drives, with their letters on their white plates. */
+    const struct { int x, y; } letter_at[] = {{8, 19}, {5, 20}, {3, 20}, {3, 12}, {4, 10}};
 
     for(size_t k = 0; k < drives.size(); k++)
     {

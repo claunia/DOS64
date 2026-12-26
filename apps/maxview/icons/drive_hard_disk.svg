@@ -17,24 +17,18 @@ General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program. If not, see https://www.gnu.org/licenses/.
 
-MAXVIEW's icon of a hard disk.
+MAXVIEW's icon of a hard disk: the disk, its platter and its arm.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <defs>
-<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#d5dae2"/><stop offset="1" stop-color="#aab2bf"/></linearGradient>
-<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c9cfd8"/><stop offset="1" stop-color="#8d95a3"/></linearGradient>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#b4bcc8"/><stop offset="0.5" stop-color="#7b8493"/><stop offset="1" stop-color="#4a5261"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#3a424f"/><stop offset="1" stop-color="#1a1f27"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#6b7686"/><stop offset="1" stop-color="#2b323d"/></linearGradient>
+<radialGradient id="g4" cx="32%" cy="26%" r="85%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#e3e7ec"/><stop offset="1" stop-color="#a3abb8"/></radialGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="0.5" stop-color="#aab2bf"/><stop offset="1" stop-color="#6b7686"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="0.5" stop-color="#b4bcc8"/><stop offset="1" stop-color="#7b8493"/></linearGradient>
+<linearGradient id="g7" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#b4bcc8"/><stop offset="1" stop-color="#6b7686"/></linearGradient>
 </defs>
-<path d="M6 5.5H26L30.5 12.5H1.5z" fill="url(#g1)" stroke="#39414d" stroke-width="1" stroke-linejoin="round"/><rect x="1.5" y="12.5" width="29" height="13.5" rx="1.2" fill="url(#g2)" stroke="#39414d" stroke-width="1"/><path d="M2.6 13.6H29.4" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/><rect x="3.5" y="13.5" width="10.5" height="11.5" rx="1" fill="#ffffff" stroke="#39414d" stroke-width="0.8"/>
-<path d="M9.5 6.8H22.5L24.3 11.2H7.7z" fill="#ffffff" stroke="#6b7686" stroke-width="0.5" stroke-linejoin="round"/>
-<path d="M10.5 8.2H18M10 9.8H16" fill="none" stroke="#3f84e5" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M19.5 8.1v2.2M20.6 8.1v2.2M21.4 8.1v2.2M22.4 8.1v2.2" fill="none" stroke="#1d2633" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="5.2" cy="10.8" r="0.6" fill="#6b7686"/>
-<circle cx="26.8" cy="10.8" r="0.6" fill="#6b7686"/>
-<rect x="16" y="15.3" width="9" height="1" rx="0.5" fill="#39414d"/>
-<rect x="16" y="17.2" width="9" height="1" rx="0.5" fill="#39414d"/>
-<rect x="16" y="19.1" width="9" height="1" rx="0.5" fill="#39414d"/>
-<rect x="16" y="21" width="9" height="1" rx="0.5" fill="#39414d"/>
-<circle cx="27.5" cy="16.5" r="1.2" fill="#58e03a" stroke="#14560b" stroke-width="0.4"/>
-<circle cx="27.5" cy="20.3" r="1.2" fill="#ffb52e" stroke="#7a3f00" stroke-width="0.4"/>
-<rect x="16" y="23" width="12.5" height="1.2" rx="0.5" fill="#8d95a3"/>
+<rect x="2.5" y="1.5" width="27" height="29" rx="2.2" fill="url(#g1)" stroke="#11151a" stroke-width="1.1"/><rect x="3.7" y="2.7" width="24.6" height="26.6" rx="1.5" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.35"/><rect x="4.8" y="3.8" width="22.4" height="24.4" rx="2" fill="url(#g2)" stroke="#0b0e12" stroke-width="0.7"/><circle cx="4.4" cy="3.4" r="0.9" fill="#dfe4ea" stroke="#39414d" stroke-width="0.4"/><circle cx="27.6" cy="3.4" r="0.9" fill="#dfe4ea" stroke="#39414d" stroke-width="0.4"/><circle cx="4.4" cy="28.6" r="0.9" fill="#dfe4ea" stroke="#39414d" stroke-width="0.4"/><circle cx="27.6" cy="28.6" r="0.9" fill="#dfe4ea" stroke="#39414d" stroke-width="0.4"/><circle cx="16" cy="29.2" r="0.9" fill="#dfe4ea" stroke="#39414d" stroke-width="0.4"/><path d="M17.5 27.6A7.5 7.5 0 0 0 26.6 18.5V27.6z" fill="url(#g3)" stroke="#0b0e12" stroke-width="0.7" stroke-linejoin="round"/><path d="M20.3 26.6A5 5 0 0 0 25.6 21.4V26.6z" fill="#11151a" opacity="0.6"/><circle cx="16" cy="12.6" r="9.6" fill="url(#g4)" stroke="#39414d" stroke-width="0.9"/><path d="M7.16 10.06A9.2 9.2 0 0 1 12.26 4.2L14.62 9.49A3.4 3.4 0 0 0 12.73 11.66z" fill="#ffffff" opacity="0.85"/><path d="M12.26 4.2A9.2 9.2 0 0 1 15.68 3.41L15.88 9.2A3.4 3.4 0 0 0 14.62 9.49z" fill="#bfe0ff" opacity="0.7"/><path d="M24.84 15.14A9.2 9.2 0 0 1 19.74 21L17.38 15.71A3.4 3.4 0 0 0 19.27 13.54z" fill="#ffffff" opacity="0.5"/><path d="M19.74 21A9.2 9.2 0 0 1 16.32 21.79L16.12 16A3.4 3.4 0 0 0 17.38 15.71z" fill="#ffe6b0" opacity="0.5"/><circle cx="16" cy="12.6" r="7" fill="none" stroke="#7f8896" stroke-width="0.3" opacity="0.6"/><circle cx="16" cy="12.6" r="5" fill="none" stroke="#7f8896" stroke-width="0.3" opacity="0.6"/><circle cx="16" cy="12.6" r="3.2" fill="url(#g5)" stroke="#2b323d" stroke-width="0.7"/><circle cx="16" cy="12.6" r="1.3" fill="#39414d"/><circle cx="16" cy="10.4" r="0.45" fill="#39414d"/><circle cx="17.9" cy="13.7" r="0.45" fill="#39414d"/><circle cx="14.1" cy="13.7" r="0.45" fill="#39414d"/><path d="M24.9 22.6L13.9 17.9L14.5 16.2L25.6 20.2z" fill="url(#g6)" stroke="#20262f" stroke-width="0.6" stroke-linejoin="round"/><path d="M14.6 18.2L12.6 17.4L13.2 15.7L15.2 16.5z" fill="#20262f"/><path d="M22.6 25.4C19 27.4 14 27.2 12 26" fill="none" stroke="#f7941d" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.4" cy="22.4" r="2.7" fill="url(#g7)" stroke="#20262f" stroke-width="0.8"/><circle cx="24.4" cy="22.4" r="1" fill="#39414d"/>
+<rect x="3.5" y="18.5" width="10.5" height="11.5" rx="1" fill="#ffffff" stroke="#39414d" stroke-width="0.8"/>
 </svg>

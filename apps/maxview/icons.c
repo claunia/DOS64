@@ -24,8 +24,10 @@
  * sixteen sets' applications and documents, the folder, the five kinds of drive and the computer, each
  * drawn in true colour on a 32x32 grid, as the programs' own icons of apps/icons are. Each comes with its
  * selected variant ("_inv") at the next resource number: the same drawing with every colour inverted, as
- * GEM showed a selected icon. A drive's icon has a white plate on its front, where its letter is written;
- * the plate is black in the selected variant, and the letter white.
+ * GEM showed a selected icon. A drive's icon is what the drive holds (a diskette, a hard disk with its
+ * cover off, a compact disc, a hard disk on the network's cable, a memory module) with a white plate,
+ * the diskette's own label, where its letter is written; the plate is black in the selected variant,
+ * and the letter white.
  *
  * icons_load() fetches every icon once at start-up, so drawing never asks the host for a resource
  * again; a missing icon draws a plain frame, not nothing.
@@ -180,16 +182,16 @@ void icons_draw_computer(surface *g, int x, int y, bool inverted)
 
 void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted)
 {
-    /* The drive's letter goes on the plate of each icon's front, in the icon's own pixels. */
+    /* The drive's letter goes on each icon's white plate, in the icon's own pixels. */
     static const struct
     {
         int x, y;
     } letter_at[] = {
-        {5, 15}, /* diskette */
-        {5, 15}, /* hard disk */
-        {5, 15}, /* cdrom */
-        {5, 11}, /* network */
-        {5, 15}, /* ram */
+        {8, 19}, /* diskette: on its label */
+        {5, 20}, /* hard disk */
+        {3, 20}, /* cdrom */
+        {3, 12}, /* network */
+        {4, 10}, /* ram */
     };
 
     draw_pair(g, &drive_icons[kind], x, y, inverted);
