@@ -684,6 +684,21 @@ static fs_status smbfs_file_truncate(fs_file *file, uint64_t size)
     return smbfs_status(smb_set_size(file->volume->client, file->volume->tree, file->fid, size));
 }
 
+static fs_status smbfs_file_commit(fs_file *file)
+{
+    smbfs_volume *v = file->volume;
+
+    // A handle that wrote nothing has nothing to commit, and servers refuse to flush one opened only to read.
+    if(!file->written) return FS_OK;
+
+    // Its size and time changed: the listing that holds it is stale, and another open looks the file up in it.
+    forget_listing(v);
+
+    smb_status status = smb_flush(v->client, v->tree, file->fid);
+
+    return status == SMB_STATUS_SUCCESS ? FS_OK : smbfs_status(status);
+}
+
 static void smbfs_file_close(fs_file *file)
 {
     smbfs_volume *v = file->volume;
@@ -849,6 +864,7 @@ const fs_driver smbfs_driver = {
 
     .file_open_shared = smbfs_file_open_shared,
     .file_lock        = smbfs_file_lock,
+    .file_commit      = smbfs_file_commit,
 };
 
 fs_status smbfs_mount(smb_client *client, uint32_t tree, const char *label, const smbfs_host *host, fs_volume **volume)
