@@ -18,7 +18,7 @@
  */
 /**
  * @file icons_tests.cpp
- * @brief CPANEL's fourteen SVG DATA resources against the category descriptors (D409).
+ * @brief CPANEL's SVG DATA resources against the category descriptors (D409).
  */
 
 #include <fstream>
@@ -60,7 +60,7 @@ TEST(CpanelIcons, DataResourcesExistAndAreConnected)
         if(std::regex_search(line, match, entry)) icons[std::stoi(match[1])] = match[2];
     }
 
-    ASSERT_EQ(icons.size(), 14);
+    ASSERT_EQ(icons.size(), 15);
 
     const std::string categories = read_file(std::string(CPANEL_DIR) + "/categories.c");
     const std::regex  any_resource(R"(SAPP_DATA_[0-9]+)");
@@ -69,9 +69,9 @@ TEST(CpanelIcons, DataResourcesExistAndAreConnected)
     for(std::sregex_iterator at(categories.begin(), categories.end(), any_resource), end; at != end; ++at)
         connections[(*at).str()]++;
 
-    EXPECT_EQ(connections.size(), 14);
+    EXPECT_EQ(connections.size(), 15);
 
-    for(int id = 1; id <= 14; id++)
+    for(int id = 1; id <= 15; id++)
     {
         ASSERT_TRUE(icons.count(id)) << "DATA " << id << " is missing";
 

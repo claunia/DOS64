@@ -62,3 +62,10 @@ dos64_add_unit_test(cpanel_system_tests SOURCES system_tests.cpp "${cpanel}/syst
 target_include_directories(cpanel_system_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                        "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# Mouse's MOUSE= sensitivities and acceleration profile.
+dos64_add_unit_test(cpanel_mouse_tests SOURCES mouse_tests.cpp "${cpanel}/mouse.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_mouse_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                      "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                      "${PROJECT_SOURCE_DIR}/kernel/include")

@@ -40,8 +40,6 @@ extern "C"
         CP_SYSTEM_TAB_FILES,
         CP_SYSTEM_TAB_HOSTNAME,
         CP_SYSTEM_TAB_LASTDRIVE,
-        CP_SYSTEM_TAB_MOUSE,
-        CP_SYSTEM_TAB_ACCELERATION,
         CP_SYSTEM_TAB_NUMLOCK,
         CP_SYSTEM_TAB_POWER,
         CP_SYSTEM_TAB_SHELL,
@@ -55,9 +53,6 @@ extern "C"
         CP_SYSTEM_FIELD_BUFFERS,
         CP_SYSTEM_FIELD_FILES,
         CP_SYSTEM_FIELD_HOSTNAME,
-        CP_SYSTEM_FIELD_MOUSE_ACROSS,
-        CP_SYSTEM_FIELD_MOUSE_DOWN,
-        CP_SYSTEM_FIELD_MOUSE_THRESHOLD,
         CP_SYSTEM_FIELD_POWER_DISK,
         CP_SYSTEM_FIELD_POWER_MONITOR,
         CP_SYSTEM_FIELD_POWER_SLEEP,
@@ -69,13 +64,11 @@ extern "C"
     /** The settings, as typed or chosen: "" for a directive that is not there, the kernel's default then. */
     typedef struct
     {
-        char     break_[8];  ///< ON or OFF.
-        char     buffers[8], files[8], hostname[64], lastdrive[4], numlock[8], shell[200];
-        bool     fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
-        char     mouse[3][4];     ///< MOUSE='s sensitivities across, down and of the threshold; "" for 50.
-        unsigned profile;         ///< MOUSE='s acceleration profile, 0 to 3 for 1 to 4.
-        char     power[4][6];     ///< POWERSAVE='s DISK, MONITOR, SLEEP and OFF minutes; "" for never.
-        bool     remove_ignored;  ///< DOS= and STACKS= taken out.
+        char break_[8];  ///< ON or OFF.
+        char buffers[8], files[8], hostname[64], lastdrive[4], numlock[8], shell[200];
+        bool fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
+        char power[4][6];                    ///< POWERSAVE='s DISK, MONITOR, SLEEP and OFF minutes; "" for never.
+        bool remove_ignored;                 ///< DOS= and STACKS= taken out.
     } cp_system_settings;
 
     /** The working settings and the dialog's data, kept while the modal tabs are rebuilt. Zero-initialize before use.

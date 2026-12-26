@@ -154,25 +154,21 @@ protected:
         alert_count = 0;
         power_flags = DOS64_POWER_CAN_SLEEP;
         memset(&cat, 0, sizeof(cat));
-        cat.tab_count = 12;
+        cat.tab_count = 10;
         cat.tab_rows  = 3;
         cat.w         = 480;
         cat.h         = 380;
 
         cp_strings[CP_STR_SYSTEM_LASTDRIVE_DEFAULT] = "Z:  every letter (the default)";
         cp_strings[CP_STR_SYSTEM_NUMBER_INVALID] = "%s must be a number from %lu to %lu,\nor nothing for DOS64's own.";
-        cp_strings[CP_STR_SYSTEM_HOSTNAME_INVALID] = "A name has 1 to 63 letters, digits and hyphens, and\nneither "
-                                                     "starts nor ends with a hyphen.\nLeave it empty for DOS64.";
-        cp_strings[CP_STR_SYSTEM_MOUSE_INVALID]        = "%s must be from 1 to 100, or empty for 50.";
-        cp_strings[CP_STR_SYSTEM_MOUSE_ACROSS_NAME]    = "The speed across";
-        cp_strings[CP_STR_SYSTEM_MOUSE_DOWN_NAME]      = "The speed down";
-        cp_strings[CP_STR_SYSTEM_MOUSE_THRESHOLD_NAME] = "The double speed threshold";
-        cp_strings[CP_STR_SYSTEM_POWER_INVALID]        = "%s must be from 1 to 1440 minutes,\nor empty for never.";
-        cp_strings[CP_STR_SYSTEM_POWER_DISK_NAME]      = "The disks' time";
-        cp_strings[CP_STR_SYSTEM_POWER_MONITOR_NAME]   = "The monitor's time";
-        cp_strings[CP_STR_SYSTEM_POWER_SLEEP_NAME]     = "The time to sleep";
-        cp_strings[CP_STR_SYSTEM_POWER_OFF_NAME]       = "The time to switch off";
-        cp_strings[CP_STR_SYSTEM_CANNOT_SLEEP]         = "This computer cannot sleep:\nleave the time to sleep empty.";
+        cp_strings[CP_STR_SYSTEM_HOSTNAME_INVALID]   = "A name has 1 to 63 letters, digits and hyphens, and\nneither "
+                                                       "starts nor ends with a hyphen.\nLeave it empty for DOS64.";
+        cp_strings[CP_STR_SYSTEM_POWER_INVALID]      = "%s must be from 1 to 1440 minutes,\nor empty for never.";
+        cp_strings[CP_STR_SYSTEM_POWER_DISK_NAME]    = "The disks' time";
+        cp_strings[CP_STR_SYSTEM_POWER_MONITOR_NAME] = "The monitor's time";
+        cp_strings[CP_STR_SYSTEM_POWER_SLEEP_NAME]   = "The time to sleep";
+        cp_strings[CP_STR_SYSTEM_POWER_OFF_NAME]     = "The time to switch off";
+        cp_strings[CP_STR_SYSTEM_CANNOT_SLEEP]       = "This computer cannot sleep:\nleave the time to sleep empty.";
     }
 
     void TearDown() override
@@ -186,10 +182,9 @@ protected:
 
 TEST_F(SystemTest, ReadsEveryDirectiveAsConfigureDoes)
 {
-    const std::string config =
-        "REM keep\r\nBREAK=ON\r\nBUFFERS=40,2\r\nFILES=100\r\nHOSTNAME=my-pc\r\nLASTDRIVE=M:\r\n"
-        "NUMLOCK=on\r\nMOUSE=60,40,50,3\r\nPOWERSAVE=DISK:10,OFF:0\r\nSHELL=C:\\COMMAND.COM /P\r\n"
-        "SWITCHES=/F /N\r\nDOS=HIGH\r\nSTACKS=9,256\r\n";
+    const std::string config = "REM keep\r\nBREAK=ON\r\nBUFFERS=40,2\r\nFILES=100\r\nHOSTNAME=my-pc\r\nLASTDRIVE=M:\r\n"
+                               "NUMLOCK=on\r\nPOWERSAVE=DISK:10,OFF:0\r\nSHELL=C:\\COMMAND.COM /P\r\n"
+                               "SWITCHES=/F /N\r\nDOS=HIGH\r\nSTACKS=9,256\r\n";
 
     files.write(files.config, config);
     ASSERT_TRUE(files.open());
@@ -200,10 +195,6 @@ TEST_F(SystemTest, ReadsEveryDirectiveAsConfigureDoes)
     EXPECT_STREQ(system_state.cur.hostname, "my-pc");
     EXPECT_STREQ(system_state.cur.lastdrive, "M");  // without its colon
     EXPECT_STREQ(system_state.cur.numlock, "ON");   // upper case, as the words are read
-    EXPECT_STREQ(system_state.cur.mouse[0], "60");
-    EXPECT_STREQ(system_state.cur.mouse[1], "40");
-    EXPECT_STREQ(system_state.cur.mouse[2], "");  // 50 is the default, shown empty
-    EXPECT_EQ(system_state.cur.profile, 2u);
     EXPECT_STREQ(system_state.cur.power[0], "10");
     EXPECT_STREQ(system_state.cur.power[3], "");  // OFF:0 is never, shown empty
     EXPECT_STREQ(system_state.cur.shell, "C:\\COMMAND.COM /P");
@@ -216,7 +207,7 @@ TEST_F(SystemTest, ReadsEveryDirectiveAsConfigureDoes)
 
 TEST_F(SystemTest, UnchangedApplyLeavesTheFileAlone)
 {
-    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nMOUSE=60,40,50,3\r\nSWITCHES=/F /N\r\n";
+    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nSWITCHES=/F /N\r\n";
 
     files.write(files.config, config);
     ASSERT_TRUE(files.open());
@@ -248,26 +239,24 @@ TEST_F(SystemTest, ApplyWritesTheChangesAndKeepsTheBackup)
     EXPECT_EQ(files.read(files.config_backup), config);
 }
 
-TEST_F(SystemTest, MouseAndPowerLinesKeepOnlyWhatIsSet)
+TEST_F(SystemTest, PowerLineKeepsOnlyWhatIsSet)
 {
-    const std::string config = "REM keep\r\nMOUSE=60,40\r\nPOWERSAVE=DISK:10\r\n";
+    const std::string config = "REM keep\r\nPOWERSAVE=DISK:10\r\n";
 
     files.write(files.config, config);
     ASSERT_TRUE(files.open());
 
-    // Only the profile changes: the sensitivities stay as they were, and the threshold is left empty.
-    system_state.cur.profile = 2;
     strcpy(system_state.cur.power[0], "");
     strcpy(system_state.cur.power[2], "20");
 
     ASSERT_EQ(cp_system_apply(nullptr, nullptr), 0);
 
-    EXPECT_EQ(files.read(files.config), "REM keep\r\nMOUSE=60,40,,3\r\nPOWERSAVE=SLEEP:20\r\n");
+    EXPECT_EQ(files.read(files.config), "REM keep\r\nPOWERSAVE=SLEEP:20\r\n");
 }
 
 TEST_F(SystemTest, DefaultsRemoveTheirLines)
 {
-    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nNUMLOCK=ON\r\nMOUSE=60\r\nPOWERSAVE=DISK:10\r\n";
+    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nNUMLOCK=ON\r\nPOWERSAVE=DISK:10\r\n";
 
     files.write(files.config, config);
     ASSERT_TRUE(files.open());
@@ -275,7 +264,6 @@ TEST_F(SystemTest, DefaultsRemoveTheirLines)
     strcpy(system_state.cur.break_, "OFF");
     strcpy(system_state.cur.files, "");
     strcpy(system_state.cur.numlock, "");
-    strcpy(system_state.cur.mouse[0], "");
     strcpy(system_state.cur.power[0], "");
 
     ASSERT_EQ(cp_system_apply(nullptr, nullptr), 0);
@@ -304,10 +292,6 @@ TEST_F(SystemTest, InvalidValuesWriteNothing)
     EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
 
     strcpy(system_state.cur.hostname, "");
-    strcpy(system_state.cur.mouse[0], "101");
-    EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
-
-    strcpy(system_state.cur.mouse[0], "");
     strcpy(system_state.cur.power[0], "1441");
     EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
 
@@ -318,7 +302,7 @@ TEST_F(SystemTest, InvalidValuesWriteNothing)
     strcpy(system_state.cur.power[2], "10");
     EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
 
-    EXPECT_EQ(alert_count, 6);
+    EXPECT_EQ(alert_count, 5);
     EXPECT_EQ(files.read(files.config), config);
     EXPECT_FALSE(files.exists(files.config_backup));
 }

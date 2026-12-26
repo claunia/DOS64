@@ -27,6 +27,7 @@
 #include "cpanel.h"
 #include "cpanel_res.h"
 #include "display.h"
+#include "mouse.h"
 #include "regional.h"
 #include "screen.h"
 #include "system.h"
@@ -41,9 +42,10 @@ static const int time_tabs[]     = {CP_STR_TAB_AREA, CP_STR_TAB_ZONE, CP_STR_TAB
                                 CP_STR_TAB_DATETIME};
 static const int screen_tabs[]   = {CP_STR_TAB_SCREEN, CP_STR_TAB_ANSI};
 static const int system_tabs[]   = {CP_STR_TAB_BREAK,     CP_STR_TAB_BUFFERS, CP_STR_TAB_FILES,
-                                  CP_STR_TAB_HOSTNAME, CP_STR_TAB_LASTDRIVE, CP_STR_TAB_MOUSE,
-                                  CP_STR_TAB_ACCELERATION, CP_STR_TAB_NUMLOCK, CP_STR_TAB_POWER,
-                                  CP_STR_TAB_SHELL,    CP_STR_TAB_SWITCHES, CP_STR_TAB_IGNORED};
+                                  CP_STR_TAB_HOSTNAME, CP_STR_TAB_LASTDRIVE, CP_STR_TAB_NUMLOCK,
+                                  CP_STR_TAB_POWER,    CP_STR_TAB_SHELL,    CP_STR_TAB_SWITCHES,
+                                  CP_STR_TAB_IGNORED};
+static const int mouse_tabs[]    = {CP_STR_TAB_SPEED, CP_STR_TAB_ACCELERATION};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -97,7 +99,7 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
         {
                              .name_id   = CP_STR_CATEGORY_SYSTEM,
                              .icon_res  = SAPP_DATA_4,
-                             .tab_count = 12,
+                             .tab_count = 10,
                              .tab_rows  = 3,
                              .tab_ids   = system_tabs,
                              .w         = 480,
@@ -108,6 +110,21 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .sync      = cp_system_sync,
                              .apply     = cp_system_apply,
                              .open      = cp_system_open,
+                                },
+    [CP_CATEGORY_MOUSE] =
+        {
+                             .name_id   = CP_STR_CATEGORY_MOUSE,
+                             .icon_res  = SAPP_DATA_15,
+                             .tab_count = 2,
+                             .tab_ids   = mouse_tabs,
+                             .w         = 480,
+                             .h         = 300,
+                             .help_id   = CP_STR_MOUSE_HELP,
+                             .ctx       = &mouse_state,
+                             .build     = cp_mouse_build,
+                             .sync      = cp_mouse_sync,
+                             .apply     = cp_mouse_apply,
+                             .open      = cp_mouse_open,
                                 },
     [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
     [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),

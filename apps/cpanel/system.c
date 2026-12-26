@@ -18,7 +18,7 @@
  */
 /**
  * @file system.c
- * @brief CPANEL's System category: BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, MOUSE, NUMLOCK, POWERSAVE, SHELL
+ * @brief CPANEL's System category: BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, NUMLOCK, POWERSAVE, SHELL
  * and SWITCHES in CONFIG.SYS, each on a tab of its own (D409).
  *
  * The values and the writes are CONFIGURE's: a setting left at its default has no line, and DOS= and STACKS=,
@@ -73,34 +73,6 @@ static void read_settings(cp_system_state *state)
     value_of(state, "HOSTNAME", c->hostname, sizeof(c->hostname), false);
     value_of(state, "LASTDRIVE", c->lastdrive, sizeof(c->lastdrive), true);
     value_of(state, "NUMLOCK", c->numlock, sizeof(c->numlock), true);
-
-    // MOUSE=across,down,threshold,profile, any of them left out (D272).
-    char mouse[32];
-
-    value_of(state, "MOUSE", mouse, sizeof(mouse), false);
-
-    char *field = mouse;
-
-    for(int i = 0; i < 4; i++)
-    {
-        size_t length = strcspn(field, ",");
-        char   value[8];
-
-        snprintf(value, sizeof(value), "%.*s", (int)(length < 7 ? length : 7), field);
-
-        for(char *p = value; *p == ' ';) memmove(p, p + 1, strlen(p));
-
-        value[strcspn(value, " ")] = 0;
-
-        if(i < 3)
-            snprintf(c->mouse[i], sizeof(c->mouse[i]), "%s", strcmp(value, "50") ? value : "");
-        else
-            c->profile = atoi(value) >= 1 && atoi(value) <= 4 ? (unsigned)atoi(value) - 1 : 0;
-
-        field += length;
-
-        if(*field) field++;
-    }
 
     // POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m, in any order, commas or blanks between (D406).
     char power[96];
@@ -157,15 +129,6 @@ static char *field_value(cp_system_state *state, int index, size_t *size)
         case CP_SYSTEM_FIELD_HOSTNAME:
             *size = sizeof(c->hostname);
             return c->hostname;
-        case CP_SYSTEM_FIELD_MOUSE_ACROSS:
-            *size = sizeof(c->mouse[0]);
-            return c->mouse[0];
-        case CP_SYSTEM_FIELD_MOUSE_DOWN:
-            *size = sizeof(c->mouse[1]);
-            return c->mouse[1];
-        case CP_SYSTEM_FIELD_MOUSE_THRESHOLD:
-            *size = sizeof(c->mouse[2]);
-            return c->mouse[2];
         case CP_SYSTEM_FIELD_POWER_DISK:
             *size = sizeof(c->power[0]);
             return c->power[0];
@@ -194,10 +157,6 @@ static int field_max(int index)
             return 4;
         case CP_SYSTEM_FIELD_HOSTNAME:
             return 63;
-        case CP_SYSTEM_FIELD_MOUSE_ACROSS:
-        case CP_SYSTEM_FIELD_MOUSE_DOWN:
-        case CP_SYSTEM_FIELD_MOUSE_THRESHOLD:
-            return 3;
         case CP_SYSTEM_FIELD_POWER_DISK:
         case CP_SYSTEM_FIELD_POWER_MONITOR:
         case CP_SYSTEM_FIELD_POWER_SLEEP:
@@ -316,20 +275,6 @@ static int build_lastdrive(cp_system_state *state, sap_object *objs, int y)
     return 5;
 }
 
-static int build_mouse(cp_system_state *state, sap_object *objs, int y)
-{
-    static const int labels[] = {CP_STR_SYSTEM_MOUSE_ACROSS_LABEL, CP_STR_SYSTEM_MOUSE_DOWN_LABEL,
-                                 CP_STR_SYSTEM_MOUSE_THRESHOLD_LABEL};
-
-    for(int i = 0; i < 3; i++)
-    {
-        cpanel_set_object(&objs[3 + i], SAP_OBJ_TEXT, 0, y + 64 + i * 26, 200, 22, CP_STR(labels[i]), 0, 0);
-        set_field(&objs[6 + i], state, CP_SYSTEM_FIELD_MOUSE_ACROSS + i, 210, y + 64 + i * 26, 60);
-    }
-
-    return 9;
-}
-
 static int build_power(cp_system_state *state, sap_object *objs, int y)
 {
     static const int labels[] = {CP_STR_SYSTEM_POWER_DISK_LABEL, CP_STR_SYSTEM_POWER_MONITOR_LABEL,
@@ -368,14 +313,12 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
 
     if(cap < 11 || tab < CP_SYSTEM_TAB_BREAK || tab > CP_SYSTEM_TAB_IGNORED) return -1;
 
-    static const int lines[12][3] = {
+    static const int lines[10][3] = {
         {    CP_STR_SYSTEM_BREAK_LINE1,     CP_STR_SYSTEM_BREAK_LINE2,     CP_STR_SYSTEM_BREAK_LINE3},
         {  CP_STR_SYSTEM_BUFFERS_LINE1,   CP_STR_SYSTEM_BUFFERS_LINE2,   CP_STR_SYSTEM_BUFFERS_LINE3},
         {    CP_STR_SYSTEM_FILES_LINE1,     CP_STR_SYSTEM_FILES_LINE2,     CP_STR_SYSTEM_FILES_LINE3},
         { CP_STR_SYSTEM_HOSTNAME_LINE1,  CP_STR_SYSTEM_HOSTNAME_LINE2,  CP_STR_SYSTEM_HOSTNAME_LINE3},
         {CP_STR_SYSTEM_LASTDRIVE_LINE1, CP_STR_SYSTEM_LASTDRIVE_LINE2, CP_STR_SYSTEM_LASTDRIVE_LINE3},
-        {    CP_STR_SYSTEM_MOUSE_LINE1,     CP_STR_SYSTEM_MOUSE_LINE2,     CP_STR_SYSTEM_MOUSE_LINE3},
-        {    CP_STR_SYSTEM_ACCEL_LINE1,     CP_STR_SYSTEM_ACCEL_LINE2,     CP_STR_SYSTEM_ACCEL_LINE3},
         {  CP_STR_SYSTEM_NUMLOCK_LINE1,   CP_STR_SYSTEM_NUMLOCK_LINE2,   CP_STR_SYSTEM_NUMLOCK_LINE3},
         {    CP_STR_SYSTEM_POWER_LINE1,     CP_STR_SYSTEM_POWER_LINE2,     CP_STR_SYSTEM_POWER_LINE3},
         {    CP_STR_SYSTEM_SHELL_LINE1,     CP_STR_SYSTEM_SHELL_LINE2,     CP_STR_SYSTEM_SHELL_LINE3},
@@ -402,16 +345,30 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
         case CP_SYSTEM_TAB_HOSTNAME:
         case CP_SYSTEM_TAB_SHELL:
         {
-            static const int label_ids[] = {
-                0, CP_STR_SYSTEM_BUFFERS_LABEL, CP_STR_SYSTEM_FILES_LABEL, CP_STR_SYSTEM_HOSTNAME_LABEL, 0, 0, 0, 0,
-                0, CP_STR_SYSTEM_SHELL_LABEL};
-            static const int field_ids[] = {
-                0, CP_SYSTEM_FIELD_BUFFERS, CP_SYSTEM_FIELD_FILES, CP_SYSTEM_FIELD_HOSTNAME, 0, 0, 0, 0,
-                0, CP_SYSTEM_FIELD_SHELL};
-            int label_id = label_ids[tab];
-            int field_id = field_ids[tab];
-            int x        = tab == CP_SYSTEM_TAB_HOSTNAME ? 310 : tab == CP_SYSTEM_TAB_SHELL ? 230 : 220;
-            int w        = tab == CP_SYSTEM_TAB_HOSTNAME ? 150 : tab == CP_SYSTEM_TAB_SHELL ? 230 : 80;
+            static const int label_ids[] = {0,
+                                            CP_STR_SYSTEM_BUFFERS_LABEL,
+                                            CP_STR_SYSTEM_FILES_LABEL,
+                                            CP_STR_SYSTEM_HOSTNAME_LABEL,
+                                            0,
+                                            0,
+                                            0,
+                                            CP_STR_SYSTEM_SHELL_LABEL,
+                                            0,
+                                            0};
+            static const int field_ids[] = {0,
+                                            CP_SYSTEM_FIELD_BUFFERS,
+                                            CP_SYSTEM_FIELD_FILES,
+                                            CP_SYSTEM_FIELD_HOSTNAME,
+                                            0,
+                                            0,
+                                            0,
+                                            CP_SYSTEM_FIELD_SHELL,
+                                            0,
+                                            0};
+            int              label_id    = label_ids[tab];
+            int              field_id    = field_ids[tab];
+            int              x           = tab == CP_SYSTEM_TAB_HOSTNAME ? 310 : tab == CP_SYSTEM_TAB_SHELL ? 230 : 220;
+            int              w           = tab == CP_SYSTEM_TAB_HOSTNAME ? 150 : tab == CP_SYSTEM_TAB_SHELL ? 230 : 80;
 
             cpanel_set_object(&objs[3], SAP_OBJ_TEXT, 0, y + 64, 320, 22, CP_STR(label_id), 0, 0);
             set_field(&objs[4], &system_state, field_id, x, y + 64, w);
@@ -420,18 +377,6 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
 
         case CP_SYSTEM_TAB_LASTDRIVE:
             return build_lastdrive(&system_state, objs, y);
-
-        case CP_SYSTEM_TAB_MOUSE:
-            return build_mouse(&system_state, objs, y);
-
-        case CP_SYSTEM_TAB_ACCELERATION:
-        {
-            static const int labels[] = {CP_STR_SYSTEM_ACCEL_NORMAL, CP_STR_SYSTEM_ACCEL_MODERATE,
-                                         CP_STR_SYSTEM_ACCEL_FAST, CP_STR_SYSTEM_ACCEL_FASTEST};
-
-            cpanel_set_object(&objs[3], SAP_OBJ_TEXT, 0, y + 64, 440, 22, CP_STR(CP_STR_SYSTEM_ACCEL_LABEL), 0, 0);
-            return build_radios(objs, y, labels, 4, (int)system_state.cur.profile);
-        }
 
         case CP_SYSTEM_TAB_NUMLOCK:
         {
@@ -531,14 +476,6 @@ void cp_system_sync(sap_handle *h, const cpanel_category *cat, int tab, const sa
             return;
         }
 
-        case CP_SYSTEM_TAB_MOUSE:
-        {
-            const int indices[] = {CP_SYSTEM_FIELD_MOUSE_ACROSS, CP_SYSTEM_FIELD_MOUSE_DOWN,
-                                   CP_SYSTEM_FIELD_MOUSE_THRESHOLD};
-            sync_fields(&system_state, objs, count, indices, 3);
-            return;
-        }
-
         case CP_SYSTEM_TAB_POWER:
         {
             const int indices[] = {CP_SYSTEM_FIELD_POWER_DISK, CP_SYSTEM_FIELD_POWER_MONITOR,
@@ -594,8 +531,6 @@ void cp_system_sync(sap_handle *h, const cpanel_category *cat, int tab, const sa
                 {
                     if(tab == CP_SYSTEM_TAB_BREAK)
                         snprintf(system_state.cur.break_, sizeof(system_state.cur.break_), "%s", i == 5 ? "ON" : "OFF");
-                    else if(tab == CP_SYSTEM_TAB_ACCELERATION)
-                        system_state.cur.profile = (unsigned)(i - 4);
                     else if(tab == CP_SYSTEM_TAB_NUMLOCK)
                         snprintf(system_state.cur.numlock, sizeof(system_state.cur.numlock), "%s",
                                  i == 4   ? ""
@@ -646,15 +581,8 @@ static bool validate(cp_system_state *state, sap_handle *h)
         snprintf(state->alert, sizeof(state->alert), "%s", CP_STR(CP_STR_SYSTEM_HOSTNAME_INVALID));
     else
     {
-        static const int mouse_name_ids[] = {CP_STR_SYSTEM_MOUSE_ACROSS_NAME, CP_STR_SYSTEM_MOUSE_DOWN_NAME,
-                                             CP_STR_SYSTEM_MOUSE_THRESHOLD_NAME};
         static const int power_name_ids[] = {CP_STR_SYSTEM_POWER_DISK_NAME, CP_STR_SYSTEM_POWER_MONITOR_NAME,
                                              CP_STR_SYSTEM_POWER_SLEEP_NAME, CP_STR_SYSTEM_POWER_OFF_NAME};
-
-        for(int i = 0; i < 3 && !state->alert[0]; i++)
-            if(!number_in(c->mouse[i], 1, 100))
-                snprintf(state->alert, sizeof(state->alert), CP_STR(CP_STR_SYSTEM_MOUSE_INVALID),
-                         CP_STR(mouse_name_ids[i]));
 
         for(int i = 0; i < 4 && !state->alert[0]; i++)
             if(!number_in(c->power[i], 1, 1440))
@@ -704,29 +632,6 @@ int cp_system_apply(sap_handle *h, const cpanel_category *cat)
     put(state, "HOSTNAME", c->hostname, was->hostname);
     put(state, "LASTDRIVE", c->lastdrive, was->lastdrive);
     put(state, "NUMLOCK", c->numlock, was->numlock);
-
-    // MOUSE=, without the trailing fields left at their defaults, or no line at all.
-    if(memcmp(c->mouse, was->mouse, sizeof(c->mouse)) || c->profile != was->profile)
-    {
-        char mouse[32];
-        int  last = c->profile ? 3 : c->mouse[2][0] ? 2 : c->mouse[1][0] ? 1 : c->mouse[0][0] ? 0 : -1;
-
-        mouse[0] = 0;
-
-        for(int i = 0; i <= last; i++)
-        {
-            char field[8];
-
-            if(i < 3)
-                snprintf(field, sizeof(field), "%s", c->mouse[i]);
-            else
-                snprintf(field, sizeof(field), "%u", c->profile + 1);
-
-            snprintf(mouse + strlen(mouse), sizeof(mouse) - strlen(mouse), "%s%s", i ? "," : "", field);
-        }
-
-        put(state, "MOUSE", mouse, "-");
-    }
 
     // POWERSAVE=, with only the times set, or no line at all.
     if(memcmp(c->power, was->power, sizeof(c->power)))

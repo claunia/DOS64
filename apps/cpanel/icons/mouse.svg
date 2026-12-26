@@ -1,0 +1,39 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+The Mouse category's icon: a two-button mouse with its wheel and cord.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="body" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f2f5f9"/><stop offset="0.45" stop-color="#c3ccd9"/><stop offset="1" stop-color="#7d8894"/></linearGradient>
+<linearGradient id="buttons" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#aab6c4"/></linearGradient>
+<radialGradient id="wheel" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffd97a"/><stop offset="0.5" stop-color="#e89b2d"/><stop offset="1" stop-color="#9c5c10"/></radialGradient>
+<linearGradient id="cord" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#5a6474"/><stop offset="0.5" stop-color="#2b3442"/><stop offset="1" stop-color="#5a6474"/></linearGradient>
+</defs>
+<path d="M16 1.5C16 4.5 15.2 5.4 15.2 7.5" fill="none" stroke="url(#cord)" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M16 5.5C10.4 5.5 7 10.2 7 16.4V23.6C7 28.6 11 30.5 16 30.5C21 30.5 25 28.6 25 23.6V16.4C25 10.2 21.6 5.5 16 5.5Z" fill="url(#body)" stroke="#4c5866" stroke-width="1.1"/>
+<path d="M16 6.2C11.2 6.2 8.2 10.4 8.2 16.2V15.4C8.2 10.4 11.4 6.2 16 6.2Z" fill="#ffffff" opacity="0.55"/>
+<path d="M8.1 15.6H23.9" fill="none" stroke="#4c5866" stroke-width="1"/>
+<path d="M16 6.4V15.6" fill="none" stroke="#4c5866" stroke-width="1"/>
+<path d="M8.6 15.9C8.6 10.8 11.6 6.9 15.4 6.9V15.9Z" fill="url(#buttons)" opacity="0.65"/>
+<path d="M16.6 6.9C20.4 6.9 23.4 10.8 23.4 15.9V15.9H16.6Z" fill="url(#buttons)" opacity="0.65"/>
+<rect x="14.6" y="8.6" width="2.8" height="5.4" rx="1.4" fill="url(#wheel)" stroke="#7a4a0c" stroke-width="0.7"/>
+<path d="M15.2 10.2H16.8M15.2 11.6H16.8M15.2 13H16.8" fill="none" stroke="#7a4a0c" stroke-width="0.55" opacity="0.8"/>
+<path d="M9.4 24.4C9.8 27.2 12.2 28.6 16 28.6" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/>
+</svg>
