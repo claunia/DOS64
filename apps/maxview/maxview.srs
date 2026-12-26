@@ -385,3 +385,14 @@ BEGIN
     BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Color Schemes dialog: the list's lines (the preset names) and its sap_list are patched in. The
+; Help button has no EXIT flag: a click returns its value (2) and the dialog loop shows the help alert.
+DIALOG 118
+BEGIN
+    BOX 0,0,330,162,"Color Schemes"
+    LIST 24,14,282,116,SELECTABLE
+    BUTTON 142,134,24,20,"?",2,SELECTABLE
+    BUTTON 174,134,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 254,134,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
