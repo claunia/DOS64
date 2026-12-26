@@ -41,7 +41,11 @@ For each variant:
    The CD and the exFAT disk show the `found \DOS64.SYS` line: the loader reads the kernel through lib/fs. On the CD
    the boot drive is `C: cd0, CD-ROM`; on FAT16 and FAT32 it is `C: hd0p1`.
 3. `serial-write` `type <drive>:\LongNameWithoutSpaces.txt\r` answers `A long name the debug monitor can type.`
-4. `vm-power quit`.
+4. On every variant but the CD, type `C:\TESTS\COMMIT.EXE C:\` at the prompt (LEMU's `type-text`): the log shows
+   `COMMIT.EXE: all passed`, as another open of a file found what was written to it before it was closed, after
+   `dos64_flush` and after the close of a duplicate of its handle. Then `C:\TESTS\COMMIT16.COM`, the same in the VDM by
+   INT 21h AH=68h, a duplicated handle's close and AH=6Ch's commit after each write, shows `commit16: ok`.
+5. `vm-power quit`.
 
 DOS64 no longer boots from a 1.44 MB floppy: the kernel alone is larger than one, even without its debugging
 information, so the scenario has no floppy variant.
