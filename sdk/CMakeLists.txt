@@ -507,7 +507,7 @@ function(dos64_add_sdk_program name directory output)
             COMMAND "${DOS64_PYTHON}" -I "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py"
                     --output "${icon_bin}" --svg "1=${icon_svg}"
             ${icon_embed}
-            DEPENDS "${icon_svg}" "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py"
+            DEPENDS "${icon_svg}" "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py" ${outputs}
             DEPENDEES build
             DEPENDERS install
             COMMENT "Embedding the icon of ${name}")
