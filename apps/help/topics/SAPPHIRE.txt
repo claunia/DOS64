@@ -35,4 +35,15 @@ bringing the dots per inch near 96; without EDID, it gives at least 640
 Sapphire pixels across. Colours are red, green, blue and alpha, 8 bits
 each; a colour with alpha below 255 blends with what is under it.
 
-Related: <MAXVIEW>, <COMMAND>
+The Theme key gives the system theme, the colours every Sapphire program
+draws with: the name of a built-in preset (Default, FreeGEM, Monochrome,
+Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or Sunset), or Custom
+with the Theme.* keys that give each colour as six hex digits, RRGGBB:
+Theme.Text, Theme.Paper, Theme.Mnemonic, Theme.Highlight and Theme.Shadow,
+and Theme.Desktop, Theme.Face, Theme.Title, Theme.Inactive, Theme.Info and
+Theme.Track, each a foreground, a background and a GEM pattern's density,
+1 to 8. <CONFIGURE>'s Sapphire theme pages edit the colours, and MAXVIEW's
+Color Schemes dialog chooses the presets; SAPPHIRE reads the theme when it
+starts and when each program starts.
+
+Related: <MAXVIEW>, <COMMAND>, <CONFIGURE>

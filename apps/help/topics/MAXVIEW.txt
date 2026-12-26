@@ -22,9 +22,9 @@ goes from window to window; the Help menu lists every key.
   Options   Configure application gives a program its document types,
             whether it asks for parameters, and its icons; opening a
             document then runs its program, found in the document's folder
-            or on the <PATH>. Preferences, Global password, Color schemes
-            (ViewMAX's eight) and Save preferences; Enter DOS commands
-            starts <COMMAND>.
+            or on the <PATH>. Preferences, Global password, Color schemes,
+            which chooses the system theme's preset (see <SAPPHIRE>), and
+            Save preferences; Enter DOS commands starts <COMMAND>.
   View      Text or icons, the order, wildcards, the tree, Refresh.
   MAXVIEW   Information, and the Calculator and the Clock: windows of
             their own over the others, which Alt+F4 closes. The Clock sets
@@ -54,8 +54,11 @@ Sapphire program, which <SAPPHIRE> runs in graphics mode; MAXVIEW comes back
 when it ends.
 
 Save preferences, or ending MAXVIEW when the preferences say so, writes
-MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, both windows,
-the programs configured and the colour schemes, in the layout of ViewMAX's
-VIEWMAX.INI. MAXVIEW reads it when it starts.
+MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, both
+windows and the programs configured, in the layout of ViewMAX's VIEWMAX.INI.
+MAXVIEW reads it when it starts. The colours are not MAXVIEW's own: the
+system theme, kept in SAPPHIRE.INI, is what every Sapphire program draws
+with; Color schemes chooses its preset and <CONFIGURE> edits its colours.
 
-Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>, <PASSWORD>
+Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>, <PASSWORD>,
+<SAPPHIRE>, <CONFIGURE>
