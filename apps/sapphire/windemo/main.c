@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file main.c
+ * @brief WINDEMO.APP: a demo of several Sapphire programs at once (D253, D402).
+ *
+ * Each instance is its own coroutine of SAPPHIRE with a window of its own. The host draws the desktop and
+ * the window frames; the program draws only its window's content, when the host asks (SAP_EVENT_REDRAW) or
+ * its window changes (moved, sized, topped). Only the top window's program gets the keys. Pressing N starts
+ * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
+ * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
+ *
+ * The instance number comes from the host's clipboard (format text/x-windemo-n), which every program shares:
+ * the SDK has no window enumeration, and the clipboard is the one store all the coroutines see (D402).
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#include <sapphire/sapphire.h>
+#include <sapphire/window.h>
+#include <sapphire/draw.h>
+#include <sapphire/theme.h>
+#include <sapphire/clipboard.h>
+
+/** The most instances that get their own cascade position; further ones stack on the last slots. */
+#define WINDEMO_SLOTS 5
+
+/** Draws the window's content: the host has painted the desktop and the frame, this is the program's part.
+ *  Drawing goes in desktop coordinates, clipped to the content area by sap_draw_set_window (D402). */
+static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instance, int keys, uint16_t last_key)
+{
+    sap_surface   *s     = sap_draw_screen(h);
+    const sap_theme *theme = sap_theme_get(h);
+    sap_rect       c     = sap_window_content(h, win);
+
+    if(!s || !theme || c.w <= 0 || c.h <= 0) return;
+
+    sap_rect content = {wr.x + c.x, wr.y + c.y, c.w, c.h};
+
+    sap_draw_set_window(h, win);
+
+    sap_draw_fill(h, s, content, theme->paper);
+
+    char line[64];
+    int  y = content.y + 10;
+
+    snprintf(line, sizeof(line), "Instance %d of WINDEMO", instance);
+    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 20;
+
+    snprintf(line, sizeof(line), "Keys pressed here: %d", keys);
+    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 20;
+
+    if(last_key)
+    {
+        snprintf(line, sizeof(line), "Last key: %04Xh", last_key);
+        sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+        y += 20;
+    }
+
+    snprintf(line, sizeof(line), "Press N for a new instance");
+    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+
+    sap_draw_flush(h, content);
+    sap_draw_clear_window(h);
+}
+
+/** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls with the host's function table. */
+int app_main(const sap_host_api *api)
+{
+    sap_handle *h = sap_init(api);
+
+    if(!h) return 1; /* No host: sap_init returns NULL (D343). */
+
+    /* The instance number: how many instances the clipboard says there have been, plus this one. The
+     * clipboard is the host's one store, shared by every coroutine (D402). */
+    int  instance = 1;
+    char byte     = 0;
+
+    if(sap_clipboard_get(h, "text/x-windemo-n", &byte, 1) == 1 && byte >= '0' && byte <= '9')
+        instance = byte - '0' + 1;
+
+    if(instance > 9) instance = 9;
+
+    char next = (char)('0' + instance);
+
+    sap_clipboard_offer(h, "text/x-windemo-n", &next, 1);
+
+    /* The window, cascaded by instance so the instances do not sit exactly on one another. */
+    int slot = (instance - 1) % WINDEMO_SLOTS;
+
+    char title[32];
+    snprintf(title, sizeof(title), "Windemo %d", instance);
+
+    sap_rect wr = {60 + 48 * slot, 50 + 36 * slot, 300, 180};
+
+    sap_window *win = sap_window_create(h, wr, title);
+
+    if(!win)
+    {
+        sap_exit(h);
+        return 1;
+    }
+
+    sap_window_show(h, win, true);
+
+    int      keys      = 0;
+    uint16_t last_key  = 0;
+    bool     running   = true;
+    bool     redraw    = true;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            draw_content(h, win, wr, instance, keys, last_key);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_KEY:
+                /* Only the top window's program gets the keys (D253). */
+                keys++;
+                last_key = e.key;
+
+                if((e.key & 0xFF) == 'N' || (e.key & 0xFF) == 'n')
+                    /* Starts another instance as its own coroutine, without waiting for it (D253). */
+                    sap_exec(h, "WINDEMO.APP");
+
+                redraw = true;
+                break;
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_TOPPED:
+                /* The event carries the window's rectangle, so the program knows where it is (D253). */
+                if(e.window == win && e.rect.w > 0 && e.rect.h > 0) wr = e.rect;
+
+                redraw = true;
+                break;
+
+            case SAP_EVENT_REDRAW:
+                /* The host repainted the desktop and the frames; the content is the program's (D402). */
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+    sap_exit(h);
+    return 0;
+}

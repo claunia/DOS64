@@ -260,4 +260,11 @@ if(DOS64_BUILD_SDK)
                          DESTINATION DOS64/SAPPHIRE/${ACC_NAME}.ACC
                          DEPENDS sdk-program-sapphire-${acc})
     endforeach()
+
+    # WINDEMO.APP, the demo of several Sapphire programs at once (D253): each instance a coroutine with its
+    # own window, started from another through sap_exec().
+    dos64_add_sdk_program(sapphire-windemo "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/windemo" WINDEMO.APP)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/sapphire-windemo/WINDEMO.APP"
+                     DESTINATION DOS64/SAPPHIRE/WINDEMO.APP
+                     DEPENDS sdk-program-sapphire-windemo)
 endif()
