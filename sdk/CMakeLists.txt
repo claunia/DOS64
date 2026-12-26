@@ -495,7 +495,7 @@ function(dos64_add_sdk_program name directory output)
         set(icon_embed "")
 
         foreach(file IN LISTS outputs)
-            if(file MATCHES "\\.(EXE|COM|APP|ACC)$")
+            if(file MATCHES "\\.(EXE|COM|APP|ACC|exe)$")
                 list(APPEND icon_embed
                     COMMAND "${DOS64_OBJCOPY}" --remove-section .icon
                             --add-section ".icon=${icon_bin}"
