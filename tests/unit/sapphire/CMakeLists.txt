@@ -82,3 +82,14 @@ dos64_add_unit_test(resource_load_tests SOURCES resource_load_tests.cpp
 target_include_directories(resource_load_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include")
 target_include_directories(zorder_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+
+
+# The host's icon rendering: svg.c's check, nanosvg's gradients, and every icon of apps/icons rasterized.
+dos64_add_unit_test(svg_tests SOURCES svg_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/svg.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(svg_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src"
+                           "${PROJECT_SOURCE_DIR}/third_party/nanosvg"
+                           "${PROJECT_SOURCE_DIR}/third_party/stb")
+target_compile_definitions(svg_tests PRIVATE "DOS64_ICONS_DIR=\"${PROJECT_SOURCE_DIR}/apps/icons\"")

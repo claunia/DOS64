@@ -838,6 +838,15 @@ static float nsvg__convertToPixels(NSVGparser* p, NSVGcoordinate c, float orig, 
 	return c.value;
 }
 
+// DOS64: a gradient in objectBoundingBox units gives its coordinates as fractions of the bounding box when they
+// are plain numbers, as SVG says, not as lengths in pixels.
+static float nsvg__convertGradientCoord(NSVGparser* p, const NSVGgradientData* data, NSVGcoordinate c, float orig, float length)
+{
+	if (data->units == NSVG_OBJECT_SPACE && c.units == NSVG_UNITS_USER)
+		return orig + c.value * length;
+	return nsvg__convertToPixels(p, c, orig, length);
+}
+
 static NSVGgradientData* nsvg__findGradientData(NSVGparser* p, const char* id)
 {
 	NSVGgradientData* grad = p->gradients;
@@ -901,10 +910,10 @@ static NSVGgradient* nsvg__createGradient(NSVGparser* p, const char* id, const f
 
 	if (data->type == NSVG_PAINT_LINEAR_GRADIENT) {
 		float x1, y1, x2, y2, dx, dy;
-		x1 = nsvg__convertToPixels(p, data->linear.x1, ox, sw);
-		y1 = nsvg__convertToPixels(p, data->linear.y1, oy, sh);
-		x2 = nsvg__convertToPixels(p, data->linear.x2, ox, sw);
-		y2 = nsvg__convertToPixels(p, data->linear.y2, oy, sh);
+		x1 = nsvg__convertGradientCoord(p, data, data->linear.x1, ox, sw);
+		y1 = nsvg__convertGradientCoord(p, data, data->linear.y1, oy, sh);
+		x2 = nsvg__convertGradientCoord(p, data, data->linear.x2, ox, sw);
+		y2 = nsvg__convertGradientCoord(p, data, data->linear.y2, oy, sh);
 		// Calculate transform aligned to the line
 		dx = x2 - x1;
 		dy = y2 - y1;
@@ -913,11 +922,11 @@ static NSVGgradient* nsvg__createGradient(NSVGparser* p, const char* id, const f
 		grad->xform[4] = x1; grad->xform[5] = y1;
 	} else {
 		float cx, cy, fx, fy, r;
-		cx = nsvg__convertToPixels(p, data->radial.cx, ox, sw);
-		cy = nsvg__convertToPixels(p, data->radial.cy, oy, sh);
-		fx = nsvg__convertToPixels(p, data->radial.fx, ox, sw);
-		fy = nsvg__convertToPixels(p, data->radial.fy, oy, sh);
-		r = nsvg__convertToPixels(p, data->radial.r, 0, sl);
+		cx = nsvg__convertGradientCoord(p, data, data->radial.cx, ox, sw);
+		cy = nsvg__convertGradientCoord(p, data, data->radial.cy, oy, sh);
+		fx = nsvg__convertGradientCoord(p, data, data->radial.fx, ox, sw);
+		fy = nsvg__convertGradientCoord(p, data, data->radial.fy, oy, sh);
+		r = nsvg__convertGradientCoord(p, data, data->radial.r, 0, sl);
 		// Calculate transform aligned to the circle
 		grad->xform[0] = r; grad->xform[1] = 0;
 		grad->xform[2] = 0; grad->xform[3] = r;
