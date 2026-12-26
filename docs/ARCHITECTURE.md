@@ -13506,7 +13506,11 @@ Sapphire has no tab control. A category's tabs are therefore modal re-entry: a t
 `sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds
 the flat tree for the new tab and runs the dialog again. OK syncs the current tab and applies the category's state;
 Cancel and Escape do not apply it. Theme acceptance calls `sap_theme_set()`, whose D408 broadcast changes every open
-program immediately. Display's Scale page uses SAPPHIRE.EXE's exact key recognition and value semantics, removes every
+program immediately. Display's Scale tab uses SAPPHIRE.EXE's exact key recognition and value semantics, removes every
 recognized duplicate and preserves the file's other bytes; the new scale takes effect at the next SAPPHIRE start, as
-D408 records. CONFIGURE loses its theme pages and keeps only a Scale page while the categories move to CPANEL one at a
-time; the roadmap's umbrella item stays open until the mirror is complete.
+D408 records. Its Resolution tab reads `\EFI\DOS64\LOADER.INI` with the loader's case-insensitive key and value
+semantics and its last valid setting, removes every duplicate on writing, and makes the firmware-default choice remove
+`resolution=` rather than write `resolution=keep`. OK uses the efiboot file accessors on the loader's own volume and
+keeps the old file as `LOADER.BAK`; a full reboot is required and is never implied. CONFIGURE loses its theme pages and
+keeps only a Scale page while the categories move to CPANEL one at a time; the roadmap's umbrella item stays open until
+the mirror is complete.

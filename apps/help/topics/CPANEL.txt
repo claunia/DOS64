@@ -22,10 +22,20 @@ OK applies the theme to every open Sapphire program at once and saves
 it in SAPPHIRE.INI. Cancel leaves the theme unchanged. Help explains
 the category.
 
-Display's Scale choice gives the display pixels each Sapphire pixel
-uses. Automatic (0) chooses the scale from the display's size and its
-EDID; the other choices use that many pixels directly. A change takes
-effect the next time SAPPHIRE starts: end its programs and start it
-again. OK saves the choice in SAPPHIRE.INI; Cancel leaves it unchanged.
+Display has two tabs. Scale gives the display pixels each Sapphire
+pixel uses. Automatic (0) chooses the scale from the display's size and
+its EDID; the other choices use that many pixels directly. A change
+takes effect the next time SAPPHIRE starts: end its programs and start
+it again.
+
+Resolution chooses the graphics mode the loader uses before DOS64
+starts. Keep the firmware's mode uses the display's usual mode. Any
+other choice asks the loader for the closest mode it offers. A full
+reboot is required; OK does not reboot the computer. An unsupported
+mode can leave the display blank. If that happens, start another
+system and remove resolution= from \EFI\DOS64\LOADER.INI.
+
+OK saves Display's choices; Cancel leaves them unchanged. Saving an
+existing LOADER.INI keeps its old copy as LOADER.BAK beside it.
 
 Related: <SAPPHIRE>, <MAXVIEW>, <CONFIGURE>

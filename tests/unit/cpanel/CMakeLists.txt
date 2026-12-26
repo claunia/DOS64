@@ -24,5 +24,5 @@ set(cpanel "${PROJECT_SOURCE_DIR}/apps/cpanel")
 dos64_add_unit_test(cpanel_strings_tests SOURCES strings_tests.cpp)
 target_compile_definitions(cpanel_strings_tests PRIVATE CPANEL_DIR="${cpanel}")
 
-# SAPPHIRE.INI's Scale key: the host parser's exact semantics and the writer's byte preservation.
+# SAPPHIRE.INI's Scale key and LOADER.INI's resolution: exact reading semantics and byte-preserving writers.
 dos64_add_unit_test(cpanel_settings_tests SOURCES settings_tests.cpp "${cpanel}/settings.c")

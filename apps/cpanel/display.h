@@ -26,6 +26,8 @@
 
 #include "cpanel.h"
 
+#define CP_DISPLAY_RESOLUTION_CAP 17 /* Keep, fifteen usual sizes, and one custom size already in LOADER.INI. */
+
 /** The Display dialog's working state, kept while its modal controls are rebuilt. */
 typedef struct
 {
@@ -33,6 +35,13 @@ typedef struct
     int  scale;     ///< The scale OK will write.
     int  selected;  ///< The checked radio: 0 automatic, 1 to 4 fixed, 5 the current value above 4.
     char custom[64];
+
+    int      resolution_selected;
+    int      resolution_count;
+    char     resolution_names[1024];                            ///< The list's lines, separated by newlines.
+    char     resolution_values[CP_DISPLAY_RESOLUTION_CAP][32];  ///< Index 0 is empty: remove resolution=.
+    sap_list resolution_list;
+    char     resolution_current[96];
 } cp_display_state;
 
 extern cp_display_state display_state;

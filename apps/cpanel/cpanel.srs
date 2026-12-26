@@ -94,6 +94,17 @@ BEGIN
 68 "&3 display pixels" ; CP_STR_DISPLAY_SCALE_3
 69 "&4 display pixels" ; CP_STR_DISPLAY_SCALE_4
 70 "Current value (%d)" ; CP_STR_DISPLAY_SCALE_CUSTOM
-71 "Scale sets display pixels per Sapphire pixel.\n0 chooses automatically; positive values are used directly.\nRestart SAPPHIRE after changing it." ; CP_STR_DISPLAY_HELP
+71 "Scale sets display pixels per Sapphire pixel and takes effect\nwhen SAPPHIRE starts again. Resolution is chosen by the loader;\na full reboot is required. An unsupported mode can blank the\ndisplay; remove resolution= from LOADER.INI on another system." ; CP_STR_DISPLAY_HELP
 72 "SAPPHIRE.INI could not be written." ; CP_STR_DISPLAY_SAVE_FAILED
+73 "Scale" ; CP_STR_TAB_SCALE
+74 "Resolution" ; CP_STR_TAB_RESOLUTION
+75 "The loader chooses the graphics mode before DOS64 starts." ; CP_STR_DISPLAY_RESOLUTION_LINE1
+76 "An unsupported mode can blank the display; then remove" ; CP_STR_DISPLAY_RESOLUTION_LINE2
+77 "resolution= from \\EFI\\DOS64\\LOADER.INI on another system." ; CP_STR_DISPLAY_RESOLUTION_LINE3
+78 "A full reboot is required; OK does not reboot." ; CP_STR_DISPLAY_RESOLUTION_REBOOT
+79 "The mode now is %s." ; CP_STR_DISPLAY_RESOLUTION_NOW
+80 "not known" ; CP_STR_DISPLAY_RESOLUTION_UNKNOWN
+81 "The mode:" ; CP_STR_DISPLAY_RESOLUTION_LABEL
+82 "Keep the firmware's mode (the default)" ; CP_STR_DISPLAY_RESOLUTION_KEEP
+83 "LOADER.INI could not be written." ; CP_STR_DISPLAY_RESOLUTION_SAVE_FAILED
 END

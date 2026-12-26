@@ -18,11 +18,12 @@
  */
 /**
  * @file settings.c
- * @brief CPANEL's file formats, starting with SAPPHIRE.INI's Scale key (D409).
+ * @brief CPANEL's file formats: SAPPHIRE.INI's Scale key and LOADER.INI's resolution key (D409).
  *
  * SAPPHIRE.EXE recognizes only Scale= and scale= after leading whitespace, and reads them in 512-byte fgets()
  * chunks. The reader and writer here use that same recognizer; the writer removes every recognized key, including
- * empty and duplicate ones, and copies every other byte before appending one canonical key.
+ * empty and duplicate ones, and copies every other byte before appending one canonical key. LOADER.INI's reader
+ * follows the loader's case-insensitive key and value parsing; its writer likewise removes every resolution key.
  */
 
 #include "settings.h"
@@ -91,6 +92,8 @@ typedef struct
 
 static bool append(cp_buffer *buffer, const void *data, size_t length)
 {
+    if(!length) return true;
+
     if(length > (size_t)-1 - buffer->used) return false;
 
     size_t need = buffer->used + length;
@@ -214,4 +217,205 @@ fail:
 
     free(output.data);
     return false;
+}
+
+static bool loader_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+
+static bool folded_equal(const char *text, size_t length, const char *word)
+{
+    if(strlen(word) != length) return false;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        char a = text[i], b = word[i];
+
+        if(a >= 'A' && a <= 'Z') a += 'a' - 'A';
+        if(b >= 'A' && b <= 'Z') b += 'a' - 'A';
+
+        if(a != b) return false;
+    }
+
+    return true;
+}
+
+/** Whether a LOADER.INI line has a resolution key. Its value is trimmed as boot/src/config.c trims it. */
+static bool resolution_key(const char *line, size_t length, const char **value, size_t *value_length)
+{
+    size_t start = 0, end = length;
+
+    while(start < end && loader_space(line[start])) start++;
+    while(end > start && loader_space(line[end - 1])) end--;
+
+    if(start == end || line[start] == ';' || line[start] == '#' || line[start] == '[') return false;
+
+    size_t equals = start;
+
+    while(equals < end && line[equals] != '=') equals++;
+
+    if(equals == end) return false;
+
+    size_t key_end = equals;
+
+    while(key_end > start && loader_space(line[key_end - 1])) key_end--;
+
+    if(!folded_equal(line + start, key_end - start, "resolution")) return false;
+
+    size_t at = equals + 1;
+
+    while(at < end && loader_space(line[at])) at++;
+
+    *value        = line + at;
+    *value_length = end - at;
+    return true;
+}
+
+static uint32_t resolution_number(const char **p, const char *end)
+{
+    uint32_t value = 0;
+
+    while(*p < end && **p >= '0' && **p <= '9' && value < 100000) value = value * 10 + (uint32_t)(*(*p)++ - '0');
+
+    return value;
+}
+
+/** 1 for keep, 2 for a nonzero WIDTHxHEIGHT, 0 for anything else, as the loader accepts them. */
+static int resolution_value(const char *value, size_t length, uint32_t *width, uint32_t *height)
+{
+    if(folded_equal(value, length, "keep")) return 1;
+
+    const char *p   = value;
+    const char *end = value + length;
+    uint32_t    w   = resolution_number(&p, end);
+    uint32_t    h   = 0;
+
+    if(p < end && (*p == 'x' || *p == 'X'))
+    {
+        p++;
+        h = resolution_number(&p, end);
+    }
+
+    if(p != end || !w || !h) return 0;
+
+    *width  = w;
+    *height = h;
+    return 2;
+}
+
+bool cp_settings_resolution_read(const uint8_t *data, size_t size, char *value, size_t value_size)
+{
+    size_t at    = 0;
+    bool   found = false;
+
+    if(!value || !value_size) return false;
+
+    while(at < size)
+    {
+        size_t start = at;
+
+        while(at < size && data[at] != '\n') at++;
+
+        size_t end = at;
+
+        if(at < size) at++;
+
+        const char *text;
+        size_t      length;
+
+        if(!resolution_key((const char *)data + start, end - start, &text, &length)) continue;
+
+        uint32_t width, height;
+        int      kind = resolution_value(text, length, &width, &height);
+
+        if(kind == 1)
+        {
+            if(value_size < 5) return false;
+
+            memcpy(value, "keep", 5);
+            found = true;
+        }
+        else if(kind == 2)
+        {
+            int written = snprintf(value, value_size, "%ux%u", (unsigned)width, (unsigned)height);
+
+            if(written < 0 || (size_t)written >= value_size) return false;
+
+            found = true;
+        }
+    }
+
+    return found;
+}
+
+uint8_t *cp_settings_resolution_write(const uint8_t *data, size_t size, const char *resolution, size_t *output_size)
+{
+    cp_buffer   output  = {0};
+    const char *eol     = "\r\n";
+    bool        eol_set = false;
+    uint32_t    width = 0, height = 0;
+    bool        add = resolution && *resolution;
+
+    *output_size = 0;
+
+    if(add && resolution_value(resolution, strlen(resolution), &width, &height) != 2) return NULL;
+
+    size_t at = 0;
+
+    while(at < size)
+    {
+        size_t start = at, end = start;
+
+        while(end < size && data[end] != '\n') end++;
+
+        size_t next = end < size ? end + 1 : end;
+
+        if(end < size && !eol_set)
+        {
+            eol     = end > start && data[end - 1] == '\r' ? "\r\n" : "\n";
+            eol_set = true;
+        }
+
+        const char *value;
+        size_t      value_length;
+
+        if(!resolution_key((const char *)data + start, end - start, &value, &value_length))
+        {
+            if(!append(&output, data + start, next - start)) goto fail;
+        }
+
+        at = next;
+    }
+
+    if(add)
+    {
+        unsigned char last = output.used ? output.data[output.used - 1] : 0;
+
+        if(output.used && last != '\n')
+        {
+            if(last == '\r')
+            {
+                if(!append(&output, "\n", 1)) goto fail;
+            }
+            else if(!append(&output, eol, strlen(eol)))
+                goto fail;
+        }
+
+        char key[64];
+        int  length = snprintf(key, sizeof(key), "resolution=%ux%u%s", (unsigned)width, (unsigned)height, eol);
+
+        if(length < 0 || (size_t)length >= sizeof(key) || !append(&output, key, (size_t)length)) goto fail;
+    }
+
+    if(!output.data)
+    {
+        output.data = malloc(1);
+
+        if(!output.data) goto fail;
+    }
+
+    *output_size = output.used;
+    return output.data;
+
+fail:
+    free(output.data);
+    return NULL;
 }

@@ -18,10 +18,11 @@
  */
 /**
  * @file settings_tests.cpp
- * @brief CPANEL's SAPPHIRE.INI Scale reader and byte-preserving writer against temporary files (D409).
+ * @brief CPANEL's Scale and resolution readers and byte-preserving writers (D409).
  */
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include <unistd.h>
@@ -173,6 +174,87 @@ TEST(CpanelSettings, WriteDropsAWholeLongLineWhenItsContinuationIsAKey)
     ASSERT_TRUE(cp_settings_scale_write(ini.path, 3));
     EXPECT_EQ(ini.read(), "Directory=X\r\nScale=3\r\n");
     EXPECT_EQ(cp_settings_scale_read(ini.path), 3);
+}
+
+TEST(CpanelSettings, ResolutionReadFollowsTheLoaderAndTheLastValidValueWins)
+{
+    const std::string ini = "; resolution=1920x1080\r\n"
+                            "[any section]\r\n"
+                            " ReSolUtIoN = 640X480 \t\r\n"
+                            "resolution=800x600\r\n"
+                            "resolution=not-a-size\r\n";
+    char              value[32];
+
+    ASSERT_TRUE(
+        cp_settings_resolution_read(reinterpret_cast<const uint8_t *>(ini.data()), ini.size(), value, sizeof(value)));
+    EXPECT_STREQ(value, "800x600");
+
+    const std::string keep = "resolution=640x480\nReSolUtIoN = KeEp\n";
+    ASSERT_TRUE(
+        cp_settings_resolution_read(reinterpret_cast<const uint8_t *>(keep.data()), keep.size(), value, sizeof(value)));
+    EXPECT_STREQ(value, "keep");
+
+    const std::string invalid = "resolution=0x480\nresolution=640x\nresolution = \n";
+    EXPECT_FALSE(cp_settings_resolution_read(reinterpret_cast<const uint8_t *>(invalid.data()), invalid.size(), value,
+                                             sizeof(value)));
+}
+
+TEST(CpanelSettings, ResolutionReadCanonicalizesTheSize)
+{
+    const std::string ini = "resolution=00640X00480\n";
+    char              value[32];
+
+    ASSERT_TRUE(
+        cp_settings_resolution_read(reinterpret_cast<const uint8_t *>(ini.data()), ini.size(), value, sizeof(value)));
+    EXPECT_STREQ(value, "640x480");
+}
+
+TEST(CpanelSettings, ResolutionWriteDropsDuplicatesAndPreservesEveryOtherByte)
+{
+    const std::string ini  = "; keep this\r\n"
+                             "[section]\r\n"
+                             "resolution=640x480\r\n"
+                             "log = serial\r\n"
+                             " RESOLUTION = 800X600 \t\r\n"
+                             "resolution=bad\r\n"
+                             "runtime=off";
+    size_t            size = 0;
+    uint8_t          *out =
+        cp_settings_resolution_write(reinterpret_cast<const uint8_t *>(ini.data()), ini.size(), "1920X1080", &size);
+
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(std::string(reinterpret_cast<char *>(out), size), "; keep this\r\n"
+                                                                "[section]\r\n"
+                                                                "log = serial\r\n"
+                                                                "runtime=off\r\n"
+                                                                "resolution=1920x1080\r\n");
+    std::free(out);
+}
+
+TEST(CpanelSettings, ResolutionWriteWithNoSizeRemovesTheKeyWithoutAddingKeep)
+{
+    const std::string ini  = "resolution=640x480\nlog=serial\nresolution=keep";
+    size_t            size = 0;
+    uint8_t          *out =
+        cp_settings_resolution_write(reinterpret_cast<const uint8_t *>(ini.data()), ini.size(), nullptr, &size);
+
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(std::string(reinterpret_cast<char *>(out), size), "log=serial\n");
+    std::free(out);
+}
+
+TEST(CpanelSettings, ResolutionWriteCreatesAMissingFileAndRejectsAnInvalidSize)
+{
+    size_t   size = 99;
+    uint8_t *out  = cp_settings_resolution_write(nullptr, 0, "640x480", &size);
+
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(std::string(reinterpret_cast<char *>(out), size), "resolution=640x480\r\n");
+    std::free(out);
+
+    out = cp_settings_resolution_write(nullptr, 0, "keep", &size);
+    EXPECT_EQ(out, nullptr);
+    EXPECT_EQ(size, 0);
 }
 
 }  // namespace

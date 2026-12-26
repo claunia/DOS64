@@ -25,6 +25,8 @@
 #define CPANEL_SETTINGS_H
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -32,6 +34,8 @@ extern "C"
 #endif
 
 #define CP_SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
+#define CP_LOADER_INI   "\\EFI\\DOS64\\LOADER.INI"
+#define CP_LOADER_BAK   "\\EFI\\DOS64\\LOADER.BAK"
 
     /** SAPPHIRE.INI's Scale key, with SAPPHIRE.EXE's exact recognition and atoi() value semantics. */
     int cp_settings_scale_read(const char *path);
@@ -39,6 +43,15 @@ extern "C"
     /** Writes one canonical Scale key, removing every key SAPPHIRE.EXE would recognize and preserving all other
      *  bytes. The complete output is built before the original file is replaced. */
     bool cp_settings_scale_write(const char *path, int scale);
+
+    /** The last valid resolution= LOADER.INI gives, as "keep" or canonical WIDTHxHEIGHT; false when none does. */
+    bool cp_settings_resolution_read(const uint8_t *data, size_t size, char *value, size_t value_size);
+
+    /** Builds LOADER.INI without every resolution= key, plus one canonical WIDTHxHEIGHT when @p resolution is not
+     *  NULL or empty. Every other byte and the existing line-ending style are kept. Returns malloc()'s output,
+     *  including for an empty result, or NULL when the size is invalid or memory ran out. */
+    uint8_t *cp_settings_resolution_write(const uint8_t *data, size_t size, const char *resolution,
+                                          size_t *output_size);
 
 #ifdef __cplusplus
 }

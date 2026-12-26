@@ -30,7 +30,8 @@
 
 #define CP_CATEGORY(name) {.name_id = (name), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
 
-static const int theme_tabs[] = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
+static const int theme_tabs[]   = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
+static const int display_tabs[] = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
 const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
     [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL),
@@ -63,9 +64,10 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
     [CP_CATEGORY_DISPLAY] =
         {
                              .name_id   = CP_STR_CATEGORY_DISPLAY,
-                             .tab_count = 1,
+                             .tab_count = 2,
+                             .tab_ids   = display_tabs,
                              .w         = 480,
-                             .h         = 280,
+                             .h         = 340,
                              .help_id   = CP_STR_DISPLAY_HELP,
                              .ctx       = &display_state,
                              .build     = cp_display_build,

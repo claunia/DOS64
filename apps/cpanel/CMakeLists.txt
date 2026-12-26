@@ -24,11 +24,21 @@ cmake_minimum_required(VERSION 3.25)
 project(cpanel LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(cpanel main.c categories.c dialog.c display.c settings.c strings.c theme.c
-                      "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
+                      "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp"
+                      "${lib}/base/src/crc32.c" "${lib}/base/src/string.c"
+                      "${lib}/efiboot/src/efiboot.c" "${lib}/efiboot/src/esp.c"
+                      "${lib}/fs/src/aliases.c" "${lib}/fs/src/fat.c" "${lib}/fs/src/fat_format.c"
+                      "${lib}/fs/src/format_common.c" "${lib}/fs/src/fs.c" "${lib}/fs/src/names.c"
+                      "${lib}/fs/src/path.c" "${lib}/nls/src/codepages.c" "${lib}/nls/src/console.c"
+                      "${lib}/nls/src/country.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
+                      "${lib}/nls/src/nls.c" "${lib}/part/src/part.c" "${lib}/part/src/security.c")
 target_include_directories(cpanel PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
-                                          "${sdk}/libdos64/include"
+                                          "${sdk}/libdos64/include" "${lib}/base/include"
+                                          "${lib}/efiboot/include" "${lib}/fs/include" "${lib}/nls/include"
+                                          "${lib}/part/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                           "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(cpanel PRIVATE -Wall -Wextra -Wno-missing-field-initializers)

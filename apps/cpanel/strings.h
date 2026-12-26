@@ -111,8 +111,19 @@ extern "C"
         CP_STR_DISPLAY_SCALE_3      = 68,
         CP_STR_DISPLAY_SCALE_4      = 69,
         CP_STR_DISPLAY_SCALE_CUSTOM = 70,
-        CP_STR_DISPLAY_HELP         = 71,
-        CP_STR_DISPLAY_SAVE_FAILED  = 72,
+        CP_STR_DISPLAY_HELP                   = 71,
+        CP_STR_DISPLAY_SAVE_FAILED            = 72,
+        CP_STR_TAB_SCALE                      = 73,
+        CP_STR_TAB_RESOLUTION                 = 74,
+        CP_STR_DISPLAY_RESOLUTION_LINE1       = 75,
+        CP_STR_DISPLAY_RESOLUTION_LINE2       = 76,
+        CP_STR_DISPLAY_RESOLUTION_LINE3       = 77,
+        CP_STR_DISPLAY_RESOLUTION_REBOOT      = 78,
+        CP_STR_DISPLAY_RESOLUTION_NOW         = 79,
+        CP_STR_DISPLAY_RESOLUTION_UNKNOWN     = 80,
+        CP_STR_DISPLAY_RESOLUTION_LABEL       = 81,
+        CP_STR_DISPLAY_RESOLUTION_KEEP        = 82,
+        CP_STR_DISPLAY_RESOLUTION_SAVE_FAILED = 83,
 
         CP_STR_COUNT /**< The number of slots of cp_strings. */
     };
