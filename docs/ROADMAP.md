@@ -3024,6 +3024,12 @@ into.
       longer answers a program's own flush with a redraw to itself
 - [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
       under the translucent dragged window until the release
+- [ ] Sapphire's menus draw a keyboard shortcut's underline marker at the text's own height, so it overlaps the
+      letter instead of underlining it
+- [ ] The menu bar's application-name menu sits among the other titles instead of right-aligned and separated
+      from them
+- [ ] The accessories do not get their own menu: they go inside the application's menu
+- [ ] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
