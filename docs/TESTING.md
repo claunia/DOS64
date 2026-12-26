@@ -868,6 +868,13 @@ An empty value builds the kernel without it again. Only a device the tester owns
     table is empty), `BLUETOOTH PAIR <address>`: `BLUETOOTH PAIRED` first shows no name; once connected the log says
     `... is <name>` and `... is a device of kind Gamepad`, and `BLUETOOTH PAIRED` and `BLUETOOTH.INI` have both.
 
+**2026-12-26: a Bluetooth device's battery level, on the user's DualSense.** The CSR8510 passed through as above, to
+a FAT disk of `make-disk.sh` with KVM. With the pad in pairing mode, `BLUETOOTH SCAN 15` listed it as `BR/EDR  Gamepad
+-55 dBm  Wireless Controller`; a first `BLUETOOTH PAIR` came too late, the pad having left pairing mode (page timeout,
+`error 04`), and a second, at once, paired it (Just Works, encrypted). The pad sent its full reports, from which the
+log said `... battery at 85%`; `BLUETOOTH PAIRED` showed `Connected, encrypted  85%  Wireless Controller` and the
+`btdevs` sample `Battery at 85%`. Not tried: an LE device's Battery Service, a HID battery usage, a headset.
+
 **2026-12-23: firmware (D377).**
 
 - **On the host:** `btfw_tests` checks the kernel's list of controllers that wait for their vendor's setup, the reading
