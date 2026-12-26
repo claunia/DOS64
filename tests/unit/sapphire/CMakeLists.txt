@@ -49,3 +49,10 @@ target_include_directories(alert_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapph
 dos64_add_unit_test(clipboard_tests SOURCES clipboard_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/clipboard.c")
 target_include_directories(clipboard_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")
+
+# The host's accessory list: accessories.c's names and filtering. The directory scan needs
+# dos64_find_* and is verified in a booted VM, so accessories_scan.c is left out.
+dos64_add_unit_test(accessories_tests SOURCES accessories_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/accessories.c")
+target_include_directories(accessories_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/kernel/include")

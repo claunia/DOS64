@@ -44,6 +44,7 @@
 
 #include "alert.h"
 #include "alert_draw.h"
+#include "accessories.h"
 
 #include "host.h"
 #include "theme_ini.h"
@@ -180,6 +181,20 @@ struct host_program
 
     /* Fonts the resource handlers loaded for the program (D344). */
     struct host_rfont *resource_fonts;
+
+    /* The Accessories menu (D402): the host appends one title to the program's menu bar, whose
+     * items run the .ACC files SAPPHIRE found as it started. The objects live in the host's
+     * memory; one address space (D403) lets the lib's menu walkers read them like the program's
+     * own, so the title is chained into the program's bar while the bar is set. */
+    sap_object  acc_title;
+    sap_object  acc_box;
+    sap_object  acc_items[ACCESSORIES_MAX];
+    bool        acc_built;       ///< The title and items are initialized.
+    bool        acc_chained;     ///< The title is linked into the program's bar now.
+    sap_object *acc_bar;         ///< The bar root the title is linked into.
+    sap_object *acc_bar_last;    ///< The bar root's ->last before the title was linked.
+    sap_object *acc_prev;        ///< The title linked after, NULL when the host's is the first child.
+    sap_object *acc_prev_next;   ///< What acc_prev->next (or the bar's ->child) was before.
 };
 
 /* ----- Helpers to convert between host.h's primitive types and lib/sapphire's types. */
@@ -870,6 +885,123 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
     sap_event_queue_push(p->program_events, &e);
 }
 
+/* ----- The Accessories menu (D402). */
+
+/** Initializes the host's Accessories title and its items, mirroring how a program builds its own
+ *  titles and items: a selectable box whose child is the pull-down box, and selectable texts whose
+ *  value is the item's index. Done once per program. */
+static void accessories_build(host_program *p)
+{
+    if(p->acc_built) return;
+
+    memset(&p->acc_title, 0, sizeof(p->acc_title));
+    memset(&p->acc_box, 0, sizeof(p->acc_box));
+
+    p->acc_title.kind  = SAP_OBJ_BOX;
+    p->acc_title.flags = SAP_OBJ_FLAG_SELECTABLE;
+    p->acc_title.text  = "&Accessories";
+    p->acc_title.w     = 64;
+    p->acc_title.h     = 17;
+    p->acc_title.child = &p->acc_box;
+    p->acc_title.last  = &p->acc_box;
+
+    p->acc_box.kind = SAP_OBJ_BOX;
+
+    for(int i = 0; i < host_accessories.count; i++)
+    {
+        memset(&p->acc_items[i], 0, sizeof(p->acc_items[i]));
+
+        p->acc_items[i].kind  = SAP_OBJ_TEXT;
+        p->acc_items[i].flags = SAP_OBJ_FLAG_SELECTABLE;
+        p->acc_items[i].text  = host_accessories.names[i];
+        p->acc_items[i].value = (uintptr_t)i;
+
+        if(i == 0)
+            p->acc_box.child = &p->acc_items[i];
+        else
+            p->acc_items[i - 1].next = &p->acc_items[i];
+    }
+
+    if(host_accessories.count > 0)
+        p->acc_box.last = &p->acc_items[host_accessories.count - 1];
+
+    p->acc_built = true;
+}
+
+/** Unlinks the host's Accessories title from the program's bar, restoring the links it replaced. */
+static void accessories_unchain(host_program *p)
+{
+    if(!p->acc_chained) return;
+
+    if(p->acc_prev)
+        p->acc_prev->next = p->acc_prev_next;
+    else if(p->acc_bar)
+        p->acc_bar->child = p->acc_prev_next;
+
+    if(p->acc_bar)
+        p->acc_bar->last = p->acc_bar_last;
+
+    p->acc_chained = false;
+}
+
+/** Links the host's Accessories title at the end of the program's menu bar, when accessories were
+ *  found at start-up. The lib's menu walkers follow ->child/->next, so the title is drawn, hit-tested
+ *  and keyboard-navigated like the program's own (D403: one address space). */
+static void accessories_chain(host_program *p)
+{
+    accessories_unchain(p);
+
+    if(!p->menu_tree || host_accessories.count <= 0) return;
+
+    accessories_build(p);
+
+    sap_object *bar  = (sap_object *)p->menu_tree;
+    sap_object *last = bar->child;
+
+    p->acc_bar      = bar;
+    p->acc_bar_last = bar->last;
+
+    if(!last)
+    {
+        p->acc_prev      = NULL;
+        p->acc_prev_next = bar->child;
+        bar->child       = &p->acc_title;
+    }
+    else
+    {
+        while(last->next) last = last->next;
+
+        p->acc_prev      = last;
+        p->acc_prev_next = last->next;
+        last->next       = &p->acc_title;
+    }
+
+    bar->last     = &p->acc_title;
+    p->acc_chained = true;
+}
+
+/** Dispatches a menu pick (D402): an item of the host's Accessories menu runs its .ACC file, any
+ *  other item is queued to the program as its command. Closes the menu first, as the pick sites
+ *  did. */
+static void menu_pick(host_program *p, sap_object *item, int x, int y)
+{
+    p->open_menu = -1;
+    draw_menu(p);
+
+    for(int i = 0; i < host_accessories.count; i++)
+    {
+        if(item == &p->acc_items[i])
+        {
+            char path[1024];
+            snprintf(path, sizeof(path), "%s\\%s", p->sapphire_dir, host_accessories.names[i]);
+            host_run_accessory(p, path);
+            return;
+        }
+    }
+
+    queue_menu_event(p, (int)item->value, x, y);
+}
+
 /* ----- Menu tracking (D404). */
 
 static bool menu_event(host_program *p, const sap_event *e)
@@ -966,10 +1098,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
             if(item)
             {
-                int command = (int)item->value;
-                p->open_menu = -1;
-                draw_menu(p);
-                queue_menu_event(p, command, e->x, e->y);
+                menu_pick(p, item, e->x, e->y);
             }
             return true;
         }
@@ -1054,10 +1183,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
             if(item)
             {
-                int command = (int)item->value;
-                p->open_menu = -1;
-                draw_menu(p);
-                queue_menu_event(p, command, e->x, e->y);
+                menu_pick(p, item, e->x, e->y);
             }
             return true;
         }
@@ -2167,6 +2293,9 @@ void host_menu_bar_set(host_program *p, const void *tree)
     p->menu_bar_set = p->menu_tree != NULL;
     p->open_menu    = -1;
     p->menu_selected = -1;
+
+    /* The host's Accessories title follows the program's own titles (D402). */
+    accessories_chain(p);
 
     draw_menu(p);
 }

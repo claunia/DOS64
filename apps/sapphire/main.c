@@ -38,6 +38,7 @@
 #include <sapphire/sapphire.h>
 
 #include "host.h"
+#include "accessories.h"
 
 #define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
 
@@ -219,6 +220,9 @@ int main(int argc, char **argv)
 
     sapphire_settings(sapphire_dir, sizeof(sapphire_dir), &configured_scale);
     snprintf(default_app, sizeof(default_app), "%s\\MAXVIEW.APP", sapphire_dir);
+
+    /* The accessories SAPPHIRE offers in every program's menu, found once as it starts (D402). */
+    accessories_scan(sapphire_dir, &host_accessories);
 
     const char *app_path = default_app;
 
