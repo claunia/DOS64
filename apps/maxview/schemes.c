@@ -188,10 +188,12 @@ bool schemes_dialog(sap_handle *h)
         if(chosen == BTN_HELP)
         {
             sap_dialog_alert(h, SAP_ICON_READ,
-                             "Chooses the system theme — one for the whole of DOS64, used by every Sapphire\n"
-                             "program — from the built-in presets: the default, FreeGEM's classic look, and\n"
-                             "DR DOS 6's eight colour sets. OK sets it for every program and keeps it in\n"
-                             "SAPPHIRE.INI. CONFIGURE's Sapphire theme page edits a custom theme's colours.",
+                             "Chooses the system theme - one for the\n"
+                             "whole of DOS64, used by every Sapphire\n"
+                             "program - from the built-in presets.\n"
+                             "OK sets it for every program and keeps\n"
+                             "it in SAPPHIRE.INI. CONFIGURE's theme\n"
+                             "pages edit a custom theme's colours.",
                              "&OK", 0);
             continue;
         }

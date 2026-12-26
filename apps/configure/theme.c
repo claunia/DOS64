@@ -191,8 +191,8 @@ static int colours_page(bool first, unsigned start, unsigned count, const char *
         labels[i] = colours[start + i].label;
 
     snprintf(explanation, sizeof(explanation),
-             "The system theme's colours, used by every Sapphire program — MAXVIEW, the dialogs and the "
-             "accessories — and kept in SAPPHIRE.INI. Each colour is six hex digits, RRGGBB. Changing one makes "
+             "The system theme's colours, used by every Sapphire program - MAXVIEW, the dialogs and the "
+             "accessories - and kept in SAPPHIRE.INI. Each colour is six hex digits, RRGGBB. Changing one makes "
              "the theme custom; MAXVIEW's Color Schemes dialog chooses the built-in presets. The theme now is: "
              "%s.",
              c.name);
