@@ -398,9 +398,8 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     else
         p->default_font = (sap_font){SAP_FONT_BITMAP, p->font.height, &p->font, NULL};
 
-    /* The desktop is the whole screen, in Sapphire pixels (D402). */
-    int sap_w = width / (scale > 1 ? scale : 1), sap_h = height / (scale > 1 ? scale : 1);
-    sap_window_set_desktop((sap_rect){0, 0, sap_w, sap_h});
+    /* The desktop's rectangle is set once at start-up, below the menu bar strip (D402); every program
+     *  start must not move it. */
 
     p->program_events = sap_event_queue_new();
     p->hw_events      = sap_event_queue_new();
