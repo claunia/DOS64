@@ -1849,7 +1849,9 @@ static int dialog_run(host_program *p, sap_object *tree)
                 {
                     sap_list *l     = (sap_list *)focus->value;
                     int       lines = list_line_count(focus->text);
-                    int       visible = (focus->h - 4) / 16;
+                    /* The list's lines are the font's height apart, as control.c draws them. */
+                    int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
+                    int       visible = (focus->h - 4) / line_h;
                     if(visible < 1) visible = 1;
                     bool      redraw  = false;
 
@@ -1878,8 +1880,10 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                 if(is_press)
                 {
+                    /* Children draw at the box origin + 8 across and the title strip + 10 down,
+                     * as dialog_draw draws them; the strip is the font's height, not a fixed size. */
                     int ox = outer.x + 4 + 8;
-                    int oy = outer.y + 4 + 26;
+                    int oy = outer.y + 4 + p->default_font.height + 10;
 
                     sap_object *hit = dialog_hit_test(tree, ox, oy, e.x, e.y);
 
@@ -1903,7 +1907,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                         {
                             sap_list *l = (sap_list *)hit->value;
                             int       rel_y = e.y - (oy + hit->y);
-                            int       line  = l->top + (rel_y - 2) / 16;
+                            int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
+                            int       line  = l->top + (rel_y - 2) / line_h;
                             int       lines = list_line_count(hit->text);
 
                             if(line >= 0 && line < lines)
