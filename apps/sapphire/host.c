@@ -1772,7 +1772,9 @@ static bool window_event(host_program *p, const sap_event *e)
     {
         sap_window *top = sap_window_first();
 
-        if(!top) return false;
+        /* Only the window's own program may close, zoom or move it from the keyboard: a key routed past
+         * a blocked program to the accessory it waits for must not act on the blocked one's window (D253). */
+        if(!top || sap_window_owner(top) != p) return false;
 
         switch(e->key)
         {
@@ -1909,6 +1911,10 @@ static bool window_event(host_program *p, const sap_event *e)
     sap_window *w = sap_window_at(e->x, e->y);
 
     if(!w) return false;  /* The desktop: not consumed. */
+
+    /* Only the window's own program may work its frame: a press routed past a blocked program to the
+     * accessory it waits for must not drag or close the blocked one's window (D253). */
+    if(sap_window_owner(w) != p) return false;
 
     /* Tops the window. */
     if(sap_window_first() != w)
