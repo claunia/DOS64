@@ -42,8 +42,7 @@ with the Theme.* keys that give each colour as six hex digits, RRGGBB:
 Theme.Text, Theme.Paper, Theme.Mnemonic, Theme.Highlight and Theme.Shadow,
 and Theme.Desktop, Theme.Face, Theme.Title, Theme.Inactive, Theme.Info and
 Theme.Track, each a foreground, a background and a GEM pattern's density,
-1 to 8. <CONFIGURE>'s Sapphire theme pages edit the colours, and MAXVIEW's
-Color Schemes dialog chooses the presets; SAPPHIRE reads the theme when it
-starts and when each program starts.
+1 to 8. SAPPHIRE reads the theme when it starts and when each program
+starts.
 
 Related: <MAXVIEW>, <COMMAND>, <CONFIGURE>
