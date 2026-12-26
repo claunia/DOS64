@@ -38,7 +38,7 @@
  *
  *   DIALOG <number>
  *   BEGIN
- *       BOX <x>,<y>,<w>,<h>
+ *       BOX <x>,<y>,<w>,<h>[,"<label>"]
  *       TEXT <x>,<y>,<w>,<h>,"<label>"
  *       FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
  *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
@@ -449,6 +449,14 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             p += 3;
             obj.kind = OBJ_BOX;
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h);
+
+            /* An optional label: the dialog's title, on the root box. */
+            if(ok)
+            {
+                char *q = skip_ws(p);
+
+                if(*q == ',') ok = parse_string(&p, &obj.text);
+            }
         }
         else if(strncmp(p, "TEXT", 4) == 0)
         {

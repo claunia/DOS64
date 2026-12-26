@@ -512,7 +512,7 @@ TEST(Srsc, DialogFrameAndFlags)
     const char *script = R"(
 DIALOG 100
 BEGIN
-    BOX 0,0,220,120
+    BOX 0,0,220,120,"Set Preferences"
     FRAME 8,6,204,40,"Group"
     TEXT 16,14,180,16,"A label"
     FIELD 16,36,180,20,80,SELECTABLE|EDITABLE
@@ -557,6 +557,12 @@ END
         EXPECT_EQ(rd16(data, obj + 6), expected[i].kind) << "object " << i << " kind";
         EXPECT_EQ(rd16(data, obj + 8), expected[i].flags) << "object " << i << " flags";
     }
+
+    /* The root box's label: a text offset into the payload, reading "Set Preferences". */
+    uint32_t text_off = rd32(data, payload + 4 + 20);
+    ASSERT_NE(text_off, 0xFFFFFFFFu);
+    ASSERT_LT((uint64_t)payload + text_off, data.size());
+    EXPECT_STREQ((const char *)data.data() + payload + text_off, "Set Preferences");
 }
 
 TEST(Srsc, DialogBadFlags)

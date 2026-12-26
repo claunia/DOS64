@@ -56,7 +56,7 @@ gives a string ID and its text. The IDs do not need to be in order; SRSC sorts t
 ----
 DIALOG <number>
 BEGIN
-    BOX <x>,<y>,<w>,<h>
+    BOX <x>,<y>,<w>,<h>[,"<label>"]
     TEXT <x>,<y>,<w>,<h>,"<label>"
     FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
     BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
@@ -78,7 +78,8 @@ The controls:
 
 [cols="1,3"]
 |===
-|`BOX` |A box that groups other objects; draws its fill and frame.
+|`BOX` |A box that groups other objects; draws its fill and frame. The root box's optional label is the
+dialog's title.
 |`TEXT` |A label. `&` in the label marks the underlined letter.
 |`FIELD` |An editable text field.
 |`BUTTON` |A push button. `&` marks the underlined letter.
