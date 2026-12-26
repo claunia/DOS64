@@ -28,6 +28,7 @@
 #include "cpanel_res.h"
 #include "display.h"
 #include "energy.h"
+#include "loader.h"
 #include "mouse.h"
 #include "regional.h"
 #include "screen.h"
@@ -46,6 +47,8 @@ static const int system_tabs[]   = {CP_STR_TAB_BREAK, CP_STR_TAB_BUFFERS, CP_STR
                                   CP_STR_TAB_LASTDRIVE, CP_STR_TAB_NUMLOCK, CP_STR_TAB_SHELL, CP_STR_TAB_SWITCHES,
                                   CP_STR_TAB_IGNORED};
 static const int mouse_tabs[]    = {CP_STR_TAB_SPEED, CP_STR_TAB_ACCELERATION};
+static const int loader_tabs[]   = {CP_STR_TAB_LOG, CP_STR_TAB_LOGO, CP_STR_TAB_PICTURE,
+                                  CP_STR_TAB_RUNTIME, CP_STR_TAB_EDID, CP_STR_TAB_QUIRKS};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -140,7 +143,22 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .apply     = cp_energy_apply,
                              .open      = cp_energy_open,
                                 },
-    [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
+    [CP_CATEGORY_LOADER] =
+        {
+                             .name_id   = CP_STR_CATEGORY_LOADER,
+                             .icon_res  = SAPP_DATA_5,
+                             .tab_count = 6,
+                             .tab_rows  = 2,
+                             .tab_ids   = loader_tabs,
+                             .w         = 480,
+                             .h         = 300,
+                             .help_id   = CP_STR_LOADER_HELP,
+                             .ctx       = &loader_state,
+                             .build     = cp_loader_build,
+                             .sync      = cp_loader_sync,
+                             .apply     = cp_loader_apply,
+                             .open      = cp_loader_open,
+                                },
     [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),
     [CP_CATEGORY_NETWORK]  = CP_CATEGORY(CP_STR_CATEGORY_NETWORK, SAPP_DATA_7),
     [CP_CATEGORY_SERIAL]   = CP_CATEGORY(CP_STR_CATEGORY_SERIAL, SAPP_DATA_8),

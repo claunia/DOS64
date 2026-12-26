@@ -64,6 +64,22 @@ computer to sleep, and switches it off. A time left empty is never, and a
 sleep time is refused when the computer cannot sleep. OK saves the line
 with only the times set; Cancel leaves the file unchanged.
 
+Loader has six tabs for LOADER.INI, on the EFI system partition. Log
+chooses where the start-up log goes: the serial port COM1, the screen,
+both, or nowhere. Logo chooses the start-up picture: DOS64's own
+C:\LOGO.SYS, none (logo=off), or another picture, whose path the Picture
+tab gives, a BMP on C: that must be there. Runtime chooses whether the
+firmware's runtime services are used or left alone (runtime=off). EDID
+chooses whether the display's EDIDs are written beside LOADER.INI at each
+start (edid=dump). USB quirks gives usb-storage.quirks= for disks that do
+not follow the standards, as Linux's gives them. The graphics mode is
+chosen in Display's Resolution tab.
+
+OK validates the picture and the quirks and saves the changes in
+LOADER.INI, keeping the old copy as LOADER.BAK; a setting left at its
+default has no line. Cancel leaves the file unchanged. Changes take
+effect when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS

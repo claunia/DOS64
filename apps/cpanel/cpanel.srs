@@ -350,6 +350,51 @@ BEGIN
 324 "Speed" ; CP_STR_TAB_SPEED
 325 "Mouse settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_MOUSE_HELP
 326 "Energy settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_ENERGY_HELP
+327 "Log" ; CP_STR_TAB_LOG
+328 "Logo" ; CP_STR_TAB_LOGO
+329 "Picture" ; CP_STR_TAB_PICTURE
+330 "Runtime" ; CP_STR_TAB_RUNTIME
+331 "EDID" ; CP_STR_TAB_EDID
+332 "USB quirks" ; CP_STR_TAB_QUIRKS
+333 "The loader and the kernel log every step of start-up," ; CP_STR_LOADER_LOG_LINE1
+334 "for finding what went wrong. COM1 receives it unless" ; CP_STR_LOADER_LOG_LINE2
+335 "told otherwise; the screen shows it while DOS64 starts." ; CP_STR_LOADER_LOG_LINE3
+336 "The log goes to:" ; CP_STR_LOADER_LOG_LABEL
+337 "The &serial port, COM1 (the default)" ; CP_STR_LOADER_LOG_SERIAL
+338 "The s&creen: COM1 is left to programs" ; CP_STR_LOADER_LOG_SCREEN
+339 "&Both the serial port and the screen" ; CP_STR_LOADER_LOG_BOTH
+340 "&Nowhere: COM1 is left to programs" ; CP_STR_LOADER_LOG_NONE
+341 "While DOS64 starts, a logo covers the screen until the" ; CP_STR_LOADER_LOGO_LINE1
+342 "first prompt or Esc, showing what was written behind" ; CP_STR_LOADER_LOGO_LINE2
+343 "it. It is a BMP picture on C:, the start-up drive." ; CP_STR_LOADER_LOGO_LINE3
+344 "The logo:" ; CP_STR_LOADER_LOGO_LABEL
+345 "&DOS64's, C:\\LOGO.SYS (the default)" ; CP_STR_LOADER_LOGO_DOS64
+346 "&No logo: logo=off" ; CP_STR_LOADER_LOGO_NONE
+347 "&Another picture, chosen on the Picture tab" ; CP_STR_LOADER_LOGO_OTHER
+348 "The picture covering the screen while DOS64 starts: a" ; CP_STR_LOADER_PICTURE_LINE1
+349 "BMP file on C:, the drive DOS64 starts from, shown" ; CP_STR_LOADER_PICTURE_LINE2
+350 "centred on black. Used when the logo is another picture." ; CP_STR_LOADER_PICTURE_LINE3
+351 "The picture:" ; CP_STR_LOADER_PICTURE_LABEL
+352 "Type the picture's whole path on C:, such as\nC:\\PICTURES\\LOGO.BMP." ; CP_STR_LOADER_PICTURE_INVALID
+353 "%s is not there." ; CP_STR_LOADER_PICTURE_MISSING
+354 "The firmware's runtime services read the clock, keep" ; CP_STR_LOADER_RUNTIME_LINE1
+355 "UEFI variables and turn the computer off. Some firmware" ; CP_STR_LOADER_RUNTIME_LINE2
+356 "breaks when the loader moves them, and starting stops." ; CP_STR_LOADER_RUNTIME_LINE3
+357 "The firmware's runtime services:" ; CP_STR_LOADER_RUNTIME_LABEL
+358 "&Use them (the default)" ; CP_STR_LOADER_RUNTIME_ON
+359 "&Leave them alone: runtime=off" ; CP_STR_LOADER_RUNTIME_OFF
+360 "The EDID is the display's description of itself: its" ; CP_STR_LOADER_EDID_LINE1
+361 "maker, size and modes. The loader can write each one the" ; CP_STR_LOADER_EDID_LINE2
+362 "firmware gives beside LOADER.INI at each start." ; CP_STR_LOADER_EDID_LINE3
+363 "Write the display's EDIDs:" ; CP_STR_LOADER_EDID_LABEL
+364 "&No (the default)" ; CP_STR_LOADER_EDID_NO
+365 "&Yes: edid=dump" ; CP_STR_LOADER_EDID_YES
+366 "Some USB disks do not follow the standards. Give another" ; CP_STR_LOADER_QUIRKS_LINE1
+367 "one its quirks here, as Linux's usb-storage.quirks= gives" ; CP_STR_LOADER_QUIRKS_LINE2
+368 "them: VID:PID:QUIRKS in hexadecimal, joined by +." ; CP_STR_LOADER_QUIRKS_LINE3
+369 "The quirks:" ; CP_STR_LOADER_QUIRKS_LABEL
+370 "Loader's settings are saved in \\EFI\\DOS64\\LOADER.INI.\nThe graphics mode is chosen in Display's Resolution tab.\nChanges take effect when DOS64 starts again." ; CP_STR_LOADER_HELP
+371 "LOADER.INI could not be written." ; CP_STR_LOADER_SAVE_FAILED
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

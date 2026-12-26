@@ -76,3 +76,14 @@ dos64_add_unit_test(cpanel_energy_tests SOURCES energy_tests.cpp "${cpanel}/ener
 target_include_directories(cpanel_energy_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                        "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# Loader's LOADER.INI settings, through the efiboot file access and the USB quirks parser.
+dos64_add_unit_test(cpanel_loader_tests SOURCES loader_tests.cpp "${cpanel}/loader.c"
+                    "${cpanel}/../configure/edit.c" "${PROJECT_SOURCE_DIR}/lib/usb/src/storage_quirks.c"
+                    "${PROJECT_SOURCE_DIR}/lib/base/src/string.c")
+target_include_directories(cpanel_loader_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                       "${PROJECT_SOURCE_DIR}/kernel/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/efiboot/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/usb/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/base/include")
