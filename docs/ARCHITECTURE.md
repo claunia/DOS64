@@ -13475,3 +13475,15 @@ bottom edge, wrapping up into rows above when a row is full, 4 pixels apart and 
 z-order like any window, so a window above them covers them, as Windows 3.x's desktop icons were covered; the keyboard
 controls and the menu bar's owner skip iconified and hidden windows when they look for the top window, so a minimized
 window does not keep the keys or the bar.
+
+### D408: A theme change applies live to every open program, not only to the one that set it
+
+2026-12-26. The bindings have always promised it — `sap_theme_set()` "applies it live to every program", and
+`sap_theme_get()` returns a live pointer into the host's `system_theme`, which programs share through the mapped
+address space (D403) — but the host kept each program's own `theme` copy, the one it draws that program's windows,
+menus and dialogs with, updated only in the program that called. A change reached only the programs started after
+it, and open windows kept the theme they read at startup until restarted, which the roadmap listed as a known bug.
+The control panel (D409) had to change the theme of all open windows on acceptance, so `host_theme_set()` now
+writes every running program's copy and repaints the whole desktop, whose redraw request reaches every program;
+the known bug is removed. What still waits for a restart is the display's scale, which is read at program start.
+

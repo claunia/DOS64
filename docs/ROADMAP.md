@@ -3015,9 +3015,6 @@ into.
 - [ ] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
       selected list lines draw invisibly: the host fills them with the solid title background colour and draws
       the text in the same colour instead of applying the theme's title pattern
-- [ ] Applying a theme does not reach what is already open: a change applies only to the programs started after
-      it, so open windows and applications — MAXVIEW's self-drawn windows included — keep the theme they read at
-      startup until they are restarted
 - [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks

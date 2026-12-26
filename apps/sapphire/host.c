@@ -286,9 +286,18 @@ static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 
 /* ----- The system theme (D269). */
 
+/** The programs running now, the eldest first (D253); declared here so the theme's live application (D408)
+ *  can reach every one of them. */
+static host_program *programs = NULL;
+
 /** The theme the whole of DOS64 uses, and the selector name it was read or set under. */
 static sap_theme system_theme;
 static char      system_theme_name[32] = "Default";
+
+/* Defined below, with the window manager; the theme's live application (D408) repaints through them. */
+static void draw_desktop(host_program *p);
+static void forget_min_icon(sap_window *w);
+static void draw_window(host_program *p, sap_window *w, bool active);
 
 void host_theme_load(void)
 {
@@ -314,9 +323,18 @@ bool host_theme_set(host_program *p, const void *theme, const char *name)
     system_theme = *t;
     snprintf(system_theme_name, sizeof(system_theme_name), "%s", name && *name ? name : "Custom");
 
-    if(p) p->theme = *t;
+    /* Applies live to every program (D408), as the bindings promise: each program's copy, which the host
+     *  draws its windows, menus and dialogs with, and a repaint of the whole desktop, which asks every
+     *  program to redraw its own content with the new colours. Programs also read the theme through
+     *  sap_theme_get()'s live pointer into system_theme (D403). */
+    for(host_program *q = programs; q; q = q->next)
+        q->theme = *t;
 
-    return theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
+    bool saved = theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
+
+    if(p) draw_desktop(p);
+
+    return saved;
 }
 
 int host_theme_preset_count(void)
@@ -483,9 +501,6 @@ void host_program_free(host_program *p)
 
 /* ----- Running programs (D253): each a coroutine, reaped when it ends. */
 
-/** The programs running now, the eldest first. */
-static host_program *programs = NULL;
-
 /** The first program started and its exit code, read when it is reaped. */
 static host_program *first_program = NULL;
 static int           first_exit_code = 0;
@@ -531,17 +546,6 @@ host_program *app_start(const char *path, const char *sapphire_dir, int scale, c
 
     return p;
 }
-
-/** Draws the desktop: the background pattern, then every visible window from back to front (D402). Defined
- *  below, with the window manager. */
-static void draw_desktop(host_program *p);
-
-/** Forgets a minimized window's icon, freeing its picture (D407). Defined below, with the window manager. */
-static void forget_min_icon(sap_window *w);
-
-/** Draws one window: its frame, or its icon when it is iconified (D407). Defined below, with the window
- *  manager. */
-static void draw_window(host_program *p, sap_window *w, bool active);
 
 /** Cleans up one ended program: unregisters it, asks the rest to redraw what it covered (D402), frees it and
  *  unloads its image. Its thread must be joined already. */
