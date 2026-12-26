@@ -2672,7 +2672,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       seen and why each was taken or left written down; the chosen ones imported in `third_party` with their origin,
       version and licence; compared on the screen with GEM's bitmap fonts at scales 1, 2 and 3, with screenshots and
       what was seen written down, and the default for menus and dialogs chosen from it
-- [ ] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
+- [x] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
       Sapphire as themes, one chosen for the whole of DOS64 and used by every program, set by CONFIGURE's page and by
       MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16. The theme is system-
       wide: stored once, read by SAPPHIRE at start-up and by every program, not kept per program. MAXVIEW itself uses
