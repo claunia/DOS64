@@ -54,10 +54,17 @@ add_dependencies(maxview_theme_tests maxview_res_header)
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
-# The item kinds: which names are programs, documents and folders (D343).
-dos64_add_unit_test(maxview_items_tests SOURCES items_tests.cpp "${maxview}/items.c")
+# The item kinds: which names are programs, documents and folders (D343). items.c reads its information
+# line's texts from STRINGTABLE 1 (mvstrings.c), so the test links the loader and the SDK bindings and
+# generates maxview_res.h like the theme tests do; the tests never call items_info(), so no strings are
+# loaded.
+dos64_add_unit_test(maxview_items_tests SOURCES items_tests.cpp "${maxview}/items.c"
+                    "${maxview}/mvstrings.c" "${sdk}/sapphire/sapphire.c")
 target_include_directories(maxview_items_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
-                                                       "${PROJECT_SOURCE_DIR}/lib/nls/include")
+                                                       "${PROJECT_SOURCE_DIR}/lib/nls/include"
+                                                       "${sdk}/sapphire/include"
+                                                       "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_items_tests maxview_res_header)
 
 # The menu resource against the commands: maxview.srs's MENU statements carry commands.h's CMD_* values, named in
 # trailing comments, and the bar's titles in the order main.c's menu_item() expects (D344).

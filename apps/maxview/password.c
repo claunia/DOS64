@@ -136,7 +136,7 @@ static bool ask(const char *path, bool folder, bool wrong, char *out)
         return false;
     }
 
-    root->text = folder ? "Password Protected Folder" : "Password Protected File";
+    root->text = folder ? MV_STR(MV_STR_PASSWORD_FOLDER_TITLE) : MV_STR(MV_STR_PASSWORD_FILE_TITLE);
 
     sap_object *frame = mv_find_kind(root, SAP_OBJ_FRAME);
 
@@ -144,7 +144,7 @@ static bool ask(const char *path, bool folder, bool wrong, char *out)
 
     sap_object *msg = mv_find(root, 601);
 
-    if(msg) msg->text = wrong ? "Wrong Password" : "";
+    if(msg) msg->text = wrong ? MV_STR(MV_STR_WRONG_PASSWORD) : "";
 
     memset(&field, 0, sizeof(field));
 

@@ -30,17 +30,18 @@
 #include <sapphire/draw.h>
 
 #include "icons.h"
+#include "mvstrings.h"
 
 const char *icons_name(int set)
 {
-    static const char *const names[ICONS_SETS] = {
-        "Accounting",     "Communications", "Database",          "Draw",    "Desktop Publishing",
-        "Education",      "Games",          "Generic",           "Graph",   "Multi-function",
-        "Outline",        "Paint",          "Programmer's tool", "Project", "Spreadsheet",
-        "Word Processor",
+    static const int ids[ICONS_SETS] = {
+        MV_STR_ICON_ACCOUNTING, MV_STR_ICON_COMMUNICATIONS, MV_STR_ICON_DATABASE, MV_STR_ICON_DRAW,
+        MV_STR_ICON_DESKTOP_PUBLISHING, MV_STR_ICON_EDUCATION, MV_STR_ICON_GAMES, MV_STR_ICON_GENERIC,
+        MV_STR_ICON_GRAPH, MV_STR_ICON_MULTI_FUNCTION, MV_STR_ICON_OUTLINE, MV_STR_ICON_PAINT,
+        MV_STR_ICON_PROGRAMMER_TOOL, MV_STR_ICON_PROJECT, MV_STR_ICON_SPREADSHEET, MV_STR_ICON_WORD_PROCESSOR,
     };
 
-    return set >= 0 && set < ICONS_SETS ? names[set] : names[ICONS_GENERIC];
+    return set >= 0 && set < ICONS_SETS ? MV_STR(ids[set]) : MV_STR(MV_STR_ICON_GENERIC);
 }
 
 /** A line from @p x0, @y0 to @p x1, @p y1, in @p ink. Uses sap_draw_pixel directly; icons are small and

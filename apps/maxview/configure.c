@@ -70,17 +70,18 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
     sap_surface *ss = g->screen;
     sap_colour   fg = ctx->text_colour;
 
-    static const char *const labels[2] = {"application", "files"};
+    static const int label_ids[2] = {MV_STR_CONFIGURE_APP_LABEL, MV_STR_CONFIGURE_FILES_LABEL};
 
     for(int k = 0; k < 2; k++)
     {
         int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - ui_line_h - 4) / 2;
         int label_w = 0;
 
+        const char *label = MV_STR(label_ids[k]);
+
         icons_draw(ctx->g, line, k == 1, cx - 16, iy, false);
-        sap_draw_text_measure(sh, NULL, labels[k], strlen(labels[k]), &label_w, NULL);
-        sap_draw_text(sh, ss, NULL, cx - label_w / 2, iy + 24 + 4, labels[k],
-                      strlen(labels[k]), fg, TRANS);
+        sap_draw_text_measure(sh, NULL, label, strlen(label), &label_w, NULL);
+        sap_draw_text(sh, ss, NULL, cx - label_w / 2, iy + 24 + 4, label, strlen(label), fg, TRANS);
     }
 }
 
@@ -147,7 +148,7 @@ void configure_application(view *v)
     size_t      n    = *type ? (size_t)(type - named - 1) : strlen(named);
 
     snprintf(stem, sizeof(stem), "%.*s", (int)n, named);
-    snprintf(label, sizeof(label), "Application name:  %-8.40s  %s%s", stem, *type ? "." : "", type);
+    snprintf(label, sizeof(label), MV_STR(MV_STR_CONFIGURE_NAME_FMT), stem, *type ? "." : "", type);
 
     // && shows an & in a label.
     static char shown[sizeof(label) * 2];

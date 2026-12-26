@@ -53,6 +53,81 @@ BEGIN
 21 "&OK" ; MV_STR_BTN_OK
 22 "&Cancel|E&xit" ; MV_STR_BTN_CANCEL_EXIT
 23 "&Stop|&Go on" ; MV_STR_BTN_STOP_GO_ON
+24 "Disk Drives:" ; MV_STR_DISK_DRIVES_TITLE
+25 "New Folder" ; MV_STR_NEW_FOLDER
+26 "%d folder(s).  %s bytes in %d file(s)" ; MV_STR_STATUS_COUNTS_FMT
+27 " sorted by %s." ; MV_STR_STATUS_SORTED_FMT
+28 "name" ; MV_STR_ORDER_NAME
+29 "type" ; MV_STR_ORDER_TYPE
+30 "size" ; MV_STR_ORDER_SIZE
+31 "date" ; MV_STR_ORDER_DATE
+32 "DISKETTE" ; MV_STR_DRIVE_DISKETTE
+33 "HARD DISK" ; MV_STR_DRIVE_HARD_DISK
+34 "CD-ROM" ; MV_STR_DRIVE_CD_ROM
+35 "NETWORK" ; MV_STR_DRIVE_NETWORK
+36 "RAM DISK" ; MV_STR_DRIVE_RAM_DISK
+37 "Password Protected Folder" ; MV_STR_PASSWORD_FOLDER_TITLE
+38 "Password Protected File" ; MV_STR_PASSWORD_FILE_TITLE
+39 "Wrong Password" ; MV_STR_WRONG_PASSWORD
+40 "Copy Folders / Files" ; MV_STR_CONFIRM_COPY_TITLE
+41 "Delete Folders / Files" ; MV_STR_CONFIRM_DELETE_TITLE
+42 "Folders to %s: %6ld" ; MV_STR_CONFIRM_FOLDERS_FMT
+43 "Files to %s:   %6ld" ; MV_STR_CONFIRM_FILES_FMT
+44 "copy" ; MV_STR_VERB_COPY
+45 "delete" ; MV_STR_VERB_DELETE
+46 "Use this dialog to confirm copying the\nfolders and files selected." ; MV_STR_CONFIRM_COPY_HELP
+47 "Use this dialog to confirm deleting the\nfolders and files selected, and all\nthe folders hold." ; MV_STR_CONFIRM_DELETE_HELP
+48 "%02u-%s-%02u %02u:%02u %s" ; MV_STR_DATE_FMT
+49 "unknown" ; MV_STR_DATE_UNKNOWN
+50 "am" ; MV_STR_TIME_AM
+51 "pm" ; MV_STR_TIME_PM
+52 "Jan" ; MV_STR_MONTH_JAN
+53 "Feb" ; MV_STR_MONTH_FEB
+54 "Mar" ; MV_STR_MONTH_MAR
+55 "Apr" ; MV_STR_MONTH_APR
+56 "May" ; MV_STR_MONTH_MAY
+57 "Jun" ; MV_STR_MONTH_JUN
+58 "Jul" ; MV_STR_MONTH_JUL
+59 "Aug" ; MV_STR_MONTH_AUG
+60 "Sep" ; MV_STR_MONTH_SEP
+61 "Oct" ; MV_STR_MONTH_OCT
+62 "Nov" ; MV_STR_MONTH_NOV
+63 "Dec" ; MV_STR_MONTH_DEC
+64 "Size in bytes: %18s" ; MV_STR_INFO_SIZE_FMT
+65 "Last modified: %18s" ; MV_STR_INFO_MODIFIED_FMT
+66 "Created:           %s" ; MV_STR_INFO_CREATED_FMT
+67 "Number of folders: %ld" ; MV_STR_INFO_FOLDERS_FMT
+68 "Number of files:   %ld" ; MV_STR_INFO_FILES_FMT
+69 "Bytes used:        %s" ; MV_STR_INFO_BYTES_USED_FMT
+70 "Drive identifier:  %c:" ; MV_STR_INFO_DRIVE_ID_FMT
+71 "Disk label:        %.32s" ; MV_STR_INFO_LABEL_FMT
+72 "Bytes available:   %s" ; MV_STR_INFO_BYTES_FREE_FMT
+73 "Current name: %.60s" ; MV_STR_CONFLICT_CURRENT_FMT
+74 "Application: %.60s" ; MV_STR_OPEN_APP_TITLE_FMT
+75 "Document: %.60s" ; MV_STR_OPEN_DOC_TITLE_FMT
+76 "Open / Run" ; MV_STR_OPEN_RUN_TITLE
+77 "%ld lines.  %s bytes.%s" ; MV_STR_VIEW_STATUS_FMT
+78 "  Hexadecimal." ; MV_STR_VIEW_HEX_NOTE
+79 "DOS64 %u.%u.%u" ; MV_STR_INFO_VERSION_FMT
+80 "Accounting" ; MV_STR_ICON_ACCOUNTING
+81 "Communications" ; MV_STR_ICON_COMMUNICATIONS
+82 "Database" ; MV_STR_ICON_DATABASE
+83 "Draw" ; MV_STR_ICON_DRAW
+84 "Desktop Publishing" ; MV_STR_ICON_DESKTOP_PUBLISHING
+85 "Education" ; MV_STR_ICON_EDUCATION
+86 "Games" ; MV_STR_ICON_GAMES
+87 "Generic" ; MV_STR_ICON_GENERIC
+88 "Graph" ; MV_STR_ICON_GRAPH
+89 "Multi-function" ; MV_STR_ICON_MULTI_FUNCTION
+90 "Outline" ; MV_STR_ICON_OUTLINE
+91 "Paint" ; MV_STR_ICON_PAINT
+92 "Programmer's tool" ; MV_STR_ICON_PROGRAMMER_TOOL
+93 "Project" ; MV_STR_ICON_PROJECT
+94 "Spreadsheet" ; MV_STR_ICON_SPREADSHEET
+95 "Word Processor" ; MV_STR_ICON_WORD_PROCESSOR
+96 "application" ; MV_STR_CONFIGURE_APP_LABEL
+97 "files" ; MV_STR_CONFIGURE_FILES_LABEL
+98 "Application name:  %-8.40s  %s%s" ; MV_STR_CONFIGURE_NAME_FMT
 END
 
 MENU 1

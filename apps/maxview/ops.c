@@ -133,8 +133,8 @@ static bool confirm_counts(view *v, const char *title, const char *what, totals 
     static sap_object objects[8];
     static char       folders[64], files[64];
 
-    snprintf(folders, sizeof(folders), "Folders to %s: %6ld", what, t.folders);
-    snprintf(files, sizeof(files), "Files to %s:   %6ld", what, t.files);
+    snprintf(folders, sizeof(folders), MV_STR(MV_STR_CONFIRM_FOLDERS_FMT), what, t.folders);
+    snprintf(files, sizeof(files), MV_STR(MV_STR_CONFIRM_FILES_FMT), what, t.files);
 
     /* The dialog is maxview.srs's DIALOG 106 (D344); the title and the two count lines are patched in. */
     sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_106, objects, 8);
@@ -181,7 +181,7 @@ static outcome name_conflict(view *v, const char *folder, char *name, size_t siz
 
     join(path, sizeof(path), folder, name);
     fs_shown_name(path, shown, sizeof(shown));
-    snprintf(current, sizeof(current), "Current name: %.60s", shown);
+    snprintf(current, sizeof(current), MV_STR(MV_STR_CONFLICT_CURRENT_FMT), shown);
 
     sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_107, objects, 8);
 
@@ -388,8 +388,8 @@ void ops_copy_to(view *v, const char *folder)
     }
 
     if(v->prefs.confirm_copies &&
-       !confirm_counts(v, "Copy Folders / Files", "copy", count_chosen(from, chosen, n),
-                       "Use this dialog to confirm copying the\nfolders and files selected."))
+       !confirm_counts(v, MV_STR(MV_STR_CONFIRM_COPY_TITLE), MV_STR(MV_STR_VERB_COPY),
+                       count_chosen(from, chosen, n), MV_STR(MV_STR_CONFIRM_COPY_HELP)))
         return;
 
     for(int i = 0; i < n; i++)
@@ -480,9 +480,8 @@ static void delete_chosen(view *v)
     if(!n || !folder) return;
 
     if(v->prefs.confirm_deletes &&
-       !confirm_counts(
-           v, "Delete Folders / Files", "delete", count_chosen(folder, chosen, n),
-           "Use this dialog to confirm deleting the\nfolders and files selected, and all\nthe folders hold."))
+       !confirm_counts(v, MV_STR(MV_STR_CONFIRM_DELETE_TITLE), MV_STR(MV_STR_VERB_DELETE),
+                       count_chosen(folder, chosen, n), MV_STR(MV_STR_CONFIRM_DELETE_HELP)))
         return;
 
     for(int i = 0; i < n; i++)
@@ -500,17 +499,19 @@ static void delete_chosen(view *v)
 
 static void format_time(const dos64_time *t, char *out, size_t size)
 {
-    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    static const int month_ids[] = {MV_STR_MONTH_JAN, MV_STR_MONTH_FEB, MV_STR_MONTH_MAR, MV_STR_MONTH_APR,
+                                    MV_STR_MONTH_MAY, MV_STR_MONTH_JUN, MV_STR_MONTH_JUL, MV_STR_MONTH_AUG,
+                                    MV_STR_MONTH_SEP, MV_STR_MONTH_OCT, MV_STR_MONTH_NOV, MV_STR_MONTH_DEC};
 
     if(!t->year || t->month < 1 || t->month > 12)
     {
-        snprintf(out, size, "unknown");
+        snprintf(out, size, "%s", MV_STR(MV_STR_DATE_UNKNOWN));
         return;
     }
 
-    snprintf(out, size, "%02u-%s-%02u %02u:%02u %s", t->day, months[t->month - 1], t->year % 100,
-             t->hour % 12 ? t->hour % 12 : 12, t->minute, t->hour < 12 ? "am" : "pm");
+    snprintf(out, size, MV_STR(MV_STR_DATE_FMT), t->day, MV_STR(month_ids[t->month - 1]), t->year % 100,
+             t->hour % 12 ? t->hour % 12 : 12, t->minute,
+             MV_STR(t->hour < 12 ? MV_STR_TIME_AM : MV_STR_TIME_PM));
 }
 
 static int64_t rename_item(void *context, const char *path) { return dos64_rename(path, pw_apply(context)); }
@@ -546,8 +547,8 @@ static void file_info(view *v, const char *folder, const item *it)
 
     items_thousands(info.size, size, sizeof(size));
     format_time(&info.modified, when, sizeof(when));
-    snprintf(size_line, sizeof(size_line), "Size in bytes: %18s", size);
-    snprintf(when_line, sizeof(when_line), "Last modified: %18s", when);
+    snprintf(size_line, sizeof(size_line), MV_STR(MV_STR_INFO_SIZE_FMT), size);
+    snprintf(when_line, sizeof(when_line), MV_STR(MV_STR_INFO_MODIFIED_FMT), when);
 
     bool read_only = info.attributes & DOS64_ATTR_READ_ONLY;
 
@@ -620,10 +621,10 @@ static void folder_info(view *v, const char *folder, const item *it)
     count(path, &t);
     format_time(&info.created, when, sizeof(when));
     items_thousands(t.bytes, bytes, sizeof(bytes));
-    snprintf(lines[0], sizeof(lines[0]), "Created:           %s", when);
-    snprintf(lines[1], sizeof(lines[1]), "Number of folders: %ld", t.folders);
-    snprintf(lines[2], sizeof(lines[2]), "Number of files:   %ld", t.files);
-    snprintf(lines[3], sizeof(lines[3]), "Bytes used:        %s", bytes);
+    snprintf(lines[0], sizeof(lines[0]), MV_STR(MV_STR_INFO_CREATED_FMT), when);
+    snprintf(lines[1], sizeof(lines[1]), MV_STR(MV_STR_INFO_FOLDERS_FMT), t.folders);
+    snprintf(lines[2], sizeof(lines[2]), MV_STR(MV_STR_INFO_FILES_FMT), t.files);
+    snprintf(lines[3], sizeof(lines[3]), MV_STR(MV_STR_INFO_BYTES_USED_FMT), bytes);
 
     /* The dialog is maxview.srs's DIALOG 109 (D344); the four lines and the name field are patched in,
      * the field's maximum length coming from the resource. */
@@ -678,13 +679,13 @@ static void disk_info(view *v, const item *it)
     count(root_path, &t);
     items_thousands(t.bytes, used, sizeof(used));
     items_thousands(info.free_clusters * info.cluster_size, free, sizeof(free));
-    snprintf(lines[0], sizeof(lines[0]), "Drive identifier:  %c:", root_path[0]);
+    snprintf(lines[0], sizeof(lines[0]), MV_STR(MV_STR_INFO_DRIVE_ID_FMT), root_path[0]);
     fs_screen_text(info.label, label, sizeof(label));
-    snprintf(lines[1], sizeof(lines[1]), "Disk label:        %.32s", label);
-    snprintf(lines[2], sizeof(lines[2]), "Number of folders: %ld", t.folders);
-    snprintf(lines[3], sizeof(lines[3]), "Number of files:   %ld", t.files);
-    snprintf(lines[4], sizeof(lines[4]), "Bytes used:        %s", used);
-    snprintf(lines[5], sizeof(lines[5]), "Bytes available:   %s", free);
+    snprintf(lines[1], sizeof(lines[1]), MV_STR(MV_STR_INFO_LABEL_FMT), label);
+    snprintf(lines[2], sizeof(lines[2]), MV_STR(MV_STR_INFO_FOLDERS_FMT), t.folders);
+    snprintf(lines[3], sizeof(lines[3]), MV_STR(MV_STR_INFO_FILES_FMT), t.files);
+    snprintf(lines[4], sizeof(lines[4]), MV_STR(MV_STR_INFO_BYTES_USED_FMT), used);
+    snprintf(lines[5], sizeof(lines[5]), MV_STR(MV_STR_INFO_BYTES_FREE_FMT), free);
 
     /* The dialog is maxview.srs's DIALOG 110 (D344); the six lines are patched in. */
     sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_110, objects, 12);
@@ -1019,7 +1020,7 @@ static void show_contents(view *v)
     {
         long total = hex ? (size + 15) / 16 : lines;
 
-        snprintf(info, sizeof(info), "%ld lines.  %s bytes.%s", lines, bytes, hex ? "  Hexadecimal." : "");
+        snprintf(info, sizeof(info), MV_STR(MV_STR_VIEW_STATUS_FMT), lines, bytes, hex ? MV_STR(MV_STR_VIEW_HEX_NOTE) : "");
 
         /* The content area in desktop coordinates, and the text's page in it. */
         sap_rect c    = sap_window_content(sh, win);
@@ -1187,7 +1188,7 @@ static void open_application(view *v, const char *folder, const char *shown, con
     char              command[PATH_BYTES * 2 + 160], listed[PATH_BYTES];
     char              parameters[PATH_BYTES];
 
-    snprintf(title, sizeof(title), "Application: %.60s", shown);
+    snprintf(title, sizeof(title), MV_STR(MV_STR_OPEN_APP_TITLE_FMT), shown);
 
     if(given[0])
     {
@@ -1344,7 +1345,7 @@ void ops_run_item(view *v, const item *it)
         static char       title[96];
         char              command[PATH_BYTES + 160], typed[PATH_BYTES];
 
-        snprintf(title, sizeof(title), "Document: %.60s", it->shown);
+        snprintf(title, sizeof(title), MV_STR(MV_STR_OPEN_DOC_TITLE_FMT), it->shown);
 
         /* The dialog is maxview.srs's DIALOG 113 (D344); the title line and the program field are
          * patched in, the field's maximum length coming from the resource. */
@@ -1391,7 +1392,7 @@ static void open_run(view *v)
         /* Nothing is selected: the host's file selector picks any file to open or run (D402). */
         char path[PATH_BYTES];
 
-        if(!sap_file_selector(v->u->g->h, "Open / Run", view_folder(v), NULL, path, sizeof(path)))
+        if(!sap_file_selector(v->u->g->h, MV_STR(MV_STR_OPEN_RUN_TITLE), view_folder(v), NULL, path, sizeof(path)))
             return;
 
         /* Goes to the chosen file's folder with it selected, and runs it as a chosen item. */

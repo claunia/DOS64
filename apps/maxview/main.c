@@ -151,7 +151,7 @@ static void information(void)
     int64_t  version = dos64_version(&dos);
     char     line[48];
 
-    snprintf(line, sizeof(line), "DOS64 %u.%u.%u", (unsigned)(version >> 16) & 0xFF,
+    snprintf(line, sizeof(line), MV_STR(MV_STR_INFO_VERSION_FMT), (unsigned)(version >> 16) & 0xFF,
              (unsigned)(version >> 8) & 0xFF, (unsigned)(version & 0xFF));
 
     static sap_object objects[16];

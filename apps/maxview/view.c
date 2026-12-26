@@ -188,7 +188,7 @@ static void title_info(view *v, int i, char *title, size_t title_size, char *inf
     contents    *c = &w->c;
 
     if(c->drives)
-        snprintf(title, title_size, "Disk Drives:");
+        snprintf(title, title_size, "%s", MV_STR(MV_STR_DISK_DRIVES_TITLE));
     else
     {
         // The folder as it is shown: names the code page does not spell by their aliases.
@@ -418,9 +418,10 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
 
 static const char *drive_label(drive_kind k)
 {
-    static const char *const labels[] = {"DISKETTE", "HARD DISK", "CD-ROM", "NETWORK", "RAM DISK"};
+    static const int ids[] = {MV_STR_DRIVE_DISKETTE, MV_STR_DRIVE_HARD_DISK, MV_STR_DRIVE_CD_ROM,
+                              MV_STR_DRIVE_NETWORK, MV_STR_DRIVE_RAM_DISK};
 
-    return labels[k];
+    return MV_STR(ids[k]);
 }
 
 /** A name cut to @p chars characters, its end marked with ~ when cut. */
