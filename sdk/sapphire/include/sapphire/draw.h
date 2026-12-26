@@ -119,7 +119,7 @@ extern "C"
     /* ----- Draw target (D402). */
 
     /** Sets the draw target to @p w's content area: drawing is clipped to the window's visible content
-     *  rectangle, in the window's content coordinates. */
+     *  rectangle; the coordinates stay desktop coordinates, so the program draws where the window is (D402). */
     void sap_draw_set_window(sap_handle *h, sap_window *w);
 
     /** Clears the draw target: drawing goes to the whole screen again. */

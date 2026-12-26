@@ -131,10 +131,6 @@ struct host_program
     /* Draw target (D402): when set, drawing is clipped to this window's content area. */
     sap_window  *draw_window;
 
-    /* Dirty rectangle tracking (D402): regions that need redrawing. */
-    sap_rect     dirty[16];
-    int          dirty_count;
-
     /* Inter-program message queue (D402): messages waiting for delivery. */
     struct host_message
     {
@@ -534,6 +530,10 @@ host_program *app_start(const char *path, const char *sapphire_dir, int scale, c
     return p;
 }
 
+/** Draws the desktop: the background pattern, then every visible window from back to front (D402). Defined
+ *  below, with the window manager. */
+static void draw_desktop(host_program *p);
+
 /** Cleans up one ended program: unregisters it, asks the rest to redraw what it covered (D402), frees it and
  *  unloads its image. Its thread must be joined already. */
 static void app_reap_one(host_program *p)
@@ -552,6 +552,13 @@ static void app_reap_one(host_program *p)
 
     const void *base = p->image_base;
 
+    /* Forgets the windows the ended program tracked; they are destroyed next (D253). */
+    p->mouse_window     = NULL;
+    p->drag_window      = NULL;
+    p->draw_window      = NULL;
+    p->wobble_window    = NULL;
+    p->wobble_amplitude = 0;
+
     /* Closes the ended program's windows (D253). */
     for(sap_window *w = sap_window_first(); w; )
     {
@@ -562,14 +569,8 @@ static void app_reap_one(host_program *p)
         w = next;
     }
 
-    for(host_program *q = programs; q; q = q->next)
-    {
-        int scale = q->screen.scale > 1 ? q->screen.scale : 1;
-        sap_event e = {0};
-        e.kind = SAP_EVENT_REDRAW;
-        e.rect = (sap_rect){0, 0, q->screen_width / scale, q->screen_height / scale};
-        sap_event_queue_push(q->program_events, &e);
-    }
+    /* Repaints what they covered and asks every remaining program to redraw its own (D253). */
+    if(programs) draw_desktop(p);
 
     host_program_free(p);
     dos64_unload_module((void *)base);
@@ -613,21 +614,6 @@ static void draw_menu(host_program *p);
 
 /** The pointer's last position, in Sapphire pixels, whatever coroutine saw it (D253). */
 static int host_mouse_x, host_mouse_y;
-
-/** Asks every program but @p actor to redraw @p rect, in Sapphire pixels and desktop coordinates: what a
- *  window change uncovered is stale pixels until its owner redraws (D253). */
-static void redraw_others(host_program *actor, sap_rect rect)
-{
-    for(host_program *q = programs; q; q = q->next)
-    {
-        if(q == actor) continue;
-
-        sap_event e = {0};
-        e.kind = SAP_EVENT_REDRAW;
-        e.rect = rect;
-        sap_event_queue_push(q->program_events, &e);
-    }
-}
 
 /** The program whose menu bar shows (D253): the newest modal dialog that has a bar, else the top window's
  *  owner when it has one, else the eldest program that has one. A dialog without a bar leaves the bar alone. */
@@ -1576,6 +1562,14 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
     sap_event e = {0};
     e.kind   = kind;
     e.window = w;
+
+    /* The events that change or ask about the window carry its rectangle, so the program knows where it
+     * is without a query (D253); the rest keep the caller's rectangle (SCROLLED encodes the part and the
+     * first line in it). */
+    if(w && (kind == SAP_EVENT_MOVED || kind == SAP_EVENT_SIZED || kind == SAP_EVENT_TOPPED ||
+             kind == SAP_EVENT_CLOSED))
+        rect = sap_window_rect(w);
+
     e.rect   = rect;
 
     /* The event is for the window's owner, not necessarily the program that caused it (D253). */
@@ -1586,8 +1580,6 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
 
 /* Forward declarations for functions defined later (D402). */
 static void deliver_messages(host_program *p);
-static void draw_desktop(host_program *p);
-static void mark_dirty(host_program *p, sap_rect r);
 
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
  *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request.
@@ -1651,6 +1643,14 @@ static void draw_desktop(host_program *p)
     /* Presents the whole screen. */
     dos64_rect area = {0, 0, (uint16_t)(p->screen_height - 1), (uint16_t)(p->screen_width - 1)};
     dos64_video_present(&area);
+
+    /* The repaint covered every window's content area with the background and the frames, so every program
+     * redraws what is its own (D253): one coalesced redraw a program, the whole screen. */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    sap_rect all = {0, 0, p->screen_width / scale, p->screen_height / scale};
+
+    for(host_program *q = programs; q; q = q->next)
+        sap_event_queue_redraw(q->program_events, all);
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
@@ -1777,10 +1777,6 @@ static bool window_event(host_program *p, const sap_event *e)
         {
             wobble_start(p, w);
             draw_desktop(p);
-
-            /* What the drag uncovered is stale until its owners redraw (D253). */
-            sap_rect old = {p->drag_orig_x, p->drag_orig_y, p->drag_orig_w, p->drag_orig_h};
-            redraw_others(p, sap_rect_union(old, sap_window_rect(w)));
         }
 
         if(part == SAP_PART_TITLE)
@@ -2489,8 +2485,6 @@ void host_window_destroy(host_program *p, void *w)
 {
     if(!w) return;
 
-    sap_rect r = sap_window_rect((sap_window *)w);
-
     /* Forgets the window where this program tracked it. */
     if(p->mouse_window == w) p->mouse_window = NULL;
     if(p->drag_window == w)  p->drag_window = NULL;
@@ -2504,15 +2498,18 @@ void host_window_destroy(host_program *p, void *w)
 
     sap_window_destroy((sap_window *)w);
 
-    /* What it covered is stale pixels until its owner redraws (D253). */
-    redraw_others(p, r);
+    /* Repaints what it covered and asks every program to redraw its own (D253). */
+    draw_desktop(p);
 }
 
 void host_window_show(host_program *p, void *w, bool show)
 {
-    (void)p;
+    if(!w) return;
 
-    if(w) sap_window_show((sap_window *)w, show);
+    sap_window_show((sap_window *)w, show);
+
+    /* Paints the frame, or takes it away, and asks every program to redraw its own (D253). */
+    draw_desktop(p);
 }
 
 void host_window_top(host_program *p, void *w)
@@ -2526,31 +2523,20 @@ void host_window_move(host_program *p, void *w, int x, int y)
 {
     if(!w) return;
 
-    /* Marks the old and new positions as dirty (D402). */
-    sap_rect old = sap_window_rect((sap_window *)w);
-    mark_dirty(p, old);
-
     sap_window_move((sap_window *)w, x, y);
 
-    sap_rect new = sap_window_rect((sap_window *)w);
-    mark_dirty(p, new);
-
-    redraw_others(p, sap_rect_union(old, new));
+    /* Repaints at the new position and asks every program to redraw its own (D253). */
+    draw_desktop(p);
 }
 
 void host_window_size(host_program *p, void *w, int width, int height)
 {
     if(!w) return;
 
-    sap_rect old = sap_window_rect((sap_window *)w);
-    mark_dirty(p, old);
-
     sap_window_size((sap_window *)w, width, height);
 
-    sap_rect new = sap_window_rect((sap_window *)w);
-    mark_dirty(p, new);
-
-    redraw_others(p, sap_rect_union(old, new));
+    /* Repaints at the new size and asks every program to redraw its own (D253). */
+    draw_desktop(p);
 }
 
 void host_window_set_title(host_program *p, void *w, const char *title)
@@ -2643,31 +2629,6 @@ static void deliver_messages(host_program *p)
         free(m->data);
         free(m);
     }
-}
-
-/** Adds a rectangle to the dirty list, merging with an existing one when they overlap (D402). */
-static void mark_dirty(host_program *p, sap_rect r)
-{
-    if(r.w <= 0 || r.h <= 0) return;
-
-    /* Merges with an overlapping dirty rectangle. */
-    for(int i = 0; i < p->dirty_count; i++)
-    {
-        sap_rect d = p->dirty[i];
-
-        if(r.x < d.x + d.w && r.x + r.w > d.x && r.y < d.y + d.h && r.y + r.h > d.y)
-        {
-            int x0 = r.x < d.x ? r.x : d.x;
-            int y0 = r.y < d.y ? r.y : d.y;
-            int x1 = r.x + r.w > d.x + d.w ? r.x + r.w : d.x + d.w;
-            int y1 = r.y + r.h > d.y + d.h ? r.y + r.h : d.y + d.h;
-            p->dirty[i] = (sap_rect){x0, y0, x1 - x0, y1 - y0};
-            return;
-        }
-    }
-
-    if(p->dirty_count < 16)
-        p->dirty[p->dirty_count++] = r;
 }
 
 /* ----- Menus and dialogs. */
