@@ -450,15 +450,20 @@ a file.
 ==== Choosing the colours
 
 . From the Options menu, choose `Color schemes`.
-. Select a scheme in the list: Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or Sunset. The dialog shows
-how it looks.
+. Select a preset in the list: Default, FreeGEM, Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or
+  Sunset. The dialog shows how it looks.
 . Choose `OK`.
+
+The colours are the system theme's, one for the whole of DOS64: every Sapphire program draws with them, and the
+choice is kept in `SAPPHIRE.INI` in `\DOS64`, so it applies to the next program as well. To edit a theme's colours
+yourself instead of choosing a preset, use CONFIGURE's Sapphire theme pages.
 
 ==== Saving the settings
 
 Choose `Save preferences` from the Options menu to keep your settings for the next time. MAXVIEW saves the
-preferences, the folders both windows show and how, the programs configured and the colour scheme in `MAXVIEW.INI`,
-beside `MAXVIEW.APP` in `\DOS64\SAPPHIRE`, and reads them when it starts.
+preferences, the folders both windows show and how, and the programs configured in `MAXVIEW.INI`, beside
+`MAXVIEW.APP` in `\DOS64\SAPPHIRE`, and reads them when it starts. The colours are not among them: they are the
+system theme's, kept in `SAPPHIRE.INI`.
 
 === Leaving MAXVIEW
 

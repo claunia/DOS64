@@ -56,3 +56,22 @@ program's `app_main()` with the host's function table.
 
 Accessories are always loaded from the Sapphire directory and are offered in every program's menu. They run in a
 window of their own.
+
+=== The system theme
+
+One theme is chosen for the whole of DOS64, and every Sapphire program draws with it: a `sap_theme` of seventeen
+colours (text, paper, mnemonic, highlight, shadow, and the foreground and background of the desktop, face, title,
+inactive title, info line and scrollbar track) and six GEM dither patterns. Ten presets are built into
+`lib/sapphire`, the default, FreeGEM's classic look and DR DOS 6's eight colour sets; a theme may give any colour,
+not only GEM's 16.
+
+The host owns the theme and gives it to programs through the bindings: `sap_theme_get` returns a live pointer to
+it, `sap_theme_name` its selector name, `sap_theme_set` changes it, and `sap_theme_preset_count`,
+`sap_theme_preset_name` and `sap_theme_preset` give the built-in presets. The host reads the theme from
+`SAPPHIRE.INI` when it starts and again at every program start, so a change applies to the next program:
+`Theme=` names a preset, or `Custom` with the `Theme.*` keys that give each colour as six hex digits RRGGBB and
+each filled part as foreground, background and pattern. `sap_theme_set` applies the theme live to every running
+program and writes it back to the file, keeping the file's other keys.
+
+MAXVIEW's Color Schemes dialog chooses a preset; CONFIGURE's Sapphire theme pages edit a custom theme's colours.
+MAXVIEW itself draws with the system theme like any other program and keeps no colour scheme of its own.
