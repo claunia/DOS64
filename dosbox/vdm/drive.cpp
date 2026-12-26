@@ -152,23 +152,28 @@ public:
 
     void Close() override
     {
-        if(flush_time_on_close != FlushTimeOnClose::NoUpdate)
-        {
-            dos64_time modified = flush_time_on_close == FlushTimeOnClose::ManuallySet
-                                      ? unpacked(date, time)
-                                      : unpacked(DOS_GetBiosDatePacked(), DOS_GetBiosTimePacked());
+        stamp();
 
-            sys(DOS64_SYS_SET_FILE_TIMES, static_cast<uint64_t>(handle), 0, reinterpret_cast<uint64_t>(&modified), 0, 0,
-                0);
-            flush_time_on_close = FlushTimeOnClose::NoUpdate;
-        }
+        if(handle < 0) return;
 
-        // Only the last reference closes the file.
-        if(refCtr == 1 && handle >= 0)
+        // Only the last reference closes the file; closing another, as a duplicated handle, commits it, as on DOS.
+        if(refCtr == 1)
         {
             sys(DOS64_SYS_CLOSE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
             handle = -1;
         }
+        else
+            sys(DOS64_SYS_FLUSH, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+    }
+
+    /** INT 21h AH=68h: the file's directory entry, with the time a write or the program gave it, written now. */
+    uint16_t Commit() override
+    {
+        stamp();
+
+        int64_t result = sys(DOS64_SYS_FLUSH, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+
+        return result < 0 ? static_cast<uint16_t>(-result) : 0;
     }
 
     uint16_t GetInformation() override { return 0; }
@@ -188,6 +193,19 @@ public:
     }
 
 private:
+    /** Gives the file the time DOS gives it as it is closed or committed: the time it was written, or the one set. */
+    void stamp()
+    {
+        if(flush_time_on_close == FlushTimeOnClose::NoUpdate || handle < 0) return;
+
+        dos64_time modified = flush_time_on_close == FlushTimeOnClose::ManuallySet
+                                  ? unpacked(date, time)
+                                  : unpacked(DOS_GetBiosDatePacked(), DOS_GetBiosTimePacked());
+
+        sys(DOS64_SYS_SET_FILE_TIMES, static_cast<uint64_t>(handle), 0, reinterpret_cast<uint64_t>(&modified), 0, 0, 0);
+        flush_time_on_close = FlushTimeOnClose::NoUpdate;
+    }
+
     int64_t handle;
 };
 

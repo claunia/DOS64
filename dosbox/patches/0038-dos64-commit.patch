@@ -1,0 +1,74 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Committing a file of DOS64's drives as DOS committed it: INT 21h AH=68h and AH=6Ah, which DOSBox answered without doing
+anything, commit the file by a new method of DOS_File that DOS64's files override, writing what DOS64 keeps of the file
+and its directory entry, so that other programs, native or in another VDM, find what was written while it stays open.
+A file opened by INT 21h AH=6Ch with bit 14 of its open mode set is committed after each write through a handle, as
+DOS did. Other files keep DOSBox's commit, which has nothing to write.
+
+--- a/src/dos/dos_files.cpp
++++ b/src/dos/dos_files.cpp
+@@ -703,6 +703,15 @@
+ 		// are set on file open and only get changed by a call to DOS_SetFileDate()
+ 		// This matches the behavior as tested on MS-DOS 6.22
+ 		Files[handle]->flush_time_on_close = FlushTimeOnClose::CurrentTime;
++#if defined(__DOS64__)
++		// Opened with INT 21h AH=6Ch's bit 14: every write commits it.
++		if (!fcb && Files[handle]->commit_on_write) {
++			if (const uint16_t error = Files[handle]->Commit(); error) {
++				DOS_SetError(error);
++				return false;
++			}
++		}
++#endif
+ 	}
+ 	return ret;
+ }
+@@ -760,6 +769,13 @@
+ 		DOS_SetError(DOSERR_INVALID_HANDLE);
+ 		return false;
+ 	};
++#if defined(__DOS64__)
++	// DOS64's files write their directory entry, as DOS's commit did.
++	if (const uint16_t error = Files[handle]->Commit(); error) {
++		DOS_SetError(error);
++		return false;
++	}
++#endif
+ 	LOG(LOG_DOSMISC,LOG_NORMAL)("FFlush used.");
+ 	return true;
+ }
+@@ -958,6 +974,14 @@
+ 		}
+ 		result = 2;
+ 	}
++#if defined(__DOS64__)
++	// Bit 14 asks for the file to be committed after each write.
++	if (flags & 0x4000) {
++		if (const auto real = RealHandle(*entry); real < DOS_FILES && Files[real]) {
++			Files[real]->commit_on_write = true;
++		}
++	}
++#endif
+ 	// success
+ 	*status = result;
+ 	return true;
+--- a/src/dos/dos_system.h
++++ b/src/dos/dos_system.h
+@@ -125,6 +125,13 @@
+ 	// locks, which its other files keep.
+ 	static constexpr uint16_t LockNotHandled = 0xffff;
+ 	virtual uint16_t LockRegion(uint32_t, uint32_t, bool) { return LockNotHandled; }
++	// Commits the file, as INT 21h AH=68h asks: DOS64's files write what
++	// is kept of them and their directory entry, so that other programs
++	// find what was written. Returns 0 or a DOS error.
++	virtual uint16_t Commit() { return 0; }
++	// INT 21h AH=6Ch's bit 14 asked for the file to be committed after
++	// each write.
++	bool commit_on_write = false;
+ #endif
+ 
+ 	virtual void AddRef() { refCtr++; }
