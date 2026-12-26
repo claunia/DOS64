@@ -18,7 +18,8 @@
  */
 /**
  * @file desktop.h
- * @brief The desktop's own icons, under MAXVIEW's windows (D402): the Computer icon's cell and hit test.
+ * @brief The desktop's own layout under MAXVIEW's windows (D402): the Computer icon's cell and hit test,
+ *        and the rectangle its windows float at over the background.
  */
 
 #ifndef MAXVIEW_DESKTOP_H
@@ -60,6 +61,23 @@ extern "C"
         int cell = label_w > DESKTOP_ICON_SIZE ? label_w : DESKTOP_ICON_SIZE;
 
         return 3 * DESKTOP_ICON_MARGIN + cell;
+    }
+
+    /** The rectangle of the first of MAXVIEW's windows when they float over the desktop's background
+     *  (D402): three fifths of the width the icon column leaves free and half the desktop's height, at
+     *  the top left of the free area, so the background the host draws whole shows around the windows.
+     *  The others cascade from it. */
+    static inline sap_rect desktop_float_rect(sap_rect desk, int left)
+    {
+        int w = (desk.w - left) * 3 / 5;
+        int h = desk.h / 2;
+
+        if(w < DESKTOP_ICON_SIZE) w = DESKTOP_ICON_SIZE;
+        if(h < DESKTOP_ICON_SIZE) h = DESKTOP_ICON_SIZE;
+        if(w > desk.w - left - DESKTOP_ICON_MARGIN) w = desk.w - left - DESKTOP_ICON_MARGIN;
+        if(h > desk.h - 2 * DESKTOP_ICON_MARGIN) h = desk.h - 2 * DESKTOP_ICON_MARGIN;
+
+        return (sap_rect){desk.x + left + DESKTOP_ICON_MARGIN, desk.y + DESKTOP_ICON_MARGIN, w, h};
     }
 
 #ifdef __cplusplus

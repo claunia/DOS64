@@ -54,8 +54,9 @@ add_dependencies(maxview_theme_tests maxview_res_header)
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
-# The desktop's Computer icon cell (D402): its place and hit test, pure helpers in desktop.h.
-dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp)
+# The desktop's own layout (D402): the Computer icon's cell and hit test, and the rectangle the windows
+# float at over the background, pure helpers in desktop.h.
+dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp desktop_float_tests.cpp)
 target_include_directories(maxview_desktop_icon_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
 # The item kinds: which names are programs, documents and folders (D343). items.c reads its information

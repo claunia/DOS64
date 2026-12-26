@@ -171,14 +171,12 @@ void view_init(view *v, ui *u)
     v->full  = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
-    /* Two windows fill the desktop below the menu bar, one over the other, as ViewMAX starts (D253). */
+    /* The windows float over the desktop's background, which the host draws the whole screen below the
+     * menu bar (D402), instead of two windows tiling it as ViewMAX starts (D253). */
     sap_rect desk = sap_desktop_rect(u->g->h);
 
     if(desk.w <= 0 || desk.h <= 0)
         desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
-
-    int gap = 8;
-    int h   = (desk.h - 3 * gap) / 2;
 
     /* The desktop's left column stays free for its own icons, the Computer icon at its top (D402). */
     int         label_w = 0;
@@ -192,8 +190,12 @@ void view_init(view *v, ui *u)
 
     for(int i = 0; i < v->nwin; i++) window_slot_init(v, i);
 
-    v->win[0].r = (sap_rect){desk.x + left, desk.y + gap, desk.w - left - gap, h};
-    v->win[1].r = (sap_rect){desk.x + left, desk.y + 2 * gap + h, desk.w - left - gap, h};
+    /* The drives' window at the top left of the free area, the folder's cascaded over it, so the
+     * background shows around them both. */
+    sap_rect base = desktop_float_rect(desk, left);
+
+    v->win[1].r = base;
+    v->win[0].r = cascade_rect(desk, base);
 
     /* The bottom window first: new windows go on top, and the top window is the active one (D253). */
     v->zorder[0] = 1;
