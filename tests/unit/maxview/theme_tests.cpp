@@ -55,10 +55,13 @@ char      g_set_name[32];
 sap_theme g_set_theme;
 int       g_set_calls = 0;
 
-int g_dialog_result = 1;  ///< What dialog_run returns: 1 = OK, 0 = Cancel.
+int g_dialog_script[8];      ///< What dialog_run returns, call by call; the last repeats.
+int g_dialog_script_len = 0;
+int g_dialog_script_at  = 0;
 int g_dialog_pick   = -1;  ///< The selection the fake user makes; -1 leaves it as the dialog set it.
 int g_dialog_initial_selected = -2;  ///< The selection the dialog started with.
 int g_dialog_calls = 0;
+int g_alert_calls = 0;
 
 sap_object *g_dialog_tree = nullptr;
 
@@ -120,7 +123,20 @@ int dialog_run_stub(void *ctx, sap_object *tree)
         if(g_dialog_pick >= 0) ls->selected = g_dialog_pick;
     }
 
-    return g_dialog_result;
+    int result = g_dialog_script_len ? g_dialog_script[g_dialog_script_at < g_dialog_script_len
+                                                            ? g_dialog_script_at
+                                                            : g_dialog_script_len - 1]
+                                     : 0;
+    if(g_dialog_script_at < g_dialog_script_len) g_dialog_script_at++;
+
+    return result;
+}
+
+int dialog_alert_stub(void *ctx, int icon, const char *text, const char *buttons, int default_button)
+{
+    (void)ctx; (void)icon; (void)text; (void)buttons; (void)default_button;
+    g_alert_calls++;
+    return 0;
 }
 
 }  // extern "C"
@@ -140,6 +156,7 @@ struct FakeHost
         api.theme_preset       = theme_preset_stub;
         api.theme_set          = theme_set_stub;
         api.dialog_run         = dialog_run_stub;
+        api.dialog_alert       = dialog_alert_stub;
 
         h = sap_init(&api);
 
@@ -150,10 +167,12 @@ struct FakeHost
         g_preset_calls = 0;
         g_set_calls    = 0;
         g_set_name[0]   = 0;
-        g_dialog_result = 1;
+        g_dialog_script_len = 0;
+        g_dialog_script_at  = 0;
         g_dialog_pick   = -1;
         g_dialog_initial_selected = -2;
         g_dialog_calls = 0;
+        g_alert_calls  = 0;
         g_dialog_tree  = nullptr;
     }
 
@@ -244,7 +263,8 @@ TEST(MaxviewTheme, DialogListsThePresetsAndPreselectsTheCurrent)
     g_preset_count = 3;
     g_current_name = "FreeGEM";
 
-    g_dialog_result = 0;  // Cancel: nothing is set.
+    g_dialog_script[0] = 0;  // Cancel: nothing is set.
+    g_dialog_script_len = 1;
 
     EXPECT_FALSE(schemes_dialog(host.h));
     EXPECT_EQ(g_dialog_calls, 1);
@@ -271,7 +291,8 @@ TEST(MaxviewTheme, DialogOkSetsTheSystemTheme)
     g_current_name = "Default";
 
     g_preset_theme.text = {9, 9, 9, 0xFF};
-    g_dialog_result     = 1;  // OK.
+    g_dialog_script[0]  = 1;  // OK.
+    g_dialog_script_len = 1;
     g_dialog_pick       = 2;  // The user picks Sunset.
 
     EXPECT_TRUE(schemes_dialog(host.h));
@@ -291,7 +312,8 @@ TEST(MaxviewTheme, DialogOkWithNoSelectionSetsNothing)
     g_preset_count = 1;
     g_current_name = "Custom";  // A custom theme matches no preset.
 
-    g_dialog_result = 1;  // OK, but the user picks nothing.
+    g_dialog_script[0] = 1;  // OK, but the user picks nothing.
+    g_dialog_script_len = 1;
     g_dialog_pick   = -1;
 
     EXPECT_FALSE(schemes_dialog(host.h));
@@ -306,11 +328,29 @@ TEST(MaxviewTheme, DialogCancelSetsNothing)
     g_names[0] = "Default";
     g_preset_count = 1;
 
-    g_dialog_result = 0;  // Cancel.
+    g_dialog_script[0] = 0;  // Cancel.
+    g_dialog_script_len = 1;
     g_dialog_pick   = 0;
 
     EXPECT_FALSE(schemes_dialog(host.h));
     EXPECT_EQ(g_preset_calls, 0);
+    EXPECT_EQ(g_set_calls, 0);
+}
+
+TEST(MaxviewTheme, DialogHelpShowsTheAlertAndReturnsToTheDialog)
+{
+    FakeHost host;
+
+    g_names[0] = "Default";
+    g_preset_count = 1;
+
+    g_dialog_script[0] = 2;  // The ? button: help.
+    g_dialog_script[1] = 0;  // Then Cancel.
+    g_dialog_script_len = 2;
+
+    EXPECT_FALSE(schemes_dialog(host.h));
+    EXPECT_EQ(g_dialog_calls, 2);
+    EXPECT_EQ(g_alert_calls, 1);
     EXPECT_EQ(g_set_calls, 0);
 }
 

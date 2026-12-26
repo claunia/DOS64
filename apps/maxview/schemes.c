@@ -77,6 +77,7 @@ ui_theme ui_theme_from_system(const sap_theme *sys)
 /* Button values returned by sap_dialog_run. */
 #define BTN_CANCEL 0
 #define BTN_OK     1
+#define BTN_HELP   2
 
 /** Case-insensitive equality, for matching the selector name against the presets' names. */
 static bool same_name(const char *a, const char *b)
@@ -130,7 +131,7 @@ bool schemes_dialog(sap_handle *h)
 
     /* The dialog as a tree of sap_object's (D344, D402). The host owns the theme during a dialog, so there
      *  is no live preview: the chosen preset is set as the system theme after the dialog closes. */
-    static sap_object root, list_obj, btn_cancel, btn_ok;
+    static sap_object root, list_obj, btn_help, btn_cancel, btn_ok;
     static sap_list   list_state;
 
     memset(&list_state, 0, sizeof(list_state));
@@ -153,6 +154,15 @@ bool schemes_dialog(sap_handle *h)
     list_obj.value = (uintptr_t)&list_state;
     link_child(&root, &list_obj, prev); prev = &list_obj;
 
+    memset(&btn_help, 0, sizeof(btn_help));
+    btn_help.kind  = SAP_OBJ_BUTTON;
+    btn_help.flags = SAP_OBJ_FLAG_SELECTABLE;
+    btn_help.text  = "?";
+    btn_help.w = 24; btn_help.h = 20;
+    btn_help.x = 330 - 70 - 70 - 16 - 24 - 8; btn_help.y = 162 - 28;
+    btn_help.value = BTN_HELP;
+    link_child(&root, &btn_help, prev); prev = &btn_help;
+
     memset(&btn_cancel, 0, sizeof(btn_cancel));
     btn_cancel.kind  = SAP_OBJ_BUTTON;
     btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
@@ -171,16 +181,30 @@ bool schemes_dialog(sap_handle *h)
     btn_ok.value = BTN_OK;
     link_child(&root, &btn_ok, prev);
 
-    int chosen = sap_dialog_run(h, &root);
+    for(;;)
+    {
+        int chosen = sap_dialog_run(h, &root);
 
-    if(chosen != BTN_OK || list_state.selected < 0) return false;
+        if(chosen == BTN_HELP)
+        {
+            sap_dialog_alert(h, SAP_ICON_READ,
+                             "Chooses the system theme — one for the whole of DOS64, used by every Sapphire\n"
+                             "program — from the built-in presets: the default, FreeGEM's classic look, and\n"
+                             "DR DOS 6's eight colour sets. OK sets it for every program and keeps it in\n"
+                             "SAPPHIRE.INI. CONFIGURE's Sapphire theme page edits a custom theme's colours.",
+                             "&OK", 0);
+            continue;
+        }
 
-    /* Sets the system theme: the host applies it live to every program and persists it to SAPPHIRE.INI. */
-    sap_theme    theme;
-    const char  *name = sap_theme_preset_name(h, list_state.selected);
+        if(chosen != BTN_OK || list_state.selected < 0) return false;
 
-    if(!name || !sap_theme_preset(h, list_state.selected, &theme)) return false;
+        /* Sets the system theme: the host applies it live to every program and persists it to SAPPHIRE.INI. */
+        sap_theme   theme;
+        const char *name = sap_theme_preset_name(h, list_state.selected);
 
-    sap_theme_set(h, &theme, name);
-    return true;
+        if(!name || !sap_theme_preset(h, list_state.selected, &theme)) return false;
+
+        sap_theme_set(h, &theme, name);
+        return true;
+    }
 }
