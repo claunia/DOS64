@@ -187,9 +187,11 @@ BTDEVS    The Bluetooth controllers and the devices they heard or paired,
           scans first.
           dos64_bluetooth_controller_info, dos64_bluetooth_scan,
           dos64_bluetooth_scanning, dos64_bluetooth_devices.
-POWER     The power source, the batteries' charge and state and the power
-          setting; /S:0-4 changes the setting, /OFF turns the computer off.
-          dos64_get_power_status, dos64_power_setting, dos64_power_off.
+POWER     The power source, the batteries' charge and state, the power
+          setting and the power timers; /S:0-4 changes the setting,
+          /T:sleep,off the minutes until sleep and turning off, /OFF turns
+          the computer off. dos64_get_power_status, dos64_power_setting,
+          dos64_set_power_timers, dos64_power_off.
 UEFIVARS  The UEFI variables with their GUIDs, sizes and attributes, and
           one shown: BootOrder, with its boot entries, or UEFIVARS name.
           dos64_uefi_next_variable, dos64_uefi_get_variable.

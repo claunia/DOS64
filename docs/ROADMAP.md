@@ -2542,7 +2542,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       they come and go
 - [x] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
 - [x] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
-- [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
+- [x] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [x] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [x] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
 
@@ -2896,7 +2896,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
         switch, applied at once and written to CONFIG.SYS's `POWERSAVE=`; its `/?`, HELP topic and the User's Guide's
         power management section
   - [x] CONFIGURE's page for `POWERSAVE=`
-  - [ ] The SDK: `dos64_set_power_timers()` in libdos64, its SDK Reference entry, and M33's `power` sample showing the
+  - [x] The SDK: `dos64_set_power_timers()` in libdos64, its SDK Reference entry, and M33's `power` sample showing the
         settings
   - [x] LEMU scenario `tests/lemu/pmset`: the monitor blanked and woken by a key that is not typed, the SATA disk sent
         STANDBY IMMEDIATE and the USB disk START STOP UNIT (seen in QEMU's traces), PMSET's output and the line it

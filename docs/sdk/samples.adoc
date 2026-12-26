@@ -181,8 +181,10 @@ and the names DOS64 knows for their makers, themselves and their classes, read f
 `btdevs`:: The Bluetooth controllers, and the devices each heard or paired, with their kinds, signals and battery
 levels and whether they are connected; `/S` scans for the devices in range first.
 
-`power`:: Where the power comes from, the batteries' charge and state, how long the processor was halted, and the
-setting of how DOS64 halts it while programs wait; `/S:n` changes the setting and `/OFF` turns the computer off.
+`power`:: Where the power comes from, the batteries' charge and state, how long the processor was halted, the setting
+of how DOS64 halts it while programs wait, and the power timers: after how long unused the disks stop, the monitor goes
+black, and the computer sleeps and turns itself off. `/S:n` changes the setting, `/T:sleep,off` the minutes until the
+computer sleeps and turns off, 0 for never, and `/OFF` turns the computer off.
 
 `uefivars`:: The firmware's UEFI variables, with their vendors' GUIDs, sizes and attributes, then one read and shown:
 `BootOrder`, with the description of each boot entry, or the variable named.

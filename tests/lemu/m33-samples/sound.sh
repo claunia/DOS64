@@ -122,6 +122,7 @@ mcopy -o -i "$boot@@1M" "$work/t400.wav" ::/T400.WAV
         'ECHO == pcidevs > AUX' 'PCIDEVS\PCIDEVS > AUX' \
         'ECHO == btdevs > AUX' 'BTDEVS\BTDEVS > AUX' 'BTDEVS\BTDEVS /S:2 > AUX' \
         'ECHO == power > AUX' 'POWER\POWER > AUX' 'POWER\POWER /S:4 > AUX' 'POWER\POWER /S:3 > AUX' \
+        'POWER\POWER /T:0,30 > AUX' 'POWER\POWER /T:5 > AUX' \
         'ECHO == uefivars > AUX' 'UEFIVARS\UEFIVARS > AUX' 'UEFIVARS\UEFIVARS Lang > AUX' \
         'ECHO == smbios > AUX' 'SMBIOS\SMBIOS /A > AUX' \
         'ECHO SND-END > AUX' 'POWER\POWER /OFF > AUX'
@@ -257,9 +258,12 @@ check 'PCIDEVS names the classes' 1 'class 040300: Audio device, HDA compatible'
 check 'PCIDEVS shows the BARs' 1 'BAR [0-5]: memory [0-9A-F]+, [0-9]+ KB'
 check 'PCIDEVS shows the interrupts' 1 'Interrupt: pin INT[A-D]#, line [0-9]+'
 check 'BTDEVS finds no controller' 2 '^There is no Bluetooth controller\.'
-check 'POWER shows the source' 3 '^Power from: '
+check 'POWER shows the source' 4 '^Power from: '
 check 'POWER changes the setting' 1 '^The setting was [0-9], and is 4\.'
 check 'POWER shows the setting' 1 '^Setting: +4, advanced, at its most'
+check 'POWER shows the power timers' 4 '^Sleep: +after 0 seconds unused; this computer cannot sleep'
+check 'POWER sets the time to turn off' 1 '^Turn off: +after 1800 seconds unused'
+check 'POWER is refused a time to sleep' 1 '^This computer cannot do that'
 check 'UEFIVARS lists the variables' 1 '^[0-9]+ variables\.'
 check 'UEFIVARS shows BootOrder' 1 '^BootOrder, of 8BE4DF61-93CA-11D2-AA0D-00E098032B8C'
 check 'UEFIVARS shows the boot entries' 1 '^  Boot[0-9A-F]{4}: '
