@@ -657,6 +657,24 @@ void sap_event_queue_push(sap_event_queue *q, const sap_event *e)
     queue_push(q, *e);
 }
 
+void sap_event_queue_redraw(sap_event_queue *q, sap_rect r)
+{
+    if(!q || r.w <= 0 || r.h <= 0) return;
+
+    /* Coalesces with a redraw already waiting, so a repaint storm cannot fill the queue and drop the
+     * events that matter (D253): one pending redraw a queue, its rectangle the union of all. */
+    for(int i = q->next; i < q->count; i++)
+    {
+        if(q->events[i].kind == SAP_EVENT_REDRAW)
+        {
+            q->events[i].rect = sap_rect_union(q->events[i].rect, r);
+            return;
+        }
+    }
+
+    queue_push(q, (sap_event){.kind = SAP_EVENT_REDRAW, .rect = r});
+}
+
 void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t now)
 {
     if(!q) return;

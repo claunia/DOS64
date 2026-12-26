@@ -244,6 +244,10 @@ extern "C"
      *  timers, window messages). Dropped when the queue is full. */
     void sap_event_queue_push(sap_event_queue *q, const sap_event *e);
 
+    /** Asks for a redraw of @p r, coalescing with a redraw already waiting: one pending redraw a queue,
+     *  its rectangle the union of all, so repaints cannot fill the queue and drop other events (D253). */
+    void sap_event_queue_redraw(sap_event_queue *q, sap_rect r);
+
 #ifdef __cplusplus
 }
 #endif

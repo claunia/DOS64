@@ -751,4 +751,64 @@ TEST(SapphireRect, UnionOfContained)
     EXPECT_EQ(u.h, 100);
 }
 
+TEST(SapphireEventQueue, RedrawCoalescesIntoOne)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    sap_event        e;
+
+    /* Many redraws wait as one, its rectangle the union of all (D253). */
+    for(int i = 0; i < 40; i++)
+        sap_event_queue_redraw(q, (sap_rect){i * 10, i * 10, 20, 20});
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_EQ(e.rect.x, 0);
+    EXPECT_EQ(e.rect.y, 0);
+    EXPECT_EQ(e.rect.w, 39 * 10 + 20);
+    EXPECT_EQ(e.rect.h, 39 * 10 + 20);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
+TEST(SapphireEventQueue, RedrawDoesNotDropOtherEvents)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    sap_event        e;
+
+    /* A redraw storm must not fill the queue and drop the events that matter (D253). */
+    sap_event_queue_key(q, 0x41, 0, 0, 0);
+
+    for(int i = 0; i < 40; i++)
+        sap_event_queue_redraw(q, (sap_rect){0, 0, 100, 100});
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_KEY);
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
+TEST(SapphireEventQueue, RedrawAfterConsumedStartsFresh)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    sap_event        e;
+
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50});
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+
+    /* Once consumed, the next redraw is a new event, not a merge into the taken one. */
+    sap_event_queue_redraw(q, (sap_rect){100, 100, 50, 50});
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_EQ(e.rect.x, 100);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
 }  // namespace
