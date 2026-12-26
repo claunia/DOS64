@@ -42,6 +42,9 @@
 #include "sap_ttf.h"
 #include "sap_resource.h"
 
+#include "alert.h"
+#include "alert_draw.h"
+
 #include "host.h"
 #include "theme_ini.h"
 #include "input.h"
@@ -158,6 +161,10 @@ struct host_program
 
     /* Scratch buffer for save/restore under dialogs and menus, on the heap. */
     uint8_t *saved;
+
+    /* Alert decoration (D402): dialog_draw calls this after the tree, to draw an alert's icon. */
+    void (*dialog_decor)(host_program *p, sap_rect outer, void *ctx);
+    void *dialog_decor_ctx;
 
     /* Fonts the program uploaded. */
     struct host_font *fonts;
@@ -1587,6 +1594,8 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     for(sap_object *c = tree->child; c; c = c->next)
         run_paint_callbacks(p, c, x + 8, tree_y);
 
+    if(p->dialog_decor) p->dialog_decor(p, outer, p->dialog_decor_ctx);
+
     dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
                        (uint16_t)(display_outer.y + display_outer.h - 1),
                        (uint16_t)(display_outer.x + display_outer.w - 1)};
@@ -2167,79 +2176,131 @@ int host_dialog_run(host_program *p, void *tree)
     return dialog_run(p, (sap_object *)tree);
 }
 
+/* Draws an alert's icon after the dialog's tree: the decoration hook dialog_draw calls (D402).
+ * Children draw at the box origin + 8 across and the title strip + 10 down, so the icon's
+ * tree-relative position converts to absolute from the outer rectangle the same way. */
+static void alert_decor_draw(host_program *p, sap_rect outer, void *ctx)
+{
+    const alert_icon_decor *d = ctx;
+
+    if(!d || !d->icon) return;
+
+    int x = outer.x + 4 + 8 + d->x;
+    int y = outer.y + 4 + d->line_height + 10 + d->y;
+
+    alert_draw_icon(&p->screen, &p->default_font, d->icon, x, y, d->size);
+}
+
 int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button)
 {
-    /* Builds a simple dialog tree from the text and buttons, then runs it. */
-    (void)icon;
+    /* Builds a simple dialog tree from the text and buttons, then runs it. The text wraps to the
+     * screen and the box sizes to it, so no line runs off the box or the screen, and the icon draws
+     * at the left of the text (D402). */
 
-    int text_lines = 1;
-    for(const char *s = text; *s; s++)
-        if(*s == '\n') text_lines++;
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int sap_w = p->screen_width / scale;
+    int lh    = p->default_font.height;
+
+    /* The icon: a square a little taller than a line, at the left of the text. */
+    int icon_size = (icon >= ALERT_ICON_NOTE && icon <= ALERT_ICON_STOP) ? lh + 10 : 0;
+    int text_x    = 16 + (icon_size ? icon_size + 12 : 0);
+
+    /* The box stays within the screen's margins; the text wraps to what remains, with room for the
+     * "..." a cut line draws. */
+    int max_box = sap_w - 32;
+
+    if(max_box < 160) max_box = 160;
+
+    int wrap_w = max_box - text_x - 16 - 24;
+
+    if(wrap_w < 40) wrap_w = 40;
+
+    static alert_line wrapped[ALERT_MAX_LINES];
+
+    int count = alert_wrap(text, alert_measure_font, &p->default_font, wrap_w, ALERT_MAX_LINES, wrapped);
+
+    if(count == 0) /* An empty text still gets one empty line, so the box has its shape. */
+    {
+        wrapped[0] = (alert_line){0, 0, 0};
+        count      = 1;
+    }
 
     int button_count = 1;
+
     for(const char *s = buttons; *s; s++)
         if(*s == '|') button_count++;
 
-    enum { MAX_LINES = 16, MAX_BUTTONS = 8, WIDTH = 360 };
+    enum { MAX_BUTTONS = 8 };
 
-    if(text_lines > MAX_LINES) text_lines = MAX_LINES;
     if(button_count > MAX_BUTTONS) button_count = MAX_BUTTONS;
 
-    int lh  = p->default_font.height;
-    int top = lh + 4;
+    /* The box widths to the longest line; the buttons shrink to fit it. */
+    int width = alert_longest(wrapped, count, text, alert_measure_font, &p->default_font) + text_x + 16;
 
-    int height = top + text_lines * lh + lh + lh + 14;
+    if(width < 160) width = 160;
+    if(width > max_box) width = max_box;
 
-    static sap_object root, lines[MAX_LINES], btns[MAX_BUTTONS];
-    static char       line_text[MAX_LINES][128];
+    int bw = 80;
+
+    if(button_count * (bw + 10) - 10 + 16 > width) bw = (width - 16 + 10) / button_count - 10;
+    if(bw < 40) bw = 40;
+
+    /* The vertical layout, in the tree's coordinates (children draw at the box origin + 8 across
+     * and the title strip + 10 down): a 4-pixel gap, the text block, a 10-pixel gap, the buttons,
+     * and a 10-pixel bottom margin. The box also holds the title strip dialog_draw reserves. */
+    int top   = 4;
+    int block = count * lh;
+
+    if(icon_size > block) block = icon_size;
+
+    int buttons_y = top + block + 10;
+    int height    = lh + 10 + buttons_y + lh + 4 + 10;
+
+    static sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
+    static char       line_text[ALERT_MAX_LINES][128];
     static char       btn_text[MAX_BUTTONS][32];
 
     memset(&root, 0, sizeof(root));
     root.kind = SAP_OBJ_BOX;
-    root.w    = WIDTH;
+    root.w    = width;
     root.h    = height;
 
     sap_object *prev = NULL;
 
+    for(int line = 0; line < count; line++)
     {
-        const char *start = text;
-        int         line  = 0;
+        size_t len = wrapped[line].len;
 
-        for(const char *s = text;; s++)
+        if(len >= sizeof(line_text[0])) len = sizeof(line_text[0]) - 1;
+
+        memcpy(line_text[line], text + wrapped[line].off, len);
+        line_text[line][len] = 0;
+
+        /* A cut line draws "..." after its text. */
+        if(wrapped[line].more && len + 3 < sizeof(line_text[0]))
         {
-            if(*s == '\n' || *s == 0)
-            {
-                if(line >= MAX_LINES) break;
-
-                size_t len = (size_t)(s - start);
-                if(len >= sizeof(line_text[0])) len = sizeof(line_text[0]) - 1;
-                memcpy(line_text[line], start, len);
-                line_text[line][len] = 0;
-
-                memset(&lines[line], 0, sizeof(lines[line]));
-                lines[line].kind = SAP_OBJ_TEXT;
-                lines[line].x    = 16;
-                lines[line].y    = top + line * lh;
-                lines[line].h    = lh;
-                lines[line].text = line_text[line];
-
-                lines[line].next = NULL;
-                if(prev) prev->next = &lines[line]; else root.child = &lines[line];
-                root.last = &lines[line];
-                prev = &lines[line];
-
-                line++;
-                if(*s == 0) break;
-                start = s + 1;
-            }
+            memcpy(line_text[line] + len, "...", 3);
+            line_text[line][len + 3] = 0;
         }
+
+        memset(&lines_obj[line], 0, sizeof(lines_obj[line]));
+        lines_obj[line].kind = SAP_OBJ_TEXT;
+        lines_obj[line].x    = text_x;
+        lines_obj[line].y    = top + line * lh;
+        lines_obj[line].h    = lh;
+        lines_obj[line].text = line_text[line];
+
+        lines_obj[line].next = NULL;
+        if(prev) prev->next = &lines_obj[line]; else root.child = &lines_obj[line];
+        root.last = &lines_obj[line];
+        prev = &lines_obj[line];
     }
 
     {
         const char *start = buttons;
         int         btn   = 0;
-        int         total_width = button_count * 90;
-        int         bx = (WIDTH - total_width) / 2;
+        int         total = button_count * (bw + 10) - 10;
+        int         bx    = (width - total) / 2;
 
         for(const char *s = buttons;; s++)
         {
@@ -2256,9 +2317,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
                 btns[btn].kind  = SAP_OBJ_BUTTON;
                 btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
                 if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
-                btns[btn].x     = bx + btn * 90;
-                btns[btn].y     = height - 10 - (lh + 4);
-                btns[btn].w     = 80;
+                btns[btn].x     = bx + btn * (bw + 10);
+                btns[btn].y     = buttons_y;
+                btns[btn].w     = bw;
                 btns[btn].h     = lh + 4;
                 btns[btn].text  = btn_text[btn];
                 btns[btn].value = (uintptr_t)btn;
@@ -2275,7 +2336,24 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         }
     }
 
-    return dialog_run(p, &root);
+    /* The icon draws after the tree, centred on the text block, through the dialog's decoration. */
+    static alert_icon_decor decor;
+
+    decor.icon        = icon_size ? icon : 0;
+    decor.x           = 16;
+    decor.y           = top + (block - icon_size) / 2;
+    decor.size        = icon_size;
+    decor.line_height = lh;
+
+    p->dialog_decor     = alert_decor_draw;
+    p->dialog_decor_ctx = &decor;
+
+    int result = dialog_run(p, &root);
+
+    p->dialog_decor     = NULL;
+    p->dialog_decor_ctx = NULL;
+
+    return result;
 }
 
 /* ----- Resources (D344): the program's .rsrc and .icon sections, read in place from its loaded image. */

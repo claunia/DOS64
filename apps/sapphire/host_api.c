@@ -34,7 +34,13 @@
 
 #include <sapphire/sapphire.h>
 
+#include "alert.h"
 #include "host.h"
+
+/* The host's alert icon ids must stay the SDK's SAP_ICON_*, or a program's icon draws as another. */
+_Static_assert(SAP_ICON_NOTE == ALERT_ICON_NOTE, "alert icon ids must match the SDK's SAP_ICON_*");
+_Static_assert(SAP_ICON_READ == ALERT_ICON_READ, "alert icon ids must match the SDK's SAP_ICON_*");
+_Static_assert(SAP_ICON_STOP == ALERT_ICON_STOP, "alert icon ids must match the SDK's SAP_ICON_*");
 
 /* ----- Screen. */
 

@@ -37,3 +37,10 @@ dos64_add_unit_test(theme_ini_tests SOURCES theme_ini_tests.cpp
                     LIBRARIES dos64_sapphire)
 target_include_directories(theme_ini_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+
+# The host's alert layout: alert.c's wrap against a fake measurer, and the icon drawn on a test surface.
+dos64_add_unit_test(alert_tests SOURCES alert_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/alert.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(alert_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
