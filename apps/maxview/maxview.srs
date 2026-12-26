@@ -396,3 +396,26 @@ BEGIN
     BUTTON 174,134,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 254,134,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Configure Application dialog: the name line (value 621), the Takes parameters check (622), the
+; icon-set list (its lines and sap_list, with its painter, patched in) and the eight document fields
+; are patched in, and Remove's disabled state too. The host never draws a field's text, so the fields'
+; labels only identify them for the program; their maximum (3) comes from the resource and may repeat.
+DIALOG 119
+BEGIN
+    BOX 0,0,418,250,"Configure Application"
+    TEXT 16,14,0,16,"",621
+    CHECK 168,40,180,16,"&Takes parameters",622,SELECTABLE
+    LIST 16,66,234,132,SELECTABLE
+    FIELD 264,66,60,20,3,"&Documents:",SELECTABLE
+    FIELD 344,88,60,20,3,"Document 2",SELECTABLE
+    FIELD 344,110,60,20,3,"Document 3",SELECTABLE
+    FIELD 344,132,60,20,3,"Document 4",SELECTABLE
+    FIELD 344,154,60,20,3,"Document 5",SELECTABLE
+    FIELD 344,176,60,20,3,"Document 6",SELECTABLE
+    FIELD 344,198,60,20,3,"Document 7",SELECTABLE
+    FIELD 344,220,60,20,3,"Document 8",SELECTABLE
+    BUTTON 8,222,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 252,222,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 340,222,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
+END

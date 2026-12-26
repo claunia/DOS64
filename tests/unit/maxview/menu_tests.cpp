@@ -259,7 +259,9 @@ TEST(MaxviewMenu, ViewMenuHasTheIconsItem)
 }
 
 /* ----- The DIALOG resources: their controls' values identify them when the code patches states (res.h),
- * so they must be unique within each dialog, and the MV_PREF_* constants must match the script. */
+ * so they must be unique within each dialog and never match a field's maximum length (a field keeps its
+ * maximum in value until the program patches in its sap_field, and is found by label or kind instead);
+ * and the MV_PREF_* constants must match the script. */
 
 struct DlgControl
 {
@@ -380,15 +382,30 @@ TEST(MaxviewMenu, DialogValuesUnique)
 
     for(auto &dlg : dialogs)
     {
-        std::map<int, int> seen;
+        std::map<int, int> seen;       /* values the code looks up with mv_find(): must be unique */
+        std::map<int, int> field_max; /* a field's maximum length: not an identifier */
 
         for(const DlgControl &c : dlg.second)
         {
             if(c.value < 0) continue;
+
+            /* Fields are found by label or kind, never by their maximum, so maximums may repeat among
+             * themselves; what must not happen is a looked-up value matching a field's maximum, which
+             * would make mv_find() return the field instead of the control meant. */
+            if(c.statement == "FIELD")
+            {
+                field_max[c.value]++;
+                continue;
+            }
+
             seen[c.value]++;
             EXPECT_EQ(seen[c.value], 1) << "dialog " << dlg.first << ": value " << c.value << " used "
                                         << seen[c.value] << " times (" << c.statement << ")";
         }
+
+        for(auto &f : field_max)
+            EXPECT_EQ(seen.count(f.first), 0u) << "dialog " << dlg.first << ": value " << f.first
+                                               << " is both a control's value and a field's maximum";
     }
 }
 
