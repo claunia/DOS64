@@ -3017,6 +3017,8 @@ into.
       the text in the same colour instead of applying the theme's title pattern
 - [ ] A running MAXVIEW keeps the theme it read at startup: a change CONFIGURE makes to SAPPHIRE.INI applies to
       the programs started after it, but MAXVIEW's self-drawn windows keep their old theme until the next start
+- [ ] Applying a theme does not reach every open window and application on the spot: what is already open keeps
+      the theme it had until it is restarted
 - [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
