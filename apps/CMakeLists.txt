@@ -253,7 +253,7 @@ if(DOS64_BUILD_SDK)
     # Sapphire's accessories, .ACC files in \DOS64\SAPPHIRE that SAPPHIRE.EXE loads and offers in every program's
     # menu (D343). They are built like .APP files, with the sapphire PE subsystem (5341h), and COMMAND.COM does not
     # run them.
-    foreach(acc calc clock)
+    foreach(acc calc clock clipdemo)
         string(TOUPPER ${acc} ACC_NAME)
         dos64_add_sdk_program(sapphire-${acc} "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/${acc}" ${ACC_NAME}.ACC)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/sapphire-${acc}/${ACC_NAME}.ACC"
