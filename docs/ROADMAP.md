@@ -2709,7 +2709,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       bindings return what its `.SRS` script compiled in; the image base reaches the handlers through
       `host_program`; icons come at the size asked for; each handler with its host unit tests, and a program run on
       a booted VM showing its resources loading
-- [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
+- [x] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
       in every program's menu; the clipboard holds the same information in several formats at once when copied, so
       that when pasted the receiving application picks the best format it supports (for example, copying a hyperlink
       that pastes as simple text in a notepad, as rich text in a word processor, and as a clickable link in a
