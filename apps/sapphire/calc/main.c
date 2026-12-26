@@ -21,7 +21,7 @@
  * @brief Sapphire's Calculator accessory (CALC.ACC): a standalone Sapphire program with the ViewMAX calculator's
  *        layout and arithmetic (D343).
  *
- * The calculator draws itself on the Sapphire screen with sap_draw_* calls and runs its own event loop with
+ * The calculator draws itself in a Sapphire window with sap_draw_* calls and runs its own event loop with
  * sap_event_wait. SAPPHIRE.EXE loads it at startup and offers it in every program's menu (D343); run alone, it is a
  * normal Sapphire program.
  */
@@ -30,23 +30,25 @@
 #include <string.h>
 
 #include <dos64.h>
-#include <sapphire/sapphire.h>
 #include <sapphire/control.h>
 #include <sapphire/draw.h>
+#include <sapphire/sapphire.h>
+#include <sapphire/theme.h>
+#include <sapphire/window.h>
 
 #include "calc.h"
 
-/* ----- Layout (ViewMAX User Guide's chapter 6). */
+/* ----- Layout (ViewMAX User Guide's chapter 6), without the old self-drawn title (D402). */
 
 #define CALC_W  200
-#define CALC_H  280
+#define CALC_H  258
 
 #define VALUE_X  10
-#define VALUE_Y  40
+#define VALUE_Y  18
 #define VALUE_W  180
 #define VALUE_H  20
 
-#define BTN_Y0   80
+#define BTN_Y0   58
 #define BTN_DY   36
 #define BTN_H    24
 
@@ -57,7 +59,7 @@ typedef struct
     const char *label;
     int         key;
     int         column, row, span;
-    bool        digit;  ///< White; the others are cyan.
+    bool        digit;  ///< Paper; the others use the face's foreground.
 } calc_button;
 
 static const calc_button buttons[] = {
@@ -93,10 +95,12 @@ static const calc_button buttons[] = {
 
 static sap_handle  *the_sap;
 static sap_surface *the_screen;
+static sap_window  *the_window;
+static sap_rect     window_rect;
 static int          line_h = 16;  ///< The system font's line height, queried at startup (D269).
 static calc         the_calc;
-static int          origin_x, origin_y;  ///< The calculator's top-left on screen.
-static int          screen_w, screen_h;
+static int          origin_x, origin_y;  ///< The calculator's top-left in desktop coordinates.
+static int          screen_w;
 
 /* ----- The menu bar: File/Exit. */
 
@@ -154,55 +158,78 @@ static sap_rect button_rect(const calc_button *b)
     return (sap_rect){origin_x + x, origin_y + BTN_Y0 + BTN_DY * b->row, width, BTN_H};
 }
 
+/** The window's content in desktop coordinates, and the fixed layout's origin centred in it. */
+static bool content_area(sap_rect *content)
+{
+    sap_rect c = sap_window_content(the_sap, the_window);
+
+    if(c.w <= 0 || c.h <= 0) return false;
+
+    *content = (sap_rect){window_rect.x + c.x, window_rect.y + c.y, c.w, c.h};
+    origin_x = content->x + (content->w > CALC_W ? (content->w - CALC_W) / 2 : 0);
+    origin_y = content->y + (content->h > CALC_H ? (content->h - CALC_H) / 2 : 0);
+    return true;
+}
+
 static void draw_calculator(void)
 {
-    sap_handle  *h = the_sap;
-    sap_surface *s = the_screen;
-    char         text[32];
+    sap_handle      *h     = the_sap;
+    sap_surface     *s     = the_screen;
+    const sap_theme *theme = sap_theme_get(h);
+    sap_rect         content;
+    char             text[32];
 
-    /* The calculator's body. */
-    sap_draw_fill(h, s, (sap_rect){origin_x, origin_y, CALC_W, CALC_H}, SAP_LIGHT_BLUE);
-    sap_draw_frame(h, s, (sap_rect){origin_x, origin_y, CALC_W, CALC_H}, 2, SAP_BLACK);
+    if(!theme || !content_area(&content)) return;
 
-    /* The title. */
-    sap_draw_fill(h, s, (sap_rect){origin_x + 2, origin_y + 2, CALC_W - 4, 20}, SAP_BLUE);
-    sap_draw_text(h, s, NULL, origin_x + 8, origin_y + 2 + (20 - line_h) / 2, "Calculator", 10, SAP_WHITE, SAP_BLUE);
+    sap_draw_set_window(h, the_window);
+    sap_draw_fill(h, s, content, theme->paper);
+
+    /* The calculator's body; the host draws the window's frame and title. */
+    sap_rect body = {origin_x, origin_y, CALC_W, CALC_H};
+    sap_draw_fill(h, s, body, theme->face_bg);
+    sap_draw_frame(h, s, body, 1, theme->text);
 
     /* The value window: the value at its right, an m at its left when the memory holds one. */
     sap_rect value = {origin_x + VALUE_X, origin_y + VALUE_Y, VALUE_W, VALUE_H};
-    sap_draw_fill(h, s, value, SAP_YELLOW);
-    sap_draw_frame(h, s, value, 1, SAP_BLACK);
+    sap_draw_fill(h, s, value, theme->paper);
+    sap_draw_frame(h, s, value, 1, theme->text);
 
     calc_display(&the_calc, text, sizeof(text));
     int text_w = 0;
     sap_draw_text_measure(h, NULL, text, strlen(text), &text_w, NULL);
     sap_draw_text(h, s, NULL, value.x + value.w - 4 - text_w, value.y + (VALUE_H - line_h) / 2, text, strlen(text),
-                  SAP_BLACK, SAP_YELLOW);
+                  theme->text, theme->paper);
 
     if(calc_memory(&the_calc))
-        sap_draw_text(h, s, NULL, value.x + 4, value.y + (VALUE_H - line_h) / 2, "m", 1, SAP_BLACK, SAP_YELLOW);
+        sap_draw_text(h, s, NULL, value.x + 4, value.y + (VALUE_H - line_h) / 2, "m", 1, theme->text, theme->paper);
 
     /* The buttons. */
     for(int i = 0; i < BUTTONS; i++)
     {
-        sap_rect r = button_rect(&buttons[i]);
-        int      n = (int)strlen(buttons[i].label);
-        int      label_w = 0;
+        sap_rect   r       = button_rect(&buttons[i]);
+        sap_colour bg      = buttons[i].digit ? theme->paper : theme->face_fg;
+        int        n       = (int)strlen(buttons[i].label);
+        int        label_w = 0;
 
-        sap_draw_fill(h, s, r, buttons[i].digit ? SAP_WHITE : SAP_LIGHT_CYAN);
-        sap_draw_frame(h, s, r, 1, SAP_BLACK);
+        sap_draw_fill(h, s, r, bg);
+        sap_draw_frame(h, s, r, 1, theme->text);
         sap_draw_text_measure(h, NULL, buttons[i].label, (size_t)n, &label_w, NULL);
         sap_draw_text(h, s, NULL, r.x + (r.w - label_w) / 2, r.y + (BTN_H - line_h) / 2, buttons[i].label, (size_t)n,
-                      SAP_BLACK, buttons[i].digit ? SAP_WHITE : SAP_LIGHT_CYAN);
+                      theme->text, bg);
     }
 
-    sap_draw_flush(h, (sap_rect){origin_x, origin_y, CALC_W, CALC_H});
+    sap_draw_flush(h, content);
+    sap_draw_clear_window(h);
 }
 
 /* ----- Event handling. */
 
 static void press_button(int x, int y)
 {
+    sap_rect content;
+
+    if(!content_area(&content) || !sap_rect_contains(content, x, y)) return;
+
     for(int i = 0; i < BUTTONS; i++)
     {
         sap_rect r = button_rect(&buttons[i]);
@@ -236,19 +263,35 @@ int app_main(const sap_host_api *api)
     /* The system font's line height; text uses the default font, never an uploaded one (D269). */
     sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
 
-    /* Centre the calculator on the screen. */
-    screen_w = 640;
-    screen_h = 480;
-    origin_x = (screen_w - CALC_W) / 2;
-    origin_y = (screen_h - CALC_H) / 2;
+    /* Centre the calculator's window on the desktop. The host's frame and title take 20 pixels vertically and
+     * two horizontally (D402). */
+    sap_rect desktop = sap_desktop_rect(h);
+
+    if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
+
+    screen_w = desktop.w;
+    int w = CALC_W + 2, hgt = CALC_H + 20;
+
+    if(w > desktop.w) w = desktop.w;
+    if(hgt > desktop.h) hgt = desktop.h;
+
+    window_rect = (sap_rect){desktop.x + (desktop.w - w) / 2, desktop.y + (desktop.h - hgt) / 2, w, hgt};
+    the_window  = sap_window_create(h, window_rect, "Calculator");
+
+    if(!the_window)
+    {
+        sap_exit(h);
+        return 1;
+    }
 
     calc_init(&the_calc);
     build_menu();
     sap_menu_bar_set(h, &menu_root);
+    sap_window_show(h, the_window, true);
 
-    /* Clear the screen and draw. */
-    sap_draw_fill(h, the_screen, (sap_rect){0, 0, screen_w, screen_h}, SAP_CYAN);
     draw_calculator();
+
+    bool mouse_down = false;
 
     /* The event loop (D404). */
     for(bool running = true; running;)
@@ -280,12 +323,29 @@ int app_main(const sap_host_api *api)
             }
 
             case SAP_EVENT_MOUSE:
-                if(e.buttons & SAP_MOUSE_LEFT)
-                    press_button(e.x, e.y);
+            {
+                bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                if(e.window == the_window && down && !mouse_down) press_button(e.x, e.y);
+
+                mouse_down = down;
+                break;
+            }
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_TOPPED:
+                if(e.window == the_window && e.rect.w > 0 && e.rect.h > 0) window_rect = e.rect;
+
+                draw_calculator();
                 break;
 
             case SAP_EVENT_REDRAW:
                 draw_calculator();
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == the_window) running = false;
                 break;
 
             default:
@@ -293,6 +353,7 @@ int app_main(const sap_host_api *api)
         }
     }
 
+    sap_window_destroy(h, the_window);
     sap_exit(h);
     return 0;
 }
