@@ -23,8 +23,9 @@
  * Its desktop shows the drives and folders in two windows; File's Exit leaves it. The menu bar is a tree of
  * sap_object's (D344, D402) that the host reads in this program's memory (D403) and draws; menu picks arrive as
  * SAP_EVENT_MENU through sap_event_wait (D404). The windows are the host's (D253): it draws their frames, tracks
- * their drags and sends their events, and this program draws only their panes' contents. Everything else — files,
- * settings, running programs — uses DOS64's syscalls directly.
+ * their drags and sends their events, and this program draws only their panes' contents. Sapphire programs are
+ * started with sap_exec (D343); everything else — files, settings, DOS programs through COMMAND.COM — uses
+ * DOS64's syscalls directly.
  */
 
 #include <ctype.h>
@@ -491,13 +492,15 @@ static void run(const char *folder, const char *command, bool wait)
     else
         snprintf(full, sizeof(full), "%s\\%s", folder, program);
 
-    /* A Sapphire program (.APP/.ACC) goes to SAPPHIRE.EXE; anything else to COMMAND.COM (D343). */
+    /* A Sapphire program (.APP/.ACC) is started by the host as its own coroutine, beside this one
+     *  (D343); anything else goes to COMMAND.COM. Sapphire programs take no parameters yet, so the
+     *  rest of the command line is left out. */
     const char *ext    = strrchr(full, '.');
     bool        sap    = ext && (!base_strcasecmp(ext, ".APP") || !base_strcasecmp(ext, ".ACC"));
     int64_t     result;
 
     if(sap)
-        result = dos64_exec("C:\\DOS64\\SAPPHIRE.EXE", full, NULL, 0);
+        result = sap_exec(the_sap, full);
     else
     {
         char cmd[2048 + 8];
@@ -514,8 +517,9 @@ static void run(const char *folder, const char *command, bool wait)
         sap_dialog_alert(the_sap, SAP_ICON_STOP, text, "&OK", 0);
     }
 
-    /* The program drew over the screen or changed the video mode; redraw the desktop. */
-    view_refresh_all(&desktop);
+    /* A DOS program drew over the screen or changed the video mode, so the folders are read again. A
+     *  Sapphire program draws its own windows, and the host repaints what it covered when it ends. */
+    if(!sap) view_refresh_all(&desktop);
 }
 
 /** Gives the input the double click speed @p speed, 1 slow to 5 fast. */
