@@ -519,6 +519,46 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
     return g_return_pointer;
 }
 
+const void *host_theme_get(void)
+{
+    record("host_theme_get", nullptr);
+    return g_return_pointer;
+}
+
+const char *host_theme_name(void)
+{
+    record("host_theme_name", nullptr);
+    return g_return_string;
+}
+
+bool host_theme_set(host_program *p, const void *theme, const char *name)
+{
+    record("host_theme_set", p);
+    g_call.ptrs = {theme, name};
+    return g_return_int != 0;
+}
+
+int host_theme_preset_count(void)
+{
+    record("host_theme_preset_count", nullptr);
+    return g_return_int;
+}
+
+const char *host_theme_preset_name(int index)
+{
+    record("host_theme_preset_name", nullptr);
+    g_call.ints = {index};
+    return g_return_string;
+}
+
+bool host_theme_preset(int index, void *theme)
+{
+    record("host_theme_preset", nullptr);
+    g_call.ints = {index};
+    g_call.ptrs = {theme};
+    return g_return_int != 0;
+}
+
 }  // extern "C"
 
 namespace
@@ -912,6 +952,88 @@ TEST_F(HostApiTest, TextAttrLayoutMatchesBetweenSdkAndHost)
 
     for(unsigned long i = 0; i < sap_attr_lib_constant_count; i++)
         EXPECT_EQ(sap_attr_lib_constants[i], sap_attr_sdk_constants[i]) << "constant " << i;
+}
+
+/* ----- The mirrored sap_theme layout (D403): the SDK header against the host's private one. */
+
+extern "C"
+{
+    extern const unsigned long sap_theme_lib_size;
+    extern const unsigned long sap_theme_lib_offsets[];
+    extern const unsigned long sap_theme_lib_offset_count;
+    extern const unsigned long sap_theme_lib_constants[];
+    extern const unsigned long sap_theme_lib_constant_count;
+    extern const unsigned long sap_theme_sdk_size;
+    extern const unsigned long sap_theme_sdk_offsets[];
+    extern const unsigned long sap_theme_sdk_offset_count;
+    extern const unsigned long sap_theme_sdk_constants[];
+    extern const unsigned long sap_theme_sdk_constant_count;
+}
+
+TEST_F(HostApiTest, ThemeLayoutMatchesBetweenSdkAndHost)
+{
+    ASSERT_EQ(sap_theme_lib_offset_count, sap_theme_sdk_offset_count);
+    ASSERT_EQ(sap_theme_lib_constant_count, sap_theme_sdk_constant_count);
+
+    EXPECT_EQ(sap_theme_lib_size, sap_theme_sdk_size) << "the mirrored struct's size";
+
+    for(unsigned long i = 0; i < sap_theme_lib_offset_count; i++)
+        EXPECT_EQ(sap_theme_lib_offsets[i], sap_theme_sdk_offsets[i]) << "field offset " << i;
+
+    for(unsigned long i = 0; i < sap_theme_lib_constant_count; i++)
+        EXPECT_EQ(sap_theme_lib_constants[i], sap_theme_sdk_constants[i]) << "constant " << i;
+}
+
+TEST_F(HostApiTest, ThemeGetReturnsTheLivePointer)
+{
+    g_return_pointer = (void *)0x1234;
+
+    const sap_theme *t = api.theme_get(api.ctx);
+    EXPECT_EQ(g_call.name, "host_theme_get");
+    EXPECT_EQ(t, (const sap_theme *)0x1234);
+}
+
+TEST_F(HostApiTest, ThemeNameReturnsTheSelectorName)
+{
+    g_return_string = "FreeGEM";
+
+    EXPECT_STREQ(api.theme_name(api.ctx), "FreeGEM");
+    EXPECT_EQ(g_call.name, "host_theme_name");
+}
+
+TEST_F(HostApiTest, ThemeSetPassesThemeAndNameThrough)
+{
+    sap_theme t{};
+
+    g_return_int = 1;
+    EXPECT_TRUE(api.theme_set(api.ctx, &t, "Custom"));
+    EXPECT_EQ(g_call.name, "host_theme_set");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ptrs[0], &t);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "Custom");
+}
+
+TEST_F(HostApiTest, ThemePresetCountAndName)
+{
+    g_return_int = 10;
+    EXPECT_EQ(api.theme_preset_count(api.ctx), 10);
+    EXPECT_EQ(g_call.name, "host_theme_preset_count");
+
+    g_return_string = "Sunset";
+    EXPECT_STREQ(api.theme_preset_name(api.ctx, 9), "Sunset");
+    EXPECT_EQ(g_call.name, "host_theme_preset_name");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{9}));
+}
+
+TEST_F(HostApiTest, ThemePresetWritesIntoTheProgramsMemory)
+{
+    sap_theme t{};
+
+    g_return_int = 1;
+    EXPECT_TRUE(api.theme_preset(api.ctx, 3, &t));
+    EXPECT_EQ(g_call.name, "host_theme_preset");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{3}));
+    EXPECT_EQ(g_call.ptrs[0], &t);
 }
 
 TEST_F(HostApiTest, BitmapUploadFlattensTheStruct)

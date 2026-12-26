@@ -227,6 +227,16 @@ extern "C"
      */
     bool host_theme_set(host_program *p, const void *theme, const char *name);
 
+    /** The number of built-in theme presets. */
+    int host_theme_preset_count(void);
+
+    /** Preset @p index's name, or NULL when out of range. */
+    const char *host_theme_preset_name(int index);
+
+    /** Gives @p theme (a sap_theme in the program's memory, D403) preset @p index's colours and patterns;
+     *  false when out of range. */
+    bool host_theme_preset(int index, void *theme);
+
 #ifdef __cplusplus
 }
 #endif

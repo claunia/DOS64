@@ -169,6 +169,43 @@ extern "C"
         uint16_t codepage;   ///< The code page for the encoding; 0: 437, the system's default.
     } sap_text_attr;
 
+    /* ----- The system theme (D269), mirroring the host's own sap_theme field for field. */
+
+    /** The built-in theme presets, in the order the Color Schemes dialog lists them. */
+    #define SAP_THEME_PRESET_DEFAULT    0 ///< The default theme; the same scheme as DR DOS 6's Color set.
+    #define SAP_THEME_PRESET_FREEGEM    1 ///< FreeGEM/OpenGEM's classic look.
+    #define SAP_THEME_PRESET_MONOCHROME 2 ///< DR DOS 6's eight colour sets.
+    #define SAP_THEME_PRESET_COLOR      3
+    #define SAP_THEME_PRESET_LCD_PLASMA 4
+    #define SAP_THEME_PRESET_BRIGHT     5
+    #define SAP_THEME_PRESET_PASTEL     6
+    #define SAP_THEME_PRESET_PASTURE    7
+    #define SAP_THEME_PRESET_TRAD       8
+    #define SAP_THEME_PRESET_SUNSET     9
+    #define SAP_THEME_PRESET_COUNT      10
+
+    /** The colours and patterns things are drawn with, which the themes change (D269). One theme is chosen
+     *  for the whole of DOS64 and used by every program. The host reads this struct in the program's memory
+     *  (D403), so it mirrors the host's own sap_theme field for field. */
+    typedef struct
+    {
+        sap_colour  text, paper;
+        sap_colour  mnemonic;
+        sap_colour  highlight, shadow;
+        sap_pattern desktop_pattern;
+        sap_colour  desktop_fg, desktop_bg;
+        sap_pattern face_pattern;
+        sap_colour  face_fg, face_bg;
+        sap_pattern title_pattern;
+        sap_colour  title_fg, title_bg;
+        sap_pattern inactive_pattern;
+        sap_colour  inactive_fg, inactive_bg;
+        sap_pattern info_pattern;
+        sap_colour  info_fg, info_bg;
+        sap_pattern track_pattern;
+        sap_colour  track_fg, track_bg;
+    } sap_theme;
+
     /**
      * The host's function table (D343, D402, D403). SAPPHIRE.EXE fills this in and passes it to the .APP's entry
      * point. The bindings call through it; the host carries each call out with the components of lib/sapphire.
@@ -300,6 +337,28 @@ extern "C"
         /** Measures text with @p attr's attributes (NULL: the defaults): the block's extent. */
         void (*draw_text_measure_ex)(void *ctx, sap_font *font, const char *text, size_t length, int *w, int *height,
                                      const sap_text_attr *attr);
+
+        /* ----- The system theme (D269), appended so older programs' tables keep their layout. */
+
+        /** The system theme, as a live pointer the program reads in its own address space (D343, D403). */
+        const sap_theme *(*theme_get)(void *ctx);
+
+        /** The system theme's selector name, as SAPPHIRE.INI gives it: a preset's name, or "Custom". */
+        const char *(*theme_name)(void *ctx);
+
+        /** Sets the system theme to @p theme (read in the program's memory, D403) under the selector name
+         *  @p name, and persists it to SAPPHIRE.INI. Returns false when the file could not be written. */
+        bool (*theme_set)(void *ctx, const sap_theme *theme, const char *name);
+
+        /** The number of built-in theme presets. */
+        int (*theme_preset_count)(void *ctx);
+
+        /** Preset @p index's name, or NULL when out of range. */
+        const char *(*theme_preset_name)(void *ctx, int index);
+
+        /** Gives @p theme preset @p index's colours and patterns, written into the program's memory (D403);
+         *  false when out of range. */
+        bool (*theme_preset)(void *ctx, int index, sap_theme *theme);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

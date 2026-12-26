@@ -284,6 +284,21 @@ bool host_theme_set(host_program *p, const void *theme, const char *name)
     return theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
 }
 
+int host_theme_preset_count(void)
+{
+    return sap_theme_preset_count();
+}
+
+const char *host_theme_preset_name(int index)
+{
+    return sap_theme_preset_name(index);
+}
+
+bool host_theme_preset(int index, void *theme)
+{
+    return sap_theme_preset(index, (sap_theme *)theme);
+}
+
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
                                const char *sapphire_dir, int scale, const void *image_base)

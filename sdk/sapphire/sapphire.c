@@ -23,6 +23,7 @@
 
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
+#include <sapphire/theme.h>
 
 /** The colours, as the components define them; the bindings give them to programs. */
 const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
@@ -497,4 +498,40 @@ sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height)
 {
     if(!h || !h->api->resource_icon) return NULL;
     return h->api->resource_icon(h->api->ctx, icon_id, width, height);
+}
+
+const sap_theme *sap_theme_get(sap_handle *h)
+{
+    if(!h || !h->api->theme_get) return NULL;
+    return h->api->theme_get(h->api->ctx);
+}
+
+const char *sap_theme_name(sap_handle *h)
+{
+    if(!h || !h->api->theme_name) return NULL;
+    return h->api->theme_name(h->api->ctx);
+}
+
+bool sap_theme_set(sap_handle *h, const sap_theme *theme, const char *name)
+{
+    if(!h || !h->api->theme_set) return false;
+    return h->api->theme_set(h->api->ctx, theme, name);
+}
+
+int sap_theme_preset_count(sap_handle *h)
+{
+    if(!h || !h->api->theme_preset_count) return 0;
+    return h->api->theme_preset_count(h->api->ctx);
+}
+
+const char *sap_theme_preset_name(sap_handle *h, int index)
+{
+    if(!h || !h->api->theme_preset_name) return NULL;
+    return h->api->theme_preset_name(h->api->ctx, index);
+}
+
+bool sap_theme_preset(sap_handle *h, int index, sap_theme *theme)
+{
+    if(!h || !h->api->theme_preset) return false;
+    return h->api->theme_preset(h->api->ctx, index, theme);
 }

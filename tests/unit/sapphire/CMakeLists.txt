@@ -25,6 +25,7 @@ target_include_directories(sapphire_tests PRIVATE "${PROJECT_SOURCE_DIR}/lib/sap
 # attr_layout_lib.c and attr_layout_sdk.c export the host's and the SDK's sap_text_attr layouts for the
 # mirror test, so the two headers cannot drift apart unnoticed (D403).
 dos64_add_unit_test(host_api_tests SOURCES host_api_tests.cpp attr_layout_lib.c attr_layout_sdk.c
+                    theme_layout_lib.c theme_layout_sdk.c
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/host_api.c")
 target_include_directories(host_api_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                            "${PROJECT_SOURCE_DIR}/apps/sapphire"

@@ -389,6 +389,43 @@ static sap_bitmap *api_resource_icon(void *ctx, int icon_id, int width, int heig
     return (sap_bitmap *)host_resource_icon((host_program *)ctx, icon_id, width, height);
 }
 
+/* ----- The system theme (D269). */
+
+static const sap_theme *api_theme_get(void *ctx)
+{
+    (void)ctx;
+    return (const sap_theme *)host_theme_get();
+}
+
+static const char *api_theme_name(void *ctx)
+{
+    (void)ctx;
+    return host_theme_name();
+}
+
+static bool api_theme_set(void *ctx, const sap_theme *theme, const char *name)
+{
+    return host_theme_set((host_program *)ctx, theme, name);
+}
+
+static int api_theme_preset_count(void *ctx)
+{
+    (void)ctx;
+    return host_theme_preset_count();
+}
+
+static const char *api_theme_preset_name(void *ctx, int index)
+{
+    (void)ctx;
+    return host_theme_preset_name(index);
+}
+
+static bool api_theme_preset(void *ctx, int index, sap_theme *theme)
+{
+    (void)ctx;
+    return host_theme_preset(index, theme);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -468,4 +505,11 @@ void host_api_init(sap_host_api *api, void *ctx)
 
     api->draw_text_ex         = api_draw_text_ex;
     api->draw_text_measure_ex = api_draw_text_measure_ex;
+
+    api->theme_get          = api_theme_get;
+    api->theme_name         = api_theme_name;
+    api->theme_set          = api_theme_set;
+    api->theme_preset_count = api_theme_preset_count;
+    api->theme_preset_name  = api_theme_preset_name;
+    api->theme_preset       = api_theme_preset;
 }
