@@ -117,6 +117,32 @@ TEST(SapphireThemePresets, OutOfRangeIsRefused)
     EXPECT_FALSE(sap_theme_preset(SAP_THEME_PRESET_DEFAULT, nullptr));
 }
 
+TEST(SapphireThemePresets, FindByName)
+{
+    EXPECT_EQ(sap_theme_preset_find("Default"), SAP_THEME_PRESET_DEFAULT);
+    EXPECT_EQ(sap_theme_preset_find("freegem"), SAP_THEME_PRESET_FREEGEM);
+    EXPECT_EQ(sap_theme_preset_find("LCD/PLASMA"), SAP_THEME_PRESET_LCD_PLASMA);
+    EXPECT_EQ(sap_theme_preset_find("Sunset"), SAP_THEME_PRESET_SUNSET);
+    EXPECT_EQ(sap_theme_preset_find("NoSuchTheme"), -1);
+    EXPECT_EQ(sap_theme_preset_find(""), -1);
+    EXPECT_EQ(sap_theme_preset_find(nullptr), -1);
+}
+
+TEST(SapphireThemePresets, EqualComparesEveryField)
+{
+    sap_theme a = sap_theme_default();
+    sap_theme b = sap_theme_default();
+
+    EXPECT_TRUE(sap_theme_equal(&a, &b));
+
+    b.track_bg = (sap_colour){0x00, 0x00, 0x00, 0xFF};
+    EXPECT_FALSE(sap_theme_equal(&a, &b));
+
+    b = a;
+    b.title_pattern.rows[3] ^= 0xFF;
+    EXPECT_FALSE(sap_theme_equal(&a, &b));
+}
+
 TEST(SapphireThemePresets, DefaultPresetIsTheDefaultTheme)
 {
     sap_theme t;

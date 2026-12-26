@@ -40,7 +40,6 @@
 #include "host.h"
 
 #define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
-#define SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
 
 /** Fills the API table with the host's functions; defined in host_api.c. */
 extern void host_api_init(sap_host_api *api, void *ctx);

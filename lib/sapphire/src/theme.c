@@ -21,6 +21,46 @@
 
 #include "sap_theme.h"
 
+static int hex_digit(char c)
+{
+    if(c >= '0' && c <= '9') return c - '0';
+    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+
+    return -1;
+}
+
+static char lower(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+}
+
+/** Case-insensitive equality. */
+static bool ci_equal(const char *a, const char *b)
+{
+    while(*a && *b)
+    {
+        if(lower(*a) != lower(*b)) return false;
+        a++;
+        b++;
+    }
+
+    return *a == *b;
+}
+
+/** Whether @p s begins with @p prefix, case-insensitively. */
+static bool ci_prefix(const char *s, const char *prefix)
+{
+    while(*prefix)
+    {
+        if(!*s || lower(*s) != lower(*prefix)) return false;
+        s++;
+        prefix++;
+    }
+
+    return true;
+}
+
 /* ----- GEM's dither patterns. */
 
 const sap_pattern *sap_theme_gem_pattern(int style)
@@ -322,47 +362,22 @@ int sap_theme_preset_match(const sap_theme *theme)
     return -1;
 }
 
-/* ----- Parsing and formatting the values. */
-
-static int hex_digit(char c)
+int sap_theme_preset_find(const char *name)
 {
-    if(c >= '0' && c <= '9') return c - '0';
-    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if(!name) return -1;
+
+    for(int i = 0; i < SAP_THEME_PRESET_COUNT; i++)
+        if(ci_equal(name, sap_theme_preset_name(i))) return i;
 
     return -1;
 }
 
-static char lower(char c)
+bool sap_theme_equal(const sap_theme *a, const sap_theme *b)
 {
-    return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+    return theme_equal(a, b);
 }
 
-/** Case-insensitive equality. */
-static bool ci_equal(const char *a, const char *b)
-{
-    while(*a && *b)
-    {
-        if(lower(*a) != lower(*b)) return false;
-        a++;
-        b++;
-    }
-
-    return *a == *b;
-}
-
-/** Whether @p s begins with @p prefix, case-insensitively. */
-static bool ci_prefix(const char *s, const char *prefix)
-{
-    while(*prefix)
-    {
-        if(!*s || lower(*s) != lower(*prefix)) return false;
-        s++;
-        prefix++;
-    }
-
-    return true;
-}
+/* ----- Parsing and formatting the values. */
 
 /** Parses six hex digits RRGGBB into @p out, opaque; false when malformed. */
 static bool parse_colour(const char *s, sap_colour *out)

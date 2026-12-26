@@ -116,6 +116,12 @@ extern "C"
      *  default theme and DR DOS 6's Color set are the same scheme, so a theme of either matches Default. */
     int sap_theme_preset_match(const sap_theme *theme);
 
+    /** The preset @p name names, case-insensitively, or -1 when it names none. */
+    int sap_theme_preset_find(const char *name);
+
+    /** Whether two themes agree in every field. */
+    bool sap_theme_equal(const sap_theme *a, const sap_theme *b);
+
     /**
      * Formats @p theme as SAPPHIRE.INI lines into @p out of @p size, each ending in CRLF: "Theme=name" when the
      * theme is exactly a preset, otherwise "Theme=Custom" and the eleven Theme.* keys. Returns the length that

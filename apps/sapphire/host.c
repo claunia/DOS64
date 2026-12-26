@@ -43,6 +43,7 @@
 #include "sap_resource.h"
 
 #include "host.h"
+#include "theme_ini.h"
 #include "input.h"
 #include "svg.h"
 
@@ -248,6 +249,41 @@ static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
     return font;
 }
 
+/* ----- The system theme (D269). */
+
+/** The theme the whole of DOS64 uses, and the selector name it was read or set under. */
+static sap_theme system_theme;
+static char      system_theme_name[32] = "Default";
+
+void host_theme_load(void)
+{
+    theme_ini_load(SAPPHIRE_INI, &system_theme, system_theme_name, sizeof(system_theme_name));
+}
+
+const void *host_theme_get(void)
+{
+    return &system_theme;
+}
+
+const char *host_theme_name(void)
+{
+    return system_theme_name;
+}
+
+bool host_theme_set(host_program *p, const void *theme, const char *name)
+{
+    const sap_theme *t = theme;
+
+    if(!t) return false;
+
+    system_theme = *t;
+    snprintf(system_theme_name, sizeof(system_theme_name), "%s", name && *name ? name : "Custom");
+
+    if(p) p->theme = *t;
+
+    return theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
+}
+
 host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
                                uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
                                const char *sapphire_dir, int scale, const void *image_base)
@@ -285,7 +321,10 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     p->screen.blue_shift  = blue_shift;
     p->screen.scale       = scale > 1 ? scale : 1;
 
-    p->theme = sap_theme_default();
+    /* The system theme, re-read from SAPPHIRE.INI on every program start, so a change CONFIGURE made to the
+     *  file applies to this program (D269). */
+    host_theme_load();
+    p->theme = system_theme;
     dos64_video_get_font(16, p->font_data);
     p->font = (sap_bitmap_font){16, p->font_data};
 

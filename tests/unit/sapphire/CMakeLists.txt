@@ -29,3 +29,10 @@ dos64_add_unit_test(host_api_tests SOURCES host_api_tests.cpp attr_layout_lib.c 
 target_include_directories(host_api_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                            "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+
+# The system theme as SAPPHIRE.INI keeps it: theme_ini.c against temporary files.
+dos64_add_unit_test(theme_ini_tests SOURCES theme_ini_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/theme_ini.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(theme_ini_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")

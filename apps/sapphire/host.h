@@ -34,6 +34,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** SAPPHIRE.INI, where the directory, the scale and the system theme are kept (D269, D343). */
+#define SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -201,6 +204,28 @@ extern "C"
 
     /** Runs an accessory .ACC by path, nested inside the current program. */
     void host_run_accessory(host_program *p, const char *path);
+
+    /* ----- The system theme (D269). */
+
+    /**
+     * Reads the theme from SAPPHIRE.INI into the host's system theme, with the selector name it was read
+     * under. Called on every program start, so a change CONFIGURE makes to the file applies to the next
+     * program; without the file, or without a Theme key in it, the theme is the default.
+     */
+    void host_theme_load(void);
+
+    /** The system theme, as a live pointer the program reads in its own address space (D343, D403). */
+    const void *host_theme_get(void);
+
+    /** The system theme's selector name, as SAPPHIRE.INI gives it: a preset's name, or "Custom". */
+    const char *host_theme_name(void);
+
+    /**
+     * Sets the system theme to @p theme (a sap_theme, read in the program's memory, D403) under the selector
+     * name @p name, changes the running program's theme with it, and persists it to SAPPHIRE.INI, keeping the
+     * file's other keys. Returns false when the file could not be written; the theme is set either way.
+     */
+    bool host_theme_set(host_program *p, const void *theme, const char *name);
 
 #ifdef __cplusplus
 }
