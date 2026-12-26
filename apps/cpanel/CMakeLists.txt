@@ -54,13 +54,28 @@ endif()
 
 set(cpanel_coff "${CMAKE_CURRENT_BINARY_DIR}/cpanel_res.obj")
 set(cpanel_header "${CMAKE_CURRENT_BINARY_DIR}/cpanel_res.h")
+set(cpanel_icons
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/nlsfunc.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/clock.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/mode.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/sysinfo.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/loader.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/installhw.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/net.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/serial.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/fdisk.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/vdm.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../icons/command.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/startup.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/theme.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/display.svg")
 
 add_custom_command(
     OUTPUT "${cpanel_coff}" "${cpanel_header}"
     COMMAND "${DOS64_SRSC}" "${CMAKE_CURRENT_SOURCE_DIR}/cpanel.srs"
             --coff "${cpanel_coff}"
             --header "${cpanel_header}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpanel.srs" "${DOS64_SRSC}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpanel.srs" "${DOS64_SRSC}" ${cpanel_icons}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Compiling CPANEL's resources"
     VERBATIM)

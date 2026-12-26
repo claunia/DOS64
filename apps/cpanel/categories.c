@@ -25,30 +25,33 @@
  */
 
 #include "cpanel.h"
+#include "cpanel_res.h"
 #include "display.h"
 #include "theme.h"
 
-#define CP_CATEGORY(name) {.name_id = (name), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
+#define CP_CATEGORY(name, icon) \
+    {.name_id = (name), .icon_res = (icon), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
 
 static const int theme_tabs[]   = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[] = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
 const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
-    [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL),
-    [CP_CATEGORY_TIME]     = CP_CATEGORY(CP_STR_CATEGORY_TIME),
-    [CP_CATEGORY_SCREEN]   = CP_CATEGORY(CP_STR_CATEGORY_SCREEN),
-    [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM),
-    [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER),
-    [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE),
-    [CP_CATEGORY_NETWORK]  = CP_CATEGORY(CP_STR_CATEGORY_NETWORK),
-    [CP_CATEGORY_SERIAL]   = CP_CATEGORY(CP_STR_CATEGORY_SERIAL),
-    [CP_CATEGORY_DISKS]    = CP_CATEGORY(CP_STR_CATEGORY_DISKS),
-    [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM),
-    [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND),
-    [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP),
+    [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL, SAPP_DATA_1),
+    [CP_CATEGORY_TIME]     = CP_CATEGORY(CP_STR_CATEGORY_TIME, SAPP_DATA_2),
+    [CP_CATEGORY_SCREEN]   = CP_CATEGORY(CP_STR_CATEGORY_SCREEN, SAPP_DATA_3),
+    [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM, SAPP_DATA_4),
+    [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
+    [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),
+    [CP_CATEGORY_NETWORK]  = CP_CATEGORY(CP_STR_CATEGORY_NETWORK, SAPP_DATA_7),
+    [CP_CATEGORY_SERIAL]   = CP_CATEGORY(CP_STR_CATEGORY_SERIAL, SAPP_DATA_8),
+    [CP_CATEGORY_DISKS]    = CP_CATEGORY(CP_STR_CATEGORY_DISKS, SAPP_DATA_9),
+    [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM, SAPP_DATA_10),
+    [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND, SAPP_DATA_11),
+    [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP, SAPP_DATA_12),
     [CP_CATEGORY_THEME] =
         {
                              .name_id   = CP_STR_CATEGORY_THEME,
+                             .icon_res  = SAPP_DATA_13,
                              .tab_count = 4,
                              .tab_rows  = 2,
                              .tab_ids   = theme_tabs,
@@ -64,6 +67,7 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
     [CP_CATEGORY_DISPLAY] =
         {
                              .name_id   = CP_STR_CATEGORY_DISPLAY,
+                             .icon_res  = SAPP_DATA_14,
                              .tab_count = 2,
                              .tab_ids   = display_tabs,
                              .w         = 480,

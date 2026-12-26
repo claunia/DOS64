@@ -108,3 +108,18 @@ BEGIN
 82 "Keep the firmware's mode (the default)" ; CP_STR_DISPLAY_RESOLUTION_KEEP
 83 "LOADER.INI could not be written." ; CP_STR_DISPLAY_RESOLUTION_SAVE_FAILED
 END
+
+DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page
+DATA  2 "../icons/clock.svg" ; Time
+DATA  3 "../icons/mode.svg" ; Screen
+DATA  4 "../icons/sysinfo.svg" ; System
+DATA  5 "icons/loader.svg" ; Loader
+DATA  6 "../icons/installhw.svg" ; Hardware
+DATA  7 "../icons/net.svg" ; Network
+DATA  8 "icons/serial.svg" ; Serial ports
+DATA  9 "../icons/fdisk.svg" ; Disks
+DATA 10 "../icons/vdm.svg" ; VDM
+DATA 11 "../icons/command.svg" ; COMMAND.COM
+DATA 12 "icons/startup.svg" ; Start-up
+DATA 13 "icons/theme.svg" ; Theme
+DATA 14 "icons/display.svg" ; Display

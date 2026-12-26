@@ -13500,7 +13500,10 @@ the mapped address space, as D403 says.
 All of CPANEL's user-visible text is in `cpanel.srs`'s STRINGTABLE 1, as the user asked for Sapphire applications:
 `strings.h` names the ids, `strings.c` loads them once through `sap_resource_string()`, and a host test checks the
 script's trailing names and numbers against the header so they cannot drift. Category descriptors carry string ids,
-not C text literals. HELP topics remain end-user documents, not dumps of these interface strings.
+not C text literals. HELP topics remain end-user documents, not dumps of these interface strings. The grid's fourteen
+category icons are SVG DATA resources: existing full-colour program art is reused where it matches the category, and
+CPANEL owns the five drawings for Loader, Serial ports, Start-up, Theme and Display. A host test checks every resource
+file and its category connection.
 
 Sapphire has no tab control. A category's tabs are therefore modal re-entry: a tab button returns its command from
 `sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds

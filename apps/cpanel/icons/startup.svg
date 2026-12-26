@@ -1,0 +1,37 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+The Start-up category's icon: the power symbol and a start arrow.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<radialGradient id="blue" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#2f6fd6"/><stop offset="1" stop-color="#143c8a"/></radialGradient>
+<radialGradient id="dark" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#5a6474"/><stop offset="0.55" stop-color="#1b2330"/><stop offset="1" stop-color="#06090d"/></radialGradient>
+<linearGradient id="green" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+</defs>
+<circle cx="15" cy="15" r="13.5" fill="url(#blue)" stroke="#0b2457" stroke-width="1.1"/>
+<circle cx="15" cy="15" r="11.8" fill="none" stroke="#ffffff" stroke-width="0.75" opacity="0.35"/>
+<circle cx="15" cy="15" r="10" fill="url(#dark)" stroke="#05070a" stroke-width="0.8"/>
+<path d="M9.2 9.2A7.6 7.6 0 1 0 20.8 9.2" fill="none" stroke="#f4f6f9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M15 5.8V14" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8.2 7.2A9.5 9.5 0 0 1 13 5.4" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="24" cy="24" r="6.5" fill="url(#green)" stroke="#1d6a10" stroke-width="1"/>
+<circle cx="24" cy="24" r="5.2" fill="none" stroke="#d6ffe4" stroke-width="0.55" opacity="0.55"/>
+<path d="M20.5 24H26.5M23.5 21L26.5 24L23.5 27" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
