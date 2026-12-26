@@ -119,6 +119,7 @@ struct host_program
 
     /* Window drag tracking (D402): moving or sizing a window by its title or size box. */
     sap_window  *drag_window;
+    bool         win_was_down;  ///< The left button at the last mouse event window_event saw (D253).
     int          drag_part;       ///< The sap_window_part being dragged.
     int          drag_start_x, drag_start_y;  ///< Where the drag started, in desktop coordinates.
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
@@ -1815,9 +1816,13 @@ static bool window_event(host_program *p, const sap_event *e)
 
     if(e->kind != SAP_EVENT_MOUSE) return false;
 
-    bool now_down = (e->buttons & SAP_MOUSE_LEFT) != 0;
-    bool is_press = !p->menu_was_down && now_down;
-    bool is_release = p->menu_was_down && !now_down;
+    /* The button transitions are tracked here, not with the menu's state: this runs first on every
+     * mouse event, so a drag it consumes still ends on its release (D253). */
+    bool now_down   = (e->buttons & SAP_MOUSE_LEFT) != 0;
+    bool is_press   = !p->win_was_down && now_down;
+    bool is_release = p->win_was_down && !now_down;
+
+    p->win_was_down = now_down;
 
     /* Continues a drag in progress. */
     if(p->drag_window && now_down)
@@ -2250,6 +2255,9 @@ static int dialog_run(host_program *p, sap_object *tree)
                 e.x /= scale;
                 e.y /= scale;
             }
+
+            /* Keeps the window manager's button state true across the modal, which bypasses it (D253). */
+            if(e.kind == SAP_EVENT_MOUSE) p->win_was_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
 
             if(e.kind == SAP_EVENT_KEY)
             {
