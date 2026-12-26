@@ -98,3 +98,135 @@ BEGIN
     BUTTON 280,160,80,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 368,160,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Help menu's four key lists. Fully static: the topic's title, intro and rows are all in the
+; resource, and help_topic() loads the one its command names and runs it. Each root's height is
+; 42 + rows * 16 + 10, and its OK button 30 above the bottom, as key_help() laid them out.
+DIALOG 101
+BEGIN
+    BOX 0,0,528,212,"Help on Menus"
+    TEXT 16,10,0,16,"These keys work with the menus:"
+    TEXT 16,42,0,16,"Alt+letter"
+    TEXT 208,42,0,16,"drop down the menu of that letter"
+    TEXT 16,58,0,16,""
+    TEXT 208,58,0,16,"(the letter underlined in its name)"
+    TEXT 16,74,0,16,"Alt+letter, letter"
+    TEXT 208,74,0,16,"choose a command from that menu"
+    TEXT 16,90,0,16,""
+    TEXT 208,90,0,16,"(the letter underlined in it)"
+    TEXT 16,106,0,16,"Up or Down"
+    TEXT 208,106,0,16,"highlight the command above or below"
+    TEXT 16,122,0,16,"Left or Right"
+    TEXT 208,122,0,16,"drop down the menu beside it"
+    TEXT 16,138,0,16,"Enter"
+    TEXT 208,138,0,16,"choose the command highlighted"
+    TEXT 16,154,0,16,"Esc"
+    TEXT 208,154,0,16,"put the menu away"
+    TEXT 16,170,0,16,"F1"
+    TEXT 208,170,0,16,"drop down the Help menu"
+    TEXT 16,186,0,16,"F10"
+    TEXT 208,186,0,16,"drop down the MAXVIEW menu"
+    BUTTON 232,182,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 102
+BEGIN
+    BOX 0,0,528,228,"Help on Dialogs"
+    TEXT 16,10,0,16,"These keys work in the dialogs:"
+    TEXT 16,42,0,16,"Enter"
+    TEXT 208,42,0,16,"take the settings, with the button"
+    TEXT 16,58,0,16,""
+    TEXT 208,58,0,16,"that has the thicker border"
+    TEXT 16,74,0,16,"Esc"
+    TEXT 208,74,0,16,"leave, changing nothing"
+    TEXT 16,90,0,16,"Tab or Down"
+    TEXT 208,90,0,16,"go to the next item"
+    TEXT 16,106,0,16,"Shift+Tab or Up"
+    TEXT 208,106,0,16,"go to the item before"
+    TEXT 16,122,0,16,"Left or Right"
+    TEXT 208,122,0,16,"the item before or the next one"
+    TEXT 16,138,0,16,"Space"
+    TEXT 208,138,0,16,"check a box, or choose a button"
+    TEXT 16,154,0,16,"Alt+letter"
+    TEXT 208,154,0,16,"the item of that underlined letter"
+    TEXT 16,170,0,16,"Backspace"
+    TEXT 208,170,0,16,"delete the character before the cursor"
+    TEXT 16,186,0,16,"Ctrl+Backspace"
+    TEXT 208,186,0,16,"empty a text field"
+    TEXT 16,202,0,16,"F1"
+    TEXT 208,202,0,16,"the dialog's own help"
+    BUTTON 232,198,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 103
+BEGIN
+    BOX 0,0,528,244,"Help on Windows"
+    TEXT 16,10,0,16,"These keys work in a window:"
+    TEXT 16,42,0,16,"Space"
+    TEXT 208,42,0,16,"select a folder or file, or not"
+    TEXT 16,58,0,16,"Esc"
+    TEXT 208,58,0,16,"select nothing"
+    TEXT 16,74,0,16,"Enter"
+    TEXT 208,74,0,16,"open the folder or file in the frame"
+    TEXT 16,90,0,16,"Arrow keys"
+    TEXT 208,90,0,16,"move the selection frame"
+    TEXT 16,106,0,16,"Tab or Shift+Tab"
+    TEXT 208,106,0,16,"go to the next window, or the one"
+    TEXT 16,122,0,16,""
+    TEXT 208,122,0,16,"before, accessories too"
+    TEXT 16,138,0,16,"F5"
+    TEXT 208,138,0,16,"read the window's folder again"
+    TEXT 16,154,0,16,"Alt+F4"
+    TEXT 208,154,0,16,"go back to the folder it was in"
+    TEXT 16,170,0,16,"Alt+F5"
+    TEXT 208,170,0,16,"make the window fill the desktop,"
+    TEXT 16,186,0,16,""
+    TEXT 208,186,0,16,"or its own size again"
+    TEXT 16,202,0,16,"PgUp or PgDn"
+    TEXT 208,202,0,16,"go up or down a page"
+    TEXT 16,218,0,16,"Home or End"
+    TEXT 208,218,0,16,"go to the first or the last"
+    BUTTON 232,214,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 104
+BEGIN
+    BOX 0,0,528,196,"Help on Trees"
+    TEXT 16,10,0,16,"These keys work in a window's tree:"
+    TEXT 16,42,0,16,"+"
+    TEXT 208,42,0,16,"show the folders a level below"
+    TEXT 16,58,0,16,"Alt++"
+    TEXT 208,58,0,16,"show every level below"
+    TEXT 16,74,0,16,"- or Alt+-"
+    TEXT 208,74,0,16,"hide the folders below"
+    TEXT 16,90,0,16,"Up or Down"
+    TEXT 208,90,0,16,"move the selection frame"
+    TEXT 16,106,0,16,"Enter or Space"
+    TEXT 208,106,0,16,"show the folder's contents"
+    TEXT 16,122,0,16,"PgUp or PgDn"
+    TEXT 208,122,0,16,"go up or down a page"
+    TEXT 16,138,0,16,"Left or Right,"
+    TEXT 208,138,0,16,"scroll left or right"
+    TEXT 16,154,0,16,"Ctrl+PgUp or PgDn"
+    TEXT 208,154,0,16,""
+    TEXT 16,170,0,16,"Home or End"
+    TEXT 208,170,0,16,"go to the first or the last"
+    BUTTON 232,166,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+; The MAXVIEW menu's Information. The rows' values are 301 + the row, so information() finds them to
+; center each line (the host draws a text left-aligned at its x) and to put the DOS64 version in row 5;
+; the other rows' texts are static here.
+DIALOG 105
+BEGIN
+    BOX 0,0,320,152,"MAXVIEW"
+    TEXT 0,12,320,16,"MAXVIEW",301
+    TEXT 0,28,320,16,"",302
+    TEXT 0,44,320,16,"DOS64's graphical shell,",303
+    TEXT 0,60,320,16,"after DR DOS 6's ViewMAX",304
+    TEXT 0,76,320,16,"",305
+    TEXT 0,92,320,16,"",306
+    TEXT 0,108,320,16,"Copyright (c) 2026 Natalia Portillo.",307
+    TEXT 0,124,320,16,"GPL-3.0-or-later",308
+    BUTTON 128,122,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END

@@ -107,19 +107,6 @@ static bool build_menu_tree(sap_handle *h)
 
 /* ----- The rest of MAXVIEW: desktop, settings, dialogs, command dispatch. */
 
-/** Links @p obj into its parent's child list, after @p prev (NULL for first). The dialog builders below use it. */
-static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
-{
-    obj->next = NULL;
-
-    if(prev)
-        prev->next = obj;
-    else
-        parent->child = obj;
-
-    parent->last = obj;
-}
-
 static surface the_surface;
 static sap_handle *the_sap;
 
@@ -132,186 +119,66 @@ static view desktop;
 
 static app_list programs;
 
-/** A Help menu topic: the keys of one part of MAXVIEW, in two columns. */
-static void key_help(const char *title, const char *intro, const char *const keys[][2], int count)
-{
-    enum { MAX = 14, WIDTH = 528 };
-
-    /* The dialog as a tree of sap_object's: a root box, the intro, two columns of text, and an OK button. */
-    static sap_object root, intro_obj, key_objs[2 * MAX], ok;
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = title;
-    root.w    = WIDTH;
-    root.h    = 42 + count * 16 + 10;
-
-    sap_object *prev = NULL;
-
-    memset(&intro_obj, 0, sizeof(intro_obj));
-    intro_obj.kind = SAP_OBJ_TEXT;
-    intro_obj.x    = 16;
-    intro_obj.y    = 10;
-    intro_obj.h    = 16;
-    intro_obj.text = intro;
-    link_child(&root, &intro_obj, prev);
-    prev = &intro_obj;
-
-    for(int i = 0; i < count && i < MAX; i++)
-    {
-        memset(&key_objs[2 * i], 0, sizeof(key_objs[2 * i]));
-        key_objs[2 * i].kind = SAP_OBJ_TEXT;
-        key_objs[2 * i].x    = 16;
-        key_objs[2 * i].y    = 42 + i * 16;
-        key_objs[2 * i].h    = 16;
-        key_objs[2 * i].text = keys[i][0];
-        link_child(&root, &key_objs[2 * i], prev);
-        prev = &key_objs[2 * i];
-
-        memset(&key_objs[2 * i + 1], 0, sizeof(key_objs[2 * i + 1]));
-        key_objs[2 * i + 1].kind = SAP_OBJ_TEXT;
-        key_objs[2 * i + 1].x    = 208;
-        key_objs[2 * i + 1].y    = 42 + i * 16;
-        key_objs[2 * i + 1].h    = 16;
-        key_objs[2 * i + 1].text = keys[i][1];
-        link_child(&root, &key_objs[2 * i + 1], prev);
-        prev = &key_objs[2 * i + 1];
-    }
-
-    memset(&ok, 0, sizeof(ok));
-    ok.kind  = SAP_OBJ_BUTTON;
-    ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    ok.text  = "&OK";
-    ok.w     = 64;
-    ok.h     = 20;
-    ok.x     = (WIDTH - 64) / 2;
-    ok.y     = root.h - 30;
-    ok.value = 0;
-    link_child(&root, &ok, prev);
-
-    sap_dialog_run(the_sap, &root);
-}
-
+/** A Help menu topic: the keys of one part of MAXVIEW, in two columns. The topic is maxview.srs's
+ *  DIALOG 101 to 104, fully static — title, intro and rows all in the resource (D344); this loads the
+ *  one the command names and runs it (D403, D404). */
 static void help_topic(int command)
 {
-    static const char *const menus[][2] = {
-        {"Alt+letter", "drop down the menu of that letter"},
-        {"", "(the letter underlined in its name)"},
-        {"Alt+letter, letter", "choose a command from that menu"},
-        {"", "(the letter underlined in it)"},
-        {"Up or Down", "highlight the command above or below"},
-        {"Left or Right", "drop down the menu beside it"},
-        {"Enter", "choose the command highlighted"},
-        {"Esc", "put the menu away"},
-        {"F1", "drop down the Help menu"},
-        {"F10", "drop down the MAXVIEW menu"},
-    };
-    static const char *const dialogs[][2] = {
-        {"Enter", "take the settings, with the button"},
-        {"", "that has the thicker border"},
-        {"Esc", "leave, changing nothing"},
-        {"Tab or Down", "go to the next item"},
-        {"Shift+Tab or Up", "go to the item before"},
-        {"Left or Right", "the item before or the next one"},
-        {"Space", "check a box, or choose a button"},
-        {"Alt+letter", "the item of that underlined letter"},
-        {"Backspace", "delete the character before the cursor"},
-        {"Ctrl+Backspace", "empty a text field"},
-        {"F1", "the dialog's own help"},
-    };
-    static const char *const windows[][2] = {
-        {"Space", "select a folder or file, or not"},
-        {"Esc", "select nothing"},
-        {"Enter", "open the folder or file in the frame"},
-        {"Arrow keys", "move the selection frame"},
-        {"Tab or Shift+Tab", "go to the next window, or the one"},
-        {"", "before, accessories too"},
-        {"F5", "read the window's folder again"},
-        {"Alt+F4", "go back to the folder it was in"},
-        {"Alt+F5", "make the window fill the desktop,"},
-        {"", "or its own size again"},
-        {"PgUp or PgDn", "go up or down a page"},
-        {"Home or End", "go to the first or the last"},
-    };
-    static const char *const trees[][2] = {
-        {"+", "show the folders a level below"},
-        {"Alt++", "show every level below"},
-        {"- or Alt+-", "hide the folders below"},
-        {"Up or Down", "move the selection frame"},
-        {"Enter or Space", "show the folder's contents"},
-        {"PgUp or PgDn", "go up or down a page"},
-        {"Left or Right,", "scroll left or right"},
-        {"Ctrl+PgUp or PgDn", ""},
-        {"Home or End", "go to the first or the last"},
-    };
+    int id = command == CMD_HELP_MENUS   ? SAPP_DLG_101
+           : command == CMD_HELP_DIALOGS ? SAPP_DLG_102
+           : command == CMD_HELP_WINDOWS ? SAPP_DLG_103
+           :                                SAPP_DLG_104;
 
-#define TOPIC(t, i, a) key_help(t, i, a, (int)(sizeof(a) / sizeof(a[0])))
+    static sap_object objects[32];
+    sap_object       *root = sap_resource_dialog(the_sap, id, objects, 32);
 
-    if(command == CMD_HELP_MENUS)
-        TOPIC("Help on Menus", "These keys work with the menus:", menus);
-    else if(command == CMD_HELP_DIALOGS)
-        TOPIC("Help on Dialogs", "These keys work in the dialogs:", dialogs);
-    else if(command == CMD_HELP_WINDOWS)
-        TOPIC("Help on Windows", "These keys work in a window:", windows);
-    else
-        TOPIC("Help on Trees", "These keys work in a window's tree:", trees);
+    if(!root)
+    {
+        sap_dialog_alert(the_sap, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
+    }
 
-#undef TOPIC
+    sap_dialog_run(the_sap, root);
 }
 
-/** The ViewMAX menu's Information: MAXVIEW's, and DOS64's version. */
+/** The ViewMAX menu's Information: MAXVIEW's, and DOS64's version. The dialog is maxview.srs's
+ *  DIALOG 105; this centers each line (the host draws a text left-aligned at its x) and puts the
+ *  version in the row whose value is 306 (D344). */
 static void information(void)
 {
     unsigned dos;
     int64_t  version = dos64_version(&dos);
     char     line[48];
-    char     lines[8][48] = {"MAXVIEW", "", "DOS64's graphical shell,",
-                             "after DR DOS 6's ViewMAX", "", "",
-                             "Copyright (c) 2026 Natalia Portillo.", "GPL-3.0-or-later"};
 
     snprintf(line, sizeof(line), "DOS64 %u.%u.%u", (unsigned)(version >> 16) & 0xFF,
              (unsigned)(version >> 8) & 0xFF, (unsigned)(version & 0xFF));
-    snprintf(lines[5], sizeof(lines[5]), "%s", line);
 
-    enum { WIDTH = 320, HEIGHT = 12 + 8 * 16 + 12 };
+    static sap_object objects[16];
+    sap_object       *root = sap_resource_dialog(the_sap, SAPP_DLG_105, objects, 16);
 
-    /* The dialog as a tree of sap_object's (D344, D402): a root box, a text object a line, and an OK button.
-     * The host reads the tree in this program's memory (D403) and runs the dialog (D404). */
-    static sap_object root, text[8], ok;
-    memset(&root, 0, sizeof(root));
-    root.kind = SAP_OBJ_BOX;
-    root.text = "MAXVIEW";
-    root.w    = WIDTH;
-    root.h    = HEIGHT;
-
-    sap_object *prev = NULL;
-    for(int i = 0; i < 8; i++)
+    if(!root)
     {
-        int w = 0;
-        sap_draw_text_measure(the_sap, NULL, lines[i], strlen(lines[i]), &w, NULL);
-
-        memset(&text[i], 0, sizeof(text[i]));
-        text[i].kind = SAP_OBJ_TEXT;
-        text[i].x    = (WIDTH - w) / 2;
-        text[i].y    = 12 + i * 16;
-        text[i].w    = w;
-        text[i].h    = 16;
-        text[i].text = lines[i];
-        link_child(&root, &text[i], prev);
-        prev = &text[i];
+        sap_dialog_alert(the_sap, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        return;
     }
 
-    memset(&ok, 0, sizeof(ok));
-    ok.kind  = SAP_OBJ_BUTTON;
-    ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
-    ok.text  = "&OK";
-    ok.w     = 64;
-    ok.h     = 20;
-    ok.x     = (WIDTH - 64) / 2;
-    ok.y     = HEIGHT - 30;
-    ok.value = 0;
-    link_child(&root, &ok, prev);
+    for(uintptr_t row = 301; row <= 308; row++)
+    {
+        sap_object *t = mv_find(root, row);
 
-    sap_dialog_run(the_sap, &root);
+        if(!t) continue;
+
+        if(row == 306) t->text = line;
+
+        int w = 0;
+
+        if(t->text) sap_draw_text_measure(the_sap, NULL, t->text, strlen(t->text), &w, NULL);
+
+        t->x = (320 - w) / 2;
+        t->w = w;
+    }
+
+    sap_dialog_run(the_sap, root);
 }
 
 /** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it.
