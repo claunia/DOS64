@@ -65,4 +65,34 @@ TEST(MaxviewItems, DocumentsAndFolders)
     EXPECT_EQ(items_kind_of("PROGRAM.EXE", 0x10), ITEM_FOLDER);
 }
 
+TEST(MaxviewItems, SapphireProgramsAreAppsAndAccessories)
+{
+    /* .APP and .ACC, in any letter case, alone or in a full path. */
+    EXPECT_TRUE(items_sapphire_program("MAXVIEW.APP"));
+    EXPECT_TRUE(items_sapphire_program("CALC.ACC"));
+    EXPECT_TRUE(items_sapphire_program("windemo.app"));
+    EXPECT_TRUE(items_sapphire_program("clock.acc"));
+    EXPECT_TRUE(items_sapphire_program("C:\\DOS64\\SAPPHIRE\\WINDEMO.APP"));
+
+    /* DOS programs and documents are not Sapphire's. */
+    EXPECT_FALSE(items_sapphire_program("EDIT.EXE"));
+    EXPECT_FALSE(items_sapphire_program("COMMAND.COM"));
+    EXPECT_FALSE(items_sapphire_program("AUTOEXEC.BAT"));
+    EXPECT_FALSE(items_sapphire_program("README.TXT"));
+    EXPECT_FALSE(items_sapphire_program("NOEXT"));
+    EXPECT_FALSE(items_sapphire_program(""));
+}
+
+TEST(MaxviewItems, SapphireAccessoriesAreAccs)
+{
+    EXPECT_TRUE(items_sapphire_accessory("CALC.ACC"));
+    EXPECT_TRUE(items_sapphire_accessory("clock.acc"));
+    EXPECT_TRUE(items_sapphire_accessory("C:\\DOS64\\SAPPHIRE\\CLOCK.ACC"));
+
+    EXPECT_FALSE(items_sapphire_accessory("WINDEMO.APP"));
+    EXPECT_FALSE(items_sapphire_accessory("EDIT.EXE"));
+    EXPECT_FALSE(items_sapphire_accessory("README.TXT"));
+    EXPECT_FALSE(items_sapphire_accessory("NOEXT"));
+}
+
 }  // namespace

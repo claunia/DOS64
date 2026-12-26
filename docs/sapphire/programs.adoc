@@ -103,9 +103,25 @@ Several programs run at once, each its own coroutine with its windows. Only the 
 keys; the others redraw when the host asks. `WINDEMO.APP`, in the Sapphire directory, is the sample: press N in
 it and it starts another instance of itself.
 
+A window can also be plain — `sap_window_set_plain()` takes its frame away — and lowered under every other with
+`sap_window_lower()`. The host never tops a plain window and lets the presses on it through to its owner, so a
+program draws what sits on the desktop itself, its own icons, through a plain window under all the others: the
+flush cascade hides them under the windows that cover them and brings them back when these move away. MAXVIEW's
+Computer icon works this way (D402).
+
 === Starting another program
 
 `sap_exec()` asks the host to start the program at a path — a `.APP` or `.ACC`, full or relative to the Sapphire
 directory when it has no drive or backslash — as its own coroutine, without waiting for it. It returns 0 when
 the program started, -1 when the image could not be loaded. The new program gets the same display and its own
 host state; when it ends, the host reaps it and asks the rest to redraw what it covered.
+
+`sap_exec_wait()` starts the program the same way but waits for it on the caller, as the F11 and F12 accessory
+shortcuts do. While the caller is blocked, the host routes the events past it to the new program (D253), so a
+windowless accessory that draws the whole screen still gets the keys; when the program ends, the host reaps it
+and the caller continues. Accessories (`.ACC`) run this way, modal, as GEM's desk accessories did; `.APP`
+programs run beside the caller with `sap_exec()`.
+
+A DOS program run at the command line draws over the screen outside the host, so when it ends the caller asks
+for `sap_desktop_redraw()`: the host repaints the background, the window frames and the menu bar strip, and
+asks every program to redraw its own (D253).

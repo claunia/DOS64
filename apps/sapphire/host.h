@@ -194,6 +194,8 @@ extern "C"
     void host_window_destroy(host_program *p, void *w);
     void host_window_show(host_program *p, void *w, bool show);
     void host_window_top(host_program *p, void *w);
+    void host_window_lower(host_program *p, void *w);
+    void host_window_set_plain(host_program *p, void *w, bool plain);
     void host_window_move(host_program *p, void *w, int x, int y);
     void host_window_size(host_program *p, void *w, int width, int height);
     void host_window_set_title(host_program *p, void *w, const char *title);
@@ -267,7 +269,8 @@ extern "C"
 
     /* ----- Accessories (D343). */
 
-    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did. */
+    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did.
+     *  The same as host_exec_wait() with a full path. */
     void host_run_accessory(host_program *p, const char *path);
 
     /* ----- Starting a program from a program (D402). */
@@ -275,6 +278,17 @@ extern "C"
     /** Starts the Sapphire program at @p path as its own coroutine, without waiting for it; a bare name
      *  (no drive, no backslash) resolves in the caller's Sapphire directory. Returns 0 when started. */
     int host_exec(host_program *p, const char *path);
+
+    /** Starts the Sapphire program at @p path as its own coroutine and waits for it on this one, as the
+     *  accessory shortcuts do: while this program is blocked, the router sends the events past it to the
+     *  new one (D253), so a windowless accessory that draws the whole screen still gets the keys. A bare
+     *  name resolves in the caller's Sapphire directory. Returns 0 when it ran, -1 when not started. */
+    int host_exec_wait(host_program *p, const char *path);
+
+    /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run at
+     *  the command line does: the background and the window frames, the menu bar strip back, and every
+     *  program asked to redraw its own (D253). */
+    void host_desktop_redraw(host_program *p);
 
     /* ----- The system theme (D269). */
 

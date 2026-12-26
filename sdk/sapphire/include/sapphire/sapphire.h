@@ -329,6 +329,8 @@ extern "C"
         void (*window_destroy)(void *ctx, sap_window *w);
         void (*window_show)(void *ctx, sap_window *w, bool show);
         void (*window_top)(void *ctx, sap_window *w);
+        void (*window_lower)(void *ctx, sap_window *w);
+        void (*window_set_plain)(void *ctx, sap_window *w, bool plain);
         void (*window_move)(void *ctx, sap_window *w, int x, int y);
         void (*window_size)(void *ctx, sap_window *w, int width, int height);
         void (*window_set_title)(void *ctx, sap_window *w, const char *title);
@@ -433,6 +435,16 @@ extern "C"
          */
         int (*exec)(void *ctx, const char *path);
 
+        /**
+         * Starts another Sapphire program (D402) and waits for it on the caller, as the accessory
+         * shortcuts do: @p path is a .APP or .ACC file, full or relative to the caller's Sapphire
+         * directory when it has no drive or backslash. While the caller is blocked, the host routes the
+         * events past it to the new program (D253), so a windowless accessory that draws the whole
+         * screen still gets the keys; when it ends, the host reaps it and the caller continues.
+         * Returns 0 when the program ran, -1 when the image could not be loaded or started.
+         */
+        int (*exec_wait)(void *ctx, const char *path);
+
         /** Sets the window's information line, under its title bar; NULL or empty for none (D402). */
         void (*window_set_info)(void *ctx, sap_window *w, const char *info);
 
@@ -449,6 +461,11 @@ extern "C"
         /** The desktop's rectangle, in Sapphire pixels: below the menu bar strip, what the background
          *  covers and a zoomed window fills (D402). */
         sap_rect (*desktop_rect)(void *ctx);
+
+        /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run
+         *  at the command line does: the background and the window frames, the menu bar strip back, and
+         *  every program asked to redraw its own (D253). */
+        void (*desktop_redraw)(void *ctx);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
@@ -461,6 +478,15 @@ extern "C"
     /** Starts another Sapphire program through the host, which runs it as its own coroutine (D402).
      *  Returns 0 when started, -1 when not; a NULL handle or a host without the call returns -1. */
     int sap_exec(sap_handle *h, const char *path);
+
+    /** Starts another Sapphire program through the host and waits for it, as the accessory shortcuts do
+     *  (D253): while this program is blocked, the host routes the events to the new one. Returns 0 when
+     *  it ran, -1 when not; a NULL handle or a host without the call returns -1. */
+    int sap_exec_wait(sap_handle *h, const char *path);
+
+    /** Asks the host to repaint the whole desktop after something drew over it outside the host, as a DOS
+     *  program run at the command line does (D253); every program is asked to redraw its own. */
+    void sap_desktop_redraw(sap_handle *h);
 
 #ifdef __cplusplus
 }

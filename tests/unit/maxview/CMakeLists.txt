@@ -54,6 +54,10 @@ add_dependencies(maxview_theme_tests maxview_res_header)
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
+# The desktop's Computer icon cell (D402): its place and hit test, pure helpers in desktop.h.
+dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp)
+target_include_directories(maxview_desktop_icon_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
+
 # The item kinds: which names are programs, documents and folders (D343). items.c reads its information
 # line's texts from STRINGTABLE 1 (mvstrings.c), so the test links the loader and the SDK bindings and
 # generates maxview_res.h like the theme tests do; the tests never call items_info(), so no strings are
@@ -98,3 +102,17 @@ target_include_directories(maxview_settings_tests PRIVATE "${maxview}" "${PROJEC
                                                           "${sdk}/sapphire/include"
                                                           "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(maxview_settings_tests maxview_res_header)
+
+# The programs list defaults: Sapphire programs (.APP/.ACC) take no parameters, so they run at once (D343).
+# apps.c asks items.c about names, which reads its texts from STRINGTABLE 1 (mvstrings.c), so the test
+# generates maxview_res.h like the items tests do.
+dos64_add_unit_test(maxview_apps_tests SOURCES apps_defaults_tests.cpp
+                    "${maxview}/apps.c"
+                    "${maxview}/items.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_apps_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/nls/include"
+                                                       "${sdk}/sapphire/include"
+                                                       "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_apps_tests maxview_res_header)

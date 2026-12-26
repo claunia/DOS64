@@ -91,6 +91,18 @@ item_kind items_kind_of(const char *name, uint8_t attributes)
     return ITEM_DOCUMENT;
 }
 
+bool items_sapphire_program(const char *name)
+{
+    const char *type = items_type(name);
+
+    return !compare_ci(type, "APP") || !compare_ci(type, "ACC");
+}
+
+bool items_sapphire_accessory(const char *name)
+{
+    return !compare_ci(items_type(name), "ACC");
+}
+
 bool items_match(const char *pattern, const char *name)
 {
     // DOS64's wildcards, as the kernel's searches match them: by characters, without regard to case in any script.

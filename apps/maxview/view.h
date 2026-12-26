@@ -99,6 +99,11 @@ typedef struct
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
     view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
+
+    /* The desktop's own icons, under the windows (D402). */
+    sap_window *desk_sw;           ///< The plain window under all the others that carries them.
+    bool        computer_selected; ///< The Computer icon is selected.
+    sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
 } view;
 
 /** What Save preferences keeps of a window. */
@@ -119,6 +124,10 @@ void view_init(view *v, ui *u);
 /** Opens the host's windows for the desktop's, once the saved state is loaded (D253): the host draws
  *  their frames, tracks their drags and sends their events; a window the state had whole is zoomed. */
 void view_windows_open(view *v);
+
+/** Opens the plain window under the others that carries the desktop's own icons, and fetches their
+ *  resources; call after view_windows_open (D402). */
+void view_desktop_open(view *v);
 
 /** Carries out a host window event (moved, sized, topped, closed, scrolled) for one of the desktop's
  *  windows (D253). */

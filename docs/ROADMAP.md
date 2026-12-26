@@ -2722,6 +2722,19 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       and the last one goes up a level instead, so the desktop is never empty; Backspace and View's Close go up a
       level; Tab cycles through all the windows' panes; Save preferences keeps every window in MAXVIEW.INI
       ([Window1] to [WindowN]), and the next start restores them
+- [x] MAXVIEW's file manager recognises the executable types (D343): double-click and Enter on a `.APP` run it
+      beside MAXVIEW through `sap_exec()`, in a window of its own; on a `.ACC` run it modal through
+      `sap_exec_wait()`, waited for as the F11/F12 shortcuts run it, so the host routes the keys to the
+      accessory; on a `.EXE`, `.COM`, `.BAT` or `.BTM` keep ViewMAX's way — the Open Application dialog asks
+      for parameters and COMMAND.COM runs the program at the command line, and when it ends the host repaints
+      the desktop whole through `sap_desktop_redraw()` and control returns to MAXVIEW. Sapphire programs take
+      no parameters, period: they run at once, without the dialog
+- [x] The Computer icon on the desktop (D402): a plain Sapphire window — no frame, never topped — lowered under
+      all the others with `sap_window_lower()` carries the desktop's own icons, drawn through it so the flush
+      cascade hides them under the windows that cover them and restores them when these move away; MAXVIEW's
+      "Computer" icon sits in the left column its windows leave free, selects on a click, deselects on a click
+      elsewhere or in a window, and opens a new file manager window at the drives list on a double-click, as
+      Windows 95's My Computer does
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file

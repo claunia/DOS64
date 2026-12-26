@@ -33,7 +33,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <base/string.h>
 #include <dos64.h>
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
@@ -227,15 +226,15 @@ static void run(const char *folder, const char *command, bool wait)
     else
         snprintf(full, sizeof(full), "%s\\%s", folder, program);
 
-    /* A Sapphire program (.APP/.ACC) is started by the host as its own coroutine, beside this one
-     *  (D343); anything else goes to COMMAND.COM. Sapphire programs take no parameters yet, so the
-     *  rest of the command line is left out. */
-    const char *ext    = strrchr(full, '.');
-    bool        sap    = ext && (!base_strcasecmp(ext, ".APP") || !base_strcasecmp(ext, ".ACC"));
-    int64_t     result;
+    /* A Sapphire program (.APP/.ACC) is started by the host (D343); anything else goes to COMMAND.COM.
+     *  An accessory runs modal, waited for as the F11/F12 shortcuts run it, so the host routes the events
+     *  to it while this program is blocked (D253); a .APP runs beside this one. Sapphire programs take no
+     *  parameters, so the rest of the command line is left out. */
+    bool    sap = items_sapphire_program(full);
+    int64_t result;
 
     if(sap)
-        result = sap_exec(the_sap, full);
+        result = items_sapphire_accessory(full) ? sap_exec_wait(the_sap, full) : sap_exec(the_sap, full);
     else
     {
         char cmd[2048 + 8];
@@ -252,9 +251,14 @@ static void run(const char *folder, const char *command, bool wait)
         sap_dialog_alert(the_sap, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_OK), 0);
     }
 
-    /* A DOS program drew over the screen or changed the video mode, so the folders are read again. A
-     *  Sapphire program draws its own windows, and the host repaints what it covered when it ends. */
-    if(!sap) view_refresh_all(&desktop);
+    /* A DOS program drew over the screen or changed the video mode: the host repaints the whole desktop
+     *  and asks every program to redraw its own, and the folders are read again. A Sapphire program draws
+     *  its own windows, and the host repaints what it covered when it ends. */
+    if(!sap)
+    {
+        sap_desktop_redraw(the_sap);
+        view_refresh_all(&desktop);
+    }
 }
 
 /** Gives the input the double click speed @p speed, 1 slow to 5 fast. */
@@ -455,6 +459,7 @@ int maxview_main(sap_handle *h)
 
     /* The host's windows for the desktop's two, with the saved state loaded (D253). */
     view_windows_open(&desktop);
+    view_desktop_open(&desktop);
 
     /* Load the menu bar from its MENU resource and register it with the host (D404). The host draws the bar and
      * its pull-downs and sends SAP_EVENT_MENU when the user picks an item. */

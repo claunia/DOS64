@@ -1289,11 +1289,20 @@ void ops_run_item(view *v, const item *it)
 
     if(it->kind == ITEM_APPLICATION)
     {
-        // A program configured as taking no parameters runs at once; others ask for them.
-        const app  *a    = v->apps ? apps_find(v->apps, it->name, true) : NULL;
         const char *name = run_name(folder, it->name, named, sizeof(named));
 
         if(!name) return;
+
+        /* A Sapphire program takes no parameters, period: SAPPHIRE runs it as its own coroutine at once
+         *  (D343), whatever the programs list says. A DOS program configured as taking no parameters runs at
+         *  once too; others ask for them. */
+        if(items_sapphire_program(it->name))
+        {
+            run_now(v, folder, name, NULL);
+            return;
+        }
+
+        const app *a = v->apps ? apps_find(v->apps, it->name, true) : NULL;
 
         if(a && !a->parameters)
             run_now(v, folder, name, NULL);

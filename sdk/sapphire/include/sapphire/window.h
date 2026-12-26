@@ -52,6 +52,13 @@ extern "C"
     /** Tops a window above the others. */
     void sap_window_top(sap_handle *h, sap_window *w);
 
+    /** Lowers a window under all the others. */
+    void sap_window_lower(sap_handle *h, sap_window *w);
+
+    /** Sets whether a window is plain: no frame, title or bars, its content the whole rectangle, so a
+     *  program can draw the desktop under the other windows (D402). */
+    void sap_window_set_plain(sap_handle *h, sap_window *w, bool plain);
+
     /** Moves a window to @p x, @p y. */
     void sap_window_move(sap_handle *h, sap_window *w, int x, int y);
 

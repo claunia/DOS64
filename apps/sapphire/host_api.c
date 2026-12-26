@@ -309,6 +309,16 @@ static void api_window_top(void *ctx, sap_window *w)
     host_window_top((host_program *)ctx, w);
 }
 
+static void api_window_lower(void *ctx, sap_window *w)
+{
+    host_window_lower((host_program *)ctx, w);
+}
+
+static void api_window_set_plain(void *ctx, sap_window *w, bool plain)
+{
+    host_window_set_plain((host_program *)ctx, w, plain);
+}
+
 static void api_window_move(void *ctx, sap_window *w, int x, int y)
 {
     host_window_move((host_program *)ctx, w, x, y);
@@ -505,6 +515,16 @@ static int api_exec(void *ctx, const char *path)
     return host_exec((host_program *)ctx, path);
 }
 
+static int api_exec_wait(void *ctx, const char *path)
+{
+    return host_exec_wait((host_program *)ctx, path);
+}
+
+static void api_desktop_redraw(void *ctx)
+{
+    host_desktop_redraw((host_program *)ctx);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -562,6 +582,8 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->window_destroy    = api_window_destroy;
     api->window_show       = api_window_show;
     api->window_top        = api_window_top;
+    api->window_lower      = api_window_lower;
+    api->window_set_plain  = api_window_set_plain;
     api->window_move       = api_window_move;
     api->window_size       = api_window_size;
     api->window_set_title  = api_window_set_title;
@@ -600,11 +622,13 @@ void host_api_init(sap_host_api *api, void *ctx)
 
     api->file_selector = api_file_selector;
     api->exec          = api_exec;
+    api->exec_wait     = api_exec_wait;
     api->window_set_info    = api_window_set_info;
     api->window_set_vscroll = api_window_set_vscroll;
     api->window_set_hscroll = api_window_set_hscroll;
     api->window_zoom        = api_window_zoom;
     api->desktop_rect       = api_desktop_rect;
+    api->desktop_redraw     = api_desktop_redraw;
 }
 
 /* ----- The program's coroutine (D253). */
