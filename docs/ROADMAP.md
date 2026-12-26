@@ -2934,10 +2934,15 @@ into.
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
 - [ ] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
 - [ ] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
+- [ ] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
+      430 wide and the buttons sit on its row), and its Find File dialog's list runs on behind its buttons
+      row, so the list takes the clicks meant for the Go To button (the layouts come from the original
+      hand-built dialogs, kept as-was when they moved into DIALOG resources)
 - [ ] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
       the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
-      kept as-was when they moved into DIALOG resources)
-- [ ] MAXVIEW's other program dialogs (configure, password, ops, view) are not yet audited on a booted VM under
+      kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
+      likewise overlaps its "Bytes available" row
+- [ ] MAXVIEW's other program dialogs (configure, password, view) are not yet audited on a booted VM under
       the dialog content-area convention; the Color Schemes dialog needed layout fixes under it, so others may too
 - [ ] Sapphire shows no mouse pointer
 - [ ] Sapphire's resource data lookups come from a static pool of 64 in `lib/sapphire/src/resource.c`: the 65th
