@@ -419,3 +419,21 @@ BEGIN
     BUTTON 252,222,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 340,222,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The New Folder dialog: the field is patched in, its maximum length (28) from the resource.
+DIALOG 120
+BEGIN
+    BOX 0,0,300,44,"New Folder"
+    FIELD 16,12,260,20,28,"Name:",SELECTABLE
+    BUTTON 144,16,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 232,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Display by Wildcard dialog: the field is patched in, its maximum length (12) from the resource.
+DIALOG 121
+BEGIN
+    BOX 0,0,260,44,"Display by Wildcard"
+    FIELD 16,12,220,20,12,"&Wildcards:",SELECTABLE
+    BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
