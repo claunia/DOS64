@@ -2705,6 +2705,9 @@ void host_window_set_info(host_program *p, void *w, const char *info)
 {
     if(!w) return;
 
+    /* An empty line is no line, as the bindings promise (D253). */
+    if(info && !*info) info = NULL;
+
     const char *old = sap_window_info((sap_window *)w);
 
     if((old == NULL) != (info == NULL) || (old && info && strcmp(old, info) != 0))
@@ -2720,8 +2723,12 @@ void host_window_set_vscroll(host_program *p, void *w, int total, int visible, i
 
     sap_scroll old;
 
-    if(!sap_window_get_vscroll((sap_window *)w, &old) || old.total != total || old.visible != visible ||
-       old.first != first)
+    /* A hidden bar reads as no bar, so setting one hidden again is no change: a program that syncs its
+     * bars on every redraw must not loop (D253). */
+    bool have = sap_window_get_vscroll((sap_window *)w, &old);
+    bool changed = have ? (old.total != total || old.visible != visible || old.first != first) : total > 0;
+
+    if(changed)
     {
         sap_window_set_vscroll((sap_window *)w, (sap_scroll){total, visible, first});
         draw_desktop(p);
@@ -2734,8 +2741,10 @@ void host_window_set_hscroll(host_program *p, void *w, int total, int visible, i
 
     sap_scroll old;
 
-    if(!sap_window_get_hscroll((sap_window *)w, &old) || old.total != total || old.visible != visible ||
-       old.first != first)
+    bool have = sap_window_get_hscroll((sap_window *)w, &old);
+    bool changed = have ? (old.total != total || old.visible != visible || old.first != first) : total > 0;
+
+    if(changed)
     {
         sap_window_set_hscroll((sap_window *)w, (sap_scroll){total, visible, first});
         draw_desktop(p);
