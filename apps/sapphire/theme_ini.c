@@ -119,9 +119,10 @@ void theme_ini_load(const char *path, sap_theme *theme, char *name, size_t name_
 
 bool theme_ini_save(const char *path, const sap_theme *theme, const char *name)
 {
-    static char content[4096];
-    size_t      used = 0;
-    FILE       *f = fopen(path, "rb");
+    /* Per call, not shared: two coroutines can save the theme at once (D253). */
+    char   content[4096];
+    size_t used = 0;
+    FILE  *f = fopen(path, "rb");
 
     if(f)
     {

@@ -2128,6 +2128,7 @@ static int dialog_run(host_program *p, sap_object *tree)
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
 
     int result = -2;
+    bool was_down = false;  /* The button state across the loop's events; per dialog, not shared (D253). */
 
     while(result == -2)
     {
@@ -2233,7 +2234,6 @@ static int dialog_run(host_program *p, sap_object *tree)
             else if(e.kind == SAP_EVENT_MOUSE)
             {
                 bool now_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
-                static bool was_down = false;
                 bool is_press = !was_down && now_down;
                 was_down = now_down;
 
@@ -2730,7 +2730,8 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
 
     if(wrap_w < 40) wrap_w = 40;
 
-    static alert_line wrapped[ALERT_MAX_LINES];
+    /* Per call, not shared: two coroutines can be in alerts at once (D253). */
+    alert_line wrapped[ALERT_MAX_LINES];
 
     int count = alert_wrap(text, alert_measure_font, &p->default_font, wrap_w, ALERT_MAX_LINES, wrapped);
 
@@ -2771,9 +2772,10 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     int buttons_y = top + block + 10;
     int height    = buttons_y + lh + 4 + 10;
 
-    static sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
-    static char       line_text[ALERT_MAX_LINES][128];
-    static char       btn_text[MAX_BUTTONS][32];
+    /* Per call, not shared: two coroutines can be in alerts at once (D253). */
+    sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
+    char       line_text[ALERT_MAX_LINES][128];
+    char       btn_text[MAX_BUTTONS][32];
 
     memset(&root, 0, sizeof(root));
     root.kind = SAP_OBJ_BOX;
@@ -2851,8 +2853,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         }
     }
 
-    /* The icon draws after the tree, centred on the text block, through the dialog's decoration. */
-    static alert_icon_decor decor;
+    /* The icon draws after the tree, centred on the text block, through the dialog's decoration.
+     *  Per call, not shared (D253). */
+    alert_icon_decor decor;
 
     decor.icon        = icon_size ? icon : 0;
     decor.x           = 16;
@@ -2919,12 +2922,13 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
     int result = 0;
     int lh     = p->default_font.height > 0 ? p->default_font.height : 16;
 
-    /* The dialog's objects, rebuilt on each navigation. */
-    static sap_object root, label_dir, field_obj, label_files, list_obj, btn_cancel, btn_ok;
-    static sap_field  field;
-    static sap_list   list_state;
-    static char       field_before[sizeof(field.text)];
-    static int        length_before;
+    /* The dialog's objects, rebuilt on each navigation. Per call, not shared: two coroutines can be in
+     *  selectors at once (D253). */
+    sap_object root, label_dir, field_obj, label_files, list_obj, btn_cancel, btn_ok;
+    sap_field  field;
+    sap_list   list_state;
+    char       field_before[sizeof(field.text)];
+    int        length_before;
 
     for(;;)
     {
