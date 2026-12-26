@@ -1,0 +1,49 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; cpanel.srs: CPANEL's resources (D409). Every user-visible text is in STRINGTABLE 1; strings.h names
+; each id and strings.c loads the table once at start-up. Each entry's trailing comment names its CP_STR_*
+; constant, and the host test cpanel_strings_tests checks the two never drift apart.
+
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+1 "Control Panel" ; CP_STR_TITLE
+2 "This category is not there yet." ; CP_STR_NOT_THERE_YET
+3 "No help is available for this category." ; CP_STR_NO_HELP
+4 "The settings could not be saved." ; CP_STR_APPLY_FAILED
+5 "This category's dialog has too many controls." ; CP_STR_DIALOG_TOO_LARGE
+6 "&OK" ; CP_STR_BTN_OK
+7 "&Cancel" ; CP_STR_BTN_CANCEL
+8 "&Help" ; CP_STR_BTN_HELP
+9 "Regional settings" ; CP_STR_CATEGORY_REGIONAL
+10 "Time" ; CP_STR_CATEGORY_TIME
+11 "Screen" ; CP_STR_CATEGORY_SCREEN
+12 "System" ; CP_STR_CATEGORY_SYSTEM
+13 "Loader" ; CP_STR_CATEGORY_LOADER
+14 "Hardware" ; CP_STR_CATEGORY_HARDWARE
+15 "Network" ; CP_STR_CATEGORY_NETWORK
+16 "Serial ports" ; CP_STR_CATEGORY_SERIAL
+17 "Disks" ; CP_STR_CATEGORY_DISKS
+18 "VDM" ; CP_STR_CATEGORY_VDM
+19 "COMMAND.COM" ; CP_STR_CATEGORY_COMMAND
+20 "Start-up" ; CP_STR_CATEGORY_STARTUP
+21 "Theme" ; CP_STR_CATEGORY_THEME
+22 "Display" ; CP_STR_CATEGORY_DISPLAY
+END

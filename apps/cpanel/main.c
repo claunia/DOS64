@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file main.c
+ * @brief CPANEL.APP's main window: an icon for each settings category (D409).
+ *
+ * The host draws the desktop and the window frame; the program draws the category grid on redraw events.
+ * A press selects a category and a double-click opens its dialog. The host reports button transitions, so
+ * double-clicks are detected here from their time and position, as MAXVIEW does.
+ */
+
+#include "cpanel.h"
+
+#include <dos64.h>
+
+#include <string.h>
+
+#define CP_CELL_W      140
+#define CP_CELL_H      78
+#define CP_ICON_SIZE   48
+#define CP_DOUBLE_MS   400
+#define CP_DOUBLE_NEAR 4
+
+typedef struct
+{
+    int columns;
+    int rows;
+    int x;
+    int y;
+} cp_grid;
+
+static const char *icon_data[CP_CATEGORY_COUNT];
+static int         icon_size[CP_CATEGORY_COUNT];
+
+static sap_rect content_rect(sap_handle *h, sap_window *win, sap_rect wr)
+{
+    sap_rect c       = sap_window_content(h, win);
+    sap_rect content = {wr.x + c.x, wr.y + c.y, c.w, c.h};
+    return content;
+}
+
+static cp_grid grid_for(sap_rect content)
+{
+    cp_grid grid;
+
+    grid.columns = content.w / CP_CELL_W;
+
+    if(grid.columns < 1) grid.columns = 1;
+
+    if(grid.columns > CP_CATEGORY_COUNT) grid.columns = CP_CATEGORY_COUNT;
+
+    grid.rows = (CP_CATEGORY_COUNT + grid.columns - 1) / grid.columns;
+    grid.x    = content.x + (content.w - grid.columns * CP_CELL_W) / 2;
+    grid.y    = content.y + (content.h - grid.rows * CP_CELL_H) / 2;
+
+    if(grid.y < content.y) grid.y = content.y;
+
+    return grid;
+}
+
+static sap_rect cell_rect(cp_grid grid, int index)
+{
+    sap_rect cell = {grid.x + (index % grid.columns) * CP_CELL_W, grid.y + (index / grid.columns) * CP_CELL_H,
+                     CP_CELL_W, CP_CELL_H};
+    return cell;
+}
+
+static void load_icons(sap_handle *h)
+{
+    for(int i = 0; i < CP_CATEGORY_COUNT; i++)
+    {
+        size_t size = 0;
+
+        if(cpanel_categories[i].icon_res)
+        {
+            icon_data[i] = sap_resource_data(h, SAP_RESTYPE_DATA, cpanel_categories[i].icon_res, &size);
+            icon_size[i] = (int)size;
+        }
+    }
+}
+
+/** Draws the window's content in desktop coordinates, clipped to the content area by the host. */
+static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int selected)
+{
+    sap_surface     *s       = sap_draw_screen(h);
+    const sap_theme *theme   = sap_theme_get(h);
+    sap_rect         content = content_rect(h, win, wr);
+
+    if(!s || !theme || content.w <= 0 || content.h <= 0) return;
+
+    sap_draw_set_window(h, win);
+    sap_draw_fill(h, s, content, theme->paper);
+
+    cp_grid grid = grid_for(content);
+
+    for(int i = 0; i < CP_CATEGORY_COUNT; i++)
+    {
+        sap_rect cell = cell_rect(grid, i);
+        int      ix   = cell.x + (cell.w - CP_ICON_SIZE) / 2;
+        int      iy   = cell.y + 4;
+
+        if(icon_data[i] && icon_size[i] > 0)
+            sap_draw_svg(h, s, icon_data[i], icon_size[i], ix, iy, CP_ICON_SIZE, CP_ICON_SIZE);
+        else
+        {
+            sap_rect frame = {ix, iy, CP_ICON_SIZE, CP_ICON_SIZE};
+            sap_draw_frame(h, s, frame, 1, theme->text);
+        }
+
+        const char *label = CP_STR(cpanel_categories[i].name_id);
+        int         tw = 0, th = 0;
+        sap_draw_text_measure(h, NULL, label, strlen(label), &tw, &th);
+
+        int lx = cell.x + (cell.w - tw) / 2;
+        int ly = cell.y + 56;
+
+        if(i == selected)
+        {
+            sap_rect back = {cell.x + 2, ly - 2, cell.w - 4, th + 4};
+            sap_draw_fill(h, s, back, theme->text);
+            sap_draw_text(h, s, NULL, lx, ly, label, strlen(label), theme->paper, theme->text);
+        }
+        else
+            sap_draw_text(h, s, NULL, lx, ly, label, strlen(label), theme->text, theme->paper);
+    }
+
+    sap_draw_flush(h, content);
+    sap_draw_clear_window(h);
+}
+
+/** The category whose cell contains the desktop point, or -1 for empty space. */
+static int hit_test(sap_handle *h, sap_window *win, sap_rect wr, int x, int y)
+{
+    cp_grid grid = grid_for(content_rect(h, win, wr));
+
+    for(int i = 0; i < CP_CATEGORY_COUNT; i++)
+        if(sap_rect_contains(cell_rect(grid, i), x, y)) return i;
+
+    return -1;
+}
+
+/** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls with the host's function table. */
+int app_main(const sap_host_api *api)
+{
+    sap_handle *h = sap_init(api);
+
+    if(!h) return 1;
+
+    cp_strings_load(h);
+    load_icons(h);
+
+    sap_rect desktop = sap_desktop_rect(h);
+
+    if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
+
+    int w   = 4 * CP_CELL_W + 32;
+    int hgt = 4 * CP_CELL_H + 48;
+
+    if(w > desktop.w) w = desktop.w;
+
+    if(hgt > desktop.h) hgt = desktop.h;
+
+    sap_rect wr = {desktop.x + (desktop.w - w) / 2, desktop.y + (desktop.h - hgt) / 2, w, hgt};
+
+    sap_window *win = sap_window_create(h, wr, CP_STR(CP_STR_TITLE));
+
+    if(!win)
+    {
+        sap_exit(h);
+        return 1;
+    }
+
+    sap_window_show(h, win, true);
+
+    int     selected   = -1;
+    bool    running    = true;
+    bool    redraw     = true;
+    bool    mouse_down = false;
+    int64_t last_press = 0;
+    int     press_x = 0, press_y = 0, press_index = -1;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            draw_content(h, win, wr, selected);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_MOUSE:
+                if(e.window != win) break;
+
+                {
+                    bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                    if(down && !mouse_down)
+                    {
+                        int64_t now = dos64_ticks();
+                        int     hit = hit_test(h, win, wr, e.x, e.y);
+                        bool    dbl = hit >= 0 && hit == press_index && last_press > 0 &&
+                                      now - last_press <= CP_DOUBLE_MS && e.x - press_x <= CP_DOUBLE_NEAR &&
+                                      press_x - e.x <= CP_DOUBLE_NEAR && e.y - press_y <= CP_DOUBLE_NEAR &&
+                                      press_y - e.y <= CP_DOUBLE_NEAR;
+
+                        if(dbl)
+                        {
+                            cpanel_run_category(h, &cpanel_categories[hit]);
+                            last_press  = -100000;
+                            press_index = -1;
+                            redraw      = true;
+                        }
+                        else
+                        {
+                            selected    = hit;
+                            press_index = hit;
+                            last_press  = hit >= 0 ? now : 0;
+                            press_x     = e.x;
+                            press_y     = e.y;
+                            redraw      = true;
+                        }
+                    }
+
+                    mouse_down = down;
+                    break;
+                }
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_TOPPED:
+                if(e.window == win && e.rect.w > 0 && e.rect.h > 0) wr = e.rect;
+
+                redraw = true;
+                break;
+
+            case SAP_EVENT_REDRAW:
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+    sap_exit(h);
+    return 0;
+}

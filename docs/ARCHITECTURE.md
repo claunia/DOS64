@@ -13487,3 +13487,24 @@ The control panel (D409) had to change the theme of all open windows on acceptan
 writes every running program's copy and repaints the whole desktop, whose redraw request reaches every program;
 the known bug is removed. What still waits for a restart is the display's scale, which is read at program start.
 
+### D409: The control panel is a Sapphire program whose categories use tabbed dialogs and string-table text
+
+2026-12-26. The user asked for `CPANEL.APP` in `\DOS64\SAPPHIRE`, a control panel of its own with one icon per
+settings category and a dialog with HELP for each, initially beside MAXVIEW and eventually holding every setting
+CONFIGURE edits, plus Sapphire's theme and display. It is a Sapphire program like MAXVIEW, not a new host component:
+its main window draws the category grid on redraw events, and each category descriptor names its string resources,
+icon, tabs, state and build, sync, open and apply functions. The program and the host share the object trees through
+the mapped address space, as D403 says.
+
+All of CPANEL's user-visible text is in `cpanel.srs`'s STRINGTABLE 1, as the user asked for Sapphire applications:
+`strings.h` names the ids, `strings.c` loads them once through `sap_resource_string()`, and a host test checks the
+script's trailing names and numbers against the header so they cannot drift. Category descriptors carry string ids,
+not C text literals. HELP topics remain end-user documents, not dumps of these interface strings.
+
+Sapphire has no tab control. A category's tabs are therefore modal re-entry: a tab button returns its command from
+`sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds
+the flat tree for the new tab and runs the dialog again. OK syncs the current tab and applies the category's state;
+Cancel and Escape do not apply it. Theme acceptance calls `sap_theme_set()`, whose D408 broadcast changes every open
+program immediately. Display's scale still needs a restart, as D408 records. CONFIGURE loses its theme pages and
+keeps only a Scale page while the categories move to CPANEL one at a time; the roadmap's umbrella item stays open
+until the mirror is complete.

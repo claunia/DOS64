@@ -1,0 +1,15 @@
+.topic CPANEL
+.title Control Panel
+CPANEL.APP is DOS64's control panel, a Sapphire program with a window
+of settings-category icons.
+
+SAPPHIRE C:\DOS64\SAPPHIRE\CPANEL.APP
+
+Start CPANEL with SAPPHIRE and its full path, as above. CPANEL.APP is in
+C:\DOS64\SAPPHIRE, beside MAXVIEW.APP. Sapphire runs it in a window of
+its own over the desktop.
+
+The main window presents the settings categories as icons. A click
+selects a category's icon.
+
+Related: <SAPPHIRE>, <MAXVIEW>, <CONFIGURE>

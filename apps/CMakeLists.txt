@@ -41,6 +41,13 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/maxview/MAXVIEW.EXE" DESTINATION DOS64/MAXVIEW.EXE
                      DEPENDS sdk-program-maxview)
 
+    # CPANEL, the control panel: CPANEL.APP, a Sapphire program in \DOS64\SAPPHIRE (D409). Its resources
+    # (cpanel.srs) are compiled by the host's SRSC, so it depends on the host tools.
+    dos64_add_sdk_program(cpanel "${CMAKE_CURRENT_SOURCE_DIR}/cpanel" CPANEL.APP
+                          CMAKE_ARGS "-DDOS64_SRSC=${DOS64_SRSC}" DEPENDS dos64_host_tools)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/cpanel/CPANEL.APP" DESTINATION DOS64/SAPPHIRE/CPANEL.APP
+                     DEPENDS sdk-program-cpanel)
+
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
     dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)
 

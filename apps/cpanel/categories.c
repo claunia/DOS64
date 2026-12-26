@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file categories.c
+ * @brief The control panel's categories, in the main window's order (D409).
+ *
+ * A category without a build function is still shown in the grid; choosing it gives the string table's
+ * "not there yet" alert until its CONFIGURE pages are ported.
+ */
+
+#include "cpanel.h"
+
+#define CP_CATEGORY(name) {.name_id = (name), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
+
+const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
+    [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL),
+    [CP_CATEGORY_TIME]     = CP_CATEGORY(CP_STR_CATEGORY_TIME),
+    [CP_CATEGORY_SCREEN]   = CP_CATEGORY(CP_STR_CATEGORY_SCREEN),
+    [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM),
+    [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER),
+    [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE),
+    [CP_CATEGORY_NETWORK]  = CP_CATEGORY(CP_STR_CATEGORY_NETWORK),
+    [CP_CATEGORY_SERIAL]   = CP_CATEGORY(CP_STR_CATEGORY_SERIAL),
+    [CP_CATEGORY_DISKS]    = CP_CATEGORY(CP_STR_CATEGORY_DISKS),
+    [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM),
+    [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND),
+    [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP),
+    [CP_CATEGORY_THEME]    = CP_CATEGORY(CP_STR_CATEGORY_THEME),
+    [CP_CATEGORY_DISPLAY]  = CP_CATEGORY(CP_STR_CATEGORY_DISPLAY),
+};

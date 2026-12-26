@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# Builds CPANEL.APP, the control panel as a Sapphire .APP (D409). The PE subsystem is 5341h ("SA"),
+# which COMMAND.COM does not run: SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE. The standard crt1.o
+# is left out (-nostartfiles); sapcrt1.cpp calls app_main(api) instead.
+
+cmake_minimum_required(VERSION 3.25)
+project(cpanel LANGUAGES C CXX)
+
+set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
+
+add_executable(cpanel main.c categories.c dialog.c strings.c
+                      "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
+target_include_directories(cpanel PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
+                                          "${sdk}/libdos64/include"
+                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
+                                          "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_options(cpanel PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_link_options(cpanel PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
+set_target_properties(cpanel PROPERTIES OUTPUT_NAME CPANEL SUFFIX ".APP" C_STANDARD 17 CXX_STANDARD 17)
+
+# CPANEL's resources (D409): cpanel.srs compiled by the host's SRSC into a COFF object with the .rsrc
+# section, linked into the program as any object, and the generated header of the resource numbers on the
+# include path. DOS64_SRSC is passed by the outer build (apps/CMakeLists.txt).
+if(NOT DOS64_SRSC)
+    message(FATAL_ERROR "cpanel: DOS64_SRSC is not set; build CPANEL through the outer build (apps/CMakeLists.txt)")
+endif()
+
+set(cpanel_coff "${CMAKE_CURRENT_BINARY_DIR}/cpanel_res.obj")
+set(cpanel_header "${CMAKE_CURRENT_BINARY_DIR}/cpanel_res.h")
+
+add_custom_command(
+    OUTPUT "${cpanel_coff}" "${cpanel_header}"
+    COMMAND "${DOS64_SRSC}" "${CMAKE_CURRENT_SOURCE_DIR}/cpanel.srs"
+            --coff "${cpanel_coff}"
+            --header "${cpanel_header}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpanel.srs" "${DOS64_SRSC}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Compiling CPANEL's resources"
+    VERBATIM)
+
+add_custom_target(cpanel_resources DEPENDS "${cpanel_coff}" "${cpanel_header}")
+
+set_source_files_properties("${cpanel_coff}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+target_sources(cpanel PRIVATE "${cpanel_coff}")
+add_dependencies(cpanel cpanel_resources)
