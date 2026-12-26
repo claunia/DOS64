@@ -50,6 +50,11 @@ extern "C"
     route_rule route_rule_for(int kind, bool modal, bool capture, bool in_bar_strip, bool bar_exists,
                               bool top_owned, bool window_owned);
 
+    /** Picks the desktop's program from the registry's waiting flags, the eldest first: the eldest program
+     *  not blocked waiting for another, which cannot process events (D253). Returns its index, -1 when
+     *  every program waits. Pure, so the host unit tests can check it. */
+    int route_desktop_pick(const bool *waiting, int count);
+
 #ifdef __cplusplus
 }
 #endif

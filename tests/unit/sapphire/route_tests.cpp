@@ -83,3 +83,31 @@ TEST(Route, KeyIgnoresBarStrip)
 {
     EXPECT_EQ(route_rule_for(0, false, false, true, true, true, false), ROUTE_BY_TOP);
 }
+
+/* The desktop's program is the eldest one not blocked waiting for another (D253). */
+TEST(Route, DesktopPickTakesEldestWhenNoneWaits)
+{
+    const bool waiting[] = {false, false, false};
+    EXPECT_EQ(route_desktop_pick(waiting, 3), 0);
+}
+
+TEST(Route, DesktopPickSkipsAProgramBlockedJoiningAnAccessory)
+{
+    /* MAXVIEW waits for CLOCK: events go past the blocked MAXVIEW to CLOCK. */
+    const bool waiting[] = {true, false};
+    EXPECT_EQ(route_desktop_pick(waiting, 2), 1);
+}
+
+TEST(Route, DesktopPickSkipsAWholeWaitingChain)
+{
+    const bool waiting[] = {true, true, false, false};
+    EXPECT_EQ(route_desktop_pick(waiting, 4), 2);
+}
+
+TEST(Route, DesktopPickFailsWhenEveryProgramWaits)
+{
+    const bool waiting[] = {true, true};
+    EXPECT_EQ(route_desktop_pick(waiting, 2), -1);
+    EXPECT_EQ(route_desktop_pick(waiting, 0), -1);
+    EXPECT_EQ(route_desktop_pick(nullptr, 2), -1);
+}

@@ -36,3 +36,13 @@ route_rule route_rule_for(int kind, bool modal, bool capture, bool in_bar_strip,
 
     return ROUTE_BY_DESKTOP;
 }
+
+int route_desktop_pick(const bool *waiting, int count)
+{
+    if(!waiting || count <= 0) return -1;
+
+    for(int i = 0; i < count; i++)
+        if(!waiting[i]) return i;
+
+    return -1;
+}

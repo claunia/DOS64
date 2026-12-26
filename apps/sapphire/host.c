@@ -201,6 +201,7 @@ struct host_program
     int              exit_code;
     volatile bool    finished;
     bool             join_waited;   ///< Another coroutine joins the thread; the reaper leaves it to them.
+    host_program    *waiting_for;   ///< The program this one is blocked joining; events route past it (D253).
     host_program    *next;          ///< The registry of the programs running, the eldest first.
 
     /* Modal dialogs running on this coroutine (D253): while above zero, it captures every event. */
@@ -645,14 +646,37 @@ static host_program *front_bar_program(void)
  *  its program; a key goes to the top window's program, the mouse to the window under the pointer's, the menu
  *  bar strip to the bar's program, and the desktop to the eldest program. @p x and @p y are display pixels.
  *  The priority order is route_rule_for()'s, tested in the host unit tests. */
+/** The desktop's program: the eldest one not blocked waiting for another, so an event reaches the
+ *  accessory a joined program waits for rather than the blocked one, which cannot process events (D253). */
+static host_program *route_desktop_program(void)
+{
+    bool waiting[32];
+    int  count = 0;
+
+    for(host_program *q = programs; q && count < 32; q = q->next)
+        waiting[count++] = q->waiting_for != NULL;
+
+    int pick = route_desktop_pick(waiting, count);
+
+    if(pick < 0) pick = 0;
+
+    host_program *target = programs;
+
+    for(int i = 0; i < pick && target; i++) target = target->next;
+
+    return target;
+}
+
 static host_program *route_target(host_program *from, int kind, int x, int y)
 {
     host_program *modal = NULL, *capture = NULL;
 
     for(host_program *p = programs; p; p = p->next)
     {
-        if(p->modal_depth > 0) modal = p;                    /* the newest modal dialog */
-        if(p->drag_window || p->open_menu >= 0) capture = p; /* the newest capture */
+        if(p->modal_depth > 0) modal = p;  /* the newest modal dialog */
+        /* The newest capture: an active drag or open menu. A program blocked waiting for another cannot
+         * process events, so its capture does not hold (D253). */
+        if((p->drag_window || p->open_menu >= 0) && !p->waiting_for) capture = p;
     }
 
     int scale = from->screen.scale > 1 ? from->screen.scale : 1;
@@ -664,15 +688,24 @@ static host_program *route_target(host_program *from, int kind, int x, int y)
     sap_window   *top = kind == SAP_EVENT_KEY ? sap_window_first() : NULL;
     sap_window   *w   = (kind != SAP_EVENT_KEY && !in_bar) ? sap_window_at(sx, sy) : NULL;
 
+    /* A blocked program cannot process events: the bar it shows and its windows do not capture either. */
+    if(bar && bar->waiting_for) bar = NULL;
+
+    host_program *top_owner = top ? (host_program *)sap_window_owner(top) : NULL;
+    host_program *win_owner = w ? (host_program *)sap_window_owner(w) : NULL;
+
+    if(top_owner && top_owner->waiting_for) top_owner = NULL;
+    if(win_owner && win_owner->waiting_for) win_owner = NULL;
+
     switch(route_rule_for(kind == SAP_EVENT_KEY ? 0 : 1, modal != NULL, capture != NULL, in_bar, bar != NULL,
-                          top && sap_window_owner(top), w && sap_window_owner(w)))
+                          top_owner != NULL, win_owner != NULL))
     {
         case ROUTE_BY_MODAL:   return modal;
         case ROUTE_BY_CAPTURE: return capture;
-        case ROUTE_BY_TOP:     return (host_program *)sap_window_owner(top);
+        case ROUTE_BY_TOP:     return top_owner;
         case ROUTE_BY_BAR:     return bar;
-        case ROUTE_BY_WINDOW:  return (host_program *)sap_window_owner(w);
-        default:               return programs;  /* the desktop's program, the eldest */
+        case ROUTE_BY_WINDOW:  return win_owner;
+        default:               return route_desktop_program();
     }
 }
 
@@ -3256,9 +3289,12 @@ void host_run_accessory(host_program *p, const char *path)
     if(!acc) return;
 
     /* Waits for it on this coroutine, as the nested run did; the reaper leaves it to this one. Reaping it
-     * asks the rest, this program among them, to redraw what it covered (D402). */
+     * asks the rest, this program among them, to redraw what it covered (D402). While blocked here this
+     * program cannot process events, so the router sends them past it to the accessory (D253). */
     acc->join_waited = true;
+    p->waiting_for   = acc;
     thrd_join(acc->thread, NULL);
+    p->waiting_for   = NULL;
     app_reap_one(acc);
 }
 
