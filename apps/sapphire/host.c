@@ -2451,7 +2451,9 @@ static int dialog_run(host_program *p, sap_object *tree)
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
 
     int result = -2;
-    bool was_down = false;  /* The button state across the loop's events; per dialog, not shared (D253). */
+    /* Starts with the window manager's current state: a dialog opened by a button press must not treat the
+     * still-held button as a new press in its first event loop (D253). */
+    bool was_down = p->win_was_down;
 
     while(result == -2)
     {
