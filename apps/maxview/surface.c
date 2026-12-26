@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file surface.c
+ * @brief MAXVIEW's surface context: setup, teardown and present, over the Sapphire bindings (D402, D403).
+ *
+ * The drawing primitives have been converted to sap_draw_* calls at their call sites; what remains here is the
+ * surface context (the Sapphire connection, screen surface and 16-colour palette) and its lifecycle. Events are in
+ * event.c.
+ */
+
+#include <string.h>
+
+#include <sapphire/sapphire.h>
+
+#include "surface.h"
+
+bool surface_open(surface *s, sap_handle *h, int width, int height)
+{
+    memset(s, 0, sizeof(*s));
+
+    s->h      = h;
+    s->screen = sap_draw_screen(h);
+
+    if(!s->screen) return false;
+
+    s->width  = width;
+    s->height = height;
+    s->clip   = (sap_rect){0, 0, width, height};
+
+    return true;
+}
+
+void surface_close(surface *s) { (void)s; }
+
+void surface_present(surface *s, sap_rect r)
+{
+    if(r.w <= 0 || r.h <= 0) return;
+    sap_draw_flush(s->h, (sap_rect){r.x, r.y, r.w, r.h});
+}

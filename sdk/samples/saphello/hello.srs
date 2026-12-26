@@ -1,0 +1,33 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+; <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+;
+; hello.srs: resources for HELLO.APP, a minimal Sapphire program (D343, D344).
+
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+    1 "Hello, World!"
+    2 "This is a Sapphire program."
+    3 "Enter your name:"
+    4 "&OK"
+    5 "&Cancel"
+    6 "Hello, %s!"
+END
+
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120
+    TEXT 10,10,200,16,"Hello, World!"
+    TEXT 10,30,200,16,"Enter your name:"
+    FIELD 10,50,200,20,80
+    BUTTON 30,80,70,24,"&OK",1
+    BUTTON 120,80,70,24,"&Cancel",2
+END
+
+ICON 1 "hello.svg"

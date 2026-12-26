@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+== Resources
+
+=== The container
+
+Resources live inside the executable, in PE's `.rsrc` section. The container is PE's own three-level directory —
+type, number, language — used as PE defines it. The data inside each resource is Sapphire's own SRES format.
+Icons go in a section of their own, `.icon`, because any program, a text-mode one too, may carry the icon the file
+manager shows for it.
+
+=== Resource types
+
+[cols="1,2"]
+|===
+|Type name |Contents
+
+|`SAPPTREE`
+|A tree of objects: a dialog, a form, a toolbar.
+
+|`SAPPMENU`
+|A menu bar and its pull-down menus.
+
+|`SAPPSTR`
+|A table of strings.
+
+|`SAPPIMG`
+|An image (PNG).
+
+|`SAPPCURS`
+|A mouse pointer.
+
+|`SAPPFONT`
+|A font (TrueType, OpenType or bitmap).
+
+|`SAPPDATA`
+|Bytes the program reads itself.
+|===
+
+=== Languages
+
+A program carries a resource once per language it is translated to, and once neutral (language 0). The host takes
+the one for the language of `COUNTRY=`, then the same primary language in any sublanguage, then the neutral one,
+then US English (0409h), then the first there is.
+
+=== The SRES data format
+
+Every resource's data starts with a 16-byte header: the signature `SRES`, the format version (1) in 16 bits, the
+type in 16 bits, the size of the data that follows in 32 bits, and 32 bits reserved (0). Text is UTF-8 in a pool
+at the end of the resource; a field names a string by its offset from the start of the resource data, FFFFFFFFh
+for none. Every offset, count and size is checked against the resource before it is used.
+
+=== The .icon section
+
+The `.icon` section starts with the signature `ICON`, the version (1) in 16 bits and the entry count in 16 bits,
+then the entries, 16 bytes each: the icon's number (1 is the program's own), the picture's kind (1 SVG, 2 PNG),
+its width and height in pixels, and the picture's offset from the start of the section and its size, in 32 bits
+each. For a size, the host takes the PNG of that size, then the SVG drawn at that size, then the nearest PNG
+scaled.
+
+=== At run time
+
+SAPPHIRE loads a program's image with `DOS64_SYS_LOAD_MODULE` and reads its resources in place from the mapped
+image, copying nothing it only reads: the bindings' `sap_resource_string()`, `sap_resource_data()`,
+`sap_resource_font()`, `sap_resource_image()` and `sap_resource_icon()` go to the host through the function
+table, and the host walks the `.rsrc` tree and the `.icon` section with the readers of `lib/sapphire`. Strings
+and data are pointers into the mapped image; images and icons are decoded into colour bitmap handles the program
+draws with `sap_draw_bitmap_draw()` and frees with `sap_draw_bitmap_free()`; a font resource is a TrueType file
+loaded at the height the default font draws at. The language follows `COUNTRY=`, set at program start.

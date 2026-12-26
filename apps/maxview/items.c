@@ -29,6 +29,7 @@
 #include <fs/names.h>
 
 #include "items.h"
+#include "mvstrings.h"
 
 void items_clear(item_list *l) { l->count = 0; }
 
@@ -79,7 +80,7 @@ static int compare_ci(const char *a, const char *b)
 
 item_kind items_kind_of(const char *name, uint8_t attributes)
 {
-    static const char *const programs[] = {"EXE", "COM", "BAT", "BTM"};
+    static const char *const programs[] = {"EXE", "COM", "BAT", "BTM", "APP", "ACC"};
     const char              *type       = items_type(name);
 
     if(attributes & 0x10) return ITEM_FOLDER;
@@ -154,7 +155,8 @@ void items_thousands(uint64_t value, char *out, size_t size)
 
 void items_info(const item_list *l, item_order order, bool order_too, char *out, size_t size)
 {
-    static const char *const orders[] = {"name", "type", "size", "date"};
+    static const int order_ids[] = {MV_STR_ORDER_NAME, MV_STR_ORDER_TYPE, MV_STR_ORDER_SIZE,
+                                    MV_STR_ORDER_DATE};
     int                      folders = 0, files = 0;
     uint64_t                 bytes = 0;
     char                     total[48];
@@ -172,10 +174,10 @@ void items_info(const item_list *l, item_order order, bool order_too, char *out,
 
     items_thousands(bytes, total, sizeof(total));
 
-    int n = snprintf(out, size, "%d folder(s).  %s bytes in %d file(s)", folders, total, files);
+    int n = snprintf(out, size, MV_STR(MV_STR_STATUS_COUNTS_FMT), folders, total, files);
 
     if(order_too && n > 0 && (size_t)n < size)
-        snprintf(out + n, size - (size_t)n, " sorted by %s.", orders[order]);
+        snprintf(out + n, size - (size_t)n, MV_STR(MV_STR_STATUS_SORTED_FMT), MV_STR(order_ids[order]));
     else if(n > 0 && (size_t)n + 1 < size)
         strcat(out, ".");
 }

@@ -1,0 +1,614 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file control.c
+ * @brief Sapphire's controls: trees of objects, menus, dialogs, alerts (D344, D402, D404).
+ *
+ * Grown from MAXVIEW's ui.c. The components live in SAPPHIRE.EXE, the host. Everything the host draws for a
+ * program — a menu bar, a pull-down, a dialog, an alert — is a tree of sap_object's, and the host walks the tree
+ * to draw it, to find what the pointer is over, and to edit what the keys type. The program builds the tree in its
+ * own memory; the host reads it there (D403), and nothing is copied through the pipe.
+ */
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sap_control.h"
+
+/* Text metrics derive from the font (D269): the line height is the font's, so the same code serves the 8-pixel
+ * TrueType system font and the 16-pixel BIOS bitmap fallback. Horizontal gutters stay fixed pixels. */
+
+/** The menu bar's height: the line height and a pixel above and below. */
+static int menu_height(const sap_font *font)
+{
+    return font->height + 2;
+}
+
+/* ----- Labels. */
+
+size_t sap_label(const char *label, char *out, size_t size, int *underline)
+{
+    size_t n = 0;
+
+    if(underline) *underline = -1;
+
+    for(const char *p = label; *p && n + 1 < size; p++)
+    {
+        if(*p == '&' && p[1] && p[1] != '&')
+        {
+            if(underline) *underline = (int)n;
+            continue;
+        }
+
+        if(*p == '&') p++;
+
+        out[n++] = *p;
+    }
+
+    out[n] = '\0';
+    return n;
+}
+
+char sap_mnemonic(const char *label)
+{
+    char text[128];
+    int  underline;
+
+    sap_label(label, text, sizeof(text), &underline);
+
+    if(underline < 0) return 0;
+
+    char c = text[underline];
+
+    return c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+}
+
+int sap_label_width(const sap_font *font, const char *label)
+{
+    char text[128];
+    int  underline;
+    int  w = 0;
+
+    sap_label(label, text, sizeof(text), &underline);
+    sap_font_measure(font, text, strlen(text), &w, NULL);
+
+    return w;
+}
+
+/* ----- Alt+letter. */
+
+static const char alt_letters[] = "QWERTYUIOP\0\0\0\0ASDFGHJKL\0\0\0\0\0ZXCVBNM";
+
+char sap_alt_letter(uint16_t key, unsigned shift)
+{
+    uint8_t scan = key >> 8;
+
+    if((key & 0xFF) && !(shift & SAP_MOD_ALT)) return 0;
+
+    if(scan >= 0x10 && scan < 0x10 + sizeof(alt_letters) - 1) return alt_letters[scan - 0x10];
+
+    return 0;
+}
+
+/* ----- Text fields. */
+
+void sap_field_set(sap_field *f, const char *text, int max)
+{
+    f->max = max > 79 ? 79 : max;
+    strncpy(f->text, text, (size_t)f->max);
+    f->text[f->max] = 0;
+    f->length = (int)strlen(f->text);
+    f->cursor = f->length;
+}
+
+bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
+{
+    (void)shift;
+
+    if(!f) return false;
+
+    /* The key arrives as the keyboard gives it: the character in the low byte, the scan code in the
+     * high one, so 'A' comes as 0x1E41 and Backspace as 0x0E08 (D402). */
+    unsigned ch = key & 0xFF;
+
+    if(ch >= 32 && ch < 127 && f->length < f->max)
+    {
+        /* Inserts at the cursor, moving the rest of the text right. */
+        memmove(f->text + f->cursor + 1, f->text + f->cursor, (size_t)(f->length - f->cursor + 1));
+        f->text[f->cursor] = (char)ch;
+        f->cursor++;
+        f->length++;
+        return true;
+    }
+
+    switch(key)
+    {
+        case 0x0E08: /* Backspace: deletes the character before the cursor. */
+            if(f->cursor > 0)
+            {
+                memmove(f->text + f->cursor - 1, f->text + f->cursor, (size_t)(f->length - f->cursor + 1));
+                f->cursor--;
+                f->length--;
+            }
+            return true;
+
+        case 0x5300: /* Delete: deletes the character at the cursor. */
+            if(f->cursor < f->length)
+            {
+                memmove(f->text + f->cursor, f->text + f->cursor + 1, (size_t)(f->length - f->cursor));
+                f->length--;
+            }
+            return true;
+
+        case 0x4B00: /* Left. */
+            if(f->cursor > 0) f->cursor--;
+            return true;
+
+        case 0x4D00: /* Right. */
+            if(f->cursor < f->length) f->cursor++;
+            return true;
+
+        case 0x4700: /* Home. */
+            f->cursor = 0;
+            return true;
+
+        case 0x4F00: /* End. */
+            f->cursor = f->length;
+            return true;
+    }
+
+    return false;
+}
+
+/* ----- Tree walking: draw. */
+
+/** Draws one object and its children, at the absolute position @p x, @p y. */
+static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
+                        const sap_object *obj, int x, int y)
+{
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
+
+    int ax = x + obj->x;
+    int ay = y + obj->y;
+
+    /* Text centers vertically within its object, so a tree built for one font size stays right with another
+     * (D269). A check box or radio button's side derives from the line height, with a minimum so the control
+     * stays visible with a small font. */
+    int ty = ay + (obj->h - font->height) / 2;
+    if(ty < ay) ty = ay;
+
+    int box = font->height - 4;
+    if(box < 7) box = 7;
+
+    switch(obj->kind)
+    {
+        case SAP_OBJ_BOX:
+            if(obj->flags & SAP_OBJ_FLAG_SEPARATOR)
+            {
+                sap_draw_dotted_hline(s, ax, ay + obj->h / 2, obj->w, theme->text);
+            }
+            else
+            {
+                sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+                sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+            }
+            break;
+
+        case SAP_OBJ_TEXT:
+        case SAP_OBJ_BUTTON:
+        {
+            sap_colour fg = (obj->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
+
+            if(obj->text)
+            {
+                char   text[256];
+                int    underline;
+                size_t n = sap_label(obj->text, text, sizeof(text), &underline);
+                int    tx = ax;
+
+                if(obj->kind == SAP_OBJ_BUTTON)
+                {
+                    int tw = 0;
+                    sap_font_measure(font, text, n, &tw, NULL);
+                    tx = ax + (obj->w - tw) / 2;
+                    if(tx < ax) tx = ax;
+                }
+
+                sap_draw_text(s, font, tx, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
+
+                if(underline >= 0)
+                {
+                    int ux = 0, uw = 0;
+                    sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                    sap_font_measure(font, text + underline, 1, &uw, NULL);
+                    sap_draw_fill(s, (sap_rect){tx + ux, ty + font->height - 2, uw, 2}, theme->mnemonic);
+                }
+            }
+
+            if(obj->kind == SAP_OBJ_BUTTON)
+            {
+                sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+                if(obj->flags & SAP_OBJ_FLAG_DEFAULT)
+                    sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
+            }
+
+            if(obj->state & SAP_OBJ_STATE_SELECTED)
+                sap_draw_invert(s, (sap_rect){ax, ay, obj->w, obj->h});
+            break;
+        }
+
+        case SAP_OBJ_CHECK:
+        {
+            /* A check box: a small box centered in the object and its label. */
+            int by = ay + (obj->h - box) / 2;
+            if(by < ay) by = ay;
+            sap_draw_frame(s, (sap_rect){ax, by, box, box}, 1, theme->text);
+            if(obj->state & SAP_OBJ_STATE_CHECKED)
+            {
+                int inset = box / 4;
+                sap_draw_fill(s, (sap_rect){ax + inset, by + inset, box - 2 * inset, box - 2 * inset}, theme->text);
+            }
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+            }
+            break;
+        }
+
+        case SAP_OBJ_RADIO:
+        {
+            /* A radio button: a small circle centered in the object and its label. */
+            int cx = ax + box / 2, cy = ay + obj->h / 2, r = box / 2 - 1;
+            sap_draw_circle(s, cx, cy, r, theme->text);
+            if(obj->state & SAP_OBJ_STATE_CHECKED)
+            {
+                int dr = r - 2;
+                if(dr < 1) dr = 1;
+                sap_draw_disc(s, cx, cy, dr, theme->text);
+            }
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+            }
+            break;
+        }
+
+        case SAP_OBJ_FIELD:
+        {
+            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+            /* The field's text is in its value as a pointer to a sap_field. */
+            if(obj->value)
+            {
+                const sap_field *f = (const sap_field *)obj->value;
+                int ty = ay + (obj->h - font->height) / 2;
+                if(ty < ay + 1) ty = ay + 1;
+                sap_draw_text(s, font, ax + 2, ty, f->text, (size_t)f->length, theme->text,
+                              (sap_colour){0, 0, 0, 0});
+
+                /* The cursor, when the field has the focus: a bar after the characters before it. */
+                if(obj->state & SAP_OBJ_STATE_FOCUSED)
+                {
+                    int cx = 0;
+                    sap_font_measure(font, f->text, (size_t)f->cursor, &cx, NULL);
+                    sap_draw_vline(s, ax + 2 + cx, ty, font->height, theme->text);
+                }
+            }
+            break;
+        }
+
+        case SAP_OBJ_LIST:
+        {
+            /* A list box: a sunken frame, the visible lines, and the selected line highlighted.
+             * The lines are in obj->text, separated by \n. The state (top, selected) is in a sap_list at
+             * obj->value. When the sap_list has a paint callback, the host calls it for each visible line
+             * instead; this function only draws the frame and the selection highlight. */
+            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
+            sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
+
+            int inner_h = obj->h - 4;
+            int visible = inner_h / font->height;
+            if(visible < 1) visible = 1;
+
+            int top = 0, selected = -1;
+            bool has_paint = false;
+            if(obj->value)
+            {
+                const sap_list *l = (const sap_list *)obj->value;
+                top       = l->top;
+                selected  = l->selected;
+                has_paint = l->paint != NULL;
+            }
+
+            /* Draw the selection highlight even when a paint callback draws the lines. */
+            if(selected >= top && selected < top + visible)
+            {
+                int ly = ay + 2 + (selected - top) * font->height;
+                sap_draw_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, font->height}, theme->title_bg);
+            }
+
+            /* Draw the text lines only when there is no custom painter; the host calls the painter instead. */
+            if(!has_paint && obj->text)
+            {
+                const char *p   = obj->text;
+                int         line = 0;
+
+                while(*p && line < top + visible)
+                {
+                    const char *nl = p;
+                    while(*nl && *nl != '\n') nl++;
+
+                    if(line >= top)
+                    {
+                        int ly = ay + 2 + (line - top) * font->height;
+                        sap_colour fg = (line == selected) ? theme->title_fg : theme->text;
+                        sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), fg, (sap_colour){0, 0, 0, 0});
+                    }
+
+                    line++;
+                    p = *nl ? nl + 1 : nl;
+                }
+            }
+            break;
+        }
+
+        case SAP_OBJ_FRAME:
+            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
+            if(obj->text)
+            {
+                char text[256];
+                int  underline;
+                sap_label(obj->text, text, sizeof(text), &underline);
+                sap_draw_text(s, font, ax + 8, ay - font->height / 2, text, strlen(text), theme->text, theme->paper);
+            }
+            break;
+
+        default:
+            break;
+    }
+
+    /* Draw the children, relative to this object's origin. */
+    for(const sap_object *c = obj->child; c; c = c->next)
+        object_draw(s, font, theme, c, ax, ay);
+}
+
+void sap_tree_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
+                   const sap_object *obj, int x, int y)
+{
+    if(obj) object_draw(s, font, theme, obj, x, y);
+}
+
+/* ----- Tree walking: hit-test. */
+
+/** Finds the innermost selectable object at (@p x, @p y), searching from @p obj at absolute (@p ox, @p oy). */
+static sap_object *object_find(sap_object *obj, int ox, int oy, int x, int y)
+{
+    if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return NULL;
+
+    int ax = ox + obj->x;
+    int ay = oy + obj->y;
+
+    /* Check the children first: the innermost object wins. */
+    for(sap_object *c = obj->child; c; c = c->next)
+    {
+        sap_object *found = object_find(c, ax, ay, x, y);
+        if(found) return found;
+    }
+
+    /* Then this object itself. */
+    if((obj->flags & SAP_OBJ_FLAG_SELECTABLE) &&
+       x >= ax && y >= ay && x < ax + obj->w && y < ay + obj->h)
+        return obj;
+
+    return NULL;
+}
+
+sap_object *sap_tree_find(sap_object *obj, int ox, int oy, int x, int y)
+{
+    return obj ? object_find(obj, ox, oy, x, y) : NULL;
+}
+
+/* ----- Tree walking: absolute position. */
+
+/** Finds @p obj's absolute position by walking the tree from @p root. */
+static bool object_offset(const sap_object *root, const sap_object *obj, int rx, int ry, int *x, int *y)
+{
+    if(root == obj)
+    {
+        *x = rx + root->x;
+        *y = ry + root->y;
+        return true;
+    }
+
+    int ax = rx + root->x;
+    int ay = ry + root->y;
+
+    for(const sap_object *c = root->child; c; c = c->next)
+        if(object_offset(c, obj, ax, ay, x, y)) return true;
+
+    return false;
+}
+
+void sap_tree_offset(const sap_object *root, const sap_object *obj, int root_x, int root_y, int *x, int *y)
+{
+    if(!object_offset(root, obj, root_x, root_y, x, y))
+    {
+        *x = 0;
+        *y = 0;
+    }
+}
+
+/* ----- Menu bar: a tree whose root is a box, its children the titles, each title's child its pull-down. */
+
+int sap_menu_bar_count(const sap_object *bar)
+{
+    int n = 0;
+    for(const sap_object *c = bar ? bar->child : NULL; c; c = c->next) n++;
+    return n;
+}
+
+sap_object *sap_menu_bar_title(sap_object *bar, int index)
+{
+    sap_object *c = bar ? bar->child : NULL;
+    while(c && index-- > 0) c = c->next;
+    return c;
+}
+
+sap_object *sap_menu_bar_pulldown(sap_object *bar, int index)
+{
+    sap_object *title = sap_menu_bar_title(bar, index);
+    return title ? title->child : NULL;
+}
+
+/** The width of a menu title's text, with its padding. */
+static int title_width(const sap_font *font, const sap_object *title)
+{
+    return title->text ? sap_label_width(font, title->text) + 16 : 32;
+}
+
+sap_rect sap_menu_title_rect(const sap_font *font, sap_object *bar, int index, int width)
+{
+    (void)width;
+
+    int x = 8;
+    sap_object *c = bar ? bar->child : NULL;
+    int i = 0;
+
+    while(c && i < index)
+    {
+        x += title_width(font, c);
+        c = c->next;
+        i++;
+    }
+
+    if(!c) return (sap_rect){0, 0, 0, 0};
+
+    return (sap_rect){x - 4, 0, title_width(font, c), menu_height(font) - 1};
+}
+
+int sap_menu_bar_at(const sap_font *font, sap_object *bar, int x, int y, int width)
+{
+    int n = sap_menu_bar_count(bar);
+
+    for(int i = 0; i < n; i++)
+        if(sap_rect_contains(sap_menu_title_rect(font, bar, i, width), x, y)) return i;
+
+    return -1;
+}
+
+void sap_menu_bar_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
+                       sap_object *bar, int width, int open)
+{
+    int mh = menu_height(font);
+
+    sap_draw_fill(s, (sap_rect){0, 0, width, mh - 1}, theme->paper);
+    sap_draw_hline(s, 0, mh - 1, width, theme->text);
+
+    int n = sap_menu_bar_count(bar);
+
+    for(int i = 0; i < n; i++)
+    {
+        sap_object *title = sap_menu_bar_title(bar, i);
+        sap_rect   r     = sap_menu_title_rect(font, bar, i, width);
+
+        if(title->text)
+        {
+            char   text[128];
+            int    underline;
+            size_t len = sap_label(title->text, text, sizeof(text), &underline);
+
+            sap_draw_text(s, font, r.x + 4, (mh - font->height) / 2, text, len, theme->text,
+                          (sap_colour){0, 0, 0, 0});
+
+            if(underline >= 0)
+            {
+                int ux = 0, uw = 0;
+                sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                sap_font_measure(font, text + underline, 1, &uw, NULL);
+                sap_draw_fill(s, (sap_rect){r.x + 4 + ux, font->height - 2, uw, 2}, theme->mnemonic);
+            }
+        }
+
+        if(i == open) sap_draw_invert(s, r);
+    }
+}
+
+void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
+                            sap_object *bar, int index, int width, int selected)
+{
+    sap_object *title = sap_menu_bar_title(bar, index);
+    if(!title || !title->child) return;
+
+    sap_rect title_r = sap_menu_title_rect(font, bar, index, width);
+    sap_object *pulldown = title->child;
+
+    /* The pull-down box: as wide as its widest item, as tall as its items. */
+    int w = 0, h = 4, count = 0;
+
+    for(sap_object *item = pulldown->child; item; item = item->next)
+    {
+        int iw = item->text ? sap_label_width(font, item->text) + 24 : 0;
+        if(iw > w) w = iw;
+        h += item->h > 0 ? item->h : font->height;
+        count++;
+    }
+
+    if(w < 64) w = 64;
+
+    int x = title_r.x;
+    if(x + w > width) x = width - w;
+    int y = menu_height(font) - 1;
+
+    sap_draw_fill(s, (sap_rect){x, y, w, h}, theme->paper);
+    sap_draw_frame(s, (sap_rect){x, y, w, h}, 1, theme->text);
+
+    int iy = y + 2;
+    int i = 0;
+
+    for(sap_object *item = pulldown->child; item; item = item->next, i++)
+    {
+        int ih = item->h > 0 ? item->h : font->height;
+
+        if(item->flags & SAP_OBJ_FLAG_SEPARATOR)
+        {
+            sap_draw_dotted_hline(s, x + 1, iy + ih / 2, w - 2, theme->text);
+        }
+        else if(item->text)
+        {
+            char   text[256];
+            int    underline;
+            size_t n = sap_label(item->text, text, sizeof(text), &underline);
+
+            sap_colour fg = (item->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
+
+            sap_draw_text(s, font, x + 11, iy + (ih - font->height) / 2, text, n, fg, (sap_colour){0, 0, 0, 0});
+
+            if(underline >= 0)
+            {
+                int ux = 0, uw = 0;
+                sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                sap_font_measure(font, text + underline, 1, &uw, NULL);
+                sap_draw_fill(s, (sap_rect){x + 11 + ux, iy + (ih - font->height) / 2 + font->height - 2, uw, 2},
+                              theme->mnemonic);
+            }
+
+            if(i == selected) sap_draw_invert(s, (sap_rect){x + 1, iy, w - 2, ih});
+        }
+
+        iy += ih;
+    }
+}

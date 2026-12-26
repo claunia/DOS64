@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file surface.h
+ * @brief MAXVIEW's surface context: the Sapphire connection, screen surface and 16-colour palette (D402, D403).
+ *
+ * MAXVIEW was written to draw directly on a mapped VGA surface, a byte a pixel. As a Sapphire .APP it cannot: the
+ * host owns the screen, and every drawing call goes to it over a pipe. Drawing now goes through sap_draw_* calls
+ * at the call sites; this header keeps the surface context those calls read (the connection, the screen surface
+ * and the palette that maps MAXVIEW's 16 colour indices to Sapphire's RGBA), and the font descriptor.
+ */
+
+#ifndef MAXVIEW_SURFACE_H
+#define MAXVIEW_SURFACE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <sapphire/sapphire.h>
+
+#define SCREEN_WIDTH  640
+#define SCREEN_HEIGHT 480
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** What is drawn on: the Sapphire screen surface. Colours are the system theme's true colours (D269). */
+    typedef struct
+    {
+        sap_handle  *h;       ///< The Sapphire connection.
+        sap_surface *screen;  ///< The host's screen surface.
+        int          width, height;
+        sap_rect     clip;
+    } surface;
+
+    /** Connects to the host and sets up the screen surface. False when the host is not there. */
+    bool surface_open(surface *s, sap_handle *h, int width, int height);
+
+    /** Disconnects from the host. */
+    void surface_close(surface *s);
+
+    /** Shows what was drawn in @p r now. */
+    void surface_present(surface *s, sap_rect r);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // MAXVIEW_SURFACE_H

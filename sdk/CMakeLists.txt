@@ -400,8 +400,20 @@ ExternalProject_Add(sdk-tls
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libdos64tls.a"
     DEPENDS sdk-mbedtls)
 
+# The Sapphire bindings (sdk/sapphire, Apache-2.0 WITH LLVM-exception), the small library Sapphire's programs link to
+# reach the host, SAPPHIRE.EXE, over in-process pipes (D253, D343, D402). The components are in lib/sapphire, inside
+# the host; programs carry only these bindings (D269).
+ExternalProject_Add(sdk-sapphire
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sapphire"
+    BINARY_DIR "${DOS64_SDK_DIR}/sapphire-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libsapphire.a"
+    DEPENDS sdk-libdos64)
+
 add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls
-                                  sdk-mbedtls-driver sdk-tls sdk-zstd sdk-zlib)
+                                  sdk-mbedtls-driver sdk-tls sdk-zstd sdk-zlib sdk-sapphire)
 
 # What programs link from the sysroot: when it changes, they are linked again.
 set(DOS64_SDK_LIBRARIES
@@ -411,7 +423,7 @@ set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto.a" "${DOS64_SYSROOT}/lib/libdos64tls.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libmbedtls_driver.a"
-    "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a"
+    "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a" "${DOS64_SYSROOT}/lib/libsapphire.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
@@ -421,9 +433,9 @@ set(DOS64_SDK_LIBRARIES
 # It is built optimized and with debugging information, which dos64_stage_file() splits from the file staged into the
 # symbol tree (D379). NO_DEBUG builds it without, for the programs staged in other ways, which do not split it.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...])
+#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...] [DEPENDS <target>...])
 function(dos64_add_sdk_program name directory output)
-    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS")
+    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS;DEPENDS")
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
     set(outputs "")
 
@@ -456,7 +468,7 @@ function(dos64_add_sdk_program name directory output)
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
         BUILD_BYPRODUCTS ${outputs}
-        DEPENDS sdk)
+        DEPENDS sdk ${program_DEPENDS})
 
     # The build of an external project does not know of the sysroot: a changed library removes the programs, which
     # its build then links again.
@@ -465,6 +477,41 @@ function(dos64_add_sdk_program name directory output)
         DEPENDS ${DOS64_SDK_LIBRARIES}
         DEPENDEES configure
         DEPENDERS build)
+
+    # The program's icon (D344), when apps/icons has one for it: embedded as the .icon section after the build,
+    # so the file manager shows it. Sapphire's programs are named sapphire-<name> but their icons are
+    # <name>.svg. Programs without an icon show the generic one.
+    set(icon_svg "${PROJECT_SOURCE_DIR}/apps/icons/${name}.svg")
+
+    if(NOT EXISTS "${icon_svg}" AND "${name}" MATCHES "^sapphire-(.+)$")
+        set(icon_svg "${PROJECT_SOURCE_DIR}/apps/icons/${CMAKE_MATCH_1}.svg")
+    endif()
+
+    if(EXISTS "${icon_svg}")
+        find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+        find_program(DOS64_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+
+        set(icon_bin "${binary}/${name}_icon.bin")
+        set(icon_embed "")
+
+        foreach(file IN LISTS outputs)
+            if(file MATCHES "\\.(EXE|COM|APP|ACC)$")
+                list(APPEND icon_embed
+                    COMMAND "${DOS64_OBJCOPY}" --remove-section .icon
+                            --add-section ".icon=${icon_bin}"
+                            --set-section-flags .icon=readonly,data "${file}")
+            endif()
+        endforeach()
+
+        ExternalProject_Add_Step(sdk-program-${name} icon
+            COMMAND "${DOS64_PYTHON}" -I "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py"
+                    --output "${icon_bin}" --svg "1=${icon_svg}"
+            ${icon_embed}
+            DEPENDS "${icon_svg}" "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py" ${outputs}
+            DEPENDEES build
+            DEPENDERS install
+            COMMENT "Embedding the icon of ${name}")
+    endif()
 
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-program-${name})
 endfunction()
@@ -580,6 +627,10 @@ dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EX
 # ninja for DOS64 (D119), from the release in third_party/ninja.
 dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE NO_DEBUG)
 
+# SRSC for DOS64 (D344), Sapphire's resource compiler, from tools/srsc: it compiles .SRS scripts on DOS64 itself,
+# and \DEV\BIN stages it as SRSC.EXE.
+dos64_add_sdk_program(srsc "${PROJECT_SOURCE_DIR}/tools/srsc" SRSC.EXE NO_DEBUG)
+
 # CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of cmake, ctest and cpack, from a copy
 # of its sources with DOS64's patches (apps/cmake/patches) and libuv's (apps/cmake/libuv), without its tests. Its
 # modules are where it looks for them from \DEV\BIN: \DEV\SHARE\CMAKE.
@@ -671,8 +722,8 @@ if(DOS64_BUILD_LLVM)
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-llvm)
 
     # The self-hosted SDK in \DEV on the images (D116): the tools, each once under the name it is run by, GNU make,
-    # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which puts
-    # them on the PATH, beside the samples, which sdk-stage-samples stages.
+    # NASM and NDISASM, ninja, SRSC, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which
+    # puts them on the PATH, beside the samples, which sdk-stage-samples stages.
     if(DOS64_IMAGE_DEV)
         set(dev_stamp "${DOS64_SDK_DIR}/dev-stage.stamp")
 
@@ -681,6 +732,7 @@ if(DOS64_BUILD_LLVM)
                     "-DSYSROOT=${DOS64_SYSROOT}"
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
+                    "-DSRSC_EXE=${DOS64_SDK_DIR}/programs/srsc/SRSC.EXE"
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe"
                     "-DCTEST_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/ctest.exe"
                     "-DCPACK_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cpack.exe" "-DCMAKE_SOURCE=${cmake_source}"
@@ -691,7 +743,7 @@ if(DOS64_BUILD_LLVM)
             COMMENT "Staging DEV"
             VERBATIM)
         add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
-                         sdk-program-ninja sdk-program-cmake)
+                         sdk-program-ninja sdk-program-cmake sdk-program-srsc)
         dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}")
         set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-stage-dev)
     endif()

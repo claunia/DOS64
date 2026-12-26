@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file host.h
+ * @brief SAPPHIRE's host: the functions the API table calls, declared with void* and primitive types so that
+ * host_api.c (which includes the SDK headers) and host.c (which includes the lib/sapphire headers) can both
+ * include this header without type conflicts (D343, D402, D403).
+ *
+ * The host runs each .APP on its own coroutine (D253): it loads the image, fills the sap_host_api table with
+ * these functions, and starts a thread at the entry point. Each function carries the call out with the
+ * components of lib/sapphire, on the coroutine that called. Object trees are read in the program's memory
+ * (D403).
+ */
+
+#ifndef SAPPHIRE_HOST_HOST_H
+#define SAPPHIRE_HOST_HOST_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <threads.h>
+
+/** SAPPHIRE.INI, where the directory, the scale and the system theme are kept (D269, D343). */
+#define SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** The host's state for one program, opaque to host_api.c. */
+    typedef struct host_program host_program;
+
+    /** Creates the host's state for one program. @p screen_pixels is the display's framebuffer, @p width by
+     *  @p height pixels, @p pitch bytes a row, in the format @p format (0 = RGBA, 1 = indexed). @p red_shift,
+     *  @p green_shift and @p blue_shift are the bit shifts of each colour in a 32-bit pixel, from the video map.
+     *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI (D343).
+     *  @p scale is the display pixels per Sapphire pixel, 1 or more (D269). @p image_base is the program's loaded
+     *  image, whose .rsrc and .icon sections the resource handlers read in place (D344).
+     *  Returns NULL without memory. */
+    host_program *host_program_new(void *screen_pixels, int width, int height, int pitch, int format,
+                                   uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift,
+                                   const char *sapphire_dir, int scale, const void *image_base);
+
+    /** Frees the host's state. */
+    void host_program_free(host_program *p);
+
+    /* ----- Running programs (D253): each a coroutine. */
+
+    /** The display every program the host runs draws into, described once (D269). */
+    typedef struct
+    {
+        void   *pixels;
+        int     width, height, pitch;
+        int     format;                     /* 0 = RGBA, 1 = indexed. */
+        uint8_t red_shift, green_shift, blue_shift;
+    } host_display;
+
+    /** Starts the program at @p path as its own coroutine (D253): loads the image, creates the host's state
+     *  and runs the entry point on a new thread. Returns the program, or NULL when it cannot start. */
+    host_program *app_start(const char *path, const char *sapphire_dir, int scale, const host_display *display);
+
+    /** Reaps the programs that have ended: joins their threads, asks the rest to redraw what they covered,
+     *  unloads their images and frees them. */
+    void app_reap(void);
+
+    /** Waits until no program is left, reaping as they end. Returns the first program's exit code. */
+    int app_wait_all(void);
+
+    /** Marks the program as ended with @p exit_code; called from its own coroutine when its entry returns. */
+    void host_program_finished(host_program *p, int exit_code);
+
+    /** Fills the API table and starts the program's coroutine at @p entry, giving the new thread to
+     *  @p out_thread. Returns 0 on success. */
+    int host_api_start(host_program *p, void *entry, thrd_t *out_thread);
+
+    /* ----- Input routing (D253): each hardware event goes to the program it is for. */
+
+    void host_route_key(host_program *from, uint16_t key, uint8_t modifiers);
+    void host_route_press(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t ticks);
+    void host_route_release(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers);
+    void host_route_move(host_program *from, int x, int y, uint8_t buttons, uint8_t modifiers);
+
+    /** True when an event is queued for the program. */
+    bool host_input_waiting(host_program *p);
+
+    /* ----- Screen. */
+
+    void *host_draw_screen(host_program *p);
+
+    /* ----- Drawing. */
+
+    void host_draw_clip(host_program *p, int x, int y, int w, int h);
+    void host_draw_unclip(host_program *p);
+    void host_draw_pixel(host_program *p, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_fill(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_vline(host_program *p, int x, int y, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_frame(host_program *p, int x, int y, int w, int h, int thickness, uint8_t r, uint8_t g, uint8_t b,
+                         uint8_t a);
+    void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
+                             uint8_t a);
+    void host_draw_disc(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_circle(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_ellipse(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_polygon(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_polyline(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void host_draw_invert(host_program *p, int x, int y, int w, int h);
+    void host_draw_flush(host_program *p, int x, int y, int w, int h);
+    void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, uint8_t *b, uint8_t *a);
+    void host_draw_pattern_fill(host_program *p, int x, int y, int w, int h, const uint8_t *pattern,
+                                uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb,
+                                uint8_t ba);
+    void host_draw_pattern_fill_over(host_program *p, int x, int y, int w, int h, const uint8_t *pattern, uint8_t fr,
+                                     uint8_t fg, uint8_t fb, uint8_t fa);
+    void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+
+    /* ----- SVG rendering (D344). */
+
+    /** Renders SVG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels. Returns 0 on success. */
+    int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, int y, int width, int height);
+
+    /* ----- PNG rendering (D344). */
+
+    /** Renders PNG data at @p x, @p y, scaled to @p width by @p height Sapphire pixels. Returns 0 on success. */
+    int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, int x, int y, int width, int height);
+
+    /* ----- Text. */
+
+    int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                       uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
+    void host_draw_text_measure(host_program *p, void *font, const char *text, size_t length, int *w, int *height);
+    /* The attr is the program's sap_text_attr, read in the program's memory (D403), as menu trees are. */
+    int  host_draw_text_ex(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr,
+                           uint8_t fg, uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba,
+                           const void *attr);
+    void host_draw_text_measure_ex(host_program *p, void *font, const char *text, size_t length, int *w,
+                                   int *height, const void *attr);
+
+    /* ----- Bitmaps. */
+
+    void *host_draw_bitmap_new(host_program *p, int w, int height);
+
+    /** Frees a colour bitmap the resource handlers decoded (D344). Other bitmaps are not the host's yet (D402). */
+    void host_draw_bitmap_free(host_program *p, void *b);
+
+    void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh);
+    void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image);
+
+    /** Draws a bitmap with its top left at (@p x, @p y). A colour bitmap the resource handlers decoded (D344) is
+     *  drawn as it is, alpha blended, and the colours are ignored; they apply to uploaded 1-bit bitmaps, which are
+     *  not the host's yet (D402). */
+    void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
+                               uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
+
+    /* ----- Save and restore. */
+
+    void *host_draw_save(host_program *p, int x, int y, int w, int h);
+    void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h);
+    void host_draw_save_free(host_program *p, void *save);
+
+    /* ----- Fonts. */
+
+    void *host_font_upload(host_program *p, int height, const uint8_t *glyphs);
+    void host_font_free(host_program *p, void *f);
+
+    /* ----- Events. */
+
+    void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
+                         uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
+                         unsigned milliseconds);
+    void host_event_timer(host_program *p, int timer_id, unsigned milliseconds);
+
+    /* ----- Windows. */
+
+    void *host_window_create(host_program *p, int x, int y, int w, int h, const char *title);
+    void host_window_destroy(host_program *p, void *w);
+    void host_window_show(host_program *p, void *w, bool show);
+    void host_window_top(host_program *p, void *w);
+    void host_window_move(host_program *p, void *w, int x, int y);
+    void host_window_size(host_program *p, void *w, int width, int height);
+    void host_window_set_title(host_program *p, void *w, const char *title);
+    void host_window_set_info(host_program *p, void *w, const char *info);
+    void host_window_set_vscroll(host_program *p, void *w, int total, int visible, int first);
+    void host_window_set_hscroll(host_program *p, void *w, int total, int visible, int first);
+    void host_window_zoom(host_program *p, void *w);
+    void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height);
+
+    /* ----- The desktop (D402). */
+
+    /** Sets the desktop's rectangle, in Sapphire pixels: what a zoomed window fills and the background
+     *  covers. Called once at start-up, below the menu bar strip. */
+    void host_set_desktop(int x, int y, int w, int h);
+
+    /** The desktop's rectangle, in Sapphire pixels (D402). */
+    void host_desktop_rect(int *x, int *y, int *w, int *h);
+
+    /* ----- Draw target (D402). */
+
+    void host_draw_set_window(host_program *p, void *w);
+    void host_draw_clear_window(host_program *p);
+
+    /* ----- Inter-program messages (D402). */
+
+    void host_send_message(host_program *p, void *target, const void *data, int size);
+
+    /* ----- Menus and dialogs. */
+
+    void host_menu_bar_set(host_program *p, const void *tree);
+    int host_dialog_run(host_program *p, void *tree);
+    int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button);
+
+    /* ----- The file selector (D402). */
+
+    /**
+     * The host's file selector: a modal dialog with a directory field, the directory's entries in
+     * a list, and OK and Cancel buttons. @p dir is the directory shown first, @p pattern an optional
+     * DOS wildcard the files must match (NULL for all). Returns 1 when a file was chosen, its full
+     * path copied into @p out_path (up to @p out_size bytes), 0 when cancelled.
+     */
+    int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
+                           char *out_path, int out_size);
+
+    /* ----- Resources (D344). */
+
+    /** A string from one of the program's string table resources, read in place from its loaded image.
+     *  Returns NULL when it is not there. */
+    const char *host_resource_string(host_program *p, int table_id, int string_id);
+
+    /** A resource's data and size, read in place from the program's loaded image. Returns NULL when it is not
+     *  there. */
+    const void *host_resource_data(host_program *p, int type, int number, size_t *size);
+
+    /** Loads a font resource, a TrueType file, at the height the host's default font draws at. The handle goes to
+     *  host_resource_font_free(). Returns NULL when there is no such resource or it is not a font. */
+    void *host_resource_font(host_program *p, int resource_id);
+
+    /** Frees a font host_resource_font() loaded. */
+    void host_resource_font_free(host_program *p, void *f);
+
+    /** Decodes an image resource, a PNG file, at its own size into a colour bitmap handle. The handle goes to
+     *  host_draw_bitmap_free() and is drawn with host_draw_bitmap_draw(). Returns NULL when there is no such
+     *  resource or the PNG cannot be decoded. */
+    void *host_resource_image(host_program *p, int resource_id);
+
+    /** Decodes one of the program's .icon entries at @p width by @p height into a colour bitmap handle: a PNG of
+     *  the exact size first, then an SVG rasterized at the size, then the nearest PNG scaled. The handle goes to
+     *  host_draw_bitmap_free() and is drawn with host_draw_bitmap_draw(). Returns NULL when there is none. */
+    void *host_resource_icon(host_program *p, int icon_id, int width, int height);
+
+    /* ----- Accessories (D343). */
+
+    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did. */
+    void host_run_accessory(host_program *p, const char *path);
+
+    /* ----- Starting a program from a program (D402). */
+
+    /** Starts the Sapphire program at @p path as its own coroutine, without waiting for it; a bare name
+     *  (no drive, no backslash) resolves in the caller's Sapphire directory. Returns 0 when started. */
+    int host_exec(host_program *p, const char *path);
+
+    /* ----- The system theme (D269). */
+
+    /**
+     * Reads the theme from SAPPHIRE.INI into the host's system theme, with the selector name it was read
+     * under. Called on every program start, so a change CONFIGURE makes to the file applies to the next
+     * program; without the file, or without a Theme key in it, the theme is the default.
+     */
+    void host_theme_load(void);
+
+    /** The system theme, as a live pointer the program reads in its own address space (D343, D403). */
+    const void *host_theme_get(void);
+
+    /** The system theme's selector name, as SAPPHIRE.INI gives it: a preset's name, or "Custom". */
+    const char *host_theme_name(void);
+
+    /**
+     * Sets the system theme to @p theme (a sap_theme, read in the program's memory, D403) under the selector
+     * name @p name, changes the running program's theme with it, and persists it to SAPPHIRE.INI, keeping the
+     * file's other keys. Returns false when the file could not be written; the theme is set either way.
+     */
+    bool host_theme_set(host_program *p, const void *theme, const char *name);
+
+    /** The number of built-in theme presets. */
+    int host_theme_preset_count(void);
+
+    /** Preset @p index's name, or NULL when out of range. */
+    const char *host_theme_preset_name(int index);
+
+    /** Gives @p theme (a sap_theme in the program's memory, D403) preset @p index's colours and patterns;
+     *  false when out of range. */
+    bool host_theme_preset(int index, void *theme);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // SAPPHIRE_HOST_HOST_H

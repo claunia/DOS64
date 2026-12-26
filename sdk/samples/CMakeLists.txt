@@ -29,6 +29,9 @@ list(APPEND samples ping chat netuse sniffer snap service chardev ramdisk)
 # The games and the C++ sample.
 list(APPEND samples snake dice gallery cppdemo)
 
+# The Sapphire samples (.APP programs, which SAPPHIRE.EXE runs).
+list(APPEND samples saphello)
+
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
 endforeach()

@@ -5032,9 +5032,12 @@ DOS's line without its INT 2Fh, as with INT 24h. FLOPSWAP.COM (`tests/programs16
 A: and B: with DOS's line on the VDM's screen and no line of the kernel's in its log; with its own INT 2Fh, the handler
 was called with A: from B: and B: from A: and DOS's line did not show.
 
-### D269: Sapphire draws in true colour at the display's resolution, with stb_truetype, colour icons and themes
+### D269: Sapphire draws in true colour at the display's resolution, with outline fonts, colour icons and themes
 
-2026-12-21. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
+2026-12-21. Amended 2026-12-25: outline fonts render through FreeType (FTL license, vendored in
+`third_party/freetype`) with the font's hinting bytecode run (interpreter v35), linked into SAPPHIRE.EXE
+and the host tests only, never into the bindings programs link. Amended 2026-12-26: the themes are the system
+theme as built, kept once in SAPPHIRE.INI and read again at every program start (Themes below). D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
 the kernel a GOP framebuffer of 32 bits a pixel, often 1920x1080 or 3840x2160, that cannot change mode (D012, D076).
 VGA's 640x480 in 16 colours, which MAXVIEW draws in, is a surface the kernel scales by the largest whole number that
 fits: on a 30" 3840x2160 display, 147 pixels an inch, a pixel becomes a block of 4x4, 0.7 mm wide, where a 14" VGA
@@ -5043,8 +5046,9 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 - **Licence:** Sapphire is linked into the programs built with the SDK, ports of GEM's programs and others of any
   licence, so it is under the SDK runtime's Apache-2.0 WITH LLVM-exception (D027), as are its header and resources.
   MAXVIEW's code that becomes Sapphire's takes that licence as it moves into `lib/sapphire`; MAXVIEW itself stays
-  GPL-3.0-or-later. What Sapphire links must allow it: stb_truetype does, FreeType and HarfBuzz stay outside it, for
-  the programs that want them.
+  GPL-3.0-or-later. What Sapphire links must allow it: its outline renderer, FreeType (FTL license), is
+  linked into SAPPHIRE.EXE and the host tests only, never into the bindings programs link (D403); HarfBuzz
+  stays outside it, for the programs that want them.
 - **Colour:** a colour is red, green, blue and alpha, 8 bits each, in every call, whatever the display's depth.
   Surfaces are in the display's format, or indexed with a palette for the classic modes, where colours are taken to
   the nearest entry. GEM's 16 colours are named colours. The writing modes stay (replace, transparent, XOR, reverse
@@ -5056,15 +5060,14 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
   pixel by the scale, and look as on VGA; outline text, lines, curves and images are drawn at the display's own
   pixels, and are sharp. A scale of 1 on a 640x480 surface is what MAXVIEW shows now.
 - **Fonts:** bitmap fonts, the console's 8x16 and 8x8 in the code page and others in GEM's style, and outline fonts,
-  TrueType and OpenType, drawn by stb_truetype (MIT or public domain): it reads TrueType's and CFF's outlines, font
-  collections and the `GPOS` table's kerning, where today's fonts keep it, and draws glyphs with grey edges.
-  libschrift, smaller and more careful with bad files, reads only TrueType's outlines and the old `kern` table, so it
-  would kern no recent font and refuse every `.otf` one; FreeType is far larger and its licence has an advertising
-  clause. stb_truetype trusts its files, so Sapphire checks a font's tables before giving it to it (their offsets
-  and lengths within the file, glyphs' within `glyf`, how deep composite glyphs go), and the check is fuzzed on the
-  host with libFuzzer. Nothing is hinted: at a scale of 2 or more, text 8 of Sapphire's pixels tall is 16 or more of
-  the display's, where grey edges do without hinting; small text at scale 1 takes bitmap fonts. Text is not shaped:
-  scripts that need it are for programs with HarfBuzz.
+  TrueType and OpenType with TrueType (glyf) outlines, drawn by FreeType (FTL license, vendored in
+  `third_party/freetype`): it reads TrueType's outlines and font collections, runs the font's hinting bytecode
+  (classic v35 interpreter) so stems snap to the pixel grid and small text stays crisp and dark, and draws glyphs
+  with grey edges; `GPOS` kerning is parsed by Sapphire itself (PairPos formats 1 and 2), where today's fonts keep
+  it. CFF-based OpenType is refused, its tables not checked. Sapphire checks a font's tables before giving it to
+  the renderer (their offsets and lengths within the file, glyphs' within `glyf`, how deep composite glyphs go),
+  and the check is fuzzed on the host with libFuzzer. The default outline font renders at its native 8-pixel em,
+  the size MAXVIEW's layout was built for. Text is not shaped: scripts that need it are for programs with HarfBuzz.
 - **The fonts that come with DOS64:** GEM's own bitmap fonts, its system font and GDOS's Swiss and Dutch in their
   sizes, released under the GPL with GEM's sources in 1999 (version 2 only, as FreeGEM gives it), imported in
   `third_party/gem-fonts` and converted to Sapphire's format by a host tool. They are files of their own, read at run
@@ -5076,8 +5079,16 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 - **Icons:** GEM's icons were one colour on a mask. Sapphire's are in colour with alpha, in several sizes, the
   nearest drawn and the others scaled; a GEM icon, as the `.RSC` converter brings it, is one of them, in two colours.
 - **Themes:** MAXVIEW's colour schemes, GEM's palette with DR DOS 6's eight colour sets, its fills and its frames,
-  become Sapphire's themes, one chosen for the whole of DOS64 and used by every program, in CONFIGURE and in MAXVIEW's
-  Color Schemes dialog. A theme may give any colour, not only GEM's 16.
+  became Sapphire's themes, and there is one theme for the whole of DOS64, used by every program: a `sap_theme` of
+  seventeen true colours, text, paper, mnemonic, highlight and shadow and the foreground and background of the
+  desktop, the face, the title bar, the inactive title bar, the info line and the scrollbar track, with six GEM
+  dither patterns; a theme may give any colour, not only GEM's 16. Ten presets are built in, the default, FreeGEM's
+  classic look and DR DOS 6's eight colour sets, and the theme is kept once in `SAPPHIRE.INI` (`Theme=` a preset's
+  name, or `Custom` with the `Theme.*` keys that give each colour as RRGGBB and each filled part as foreground,
+  background and pattern), read by SAPPHIRE at start-up and again at every program start, so a change applies to
+  the next program. MAXVIEW's Color Schemes dialog chooses a preset and sets it live through the host API, which
+  persists it to the file; CONFIGURE's Sapphire theme pages edit a custom theme's colours. MAXVIEW itself draws
+  with the system theme like any other program and keeps no colour scheme of its own.
 
 ### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
 
@@ -13160,7 +13171,7 @@ back, sought, appended to and found on the disk after guest-shutdown switched th
 ### D402: Sapphire's API: the layers, the bindings, the redraw model, and what GEM's VDI and AES leave out
 
 2026-12-25. D251 gave DOS64 Sapphire, its library for graphical programs, with what GEM's VDI and AES gave theirs;
-D269 gave it true colour, the display's resolution, stb_truetype and themes; D343 gave it a host of its own,
+D269 gave it true colour, the display's resolution, hinted outline fonts and themes; D343 gave it a host of its own,
 SAPPHIRE.EXE, with MAXVIEW as its Desktop; D344 put its resources in `.rsrc` and its icons in `.icon`. This decision
 fixes the API's shape: the layers, the names, how a program is told what to redraw, and what of the VDI and the AES
 is left out, each with its reason. GEM's sources, released under the GPL, were read as a reference for what the VDI
@@ -13219,7 +13230,7 @@ are drawn at the display's own pixels and are sharp. A colour is red, green, blu
 call; surfaces are in the display's format, or indexed with a palette for the classic modes, where colours are
 taken to the nearest entry. GEM's 16 colours are named constants (`SAP_BLACK` to `SAP_WHITE`). Fonts are bitmap
 fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and outline fonts (TrueType and OpenType
-through stb_truetype), in sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
+through FreeType, hinted), in em sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
 aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
 role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
 theme chosen in CONFIGURE or MAXVIEW's Color Schemes dialog applies to every program.
@@ -13278,6 +13289,109 @@ meant for another program.
   program never locks the screen, and `sap_draw_flush` is the only call that presents.
 
 What is left out stays left out until a program needs it; each addition is a decision of its own.
+
+### D403: Loading Sapphire programs: `DOS64_SYS_LOAD_MODULE` and `DOS64_SYS_UNLOAD_MODULE` map a `.APP` into the host's address space
+
+2026-12-25. D343 gave Sapphire's programs the `sapphire` PE subsystem (5341h) and said the loader refuses them unless
+SAPPHIRE asks for them, but did not say how SAPPHIRE loads one. GEM on DOS read the `.APP` into its own memory and
+jumped to it, which real-mode DOS allowed, every program sharing one address space; DOS64, a 64-bit protected-mode
+system, does not: a ring-3 program cannot map a file's code into its own address space without the kernel. Two
+syscalls are added, a pair:
+
+- `DOS64_SYS_LOAD_MODULE` (path, flags) → image base in RAX, entry point in RDX. The kernel opens the file, checks it
+  is a PE32+ image of the `sapphire` subsystem (5341h), maps its sections into the caller's address space at a
+  kernel-chosen base, applies the PE base relocations, and returns the entry point (the image's AddressOfEntryPoint
+  plus the base). The image size is read from the PE header at the base (RCX is lost to the syscall instruction, so
+  only RAX and RDX carry results). The mapping is tracked per process, with a reference count. The flags are 0 for
+  now; a later flag may ask for the image to be mapped read-only after relocation.
+- `DOS64_SYS_UNLOAD_MODULE` (image base) → 0 or a negated error. The kernel drops one reference; when the count
+  reaches zero, it unmaps the sections and frees the physical memory. Unmapping an image that is not loaded, or one
+  whose reference count is already zero, is `DOS64_E_INVALID_PARAMETER`.
+
+SAPPHIRE.EXE uses them thus: `DOS64_SYS_LOAD_MODULE` maps the `.APP`; it creates a pipe pair (D253), sets the
+`sap_host_request_pipe` and `sap_host_response_pipe` globals the bindings look for, and starts a C11 thread (D084)
+at the entry point. The `.APP`'s `sap_init` finds the pipes and connects. When the `.APP` calls `sap_exit`, the host
+loop ends, SAPPHIRE joins the thread, frees the host-side resources (windows, bitmaps, pipe ends), and calls
+`DOS64_SYS_UNLOAD_MODULE`. A `.APP` that faults is cleaned up the same way: the host joins the dead thread, frees
+what it holds, and unloads. Accessories (`.ACC`) are loaded at SAPPHIRE's start and unloaded at its end, each with
+its own pipe pair and thread.
+
+The syscalls are in group `0x00` beside `DOS64_SYS_EXEC` (`0x0002`): `DOS64_SYS_LOAD_MODULE` is `0x0012` and
+`DOS64_SYS_UNLOAD_MODULE` is `0x0013`. They are declared in `kernel/include/dos64/syscalls.h` and wrapped in
+`libdos64` as `dos64_load_module` and `dos64_unload_module`. The DDK Reference documents them for driver and host
+writers; the SDK Reference documents the wrappers. The loader's refusal of subsystem 5341h through `EXEC` stays, as
+D343 says: a `.APP` run by name is told it is not a DOS64 program, and only `DOS64_SYS_LOAD_MODULE` accepts it.
+
+### D404: Sapphire's event model is GEM's asynchronous one: register once, and the host sends events through one queue
+
+2026-12-25. D402 described the redraw model and the event set correctly — one wait for every event, the host's main
+loop dispatching each event to the program it is for — but the first menu implementation made `sap_menu_run` a
+synchronous call: the program sent its menubar, the host ran the menu loop on its own event queue, and the chosen
+command came back as the call's result. That contradicts D402's model and GEM's, and it is wrong for two reasons.
+
+*Porting.* GEM programs are written against the AES's asynchronous model: `menu_bar` registers the menubar once,
+`evnt_multi` waits for any event, and a menu pick arrives as an `MN_SELECTED` message in the same queue as keys and
+mouse. A Sapphire that makes menu picks a synchronous call forces every ported GEM program to be restructured around
+a different event model, which is a rewrite, not a port. The closer Sapphire's model is to the AES's, the more
+mechanical the port.
+
+*Quality.* The asynchronous model is better, not merely more compatible. A program blocked inside a synchronous
+`sap_menu_run` cannot answer a redraw, a timer or another program's message while a menu is open; the host cannot
+show two programs' menus; and the host's own event loop and the program's are two loops where GEM has one. The AES
+solved these by making the host the owner of the event queue and the program a consumer of events, and that solution
+is right.
+
+The model, then, as the AES has it and D402 already described:
+
+- **Register once.** `sap_menu_bar_set` gives the host the program's menubar, which the host keeps. `sap_window_create`
+  gives the host a window, which the host keeps. Registration is a call; using what was registered is not.
+- **One event queue.** `sap_event_wait` takes the next event, of any kind: key, mouse, timer, redraw, window message,
+  menu pick (`SAP_EVENT_MENU` with the command in `e.command`), a message from another program. The program's main
+  loop is a `switch (e.kind)` dispatch, as a GEM program's `evnt_multi` loop is a switch on the message type.
+- **The host owns the chrome.** The host draws the menu bar and its pull-down menus, the window frames, title bars
+  and scroll bars, and the dialog controls, from the registered menubar, windows and object trees. The program draws
+  only its window contents, in answer to `SAP_EVENT_REDRAW`, clipped to the rectangle the message gives.
+- **The host runs its own loop.** SAPPHIRE's main thread polls the keyboard and mouse, tracks which menu is open and
+  which window is on top, draws what the user sees, and sends each program the events that are for it. A menu pick
+  becomes a `SAP_EVENT_MENU` in the program's queue; a window uncovered becomes a `SAP_EVENT_REDRAW`; a close box
+  becomes a `SAP_EVENT_CLOSED`. The program never runs a second event loop inside a call.
+
+The synchronous `sap_menu_run` is replaced by `sap_menu_bar_set` and `SAP_EVENT_MENU`; the host-side menu components
+of `lib/sapphire/src/control.c` (the geometry, the drawing, the menu tracking) stay, but the loop that drove them
+moves into SAPPHIRE's main loop, which feeds it from the hardware and sends the resulting events to the programs.
+The same change applies to dialogs: `sap_dialog_run` becomes a registered object tree the host runs, sending the
+program the result as an event, not a blocked call's return.
+
+What GEM's model costs is accepted: the host is a real event dispatcher with per-program state, not a pipe server;
+and a program that wants to draw outside a redraw (a rubber-band box, a drag) asks the host, which decides. What it
+gives is a porting path from GEM programs that is mechanical, and an event model that does not fall apart when two
+things happen at once.
+
+### D405: Sapphire's programs call through a function table on their own coroutines, not through pipes
+
+2026-12-26. D402 and D403 described the bindings marshaling every call into messages on a pipe pair per program,
+the host's main loop waiting on every program's pipe and carrying the calls out. As built, the bindings call
+through the `sap_host_api` function table the host passes to the program's entry point — one address space, no
+pipes — and each program runs as its own coroutine, a C11 thread (D253's fibers) the host starts at the entry
+point and joins when the program ends. The pipe descriptions in D402 and D403 are superseded by this entry; what
+they decided about loading (D403's syscalls) and the event model (D404) stands.
+
+*Porting.* A GEM program makes direct VDI and AES calls — `vsl_color`, `wind_create`, `evnt_multi` — into a
+library in its own address space. A function table is the mechanical equivalent of that: the ported call keeps
+its shape, its arguments and its return, and only its target changes. Marshaling every call into pipe messages
+would put a serializer between the ported code and every call it makes, which is a rewrite of each call site, not
+a port.
+
+*Quality.* A pipe per call costs a context switch and a copy for every pixel operation, and it puts the drawing
+in the host where D404 says the program's is: the host would do all drawing and the program would never touch a
+pixel, which contradicts the redraw model both entries describe. The function table lets the host carry each call
+out with the components of `lib/sapphire` directly, on the program's own coroutine, so several programs run at
+once and interleave by yielding; a blocked coroutine (one waiting for an accessory) is routed around, not around
+the block. The table grows only at its end, so the programs already built keep their table's layout.
+
+The corollaries are recorded with the model in `docs/sapphire/architecture.adoc`: the registry and the reaper,
+the input routing priority, the coalesced redraw a desktop repaint asks for, and the flush cascade that draws
+back what higher windows cover.
 
 ### D406: The power timers stop the disks, blank the monitor, and sleep or switch off the computer after minutes unused
 

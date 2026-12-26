@@ -25,33 +25,34 @@
 #ifndef MAXVIEW_GRID_H
 #define MAXVIEW_GRID_H
 
-#include "gfx.h"
+#include "surface.h"
+#include "ui.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-#define GRID_ICON_W 96  ///< A cell of an icon and its name, in the 8x8 font.
-#define GRID_ICON_H 44
-#define GRID_TEXT_H 16
+#define GRID_ICON_W 96  ///< A cell of an icon and its name, in the system font.
+#define GRID_ICON_H 52  ///< The 32-pixel icon (icons.h), its name under it, and their margins.
+#define GRID_TEXT_H ui_line_h  ///< A text row's height: the system font's line height (D269).
 
     typedef struct
     {
-        gfx_rect area;
+        sap_rect area;
         int      cell_w, cell_h;
         int      columns;  ///< Cells across.
         int      rows;     ///< Rows that fit, whole.
     } grid;
 
     /** Icons in @p area, as many across as fit; text, a line each, when @p text. */
-    grid grid_make(gfx_rect area, bool text);
+    grid grid_make(sap_rect area, bool text);
 
     /** Rows @p count items take. */
     int grid_total_rows(const grid *g, int count);
 
     /** Where item @p index is drawn with row @p top at the top; partly outside the area at its bottom edge. */
-    gfx_rect grid_cell(const grid *g, int index, int top);
+    sap_rect grid_cell(const grid *g, int index, int top);
 
     /** The item at @p x, @p y with row @p top at the top, or -1. */
     int grid_at(const grid *g, int top, int count, int x, int y);

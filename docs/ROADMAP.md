@@ -2605,7 +2605,7 @@ drives and folders at once, beside the programs'. Sapphire grows from MAXVIEW's 
 move into the host (D343). GEM's sources, released under the GPL, may be read as a reference for what the VDI and the
 AES do. It depends on M20: programs that share the screen are run with its coroutines, and it reads the keyboard through
 its key events. It keeps GEM's look without GEM's limits (D269): true colour, the display's own resolution at a
-whole-number scale, outline fonts through stb_truetype beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
+whole-number scale, outline fonts through FreeType beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
 themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime.
 
 - [x] The design, in the decision log: SAPPHIRE as the host of Sapphire's components and the programs' bindings to
@@ -2614,75 +2614,135 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       shape and names, how a program is told what to redraw, the coordinates, colours and fonts within D269, how several
       programs and accessories share the screen with M20's coroutines when DOS64 runs one program at a time, and
       what of the VDI and the AES is left out, each with its reason (D402)
-- [ ] The components and the bindings: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`,
+- [x] The components and the bindings: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`,
       `input`) become Sapphire's components, under Sapphire's names, in `SAPPHIRE.EXE`, with their unit tests, and
       MAXVIEW, now a program SAPPHIRE runs, showing nothing changed; Sapphire's bindings, the small library programs
       link, under the SDK runtime's licence (D269), with their public header in the SDK, reach the components in
       SAPPHIRE, which programs never carry; SAPPHIRE's HELP topic and `/?`
-- [ ] Starting a Sapphire program (D343): programs are `.APP` files and accessories `.ACC` files, of the `sapphire`
+- [x] Starting a Sapphire program (D343): programs are `.APP` files and accessories `.ACC` files, of the `sapphire`
       subsystem (5341h) that DOS64's LLD gains and the SDK's CMake files give them; from MAXVIEW, which has SAPPHIRE
       run it in a window of its own, or with `SAPPHIRE NAME.APP` at the prompt and in batch files; the loader refusing
       an image of that subsystem unless SAPPHIRE asks for it, whatever its name, and the bindings refusing to start
       without the host; `SAPPHIRE` alone starts MAXVIEW, and `MAXVIEW.EXE`, the one exception, of the console
       subsystem, starts SAPPHIRE with itself when typed at the prompt; COMMAND.COM's HELP and the User's Guide saying
       how they are started
-- [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
+- [x] Sapphire's files in `C:\DOS64\SAPPHIRE`: every included Sapphire application and accessory goes in
+      `C:\DOS64\SAPPHIRE`, with its configuration; the host `SAPPHIRE.EXE` and its configuration `SAPPHIRE.INI` stay in
+      `C:\DOS64`. `SAPPHIRE.INI` names `C:\DOS64\SAPPHIRE` as the directory the host searches for MAXVIEW, which is
+      always loaded, and the accessories, which are always loaded too. With the included programs:
+      `C:\DOS64\SAPPHIRE.EXE`, `C:\DOS64\SAPPHIRE.INI`, `C:\DOS64\SAPPHIRE\MAXVIEW.APP`,
+      `C:\DOS64\SAPPHIRE\MAXVIEW.INI`, `C:\DOS64\SAPPHIRE\CPANEL.APP` (the control panel, to implement),
+      `C:\DOS64\SAPPHIRE\*.GRP` (MAXVIEW's program groups), `C:\DOS64\SAPPHIRE\CALC.ACC`,
+      `C:\DOS64\SAPPHIRE\CLOCK.ACC`; the host, the MAXVIEW stub and the accessories' paths follow
+- [x] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
       in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
-      and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in
-      CONFIGURE and its HELP topic
-- [ ] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
+      and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in the
+      control panel (CPANEL.APP) and its HELP topic
+- [x] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
       640x480 in 16 colours, with the palette; bitmaps off the screen to draw on and copy from, with the logic
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
       rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
       transparent, XOR, reverse transparent); clipping; images; the mouse pointer's shapes
-- [ ] Icons in the `.icon` section (D344): SVG and PNG, in colour with alpha, where GEM's were one colour on a mask;
+- [x] Host unit tests for every Sapphire component that allows them: the drawing primitives (pixels, fills, lines
+      with styles, shapes, flood fill, arcs, pie slices, writing modes, clipping, scaling, alpha blending), the
+      window and event queue logic, the control tree (objects, menus, dialogs, hit-testing), the resource readers,
+      and the bindings' argument marshaling; each test builds a surface in memory, draws, and checks the pixels.
+      Every task below has its host unit tests as a prerequisite: a task is not done until its tests pass
+- [x] Icons in the `.icon` section (D344): SVG and PNG, in colour with alpha, where GEM's were one colour on a mask;
       the PNG of the size asked for, then the SVG drawn at it, then the nearest PNG scaled; an SVG renderer under a
       licence the SDK's runtime allows (such as nanosvg, zlib) imported in `third_party`, the SVG checked before it is
       drawn, the check fuzzed on the host with libFuzzer and a bad icon refused, not crashing; read from a program's
       file through its section table, without loading it; GEM's own, from a `.RSC` file, converted to PNG
-- [ ] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType and
-      OpenType, drawn by stb_truetype (MIT or public domain, imported in `third_party/stb`) with grey edges and
-      `GPOS` kerning; a font's tables checked before stb_truetype reads them, the check fuzzed on the host with
+- [x] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType
+      and OpenType with TrueType (glyf) outlines — CFF-based ones are refused, not crashing — drawn by
+      FreeType (FTL, imported in `third_party/freetype`) with grey edges, the font's hinting bytecode run, and
+      `GPOS` kerning; a font's tables checked before FreeType reads them, the check fuzzed on the host with
       libFuzzer and a corrupt font refused, not crashing; fonts in sizes, with the effects (bold, light, italic,
       underlined, outlined), rotated by right angles, aligned and justified, measured before it is drawn, in the code
       page and in UTF-8
-- [ ] GEM's bitmap fonts (D269): its system font and GDOS's Swiss and Dutch in their sizes, from GEM's sources
+- [x] GEM's bitmap fonts (D269): its system font and GDOS's Swiss and Dutch in their sizes, from GEM's sources
       released under the GPL, imported in `third_party/gem-fonts` with their origin, version and the licence read from
       the release itself; a host tool converting them to Sapphire's format; installed as files of their own, read at
       run time and never built into Sapphire or a program
-- [ ] Outline fonts that come with DOS64: open-source TrueType or OpenType fonts that look close enough to GEM's
+- [x] Outline fonts that come with DOS64: open-source TrueType or OpenType fonts that look close enough to GEM's
       system font, Swiss and Dutch, found by comparing candidates' glyphs side by side with GEM's bitmaps (shapes,
       proportions, weight, x-height, widths), with a licence that lets DOS64 redistribute them, modified or not (such
-      as the SIL Open Font License, or the GPL with the font exception), and that stb_truetype reads; the candidates
+      as the SIL Open Font License, or the GPL with the font exception), and that the renderer reads; the candidates
       seen and why each was taken or left written down; the chosen ones imported in `third_party` with their origin,
       version and licence; compared on the screen with GEM's bitmap fonts at scales 1, 2 and 3, with screenshots and
       what was seen written down, and the default for menus and dialogs chosen from it
-- [ ] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
+- [x] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
       Sapphire as themes, one chosen for the whole of DOS64 and used by every program, set by CONFIGURE's page and by
-      MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16
-- [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
+      MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16. The theme is system-
+      wide: stored once, read by SAPPHIRE at start-up and by every program, not kept per program. MAXVIEW itself uses
+      the default theme like any other program; its own colour scheme dialog sets the system theme, not a private one
+- [x] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
       scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
       in; moving, sizing, topping and closing by mouse and by keyboard
-      - [ ] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
+      - [x] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
-- [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
+- [x] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
       lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
       edited; menus and dialogs made from them; resources inside the program, in its `.rsrc` section (D344): PE's
       tree with Sapphire's named types and its own data, a copy per language chosen by `COUNTRY=`, every offset and
-      size checked; a host tool that converts a GEM `.RSC` file to a resource script, to help ports
-- [ ] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host and for DOS64 in
-      `\DEV\BIN`, writing a COFF object with `.rsrc` and `.icon` and the C header of the numbers, unit tested on the
-      host; `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the SDK Reference
-- [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
-      in every program's menu
-- [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
+      size checked
+- [x] GEM `.RSC` to `.SRS` converter: a host tool that reads a GEM `.RSC` file and writes a `.SRS` resource script,
+      to help ports; needs GEM's sources or `.RSC` files imported first. `rsc2srs` in `tools/rsc2srs` (C17, host),
+      reading PC GEM's little-endian format (root-relative links, circular sibling lists, character cells plus
+      pixel offsets in each coordinate word), converting free strings, menus and dialogs, and writing GEM's 1bpp
+      bit maps and icons as PNG files next to the script referenced by `IMAGE` and `ICON` statements (bit maps
+      in the GEM color over white, icons with the mask as alpha); unit tested on the host and round-tripped
+      through SRSC on the FreeGEM `.RSC` files; documented in the Sapphire book (`docs/sapphire/`)
+- [x] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host, writing the
+      `.rsrc` and `.icon` section binaries and the C header of the numbers, unit tested on the host;
+      `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the Sapphire book
+      (`docs/sapphire/`)
+- [x] SRSC for DOS64 and COFF output: `SRSC` built for DOS64 in `\DEV\BIN`, writing a COFF object with `.rsrc` and
+      `.icon` sections linked into the program as any object (D344), instead of the current raw section binaries
+      embedded with `llvm-objcopy --add-section`
+- [x] The host serves a running program's resources (D344): SAPPHIRE's `host_resource_string`, `host_resource_data`,
+      `host_resource_font`, `host_resource_image` and `host_resource_icon` in `apps/sapphire/host.c`, today stubs
+      returning NULL, read the program's `.rsrc` and `.icon` sections from the image `DOS64_SYS_LOAD_MODULE` mapped,
+      through the resource readers of `lib/sapphire`, so a program's `sap_resource_string()` and the rest of the
+      bindings return what its `.SRS` script compiled in; the image base reaches the handlers through
+      `host_program`; icons come at the size asked for; each handler with its host unit tests, and a program run on
+      a booted VM showing its resources loading
+- [x] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
+      in every program's menu; the clipboard holds the same information in several formats at once when copied, so
+      that when pasted the receiving application picks the best format it supports (for example, copying a hyperlink
+      that pastes as simple text in a notepad, as rich text in a word processor, and as a clickable link in a
+      browser), each format named and the receiving program choosing by order of preference
+- [x] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
-- [ ] MAXVIEW as GEM's desktop: several windows of drives and folders open at once, beside the programs' windows,
-      moved, sized, topped and closed, on Sapphire's windows, menus and resources; each program shown with the icon of
-      its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs; its own accessories
-      (the calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+- [x] MAXVIEW's window list is dynamic (D253): up to 32 windows open at once, not ViewMAX's fixed two. File's New
+      Window (Ctrl+N) opens a window showing what the active one shows, cascaded on top of it; double-click and
+      Enter on a folder or drive navigate the same window in place; the close box and Alt+F4 destroy the window,
+      and the last one goes up a level instead, so the desktop is never empty; Backspace and View's Close go up a
+      level; Tab cycles through all the windows' panes; Save preferences keeps every window in MAXVIEW.INI
+      ([Window1] to [WindowN]), and the next start restores them
+- [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
+      cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
+      Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
+      manager window at the drives list. The file manager recognises the executable types: `.APP` and `.ACC` files
+      are Sapphire programs, opened by SAPPHIRE in a window of its own; `.EXE` and `.COM` files are DOS64 programs,
+      run at the command line, and control returns to MAXVIEW when they finish. Each program is shown with the icon
+      of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
+      controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
+      calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+- [ ] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
+      of Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale (SAPPHIRE.INI's `Scale`
+      key, D269), the keyboard and mouse, the country and code page, the sound volume. As Windows 3.1's: a window
+      showing an icon per category, and double-clicking an icon opens that category's options in a dialog of its own,
+      with HELP on each. MAXVIEW's own settings (its colour scheme dialog, its file manager preferences) stay in
+      MAXVIEW; the control panel takes over Sapphire's and the system's. Opened from MAXVIEW's menu and from the
+      desktop, as Windows' Control Panel
+- [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
+      its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
+      double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
+      a file of MAXVIEW's, read at start-up and written when they change; a "Main" group with DOS64's own programs
+      at first start
 - [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
 - [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
@@ -2915,6 +2975,33 @@ into.
       NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
+- [ ] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
+- [ ] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
+- [ ] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
+      430 wide and the buttons sit on its row), and its Find File dialog's list runs on behind its buttons
+      row, so the list takes the clicks meant for the Go To button; the Assign / Remove dialogs' field and
+      lowest protection radio likewise run on behind their buttons row, as do the New Folder and Display by
+      Wildcard dialogs' fields (the layouts come from the original hand-built dialogs, kept as-was when they
+      moved into DIALOG resources)
+- [ ] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
+      the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
+      kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
+      likewise overlaps its "Bytes available" row
+- [ ] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
+      selected list lines draw invisibly: the host fills them with the solid title background colour and draws
+      the text in the same colour instead of applying the theme's title pattern
+- [ ] Changing the theme in MAXVIEW's Color Schemes dialog recolours the host's own drawing at once but not
+      MAXVIEW's self-drawn windows, which keep the theme they read at startup until the next start
+- [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
+      passes each visible line's height to the list's painter, which positions the icons as if it were the
+      whole list's height; and its eighth document field overlaps the Install button, taking the clicks
+      meant for it (the layout comes from the original hand-built dialog, kept as-was)
+- [ ] Sapphire shows no mouse pointer
+- [x] MAXVIEW's self-drawn interface and the programs' Sapphire windows did not coexist: MAXVIEW's own windows
+      are Sapphire windows now (the MAXVIEW-as-desktop task above), drawn in z-order, and the flush cascade no
+      longer answers a program's own flush with a redraw to itself
+- [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
+      under the translucent dragged window until the release
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
@@ -2933,7 +3020,7 @@ Wanted someday, not scheduled in any milestone.
 - [ ] CMake's libarchive off its POSIX layer (D111): `apps/cmake/patches/0005-dos64-libarchive.patch` gives it
       `open()`, `stat()`, `unlink()` and the like on DOS64's calls (D127), which AGENTS.md does not allow; libarchive's
       code calls DOS64's API in DOS64 sections, as its Windows port has its own, and the layer goes
-- [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
+- [x] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
       in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
       reading it
 - [ ] An icon for each of DOS64's own programs, in that section of its executable
@@ -3014,6 +3101,15 @@ Wanted someday, not scheduled in any milestone.
       ejecting it) and force-closes the VDM when its program hangs, after asking; the keys taken by the kernel before
       the VDM sees them, so a hung program cannot keep them; Esc closes it and the program goes on; its HELP topic,
       the User's Guide, and a LEMU scenario changing a floppy image and closing a hung program
+- [ ] Sapphire: crash isolation for .APP programs, so that a program's fault does not bring down SAPPHIRE.EXE and
+      every other program it runs. Today the host maps each .APP into its own address space (D403) and calls its
+      entry point on the same thread (D343); a null pointer dereference in the program page-faults in the host's
+      address space and the kernel kills the whole SAPPHIRE.EXE process. Two ways: each .APP as a separate DOS64
+      process with its own address space, the sap_host_api table becoming an IPC protocol (syscalls, shared memory
+      or message ports) instead of a function table, which loses D403's zero-copy reading of object trees in the
+      program's memory; or a kernel "safe call" mechanism, as the kernel gives TSR callbacks, where the host
+      registers an exception handler, calls into the program, and the kernel longjmps back to the host on a fault
+      instead of killing the process, containing the crash without full process isolation
 - [x] Native DPMI clients' video memory at native speed: the VDM's linear framebuffer, and the VGA window in the
       modes it is linear in, mapped straight into the client's address space, as a new DOS64 call that aliases the
       VDM's memory, so that a write no longer faults and goes through the emulated CPU (D101, D375). PC Player
@@ -3058,9 +3154,9 @@ line in the SDK's README, and a test or sample program run in a LEMU scenario; a
       console, key events and mouse: text-mode user interfaces, and the curses programs that are ported
 - [ ] libpng (libpng license), libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
       libwebp (BSD-3-Clause); and the stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
-      `stb_truetype` and `stb_vorbis`, for programs that want one header
+      `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
-      need more than Sapphire's stb_truetype (D269), FreeType built with zlib, libpng and Brotli
+      need more than Sapphire's hinted outline fonts (D269), FreeType built with zlib, libpng and Brotli
 - [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
       domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players

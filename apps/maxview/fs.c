@@ -33,6 +33,7 @@
 #include <shell/listing.h>
 
 #include "fs.h"
+#include "mvstrings.h"
 #include "password.h"
 
 void fs_drives(item_list *out)
@@ -93,7 +94,7 @@ bool fs_folder(const char *path, const char *wildcard, item_list *out)
     char            pattern[1024];
 
     items_clear(out);
-    items_add(out, ITEM_NEW_FOLDER, "New Folder");
+    items_add(out, ITEM_NEW_FOLDER, MV_STR(MV_STR_NEW_FOLDER));
     join(pattern, sizeof(pattern), path, "*");
 
     int64_t search =

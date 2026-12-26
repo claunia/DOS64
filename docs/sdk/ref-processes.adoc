@@ -576,6 +576,70 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_load_module
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+void *dos64_load_module(const char *path, void **entry);
+----
+
+Description::
+The `dos64_load_module` function maps a PE32+ image of the sapphire subsystem (5341h) into the program's address
+space, as SAPPHIRE loads a `.APP` (D403). The kernel checks the file is a sapphire-subsystem image, lays out its
+sections at a kernel-chosen base, applies the PE base relocations, and binds the DLLs it imports. The image base is
+returned; the entry point goes to `entry`, unless `entry` is NULL. The image size is read from the PE header at the
+base.
+
+The mapping is reference-counted: each call to `dos64_load_module` adds one reference, and the image stays mapped
+until `dos64_unload_module` drops them all. The image is freed with the program if it is still mapped when the program
+ends.
+
+Returns::
+The image's base; for an error, a negated `DOS64_E_*` code cast to a pointer, which `DOS64_FAILED` tells.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when `path` does not name a file, `DOS64_E_BAD_FORMAT` when it is not a PE32+ image of the
+sapphire subsystem, `DOS64_E_NO_MEMORY` when there is not enough memory.
+
+See Also::
+`dos64_unload_module`, `dos64_find_module`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_unload_module
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_unload_module(void *base);
+----
+
+Description::
+The `dos64_unload_module` function drops one reference to a mapping `dos64_load_module` made. When the count reaches
+zero, the image is unmapped and its memory freed.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` when `base` is not the base of a module the program loaded with `dos64_load_module`.
+
+See Also::
+`dos64_load_module`
+
+Systems::
+DOS64
+
+[.function]
 === dos64_set_handler
 
 [horizontal.entry,labelwidth=18]

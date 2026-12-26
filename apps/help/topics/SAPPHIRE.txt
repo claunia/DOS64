@@ -1,0 +1,49 @@
+.topic SAPPHIRE
+.title SAPPHIRE
+Starts SAPPHIRE, the host of Sapphire, DOS64's library for graphical
+programs, which gives programs drawing, windows, menus, dialogs, events
+and resources, as GEM's VDI and AES gave theirs.
+
+SAPPHIRE [program.APP]
+
+Started alone, SAPPHIRE runs MAXVIEW, the Desktop, as GEM.EXE ran its
+Desktop. Started with a program, SAPPHIRE NAME.APP, it runs that program.
+Sapphire's programs are .APP files and its accessories .ACC files, which
+COMMAND.COM does not run: they are started from MAXVIEW or with SAPPHIRE
+NAME.APP at the prompt or in a batch file. MAXVIEW.EXE, the one exception,
+is a console program that starts SAPPHIRE with itself when typed at the
+prompt.
+
+Sapphire's programs carry only the bindings, the small library they link;
+the components (drawing, windows and events, controls and resources) live
+in SAPPHIRE.EXE, which programs never carry. Several programs share the
+screen at once, each in a window of its own, the top one getting the keys.
+
+Sapphire's included programs and accessories are in C:\DOS64\SAPPHIRE, with
+their configuration: MAXVIEW.APP, CALC.ACC, CLOCK.ACC and MAXVIEW.INI. The
+host SAPPHIRE.EXE is in C:\DOS64.
+
+SAPPHIRE.INI, in C:\DOS64, names the directory Sapphire's programs are in
+with its Directory key (the default is C:\DOS64\SAPPHIRE). MAXVIEW, the
+Desktop, is always loaded from it, and the accessories are always available
+from it: F11 runs the Clock and F12 the Calculator in every program.
+
+The Scale key gives the display pixels per Sapphire pixel (D269): 1 is the
+display's own resolution, 2 makes each Sapphire pixel 2x2 display pixels.
+The default, 0, chooses the scale from the display's size and its EDID,
+bringing the dots per inch near 96; without EDID, it gives at least 640
+Sapphire pixels across. Colours are red, green, blue and alpha, 8 bits
+each; a colour with alpha below 255 blends with what is under it.
+
+The Theme key gives the system theme, the colours every Sapphire program
+draws with: the name of a built-in preset (Default, FreeGEM, Monochrome,
+Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or Sunset), or Custom
+with the Theme.* keys that give each colour as six hex digits, RRGGBB:
+Theme.Text, Theme.Paper, Theme.Mnemonic, Theme.Highlight and Theme.Shadow,
+and Theme.Desktop, Theme.Face, Theme.Title, Theme.Inactive, Theme.Info and
+Theme.Track, each a foreground, a background and a GEM pattern's density,
+1 to 8. <CONFIGURE>'s Sapphire theme pages edit the colours, and MAXVIEW's
+Color Schemes dialog chooses the presets; SAPPHIRE reads the theme when it
+starts and when each program starts.
+
+Related: <MAXVIEW>, <COMMAND>, <CONFIGURE>

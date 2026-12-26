@@ -18,12 +18,11 @@
  */
 /**
  * @file settings.c
- * @brief MAXVIEW.INI: the preferences, the windows, the programs list and the colour sets, in the layout of
- *        ViewMAX's VIEWMAX.INI.
+ * @brief MAXVIEW.INI: the preferences, the windows and the programs list, in the layout of ViewMAX's
+ *        VIEWMAX.INI. The colour scheme is not here: the theme is system-wide, kept in SAPPHIRE.INI (D269).
  *
- * [Prefs] has ViewMAX's keys; [Window1] and [Window2] its Tree, View, Sort, Path and Wildcards, and MAXVIEW's Full;
- * [Programs] its lines (apps.c); [Colors] its colour sets, each a ColorSetN="name" line and its six parts' lines.
- * A # starts a comment, as in VIEWMAX.INI.
+ * [Prefs] has ViewMAX's keys; [Window1], [Window2] and so on its Tree, View, Sort, Path and Wildcards, and
+ * MAXVIEW's Full; [Programs] its lines (apps.c). A # starts a comment, as in VIEWMAX.INI.
  */
 
 #include <ctype.h>
@@ -42,27 +41,17 @@ static bool same(const char *a, const char *b)
     return *a == *b;
 }
 
-/** Whether @p a starts with @p prefix, whatever their case. */
-static bool starts(const char *a, const char *prefix)
+/** Whether @p a begins with @p b, letter case aside. */
+static bool begins(const char *a, const char *b)
 {
-    for(; *prefix; a++, prefix++)
-        if(toupper((unsigned char)*a) != toupper((unsigned char)*prefix)) return false;
+    for(; *b; a++, b++)
+        if(toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
 
     return true;
 }
 
 /** ViewMAX's Sort numbers: name, date, size, type. */
 static const item_order sorts[4] = {ORDER_NAME, ORDER_DATE, ORDER_SIZE, ORDER_TYPE};
-
-static bool read_fill(const char *value, scheme_fill *f)
-{
-    int a, b, c, d;
-
-    if(sscanf(value, "%d , %d , %d , %d", &a, &b, &c, &d) != 4) return false;
-
-    *f = (scheme_fill){(uint8_t)(a & 15), (uint8_t)(b & 15), (uint8_t)(c & 3), (uint8_t)d};
-    return true;
-}
 
 static void read_window(view_state *w, const char *key, const char *value)
 {
@@ -97,8 +86,7 @@ static void read_window(view_state *w, const char *key, const char *value)
 void settings_read(const char *text, size_t length, settings *s)
 {
     char   section[32] = "", line[512];
-    int    set = -1, current = -1;
-    bool   programs = false, colours = false;
+    bool   programs = false;
     size_t at = 0;
 
     while(at < length)
@@ -184,74 +172,30 @@ void settings_read(const char *text, size_t length, settings *s)
             else if(same(key, "Sound"))
                 s->prefs.sound = number != 0;
         }
-        else if(same(section, "Window1") || same(section, "Window2"))
+        else if(begins(section, "Window") && section[6] >= '0' && section[6] <= '9')
         {
-            view_state *w = &s->windows[section[6] - '1'];
+            int idx = atoi(section + 6) - 1;
+
+            if(idx < 0 || idx >= VIEW_MAX_WINDOWS) continue;
+
+            view_state *w = &s->windows[idx];
 
             if(!s->have_windows)
             {
                 memset(s->windows, 0, sizeof(s->windows));
-                snprintf(s->windows[0].wildcard, sizeof(s->windows[0].wildcard), "*.*");
-                snprintf(s->windows[1].wildcard, sizeof(s->windows[1].wildcard), "*.*");
+
+                for(int k = 0; k < VIEW_MAX_WINDOWS; k++)
+                    snprintf(s->windows[k].wildcard, sizeof(s->windows[k].wildcard), "*.*");
+
                 s->have_windows = true;
+                s->nwindows     = 0;
             }
+
+            if(idx >= s->nwindows) s->nwindows = idx + 1;
 
             read_window(w, key, value);
         }
-        else if(same(section, "Colors") && s->schemes)
-        {
-            if(same(key, "CurrentColor"))
-                current = number;
-            else if(starts(key, "ColorSet"))
-            {
-                if(!colours)
-                {
-                    s->schemes->count = 0;
-                    colours           = true;
-                }
-
-                set = s->schemes->count < SCHEMES_MAX ? s->schemes->count++ : -1;
-
-                if(set < 0) continue;
-
-                scheme *c = &s->schemes->sets[set];
-
-                // Its name in quotes, and the parts it does not give as Color's.
-                scheme_list defaults;
-
-                schemes_defaults(&defaults);
-                *c = defaults.sets[1];
-
-                char *name = value;
-
-                if(*name == '"') name++;
-
-                size_t nl = strcspn(name, "\"");
-
-                snprintf(c->name, sizeof(c->name), "%.*s", (int)nl, name);
-            }
-            else if(set >= 0)
-            {
-                scheme *c = &s->schemes->sets[set];
-
-                if(same(key, "Name"))
-                    read_fill(value, &c->title);
-                else if(same(key, "Info"))
-                    read_fill(value, &c->info);
-                else if(same(key, "Slctdname"))
-                    read_fill(value, &c->inactive);
-                else if(same(key, "Desktop"))
-                    read_fill(value, &c->desktop);
-                else if(same(key, "Slider"))
-                    read_fill(value, &c->track);
-                else if(same(key, "Button"))
-                    read_fill(value, &c->face);
-            }
-        }
     }
-
-    if(s->schemes && current >= 0 && current < s->schemes->count) s->schemes->current = current;
-    if(s->schemes && s->schemes->current >= s->schemes->count) s->schemes->current = 0;
 }
 
 /** Appends to a buffer, remembering when it ran out. */
@@ -278,9 +222,6 @@ static void put(writer *w, const char *format, ...)
         w->length += (size_t)n;
 }
 
-static void put_fill(writer *w, const char *key, scheme_fill f)
-{ put(w, "\t\t%s=\t%d,%d,\t%d,%d\r\n", key, f.foreground, f.background, f.interior, f.style); }
-
 size_t settings_write(const settings *s, char *out, size_t size)
 {
     writer w = {out, size, 0, false};
@@ -290,7 +231,7 @@ size_t settings_write(const settings *s, char *out, size_t size)
         s->prefs.confirm_deletes, s->prefs.confirm_copies, s->prefs.double_click - 1, s->prefs.confirm_overwrites);
     put(&w, "MenuKind=%d\r\nAutoSave=%d\r\nSound=%d\r\n", s->click_menus, s->prefs.save_on_exit, s->prefs.sound);
 
-    for(int i = 0; i < 2 && s->have_windows; i++)
+    for(int i = 0; i < s->nwindows && s->have_windows; i++)
     {
         const view_state *v    = &s->windows[i];
         int               sort = 0;
@@ -320,24 +261,6 @@ size_t settings_write(const settings *s, char *out, size_t size)
 
             apps_format(&s->apps->list[i], line, sizeof(line));
             put(&w, "%s\r\n", line);
-        }
-    }
-
-    if(s->schemes)
-    {
-        put(&w, "\r\n[Colors]\r\nMaxColors=%d\r\nCurrentColor=%d\r\n", s->schemes->count, s->schemes->current);
-
-        for(int i = 0; i < s->schemes->count; i++)
-        {
-            const scheme *c = &s->schemes->sets[i];
-
-            put(&w, "ColorSet%d=\"%s\"\r\n", i, c->name);
-            put_fill(&w, "Name", c->title);
-            put_fill(&w, "Info", c->info);
-            put_fill(&w, "Slctdname", c->inactive);
-            put_fill(&w, "Desktop", c->desktop);
-            put_fill(&w, "Slider", c->track);
-            put_fill(&w, "Button", c->face);
         }
     }
 

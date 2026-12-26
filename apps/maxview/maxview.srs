@@ -1,0 +1,636 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; maxview.srs: MAXVIEW's resources (D344). The menu bar is a MENU resource, loaded at start-up with
+; sap_resource_menu() into the tree of sap_object's the host reads in place (D403), instead of hand-built
+; code. Each item's command is MAXVIEW's CMD_* of commands.h, named in the trailing comment; the host test
+; maxview_menu_tests checks the two never drift apart.
+
+LANGUAGE 0x0409
+
+; The alert texts and button labels. mvstrings.c loads them once at start-up with mv_strings_load(),
+; through sap_resource_string(); each points into the program's mapped image, so it stays valid for the
+; program's lifetime. Each entry's trailing comment names its MV_STR_* constant of mvstrings.h, and the
+; host test maxview_menu_tests checks the two never drift apart.
+
+STRINGTABLE 1
+BEGIN
+1 "MAXVIEW's dialog resource is missing or corrupt." ; MV_STR_CORRUPT_DIALOG
+2 "MAXVIEW's menu resource is missing or corrupt." ; MV_STR_CORRUPT_MENU
+3 "MAXVIEW cannot save its preferences\nin MAXVIEW.INI." ; MV_STR_CANNOT_SAVE_PREFS
+4 "This command is not there yet." ; MV_STR_NOT_THERE_YET
+5 "MAXVIEW cannot run %.60s.\nError %d." ; MV_STR_CANNOT_RUN_FMT
+6 "Select the application to configure,\nor one of its documents." ; MV_STR_CONFIGURE_SELECT_APP
+7 "No application is configured for this\ndocument. Select its application and\nconfigure it." ; MV_STR_CONFIGURE_NO_APP
+8 "MAXVIEW cannot configure more\napplications." ; MV_STR_CONFIGURE_TOO_MANY
+9 "%.60s\ncannot be copied." ; MV_STR_CANNOT_COPY_FMT
+10 "A folder cannot be copied into itself." ; MV_STR_COPY_INTO_ITSELF
+11 "Open the folder to copy to in the\nother window first." ; MV_STR_COPY_OPEN_OTHER
+12 "%.60s is read-only.\nChange it to Read/Write with Info/Rename\nto delete it." ; MV_STR_READONLY_FMT
+13 "It cannot be renamed: a folder or file\nof that name may be there." ; MV_STR_RENAME_CONFLICT
+14 "No file matches." ; MV_STR_NO_FILE_MATCHES
+15 "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path." ; MV_STR_CANNOT_FIND_FMT
+16 "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes." ; MV_STR_FORMAT_SELECT_DRIVE
+17 "Type a password of letters, digits\nand signs, without blanks or any of\n; . , \\ / : * ? \" < > | + = [ ]" ; MV_STR_PASSWORD_RULES
+18 "The password cannot be changed here:\nthe disk may not take passwords." ; MV_STR_PASSWORD_CANNOT_CHANGE
+19 "Chooses the system theme - one for the\nwhole of DOS64, used by every Sapphire\nprogram - from the built-in presets.\nOK sets it for every program and keeps\nit in SAPPHIRE.INI. CONFIGURE's theme\npages edit a custom theme's colours." ; MV_STR_SCHEMES_HELP
+20 "The folder cannot be made: a file or\nfolder of that name may be there." ; MV_STR_FOLDER_CANNOT_MAKE
+21 "&OK" ; MV_STR_BTN_OK
+22 "&Cancel|E&xit" ; MV_STR_BTN_CANCEL_EXIT
+23 "&Stop|&Go on" ; MV_STR_BTN_STOP_GO_ON
+24 "Disk Drives:" ; MV_STR_DISK_DRIVES_TITLE
+25 "New Folder" ; MV_STR_NEW_FOLDER
+26 "%d folder(s).  %s bytes in %d file(s)" ; MV_STR_STATUS_COUNTS_FMT
+27 " sorted by %s." ; MV_STR_STATUS_SORTED_FMT
+28 "name" ; MV_STR_ORDER_NAME
+29 "type" ; MV_STR_ORDER_TYPE
+30 "size" ; MV_STR_ORDER_SIZE
+31 "date" ; MV_STR_ORDER_DATE
+32 "DISKETTE" ; MV_STR_DRIVE_DISKETTE
+33 "HARD DISK" ; MV_STR_DRIVE_HARD_DISK
+34 "CD-ROM" ; MV_STR_DRIVE_CD_ROM
+35 "NETWORK" ; MV_STR_DRIVE_NETWORK
+36 "RAM DISK" ; MV_STR_DRIVE_RAM_DISK
+37 "Password Protected Folder" ; MV_STR_PASSWORD_FOLDER_TITLE
+38 "Password Protected File" ; MV_STR_PASSWORD_FILE_TITLE
+39 "Wrong Password" ; MV_STR_WRONG_PASSWORD
+40 "Copy Folders / Files" ; MV_STR_CONFIRM_COPY_TITLE
+41 "Delete Folders / Files" ; MV_STR_CONFIRM_DELETE_TITLE
+42 "Folders to %s: %6ld" ; MV_STR_CONFIRM_FOLDERS_FMT
+43 "Files to %s:   %6ld" ; MV_STR_CONFIRM_FILES_FMT
+44 "copy" ; MV_STR_VERB_COPY
+45 "delete" ; MV_STR_VERB_DELETE
+46 "Use this dialog to confirm copying the\nfolders and files selected." ; MV_STR_CONFIRM_COPY_HELP
+47 "Use this dialog to confirm deleting the\nfolders and files selected, and all\nthe folders hold." ; MV_STR_CONFIRM_DELETE_HELP
+48 "%02u-%s-%02u %02u:%02u %s" ; MV_STR_DATE_FMT
+49 "unknown" ; MV_STR_DATE_UNKNOWN
+50 "am" ; MV_STR_TIME_AM
+51 "pm" ; MV_STR_TIME_PM
+52 "Jan" ; MV_STR_MONTH_JAN
+53 "Feb" ; MV_STR_MONTH_FEB
+54 "Mar" ; MV_STR_MONTH_MAR
+55 "Apr" ; MV_STR_MONTH_APR
+56 "May" ; MV_STR_MONTH_MAY
+57 "Jun" ; MV_STR_MONTH_JUN
+58 "Jul" ; MV_STR_MONTH_JUL
+59 "Aug" ; MV_STR_MONTH_AUG
+60 "Sep" ; MV_STR_MONTH_SEP
+61 "Oct" ; MV_STR_MONTH_OCT
+62 "Nov" ; MV_STR_MONTH_NOV
+63 "Dec" ; MV_STR_MONTH_DEC
+64 "Size in bytes: %18s" ; MV_STR_INFO_SIZE_FMT
+65 "Last modified: %18s" ; MV_STR_INFO_MODIFIED_FMT
+66 "Created:           %s" ; MV_STR_INFO_CREATED_FMT
+67 "Number of folders: %ld" ; MV_STR_INFO_FOLDERS_FMT
+68 "Number of files:   %ld" ; MV_STR_INFO_FILES_FMT
+69 "Bytes used:        %s" ; MV_STR_INFO_BYTES_USED_FMT
+70 "Drive identifier:  %c:" ; MV_STR_INFO_DRIVE_ID_FMT
+71 "Disk label:        %.32s" ; MV_STR_INFO_LABEL_FMT
+72 "Bytes available:   %s" ; MV_STR_INFO_BYTES_FREE_FMT
+73 "Current name: %.60s" ; MV_STR_CONFLICT_CURRENT_FMT
+74 "Application: %.60s" ; MV_STR_OPEN_APP_TITLE_FMT
+75 "Document: %.60s" ; MV_STR_OPEN_DOC_TITLE_FMT
+76 "Open / Run" ; MV_STR_OPEN_RUN_TITLE
+77 "%ld lines.  %s bytes.%s" ; MV_STR_VIEW_STATUS_FMT
+78 "  Hexadecimal." ; MV_STR_VIEW_HEX_NOTE
+79 "DOS64 %u.%u.%u" ; MV_STR_INFO_VERSION_FMT
+80 "Accounting" ; MV_STR_ICON_ACCOUNTING
+81 "Communications" ; MV_STR_ICON_COMMUNICATIONS
+82 "Database" ; MV_STR_ICON_DATABASE
+83 "Draw" ; MV_STR_ICON_DRAW
+84 "Desktop Publishing" ; MV_STR_ICON_DESKTOP_PUBLISHING
+85 "Education" ; MV_STR_ICON_EDUCATION
+86 "Games" ; MV_STR_ICON_GAMES
+87 "Generic" ; MV_STR_ICON_GENERIC
+88 "Graph" ; MV_STR_ICON_GRAPH
+89 "Multi-function" ; MV_STR_ICON_MULTI_FUNCTION
+90 "Outline" ; MV_STR_ICON_OUTLINE
+91 "Paint" ; MV_STR_ICON_PAINT
+92 "Programmer's tool" ; MV_STR_ICON_PROGRAMMER_TOOL
+93 "Project" ; MV_STR_ICON_PROJECT
+94 "Spreadsheet" ; MV_STR_ICON_SPREADSHEET
+95 "Word Processor" ; MV_STR_ICON_WORD_PROCESSOR
+96 "application" ; MV_STR_CONFIGURE_APP_LABEL
+97 "files" ; MV_STR_CONFIGURE_FILES_LABEL
+98 "Application name:  %-8.40s  %s%s" ; MV_STR_CONFIGURE_NAME_FMT
+99 "MAXVIEW cannot open more windows." ; MV_STR_TOO_MANY_WINDOWS
+END
+
+MENU 1
+BEGIN
+"&File"
+    "New &Window",33 ; CMD_NEWWINDOW
+    "&Open/Run...",1 ; CMD_OPEN
+    "&Show contents",2 ; CMD_SHOW
+    "Fi&nd...",3 ; CMD_FIND
+    SEPARATOR
+    "&Copy...",4 ; CMD_COPY
+    "&Delete...",5 ; CMD_DELETE
+    "&Info/Rename...",6 ; CMD_INFO
+    "&Password...",7 ; CMD_PASSWORD
+    "&Undelete",8 ; CMD_UNDELETE
+    SEPARATOR
+    "&Format diskette...",9 ; CMD_FORMAT
+    "E&xit to DOS",10 ; CMD_EXIT
+"&Options"
+    "&Configure application...",11 ; CMD_CONFIGURE
+    SEPARATOR
+    "&Preferences...",12 ; CMD_PREFERENCES
+    "&Global password...",13 ; CMD_GLOBAL_PASSWORD
+    "C&olor schemes...",14 ; CMD_SCHEMES
+    "&Save preferences",15 ; CMD_SAVE
+    SEPARATOR
+    "&Enter DOS commands",16 ; CMD_DOS
+"&View"
+    "&Close",17 ; CMD_CLOSE
+    "&Resize",18 ; CMD_RESIZE
+    "Re&fresh",19 ; CMD_REFRESH
+    SEPARATOR
+    "&Hide tree",20 ; CMD_TREE
+    SEPARATOR
+    "Show as &text",21 ; CMD_TEXT
+    "Show as &icons",22 ; CMD_ICONS
+    SEPARATOR
+    "&Name order",23 ; CMD_NAME
+    "T&ype order",24 ; CMD_TYPE
+    "&Size order",25 ; CMD_SIZE
+    "&Date order",26 ; CMD_DATE
+    SEPARATOR
+    "&Wildcards...",27 ; CMD_WILDCARDS
+"&Help"
+    "&Menus...",28 ; CMD_HELP_MENUS
+    "&Dialogs...",29 ; CMD_HELP_DIALOGS
+    "&Windows...",30 ; CMD_HELP_WINDOWS
+    "&Trees...",31 ; CMD_HELP_TREES
+"&MAXVIEW"
+    "&Information...",32 ; CMD_INFORMATION
+    SEPARATOR
+END
+
+; The preferences dialog (Options > Preferences). The check boxes' values are res.h's MV_PREF_*, named in
+; the trailing comments; the radios' values are res.h's MV_PREF_SPEED_BASE plus the double-click speed
+; they stand for. The host never reads a check's or radio's value, so they identify the controls when
+; main.c patches and reads their states; maxview_menu_tests checks the values stay unique within the
+; dialog and match res.h.
+DIALOG 100
+BEGIN
+    BOX 0,0,456,190,"Set Preferences"
+    FRAME 8,6,440,66,"Safety"
+    CHECK 24,26,180,16,"Confirm &deletes",101,SELECTABLE ; MV_PREF_CONFIRM_DELETES
+    CHECK 208,26,200,16,"Confirm &overwrites",102,SELECTABLE ; MV_PREF_CONFIRM_OVERWRITES
+    CHECK 24,48,180,16,"Confirm &copies",103,SELECTABLE ; MV_PREF_CONFIRM_COPIES
+    CHECK 208,48,220,16,"Save configuration on e&xit",104,SELECTABLE ; MV_PREF_SAVE_ON_EXIT
+    FRAME 8,80,440,104,"System"
+    CHECK 24,100,180,16,"Sound &effects",105,SELECTABLE ; MV_PREF_SOUND
+    CHECK 208,100,220,16,"Click to drop down &menus",106,SELECTABLE ; MV_PREF_CLICK_MENUS
+    FRAME 24,124,408,48,"Double Click Speed:"
+    RADIO 40,146,64,16,"S&low",111,SELECTABLE|RADIO_GROUP ; speed 1
+    RADIO 112,146,40,16,"&2",112,SELECTABLE ; speed 2
+    RADIO 184,146,40,16,"&3",113,SELECTABLE ; speed 3
+    RADIO 256,146,40,16,"&4",114,SELECTABLE ; speed 4
+    RADIO 328,146,64,16,"F&ast",115,SELECTABLE ; speed 5
+    BUTTON 280,160,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 368,160,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Help menu's four key lists. Fully static: the topic's title, intro and rows are all in the
+; resource, and help_topic() loads the one its command names and runs it. Each root's height is
+; 42 + rows * 16 + 10, and its OK button 30 above the bottom, as key_help() laid them out.
+DIALOG 101
+BEGIN
+    BOX 0,0,528,212,"Help on Menus"
+    TEXT 16,10,0,16,"These keys work with the menus:"
+    TEXT 16,42,0,16,"Alt+letter"
+    TEXT 208,42,0,16,"drop down the menu of that letter"
+    TEXT 16,58,0,16,""
+    TEXT 208,58,0,16,"(the letter underlined in its name)"
+    TEXT 16,74,0,16,"Alt+letter, letter"
+    TEXT 208,74,0,16,"choose a command from that menu"
+    TEXT 16,90,0,16,""
+    TEXT 208,90,0,16,"(the letter underlined in it)"
+    TEXT 16,106,0,16,"Up or Down"
+    TEXT 208,106,0,16,"highlight the command above or below"
+    TEXT 16,122,0,16,"Left or Right"
+    TEXT 208,122,0,16,"drop down the menu beside it"
+    TEXT 16,138,0,16,"Enter"
+    TEXT 208,138,0,16,"choose the command highlighted"
+    TEXT 16,154,0,16,"Esc"
+    TEXT 208,154,0,16,"put the menu away"
+    TEXT 16,170,0,16,"F1"
+    TEXT 208,170,0,16,"drop down the Help menu"
+    TEXT 16,186,0,16,"F10"
+    TEXT 208,186,0,16,"drop down the MAXVIEW menu"
+    BUTTON 232,182,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 102
+BEGIN
+    BOX 0,0,528,228,"Help on Dialogs"
+    TEXT 16,10,0,16,"These keys work in the dialogs:"
+    TEXT 16,42,0,16,"Enter"
+    TEXT 208,42,0,16,"take the settings, with the button"
+    TEXT 16,58,0,16,""
+    TEXT 208,58,0,16,"that has the thicker border"
+    TEXT 16,74,0,16,"Esc"
+    TEXT 208,74,0,16,"leave, changing nothing"
+    TEXT 16,90,0,16,"Tab or Down"
+    TEXT 208,90,0,16,"go to the next item"
+    TEXT 16,106,0,16,"Shift+Tab or Up"
+    TEXT 208,106,0,16,"go to the item before"
+    TEXT 16,122,0,16,"Left or Right"
+    TEXT 208,122,0,16,"the item before or the next one"
+    TEXT 16,138,0,16,"Space"
+    TEXT 208,138,0,16,"check a box, or choose a button"
+    TEXT 16,154,0,16,"Alt+letter"
+    TEXT 208,154,0,16,"the item of that underlined letter"
+    TEXT 16,170,0,16,"Backspace"
+    TEXT 208,170,0,16,"delete the character before the cursor"
+    TEXT 16,186,0,16,"Ctrl+Backspace"
+    TEXT 208,186,0,16,"empty a text field"
+    TEXT 16,202,0,16,"F1"
+    TEXT 208,202,0,16,"the dialog's own help"
+    BUTTON 232,198,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 103
+BEGIN
+    BOX 0,0,528,244,"Help on Windows"
+    TEXT 16,10,0,16,"These keys work in a window:"
+    TEXT 16,42,0,16,"Space"
+    TEXT 208,42,0,16,"select a folder or file, or not"
+    TEXT 16,58,0,16,"Esc"
+    TEXT 208,58,0,16,"select nothing"
+    TEXT 16,74,0,16,"Enter"
+    TEXT 208,74,0,16,"open the folder or file in the frame"
+    TEXT 16,90,0,16,"Arrow keys"
+    TEXT 208,90,0,16,"move the selection frame"
+    TEXT 16,106,0,16,"Tab or Shift+Tab"
+    TEXT 208,106,0,16,"go to the next window, or the one"
+    TEXT 16,122,0,16,""
+    TEXT 208,122,0,16,"before, accessories too"
+    TEXT 16,138,0,16,"F5"
+    TEXT 208,138,0,16,"read the window's folder again"
+    TEXT 16,154,0,16,"Alt+F4"
+    TEXT 208,154,0,16,"go back to the folder it was in"
+    TEXT 16,170,0,16,"Alt+F5"
+    TEXT 208,170,0,16,"make the window fill the desktop,"
+    TEXT 16,186,0,16,""
+    TEXT 208,186,0,16,"or its own size again"
+    TEXT 16,202,0,16,"PgUp or PgDn"
+    TEXT 208,202,0,16,"go up or down a page"
+    TEXT 16,218,0,16,"Home or End"
+    TEXT 208,218,0,16,"go to the first or the last"
+    BUTTON 232,214,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 104
+BEGIN
+    BOX 0,0,528,196,"Help on Trees"
+    TEXT 16,10,0,16,"These keys work in a window's tree:"
+    TEXT 16,42,0,16,"+"
+    TEXT 208,42,0,16,"show the folders a level below"
+    TEXT 16,58,0,16,"Alt++"
+    TEXT 208,58,0,16,"show every level below"
+    TEXT 16,74,0,16,"- or Alt+-"
+    TEXT 208,74,0,16,"hide the folders below"
+    TEXT 16,90,0,16,"Up or Down"
+    TEXT 208,90,0,16,"move the selection frame"
+    TEXT 16,106,0,16,"Enter or Space"
+    TEXT 208,106,0,16,"show the folder's contents"
+    TEXT 16,122,0,16,"PgUp or PgDn"
+    TEXT 208,122,0,16,"go up or down a page"
+    TEXT 16,138,0,16,"Left or Right,"
+    TEXT 208,138,0,16,"scroll left or right"
+    TEXT 16,154,0,16,"Ctrl+PgUp or PgDn"
+    TEXT 208,154,0,16,""
+    TEXT 16,170,0,16,"Home or End"
+    TEXT 208,170,0,16,"go to the first or the last"
+    BUTTON 232,166,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+; The MAXVIEW menu's Information. The rows' values are 301 + the row, so information() finds them to
+; center each line (the host draws a text left-aligned at its x) and to put the DOS64 version in row 5;
+; the other rows' texts are static here.
+DIALOG 105
+BEGIN
+    BOX 0,0,320,152,"MAXVIEW"
+    TEXT 0,12,320,16,"MAXVIEW",301
+    TEXT 0,28,320,16,"",302
+    TEXT 0,44,320,16,"DOS64's graphical shell,",303
+    TEXT 0,60,320,16,"after DR DOS 6's ViewMAX",304
+    TEXT 0,76,320,16,"",305
+    TEXT 0,92,320,16,"",306
+    TEXT 0,108,320,16,"Copyright (c) 2026 Natalia Portillo.",307
+    TEXT 0,124,320,16,"GPL-3.0-or-later",308
+    BUTTON 128,122,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+; The copy and delete confirmation (confirm_counts): the title and the two count lines are patched in;
+; the texts' values are 401 and 402.
+DIALOG 106
+BEGIN
+    BOX 0,0,260,56
+    TEXT 16,12,0,16,"",401
+    TEXT 16,30,0,16,"",402
+    BUTTON 102,28,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 182,28,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Name Conflict During Copy dialog: the current-name line (value 411) and the field's sap_field are
+; patched in; the field's maximum length (28) comes from the resource.
+DIALOG 107
+BEGIN
+    BOX 0,0,340,62,"Name Conflict During Copy"
+    TEXT 16,12,0,16,"",411
+    FIELD 16,34,300,20,28,SELECTABLE
+    BUTTON 8,34,60,20,"&Stop",2,SELECTABLE|EXIT
+    BUTTON 184,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 272,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The File Information / Rename dialog: the size and modified lines (values 421, 422), the name field's
+; sap_field (its maximum, 32, from the resource) and the attribute radios' states (values 431, 432) are
+; patched in.
+DIALOG 108
+BEGIN
+    BOX 0,0,360,146,"File Information / Rename"
+    FIELD 16,8,320,20,32,SELECTABLE
+    TEXT 16,36,0,16,"",421
+    TEXT 16,54,0,16,"",422
+    FRAME 16,76,240,62,"Attributes:"
+    RADIO 32,96,120,16,"&Read/Write",431,SELECTABLE|RADIO_GROUP
+    RADIO 32,116,120,16,"Read-O&nly",432,SELECTABLE
+    BUTTON 204,118,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 292,118,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Folder Information / Rename dialog: the four lines (values 501 to 504) and the name field's
+; sap_field (its maximum, 32, from the resource) are patched in.
+DIALOG 109
+BEGIN
+    BOX 0,0,400,114,"Folder Information / Rename"
+    FIELD 16,8,360,20,32,"Folder name:",SELECTABLE
+    TEXT 16,36,0,16,"",501
+    TEXT 16,54,0,16,"",502
+    TEXT 16,72,0,16,"",503
+    TEXT 16,90,0,16,"",504
+    BUTTON 244,86,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 332,86,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Disk Information dialog: the six lines (values 511 to 516) are patched in.
+DIALOG 110
+BEGIN
+    BOX 0,0,400,124,"Disk Information"
+    TEXT 16,10,0,16,"",511
+    TEXT 16,28,0,16,"",512
+    TEXT 16,46,0,16,"",513
+    TEXT 16,64,0,16,"",514
+    TEXT 16,82,0,16,"",515
+    TEXT 16,100,0,16,"",516
+    BUTTON 170,96,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Find File dialog: the two fields are found by their labels and their sap_field's patched in (their
+; maximums, 28 and 3, from the resource), and the list's lines and sap_list are patched in.
+DIALOG 111
+BEGIN
+    BOX 0,0,432,204,"Find File"
+    FIELD 16,8,380,20,28,"&File to find:",SELECTABLE
+    FIELD 16,34,380,20,3,"&Drive to search:",SELECTABLE
+    TEXT 16,62,0,16,"Files Found:"
+    LIST 16,80,400,116,SELECTABLE
+    BUTTON 8,176,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 216,176,70,20,"&Go To",5,SELECTABLE|EXIT
+    BUTTON 364,176,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Open Application dialog: the title line (value 521) and the parameters field's sap_field (its
+; maximum, 42, from the resource) are patched in.
+DIALOG 112
+BEGIN
+    BOX 0,0,470,62,"Open Application"
+    TEXT 16,10,0,16,"",521
+    FIELD 16,34,430,20,42,"&Parameters:",SELECTABLE
+    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Open a File dialog (a document with no program configured for its type): the title line (value 531)
+; and the program field's sap_field (its maximum, 40, from the resource) are patched in.
+DIALOG 113
+BEGIN
+    BOX 0,0,470,62,"Open a File"
+    TEXT 16,10,0,16,"",531
+    FIELD 16,34,430,20,40,"&Program:",SELECTABLE
+    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Password Protected File / Folder dialog: the title (file or folder), the frame's name, the
+; message (value 601: "Wrong Password" or empty) and the field's sap_field are patched in; the
+; field's maximum (8) comes from the resource.
+DIALOG 114
+BEGIN
+    BOX 0,0,264,88,"Password Protected File"
+    FRAME 16,8,232,72,""
+    TEXT 72,26,0,16,"",601
+    FIELD 48,48,180,20,8,"&Password:",SELECTABLE
+    BUTTON 106,60,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 186,60,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove File Password dialog: the name line (value 611), the field's sap_field and the
+; protection radios' states (values 612 to 614: delete, write, read) are patched in; the field's
+; maximum (8) comes from the resource.
+DIALOG 115
+BEGIN
+    BOX 0,0,300,154,"Assign / Remove File Password"
+    TEXT 24,8,0,16,"",611
+    FIELD 24,30,240,20,8,"&Password:",SELECTABLE
+    FRAME 24,60,224,86,"Protection:"
+    RADIO 40,80,180,16,"&Delete",612,SELECTABLE|RADIO_GROUP
+    RADIO 40,102,180,16,"Delete/&Write",613,SELECTABLE
+    RADIO 40,124,180,16,"Delete/Write/R&ead",614,SELECTABLE
+    BUTTON 8,126,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,126,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,126,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove Folder Password dialog: as DIALOG 115 but without the protection radios (a
+; folder's password is always read protection); the name line (value 611) and the field are patched in.
+DIALOG 116
+BEGIN
+    BOX 0,0,300,56,"Assign / Remove Folder Password"
+    TEXT 24,8,0,16,"",611
+    FIELD 24,30,240,20,8,"&Password:",SELECTABLE
+    BUTTON 8,28,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,28,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,28,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove Global Password dialog: only the field's sap_field is patched in, its maximum
+; (8) from the resource. Note the buttons' values: Remove is 1 and Assign is 3 here.
+DIALOG 117
+BEGIN
+    BOX 0,0,280,52,"Assign / Remove Global Password"
+    FIELD 48,16,200,20,8,"&Password:",SELECTABLE
+    BUTTON 8,24,70,20,"&Remove",1,SELECTABLE|EXIT
+    BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Color Schemes dialog: the list's lines (the preset names) and its sap_list are patched in. The
+; Help button has no EXIT flag: a click returns its value (2) and the dialog loop shows the help alert.
+DIALOG 118
+BEGIN
+    BOX 0,0,330,162,"Color Schemes"
+    LIST 24,14,282,116,SELECTABLE
+    BUTTON 142,134,24,20,"?",2,SELECTABLE
+    BUTTON 174,134,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 254,134,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Configure Application dialog: the name line (value 621), the Takes parameters check (622), the
+; icon-set list (its lines and sap_list, with its painter, patched in) and the eight document fields
+; are patched in, and Remove's disabled state too. The host never draws a field's text, so the fields'
+; labels only identify them for the program; their maximum (3) comes from the resource and may repeat.
+DIALOG 119
+BEGIN
+    BOX 0,0,418,250,"Configure Application"
+    TEXT 16,14,0,16,"",621
+    CHECK 168,40,180,16,"&Takes parameters",622,SELECTABLE
+    LIST 16,66,234,132,SELECTABLE
+    FIELD 264,66,60,20,3,"&Documents:",SELECTABLE
+    FIELD 344,88,60,20,3,"Document 2",SELECTABLE
+    FIELD 344,110,60,20,3,"Document 3",SELECTABLE
+    FIELD 344,132,60,20,3,"Document 4",SELECTABLE
+    FIELD 344,154,60,20,3,"Document 5",SELECTABLE
+    FIELD 344,176,60,20,3,"Document 6",SELECTABLE
+    FIELD 344,198,60,20,3,"Document 7",SELECTABLE
+    FIELD 344,220,60,20,3,"Document 8",SELECTABLE
+    BUTTON 8,222,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 252,222,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 340,222,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New Folder dialog: the field is patched in, its maximum length (28) from the resource.
+DIALOG 120
+BEGIN
+    BOX 0,0,300,44,"New Folder"
+    FIELD 16,12,260,20,28,"Name:",SELECTABLE
+    BUTTON 144,16,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 232,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Display by Wildcard dialog: the field is patched in, its maximum length (12) from the resource.
+DIALOG 121
+BEGIN
+    BOX 0,0,260,44,"Display by Wildcard"
+    FIELD 16,12,220,20,12,"&Wildcards:",SELECTABLE
+    BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The icons (D344): MAXVIEW's drawings replaced by the authentic GEM art, converted from Digital
+; Research's ViewMAX icon library (VIEWHI.ICN, DR DOS 6.0) by tools/icons/gemicn2svg.py into the
+; SVGs under icons/. Each icon is a 32x32 SVG of two paths — ink #000000, paper #FFFFFF, transparent
+; elsewhere — and comes twice: the normal one and the selected one ("_inv"), which swaps the two
+; colours, as icons_draw() did with its ink and paper. The numbers pair up: an icon and its selected
+; variant are consecutive, so icons.c finds the selected one at number + 1. The trailing comments
+; name the icon set of icons.c's tables; the host test maxview_icons_tests checks the two never
+; drift apart. GEM 1991 has no CD-ROM or RAM drive icon, so those two are original drawings in the
+; same style, built on the hard disk icon's own box (gemicn2svg.py).
+
+
+DATA  1 "icons/app_00_accounting.svg" ; app icon, set 0 accounting
+DATA  2 "icons/app_00_accounting_inv.svg" ; app icon, set 0 accounting (selected)
+DATA  3 "icons/app_01_communications.svg" ; app icon, set 1 communications
+DATA  4 "icons/app_01_communications_inv.svg" ; app icon, set 1 communications (selected)
+DATA  5 "icons/app_02_database.svg" ; app icon, set 2 database
+DATA  6 "icons/app_02_database_inv.svg" ; app icon, set 2 database (selected)
+DATA  7 "icons/app_03_draw.svg" ; app icon, set 3 draw
+DATA  8 "icons/app_03_draw_inv.svg" ; app icon, set 3 draw (selected)
+DATA  9 "icons/app_04_desktop_publishing.svg" ; app icon, set 4 desktop_publishing
+DATA 10 "icons/app_04_desktop_publishing_inv.svg" ; app icon, set 4 desktop_publishing (selected)
+DATA 11 "icons/app_05_education.svg" ; app icon, set 5 education
+DATA 12 "icons/app_05_education_inv.svg" ; app icon, set 5 education (selected)
+DATA 13 "icons/app_06_games.svg" ; app icon, set 6 games
+DATA 14 "icons/app_06_games_inv.svg" ; app icon, set 6 games (selected)
+DATA 15 "icons/app_07_generic.svg" ; app icon, set 7 generic
+DATA 16 "icons/app_07_generic_inv.svg" ; app icon, set 7 generic (selected)
+DATA 17 "icons/app_08_graph.svg" ; app icon, set 8 graph
+DATA 18 "icons/app_08_graph_inv.svg" ; app icon, set 8 graph (selected)
+DATA 19 "icons/app_09_multi_function.svg" ; app icon, set 9 multi_function
+DATA 20 "icons/app_09_multi_function_inv.svg" ; app icon, set 9 multi_function (selected)
+DATA 21 "icons/app_10_outline.svg" ; app icon, set 10 outline
+DATA 22 "icons/app_10_outline_inv.svg" ; app icon, set 10 outline (selected)
+DATA 23 "icons/app_11_paint.svg" ; app icon, set 11 paint
+DATA 24 "icons/app_11_paint_inv.svg" ; app icon, set 11 paint (selected)
+DATA 25 "icons/app_12_programmer_tool.svg" ; app icon, set 12 programmer_tool
+DATA 26 "icons/app_12_programmer_tool_inv.svg" ; app icon, set 12 programmer_tool (selected)
+DATA 27 "icons/app_13_project.svg" ; app icon, set 13 project
+DATA 28 "icons/app_13_project_inv.svg" ; app icon, set 13 project (selected)
+DATA 29 "icons/app_14_spreadsheet.svg" ; app icon, set 14 spreadsheet
+DATA 30 "icons/app_14_spreadsheet_inv.svg" ; app icon, set 14 spreadsheet (selected)
+DATA 31 "icons/app_15_word_processor.svg" ; app icon, set 15 word_processor
+DATA 32 "icons/app_15_word_processor_inv.svg" ; app icon, set 15 word_processor (selected)
+DATA 33 "icons/doc_00_accounting.svg" ; document icon, set 0 accounting
+DATA 34 "icons/doc_00_accounting_inv.svg" ; document icon, set 0 accounting (selected)
+DATA 35 "icons/doc_01_communications.svg" ; document icon, set 1 communications
+DATA 36 "icons/doc_01_communications_inv.svg" ; document icon, set 1 communications (selected)
+DATA 37 "icons/doc_02_database.svg" ; document icon, set 2 database
+DATA 38 "icons/doc_02_database_inv.svg" ; document icon, set 2 database (selected)
+DATA 39 "icons/doc_03_draw.svg" ; document icon, set 3 draw
+DATA 40 "icons/doc_03_draw_inv.svg" ; document icon, set 3 draw (selected)
+DATA 41 "icons/doc_04_desktop_publishing.svg" ; document icon, set 4 desktop_publishing
+DATA 42 "icons/doc_04_desktop_publishing_inv.svg" ; document icon, set 4 desktop_publishing (selected)
+DATA 43 "icons/doc_05_education.svg" ; document icon, set 5 education
+DATA 44 "icons/doc_05_education_inv.svg" ; document icon, set 5 education (selected)
+DATA 45 "icons/doc_06_games.svg" ; document icon, set 6 games
+DATA 46 "icons/doc_06_games_inv.svg" ; document icon, set 6 games (selected)
+DATA 47 "icons/doc_07_generic.svg" ; document icon, set 7 generic
+DATA 48 "icons/doc_07_generic_inv.svg" ; document icon, set 7 generic (selected)
+DATA 49 "icons/doc_08_graph.svg" ; document icon, set 8 graph
+DATA 50 "icons/doc_08_graph_inv.svg" ; document icon, set 8 graph (selected)
+DATA 51 "icons/doc_09_multi_function.svg" ; document icon, set 9 multi_function
+DATA 52 "icons/doc_09_multi_function_inv.svg" ; document icon, set 9 multi_function (selected)
+DATA 53 "icons/doc_10_outline.svg" ; document icon, set 10 outline
+DATA 54 "icons/doc_10_outline_inv.svg" ; document icon, set 10 outline (selected)
+DATA 55 "icons/doc_11_paint.svg" ; document icon, set 11 paint
+DATA 56 "icons/doc_11_paint_inv.svg" ; document icon, set 11 paint (selected)
+DATA 57 "icons/doc_12_programmer_tool.svg" ; document icon, set 12 programmer_tool
+DATA 58 "icons/doc_12_programmer_tool_inv.svg" ; document icon, set 12 programmer_tool (selected)
+DATA 59 "icons/doc_13_project.svg" ; document icon, set 13 project
+DATA 60 "icons/doc_13_project_inv.svg" ; document icon, set 13 project (selected)
+DATA 61 "icons/doc_14_spreadsheet.svg" ; document icon, set 14 spreadsheet
+DATA 62 "icons/doc_14_spreadsheet_inv.svg" ; document icon, set 14 spreadsheet (selected)
+DATA 63 "icons/doc_15_word_processor.svg" ; document icon, set 15 word_processor
+DATA 64 "icons/doc_15_word_processor_inv.svg" ; document icon, set 15 word_processor (selected)
+DATA 65 "icons/folder.svg" ; folder
+DATA 66 "icons/folder_inv.svg" ; folder (selected)
+DATA 67 "icons/drive_diskette.svg" ; diskette drive
+DATA 68 "icons/drive_diskette_inv.svg" ; diskette drive (selected)
+DATA 69 "icons/drive_hard_disk.svg" ; hard disk drive
+DATA 70 "icons/drive_hard_disk_inv.svg" ; hard disk drive (selected)
+DATA 71 "icons/drive_cdrom.svg" ; cdrom drive
+DATA 72 "icons/drive_cdrom_inv.svg" ; cdrom drive (selected)
+DATA 73 "icons/drive_network.svg" ; network drive
+DATA 74 "icons/drive_network_inv.svg" ; network drive (selected)
+DATA 75 "icons/drive_ram.svg" ; ram drive
+DATA 76 "icons/drive_ram_inv.svg" ; ram drive (selected)

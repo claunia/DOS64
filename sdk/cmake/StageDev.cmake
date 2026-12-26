@@ -14,6 +14,7 @@
 #   -DMAKE_EXE=<file>   GNU make for DOS64, MAKE.EXE
 #   -DNASM=<dir>        where NASM.EXE and NDISASM.EXE for DOS64 are built
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
+#   -DSRSC_EXE=<file>   SRSC for DOS64, SRSC.EXE, Sapphire's resource compiler (D344)
 #   -DCMAKE_EXE=<file>  CMake for DOS64, CMAKE.EXE
 #   -DCTEST_EXE=<file>  CTest for DOS64, CTEST.EXE
 #   -DCPACK_EXE=<file>  CPack for DOS64, CPACK.EXE
@@ -28,7 +29,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT MAKE_EXE NASM NINJA_EXE CMAKE_EXE CTEST_EXE CPACK_EXE CMAKE_SOURCE
+foreach(variable FILES LLVM SYSROOT MAKE_EXE NASM NINJA_EXE SRSC_EXE CMAKE_EXE CTEST_EXE CPACK_EXE CMAKE_SOURCE
                  PLATFORM DESTINATION STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
@@ -59,6 +60,7 @@ want(BIN/MAKE.EXE "${MAKE_EXE}")
 want(BIN/NASM.EXE "${NASM}/NASM.EXE")
 want(BIN/NDISASM.EXE "${NASM}/NDISASM.EXE")
 want(BIN/NINJA.EXE "${NINJA_EXE}")
+want(BIN/SRSC.EXE "${SRSC_EXE}")
 want(BIN/CMAKE.EXE "${CMAKE_EXE}")
 want(BIN/CTEST.EXE "${CTEST_EXE}")
 want(BIN/CPACK.EXE "${CPACK_EXE}")

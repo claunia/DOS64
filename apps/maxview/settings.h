@@ -26,7 +26,6 @@
 #define MAXVIEW_SETTINGS_H
 
 #include "apps.h"
-#include "schemes.h"
 #include "view.h"
 
 #ifdef __cplusplus
@@ -40,9 +39,9 @@ extern "C"
         view_prefs   prefs;
         bool         click_menus;
         bool         have_windows;  ///< The file gave the windows.
-        view_state   windows[2];
+        int          nwindows;      ///< How many of windows[] the file gave.
+        view_state   windows[VIEW_MAX_WINDOWS];
         app_list    *apps;     ///< Replaced when the file has a [Programs] section.
-        scheme_list *schemes;  ///< Replaced when the file has colour sets; its current set too.
     } settings;
 
     /** Reads MAXVIEW.INI's @p text into @p s, which keeps what the file does not give. */

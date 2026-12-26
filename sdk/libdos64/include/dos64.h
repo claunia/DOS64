@@ -111,6 +111,14 @@ extern "C"
     void          *dos64_thread_storage_create(void);
     /** Frees a copy of the program's thread-local storage, which no thread may be using. */
     int64_t        dos64_thread_storage_free(void *storage);
+    /**
+     * Maps a PE32+ image of the sapphire subsystem (5341h) into the program's address space, as SAPPHIRE loads a
+     * .APP (D403). Returns the image base, with the entry point to @p entry when not NULL; a negated error cast to a
+     * pointer otherwise: use DOS64_FAILED(). The image size is read from the PE header at the base.
+     */
+    void          *dos64_load_module(const char *path, void **entry);
+    /** Drops one reference to a mapping dos64_load_module() made; the image is freed when the count reaches zero. */
+    int64_t        dos64_unload_module(void *base);
     /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
     int64_t        dos64_set_handler(int which, void *handler);
     /** Asks the user DOS's question about a critical error; returns the DOS64_CRITICAL_* answer, acting on none. */

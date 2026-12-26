@@ -25,7 +25,8 @@
 and lets you copy, delete, rename and find them, protect them with passwords and run programs, with the mouse or with
 the keyboard. If you have used DR DOS 6's ViewMAX, you will find MAXVIEW laid out the same way.
 
-MAXVIEW comes with DOS64: it is in the `\DOS64` directory, with the other commands, so you do not install it apart.
+MAXVIEW comes with DOS64: MAXVIEW.APP is in the `\DOS64\SAPPHIRE` directory, with the other Sapphire programs, and
+MAXVIEW.EXE, the stub that starts it, is in `\DOS64` with the other commands, so you do not install it apart.
 
 === Starting MAXVIEW
 
@@ -289,13 +290,14 @@ image::maxview-find.png[]
 indexterm:[MAXVIEW,running programs]
 To run a program from MAXVIEW:
 
-. Select the program's icon: a file whose name ends in `.EXE`, `.COM`, `.BAT` or `.BTM`.
+. Select the program's icon: a file whose name ends in `.EXE`, `.COM`, `.BAT`, `.BTM`, `.APP` or `.ACC`.
 . Press kbd:[Enter], or double-click it, or choose `Open/Run` from the File menu.
 +
 The Open Application dialog asks for the program's parameters.
 . Type what the program is to be given, such as a document's name, or nothing, and choose `OK`.
 +
-The screen is cleared and the program runs in text mode. When it ends, DOS64 shows:
+A `.APP` or `.ACC` file is a Sapphire program, which SAPPHIRE runs in graphics mode, as MAXVIEW itself does; when it
+ends, MAXVIEW comes back. Any other program runs on a cleared screen in text mode. When it ends, DOS64 shows:
 +
 ----
 Press any key to return to MAXVIEW
@@ -448,15 +450,20 @@ a file.
 ==== Choosing the colours
 
 . From the Options menu, choose `Color schemes`.
-. Select a scheme in the list: Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or Sunset. The dialog shows
-how it looks.
+. Select a preset in the list: Default, FreeGEM, Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or
+  Sunset. The dialog shows how it looks.
 . Choose `OK`.
+
+The colours are the system theme's, one for the whole of DOS64: every Sapphire program draws with them, and the
+choice is kept in `SAPPHIRE.INI` in `\DOS64`, so it applies to the next program as well. To edit a theme's colours
+yourself instead of choosing a preset, use CONFIGURE's Sapphire theme pages.
 
 ==== Saving the settings
 
 Choose `Save preferences` from the Options menu to keep your settings for the next time. MAXVIEW saves the
-preferences, the folders both windows show and how, the programs configured and the colour scheme in `MAXVIEW.INI`,
-beside `MAXVIEW.EXE` in `\DOS64`, and reads them when it starts.
+preferences, the folders both windows show and how, and the programs configured in `MAXVIEW.INI`, beside
+`MAXVIEW.APP` in `\DOS64\SAPPHIRE`, and reads them when it starts. The colours are not among them: they are the
+system theme's, kept in `SAPPHIRE.INI`.
 
 === Leaving MAXVIEW
 

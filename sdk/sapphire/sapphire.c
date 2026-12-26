@@ -1,0 +1,610 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file sapphire.c
+ * @brief Sapphire's bindings: the small library programs link, which reaches the host, SAPPHIRE.EXE, through the
+ * function table the host passed to the program's entry point (D343, D402, D403).
+ *
+ * Every call goes through the sap_host_api table: the bindings pass the host's context pointer and the call's
+ * arguments, and the host carries the call out with the components of lib/sapphire. One thread, one address space,
+ * no pipes. Programs never carry the components.
+ *
+ * sap_init() takes the table the host passed to the entry point; it returns NULL when the host is not there (D343).
+ */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include <sapphire/sapphire.h>
+#include <sapphire/control.h>
+#include <sapphire/theme.h>
+
+/** The colours, as the components define them; the bindings give them to programs. */
+const sap_colour SAP_BLACK         = {0x00, 0x00, 0x00, 0xFF};
+const sap_colour SAP_BLUE          = {0x00, 0x00, 0xAA, 0xFF};
+const sap_colour SAP_GREEN         = {0x00, 0xAA, 0x00, 0xFF};
+const sap_colour SAP_CYAN          = {0x00, 0xAA, 0xAA, 0xFF};
+const sap_colour SAP_RED           = {0xAA, 0x00, 0x00, 0xFF};
+const sap_colour SAP_MAGENTA       = {0xAA, 0x00, 0xAA, 0xFF};
+const sap_colour SAP_BROWN         = {0xAA, 0x55, 0x00, 0xFF};
+const sap_colour SAP_LIGHT_GRAY    = {0xAA, 0xAA, 0xAA, 0xFF};
+const sap_colour SAP_DARK_GRAY     = {0x55, 0x55, 0x55, 0xFF};
+const sap_colour SAP_LIGHT_BLUE    = {0x55, 0x55, 0xFF, 0xFF};
+const sap_colour SAP_LIGHT_GREEN   = {0x55, 0xFF, 0x55, 0xFF};
+const sap_colour SAP_LIGHT_CYAN    = {0x55, 0xFF, 0xFF, 0xFF};
+const sap_colour SAP_LIGHT_RED     = {0xFF, 0x55, 0x55, 0xFF};
+const sap_colour SAP_LIGHT_MAGENTA = {0xFF, 0x55, 0xFF, 0xFF};
+const sap_colour SAP_YELLOW        = {0xFF, 0xFF, 0x55, 0xFF};
+const sap_colour SAP_WHITE         = {0xFF, 0xFF, 0xFF, 0xFF};
+
+/** The common patterns. */
+const sap_pattern SAP_PATTERN_SOLID = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
+const sap_pattern SAP_PATTERN_HALF  = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}};
+
+struct sap_handle
+{
+    const sap_host_api *api;  ///< The host's function table.
+};
+
+sap_handle *sap_init(const sap_host_api *api)
+{
+    if(!api) return NULL;
+
+    sap_handle *h = calloc(1, sizeof(sap_handle));
+
+    if(!h) return NULL;
+
+    h->api = api;
+
+    return h;
+}
+
+void sap_exit(sap_handle *h)
+{
+    if(!h) return;
+    free(h);
+}
+
+int sap_exec(sap_handle *h, const char *path)
+{
+    if(!h || !h->api->exec || !path) return -1;
+    return h->api->exec(h->api->ctx, path);
+}
+
+sap_surface *sap_draw_screen(sap_handle *h)
+{
+    if(!h || !h->api->draw_screen) return NULL;
+    return h->api->draw_screen(h->api->ctx);
+}
+
+sap_rect sap_rect_intersect(sap_rect a, sap_rect b)
+{
+    int left = a.x > b.x ? a.x : b.x, top = a.y > b.y ? a.y : b.y;
+    int right = a.x + a.w < b.x + b.w ? a.x + a.w : b.x + b.w, bottom = a.y + a.h < b.y + b.h ? a.y + a.h : b.y + b.h;
+
+    if(right <= left || bottom <= top) return (sap_rect){left, top, 0, 0};
+
+    return (sap_rect){left, top, right - left, bottom - top};
+}
+
+bool sap_rect_contains(sap_rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
+
+void sap_draw_clip(sap_handle *h, sap_surface *s, sap_rect r)
+{
+    if(!h || !h->api->draw_clip) return;
+    h->api->draw_clip(h->api->ctx, r);
+    (void)s;
+}
+
+void sap_draw_unclip(sap_handle *h, sap_surface *s)
+{
+    if(!h || !h->api->draw_unclip) return;
+    h->api->draw_unclip(h->api->ctx);
+    (void)s;
+}
+
+void sap_draw_pixel(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour)
+{
+    if(!h || !h->api->draw_pixel) return;
+    h->api->draw_pixel(h->api->ctx, x, y, colour);
+    (void)s;
+}
+
+void sap_draw_fill(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
+{
+    if(!h || !h->api->draw_fill) return;
+    h->api->draw_fill(h->api->ctx, r, colour);
+    (void)s;
+}
+
+void sap_draw_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
+{
+    if(!h || !h->api->draw_hline) return;
+    h->api->draw_hline(h->api->ctx, x, y, w, colour);
+    (void)s;
+}
+
+void sap_draw_vline(sap_handle *h, sap_surface *s, int x, int y, int height, sap_colour colour)
+{
+    if(!h || !h->api->draw_vline) return;
+    h->api->draw_vline(h->api->ctx, x, y, height, colour);
+    (void)s;
+}
+
+void sap_draw_frame(sap_handle *h, sap_surface *s, sap_rect r, int thickness, sap_colour colour)
+{
+    if(!h || !h->api->draw_frame) return;
+    h->api->draw_frame(h->api->ctx, r, thickness, colour);
+    (void)s;
+}
+
+void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour)
+{
+    if(!h || !h->api->draw_line) return;
+    h->api->draw_line(h->api->ctx, x0, y0, x1, y1, colour);
+    (void)s;
+}
+
+void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour)
+{
+    if(!h || !h->api->draw_round_box) return;
+    h->api->draw_round_box(h->api->ctx, r, radius, colour);
+    (void)s;
+}
+
+void sap_draw_disc(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
+{
+    if(!h || !h->api->draw_disc) return;
+    h->api->draw_disc(h->api->ctx, cx, cy, r, colour);
+    (void)s;
+}
+
+void sap_draw_circle(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
+{
+    if(!h || !h->api->draw_circle) return;
+    h->api->draw_circle(h->api->ctx, cx, cy, r, colour);
+    (void)s;
+}
+
+void sap_draw_ellipse(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
+{
+    if(!h || !h->api->draw_ellipse) return;
+    h->api->draw_ellipse(h->api->ctx, r, colour);
+    (void)s;
+}
+
+void sap_draw_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
+{
+    if(!h || !h->api->draw_polygon) return;
+    h->api->draw_polygon(h->api->ctx, points, count, colour);
+    (void)s;
+}
+
+void sap_draw_polyline(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
+{
+    if(!h || !h->api->draw_polyline) return;
+    h->api->draw_polyline(h->api->ctx, points, count, colour);
+    (void)s;
+}
+
+void sap_draw_invert(sap_handle *h, sap_surface *s, sap_rect r)
+{
+    if(!h || !h->api->draw_invert) return;
+    h->api->draw_invert(h->api->ctx, r);
+    (void)s;
+}
+
+sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height)
+{
+    if(!h || !h->api->draw_bitmap_new) return NULL;
+    return h->api->draw_bitmap_new(h->api->ctx, w, height);
+}
+
+void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b)
+{
+    if(!h || !h->api->draw_bitmap_free) return;
+    h->api->draw_bitmap_free(h->api->ctx, b);
+}
+
+void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y, sap_surface *from, sap_rect r)
+{
+    if(!h || !h->api->draw_copy) return;
+    h->api->draw_copy(h->api->ctx, x, y, r);
+    (void)to; (void)from;
+}
+
+int sap_draw_text(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text, size_t length,
+                  sap_colour foreground, sap_colour background)
+{
+    if(!h || !h->api->draw_text) return x;
+    int result = h->api->draw_text(h->api->ctx, font, x, y, text, length, foreground, background);
+    (void)s;
+    return result;
+}
+
+void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text, size_t length, int *w, int *height)
+{
+    if(!h || !h->api->draw_text_measure)
+    {
+        if(w) *w = 0;
+        if(height) *height = 0;
+        return;
+    }
+    h->api->draw_text_measure(h->api->ctx, font, text, length, w, height);
+}
+
+int sap_draw_text_ex(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text,
+                     size_t length, sap_colour foreground, sap_colour background, const sap_text_attr *attr)
+{
+    if(!h || !h->api->draw_text_ex) return x;
+    int result = h->api->draw_text_ex(h->api->ctx, font, x, y, text, length, foreground, background, attr);
+    (void)s;
+    return result;
+}
+
+void sap_draw_text_measure_ex(sap_handle *h, sap_font *font, const char *text, size_t length, int *w,
+                              int *height, const sap_text_attr *attr)
+{
+    if(!h || !h->api->draw_text_measure_ex)
+    {
+        if(w) *w = 0;
+        if(height) *height = 0;
+        return;
+    }
+    h->api->draw_text_measure_ex(h->api->ctx, font, text, length, w, height, attr);
+}
+
+void sap_draw_flush(sap_handle *h, sap_rect r)
+{
+    if(!h || !h->api->draw_flush) return;
+    h->api->draw_flush(h->api->ctx, r);
+}
+
+// ----- Additional operations for MAXVIEW's compatibility layer (D402)
+
+sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y)
+{
+    if(!h || !h->api->draw_get_pixel) return (sap_colour){0, 0, 0, 0xFF};
+    sap_colour c = h->api->draw_get_pixel(h->api->ctx, x, y);
+    (void)s;
+    return c;
+}
+
+void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                           sap_colour foreground, sap_colour background)
+{
+    if(!h || !h->api->draw_pattern_fill) return;
+    h->api->draw_pattern_fill(h->api->ctx, r, pattern, foreground, background);
+    (void)s;
+}
+
+void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                                sap_colour foreground)
+{
+    if(!h || !h->api->draw_pattern_fill_over) return;
+    h->api->draw_pattern_fill_over(h->api->ctx, r, pattern, foreground);
+    (void)s;
+}
+
+void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
+{
+    if(!h || !h->api->draw_dotted_hline) return;
+    h->api->draw_dotted_hline(h->api->ctx, x, y, w, colour);
+    (void)s;
+}
+
+int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_size,
+                 int x, int y, int width, int height)
+{
+    if(!h || !h->api->draw_svg) return -1;
+    (void)s;
+    return h->api->draw_svg(h->api->ctx, svg_data, svg_size, x, y, width, height);
+}
+
+int sap_draw_png(sap_handle *h, sap_surface *s, const unsigned char *png_data, int png_size,
+                 int x, int y, int width, int height)
+{
+    if(!h || !h->api->draw_png) return -1;
+    (void)s;
+    return h->api->draw_png(h->api->ctx, png_data, png_size, x, y, width, height);
+}
+
+sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r)
+{
+    if(!h || !h->api->draw_save) return NULL;
+    sap_save *result = h->api->draw_save(h->api->ctx, r);
+    (void)s;
+    return result;
+}
+
+void sap_draw_restore(sap_handle *h, sap_surface *s, sap_save *save, sap_rect r)
+{
+    if(!h || !h->api->draw_restore) return;
+    h->api->draw_restore(h->api->ctx, save, r);
+    (void)s;
+}
+
+void sap_draw_save_free(sap_handle *h, sap_save *save)
+{
+    if(!h || !h->api->draw_save_free) return;
+    h->api->draw_save_free(h->api->ctx, save);
+}
+
+sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b)
+{
+    if(!h || !h->api->draw_bitmap_upload) return NULL;
+    return h->api->draw_bitmap_upload(h->api->ctx, b);
+}
+
+void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b, int x, int y, sap_colour foreground,
+                          sap_colour background)
+{
+    if(!h || !h->api->draw_bitmap_draw) return;
+    h->api->draw_bitmap_draw(h->api->ctx, b, x, y, foreground, background);
+    (void)s;
+}
+
+sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs)
+{
+    if(!h || !h->api->font_upload) return NULL;
+    return h->api->font_upload(h->api->ctx, height, glyphs);
+}
+
+void sap_font_free(sap_handle *h, sap_font *f)
+{
+    if(!h || !h->api->font_free) return;
+    h->api->font_free(h->api->ctx, f);
+}
+
+// ----- Windows and events
+
+sap_window *sap_window_create(sap_handle *h, sap_rect r, const char *title)
+{
+    if(!h || !h->api->window_create) return NULL;
+    return h->api->window_create(h->api->ctx, r, title);
+}
+
+void sap_window_destroy(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_destroy) return;
+    h->api->window_destroy(h->api->ctx, w);
+}
+
+void sap_window_show(sap_handle *h, sap_window *w, bool show)
+{
+    if(!h || !h->api->window_show) return;
+    h->api->window_show(h->api->ctx, w, show);
+}
+
+void sap_window_top(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_top) return;
+    h->api->window_top(h->api->ctx, w);
+}
+
+void sap_window_move(sap_handle *h, sap_window *w, int x, int y)
+{
+    if(!h || !h->api->window_move) return;
+    h->api->window_move(h->api->ctx, w, x, y);
+}
+
+void sap_window_size(sap_handle *h, sap_window *w, int width, int height)
+{
+    if(!h || !h->api->window_size) return;
+    h->api->window_size(h->api->ctx, w, width, height);
+}
+
+void sap_window_set_title(sap_handle *h, sap_window *w, const char *title)
+{
+    if(!h || !h->api->window_set_title) return;
+    h->api->window_set_title(h->api->ctx, w, title);
+}
+
+void sap_window_set_info(sap_handle *h, sap_window *w, const char *info)
+{
+    if(!h || !h->api->window_set_info) return;
+    h->api->window_set_info(h->api->ctx, w, info);
+}
+
+void sap_window_set_vscroll(sap_handle *h, sap_window *w, sap_scroll scroll)
+{
+    if(!h || !h->api->window_set_vscroll) return;
+    h->api->window_set_vscroll(h->api->ctx, w, scroll);
+}
+
+void sap_window_set_hscroll(sap_handle *h, sap_window *w, sap_scroll scroll)
+{
+    if(!h || !h->api->window_set_hscroll) return;
+    h->api->window_set_hscroll(h->api->ctx, w, scroll);
+}
+
+void sap_window_zoom(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_zoom) return;
+    h->api->window_zoom(h->api->ctx, w);
+}
+
+sap_rect sap_window_content(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_content) return (sap_rect){0, 0, 0, 0};
+    return h->api->window_content(h->api->ctx, w);
+}
+
+sap_rect sap_desktop_rect(sap_handle *h)
+{
+    if(!h || !h->api->desktop_rect) return (sap_rect){0, 0, 0, 0};
+    return h->api->desktop_rect(h->api->ctx);
+}
+
+void sap_event_wait(sap_handle *h, sap_event *e, unsigned milliseconds)
+{
+    if(!h || !e) return;
+    e->kind = SAP_EVENT_NONE;
+    if(!h->api->event_wait) return;
+    h->api->event_wait(h->api->ctx, e, milliseconds);
+}
+
+void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds)
+{
+    if(!h || !h->api->event_timer) return;
+    h->api->event_timer(h->api->ctx, timer_id, milliseconds);
+}
+
+void sap_send_message(sap_handle *h, sap_window *target, const void *data, int size)
+{
+    if(!h || !h->api->send_message) return;
+    h->api->send_message(h->api->ctx, target, data, size);
+}
+
+void sap_draw_set_window(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->draw_set_window) return;
+    h->api->draw_set_window(h->api->ctx, w);
+}
+
+void sap_draw_clear_window(sap_handle *h)
+{
+    if(!h || !h->api->draw_clear_window) return;
+    h->api->draw_clear_window(h->api->ctx);
+}
+
+// ----- Controls
+
+void sap_menu_bar_set(sap_handle *h, const sap_object *tree)
+{
+    if(!h || !h->api->menu_bar_set) return;
+    h->api->menu_bar_set(h->api->ctx, tree);
+}
+
+int sap_dialog_run(sap_handle *h, sap_object *tree)
+{
+    if(!h || !tree || !h->api->dialog_run) return -1;
+    return h->api->dialog_run(h->api->ctx, tree);
+}
+
+int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button)
+{
+    if(!h || !h->api->dialog_alert) return -1;
+    return h->api->dialog_alert(h->api->ctx, icon, text, buttons, default_button);
+}
+
+// ----- Resources
+
+const char *sap_resource_string(sap_handle *h, int table_id, int string_id)
+{
+    if(!h || !h->api->resource_string) return NULL;
+    return h->api->resource_string(h->api->ctx, table_id, string_id);
+}
+
+const void *sap_resource_data(sap_handle *h, sap_resource_type type, int number, size_t *size)
+{
+    if(!h || !h->api->resource_data)
+    {
+        if(size) *size = 0;
+        return NULL;
+    }
+    return h->api->resource_data(h->api->ctx, type, number, size);
+}
+
+sap_font *sap_resource_font(sap_handle *h, int resource_id)
+{
+    if(!h || !h->api->resource_font) return NULL;
+    return h->api->resource_font(h->api->ctx, resource_id);
+}
+
+void sap_resource_font_free(sap_handle *h, sap_font *f)
+{
+    if(!h || !h->api->resource_font_free) return;
+    h->api->resource_font_free(h->api->ctx, f);
+}
+
+sap_bitmap *sap_resource_image(sap_handle *h, int resource_id)
+{
+    if(!h || !h->api->resource_image) return NULL;
+    return h->api->resource_image(h->api->ctx, resource_id);
+}
+
+sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height)
+{
+    if(!h || !h->api->resource_icon) return NULL;
+    return h->api->resource_icon(h->api->ctx, icon_id, width, height);
+}
+
+const sap_theme *sap_theme_get(sap_handle *h)
+{
+    if(!h || !h->api->theme_get) return NULL;
+    return h->api->theme_get(h->api->ctx);
+}
+
+const char *sap_theme_name(sap_handle *h)
+{
+    if(!h || !h->api->theme_name) return NULL;
+    return h->api->theme_name(h->api->ctx);
+}
+
+bool sap_theme_set(sap_handle *h, const sap_theme *theme, const char *name)
+{
+    if(!h || !h->api->theme_set) return false;
+    return h->api->theme_set(h->api->ctx, theme, name);
+}
+
+int sap_theme_preset_count(sap_handle *h)
+{
+    if(!h || !h->api->theme_preset_count) return 0;
+    return h->api->theme_preset_count(h->api->ctx);
+}
+
+const char *sap_theme_preset_name(sap_handle *h, int index)
+{
+    if(!h || !h->api->theme_preset_name) return NULL;
+    return h->api->theme_preset_name(h->api->ctx, index);
+}
+
+bool sap_theme_preset(sap_handle *h, int index, sap_theme *theme)
+{
+    if(!h || !h->api->theme_preset) return false;
+    return h->api->theme_preset(h->api->ctx, index, theme);
+}
+
+void sap_clipboard_clear(sap_handle *h)
+{
+    if(!h || !h->api->clipboard_clear) return;
+    h->api->clipboard_clear(h->api->ctx);
+}
+
+bool sap_clipboard_offer(sap_handle *h, const char *name, const void *data, int size)
+{
+    if(!h || !h->api->clipboard_offer) return false;
+    return h->api->clipboard_offer(h->api->ctx, name, data, size);
+}
+
+int sap_clipboard_count(sap_handle *h)
+{
+    if(!h || !h->api->clipboard_count) return 0;
+    return h->api->clipboard_count(h->api->ctx);
+}
+
+const char *sap_clipboard_name(sap_handle *h, int index)
+{
+    if(!h || !h->api->clipboard_name) return NULL;
+    return h->api->clipboard_name(h->api->ctx, index);
+}
+
+int sap_clipboard_get(sap_handle *h, const char *name, void *buffer, int size)
+{
+    if(!h || !h->api->clipboard_get) return 0;
+    return h->api->clipboard_get(h->api->ctx, name, buffer, size);
+}
+
+int sap_file_selector(sap_handle *h, const char *title, const char *dir, const char *pattern,
+                      char *out_path, int out_size)
+{
+    if(!h || !h->api->file_selector) return 0;
+    return h->api->file_selector(h->api->ctx, title, dir, pattern, out_path, out_size);
+}

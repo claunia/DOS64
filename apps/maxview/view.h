@@ -18,19 +18,36 @@
  */
 /**
  * @file view.h
- * @brief MAXVIEW's desktop: its two windows, each the drives or a folder, split into a tree and the folder or not.
+ * @brief MAXVIEW's desktop: its windows, each the drives or a folder, split into a tree and the folder or not.
  */
 
 #ifndef MAXVIEW_VIEW_H
 #define MAXVIEW_VIEW_H
 
 #include "apps.h"
+#include "event.h"
 #include "grid.h"
 #include "items.h"
 #include "tree.h"
 #include "ui.h"
 
+#include <sapphire/window.h>
+
 #define VIEW_PATH 512
+
+#define VIEW_MAX_WINDOWS 32  ///< The most windows the desktop keeps open at once.
+
+#include "peicon.h"
+
+/** A cached icon set loaded from a program's .icon section (D344). */
+typedef struct
+{
+    char      path[VIEW_PATH];  ///< The program's full path; empty when the slot is free.
+    pe_icon_set icons;          ///< The icons loaded from the file.
+    bool      tried;            ///< Whether loading was already attempted (and failed).
+} view_icon_cache_entry;
+
+#define VIEW_ICON_CACHE 32  ///< How many program icons are cached.
 
 /** What a window, or the right of a split one, shows. */
 typedef struct
@@ -47,13 +64,15 @@ typedef struct
 
 typedef struct
 {
-    gfx_rect r;  ///< Its normal place.
-    bool     split;
-    tree     tree;
-    int      tree_focus;  ///< The folder in the selection frame.
-    int      tree_bar;    ///< The folder the right shows: the selection bar.
-    int      tree_top, tree_left;
-    contents c;
+    sap_rect    r;       ///< Its place on the desktop, as the host's window has it.
+    sap_window *sw;      ///< The host's window, which draws the frame and tracks the drags (D253).
+    bool        split;
+    tree      tree;
+    int       tree_focus;  ///< The folder in the selection frame.
+    int       tree_bar;    ///< The folder the right shows: the selection bar.
+    int       tree_top, tree_left;
+    bool      bars_tree;   ///< The scroll bars the host shows drive the tree, not the contents (D253).
+    contents  c;
 } view_window;
 
 /** What the Set Preferences dialog sets. */
@@ -68,19 +87,18 @@ typedef struct
 typedef struct
 {
     ui             *u;
-    const gfx_font *small;  ///< The 8x8 font, for icons' names.
-    view_window     win[2];
+    view_window     win[VIEW_MAX_WINDOWS];
+    int             nwin;       ///< How many of win[] are open.
+    int             zorder[VIEW_MAX_WINDOWS];  ///< The open windows' indices, bottom to top (D253).
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
-    bool            dimmed;  ///< An accessory has the keyboard: the windows are drawn inactive.
-    /// Draws what is over the windows in @p r before it is shown: the accessories. NULL for nothing.
-    void (*overlay)(gfx_rect r);
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
+    view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 } view;
 
 /** What Save preferences keeps of a window. */
@@ -96,7 +114,15 @@ typedef struct
 } view_state;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
-void view_init(view *v, ui *u, const gfx_font *small);
+void view_init(view *v, ui *u);
+
+/** Opens the host's windows for the desktop's, once the saved state is loaded (D253): the host draws
+ *  their frames, tracks their drags and sends their events; a window the state had whole is zoomed. */
+void view_windows_open(view *v);
+
+/** Carries out a host window event (moved, sized, topped, closed, scrolled) for one of the desktop's
+ *  windows (D253). */
+void view_window_event(view *v, const sap_event *e);
 
 void view_draw(view *v);
 
@@ -106,10 +132,7 @@ bool view_event(view *v, const event *e);
 /** Carries out a View menu command. */
 void view_command(view *v, int command);
 
-/** Dims the View menu's commands that do not apply now, and names Show or Hide tree. */
-void view_menus(view *v, ui_menu *menu);
-
-/** Reads both windows' folders again, as after something changed them. */
+/** Reads the open windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);
 
 /** The items File's commands act on: those selected in the active window, else the one in its selection frame; none
@@ -119,20 +142,18 @@ int view_chosen(view *v, item **out, int max);
 /** The folder the active window shows, or NULL when it shows the drives. */
 const char *view_folder(view *v);
 
-/** The other window's folder, where Copy copies to, or NULL. */
+/** The topmost other window's folder, where Copy copies to, or NULL. */
 const char *view_other_folder(view *v);
 
 /** Shows @p folder in the active window, its item @p name in the selection frame and selected. */
 void view_go_to(view *v, const char *folder, const char *name);
 
-/** The windows' states, for Save preferences. */
-void view_save_state(const view *v, view_state out[2]);
+/** The windows' states, for Save preferences; how many were written, at most @p max. */
+int view_save_state(const view *v, view_state *out, int max);
 
-/** Shows what the windows' states say; a folder that cannot be read, as a drive with no diskette, gives the drives. */
-void view_load_state(view *v, const view_state in[2]);
-
-/** The windows shown, their places on the screen; how many. */
-int view_window_rects(const view *v, gfx_rect out[2]);
+/** Shows what the windows' states say, growing or shrinking the list to @p count; a folder that cannot be
+ *  read, as a drive with no diskette, gives the drives. No host windows exist yet when this is called. */
+void view_load_state(view *v, const view_state *in, int count);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

@@ -47,7 +47,8 @@ struct configure configure;
 static const configure_subject *const subjects[] = {
     &configure_country, &configure_time,     &configure_screen,          &configure_system,
     &configure_loader,  &configure_hardware, &configure_network_subject, &configure_serial,
-    &configure_disks,   &configure_vdm,      &configure_command,         &configure_startup};
+    &configure_disks,   &configure_vdm,      &configure_command,         &configure_startup,
+    &configure_theme};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  256
@@ -875,6 +876,9 @@ static void locate(const char *program)
     snprintf(path, sizeof(path), "%s\\VDM\\VDM.INI", configure.directory);
     snprintf(backup, sizeof(backup), "%s\\VDM\\VDM.BAK", configure.directory);
     read_file(FILE_VDM, "VDM.INI", path, backup);
+    snprintf(path, sizeof(path), "%s\\SAPPHIRE.INI", configure.directory);
+    snprintf(backup, sizeof(backup), "%s\\SAPPHIRE.BAK", configure.directory);
+    read_file(FILE_SAPPHIRE, "SAPPHIRE.INI", path, backup);
 
     // COMMAND.INI where COMMAND.COM looks for it: beside it, in COMSPEC's directory, then in the boot drive's root.
     const char *shell = comspec ? strrchr(comspec, '\\') : NULL;

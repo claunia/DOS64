@@ -60,6 +60,7 @@ extern "C"
 /// Subsystems DOS64 uses.
 #define PE_SUBSYSTEM_NATIVE          1
 #define PE_SUBSYSTEM_EFI_APPLICATION 10
+#define PE_SUBSYSTEM_SAPPHIRE        0x5341  ///< A Sapphire .APP program (D343, D403).
 
 /// COFF characteristics.
 #define PE_FILE_RELOCS_STRIPPED 0x0001

@@ -91,3 +91,122 @@ function(dos64_fsd target)
     set_target_properties(${target} PROPERTIES SUFFIX ".IFS")
     target_link_options(${target} PRIVATE "-Wl,--entry=" "-Wl,-Xlink=-noentry")
 endfunction()
+
+# Makes an executable a Sapphire program (D343), NAME.APP or NAME.ACC: a PE32+ image of the sapphire subsystem
+# (5341h), which COMMAND.COM does not run. SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE and calls
+# dos64_sap_start from sapcrt1.cpp, passing the sap_host_api function table; the program's app_main() takes it from
+# there. The standard crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main()
+# instead. The target links the Sapphire bindings (sapphire) and compiles sapcrt1.cpp from the SDK.
+#
+#   dos64_sapphire_app(<target> [ACC])
+#
+# With ACC, the suffix is .ACC (an accessory, which MAXVIEW runs in a window of its own); without it, .APP.
+function(dos64_sapphire_app target)
+    set(acc ${ARGN})
+
+    if(acc)
+        set_target_properties(${target} PROPERTIES SUFFIX ".ACC")
+    else()
+        set_target_properties(${target} PROPERTIES SUFFIX ".APP")
+    endif()
+
+    target_link_options(${target} PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
+    target_sources(${target} PRIVATE "${DOS64_SYSROOT}/lib/sapcrt1.cpp")
+    target_link_libraries(${target} PRIVATE sapphire)
+endfunction()
+
+# Adds an .icon section to a built executable (D344): the SVG or PNG icons the file manager shows.
+# The icon section binary is built by tools/icons/mkicon.py from SVG files, then embedded with
+# llvm-objcopy --add-section.
+#
+#   dos64_add_icon(<target> <svg_file> [<svg_file>...])
+#
+# Each SVG file becomes icon number 1, 2, ... in the .icon section. The first is the program's own icon.
+function(dos64_add_icon target)
+    set(svg_files ${ARGN})
+
+    if(NOT svg_files)
+        return()
+    endif()
+
+    find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+    set(mkicon "${CMAKE_SOURCE_DIR}/tools/icons/mkicon.py")
+
+    set(icon_bin "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.bin")
+    set(icon_args "")
+
+    set(num 1)
+    foreach(svg ${svg_files})
+        list(APPEND icon_args --svg ${num}=${svg})
+        math(EXPR num "${num} + 1")
+    endforeach()
+
+    add_custom_command(
+        OUTPUT "${icon_bin}"
+        COMMAND "${DOS64_PYTHON}" -I "${mkicon}" --output "${icon_bin}" ${icon_args}
+        DEPENDS "${mkicon}" ${svg_files}
+        COMMENT "Building .icon section for ${target}"
+        VERBATIM)
+
+    add_custom_target(${target}_icon DEPENDS "${icon_bin}")
+
+    # Embeds the .icon section into the built executable after linking.
+    find_program(DOS64_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${DOS64_OBJCOPY}" --add-section ".icon=${icon_bin}"
+                --set-section-flags ".icon=readonly,data"
+                "$<TARGET_FILE:${target}>"
+        DEPENDS ${target}_icon
+        COMMENT "Embedding .icon section into $<TARGET_FILE:${target}>"
+        VERBATIM)
+endfunction()
+
+# Compiles a Sapphire resource script (.SRS) and links the resulting .rsrc and .icon sections into a built
+# executable (D344). The script is compiled by SRSC, the resource compiler built for the host from tools/srsc
+# (and for DOS64 in \DEV\BIN), which writes a COFF object carrying the .rsrc and .icon sections; the object is
+# linked into the program as any object, and the generated C header of the resource numbers is added to the
+# target's include directories.
+#
+#   sapphire_add_resources(<target> <script.srs>)
+#
+# The .SRS script may contain STRINGTABLE, DIALOG, MENU, ICON, IMAGE and DATA statements. ICON statements go to
+# the .icon section; everything else goes to .rsrc. The generated header is <target>_res.h in the build directory.
+function(sapphire_add_resources target script)
+    if(NOT EXISTS "${script}")
+        message(FATAL_ERROR "sapphire_add_resources: ${script} not found")
+    endif()
+
+    # Find SRSC: the host-built resource compiler.
+    find_program(DOS64_SRSC NAMES srsc
+        PATHS "${CMAKE_SOURCE_DIR}/build/host-tools/tools/srsc"
+              "${CMAKE_SOURCE_DIR}/build/*/tools/srsc"
+              "${DOS64_SYSROOT}/bin"
+        REQUIRED)
+
+    get_filename_component(script_abs "${script}" ABSOLUTE)
+    get_filename_component(script_dir "${script_abs}" DIRECTORY)
+
+    set(coff_obj "${CMAKE_CURRENT_BINARY_DIR}/${target}_res.obj")
+    set(header_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_res.h")
+
+    add_custom_command(
+        OUTPUT "${coff_obj}" "${header_file}"
+        COMMAND "${DOS64_SRSC}" "${script_abs}"
+                --coff "${coff_obj}"
+                --header "${header_file}"
+        DEPENDS "${script_abs}" "${DOS64_SRSC}"
+        WORKING_DIRECTORY "${script_dir}"
+        COMMENT "Compiling resources for ${target}"
+        VERBATIM)
+
+    add_custom_target(${target}_resources DEPENDS "${coff_obj}" "${header_file}")
+
+    # Link the COFF object with the .rsrc and .icon sections into the program, as any object.
+    set_source_files_properties("${coff_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    target_sources(${target} PRIVATE "${coff_obj}")
+
+    # Add the generated header to the include path.
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(${target} ${target}_resources)
+endfunction()
