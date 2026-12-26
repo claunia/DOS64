@@ -257,6 +257,12 @@ extern "C"
     /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did. */
     void host_run_accessory(host_program *p, const char *path);
 
+    /* ----- Starting a program from a program (D402). */
+
+    /** Starts the Sapphire program at @p path as its own coroutine, without waiting for it; a bare name
+     *  (no drive, no backslash) resolves in the caller's Sapphire directory. Returns 0 when started. */
+    int host_exec(host_program *p, const char *path);
+
     /* ----- The system theme (D269). */
 
     /**

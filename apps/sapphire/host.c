@@ -3261,3 +3261,29 @@ void host_run_accessory(host_program *p, const char *path)
     thrd_join(acc->thread, NULL);
     app_reap_one(acc);
 }
+
+int host_exec(host_program *p, const char *path)
+{
+    if(!p || !path || !*path) return -1;
+
+    /* A bare name (no drive, no backslash) resolves in the caller's Sapphire directory (D343). */
+    char full[1024];
+    const char *load = path;
+
+    if(!strchr(path, ':') && !strchr(path, '\\'))
+    {
+        int n = snprintf(full, sizeof(full), "%s\\%s", p->sapphire_dir, path);
+
+        if(n < 0 || n >= (int)sizeof(full)) return -1;
+
+        load = full;
+    }
+
+    host_display display = {p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
+                            p->format == SAP_PIXEL_RGBA ? 0 : 1,
+                            p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift};
+
+    /* Starts it and returns: the new coroutine runs from its next turn (D253), the reaper cleans it up
+     * when it ends and asks the rest to redraw what it covered (D402). */
+    return app_start(load, p->sapphire_dir, p->screen.scale, &display) ? 0 : -1;
+}

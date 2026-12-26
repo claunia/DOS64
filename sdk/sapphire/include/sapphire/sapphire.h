@@ -393,6 +393,14 @@ extern "C"
          */
         int (*file_selector)(void *ctx, const char *title, const char *dir, const char *pattern,
                              char *out_path, int out_size);
+
+        /**
+         * Starts another Sapphire program (D402): @p path is a .APP or .ACC file, full or relative to
+         * the caller's Sapphire directory when it has no drive or backslash. The new program runs as
+         * its own coroutine, in a window of its own, and this one continues; nothing waits for it.
+         * Returns 0 when the program was started, -1 when the image could not be loaded or started.
+         */
+        int (*exec)(void *ctx, const char *path);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
@@ -401,6 +409,10 @@ extern "C"
 
     /** Disconnects from the host. */
     void sap_exit(sap_handle *h);
+
+    /** Starts another Sapphire program through the host, which runs it as its own coroutine (D402).
+     *  Returns 0 when started, -1 when not; a NULL handle or a host without the call returns -1. */
+    int sap_exec(sap_handle *h, const char *path);
 
 #ifdef __cplusplus
 }

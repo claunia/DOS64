@@ -603,6 +603,13 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
     return g_return_int;
 }
 
+int host_exec(host_program *p, const char *path)
+{
+    record("host_exec", p);
+    g_call.ptrs = {path};
+    return g_return_int;
+}
+
 void host_program_finished(host_program *p, int exit_code)
 {
     record("host_program_finished", p);
@@ -1288,6 +1295,15 @@ TEST_F(HostApiTest, FileSelectorPassesTitleDirPatternAndBufferThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.APP");
     EXPECT_EQ(g_call.ptrs[3], (void *)path);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
+}
+
+TEST_F(HostApiTest, ExecPassesPathThrough)
+{
+    g_return_int = 0;
+    EXPECT_EQ(api.exec(api.ctx, "WINDEMO.APP"), 0);
+    EXPECT_EQ(g_call.name, "host_exec");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "WINDEMO.APP");
 }
 
 }  // namespace

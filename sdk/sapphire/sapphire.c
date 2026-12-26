@@ -71,6 +71,12 @@ void sap_exit(sap_handle *h)
     free(h);
 }
 
+int sap_exec(sap_handle *h, const char *path)
+{
+    if(!h || !h->api->exec || !path) return -1;
+    return h->api->exec(h->api->ctx, path);
+}
+
 sap_surface *sap_draw_screen(sap_handle *h)
 {
     if(!h || !h->api->draw_screen) return NULL;

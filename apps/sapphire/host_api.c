@@ -472,6 +472,11 @@ static int api_file_selector(void *ctx, const char *title, const char *dir, cons
     return host_file_selector((host_program *)ctx, title, dir, pattern, out_path, out_size);
 }
 
+static int api_exec(void *ctx, const char *path)
+{
+    return host_exec((host_program *)ctx, path);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -566,6 +571,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->clipboard_get   = api_clipboard_get;
 
     api->file_selector = api_file_selector;
+    api->exec          = api_exec;
 }
 
 /* ----- The program's coroutine (D253). */
