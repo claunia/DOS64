@@ -296,3 +296,7 @@ checksum. Orphaned or corrupt LFN entries are ignored and the 8.3 name is used i
 - If a task involves several features or sections, split it into several commits, each with its own `[Section]`.
 - Keep refactoring, formatting, and renames in separate commits from functional changes.
 - Commit as each step is completed instead of accumulating work and committing everything at the end.
+
+### Applications icons
+
+Should be in colorful, true color SVG. Not monotonic, minimalist, single color or monochrome.
