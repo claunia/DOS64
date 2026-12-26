@@ -13464,7 +13464,8 @@ the z-order, so the host's routing, its owner checks (D253) and the covering cas
 without any special case, and a press on it hit-tests as `SAP_PART_MINIMIZE`. Its content rectangle is empty, so the
 program cannot draw over its own icon, and `sap_window_zoom()` does nothing while iconified. `sap_window_restore()`
 puts the saved rectangle back. No moved or sized event is queued either way: the program's window never conceptually
-moved, and the redraw every repaint asks for covers the rest; a restore tops the window, as any press does.
+moved, and the redraw every repaint asks for covers the rest. A restore tops the window, as any press does, and queues
+the topped event after putting the saved rectangle back, so the event never carries the icon's rectangle.
 
 The icons. The host draws each iconified window itself, where the z-order puts it: the owning program's own icon
 (number 1 of its `.icon` section, D344) decoded at 32 by 32 through the same choice as `host_resource_icon()` — a PNG

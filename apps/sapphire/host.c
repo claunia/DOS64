@@ -2075,11 +2075,11 @@ static bool window_event(host_program *p, const sap_event *e)
      * never topped — a plain window under the others, as the desktop is, stays under them (D402). */
     if(sap_window_is_plain(w)) return false;
 
-    /* Tops the window. */
+    /* Tops the window. An icon's restore below sends the event with the restored rectangle instead. */
     if(sap_window_first() != w)
     {
         sap_window_top(w);
-        queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
+        if(!sap_window_is_iconified(w)) queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
         draw_desktop(p);
     }
 
@@ -2102,8 +2102,10 @@ static bool window_event(host_program *p, const sap_event *e)
         case SAP_PART_MINIMIZE:
             if(sap_window_is_iconified(w))
             {
-                /* A press on the icon brings the window back to its rectangle (D407). */
+                /* A press on the icon brings the window back to its rectangle (D407). Tell the owner after
+                 * the restore, so the event carries that rectangle and not the icon's (D253). */
                 sap_window_restore(w);
+                queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
                 forget_min_icon(w);
                 wobble_start(p, w);
                 draw_desktop(p);
