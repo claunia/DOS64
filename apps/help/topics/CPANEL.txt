@@ -80,6 +80,20 @@ LOADER.INI, keeping the old copy as LOADER.BAK; a setting left at its
 default has no line. Cancel leaves the file unchanged. Changes take
 effect when DOS64 starts again.
 
+Hardware has four tabs. Drivers lists the drivers in C:\DOS64 that
+declare the hardware they drive, each marked [X] when CONFIG.SYS loads
+it. The drivers that fit hardware found in the computer are offered
+marked, and a USB device's driver can be marked before the device is
+plugged in. Select a driver and Check / clear marks or unmarks it.
+NE2000 and WD8003 give an ISA network card's I/O port, IRQ and shared
+memory, which nothing can find, and their tabs are shown only while
+their driver is marked. TG3 chooses whether TG3.SYS's cards interrupt
+with MSI or with their interrupt line (/NOMSI).
+
+OK saves the marked drivers as DEVICE= lines in CONFIG.SYS, keeping the
+old copy as CONFIG.BAK. Cancel leaves the file unchanged. Changes take
+effect when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS

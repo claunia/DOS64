@@ -395,6 +395,44 @@ BEGIN
 369 "The quirks:" ; CP_STR_LOADER_QUIRKS_LABEL
 370 "Loader's settings are saved in \\EFI\\DOS64\\LOADER.INI.\nThe graphics mode is chosen in Display's Resolution tab.\nChanges take effect when DOS64 starts again." ; CP_STR_LOADER_HELP
 371 "LOADER.INI could not be written." ; CP_STR_LOADER_SAVE_FAILED
+372 "Drivers" ; CP_STR_TAB_DRIVERS
+373 "NE2000" ; CP_STR_TAB_NE2000
+374 "WD8003" ; CP_STR_TAB_WD8003
+375 "TG3" ; CP_STR_TAB_TG3
+376 "Drivers make DOS64 work with the computer's hardware:" ; CP_STR_HW_DRIVERS_LINE1
+377 "network cards, sound, and other devices, loaded at" ; CP_STR_HW_DRIVERS_LINE2
+378 "start-up with DEVICE=. Marked are those to load." ; CP_STR_HW_DRIVERS_LINE3
+379 "Drivers to load:" ; CP_STR_HW_DRIVERS_LABEL
+380 "&Check / clear" ; CP_STR_HW_TOGGLE
+381 "[X]" ; CP_STR_HW_MARK_SET
+382 "[ ]" ; CP_STR_HW_MARK_CLEAR
+383 "no such hardware found" ; CP_STR_HW_NO_HARDWARE
+384 "its USB device is not plugged in now" ; CP_STR_HW_USB_ABSENT
+385 "an ISA card, by its port" ; CP_STR_HW_WD8003_LABEL
+386 "NE2000.SYS finds NE2000 cards on PCI by itself. An ISA" ; CP_STR_HW_NE2000_LINE1
+387 "card cannot be found: its port is given with /IO:, in" ; CP_STR_HW_NE2000_LINE2
+388 "hexadecimal, and its IRQ from 0 to 15. Empty: PCI only." ; CP_STR_HW_NE2000_LINE3
+389 "ISA card's I/O port, 100-3E0:" ; CP_STR_HW_NE2000_PORT_LABEL
+390 "IRQ, 0-15, empty for none:" ; CP_STR_HW_IRQ_LABEL
+391 "Check NE2000.SYS on the Drivers tab first." ; CP_STR_HW_NE2000_NOTE
+392 "WD8003.SYS drives Western Digital's and SMC's WD8003E," ; CP_STR_HW_WD8003_LINE1
+393 "an ISA card nothing can find. Its port is given with" ; CP_STR_HW_WD8003_LINE2
+394 "/IO:; its shared memory is 8 KB, as D000 or D0000." ; CP_STR_HW_WD8003_LINE3
+395 "Card's I/O port, 100-3E0:" ; CP_STR_HW_WD8003_PORT_LABEL
+396 "Shared memory, D000 or D0000:" ; CP_STR_HW_MEMORY_LABEL
+397 "Check WD8003.SYS on the Drivers tab first." ; CP_STR_HW_WD8003_NOTE
+398 "Broadcom's BCM5700 to BCM5704 cards have MSI, but some" ; CP_STR_HW_TG3_LINE1
+399 "lose interrupts with it, and the network then stalls." ; CP_STR_HW_TG3_LINE2
+400 "/NOMSI keeps TG3.SYS's cards on their interrupt line." ; CP_STR_HW_TG3_LINE3
+401 "TG3.SYS's cards interrupt by:" ; CP_STR_HW_TG3_LABEL
+402 "MSI, where the card has it" ; CP_STR_HW_TG3_MSI
+403 "The card's interrupt line, without MSI (/NOMSI)" ; CP_STR_HW_TG3_NOMSI
+404 "Check TG3.SYS on the Drivers tab first." ; CP_STR_HW_TG3_NOTE
+405 "The port must be a hexadecimal number from 100 to 3E0." ; CP_STR_HW_PORT_REQUIRED
+406 "The port must be a hexadecimal number from 100 to 3E0,\nor nothing." ; CP_STR_HW_PORT_OPTIONAL
+407 "The IRQ must be a number from 0 to 15,\nor nothing for none." ; CP_STR_HW_IRQ_INVALID
+408 "The memory must be from 80000 to FE000, on an 8 KB\nboundary, as D000 or D0000." ; CP_STR_HW_MEMORY_INVALID
+409 "Hardware's drivers are saved in CONFIG.SYS as DEVICE= lines.\nChanges take effect when DOS64 starts again." ; CP_STR_HW_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

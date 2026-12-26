@@ -87,3 +87,12 @@ target_include_directories(cpanel_loader_tests PRIVATE "${PROJECT_SOURCE_DIR}/sd
                                                        "${PROJECT_SOURCE_DIR}/lib/efiboot/include"
                                                        "${PROJECT_SOURCE_DIR}/lib/usb/include"
                                                        "${PROJECT_SOURCE_DIR}/lib/base/include")
+
+# Hardware's driver list, the ISA cards' lines and the CONFIG.SYS edits, with a hand-filled hwmatch catalog.
+dos64_add_unit_test(cpanel_hardware_tests SOURCES hardware_tests.cpp "${cpanel}/hardware.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c" "${PROJECT_SOURCE_DIR}/lib/hwmatch/src/catalog.c"
+                    "${PROJECT_SOURCE_DIR}/lib/hwmatch/src/hwids.c")
+target_include_directories(cpanel_hardware_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                         "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                         "${PROJECT_SOURCE_DIR}/kernel/include"
+                                                         "${PROJECT_SOURCE_DIR}/lib/hwmatch/include")
