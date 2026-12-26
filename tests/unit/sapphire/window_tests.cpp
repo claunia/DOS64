@@ -955,4 +955,134 @@ TEST(SapphireEventQueue, RedrawAfterConsumedStartsFresh)
     sap_event_queue_free(q);
 }
 
+TEST(SapphireWindow, PartAtFullBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+
+    /* The maximize box sits beside the close box, one box over (D407). */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER + 2),
+              SAP_PART_FULL);
+
+    /* Without the box shown, the same spot is the title bar. */
+    sap_window_set_full(w, false);
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER + 2),
+              SAP_PART_TITLE);
+}
+
+TEST(SapphireWindow, PartAtMinBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+    sap_window_set_min(w, true);
+
+    /* The minimize box packs after the close and maximize boxes (D407). */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + 2 * SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER + 2),
+              SAP_PART_MINIMIZE);
+
+    /* The boxes pack only when shown: without the maximize box the minimize box takes its place. */
+    sap_window_set_full(w, false);
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER + 2),
+              SAP_PART_MINIMIZE);
+}
+
+TEST(SapphireWindow, IconifyRestore)
+{
+    WindowCleanup cleanup;
+
+    sap_window_set_desktop({0, 0, 640, 480});
+
+    sap_window *w = sap_window_create({100, 100, 200, 150}, "Test");
+    ASSERT_NE(w, nullptr);
+    sap_window_show(w, true);
+
+    sap_window_iconify(w, {600, 440, 32, 32});
+
+    EXPECT_TRUE(sap_window_is_iconified(w));
+    EXPECT_TRUE(sap_window_is_visible(w));  /* The icon is a visible window in the z-order (D407). */
+
+    sap_rect r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 600);
+    EXPECT_EQ(r.y, 440);
+    EXPECT_EQ(r.w, 32);
+    EXPECT_EQ(r.h, 32);
+
+    /* An icon has no content: the program cannot draw over it. */
+    sap_rect c = sap_window_content(w);
+    EXPECT_EQ(c.w, 0);
+    EXPECT_EQ(c.h, 0);
+
+    /* A press anywhere on the icon works its minimize box. */
+    EXPECT_EQ(sap_window_part_at(w, 610, 450), SAP_PART_MINIMIZE);
+
+    /* Zoom does nothing while iconified. */
+    sap_window_zoom(w);
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.w, 32);
+    EXPECT_EQ(r.h, 32);
+
+    sap_window_restore(w);
+
+    EXPECT_FALSE(sap_window_is_iconified(w));
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 100);
+    EXPECT_EQ(r.y, 100);
+    EXPECT_EQ(r.w, 200);
+    EXPECT_EQ(r.h, 150);
+
+    /* Content comes back. */
+    c = sap_window_content(w);
+    EXPECT_GT(c.w, 0);
+    EXPECT_GT(c.h, 0);
+}
+
+TEST(SapphireWindow, IconifyKeepsZOrder)
+{
+    WindowCleanup cleanup;
+
+    sap_window *a = sap_window_create({0, 0, 100, 100}, "A");
+    sap_window *b = sap_window_create({10, 10, 100, 100}, "B");
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    sap_window_show(a, true);
+    sap_window_show(b, true);
+
+    /* b was created last, so it is on top; iconifying it must not change that (D407). */
+    sap_window_iconify(b, {600, 440, 32, 32});
+    EXPECT_EQ(sap_window_first(), b);
+
+    /* The icon is found under the pointer like any window. */
+    EXPECT_EQ(sap_window_at(610, 450), b);
+}
+
+TEST(SapphireWindow, IconSlotRect)
+{
+    /* Slot 0 sits in the bottom-right corner, the next slots to its left along the bottom edge (D407). */
+    sap_rect desk = {0, 0, 640, 400};
+    sap_rect s0   = sap_icon_slot_rect(desk, 0, 32, 4, 4);
+    EXPECT_EQ(s0.x, 640 - 4 - 32);
+    EXPECT_EQ(s0.y, 400 - 4 - 32);
+    EXPECT_EQ(s0.w, 32);
+    EXPECT_EQ(s0.h, 32);
+
+    sap_rect s1 = sap_icon_slot_rect(desk, 1, 32, 4, 4);
+    EXPECT_EQ(s1.x, s0.x - 36);
+    EXPECT_EQ(s1.y, s0.y);
+
+    /* A row holds (640 - 8 + 4) / 36 = 17 icons; slot 17 wraps up into the next row. */
+    sap_rect s17 = sap_icon_slot_rect(desk, 17, 32, 4, 4);
+    EXPECT_EQ(s17.x, s0.x);
+    EXPECT_EQ(s17.y, s0.y - 36);
+}
+
 }  // namespace

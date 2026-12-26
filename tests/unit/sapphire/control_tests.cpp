@@ -839,4 +839,98 @@ TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindowDraw, MaximizeAndMinimizeBoxes)
+{
+    /* A surface wide enough for the close, maximize and minimize boxes beside each other and the size box. */
+    constexpr int W = 120, H = 60;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    sap_window *w = sap_window_create({4, 4, 100, 40}, "");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+    sap_window_set_min(w, true);
+    sap_window_set_size(w, true);
+    sap_window_show(w, true);
+
+    sap_window_draw(&s, w, &tf.font, &theme, true);
+
+    /* The boxes pack from the close box: close at x 5..21, maximize at 22..38, minimize at 39..55, each
+     *  17 wide, on the title bar at y 5..21 (D407). */
+    EXPECT_EQ(at(13, 13), theme.text);    /* The close box's X centre. */
+    EXPECT_EQ(at(30, 10), theme.text);    /* The maximize square's top edge. */
+    EXPECT_EQ(at(27, 13), theme.text);    /* The maximize square's left edge. */
+    EXPECT_EQ(at(30, 13), theme.face_bg); /* Hollow inside the square. */
+    EXPECT_EQ(at(47, 16), theme.text);    /* The minimize bar. */
+    EXPECT_EQ(at(47, 13), theme.face_bg); /* Above the bar. */
+    EXPECT_EQ(at(56, 13), theme.title_bg);/* Title bar right of the minimize box. */
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, MaximizeBoxShowsRestoreGlyphWhenZoomed)
+{
+    constexpr int W = 120, H = 60;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    sap_window *w = sap_window_create({4, 4, 100, 40}, "");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_full(w, true);
+    sap_window_show(w, true);
+
+    /* The desktop is the window's own rectangle, so zooming marks it zoomed without moving it. */
+    sap_window_set_desktop({4, 4, 100, 40});
+    sap_window_zoom(w);
+
+    sap_window_draw(&s, w, &tf.font, &theme, true);
+
+    /* The restore glyph: two squares, the front one filled over the back one (D407). The maximize box is
+     *  the first box, at x 5..21, its centre at (13, 13); the back square spans (9,9)..(15,15), the front
+     *  one (12,12)..(18,18). */
+    EXPECT_EQ(at(10, 9), theme.text);     /* The back square's top edge, left of the front one. */
+    EXPECT_EQ(at(14, 12), theme.text);    /* The front square's top edge. */
+    EXPECT_EQ(at(14, 15), theme.face_bg); /* Inside the front square, filled over the back one. */
+    EXPECT_EQ(at(10, 15), theme.text);    /* The back square's bottom edge, visible left of the front. */
+
+    sap_window_destroy(w);
+    sap_window_set_desktop({0, 0, 0, 0});
+}
+
+TEST(SapphireWindowDraw, IconifiedWindowDrawsNothing)
+{
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_show(w, true);
+
+    /* The host draws the icon itself; the window's own drawing gives nothing (D407). */
+    sap_window_iconify(w, {4, 4, 32, 32});
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+    EXPECT_EQ(d.CountNotUnset(), 0);
+
+    sap_window_destroy(w);
+}
+
 } // namespace

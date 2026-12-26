@@ -28,6 +28,7 @@ struct sap_window
     char         *info;
     bool          visible;
     bool          close, size;
+    bool          full, min;  ///< The maximize and minimize boxes, beside the close box (D407).
     bool          plain;  ///< No frame, title or bars: the program draws the whole rectangle (D402).
     bool          vbar, hbar;
     sap_scroll    v, h;
@@ -36,6 +37,10 @@ struct sap_window
     /* Zoom state (D402): the position and size before Alt+F5 maximised the window. */
     bool          zoomed;
     sap_rect      restore;
+
+    /* Iconified state (D407): the rectangle before the window hid into its icon at the desktop's corner. */
+    bool          iconified;
+    sap_rect      icon_restore;
 
     /* The program that owns the window, set by the host; the components never read it (D253). */
     void         *owner;
@@ -207,6 +212,16 @@ void sap_window_set_size(sap_window *w, bool size)
     if(w) w->size = size;
 }
 
+void sap_window_set_full(sap_window *w, bool full)
+{
+    if(w) w->full = full;
+}
+
+void sap_window_set_min(sap_window *w, bool min)
+{
+    if(w) w->min = min;
+}
+
 void sap_window_set_vscroll(sap_window *w, sap_scroll scroll)
 {
     if(w)
@@ -238,6 +253,9 @@ sap_rect sap_window_content(const sap_window *w)
         r.h = w->r.h;
         return r;
     }
+
+    /* An iconified window shows no content: the program cannot draw over its icon (D407). */
+    if(w->iconified) return r;
 
     /* As MAXVIEW's ui_window_content: the title bar above, the information line under it when there is one,
      * the vertical scroll bar on the right when there is one, the horizontal one below. */
@@ -281,6 +299,9 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     if(wx < 0 || wy < 0 || wx >= w->r.w || wy >= w->r.h) return SAP_PART_NONE;
 
+    /* An iconified window is all icon: a press anywhere on it works its minimize box (D407). */
+    if(w->iconified) return SAP_PART_MINIMIZE;
+
     /* A plain window has no parts: its whole rectangle is content. */
     if(w->plain) return SAP_PART_CONTENT;
 
@@ -288,7 +309,27 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     if(wx >= title.x && wy >= title.y && wx < title.x + title.w && wy < title.y + title.h)
     {
-        if(w->close && wx < title.x + SAP_WIN_BOX) return SAP_PART_CLOSE;
+        /* The boxes beside the close box pack left to right, each only when it is shown (D407). */
+        int bx = title.x;
+
+        if(w->close)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_CLOSE;
+            bx += SAP_WIN_BOX;
+        }
+
+        if(w->full)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_FULL;
+            bx += SAP_WIN_BOX;
+        }
+
+        if(w->min)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_MINIMIZE;
+            bx += SAP_WIN_BOX;
+        }
+
         if(w->size && wx >= title.x + title.w - SAP_WIN_BOX) return SAP_PART_SIZE;
 
         return SAP_PART_TITLE;
@@ -445,7 +486,7 @@ bool sap_window_is_visible(const sap_window *w)
 /** Toggles a window between its own size and the whole desktop (D402). */
 void sap_window_zoom(sap_window *w)
 {
-    if(!w) return;
+    if(!w || w->iconified) return;  /* An icon has no size to toggle (D407). */
 
     if(w->zoomed)
     {
@@ -458,6 +499,50 @@ void sap_window_zoom(sap_window *w)
         w->r = desktop;
         w->zoomed = true;
     }
+}
+
+/** Hides a window into its icon at @p icon (D407): saves its rectangle, moves it to the icon's and marks it
+ *  iconified. The window stays visible and in the z-order, so the host's routing, owner checks and covering
+ *  all treat the icon as the window; its content is empty, so the program cannot draw over it. */
+void sap_window_iconify(sap_window *w, sap_rect icon)
+{
+    if(!w || w->iconified) return;
+
+    w->icon_restore = w->r;
+    w->r            = icon;
+    w->iconified    = true;
+}
+
+/** Brings an iconified window back to the rectangle it had before sap_window_iconify() (D407). */
+void sap_window_restore(sap_window *w)
+{
+    if(!w || !w->iconified) return;
+
+    w->r         = w->icon_restore;
+    w->iconified = false;
+}
+
+bool sap_window_is_iconified(const sap_window *w)
+{
+    return w && w->iconified;
+}
+
+/** The rectangle of the icon of slot @p slot at the desktop's bottom-right corner (D407): slot 0 in the
+ *  corner, the next slots to its left along the bottom edge, wrapping up into rows above when a row is
+ *  full. @p size is the icon's side, @p gap the space between icons, @p margin the space to the edges. */
+sap_rect sap_icon_slot_rect(sap_rect desk, int slot, int size, int gap, int margin)
+{
+    if(slot < 0) slot = 0;
+
+    int per_row = (desk.w - 2 * margin + gap) / (size + gap);
+
+    if(per_row < 1) per_row = 1;
+
+    int row = slot / per_row;
+    int col = slot % per_row;
+
+    return (sap_rect){desk.x + desk.w - margin - size - col * (size + gap),
+                      desk.y + desk.h - margin - size - row * (size + gap), size, size};
 }
 
 bool sap_window_get_vscroll(const sap_window *w, sap_scroll *out)
@@ -563,6 +648,9 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 {
     if(!w || !w->visible) return;
 
+    /* An iconified window's icon is the host's to draw (D407). */
+    if(w->iconified) return;
+
     /* A plain window has no frame: the program draws its whole rectangle. */
     if(w->plain) return;
 
@@ -578,10 +666,13 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
     sap_draw_fill(s, title, title_bg);
 
+    /* The boxes on the title bar pack left to right from the close box, each only when it is shown (D407). */
+    int bx = title.x;
+
     /* The close box. */
     if(w->close)
     {
-        sap_rect close = {title.x, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        sap_rect close = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
         draw_box(s, close, theme, false);
 
         /* An X. */
@@ -592,6 +683,41 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
             sap_draw_pixel(s, cx + i, cy + i, theme->text);
             sap_draw_pixel(s, cx + i, cy - i, theme->text);
         }
+
+        bx += SAP_WIN_BOX;
+    }
+
+    /* The maximize box: a square, doubled into a restore glyph when the window is zoomed (D407). */
+    if(w->full)
+    {
+        sap_rect full = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, full, theme, false);
+
+        int cx = full.x + SAP_WIN_BOX / 2, cy = full.y + SAP_WIN_TITLE / 2;
+
+        if(w->zoomed)
+        {
+            sap_draw_frame(s, (sap_rect){cx - 4, cy - 4, 7, 7}, 1, theme->text);
+            sap_draw_fill(s, (sap_rect){cx - 1, cy - 1, 7, 7}, theme->face_bg);
+            sap_draw_frame(s, (sap_rect){cx - 1, cy - 1, 7, 7}, 1, theme->text);
+        }
+        else
+            sap_draw_frame(s, (sap_rect){cx - 3, cy - 3, 7, 7}, 1, theme->text);
+
+        bx += SAP_WIN_BOX;
+    }
+
+    /* The minimize box: a bar near the bottom (D407). */
+    if(w->min)
+    {
+        sap_rect min = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, min, theme, false);
+
+        int cx = min.x + SAP_WIN_BOX / 2, cy = min.y + SAP_WIN_TITLE / 2;
+
+        sap_draw_hline(s, cx - 3, cy + 3, 7, theme->text);
+
+        bx += SAP_WIN_BOX;
     }
 
     /* The size box. */
@@ -605,11 +731,11 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
             sap_draw_pixel(s, size.x + SAP_WIN_BOX - 4 - i, size.y + SAP_WIN_TITLE - 4 - i, theme->text);
     }
 
-    /* The title text. */
+    /* The title text, clear of the boxes on both sides. */
     if(w->title && font)
     {
-        int tx = title.x + (w->close ? SAP_WIN_BOX + 2 : 2);
-        int max_w = title.w - (w->close ? SAP_WIN_BOX + 2 : 2) - (w->size ? SAP_WIN_BOX + 2 : 2);
+        int tx = bx + 2;
+        int max_w = title.w - (bx - title.x) - 2 - (w->size ? SAP_WIN_BOX + 2 : 2);
 
         sap_surface_clip(s, (sap_rect){tx, title.y, max_w, title.h});
         sap_draw_text(s, font, tx, title.y + (SAP_WIN_TITLE - font->height) / 2, w->title, strlen(w->title),

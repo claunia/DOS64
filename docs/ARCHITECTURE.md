@@ -13440,3 +13440,38 @@ S5, ending the programs that run, as the user asked for an automatic power-off. 
 waking vector, the processors' state saved and restored, and every driver brought back on resume (a suspend and resume
 callback in the driver ABI); until that is done the kernel refuses a SLEEP time as not supported, and the ROADMAP holds
 the tasks.
+
+### D407: Windows carry maximize and minimize boxes beside the close box, and minimize hides the window into its icon at the desktop's bottom-right corner
+
+2026-12-26. The user asked for proper maximize and minimize widgets for the windows: buttons in the title bar, beside
+the close box, that maximize a window over the desktop and restore it, and minimize it out of the way. GEM's windows
+have a close box and a full box but no minimize, and Sapphire had only the close and size boxes with Alt+F5 zooming
+from the keyboard, so the widgets are new chrome, drawn and hit-tested by the window component and worked by the host
+as its other frame parts are (D402).
+
+The boxes. The title bar's left end packs the boxes left to right from the close box — close, maximize, minimize —
+each `SAP_WIN_BOX` wide and only while the window shows it, with `sap_window_set_full()` and `sap_window_set_min()`
+as `sap_window_set_close()` and `sap_window_set_size()` give the others; the size box stays at the right end. The
+maximize box draws a square, doubled into a restore glyph while the window is zoomed, and the minimize box a bar near
+its bottom. Pressing maximize does exactly what Alt+F5 does: `sap_window_zoom()` toggles the window over the whole
+desktop and back, with the wobble and the sized event. `SAP_PART_FULL`, reserved in the part enum since D402, and the
+new `SAP_PART_MINIMIZE` are what the hit-test returns for them.
+
+Minimize, as the user specified it, hides the window into its icon at the bottom-right corner of the desktop, not into
+a title-bar strip docked at the bottom edge, which was the alternative offered. `sap_window_iconify()` saves the
+window's rectangle, moves the window to the icon's rectangle and marks it iconified: the window stays visible and in
+the z-order, so the host's routing, its owner checks (D253) and the covering cascade treat the icon as the window
+without any special case, and a press on it hit-tests as `SAP_PART_MINIMIZE`. Its content rectangle is empty, so the
+program cannot draw over its own icon, and `sap_window_zoom()` does nothing while iconified. `sap_window_restore()`
+puts the saved rectangle back. No moved or sized event is queued either way: the program's window never conceptually
+moved, and the redraw every repaint asks for covers the rest; a restore tops the window, as any press does.
+
+The icons. The host draws each iconified window itself, where the z-order puts it: the owning program's own icon
+(number 1 of its `.icon` section, D344) decoded at 32 by 32 through the same choice as `host_resource_icon()` — a PNG
+of the exact size, an SVG rasterized, the nearest PNG scaled — cached per window and freed on restore, on destroy and
+when the program ends; a program without an icon gets a small window pictogram drawn in the theme's colours. The icons
+take the bottom-right corner slots `sap_icon_slot_rect()` gives: slot 0 in the corner, the next to its left along the
+bottom edge, wrapping up into rows above when a row is full, 4 pixels apart and 4 from the edges. They sit in the
+z-order like any window, so a window above them covers them, as Windows 3.x's desktop icons were covered; the keyboard
+controls and the menu bar's owner skip iconified and hidden windows when they look for the top window, so a minimized
+window does not keep the keys or the bar.

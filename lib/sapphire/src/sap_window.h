@@ -40,6 +40,7 @@ extern "C"
         SAP_PART_TITLE,
         SAP_PART_CLOSE,
         SAP_PART_FULL,
+        SAP_PART_MINIMIZE,
         SAP_PART_MOVE,
         SAP_PART_SIZE,
         SAP_PART_INFO,
@@ -153,6 +154,12 @@ extern "C"
     /** Shows or hides a window's size box. */
     void sap_window_set_size(sap_window *w, bool size);
 
+    /** Shows or hides a window's maximize box, beside the close box (D407). */
+    void sap_window_set_full(sap_window *w, bool full);
+
+    /** Shows or hides a window's minimize box, beside the close box (D407). */
+    void sap_window_set_min(sap_window *w, bool min);
+
     /** Sets a window's vertical scroll bar. */
     void sap_window_set_vscroll(sap_window *w, sap_scroll scroll);
 
@@ -199,8 +206,25 @@ extern "C"
     /** Whether a window is visible. */
     bool sap_window_is_visible(const sap_window *w);
 
-    /** Toggles a window between its own size and the whole desktop (D402). */
+    /** Toggles a window between its own size and the whole desktop (D402). Does nothing while the window is
+     *  iconified. */
     void sap_window_zoom(sap_window *w);
+
+    /** Hides a window into its icon at @p icon, saving its rectangle (D407). The window stays visible and in
+     *  the z-order, so the host's routing, owner checks and covering treat the icon as the window; its content
+     *  is empty, so the program cannot draw over it. The host draws the icon itself. */
+    void sap_window_iconify(sap_window *w, sap_rect icon);
+
+    /** Brings an iconified window back to the rectangle it had before sap_window_iconify() (D407). */
+    void sap_window_restore(sap_window *w);
+
+    /** Whether a window is iconified (D407). */
+    bool sap_window_is_iconified(const sap_window *w);
+
+    /** The rectangle of the icon of slot @p slot at the desktop's bottom-right corner (D407): slot 0 in the
+     *  corner, the next slots to its left along the bottom edge, wrapping up into rows above when a row is
+     *  full. @p size is the icon's side, @p gap the space between icons, @p margin the space to the edges. */
+    sap_rect sap_icon_slot_rect(sap_rect desk, int slot, int size, int gap, int margin);
 
     /** A window's vertical scroll state; false when it has no vertical scroll bar. */
     bool sap_window_get_vscroll(const sap_window *w, sap_scroll *out);
