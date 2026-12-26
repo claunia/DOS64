@@ -40,7 +40,7 @@
  *   BEGIN
  *       BOX <x>,<y>,<w>,<h>[,"<label>"]
  *       TEXT <x>,<y>,<w>,<h>,"<label>"[,<value>]
- *       FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
+ *       FIELD <x>,<y>,<w>,<h>,<max>[,"<label>"][,<flags>]
  *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
@@ -52,6 +52,8 @@
  * FOCUS_FIRST; without it the statement's default flags apply (FIELD: SELECTABLE|EDITABLE, the
  * buttons: SELECTABLE, LIST: SELECTABLE). TEXT's optional <value> identifies the object when the program
  * patches it. A LIST's lines and its sap_list are patched in by the program, as a FIELD's sap_field is.
+ * A FIELD's optional <label> is not drawn by the host; it identifies the field when the program looks
+ * it up (several fields in one dialog are told apart by their labels).
  *
  *   MENU <number>
  *   BEGIN
@@ -487,6 +489,20 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h) &&
                  parse_uint(&p, &v);
             obj.value = v;
+
+            /* An optional label. The host does not draw a field's text, but the program can find the
+             * field by it, as res.h's mv_find_label() does. */
+            if(ok)
+            {
+                char *q = skip_ws(p);
+
+                if(*q == ',')
+                {
+                    char *r = skip_ws(q + 1);
+
+                    if(*r == '"') ok = parse_string(&p, &obj.text);
+                }
+            }
         }
         else if(strncmp(p, "BUTTON", 6) == 0)
         {

@@ -570,6 +570,61 @@ END
     EXPECT_STREQ((const char *)data.data() + payload + text_off, "Set Preferences");
 }
 
+TEST(Srsc, DialogFieldLabel)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = R"(
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120
+    FIELD 16,16,180,20,28,"&File to find:",SELECTABLE
+    FIELD 16,42,180,20,3,"&Drive:"
+    FIELD 16,68,180,20,40,SELECTABLE
+END
+)";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    int rc = run_srsc(d.file("test.srs") + " --rsrc " + d.file("out.bin"));
+    ASSERT_EQ(rc, 0);
+
+    auto data = read_binary(d.file("out.bin"));
+    ASSERT_GT(data.size(), 0u);
+
+    int sres = find_sres(data, 1 /* RESTYPE_TREE */);
+    ASSERT_GE(sres, 0) << "no DIALOG data blob in the .rsrc output";
+
+    size_t payload = (size_t)sres + 16;
+    ASSERT_EQ(rd32(data, payload), 4u);
+
+    /* The first field: its maximum in value, its label as a text offset into the payload. */
+    size_t obj = payload + 4 + 1 * 40;
+    EXPECT_EQ(rd16(data, obj + 6), 2u); /* FIELD */
+    EXPECT_EQ(rd32(data, obj + 24), 28u);
+    EXPECT_EQ(rd16(data, obj + 8), 0x01u); /* SELECTABLE, as given */
+
+    uint32_t text_off = rd32(data, obj + 20);
+    ASSERT_NE(text_off, 0xFFFFFFFFu);
+    ASSERT_LT((uint64_t)payload + text_off, data.size());
+    EXPECT_STREQ((const char *)data.data() + payload + text_off, "&File to find:");
+
+    /* The second field: label and no flags, so the statement's default. */
+    obj = payload + 4 + 2 * 40;
+    EXPECT_EQ(rd32(data, obj + 24), 3u);
+    EXPECT_EQ(rd16(data, obj + 8), (uint16_t)(0x01 | 0x08)); /* SELECTABLE|EDITABLE */
+
+    text_off = rd32(data, obj + 20);
+    ASSERT_NE(text_off, 0xFFFFFFFFu);
+    EXPECT_STREQ((const char *)data.data() + payload + text_off, "&Drive:");
+
+    /* The third field: flags but no label, as the older scripts write — no text offset. */
+    obj = payload + 4 + 3 * 40;
+    EXPECT_EQ(rd32(data, obj + 24), 40u);
+    EXPECT_EQ(rd16(data, obj + 8), 0x01u);
+    EXPECT_EQ(rd32(data, obj + 20), 0xFFFFFFFFu);
+}
+
 TEST(Srsc, DialogBadFlags)
 {
     TempDir d;
