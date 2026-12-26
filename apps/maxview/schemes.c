@@ -21,8 +21,8 @@
  * @brief The system theme as MAXVIEW draws it (D269).
  *
  * The theme is system-wide: one for the whole of DOS64, kept in SAPPHIRE.INI and read from the host
- * through the bindings (D269). MAXVIEW keeps no colour schemes of its own and does not edit the theme:
- * CONFIGURE's Sapphire theme pages edit it today, and the control panel takes that over when it comes.
+ * through the bindings (D269). MAXVIEW keeps no colour schemes of its own and does not edit the theme: the Control
+ * Panel's Theme category chooses it and applies it to every open program.
  */
 
 #include "schemes.h"

@@ -5095,6 +5095,10 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 controls only its own settings — its preferences, its programs list and its passwords. CONFIGURE's Sapphire
 theme pages edit the theme today, and the control panel takes that over when it comes.
 
+2026-12-26. The Control Panel's Theme category now owns the system theme and applies changes to every open program.
+CONFIGURE's replacement Sapphire subject keeps only the display's Scale key; it no longer reads or writes any Theme
+key. The Control Panel's Display category offers the same scale setting.
+
 ### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
 
 A PC's RTC has an alarm, and ACPI lets it switch a computer in S5 on again: RTC_EN in PM1's enable register makes the
@@ -13238,7 +13242,7 @@ fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and out
 through FreeType, hinted), in em sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
 aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
 role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
-theme chosen in CONFIGURE applies to every program.
+theme chosen in the Control Panel applies to every program.
 
 **Sharing the screen.** DOS64 runs one program at a time, so SAPPHIRE.EXE is the one program that runs, and each
 Sapphire program and accessory runs as a coroutine inside it (D253's pipes and C11 threads): `sap_init` starts the
@@ -13515,6 +13519,7 @@ recognized duplicate and preserves the file's other bytes; the new scale takes e
 D408 records. Its Resolution tab reads `\EFI\DOS64\LOADER.INI` with the loader's case-insensitive key and value
 semantics and its last valid setting, removes every duplicate on writing, and makes the firmware-default choice remove
 `resolution=` rather than write `resolution=keep`. OK uses the efiboot file accessors on the loader's own volume and
-keeps the old file as `LOADER.BAK`; a full reboot is required and is never implied. CONFIGURE loses its theme pages and
-keeps only a Scale page while the categories move to CPANEL one at a time; the roadmap's umbrella item stays open until
-the mirror is complete.
+keeps the old file as `LOADER.BAK`; a full reboot is required and is never implied. CONFIGURE has lost its theme pages
+and keeps only a Scale page while the categories move to CPANEL one at a time; its Sapphire subject recognizes the same
+`Scale=` and `scale=` keys in 512-byte chunks and removes every recognized duplicate when the choice changes. The
+roadmap's umbrella item stays open until the mirror is complete.

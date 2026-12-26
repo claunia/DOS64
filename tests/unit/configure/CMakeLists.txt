@@ -21,12 +21,10 @@
 set(configure "${PROJECT_SOURCE_DIR}/apps/configure")
 set(lib "${PROJECT_SOURCE_DIR}/lib")
 
-dos64_add_unit_test(configure_tests SOURCES edit_tests.cpp topic_tests.cpp theme_tests.cpp
+dos64_add_unit_test(configure_tests SOURCES edit_tests.cpp topic_tests.cpp sapphire_tests.cpp
                     "${configure}/edit.c"
-                    "${configure}/theme.c"
-                    "${lib}/sapphire/src/theme.c"
-                    "${lib}/sapphire/src/colours.c")
-target_include_directories(configure_tests PRIVATE "${configure}" "${lib}/sapphire/src" "${lib}/tui/include")
+                    "${configure}/sapphire.c")
+target_include_directories(configure_tests PRIVATE "${configure}" "${lib}/tui/include")
 target_compile_definitions(configure_tests PRIVATE CONFIGURE_SOURCES="${configure}")
 
 # CONFIGURE's table of the VDM's settings must be what tools/vdm/gen_settings.py makes of the listing VDM /SETTINGS

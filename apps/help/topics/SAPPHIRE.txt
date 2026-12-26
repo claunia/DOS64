@@ -28,12 +28,14 @@ with its Directory key (the default is C:\DOS64\SAPPHIRE). MAXVIEW, the
 Desktop, is always loaded from it, and the accessories are always available
 from it: F11 runs the Clock and F12 the Calculator in every program.
 
-The Scale key gives the display pixels per Sapphire pixel (D269): 1 is the
+The Scale key gives the display pixels per Sapphire pixel: 1 is the
 display's own resolution, 2 makes each Sapphire pixel 2x2 display pixels.
 The default, 0, chooses the scale from the display's size and its EDID,
 bringing the dots per inch near 96; without EDID, it gives at least 640
-Sapphire pixels across. Colours are red, green, blue and alpha, 8 bits
-each; a colour with alpha below 255 blends with what is under it.
+Sapphire pixels across. CONFIGURE's Sapphire category and the Control
+Panel's Display category change it; SAPPHIRE reads it when it starts.
+Colours are red, green, blue and alpha, 8 bits each; a colour with alpha
+below 255 blends with what is under it.
 
 The Theme key gives the system theme, the colours every Sapphire program
 draws with: the name of a built-in preset (Default, FreeGEM, Monochrome,

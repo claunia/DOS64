@@ -36,7 +36,7 @@ add_executable(configure
     serial.c
     startup.c
     system.c
-    theme.c
+    sapphire.c
     time.c
     vdm.c
     vdmtable.c
@@ -62,8 +62,6 @@ add_executable(configure
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c"
     "${lib}/part/src/security.c"
-    "${lib}/sapphire/src/colours.c"
-    "${lib}/sapphire/src/theme.c"
     "${lib}/shell/src/directives.c"
     "${lib}/shell/src/ini.c"
     "${lib}/shell/src/prompt.c"
@@ -76,8 +74,7 @@ add_executable(configure
     "${lib}/wificfg/src/line.c")
 target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
                                              "${lib}/hwmatch/include" "${lib}/nls/include" "${lib}/part/include"
-                                             "${lib}/sapphire/src" "${lib}/shell/include" "${lib}/tui/include"
-                                             "${lib}/usb/include"
+                                             "${lib}/shell/include" "${lib}/tui/include" "${lib}/usb/include"
                                              "${lib}/wificfg/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(configure PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(configure PROPERTIES OUTPUT_NAME CONFIGURE SUFFIX ".EXE" C_STANDARD 17)

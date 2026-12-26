@@ -207,6 +207,12 @@ MAXVIEW at start-up
                   it to the end of the file, as the lines after it would
                   wait for it to be left.
 
+Sapphire:
+Scale         SAPPHIRE.INI's Scale=, the display pixels per Sapphire
+              pixel: automatic (0), 1 to 4, or the current value when it
+              is above 4. It takes effect when SAPPHIRE starts again. The
+              Control Panel's Display category offers the same setting.
+
 Review:
 Changes    What is done at once, as disk security, then every line each
            file gains (+) and loses (-), file by file. Write does what is
@@ -223,19 +229,20 @@ passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
-\DOS64\VDM\VDM.INI, COMMAND.INI and LOADER.INI stays as it was, but for
-NET.CFG's Protocol TCPIP sections, which are written anew when a card's
-address changes, keeping the options CONFIGURE does not ask for, and the
-Network lines of NET.CFG's Wi-Fi section for every card, written anew in
-their order when they change; sections bound to one card stay as they
-are. The Changes page shows a Wi-Fi passphrase as stars. With a
-boot menu's blocks, CONFIG.SYS's settings go in its common part, before the
-first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
-AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK and LOADER.BAK; a
-file that was not there is made. LOADER.INI is in \EFI\DOS64 on the volume
-the firmware started the loader from, usually the EFI System partition,
-which has no drive letter. When CONFIGURE changes AUTOEXEC.BAT, its first
-line is @ECHO OFF, so that its commands are not shown as DOS64 starts.
+\DOS64\VDM\VDM.INI, COMMAND.INI, LOADER.INI and \DOS64\SAPPHIRE.INI stays
+as it was, but for NET.CFG's Protocol TCPIP sections, which are written anew
+when a card's address changes, keeping the options CONFIGURE does not ask
+for, and the Network lines of NET.CFG's Wi-Fi section for every card,
+written anew in their order when they change; sections bound to one card
+stay as they are. The Changes page shows a Wi-Fi passphrase as stars. With
+a boot menu's blocks, CONFIG.SYS's settings go in its common part, before
+the first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
+AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK, LOADER.BAK and
+SAPPHIRE.BAK; a file that was not there is made. LOADER.INI is in
+\EFI\DOS64 on the volume the firmware started the loader from, usually the
+EFI System partition, which has no drive letter. When CONFIGURE changes
+AUTOEXEC.BAT, its first line is @ECHO OFF, so that its commands are not
+shown as DOS64 starts.
 
 The first start of a DOS64 that SETUP installed runs CONFIGURE, from the
 line IF EXIST C:\1STBOOT CONFIGURE of AUTOEXEC.BAT, while the file \1STBOOT
@@ -244,10 +251,11 @@ deletes \1STBOOT and takes that line out of AUTOEXEC.BAT, keeping the
 others, so that it runs again only when you start it.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
-settings take effect when DOS64 starts again, but VDM.INI's from the next
-DOS program, as CONFIGURE says when it ends.
+settings take effect when DOS64 starts again, SAPPHIRE.INI's when SAPPHIRE
+starts again, and VDM.INI's from the next DOS program, as CONFIGURE says
+when it ends.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
 <IPCONFIG>, <SMB.IFS>, <SERVER>, <LOGIN>, <MIXER>, <JOYSTICK>, <MAXVIEW>,
-<PROMPT>, <LOADER.INI>, <AUTOEXEC.BAT>
+<PROMPT>, <LOADER.INI>, <AUTOEXEC.BAT>, <SAPPHIRE>, <CPANEL>
