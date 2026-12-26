@@ -98,3 +98,17 @@ target_include_directories(maxview_settings_tests PRIVATE "${maxview}" "${PROJEC
                                                           "${sdk}/sapphire/include"
                                                           "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(maxview_settings_tests maxview_res_header)
+
+# The programs list defaults: Sapphire programs (.APP/.ACC) take no parameters, so they run at once (D343).
+# apps.c asks items.c about names, which reads its texts from STRINGTABLE 1 (mvstrings.c), so the test
+# generates maxview_res.h like the items tests do.
+dos64_add_unit_test(maxview_apps_tests SOURCES apps_defaults_tests.cpp
+                    "${maxview}/apps.c"
+                    "${maxview}/items.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_apps_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/nls/include"
+                                                       "${sdk}/sapphire/include"
+                                                       "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_apps_tests maxview_res_header)

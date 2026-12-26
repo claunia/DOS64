@@ -39,7 +39,7 @@ extern "C"
     {
         ITEM_NEW_FOLDER,  ///< Always first in a folder's window: opening it makes a folder.
         ITEM_FOLDER,
-        ITEM_APPLICATION,  ///< .EXE, .COM, .BAT and .BTM files.
+        ITEM_APPLICATION,  ///< .EXE, .COM, .BAT, .BTM, .APP and .ACC files.
         ITEM_DOCUMENT,
         ITEM_DRIVE,
     } item_kind;
@@ -90,6 +90,14 @@ extern "C"
 
     /** The type of a name: what follows its last dot, or "". */
     const char *items_type(const char *name);
+
+    /** Whether @p name is a Sapphire program: a .APP or .ACC file, which SAPPHIRE runs as its own coroutine,
+     *  beside the caller, instead of COMMAND.COM running it (D343). */
+    bool items_sapphire_program(const char *name);
+
+    /** Whether @p name is a Sapphire accessory: a .ACC file, which runs modal, waited for, as the
+     *  accessory shortcuts run it (D253). */
+    bool items_sapphire_accessory(const char *name);
 
     /**
      * Whether @p name, UTF-8, matches the DOS wildcard @p pattern, as the kernel's searches match (lib/fs's
