@@ -20,6 +20,7 @@
  * RVA in a data entry is a proper image RVA. This file adds the section's RVA where PE does.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "sap_resource.h"
@@ -347,8 +348,43 @@ struct sap_resource
     size_t      data_size; /* The size of the data after the SRES header. */
 };
 
+/* ----- The pool of sap_resource's the finds return (D344).
+ *
+ * A find hands the caller a pointer that must stay valid while the image is mapped, so the structs come
+ * from a pool instead of the stack. Chunks are allocated as needed and never moved or freed, so a pointer
+ * a caller holds stays valid however many finds follow; the old fixed pool of 64 ran out in a long
+ * session — a program loading a hundred strings, or a dialog opened often enough — and every later find
+ * failed (a known bug). */
+
+#define RESOURCE_POOL_CHUNK 64
+
+typedef struct resource_pool_chunk
+{
+    struct resource_pool_chunk *next;
+    sap_resource                entries[RESOURCE_POOL_CHUNK];
+} resource_pool_chunk;
+
+static resource_pool_chunk *pool_chunk = NULL;
+static size_t               pool_used  = 0;
+
+static sap_resource *pool_alloc(void)
+{
+    if(!pool_chunk || pool_used >= RESOURCE_POOL_CHUNK)
+    {
+        resource_pool_chunk *c = calloc(1, sizeof(*c));
+
+        if(!c) return NULL;
+
+        c->next    = pool_chunk;
+        pool_chunk = c;
+        pool_used  = 0;
+    }
+
+    return &pool_chunk->entries[pool_used++];
+}
+
 /** Reads the data entry at section-offset @p data_entry_offset and validates its SRES data.
- *  Returns a sap_resource from a static pool, or NULL when invalid. */
+ *  Returns a sap_resource from the pool, or NULL when invalid or out of memory. */
 static sap_resource *resource_from_data_entry(const uint8_t *base, uint32_t rsrc_rva, uint32_t image_size,
                                               uint32_t data_entry_offset, sap_resource_type type)
 {
@@ -374,12 +410,10 @@ static sap_resource *resource_from_data_entry(const uint8_t *base, uint32_t rsrc
     int64_t sres_data_size = sres_validate(data, data_size, type);
     if(sres_data_size < 0) return NULL;
 
-    static sap_resource pool[64];
-    static int          pool_used = 0;
+    sap_resource *r = pool_alloc();
 
-    if(pool_used >= 64) return NULL;
+    if(!r) return NULL;
 
-    sap_resource *r = &pool[pool_used++];
     r->data      = data;
     r->size      = data_size;
     r->data_size = (size_t)sres_data_size;

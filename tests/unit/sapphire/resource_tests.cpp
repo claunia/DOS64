@@ -297,6 +297,26 @@ TEST(SapphireResourceFind, NotFoundWrongNumber)
     EXPECT_EQ(sap_resource_find(img.base(), SAP_RESTYPE_STRING, 99), nullptr);
 }
 
+TEST(SapphireResourceFind, PoolGrowsPastSixtyFour)
+{
+    /* The old fixed pool of 64 let every find after the 64th fail; the pool now grows in chunks that
+     * never move, so a pointer held from an early find stays valid however many finds follow. */
+    TestPeImage img;
+
+    sap_resource *first = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+    ASSERT_NE(first, nullptr);
+
+    for(int i = 0; i < 200; i++)
+    {
+        sap_resource *r = sap_resource_find(img.base(), SAP_RESTYPE_STRING, 1);
+        ASSERT_NE(r, nullptr) << "find " << i;
+        EXPECT_STREQ(sap_resource_string(r, 1), "Hello") << "find " << i;
+    }
+
+    EXPECT_STREQ(sap_resource_string(first, 1), "Hello");
+    EXPECT_STREQ(sap_resource_string(first, 2), "World");
+}
+
 TEST(SapphireResourceFind, NotFoundWrongType)
 {
     TestPeImage img;
