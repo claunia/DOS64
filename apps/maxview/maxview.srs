@@ -230,3 +230,42 @@ BEGIN
     TEXT 0,124,320,16,"GPL-3.0-or-later",308
     BUTTON 128,122,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
+
+; The copy and delete confirmation (confirm_counts): the title and the two count lines are patched in;
+; the texts' values are 401 and 402.
+DIALOG 106
+BEGIN
+    BOX 0,0,260,56
+    TEXT 16,12,0,16,"",401
+    TEXT 16,30,0,16,"",402
+    BUTTON 102,28,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 182,28,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Name Conflict During Copy dialog: the current-name line (value 411) and the field's sap_field are
+; patched in; the field's maximum length (28) comes from the resource.
+DIALOG 107
+BEGIN
+    BOX 0,0,340,62,"Name Conflict During Copy"
+    TEXT 16,12,0,16,"",411
+    FIELD 16,34,300,20,28,SELECTABLE
+    BUTTON 8,34,60,20,"&Stop",2,SELECTABLE|EXIT
+    BUTTON 184,34,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 272,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The File Information / Rename dialog: the size and modified lines (values 421, 422), the name field's
+; sap_field (its maximum, 32, from the resource) and the attribute radios' states (values 431, 432) are
+; patched in.
+DIALOG 108
+BEGIN
+    BOX 0,0,360,146,"File Information / Rename"
+    FIELD 16,8,320,20,32,SELECTABLE
+    TEXT 16,36,0,16,"",421
+    TEXT 16,54,0,16,"",422
+    FRAME 16,76,240,62,"Attributes:"
+    RADIO 32,96,120,16,"&Read/Write",431,SELECTABLE|RADIO_GROUP
+    RADIO 32,116,120,16,"Read-O&nly",432,SELECTABLE
+    BUTTON 204,118,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 292,118,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END

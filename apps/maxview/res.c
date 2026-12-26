@@ -21,6 +21,8 @@
  * @brief MAXVIEW's resource helpers: finding a loaded dialog's controls by their value (D344).
  */
 
+#include <string.h>
+
 #include "res.h"
 
 sap_object *mv_find(sap_object *root, uintptr_t value)
@@ -30,6 +32,34 @@ sap_object *mv_find(sap_object *root, uintptr_t value)
         if(o->value == value) return o;
 
         sap_object *found = mv_find(o, value);
+
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
+sap_object *mv_find_kind(sap_object *root, int kind)
+{
+    for(sap_object *o = root ? root->child : NULL; o; o = o->next)
+    {
+        if(o->kind == kind) return o;
+
+        sap_object *found = mv_find_kind(o, kind);
+
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
+sap_object *mv_find_label(sap_object *root, const char *label)
+{
+    for(sap_object *o = root ? root->child : NULL; o; o = o->next)
+    {
+        if(o->text && label && strcmp(o->text, label) == 0) return o;
+
+        sap_object *found = mv_find_label(o, label);
 
         if(found) return found;
     }

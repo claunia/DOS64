@@ -54,6 +54,14 @@ enum
 /** The deepest object under @p root (not @p root itself) whose value is @p value, or NULL. */
 sap_object *mv_find(sap_object *root, uintptr_t value);
 
+/** The deepest object under @p root (not @p root itself) of kind @p kind (SAP_OBJ_*), or NULL. */
+sap_object *mv_find_kind(sap_object *root, int kind);
+
+/** The deepest object under @p root (not @p root itself) whose text is @p label, or NULL. Labels are
+ *  stable in maxview.srs, so a field or a text can be found by its label when its value is taken (a
+ *  FIELD's value is its maximum length until the program patches in its sap_field). */
+sap_object *mv_find_label(sap_object *root, const char *label);
+
 /** Whether the object under @p root with value @p value exists and is checked. */
 bool mv_checked(sap_object *root, uintptr_t value);
 
