@@ -69,3 +69,10 @@ dos64_add_unit_test(cpanel_mouse_tests SOURCES mouse_tests.cpp "${cpanel}/mouse.
 target_include_directories(cpanel_mouse_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                       "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# Energy's POWERSAVE= times and the sleep restriction.
+dos64_add_unit_test(cpanel_energy_tests SOURCES energy_tests.cpp "${cpanel}/energy.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_energy_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                       "${PROJECT_SOURCE_DIR}/kernel/include")

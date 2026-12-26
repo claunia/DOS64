@@ -39,14 +39,13 @@ OK saves the zone as TZ= in CONFIG.SYS (without a zone, no TZ=, and the
 zone is UTC), the clock as RTC=UTC when it holds UTC, and the time server
 as NTP in AUTOEXEC.BAT. Cancel leaves the files and the clock unchanged.
 
-System has ten tabs, one for each CONFIG.SYS directive: Ctrl+C chooses
+System has nine tabs, one for each CONFIG.SYS directive: Ctrl+C chooses
 when BREAK checks for Ctrl+C; Disk cache and Open files give BUFFERS= and
 FILES=, empty for DOS64's own sizes; Computer name gives HOSTNAME=; Last
 drive chooses LASTDRIVE= from a list of letters; Num Lock chooses
-NUMLOCK=; Power gives POWERSAVE='s minutes for the disks, monitor, sleep
-and switch-off, empty for never; Shell gives SHELL=; Switches checks
-SWITCHES=' /F, /N and /K; and Ignored offers to take out the DOS= and
-STACKS= lines DOS64 accepts and ignores, when CONFIG.SYS has them.
+NUMLOCK=; Shell gives SHELL=; Switches checks SWITCHES=' /F, /N and /K;
+and Ignored offers to take out the DOS= and STACKS= lines DOS64 accepts
+and ignores, when CONFIG.SYS has them.
 
 OK validates every field and saves the changes in CONFIG.SYS, keeping the
 old copy as CONFIG.BAK; a setting left at its default has no line. Cancel
@@ -58,6 +57,12 @@ chooses the profile: Normal adds nothing, and Moderate, Fast and Fastest
 speed the pointer up more the faster the mouse moves. OK saves MOUSE= in
 CONFIG.SYS with only the fields not left at their defaults; Cancel leaves
 the file unchanged.
+
+Energy gives POWERSAVE='s minutes without use, from 1 to 1440, after
+which DOS64 stops the disks' motors, turns the screen black, puts the
+computer to sleep, and switches it off. A time left empty is never, and a
+sleep time is refused when the computer cannot sleep. OK saves the line
+with only the times set; Cancel leaves the file unchanged.
 
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from

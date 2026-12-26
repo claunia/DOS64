@@ -35,8 +35,7 @@
 
 namespace
 {
-int      alert_count = 0;
-uint32_t power_flags = DOS64_POWER_CAN_SLEEP;
+int alert_count = 0;
 }  // namespace
 
 extern "C"
@@ -44,20 +43,6 @@ extern "C"
     const char *cp_strings[CP_STR_COUNT] = {};
 
     dos64_pib *dos64_get_pib(void) { return NULL; }
-
-    int64_t dos64_set_power_timers(const dos64_power_timers *timers, dos64_power_timers *old)
-    {
-        (void)timers;
-
-        if(old)
-        {
-            memset(old, 0, sizeof(*old));
-            old->size  = sizeof(*old);
-            old->flags = power_flags;
-        }
-
-        return 0;
-    }
 
     int sap_dialog_alert(sap_handle *h, int icon, const char *text, const char *buttons, int default_button)
     {
@@ -152,30 +137,24 @@ protected:
     {
         cp_system_close(&system_state);
         alert_count = 0;
-        power_flags = DOS64_POWER_CAN_SLEEP;
         memset(&cat, 0, sizeof(cat));
-        cat.tab_count = 10;
+        cat.tab_count = 9;
         cat.tab_rows  = 3;
         cat.w         = 480;
         cat.h         = 380;
 
         cp_strings[CP_STR_SYSTEM_LASTDRIVE_DEFAULT] = "Z:  every letter (the default)";
         cp_strings[CP_STR_SYSTEM_NUMBER_INVALID] = "%s must be a number from %lu to %lu,\nor nothing for DOS64's own.";
-        cp_strings[CP_STR_SYSTEM_HOSTNAME_INVALID]   = "A name has 1 to 63 letters, digits and hyphens, and\nneither "
-                                                       "starts nor ends with a hyphen.\nLeave it empty for DOS64.";
-        cp_strings[CP_STR_SYSTEM_POWER_INVALID]      = "%s must be from 1 to 1440 minutes,\nor empty for never.";
-        cp_strings[CP_STR_SYSTEM_POWER_DISK_NAME]    = "The disks' time";
-        cp_strings[CP_STR_SYSTEM_POWER_MONITOR_NAME] = "The monitor's time";
-        cp_strings[CP_STR_SYSTEM_POWER_SLEEP_NAME]   = "The time to sleep";
-        cp_strings[CP_STR_SYSTEM_POWER_OFF_NAME]     = "The time to switch off";
-        cp_strings[CP_STR_SYSTEM_CANNOT_SLEEP]       = "This computer cannot sleep:\nleave the time to sleep empty.";
+        cp_strings[CP_STR_SYSTEM_HOSTNAME_INVALID] = "A name has 1 to 63 letters, digits and hyphens, and\nneither "
+                                                     "starts nor ends with a hyphen.\nLeave it empty for DOS64.";
     }
 
     void TearDown() override
     {
         cp_system_close(&system_state);
-
-        for(int id = CP_STR_SYSTEM_LASTDRIVE_DEFAULT; id <= CP_STR_SYSTEM_CANNOT_SLEEP; id++) cp_strings[id] = nullptr;
+        cp_strings[CP_STR_SYSTEM_LASTDRIVE_DEFAULT] = nullptr;
+        cp_strings[CP_STR_SYSTEM_NUMBER_INVALID]    = nullptr;
+        cp_strings[CP_STR_SYSTEM_HOSTNAME_INVALID]  = nullptr;
     }
 };
 }  // namespace
@@ -183,7 +162,7 @@ protected:
 TEST_F(SystemTest, ReadsEveryDirectiveAsConfigureDoes)
 {
     const std::string config = "REM keep\r\nBREAK=ON\r\nBUFFERS=40,2\r\nFILES=100\r\nHOSTNAME=my-pc\r\nLASTDRIVE=M:\r\n"
-                               "NUMLOCK=on\r\nPOWERSAVE=DISK:10,OFF:0\r\nSHELL=C:\\COMMAND.COM /P\r\n"
+                               "NUMLOCK=on\r\nSHELL=C:\\COMMAND.COM /P\r\n"
                                "SWITCHES=/F /N\r\nDOS=HIGH\r\nSTACKS=9,256\r\n";
 
     files.write(files.config, config);
@@ -195,14 +174,11 @@ TEST_F(SystemTest, ReadsEveryDirectiveAsConfigureDoes)
     EXPECT_STREQ(system_state.cur.hostname, "my-pc");
     EXPECT_STREQ(system_state.cur.lastdrive, "M");  // without its colon
     EXPECT_STREQ(system_state.cur.numlock, "ON");   // upper case, as the words are read
-    EXPECT_STREQ(system_state.cur.power[0], "10");
-    EXPECT_STREQ(system_state.cur.power[3], "");  // OFF:0 is never, shown empty
     EXPECT_STREQ(system_state.cur.shell, "C:\\COMMAND.COM /P");
     EXPECT_TRUE(system_state.cur.fast);
     EXPECT_TRUE(system_state.cur.no_prompt);
     EXPECT_FALSE(system_state.cur.conventional);
     EXPECT_TRUE(system_state.ignored_present);
-    EXPECT_TRUE(system_state.can_sleep);
 }
 
 TEST_F(SystemTest, UnchangedApplyLeavesTheFileAlone)
@@ -239,24 +215,9 @@ TEST_F(SystemTest, ApplyWritesTheChangesAndKeepsTheBackup)
     EXPECT_EQ(files.read(files.config_backup), config);
 }
 
-TEST_F(SystemTest, PowerLineKeepsOnlyWhatIsSet)
-{
-    const std::string config = "REM keep\r\nPOWERSAVE=DISK:10\r\n";
-
-    files.write(files.config, config);
-    ASSERT_TRUE(files.open());
-
-    strcpy(system_state.cur.power[0], "");
-    strcpy(system_state.cur.power[2], "20");
-
-    ASSERT_EQ(cp_system_apply(nullptr, nullptr), 0);
-
-    EXPECT_EQ(files.read(files.config), "REM keep\r\nPOWERSAVE=SLEEP:20\r\n");
-}
-
 TEST_F(SystemTest, DefaultsRemoveTheirLines)
 {
-    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nNUMLOCK=ON\r\nPOWERSAVE=DISK:10\r\n";
+    const std::string config = "REM keep\r\nBREAK=ON\r\nFILES=100\r\nNUMLOCK=ON\r\n";
 
     files.write(files.config, config);
     ASSERT_TRUE(files.open());
@@ -264,7 +225,6 @@ TEST_F(SystemTest, DefaultsRemoveTheirLines)
     strcpy(system_state.cur.break_, "OFF");
     strcpy(system_state.cur.files, "");
     strcpy(system_state.cur.numlock, "");
-    strcpy(system_state.cur.power[0], "");
 
     ASSERT_EQ(cp_system_apply(nullptr, nullptr), 0);
 
@@ -291,18 +251,7 @@ TEST_F(SystemTest, InvalidValuesWriteNothing)
     strcpy(system_state.cur.hostname, "-bad");
     EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
 
-    strcpy(system_state.cur.hostname, "");
-    strcpy(system_state.cur.power[0], "1441");
-    EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
-
-    // A sleep time on a computer that cannot sleep is refused, too; the kernel's answer is read at open.
-    strcpy(system_state.cur.power[0], "");
-    power_flags = 0;
-    ASSERT_TRUE(files.open());
-    strcpy(system_state.cur.power[2], "10");
-    EXPECT_EQ(cp_system_apply(nullptr, nullptr), 1);
-
-    EXPECT_EQ(alert_count, 5);
+    EXPECT_EQ(alert_count, 3);
     EXPECT_EQ(files.read(files.config), config);
     EXPECT_FALSE(files.exists(files.config_backup));
 }

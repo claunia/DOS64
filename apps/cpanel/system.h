@@ -41,7 +41,6 @@ extern "C"
         CP_SYSTEM_TAB_HOSTNAME,
         CP_SYSTEM_TAB_LASTDRIVE,
         CP_SYSTEM_TAB_NUMLOCK,
-        CP_SYSTEM_TAB_POWER,
         CP_SYSTEM_TAB_SHELL,
         CP_SYSTEM_TAB_SWITCHES,
         CP_SYSTEM_TAB_IGNORED
@@ -53,10 +52,6 @@ extern "C"
         CP_SYSTEM_FIELD_BUFFERS,
         CP_SYSTEM_FIELD_FILES,
         CP_SYSTEM_FIELD_HOSTNAME,
-        CP_SYSTEM_FIELD_POWER_DISK,
-        CP_SYSTEM_FIELD_POWER_MONITOR,
-        CP_SYSTEM_FIELD_POWER_SLEEP,
-        CP_SYSTEM_FIELD_POWER_OFF,
         CP_SYSTEM_FIELD_SHELL,
         CP_SYSTEM_FIELD_COUNT
     };
@@ -67,7 +62,6 @@ extern "C"
         char break_[8];  ///< ON or OFF.
         char buffers[8], files[8], hostname[64], lastdrive[4], numlock[8], shell[200];
         bool fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
-        char power[4][6];                    ///< POWERSAVE='s DISK, MONITOR, SLEEP and OFF minutes; "" for never.
         bool remove_ignored;                 ///< DOS= and STACKS= taken out.
     } cp_system_settings;
 
@@ -78,7 +72,6 @@ extern "C"
         cp_text_file       config;
         cp_system_settings cur, was;
         bool               ignored_present;  ///< CONFIG.SYS has DOS= or STACKS=.
-        bool               can_sleep;        ///< The kernel says this computer can sleep.
 
         sap_field fields[CP_SYSTEM_FIELD_COUNT];
         char      shown[CP_SYSTEM_FIELD_COUNT][80];  ///< The texts the fields were last filled or synced with.

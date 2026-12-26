@@ -27,6 +27,7 @@
 #include "cpanel.h"
 #include "cpanel_res.h"
 #include "display.h"
+#include "energy.h"
 #include "mouse.h"
 #include "regional.h"
 #include "screen.h"
@@ -41,9 +42,8 @@ static const int regional_tabs[] = {CP_STR_TAB_COUNTRY, CP_STR_TAB_CODEPAGE, CP_
 static const int time_tabs[]     = {CP_STR_TAB_AREA, CP_STR_TAB_ZONE, CP_STR_TAB_CLOCK, CP_STR_TAB_SERVER,
                                 CP_STR_TAB_DATETIME};
 static const int screen_tabs[]   = {CP_STR_TAB_SCREEN, CP_STR_TAB_ANSI};
-static const int system_tabs[]   = {CP_STR_TAB_BREAK,     CP_STR_TAB_BUFFERS, CP_STR_TAB_FILES,
-                                  CP_STR_TAB_HOSTNAME, CP_STR_TAB_LASTDRIVE, CP_STR_TAB_NUMLOCK,
-                                  CP_STR_TAB_POWER,    CP_STR_TAB_SHELL,    CP_STR_TAB_SWITCHES,
+static const int system_tabs[]   = {CP_STR_TAB_BREAK, CP_STR_TAB_BUFFERS, CP_STR_TAB_FILES, CP_STR_TAB_HOSTNAME,
+                                  CP_STR_TAB_LASTDRIVE, CP_STR_TAB_NUMLOCK, CP_STR_TAB_SHELL, CP_STR_TAB_SWITCHES,
                                   CP_STR_TAB_IGNORED};
 static const int mouse_tabs[]    = {CP_STR_TAB_SPEED, CP_STR_TAB_ACCELERATION};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
@@ -99,7 +99,7 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
         {
                              .name_id   = CP_STR_CATEGORY_SYSTEM,
                              .icon_res  = SAPP_DATA_4,
-                             .tab_count = 10,
+                             .tab_count = 9,
                              .tab_rows  = 3,
                              .tab_ids   = system_tabs,
                              .w         = 480,
@@ -125,6 +125,20 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .sync      = cp_mouse_sync,
                              .apply     = cp_mouse_apply,
                              .open      = cp_mouse_open,
+                                },
+    [CP_CATEGORY_ENERGY] =
+        {
+                             .name_id   = CP_STR_CATEGORY_ENERGY,
+                             .icon_res  = SAPP_DATA_16,
+                             .tab_count = 1,
+                             .w         = 480,
+                             .h         = 300,
+                             .help_id   = CP_STR_ENERGY_HELP,
+                             .ctx       = &energy_state,
+                             .build     = cp_energy_build,
+                             .sync      = cp_energy_sync,
+                             .apply     = cp_energy_apply,
+                             .open      = cp_energy_open,
                                 },
     [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
     [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),

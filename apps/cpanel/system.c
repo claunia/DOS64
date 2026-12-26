@@ -18,7 +18,7 @@
  */
 /**
  * @file system.c
- * @brief CPANEL's System category: BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, NUMLOCK, POWERSAVE, SHELL
+ * @brief CPANEL's System category: BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, NUMLOCK, SHELL
  * and SWITCHES in CONFIG.SYS, each on a tab of its own (D409).
  *
  * The values and the writes are CONFIGURE's: a setting left at its default has no line, and DOS= and STACKS=,
@@ -36,23 +36,6 @@
 #include <dos64.h>
 
 cp_system_state system_state;
-
-static const char *const power_names[4] = {"DISK", "MONITOR", "SLEEP", "OFF"};
-
-static int stricmp_local(const char *a, const char *b)
-{
-    while(*a && *b)
-    {
-        int ca = tolower((unsigned char)*a), cb = tolower((unsigned char)*b);
-
-        if(ca != cb) return ca - cb;
-
-        a++;
-        b++;
-    }
-
-    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
-}
 
 /** What a directive is set to, in upper case for the words of BREAK and NUMLOCK; "" when it is not there. */
 static void value_of(const cp_system_state *state, const char *name, char *value, size_t size, bool upper)
@@ -74,25 +57,6 @@ static void read_settings(cp_system_state *state)
     value_of(state, "LASTDRIVE", c->lastdrive, sizeof(c->lastdrive), true);
     value_of(state, "NUMLOCK", c->numlock, sizeof(c->numlock), true);
 
-    // POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m, in any order, commas or blanks between (D406).
-    char power[96];
-
-    value_of(state, "POWERSAVE", power, sizeof(power), false);
-
-    for(char *item = strtok(power, ", \t"); item; item = strtok(NULL, ", \t"))
-    {
-        char *colon = strchr(item, ':');
-
-        if(!colon) continue;
-
-        *colon = 0;
-
-        for(int i = 0; i < 4; i++)
-            if(!stricmp_local(item, power_names[i]))
-                snprintf(c->power[i], sizeof(c->power[i]), "%s",
-                         !stricmp_local(colon + 1, "OFF") || !strcmp(colon + 1, "0") ? "" : colon + 1);
-    }
-
     value_of(state, "SHELL", c->shell, sizeof(c->shell), false);
     value_of(state, "SWITCHES", switches, sizeof(switches), true);
 
@@ -105,10 +69,6 @@ static void read_settings(cp_system_state *state)
 
     state->ignored_present = config_find_directive(&state->config.original, "DOS") >= 0 ||
                              config_find_directive(&state->config.original, "STACKS") >= 0;
-
-    dos64_power_timers t = {.size = sizeof(t)};
-
-    state->can_sleep = dos64_set_power_timers(NULL, &t) >= 0 && (t.flags & DOS64_POWER_CAN_SLEEP);
 
     state->was = state->cur;
 }
@@ -129,18 +89,6 @@ static char *field_value(cp_system_state *state, int index, size_t *size)
         case CP_SYSTEM_FIELD_HOSTNAME:
             *size = sizeof(c->hostname);
             return c->hostname;
-        case CP_SYSTEM_FIELD_POWER_DISK:
-            *size = sizeof(c->power[0]);
-            return c->power[0];
-        case CP_SYSTEM_FIELD_POWER_MONITOR:
-            *size = sizeof(c->power[1]);
-            return c->power[1];
-        case CP_SYSTEM_FIELD_POWER_SLEEP:
-            *size = sizeof(c->power[2]);
-            return c->power[2];
-        case CP_SYSTEM_FIELD_POWER_OFF:
-            *size = sizeof(c->power[3]);
-            return c->power[3];
         default:
             *size = sizeof(c->shell);
             return c->shell;
@@ -157,11 +105,6 @@ static int field_max(int index)
             return 4;
         case CP_SYSTEM_FIELD_HOSTNAME:
             return 63;
-        case CP_SYSTEM_FIELD_POWER_DISK:
-        case CP_SYSTEM_FIELD_POWER_MONITOR:
-        case CP_SYSTEM_FIELD_POWER_SLEEP:
-        case CP_SYSTEM_FIELD_POWER_OFF:
-            return 4;
         default:
             return 79;  // SHELL: sap_field's text holds 80 bytes; longer lines keep their unedited value.
     }
@@ -275,20 +218,6 @@ static int build_lastdrive(cp_system_state *state, sap_object *objs, int y)
     return 5;
 }
 
-static int build_power(cp_system_state *state, sap_object *objs, int y)
-{
-    static const int labels[] = {CP_STR_SYSTEM_POWER_DISK_LABEL, CP_STR_SYSTEM_POWER_MONITOR_LABEL,
-                                 CP_STR_SYSTEM_POWER_SLEEP_LABEL, CP_STR_SYSTEM_POWER_OFF_LABEL};
-
-    for(int i = 0; i < 4; i++)
-    {
-        cpanel_set_object(&objs[3 + i], SAP_OBJ_TEXT, 0, y + 64 + i * 26, 220, 22, CP_STR(labels[i]), 0, 0);
-        set_field(&objs[7 + i], state, CP_SYSTEM_FIELD_POWER_DISK + i, 230, y + 64 + i * 26, 60);
-    }
-
-    return 11;
-}
-
 static int build_switches(cp_system_state *state, sap_object *objs, int y)
 {
     static const int labels[]  = {CP_STR_SYSTEM_SWITCH_F, CP_STR_SYSTEM_SWITCH_N, CP_STR_SYSTEM_SWITCH_K};
@@ -311,16 +240,15 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
 {
     (void)h;
 
-    if(cap < 11 || tab < CP_SYSTEM_TAB_BREAK || tab > CP_SYSTEM_TAB_IGNORED) return -1;
+    if(cap < 7 || tab < CP_SYSTEM_TAB_BREAK || tab > CP_SYSTEM_TAB_IGNORED) return -1;
 
-    static const int lines[10][3] = {
+    static const int lines[9][3] = {
         {    CP_STR_SYSTEM_BREAK_LINE1,     CP_STR_SYSTEM_BREAK_LINE2,     CP_STR_SYSTEM_BREAK_LINE3},
         {  CP_STR_SYSTEM_BUFFERS_LINE1,   CP_STR_SYSTEM_BUFFERS_LINE2,   CP_STR_SYSTEM_BUFFERS_LINE3},
         {    CP_STR_SYSTEM_FILES_LINE1,     CP_STR_SYSTEM_FILES_LINE2,     CP_STR_SYSTEM_FILES_LINE3},
         { CP_STR_SYSTEM_HOSTNAME_LINE1,  CP_STR_SYSTEM_HOSTNAME_LINE2,  CP_STR_SYSTEM_HOSTNAME_LINE3},
         {CP_STR_SYSTEM_LASTDRIVE_LINE1, CP_STR_SYSTEM_LASTDRIVE_LINE2, CP_STR_SYSTEM_LASTDRIVE_LINE3},
         {  CP_STR_SYSTEM_NUMLOCK_LINE1,   CP_STR_SYSTEM_NUMLOCK_LINE2,   CP_STR_SYSTEM_NUMLOCK_LINE3},
-        {    CP_STR_SYSTEM_POWER_LINE1,     CP_STR_SYSTEM_POWER_LINE2,     CP_STR_SYSTEM_POWER_LINE3},
         {    CP_STR_SYSTEM_SHELL_LINE1,     CP_STR_SYSTEM_SHELL_LINE2,     CP_STR_SYSTEM_SHELL_LINE3},
         { CP_STR_SYSTEM_SWITCHES_LINE1,  CP_STR_SYSTEM_SWITCHES_LINE2,  CP_STR_SYSTEM_SWITCHES_LINE3},
         {  CP_STR_SYSTEM_IGNORED_LINE1,   CP_STR_SYSTEM_IGNORED_LINE2,   CP_STR_SYSTEM_IGNORED_LINE3},
@@ -351,7 +279,6 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
                                             CP_STR_SYSTEM_HOSTNAME_LABEL,
                                             0,
                                             0,
-                                            0,
                                             CP_STR_SYSTEM_SHELL_LABEL,
                                             0,
                                             0};
@@ -359,7 +286,6 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
                                             CP_SYSTEM_FIELD_BUFFERS,
                                             CP_SYSTEM_FIELD_FILES,
                                             CP_SYSTEM_FIELD_HOSTNAME,
-                                            0,
                                             0,
                                             0,
                                             CP_SYSTEM_FIELD_SHELL,
@@ -389,9 +315,6 @@ int cp_system_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obje
             cpanel_set_object(&objs[3], SAP_OBJ_TEXT, 0, y + 64, 440, 22, CP_STR(CP_STR_SYSTEM_NUMLOCK_LABEL), 0, 0);
             return build_radios(objs, y, labels, 3, selected);
         }
-
-        case CP_SYSTEM_TAB_POWER:
-            return build_power(&system_state, objs, y);
 
         case CP_SYSTEM_TAB_SWITCHES:
             return build_switches(&system_state, objs, y);
@@ -473,14 +396,6 @@ void cp_system_sync(sap_handle *h, const cpanel_category *cat, int tab, const sa
         {
             const int indices[] = {CP_SYSTEM_FIELD_SHELL};
             sync_fields(&system_state, objs, count, indices, 1);
-            return;
-        }
-
-        case CP_SYSTEM_TAB_POWER:
-        {
-            const int indices[] = {CP_SYSTEM_FIELD_POWER_DISK, CP_SYSTEM_FIELD_POWER_MONITOR,
-                                   CP_SYSTEM_FIELD_POWER_SLEEP, CP_SYSTEM_FIELD_POWER_OFF};
-            sync_fields(&system_state, objs, count, indices, 4);
             return;
         }
 
@@ -579,20 +494,6 @@ static bool validate(cp_system_state *state, sap_handle *h)
         snprintf(state->alert, sizeof(state->alert), CP_STR(CP_STR_SYSTEM_NUMBER_INVALID), "FILES", 8ul, 4096ul);
     else if(!valid_hostname(c->hostname))
         snprintf(state->alert, sizeof(state->alert), "%s", CP_STR(CP_STR_SYSTEM_HOSTNAME_INVALID));
-    else
-    {
-        static const int power_name_ids[] = {CP_STR_SYSTEM_POWER_DISK_NAME, CP_STR_SYSTEM_POWER_MONITOR_NAME,
-                                             CP_STR_SYSTEM_POWER_SLEEP_NAME, CP_STR_SYSTEM_POWER_OFF_NAME};
-
-        for(int i = 0; i < 4 && !state->alert[0]; i++)
-            if(!number_in(c->power[i], 1, 1440))
-                snprintf(state->alert, sizeof(state->alert), CP_STR(CP_STR_SYSTEM_POWER_INVALID),
-                         CP_STR(power_name_ids[i]));
-
-        // power[2] is SLEEP: only a computer the kernel says can sleep may take a time.
-        if(!state->alert[0] && c->power[2][0] && !state->can_sleep)
-            snprintf(state->alert, sizeof(state->alert), "%s", CP_STR(CP_STR_SYSTEM_CANNOT_SLEEP));
-    }
 
     if(state->alert[0])
     {
@@ -632,19 +533,6 @@ int cp_system_apply(sap_handle *h, const cpanel_category *cat)
     put(state, "HOSTNAME", c->hostname, was->hostname);
     put(state, "LASTDRIVE", c->lastdrive, was->lastdrive);
     put(state, "NUMLOCK", c->numlock, was->numlock);
-
-    // POWERSAVE=, with only the times set, or no line at all.
-    if(memcmp(c->power, was->power, sizeof(c->power)))
-    {
-        char power[96] = "";
-
-        for(int i = 0; i < 4; i++)
-            if(c->power[i][0])
-                snprintf(power + strlen(power), sizeof(power) - strlen(power), "%s%s:%s", power[0] ? "," : "",
-                         power_names[i], c->power[i]);
-
-        put(state, "POWERSAVE", power, "-");
-    }
 
     put(state, "SHELL", c->shell, was->shell);
 

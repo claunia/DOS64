@@ -262,7 +262,7 @@ BEGIN
 236 "Mouse" ; CP_STR_CATEGORY_MOUSE
 237 "Acceleration" ; CP_STR_TAB_ACCELERATION
 238 "Num Lock" ; CP_STR_TAB_NUMLOCK
-239 "Power" ; CP_STR_TAB_POWER
+239 "Energy" ; CP_STR_CATEGORY_ENERGY
 240 "Shell" ; CP_STR_TAB_SHELL
 241 "Switches" ; CP_STR_TAB_SWITCHES
 242 "Ignored" ; CP_STR_TAB_IGNORED
@@ -310,13 +310,13 @@ BEGIN
 284 "&Leave it as the firmware set it (the default)" ; CP_STR_SYSTEM_NUMLOCK_LEAVE
 285 "O&n" ; CP_STR_SYSTEM_NUMLOCK_ON
 286 "O&ff" ; CP_STR_SYSTEM_NUMLOCK_OFF
-287 "Minutes without use, from 1 to 1440, after which DOS64" ; CP_STR_SYSTEM_POWER_LINE1
-288 "stops the disks, turns the screen black, puts the" ; CP_STR_SYSTEM_POWER_LINE2
-289 "computer to sleep, and switches it off. Empty: never." ; CP_STR_SYSTEM_POWER_LINE3
-290 "Stop the disks after:" ; CP_STR_SYSTEM_POWER_DISK_LABEL
-291 "Turn the monitor off after:" ; CP_STR_SYSTEM_POWER_MONITOR_LABEL
-292 "Sleep after:" ; CP_STR_SYSTEM_POWER_SLEEP_LABEL
-293 "Switch off after:" ; CP_STR_SYSTEM_POWER_OFF_LABEL
+287 "Minutes without use, from 1 to 1440, after which DOS64" ; CP_STR_ENERGY_LINE1
+288 "stops the disks, turns the screen black, puts the" ; CP_STR_ENERGY_LINE2
+289 "computer to sleep, and switches it off. Empty: never." ; CP_STR_ENERGY_LINE3
+290 "Stop the disks after:" ; CP_STR_ENERGY_DISK_LABEL
+291 "Turn the monitor off after:" ; CP_STR_ENERGY_MONITOR_LABEL
+292 "Sleep after:" ; CP_STR_ENERGY_SLEEP_LABEL
+293 "Switch off after:" ; CP_STR_ENERGY_OFF_LABEL
 294 "The program DOS64 runs once CONFIG.SYS is read: the" ; CP_STR_SYSTEM_SHELL_LINE1
 295 "command interpreter, with its switches. Without SHELL=," ; CP_STR_SYSTEM_SHELL_LINE2
 296 "it is C:\\COMMAND.COM /P. Leave it empty for that." ; CP_STR_SYSTEM_SHELL_LINE3
@@ -340,15 +340,16 @@ BEGIN
 314 "The speed across" ; CP_STR_MOUSE_ACROSS_NAME
 315 "The speed down" ; CP_STR_MOUSE_DOWN_NAME
 316 "The double speed threshold" ; CP_STR_MOUSE_THRESHOLD_NAME
-317 "%s must be from 1 to 1440 minutes,\nor empty for never." ; CP_STR_SYSTEM_POWER_INVALID
-318 "The disks' time" ; CP_STR_SYSTEM_POWER_DISK_NAME
-319 "The monitor's time" ; CP_STR_SYSTEM_POWER_MONITOR_NAME
-320 "The time to sleep" ; CP_STR_SYSTEM_POWER_SLEEP_NAME
-321 "The time to switch off" ; CP_STR_SYSTEM_POWER_OFF_NAME
-322 "This computer cannot sleep:\nleave the time to sleep empty." ; CP_STR_SYSTEM_CANNOT_SLEEP
+317 "%s must be from 1 to 1440 minutes,\nor empty for never." ; CP_STR_ENERGY_INVALID
+318 "The disks' time" ; CP_STR_ENERGY_DISK_NAME
+319 "The monitor's time" ; CP_STR_ENERGY_MONITOR_NAME
+320 "The time to sleep" ; CP_STR_ENERGY_SLEEP_NAME
+321 "The time to switch off" ; CP_STR_ENERGY_OFF_NAME
+322 "This computer cannot sleep:\nleave the time to sleep empty." ; CP_STR_ENERGY_CANNOT_SLEEP
 323 "System's settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_SYSTEM_HELP
 324 "Speed" ; CP_STR_TAB_SPEED
 325 "Mouse settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_MOUSE_HELP
+326 "Energy settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_ENERGY_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page
@@ -366,3 +367,4 @@ DATA 12 "icons/startup.svg" ; Start-up
 DATA 13 "icons/theme.svg" ; Theme
 DATA 14 "icons/display.svg" ; Display
 DATA 15 "icons/mouse.svg" ; Mouse
+DATA 16 "icons/energy.svg" ; Energy
