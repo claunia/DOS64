@@ -72,3 +72,29 @@ BEGIN
     "&Information...",32 ; CMD_INFORMATION
     SEPARATOR
 END
+
+; The preferences dialog (Options > Preferences). The check boxes' values are res.h's MV_PREF_*, named in
+; the trailing comments; the radios' values are res.h's MV_PREF_SPEED_BASE plus the double-click speed
+; they stand for. The host never reads a check's or radio's value, so they identify the controls when
+; main.c patches and reads their states; maxview_menu_tests checks the values stay unique within the
+; dialog and match res.h.
+DIALOG 100
+BEGIN
+    BOX 0,0,456,190,"Set Preferences"
+    FRAME 8,6,440,66,"Safety"
+    CHECK 24,26,180,16,"Confirm &deletes",101,SELECTABLE ; MV_PREF_CONFIRM_DELETES
+    CHECK 208,26,200,16,"Confirm &overwrites",102,SELECTABLE ; MV_PREF_CONFIRM_OVERWRITES
+    CHECK 24,48,180,16,"Confirm &copies",103,SELECTABLE ; MV_PREF_CONFIRM_COPIES
+    CHECK 208,48,220,16,"Save configuration on e&xit",104,SELECTABLE ; MV_PREF_SAVE_ON_EXIT
+    FRAME 8,80,440,104,"System"
+    CHECK 24,100,180,16,"Sound &effects",105,SELECTABLE ; MV_PREF_SOUND
+    CHECK 208,100,220,16,"Click to drop down &menus",106,SELECTABLE ; MV_PREF_CLICK_MENUS
+    FRAME 24,124,408,48,"Double Click Speed:"
+    RADIO 40,146,64,16,"S&low",111,SELECTABLE|RADIO_GROUP ; speed 1
+    RADIO 112,146,40,16,"&2",112,SELECTABLE ; speed 2
+    RADIO 184,146,40,16,"&3",113,SELECTABLE ; speed 3
+    RADIO 256,146,40,16,"&4",114,SELECTABLE ; speed 4
+    RADIO 328,146,64,16,"F&ast",115,SELECTABLE ; speed 5
+    BUTTON 280,160,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 368,160,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END

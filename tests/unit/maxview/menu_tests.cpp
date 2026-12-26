@@ -22,6 +22,7 @@
  * CMD_* values, so the two never drift apart, and the bar's titles in the order main.c's menu_item() expects.
  */
 
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -255,6 +256,163 @@ TEST(MaxviewMenu, ViewMenuHasTheIconsItem)
         }
 
     EXPECT_TRUE(found) << "CMD_ICONS is not on the bar";
+}
+
+/* ----- The DIALOG resources: their controls' values identify them when the code patches states (res.h),
+ * so they must be unique within each dialog, and the MV_PREF_* constants must match the script. */
+
+struct DlgControl
+{
+    std::string statement; /* BOX, FRAME, CHECK, ... */
+    int         value;     /* the command/value argument, -1 when the statement has none */
+    std::string value_name; /* the trailing comment */
+};
+
+static std::vector<std::pair<int, std::vector<DlgControl>>> dialog_scripts()
+{
+    std::vector<std::pair<int, std::vector<DlgControl>>> dialogs;
+    std::vector<std::string>                             lines = lines_of(read_file("maxview.srs"));
+    bool                                                in_block = false;
+
+    for(const std::string &line : lines)
+    {
+        size_t p = line.find_first_not_of(" \t");
+
+        if(p == std::string::npos || line[p] == ';') continue;
+
+        std::string stripped = line.substr(p);
+
+        if(!in_block && stripped.rfind("DIALOG", 0) == 0)
+        {
+            dialogs.push_back({atoi(stripped.c_str() + 6), {}});
+            continue;
+        }
+
+        if(dialogs.empty()) continue;
+
+        if(!in_block)
+        {
+            if(stripped == "BEGIN") in_block = true;
+            continue;
+        }
+
+        if(stripped == "END")
+        {
+            in_block = false;
+            continue;
+        }
+
+        size_t      sp = stripped.find_first_of(" \t");
+        std::string kw = stripped.substr(0, sp);
+        DlgControl  c{kw, -1, ""};
+
+        if(kw == "BUTTON" || kw == "CHECK" || kw == "RADIO")
+        {
+            /* The value is the number after the label's closing quote. */
+            size_t q1 = stripped.find('"');
+            size_t q2 = q1 == std::string::npos ? std::string::npos : stripped.find('"', q1 + 1);
+
+            if(q2 != std::string::npos)
+            {
+                size_t num = stripped.find_first_of("0123456789", q2);
+
+                if(num != std::string::npos) c.value = atoi(stripped.c_str() + num);
+            }
+        }
+        else if(kw == "FIELD")
+        {
+            /* The value is the field's max: the last number before the flags or the comment. */
+            size_t end = stripped.find(';');
+
+            if(end == std::string::npos) end = stripped.size();
+
+            size_t num = std::string::npos;
+
+            for(size_t i = 0; i < end; i++)
+                if(isdigit((unsigned char)stripped[i])) num = i;
+
+            if(num != std::string::npos) c.value = atoi(stripped.c_str() + num);
+        }
+
+        size_t semi = stripped.find(';');
+
+        if(semi != std::string::npos)
+        {
+            size_t cs = stripped.find_first_not_of(" \t", semi + 1);
+
+            if(cs != std::string::npos) c.value_name = stripped.substr(cs);
+        }
+
+        dialogs.back().second.push_back(c);
+    }
+
+    return dialogs;
+}
+
+TEST(MaxviewMenu, DialogValuesUnique)
+{
+    auto dialogs = dialog_scripts();
+
+    ASSERT_FALSE(dialogs.empty()) << "no DIALOG resources found in maxview.srs";
+
+    for(auto &dlg : dialogs)
+    {
+        std::map<int, int> seen;
+
+        for(const DlgControl &c : dlg.second)
+        {
+            if(c.value < 0) continue;
+            seen[c.value]++;
+            EXPECT_EQ(seen[c.value], 1) << "dialog " << dlg.first << ": value " << c.value << " used "
+                                        << seen[c.value] << " times (" << c.statement << ")";
+        }
+    }
+}
+
+TEST(MaxviewMenu, DialogValuesMatchResH)
+{
+    /* res.h's MV_PREF_* constants, named in the script's trailing comments. */
+    std::map<std::string, int> values;
+    int                        next = 0;
+
+    for(const std::string &line : lines_of(read_file("res.h")))
+    {
+        size_t p = line.find("MV_PREF_");
+
+        if(p == std::string::npos) continue;
+
+        size_t end = line.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ_", p);
+
+        if(end == std::string::npos) end = line.size();
+
+        std::string name = line.substr(p, end - p);
+        int         value = next;
+        size_t      eq = line.find('=', end);
+
+        if(eq != std::string::npos) value = atoi(line.c_str() + eq + 1);
+
+        values[name] = value;
+        next         = value + 1;
+    }
+
+    ASSERT_FALSE(values.empty()) << "no MV_PREF_* found in res.h";
+
+    int matched = 0;
+
+    for(auto &dlg : dialog_scripts())
+        for(const DlgControl &c : dlg.second)
+        {
+            if(c.value_name.rfind("MV_PREF_", 0) != 0) continue;
+            ASSERT_TRUE(values.count(c.value_name)) << "unknown " << c.value_name;
+            EXPECT_EQ(values[c.value_name], c.value) << c.value_name;
+            matched++;
+        }
+
+    /* Every constant but the speed base (a code-side convention, not a control's value) is named in the
+     * script. */
+    size_t expected = values.size() - (values.count("MV_PREF_SPEED_BASE") ? 1 : 0);
+
+    EXPECT_EQ(matched, (int)expected) << "every MV_PREF_* control value must be named in the script";
 }
 
 } // namespace
