@@ -63,3 +63,28 @@ const void *data = sap_resource_data(h, SAP_RESTYPE_TREE, dialog_id, &size);
 ----
 
 The host walks the `.rsrc` tree in the program's own image, in place, copying nothing.
+
+=== Dialogs
+
+A dialog is a tree of `sap_object`s in the program's memory, run with `sap_dialog_run()`. The root's `w` and `h`
+are the content area: the host frames it, draws the root's `text` as a title strip above it, and draws the
+children inside it at its origin + 8 across and + 4 down, so the program lays them out within `w` by `h`
+without knowing the host's font metrics. The host edits the fields, tracks the buttons and hit-tests the
+controls; the program reads the chosen object's value when the dialog returns. Fields take the character keys
+the keyboard gives, with Backspace, Delete, the arrows, Home and End editing at the cursor.
+
+=== Asking for a file
+
+`sap_file_selector()` runs the host's file selector: a directory field, a list of the directory's entries and
+OK and Cancel buttons. The program gives the title, the starting directory and a wildcard pattern; the user
+navigates with the list or types a path in the field, and the chosen path comes back in the program's buffer.
+MAXVIEW's Open/Run chooses this way when no file is selected.
+
+=== The clipboard
+
+The clipboard holds the same information in several formats at once. A program copying offers each format it
+can with `sap_clipboard_offer()` — a hyperlink as `text/uri-list`, `text/html` and `text/plain`, say — and the
+host keeps them all, in offer order, until the next copy. A program pasting lists the formats with
+`sap_clipboard_count()` and `sap_clipboard_name()` and takes the first of its own order of preference the
+clipboard holds, with `sap_clipboard_get()`: a notepad asks for `text/plain`, a word processor `text/html`
+first. The clipboard belongs to the host, so it survives the program that filled it.
