@@ -2744,6 +2744,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       of that area and the folder's cascaded over it, so the background shows around them instead of two windows
       tiling the desktop as ViewMAX did; new windows cascade from the active one, and a saved state restores
       them floating
+- [x] MAXVIEW controls only its own settings (D269): the Color Schemes dialog has left its Options menu — the
+      system theme is Sapphire's, which CONFIGURE's Sapphire theme pages edit today and the control panel takes
+      over when it comes; MAXVIEW keeps its own preferences, its programs list and its passwords
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
@@ -3012,8 +3015,8 @@ into.
 - [ ] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
       selected list lines draw invisibly: the host fills them with the solid title background colour and draws
       the text in the same colour instead of applying the theme's title pattern
-- [ ] Changing the theme in MAXVIEW's Color Schemes dialog recolours the host's own drawing at once but not
-      MAXVIEW's self-drawn windows, which keep the theme they read at startup until the next start
+- [ ] A running MAXVIEW keeps the theme it read at startup: a change CONFIGURE makes to SAPPHIRE.INI applies to
+      the programs started after it, but MAXVIEW's self-drawn windows keep their old theme until the next start
 - [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
