@@ -940,7 +940,10 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
                         host_program *owner = (host_program *)sap_window_owner(q);
                         sap_rect      chit  = sap_rect_intersect(flushed, windows[hits[i]].content);
 
-                        if(owner) sap_event_queue_redraw(owner->program_events, chit);
+                        /* The owner redraws what this program's surface cannot show. When the owner is
+                         * this program itself, its surface already carries its own windows' content,
+                         * drawn in z-order, and asking it to redraw would answer this very flush (D253). */
+                        if(owner && owner != p) sap_event_queue_redraw(owner->program_events, chit);
                     }
                 }
 

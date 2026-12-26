@@ -88,6 +88,7 @@ typedef struct
     view_window     win[2];
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
+    int             ztop;       ///< The window on top of the other (D253).
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.

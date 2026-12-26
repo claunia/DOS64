@@ -663,13 +663,20 @@ static void draw_window(view *v, int i)
 void view_draw(view *v)
 {
     /* The host draws the desktop's pattern and the windows' frames; this draws the panes' contents and
-     * syncs what the frames show (D253). */
-    for(int i = 0; i < 2; i++)
+     * syncs what the frames show (D253). Both windows share this program's surface, so the lower one is
+     * drawn first: where they overlap, what shows must be the top one's content (D253). */
+    int order[2] = {1 - v->ztop, v->ztop};
+
+    for(int k = 0; k < 2; k++)
+    {
+        int i = order[k];
+
         if(visible(v, i) && v->win[i].sw)
         {
             sync_window(v, i);
             draw_window(v, i);
         }
+    }
 }
 
 /** The desktop's window that is @p sw, or -1. */
@@ -697,6 +704,9 @@ void view_windows_open(view *v)
         sap_window_show(h, w->sw, true);
         sync_window(v, i);
     }
+
+    /* The last window created is the top one (D253). */
+    v->ztop = v->win[0].sw ? 0 : 1;
 
     /* A window the saved state had whole fills the desktop (D253). */
     if(v->full >= 0 && v->win[v->full].sw)
@@ -736,6 +746,7 @@ void view_window_event(view *v, const sap_event *e)
             /* The topped window takes the selection frame, as a press in it does (D253). */
             v->active    = i;
             v->tree_side = false;
+            v->ztop      = i;
             view_draw(v);
             break;
 
