@@ -161,8 +161,9 @@ struct host_program
     /* The hardware event queue, fed by host_input_poll. */
     sap_event_queue *hw_events;
 
-    /* Scratch buffer for save/restore under dialogs and menus, on the heap. */
+    /* Scratch buffer a dialog's background is saved into, grown to the dialog's size, on the heap. */
     uint8_t *saved;
+    size_t   saved_capacity;
 
     /* Alert decoration (D402): dialog_draw calls this after the tree, to draw an alert's icon. */
     void (*dialog_decor)(host_program *p, sap_rect outer, void *ctx);
@@ -332,8 +333,9 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
 
     p->image_base = image_base;
 
-    p->font_data = malloc(256 * 16);
-    p->saved     = malloc(512 * 512 * 4);
+    p->font_data      = malloc(256 * 16);
+    p->saved          = malloc(512 * 512 * 4);
+    p->saved_capacity = 512 * 512 * 4;
 
     if(!p->font_data || !p->saved)
     {
@@ -1676,7 +1678,8 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
         run_paint_callbacks(p, c, ax, ay);
 }
 
-static sap_rect dialog_draw(host_program *p, sap_object *tree)
+/** The rectangle a dialog covers, in Sapphire pixels: the box centered on the screen, plus its frame. */
+static sap_rect dialog_rect(host_program *p, sap_object *tree)
 {
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int sap_w = p->screen_width / scale, sap_h = p->screen_height / scale;
@@ -1687,12 +1690,15 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     int x = (sap_w - w) / 2;
     int y = (sap_h - h) / 2;
 
-    sap_rect outer = {x - 4, y - 4, w + 8, h + 8};
-    sap_rect display_outer = to_display_rect(p, outer);
+    return (sap_rect){x - 4, y - 4, w + 8, h + 8};
+}
 
-    /* The save buffer holds 512x512 display pixels; checks the scaled size. */
-    if(display_outer.w > 0 && display_outer.h > 0 && display_outer.w <= 512 && display_outer.h <= 512)
-        sap_draw_save(&p->screen, display_outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
+static sap_rect dialog_draw(host_program *p, sap_object *tree)
+{
+    sap_rect outer         = dialog_rect(p, tree);
+    sap_rect display_outer = to_display_rect(p, outer);
+    int     x = outer.x + 4, y = outer.y + 4;
+    int     w = outer.w - 8, h = outer.h - 8;
 
     sap_draw_fill(&p->screen, (sap_rect){x, y, w, h}, p->theme.paper);
     sap_draw_frame(&p->screen, (sap_rect){x, y, w, h}, 2, p->theme.text);
@@ -1764,7 +1770,36 @@ static int list_line_count(const char *text)
 
 static int dialog_run(host_program *p, sap_object *tree)
 {
-    sap_rect outer = dialog_draw(p, tree);
+    /* Saves what the dialog covers once, before the first draw, into the scratch buffer grown to the
+     * dialog's size, so closing puts back what was under it whatever the dialog's size (D402). */
+    sap_rect outer         = dialog_rect(p, tree);
+    sap_rect display_outer = to_display_rect(p, outer);
+    int     bpp            = p->screen.format == SAP_PIXEL_RGBA ? 4 : 1;
+    bool    saved          = false;
+
+    if(display_outer.w > 0 && display_outer.h > 0)
+    {
+        size_t need = sap_draw_save_size(display_outer, bpp);
+
+        if(need > p->saved_capacity)
+        {
+            uint8_t *bigger = realloc(p->saved, need);
+
+            if(bigger)
+            {
+                p->saved          = bigger;
+                p->saved_capacity = need;
+            }
+        }
+
+        if(need <= p->saved_capacity)
+        {
+            sap_draw_save(&p->screen, display_outer, p->saved, bpp);
+            saved = true;
+        }
+    }
+
+    dialog_draw(p, tree);
 
     sap_object *focus = dialog_next_focus(tree, NULL, 1);
 
@@ -1924,13 +1959,12 @@ static int dialog_run(host_program *p, sap_object *tree)
         }
     }
 
-    sap_rect display_outer = to_display_rect(p, outer);
+    if(saved)
+        sap_draw_restore(&p->screen, display_outer, p->saved, bpp);
 
-    if(display_outer.w > 0 && display_outer.h > 0 && display_outer.w <= 512 && display_outer.h <= 512)
-        sap_draw_restore(&p->screen, display_outer, p->saved, p->screen.format == SAP_PIXEL_RGBA ? 4 : 1);
-
-    dos64_rect area = {(uint16_t)outer.y, (uint16_t)outer.x,
-                       (uint16_t)(outer.y + outer.h - 1), (uint16_t)(outer.x + outer.w - 1)};
+    dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
+                       (uint16_t)(display_outer.y + display_outer.h - 1),
+                       (uint16_t)(display_outer.x + display_outer.w - 1)};
     dos64_video_present(&area);
 
     return result;
