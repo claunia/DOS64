@@ -38,6 +38,7 @@
 #include "event.h"
 #include "fs.h"
 #include "ops.h"
+#include "panes.h"
 #include "password.h"
 
 #define MAX_CHOSEN 512
@@ -1146,17 +1147,7 @@ static void show_contents(view *v)
 
     fs_shown_path(path, title, sizeof(title));
 
-    ui_window w = {
-        .r      = {16, 25, 608, 455},
-        .title  = title,
-        .info   = info,
-        .active = true,
-        .close  = true,
-        .vbar   = true,
-        .hbar   = true
-    };
-    sap_rect area = ui_window_content(&w);
-    int      rows = area.h / ui_line_h, columns = area.w / 8;
+    items_thousands((uint64_t)size, bytes, sizeof(bytes));
 
     surface *g  = v->u->g;
     sap_handle  *sh = g->h;
@@ -1164,18 +1155,46 @@ static void show_contents(view *v)
     sap_colour   paper_c = v->u->theme.paper;
     sap_colour   black_c = SAP_BLACK;
 
-    items_thousands((uint64_t)size, bytes, sizeof(bytes));
+    /* The viewer is one of the host's windows (D253): it draws the frame, tracks the drags and sends the
+     * scroll and close events; this draws only the text, clipped to the window's content area. */
+    sap_rect desk = sap_desktop_rect(sh);
+
+    if(desk.w <= 0 || desk.h <= 0)
+        desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
+
+    sap_rect    wr  = {desk.x + 16, desk.y + 8, desk.w - 32, desk.h - 16};
+    sap_window *win = sap_window_create(sh, wr, title);
+
+    if(!win)
+    {
+        free(starts);
+        free(data);
+        return;
+    }
+
+    sap_window_show(sh, win, true);
 
     for(bool open = true; open;)
     {
         long total = hex ? (size + 15) / 16 : lines;
 
         snprintf(info, sizeof(info), "%ld lines.  %s bytes.%s", lines, bytes, hex ? "  Hexadecimal." : "");
-        w.v = (ui_scroll){(int)total, rows, top};
-        w.h = (ui_scroll){hex ? 78 : 256, columns, left};
-        ui_window_draw(v->u, &w);
-        sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper_c);
-        sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
+
+        /* The content area in desktop coordinates, and the text's page in it. */
+        sap_rect c    = sap_window_content(sh, win);
+        sap_rect area = {wr.x + c.x, wr.y + c.y, c.w, c.h};
+        int      rows = c.h / ui_line_h, columns = c.w / 8;
+
+        if(rows < 1) rows = 1;
+        if(columns < 1) columns = 1;
+
+        sap_window_set_info(sh, win, info);
+        sap_window_set_vscroll(sh, win, (sap_scroll){(int)total, rows, top});
+        sap_window_set_hscroll(sh, win, (sap_scroll){hex ? 78 : 256, columns, left});
+
+        sap_draw_set_window(sh, win);
+        sap_draw_fill(sh, ss, area, paper_c);
+        sap_draw_clip(sh, ss, area);
 
         for(int r = 0; r < rows && top + r < total; r++)
         {
@@ -1225,89 +1244,79 @@ static void show_contents(view *v)
         }
 
         sap_draw_unclip(sh, ss);
-
-        if(v->u->present) v->u->present(w.r);
-
-        event e;
-
-        event_next(v->u->g->h, &e, 1000);
+        sap_draw_flush(sh, area);
+        sap_draw_clear_window(sh);
 
         int last = (int)total - rows > 0 ? (int)total - rows : 0;
 
-        if(e.kind == EVENT_KEY)
+        /* The keys, and the host's window events for the viewer (D253). */
+        sap_event e;
+        sap_event_wait(sh, &e, 1000);
+
+        switch(e.kind)
         {
-            switch(e.key)
-            {
-                case 0x011B:  // Esc
-                case 0x6B00:  // Alt+F4
-                    open = false;
-                    break;
-                case 0x1414:  // Ctrl+T
-                    hex = !hex;
-                    top = 0;
-                    break;
-                case 0x4800:
-                    top--;
-                    break;
-                case 0x5000:
-                    top++;
-                    break;
-                case 0x4900:
-                    top -= rows;
-                    break;
-                case 0x5100:
-                    top += rows;
-                    break;
-                case 0x4700:
-                    top = 0;
-                    break;
-                case 0x4F00:
-                    top = last;
-                    break;
-                case 0x4B00:
-                case 0x7600:  // Ctrl+PgDn
-                    left -= e.key == 0x4B00 ? 1 : columns;
-                    break;
-                case 0x4D00:
-                case 0x8400:  // Ctrl+PgUp
-                    left += e.key == 0x4D00 ? 1 : columns;
-                    break;
-            }
-        }
-        else if(e.kind == EVENT_PRESS || e.kind == EVENT_DOUBLE)
-        {
-            switch(ui_window_part(&w, e.x, e.y))
-            {
-                case UI_CLOSE:
-                    open = false;
-                    break;
-                case UI_UP:
-                    top--;
-                    break;
-                case UI_DOWN:
-                    top++;
-                    break;
-                case UI_PAGE_UP:
-                    top -= rows;
-                    break;
-                case UI_PAGE_DOWN:
-                    top += rows;
-                    break;
-                case UI_LEFT:
-                    left--;
-                    break;
-                case UI_RIGHT:
-                    left++;
-                    break;
-                case UI_PAGE_LEFT:
-                    left -= columns;
-                    break;
-                case UI_PAGE_RIGHT:
-                    left += columns;
-                    break;
-                default:
-                    break;
-            }
+            case SAP_EVENT_KEY:
+                switch(e.key)
+                {
+                    case 0x011B:  // Esc
+                        open = false;
+                        break;
+                    case 0x1414:  // Ctrl+T
+                        hex = !hex;
+                        top = 0;
+                        break;
+                    case 0x4800:
+                        top--;
+                        break;
+                    case 0x5000:
+                        top++;
+                        break;
+                    case 0x4900:
+                        top -= rows;
+                        break;
+                    case 0x5100:
+                        top += rows;
+                        break;
+                    case 0x4700:
+                        top = 0;
+                        break;
+                    case 0x4F00:
+                        top = last;
+                        break;
+                    case 0x4B00:
+                    case 0x7600:  // Ctrl+PgDn
+                        left -= e.key == 0x4B00 ? 1 : columns;
+                        break;
+                    case 0x4D00:
+                    case 0x8400:  // Ctrl+PgUp
+                        left += e.key == 0x4D00 ? 1 : columns;
+                        break;
+                }
+                break;
+
+            case SAP_EVENT_SCROLLED:
+                if(e.window == win)
+                {
+                    /* The host moved the bar itself and names the part and the new first line (D253). */
+                    if(panes_part_vertical(e.rect.x))
+                        top = e.rect.y;
+                    else
+                        left = e.rect.y;
+                }
+                break;
+
+            case SAP_EVENT_CLOSED:
+                /* The close box and Alt+F4 (D253). */
+                if(e.window == win) open = false;
+                break;
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+                if(e.window == win) wr = e.rect;
+                break;
+
+            default:
+                break;
         }
 
         if(top > last) top = last;
@@ -1315,6 +1324,7 @@ static void show_contents(view *v)
         if(left < 0) left = 0;
     }
 
+    sap_window_destroy(sh, win);
     free(starts);
     free(data);
     view_draw(v);

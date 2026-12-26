@@ -38,13 +38,12 @@
 #include "fs.h"
 #include "icons.h"
 #include "ops.h"
+#include "panes.h"
 #include "password.h"
 #include "peicon.h"
 #include "view.h"
 
 #define TREE_W    226  ///< The left of a split window.
-#define FULL_TOP  25
-#define FULL_H    455
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
 #define LINE      ui_line_h  ///< A tree row's height: the system font's line height (D269).
 
@@ -90,7 +89,6 @@ static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
 
 static void present(view *v, sap_rect r)
 {
-    if(v->overlay) v->overlay(r);
     if(v->u->present) v->u->present(r);
 }
 
@@ -154,8 +152,17 @@ void view_init(view *v, ui *u)
     v->full  = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
-    v->win[0].r = (sap_rect){16, 25, 608, 216};
-    v->win[1].r = (sap_rect){16, 253, 608, 227};
+    /* The two windows fill the desktop below the menu bar, one over the other (D253). */
+    sap_rect desk = sap_desktop_rect(u->g->h);
+
+    if(desk.w <= 0 || desk.h <= 0)
+        desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
+
+    int gap = 8;
+    int h   = (desk.h - 3 * gap) / 2;
+
+    v->win[0].r = (sap_rect){desk.x + gap, desk.y + gap, desk.w - 2 * gap, h};
+    v->win[1].r = (sap_rect){desk.x + gap, desk.y + 2 * gap + h, desk.w - 2 * gap, h};
 
     for(int i = 0; i < 2; i++)
     {
@@ -175,21 +182,22 @@ void view_init(view *v, ui *u)
 // ----- Layout
 
 static sap_rect window_rect(const view *v, int i)
-{ return v->full == i ? (sap_rect){16, FULL_TOP, 608, FULL_H} : v->win[i].r; }
+{ return v->win[i].r; }
 
-static bool visible(const view *v, int i) { return v->full < 0 || v->full == i; }
+static bool visible(const view *v, int i) { (void)v; (void)i; return true; }
 
-/** The frames of window @p i: its tree's and its contents', or the one frame of an unsplit window. */
-static void frames(view *v, int i, ui_window *left, ui_window *right, char *title, char *info, char *title2,
-                   char *info2)
+static grid contents_grid(sap_rect area, const contents *c);
+static int  tree_width(const view_window *w);
+static void close_level(view_window *w);
+
+/** The title and the information line of window @p i, as its panes show them. */
+static void title_info(view *v, int i, char *title, size_t title_size, char *info, size_t info_size)
 {
-    view_window *w      = &v->win[i];
-    sap_rect     r      = window_rect(v, i);
-    bool         active = v->active == i && !v->dimmed;
-    contents    *c      = &w->c;
+    view_window *w = &v->win[i];
+    contents    *c = &w->c;
 
     if(c->drives)
-        snprintf(title, 64, "Disk Drives:");
+        snprintf(title, title_size, "Disk Drives:");
     else
     {
         // The folder as it is shown: names the code page does not spell by their aliases.
@@ -197,49 +205,80 @@ static void frames(view *v, int i, ui_window *left, ui_window *right, char *titl
 
         fs_shown_path(c->path, shown, sizeof(shown));
         fs_screen_text(c->wildcard, wildcard, sizeof(wildcard));
-        snprintf(title, VIEW_PATH + 20, "%s%s%s", shown, shown[0] && shown[strlen(shown) - 1] == '\\' ? "" : "\\",
+        snprintf(title, title_size, "%s%s%s", shown, shown[0] && shown[strlen(shown) - 1] == '\\' ? "" : "\\",
                  wildcard);
     }
 
     if(c->drives)
         info[0] = '\0';
     else
-        items_info(&c->items, c->order, !w->split, info, 128);
-
-    if(!w->split)
-    {
-        *right = (ui_window){
-            .r = r, .title = title, .info = info, .active = active, .close = true, .resize = true, .vbar = true};
-        return;
-    }
-
-    int folders = 0;
-
-    for(int k = 0; k < w->tree.count; k++) folders += w->tree.nodes[k].depth > 0;
-
-    snprintf(title2, 64, "Drive %c:", c->path[0]);
-    snprintf(info2, 64, "%d folder(s).", folders);
-
-    *left = (ui_window){
-        .r      = {r.x, r.y, TREE_W, r.h},
-        .title  = title2,
-        .info   = info2,
-        .active = active,
-        .close  = true,
-        .vbar   = true,
-        .hbar   = true
-    };
-    *right = (ui_window){
-        .r      = {r.x + TREE_W - 1, r.y, r.w - TREE_W + 1, r.h},
-        .title  = title,
-        .info   = info,
-        .active = active,
-        .resize = true,
-        .vbar   = true
-    };
+        items_info(&c->items, c->order, !w->split, info, info_size);
 }
 
-static grid contents_grid(const ui_window *f, const contents *c) { return grid_make(ui_window_content(f), c->text); }
+/** The content areas of window @p i's panes, in desktop coordinates: the tree's on the left of a split
+ *  window, the contents' filling the rest. The host's window frame is around them (D253). */
+static void pane_areas(view *v, int i, sap_rect *tree, sap_rect *contents)
+{
+    view_window *w = &v->win[i];
+    sap_rect     area = w->r;
+
+    /* Before the host's window is open, the whole place is content. */
+    if(w->sw)
+    {
+        sap_rect c = sap_window_content(v->u->g->h, w->sw);
+        area = (sap_rect){w->r.x + c.x, w->r.y + c.y, c.w, c.h};
+    }
+
+    if(w->split)
+    {
+        *tree     = (sap_rect){area.x, area.y, TREE_W, area.h};
+        *contents = (sap_rect){area.x + TREE_W + 1, area.y, area.w - TREE_W - 1, area.h};
+    }
+    else
+    {
+        *tree     = (sap_rect){0, 0, 0, 0};
+        *contents = area;
+    }
+}
+
+/** Gives the host's window of @p i what its panes show: the title, the information line and the scroll
+ *  bars of the focused pane. The host repaints only what changed (D253). */
+static void sync_window(view *v, int i)
+{
+    view_window *w = &v->win[i];
+
+    if(!w->sw) return;
+
+    sap_handle *h = v->u->g->h;
+    char        title[VIEW_PATH + 32], info[128];
+    sap_rect    tree, contents;
+
+    title_info(v, i, title, sizeof(title), info, sizeof(info));
+    pane_areas(v, i, &tree, &contents);
+
+    sap_window_set_title(h, w->sw, title);
+    sap_window_set_info(h, w->sw, info);
+
+    /* The scroll bars drive the focused pane (D253): the tree's when the window is split and its tree has
+     *  the selection frame, the contents' otherwise. */
+    w->bars_tree = panes_bars_tree(w->split, v->active == i, v->tree_side);
+
+    if(w->bars_tree)
+    {
+        sap_window_set_vscroll(h, w->sw, (sap_scroll){w->tree.count, tree.h / LINE, w->tree_top});
+        sap_window_set_hscroll(h, w->sw, (sap_scroll){tree_width(w), tree.w / 8, w->tree_left});
+    }
+    else
+    {
+        grid g = contents_grid(contents, &w->c);
+
+        sap_window_set_vscroll(h, w->sw,
+                               (sap_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top});
+        sap_window_set_hscroll(h, w->sw, (sap_scroll){0, 0, 0});
+    }
+}
+
+static grid contents_grid(sap_rect area, const contents *c) { return grid_make(area, c->text); }
 
 /** The longest line of the tree, in characters, for its horizontal scroll bar. */
 static int tree_width(const view_window *w)
@@ -426,11 +465,10 @@ static void format_date(uint32_t when, char *out, size_t size)
              when >> 11 & 0x1F, when >> 5 & 0x3F);
 }
 
-static void draw_contents(view *v, const ui_window *f, view_window *w, bool frame)
+static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
 {
     contents *c    = &w->c;
-    grid      g    = contents_grid(f, c);
-    sap_rect  area = ui_window_content(f);
+    grid      g    = contents_grid(area, c);
     surface *gs = v->u->g;
     sap_handle  *sh = gs->h;
     sap_surface *ss = gs->screen;
@@ -527,9 +565,8 @@ static bool sibling_after(const tree *t, int i, int depth)
     return false;
 }
 
-static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
+static void draw_tree(view *v, sap_rect area, view_window *w, bool frame)
 {
-    sap_rect     area = ui_window_content(f);
     surface *g    = v->u->g;
     sap_handle  *sh   = g->h;
     sap_surface *ss   = g->screen;
@@ -597,42 +634,141 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 static void draw_window(view *v, int i)
 {
     view_window *w = &v->win[i];
-    ui_window    left, right;
-    char         title[VIEW_PATH + 32], info[128], title2[64], info2[64];
+    sap_handle  *h = v->u->g->h;
+    sap_rect     tree, contents;
 
-    frames(v, i, &left, &right, title, info, title2, info2);
+    if(!w->sw) return;
 
-    bool active = v->active == i && !v->dimmed;
+    /* The host draws the desktop and the frame; the program draws only the panes' contents, clipped to
+     * the window's content area (D253). */
+    pane_areas(v, i, &tree, &contents);
+
+    sap_draw_set_window(h, w->sw);
+
+    bool active = v->active == i;
 
     if(w->split)
     {
-        left.v = (ui_scroll){w->tree.count, ui_window_content(&left).h / LINE, w->tree_top};
-        left.h = (ui_scroll){tree_width(w), ui_window_content(&left).w / 8, w->tree_left};
-        ui_window_draw(v->u, &left);
-        draw_tree(v, &left, w, active && v->tree_side);
+        draw_tree(v, tree, w, active && v->tree_side);
+        sap_draw_vline(h, v->u->g->screen, contents.x - 1, contents.y, contents.h, v->u->theme.shadow);
     }
 
-    grid g  = contents_grid(&right, &w->c);
-    right.v = (ui_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top};
-    ui_window_draw(v->u, &right);
-    draw_contents(v, &right, w, active && (!w->split || !v->tree_side));
+    draw_contents(v, contents, w, active && (!w->split || !v->tree_side));
+
+    sap_rect c = sap_window_content(h, w->sw);
+    sap_draw_flush(h, (sap_rect){w->r.x + c.x, w->r.y + c.y, c.w, c.h});
+    sap_draw_clear_window(h);
 }
 
 void view_draw(view *v)
 {
-    surface *g  = v->u->g;
-    sap_handle  *sh = g->h;
-    sap_surface *ss = g->screen;
-
-    /* The desktop's pattern. */
-    sap_draw_pattern_fill(sh, ss, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT},
-                          &v->u->theme.desktop.pattern, v->u->theme.desktop.foreground,
-                          v->u->theme.desktop.background);
-
+    /* The host draws the desktop's pattern and the windows' frames; this draws the panes' contents and
+     * syncs what the frames show (D253). */
     for(int i = 0; i < 2; i++)
-        if(visible(v, i)) draw_window(v, i);
+        if(visible(v, i) && v->win[i].sw)
+        {
+            sync_window(v, i);
+            draw_window(v, i);
+        }
+}
 
-    present(v, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT});
+/** The desktop's window that is @p sw, or -1. */
+static int window_index(const view *v, const sap_window *sw)
+{
+    for(int i = 0; i < 2; i++)
+        if(v->win[i].sw == sw) return i;
+
+    return -1;
+}
+
+void view_windows_open(view *v)
+{
+    sap_handle *h = v->u->g->h;
+
+    /* The bottom window first: new windows go on top, and the top window is the active one (D253). */
+    for(int i = 1; i >= 0; i--)
+    {
+        view_window *w = &v->win[i];
+
+        w->sw = sap_window_create(h, window_rect(v, i), "");
+
+        if(!w->sw) continue;
+
+        sap_window_show(h, w->sw, true);
+        sync_window(v, i);
+    }
+
+    /* A window the saved state had whole fills the desktop (D253). */
+    if(v->full >= 0 && v->win[v->full].sw)
+    {
+        sap_window_zoom(h, v->win[v->full].sw);
+        v->win[v->full].r = sap_desktop_rect(h);
+    }
+
+    view_draw(v);
+}
+
+void view_window_event(view *v, const sap_event *e)
+{
+    int i = window_index(v, e->window);
+
+    if(i < 0) return;
+
+    view_window *w = &v->win[i];
+
+    switch(e->kind)
+    {
+        case SAP_EVENT_MOVED:
+            w->r = e->rect;
+            view_draw(v);
+            break;
+
+        case SAP_EVENT_SIZED:
+            w->r = e->rect;
+
+            /* Whether the window fills the desktop now, for Save preferences (D253). */
+            v->full = panes_full_after(sap_desktop_rect(v->u->g->h), e->rect, v->full, i);
+
+            view_draw(v);
+            break;
+
+        case SAP_EVENT_TOPPED:
+            /* The topped window takes the selection frame, as a press in it does (D253). */
+            v->active    = i;
+            v->tree_side = false;
+            view_draw(v);
+            break;
+
+        case SAP_EVENT_CLOSED:
+            /* The close box and Alt+F4 go up a level, as ViewMAX's did (D253). */
+            close_level(w);
+            view_draw(v);
+            break;
+
+        case SAP_EVENT_SCROLLED:
+        {
+            /* The host moved the bar itself and names the part and the new first line in the rectangle
+             * (D253); the pane the bars drive is the one the last sync gave them. */
+            int part  = e->rect.x;
+            int first = e->rect.y;
+
+            if(w->bars_tree)
+            {
+                if(panes_part_vertical(part))
+                    w->tree_top = first;
+                else
+                    w->tree_left = first;
+            }
+            else if(panes_part_vertical(part))
+                w->c.top = first;
+
+            view_draw(v);
+            break;
+        }
+
+        default:
+            break;
+    }
 }
 
 // ----- Acting on items
@@ -640,15 +776,6 @@ void view_draw(view *v)
 static void deselect(contents *c)
 {
     for(int i = 0; i < c->items.count; i++) c->items.items[i].selected = false;
-}
-
-static int selected_count(const contents *c)
-{
-    int n = 0;
-
-    for(int i = 0; i < c->items.count; i++) n += c->items.items[i].selected;
-
-    return n;
 }
 
 static void join_path(char *out, size_t size, const char *path, const char *name)
@@ -775,12 +902,11 @@ static void close_level(view_window *w)
 static void move_focus(view *v, int i, int to)
 {
     view_window *w = &v->win[i];
-    ui_window    left, right;
-    char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+    sap_rect     tree, contents;
 
-    frames(v, i, &left, &right, t, in, t2, in2);
+    pane_areas(v, i, &tree, &contents);
 
-    grid g = contents_grid(&right, &w->c);
+    grid g = contents_grid(contents, &w->c);
 
     if(to < 0) to = 0;
     if(to >= w->c.items.count) to = w->c.items.count - 1;
@@ -793,12 +919,13 @@ static void move_focus(view *v, int i, int to)
 static void move_tree(view *v, int i, int to)
 {
     view_window *w = &v->win[i];
-    ui_window    left, right;
-    char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+    sap_rect     tree, contents;
 
-    frames(v, i, &left, &right, t, in, t2, in2);
+    pane_areas(v, i, &tree, &contents);
 
-    int rows = ui_window_content(&left).h / LINE;
+    int rows = tree.h / LINE;
+
+    if(rows < 1) rows = 1;
 
     if(to < 0) to = 0;
     if(to >= w->tree.count) to = w->tree.count - 1;
@@ -825,8 +952,14 @@ static void tree_choose(view_window *w, int node)
 
 static bool tree_key(view *v, view_window *w, const event *e)
 {
-    int  rows = 8;
-    bool alt  = e->shift & INPUT_ALT;
+    sap_rect tree, contents;
+    int      rows;
+    bool     alt = e->shift & INPUT_ALT;
+
+    pane_areas(v, v->active, &tree, &contents);
+
+    rows = tree.h / LINE;
+    if(rows < 1) rows = 1;
 
     switch(e->key)
     {
@@ -889,12 +1022,11 @@ static bool tree_key(view *v, view_window *w, const event *e)
 
 static bool contents_key(view *v, view_window *w, const event *e)
 {
-    ui_window left, right;
-    char      t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+    sap_rect tree, contents;
 
-    frames(v, v->active, &left, &right, t, in, t2, in2);
+    pane_areas(v, v->active, &tree, &contents);
 
-    grid g = contents_grid(&right, &w->c);
+    grid g = contents_grid(contents, &w->c);
     int  f = w->c.focus;
 
     switch(e->key)
@@ -963,54 +1095,33 @@ static void next_place(view *v, int step)
     at           = (at + step + n) % n;
     v->active    = places[at][0];
     v->tree_side = places[at][1];
+
+    /* The host draws the top window's frame as the active one, so the window the keys go to is topped (D253). */
+    if(v->win[v->active].sw) sap_window_top(v->u->g->h, v->win[v->active].sw);
 }
 
-static void resize(view *v, int i) { v->full = v->full == i ? -1 : i; }
+/** Zooms window @p i to the whole desktop or back to its own size; the host sends SAP_EVENT_SIZED with the
+ *  new rectangle (D253). */
+static void resize(view *v, int i)
+{
+    v->full = v->full == i ? -1 : i;
+
+    if(v->win[i].sw) sap_window_zoom(v->u->g->h, v->win[i].sw);
+}
 
 void view_draw(view *v);
 
-/** Drags the slider of a scroll bar while the button is down, @p first following it and the desktop redrawn. */
-static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical, int grab_x, int grab_y, int *first)
-{
-    sap_rect c     = ui_window_content(f);
-    int      track = vertical ? c.h - 2 * 17 : c.w - 2 * 17, start, length;
-
-    ui_slider(track, s, &start, &length);
-
-    int offset = vertical ? grab_y - (c.y + 17 + start) : grab_x - (c.x + 17 + start);
-
-    for(;;)
-    {
-        event e;
-
-        event_next(v->u->g->h, &e, 1000);
-
-        if(e.kind == EVENT_RELEASE) return;
-
-        if(e.kind != EVENT_MOVE) continue;
-
-        int pos = vertical ? e.y - (c.y + 17) - offset : e.x - (c.x + 17) - offset;
-        int now = ui_slider_first(track, s, pos);
-
-        if(now != *first)
-        {
-            *first = now;
-            view_draw(v);
-        }
-    }
-}
-
 /** A rubber rectangle from @p x0, @p y0 while the button is down: the items it touches are selected. */
-static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, bool add)
+static void rubber(view *v, view_window *w, sap_rect area, int x0, int y0, bool add)
 {
     surface *g    = v->u->g;
     sap_handle  *sh   = g->h;
     sap_surface *ss   = g->screen;
-    sap_rect     area = ui_window_content(f);
     sap_rect     r    = {x0, y0, 1, 1};
-    grid         gr   = contents_grid(f, &w->c);
+    grid         gr   = contents_grid(area, &w->c);
 
-    // Its outline is inverted, and inverted again to take it away.
+    /* Its outline is inverted, and inverted again to take it away. The host resets the drawing clip at
+     * every wait, so the window's is set again after each event (D253). */
     for(bool down = true; down;)
     {
         event e;
@@ -1019,6 +1130,7 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
 
         if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
 
+        sap_draw_set_window(sh, w->sw);
         sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
         sap_draw_invert(sh, ss, (sap_rect){r.x, r.y, r.w, 1});
         sap_draw_invert(sh, ss, (sap_rect){r.x, r.y + r.h - 1, r.w, 1});
@@ -1041,6 +1153,8 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
         sap_draw_unclip(sh, ss);
         present(v, area);
     }
+
+    sap_draw_clear_window(sh);
 
     if(!add) deselect(&w->c);
 
@@ -1066,14 +1180,13 @@ static bool drop_target(view *v, int x, int y, char *out, size_t size)
         if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), x, y)) continue;
 
         view_window *w = &v->win[i];
-        ui_window    left, right;
-        char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+        sap_rect     tree, contents;
 
-        frames(v, i, &left, &right, t, in, t2, in2);
+        pane_areas(v, i, &tree, &contents);
 
-        if(w->split && sap_rect_contains(ui_window_content(&left), x, y))
+        if(w->split && sap_rect_contains(tree, x, y))
         {
-            int node = w->tree_top + (y - ui_window_content(&left).y) / LINE;
+            int node = w->tree_top + (y - tree.y) / LINE;
 
             if(node >= w->tree.count) return false;
 
@@ -1081,7 +1194,7 @@ static bool drop_target(view *v, int x, int y, char *out, size_t size)
             return true;
         }
 
-        grid g  = contents_grid(&right, &w->c);
+        grid g  = contents_grid(contents, &w->c);
         int  at = grid_at(&g, w->c.top, w->c.items.count, x, y);
 
         if(at >= 0 && w->c.items.items[at].kind == ITEM_FOLDER)
@@ -1143,10 +1256,10 @@ static bool drag(view *v, int x0, int y0)
 }
 
 /** A press in the contents of window @p i: select, Shift adds, a double click opens, empty space a rubber rectangle. */
-static void press_contents(view *v, int i, const ui_window *f, const event *e)
+static void press_contents(view *v, int i, sap_rect area, const event *e)
 {
     view_window *w  = &v->win[i];
-    grid         g  = contents_grid(f, &w->c);
+    grid         g  = contents_grid(area, &w->c);
     int          at = grid_at(&g, w->c.top, w->c.items.count, e->x, e->y);
 
     v->active    = i;
@@ -1154,7 +1267,7 @@ static void press_contents(view *v, int i, const ui_window *f, const event *e)
 
     if(at < 0)
     {
-        rubber(v, w, f, e->x, e->y, e->shift & INPUT_SHIFT);
+        rubber(v, w, area, e->x, e->y, e->shift & INPUT_SHIFT);
         return;
     }
 
@@ -1187,10 +1300,9 @@ static void press_contents(view *v, int i, const ui_window *f, const event *e)
     }
 }
 
-static void press_tree(view *v, int i, const ui_window *f, const event *e)
+static void press_tree(view *v, int i, sap_rect area, const event *e)
 {
     view_window *w    = &v->win[i];
-    sap_rect     area = ui_window_content(f);
     int          node = w->tree_top + (e->y - area.y) / LINE;
 
     v->active    = i;
@@ -1219,88 +1331,36 @@ static void press_tree(view *v, int i, const ui_window *f, const event *e)
     if(e->kind == EVENT_DOUBLE || e->kind == EVENT_PRESS) tree_choose(w, node);
 }
 
-/** A press on a window's frame or contents. */
+/** A press in a window's contents. The host's window manager has already taken the frame's parts — close
+ *  and size boxes, title and scroll bars — and names the window the press is for (D253). */
 static bool press(view *v, const event *e)
 {
-    for(int i = 0; i < 2; i++)
-    {
-        if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), e->x, e->y)) continue;
+    int i = -1;
 
-        view_window *w = &v->win[i];
-        ui_window    left, right;
-        char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+    /* The host names the window; without one (the desktop, or an old host), hit-tests the windows' places. */
+    if(e->window)
+        for(int k = 0; k < 2; k++)
+            if(v->win[k].sw == e->window) i = k;
 
-        frames(v, i, &left, &right, t, in, t2, in2);
+    if(i < 0)
+        for(int k = 0; k < 2; k++)
+            if(visible(v, k) && sap_rect_contains(window_rect(v, k), e->x, e->y)) { i = k; break; }
 
-        bool             on_tree = w->split && sap_rect_contains(left.r, e->x, e->y) && e->x < right.r.x;
-        const ui_window *f       = on_tree ? &left : &right;
-        ui_window        sized   = *f;
-        grid             g       = contents_grid(&right, &w->c);
+    if(i < 0) return false;
 
-        if(on_tree)
-        {
-            sized.v = (ui_scroll){w->tree.count, ui_window_content(&left).h / LINE, w->tree_top};
-            sized.h = (ui_scroll){tree_width(w), ui_window_content(&left).w / 8, w->tree_left};
-        }
-        else
-            sized.v = (ui_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top};
+    view_window *w = &v->win[i];
+    sap_rect     tree, contents;
 
-        int *top  = on_tree ? &w->tree_top : &w->c.top;
-        int  page = sized.v.visible, last = sized.v.total - sized.v.visible;
+    pane_areas(v, i, &tree, &contents);
 
-        v->active    = i;
-        v->tree_side = on_tree;
+    if(w->split && sap_rect_contains(tree, e->x, e->y))
+        press_tree(v, i, tree, e);
+    else if(sap_rect_contains(contents, e->x, e->y))
+        press_contents(v, i, contents, e);
+    else
+        v->active = i;  /* The divider between the panes: the window takes the frame, nothing else. */
 
-        switch(ui_window_part(&sized, e->x, e->y))
-        {
-            case UI_CLOSE:
-                close_level(w);
-                break;
-            case UI_RESIZE:
-                resize(v, i);
-                break;
-            case UI_UP:
-                if(*top > 0) (*top)--;
-                break;
-            case UI_DOWN:
-                if(*top < last) (*top)++;
-                break;
-            case UI_PAGE_UP:
-                *top = *top > page ? *top - page : 0;
-                break;
-            case UI_PAGE_DOWN:
-                *top = *top + page < last ? *top + page : (last > 0 ? last : 0);
-                break;
-            case UI_VSLIDER:
-                drag_slider(v, &sized, sized.v, true, e->x, e->y, top);
-                break;
-            case UI_LEFT:
-                if(w->tree_left) w->tree_left--;
-                break;
-            case UI_RIGHT:
-            case UI_PAGE_RIGHT:
-                w->tree_left++;
-                break;
-            case UI_PAGE_LEFT:
-                w->tree_left = 0;
-                break;
-            case UI_HSLIDER:
-                drag_slider(v, &sized, sized.h, false, e->x, e->y, &w->tree_left);
-                break;
-            case UI_CONTENT:
-                if(on_tree)
-                    press_tree(v, i, &left, e);
-                else
-                    press_contents(v, i, &right, e);
-                break;
-            default:
-                break;
-        }
-
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
 bool view_event(view *v, const event *e)
@@ -1325,10 +1385,8 @@ bool view_event(view *v, const event *e)
         next_place(v, -1);
     else if(e->key == KEY_F5)
         refresh(w);
-    else if(e->key == KEY_ALT_F4)
-        close_level(w);
-    else if(e->key == KEY_ALT_F5)
-        resize(v, v->active);
+    /* Alt+F4 and Alt+F5 are the host's: they close and zoom the top window and arrive as SAP_EVENT_CLOSED
+     * and SAP_EVENT_SIZED (D253). */
     else if(w->split && v->tree_side)
         done = tree_key(v, w, e);
     else
@@ -1549,14 +1607,4 @@ void view_load_state(view *v, const view_state in[2])
     }
 
     if(v->full >= 0) v->active = v->full;
-}
-
-int view_window_rects(const view *v, sap_rect out[2])
-{
-    int n = 0;
-
-    for(int i = 0; i < 2; i++)
-        if(visible(v, i)) out[n++] = window_rect(v, i);
-
-    return n;
 }

@@ -27,3 +27,7 @@ dos64_add_unit_test(maxview_theme_tests SOURCES theme_tests.cpp
                     "${maxview}/schemes.c"
                     "${sdk}/sapphire/sapphire.c")
 target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
+
+# The pure rules of the panes under the host's windows (D253).
+dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
+target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")

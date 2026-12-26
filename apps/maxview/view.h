@@ -31,6 +31,8 @@
 #include "tree.h"
 #include "ui.h"
 
+#include <sapphire/window.h>
+
 #define VIEW_PATH 512
 
 #include "peicon.h"
@@ -60,13 +62,15 @@ typedef struct
 
 typedef struct
 {
-    sap_rect r;  ///< Its normal place.
-    bool     split;
-    tree     tree;
-    int      tree_focus;  ///< The folder in the selection frame.
-    int      tree_bar;    ///< The folder the right shows: the selection bar.
-    int      tree_top, tree_left;
-    contents c;
+    sap_rect    r;       ///< Its place on the desktop, as the host's window has it.
+    sap_window *sw;      ///< The host's window, which draws the frame and tracks the drags (D253).
+    bool        split;
+    tree      tree;
+    int       tree_focus;  ///< The folder in the selection frame.
+    int       tree_bar;    ///< The folder the right shows: the selection bar.
+    int       tree_top, tree_left;
+    bool      bars_tree;   ///< The scroll bars the host shows drive the tree, not the contents (D253).
+    contents  c;
 } view_window;
 
 /** What the Set Preferences dialog sets. */
@@ -86,9 +90,6 @@ typedef struct
     bool            tree_side;  ///< In a split active window, its tree has the frame.
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
-    bool            dimmed;  ///< An accessory has the keyboard: the windows are drawn inactive.
-    /// Draws what is over the windows in @p r before it is shown: the accessories. NULL for nothing.
-    void (*overlay)(sap_rect r);
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
@@ -110,6 +111,14 @@ typedef struct
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
 void view_init(view *v, ui *u);
+
+/** Opens the host's windows for the desktop's two, once the saved state is loaded (D253): the host draws
+ *  their frames, tracks their drags and sends their events; a window the state had whole is zoomed. */
+void view_windows_open(view *v);
+
+/** Carries out a host window event (moved, sized, topped, closed, scrolled) for one of the desktop's
+ *  windows (D253). */
+void view_window_event(view *v, const sap_event *e);
 
 void view_draw(view *v);
 
@@ -140,9 +149,6 @@ void view_save_state(const view *v, view_state out[2]);
 
 /** Shows what the windows' states say; a folder that cannot be read, as a drive with no diskette, gives the drives. */
 void view_load_state(view *v, const view_state in[2]);
-
-/** The windows shown, their places on the screen; how many. */
-int view_window_rects(const view *v, sap_rect out[2]);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

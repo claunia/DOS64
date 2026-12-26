@@ -54,31 +54,28 @@ static unsigned translate_modifiers(uint8_t sap_mods)
     return shift;
 }
 
-void event_next(sap_handle *h, event *e, unsigned milliseconds)
+void event_translate(const sap_event *se, event *e)
 {
-    sap_event se;
-    sap_event_wait(h, &se, milliseconds);
+    *e = (event){.kind = EVENT_NONE, .x = last_x, .y = last_y, .window = se->window};
 
-    *e = (event){.kind = EVENT_NONE, .x = last_x, .y = last_y};
-
-    switch(se.kind)
+    switch(se->kind)
     {
         case SAP_EVENT_KEY:
             e->kind  = EVENT_KEY;
-            e->key   = se.key;
-            e->shift = translate_modifiers(se.modifiers);
+            e->key   = se->key;
+            e->shift = translate_modifiers(se->modifiers);
             e->x     = last_x;
             e->y     = last_y;
             break;
 
         case SAP_EVENT_MOUSE:
-            e->x       = se.x;
-            e->y       = se.y;
-            e->buttons = se.buttons;
-            e->shift   = translate_modifiers(se.modifiers);
+            e->x       = se->x;
+            e->y       = se->y;
+            e->buttons = se->buttons;
+            e->shift   = translate_modifiers(se->modifiers);
 
             /* Detect press, release, double-click and move from the button state change. */
-            bool now_down = (se.buttons & SAP_MOUSE_LEFT) != 0;
+            bool now_down = (se->buttons & SAP_MOUSE_LEFT) != 0;
 
             if(now_down && !button_down)
             {
@@ -87,8 +84,8 @@ void event_next(sap_handle *h, event *e, unsigned milliseconds)
                 e->kind = EVENT_PRESS;
 
                 /* Double-click: a second press soon after, near the first. */
-                if(last_press > 0 && now - last_press < double_click_ms && abs(se.x - press_x) <= DOUBLE_NEAR &&
-                   abs(se.y - press_y) <= DOUBLE_NEAR)
+                if(last_press > 0 && now - last_press < double_click_ms && abs(se->x - press_x) <= DOUBLE_NEAR &&
+                   abs(se->y - press_y) <= DOUBLE_NEAR)
                 {
                     e->kind   = EVENT_DOUBLE;
                     last_press = -100000;
@@ -96,8 +93,8 @@ void event_next(sap_handle *h, event *e, unsigned milliseconds)
                 else
                 {
                     last_press = now;
-                    press_x    = se.x;
-                    press_y    = se.y;
+                    press_x    = se->x;
+                    press_y    = se->y;
                 }
             }
             else if(!now_down && button_down)
@@ -106,14 +103,21 @@ void event_next(sap_handle *h, event *e, unsigned milliseconds)
                 e->kind = EVENT_MOVE;
 
             button_down = now_down;
-            last_x      = se.x;
-            last_y      = se.y;
+            last_x      = se->x;
+            last_y      = se->y;
             break;
 
         default:
             e->kind = EVENT_NONE;
             break;
     }
+}
+
+void event_next(sap_handle *h, event *e, unsigned milliseconds)
+{
+    sap_event se;
+    sap_event_wait(h, &se, milliseconds);
+    event_translate(&se, e);
 }
 
 void event_double_click(unsigned milliseconds) { double_click_ms = milliseconds; }

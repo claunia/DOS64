@@ -60,6 +60,7 @@ extern "C"
         unsigned   buttons;
         uint16_t   key;
         unsigned   shift;
+        sap_window *window;  ///< The host's window the event is for, when it names one (D253).
     } event;
 
     /** Resets the translation state: no button down, no press remembered. */
@@ -68,6 +69,12 @@ extern "C"
     /** Waits up to @p milliseconds for a Sapphire event on @p h and translates it into @p e; EVENT_NONE when none
      *  came. Mouse button changes become EVENT_PRESS, EVENT_DOUBLE, EVENT_RELEASE or EVENT_MOVE. */
     void event_next(sap_handle *h, event *e, unsigned milliseconds);
+
+    /** Translates an already-waited Sapphire event into @p e, with the same button tracking event_next()
+     *  keeps, so the main loop and the modal loops see one consistent stream of presses, double clicks,
+     *  releases and moves. Kinds this translation does not carry (menus, redraws, window events) give
+     *  EVENT_NONE. */
+    void event_translate(const sap_event *se, event *e);
 
     /** Sets how soon a second press must come to make a double click. */
     void event_double_click(unsigned milliseconds);

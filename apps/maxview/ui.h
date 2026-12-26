@@ -18,12 +18,11 @@
  */
 /**
  * @file ui.h
- * @brief MAXVIEW's windows and colour themes, as the ViewMAX User Guide describes them.
+ * @brief MAXVIEW's colour themes and what drawing needs, as the ViewMAX User Guide describes them.
  *
- * Menus and dialogs are Sapphire object trees (D344, D402); this file keeps the window frame drawing, the scroll
- * bars' geometry and the colour themes. The look is ViewMAX/2's on VGA: raised things have a black border, a light
- * top and left edge, a dark bottom and right edge and a patterned face; title bars bear their title in a white box
- * (D229).
+ * Menus, dialogs and window frames are Sapphire's (D344, D402, D253): the host draws them from the system
+ * theme (D269). This file keeps the theme MAXVIEW reads its colours from and the surface context its
+ * drawing calls read. The look is ViewMAX/2's on VGA (D229).
  */
 
 #ifndef MAXVIEW_UI_H
@@ -47,7 +46,6 @@ extern "C"
 extern int ui_line_h;
 
 #define UI_MENU_HEIGHT (ui_line_h + 2)  ///< The menu bar's height, as the host derives it.
-#define UI_LINE        ui_line_h         ///< A line of text in the system font.
 
     /** A pattern in two colours. */
     typedef struct
@@ -80,59 +78,6 @@ extern int ui_line_h;
         bool            click_menus;  ///< Menus drop down when their title is clicked, not touched.
         void (*present)(sap_rect r);  ///< Shows what was drawn; NULL in the tests.
     } ui;
-
-    // ----- Windows
-
-    /** What a scroll bar shows: @p first of @p total lines, @p visible at once. */
-    typedef struct
-    {
-        int total, visible, first;
-    } ui_scroll;
-
-    typedef enum
-    {
-        UI_NOWHERE,
-        UI_TITLE,
-        UI_CLOSE,
-        UI_RESIZE,
-        UI_INFO,
-        UI_UP,
-        UI_DOWN,
-        UI_PAGE_UP,
-        UI_PAGE_DOWN,
-        UI_VSLIDER,
-        UI_LEFT,
-        UI_RIGHT,
-        UI_PAGE_LEFT,
-        UI_PAGE_RIGHT,
-        UI_HSLIDER,
-        UI_CONTENT
-    } ui_part;
-
-    typedef struct
-    {
-        sap_rect    r;
-        const char *title;
-        const char *info;  ///< The information line under the title, or NULL for none.
-        bool        active;
-        bool        close, resize;  ///< Its boxes.
-        bool        vbar, hbar;     ///< Its scroll bars.
-        ui_scroll   v, h;
-    } ui_window;
-
-    /** Where a window shows its contents. */
-    sap_rect ui_window_content(const ui_window *w);
-
-    ui_part ui_window_part(const ui_window *w, int x, int y);
-
-    /** Where a scroll bar's slider is in a @p track pixels long, and how long it is. */
-    void ui_slider(int track, ui_scroll s, int *start, int *length);
-
-    /** The first line a slider dragged to @p start shows. */
-    int ui_slider_first(int track, ui_scroll s, int start);
-
-    /** Draws a window's frame, title, information line and scroll bars; its contents are the caller's. */
-    void ui_window_draw(ui *u, const ui_window *w);
 
 #ifdef __cplusplus
 }

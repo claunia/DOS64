@@ -22,8 +22,9 @@
  *
  * Its desktop shows the drives and folders in two windows; File's Exit leaves it. The menu bar is a tree of
  * sap_object's (D344, D402) that the host reads in this program's memory (D403) and draws; menu picks arrive as
- * SAP_EVENT_MENU through sap_event_wait (D404). Drawing and other events go through the compatibility layer
- * (surface.h) for now; everything else — files, settings, running programs — uses DOS64's syscalls directly.
+ * SAP_EVENT_MENU through sap_event_wait (D404). The windows are the host's (D253): it draws their frames, tracks
+ * their drags and sends their events, and this program draws only their panes' contents. Everything else — files,
+ * settings, running programs — uses DOS64's syscalls directly.
  */
 
 #include <ctype.h>
@@ -796,6 +797,9 @@ int maxview_main(sap_handle *h)
     load_settings(&u);
     desktop.run = run;
 
+    /* The host's windows for the desktop's two, with the saved state loaded (D253). */
+    view_windows_open(&desktop);
+
     /* Build the menu tree and register it with the host (D404). The host draws the bar and its pull-downs and
      * sends SAP_EVENT_MENU when the user picks an item. */
     build_menu_tree();
@@ -818,30 +822,26 @@ int maxview_main(sap_handle *h)
                 break;
 
             case SAP_EVENT_KEY:
-            {
-                /* Keys not consumed by the host's menu tracking go to the desktop. */
-                event ev = {.kind = EVENT_KEY, .key = e.key, .shift = e.modifiers, .x = e.x, .y = e.y};
-                view_event(&desktop, &ev);
-                break;
-            }
-
             case SAP_EVENT_MOUSE:
             {
-                /* Mouse not consumed by the host's menu tracking goes to the desktop. */
-                event ev = {.kind = EVENT_MOVE, .x = e.x, .y = e.y, .buttons = e.buttons, .shift = e.modifiers};
+                /* Keys and mouse not consumed by the host's menu tracking and window manager go to the
+                 * desktop, translated with the same button tracking the modal loops use (D404). */
+                event ev;
+                event_translate(&e, &ev);
 
-                /* Translate the button state to MAXVIEW's event kinds. */
-                static bool was_down = false;
-                bool        now_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
-
-                if(now_down && !was_down)       ev.kind = EVENT_PRESS;
-                else if(!now_down && was_down)  ev.kind = EVENT_RELEASE;
-                was_down = now_down;
-
-                if(ev.kind != EVENT_MOVE || e.x != 0 || e.y != 0)
-                    view_event(&desktop, &ev);
+                if(ev.kind != EVENT_NONE) view_event(&desktop, &ev);
                 break;
             }
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_TOPPED:
+            case SAP_EVENT_CLOSED:
+            case SAP_EVENT_SCROLLED:
+                /* The host's window manager moved, sized, topped, closed or scrolled one of the desktop's
+                 * windows (D253). */
+                view_window_event(&desktop, &e);
+                break;
 
             case SAP_EVENT_REDRAW:
                 /* The host asks for a redraw when something drew over the screen: an accessory ran and
