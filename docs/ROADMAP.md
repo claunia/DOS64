@@ -2735,6 +2735,12 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       "Computer" icon sits in the left column its windows leave free, selects on a click, deselects on a click
       elsewhere or in a window, and opens a new file manager window at the drives list on a double-click, as
       Windows 95's My Computer does
+- [x] MAXVIEW's windows float over the desktop's background (D402): the host draws the desktop's pattern the
+      whole screen below the menu bar, and MAXVIEW's windows open at a moderate size — three fifths of the width
+      the Computer icon's column leaves free and half the desktop's height — the drives' window at the top left
+      of that area and the folder's cascaded over it, so the background shows around them instead of two windows
+      tiling the desktop as ViewMAX did; new windows cascade from the active one, and a saved state restores
+      them floating
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
