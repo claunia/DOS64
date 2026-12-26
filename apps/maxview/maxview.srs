@@ -332,3 +332,56 @@ BEGIN
     BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Password Protected File / Folder dialog: the title (file or folder), the frame's name, the
+; message (value 601: "Wrong Password" or empty) and the field's sap_field are patched in; the
+; field's maximum (8) comes from the resource.
+DIALOG 114
+BEGIN
+    BOX 0,0,264,88,"Password Protected File"
+    FRAME 16,8,232,72,""
+    TEXT 72,26,0,16,"",601
+    FIELD 48,48,180,20,8,"&Password:",SELECTABLE
+    BUTTON 106,60,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 186,60,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove File Password dialog: the name line (value 611), the field's sap_field and the
+; protection radios' states (values 612 to 614: delete, write, read) are patched in; the field's
+; maximum (8) comes from the resource.
+DIALOG 115
+BEGIN
+    BOX 0,0,300,154,"Assign / Remove File Password"
+    TEXT 24,8,0,16,"",611
+    FIELD 24,30,240,20,8,"&Password:",SELECTABLE
+    FRAME 24,60,224,86,"Protection:"
+    RADIO 40,80,180,16,"&Delete",612,SELECTABLE|RADIO_GROUP
+    RADIO 40,102,180,16,"Delete/&Write",613,SELECTABLE
+    RADIO 40,124,180,16,"Delete/Write/R&ead",614,SELECTABLE
+    BUTTON 8,126,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,126,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,126,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove Folder Password dialog: as DIALOG 115 but without the protection radios (a
+; folder's password is always read protection); the name line (value 611) and the field are patched in.
+DIALOG 116
+BEGIN
+    BOX 0,0,300,56,"Assign / Remove Folder Password"
+    TEXT 24,8,0,16,"",611
+    FIELD 24,30,240,20,8,"&Password:",SELECTABLE
+    BUTTON 8,28,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,28,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,28,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Assign / Remove Global Password dialog: only the field's sap_field is patched in, its maximum
+; (8) from the resource. Note the buttons' values: Remove is 1 and Assign is 3 here.
+DIALOG 117
+BEGIN
+    BOX 0,0,280,52,"Assign / Remove Global Password"
+    FIELD 48,16,200,20,8,"&Password:",SELECTABLE
+    BUTTON 8,24,70,20,"&Remove",1,SELECTABLE|EXIT
+    BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
+END
