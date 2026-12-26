@@ -329,6 +329,8 @@ extern "C"
         void (*window_destroy)(void *ctx, sap_window *w);
         void (*window_show)(void *ctx, sap_window *w, bool show);
         void (*window_top)(void *ctx, sap_window *w);
+        void (*window_lower)(void *ctx, sap_window *w);
+        void (*window_set_plain)(void *ctx, sap_window *w, bool plain);
         void (*window_move)(void *ctx, sap_window *w, int x, int y);
         void (*window_size)(void *ctx, sap_window *w, int width, int height);
         void (*window_set_title)(void *ctx, sap_window *w, const char *title);

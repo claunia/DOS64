@@ -309,6 +309,16 @@ static void api_window_top(void *ctx, sap_window *w)
     host_window_top((host_program *)ctx, w);
 }
 
+static void api_window_lower(void *ctx, sap_window *w)
+{
+    host_window_lower((host_program *)ctx, w);
+}
+
+static void api_window_set_plain(void *ctx, sap_window *w, bool plain)
+{
+    host_window_set_plain((host_program *)ctx, w, plain);
+}
+
 static void api_window_move(void *ctx, sap_window *w, int x, int y)
 {
     host_window_move((host_program *)ctx, w, x, y);
@@ -572,6 +582,8 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->window_destroy    = api_window_destroy;
     api->window_show       = api_window_show;
     api->window_top        = api_window_top;
+    api->window_lower      = api_window_lower;
+    api->window_set_plain  = api_window_set_plain;
     api->window_move       = api_window_move;
     api->window_size       = api_window_size;
     api->window_set_title  = api_window_set_title;

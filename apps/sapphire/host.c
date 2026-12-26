@@ -1916,6 +1916,10 @@ static bool window_event(host_program *p, const sap_event *e)
      * accessory it waits for must not drag or close the blocked one's window (D253). */
     if(sap_window_owner(w) != p) return false;
 
+    /* A plain window has no frame to work: the press goes to its program as it is, and the window is
+     * never topped — a plain window under the others, as the desktop is, stays under them (D402). */
+    if(sap_window_is_plain(w)) return false;
+
     /* Tops the window. */
     if(sap_window_first() != w)
     {
@@ -2631,6 +2635,20 @@ void *host_window_create(host_program *p, int x, int y, int w, int h, const char
     }
 
     return win;
+}
+
+void host_window_set_plain(host_program *p, void *w, bool plain)
+{
+    (void)p;
+    sap_window_set_plain((sap_window *)w, plain);
+}
+
+void host_window_lower(host_program *p, void *w)
+{
+    if(!w) return;
+
+    sap_window_bottom((sap_window *)w);
+    draw_desktop(p);
 }
 
 void host_window_destroy(host_program *p, void *w)

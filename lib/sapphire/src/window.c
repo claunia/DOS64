@@ -28,6 +28,7 @@ struct sap_window
     char         *info;
     bool          visible;
     bool          close, size;
+    bool          plain;  ///< No frame, title or bars: the program draws the whole rectangle (D402).
     bool          vbar, hbar;
     sap_scroll    v, h;
     sap_window   *next;
@@ -100,6 +101,44 @@ void sap_window_top(sap_window *w)
     *at = w->next;
     w->next = windows;
     windows = w;
+}
+
+void sap_window_bottom(sap_window *w)
+{
+    if(!w || !windows) return;
+
+    /* Takes w out of the list. */
+    sap_window **at = &windows;
+
+    while(*at && *at != w) at = &(*at)->next;
+
+    if(!*at) return;
+
+    *at     = w->next;
+    w->next = NULL;
+
+    /* Puts it last, under every other window. */
+    if(!windows)
+    {
+        windows = w;
+        return;
+    }
+
+    sap_window *tail = windows;
+
+    while(tail->next) tail = tail->next;
+
+    tail->next = w;
+}
+
+void sap_window_set_plain(sap_window *w, bool plain)
+{
+    if(w) w->plain = plain;
+}
+
+bool sap_window_is_plain(const sap_window *w)
+{
+    return w && w->plain;
 }
 
 void sap_window_move(sap_window *w, int x, int y)
@@ -192,6 +231,14 @@ sap_rect sap_window_content(const sap_window *w)
 
     if(!w) return r;
 
+    /* A plain window has no frame: its content is the whole rectangle. */
+    if(w->plain)
+    {
+        r.w = w->r.w;
+        r.h = w->r.h;
+        return r;
+    }
+
     /* As MAXVIEW's ui_window_content: the title bar above, the information line under it when there is one,
      * the vertical scroll bar on the right when there is one, the horizontal one below. */
     int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + (w->info ? SAP_WIN_BOX + 1 : 0);
@@ -233,6 +280,9 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
     int wx = x - w->r.x, wy = y - w->r.y;
 
     if(wx < 0 || wy < 0 || wx >= w->r.w || wy >= w->r.h) return SAP_PART_NONE;
+
+    /* A plain window has no parts: its whole rectangle is content. */
+    if(w->plain) return SAP_PART_CONTENT;
 
     sap_rect title = {SAP_WIN_BORDER, SAP_WIN_BORDER, w->r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
 
@@ -512,6 +562,9 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                      const sap_theme *theme, bool active)
 {
     if(!w || !w->visible) return;
+
+    /* A plain window has no frame: the program draws its whole rectangle. */
+    if(w->plain) return;
 
     sap_rect r = w->r;
 

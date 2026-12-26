@@ -194,6 +194,8 @@ extern "C"
     void host_window_destroy(host_program *p, void *w);
     void host_window_show(host_program *p, void *w, bool show);
     void host_window_top(host_program *p, void *w);
+    void host_window_lower(host_program *p, void *w);
+    void host_window_set_plain(host_program *p, void *w, bool plain);
     void host_window_move(host_program *p, void *w, int x, int y);
     void host_window_size(host_program *p, void *w, int width, int height);
     void host_window_set_title(host_program *p, void *w, const char *title);

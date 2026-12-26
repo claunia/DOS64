@@ -103,6 +103,12 @@ Several programs run at once, each its own coroutine with its windows. Only the 
 keys; the others redraw when the host asks. `WINDEMO.APP`, in the Sapphire directory, is the sample: press N in
 it and it starts another instance of itself.
 
+A window can also be plain — `sap_window_set_plain()` takes its frame away — and lowered under every other with
+`sap_window_lower()`. The host never tops a plain window and lets the presses on it through to its owner, so a
+program draws what sits on the desktop itself, its own icons, through a plain window under all the others: the
+flush cascade hides them under the windows that cover them and brings them back when these move away. MAXVIEW's
+Computer icon works this way (D402).
+
 === Starting another program
 
 `sap_exec()` asks the host to start the program at a path — a `.APP` or `.ACC`, full or relative to the Sapphire

@@ -400,6 +400,18 @@ void sap_window_top(sap_handle *h, sap_window *w)
     h->api->window_top(h->api->ctx, w);
 }
 
+void sap_window_lower(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_lower) return;
+    h->api->window_lower(h->api->ctx, w);
+}
+
+void sap_window_set_plain(sap_handle *h, sap_window *w, bool plain)
+{
+    if(!h || !h->api->window_set_plain) return;
+    h->api->window_set_plain(h->api->ctx, w, plain);
+}
+
 void sap_window_move(sap_handle *h, sap_window *w, int x, int y)
 {
     if(!h || !h->api->window_move) return;

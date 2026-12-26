@@ -410,6 +410,19 @@ void host_window_top(host_program *p, void *w)
     g_call.ptrs = {w};
 }
 
+void host_window_lower(host_program *p, void *w)
+{
+    record("host_window_lower", p);
+    g_call.ptrs = {w};
+}
+
+void host_window_set_plain(host_program *p, void *w, bool plain)
+{
+    record("host_window_set_plain", p);
+    g_call.ptrs = {w};
+    g_call.ints = {plain ? 1 : 0};
+}
+
 void host_window_move(host_program *p, void *w, int x, int y)
 {
     record("host_window_move", p);
@@ -939,6 +952,15 @@ TEST_F(HostApiTest, WindowHandlesPassThroughUnchanged)
     api.window_top(api.ctx, w);
     EXPECT_EQ(g_call.name, "host_window_top");
     EXPECT_EQ(g_call.ptrs[0], (void *)0xABCD);
+
+    api.window_lower(api.ctx, w);
+    EXPECT_EQ(g_call.name, "host_window_lower");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0xABCD);
+
+    api.window_set_plain(api.ctx, w, true);
+    EXPECT_EQ(g_call.name, "host_window_set_plain");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0xABCD);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{1}));
 
     api.window_destroy(api.ctx, w);
     EXPECT_EQ(g_call.name, "host_window_destroy");

@@ -321,6 +321,71 @@ TEST(SapphireWindow, TopAndZOrder)
     EXPECT_EQ(sap_window_first(), w1);
 }
 
+TEST(SapphireWindow, BottomAndZOrder)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w1 = sap_window_create({0, 0, 100, 100}, "One");
+    sap_window *w2 = sap_window_create({10, 10, 100, 100}, "Two");
+    sap_window *w3 = sap_window_create({20, 20, 100, 100}, "Three");
+
+    /* New windows go on top: w3, w2, w1. Lowering w3 puts it under all: w2, w1, w3. */
+    sap_window_bottom(w3);
+    EXPECT_EQ(sap_window_first(), w2);
+    EXPECT_EQ(sap_window_next(w2), w1);
+    EXPECT_EQ(sap_window_next(w1), w3);
+    EXPECT_EQ(sap_window_next(w3), nullptr);
+
+    /* Lowering the window already at the bottom changes nothing. */
+    sap_window_bottom(w3);
+    EXPECT_EQ(sap_window_first(), w2);
+    EXPECT_EQ(sap_window_next(w1), w3);
+
+    /* Lowering the top one: w1, w3, w2. */
+    sap_window_bottom(w2);
+    EXPECT_EQ(sap_window_first(), w1);
+    EXPECT_EQ(sap_window_next(w1), w3);
+    EXPECT_EQ(sap_window_next(w3), w2);
+    EXPECT_EQ(sap_window_next(w2), nullptr);
+
+    /* The only window stays. */
+    sap_window_destroy(w2);
+    sap_window_destroy(w3);
+    sap_window_bottom(w1);
+    EXPECT_EQ(sap_window_first(), w1);
+    EXPECT_EQ(sap_window_next(w1), nullptr);
+}
+
+TEST(SapphireWindow, PlainWindowHasNoFrame)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({10, 20, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    EXPECT_FALSE(sap_window_is_plain(w));
+
+    sap_window_set_plain(w, true);
+    EXPECT_TRUE(sap_window_is_plain(w));
+
+    /* Its content is the whole rectangle, with no title bar or borders taken off. */
+    sap_rect c = sap_window_content(w);
+    EXPECT_EQ(c.x, 0);
+    EXPECT_EQ(c.y, 0);
+    EXPECT_EQ(c.w, 200);
+    EXPECT_EQ(c.h, 100);
+
+    /* Every point inside is content, nothing is a title or a box. */
+    EXPECT_EQ(sap_window_part_at(w, 10, 20), SAP_PART_CONTENT);
+    EXPECT_EQ(sap_window_part_at(w, 15, 25), SAP_PART_CONTENT);
+    EXPECT_EQ(sap_window_part_at(w, 209, 119), SAP_PART_CONTENT);
+    EXPECT_EQ(sap_window_part_at(w, 5, 5), SAP_PART_NONE);
+    EXPECT_EQ(sap_window_part_at(w, 300, 300), SAP_PART_NONE);
+
+    sap_window_set_plain(w, false);
+    EXPECT_FALSE(sap_window_is_plain(w));
+}
+
 TEST(SapphireWindow, ShowHide)
 {
     WindowCleanup cleanup;
