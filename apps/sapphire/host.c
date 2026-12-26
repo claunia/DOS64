@@ -2536,6 +2536,15 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         {
             sap_event_queue_next(p->program_events, &e);
 
+            /* A mouse event names the window the pointer is over, when it is this program's, so the
+             * program knows which of its windows the event is for (D253). */
+            if(e.kind == SAP_EVENT_MOUSE)
+            {
+                sap_window *over = sap_window_at(e.x, e.y);
+
+                e.window = (over && sap_window_owner(over) == p) ? over : NULL;
+            }
+
             *kind      = e.kind;
             *window    = e.window;
             *x         = e.x;
@@ -2649,9 +2658,13 @@ void host_window_show(host_program *p, void *w, bool show)
 
 void host_window_top(host_program *p, void *w)
 {
-    (void)p;
+    if(!w || sap_window_first() == (sap_window *)w) return;
 
-    if(w) sap_window_top((sap_window *)w);
+    sap_window_top((sap_window *)w);
+
+    /* Paints the frames with the newly top one active, and tells its owner (D253). */
+    draw_desktop(p);
+    queue_window_event(p, SAP_EVENT_TOPPED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
 }
 
 void host_window_move(host_program *p, void *w, int x, int y)
