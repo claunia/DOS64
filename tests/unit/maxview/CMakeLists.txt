@@ -23,10 +23,32 @@ set(maxview "${PROJECT_SOURCE_DIR}/apps/maxview")
 set(sdk "${PROJECT_SOURCE_DIR}/sdk")
 
 # MAXVIEW's system theme: schemes.c through the SDK bindings against a fake host (D269, D403).
-dos64_add_unit_test(maxview_theme_tests SOURCES theme_tests.cpp
+# schemes.c includes maxview_res.h, the header SRSC generates from maxview.srs (D344), so the host build
+# compiles the script too — SRSC asks for --rsrc or --coff as well, whose binary is a byproduct here.
+set(maxview_header "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.h")
+
+add_custom_command(
+    OUTPUT "${maxview_header}" "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin"
+    COMMAND $<TARGET_FILE:srsc> "${maxview}/maxview.srs"
+            --rsrc "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin"
+            --header "${maxview_header}"
+    DEPENDS "${maxview}/maxview.srs" srsc
+    WORKING_DIRECTORY "${maxview}"
+    COMMENT "Compiling MAXVIEW's resource header for the host tests"
+    VERBATIM)
+
+add_custom_target(maxview_res_header DEPENDS "${maxview_header}")
+
+dos64_add_unit_test(maxview_theme_tests SOURCES theme_tests.cpp resource_server.cpp
                     "${maxview}/schemes.c"
-                    "${sdk}/sapphire/sapphire.c")
-target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
+                    "${maxview}/res.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c"
+                    "${sdk}/sapphire/resource.c")
+target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapphire/include"
+                                                      "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(maxview_theme_tests PRIVATE MAXVIEW_RES_BIN="${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin")
+add_dependencies(maxview_theme_tests maxview_res_header)
 
 # The pure rules of the panes under the host's windows (D253).
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)

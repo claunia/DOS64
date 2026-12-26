@@ -31,6 +31,12 @@
 #include <sapphire/theme.h>
 
 #include "schemes.h"
+#include "mvstrings.h"
+#include "resource_server.h"
+
+#ifndef MAXVIEW_RES_BIN
+#define MAXVIEW_RES_BIN "maxview_res.bin"
+#endif
 
 /** Compares two colours, for GoogleTest. Static: the other test files define the same operator for themselves. */
 static bool operator==(const sap_colour &a, const sap_colour &b)
@@ -62,6 +68,8 @@ int g_dialog_pick   = -1;  ///< The selection the fake user makes; -1 leaves it 
 int g_dialog_initial_selected = -2;  ///< The selection the dialog started with.
 int g_dialog_calls = 0;
 int g_alert_calls = 0;
+const char *g_alert_text = nullptr;
+bool g_resources_ok = false;
 
 sap_object *g_dialog_tree = nullptr;
 
@@ -134,9 +142,22 @@ int dialog_run_stub(void *ctx, sap_object *tree)
 
 int dialog_alert_stub(void *ctx, int icon, const char *text, const char *buttons, int default_button)
 {
-    (void)ctx; (void)icon; (void)text; (void)buttons; (void)default_button;
+    (void)ctx; (void)icon; (void)buttons; (void)default_button;
     g_alert_calls++;
+    g_alert_text = text;
     return 0;
+}
+
+const void *resource_data_stub(void *ctx, sap_resource_type type, int number, size_t *size)
+{
+    (void)ctx;
+    return test_resource_data((int)type, number, size);
+}
+
+const char *resource_string_stub(void *ctx, int table_id, int string_id)
+{
+    (void)ctx;
+    return test_resource_string(table_id, string_id);
 }
 
 }  // extern "C"
@@ -157,8 +178,15 @@ struct FakeHost
         api.theme_set          = theme_set_stub;
         api.dialog_run         = dialog_run_stub;
         api.dialog_alert       = dialog_alert_stub;
+        api.resource_data      = resource_data_stub;
+        api.resource_string    = resource_string_stub;
 
         h = sap_init(&api);
+
+        /* The real program loads its strings at start-up (main.c); the fake host serves the same compiled
+         * resources (resource_server.cpp), so the dialog and its alerts read what maxview.srs says. */
+        if(!g_resources_ok) g_resources_ok = test_resources_open(MAXVIEW_RES_BIN);
+        mv_strings_load(h);
 
         g_preset_count = 0;
         g_current_name = "Default";
@@ -173,6 +201,7 @@ struct FakeHost
         g_dialog_initial_selected = -2;
         g_dialog_calls = 0;
         g_alert_calls  = 0;
+        g_alert_text   = nullptr;
         g_dialog_tree  = nullptr;
     }
 
@@ -256,6 +285,7 @@ TEST(MaxviewTheme, DialogTitleDerivesFromTextAndPaper)
 TEST(MaxviewTheme, DialogListsThePresetsAndPreselectsTheCurrent)
 {
     FakeHost host;
+    ASSERT_TRUE(g_resources_ok);
 
     g_names[0] = "Default";
     g_names[1] = "FreeGEM";
@@ -283,6 +313,7 @@ TEST(MaxviewTheme, DialogListsThePresetsAndPreselectsTheCurrent)
 TEST(MaxviewTheme, DialogOkSetsTheSystemTheme)
 {
     FakeHost host;
+    ASSERT_TRUE(g_resources_ok);
 
     g_names[0] = "Default";
     g_names[1] = "FreeGEM";
@@ -307,6 +338,7 @@ TEST(MaxviewTheme, DialogOkSetsTheSystemTheme)
 TEST(MaxviewTheme, DialogOkWithNoSelectionSetsNothing)
 {
     FakeHost host;
+    ASSERT_TRUE(g_resources_ok);
 
     g_names[0] = "Default";
     g_preset_count = 1;
@@ -324,6 +356,7 @@ TEST(MaxviewTheme, DialogOkWithNoSelectionSetsNothing)
 TEST(MaxviewTheme, DialogCancelSetsNothing)
 {
     FakeHost host;
+    ASSERT_TRUE(g_resources_ok);
 
     g_names[0] = "Default";
     g_preset_count = 1;
@@ -340,6 +373,7 @@ TEST(MaxviewTheme, DialogCancelSetsNothing)
 TEST(MaxviewTheme, DialogHelpShowsTheAlertAndReturnsToTheDialog)
 {
     FakeHost host;
+    ASSERT_TRUE(g_resources_ok);
 
     g_names[0] = "Default";
     g_preset_count = 1;
@@ -351,6 +385,15 @@ TEST(MaxviewTheme, DialogHelpShowsTheAlertAndReturnsToTheDialog)
     EXPECT_FALSE(schemes_dialog(host.h));
     EXPECT_EQ(g_dialog_calls, 2);
     EXPECT_EQ(g_alert_calls, 1);
+
+    /* The alert's text is STRINGTABLE 1's entry, served by the fake host from the compiled resources. */
+    ASSERT_NE(g_alert_text, nullptr);
+    EXPECT_STREQ(g_alert_text, "Chooses the system theme - one for the\n"
+                               "whole of DOS64, used by every Sapphire\n"
+                               "program - from the built-in presets.\n"
+                               "OK sets it for every program and keeps\n"
+                               "it in SAPPHIRE.INI. CONFIGURE's theme\n"
+                               "pages edit a custom theme's colours.");
     EXPECT_EQ(g_set_calls, 0);
 }
 
