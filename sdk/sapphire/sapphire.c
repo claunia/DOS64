@@ -77,6 +77,18 @@ int sap_exec(sap_handle *h, const char *path)
     return h->api->exec(h->api->ctx, path);
 }
 
+int sap_exec_wait(sap_handle *h, const char *path)
+{
+    if(!h || !h->api->exec_wait || !path) return -1;
+    return h->api->exec_wait(h->api->ctx, path);
+}
+
+void sap_desktop_redraw(sap_handle *h)
+{
+    if(!h || !h->api->desktop_redraw) return;
+    h->api->desktop_redraw(h->api->ctx);
+}
+
 sap_surface *sap_draw_screen(sap_handle *h)
 {
     if(!h || !h->api->draw_screen) return NULL;

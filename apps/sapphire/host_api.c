@@ -505,6 +505,16 @@ static int api_exec(void *ctx, const char *path)
     return host_exec((host_program *)ctx, path);
 }
 
+static int api_exec_wait(void *ctx, const char *path)
+{
+    return host_exec_wait((host_program *)ctx, path);
+}
+
+static void api_desktop_redraw(void *ctx)
+{
+    host_desktop_redraw((host_program *)ctx);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -600,11 +610,13 @@ void host_api_init(sap_host_api *api, void *ctx)
 
     api->file_selector = api_file_selector;
     api->exec          = api_exec;
+    api->exec_wait     = api_exec_wait;
     api->window_set_info    = api_window_set_info;
     api->window_set_vscroll = api_window_set_vscroll;
     api->window_set_hscroll = api_window_set_hscroll;
     api->window_zoom        = api_window_zoom;
     api->desktop_rect       = api_desktop_rect;
+    api->desktop_redraw     = api_desktop_redraw;
 }
 
 /* ----- The program's coroutine (D253). */

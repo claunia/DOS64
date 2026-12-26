@@ -611,6 +611,18 @@ int host_exec(host_program *p, const char *path)
     return g_return_int;
 }
 
+int host_exec_wait(host_program *p, const char *path)
+{
+    record("host_exec_wait", p);
+    g_call.ptrs = {path};
+    return g_return_int;
+}
+
+void host_desktop_redraw(host_program *p)
+{
+    record("host_desktop_redraw", p);
+}
+
 void host_window_set_info(host_program *p, void *w, const char *info)
 {
     record("host_window_set_info", p);
@@ -1340,6 +1352,22 @@ TEST_F(HostApiTest, ExecPassesPathThrough)
     EXPECT_EQ(g_call.name, "host_exec");
     EXPECT_EQ(g_call.ctx, &ctx_sentinel);
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "WINDEMO.APP");
+}
+
+TEST_F(HostApiTest, ExecWaitPassesPathThrough)
+{
+    g_return_int = 0;
+    EXPECT_EQ(api.exec_wait(api.ctx, "CALC.ACC"), 0);
+    EXPECT_EQ(g_call.name, "host_exec_wait");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "CALC.ACC");
+}
+
+TEST_F(HostApiTest, DesktopRedrawPassesThrough)
+{
+    api.desktop_redraw(api.ctx);
+    EXPECT_EQ(g_call.name, "host_desktop_redraw");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
 }
 
 TEST_F(HostApiTest, WindowSetInfoPassesThrough)
