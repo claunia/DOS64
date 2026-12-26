@@ -489,4 +489,91 @@ TEST(Srsc, CoffRejectsMissingScript)
     EXPECT_NE(run_srsc(d.file("nonexistent.srs") + " --coff " + d.file("out.obj")), 0);
 }
 
+/** Finds the SRES data blob of resource type @p type in a .rsrc section binary: the "SRES" signature,
+ *  version 1, the type, and a payload size that fits. Returns its offset, or -1. */
+static int find_sres(const std::vector<uint8_t> &d, uint16_t type)
+{
+    for(size_t i = 0; i + 16 <= d.size(); i++)
+    {
+        if(d[i] != 'S' || d[i + 1] != 'R' || d[i + 2] != 'E' || d[i + 3] != 'S') continue;
+        if(rd16(d, i + 4) != 1 || rd16(d, i + 6) != type) continue;
+        if((uint64_t)i + 16 + rd32(d, i + 8) > d.size()) continue;
+        return (int)i;
+    }
+
+    return -1;
+}
+
+TEST(Srsc, DialogFrameAndFlags)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = R"(
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120
+    FRAME 8,6,204,40,"Group"
+    TEXT 16,14,180,16,"A label"
+    FIELD 16,36,180,20,80,SELECTABLE|EDITABLE
+    BUTTON 30,80,70,24,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 120,80,70,24,"&Cancel",2,SELECTABLE|EXIT
+    RADIO 16,60,100,20,"One",3,SELECTABLE|RADIO_GROUP
+    RADIO 16,82,100,20,"Two",4
+END
+)";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    int rc = run_srsc(d.file("test.srs") + " --rsrc " + d.file("out.bin"));
+    ASSERT_EQ(rc, 0);
+
+    auto data = read_binary(d.file("out.bin"));
+    ASSERT_GT(data.size(), 0u);
+
+    int sres = find_sres(data, 1 /* RESTYPE_TREE */);
+    ASSERT_GE(sres, 0) << "no DIALOG data blob in the .rsrc output";
+
+    /* The payload: a count, then 40-byte objects (links, kind, flags, state, x, y, w, h, text, value). */
+    size_t payload = (size_t)sres + 16;
+    ASSERT_EQ(rd32(data, payload), 8u);
+
+    struct
+    {
+        uint16_t kind, flags;
+    } expected[] = {
+        {0, 0},                                 /* BOX */
+        {9, 0},                                 /* FRAME */
+        {1, 0},                                 /* TEXT */
+        {2, 0x01 | 0x08},                       /* FIELD: SELECTABLE|EDITABLE */
+        {3, 0x01 | 0x02 | 0x04},                /* BUTTON: SELECTABLE|DEFAULT|EXIT */
+        {3, 0x01 | 0x04},                       /* BUTTON: SELECTABLE|EXIT */
+        {5, 0x01 | 0x10},                       /* RADIO: SELECTABLE|RADIO_GROUP */
+        {5, 0x01},                              /* RADIO: no flags given, the statement's default */
+    };
+
+    for(size_t i = 0; i < 8; i++)
+    {
+        size_t obj = payload + 4 + i * 40;
+        EXPECT_EQ(rd16(data, obj + 6), expected[i].kind) << "object " << i << " kind";
+        EXPECT_EQ(rd16(data, obj + 8), expected[i].flags) << "object " << i << " flags";
+    }
+}
+
+TEST(Srsc, DialogBadFlags)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = R"(
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120
+    BUTTON 30,80,70,24,"&OK",1,SELECTABLE|NOPE
+END
+)";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    EXPECT_NE(run_srsc(d.file("test.srs") + " --rsrc " + d.file("out.bin")), 0);
+}
+
 } // namespace

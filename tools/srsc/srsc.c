@@ -40,11 +40,16 @@
  *   BEGIN
  *       BOX <x>,<y>,<w>,<h>
  *       TEXT <x>,<y>,<w>,<h>,"<label>"
- *       FIELD <x>,<y>,<w>,<h>,<max>
- *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>
- *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>
- *       RADIO <x>,<y>,<w>,<h>,"<label>",<command>
+ *       FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
+ *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+ *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+ *       RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+ *       FRAME <x>,<y>,<w>,<h>,"<label>"
  *   END
+ *
+ * <flags> is a '|'-separated list of SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN and
+ * FOCUS_FIRST; without it the statement's default flags apply (FIELD: SELECTABLE|EDITABLE, the
+ * buttons: SELECTABLE).
  *
  *   MENU <number>
  *   BEGIN
@@ -101,11 +106,15 @@ static const char *const restype_names[] = {
 #define OBJ_BUTTON 3
 #define OBJ_CHECK  4
 #define OBJ_RADIO  5
+#define OBJ_FRAME  9
 
-#define OBJ_FLAG_SELECTABLE  0x01
-#define OBJ_FLAG_DEFAULT     0x02
-#define OBJ_FLAG_EXIT        0x04
-#define OBJ_FLAG_EDITABLE    0x08
+#define OBJ_FLAG_SELECTABLE   0x01
+#define OBJ_FLAG_DEFAULT      0x02
+#define OBJ_FLAG_EXIT         0x04
+#define OBJ_FLAG_EDITABLE     0x08
+#define OBJ_FLAG_RADIO_GROUP  0x10
+#define OBJ_FLAG_HIDDEN       0x20
+#define OBJ_FLAG_FOCUS_FIRST  0x40
 #define OBJ_FLAG_SEPARATOR   0x80
 
 #define RSRC_OBJ_SIZE 40
@@ -284,6 +293,64 @@ static bool parse_string(char **p, char **out)
     return true;
 }
 
+/* The object flags a dialog statement can name, for its optional flags argument. */
+static const struct
+{
+    const char *name;
+    uint16_t    flag;
+} flag_names[] = {
+    {"SELECTABLE",  OBJ_FLAG_SELECTABLE},
+    {"DEFAULT",     OBJ_FLAG_DEFAULT},
+    {"EXIT",        OBJ_FLAG_EXIT},
+    {"EDITABLE",    OBJ_FLAG_EDITABLE},
+    {"RADIO_GROUP", OBJ_FLAG_RADIO_GROUP},
+    {"HIDDEN",      OBJ_FLAG_HIDDEN},
+    {"FOCUS_FIRST", OBJ_FLAG_FOCUS_FIRST},
+};
+
+/* Parses an optional ",NAME(|NAME)*" flags argument at @p p. Returns 1 when one was present and valid
+ * (the flags in @p flags, @p p past it), 0 when there is none, -1 when there is one but it is bad. */
+static int parse_flags(char **p, uint16_t *flags)
+{
+    char *q = skip_ws(*p);
+
+    if(*q != ',') return 0;
+
+    q++;
+    uint16_t f = 0;
+
+    for(;;)
+    {
+        q = skip_ws(q);
+        int matched = 0;
+
+        for(size_t i = 0; i < sizeof(flag_names) / sizeof(flag_names[0]); i++)
+        {
+            size_t len = strlen(flag_names[i].name);
+
+            if(strncmp(q, flag_names[i].name, len) == 0 && !isalnum((unsigned char)q[len]) && q[len] != '_')
+            {
+                f |= flag_names[i].flag;
+                q += len;
+                matched = 1;
+                break;
+            }
+        }
+
+        if(!matched) return -1;
+
+        q = skip_ws(q);
+
+        if(*q != '|') break;
+
+        q++;
+    }
+
+    *flags = f;
+    *p = q;
+    return 1;
+}
+
 static resource_entry *new_entry(script *s, entry_kind kind, uint32_t number)
 {
     resource_entry *e = calloc(1, sizeof(*e));
@@ -425,6 +492,25 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h) &&
                  parse_string(&p, &obj.text) && parse_uint(&p, &v);
             obj.value = v;
+        }
+        else if(strncmp(p, "FRAME", 5) == 0)
+        {
+            p += 5;
+            obj.kind = OBJ_FRAME;
+            ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h) &&
+                 parse_string(&p, &obj.text);
+        }
+
+        /* The optional flags argument, on the statements that take one. */
+        if(ok && obj.kind != OBJ_BOX && obj.kind != OBJ_TEXT && obj.kind != OBJ_FRAME)
+        {
+            uint16_t fl;
+            int      r = parse_flags(&p, &fl);
+
+            if(r < 0)
+                ok = false;
+            else if(r > 0)
+                obj.flags = fl;
         }
 
         if(!ok)

@@ -58,16 +58,21 @@ DIALOG <number>
 BEGIN
     BOX <x>,<y>,<w>,<h>
     TEXT <x>,<y>,<w>,<h>,"<label>"
-    FIELD <x>,<y>,<w>,<h>,<max>
-    BUTTON <x>,<y>,<w>,<h>,"<label>",<command>
-    CHECK <x>,<y>,<w>,<h>,"<label>",<command>
-    RADIO <x>,<y>,<w>,<h>,"<label>",<command>
+    FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
+    BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    FRAME <x>,<y>,<w>,<h>,"<label>"
 END
 ----
 
 A flat list of controls — a window's content. Positions and sizes are in pixels, relative to the dialog's origin.
 `<command>` is the value the dialog returns when the control is chosen. `FIELD`'s `<max>` is the longest text the
 field takes.
+
+`<flags>`, on `FIELD`, `BUTTON`, `CHECK` and `RADIO`, is an optional `|`-separated list of `SELECTABLE`,
+`DEFAULT`, `EXIT`, `EDITABLE`, `RADIO_GROUP`, `HIDDEN` and `FOCUS_FIRST`. Without it the statement's default
+applies: `FIELD` is `SELECTABLE|EDITABLE`, the buttons `SELECTABLE`.
 
 The controls:
 
@@ -78,7 +83,9 @@ The controls:
 |`FIELD` |An editable text field.
 |`BUTTON` |A push button. `&` marks the underlined letter.
 |`CHECK` |A check box.
-|`RADIO` |A radio button.
+|`RADIO` |A radio button. `RADIO_GROUP` starts a group.
+|`FRAME` |A frame round a group of controls, its label on the top line. The controls are its siblings in the
+flat list, positioned inside its rectangle.
 |===
 
 === MENU
