@@ -1951,8 +1951,28 @@ static bool window_event(host_program *p, const sap_event *e)
         case SAP_PART_RIGHT:
         case SAP_PART_PAGE_LEFT:
         case SAP_PART_PAGE_RIGHT:
-            queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, 0, 0, 0});
+        {
+            /* A scroll arrow or page click (D402): the host moves the bar itself, as a slider drag does,
+             * and tells the program the new first line. */
+            bool vertical = part == SAP_PART_UP || part == SAP_PART_DOWN || part == SAP_PART_PAGE_UP ||
+                            part == SAP_PART_PAGE_DOWN;
+            sap_scroll sc;
+
+            if(vertical ? sap_window_get_vscroll(w, &sc) : sap_window_get_hscroll(w, &sc))
+            {
+                int new_first = sap_scroll_step(sc, part);
+
+                if(vertical)
+                    sap_window_set_vscroll_pos(w, new_first);
+                else
+                    sap_window_set_hscroll_pos(w, new_first);
+
+                draw_desktop(p);
+                queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, new_first, 0, 0});
+            }
+
             return true;
+        }
 
         case SAP_PART_VSLIDER:
         case SAP_PART_HSLIDER:

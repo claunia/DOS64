@@ -322,6 +322,32 @@ int sap_window_slider_first(int track, sap_scroll s, int start)
     return (int)(((long long)start * (s.total - s.visible) + room / 2) / room);
 }
 
+int sap_scroll_step(sap_scroll s, sap_window_part part)
+{
+    int first = s.first;
+    int last  = s.total - s.visible;
+
+    if(last < 0) last = 0;
+
+    switch(part)
+    {
+        case SAP_PART_UP:        first--; break;
+        case SAP_PART_DOWN:      first++; break;
+        case SAP_PART_PAGE_UP:   first -= s.visible; break;
+        case SAP_PART_PAGE_DOWN: first += s.visible; break;
+        case SAP_PART_LEFT:      first--; break;
+        case SAP_PART_RIGHT:     first++; break;
+        case SAP_PART_PAGE_LEFT: first -= s.visible; break;
+        case SAP_PART_PAGE_RIGHT: first += s.visible; break;
+        default: return s.first;
+    }
+
+    if(first < 0) first = 0;
+    if(first > last) first = last;
+
+    return first;
+}
+
 /* ----- Window manager (D402). */
 
 sap_window *sap_window_at(int x, int y)

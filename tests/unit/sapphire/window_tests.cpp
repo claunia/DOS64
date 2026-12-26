@@ -619,6 +619,37 @@ TEST(SapphireWindow, SliderFirst)
     EXPECT_EQ(sap_window_slider_first(100, {10, 10, 0}, 50), 0);
 }
 
+TEST(SapphireWindow, ScrollStep)
+{
+    /* The arrows move one line. */
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_UP), 24);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_DOWN), 26);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_LEFT), 24);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_RIGHT), 26);
+
+    /* The page parts move a page. */
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_PAGE_UP), 0);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_PAGE_DOWN), 50);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_PAGE_LEFT), 0);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_PAGE_RIGHT), 50);
+
+    /* Clamped at both ends. */
+    EXPECT_EQ(sap_scroll_step({100, 50, 0}, SAP_PART_UP), 0);
+    EXPECT_EQ(sap_scroll_step({100, 50, 0}, SAP_PART_PAGE_UP), 0);
+    EXPECT_EQ(sap_scroll_step({100, 50, 50}, SAP_PART_DOWN), 50);
+    EXPECT_EQ(sap_scroll_step({100, 50, 50}, SAP_PART_PAGE_DOWN), 50);
+
+    /* Everything visible: nowhere to scroll. */
+    EXPECT_EQ(sap_scroll_step({10, 10, 0}, SAP_PART_DOWN), 0);
+    EXPECT_EQ(sap_scroll_step({10, 10, 0}, SAP_PART_PAGE_DOWN), 0);
+
+    /* Parts that are not scroll arrows leave the first line. */
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_VSLIDER), 25);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_HSLIDER), 25);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_TITLE), 25);
+    EXPECT_EQ(sap_scroll_step({100, 50, 25}, SAP_PART_NONE), 25);
+}
+
 TEST(SapphireWindow, SetTitleInfo)
 {
     WindowCleanup cleanup;

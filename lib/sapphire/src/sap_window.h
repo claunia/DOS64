@@ -161,6 +161,10 @@ extern "C"
     /** Where a scroll bar's slider is in a @p track pixels long, and how long it is. */
     void sap_window_slider(int track, sap_scroll s, int *start, int *length);
 
+    /** The first line a scroll bar shows after one of its parts is clicked: the arrows move one line, the
+     *  page parts a page, clamped to what the bar scrolls; any other part leaves it (D402). */
+    int sap_scroll_step(sap_scroll s, sap_window_part part);
+
     /* ----- Window drawing and management (D402). */
 
     /** The layout constants, in Sapphire pixels. */
