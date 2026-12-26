@@ -514,7 +514,7 @@ DIALOG 100
 BEGIN
     BOX 0,0,220,120,"Set Preferences"
     FRAME 8,6,204,40,"Group"
-    TEXT 16,14,180,16,"A label"
+    TEXT 16,14,180,16,"A label",42
     FIELD 16,36,180,20,80,SELECTABLE|EDITABLE
     BUTTON 30,80,70,24,"&OK",1,SELECTABLE|DEFAULT|EXIT
     BUTTON 120,80,70,24,"&Cancel",2,SELECTABLE|EXIT
@@ -557,6 +557,9 @@ END
         EXPECT_EQ(rd16(data, obj + 6), expected[i].kind) << "object " << i << " kind";
         EXPECT_EQ(rd16(data, obj + 8), expected[i].flags) << "object " << i << " flags";
     }
+
+    /* The text's optional value. */
+    EXPECT_EQ(rd32(data, payload + 4 + 2 * 40 + 24), 42u);
 
     /* The root box's label: a text offset into the payload, reading "Set Preferences". */
     uint32_t text_off = rd32(data, payload + 4 + 20);

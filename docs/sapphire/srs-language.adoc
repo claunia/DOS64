@@ -57,7 +57,7 @@ gives a string ID and its text. The IDs do not need to be in order; SRSC sorts t
 DIALOG <number>
 BEGIN
     BOX <x>,<y>,<w>,<h>[,"<label>"]
-    TEXT <x>,<y>,<w>,<h>,"<label>"
+    TEXT <x>,<y>,<w>,<h>,"<label>"[,<value>]
     FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
     BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
     CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
@@ -80,7 +80,8 @@ The controls:
 |===
 |`BOX` |A box that groups other objects; draws its fill and frame. The root box's optional label is the
 dialog's title.
-|`TEXT` |A label. `&` in the label marks the underlined letter.
+|`TEXT` |A label. `&` in the label marks the underlined letter. The optional value identifies the
+object when the program patches it.
 |`FIELD` |An editable text field.
 |`BUTTON` |A push button. `&` marks the underlined letter.
 |`CHECK` |A check box.

@@ -39,7 +39,7 @@
  *   DIALOG <number>
  *   BEGIN
  *       BOX <x>,<y>,<w>,<h>[,"<label>"]
- *       TEXT <x>,<y>,<w>,<h>,"<label>"
+ *       TEXT <x>,<y>,<w>,<h>,"<label>"[,<value>]
  *       FIELD <x>,<y>,<w>,<h>,<max>[,<flags>]
  *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
@@ -49,7 +49,7 @@
  *
  * <flags> is a '|'-separated list of SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN and
  * FOCUS_FIRST; without it the statement's default flags apply (FIELD: SELECTABLE|EDITABLE, the
- * buttons: SELECTABLE).
+ * buttons: SELECTABLE). TEXT's optional <value> identifies the object when the program patches it.
  *
  *   MENU <number>
  *   BEGIN
@@ -464,6 +464,17 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             obj.kind = OBJ_TEXT;
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h) &&
                  parse_string(&p, &obj.text);
+
+            /* An optional value, to identify the object when the program patches it. */
+            if(ok && *skip_ws(p) == ',')
+            {
+                uint32_t tv;
+
+                if(parse_uint(&p, &tv))
+                    obj.value = tv;
+                else
+                    ok = false;
+            }
         }
         else if(strncmp(p, "FIELD", 5) == 0)
         {
