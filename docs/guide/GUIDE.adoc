@@ -68,6 +68,8 @@ include::protecting.adoc[]
 
 include::memory.adoc[]
 
+include::power.adoc[]
+
 include::dos-programs.adoc[]
 
 include::virtual-machines.adoc[]

@@ -17,15 +17,15 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's chapter on memory and speed: DOS64's memory and the VDM's, MEM, the memory of DOS programs, the
-// disk cache with SMARTDRV, RAM disks, POWER and PMSET, and SYSINFO's pages and benchmarks.
+// disk cache with SMARTDRV, RAM disks, and SYSINFO's pages and benchmarks.
 
 [[memory]]
 == Memory and Speed
 
 indexterm:[memory]
 This chapter tells how DOS64 uses your computer's memory and how to see it, how to give DOS programs the kinds of
-memory they need, how to make your disks faster with the disk cache and a RAM disk, how DOS64 saves power, and how to
-look at your computer and measure its speed with SYSINFO.
+memory they need, how to make your disks faster with the disk cache and a RAM disk, and how to look at your computer and
+measure its speed with SYSINFO. How DOS64 saves power is in <<power>>.
 
 [cols="1,1",options="header"]
 |===
@@ -34,7 +34,6 @@ look at your computer and measure its speed with SYSINFO.
 |See how much memory is used and free, and by what |<<memory-mem>>
 |Give DOS programs expanded, extended or upper memory |<<memory-dos>>
 |Make your disks faster |<<memory-cache>> and <<memory-ramdisk>>
-|Save power, or give a slow program its speed back |<<memory-power>>
 |See what your computer has, and measure its speed |<<memory-sysinfo>>
 |===
 
@@ -387,106 +386,6 @@ its other settings.
 CAUTION: Copy what you want to keep from the RAM disk to another disk before you turn off or restart the computer.
 
 TIP: Defragmenting a hard disk also makes it faster. The chapter on managing disks tells how to use DEFRAG.
-
-[[memory-power]]
-=== Saving Power
-
-indexterm:[POWER]indexterm:[power management]
-Whenever a program waits for a key, for time to pass or for a device, DOS64 halts the processor until something
-happens, which saves power and keeps the processor cool. Some programs, such as many games and editors, do not wait:
-they keep asking whether a key was pressed, again and again, and so keep the processor busy. POWER sets how DOS64
-deals with them.
-
-==== Seeing the Power State
-
-To see the setting and the state of the power, type:
-
-----
-C:\>POWER
-Setting:   ADV:REG
-Processor: idle 97% of the time since DOS64 started
-AC line:   no AC adapter tells
-Batteries: none
-----
-
-The lines are:
-
-* *Setting*: the setting in effect.
-* *Processor*: how much of the time the processor was halted since DOS64 started, and, when it has happened, how many
-times a program that kept asking was halted.
-* *AC line*: whether the computer is on mains power or on batteries, when it tells.
-* *Batteries*: for a portable computer, each battery: whether it is charging, its charge and the time it has left or
-needs to be full, and how much of its first capacity it still holds.
-
-A desktop computer, and a virtual machine, have no batteries.
-
-==== Choosing How Much Power to Save
-
-DOS64 starts with the setting `ADV:REG`: a program that keeps asking for a key or the time, and finds none, is halted
-until the next key, mouse movement or tick of the clock. A program that does any other work is never slowed down.
-
-To change the setting:
-
-. Type `POWER` with the setting:
-+
-[cols="1,3"]
-|===
-|`POWER ADV:MAX` |Halts such programs at once: saves the most power, for working on batteries.
-|`POWER ADV:REG` |Halts them soon. The setting DOS64 starts with.
-|`POWER ADV:MIN` |Halts them later, for programs that run too slowly with `ADV:REG`.
-|`POWER STD` |Halts only programs that wait; those that keep asking run on.
-|===
-+
-POWER shows the new setting and the state.
-
-If a program, often a game, runs too slowly or jerkily, type `POWER ADV:MIN`, or `POWER STD` if that is not enough,
-before you run it. The setting lasts until DOS64 restarts; put the POWER line in AUTOEXEC.BAT to have it at every
-start.
-
-==== Turning Off the Disks, the Monitor and the Computer When Unused
-
-indexterm:[PMSET]indexterm:[POWERSAVE]indexterm:[monitor,turning off]indexterm:[disks,stopping]
-DOS64 can stop the disks' motors, turn the screen black, and switch the computer off when you have not used it for a
-while. PMSET sets after how many minutes each happens, or that it never does, which is how DOS64 starts.
-
-To see the times, type:
-
-----
-C:\>PMSET
-Disks stop after:    10 minutes
-Monitor off after:   5 minutes
-Sleep after:         never (this computer cannot sleep)
-Switch off after:    never
-Last key or mouse:   less than a minute ago
-----
-
-To change them:
-
-. Type `PMSET` with the times you want to change, in minutes from 1 to 1440, or `OFF` for never:
-+
-[cols="1,3"]
-|===
-|`PMSET /DISK:10` |Stops a disk's motor 10 minutes after it was last read or written. The next read or write starts
-it again, after a pause of a few seconds while it spins up.
-|`PMSET /MONITOR:5` |Turns the screen black after 5 minutes without a key or the mouse. Press a key or move the mouse
-to see it again: the key you press is not typed.
-|`PMSET /OFF:120` |Switches the computer off after two hours without a key, the mouse or a disk. The files are closed
-first, and the programs that run are ended.
-|`PMSET /MONITOR:OFF` |Keeps the screen on.
-|===
-+
-PMSET shows the new times.
-
-The times apply at once, and PMSET writes them to CONFIG.SYS, in a POWERSAVE line, so that they apply at every start.
-CONFIGURE offers them too, in its System category, on the Power management page.
-
-A disk being read or written keeps the computer on, so that a long copy is not cut short, but not the screen: a
-program that only shows something, such as a demo, does not keep the screen on, while a program in a graphics mode
-that draws on the display itself, as the DOS programs of the VDM do, keeps it from going black. The disks stopped are
-those on SATA controllers and USB disks.
-
-`/SLEEP:` sets the minutes until the computer goes to sleep, keeping what is in memory while it uses almost no power.
-DOS64 cannot put computers to sleep yet, so PMSET answers it with "This computer cannot sleep." and changes nothing.
 
 [[memory-sysinfo]]
 === Looking at Your Computer with SYSINFO

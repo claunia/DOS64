@@ -36,7 +36,7 @@ The book has two parts, three appendices and an index.
 Part 1, Using DOS64, covers the tasks of every day: installing DOS64 and starting it for the first time, DOS's
 concepts, configuring your system, managing disks and partitioning a hard disk, working with COMMAND.COM, its batch
 programs, its redirection and its editing keys, the text editor, connecting computers through the network, protecting
-your data, memory and speed, running the DOS programs you already have, and troubleshooting.
+your data, memory and speed, power management, running the DOS programs you already have, and troubleshooting.
 
 Part 2, Using the Optional Tools, covers the programs that you may install with DOS64 or later: MAXVIEW, the packages,
 sound, REXX, and the programming tools of the SDK.

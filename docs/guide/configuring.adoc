@@ -249,7 +249,7 @@ writes on the screen (`BREAK=OFF`).
 |`MOUSE` |How fast the mouse moves the pointer.
 |`NUMLOCK` |Whether Num Lock is on or off when DOS64 starts.
 |`POWERSAVE` |When the disks stop, the screen turns black and the computer switches off, after minutes without use.
-See the chapter on memory and speed.
+See <<power-unused>>.
 |`RTC` |Whether the computer's clock holds local time or UTC. See <<config-clock>>.
 |`SET` |Puts a variable in the environment, for AUTOEXEC.BAT and every program.
 |`SHELL` |The command interpreter, and its options.
