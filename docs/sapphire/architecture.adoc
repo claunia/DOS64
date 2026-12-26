@@ -57,6 +57,44 @@ program's `app_main()` with the host's function table.
 Accessories are always loaded from the Sapphire directory and are offered in every program's menu. They run in a
 window of their own.
 
+=== Several programs at once
+
+Every program runs as its own coroutine: the host starts it on a C11 thread (DOS64 fibers, D253), and the
+coroutines interleave by yielding — `thrd_sleep` of a millisecond in the host's wait, never a syscall that blocks
+them all. The host keeps the registry of the running programs, eldest first, and reaps the ones that end: it
+joins their thread, destroys their windows, unloads their image and asks the rest to redraw what they covered.
+When no program is left, SAPPHIRE restores the video mode and exits.
+
+A program starts another with `sap_exec`: the host loads the image, gives it the same display and its own state,
+and returns without waiting; the new program runs as its own coroutine from its next turn. A program that runs an
+accessory waits for it on its own coroutine, as the nested run did; while blocked it cannot process events, so
+the router sends events past it to the accessory, and takes them back when the accessory ends.
+
+==== Where the input goes
+
+Each hardware event is routed to the one program it is for, by priority: a modal dialog captures everything; an
+active drag or open menu keeps its program; a key goes to the top window's owner; the mouse in the menu bar strip
+goes to the program whose bar shows; the mouse over a window goes to its owner; anything else goes to the
+desktop's program — the eldest one not blocked waiting for another. A blocked program's capture, bar and windows
+do not hold an event.
+
+==== Who draws what
+
+The host draws the desktop background, the window frames, the menu bar strip and the dialog chrome; each program
+draws only its own windows' contents, in answer to `SAP_EVENT_REDRAW`. A desktop repaint covers every content
+area, so it ends by asking every program for one coalesced redraw of the whole screen — a redraw already waiting
+merges its rectangle, so a repaint storm cannot fill the 16-event queue and drop the events that matter — and by
+putting the menu bar back, the strip being the host's territory.
+
+A program draws clipped to its own window's content area, which the windows above it cover. When it flushes, the
+host draws back what they covered — their frames at once, their content on a redraw to their owners — so the
+z-order holds whatever order the coroutines draw in. A program drawing to the whole screen, with no draw target,
+takes the screen over.
+
+Windows are moved and sized by dragging their title or size box: the dragged window is drawn half translucent
+and settles with a decaying wobble; moving dialogs stay opaque and only wobble. The close box sends
+`SAP_EVENT_CLOSED`; Alt+F4 closes, Alt+F5 zooms, Alt+arrows move and Alt+Shift+arrows size the top window.
+
 === The system theme
 
 One theme is chosen for the whole of DOS64, and every Sapphire program draws with it: a `sap_theme` of seventeen
