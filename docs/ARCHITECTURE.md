@@ -5001,7 +5001,8 @@ was called with A: from B: and B: from A: and DOS's line did not show.
 
 2026-12-21. Amended 2026-12-25: outline fonts render through FreeType (FTL license, vendored in
 `third_party/freetype`) with the font's hinting bytecode run (interpreter v35), linked into SAPPHIRE.EXE
-and the host tests only, never into the bindings programs link. D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
+and the host tests only, never into the bindings programs link. Amended 2026-12-26: the themes are the system
+theme as built, kept once in SAPPHIRE.INI and read again at every program start (Themes below). D251 gives Sapphire what GEM's VDI and AES did, but DOS64 does not have their limits: the loader leaves
 the kernel a GOP framebuffer of 32 bits a pixel, often 1920x1080 or 3840x2160, that cannot change mode (D012, D076).
 VGA's 640x480 in 16 colours, which MAXVIEW draws in, is a surface the kernel scales by the largest whole number that
 fits: on a 30" 3840x2160 display, 147 pixels an inch, a pixel becomes a block of 4x4, 0.7 mm wide, where a 14" VGA
@@ -5043,8 +5044,16 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 - **Icons:** GEM's icons were one colour on a mask. Sapphire's are in colour with alpha, in several sizes, the
   nearest drawn and the others scaled; a GEM icon, as the `.RSC` converter brings it, is one of them, in two colours.
 - **Themes:** MAXVIEW's colour schemes, GEM's palette with DR DOS 6's eight colour sets, its fills and its frames,
-  become Sapphire's themes, one chosen for the whole of DOS64 and used by every program, in CONFIGURE and in MAXVIEW's
-  Color Schemes dialog. A theme may give any colour, not only GEM's 16.
+  became Sapphire's themes, and there is one theme for the whole of DOS64, used by every program: a `sap_theme` of
+  seventeen true colours, text, paper, mnemonic, highlight and shadow and the foreground and background of the
+  desktop, the face, the title bar, the inactive title bar, the info line and the scrollbar track, with six GEM
+  dither patterns; a theme may give any colour, not only GEM's 16. Ten presets are built in, the default, FreeGEM's
+  classic look and DR DOS 6's eight colour sets, and the theme is kept once in `SAPPHIRE.INI` (`Theme=` a preset's
+  name, or `Custom` with the `Theme.*` keys that give each colour as RRGGBB and each filled part as foreground,
+  background and pattern), read by SAPPHIRE at start-up and again at every program start, so a change applies to
+  the next program. MAXVIEW's Color Schemes dialog chooses a preset and sets it live through the host API, which
+  persists it to the file; CONFIGURE's Sapphire theme pages edit a custom theme's colours. MAXVIEW itself draws
+  with the system theme like any other program and keeps no colour scheme of its own.
 
 ### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
 
