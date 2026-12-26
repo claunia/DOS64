@@ -2962,7 +2962,7 @@ Wanted someday, not scheduled in any milestone.
 - [ ] CMake's libarchive off its POSIX layer (D111): `apps/cmake/patches/0005-dos64-libarchive.patch` gives it
       `open()`, `stat()`, `unlink()` and the like on DOS64's calls (D127), which AGENTS.md does not allow; libarchive's
       code calls DOS64's API in DOS64 sections, as its Windows port has its own, and the layer goes
-- [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
+- [x] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
       in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
       reading it
 - [ ] An icon for each of DOS64's own programs, in that section of its executable
