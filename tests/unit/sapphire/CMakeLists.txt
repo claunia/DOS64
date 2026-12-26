@@ -44,3 +44,8 @@ dos64_add_unit_test(alert_tests SOURCES alert_tests.cpp
                     LIBRARIES dos64_sapphire)
 target_include_directories(alert_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+
+# The host's clipboard store: clipboard.c's offer, enumeration and get.
+dos64_add_unit_test(clipboard_tests SOURCES clipboard_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/clipboard.c")
+target_include_directories(clipboard_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")

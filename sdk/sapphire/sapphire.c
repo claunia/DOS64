@@ -535,3 +535,33 @@ bool sap_theme_preset(sap_handle *h, int index, sap_theme *theme)
     if(!h || !h->api->theme_preset) return false;
     return h->api->theme_preset(h->api->ctx, index, theme);
 }
+
+void sap_clipboard_clear(sap_handle *h)
+{
+    if(!h || !h->api->clipboard_clear) return;
+    h->api->clipboard_clear(h->api->ctx);
+}
+
+bool sap_clipboard_offer(sap_handle *h, const char *name, const void *data, int size)
+{
+    if(!h || !h->api->clipboard_offer) return false;
+    return h->api->clipboard_offer(h->api->ctx, name, data, size);
+}
+
+int sap_clipboard_count(sap_handle *h)
+{
+    if(!h || !h->api->clipboard_count) return 0;
+    return h->api->clipboard_count(h->api->ctx);
+}
+
+const char *sap_clipboard_name(sap_handle *h, int index)
+{
+    if(!h || !h->api->clipboard_name) return NULL;
+    return h->api->clipboard_name(h->api->ctx, index);
+}
+
+int sap_clipboard_get(sap_handle *h, const char *name, void *buffer, int size)
+{
+    if(!h || !h->api->clipboard_get) return 0;
+    return h->api->clipboard_get(h->api->ctx, name, buffer, size);
+}

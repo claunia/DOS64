@@ -35,6 +35,7 @@
 #include <sapphire/sapphire.h>
 
 #include "alert.h"
+#include "clipboard.h"
 #include "host.h"
 
 /* The host's alert icon ids must stay the SDK's SAP_ICON_*, or a program's icon draws as another. */
@@ -432,6 +433,38 @@ static bool api_theme_preset(void *ctx, int index, sap_theme *theme)
     return host_theme_preset(index, theme);
 }
 
+/* ----- The clipboard (D402): one store for every program, so the wrappers ignore the context. */
+
+static void api_clipboard_clear(void *ctx)
+{
+    (void)ctx;
+    host_clipboard_clear();
+}
+
+static bool api_clipboard_offer(void *ctx, const char *name, const void *data, int size)
+{
+    (void)ctx;
+    return host_clipboard_offer(name, data, size);
+}
+
+static int api_clipboard_count(void *ctx)
+{
+    (void)ctx;
+    return host_clipboard_count();
+}
+
+static const char *api_clipboard_name(void *ctx, int index)
+{
+    (void)ctx;
+    return host_clipboard_name(index);
+}
+
+static int api_clipboard_get(void *ctx, const char *name, void *buffer, int size)
+{
+    (void)ctx;
+    return host_clipboard_get(name, buffer, size);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -518,4 +551,10 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->theme_preset_count = api_theme_preset_count;
     api->theme_preset_name  = api_theme_preset_name;
     api->theme_preset       = api_theme_preset;
+
+    api->clipboard_clear = api_clipboard_clear;
+    api->clipboard_offer = api_clipboard_offer;
+    api->clipboard_count = api_clipboard_count;
+    api->clipboard_name  = api_clipboard_name;
+    api->clipboard_get   = api_clipboard_get;
 }

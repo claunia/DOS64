@@ -36,6 +36,7 @@
 
 #include <sapphire/sapphire.h>
 
+#include "clipboard.h"
 #include "host.h"
 
 extern "C" void host_api_init(sap_host_api *api, void *ctx);
@@ -557,6 +558,40 @@ bool host_theme_preset(int index, void *theme)
     g_call.ints = {index};
     g_call.ptrs = {theme};
     return g_return_int != 0;
+}
+
+void host_clipboard_clear(void)
+{
+    record("host_clipboard_clear", nullptr);
+}
+
+bool host_clipboard_offer(const char *name, const void *data, int size)
+{
+    record("host_clipboard_offer", nullptr);
+    g_call.ptrs = {name, data};
+    g_call.ints = {size};
+    return g_return_int != 0;
+}
+
+int host_clipboard_count(void)
+{
+    record("host_clipboard_count", nullptr);
+    return g_return_int;
+}
+
+const char *host_clipboard_name(int index)
+{
+    record("host_clipboard_name", nullptr);
+    g_call.ints = {index};
+    return g_return_string;
+}
+
+int host_clipboard_get(const char *name, void *buffer, int size)
+{
+    record("host_clipboard_get", nullptr);
+    g_call.ptrs = {name, buffer};
+    g_call.ints = {size};
+    return g_return_int;
 }
 
 }  // extern "C"
@@ -1181,6 +1216,48 @@ TEST_F(HostApiTest, ScreenComesBackAsASurface)
     EXPECT_EQ(api.draw_screen(api.ctx), (sap_surface *)0x222);
     EXPECT_EQ(g_call.name, "host_draw_screen");
     EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+}
+
+TEST_F(HostApiTest, ClipboardClearEmptiesTheStore)
+{
+    api.clipboard_clear(api.ctx);
+    EXPECT_EQ(g_call.name, "host_clipboard_clear");
+}
+
+TEST_F(HostApiTest, ClipboardOfferPassesNameDataAndSizeThrough)
+{
+    const char data[4] = {1, 2, 3, 4};
+
+    g_return_int = 1;
+    EXPECT_TRUE(api.clipboard_offer(api.ctx, "text/plain", data, 4));
+    EXPECT_EQ(g_call.name, "host_clipboard_offer");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "text/plain");
+    EXPECT_EQ(g_call.ptrs[1], (const void *)data);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{4}));
+}
+
+TEST_F(HostApiTest, ClipboardCountAndNameEnumerateTheFormats)
+{
+    g_return_int = 2;
+    EXPECT_EQ(api.clipboard_count(api.ctx), 2);
+    EXPECT_EQ(g_call.name, "host_clipboard_count");
+
+    g_return_string = "text/html";
+    EXPECT_STREQ(api.clipboard_name(api.ctx, 1), "text/html");
+    EXPECT_EQ(g_call.name, "host_clipboard_name");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{1}));
+}
+
+TEST_F(HostApiTest, ClipboardGetPassesNameBufferAndSizeThrough)
+{
+    char buffer[8];
+
+    g_return_int = 11;
+    EXPECT_EQ(api.clipboard_get(api.ctx, "text/plain", buffer, sizeof(buffer)), 11);
+    EXPECT_EQ(g_call.name, "host_clipboard_get");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "text/plain");
+    EXPECT_EQ(g_call.ptrs[1], (void *)buffer);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(buffer)}));
 }
 
 }  // namespace

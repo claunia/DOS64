@@ -359,6 +359,28 @@ extern "C"
         /** Gives @p theme preset @p index's colours and patterns, written into the program's memory (D403);
          *  false when out of range. */
         bool (*theme_preset)(void *ctx, int index, sap_theme *theme);
+
+        /* ----- The clipboard (D402), appended so older programs' tables keep their layout. */
+
+        /** Empties the clipboard. A copy starts with this, then offers its formats. */
+        void (*clipboard_clear)(void *ctx);
+
+        /** Offers @p size bytes of @p data under the format @p name (MIME-style, as "text/plain"), copied
+         *  into the host's store: a format of the same name is replaced, a new one appended while the
+         *  clipboard has room (8 formats, 64 KB each). False when the name or size is bad, the clipboard
+         *  is full, or memory runs out. */
+        bool (*clipboard_offer)(void *ctx, const char *name, const void *data, int size);
+
+        /** The number of formats the clipboard holds. */
+        int (*clipboard_count)(void *ctx);
+
+        /** Format @p index's name, in offer order, or NULL when out of range. */
+        const char *(*clipboard_name)(void *ctx, int index);
+
+        /** The named format's full size in bytes, 0 when not offered (names match without case). Copies up
+         *  to @p size bytes into @p buffer when it is not NULL; the return is always the full size, so a
+         *  caller sizes its buffer with a first call of NULL, 0. */
+        int (*clipboard_get)(void *ctx, const char *name, void *buffer, int size);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
