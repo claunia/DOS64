@@ -84,4 +84,16 @@ BEGIN
 58 "Track foreground" ; CP_STR_COLOUR_TRACK_FG
 59 "Track background" ; CP_STR_COLOUR_TRACK_BG
 60 "The theme changed, but SAPPHIRE.INI\ncould not be written." ; CP_STR_THEME_SAVE_FAILED
+61 "Display pixels per Sapphire pixel." ; CP_STR_DISPLAY_SCALE_LINE1
+62 "0 chooses the scale automatically." ; CP_STR_DISPLAY_SCALE_LINE2
+63 "Changes take effect when SAPPHIRE starts again." ; CP_STR_DISPLAY_SCALE_LINE3
+64 "Scale:" ; CP_STR_DISPLAY_SCALE_LABEL
+65 "&Automatic (0)" ; CP_STR_DISPLAY_SCALE_AUTO
+66 "&1 display pixel" ; CP_STR_DISPLAY_SCALE_1
+67 "&2 display pixels" ; CP_STR_DISPLAY_SCALE_2
+68 "&3 display pixels" ; CP_STR_DISPLAY_SCALE_3
+69 "&4 display pixels" ; CP_STR_DISPLAY_SCALE_4
+70 "Current value (%d)" ; CP_STR_DISPLAY_SCALE_CUSTOM
+71 "Scale sets display pixels per Sapphire pixel.\n0 chooses automatically; positive values are used directly.\nRestart SAPPHIRE after changing it." ; CP_STR_DISPLAY_HELP
+72 "SAPPHIRE.INI could not be written." ; CP_STR_DISPLAY_SAVE_FAILED
 END

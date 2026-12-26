@@ -100,7 +100,19 @@ extern "C"
         CP_STR_COLOUR_INFO_BG      = 57,
         CP_STR_COLOUR_TRACK_FG     = 58,
         CP_STR_COLOUR_TRACK_BG     = 59,
-        CP_STR_THEME_SAVE_FAILED   = 60,
+        CP_STR_THEME_SAVE_FAILED    = 60,
+        CP_STR_DISPLAY_SCALE_LINE1  = 61,
+        CP_STR_DISPLAY_SCALE_LINE2  = 62,
+        CP_STR_DISPLAY_SCALE_LINE3  = 63,
+        CP_STR_DISPLAY_SCALE_LABEL  = 64,
+        CP_STR_DISPLAY_SCALE_AUTO   = 65,
+        CP_STR_DISPLAY_SCALE_1      = 66,
+        CP_STR_DISPLAY_SCALE_2      = 67,
+        CP_STR_DISPLAY_SCALE_3      = 68,
+        CP_STR_DISPLAY_SCALE_4      = 69,
+        CP_STR_DISPLAY_SCALE_CUSTOM = 70,
+        CP_STR_DISPLAY_HELP         = 71,
+        CP_STR_DISPLAY_SAVE_FAILED  = 72,
 
         CP_STR_COUNT /**< The number of slots of cp_strings. */
     };

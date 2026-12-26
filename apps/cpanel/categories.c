@@ -25,6 +25,7 @@
  */
 
 #include "cpanel.h"
+#include "display.h"
 #include "theme.h"
 
 #define CP_CATEGORY(name) {.name_id = (name), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
@@ -59,5 +60,17 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .apply     = cp_theme_apply,
                              .open      = cp_theme_open,
                              },
-    [CP_CATEGORY_DISPLAY] = CP_CATEGORY(CP_STR_CATEGORY_DISPLAY),
+    [CP_CATEGORY_DISPLAY] =
+        {
+                             .name_id   = CP_STR_CATEGORY_DISPLAY,
+                             .tab_count = 1,
+                             .w         = 480,
+                             .h         = 280,
+                             .help_id   = CP_STR_DISPLAY_HELP,
+                             .ctx       = &display_state,
+                             .build     = cp_display_build,
+                             .sync      = cp_display_sync,
+                             .apply     = cp_display_apply,
+                             .open      = cp_display_open,
+                             },
 };

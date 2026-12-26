@@ -10,7 +10,8 @@ C:\DOS64\SAPPHIRE, beside MAXVIEW.APP. Sapphire runs it in a window of
 its own over the desktop.
 
 The main window presents the settings categories as icons. A click
-selects a category's icon. Double-click Theme to open its dialog.
+selects a category's icon. Double-click Theme or Display to open its
+dialog.
 
 The Preset tab chooses a built-in colour scheme. The other three tabs
 edit the theme's seventeen colours as six hex digits, RRGGBB; changing
@@ -20,5 +21,11 @@ colour groups without changing the system theme.
 OK applies the theme to every open Sapphire program at once and saves
 it in SAPPHIRE.INI. Cancel leaves the theme unchanged. Help explains
 the category.
+
+Display's Scale choice gives the display pixels each Sapphire pixel
+uses. Automatic (0) chooses the scale from the display's size and its
+EDID; the other choices use that many pixels directly. A change takes
+effect the next time SAPPHIRE starts: end its programs and start it
+again. OK saves the choice in SAPPHIRE.INI; Cancel leaves it unchanged.
 
 Related: <SAPPHIRE>, <MAXVIEW>, <CONFIGURE>

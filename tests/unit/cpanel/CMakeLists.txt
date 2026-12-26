@@ -23,3 +23,6 @@ set(cpanel "${PROJECT_SOURCE_DIR}/apps/cpanel")
 # cpanel.srs's STRINGTABLE 1 against strings.h's CP_STR_* values, named in trailing comments on both sides.
 dos64_add_unit_test(cpanel_strings_tests SOURCES strings_tests.cpp)
 target_compile_definitions(cpanel_strings_tests PRIVATE CPANEL_DIR="${cpanel}")
+
+# SAPPHIRE.INI's Scale key: the host parser's exact semantics and the writer's byte preservation.
+dos64_add_unit_test(cpanel_settings_tests SOURCES settings_tests.cpp "${cpanel}/settings.c")

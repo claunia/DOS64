@@ -13506,6 +13506,7 @@ Sapphire has no tab control. A category's tabs are therefore modal re-entry: a t
 `sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds
 the flat tree for the new tab and runs the dialog again. OK syncs the current tab and applies the category's state;
 Cancel and Escape do not apply it. Theme acceptance calls `sap_theme_set()`, whose D408 broadcast changes every open
-program immediately. Display's scale still needs a restart, as D408 records. CONFIGURE loses its theme pages and
-keeps only a Scale page while the categories move to CPANEL one at a time; the roadmap's umbrella item stays open
-until the mirror is complete.
+program immediately. Display's Scale page uses SAPPHIRE.EXE's exact key recognition and value semantics, removes every
+recognized duplicate and preserves the file's other bytes; the new scale takes effect at the next SAPPHIRE start, as
+D408 records. CONFIGURE loses its theme pages and keeps only a Scale page while the categories move to CPANEL one at a
+time; the roadmap's umbrella item stays open until the mirror is complete.
