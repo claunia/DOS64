@@ -8,6 +8,20 @@ and `DOS64_IMAGE_DEV`, both on by default); `BUILD` names another build director
 use, such as the main checkout's when a worktree was configured without LLVM. The samples' sources come from the tree
 the script is in, put in `\DEV\SAMPLES` over those staged.
 
+## Every sample: `all.sh`
+
+```sh
+tests/lemu/m33-samples/all.sh
+```
+
+First, on the host, every directory of `sdk/samples` must have an output in the MAKEFILE's `all` and in `build.ninja`'s
+`all`. Then it boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT`, in `\DEV\SAMPLES` after
+`DEVVARS`, runs `MAKE CLEAN` and `MAKE`, which must build every output, `MAKE` again, which must have nothing to do,
+`NINJA -t clean` and `NINJA`, which must build every output, and `NINJA` again, which must have no work to do; the log
+must hold no warning and no error. Last, it runs the six sections' scripts below in turn, which run each sample and
+check it. It prints a line for each check and each section and exits with the number that failed. `SECTIONS` chooses
+the sections (empty for none). It needs a build with `DOS64_BUILD_LLVM`.
+
 ## Programs, files and the system: `progs.sh`
 
 ```sh
