@@ -1,0 +1,45 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+DPMS's icon: the processor's protected mode, kept by DOS64's DPMI host.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#2f6fd6"/><stop offset="1" stop-color="#143c8a"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#5a6474"/><stop offset="1" stop-color="#151a22"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#fff3a0"/><stop offset="0.5" stop-color="#ffc928"/><stop offset="1" stop-color="#d98e00"/></linearGradient>
+</defs>
+<path d="M16 1.5L28.5 5.5V15C28.5 22.5 23 27.5 16 30.5C9 27.5 3.5 22.5 3.5 15V5.5z" fill="url(#g1)" stroke="#0b2457" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M16 3.4L5.3 6.9V15C5.3 21.2 10 25.8 16 28.5z" fill="#ffffff" opacity="0.22"/>
+<rect x="12.2" y="7.6" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="12.2" y="21.8" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="7.6" y="12.2" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="21.8" y="12.2" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="15.1" y="7.6" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="15.1" y="21.8" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="7.6" y="15.1" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="21.8" y="15.1" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="18" y="7.6" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="18" y="21.8" width="1.6" height="2.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="7.6" y="18" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="21.8" y="18" width="2.6" height="1.6" fill="#f4f6f9" stroke="#39414d" stroke-width="0.4"/>
+<rect x="9.8" y="9.8" width="12.4" height="12.4" rx="1.2" fill="url(#g2)" stroke="#05070a" stroke-width="0.9"/>
+<rect x="12.5" y="12.5" width="7" height="7" rx="0.6" fill="url(#g3)" stroke="#7a4a00" stroke-width="0.6"/>
+<circle cx="11.5" cy="11.5" r="0.6" fill="#58e03a"/>
+</svg>

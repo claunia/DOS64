@@ -1,0 +1,40 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+JOYSTICK's icon: a joystick with its buttons.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#6b7686"/><stop offset="0.5" stop-color="#3a4350"/><stop offset="1" stop-color="#1d2228"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#4a5261"/><stop offset="1" stop-color="#1d2228"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#5a6270"/><stop offset="1" stop-color="#23282f"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="0.5" stop-color="#9aa3b0"/><stop offset="1" stop-color="#5d6675"/></linearGradient>
+<radialGradient id="g5" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffc0b0"/><stop offset="0.5" stop-color="#f04a32"/><stop offset="1" stop-color="#a81408"/></radialGradient>
+<radialGradient id="g6" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff7a8"/><stop offset="0.5" stop-color="#ffd93b"/><stop offset="1" stop-color="#e8a800"/></radialGradient>
+<radialGradient id="g7" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></radialGradient>
+</defs>
+<rect x="2.5" y="22.5" width="27" height="8" rx="2.5" fill="url(#g1)" stroke="#05070a" stroke-width="1.2"/>
+<ellipse cx="16" cy="22.6" rx="9" ry="3" fill="url(#g2)" stroke="#05070a" stroke-width="1"/>
+<path d="M12.2 22.8L14.3 16.5H17.7L19.8 22.8z" fill="url(#g3)" stroke="#05070a" stroke-width="0.9" stroke-linejoin="round"/>
+<rect x="14.6" y="8" width="2.8" height="9.5" fill="url(#g4)" stroke="#20262f" stroke-width="0.8"/>
+<circle cx="16" cy="6.8" r="5.5" fill="url(#g5)" stroke="#5c0903" stroke-width="1"/>
+<path d="M12.9 5A3.6 3.6 0 0 1 15 3.2" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+<circle cx="6.8" cy="26.3" r="2" fill="url(#g6)" stroke="#8a5a00" stroke-width="0.7"/>
+<circle cx="25.2" cy="26.3" r="2" fill="url(#g7)" stroke="#14560b" stroke-width="0.7"/>
+</svg>

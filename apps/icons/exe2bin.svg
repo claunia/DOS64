@@ -1,0 +1,58 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+EXE2BIN's icon: a program turned into its plain binary.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f1"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#b8c1cd"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="1" stop-color="#3f84e5"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#2a3a2e"/><stop offset="1" stop-color="#0c160f"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+</defs>
+<g transform="translate(0.5 1)"><path d="M.5 .5H10.5L14.5 4.5V18.5H.5z" fill="url(#g1)" stroke="#566070" stroke-width="1" stroke-linejoin="round"/><path d="M10.5 .5V4.5H14.5z" fill="url(#g2)" stroke="#566070" stroke-width="0.8" stroke-linejoin="round"/></g>
+<rect x="2.5" y="6.5" width="8" height="3.4" rx="0.4" fill="url(#g3)" stroke="#0f2f6b" stroke-width="0.5"/>
+<circle cx="4" cy="8.2" r="0.6" fill="#ffffff"/>
+<rect x="2.5" y="11.4" width="10.5" height="1.1" fill="#8fa0b8"/>
+<rect x="2.5" y="14" width="10.5" height="1.1" fill="#8fa0b8"/>
+<rect x="2.5" y="16.6" width="7" height="1.1" fill="#8fa0b8"/>
+<path d="M16.5 12.5H30.5V30.5H16.5z" fill="url(#g4)" stroke="#05070a" stroke-width="1" stroke-linejoin="round"/>
+<path d="M19 14.4v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="21.3" cy="15.5" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<path d="M23.6 14.4v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25.9 14.4v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="28.2" cy="15.5" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<ellipse cx="19" cy="19.1" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<path d="M21.3 18v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M23.6 18v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="25.9" cy="19.1" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<path d="M28.2 18v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M19 21.6v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21.3 21.6v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="23.6" cy="22.7" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<path d="M25.9 21.6v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="28.2" cy="22.7" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<ellipse cx="19" cy="26.3" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<ellipse cx="21.3" cy="26.3" rx="0.75" ry="1.1" fill="none" stroke="#b6ff8a" stroke-width="0.6"/>
+<path d="M23.6 25.2v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25.9 25.2v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.2 25.2v2.2" fill="none" stroke="#58e03a" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M20.93 3.44 L21.34 3.59 L21.74 3.74 L22.14 3.92 L22.53 4.11 L22.92 4.31 L23.29 4.53 L23.66 4.76 L24.01 5.01 L24.36 5.27 L24.69 5.55 L25.02 5.83 L25.33 6.14 L25.63 6.45 L25.92 6.77 L26.2 7.11 L26.46 7.45 L28.16 6.21 L26.95 13.01 L22.18 10.58 L23.88 9.34 L23.69 9.09 L23.49 8.86 L23.29 8.62 L23.07 8.4 L22.85 8.19 L22.62 7.98 L22.38 7.79 L22.13 7.6 L21.88 7.43 L21.62 7.26 L21.35 7.1 L21.08 6.96 L20.8 6.82 L20.52 6.7 L20.23 6.59 L19.94 6.49z" fill="url(#g5)" stroke="#7a3f00" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

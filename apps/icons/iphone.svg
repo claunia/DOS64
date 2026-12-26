@@ -1,0 +1,51 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+IPHONE's icon: a telephone paired with the computer.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#6b7686"/><stop offset="0.5" stop-color="#2b323d"/><stop offset="1" stop-color="#11151a"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fd0ff"/><stop offset="0.5" stop-color="#3f8fe8"/><stop offset="1" stop-color="#5a2fd0"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="1" stop-color="#4cc02f"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff7a8"/><stop offset="1" stop-color="#ffd93b"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="1" stop-color="#e8432e"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="1" stop-color="#f7941d"/></linearGradient>
+<linearGradient id="g7" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#9af0e4"/><stop offset="1" stop-color="#1fb8a6"/></linearGradient>
+<linearGradient id="g8" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c9b3ff"/><stop offset="1" stop-color="#8257e6"/></linearGradient>
+<linearGradient id="g9" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="1" stop-color="#3f84e5"/></linearGradient>
+<radialGradient id="g10" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></radialGradient>
+</defs>
+<rect x="7.5" y="1.5" width="16" height="29" rx="3.2" fill="url(#g1)" stroke="#05070a" stroke-width="1.2"/>
+<rect x="9.3" y="3.6" width="12.4" height="24" rx="1.6" fill="url(#g2)" stroke="#05070a" stroke-width="0.6"/>
+<rect x="13" y="2.2" width="5" height="1.5" rx="0.7" fill="#05070a"/>
+<rect x="10.5" y="6.5" width="2.8" height="2.8" rx="0.8" fill="url(#g3)" stroke="#14560b" stroke-width="0.4"/>
+<rect x="14.1" y="6.5" width="2.8" height="2.8" rx="0.8" fill="url(#g4)" stroke="#8a5a00" stroke-width="0.4"/>
+<rect x="17.7" y="6.5" width="2.8" height="2.8" rx="0.8" fill="url(#g5)" stroke="#6e0d06" stroke-width="0.4"/>
+<rect x="10.5" y="10.3" width="2.8" height="2.8" rx="0.8" fill="url(#g6)" stroke="#7a3f00" stroke-width="0.4"/>
+<rect x="14.1" y="10.3" width="2.8" height="2.8" rx="0.8" fill="url(#g7)" stroke="#054a42" stroke-width="0.4"/>
+<rect x="17.7" y="10.3" width="2.8" height="2.8" rx="0.8" fill="url(#g8)" stroke="#2a1570" stroke-width="0.4"/>
+<rect x="10.5" y="14.1" width="2.8" height="2.8" rx="0.8" fill="url(#g9)" stroke="#0f2f6b" stroke-width="0.4"/>
+<rect x="14.1" y="14.1" width="2.8" height="2.8" rx="0.8" fill="url(#g5)" stroke="#6e0d06" stroke-width="0.4"/>
+<rect x="17.7" y="14.1" width="2.8" height="2.8" rx="0.8" fill="url(#g3)" stroke="#14560b" stroke-width="0.4"/>
+<rect x="12.5" y="25.6" width="6" height="0.9" rx="0.45" fill="#ffffff" opacity="0.8"/>
+<circle cx="23" cy="23" r="7.5" fill="url(#g10)" stroke="#14560b" stroke-width="1"/><path d="M18.35 21.12 a4.65 4.65 0 0 1 9.3 0" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(21.3 24.7) rotate(-45)"><rect x="-3.4" y="-1.7" width="6.8" height="3.4" rx="1.7" fill="none" stroke="#ffffff" stroke-width="1.5"/></g>
+<g transform="translate(24.7 21.3) rotate(-45)"><rect x="-3.4" y="-1.7" width="6.8" height="3.4" rx="1.7" fill="none" stroke="#ffffff" stroke-width="1.5"/></g>
+</svg>

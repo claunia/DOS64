@@ -1,0 +1,35 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+NTP's icon: the clock set from a time server.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<radialGradient id="g1" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#c9ecff"/><stop offset="0.5" stop-color="#4aa3f0"/><stop offset="1" stop-color="#1657b8"/></radialGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#9be870"/><stop offset="1" stop-color="#3aa626"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<radialGradient id="g4" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#f3f6fb"/><stop offset="1" stop-color="#cfd9e8"/></radialGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+</defs>
+<circle cx="22.5" cy="22.5" r="8.5" fill="url(#g1)" stroke="#0c2f6e" stroke-width="1"/><g transform="translate(22.5 22.5) scale(0.85)"><path d="M-6.5 -5.5C-4 -8.5 0 -8.8 1.5 -7C0 -5.5 1 -3.5 -1 -2.5C-3 -1.5 -2.5 1 -4.5 1.5C-6.5 1 -8 -2 -6.5 -5.5z" fill="url(#g2)" stroke="#1d6a10" stroke-width="0.5" stroke-linejoin="round"/></g><g transform="translate(22.5 22.5) scale(0.85)"><path d="M3 -1.5C5.5 -3 8 -1.5 8.5 1C8 4 6.5 6.5 4.5 7.5C3 6 4.5 3.5 2.5 2C1.5 0.5 2 -0.8 3 -1.5z" fill="url(#g2)" stroke="#1d6a10" stroke-width="0.5" stroke-linejoin="round"/></g><g transform="translate(22.5 22.5) scale(0.85)"><path d="M-3.5 5C-2 4 0 5 0.5 6.8C-.5 8.3 -2.5 8.6 -4 7.6C-4.5 6.5 -4.3 5.6 -3.5 5z" fill="url(#g2)" stroke="#1d6a10" stroke-width="0.5" stroke-linejoin="round"/></g><ellipse cx="22.5" cy="22.5" rx="3.83" ry="7.9" fill="none" stroke="#ffffff" stroke-width="0.6" opacity="0.45"/><path d="M14.6 22.5H30.4" fill="none" stroke="#ffffff" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/><path d="M17.4 17.82A5.95 5.95 0 0 1 22.93 15.53" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
+<circle cx="11.5" cy="11.5" r="10.5" fill="url(#g3)" stroke="#0f2f6b" stroke-width="1"/><circle cx="11.5" cy="11.5" r="7.98" fill="url(#g4)" stroke="#51607a" stroke-width="0.6"/><path d="M11.5 6.04L11.5 4.57" fill="none" stroke="#c0392b" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.96 11.5L18.43 11.5" fill="none" stroke="#c0392b" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 16.96L11.5 18.43" fill="none" stroke="#c0392b" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.04 11.5L4.57 11.5" fill="none" stroke="#c0392b" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 11.5V6.04M11.5 11.5L15.28 13.81" fill="none" stroke="#1d2633" stroke-width="1.47" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11.5" cy="11.5" r="1.05" fill="#e8432e"/>
+<path d="M25.7 5.22 L25.92 5.43 L26.14 5.63 L26.35 5.84 L26.55 6.06 L26.76 6.28 L26.95 6.5 L27.15 6.73 L27.34 6.96 L27.52 7.19 L27.7 7.43 L27.87 7.67 L28.04 7.92 L28.2 8.17 L28.36 8.42 L28.52 8.68 L28.66 8.94 L30.5 7.91 L28.87 14.19 L24.21 11.42 L26.04 10.4 L25.93 10.19 L25.8 9.99 L25.68 9.79 L25.55 9.59 L25.42 9.4 L25.28 9.2 L25.14 9.02 L24.99 8.83 L24.84 8.65 L24.69 8.47 L24.53 8.29 L24.37 8.11 L24.21 7.94 L24.04 7.78 L23.87 7.61 L23.7 7.45z" fill="url(#g5)" stroke="#7a3f00" stroke-width="0.9" stroke-linejoin="round"/>
+<path d="M11.52 29.79 L11.18 29.67 L10.84 29.55 L10.5 29.42 L10.17 29.28 L9.84 29.13 L9.52 28.97 L9.19 28.8 L8.88 28.63 L8.56 28.45 L8.26 28.26 L7.95 28.06 L7.66 27.86 L7.36 27.65 L7.08 27.43 L6.79 27.2 L6.52 26.97 L5.14 28.56 L4.52 22.1 L9.85 23.11 L8.48 24.7 L8.7 24.88 L8.92 25.06 L9.15 25.24 L9.38 25.4 L9.62 25.57 L9.86 25.72 L10.1 25.87 L10.35 26.02 L10.6 26.15 L10.86 26.29 L11.11 26.41 L11.38 26.53 L11.64 26.64 L11.91 26.75 L12.17 26.85 L12.45 26.94z" fill="url(#g6)" stroke="#14560b" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

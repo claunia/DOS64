@@ -1,0 +1,32 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+XDFCOPY's icon: an XDF diskette and its copy.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#9af0e4"/><stop offset="0.5" stop-color="#1fb8a6"/><stop offset="1" stop-color="#0b7d70"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbfcfd"/><stop offset="0.5" stop-color="#c5cbd4"/><stop offset="1" stop-color="#9099a6"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e9f0"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#c9b3ff"/><stop offset="0.5" stop-color="#8257e6"/><stop offset="1" stop-color="#4c27a8"/></linearGradient>
+</defs>
+<g transform="translate(0.5 0.5) scale(0.78)"><path d="M1.5 .5H18.5L21.5 3.5V20.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1V1.5a1 1 0 0 1 1-1z" fill="url(#g1)" stroke="#054a42" stroke-width="1" stroke-linejoin="round"/><path d="M1.5 1.6H18" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.5" stroke-linejoin="round"/><rect x="6.5" y="0.5" width="9.5" height="7" rx="0.5" fill="url(#g2)" stroke="#4f5866" stroke-width="1"/><rect x="12" y="1.8" width="2.4" height="4.4" rx="0.3" fill="#0b7d70" stroke="#054a42" stroke-width="0.6"/><rect x="3.5" y="10.5" width="15" height="11" rx="0.5" fill="url(#g3)" stroke="#5d6675" stroke-width="0.8"/><rect x="3.9" y="10.9" width="14.2" height="2.2" fill="#9af0e4" opacity="0.75"/><rect x="5.5" y="15" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="17.2" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="19.4" width="7" height="0.9" fill="#93a3ba"/><rect x="1.7" y="18.2" width="1.4" height="2" rx="0.2" fill="#054a42"/></g>
+<g transform="translate(14 14) scale(0.78)"><path d="M1.5 .5H18.5L21.5 3.5V20.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1V1.5a1 1 0 0 1 1-1z" fill="url(#g1)" stroke="#054a42" stroke-width="1" stroke-linejoin="round"/><path d="M1.5 1.6H18" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.5" stroke-linejoin="round"/><rect x="6.5" y="0.5" width="9.5" height="7" rx="0.5" fill="url(#g2)" stroke="#4f5866" stroke-width="1"/><rect x="12" y="1.8" width="2.4" height="4.4" rx="0.3" fill="#0b7d70" stroke="#054a42" stroke-width="0.6"/><rect x="3.5" y="10.5" width="15" height="11" rx="0.5" fill="url(#g3)" stroke="#5d6675" stroke-width="0.8"/><rect x="3.9" y="10.9" width="14.2" height="2.2" fill="#9af0e4" opacity="0.75"/><rect x="5.5" y="15" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="17.2" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="19.4" width="7" height="0.9" fill="#93a3ba"/><rect x="1.7" y="18.2" width="1.4" height="2" rx="0.2" fill="#054a42"/></g>
+<path d="M20.96 2.35 L21.41 2.5 L21.85 2.68 L22.28 2.87 L22.71 3.08 L23.12 3.31 L23.53 3.56 L23.92 3.82 L24.3 4.1 L24.68 4.4 L25.03 4.71 L25.38 5.04 L25.71 5.38 L26.02 5.73 L26.32 6.1 L26.61 6.48 L26.87 6.87 L28.63 5.72 L27 13 L22.27 9.88 L24.03 8.73 L23.84 8.46 L23.64 8.2 L23.44 7.94 L23.22 7.69 L22.99 7.46 L22.75 7.23 L22.5 7.01 L22.24 6.8 L21.97 6.61 L21.7 6.43 L21.42 6.25 L21.13 6.09 L20.83 5.95 L20.53 5.81 L20.22 5.69 L19.91 5.58z" fill="url(#g4)" stroke="#2a1570" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

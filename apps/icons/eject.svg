@@ -1,0 +1,37 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+EJECT's icon: a flash drive that can be taken out.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#fbfcfd"/><stop offset="0.5" stop-color="#c5cbd4"/><stop offset="1" stop-color="#8d95a3"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#9af0e4"/><stop offset="0.5" stop-color="#1fb8a6"/><stop offset="1" stop-color="#0b7d70"/></linearGradient>
+<radialGradient id="g3" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></radialGradient>
+</defs>
+<rect x="9.5" y="1.5" width="9" height="8" rx="0.6" fill="url(#g1)" stroke="#39414d" stroke-width="0.9"/>
+<rect x="11.3" y="3.8" width="2" height="2.4" fill="#39414d"/>
+<rect x="14.7" y="3.8" width="2" height="2.4" fill="#39414d"/>
+<rect x="6.5" y="8.5" width="15" height="21" rx="2.5" fill="url(#g2)" stroke="#054a42" stroke-width="1.1"/>
+<rect x="8" y="10" width="2.6" height="18" rx="1.2" fill="#ffffff" opacity="0.3"/>
+<circle cx="14" cy="13" r="1.2" fill="#b6ff8a" stroke="#14560b" stroke-width="0.5"/>
+<circle cx="22.5" cy="22.5" r="8" fill="url(#g3)" stroke="#14560b" stroke-width="1"/><path d="M17.54 20.5 a4.96 4.96 0 0 1 9.92 0" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.5 17.4L27.2 23H17.8z" fill="#ffffff" stroke="#14560b" stroke-width="0.7" stroke-linejoin="round"/>
+<rect x="17.8" y="24.4" width="9.4" height="2.4" rx="0.4" fill="#ffffff" stroke="#14560b" stroke-width="0.7"/>
+</svg>

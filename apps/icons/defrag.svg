@@ -1,0 +1,82 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+DEFRAG's icon: a disk's clusters put together.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#2a3a5c"/><stop offset="1" stop-color="#101a30"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="1" stop-color="#3f84e5"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="1" stop-color="#4cc02f"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="1" stop-color="#f7941d"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff7a8"/><stop offset="1" stop-color="#ffd93b"/></linearGradient>
+<linearGradient id="g6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="1" stop-color="#e8432e"/></linearGradient>
+<linearGradient id="g7" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+</defs>
+<rect x="1.5" y="3.5" width="29" height="25" rx="2" fill="url(#g1)" stroke="#05070a" stroke-width="1.2"/>
+<rect x="2.9" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="6.2" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="9.5" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="12.8" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="16.1" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="19.4" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="22.7" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="26" y="5" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="2.9" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="6.2" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="9.5" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="12.8" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="16.1" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="19.4" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="22.7" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="26" y="8.7" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="2.9" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="6.2" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="9.5" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="12.8" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="16.1" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g4)"/>
+<rect x="19.4" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g4)"/>
+<rect x="22.7" y="12.4" width="2.6" height="3" rx="0.3" fill="url(#g5)" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="26" y="12.4" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="2.9" y="16.1" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="6.2" y="16.1" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="9.5" y="16.1" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="12.8" y="16.1" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="16.1" y="16.1" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="19.4" y="16.1" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="22.7" y="16.1" width="2.6" height="3" rx="0.3" fill="url(#g4)"/>
+<rect x="26" y="16.1" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="2.9" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="6.2" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="9.5" y="19.8" width="2.6" height="3" rx="0.3" fill="url(#g3)"/>
+<rect x="12.8" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="16.1" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="19.4" y="19.8" width="2.6" height="3" rx="0.3" fill="url(#g2)"/>
+<rect x="22.7" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="26" y="19.8" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="2.9" y="23.5" width="2.6" height="3" rx="0.3" fill="url(#g6)"/>
+<rect x="6.2" y="23.5" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="9.5" y="23.5" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="12.8" y="23.5" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="16.1" y="23.5" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="19.4" y="23.5" width="2.6" height="3" rx="0.3" fill="url(#g4)"/>
+<rect x="22.7" y="23.5" width="2.6" height="3" rx="0.3" fill="#2c3c5e"/>
+<rect x="26" y="23.5" width="2.6" height="3" rx="0.3" fill="url(#g6)"/>
+<path d="M22.87 29.21 L23.69 28.72 L24.45 28.14 L25.16 27.49 L25.79 26.77 L26.35 25.99 L26.82 25.16 L27.2 24.28 L27.49 23.37 L27.69 22.43 L27.79 21.48 L27.79 20.52 L27.69 19.57 L27.49 18.63 L27.2 17.72 L26.82 16.84 L26.34 16 L28.12 14.88 L22.01 13.81 L22.38 18.53 L24.15 17.4 L24.49 18 L24.77 18.63 L24.98 19.29 L25.12 19.97 L25.19 20.65 L25.19 21.34 L25.12 22.03 L24.98 22.71 L24.77 23.36 L24.49 24 L24.15 24.6 L23.75 25.16 L23.3 25.68 L22.79 26.15 L22.24 26.56 L21.65 26.92z" fill="url(#g7)" stroke="#7a3f00" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

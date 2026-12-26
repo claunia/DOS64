@@ -3036,7 +3036,7 @@ Wanted someday, not scheduled in any milestone.
 - [x] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
       in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
       reading it
-- [ ] An icon for each of DOS64's own programs, in that section of its executable
+- [x] An icon for each of DOS64's own programs, in that section of its executable
 - [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right

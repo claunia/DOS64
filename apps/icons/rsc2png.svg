@@ -1,0 +1,55 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+RSC2PNG's icon: a GEM icon of one colour made a picture in colour.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#d6f0ff"/></linearGradient>
+<radialGradient id="g2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fffbb0"/><stop offset="0.5" stop-color="#ffd93b"/><stop offset="1" stop-color="#f59a00"/></radialGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#7ad85a"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+</defs>
+<rect x="1.5" y="1.5" width="15" height="15" fill="#ffffff" stroke="#1d2633" stroke-width="1.2"/>
+<rect x="5" y="3" width="2" height="2" fill="#1d2633"/>
+<rect x="7" y="3" width="2" height="2" fill="#1d2633"/>
+<rect x="9" y="3" width="2" height="2" fill="#1d2633"/>
+<rect x="11" y="3" width="2" height="2" fill="#1d2633"/>
+<rect x="3" y="5" width="2" height="2" fill="#1d2633"/>
+<rect x="13" y="5" width="2" height="2" fill="#1d2633"/>
+<rect x="3" y="7" width="2" height="2" fill="#1d2633"/>
+<rect x="7" y="7" width="2" height="2" fill="#1d2633"/>
+<rect x="11" y="7" width="2" height="2" fill="#1d2633"/>
+<rect x="13" y="7" width="2" height="2" fill="#1d2633"/>
+<rect x="3" y="9" width="2" height="2" fill="#1d2633"/>
+<rect x="13" y="9" width="2" height="2" fill="#1d2633"/>
+<rect x="3" y="11" width="2" height="2" fill="#1d2633"/>
+<rect x="7" y="11" width="2" height="2" fill="#1d2633"/>
+<rect x="9" y="11" width="2" height="2" fill="#1d2633"/>
+<rect x="13" y="11" width="2" height="2" fill="#1d2633"/>
+<rect x="5" y="13" width="2" height="2" fill="#1d2633"/>
+<rect x="7" y="13" width="2" height="2" fill="#1d2633"/>
+<rect x="9" y="13" width="2" height="2" fill="#1d2633"/>
+<rect x="11" y="13" width="2" height="2" fill="#1d2633"/>
+<rect x="15.5" y="15.5" width="15" height="15" fill="url(#g1)" stroke="#1d2633" stroke-width="1.2"/>
+<circle cx="26.5" cy="19.5" r="2.2" fill="url(#g2)" stroke="#b58900" stroke-width="0.4"/>
+<path d="M16.1 29.9V25L20.5 20L25 25.5L27.5 23.5L29.9 26V29.9z" fill="url(#g3)" stroke="#14560b" stroke-width="0.5" stroke-linejoin="round"/>
+<path d="M20.5 20L18.9 21.8L20.5 22.6L22 21.8z" fill="#ffffff"/>
+<path d="M20.93 3.44 L21.34 3.59 L21.74 3.74 L22.14 3.92 L22.53 4.11 L22.92 4.31 L23.29 4.53 L23.66 4.76 L24.01 5.01 L24.36 5.27 L24.69 5.55 L25.02 5.83 L25.33 6.14 L25.63 6.45 L25.92 6.77 L26.2 7.11 L26.46 7.45 L28.16 6.21 L26.95 13.01 L22.18 10.58 L23.88 9.34 L23.69 9.09 L23.49 8.86 L23.29 8.62 L23.07 8.4 L22.85 8.19 L22.62 7.98 L22.38 7.79 L22.13 7.6 L21.88 7.43 L21.62 7.26 L21.35 7.1 L21.08 6.96 L20.8 6.82 L20.52 6.7 L20.23 6.59 L19.94 6.49z" fill="url(#g4)" stroke="#14560b" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>
