@@ -843,6 +843,12 @@ int maxview_main(sap_handle *h)
                 break;
             }
 
+            case SAP_EVENT_REDRAW:
+                /* The host asks for a redraw when something drew over the screen: an accessory ran and
+                 * ended (D402). */
+                view_draw(&desktop);
+                break;
+
             default:
                 break;
         }
