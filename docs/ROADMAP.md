@@ -2714,7 +2714,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       that when pasted the receiving application picks the best format it supports (for example, copying a hyperlink
       that pastes as simple text in a notepad, as rich text in a word processor, and as a clickable link in a
       browser), each format named and the receiving program choosing by order of preference
-- [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
+- [x] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
 - [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
@@ -2937,6 +2937,13 @@ into.
 - [ ] MAXVIEW's other program dialogs (configure, password, ops, view) are not yet audited on a booted VM under
       the dialog content-area convention; the Color Schemes dialog needed layout fixes under it, so others may too
 - [ ] Sapphire shows no mouse pointer
+- [ ] Sapphire's resource data lookups come from a static pool of 64 in `lib/sapphire/src/resource.c`: the 65th
+      lookup in a SAPPHIRE session returns NULL, so a long session that loads many images loses them
+- [ ] MAXVIEW's self-drawn interface and the programs' Sapphire windows do not coexist yet: a host desktop
+      repaint covers MAXVIEW's drawing, and the order between MAXVIEW's redraw and the windows' content draws is
+      not ordered; MAXVIEW's own windows become Sapphire windows in the MAXVIEW-as-desktop task above
+- [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
+      under the translucent dragged window until the release
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
