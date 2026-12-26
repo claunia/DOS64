@@ -29,6 +29,7 @@
 #include "display.h"
 #include "regional.h"
 #include "screen.h"
+#include "system.h"
 #include "theme.h"
 #include "time.h"
 
@@ -39,6 +40,10 @@ static const int regional_tabs[] = {CP_STR_TAB_COUNTRY, CP_STR_TAB_CODEPAGE, CP_
 static const int time_tabs[]     = {CP_STR_TAB_AREA, CP_STR_TAB_ZONE, CP_STR_TAB_CLOCK, CP_STR_TAB_SERVER,
                                 CP_STR_TAB_DATETIME};
 static const int screen_tabs[]   = {CP_STR_TAB_SCREEN, CP_STR_TAB_ANSI};
+static const int system_tabs[]   = {CP_STR_TAB_BREAK,     CP_STR_TAB_BUFFERS, CP_STR_TAB_FILES,
+                                  CP_STR_TAB_HOSTNAME, CP_STR_TAB_LASTDRIVE, CP_STR_TAB_MOUSE,
+                                  CP_STR_TAB_ACCELERATION, CP_STR_TAB_NUMLOCK, CP_STR_TAB_POWER,
+                                  CP_STR_TAB_SHELL,    CP_STR_TAB_SWITCHES, CP_STR_TAB_IGNORED};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -88,7 +93,22 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .apply     = cp_screen_apply,
                              .open      = cp_screen_open,
                              },
-    [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM, SAPP_DATA_4),
+    [CP_CATEGORY_SYSTEM] =
+        {
+                             .name_id   = CP_STR_CATEGORY_SYSTEM,
+                             .icon_res  = SAPP_DATA_4,
+                             .tab_count = 12,
+                             .tab_rows  = 3,
+                             .tab_ids   = system_tabs,
+                             .w         = 480,
+                             .h         = 380,
+                             .help_id   = CP_STR_SYSTEM_HELP,
+                             .ctx       = &system_state,
+                             .build     = cp_system_build,
+                             .sync      = cp_system_sync,
+                             .apply     = cp_system_apply,
+                             .open      = cp_system_open,
+                                },
     [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
     [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),
     [CP_CATEGORY_NETWORK]  = CP_CATEGORY(CP_STR_CATEGORY_NETWORK, SAPP_DATA_7),

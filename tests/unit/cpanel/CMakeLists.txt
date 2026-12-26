@@ -55,3 +55,10 @@ dos64_add_unit_test(cpanel_time_tests SOURCES time_tests.cpp "${cpanel}/time.c" 
 target_include_directories(cpanel_time_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                      "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                      "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# System's CONFIG.SYS directives, their validation and their edits.
+dos64_add_unit_test(cpanel_system_tests SOURCES system_tests.cpp "${cpanel}/system.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_system_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                       "${PROJECT_SOURCE_DIR}/kernel/include")

@@ -39,6 +39,20 @@ OK saves the zone as TZ= in CONFIG.SYS (without a zone, no TZ=, and the
 zone is UTC), the clock as RTC=UTC when it holds UTC, and the time server
 as NTP in AUTOEXEC.BAT. Cancel leaves the files and the clock unchanged.
 
+System has twelve tabs, one for each CONFIG.SYS directive: Ctrl+C chooses
+when BREAK checks for Ctrl+C; Disk cache and Open files give BUFFERS= and
+FILES=, empty for DOS64's own sizes; Computer name gives HOSTNAME=; Last
+drive chooses LASTDRIVE= from a list of letters; Mouse speed and
+Acceleration give MOUSE='s sensitivities and profile; Num Lock chooses
+NUMLOCK=; Power gives POWERSAVE='s minutes for the disks, monitor, sleep
+and switch-off, empty for never; Shell gives SHELL=; Switches checks
+SWITCHES=' /F, /N and /K; and Ignored offers to take out the DOS= and
+STACKS= lines DOS64 accepts and ignores, when CONFIG.SYS has them.
+
+OK validates every field and saves the changes in CONFIG.SYS, keeping the
+old copy as CONFIG.BAK; a setting left at its default has no line. Cancel
+leaves the file unchanged. Changes take effect when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
