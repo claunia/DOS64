@@ -21,8 +21,8 @@ MAXVIEW's selected icon of a directory: a folder.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <defs>
-<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#0f46c5"/><stop offset="1" stop-color="#3675ed"/></linearGradient>
-<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#000f59"/><stop offset="0.5" stop-color="#002db2"/><stop offset="1" stop-color="#0d55e0"/></linearGradient>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#75a01f"/><stop offset="1" stop-color="#a5cf4f"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#273900"/><stop offset="0.5" stop-color="#5b830a"/><stop offset="1" stop-color="#85b51f"/></linearGradient>
 </defs>
-<g transform="translate(0.5 4) scale(1.41)"><path d="M.5 2.5a1 1 0 0 1 1-1H8l2 2.2H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g1)" stroke="#85b0ff" stroke-width="1" stroke-linejoin="round"/><path d="M.5 6.5a1 1 0 0 1 1-1H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g2)" stroke="#85b0ff" stroke-width="1" stroke-linejoin="round"/><path d="M1.8 6.7H20.2" fill="none" stroke="#000000" stroke-width="0.8" opacity="0.7" stroke-linejoin="round"/></g>
+<g transform="translate(0.5 4) scale(1.41)"><path d="M.5 2.5a1 1 0 0 1 1-1H8l2 2.2H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g1)" stroke="#d5ea8f" stroke-width="1" stroke-linejoin="round"/><path d="M.5 6.5a1 1 0 0 1 1-1H20.5a1 1 0 0 1 1 1V15.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1z" fill="url(#g2)" stroke="#d5ea8f" stroke-width="1" stroke-linejoin="round"/><path d="M1.8 6.7H20.2" fill="none" stroke="#000000" stroke-width="0.8" opacity="0.7" stroke-linejoin="round"/></g>
 </svg>
