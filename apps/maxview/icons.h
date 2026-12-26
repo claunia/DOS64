@@ -60,6 +60,9 @@ extern "C"
     /** Draws the desktop's Computer icon in the 32x32 cell at @p x, @p y. */
     void icons_draw_computer(surface *g, int x, int y, bool inverted);
 
+    /** Draws the desktop's Control Panel icon in the 32x32 cell at @p x, @p y. */
+    void icons_draw_control_panel(surface *g, int x, int y, bool inverted);
+
     /** Draws drive @p kind's icon in the 32x32 cell at @p x, @p y, with its letter (the first
      *  character of @p name) on its white plate. */
     void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted);

@@ -180,11 +180,15 @@ void view_init(view *v, ui *u)
     if(desk.w <= 0 || desk.h <= 0)
         desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
 
-    /* The desktop's left column stays free for its own icons, the Computer icon at its top (D402). */
-    int         label_w = 0;
-    const char *label   = MV_STR(MV_STR_COMPUTER);
+    /* The desktop's left column stays free for its own icons, Computer at its top and Control Panel below (D402). */
+    int         label_w = 0, panel_label_w = 0;
+    const char *label       = MV_STR(MV_STR_COMPUTER);
+    const char *panel_label = MV_STR(MV_STR_CONTROL_PANEL);
 
     sap_draw_text_measure(u->g->h, NULL, label, strlen(label), &label_w, NULL);
+    sap_draw_text_measure(u->g->h, NULL, panel_label, strlen(panel_label), &panel_label_w, NULL);
+
+    if(panel_label_w > label_w) label_w = panel_label_w;
 
     int left = desktop_icon_column(label_w);
 
@@ -734,39 +738,52 @@ void view_desktop_open(view *v)
     view_draw(v);
 }
 
-/** Draws the desktop's own icons: the Computer icon and its label, in their cell at the desktop's top
- *  left, drawn through the plain desktop window so the flush cascade redraws whatever window covers
- *  them (D402). */
+/** Draws one of the desktop's own icons and its label through the plain desktop window (D402). */
+static void draw_desktop_icon(view *v, sap_rect cell, const char *label, int label_w, bool selected,
+                              void (*draw_icon)(surface *, int, int, bool))
+{
+    sap_handle *h  = v->u->g->h;
+    surface    *g  = v->u->g;
+    int         ix = cell.x + (cell.w - DESKTOP_ICON_SIZE) / 2;
+    int         lx = cell.x + (cell.w - label_w) / 2;
+    int         ly = cell.y + DESKTOP_ICON_SIZE + 4;
+
+    draw_icon(g, ix, cell.y, selected);
+
+    if(selected) sap_draw_fill(h, g->screen, (sap_rect){lx - 1, ly - 1, label_w + 2, ui_line_h + 2}, v->u->theme.text);
+
+    sap_draw_text(h, g->screen, NULL, lx, ly, label, strlen(label), selected ? v->u->theme.paper : v->u->theme.text,
+                  TRANS);
+}
+
+/** Draws Computer and Control Panel in their cells at the desktop's top left, so the flush cascade redraws
+ *  whatever window covers them (D402). */
 static void draw_desktop_icons(view *v)
 {
     if(!v->desk_sw) return;
 
     sap_handle *h  = v->u->g->h;
-    surface    *g  = v->u->g;
     sap_rect    desk = sap_desktop_rect(h);
-    const char *label = MV_STR(MV_STR_COMPUTER);
-    int         label_w = 0;
+    const char *computer_label = MV_STR(MV_STR_COMPUTER);
+    const char *panel_label    = MV_STR(MV_STR_CONTROL_PANEL);
+    int         computer_w = 0, panel_w = 0;
 
-    sap_draw_text_measure(h, NULL, label, strlen(label), &label_w, NULL);
+    sap_draw_text_measure(h, NULL, computer_label, strlen(computer_label), &computer_w, NULL);
+    sap_draw_text_measure(h, NULL, panel_label, strlen(panel_label), &panel_w, NULL);
 
-    sap_rect cell = desktop_icon_cell(desk, label_w, ui_line_h);
-    int      ix   = cell.x + (cell.w - DESKTOP_ICON_SIZE) / 2;
-    int      lx   = cell.x + (cell.w - label_w) / 2;
-    int      ly   = cell.y + DESKTOP_ICON_SIZE + 4;
+    int label_w = computer_w > panel_w ? computer_w : panel_w;
 
-    v->computer_cell = cell;
+    v->computer_cell      = desktop_icon_cell(desk, label_w, ui_line_h);
+    v->control_panel_cell = desktop_control_panel_cell(desk, label_w, ui_line_h);
 
     sap_draw_set_window(h, v->desk_sw);
 
-    icons_draw_computer(g, ix, cell.y, v->computer_selected);
+    draw_desktop_icon(v, v->computer_cell, computer_label, computer_w, v->computer_selected, icons_draw_computer);
+    draw_desktop_icon(v, v->control_panel_cell, panel_label, panel_w, v->control_panel_selected,
+                      icons_draw_control_panel);
 
-    if(v->computer_selected)
-        sap_draw_fill(h, g->screen, (sap_rect){lx - 1, ly - 1, label_w + 2, ui_line_h + 2}, v->u->theme.text);
-
-    sap_draw_text(h, g->screen, NULL, lx, ly, label, strlen(label),
-                  v->computer_selected ? v->u->theme.paper : v->u->theme.text, TRANS);
-
-    sap_draw_flush(h, cell);
+    sap_draw_flush(h, v->computer_cell);
+    sap_draw_flush(h, v->control_panel_cell);
     sap_draw_clear_window(h);
 }
 
@@ -1471,29 +1488,39 @@ static bool press(view *v, const event *e)
 {
     int i = -1;
 
-    /* A press on the desktop's own window: the Computer icon. A click selects it, a double-click opens a
-     *  new window at the drives' list, as Windows 95's My Computer does (D402). */
+    /* A press on the desktop's own window: Computer or Control Panel. A click selects one, a double-click
+     *  opens Computer's drives window or runs CPANEL.APP through the same launcher as the Options menu (D402). */
     if(e->window && e->window == v->desk_sw)
     {
-        if(sap_rect_contains(v->computer_cell, e->x, e->y))
+        bool computer = sap_rect_contains(v->computer_cell, e->x, e->y);
+        bool panel    = sap_rect_contains(v->control_panel_cell, e->x, e->y);
+
+        if(computer || panel)
         {
             if(e->kind == EVENT_DOUBLE)
             {
-                v->computer_selected = false;
-                window_new(v, true);
+                v->computer_selected      = false;
+                v->control_panel_selected = false;
+
+                if(computer)
+                    window_new(v, true);
+                else if(v->run)
+                    v->run(NULL, MAXVIEW_CPANEL_COMMAND, false);
             }
             else
             {
-                v->computer_selected = true;
+                v->computer_selected      = computer;
+                v->control_panel_selected = panel;
                 view_draw(v);
             }
 
             return true;
         }
 
-        if(v->computer_selected)
+        if(v->computer_selected || v->control_panel_selected)
         {
-            v->computer_selected = false;
+            v->computer_selected      = false;
+            v->control_panel_selected = false;
             view_draw(v);
         }
 
@@ -1515,8 +1542,9 @@ static bool press(view *v, const event *e)
 
     if(i < 0) return false;
 
-    /* A press in a window deselects the desktop's icon. */
-    v->computer_selected = false;
+    /* A press in a window deselects the desktop's icons. */
+    v->computer_selected      = false;
+    v->control_panel_selected = false;
 
     view_window *w = &v->win[i];
     sap_rect     tree, contents;

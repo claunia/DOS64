@@ -13503,7 +13503,8 @@ script's trailing names and numbers against the header so they cannot drift. Cat
 not C text literals. HELP topics remain end-user documents, not dumps of these interface strings. The grid's fourteen
 category icons are SVG DATA resources: existing full-colour program art is reused where it matches the category, and
 CPANEL owns the five drawings for Loader, Serial ports, Start-up, Theme and Display. A host test checks every resource
-file and its category connection.
+file and its category connection. MAXVIEW opens the same program from Options and from a Control Panel icon below the
+desktop's Computer icon; both entry points use its existing Sapphire program launcher.
 
 Sapphire has no tab control. A category's tabs are therefore modal re-entry: a tab button returns its command from
 `sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds

@@ -67,6 +67,8 @@ add_custom_command(
             --coff "${maxview_coff}"
             --header "${maxview_header}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/maxview.srs" "${DOS64_SRSC}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/icons/cpanel.svg"
+            "${CMAKE_CURRENT_SOURCE_DIR}/icons/cpanel_inv.svg"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Compiling MAXVIEW's resources"
     VERBATIM)

@@ -18,7 +18,7 @@
  */
 /**
  * @file desktop.h
- * @brief The desktop's own layout under MAXVIEW's windows (D402): the Computer icon's cell and hit test,
+ * @brief The desktop's own layout under MAXVIEW's windows (D402): the Computer and Control Panel cells,
  *        and the rectangle its windows float at over the background.
  */
 
@@ -34,7 +34,7 @@ extern "C"
 {
 #endif
 
-#define DESKTOP_ICON_SIZE   32 ///< The Computer icon's size, as the file icons'.
+#define DESKTOP_ICON_SIZE   32  ///< The desktop icons' size, as the file icons'.
 #define DESKTOP_ICON_MARGIN 8  ///< The icon cell's distance from the desktop's top left corner.
 
     /** The Computer icon's cell on the desktop: the icon at the top left, its label centered under it. */
@@ -44,6 +44,15 @@ extern "C"
 
         return (sap_rect){desk.x + DESKTOP_ICON_MARGIN, desk.y + DESKTOP_ICON_MARGIN, w,
                           DESKTOP_ICON_SIZE + 4 + line_h};
+    }
+
+    /** The Control Panel icon's cell, one icon gap below Computer's; @p label_w is the wider of their labels. */
+    static inline sap_rect desktop_control_panel_cell(sap_rect desk, int label_w, int line_h)
+    {
+        sap_rect c = desktop_icon_cell(desk, label_w, line_h);
+
+        c.y += c.h + DESKTOP_ICON_MARGIN;
+        return c;
     }
 
     /** Whether the point @p x, @p y falls in the Computer icon's cell. */

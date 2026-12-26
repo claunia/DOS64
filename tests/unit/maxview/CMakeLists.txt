@@ -31,7 +31,7 @@ add_custom_command(
     COMMAND $<TARGET_FILE:srsc> "${maxview}/maxview.srs"
             --rsrc "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin"
             --header "${maxview_header}"
-    DEPENDS "${maxview}/maxview.srs" srsc
+    DEPENDS "${maxview}/maxview.srs" srsc "${maxview}/icons/cpanel.svg" "${maxview}/icons/cpanel_inv.svg"
     WORKING_DIRECTORY "${maxview}"
     COMMENT "Compiling MAXVIEW's resource header for the host tests"
     VERBATIM)

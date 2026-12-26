@@ -63,7 +63,7 @@
  * are commands.h's CMD_*, named in maxview.srs's trailing comments; maxview_menu_tests checks the two never
  * drift apart. */
 
-/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 53, 64 are given. */
+/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 54, 64 are given. */
 static sap_object  menu_objects[64];
 static sap_object *menu_root;
 
@@ -390,6 +390,7 @@ static bool dispatch_command(ui *u, int command)
 
         case CMD_PREFERENCES:  preferences(&desktop); break;
         case CMD_CONFIGURE:    configure_application(&desktop); break;
+        case CMD_CONTROLPANEL: run(NULL, MAXVIEW_CPANEL_COMMAND, false); break;
 
         case CMD_OPEN: case CMD_SHOW: case CMD_FIND: case CMD_COPY:
         case CMD_DELETE: case CMD_INFO: case CMD_UNDELETE: case CMD_FORMAT:

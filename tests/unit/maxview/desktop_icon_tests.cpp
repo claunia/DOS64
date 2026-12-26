@@ -18,8 +18,8 @@
  */
 /**
  * @file desktop_icon_tests.cpp
- * @brief Unit tests for the desktop's Computer icon cell (D402): its place at the desktop's top left and
- *        its hit test.
+ * @brief Unit tests for the desktop's Computer and Control Panel cells (D402): their places at the desktop's
+ *        top left and the Computer hit test.
  */
 
 #include <gtest/gtest.h>
@@ -60,6 +60,19 @@ TEST(MaxviewDesktopIcon, HitTest)
     EXPECT_FALSE(desktop_icon_hit(desk, 24, 16, c.x + c.w, c.y));
     EXPECT_FALSE(desktop_icon_hit(desk, 24, 16, c.x, c.y + c.h));
     EXPECT_FALSE(desktop_icon_hit(desk, 24, 16, 300, 300));
+}
+
+TEST(MaxviewDesktopIcon, ControlPanelIsBelowComputer)
+{
+    sap_rect desk     = {0, 18, 640, 382};
+    sap_rect computer = desktop_icon_cell(desk, 80, 16);
+    sap_rect panel    = desktop_control_panel_cell(desk, 80, 16);
+
+    EXPECT_EQ(panel.x, computer.x);
+    EXPECT_EQ(panel.w, computer.w);
+    EXPECT_EQ(panel.h, computer.h);
+    EXPECT_EQ(panel.y, computer.y + computer.h + DESKTOP_ICON_MARGIN);
+    EXPECT_GT(panel.y, computer.y + computer.h - 1);
 }
 
 TEST(MaxviewDesktopIcon, ColumnLeavesTheCellFree)

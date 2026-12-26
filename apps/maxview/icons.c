@@ -21,13 +21,12 @@
  * @brief MAXVIEW's icons: its own drawings in colour, SVG resources (D344), loaded once at start-up.
  *
  * The icons are the SVGs under icons/, compiled into the program by maxview.srs's DATA statements: the
- * sixteen sets' applications and documents, the folder, the five kinds of drive and the computer, each
- * drawn in true colour on a 32x32 grid, as the programs' own icons of apps/icons are. Each comes with its
- * selected variant ("_inv") at the next resource number: the same drawing with every colour inverted, as
- * GEM showed a selected icon. A drive's icon is what the drive holds (a diskette, a hard disk with its
- * cover off, a compact disc, a hard disk on the network's cable, a memory module) with a white plate,
- * the diskette's own label, where its letter is written; the plate is black in the selected variant,
- * and the letter white.
+ * sixteen sets' applications and documents, the folder, the five kinds of drive and the desktop's Computer and
+ * Control Panel, each drawn in true colour on a 32x32 grid, as the programs' own icons of apps/icons are. Each comes
+ * with its selected variant ("_inv") at the next resource number: the same drawing with every colour inverted, as GEM
+ * showed a selected icon. A drive's icon is what the drive holds (a diskette, a hard disk with its cover off, a compact
+ * disc, a hard disk on the network's cable, a memory module) with a white plate, the diskette's own label, where its
+ * letter is written; the plate is black in the selected variant, and the letter white.
  *
  * icons_load() fetches every icon once at start-up, so drawing never asks the host for a resource
  * again; a missing icon draws a plain frame, not nothing.
@@ -102,10 +101,12 @@ static const int drive_res[] = {
     SAPP_DATA_75, /* ram */
 };
 
-#define FOLDER_RES SAPP_DATA_65
-#define COMPUTER_RES SAPP_DATA_77  /* the desktop's Computer icon */
+#define FOLDER_RES        SAPP_DATA_65
+#define COMPUTER_RES      SAPP_DATA_77 /* the desktop's Computer icon */
+#define CONTROL_PANEL_RES SAPP_DATA_79 /* the desktop's Control Panel icon */
 
-static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon;
+static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon,
+    control_panel_icon;
 
 const char *icons_name(int set)
 {
@@ -145,6 +146,7 @@ void icons_load(sap_handle *h)
     for(int k = 0; k < 5; k++) load_pair(h, &drive_icons[k], drive_res[k]);
 
     load_pair(h, &computer_icon, COMPUTER_RES);
+    load_pair(h, &control_panel_icon, CONTROL_PANEL_RES);
 }
 
 /** Draws one icon: its SVG at @p x, @p y, or a plain frame when the resource is missing. */
@@ -178,6 +180,11 @@ void icons_draw_folder(surface *g, int x, int y, bool inverted)
 void icons_draw_computer(surface *g, int x, int y, bool inverted)
 {
     draw_pair(g, &computer_icon, x, y, inverted);
+}
+
+void icons_draw_control_panel(surface *g, int x, int y, bool inverted)
+{
+    draw_pair(g, &control_panel_icon, x, y, inverted);
 }
 
 void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted)

@@ -129,6 +129,7 @@ BEGIN
 98 "Application name:  %-8.40s  %s%s" ; MV_STR_CONFIGURE_NAME_FMT
 99 "MAXVIEW cannot open more windows." ; MV_STR_TOO_MANY_WINDOWS
 100 "Computer" ; MV_STR_COMPUTER
+101 "Control Panel" ; MV_STR_CONTROL_PANEL
 END
 
 MENU 1
@@ -150,6 +151,7 @@ BEGIN
 "&Options"
     "&Configure application...",11 ; CMD_CONFIGURE
     SEPARATOR
+    "Open control pane&l",33 ; CMD_CONTROLPANEL
     "&Preferences...",12 ; CMD_PREFERENCES
     "&Global password...",13 ; CMD_GLOBAL_PASSWORD
     "&Save preferences",14 ; CMD_SAVE
@@ -620,3 +622,5 @@ DATA 75 "icons/drive_ram.svg" ; ram drive
 DATA 76 "icons/drive_ram_inv.svg" ; ram drive (selected)
 DATA 77 "icons/computer.svg" ; computer icon
 DATA 78 "icons/computer_inv.svg" ; computer icon (selected)
+DATA 79 "icons/cpanel.svg" ; control panel icon
+DATA 80 "icons/cpanel_inv.svg" ; control panel icon (selected)

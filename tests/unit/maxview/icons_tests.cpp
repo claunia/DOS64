@@ -273,7 +273,7 @@ TEST(MaxviewIcons, ScriptMatchesIconsC)
     std::map<int, DataRes> data = script_data();
     std::string            src  = read_file("icons.c");
 
-    ASSERT_EQ(data.size(), (size_t)78) << "maxview.srs must have 78 DATA statements";
+    ASSERT_EQ(data.size(), (size_t)80) << "maxview.srs must have 80 DATA statements";
 
     /* Every number once, every file there, under icons/. */
     std::set<int> numbers;
@@ -345,6 +345,27 @@ TEST(MaxviewIcons, ScriptMatchesIconsC)
     auto fn = data.find(folder_number + 1);
     ASSERT_NE(fn, data.end());
     EXPECT_EQ(fn->second.comment, "folder (selected)");
+
+    /* The desktop's Computer and Control Panel pairs. */
+    size_t computer_at = src.find("COMPUTER_RES");
+    ASSERT_NE(computer_at, std::string::npos);
+    int  computer_number = atoi(src.c_str() + src.find("SAPP_DATA_", computer_at) + 10);
+    auto ct              = data.find(computer_number);
+    ASSERT_NE(ct, data.end());
+    EXPECT_EQ(ct->second.comment, "computer icon");
+    auto cn = data.find(computer_number + 1);
+    ASSERT_NE(cn, data.end());
+    EXPECT_EQ(cn->second.comment, "computer icon (selected)");
+
+    size_t panel_at = src.find("CONTROL_PANEL_RES");
+    ASSERT_NE(panel_at, std::string::npos);
+    int  panel_number = atoi(src.c_str() + src.find("SAPP_DATA_", panel_at) + 10);
+    auto pt           = data.find(panel_number);
+    ASSERT_NE(pt, data.end());
+    EXPECT_EQ(pt->second.comment, "control panel icon");
+    auto pn = data.find(panel_number + 1);
+    ASSERT_NE(pn, data.end());
+    EXPECT_EQ(pn->second.comment, "control panel icon (selected)");
 }
 
 /* ----- icons_load() and icons_draw() against the compiled resources. */
@@ -377,6 +398,10 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
 
     size_t folder_at = src.find("FOLDER_RES");
     int    folder_number = atoi(src.c_str() + src.find("SAPP_DATA_", folder_at) + 10);
+    size_t computer_at     = src.find("COMPUTER_RES");
+    int    computer_number = atoi(src.c_str() + src.find("SAPP_DATA_", computer_at) + 10);
+    size_t panel_at        = src.find("CONTROL_PANEL_RES");
+    int    panel_number    = atoi(src.c_str() + src.find("SAPP_DATA_", panel_at) + 10);
 
     /* Each draw fetches exactly the resource its table entry names, at the cell asked for. */
     for(size_t i = 0; i < apps.size(); i++)
@@ -424,6 +449,31 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     host.reset();
     icons_draw_folder(&g, 5, 6, true);
     want = test_resource_data(SAP_RESTYPE_DATA, folder_number + 1, &size);
+    EXPECT_EQ(g_svg_data, (const char *)want);
+
+    /* The desktop's Computer and Control Panel, each normal and selected. */
+    host.reset();
+    icons_draw_computer(&g, 7, 8, false);
+    want = test_resource_data(SAP_RESTYPE_DATA, computer_number, &size);
+    EXPECT_EQ(g_svg_data, (const char *)want);
+    EXPECT_EQ(g_svg_x, 7);
+    EXPECT_EQ(g_svg_y, 8);
+
+    host.reset();
+    icons_draw_computer(&g, 7, 8, true);
+    want = test_resource_data(SAP_RESTYPE_DATA, computer_number + 1, &size);
+    EXPECT_EQ(g_svg_data, (const char *)want);
+
+    host.reset();
+    icons_draw_control_panel(&g, 9, 10, false);
+    want = test_resource_data(SAP_RESTYPE_DATA, panel_number, &size);
+    EXPECT_EQ(g_svg_data, (const char *)want);
+    EXPECT_EQ(g_svg_x, 9);
+    EXPECT_EQ(g_svg_y, 10);
+
+    host.reset();
+    icons_draw_control_panel(&g, 9, 10, true);
+    want = test_resource_data(SAP_RESTYPE_DATA, panel_number + 1, &size);
     EXPECT_EQ(g_svg_data, (const char *)want);
 
     /* The drives, with their letters on their white plates. */

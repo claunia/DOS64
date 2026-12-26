@@ -101,9 +101,11 @@ typedef struct
     view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 
     /* The desktop's own icons, under the windows (D402). */
-    sap_window *desk_sw;           ///< The plain window under all the others that carries them.
-    bool        computer_selected; ///< The Computer icon is selected.
-    sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
+    sap_window *desk_sw;                 ///< The plain window under all the others that carries them.
+    bool        computer_selected;       ///< The Computer icon is selected.
+    sap_rect    computer_cell;           ///< The Computer icon's cell, as last drawn.
+    bool        control_panel_selected;  ///< The Control Panel icon is selected.
+    sap_rect    control_panel_cell;      ///< The Control Panel icon's cell, as last drawn.
 } view;
 
 /** What Save preferences keeps of a window. */
