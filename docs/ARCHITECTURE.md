@@ -5091,6 +5091,10 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
   persists it to the file; CONFIGURE's Sapphire theme pages edit a custom theme's colours. MAXVIEW itself draws
   with the system theme like any other program and keeps no colour scheme of its own.
 
+2026-12-26. MAXVIEW no longer edits the theme: the Color Schemes dialog has left its Options menu, and MAXVIEW
+controls only its own settings — its preferences, its programs list and its passwords. CONFIGURE's Sapphire
+theme pages edit the theme today, and the control panel takes that over when it comes.
+
 ### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
 
 A PC's RTC has an alarm, and ACPI lets it switch a computer in S5 on again: RTC_EN in PM1's enable register makes the
@@ -13234,7 +13238,7 @@ fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and out
 through FreeType, hinted), in em sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
 aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
 role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
-theme chosen in CONFIGURE or MAXVIEW's Color Schemes dialog applies to every program.
+theme chosen in CONFIGURE applies to every program.
 
 **Sharing the screen.** DOS64 runs one program at a time, so SAPPHIRE.EXE is the one program that runs, and each
 Sapphire program and accessory runs as a coroutine inside it (D253's pipes and C11 threads): `sap_init` starts the

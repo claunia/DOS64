@@ -111,5 +111,6 @@ it, `sap_theme_name` its selector name, `sap_theme_set` changes it, and `sap_the
 each filled part as foreground, background and pattern. `sap_theme_set` applies the theme live to every running
 program and writes it back to the file, keeping the file's other keys.
 
-MAXVIEW's Color Schemes dialog chooses a preset; CONFIGURE's Sapphire theme pages edit a custom theme's colours.
-MAXVIEW itself draws with the system theme like any other program and keeps no colour scheme of its own.
+CONFIGURE's Sapphire theme pages choose a preset or edit a custom theme's colours; the control panel takes that
+over when it comes. MAXVIEW itself draws with the system theme like any other program, keeps no colour scheme of
+its own, and no longer edits the theme.

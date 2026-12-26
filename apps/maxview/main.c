@@ -391,15 +391,6 @@ static bool dispatch_command(ui *u, int command)
         case CMD_PREFERENCES:  preferences(&desktop); break;
         case CMD_CONFIGURE:    configure_application(&desktop); break;
 
-        case CMD_SCHEMES:
-            if(schemes_dialog(the_sap))
-            {
-                /* The system theme changed under us: MAXVIEW draws with it now. */
-                u->theme = ui_theme_from_system(sap_theme_get(the_sap));
-                view_draw(&desktop);
-            }
-            break;
-
         case CMD_OPEN: case CMD_SHOW: case CMD_FIND: case CMD_COPY:
         case CMD_DELETE: case CMD_INFO: case CMD_UNDELETE: case CMD_FORMAT:
         case CMD_DOS: case CMD_PASSWORD: case CMD_GLOBAL_PASSWORD:

@@ -48,7 +48,6 @@ BEGIN
 16 "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes." ; MV_STR_FORMAT_SELECT_DRIVE
 17 "Type a password of letters, digits\nand signs, without blanks or any of\n; . , \\ / : * ? \" < > | + = [ ]" ; MV_STR_PASSWORD_RULES
 18 "The password cannot be changed here:\nthe disk may not take passwords." ; MV_STR_PASSWORD_CANNOT_CHANGE
-19 "Chooses the system theme - one for the\nwhole of DOS64, used by every Sapphire\nprogram - from the built-in presets.\nOK sets it for every program and keeps\nit in SAPPHIRE.INI. CONFIGURE's theme\npages edit a custom theme's colours." ; MV_STR_SCHEMES_HELP
 20 "The folder cannot be made: a file or\nfolder of that name may be there." ; MV_STR_FOLDER_CANNOT_MAKE
 21 "&OK" ; MV_STR_BTN_OK
 22 "&Cancel|E&xit" ; MV_STR_BTN_CANCEL_EXIT
@@ -135,7 +134,7 @@ END
 MENU 1
 BEGIN
 "&File"
-    "New &Window",33 ; CMD_NEWWINDOW
+    "New &Window",32 ; CMD_NEWWINDOW
     "&Open/Run...",1 ; CMD_OPEN
     "&Show contents",2 ; CMD_SHOW
     "Fi&nd...",3 ; CMD_FIND
@@ -153,33 +152,32 @@ BEGIN
     SEPARATOR
     "&Preferences...",12 ; CMD_PREFERENCES
     "&Global password...",13 ; CMD_GLOBAL_PASSWORD
-    "C&olor schemes...",14 ; CMD_SCHEMES
-    "&Save preferences",15 ; CMD_SAVE
+    "&Save preferences",14 ; CMD_SAVE
     SEPARATOR
-    "&Enter DOS commands",16 ; CMD_DOS
+    "&Enter DOS commands",15 ; CMD_DOS
 "&View"
-    "&Close",17 ; CMD_CLOSE
-    "&Resize",18 ; CMD_RESIZE
-    "Re&fresh",19 ; CMD_REFRESH
+    "&Close",16 ; CMD_CLOSE
+    "&Resize",17 ; CMD_RESIZE
+    "Re&fresh",18 ; CMD_REFRESH
     SEPARATOR
-    "&Hide tree",20 ; CMD_TREE
+    "&Hide tree",19 ; CMD_TREE
     SEPARATOR
-    "Show as &text",21 ; CMD_TEXT
-    "Show as &icons",22 ; CMD_ICONS
+    "Show as &text",20 ; CMD_TEXT
+    "Show as &icons",21 ; CMD_ICONS
     SEPARATOR
-    "&Name order",23 ; CMD_NAME
-    "T&ype order",24 ; CMD_TYPE
-    "&Size order",25 ; CMD_SIZE
-    "&Date order",26 ; CMD_DATE
+    "&Name order",22 ; CMD_NAME
+    "T&ype order",23 ; CMD_TYPE
+    "&Size order",24 ; CMD_SIZE
+    "&Date order",25 ; CMD_DATE
     SEPARATOR
-    "&Wildcards...",27 ; CMD_WILDCARDS
+    "&Wildcards...",26 ; CMD_WILDCARDS
 "&Help"
-    "&Menus...",28 ; CMD_HELP_MENUS
-    "&Dialogs...",29 ; CMD_HELP_DIALOGS
-    "&Windows...",30 ; CMD_HELP_WINDOWS
-    "&Trees...",31 ; CMD_HELP_TREES
+    "&Menus...",27 ; CMD_HELP_MENUS
+    "&Dialogs...",28 ; CMD_HELP_DIALOGS
+    "&Windows...",29 ; CMD_HELP_WINDOWS
+    "&Trees...",30 ; CMD_HELP_TREES
 "&MAXVIEW"
-    "&Information...",32 ; CMD_INFORMATION
+    "&Information...",31 ; CMD_INFORMATION
     SEPARATOR
 END
 
@@ -494,17 +492,6 @@ BEGIN
     BUTTON 8,24,70,20,"&Remove",1,SELECTABLE|EXIT
     BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
-END
-
-; The Color Schemes dialog: the list's lines (the preset names) and its sap_list are patched in. The
-; Help button has no EXIT flag: a click returns its value (2) and the dialog loop shows the help alert.
-DIALOG 118
-BEGIN
-    BOX 0,0,330,162,"Color Schemes"
-    LIST 24,14,282,116,SELECTABLE
-    BUTTON 142,134,24,20,"?",2,SELECTABLE
-    BUTTON 174,134,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 254,134,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Configure Application dialog: the name line (value 621), the Takes parameters check (622), the
