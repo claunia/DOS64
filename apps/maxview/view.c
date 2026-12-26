@@ -44,6 +44,7 @@
 #include "password.h"
 #include "peicon.h"
 #include "res.h"
+#include "mvstrings.h"
 #include "view.h"
 
 #define TREE_W    226  ///< The left of a split window.
@@ -798,7 +799,7 @@ static void new_folder(view *v, view_window *w)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -821,7 +822,7 @@ static void new_folder(view *v, view_window *w)
     join_path(path, sizeof(path), w->c.path, typed);
 
     if(dos64_mkdir(path) < 0)
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "The folder cannot be made: a file or\nfolder of that name may be there.", "&OK",
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_FOLDER_CANNOT_MAKE), MV_STR(MV_STR_BTN_OK),
                  0);
 
     refresh(w);
@@ -1396,7 +1397,7 @@ static void wildcards(view *v, view_window *w)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, "MAXVIEW's dialog resource is missing or corrupt.", "&OK", 0);
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 

@@ -23,6 +23,38 @@
 
 LANGUAGE 0x0409
 
+; The alert texts and button labels. mvstrings.c loads them once at start-up with mv_strings_load(),
+; through sap_resource_string(); each points into the program's mapped image, so it stays valid for the
+; program's lifetime. Each entry's trailing comment names its MV_STR_* constant of mvstrings.h, and the
+; host test maxview_menu_tests checks the two never drift apart.
+
+STRINGTABLE 1
+BEGIN
+1 "MAXVIEW's dialog resource is missing or corrupt." ; MV_STR_CORRUPT_DIALOG
+2 "MAXVIEW's menu resource is missing or corrupt." ; MV_STR_CORRUPT_MENU
+3 "MAXVIEW cannot save its preferences\nin MAXVIEW.INI." ; MV_STR_CANNOT_SAVE_PREFS
+4 "This command is not there yet." ; MV_STR_NOT_THERE_YET
+5 "MAXVIEW cannot run %.60s.\nError %d." ; MV_STR_CANNOT_RUN_FMT
+6 "Select the application to configure,\nor one of its documents." ; MV_STR_CONFIGURE_SELECT_APP
+7 "No application is configured for this\ndocument. Select its application and\nconfigure it." ; MV_STR_CONFIGURE_NO_APP
+8 "MAXVIEW cannot configure more\napplications." ; MV_STR_CONFIGURE_TOO_MANY
+9 "%.60s\ncannot be copied." ; MV_STR_CANNOT_COPY_FMT
+10 "A folder cannot be copied into itself." ; MV_STR_COPY_INTO_ITSELF
+11 "Open the folder to copy to in the\nother window first." ; MV_STR_COPY_OPEN_OTHER
+12 "%.60s is read-only.\nChange it to Read/Write with Info/Rename\nto delete it." ; MV_STR_READONLY_FMT
+13 "It cannot be renamed: a folder or file\nof that name may be there." ; MV_STR_RENAME_CONFLICT
+14 "No file matches." ; MV_STR_NO_FILE_MATCHES
+15 "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path." ; MV_STR_CANNOT_FIND_FMT
+16 "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes." ; MV_STR_FORMAT_SELECT_DRIVE
+17 "Type a password of letters, digits\nand signs, without blanks or any of\n; . , \\ / : * ? \" < > | + = [ ]" ; MV_STR_PASSWORD_RULES
+18 "The password cannot be changed here:\nthe disk may not take passwords." ; MV_STR_PASSWORD_CANNOT_CHANGE
+19 "Chooses the system theme - one for the\nwhole of DOS64, used by every Sapphire\nprogram - from the built-in presets.\nOK sets it for every program and keeps\nit in SAPPHIRE.INI. CONFIGURE's theme\npages edit a custom theme's colours." ; MV_STR_SCHEMES_HELP
+20 "The folder cannot be made: a file or\nfolder of that name may be there." ; MV_STR_FOLDER_CANNOT_MAKE
+21 "&OK" ; MV_STR_BTN_OK
+22 "&Cancel|E&xit" ; MV_STR_BTN_CANCEL_EXIT
+23 "&Stop|&Go on" ; MV_STR_BTN_STOP_GO_ON
+END
+
 MENU 1
 BEGIN
 "&File"

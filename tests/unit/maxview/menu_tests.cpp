@@ -455,4 +455,117 @@ TEST(MaxviewMenu, DialogValuesMatchResH)
     EXPECT_EQ(matched, (int)expected) << "every MV_PREF_* control value must be named in the script";
 }
 
+/* ----- The STRINGTABLE resource: each entry's trailing comment names its constant of mvstrings.h, and the
+ * two must never drift apart. */
+
+TEST(MaxviewMenu, StringTableMatchesMvstringsH)
+{
+    /* mvstrings.h's constants: the enum lines of the form `MV_STR_NAME = <id>,`. */
+    std::map<std::string, int> values;
+
+    for(const std::string &line : lines_of(read_file("mvstrings.h")))
+    {
+        size_t p = line.find_first_not_of(" \t");
+
+        if(p == std::string::npos || line.compare(p, 7, "MV_STR_") != 0) continue;
+
+        size_t end = line.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789", p);
+
+        if(end == std::string::npos) continue;
+
+        size_t eq = line.find('=', end);
+
+        if(eq == std::string::npos) continue;
+
+        values[line.substr(p, end - p)] = atoi(line.c_str() + eq + 1);
+    }
+
+    values.erase("MV_STR_NONE");  /* Slot 0, not a script entry. */
+    values.erase("MV_STR_COUNT"); /* The array's size, not a string. */
+
+    ASSERT_FALSE(values.empty()) << "no MV_STR_* constants found in mvstrings.h";
+
+    /* The script's STRINGTABLE entries: <id> "<text>" ; MV_STR_NAME. The text may hold escaped quotes
+     * and semicolons, so it is scanned rather than split. */
+    std::map<int, std::string> entries;
+    bool                        in_table = false, in_block = false;
+
+    for(const std::string &line : lines_of(read_file("maxview.srs")))
+    {
+        size_t p = line.find_first_not_of(" \t");
+
+        if(p == std::string::npos || line[p] == ';') continue;
+
+        std::string stripped = line.substr(p);
+
+        if(!in_table)
+        {
+            if(stripped.rfind("STRINGTABLE", 0) == 0) in_table = true;
+            continue;
+        }
+
+        if(!in_block)
+        {
+            if(stripped == "BEGIN") in_block = true;
+            continue;
+        }
+
+        if(stripped.rfind("END", 0) == 0)
+        {
+            in_block = in_table = false;
+            continue;
+        }
+
+        size_t i = p;
+
+        while(i < line.size() && isdigit((unsigned char)line[i])) i++;
+
+        int id = atoi(line.substr(p, i - p).c_str());
+
+        while(i < line.size() && isspace((unsigned char)line[i])) i++;
+
+        if(i >= line.size() || line[i] != '"') continue;
+
+        i++;
+
+        while(i < line.size() && line[i] != '"')
+        {
+            if(line[i] == '\\' && i + 1 < line.size()) i++;
+            i++;
+        }
+
+        if(i >= line.size()) continue;
+
+        i++;
+
+        while(i < line.size() && isspace((unsigned char)line[i])) i++;
+
+        if(i >= line.size() || line[i] != ';') continue;
+
+        std::string name = line.substr(i + 1);
+        size_t      b     = name.find_first_not_of(" \t\r");
+        size_t      e     = name.find_last_not_of(" \t\r");
+
+        if(b == std::string::npos) continue;
+
+        name = name.substr(b, e - b + 1);
+
+        EXPECT_EQ(entries.count(id), 0u) << "string id " << id << " appears twice in maxview.srs";
+        entries[id] = name;
+    }
+
+    ASSERT_FALSE(entries.empty()) << "no STRINGTABLE entries found in maxview.srs";
+
+    int matched = 0;
+
+    for(auto &e : entries)
+    {
+        ASSERT_TRUE(values.count(e.second)) << "unknown " << e.second << " in maxview.srs";
+        EXPECT_EQ(values[e.second], e.first) << e.second;
+        matched++;
+    }
+
+    EXPECT_EQ(matched, (int)values.size()) << "every MV_STR_* constant must be named in the script";
+}
+
 } // namespace
