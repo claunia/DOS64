@@ -52,6 +52,9 @@ Mouse acceleration
                   MOUSE=: the acceleration profile, Normal, Moderate, Fast
                   or Fastest.
 Num Lock          NUMLOCK=: on, off, or as the firmware set it.
+Power management  POWERSAVE=: the minutes without use after which the
+                  disks stop, the monitor goes black, the computer sleeps
+                  and it switches off, each never unless given.
 Command interpreter
                   SHELL=: the shell and its switches, C:\COMMAND.COM /P
                   unless given.

@@ -20,10 +20,10 @@
  * @file system.c
  * @brief CONFIGURE's System category: the kernel's settings that CONFIG.SYS gives as directives.
  *
- * BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, MOUSE (on two pages), NUMLOCK, SHELL and SWITCHES, each on a page of its
- * own, with what it does, what it is now and its default; the values are those the kernel takes. DOS= and STACKS=,
- * which DOS64 accepts and ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional
- * settings', TZ= and RTC= the time's, DEVICE= the drivers'. A setting left at its default has no line.
+ * BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, MOUSE (on two pages), NUMLOCK, POWERSAVE, SHELL and SWITCHES, each on a
+ * page of its own, with what it does, what it is now and its default; the values are those the kernel takes. DOS= and
+ * STACKS=, which DOS64 accepts and ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is
+ * Regional settings', TZ= and RTC= the time's, DEVICE= the drivers'. A setting left at its default has no line.
  */
 
 #include <ctype.h>
@@ -31,7 +31,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <dos64.h>
+
 #include "configure.h"
+
+static const char *const power_names[4] = {"DISK", "MONITOR", "SLEEP", "OFF"};
 
 /** The settings, as typed or chosen: "" for a directive that is not there, the kernel's default then. */
 typedef struct
@@ -41,6 +45,7 @@ typedef struct
     bool     fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
     char     mouse[3][4];                    ///< MOUSE='s sensitivities across, down and of the threshold; "" for 50.
     unsigned profile;                        ///< MOUSE='s acceleration profile, 0 to 3 for 1 to 4.
+    char     power[4][6];                    ///< POWERSAVE='s DISK, MONITOR, SLEEP and OFF minutes; "" for never.
     bool     remove_ignored;                 ///< DOS= and STACKS= taken out.
 } settings;
 
@@ -92,6 +97,25 @@ static void read(void)
 
         if(*field) field++;
     }
+    // POWERSAVE=DISK:m,MONITOR:m,SLEEP:m,OFF:m, in any order, commas or blanks between (D406).
+    char power[96];
+
+    value_of("POWERSAVE", power, sizeof(power), false);
+
+    for(char *item = strtok(power, ", \t"); item; item = strtok(NULL, ", \t"))
+    {
+        char *colon = strchr(item, ':');
+
+        if(!colon) continue;
+
+        *colon = 0;
+
+        for(int i = 0; i < 4; i++)
+            if(!dos64_stricmp(item, power_names[i]))
+                snprintf(c.power[i], sizeof(c.power[i]), "%s",
+                         !dos64_stricmp(colon + 1, "OFF") || !strcmp(colon + 1, "0") ? "" : colon + 1);
+    }
+
     value_of("SHELL", c.shell, sizeof(c.shell), false);
     value_of("SWITCHES", switches, sizeof(switches), true);
 
@@ -300,6 +324,56 @@ static int acceleration_page(bool first)
         "The profile:", choices, 4, &c.profile, first);
 }
 
+/** Whether this computer can sleep, as the kernel says. */
+static bool can_sleep(void)
+{
+    dos64_power_timers t = {.size = sizeof(t)};
+
+    return dos64_set_power_timers(NULL, &t) >= 0 && (t.flags & DOS64_POWER_CAN_SLEEP);
+}
+
+static bool valid_power(char **values, char *why, size_t size)
+{
+    static const char *const names[] = {"The disks' time", "The monitor's time", "The time to sleep",
+                                        "The time to switch off"};
+
+    for(int i = 0; i < 4; i++)
+    {
+        char *end;
+        long  n = strtol(values[i], &end, 10);
+
+        // Empty is never.
+        if(*values[i] && (*end || !isdigit((unsigned char)*values[i]) || n < 1 || n > 1440))
+        {
+            snprintf(why, size, "%s must be from 1 to 1440 minutes, or empty for never.", names[i]);
+            return false;
+        }
+    }
+
+    if(*values[2] && !can_sleep())
+    {
+        snprintf(why, size, "This computer cannot sleep: leave the time to sleep empty.");
+        return false;
+    }
+
+    return true;
+}
+
+static int power_page(bool first)
+{
+    static const char *const labels[] = {
+        "Stop the &disks after:", "Turn the &monitor off after:", "&Sleep after:", "Switch &off after:"};
+    char *values[] = {c.power[0], c.power[1], c.power[2], c.power[3]};
+
+    return configure_fields_page(
+        "Power management",
+        "Minutes without use, from 1 to 1440, after which DOS64 stops the disks' motors (counted from each disk's "
+        "last read or write), turns the screen black (from the last key or mouse movement), puts the computer to "
+        "sleep, and switches it off, closing the files and ending the programs (from the last key, mouse or disk). "
+        "Leave a time empty for never, as without POWERSAVE= in CONFIG.SYS. PMSET changes them while DOS64 runs.",
+        labels, values, sizeof(c.power[0]), 4, valid_power, false, first);
+}
+
 static int shell_page(bool first)
 {
     return configure_field_page(
@@ -400,6 +474,20 @@ static void apply(void)
 
         put("MOUSE", mouse, "-");
     }
+
+    // POWERSAVE=, with only the times set, or no line at all.
+    if(memcmp(c.power, was.power, sizeof(c.power)))
+    {
+        char power[96] = "";
+
+        for(int i = 0; i < 4; i++)
+            if(c.power[i][0])
+                snprintf(power + strlen(power), sizeof(power) - strlen(power), "%s%s:%s", power[0] ? "," : "",
+                         power_names[i], c.power[i]);
+
+        put("POWERSAVE", power, "-");
+    }
+
     put("SHELL", c.shell, was.shell);
 
     if(c.fast != was.fast || c.no_prompt != was.no_prompt || c.conventional != was.conventional)
@@ -431,6 +519,7 @@ static const configure_page pages[] = {
     {           "Mouse speed",        mouse_page,            NULL},
     {    "Mouse acceleration", acceleration_page,            NULL},
     {              "Num Lock",      numlock_page,            NULL},
+    {      "Power management",        power_page,            NULL},
     {   "Command interpreter",        shell_page,            NULL},
     {     "Start-up switches",     switches_page,            NULL},
     {"Settings DOS64 ignores",      ignored_page, ignored_applies},

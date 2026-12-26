@@ -2895,7 +2895,7 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
   - [x] `PMSET.EXE`: `/DISK:`, `/MONITOR:`, `/SLEEP:` and `/OFF:` in minutes or `OFF`, the settings shown with no
         switch, applied at once and written to CONFIG.SYS's `POWERSAVE=`; its `/?`, HELP topic and the User's Guide's
         power management section
-  - [ ] CONFIGURE's page for `POWERSAVE=`
+  - [x] CONFIGURE's page for `POWERSAVE=`
   - [ ] The SDK: `dos64_set_power_timers()` in libdos64, its SDK Reference entry, and M33's `power` sample showing the
         settings
   - [x] LEMU scenario `tests/lemu/pmset`: the monitor blanked and woken by a key that is not typed, the SATA disk sent

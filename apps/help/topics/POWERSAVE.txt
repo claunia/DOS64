@@ -17,8 +17,9 @@ sleeps and it switches itself off, after minutes without use.
 A time left out is never, as is each without POWERSAVE.
 .page Notes
 <PMSET> shows these times and changes them while DOS64 runs, and writes
-the POWERSAVE line for the next start. Programs read and change them with
-the SDK's dos64_set_power_timers.
+the POWERSAVE line for the next start; <CONFIGURE> offers them on its
+Power management page. Programs read and change them with the SDK's
+dos64_set_power_timers.
 
 Each time counts from start-up, or from the last use it watches: the
 monitor's from the last key or movement of the mouse, a disk's from its
@@ -42,7 +43,7 @@ other value that is none of these; PMSET tells whether it can.
 With a menu, the POWERSAVE line of the item chosen applies, and when
 there are several the last one does.
 
-Related: <PMSET>, <POWER>, <CONFIG.SYS>
+Related: <PMSET>, <POWER>, <CONFIG.SYS>, <CONFIGURE>
 .page Examples
   POWERSAVE=DISK:10,MONITOR:5
     Stops the disks 10 minutes after their last use, and turns the

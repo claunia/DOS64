@@ -726,7 +726,8 @@ See <<config-clock>>.
 |Screen |25, 43 or 50 lines on the screen, and whether to load ANSI.SYS, for programs that colour their output and
 move the cursor as terminals do.
 |System |kbd:[Ctrl+C] checking, the disk cache, the open files, the last drive letter, Num Lock, the mouse's speed and
-acceleration, the command interpreter, and the start-up switches.
+acceleration, power management (when the disks stop, the screen turns black and the computer switches off), the
+command interpreter, and the start-up switches.
 |Loader |The loader's settings: where the start-up messages go, the logo shown while DOS64 starts, the graphics mode,
 two settings for computers whose firmware has trouble starting DOS64, and the quirks of USB disks DOS64 does not know
 (see <<disks>>).

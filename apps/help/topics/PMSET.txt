@@ -38,12 +38,13 @@ ending the programs that run.
 
 A computer that cannot sleep refuses /SLEEP with "This computer cannot
 sleep." and keeps every time as it was; PMSET alone says whether it can.
+<CONFIGURE> offers the same times on its Power management page.
 
 Exit codes: 0 done, 1 an invalid switch or time, a time the computer
 cannot keep, or CONFIG.SYS that cannot be written (the times then apply
 until DOS64 starts again).
 
-Related: <POWERSAVE>, <POWER>
+Related: <POWERSAVE>, <POWER>, <CONFIGURE>
 .page Examples
   PMSET
     Shows the times.

@@ -478,6 +478,7 @@ first, and the programs that run are ended.
 PMSET shows the new times.
 
 The times apply at once, and PMSET writes them to CONFIG.SYS, in a POWERSAVE line, so that they apply at every start.
+CONFIGURE offers them too, in its System category, on the Power management page.
 
 A disk being read or written keeps the computer on, so that a long copy is not cut short, but not the screen: a
 program that only shows something, such as a demo, does not keep the screen on, while a program in a graphics mode
