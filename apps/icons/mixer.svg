@@ -1,4 +1,64 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+The mixer's icon: a mixing desk with its faders.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#f39c12"/>
-  <rect x="6" y="6" width="4" height="20" rx="1" fill="white"/><rect x="14" y="6" width="4" height="20" rx="1" fill="white"/><rect x="22" y="6" width="4" height="20" rx="1" fill="white"/><rect x="7" y="14" width="2" height="4" fill="#f39c12"/><rect x="15" y="10" width="2" height="4" fill="#f39c12"/><rect x="23" y="18" width="2" height="4" fill="#f39c12"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#6b7686"/><stop offset="0.5" stop-color="#3a4350"/><stop offset="1" stop-color="#232a34"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="0.5" stop-color="#e8432e"/><stop offset="1" stop-color="#b01c10"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fff7a8"/><stop offset="0.5" stop-color="#ffd93b"/><stop offset="1" stop-color="#e8a800"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+</defs>
+<rect x="1.5" y="2.5" width="29" height="27" rx="2.5" fill="url(#g1)" stroke="#0b0e12" stroke-width="1"/>
+<rect x="2.7" y="3.7" width="26.6" height="24.6" rx="1.6" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.2"/>
+<rect x="5.7" y="9.5" width="1.6" height="16.5" rx="0.8" fill="#0b0e12"/>
+<path d="M8.3 12h1M8.3 16h1M8.3 20h1M8.3 24h1" fill="none" stroke="#aab2bf" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4.5" y="5" width="0.8" height="2.4" fill="#e8432e"/>
+<rect x="5.55" y="5" width="0.8" height="2.4" fill="#e8432e"/>
+<rect x="6.6" y="5" width="0.8" height="2.4" fill="#e8432e"/>
+<rect x="7.65" y="5" width="0.8" height="2.4" fill="#e8432e"/>
+<rect x="4.1" y="10" width="4.8" height="4" rx="0.8" fill="url(#g2)" stroke="#6e0d06" stroke-width="0.7"/>
+<path d="M5 12h3" fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="12.1" y="9.5" width="1.6" height="16.5" rx="0.8" fill="#0b0e12"/>
+<path d="M14.7 12h1M14.7 16h1M14.7 20h1M14.7 24h1" fill="none" stroke="#aab2bf" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="10.9" y="5" width="0.8" height="2.4" fill="#ffd93b"/>
+<rect x="11.95" y="5" width="0.8" height="2.4" fill="#ffd93b"/>
+<rect x="13" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="14.05" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="10.5" y="17" width="4.8" height="4" rx="0.8" fill="url(#g3)" stroke="#8a5a00" stroke-width="0.7"/>
+<path d="M11.4 19h3" fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="18.5" y="9.5" width="1.6" height="16.5" rx="0.8" fill="#0b0e12"/>
+<path d="M21.1 12h1M21.1 16h1M21.1 20h1M21.1 24h1" fill="none" stroke="#aab2bf" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="17.3" y="5" width="0.8" height="2.4" fill="#4cc02f"/>
+<rect x="18.35" y="5" width="0.8" height="2.4" fill="#4cc02f"/>
+<rect x="19.4" y="5" width="0.8" height="2.4" fill="#4cc02f"/>
+<rect x="20.45" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="16.9" y="12.5" width="4.8" height="4" rx="0.8" fill="url(#g4)" stroke="#14560b" stroke-width="0.7"/>
+<path d="M17.8 14.5h3" fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24.9" y="9.5" width="1.6" height="16.5" rx="0.8" fill="#0b0e12"/>
+<path d="M27.5 12h1M27.5 16h1M27.5 20h1M27.5 24h1" fill="none" stroke="#aab2bf" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="23.7" y="5" width="0.8" height="2.4" fill="#3f84e5"/>
+<rect x="24.75" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="25.8" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="26.85" y="5" width="0.8" height="2.4" fill="#151a22"/>
+<rect x="23.3" y="19.5" width="4.8" height="4" rx="0.8" fill="url(#g5)" stroke="#0f2f6b" stroke-width="0.7"/>
+<path d="M24.2 21.5h3" fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -1,4 +1,30 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+GNU Make's icon: a hammer over a gear.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#34495e"/>
-  <rect x="6" y="6" width="20" height="20" rx="1" fill="white"/><path d="M10 12 L14 16 L10 20 M18 12 L22 16 L18 20" stroke="#34495e" stroke-width="2" fill="none"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#e8b878"/><stop offset="0.5" stop-color="#b87a34"/><stop offset="1" stop-color="#8a5318"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="0.5" stop-color="#aab2bf"/><stop offset="1" stop-color="#5d6675"/></linearGradient>
+</defs>
+<path d="M21.72 16.84 L24.93 17.22 L24.93 19.78 L21.72 20.16 L21.03 22.28 L23.4 24.48 L21.9 26.55 L19.08 24.97 L17.28 26.28 L17.9 29.45 L15.47 30.24 L14.11 27.31 L11.89 27.31 L10.53 30.24 L8.1 29.45 L8.72 26.28 L6.92 24.97 L4.1 26.55 L2.6 24.48 L4.97 22.28 L4.28 20.16 L1.07 19.78 L1.07 17.22 L4.28 16.84 L4.97 14.72 L2.6 12.52 L4.1 10.45 L6.92 12.03 L8.72 10.72 L8.1 7.55 L10.53 6.76 L11.89 9.69 L14.11 9.69 L15.47 6.76 L17.9 7.55 L17.28 10.72 L19.08 12.03 L21.9 10.45 L23.4 12.52 L21.03 14.72z M9.4 18.5 a3.6 3.6 0 1 0 7.2 0 a3.6 3.6 0 1 0 -7.2 0z" fill="url(#g1)" stroke="#7a3f00" stroke-width="0.9" fill-rule="evenodd" stroke-linejoin="round"/><circle cx="13" cy="18.5" r="6.39" fill="none" stroke="#ffd08a" stroke-width="0.7" opacity="0.6"/>
+<g transform="translate(20 11) rotate(40)"><rect x="-1.7" y="-2" width="3.4" height="20" rx="1.2" fill="url(#g2)" stroke="#4a2c08" stroke-width="0.8"/><rect x="-6.5" y="-7.5" width="13" height="6.5" rx="1.2" fill="url(#g3)" stroke="#20262f" stroke-width="0.9"/><rect x="-5.6" y="-6.6" width="11.2" height="1" fill="#ffffff" opacity="0.6"/></g>
 </svg>

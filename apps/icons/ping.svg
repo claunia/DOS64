@@ -1,4 +1,42 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+PING's icon: a radar screen with the echoes that came back.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#e74c3c"/>
-  <circle cx="16" cy="16" r="10" fill="none" stroke="white" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="none" stroke="white" stroke-width="2"/><circle cx="16" cy="16" r="2" fill="white"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="0.5" stop-color="#aab2bf"/><stop offset="1" stop-color="#5d6675"/></linearGradient>
+<radialGradient id="g2" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#1f8a48"/><stop offset="0.5" stop-color="#0c5a2a"/><stop offset="1" stop-color="#03200f"/></radialGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#b6ff8a" stop-opacity="0.85"/><stop offset="1" stop-color="#58e03a" stop-opacity="0.1"/></linearGradient>
+</defs>
+<circle cx="16" cy="16" r="14.3" fill="url(#g1)" stroke="#20262f" stroke-width="1.2"/>
+<circle cx="16" cy="16" r="12.2" fill="url(#g2)" stroke="#02140a" stroke-width="1"/>
+<circle cx="16" cy="16" r="8.2" fill="none" stroke="#58e03a" stroke-width="0.6" opacity="0.7"/>
+<circle cx="16" cy="16" r="4.2" fill="none" stroke="#58e03a" stroke-width="0.6" opacity="0.7"/>
+<path d="M16 4.5V27.5M4.5 16H27.5" fill="none" stroke="#58e03a" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<path d="M16 16L16 4A12 12 0 0 1 26.4 10z" fill="url(#g3)"/>
+<path d="M16 16L16 4.2" fill="none" stroke="#d8ffc0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="21.5" cy="19.5" r="2.8" fill="#b6ff8a" opacity="0.35"/>
+<circle cx="21.5" cy="19.5" r="1.6" fill="#f4ffd0" stroke="#58e03a" stroke-width="0.5"/>
+<circle cx="9.5" cy="12" r="2.5" fill="#b6ff8a" opacity="0.35"/>
+<circle cx="9.5" cy="12" r="1.3" fill="#f4ffd0" stroke="#58e03a" stroke-width="0.5"/>
+<circle cx="12" cy="22.5" r="2.2" fill="#b6ff8a" opacity="0.35"/>
+<circle cx="12" cy="22.5" r="1" fill="#f4ffd0" stroke="#58e03a" stroke-width="0.5"/>
+<circle cx="16" cy="16" r="1.2" fill="#f4ffd0"/>
 </svg>

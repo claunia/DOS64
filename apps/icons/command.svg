@@ -1,4 +1,38 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+COMMAND.COM's icon: a window with the command prompt.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#2c3e50"/>
-  <rect x="4" y="6" width="24" height="20" rx="2" fill="#1a1a2e"/><rect x="7" y="10" width="8" height="2" fill="#50c878"/><rect x="7" y="14" width="12" height="2" fill="#50c878"/><rect x="7" y="18" width="6" height="2" fill="#50c878"/><rect x="7" y="22" width="4" height="2" fill="#50c878"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#1b2330"/><stop offset="1" stop-color="#06090d"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#e3e7ec"/><stop offset="1" stop-color="#aab2be"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+</defs>
+<rect x="1.5" y="3.5" width="29" height="25" rx="2" fill="url(#g2)" stroke="#39414d" stroke-width="1"/><rect x="2.6" y="4.6" width="26.8" height="4" rx="1" fill="url(#g3)"/><circle cx="26.9" cy="6.6" r="1.1" fill="#ff6b5a" stroke="#8a1a10" stroke-width="0.4"/><circle cx="23.9" cy="6.6" r="1.1" fill="#ffd34d" stroke="#8a5a00" stroke-width="0.4"/><rect x="4" y="5.9" width="8" height="1.4" rx="0.5" fill="#ffffff" opacity="0.85"/><rect x="3" y="9.5" width="26" height="17.5" fill="url(#g1)" stroke="#4a5261" stroke-width="0.6"/>
+<path d="M5 12.3h9M5 14.9h13" fill="none" stroke="#35c9e8" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 12.3h6" fill="none" stroke="#ffd93b" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M5 17.5h7" fill="none" stroke="#7be05a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M8 20.6A2 2.4 0 1 0 8 24.4" fill="none" stroke="#f1f4f8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="10.2" cy="21.3" r="0.7" fill="#f1f4f8"/>
+<circle cx="10.2" cy="23.9" r="0.7" fill="#f1f4f8"/>
+<path d="M12 20.3L14.2 24.9" fill="none" stroke="#f1f4f8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 20.6L18.6 22.6L16 24.6" fill="none" stroke="#f1f4f8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="20.5" y="23.2" width="3.4" height="1.7" fill="#ffffff"/>
 </svg>

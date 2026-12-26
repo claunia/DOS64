@@ -1,4 +1,31 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+UNFORMAT's icon: a diskette's formatting undone.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#4a90d9"/>
-  <rect x="8" y="8" width="16" height="16" rx="2" fill="white"/><path d="M12 20 L20 12 M16 12 L20 12 L20 16" stroke="#4a90d9" stroke-width="2" fill="none"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbfcfd"/><stop offset="0.5" stop-color="#c5cbd4"/><stop offset="1" stop-color="#9099a6"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4e9f0"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+</defs>
+<g transform="translate(1 5.5) scale(1.18)"><path d="M1.5 .5H18.5L21.5 3.5V20.5a1 1 0 0 1-1 1H1.5a1 1 0 0 1-1-1V1.5a1 1 0 0 1 1-1z" fill="url(#g1)" stroke="#0f2f6b" stroke-width="1" stroke-linejoin="round"/><path d="M1.5 1.6H18" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.5" stroke-linejoin="round"/><rect x="6.5" y="0.5" width="9.5" height="7" rx="0.5" fill="url(#g2)" stroke="#4f5866" stroke-width="1"/><rect x="12" y="1.8" width="2.4" height="4.4" rx="0.3" fill="#1c4fa8" stroke="#0f2f6b" stroke-width="0.6"/><rect x="3.5" y="10.5" width="15" height="11" rx="0.5" fill="url(#g3)" stroke="#5d6675" stroke-width="0.8"/><rect x="3.9" y="10.9" width="14.2" height="2.2" fill="#8fc1ff" opacity="0.75"/><rect x="5.5" y="15" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="17.2" width="11" height="0.9" fill="#93a3ba"/><rect x="5.5" y="19.4" width="7" height="0.9" fill="#93a3ba"/><rect x="1.7" y="18.2" width="1.4" height="2" rx="0.2" fill="#0f2f6b"/></g>
+<path d="M22.31 24.24 L24.49 23.6 L26.49 22.5 L28.19 21 L29.53 19.15 L30.44 17.06 L30.87 14.83 L30.8 12.55 L30.24 10.34 L29.21 8.31 L27.76 6.55 L25.96 5.15 L23.9 4.17 L21.68 3.67 L19.41 3.66 L17.18 4.14 L15.11 5.1 L14.03 3.31 L12.29 11.8 L18.17 10.15 L17.08 8.35 L18.39 7.75 L19.81 7.44 L21.25 7.44 L22.66 7.76 L23.97 8.38 L25.11 9.27 L26.02 10.39 L26.68 11.68 L27.04 13.08 L27.08 14.52 L26.81 15.94 L26.23 17.27 L25.38 18.44 L24.3 19.4 L23.03 20.09 L21.65 20.5z" fill="url(#g4)" stroke="#14560b" stroke-width="0.9" stroke-linejoin="round"/>
 </svg>

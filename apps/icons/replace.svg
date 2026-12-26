@@ -1,4 +1,34 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+REPLACE's icon: an old file exchanged for a new one.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <rect x="2" y="2" width="28" height="28" rx="6" fill="#50c878"/>
-  <rect x="6" y="6" width="12" height="12" rx="1" fill="white"/><rect x="14" y="14" width="12" height="12" rx="1" fill="none" stroke="white" stroke-width="2"/><path d="M18 10 L22 14 M22 10 L18 14" stroke="white" stroke-width="2"/>
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8dcbc"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#b8c1cd"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e9f1"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#a6ee7e"/><stop offset="0.5" stop-color="#4cc02f"/><stop offset="1" stop-color="#278a17"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#ffd08a"/><stop offset="0.5" stop-color="#f7941d"/><stop offset="1" stop-color="#c96a00"/></linearGradient>
+</defs>
+<g transform="translate(1 1)"><path d="M.5 .5H10.5L14.5 4.5V18.5H.5z" fill="url(#g1)" stroke="#566070" stroke-width="1" stroke-linejoin="round"/><path d="M10.5 .5V4.5H14.5z" fill="url(#g2)" stroke="#566070" stroke-width="0.8" stroke-linejoin="round"/><rect x="2.5" y="6.5" width="10" height="1" fill="#b8a680"/><rect x="2.5" y="9.1" width="10" height="1" fill="#b8a680"/><rect x="2.5" y="11.7" width="7" height="1" fill="#b8a680"/><rect x="2.5" y="14.3" width="10" height="1" fill="#b8a680"/></g>
+<g transform="translate(16 12)"><path d="M.5 .5H10.5L14.5 4.5V18.5H.5z" fill="url(#g3)" stroke="#566070" stroke-width="1" stroke-linejoin="round"/><path d="M10.5 .5V4.5H14.5z" fill="url(#g2)" stroke="#566070" stroke-width="0.8" stroke-linejoin="round"/><rect x="2.5" y="6.5" width="10" height="1" fill="#3f84e5"/><rect x="2.5" y="9.1" width="10" height="1" fill="#3f84e5"/><rect x="2.5" y="11.7" width="7" height="1" fill="#3f84e5"/><rect x="2.5" y="14.3" width="10" height="1" fill="#3f84e5"/></g>
+<path d="M20.85 4.74 L21.28 4.93 L21.71 5.13 L22.12 5.35 L22.53 5.59 L22.93 5.85 L23.32 6.12 L23.7 6.4 L24.06 6.7 L24.41 7.02 L24.75 7.35 L25.08 7.69 L25.39 8.05 L25.68 8.41 L25.97 8.79 L26.23 9.19 L26.48 9.59 L28.29 8.52 L26.49 15.15 L21.92 12.29 L23.73 11.22 L23.55 10.93 L23.35 10.64 L23.15 10.37 L22.94 10.1 L22.71 9.84 L22.48 9.6 L22.23 9.36 L21.97 9.13 L21.71 8.91 L21.44 8.7 L21.16 8.51 L20.87 8.33 L20.57 8.15 L20.27 7.99 L19.96 7.85 L19.65 7.71z" fill="url(#g4)" stroke="#14560b" stroke-width="0.9" stroke-linejoin="round"/>
+<path d="M11.15 27.26 L10.72 27.07 L10.29 26.87 L9.88 26.65 L9.47 26.41 L9.07 26.15 L8.68 25.88 L8.3 25.6 L7.94 25.3 L7.59 24.98 L7.25 24.65 L6.92 24.31 L6.61 23.95 L6.32 23.59 L6.03 23.21 L5.77 22.81 L5.52 22.41 L3.71 23.48 L5.51 16.85 L10.08 19.71 L8.27 20.78 L8.45 21.07 L8.65 21.36 L8.85 21.63 L9.06 21.9 L9.29 22.16 L9.52 22.4 L9.77 22.64 L10.03 22.87 L10.29 23.09 L10.56 23.3 L10.84 23.49 L11.13 23.67 L11.43 23.85 L11.73 24.01 L12.04 24.15 L12.35 24.29z" fill="url(#g5)" stroke="#7a3f00" stroke-width="0.9" stroke-linejoin="round"/>
 </svg>
