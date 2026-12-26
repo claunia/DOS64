@@ -520,6 +520,7 @@ BEGIN
     BUTTON 120,80,70,24,"&Cancel",2,SELECTABLE|EXIT
     RADIO 16,60,100,20,"One",3,SELECTABLE|RADIO_GROUP
     RADIO 16,82,100,20,"Two",4
+    LIST 16,104,180,60
 END
 )";
     ASSERT_TRUE(write_file(d.file("test.srs"), script));
@@ -535,7 +536,7 @@ END
 
     /* The payload: a count, then 40-byte objects (links, kind, flags, state, x, y, w, h, text, value). */
     size_t payload = (size_t)sres + 16;
-    ASSERT_EQ(rd32(data, payload), 8u);
+    ASSERT_EQ(rd32(data, payload), 9u);
 
     struct
     {
@@ -549,9 +550,10 @@ END
         {3, 0x01 | 0x04},                       /* BUTTON: SELECTABLE|EXIT */
         {5, 0x01 | 0x10},                       /* RADIO: SELECTABLE|RADIO_GROUP */
         {5, 0x01},                              /* RADIO: no flags given, the statement's default */
+        {6, 0x01},                              /* LIST: the statement's default flags */
     };
 
-    for(size_t i = 0; i < 8; i++)
+    for(size_t i = 0; i < 9; i++)
     {
         size_t obj = payload + 4 + i * 40;
         EXPECT_EQ(rd16(data, obj + 6), expected[i].kind) << "object " << i << " kind";

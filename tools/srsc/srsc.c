@@ -44,12 +44,14 @@
  *       BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+ *       LIST <x>,<y>,<w>,<h>[,<flags>]
  *       FRAME <x>,<y>,<w>,<h>,"<label>"
  *   END
  *
  * <flags> is a '|'-separated list of SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN and
  * FOCUS_FIRST; without it the statement's default flags apply (FIELD: SELECTABLE|EDITABLE, the
- * buttons: SELECTABLE). TEXT's optional <value> identifies the object when the program patches it.
+ * buttons: SELECTABLE, LIST: SELECTABLE). TEXT's optional <value> identifies the object when the program
+ * patches it. A LIST's lines and its sap_list are patched in by the program, as a FIELD's sap_field is.
  *
  *   MENU <number>
  *   BEGIN
@@ -106,6 +108,7 @@ static const char *const restype_names[] = {
 #define OBJ_BUTTON 3
 #define OBJ_CHECK  4
 #define OBJ_RADIO  5
+#define OBJ_LIST   6
 #define OBJ_FRAME  9
 
 #define OBJ_FLAG_SELECTABLE   0x01
@@ -511,6 +514,13 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h) &&
                  parse_string(&p, &obj.text) && parse_uint(&p, &v);
             obj.value = v;
+        }
+        else if(strncmp(p, "LIST", 4) == 0)
+        {
+            p += 4;
+            obj.kind = OBJ_LIST;
+            obj.flags = OBJ_FLAG_SELECTABLE;
+            ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h);
         }
         else if(strncmp(p, "FRAME", 5) == 0)
         {

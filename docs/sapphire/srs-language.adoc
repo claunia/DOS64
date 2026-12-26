@@ -62,6 +62,7 @@ BEGIN
     BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
     CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
     RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    LIST <x>,<y>,<w>,<h>[,<flags>]
     FRAME <x>,<y>,<w>,<h>,"<label>"
 END
 ----
@@ -86,6 +87,7 @@ object when the program patches it.
 |`BUTTON` |A push button. `&` marks the underlined letter.
 |`CHECK` |A check box.
 |`RADIO` |A radio button. `RADIO_GROUP` starts a group.
+|`LIST` |A list box. The program patches in its lines (newline-separated text) and its `sap_list`.
 |`FRAME` |A frame round a group of controls, its label on the top line. The controls are its siblings in the
 flat list, positioned inside its rectangle.
 |===
