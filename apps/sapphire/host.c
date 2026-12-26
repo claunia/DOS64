@@ -709,17 +709,11 @@ static host_program *route_target(host_program *from, int kind, int x, int y)
     }
 }
 
-/** Repaints the menu bar strip when the bar's program changes (D253): the desktop's pattern, then that
- *  program's bar. */
-static void note_front(host_program *from)
+/** Repaints the menu bar strip: the desktop's pattern, then the front bar program's bar (D253). The strip
+ *  is the host's territory; the programs draw below it, so a desktop repaint must put the bar back. */
+static void draw_bar_strip(host_program *from)
 {
-    static host_program *last_front = NULL;
-    host_program        *front      = front_bar_program();
-
-    if(front == last_front) return;
-
-    last_front = front;
-
+    host_program *front = front_bar_program();
     int scale = from->screen.scale > 1 ? from->screen.scale : 1;
     int sap_w = from->screen_width / scale;
 
@@ -731,6 +725,19 @@ static void note_front(host_program *from)
 
     dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(from->screen_width - 1)};
     dos64_video_present(&area);
+}
+
+/** Repaints the menu bar strip when the bar's program changes (D253). */
+static void note_front(host_program *from)
+{
+    static host_program *last_front = NULL;
+    host_program        *front      = front_bar_program();
+
+    if(front == last_front) return;
+
+    last_front = front;
+
+    draw_bar_strip(from);
 }
 
 /** Remembers the pointer's position, in Sapphire pixels (D253). */
@@ -1684,6 +1691,9 @@ static void draw_desktop(host_program *p)
 
     for(host_program *q = programs; q; q = q->next)
         sap_event_queue_redraw(q->program_events, all);
+
+    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. */
+    draw_bar_strip(p);
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
