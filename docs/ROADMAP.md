@@ -2943,6 +2943,11 @@ into.
       the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
       kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
       likewise overlaps its "Bytes available" row
+- [ ] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
+      selected list lines draw invisibly: the host fills them with the solid title background colour and draws
+      the text in the same colour instead of applying the theme's title pattern
+- [ ] Changing the theme in MAXVIEW's Color Schemes dialog recolours the host's own drawing at once but not
+      MAXVIEW's self-drawn windows, which keep the theme they read at startup until the next start
 - [ ] MAXVIEW's other program dialogs (configure, view) are not yet audited on a booted VM under
       the dialog content-area convention; the Color Schemes dialog needed layout fixes under it, so others may too
 - [ ] Sapphire shows no mouse pointer
