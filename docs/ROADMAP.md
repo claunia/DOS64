@@ -3046,6 +3046,27 @@ into.
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
+- [ ] CONFIGURE can leave duplicate keys in the INI files its writers edit: adding or replacing a key without
+      removing the other lines the reader recognizes leaves several values for one setting, and which one wins
+      depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
+      remove the duplicates they recognize
+- [ ] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
+      page-faults inside a Sapphire program (seen in CPANEL.APP, in
+      `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
+      environment and initialize it, so getenv() and the rest work
+- [ ] The dotted line separating some components stops drawing in the middle: visible in the file browser below the
+      path field, where the separator draws only part of its width
+- [ ] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
+      automatically when the number of items exceeds what the list's height shows, and disappear when they fit
+- [ ] Text labels do not wrap at the end of their container: a label longer than its object draws past the
+      container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
+      this reason)
+- [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
+      and month boxes differs from the month and year one (10 against 2 pixels), and the boxes' widths differ (40,
+      48 and 56), the same in the hour, minute and second row; the fields should be equal in size and evenly spaced
+- [ ] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
+      the content's height minus 26 with a height of 22, leaving no margin below them; there should be at least 8
+      pixels between the buttons' bottom border and the dialog's bottom
 
 ## Backlog
 
@@ -3160,6 +3181,10 @@ Wanted someday, not scheduled in any milestone.
       a way left to try is carrying on in the emulated CPU past the faulting instruction, for as long as the client's
       code keeps reaching video memory, so that a loop costs one fault. Done so (D382): DOOM's timedemo went from 3.0
       frames a second to 17.5, and ends cleanly; Quake's mode 10 from 3.5 to 29.8
+- [ ] Sapphire: when the scale gives an image smaller than the resolution, center the image in the available screen
+      space instead of drawing it at the top left
+- [ ] Sapphire: when the scale is 0, render at the resolution with no scaling (today 0 is Automatic, which chooses
+      the scale from the display's size and its EDID, so this changes what 0 means or adds a separate choice)
 
 ## SDK libraries
 
