@@ -48,3 +48,10 @@ dos64_add_unit_test(cpanel_screen_tests SOURCES screen_tests.cpp "${cpanel}/scre
 target_include_directories(cpanel_screen_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                        "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# Time's zone walk, TZ=/RTC=/NTP edits and the date and time tab's clock.
+dos64_add_unit_test(cpanel_time_tests SOURCES time_tests.cpp "${cpanel}/time.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_time_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                     "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                     "${PROJECT_SOURCE_DIR}/kernel/include")

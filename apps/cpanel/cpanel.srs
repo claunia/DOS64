@@ -209,6 +209,51 @@ BEGIN
 183 "&Load ANSI.SYS for terminal colours and cursor moves" ; CP_STR_ANSI_LOAD
 184 "Do &not load it; the console drops ANSI sequences" ; CP_STR_ANSI_DONT
 185 "Screen lines are saved in AUTOEXEC.BAT.\nANSI.SYS is loaded from CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_SCREEN_HELP
+186 "Area" ; CP_STR_TAB_AREA
+187 "Zone" ; CP_STR_TAB_ZONE
+188 "Clock" ; CP_STR_TAB_CLOCK
+189 "Server" ; CP_STR_TAB_SERVER
+190 "Date/time" ; CP_STR_TAB_DATETIME
+191 "DOS64's clock counts UTC; programs and files get local" ; CP_STR_TIME_AREA_LINE1
+192 "time in the time zone, with summer time moving forward" ; CP_STR_TIME_AREA_LINE2
+193 "and back by itself. Zones are IANA's, by area and city." ; CP_STR_TIME_AREA_LINE3
+194 "The area:" ; CP_STR_TIME_AREA_LABEL
+195 "Other" ; CP_STR_TIME_AREA_OTHER
+196 "No time zones were found in \\DOS64\\ZONEINFO." ; CP_STR_TIME_ZONES_UNAVAILABLE
+197 "The zone of the place DOS64 is in, named by its city;" ; CP_STR_TIME_ZONE_LINE1
+198 "each knows its offset from UTC and its summer time." ; CP_STR_TIME_ZONE_LINE2
+199 "TZ= in CONFIG.SYS sets it; without it the zone is UTC." ; CP_STR_TIME_ZONE_LINE3
+200 "The zone, in %s:" ; CP_STR_TIME_ZONE_LABEL
+201 "The hardware clock (the RTC) keeps the time while the" ; CP_STR_TIME_CLOCK_LINE1
+202 "computer is off. RTC= says whether it holds local time," ; CP_STR_TIME_CLOCK_LINE2
+203 "as DOS and Windows do, or UTC, as Linux and macOS do." ; CP_STR_TIME_CLOCK_LINE3
+204 "The hardware clock holds:" ; CP_STR_TIME_CLOCK_LABEL
+205 "&Local time, as DOS and Windows keep it (default)" ; CP_STR_TIME_CLOCK_LOCAL
+206 "&UTC, as Linux and macOS keep it" ; CP_STR_TIME_CLOCK_UTC
+207 "With the network up, NTP sets the clock from a time" ; CP_STR_TIME_SERVER_LINE1
+208 "server: those DHCP gives, then \\DOS64\\NTP.INI's, the" ; CP_STR_TIME_SERVER_LINE2
+209 "NTP Pool's and Cloudflare's; /R rechecks it every hour." ; CP_STR_TIME_SERVER_LINE3
+210 "At start-up:" ; CP_STR_TIME_SERVER_LABEL
+211 "&Do not ask a time server" ; CP_STR_TIME_SERVER_NONE
+212 "Set the clock at &start-up: NTP" ; CP_STR_TIME_SERVER_START
+213 "Set it at start-up and &keep it in step: NTP /R" ; CP_STR_TIME_SERVER_RESIDENT
+214 "NTP needs a network card driver loaded in CONFIG.SYS." ; CP_STR_TIME_SERVER_UNAVAILABLE
+215 "The current date and time, as DOS64 keeps them." ; CP_STR_TIME_DATETIME_LINE1
+216 "Edit a field and OK sets the clock immediately." ; CP_STR_TIME_DATETIME_LINE2
+217 "Cancel leaves it running; the RTC keeps it while off." ; CP_STR_TIME_DATETIME_LINE3
+218 "The date:" ; CP_STR_TIME_DATE_LABEL
+219 "day" ; CP_STR_TIME_DAY
+220 "month" ; CP_STR_TIME_MONTH
+221 "year" ; CP_STR_TIME_YEAR
+222 "The time:" ; CP_STR_TIME_TIME_LABEL
+223 "hour" ; CP_STR_TIME_HOUR
+224 "minute" ; CP_STR_TIME_MINUTE
+225 "second" ; CP_STR_TIME_SECOND
+226 "This area has no zones; pick another area." ; CP_STR_TIME_ZONE_EMPTY
+227 "The clock cannot be read on this system." ; CP_STR_TIME_CLOCK_UNAVAILABLE
+228 "The date or time is not valid.\nThe clock was not set." ; CP_STR_TIME_DATETIME_INVALID
+229 "The clock could not be set." ; CP_STR_TIME_DATETIME_FAILED
+230 "Time zone and hardware clock are saved in CONFIG.SYS.\nTime server is saved in AUTOEXEC.BAT.\nThe date and time tab sets the clock at once.\nOther changes take effect when DOS64 starts again." ; CP_STR_TIME_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page
