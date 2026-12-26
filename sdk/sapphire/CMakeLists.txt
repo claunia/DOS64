@@ -14,7 +14,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(sapphire_bindings LANGUAGES C)
 
-add_library(sapphire STATIC sapphire.c)
+add_library(sapphire STATIC sapphire.c resource.c)
 target_include_directories(sapphire PUBLIC include PRIVATE .)
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
 set_target_properties(sapphire PROPERTIES C_STANDARD 17)

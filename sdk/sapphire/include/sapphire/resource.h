@@ -47,6 +47,31 @@ extern "C"
     /** Loads an icon from the .icon section at the size asked for. Returns NULL when there is none. */
     sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width, int height);
 
+    /**
+     * Builds a menu bar tree from a MENU resource into @p objects, at most @p capacity of them, and returns
+     * the bar box. The tree is the one the host reads in place (D403): a selectable box per title, each
+     * title's child a pull-down box of selectable texts whose value is the item's command, and separator
+     * boxes between items. The texts point into the program's mapped image, so the tree stays valid as long
+     * as the program runs. Returns NULL when the resource is missing, corrupt, or does not fit in @p objects.
+     */
+    sap_object *sap_resource_menu(sap_handle *h, int menu_id, sap_object *objects, size_t capacity);
+
+    /**
+     * Builds a dialog tree from a DIALOG resource into @p objects, at most @p capacity of them, and returns
+     * the root, the first object. A FIELD object keeps its maximum length in value until the program points
+     * it at its own sap_field, and a LIST object at its sap_list, as with hand-built trees. Returns NULL when
+     * the resource is missing, corrupt, or does not fit in @p objects.
+     */
+    sap_object *sap_resource_dialog(sap_handle *h, int dialog_id, sap_object *objects, size_t capacity);
+
+    /**
+     * The parsers behind the loaders above, for a blob the program already holds: the resource's payload,
+     * after the SRES header the host validates. Every offset, count and size is checked; corrupt data is
+     * refused, not crashed on.
+     */
+    sap_object *sap_resource_menu_parse(const void *data, size_t size, sap_object *objects, size_t capacity);
+    sap_object *sap_resource_dialog_parse(const void *data, size_t size, sap_object *objects, size_t capacity);
+
 #ifdef __cplusplus
 }
 #endif

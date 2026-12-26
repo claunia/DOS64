@@ -73,5 +73,12 @@ target_include_directories(route_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapph
 dos64_add_unit_test(zorder_tests SOURCES zorder_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/zorder.c"
                     LIBRARIES dos64_sapphire)
+
+# The SDK's resource loaders: resource.c's MENU and DIALOG parsers against hand-built payloads, corrupt data
+# refused, and the wrappers against a recording sap_resource_data stub (sapphire.c is not linked, so the test
+# provides the only definition).
+dos64_add_unit_test(resource_load_tests SOURCES resource_load_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/sdk/sapphire/resource.c")
+target_include_directories(resource_load_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include")
 target_include_directories(zorder_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
