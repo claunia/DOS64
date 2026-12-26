@@ -25,7 +25,7 @@ project(cpanel LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(cpanel main.c categories.c dialog.c strings.c
+add_executable(cpanel main.c categories.c dialog.c strings.c theme.c
                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(cpanel PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
                                           "${sdk}/libdos64/include"

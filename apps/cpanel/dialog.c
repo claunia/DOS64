@@ -68,18 +68,24 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
     memset(objects, 0, sizeof(sap_object) * CP_MAX_OBJECTS);
     cpanel_set_object(&objects[count++], SAP_OBJ_BOX, 0, 0, cat->w, cat->h, CP_STR(cat->name_id), 0, 0);
 
-    if(cat->tab_count < 1 || cat->tab_count > 16) return -1;
+    if(cat->tab_count < 1 || cat->tab_count > 16 || cat->tab_rows < 0 || cat->tab_rows > 4 ||
+       CP_TAB_ROWS(cat) > cat->tab_count)
+        return -1;
 
     if(cat->tab_count > 1)
     {
-        int width = (cat->w - 16) / cat->tab_count;
+        int rows    = CP_TAB_ROWS(cat);
+        int per_row = (cat->tab_count + rows - 1) / rows;
+        int width   = (cat->w - 16) / per_row;
 
         for(int i = 0; i < cat->tab_count; i++)
         {
             if(count >= CP_MAX_OBJECTS - 3) return -1;
 
-            cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, i * width, 0, width, 20, CP_STR(cat->tab_ids[i]),
-                              CP_TAB_BASE + i, SAP_OBJ_FLAG_SELECTABLE);
+            int row = i / per_row;
+            int col = i % per_row;
+            cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, col * width, row * 22, width, 20,
+                              CP_STR(cat->tab_ids[i]), CP_TAB_BASE + i, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
             if(i == tab) objects[count - 1].state = SAP_OBJ_STATE_DISABLED;
         }
@@ -99,7 +105,7 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
     cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, 80, y, 72, 22, CP_STR(CP_STR_BTN_CANCEL), CP_BTN_CANCEL,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
     cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, cat->w - 88, y, 72, 22, CP_STR(CP_STR_BTN_HELP), CP_BTN_HELP,
-                      SAP_OBJ_FLAG_SELECTABLE);
+                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
     link_children(objects, count);
     return count;
@@ -150,9 +156,12 @@ void cpanel_run_category(sap_handle *h, const cpanel_category *cat)
 
         if(command == CP_BTN_OK)
         {
-            if(!cat->apply || cat->apply(h, cat) == 0) return;
+            int applied = cat->apply ? cat->apply(h, cat) : 0;
 
-            sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_APPLY_FAILED), CP_STR(CP_STR_BTN_OK), 0);
+            if(applied == 0) return;
+
+            if(applied < 0) sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_APPLY_FAILED), CP_STR(CP_STR_BTN_OK), 0);
+
             continue;
         }
 

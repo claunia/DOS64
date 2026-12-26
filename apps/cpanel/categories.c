@@ -25,8 +25,11 @@
  */
 
 #include "cpanel.h"
+#include "theme.h"
 
 #define CP_CATEGORY(name) {.name_id = (name), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
+
+static const int theme_tabs[] = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 
 const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
     [CP_CATEGORY_REGIONAL] = CP_CATEGORY(CP_STR_CATEGORY_REGIONAL),
@@ -41,6 +44,20 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
     [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM),
     [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND),
     [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP),
-    [CP_CATEGORY_THEME]    = CP_CATEGORY(CP_STR_CATEGORY_THEME),
-    [CP_CATEGORY_DISPLAY]  = CP_CATEGORY(CP_STR_CATEGORY_DISPLAY),
+    [CP_CATEGORY_THEME] =
+        {
+                             .name_id   = CP_STR_CATEGORY_THEME,
+                             .tab_count = 4,
+                             .tab_rows  = 2,
+                             .tab_ids   = theme_tabs,
+                             .w         = 480,
+                             .h         = 300,
+                             .help_id   = CP_STR_THEME_HELP,
+                             .ctx       = &theme_state,
+                             .build     = cp_theme_build,
+                             .sync      = cp_theme_sync,
+                             .apply     = cp_theme_apply,
+                             .open      = cp_theme_open,
+                             },
+    [CP_CATEGORY_DISPLAY] = CP_CATEGORY(CP_STR_CATEGORY_DISPLAY),
 };

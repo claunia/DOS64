@@ -49,7 +49,8 @@ extern "C"
 #define CP_CMD_BASE   1000 /* a category's own buttons answer from here */
 
 #define CP_MAX_OBJECTS      256
-#define CP_BODY_Y(cat)      ((cat)->tab_count > 1 ? 26 : 0)
+#define CP_TAB_ROWS(cat)    ((cat)->tab_rows > 0 ? (cat)->tab_rows : 1)
+#define CP_BODY_Y(cat)      ((cat)->tab_count > 1 ? CP_TAB_ROWS(cat) * 22 + 4 : 0)
 #define CP_BODY_BOTTOM(cat) ((cat)->h - 30)
 
     /** The categories in the main window's grid, in their display order. */
@@ -81,6 +82,7 @@ extern "C"
         int        name_id;   /* the category's name: icon label and dialog title */
         int        icon_res;  /* SAPP_DATA resource of the category's SVG icon, 0 for none yet */
         int        tab_count; /* the dialog's tabs; 1 shows no tab row */
+        int        tab_rows;  /* rows of tab buttons, 0 for one; the body starts below them */
         const int *tab_ids;   /* the tabs' name string ids, or NULL for one tab */
         int        w, h;      /* the dialog's content area, in Sapphire pixels */
         int        help_id;   /* the Help button's text, or CP_STR_NONE */
@@ -89,7 +91,8 @@ extern "C"
         int (*build)(sap_handle *h, const cpanel_category *cat, int tab, sap_object *objs, int cap);
         /* Copies the host-edited control states into ctx before a tab is left or the dialog is rebuilt. */
         void (*sync)(sap_handle *h, const cpanel_category *cat, int tab, const sap_object *objs, int count);
-        /* OK was pressed: writes the category's settings. Returns 0 on success. */
+        /* OK was pressed: writes the category's settings. Returns 0 on success, a positive value when the
+         * category has already reported the failure, or a negative value for the framework's generic alert. */
         int (*apply)(sap_handle *h, const cpanel_category *cat);
         /* Reads the category's settings into its state, called each time the dialog opens. */
         void (*open)(sap_handle *h, const cpanel_category *cat);

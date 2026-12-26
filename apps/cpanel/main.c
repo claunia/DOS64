@@ -36,6 +36,8 @@
 #define CP_ICON_SIZE   48
 #define CP_DOUBLE_MS   400
 #define CP_DOUBLE_NEAR 4
+#define CP_MIN_W       (4 * CP_CELL_W + 32)
+#define CP_MIN_H       (4 * CP_CELL_H + 48)
 
 typedef struct
 {
@@ -169,8 +171,8 @@ int app_main(const sap_host_api *api)
 
     if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
 
-    int w   = 4 * CP_CELL_W + 32;
-    int hgt = 4 * CP_CELL_H + 48;
+    int w   = CP_MIN_W;
+    int hgt = CP_MIN_H;
 
     if(w > desktop.w) w = desktop.w;
 
@@ -209,44 +211,57 @@ int app_main(const sap_host_api *api)
         switch(e.kind)
         {
             case SAP_EVENT_MOUSE:
-                if(e.window != win) break;
+            {
+                bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
 
+                if(e.window == win && down && !mouse_down)
                 {
-                    bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                    int64_t now = dos64_ticks();
+                    int     hit = hit_test(h, win, wr, e.x, e.y);
+                    bool dbl = hit >= 0 && hit == press_index && last_press > 0 && now - last_press <= CP_DOUBLE_MS &&
+                               e.x - press_x <= CP_DOUBLE_NEAR && press_x - e.x <= CP_DOUBLE_NEAR &&
+                               e.y - press_y <= CP_DOUBLE_NEAR && press_y - e.y <= CP_DOUBLE_NEAR;
 
-                    if(down && !mouse_down)
+                    if(dbl)
                     {
-                        int64_t now = dos64_ticks();
-                        int     hit = hit_test(h, win, wr, e.x, e.y);
-                        bool    dbl = hit >= 0 && hit == press_index && last_press > 0 &&
-                                      now - last_press <= CP_DOUBLE_MS && e.x - press_x <= CP_DOUBLE_NEAR &&
-                                      press_x - e.x <= CP_DOUBLE_NEAR && e.y - press_y <= CP_DOUBLE_NEAR &&
-                                      press_y - e.y <= CP_DOUBLE_NEAR;
-
-                        if(dbl)
-                        {
-                            cpanel_run_category(h, &cpanel_categories[hit]);
-                            last_press  = -100000;
-                            press_index = -1;
-                            redraw      = true;
-                        }
-                        else
-                        {
-                            selected    = hit;
-                            press_index = hit;
-                            last_press  = hit >= 0 ? now : 0;
-                            press_x     = e.x;
-                            press_y     = e.y;
-                            redraw      = true;
-                        }
+                        cpanel_run_category(h, &cpanel_categories[hit]);
+                        last_press  = -100000;
+                        press_index = -1;
+                        redraw      = true;
                     }
-
-                    mouse_down = down;
-                    break;
+                    else
+                    {
+                        selected    = hit;
+                        press_index = hit;
+                        last_press  = hit >= 0 ? now : 0;
+                        press_x     = e.x;
+                        press_y     = e.y;
+                        redraw      = true;
+                    }
                 }
 
-            case SAP_EVENT_MOVED:
+                mouse_down = down;
+                break;
+            }
+
             case SAP_EVENT_SIZED:
+                if(e.window == win && e.rect.w > 0 && e.rect.h > 0)
+                {
+                    wr               = e.rect;
+                    sap_rect desktop = sap_desktop_rect(h);
+
+                    if((wr.w < CP_MIN_W && desktop.w >= CP_MIN_W) || (wr.h < CP_MIN_H && desktop.h >= CP_MIN_H))
+                    {
+                        if(wr.w < CP_MIN_W) wr.w = CP_MIN_W;
+                        if(wr.h < CP_MIN_H) wr.h = CP_MIN_H;
+                        sap_window_size(h, win, wr.w, wr.h);
+                    }
+                }
+
+                redraw = true;
+                break;
+
+            case SAP_EVENT_MOVED:
             case SAP_EVENT_TOPPED:
                 if(e.window == win && e.rect.w > 0 && e.rect.h > 0) wr = e.rect;
 

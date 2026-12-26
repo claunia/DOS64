@@ -46,4 +46,42 @@ BEGIN
 20 "Start-up" ; CP_STR_CATEGORY_STARTUP
 21 "Theme" ; CP_STR_CATEGORY_THEME
 22 "Display" ; CP_STR_CATEGORY_DISPLAY
+23 "Preset" ; CP_STR_TAB_PRESET
+24 "Text and edges" ; CP_STR_TAB_TEXT
+25 "Desktop, face, title" ; CP_STR_TAB_PARTS
+26 "Inactive, info, track" ; CP_STR_TAB_LINES
+27 "Choose a built-in colour scheme." ; CP_STR_THEME_PRESET_LINE1
+28 "OK applies it to every open program." ; CP_STR_THEME_PRESET_LINE2
+29 "Each colour is six hex digits, RRGGBB." ; CP_STR_THEME_COLOURS_LINE1
+30 "Changing one makes the theme custom." ; CP_STR_THEME_COLOURS_LINE2
+31 "Each colour must be six hex digits, RRGGBB." ; CP_STR_THEME_INVALID
+32 "Choose a preset or edit colours.\nOK applies it to all open programs\nand saves SAPPHIRE.INI." ; CP_STR_THEME_HELP
+33 "Default" ; CP_STR_PRESET_DEFAULT
+34 "FreeGEM" ; CP_STR_PRESET_FREEGEM
+35 "Monochrome" ; CP_STR_PRESET_MONOCHROME
+36 "Color" ; CP_STR_PRESET_COLOR
+37 "LCD/Plasma" ; CP_STR_PRESET_LCD_PLASMA
+38 "Bright" ; CP_STR_PRESET_BRIGHT
+39 "Pastel" ; CP_STR_PRESET_PASTEL
+40 "Pasture" ; CP_STR_PRESET_PASTURE
+41 "Trad" ; CP_STR_PRESET_TRAD
+42 "Sunset" ; CP_STR_PRESET_SUNSET
+43 "Text" ; CP_STR_COLOUR_TEXT
+44 "Paper" ; CP_STR_COLOUR_PAPER
+45 "Mnemonic" ; CP_STR_COLOUR_MNEMONIC
+46 "Highlight" ; CP_STR_COLOUR_HIGHLIGHT
+47 "Shadow" ; CP_STR_COLOUR_SHADOW
+48 "Desktop foreground" ; CP_STR_COLOUR_DESKTOP_FG
+49 "Desktop background" ; CP_STR_COLOUR_DESKTOP_BG
+50 "Face foreground" ; CP_STR_COLOUR_FACE_FG
+51 "Face background" ; CP_STR_COLOUR_FACE_BG
+52 "Title foreground" ; CP_STR_COLOUR_TITLE_FG
+53 "Title background" ; CP_STR_COLOUR_TITLE_BG
+54 "Inactive foreground" ; CP_STR_COLOUR_INACTIVE_FG
+55 "Inactive background" ; CP_STR_COLOUR_INACTIVE_BG
+56 "Info foreground" ; CP_STR_COLOUR_INFO_FG
+57 "Info background" ; CP_STR_COLOUR_INFO_BG
+58 "Track foreground" ; CP_STR_COLOUR_TRACK_FG
+59 "Track background" ; CP_STR_COLOUR_TRACK_BG
+60 "The theme changed, but SAPPHIRE.INI\ncould not be written." ; CP_STR_THEME_SAVE_FAILED
 END

@@ -42,7 +42,7 @@ with the Theme.* keys that give each colour as six hex digits, RRGGBB:
 Theme.Text, Theme.Paper, Theme.Mnemonic, Theme.Highlight and Theme.Shadow,
 and Theme.Desktop, Theme.Face, Theme.Title, Theme.Inactive, Theme.Info and
 Theme.Track, each a foreground, a background and a GEM pattern's density,
-1 to 8. SAPPHIRE reads the theme when it starts and when each program
-starts.
+1 to 8. The Control Panel's Theme category saves changes in SAPPHIRE.INI
+and applies them to every open Sapphire program at once.
 
 Related: <MAXVIEW>, <COMMAND>, <CONFIGURE>
