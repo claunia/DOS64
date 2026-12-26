@@ -2747,7 +2747,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [x] MAXVIEW controls only its own settings (D269): the Color Schemes dialog has left its Options menu — the
       system theme is Sapphire's, which CONFIGURE's Sapphire theme pages edit today and the control panel takes
       over when it comes; MAXVIEW keeps its own preferences, its programs list and its passwords
-- [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
+- [x] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
       manager window at the drives list. The file manager recognises the executable types: `.APP` and `.ACC` files
@@ -2755,7 +2755,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       run at the command line, and control returns to MAXVIEW when they finish. Each program is shown with the icon
       of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
       controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
-      calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+      calculator and the clock) as Sapphire's; its HELP topic updated
 - [ ] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
       of Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale (SAPPHIRE.INI's `Scale`
       key, D269), the keyboard and mouse, the country and code page, the sound volume. As Windows 3.1's: a window
