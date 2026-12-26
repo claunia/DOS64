@@ -1825,7 +1825,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                         if(l->selected >= 0 && def) result = (int)def->value;
                     }
                 }
-                else if(e.key == 0x3920 && focus)  /* Space */
+                else if(e.key == 0x3920 && focus && (focus->kind == SAP_OBJ_BUTTON || focus->kind == SAP_OBJ_CHECK ||
+                                                     focus->kind == SAP_OBJ_RADIO))  /* Space */
                 {
                     if(focus->kind == SAP_OBJ_BUTTON)
                         result = (int)focus->value;

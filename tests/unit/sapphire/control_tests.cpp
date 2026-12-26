@@ -203,6 +203,31 @@ TEST(SapphireField, KeyInsertsPrintable)
     EXPECT_EQ(f.length, 2);
 }
 
+TEST(SapphireField, KeyInsertsBiosStylePrintable)
+{
+    sap_field f;
+    sap_field_set(&f, "", 10);
+
+    /* The keyboard gives the character in the low byte, the scan code in the high one (D402). */
+    EXPECT_TRUE(sap_field_key(&f, 0x1E41, 0)); /* 'A', scan 0x1E. */
+    EXPECT_TRUE(sap_field_key(&f, 0x3042, 0)); /* 'B', scan 0x30. */
+    EXPECT_TRUE(sap_field_key(&f, 0x3920, 0)); /* Space, scan 0x39. */
+    EXPECT_STREQ(f.text, "AB ");
+    EXPECT_EQ(f.length, 3);
+    EXPECT_EQ(f.cursor, 3);
+}
+
+TEST(SapphireField, KeyRejectsBiosStyleSpecialKeys)
+{
+    sap_field f;
+    sap_field_set(&f, "AB", 10);
+
+    EXPECT_FALSE(sap_field_key(&f, 0x3B00, 0)); /* F1. */
+    EXPECT_FALSE(sap_field_key(&f, 0x011B, 0)); /* Escape. */
+    EXPECT_STREQ(f.text, "AB");
+    EXPECT_EQ(f.length, 2);
+}
+
 TEST(SapphireField, KeyRejectsNonPrintable)
 {
     sap_field f;

@@ -114,11 +114,15 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 
     if(!f) return false;
 
-    if(key >= 32 && key < 127 && f->length < f->max)
+    /* The key arrives as the keyboard gives it: the character in the low byte, the scan code in the
+     * high one, so 'A' comes as 0x1E41 and Backspace as 0x0E08 (D402). */
+    unsigned ch = key & 0xFF;
+
+    if(ch >= 32 && ch < 127 && f->length < f->max)
     {
         /* Inserts at the cursor, moving the rest of the text right. */
         memmove(f->text + f->cursor + 1, f->text + f->cursor, (size_t)(f->length - f->cursor + 1));
-        f->text[f->cursor] = (char)key;
+        f->text[f->cursor] = (char)ch;
         f->cursor++;
         f->length++;
         return true;
