@@ -68,3 +68,10 @@ target_include_directories(selector_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sa
 dos64_add_unit_test(route_tests SOURCES route_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/route.c")
 target_include_directories(route_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")
+
+# The flush cascade: zorder.c's pick of the windows above a drawn one that a flush covers.
+dos64_add_unit_test(zorder_tests SOURCES zorder_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/zorder.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(zorder_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")

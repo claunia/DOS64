@@ -113,13 +113,16 @@ extern "C"
     void sap_draw_text_measure_ex(sap_handle *h, sap_font *font, const char *text, size_t length, int *w,
                                   int *height, const sap_text_attr *attr);
 
-    /** Tells the host the program has finished drawing the rectangle @p r; the host presents it. */
+    /** Tells the host the program has finished drawing the rectangle @p r; the host presents it and
+     *  draws back what the windows above the draw target covered: their frames at once, their content
+     *  on a redraw to their owners (D253). */
     void sap_draw_flush(sap_handle *h, sap_rect r);
 
     /* ----- Draw target (D402). */
 
-    /** Sets the draw target to @p w's content area: drawing is clipped to the window's visible content
-     *  rectangle; the coordinates stay desktop coordinates, so the program draws where the window is (D402). */
+    /** Sets the draw target to @p w's content area: drawing is clipped to the content rectangle, in
+     *  desktop coordinates, so the program draws where the window is. The windows above @p w may cover
+     *  part of it; what they cover is drawn back at the next sap_draw_flush() (D253). */
     void sap_draw_set_window(sap_handle *h, sap_window *w);
 
     /** Clears the draw target: drawing goes to the whole screen again. */

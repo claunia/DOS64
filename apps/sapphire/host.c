@@ -48,6 +48,7 @@
 #include "accessories.h"
 #include "selector.h"
 #include "route.h"
+#include "zorder.h"
 
 #include "host.h"
 #include "theme_ini.h"
@@ -885,6 +886,69 @@ void host_draw_invert(host_program *p, int x, int y, int w, int h)
 
 void host_draw_flush(host_program *p, int x, int y, int w, int h)
 {
+    /* A program draws clipped to its own window's content area, which the windows above it in the
+     * z-order cover. What they covered is drawn back here, so the z-order holds whatever order the
+     * coroutines draw in: the hit windows' frames at once, their content on a redraw to their owners
+     * (D253). A program drawing to the whole screen, with no draw window, takes the screen over. */
+    if(p->draw_window && w > 0 && h > 0)
+    {
+        zorder_window windows[16];
+        sap_window   *ptrs[16];
+        int           count = 0;
+        bool          found = false;
+
+        for(sap_window *q = sap_window_first(); q && count < 16; q = sap_window_next(q))
+        {
+            if(q == p->draw_window)
+            {
+                found = true;
+                break;
+            }
+
+            sap_rect qr = sap_window_rect(q);
+            sap_rect c  = sap_window_content(q);
+
+            ptrs[count]           = q;
+            windows[count].rect    = qr;
+            windows[count].content = (sap_rect){qr.x + c.x, qr.y + c.y, c.w, c.h};
+            windows[count].visible = sap_window_is_visible(q);
+            windows[count].owned   = sap_window_owner(q) != NULL;
+            count++;
+        }
+
+        if(found && count > 0)
+        {
+            int  hits[16];
+            bool content_hit[16];
+            sap_rect flushed = {x, y, w, h};
+            int n = zorder_cascade(windows, count, count, flushed, hits, content_hit, 16);
+
+            if(n > 0)
+            {
+                sap_rect saved = p->screen.clip;
+
+                sap_surface_unclip(&p->screen);
+
+                for(int i = 0; i < n; i++)
+                {
+                    sap_window *q = ptrs[hits[i]];
+
+                    sap_window_draw(&p->screen, q, &p->default_font, &p->theme, q == sap_window_first());
+
+                    if(content_hit[i])
+                    {
+                        host_program *owner = (host_program *)sap_window_owner(q);
+                        sap_rect      chit  = sap_rect_intersect(flushed, windows[hits[i]].content);
+
+                        if(owner) sap_event_queue_redraw(owner->program_events, chit);
+                    }
+                }
+
+                p->screen.clip = saved;
+            }
+        }
+    }
+
     /* The rectangle is in Sapphire pixels; the display's is the display pixels (D269). */
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int dx = x * scale, dy = y * scale, dw = w * scale, dh = h * scale;
