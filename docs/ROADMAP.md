@@ -2948,7 +2948,11 @@ into.
       the text in the same colour instead of applying the theme's title pattern
 - [ ] Changing the theme in MAXVIEW's Color Schemes dialog recolours the host's own drawing at once but not
       MAXVIEW's self-drawn windows, which keep the theme they read at startup until the next start
-- [ ] MAXVIEW's other program dialogs (configure, view) are not yet audited on a booted VM under
+- [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
+      passes each visible line's height to the list's painter, which positions the icons as if it were the
+      whole list's height; and its eighth document field overlaps the Install button, taking the clicks
+      meant for it (the layout comes from the original hand-built dialog, kept as-was)
+- [ ] MAXVIEW's other program dialogs (view) are not yet audited on a booted VM under
       the dialog content-area convention; the Color Schemes dialog needed layout fixes under it, so others may too
 - [ ] Sapphire shows no mouse pointer
 - [ ] Sapphire's resource data lookups come from a static pool of 64 in `lib/sapphire/src/resource.c`: the 65th
