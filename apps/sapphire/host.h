@@ -200,7 +200,14 @@ extern "C"
     void host_window_set_info(host_program *p, void *w, const char *info);
     void host_window_set_vscroll(host_program *p, void *w, int total, int visible, int first);
     void host_window_set_hscroll(host_program *p, void *w, int total, int visible, int first);
+    void host_window_zoom(host_program *p, void *w);
     void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height);
+
+    /* ----- The desktop (D402). */
+
+    /** Sets the desktop's rectangle, in Sapphire pixels: what a zoomed window fills and the background
+     *  covers. Called once at start-up, below the menu bar strip. */
+    void host_set_desktop(int x, int y, int w, int h);
 
     /* ----- Draw target (D402). */
 

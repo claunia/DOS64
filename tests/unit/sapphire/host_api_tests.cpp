@@ -630,6 +630,12 @@ void host_window_set_hscroll(host_program *p, void *w, int total, int visible, i
     g_call.ints = {total, visible, first};
 }
 
+void host_window_zoom(host_program *p, void *w)
+{
+    record("host_window_zoom", p);
+    g_call.ptrs = {w};
+}
+
 void host_program_finished(host_program *p, int exit_code)
 {
     record("host_program_finished", p);
@@ -1351,6 +1357,14 @@ TEST_F(HostApiTest, WindowSetHscrollPassesFieldsThrough)
     EXPECT_EQ(g_call.name, "host_window_set_hscroll");
     EXPECT_EQ(g_call.ptrs[0], (void *)w);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{256, 80, 12}));
+}
+
+TEST_F(HostApiTest, WindowZoomPassesThrough)
+{
+    sap_window *w = reinterpret_cast<sap_window *>(0x1234);
+    api.window_zoom(api.ctx, w);
+    EXPECT_EQ(g_call.name, "host_window_zoom");
+    EXPECT_EQ(g_call.ptrs[0], (void *)w);
 }
 
 }  // namespace

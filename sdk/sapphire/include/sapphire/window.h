@@ -71,6 +71,9 @@ extern "C"
     /** Sets what the window's horizontal scroll bar shows. */
     void sap_window_set_hscroll(sap_handle *h, sap_window *w, sap_scroll scroll);
 
+    /** Toggles the window between its own size and the whole desktop; SAP_EVENT_SIZED follows. */
+    void sap_window_zoom(sap_handle *h, sap_window *w);
+
     /** Where a window shows its contents, in the window's coordinates. */
     sap_rect sap_window_content(sap_handle *h, sap_window *w);
 

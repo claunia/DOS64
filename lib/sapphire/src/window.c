@@ -172,7 +172,7 @@ void sap_window_set_vscroll(sap_window *w, sap_scroll scroll)
 {
     if(w)
     {
-        w->vbar = true;
+        w->vbar = scroll.total > 0;  /* A scroll of nothing hides the bar. */
         w->v    = scroll;
     }
 }
@@ -181,7 +181,7 @@ void sap_window_set_hscroll(sap_window *w, sap_scroll scroll)
 {
     if(w)
     {
-        w->hbar = true;
+        w->hbar = scroll.total > 0;
         w->h    = scroll;
     }
 }

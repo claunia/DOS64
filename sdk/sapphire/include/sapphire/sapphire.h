@@ -417,6 +417,10 @@ extern "C"
 
         /** Sets what the window's horizontal scroll bar shows (D402). */
         void (*window_set_hscroll)(void *ctx, sap_window *w, sap_scroll scroll);
+
+        /** Toggles the window between its own size and the whole desktop (D402); the host sends
+         *  SAP_EVENT_SIZED with the new rectangle. */
+        void (*window_zoom)(void *ctx, sap_window *w);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

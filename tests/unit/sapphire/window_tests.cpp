@@ -742,6 +742,30 @@ TEST(SapphireWindow, TitleAndInfoSetAndRead)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindow, ScrollOfNothingHidesTheBar)
+{
+    sap_window *w = sap_window_create((sap_rect){10, 10, 100, 80}, "T");
+    ASSERT_NE(w, nullptr);
+
+    sap_scroll out;
+    EXPECT_FALSE(sap_window_get_vscroll(w, &out));
+
+    sap_window_set_vscroll(w, (sap_scroll){100, 20, 5});
+    ASSERT_TRUE(sap_window_get_vscroll(w, &out));
+    EXPECT_EQ(out.total, 100);
+    EXPECT_EQ(out.first, 5);
+
+    sap_window_set_vscroll(w, (sap_scroll){0, 0, 0});
+    EXPECT_FALSE(sap_window_get_vscroll(w, &out));
+
+    sap_window_set_hscroll(w, (sap_scroll){80, 10, 0});
+    ASSERT_TRUE(sap_window_get_hscroll(w, &out));
+    sap_window_set_hscroll(w, (sap_scroll){0, 0, 0});
+    EXPECT_FALSE(sap_window_get_hscroll(w, &out));
+
+    sap_window_destroy(w);
+}
+
 TEST(SapphireWindow, OwnerSurvivesNullWindow)
 {
     EXPECT_EQ(sap_window_owner(nullptr), nullptr);

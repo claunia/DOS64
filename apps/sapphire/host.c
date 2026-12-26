@@ -2709,6 +2709,20 @@ void host_window_set_hscroll(host_program *p, void *w, int total, int visible, i
     }
 }
 
+void host_window_zoom(host_program *p, void *w)
+{
+    if(!w) return;
+
+    sap_window_zoom((sap_window *)w);
+    draw_desktop(p);
+    queue_window_event(p, SAP_EVENT_SIZED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
+}
+
+void host_set_desktop(int x, int y, int w, int h)
+{
+    sap_window_set_desktop((sap_rect){x, y, w, h});
+}
+
 void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height)
 {
     (void)p;

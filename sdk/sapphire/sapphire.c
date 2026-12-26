@@ -424,6 +424,12 @@ void sap_window_set_hscroll(sap_handle *h, sap_window *w, sap_scroll scroll)
     h->api->window_set_hscroll(h->api->ctx, w, scroll);
 }
 
+void sap_window_zoom(sap_handle *h, sap_window *w)
+{
+    if(!h || !h->api->window_zoom) return;
+    h->api->window_zoom(h->api->ctx, w);
+}
+
 sap_rect sap_window_content(sap_handle *h, sap_window *w)
 {
     if(!h || !h->api->window_content) return (sap_rect){0, 0, 0, 0};

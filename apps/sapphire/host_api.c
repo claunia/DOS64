@@ -339,6 +339,11 @@ static void api_window_set_hscroll(void *ctx, sap_window *w, sap_scroll scroll)
     host_window_set_hscroll((host_program *)ctx, w, scroll.total, scroll.visible, scroll.first);
 }
 
+static void api_window_zoom(void *ctx, sap_window *w)
+{
+    host_window_zoom((host_program *)ctx, w);
+}
+
 static sap_rect api_window_content(void *ctx, sap_window *w)
 {
     sap_rect r = {0, 0, 0, 0};
@@ -590,6 +595,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->window_set_info    = api_window_set_info;
     api->window_set_vscroll = api_window_set_vscroll;
     api->window_set_hscroll = api_window_set_hscroll;
+    api->window_zoom        = api_window_zoom;
 }
 
 /* ----- The program's coroutine (D253). */

@@ -214,6 +214,10 @@ int main(int argc, char **argv)
 
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 
+    /* The desktop is the screen below the menu bar strip, in Sapphire pixels (D402): the background a
+     * repaint covers and what a zoomed window fills. */
+    host_set_desktop(0, 18, width / (scale > 1 ? scale : 1), height / (scale > 1 ? scale : 1) - 18);
+
     if(!app_start(app_path, sapphire_dir, scale, &display))
     {
         fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
