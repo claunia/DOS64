@@ -26,6 +26,7 @@
  */
 
 #include <stdlib.h>
+#include <threads.h>
 
 #include <dos64.h>
 
@@ -107,8 +108,8 @@ void host_input_poll(sap_event_queue *q, unsigned milliseconds)
 
         if(dos64_ticks() >= until) break;
 
-        /* Sleeps a millisecond between polls; the host runs the program on the same thread (D343), so there is
-         * no other fiber to starve. */
-        dos64_sleep(1);
+        /* Sleeps a millisecond between polls, letting the other programs' coroutines run (D253). */
+        const struct timespec pause = {0, 1000000};
+        thrd_sleep(&pause, NULL);
     }
 }

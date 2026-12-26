@@ -21,9 +21,10 @@
  * @brief SAPPHIRE's host: owns the screen, the menu bar, the event queue, and carries out the program's calls with
  * the components of lib/sapphire (D343, D402, D404).
  *
- * The host runs the .APP on the same thread (D343): it loads the image, fills the sap_host_api table with the
- * functions declared in host.h, and calls the entry point. Each function here carries one call out with the
- * components of lib/sapphire. The program's object trees are read in its own memory (D403).
+ * The host runs each .APP on its own coroutine (D253): it loads the image, fills the sap_host_api table with the
+ * functions declared in host.h, and starts a thread at the entry point. Each function here carries one call out
+ * with the components of lib/sapphire, on the coroutine that called. The program's object trees are read in its
+ * own memory (D403).
  *
  * The host tracks the menu bar and open pull-down menus, runs dialogs modally, and polls the keyboard and mouse
  * through input.c. Events wait in a queue until the program's sap_event_wait() takes them (D404).
@@ -197,6 +198,13 @@ struct host_program
     sap_object *acc_bar_last;    ///< The bar root's ->last before the title was linked.
     sap_object *acc_prev;        ///< The title linked after, NULL when the host's is the first child.
     sap_object *acc_prev_next;   ///< What acc_prev->next (or the bar's ->child) was before.
+
+    /* The coroutine the program runs on (D253), and its end state, read by the other coroutines. */
+    thrd_t           thread;
+    int              exit_code;
+    volatile bool    finished;
+    bool             join_waited;   ///< Another coroutine joins the thread; the reaper leaves it to them.
+    host_program    *next;          ///< The registry of the programs running, the eldest first.
 };
 
 /* ----- Helpers to convert between host.h's primitive types and lib/sapphire's types. */
@@ -469,6 +477,120 @@ void host_program_free(host_program *p)
     free(p->font_data);
     free(p->saved);
     free(p);
+}
+
+/* ----- Running programs (D253): each a coroutine, reaped when it ends. */
+
+/** The programs running now, the eldest first. */
+static host_program *programs = NULL;
+
+/** The first program started and its exit code, read when it is reaped. */
+static host_program *first_program = NULL;
+static int           first_exit_code = 0;
+
+void host_program_finished(host_program *p, int exit_code)
+{
+    p->exit_code = exit_code;
+    p->finished  = true;
+}
+
+host_program *app_start(const char *path, const char *sapphire_dir, int scale, const host_display *display)
+{
+    void *entry = NULL;
+    void *base  = dos64_load_module(path, &entry);
+
+    if(DOS64_FAILED(base) || !entry) return NULL;
+
+    host_program *p = host_program_new(display->pixels, display->width, display->height, display->pitch,
+                                       display->format, display->red_shift, display->green_shift,
+                                       display->blue_shift, sapphire_dir, scale, base);
+
+    if(!p)
+    {
+        dos64_unload_module(base);
+        return NULL;
+    }
+
+    if(host_api_start(p, entry, &p->thread) != 0)
+    {
+        host_program_free(p);
+        dos64_unload_module(base);
+        return NULL;
+    }
+
+    /* Registers, the eldest first. The new coroutine runs from its next turn, once this one yields (D253). */
+    host_program **link = &programs;
+
+    while(*link) link = &(*link)->next;
+
+    *link = p;
+
+    if(!first_program) first_program = p;
+
+    return p;
+}
+
+/** Cleans up one ended program: unregisters it, asks the rest to redraw what it covered (D402), frees it and
+ *  unloads its image. Its thread must be joined already. */
+static void app_reap_one(host_program *p)
+{
+    host_program **link = &programs;
+
+    while(*link && *link != p) link = &(*link)->next;
+
+    if(*link) *link = p->next;
+
+    if(p == first_program)
+    {
+        first_exit_code = p->exit_code;
+        first_program   = NULL;
+    }
+
+    const void *base = p->image_base;
+
+    for(host_program *q = programs; q; q = q->next)
+    {
+        int scale = q->screen.scale > 1 ? q->screen.scale : 1;
+        sap_event e = {0};
+        e.kind = SAP_EVENT_REDRAW;
+        e.rect = (sap_rect){0, 0, q->screen_width / scale, q->screen_height / scale};
+        sap_event_queue_push(q->program_events, &e);
+    }
+
+    host_program_free(p);
+    dos64_unload_module((void *)base);
+}
+
+void app_reap(void)
+{
+    host_program *p = programs;
+
+    while(p)
+    {
+        host_program *next = p->next;
+
+        if(p->finished && !p->join_waited)
+        {
+            thrd_join(p->thread, NULL);
+            app_reap_one(p);
+        }
+
+        p = next;
+    }
+}
+
+int app_wait_all(void)
+{
+    const struct timespec pause = {0, 1000000};  /* 1 ms, letting the other coroutines run (D253). */
+
+    while(programs)
+    {
+        app_reap();
+
+        if(programs) thrd_sleep(&pause, NULL);
+    }
+
+    return first_exit_code;
 }
 
 /* ----- Screen. */
@@ -2109,7 +2231,9 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
         if(dos64_ticks() >= deadline) return;
 
-        dos64_sleep(1);
+        /* Sleeps a millisecond, letting the other programs' coroutines run (D253). */
+        const struct timespec pause = {0, 1000000};
+        thrd_sleep(&pause, NULL);
     }
 }
 
@@ -2947,14 +3071,17 @@ extern int app_run(const char *path, const char *sapphire_dir, int scale, void *
 
 void host_run_accessory(host_program *p, const char *path)
 {
-    app_run(path, p->sapphire_dir, p->screen.scale, p->screen_pixels, p->screen_width, p->screen_height,
-            p->screen_pitch, p->format == SAP_PIXEL_RGBA ? 0 : 1,
-            p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift);
+    host_display display = {p->screen_pixels, p->screen_width, p->screen_height, p->screen_pitch,
+                            p->format == SAP_PIXEL_RGBA ? 0 : 1,
+                            p->screen.red_shift, p->screen.green_shift, p->screen.blue_shift};
 
-    /* The accessory drew over the screen; ask the program to redraw, in Sapphire pixels (D269). */
-    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
-    sap_event e = {0};
-    e.kind = SAP_EVENT_REDRAW;
-    e.rect = (sap_rect){0, 0, p->screen_width / scale, p->screen_height / scale};
-    sap_event_queue_push(p->program_events, &e);
+    host_program *acc = app_start(path, p->sapphire_dir, p->screen.scale, &display);
+
+    if(!acc) return;
+
+    /* Waits for it on this coroutine, as the nested run did; the reaper leaves it to this one. Reaping it
+     * asks the rest, this program among them, to redraw what it covered (D402). */
+    acc->join_waited = true;
+    thrd_join(acc->thread, NULL);
+    app_reap_one(acc);
 }

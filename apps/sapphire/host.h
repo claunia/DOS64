@@ -22,9 +22,10 @@
  * host_api.c (which includes the SDK headers) and host.c (which includes the lib/sapphire headers) can both
  * include this header without type conflicts (D343, D402, D403).
  *
- * The host runs the .APP on the same thread: it loads the image, fills the sap_host_api table with these
- * functions, and calls the entry point. Each function carries the call out with the components of lib/sapphire.
- * Object trees are read in the program's memory (D403).
+ * The host runs each .APP on its own coroutine (D253): it loads the image, fills the sap_host_api table with
+ * these functions, and starts a thread at the entry point. Each function carries the call out with the
+ * components of lib/sapphire, on the coroutine that called. Object trees are read in the program's memory
+ * (D403).
  */
 
 #ifndef SAPPHIRE_HOST_HOST_H
@@ -33,6 +34,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <threads.h>
 
 /** SAPPHIRE.INI, where the directory, the scale and the system theme are kept (D269, D343). */
 #define SAPPHIRE_INI "C:\\DOS64\\SAPPHIRE.INI"
@@ -58,6 +60,35 @@ extern "C"
 
     /** Frees the host's state. */
     void host_program_free(host_program *p);
+
+    /* ----- Running programs (D253): each a coroutine. */
+
+    /** The display every program the host runs draws into, described once (D269). */
+    typedef struct
+    {
+        void   *pixels;
+        int     width, height, pitch;
+        int     format;                     /* 0 = RGBA, 1 = indexed. */
+        uint8_t red_shift, green_shift, blue_shift;
+    } host_display;
+
+    /** Starts the program at @p path as its own coroutine (D253): loads the image, creates the host's state
+     *  and runs the entry point on a new thread. Returns the program, or NULL when it cannot start. */
+    host_program *app_start(const char *path, const char *sapphire_dir, int scale, const host_display *display);
+
+    /** Reaps the programs that have ended: joins their threads, asks the rest to redraw what they covered,
+     *  unloads their images and frees them. */
+    void app_reap(void);
+
+    /** Waits until no program is left, reaping as they end. Returns the first program's exit code. */
+    int app_wait_all(void);
+
+    /** Marks the program as ended with @p exit_code; called from its own coroutine when its entry returns. */
+    void host_program_finished(host_program *p, int exit_code);
+
+    /** Fills the API table and starts the program's coroutine at @p entry, giving the new thread to
+     *  @p out_thread. Returns 0 on success. */
+    int host_api_start(host_program *p, void *entry, thrd_t *out_thread);
 
     /* ----- Screen. */
 
@@ -213,7 +244,7 @@ extern "C"
 
     /* ----- Accessories (D343). */
 
-    /** Runs an accessory .ACC by path, nested inside the current program. */
+    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did. */
     void host_run_accessory(host_program *p, const char *path);
 
     /* ----- The system theme (D269). */

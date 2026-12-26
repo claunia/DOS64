@@ -31,6 +31,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <threads.h>
 
 #include <sapphire/sapphire.h>
 
@@ -565,4 +566,43 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->clipboard_get   = api_clipboard_get;
 
     api->file_selector = api_file_selector;
+}
+
+/* ----- The program's coroutine (D253). */
+
+/** The API table and entry point a program's coroutine runs with; freed by the coroutine when it ends. */
+struct app_thread
+{
+    sap_host_api  api;
+    host_program *p;
+    int         (*entry)(const sap_host_api *);
+};
+
+static int app_thread_main(void *arg)
+{
+    struct app_thread *t = arg;
+    int result = t->entry(&t->api);
+
+    host_program_finished(t->p, result);
+    free(t);
+    return 0;
+}
+
+int host_api_start(host_program *p, void *entry, thrd_t *out_thread)
+{
+    struct app_thread *t = malloc(sizeof *t);
+
+    if(!t) return -1;
+
+    host_api_init(&t->api, p);
+    t->p     = p;
+    t->entry = (int (*)(const sap_host_api *))entry;
+
+    if(thrd_create(out_thread, app_thread_main, t) != thrd_success)
+    {
+        free(t);
+        return -1;
+    }
+
+    return 0;
 }

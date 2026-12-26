@@ -603,6 +603,12 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
     return g_return_int;
 }
 
+void host_program_finished(host_program *p, int exit_code)
+{
+    record("host_program_finished", p);
+    g_call.ints = {exit_code};
+}
+
 }  // extern "C"
 
 namespace

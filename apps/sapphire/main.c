@@ -26,7 +26,7 @@
  *
  * A .APP is a PE32+ image of the sapphire subsystem (5341h, D343), which COMMAND.COM does not run. SAPPHIRE maps it
  * into its own address space with DOS64_SYS_LOAD_MODULE (D403), fills the sap_host_api table with the host's
- * functions, and calls the entry point on the same thread. One thread, one address space, no pipes.
+ * functions, and starts a coroutine at the entry point (D253). One address space, no pipes.
  */
 
 #include <stdio.h>
@@ -41,12 +41,6 @@
 #include "accessories.h"
 
 #define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
-
-/** Fills the API table with the host's functions; defined in host_api.c. */
-extern void host_api_init(sap_host_api *api, void *ctx);
-
-/** A .APP's entry point: takes the host's function table, returns the exit code. */
-typedef int (*app_entry_fn)(const sap_host_api *api);
 
 static void usage(void)
 {
@@ -180,38 +174,6 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
     return false;
 }
 
-/** Loads the .APP at @p path, runs it on this thread, and unloads it. Returns the exit code or a negated error.
- *  @p sapphire_dir is the directory Sapphire's programs and accessories are in, from SAPPHIRE.INI.
- *  @p scale is the display pixels per Sapphire pixel (D269). */
-int app_run(const char *path, const char *sapphire_dir, int scale, void *screen_pixels, int width, int height,
-            int pitch, int format, uint8_t red_shift, uint8_t green_shift, uint8_t blue_shift)
-{
-    void *entry = NULL;
-    void *base  = dos64_load_module(path, &entry);
-
-    if(DOS64_FAILED(base) || !entry) return (int)(intptr_t)base;
-
-    host_program *prog = host_program_new(screen_pixels, width, height, pitch, format,
-                                           red_shift, green_shift, blue_shift, sapphire_dir, scale, base);
-
-    if(!prog)
-    {
-        dos64_unload_module(base);
-        return -1;
-    }
-
-    sap_host_api api;
-    host_api_init(&api, prog);
-
-    /* Calls the .APP's entry point on this thread (D343): one thread, one address space, no pipes. */
-    int result = ((app_entry_fn)entry)(&api);
-
-    host_program_free(prog);
-    dos64_unload_module(base);
-
-    return result;
-}
-
 int main(int argc, char **argv)
 {
     char sapphire_dir[512];
@@ -250,16 +212,19 @@ int main(int argc, char **argv)
 
     int scale = sapphire_scale(configured_scale, width, height);
 
-    int result = app_run(app_path, sapphire_dir, scale, pixels, width, height, pitch, format,
-                         red_shift, green_shift, blue_shift);
+    host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 
-    dos64_video_save_restore(&saved, 0);
-
-    if(result < 0)
+    if(!app_start(app_path, sapphire_dir, scale, &display))
     {
-        fprintf(stderr, "SAPPHIRE: cannot run %s (error %d).\n", app_path, result);
+        fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
+        dos64_video_save_restore(&saved, 0);
         return 1;
     }
+
+    /* Waits until every program has ended, reaping them as they go (D253). */
+    int result = app_wait_all();
+
+    dos64_video_save_restore(&saved, 0);
 
     return result;
 }
