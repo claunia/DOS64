@@ -124,6 +124,30 @@ extern "C"
         int            data_size;
     } sap_event;
 
+    /** The parts of a window (D402), as SAP_EVENT_SCROLLED names the part scrolled in its rectangle's x.
+     *  Keep in the same order as the host's sap_window_part in lib/sapphire/src/sap_window.h. */
+    typedef enum
+    {
+        SAP_PART_NONE,
+        SAP_PART_TITLE,
+        SAP_PART_CLOSE,
+        SAP_PART_FULL,
+        SAP_PART_MOVE,
+        SAP_PART_SIZE,
+        SAP_PART_INFO,
+        SAP_PART_UP,
+        SAP_PART_DOWN,
+        SAP_PART_PAGE_UP,
+        SAP_PART_PAGE_DOWN,
+        SAP_PART_VSLIDER,
+        SAP_PART_LEFT,
+        SAP_PART_RIGHT,
+        SAP_PART_PAGE_LEFT,
+        SAP_PART_PAGE_RIGHT,
+        SAP_PART_HSLIDER,
+        SAP_PART_CONTENT
+    } sap_window_part;
+
     /** The resource types (D344). */
     typedef enum
     {
@@ -421,6 +445,10 @@ extern "C"
         /** Toggles the window between its own size and the whole desktop (D402); the host sends
          *  SAP_EVENT_SIZED with the new rectangle. */
         void (*window_zoom)(void *ctx, sap_window *w);
+
+        /** The desktop's rectangle, in Sapphire pixels: below the menu bar strip, what the background
+         *  covers and a zoomed window fills (D402). */
+        sap_rect (*desktop_rect)(void *ctx);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

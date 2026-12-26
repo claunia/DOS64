@@ -436,6 +436,12 @@ sap_rect sap_window_content(sap_handle *h, sap_window *w)
     return h->api->window_content(h->api->ctx, w);
 }
 
+sap_rect sap_desktop_rect(sap_handle *h)
+{
+    if(!h || !h->api->desktop_rect) return (sap_rect){0, 0, 0, 0};
+    return h->api->desktop_rect(h->api->ctx);
+}
+
 void sap_event_wait(sap_handle *h, sap_event *e, unsigned milliseconds)
 {
     if(!h || !e) return;

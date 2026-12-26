@@ -2723,6 +2723,13 @@ void host_set_desktop(int x, int y, int w, int h)
     sap_window_set_desktop((sap_rect){x, y, w, h});
 }
 
+void host_desktop_rect(int *x, int *y, int *w, int *h)
+{
+    sap_rect d = sap_window_desktop();
+
+    *x = d.x; *y = d.y; *w = d.w; *h = d.h;
+}
+
 void host_window_content(host_program *p, void *w, int *x, int *y, int *width, int *height)
 {
     (void)p;

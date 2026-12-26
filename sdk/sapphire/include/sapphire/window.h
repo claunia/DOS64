@@ -77,6 +77,10 @@ extern "C"
     /** Where a window shows its contents, in the window's coordinates. */
     sap_rect sap_window_content(sap_handle *h, sap_window *w);
 
+    /** The desktop's rectangle, in Sapphire pixels: below the menu bar strip, what the background covers
+     *  and a zoomed window fills (D402). */
+    sap_rect sap_desktop_rect(sap_handle *h);
+
     /** Waits for the next event, up to @p milliseconds; SAP_EVENT_NONE when none came. */
     void sap_event_wait(sap_handle *h, sap_event *e, unsigned milliseconds);
 

@@ -63,6 +63,7 @@ int          g_return_int = 0;
 const char  *g_return_string = nullptr;
 uint8_t      g_pixel[4] = {0, 0, 0, 0};
 int          g_content[4] = {0, 0, 0, 0};
+int          g_desktop[4] = {0, 0, 0, 0};
 int          g_measure[2] = {0, 0};
 size_t       g_resource_size = 0;
 const void  *g_resource_data = nullptr;
@@ -634,6 +635,15 @@ void host_window_zoom(host_program *p, void *w)
 {
     record("host_window_zoom", p);
     g_call.ptrs = {w};
+}
+
+void host_desktop_rect(int *x, int *y, int *w, int *h)
+{
+    record("host_desktop_rect", NULL);
+    *x = g_desktop[0];
+    *y = g_desktop[1];
+    *w = g_desktop[2];
+    *h = g_desktop[3];
 }
 
 void host_program_finished(host_program *p, int exit_code)
@@ -1365,6 +1375,17 @@ TEST_F(HostApiTest, WindowZoomPassesThrough)
     api.window_zoom(api.ctx, w);
     EXPECT_EQ(g_call.name, "host_window_zoom");
     EXPECT_EQ(g_call.ptrs[0], (void *)w);
+}
+
+TEST_F(HostApiTest, DesktopRectComesFromTheHost)
+{
+    g_desktop[0] = 0; g_desktop[1] = 18; g_desktop[2] = 640; g_desktop[3] = 382;
+    sap_rect r = api.desktop_rect(api.ctx);
+    EXPECT_EQ(g_call.name, "host_desktop_rect");
+    EXPECT_EQ(r.x, 0);
+    EXPECT_EQ(r.y, 18);
+    EXPECT_EQ(r.w, 640);
+    EXPECT_EQ(r.h, 382);
 }
 
 }  // namespace

@@ -209,6 +209,9 @@ extern "C"
      *  covers. Called once at start-up, below the menu bar strip. */
     void host_set_desktop(int x, int y, int w, int h);
 
+    /** The desktop's rectangle, in Sapphire pixels (D402). */
+    void host_desktop_rect(int *x, int *y, int *w, int *h);
+
     /* ----- Draw target (D402). */
 
     void host_draw_set_window(host_program *p, void *w);
