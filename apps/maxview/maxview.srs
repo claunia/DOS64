@@ -1,0 +1,74 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; maxview.srs: MAXVIEW's resources (D344). The menu bar is a MENU resource, loaded at start-up with
+; sap_resource_menu() into the tree of sap_object's the host reads in place (D403), instead of hand-built
+; code. Each item's command is MAXVIEW's CMD_* of commands.h, named in the trailing comment; the host test
+; maxview_menu_tests checks the two never drift apart.
+
+LANGUAGE 0x0409
+
+MENU 1
+BEGIN
+"&File"
+    "&Open/Run...",1 ; CMD_OPEN
+    "&Show contents",2 ; CMD_SHOW
+    "Fi&nd...",3 ; CMD_FIND
+    SEPARATOR
+    "&Copy...",4 ; CMD_COPY
+    "&Delete...",5 ; CMD_DELETE
+    "&Info/Rename...",6 ; CMD_INFO
+    "&Password...",7 ; CMD_PASSWORD
+    "&Undelete",8 ; CMD_UNDELETE
+    SEPARATOR
+    "&Format diskette...",9 ; CMD_FORMAT
+    "E&xit to DOS",10 ; CMD_EXIT
+"&Options"
+    "&Configure application...",11 ; CMD_CONFIGURE
+    SEPARATOR
+    "&Preferences...",12 ; CMD_PREFERENCES
+    "&Global password...",13 ; CMD_GLOBAL_PASSWORD
+    "C&olor schemes...",14 ; CMD_SCHEMES
+    "&Save preferences",15 ; CMD_SAVE
+    SEPARATOR
+    "&Enter DOS commands",16 ; CMD_DOS
+"&View"
+    "&Close",17 ; CMD_CLOSE
+    "&Resize",18 ; CMD_RESIZE
+    "Re&fresh",19 ; CMD_REFRESH
+    SEPARATOR
+    "&Hide tree",20 ; CMD_TREE
+    SEPARATOR
+    "Show as &text",21 ; CMD_TEXT
+    "Show as &icons",22 ; CMD_ICONS
+    SEPARATOR
+    "&Name order",23 ; CMD_NAME
+    "T&ype order",24 ; CMD_TYPE
+    "&Size order",25 ; CMD_SIZE
+    "&Date order",26 ; CMD_DATE
+    SEPARATOR
+    "&Wildcards...",27 ; CMD_WILDCARDS
+"&Help"
+    "&Menus...",28 ; CMD_HELP_MENUS
+    "&Dialogs...",29 ; CMD_HELP_DIALOGS
+    "&Windows...",30 ; CMD_HELP_WINDOWS
+    "&Trees...",31 ; CMD_HELP_TREES
+"&MAXVIEW"
+    "&Information...",32 ; CMD_INFORMATION
+    SEPARATOR
+END

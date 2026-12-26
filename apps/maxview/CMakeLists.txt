@@ -39,16 +39,43 @@ add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c f
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
                        "${lib}/nls/src/nls.c" "${lib}/shell/src/encoding.c" "${lib}/shell/src/listing.c"
-                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/sapcrt1.cpp")
+                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(maxview PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                            "${lib}/shell/include"
                                            "${sdk}/sapphire" "${sdk}/sapphire/include"
                                            "${sdk}/libdos64/include"
-                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include")
+                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
+                                           "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(maxview PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # The sapphire subsystem (5341h) marks this as a .APP only SAPPHIRE.EXE loads (D343).
 target_link_options(maxview PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
 set_target_properties(maxview PROPERTIES OUTPUT_NAME MAXVIEW SUFFIX ".APP" C_STANDARD 17 CXX_STANDARD 17)
+
+# MAXVIEW's resources (D344): maxview.srs compiled by the host's SRSC into a COFF object with the .rsrc section,
+# linked into the program as any object, and the generated header of the resource numbers (maxview_res.h) on the
+# include path. DOS64_SRSC is passed by the outer build (apps/CMakeLists.txt).
+if(NOT DOS64_SRSC)
+    message(FATAL_ERROR "maxview: DOS64_SRSC is not set; build MAXVIEW through the outer build (apps/CMakeLists.txt)")
+endif()
+
+set(maxview_coff "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.obj")
+set(maxview_header "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.h")
+
+add_custom_command(
+    OUTPUT "${maxview_coff}" "${maxview_header}"
+    COMMAND "${DOS64_SRSC}" "${CMAKE_CURRENT_SOURCE_DIR}/maxview.srs"
+            --coff "${maxview_coff}"
+            --header "${maxview_header}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/maxview.srs" "${DOS64_SRSC}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Compiling MAXVIEW's resources"
+    VERBATIM)
+
+add_custom_target(maxview_resources DEPENDS "${maxview_coff}" "${maxview_header}")
+
+set_source_files_properties("${maxview_coff}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+target_sources(maxview PRIVATE "${maxview_coff}")
+add_dependencies(maxview maxview_resources)
 
 # MAXVIEW.EXE, the console-subsystem stub (D343): the one exception COMMAND.COM runs. Typing MAXVIEW at the prompt
 # starts SAPPHIRE.EXE with MAXVIEW.APP, as GEM's GEM.EXE started the Desktop.

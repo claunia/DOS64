@@ -32,8 +32,10 @@ if(DOS64_BUILD_SDK)
     endforeach()
 
     # MAXVIEW, the Desktop: MAXVIEW.APP, a Sapphire program in \DOS64\SAPPHIRE (D343), and MAXVIEW.EXE, the
-    # console-subsystem stub in \DOS64 that starts SAPPHIRE with it.
-    dos64_add_sdk_program(maxview "${CMAKE_CURRENT_SOURCE_DIR}/maxview" MAXVIEW.APP MAXVIEW.EXE)
+    # console-subsystem stub in \DOS64 that starts SAPPHIRE with it. Its resources (maxview.srs) are compiled by
+    # the host's SRSC, so it depends on the host tools.
+    dos64_add_sdk_program(maxview "${CMAKE_CURRENT_SOURCE_DIR}/maxview" MAXVIEW.APP MAXVIEW.EXE
+                          CMAKE_ARGS "-DDOS64_SRSC=${DOS64_SRSC}" DEPENDS dos64_host_tools)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/maxview/MAXVIEW.APP" DESTINATION DOS64/SAPPHIRE/MAXVIEW.APP
                      DEPENDS sdk-program-maxview)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/maxview/MAXVIEW.EXE" DESTINATION DOS64/MAXVIEW.EXE

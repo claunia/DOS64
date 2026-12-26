@@ -36,3 +36,8 @@ target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapp
 dos64_add_unit_test(maxview_items_tests SOURCES items_tests.cpp "${maxview}/items.c")
 target_include_directories(maxview_items_tests PRIVATE "${maxview}" "${PROJECT_SOURCE_DIR}/lib/fs/include"
                                                        "${PROJECT_SOURCE_DIR}/lib/nls/include")
+
+# The menu resource against the commands: maxview.srs's MENU statements carry commands.h's CMD_* values, named in
+# trailing comments, and the bar's titles in the order main.c's menu_item() expects (D344).
+dos64_add_unit_test(maxview_menu_tests SOURCES menu_tests.cpp)
+target_compile_definitions(maxview_menu_tests PRIVATE MAXVIEW_DIR="${maxview}")

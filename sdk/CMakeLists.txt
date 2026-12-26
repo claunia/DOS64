@@ -433,9 +433,9 @@ set(DOS64_SDK_LIBRARIES
 # It is built optimized and with debugging information, which dos64_stage_file() splits from the file staged into the
 # symbol tree (D379). NO_DEBUG builds it without, for the programs staged in other ways, which do not split it.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...])
+#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...] [DEPENDS <target>...])
 function(dos64_add_sdk_program name directory output)
-    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS")
+    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS;DEPENDS")
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
     set(outputs "")
 
@@ -468,7 +468,7 @@ function(dos64_add_sdk_program name directory output)
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
         BUILD_BYPRODUCTS ${outputs}
-        DEPENDS sdk)
+        DEPENDS sdk ${program_DEPENDS})
 
     # The build of an external project does not know of the sysroot: a changed library removes the programs, which
     # its build then links again.
