@@ -478,6 +478,41 @@ function(dos64_add_sdk_program name directory output)
         DEPENDEES configure
         DEPENDERS build)
 
+    # The program's icon (D344), when apps/icons has one for it: embedded as the .icon section after the build,
+    # so the file manager shows it. Sapphire's programs are named sapphire-<name> but their icons are
+    # <name>.svg. Programs without an icon show the generic one.
+    set(icon_svg "${PROJECT_SOURCE_DIR}/apps/icons/${name}.svg")
+
+    if(NOT EXISTS "${icon_svg}" AND "${name}" MATCHES "^sapphire-(.+)$")
+        set(icon_svg "${PROJECT_SOURCE_DIR}/apps/icons/${CMAKE_MATCH_1}.svg")
+    endif()
+
+    if(EXISTS "${icon_svg}")
+        find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+        find_program(DOS64_OBJCOPY NAMES llvm-objcopy objcopy REQUIRED)
+
+        set(icon_bin "${binary}/${name}_icon.bin")
+        set(icon_embed "")
+
+        foreach(file IN LISTS outputs)
+            if(file MATCHES "\\.(EXE|COM|APP|ACC)$")
+                list(APPEND icon_embed
+                    COMMAND "${DOS64_OBJCOPY}" --remove-section .icon
+                            --add-section ".icon=${icon_bin}"
+                            --set-section-flags .icon=readonly,data "${file}")
+            endif()
+        endforeach()
+
+        ExternalProject_Add_Step(sdk-program-${name} icon
+            COMMAND "${DOS64_PYTHON}" -I "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py"
+                    --output "${icon_bin}" --svg "1=${icon_svg}"
+            ${icon_embed}
+            DEPENDS "${icon_svg}" "${PROJECT_SOURCE_DIR}/tools/icons/mkicon.py"
+            DEPENDEES build
+            DEPENDERS install
+            COMMENT "Embedding the icon of ${name}")
+    endif()
+
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-program-${name})
 endfunction()
 
