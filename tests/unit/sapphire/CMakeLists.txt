@@ -56,3 +56,9 @@ dos64_add_unit_test(accessories_tests SOURCES accessories_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/accessories.c")
 target_include_directories(accessories_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# The host's file selector logic: selector.c's patterns and paths. The directory scan needs
+# dos64_find_* and is verified in a booted VM, so selector_scan.c is left out.
+dos64_add_unit_test(selector_tests SOURCES selector_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/selector.c")
+target_include_directories(selector_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")

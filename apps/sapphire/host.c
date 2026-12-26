@@ -45,6 +45,7 @@
 #include "alert.h"
 #include "alert_draw.h"
 #include "accessories.h"
+#include "selector.h"
 
 #include "host.h"
 #include "theme_ini.h"
@@ -2487,6 +2488,243 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     p->dialog_decor     = NULL;
     p->dialog_decor_ctx = NULL;
 
+    return result;
+}
+
+/* ----- The file selector (D402). */
+
+/** The most bytes the selector's list text holds: every entry's name and its separator. */
+#define SELECTOR_LIST_BYTES (SELECTOR_MAX_ENTRIES * (SELECTOR_NAME_MAX + 1))
+
+/** Links @p obj into its parent's child list, after @p prev (NULL for first). */
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev)
+        prev->next = obj;
+    else
+        parent->child = obj;
+
+    parent->last = obj;
+}
+
+/**
+ * The host's file selector (D402): a modal dialog, as GEM's, with a directory field, the
+ * directory's entries in a list (directories first, then the files that match the pattern), and
+ * OK and Cancel buttons. Choosing a directory navigates into it; choosing a file copies its full
+ * path into @p out_path and returns 1; Cancel, Escape, or an empty OK return 0. A path typed in
+ * the field and confirmed with OK navigates or chooses, whichever it names. The dialog's objects
+ * are static, as host_dialog_alert's: the stack is too small for them, and the dialog is modal,
+ * so no two selectors run at once.
+ */
+int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
+                       char *out_path, int out_size)
+{
+    if(!p || !out_path || out_size <= 0) return 0;
+
+    selector_entry *entries  = malloc(sizeof(selector_entry) * SELECTOR_MAX_ENTRIES);
+    char           *list_text = malloc(SELECTOR_LIST_BYTES);
+
+    if(!entries || !list_text)
+    {
+        free(entries);
+        free(list_text);
+        return 0;
+    }
+
+    char current[512];
+    selector_normalize((dir && *dir) ? dir : "C:\\", current, sizeof(current));
+
+    int result = 0;
+    int lh     = p->default_font.height > 0 ? p->default_font.height : 16;
+
+    /* The dialog's objects, rebuilt on each navigation. */
+    static sap_object root, label_dir, field_obj, label_files, list_obj, btn_cancel, btn_ok;
+    static sap_field  field;
+    static sap_list   list_state;
+    static char       field_before[sizeof(field.text)];
+    static int        length_before;
+
+    for(;;)
+    {
+        /* The entries: the parent directory first, when there is one, then the directory's. */
+        char parent[512];
+        int  first = selector_parent(current, parent, sizeof(parent)) ? 1 : 0;
+        int  count = first;
+
+        if(first)
+        {
+            snprintf(entries[0].name, SELECTOR_NAME_MAX, "..");
+            entries[0].is_dir = true;
+        }
+
+        count += selector_scan(current, pattern, entries + first, SELECTOR_MAX_ENTRIES - first);
+        selector_sort(entries + first, count - first);
+
+        /* The list's text: the names, separated by newlines, with none after the last. */
+        size_t off = 0;
+        list_text[0] = 0;
+
+        for(int i = 0; i < count && off + SELECTOR_NAME_MAX + 1 < SELECTOR_LIST_BYTES; i++)
+        {
+            if(i > 0) list_text[off++] = '\n';
+
+            size_t len = strlen(entries[i].name);
+            memcpy(list_text + off, entries[i].name, len);
+            off += len;
+            list_text[off] = 0;
+        }
+
+        list_state.top      = 0;
+        list_state.selected = -1;
+
+        sap_field_set(&field, current, 79);
+
+        /* The layout follows the font's line height, as dialog_draw's title strip does. */
+        const int box_w = 400, box_h = 250;
+        int       list_y = 3 * lh + 10;
+        int       btn_y  = box_h - 2 * lh - 14;
+        int       list_h = btn_y - 10 - list_y;
+
+        memset(&root, 0, sizeof(root));
+        root.kind = SAP_OBJ_BOX;
+        root.text = (title && *title) ? title : "Select a file";
+        root.w    = box_w;
+        root.h    = box_h;
+
+        sap_object *prev = NULL;
+
+        memset(&label_dir, 0, sizeof(label_dir));
+        label_dir.kind = SAP_OBJ_TEXT;
+        label_dir.x = 0; label_dir.y = 0; label_dir.w = 384; label_dir.h = lh;
+        label_dir.text = "Directory:";
+        link_child(&root, &label_dir, prev); prev = &label_dir;
+
+        memset(&field_obj, 0, sizeof(field_obj));
+        field_obj.kind  = SAP_OBJ_FIELD;
+        field_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+        field_obj.x = 0; field_obj.y = lh + 2; field_obj.w = 384; field_obj.h = lh + 4;
+        field_obj.value = (uintptr_t)&field;
+        link_child(&root, &field_obj, prev); prev = &field_obj;
+
+        memset(&label_files, 0, sizeof(label_files));
+        label_files.kind = SAP_OBJ_TEXT;
+        label_files.x = 0; label_files.y = 2 * lh + 8; label_files.w = 384; label_files.h = lh;
+        label_files.text = "Files:";
+        link_child(&root, &label_files, prev); prev = &label_files;
+
+        memset(&list_obj, 0, sizeof(list_obj));
+        list_obj.kind  = SAP_OBJ_LIST;
+        list_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+        list_obj.x = 0; list_obj.y = list_y; list_obj.w = 384; list_obj.h = list_h;
+        list_obj.text  = list_text;
+        list_obj.value = (uintptr_t)&list_state;
+        link_child(&root, &list_obj, prev); prev = &list_obj;
+
+        memset(&btn_cancel, 0, sizeof(btn_cancel));
+        btn_cancel.kind  = SAP_OBJ_BUTTON;
+        btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+        btn_cancel.text  = "&Cancel";
+        btn_cancel.x = 234; btn_cancel.y = btn_y; btn_cancel.w = 70; btn_cancel.h = lh + 4;
+        btn_cancel.value = 0;
+        link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
+
+        memset(&btn_ok, 0, sizeof(btn_ok));
+        btn_ok.kind  = SAP_OBJ_BUTTON;
+        btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
+        btn_ok.text  = "&OK";
+        btn_ok.x = 314; btn_ok.y = btn_y; btn_ok.w = 70; btn_ok.h = lh + 4;
+        btn_ok.value = 1;
+        link_child(&root, &btn_ok, prev);
+
+        /* The field as it was before the dialog ran, to tell a typed path from the shown directory. */
+        memcpy(field_before, field.text, sizeof(field_before));
+        length_before = field.length;
+
+        int r = dialog_run(p, &root);
+
+        if(r == 0 || r == -1) break; /* Cancel or Escape. */
+
+        if(r == 1)
+        {
+            bool edited = field.length != length_before || memcmp(field.text, field_before, sizeof(field_before)) != 0;
+
+            if(edited && field.length > 0)
+            {
+                /* A typed path: absolute or drive-qualified paths go through unchanged, the rest
+                 * join the shown directory. */
+                char typed[sizeof(field.text)];
+                char full[1024];
+
+                memcpy(typed, field.text, sizeof(typed));
+                selector_normalize(typed, typed, sizeof(typed));
+
+                if(selector_path_is_absolute(typed))
+                    snprintf(full, sizeof(full), "%s", typed);
+                else
+                    selector_join(current, typed, full, sizeof(full));
+
+                if(selector_path_is_root(full))
+                {
+                    selector_normalize(full, current, sizeof(current));
+                    continue;
+                }
+
+                dos64_find_data data;
+                int64_t search = dos64_find_first(full, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
+                                                  &data);
+
+                if(search >= 0)
+                {
+                    dos64_find_close(search);
+
+                    if(data.info.attributes & DOS64_ATTR_DIRECTORY)
+                    {
+                        selector_normalize(full, current, sizeof(current));
+                        continue;
+                    }
+
+                    snprintf(out_path, (size_t)out_size, "%s", full);
+                    result = 1;
+                    break;
+                }
+
+                host_dialog_alert(p, SAP_ICON_NOTE, "No such file or directory.", "&OK", 0);
+                continue;
+            }
+
+            if(list_state.selected >= 0 && list_state.selected < count)
+            {
+                selector_entry *e = &entries[list_state.selected];
+                char            full[1024];
+
+                if(!strcmp(e->name, ".."))
+                {
+                    if(selector_parent(current, parent, sizeof(parent)))
+                        selector_normalize(parent, current, sizeof(current));
+                    continue;
+                }
+
+                selector_join(current, e->name, full, sizeof(full));
+
+                if(e->is_dir)
+                {
+                    selector_normalize(full, current, sizeof(current));
+                    continue;
+                }
+
+                snprintf(out_path, (size_t)out_size, "%s", full);
+                result = 1;
+                break;
+            }
+
+            continue; /* OK with nothing chosen: the dialog stays. */
+        }
+    }
+
+    free(entries);
+    free(list_text);
     return result;
 }
 

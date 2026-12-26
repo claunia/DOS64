@@ -594,6 +594,15 @@ int host_clipboard_get(const char *name, void *buffer, int size)
     return g_return_int;
 }
 
+int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
+                       char *out_path, int out_size)
+{
+    record("host_file_selector", p);
+    g_call.ptrs = {title, dir, pattern, out_path};
+    g_call.ints = {out_size};
+    return g_return_int;
+}
+
 }  // extern "C"
 
 namespace
@@ -1258,6 +1267,21 @@ TEST_F(HostApiTest, ClipboardGetPassesNameBufferAndSizeThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "text/plain");
     EXPECT_EQ(g_call.ptrs[1], (void *)buffer);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(buffer)}));
+}
+
+TEST_F(HostApiTest, FileSelectorPassesTitleDirPatternAndBufferThrough)
+{
+    char path[32];
+
+    g_return_int = 1;
+    EXPECT_EQ(api.file_selector(api.ctx, "Open", "C:\\DOS64", "*.APP", path, sizeof(path)), 1);
+    EXPECT_EQ(g_call.name, "host_file_selector");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "Open");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "C:\\DOS64");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.APP");
+    EXPECT_EQ(g_call.ptrs[3], (void *)path);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
 }
 
 }  // namespace

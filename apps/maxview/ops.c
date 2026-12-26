@@ -32,6 +32,7 @@
 #include <dos64.h>
 #include <sapphire/control.h>
 #include <sapphire/draw.h>
+#include <sapphire/selector.h>
 
 #include "commands.h"
 #include "event.h"
@@ -1571,7 +1572,28 @@ static void open_run(view *v)
 {
     item *chosen[1];
 
-    if(view_chosen(v, chosen, 1) < 1) return;
+    if(view_chosen(v, chosen, 1) < 1)
+    {
+        /* Nothing is selected: the host's file selector picks any file to open or run (D402). */
+        char path[PATH_BYTES];
+
+        if(!sap_file_selector(v->u->g->h, "Open / Run", view_folder(v), NULL, path, sizeof(path)))
+            return;
+
+        /* Goes to the chosen file's folder with it selected, and runs it as a chosen item. */
+        char *slash = strrchr(path, '\\');
+
+        if(!slash) return;
+
+        char folder[PATH_BYTES];
+        snprintf(folder, sizeof(folder), "%.*s", (int)(slash - path), path);
+
+        if(strlen(folder) == 2) strcat(folder, "\\"); /* "C:" gives "C:\". */
+
+        view_go_to(v, folder, slash + 1);
+
+        if(view_chosen(v, chosen, 1) < 1) return;
+    }
 
     if(chosen[0]->kind == ITEM_APPLICATION || chosen[0]->kind == ITEM_DOCUMENT)
         ops_run_item(v, chosen[0]);

@@ -173,6 +173,17 @@ extern "C"
     int host_dialog_run(host_program *p, void *tree);
     int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button);
 
+    /* ----- The file selector (D402). */
+
+    /**
+     * The host's file selector: a modal dialog with a directory field, the directory's entries in
+     * a list, and OK and Cancel buttons. @p dir is the directory shown first, @p pattern an optional
+     * DOS wildcard the files must match (NULL for all). Returns 1 when a file was chosen, its full
+     * path copied into @p out_path (up to @p out_size bytes), 0 when cancelled.
+     */
+    int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
+                           char *out_path, int out_size);
+
     /* ----- Resources (D344). */
 
     /** A string from one of the program's string table resources, read in place from its loaded image.

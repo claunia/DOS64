@@ -465,6 +465,12 @@ static int api_clipboard_get(void *ctx, const char *name, void *buffer, int size
     return host_clipboard_get(name, buffer, size);
 }
 
+static int api_file_selector(void *ctx, const char *title, const char *dir, const char *pattern,
+                             char *out_path, int out_size)
+{
+    return host_file_selector((host_program *)ctx, title, dir, pattern, out_path, out_size);
+}
+
 /* ----- The table. */
 
 /** Fills @p api with the host's functions, with @p ctx as the context pointer. */
@@ -557,4 +563,6 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->clipboard_count = api_clipboard_count;
     api->clipboard_name  = api_clipboard_name;
     api->clipboard_get   = api_clipboard_get;
+
+    api->file_selector = api_file_selector;
 }

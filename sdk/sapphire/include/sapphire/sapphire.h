@@ -381,6 +381,18 @@ extern "C"
          *  to @p size bytes into @p buffer when it is not NULL; the return is always the full size, so a
          *  caller sizes its buffer with a first call of NULL, 0. */
         int (*clipboard_get)(void *ctx, const char *name, void *buffer, int size);
+
+        /**
+         * The host's file selector (D402): a modal dialog with a directory field, the directory's
+         * entries in a list (directories first, then the files matching @p pattern), and OK and
+         * Cancel buttons. @p dir is the directory shown first, @p pattern an optional DOS wildcard
+         * ("*.APP"), NULL or empty for every file. Choosing a directory navigates into it; a path
+         * typed in the field and confirmed navigates or chooses, whichever it names. Returns 1 when
+         * a file was chosen, its full path copied into @p out_path (up to @p out_size bytes), 0 when
+         * cancelled.
+         */
+        int (*file_selector)(void *ctx, const char *title, const char *dir, const char *pattern,
+                             char *out_path, int out_size);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

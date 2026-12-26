@@ -565,3 +565,10 @@ int sap_clipboard_get(sap_handle *h, const char *name, void *buffer, int size)
     if(!h || !h->api->clipboard_get) return 0;
     return h->api->clipboard_get(h->api->ctx, name, buffer, size);
 }
+
+int sap_file_selector(sap_handle *h, const char *title, const char *dir, const char *pattern,
+                      char *out_path, int out_size)
+{
+    if(!h || !h->api->file_selector) return 0;
+    return h->api->file_selector(h->api->ctx, title, dir, pattern, out_path, out_size);
+}
