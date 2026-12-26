@@ -41,3 +41,10 @@ target_include_directories(cpanel_regional_tests PRIVATE "${PROJECT_SOURCE_DIR}/
 target_compile_definitions(cpanel_regional_tests PRIVATE "DOS64_COUNTRY_SYS=\"${DOS64_COUNTRY_SYS}\""
                                                          "DOS64_KEYBOARD_SYS=\"${DOS64_KEYBOARD_SYS}\"")
 add_dependencies(cpanel_regional_tests dos64_country_sys dos64_keyboard_sys)
+
+# Screen's MODE CON and ANSI.SYS edits.
+dos64_add_unit_test(cpanel_screen_tests SOURCES screen_tests.cpp "${cpanel}/screen.c"
+                    "${cpanel}/settings.c" "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_screen_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                       "${PROJECT_SOURCE_DIR}/kernel/include")

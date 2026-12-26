@@ -28,12 +28,14 @@
 #include "cpanel_res.h"
 #include "display.h"
 #include "regional.h"
+#include "screen.h"
 #include "theme.h"
 
 #define CP_CATEGORY(name, icon) \
     {.name_id = (name), .icon_res = (icon), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
 
 static const int regional_tabs[] = {CP_STR_TAB_COUNTRY, CP_STR_TAB_CODEPAGE, CP_STR_TAB_KEYBOARD};
+static const int screen_tabs[]   = {CP_STR_TAB_SCREEN, CP_STR_TAB_ANSI};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -54,7 +56,21 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .open      = cp_regional_open,
                                 },
     [CP_CATEGORY_TIME]     = CP_CATEGORY(CP_STR_CATEGORY_TIME, SAPP_DATA_2),
-    [CP_CATEGORY_SCREEN]   = CP_CATEGORY(CP_STR_CATEGORY_SCREEN, SAPP_DATA_3),
+    [CP_CATEGORY_SCREEN] =
+        {
+                             .name_id   = CP_STR_CATEGORY_SCREEN,
+                             .icon_res  = SAPP_DATA_3,
+                             .tab_count = 2,
+                             .tab_ids   = screen_tabs,
+                             .w         = 480,
+                             .h         = 300,
+                             .help_id   = CP_STR_SCREEN_HELP,
+                             .ctx       = &screen_state,
+                             .build     = cp_screen_build,
+                             .sync      = cp_screen_sync,
+                             .apply     = cp_screen_apply,
+                             .open      = cp_screen_open,
+                             },
     [CP_CATEGORY_SYSTEM]   = CP_CATEGORY(CP_STR_CATEGORY_SYSTEM, SAPP_DATA_4),
     [CP_CATEGORY_LOADER]   = CP_CATEGORY(CP_STR_CATEGORY_LOADER, SAPP_DATA_5),
     [CP_CATEGORY_HARDWARE] = CP_CATEGORY(CP_STR_CATEGORY_HARDWARE, SAPP_DATA_6),

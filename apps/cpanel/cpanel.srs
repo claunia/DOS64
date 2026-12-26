@@ -193,6 +193,22 @@ BEGIN
 167 "Slovakia" ; CP_STR_COUNTRY_SLOVAKIA
 168 "Middle East" ; CP_STR_COUNTRY_MIDDLE_EAST
 169 "Israel" ; CP_STR_COUNTRY_ISRAEL
+170 "Screen" ; CP_STR_TAB_SCREEN
+171 "ANSI.SYS" ; CP_STR_TAB_ANSI
+172 "The console starts in 80 columns and 25, 43 or 50 lines." ; CP_STR_SCREEN_LINE1
+173 "More lines show more of a listing or file at once." ; CP_STR_SCREEN_LINE2
+174 "MODE CON LINES= sets it; programs may pick their own." ; CP_STR_SCREEN_LINE3
+175 "The text mode:" ; CP_STR_SCREEN_LABEL
+176 "&25 lines of 80 columns" ; CP_STR_SCREEN_25
+177 "&43 lines of 80 columns" ; CP_STR_SCREEN_43
+178 "&50 lines of 80 columns" ; CP_STR_SCREEN_50
+179 "ANSI.SYS carries out escape sequences for colours" ; CP_STR_ANSI_LINE1
+180 "and cursor moves. Without it the console drops them," ; CP_STR_ANSI_LINE2
+181 "showing text alone. It is a DEVICE line in CONFIG.SYS." ; CP_STR_ANSI_LINE3
+182 "ANSI.SYS:" ; CP_STR_ANSI_LABEL
+183 "&Load ANSI.SYS for terminal colours and cursor moves" ; CP_STR_ANSI_LOAD
+184 "Do &not load it; the console drops ANSI sequences" ; CP_STR_ANSI_DONT
+185 "Screen lines are saved in AUTOEXEC.BAT.\nANSI.SYS is loaded from CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_SCREEN_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

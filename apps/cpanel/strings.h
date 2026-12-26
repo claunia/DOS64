@@ -210,6 +210,22 @@ extern "C"
         CP_STR_COUNTRY_SLOVAKIA               = 167,
         CP_STR_COUNTRY_MIDDLE_EAST            = 168,
         CP_STR_COUNTRY_ISRAEL                 = 169,
+        CP_STR_TAB_SCREEN                     = 170,
+        CP_STR_TAB_ANSI                       = 171,
+        CP_STR_SCREEN_LINE1                   = 172,
+        CP_STR_SCREEN_LINE2                   = 173,
+        CP_STR_SCREEN_LINE3                   = 174,
+        CP_STR_SCREEN_LABEL                   = 175,
+        CP_STR_SCREEN_25                      = 176,
+        CP_STR_SCREEN_43                      = 177,
+        CP_STR_SCREEN_50                      = 178,
+        CP_STR_ANSI_LINE1                     = 179,
+        CP_STR_ANSI_LINE2                     = 180,
+        CP_STR_ANSI_LINE3                     = 181,
+        CP_STR_ANSI_LABEL                     = 182,
+        CP_STR_ANSI_LOAD                      = 183,
+        CP_STR_ANSI_DONT                      = 184,
+        CP_STR_SCREEN_HELP                    = 185,
 
         CP_STR_COUNT /**< The number of slots of cp_strings. */
     };
