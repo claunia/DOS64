@@ -501,6 +501,47 @@ TEST_P(Adapter, WritesWhereTheVolumeCanBeWritten)
     EXPECT_STREQ(info.label, "RELABELED");
 }
 
+TEST_P(Adapter, ACommitOrTheCloseOfAnotherHandleWritesTheEntryOfAnOpenFile)
+{
+    if(cd()) GTEST_SKIP() << "nothing is written to a CD";
+
+    ifs_target t;
+    ifs_file   file;
+    size_t     done = 0;
+    fs_entry   entry;
+
+    target(t, "C:\\GROWING.TXT");
+    ASSERT_EQ(
+        ifs_open(&t, DOS64_OPEN_READ_WRITE, OPEN_ACTION_FAIL_IF_EXISTS | OPEN_ACTION_CREATE_IF_NEW, 0, &file, nullptr),
+        FS_OK);
+    ASSERT_EQ(ifs_write(&file, "first part", 10, &done), FS_OK);
+
+    // Written but not committed: another open finds the file empty, as created.
+    EXPECT_EQ(read("C:\\GROWING.TXT"), "");
+
+    // FS_COMMIT writes its entry, with the time the program set over the commit's.
+    fs_time set = {2001, 2, 3, 4, 5, 6, 0};
+
+    ASSERT_EQ(ifs_set_file_times(&file, nullptr, &set, nullptr), FS_OK);
+    ASSERT_EQ(ifs_commit(&file), FS_OK);
+    EXPECT_EQ(read("C:\\GROWING.TXT"), "first part");
+    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
+    EXPECT_EQ(entry.size, 10u);
+    EXPECT_EQ(entry.modified.year, 2001);
+    EXPECT_TRUE(entry.attributes & FS_ATTR_ARCHIVE);
+
+    // The close of a handle that is not the file's last, as of a duplicated handle, commits it too.
+    ASSERT_EQ(ifs_write(&file, ", second", 8, &done), FS_OK);
+    EXPECT_EQ(read("C:\\GROWING.TXT"), "first part");
+    ASSERT_EQ(ifs_close(&file, FS_CL_ORDINARY), FS_OK);
+    EXPECT_EQ(read("C:\\GROWING.TXT"), "first part, second");
+
+    // The file is still open, and its last close ends it.
+    ASSERT_EQ(ifs_write(&file, ".", 1, &done), FS_OK);
+    ASSERT_EQ(ifs_close(&file, FS_CL_FORSYS), FS_OK);
+    EXPECT_EQ(read("C:\\GROWING.TXT"), "first part, second.");
+}
+
 TEST_P(Adapter, ANameTheCodePageCannotSpellKeepsItsNameAndHasAnAliasThatOpensIt)
 {
     const std::string alpha = "\xce\x91\xce\xbb\xcf\x86\xce\xb1.txt";  // Αλφα.txt

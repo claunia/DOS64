@@ -604,7 +604,8 @@ Description::
 `sfi_tstamp` says: `FS_COMMIT_ONE` for one file, `FS_COMMIT_ALL` for each file as buffers are committed or at
 shutdown. `FS_CLOSE` is called on every close of a handle: `FS_CL_ORDINARY` when others remain, `FS_CL_FORPROC` for
 the process's last handle of the open, and `FS_CL_FORSYS` for the last of the entry, which commits the file and frees
-what the FSD kept of it.
+what the FSD kept of it. A close that is not the entry's last commits the file as `FS_COMMIT` does, as DOS's close of a
+duplicated handle did, so that another open finds what was written.
 
 Returns::
 0, or an error code.

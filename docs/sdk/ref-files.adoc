@@ -261,7 +261,7 @@ int64_t dos64_duplicate(int64_t handle);
 
 Description::
 The `dos64_duplicate` function gives another handle to the file of `handle`, sharing its position, as INT 21h AH=45h
-did. Closing it writes what is cached, and leaves the first open.
+did. Closing it commits the file, as `dos64_flush` does, and leaves the first open.
 
 Returns::
 The new handle.

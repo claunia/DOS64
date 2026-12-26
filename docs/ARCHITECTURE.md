@@ -11650,6 +11650,30 @@ settings, kept as typed. Tested by `tests/unit/ifs` (`ifs_long_names()` on FAT, 
 `names.img`), `tests/unit/nfs` (RECODE of an alias 737 does not make) and on DOS64 by `tests/lemu/m31-aliasnames`'s step
 20, with `C:\TESTS\ALIASES.EXE`.
 
+2026-12-25. A commit writes the file's directory entry. FS_COMMIT wrote only what the volume kept (FAT32's FSInfo,
+exFAT's VolumeDirty), and the entry, with the size and first cluster, only at FS_CLOSE's FS_CL_FORSYS, so a second open
+of a file another program was writing found it empty until the writer closed it, where MS-DOS's INT 21h AH=68h made the
+entry what the file was. lib/fs's `fs_driver` has a new operation, `file_commit`, which writes an open file's entry as
+closing it does and leaves it open: on FAT the short entry's size, first cluster, modification time and archive mark; on
+exFAT the stream extension's valid data length, data length, first cluster and NoFatChain flag, the file entry's
+modification time and archive mark, and the set's checksum; and on SMB a FLUSH of the file, with the volume's kept
+listing forgotten, from which another open took the old size. A file is committed only when it changed since it was
+opened or last committed, and a close with nothing new written does not stamp it again, as on DOS. drivers/fs's adapter
+calls it from FS_COMMIT, FS_COMMIT_ONE and FS_COMMIT_ALL alike (so the files open at shutdown get their entries), before
+the volume's flush, and writes the times the program set (`sfi_tstamp`'s ST_P* bits) over the ones the commit stamped,
+as it does after a close; and from FS_CLOSE's FS_CL_ORDINARY and FS_CL_FORPROC, the close of a handle that is not the
+entry's last, as DOS committed a file whose duplicated handle was closed, the way DOS programs committed before AH=68h.
+In the VDM, INT 21h AH=68h and AH=6Ah, which DOSBox answered doing nothing, commit a file of DOS64's drives through
+DOS64_SYS_FLUSH (a new `DOS_File::Commit()`, patch 0038), so does the close of one of several DOSBox handles of the
+file, and a file opened by AH=6Ch with bit 14 of its mode is committed after each write through a handle. NFS, AFP and
+VBOXSF had their own FS_COMMIT, which commits on the server, and refresh an open's size from the server; NTFS, ext4,
+btrfs and UDF write nothing, and FAT.MFS and EXFAT.MFS are built without the write code, `file_commit` included. VMHGFS
+writes to the host at once and keeps no listing; HGFS has no flush of a file to send. DOS64's own open has no
+auto-commit mode to match AH=6Ch's bit 14: a program that wants one calls DOS64_SYS_FLUSH. Tested by `tests/unit/fs`
+(the entry's bytes after a commit on FAT12, FAT16, FAT32 and exFAT, the stream extension's two lengths and the
+checksum), `tests/unit/ifs` (FS_COMMIT and FS_CL_ORDINARY through the adapter, with the time the program set) and on
+DOS64 by `C:\TESTS\COMMIT.EXE` and `C:\TESTS\COMMIT16.COM` in the VDM.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

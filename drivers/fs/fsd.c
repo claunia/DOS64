@@ -469,18 +469,10 @@ int fsd_chgfileptrl(struct sffsi *psffsi, struct sffsd *psffsd, long long offset
     return 0;
 }
 
-int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)
-{
-    (void)IOflag;
-
-    fsd_open *o = *open_of(psffsd);
-
-    if(type != FS_CL_FORSYS || !o) return 0;
-
-    o->volume->driver->file_close(o->file);
-
 #ifndef FSD_MINI
-    // The times the program set go to the entry after it closed, as closing stamps a written file.
+/** Writes to the entry the times the program set (ST_P*), which closing or committing stamps over. */
+static void keep_times(const fsd_open *o, const struct sffsi *psffsi)
+{
     unsigned char kept = psffsi->sfi_tstamp & (ST_PCREAT | ST_PWRITE | ST_PREAD);
 
     if(kept && o->volume->driver->set_times)
@@ -490,8 +482,46 @@ int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, 
         o->volume->driver->set_times(o->volume, &o->entry, (kept & ST_PCREAT) ? &c : NULL,
                                      (kept & ST_PWRITE) ? &w : NULL, (kept & ST_PREAD) ? &a : NULL);
     }
+}
+
+/**
+ * Makes an open file's entry what the file is now, with the times the program set over the ones the commit stamped;
+ * nothing where the entry is always the file's.
+ */
+static int commit_entry(const fsd_open *o, const struct sffsi *psffsi)
+{
+    if(!o->volume->driver->file_commit) return 0;
+
+    fs_status status = o->volume->driver->file_commit(o->file);
+
+    if(status == FS_OK) keep_times(o, psffsi);
+
+    return fsd_error(status);
+}
+#endif
+
+int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)
+{
+    (void)IOflag;
+
+    fsd_open *o = *open_of(psffsd);
+
+    if(!o) return 0;
+
+#ifndef FSD_MINI
+    // Closing a handle of a file that other handles keep open commits it, as DOS's close of a duplicated handle did.
+    if(type != FS_CL_FORSYS) return commit_entry(o, psffsi);
+
+    o->volume->driver->file_close(o->file);
+
+    // The times the program set go to the entry after it closed, as closing stamps a written file.
+    keep_times(o, psffsi);
 #else
     (void)psffsi;
+
+    if(type != FS_CL_FORSYS) return 0;
+
+    o->volume->driver->file_close(o->file);
 #endif
 
     dos64k_free(o);
@@ -501,14 +531,22 @@ int fsd_close(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, 
 
 int fsd_commit(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)
 {
-    (void)type, (void)IOflag, (void)psffsi;
+    (void)type, (void)IOflag;
 
     fsd_open *o = *open_of(psffsd);
 
-    // The file's entry is written when it is closed; a commit writes what the volume keeps.
-    if(o && o->volume->driver->flush) return fsd_error(o->volume->driver->flush(o->volume));
+    if(!o) return 0;
 
-    return 0;
+#ifndef FSD_MINI
+    // The file's entry, as closing it would write it, then what the volume keeps.
+    int error = commit_entry(o, psffsi);
+
+    if(error) return error;
+#else
+    (void)psffsi;
+#endif
+
+    return o->volume->driver->flush ? fsd_error(o->volume->driver->flush(o->volume)) : 0;
 }
 
 int fsd_copy(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned short iSrcCurDirEnd,
