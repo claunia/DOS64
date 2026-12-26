@@ -112,13 +112,52 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 {
     (void)shift;
 
+    if(!f) return false;
+
     if(key >= 32 && key < 127 && f->length < f->max)
     {
+        /* Inserts at the cursor, moving the rest of the text right. */
+        memmove(f->text + f->cursor + 1, f->text + f->cursor, (size_t)(f->length - f->cursor + 1));
         f->text[f->cursor] = (char)key;
         f->cursor++;
         f->length++;
-        f->text[f->length] = 0;
         return true;
+    }
+
+    switch(key)
+    {
+        case 0x0E08: /* Backspace: deletes the character before the cursor. */
+            if(f->cursor > 0)
+            {
+                memmove(f->text + f->cursor - 1, f->text + f->cursor, (size_t)(f->length - f->cursor + 1));
+                f->cursor--;
+                f->length--;
+            }
+            return true;
+
+        case 0x5300: /* Delete: deletes the character at the cursor. */
+            if(f->cursor < f->length)
+            {
+                memmove(f->text + f->cursor, f->text + f->cursor + 1, (size_t)(f->length - f->cursor));
+                f->length--;
+            }
+            return true;
+
+        case 0x4B00: /* Left. */
+            if(f->cursor > 0) f->cursor--;
+            return true;
+
+        case 0x4D00: /* Right. */
+            if(f->cursor < f->length) f->cursor++;
+            return true;
+
+        case 0x4700: /* Home. */
+            f->cursor = 0;
+            return true;
+
+        case 0x4F00: /* End. */
+            f->cursor = f->length;
+            return true;
     }
 
     return false;
@@ -255,6 +294,14 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 if(ty < ay + 1) ty = ay + 1;
                 sap_draw_text(s, font, ax + 2, ty, f->text, (size_t)f->length, theme->text,
                               (sap_colour){0, 0, 0, 0});
+
+                /* The cursor, when the field has the focus: a bar after the characters before it. */
+                if(obj->state & SAP_OBJ_STATE_FOCUSED)
+                {
+                    int cx = 0;
+                    sap_font_measure(font, f->text, (size_t)f->cursor, &cx, NULL);
+                    sap_draw_vline(s, ax + 2 + cx, ty, font->height, theme->text);
+                }
             }
             break;
         }

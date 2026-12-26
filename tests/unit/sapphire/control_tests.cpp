@@ -213,6 +213,79 @@ TEST(SapphireField, KeyRejectsNonPrintable)
     EXPECT_EQ(f.length, 0);
 }
 
+TEST(SapphireField, KeyInsertsAtCursor)
+{
+    sap_field f;
+    sap_field_set(&f, "AC", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4B00, 0)); /* Left: cursor before C. */
+    EXPECT_EQ(f.cursor, 1);
+
+    EXPECT_TRUE(sap_field_key(&f, 'B', 0));
+    EXPECT_STREQ(f.text, "ABC");
+    EXPECT_EQ(f.length, 3);
+    EXPECT_EQ(f.cursor, 2);
+}
+
+TEST(SapphireField, KeyBackspaceDeletesBeforeCursor)
+{
+    sap_field f;
+    sap_field_set(&f, "ABC", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, 0)); /* Backspace at the end. */
+    EXPECT_STREQ(f.text, "AB");
+    EXPECT_EQ(f.length, 2);
+    EXPECT_EQ(f.cursor, 2);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4B00, 0)); /* Left. */
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, 0)); /* Backspace before B. */
+    EXPECT_STREQ(f.text, "B");
+    EXPECT_EQ(f.length, 1);
+    EXPECT_EQ(f.cursor, 0);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, 0)); /* Backspace at the start: nothing. */
+    EXPECT_STREQ(f.text, "B");
+    EXPECT_EQ(f.length, 1);
+}
+
+TEST(SapphireField, KeyDeleteDeletesAtCursor)
+{
+    sap_field f;
+    sap_field_set(&f, "ABC", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4700, 0)); /* Home. */
+    EXPECT_EQ(f.cursor, 0);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x5300, 0)); /* Delete A. */
+    EXPECT_STREQ(f.text, "BC");
+    EXPECT_EQ(f.length, 2);
+    EXPECT_EQ(f.cursor, 0);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4F00, 0)); /* End. */
+    EXPECT_EQ(f.cursor, 2);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x5300, 0)); /* Delete at the end: nothing. */
+    EXPECT_STREQ(f.text, "BC");
+    EXPECT_EQ(f.length, 2);
+}
+
+TEST(SapphireField, KeyArrowsMoveCursorWithinText)
+{
+    sap_field f;
+    sap_field_set(&f, "AB", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4B00, 0)); /* Left. */
+    EXPECT_TRUE(sap_field_key(&f, 0x4B00, 0)); /* Left. */
+    EXPECT_TRUE(sap_field_key(&f, 0x4B00, 0)); /* Left at the start: stays. */
+    EXPECT_EQ(f.cursor, 0);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x4D00, 0)); /* Right. */
+    EXPECT_TRUE(sap_field_key(&f, 0x4D00, 0)); /* Right. */
+    EXPECT_TRUE(sap_field_key(&f, 0x4D00, 0)); /* Right at the end: stays. */
+    EXPECT_EQ(f.cursor, 2);
+    EXPECT_STREQ(f.text, "AB");
+}
+
 TEST(SapphireField, KeyRejectsWhenFull)
 {
     sap_field f;
