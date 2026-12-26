@@ -3032,6 +3032,16 @@ into.
 - [ ] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
 - [ ] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
       line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
+- [ ] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
+- [ ] Ctrl+C is not intercepted by Sapphire: pressing it in a Sapphire program kills back to the DOS64 prompt
+      instead of reaching the program
+- [ ] Sapphire's keyboard shortcuts do not work at all
+- [ ] Changing the menu bar's title does not close the previous pull-down: the old menu stays open under the new
+      one
+- [ ] There is no way to choose whether a window shows the tree sidebar: on load one window always has it and the
+      other does not, and new windows never have it
+- [ ] The calculator accessory takes over the whole desktop for itself instead of floating over it with the rest
+      of the windows, as an accessory does
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
