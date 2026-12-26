@@ -3030,6 +3030,8 @@ into.
       from them
 - [ ] The accessories do not get their own menu: they go inside the application's menu
 - [ ] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
+- [ ] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
+      line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
