@@ -544,3 +544,91 @@ BEGIN
     BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The icons (D344): MAXVIEW's drawings replaced by the authentic GEM art, converted from Digital
+; Research's ViewMAX icon library (VIEWHI.ICN, DR DOS 6.0) by tools/icons/gemicn2svg.py into the
+; SVGs under icons/. Each icon is a 32x32 SVG of two paths — ink #000000, paper #FFFFFF, transparent
+; elsewhere — and comes twice: the normal one and the selected one ("_inv"), which swaps the two
+; colours, as icons_draw() did with its ink and paper. The numbers pair up: an icon and its selected
+; variant are consecutive, so icons.c finds the selected one at number + 1. The trailing comments
+; name the icon set of icons.c's tables; the host test maxview_icons_tests checks the two never
+; drift apart. GEM 1991 has no CD-ROM or RAM drive icon, so those two are original drawings in the
+; same style, built on the hard disk icon's own box (gemicn2svg.py).
+
+
+DATA  1 "icons/app_00_accounting.svg" ; app icon, set 0 accounting
+DATA  2 "icons/app_00_accounting_inv.svg" ; app icon, set 0 accounting (selected)
+DATA  3 "icons/app_01_communications.svg" ; app icon, set 1 communications
+DATA  4 "icons/app_01_communications_inv.svg" ; app icon, set 1 communications (selected)
+DATA  5 "icons/app_02_database.svg" ; app icon, set 2 database
+DATA  6 "icons/app_02_database_inv.svg" ; app icon, set 2 database (selected)
+DATA  7 "icons/app_03_draw.svg" ; app icon, set 3 draw
+DATA  8 "icons/app_03_draw_inv.svg" ; app icon, set 3 draw (selected)
+DATA  9 "icons/app_04_desktop_publishing.svg" ; app icon, set 4 desktop_publishing
+DATA 10 "icons/app_04_desktop_publishing_inv.svg" ; app icon, set 4 desktop_publishing (selected)
+DATA 11 "icons/app_05_education.svg" ; app icon, set 5 education
+DATA 12 "icons/app_05_education_inv.svg" ; app icon, set 5 education (selected)
+DATA 13 "icons/app_06_games.svg" ; app icon, set 6 games
+DATA 14 "icons/app_06_games_inv.svg" ; app icon, set 6 games (selected)
+DATA 15 "icons/app_07_generic.svg" ; app icon, set 7 generic
+DATA 16 "icons/app_07_generic_inv.svg" ; app icon, set 7 generic (selected)
+DATA 17 "icons/app_08_graph.svg" ; app icon, set 8 graph
+DATA 18 "icons/app_08_graph_inv.svg" ; app icon, set 8 graph (selected)
+DATA 19 "icons/app_09_multi_function.svg" ; app icon, set 9 multi_function
+DATA 20 "icons/app_09_multi_function_inv.svg" ; app icon, set 9 multi_function (selected)
+DATA 21 "icons/app_10_outline.svg" ; app icon, set 10 outline
+DATA 22 "icons/app_10_outline_inv.svg" ; app icon, set 10 outline (selected)
+DATA 23 "icons/app_11_paint.svg" ; app icon, set 11 paint
+DATA 24 "icons/app_11_paint_inv.svg" ; app icon, set 11 paint (selected)
+DATA 25 "icons/app_12_programmer_tool.svg" ; app icon, set 12 programmer_tool
+DATA 26 "icons/app_12_programmer_tool_inv.svg" ; app icon, set 12 programmer_tool (selected)
+DATA 27 "icons/app_13_project.svg" ; app icon, set 13 project
+DATA 28 "icons/app_13_project_inv.svg" ; app icon, set 13 project (selected)
+DATA 29 "icons/app_14_spreadsheet.svg" ; app icon, set 14 spreadsheet
+DATA 30 "icons/app_14_spreadsheet_inv.svg" ; app icon, set 14 spreadsheet (selected)
+DATA 31 "icons/app_15_word_processor.svg" ; app icon, set 15 word_processor
+DATA 32 "icons/app_15_word_processor_inv.svg" ; app icon, set 15 word_processor (selected)
+DATA 33 "icons/doc_00_accounting.svg" ; document icon, set 0 accounting
+DATA 34 "icons/doc_00_accounting_inv.svg" ; document icon, set 0 accounting (selected)
+DATA 35 "icons/doc_01_communications.svg" ; document icon, set 1 communications
+DATA 36 "icons/doc_01_communications_inv.svg" ; document icon, set 1 communications (selected)
+DATA 37 "icons/doc_02_database.svg" ; document icon, set 2 database
+DATA 38 "icons/doc_02_database_inv.svg" ; document icon, set 2 database (selected)
+DATA 39 "icons/doc_03_draw.svg" ; document icon, set 3 draw
+DATA 40 "icons/doc_03_draw_inv.svg" ; document icon, set 3 draw (selected)
+DATA 41 "icons/doc_04_desktop_publishing.svg" ; document icon, set 4 desktop_publishing
+DATA 42 "icons/doc_04_desktop_publishing_inv.svg" ; document icon, set 4 desktop_publishing (selected)
+DATA 43 "icons/doc_05_education.svg" ; document icon, set 5 education
+DATA 44 "icons/doc_05_education_inv.svg" ; document icon, set 5 education (selected)
+DATA 45 "icons/doc_06_games.svg" ; document icon, set 6 games
+DATA 46 "icons/doc_06_games_inv.svg" ; document icon, set 6 games (selected)
+DATA 47 "icons/doc_07_generic.svg" ; document icon, set 7 generic
+DATA 48 "icons/doc_07_generic_inv.svg" ; document icon, set 7 generic (selected)
+DATA 49 "icons/doc_08_graph.svg" ; document icon, set 8 graph
+DATA 50 "icons/doc_08_graph_inv.svg" ; document icon, set 8 graph (selected)
+DATA 51 "icons/doc_09_multi_function.svg" ; document icon, set 9 multi_function
+DATA 52 "icons/doc_09_multi_function_inv.svg" ; document icon, set 9 multi_function (selected)
+DATA 53 "icons/doc_10_outline.svg" ; document icon, set 10 outline
+DATA 54 "icons/doc_10_outline_inv.svg" ; document icon, set 10 outline (selected)
+DATA 55 "icons/doc_11_paint.svg" ; document icon, set 11 paint
+DATA 56 "icons/doc_11_paint_inv.svg" ; document icon, set 11 paint (selected)
+DATA 57 "icons/doc_12_programmer_tool.svg" ; document icon, set 12 programmer_tool
+DATA 58 "icons/doc_12_programmer_tool_inv.svg" ; document icon, set 12 programmer_tool (selected)
+DATA 59 "icons/doc_13_project.svg" ; document icon, set 13 project
+DATA 60 "icons/doc_13_project_inv.svg" ; document icon, set 13 project (selected)
+DATA 61 "icons/doc_14_spreadsheet.svg" ; document icon, set 14 spreadsheet
+DATA 62 "icons/doc_14_spreadsheet_inv.svg" ; document icon, set 14 spreadsheet (selected)
+DATA 63 "icons/doc_15_word_processor.svg" ; document icon, set 15 word_processor
+DATA 64 "icons/doc_15_word_processor_inv.svg" ; document icon, set 15 word_processor (selected)
+DATA 65 "icons/folder.svg" ; folder
+DATA 66 "icons/folder_inv.svg" ; folder (selected)
+DATA 67 "icons/drive_diskette.svg" ; diskette drive
+DATA 68 "icons/drive_diskette_inv.svg" ; diskette drive (selected)
+DATA 69 "icons/drive_hard_disk.svg" ; hard disk drive
+DATA 70 "icons/drive_hard_disk_inv.svg" ; hard disk drive (selected)
+DATA 71 "icons/drive_cdrom.svg" ; cdrom drive
+DATA 72 "icons/drive_cdrom_inv.svg" ; cdrom drive (selected)
+DATA 73 "icons/drive_network.svg" ; network drive
+DATA 74 "icons/drive_network_inv.svg" ; network drive (selected)
+DATA 75 "icons/drive_ram.svg" ; ram drive
+DATA 76 "icons/drive_ram_inv.svg" ; ram drive (selected)

@@ -342,41 +342,33 @@ static bool draw_pe_icon(view *v, const item *it, int x, int y)
     sap_handle *sh = g->h;
     sap_surface *ss = g->screen;
 
-    /* The icon cell's drawing area, matching the hand-drawn icons' size. */
-    int icon_w = 28, icon_h = 22;
+    /* The icon cell's drawing area: the icons are 32x32 (icons.h). */
+    int icon_w = ICON_SIZE, icon_h = ICON_SIZE;
 
     /* Selects the best icon for this size (D344). */
     const pe_icon_entry *icon = pe_icon_select(&e->icons, icon_w, icon_h);
     if(!icon) return false;
 
     if(icon->kind == PE_ICON_KIND_SVG)
-        sap_draw_svg(sh, ss, (const char *)icon->data, icon->size, x + 2, y + 1, icon_w, icon_h);
+        sap_draw_svg(sh, ss, (const char *)icon->data, icon->size, x, y, icon_w, icon_h);
     else
-        sap_draw_png(sh, ss, icon->data, icon->size, x + 2, y + 1, icon_w, icon_h);
+        sap_draw_png(sh, ss, icon->data, icon->size, x, y, icon_w, icon_h);
 
     return true;
 }
 
 static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
 {
-    surface *g   = v->u->g;
-    sap_handle  *sh  = g->h;
-    sap_surface *ss  = g->screen;
-    sap_colour   ci = inverted ? SAP_WHITE : SAP_BLACK;
-    sap_colour   cp = inverted ? SAP_BLACK : SAP_WHITE;
+    surface *g = v->u->g;
 
     switch(it->kind)
     {
         case ITEM_NEW_FOLDER:
         case ITEM_FOLDER:
-            // A folder: its tab, then its body.
-            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 4, 10, 4}, cp);
-            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 4, 10, 4}, 1, ci);
-            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 7, 28, 16}, cp);
-            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 7, 28, 16}, 1, ci);
+            icons_draw_folder(g, x, y, inverted);
             break;
         case ITEM_APPLICATION:
-            // A program's own icon from its .icon section, or MAXVIEW's drawing (D344).
+            // A program's own icon from its .icon section, or MAXVIEW's (D344).
             if(!draw_pe_icon(v, it, x, y))
                 icons_draw(g, view_icon_set(v, it), false, x, y, inverted);
             break;
@@ -384,34 +376,7 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
             icons_draw(g, view_icon_set(v, it), true, x, y, inverted);
             break;
         case ITEM_DRIVE:
-            sap_draw_fill(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, cp);
-            sap_draw_frame(sh, ss, (sap_rect){x + 2, y + 2, 28, 20}, 1, ci);
-            sap_draw_text(sh, ss, NULL, x + 5, y + 4, it->name, 1, ci, TRANS);
-
-            switch(it->drive_type)
-            {
-                case DRIVE_DISKETTE:  // Its slot and its latch.
-                    sap_draw_hline(sh, ss, x + 8, y + 14, 16, ci);
-                    sap_draw_fill(sh, ss, (sap_rect){x + 14, y + 15, 4, 4}, ci);
-                    break;
-                case DRIVE_CDROM:  // A disc.
-                    sap_draw_circle(sh, ss, x + 20, y + 13, 6, ci);
-                    sap_draw_disc(sh, ss, x + 20, y + 13, 1, ci);
-                    break;
-                case DRIVE_NETWORK:  // Two computers joined.
-                    sap_draw_frame(sh, ss, (sap_rect){x + 8, y + 12, 6, 5}, 1, ci);
-                    sap_draw_frame(sh, ss, (sap_rect){x + 20, y + 12, 6, 5}, 1, ci);
-                    sap_draw_hline(sh, ss, x + 13, y + 14, 8, ci);
-                    break;
-                case DRIVE_RAM:  // A chip's legs.
-                    sap_draw_fill(sh, ss, (sap_rect){x + 10, y + 11, 12, 7}, ci);
-                    for(int i = 0; i < 4; i++) sap_draw_vline(sh, ss, x + 11 + i * 3, y + 18, 2, ci);
-                    break;
-                case DRIVE_HARD_DISK:  // Its light and its grille.
-                    sap_draw_fill(sh, ss, (sap_rect){x + 6, y + 17, 3, 2}, ci);
-                    for(int i = 0; i < 8; i++) sap_draw_vline(sh, ss, x + 14 + i * 2, y + 16, 3, ci);
-                    break;
-            }
+            icons_draw_drive(g, it->drive_type, it->name, x, y, inverted);
             break;
     }
 }
@@ -518,9 +483,9 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
             sap_draw_text_measure(sh, NULL, label, n, &label_w, NULL);
             int         lx   = cell.x + (cell.w - label_w) / 2;
 
-            if(it->selected) sap_draw_fill(sh, ss, (sap_rect){lx - 1, y + 27, label_w + 2, 10}, black);
+            if(it->selected) sap_draw_fill(sh, ss, (sap_rect){lx - 1, y + ICON_SIZE + 3, label_w + 2, 10}, black);
 
-            sap_draw_text(sh, ss, NULL, lx, y + 28, label, n,
+            sap_draw_text(sh, ss, NULL, lx, y + ICON_SIZE + 4, label, n,
                           it->selected ? white : black, TRANS);
         }
 

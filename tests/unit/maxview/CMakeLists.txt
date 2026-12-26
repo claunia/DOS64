@@ -70,3 +70,16 @@ add_dependencies(maxview_items_tests maxview_res_header)
 # trailing comments, and the bar's titles in the order main.c's menu_item() expects (D344).
 dos64_add_unit_test(maxview_menu_tests SOURCES menu_tests.cpp)
 target_compile_definitions(maxview_menu_tests PRIVATE MAXVIEW_DIR="${maxview}")
+
+# The icons: maxview.srs's DATA statements against icons.c's resource tables (named in trailing
+# comments on both sides, so the two never drift apart), and icons_load()/icons_draw() through the
+# SDK bindings against a fake host that serves the compiled resources (D344).
+dos64_add_unit_test(maxview_icons_tests SOURCES icons_tests.cpp resource_server.cpp
+                    "${maxview}/icons.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_icons_tests PRIVATE "${maxview}" "${sdk}/sapphire/include"
+                                                       "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(maxview_icons_tests PRIVATE MAXVIEW_DIR="${maxview}"
+                                                       MAXVIEW_RES_BIN="${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin")
+add_dependencies(maxview_icons_tests maxview_res_header)

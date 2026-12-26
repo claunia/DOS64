@@ -74,14 +74,14 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
 
     for(int k = 0; k < 2; k++)
     {
-        int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - 24 - ui_line_h - 4) / 2;
+        int cx = x + w * (1 + 2 * k) / 4, iy = y + (h - ICON_SIZE - ui_line_h - 4) / 2;
         int label_w = 0;
 
         const char *label = MV_STR(label_ids[k]);
 
-        icons_draw(ctx->g, line, k == 1, cx - 16, iy, false);
+        icons_draw(ctx->g, line, k == 1, cx - ICON_SIZE / 2, iy, false);
         sap_draw_text_measure(sh, NULL, label, strlen(label), &label_w, NULL);
-        sap_draw_text(sh, ss, NULL, cx - label_w / 2, iy + 24 + 4, label, strlen(label), fg, TRANS);
+        sap_draw_text(sh, ss, NULL, cx - label_w / 2, iy + ICON_SIZE + 4, label, strlen(label), fg, TRANS);
     }
 }
 

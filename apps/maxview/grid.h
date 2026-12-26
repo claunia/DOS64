@@ -34,7 +34,7 @@ extern "C"
 #endif
 
 #define GRID_ICON_W 96  ///< A cell of an icon and its name, in the system font.
-#define GRID_ICON_H 44
+#define GRID_ICON_H 52  ///< The 32-pixel icon (icons.h), its name under it, and their margins.
 #define GRID_TEXT_H ui_line_h  ///< A text row's height: the system font's line height (D269).
 
     typedef struct
