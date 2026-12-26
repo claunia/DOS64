@@ -34,6 +34,8 @@
 #include <sapphire/draw.h>
 #include <sapphire/resource.h>
 
+#include <sapphire/theme.h>
+
 #include "configure.h"
 #include "fs.h"
 #include "icons.h"
@@ -69,6 +71,9 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     sap_colour   fg = ctx->text_colour;
+    const sap_theme *theme = sap_theme_get(sh);
+
+    if(theme) fg = theme->text;
 
     static const int label_ids[2] = {MV_STR_CONFIGURE_APP_LABEL, MV_STR_CONFIGURE_FILES_LABEL};
 

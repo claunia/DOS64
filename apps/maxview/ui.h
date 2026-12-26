@@ -54,8 +54,8 @@ extern int ui_line_h;
         sap_colour  foreground, background;  ///< True colour, from the system theme.
     } ui_fill;
 
-    /** The colours and patterns things are drawn with: the system theme (D269), read from the host at
-     *  startup, plus the dialog title bar MAXVIEW derives from it. */
+    /** The colours and patterns things are drawn with: the system theme (D269), read from the host whenever
+     *  the contents are drawn, plus the dialog title bar MAXVIEW derives from it. */
     typedef struct
     {
         sap_colour text, paper;        ///< Text, and the white of windows, menus and dialogs' insides.
