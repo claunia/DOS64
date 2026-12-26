@@ -536,6 +536,13 @@ host_program *app_start(const char *path, const char *sapphire_dir, int scale, c
  *  below, with the window manager. */
 static void draw_desktop(host_program *p);
 
+/** Forgets a minimized window's icon, freeing its picture (D407). Defined below, with the window manager. */
+static void forget_min_icon(sap_window *w);
+
+/** Draws one window: its frame, or its icon when it is iconified (D407). Defined below, with the window
+ *  manager. */
+static void draw_window(host_program *p, sap_window *w, bool active);
+
 /** Cleans up one ended program: unregisters it, asks the rest to redraw what it covered (D402), frees it and
  *  unloads its image. Its thread must be joined already. */
 static void app_reap_one(host_program *p)
@@ -566,7 +573,11 @@ static void app_reap_one(host_program *p)
     {
         sap_window *next = sap_window_next(w);
 
-        if(sap_window_owner(w) == p) sap_window_destroy(w);
+        if(sap_window_owner(w) == p)
+        {
+            forget_min_icon(w);  /* Its icon goes with it (D407). */
+            sap_window_destroy(w);
+        }
 
         w = next;
     }
@@ -617,6 +628,17 @@ static void draw_menu(host_program *p);
 /** The pointer's last position, in Sapphire pixels, whatever coroutine saw it (D253). */
 static int host_mouse_x, host_mouse_y;
 
+/** The top window as the user sees it (D407): the first in the z-order that is visible and not iconified, so a
+ *  hidden or minimized window keeps neither the keys, nor the menu bar, nor the active title. */
+static sap_window *top_window(void)
+{
+    for(sap_window *w = sap_window_first(); w; w = sap_window_next(w))
+        if(sap_window_is_visible(w) && !sap_window_is_iconified(w))
+            return w;
+
+    return NULL;
+}
+
 /** The program whose menu bar shows (D253): the newest modal dialog that has a bar, else the top window's
  *  owner when it has one, else the eldest program that has one. A dialog without a bar leaves the bar alone. */
 static host_program *front_bar_program(void)
@@ -628,7 +650,7 @@ static host_program *front_bar_program(void)
 
     if(front) return front;
 
-    sap_window *top = sap_window_first();
+    sap_window *top = top_window();
 
     if(top && sap_window_owner(top))
     {
@@ -686,7 +708,7 @@ static host_program *route_target(host_program *from, int kind, int x, int y)
     bool in_bar = kind != SAP_EVENT_KEY && sy < 18;  /* the menu bar strip, as draw_menu presents */
 
     host_program *bar = in_bar ? front_bar_program() : NULL;
-    sap_window   *top = kind == SAP_EVENT_KEY ? sap_window_first() : NULL;
+    sap_window   *top = kind == SAP_EVENT_KEY ? top_window() : NULL;
     sap_window   *w   = (kind != SAP_EVENT_KEY && !in_bar) ? sap_window_at(sx, sy) : NULL;
 
     /* A blocked program cannot process events: the bar it shows and its windows do not capture either. */
@@ -923,6 +945,9 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             sap_rect flushed = {x, y, w, h};
             int n = zorder_cascade(windows, count, count, flushed, hits, content_hit, 16);
 
+            /* The active window is the top one as the user sees it (D407). */
+            sap_window *active = top_window();
+
             if(n > 0)
             {
                 sap_rect saved = p->screen.clip;
@@ -933,7 +958,7 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
                 {
                     sap_window *q = ptrs[hits[i]];
 
-                    sap_window_draw(&p->screen, q, &p->default_font, &p->theme, q == sap_window_first());
+                    draw_window(p, q, q == active);
 
                     if(content_hit[i])
                     {
@@ -1688,8 +1713,131 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
 /* Forward declarations for functions defined later (D402). */
 static void deliver_messages(host_program *p);
 
+/* ----- Minimized windows' icons (D407). */
+
+/** Decodes an icon of a program's .icon section (D344) into a fresh RGBA buffer the caller frees; defined
+ *  below, with the resource handlers. */
+static uint8_t *decode_icon_rgba(host_program *p, int icon_id, int width, int height, int *out_w, int *out_h);
+
+/** A minimized window's icon: the window and its decoded picture, NULL when the program has no icon and the
+ *  host draws a pictogram instead (D407). */
+struct min_icon
+{
+    sap_window      *w;
+    sap_image       *img;
+    struct min_icon *next;
+};
+
+static struct min_icon *min_icons = NULL;
+
+/** The icon's side, the space between icons and to the desktop's edges, in Sapphire pixels (D407). */
+#define MIN_ICON_SIZE   32
+#define MIN_ICON_GAP    4
+#define MIN_ICON_MARGIN 4
+
+/** Forgets a window's icon, freeing its picture (D407). */
+static void forget_min_icon(sap_window *w)
+{
+    struct min_icon **link = &min_icons;
+
+    while(*link)
+    {
+        if((*link)->w == w)
+        {
+            struct min_icon *dead = *link;
+            *link = dead->next;
+
+            if(dead->img) sap_image_free(dead->img);
+
+            free(dead);
+            return;
+        }
+
+        link = &(*link)->next;
+    }
+}
+
+/** Remembers a window's icon, decoded from its owner's own icon (number 1 of its .icon section, D344); the
+ *  picture stays NULL when the program has none (D407). */
+static void remember_min_icon(sap_window *w)
+{
+    forget_min_icon(w);
+
+    struct min_icon *mi = calloc(1, sizeof(*mi));
+
+    if(!mi) return;
+
+    mi->w = w;
+
+    host_program *owner = (host_program *)sap_window_owner(w);
+    int           iw = 0, ih = 0;
+    uint8_t      *rgba = owner ? decode_icon_rgba(owner, 1, MIN_ICON_SIZE, MIN_ICON_SIZE, &iw, &ih) : NULL;
+
+    if(rgba)
+    {
+        mi->img = sap_image_new(iw, ih, SAP_PIXEL_RGBA, rgba);
+        free(rgba);
+    }
+
+    mi->next  = min_icons;
+    min_icons = mi;
+}
+
+/** The rectangle of the first free corner slot for a new icon (D407): the lowest slot no iconified window
+ *  already holds. */
+static sap_rect free_min_icon_rect(void)
+{
+    sap_rect desk = sap_window_desktop();
+
+    for(int slot = 0; slot < 1024; slot++)
+    {
+        sap_rect r     = sap_icon_slot_rect(desk, slot, MIN_ICON_SIZE, MIN_ICON_GAP, MIN_ICON_MARGIN);
+        bool     taken = false;
+
+        for(sap_window *w = sap_window_first(); w && !taken; w = sap_window_next(w))
+            if(sap_window_is_iconified(w))
+            {
+                sap_rect wr = sap_window_rect(w);
+
+                if(wr.x < r.x + r.w && r.x < wr.x + wr.w && wr.y < r.y + r.h && r.y < wr.y + wr.h)
+                    taken = true;
+            }
+
+        if(!taken) return r;
+    }
+
+    /* A desktop full of icons: pile the next one on the last slot rather than loop forever. */
+    return sap_icon_slot_rect(desk, 1023, MIN_ICON_SIZE, MIN_ICON_GAP, MIN_ICON_MARGIN);
+}
+
+/** Draws one window: its frame, or its icon when it is iconified (D407) — the owning program's own icon
+ *  where it has one, a small window pictogram in the theme's colours where it has none. */
+static void draw_window(host_program *p, sap_window *w, bool active)
+{
+    if(!sap_window_is_iconified(w))
+    {
+        sap_window_draw(&p->screen, w, &p->default_font, &p->theme, active);
+        return;
+    }
+
+    sap_rect r = sap_window_rect(w);
+
+    for(struct min_icon *mi = min_icons; mi; mi = mi->next)
+        if(mi->w == w && mi->img)
+        {
+            sap_draw_image(&p->screen, mi->img, r.x, r.y);
+            return;
+        }
+
+    /* No icon of its own: a small window pictogram, a frame with a title strip. */
+    sap_draw_fill(&p->screen, r, p->theme.face_bg);
+    sap_draw_frame(&p->screen, r, 1, p->theme.text);
+    sap_draw_fill(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, p->theme.title_bg);
+    sap_draw_frame(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
+}
+
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
- *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request.
+ *  Each window's frame or icon is drawn by draw_window; its content is the program's, redrawn on request.
  *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402). */
 static void draw_desktop(host_program *p)
 {
@@ -1710,6 +1858,9 @@ static void draw_desktop(host_program *p)
     /* The dragged window is drawn last, translucent, so it floats over the others. */
     sap_window *dragged = (p->drag_window && p->drag_part == SAP_PART_TITLE) ? p->drag_window : NULL;
 
+    /* The active window is the top one as the user sees it, skipping hidden and iconified ones (D407). */
+    sap_window *active = top_window();
+
     /* Draws in reverse: the last in the list (the bottom) first. */
     for(int i = count - 1; i >= 0; i--)
     {
@@ -1724,11 +1875,11 @@ static void draw_desktop(host_program *p)
         {
             sap_rect wr = sap_window_rect(w);
             sap_window_move(w, wr.x + wobble_offset(p), wr.y);
-            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
+            draw_window(p, w, w == active);
             sap_window_move(w, wr.x, wr.y);
         }
         else
-            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
+            draw_window(p, w, w == active);
     }
 
     /* The dragged window, 50% translucent. */
@@ -1770,7 +1921,7 @@ static bool window_event(host_program *p, const sap_event *e)
     /* Keyboard window controls (D402): Alt+F4 closes, Alt+F5 zooms, Alt+arrows moves, Alt+Shift+arrows sizes. */
     if(e->kind == SAP_EVENT_KEY && (e->modifiers & SAP_MOD_ALT))
     {
-        sap_window *top = sap_window_first();
+        sap_window *top = top_window();
 
         /* Only the window's own program may close, zoom or move it from the keyboard: a key routed past
          * a blocked program to the accessory it waits for must not act on the blocked one's window (D253). */
@@ -1934,6 +2085,34 @@ static bool window_event(host_program *p, const sap_event *e)
     {
         case SAP_PART_CLOSE:
             queue_window_event(p, SAP_EVENT_CLOSED, w, (sap_rect){0, 0, 0, 0});
+            return true;
+
+        case SAP_PART_FULL:
+            /* The maximize box (D407): what Alt+F5 does — over the whole desktop, and back. */
+            sap_window_zoom(w);
+            wobble_start(p, w);
+            draw_desktop(p);
+            queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
+            return true;
+
+        case SAP_PART_MINIMIZE:
+            if(sap_window_is_iconified(w))
+            {
+                /* A press on the icon brings the window back to its rectangle (D407). */
+                sap_window_restore(w);
+                forget_min_icon(w);
+                wobble_start(p, w);
+                draw_desktop(p);
+            }
+            else
+            {
+                /* The minimize box hides the window into its icon at the desktop's bottom-right corner. */
+                sap_rect icon = free_min_icon_rect();
+                sap_window_iconify(w, icon);
+                remember_min_icon(w);
+                draw_desktop(p);
+            }
+
             return true;
 
         case SAP_PART_TITLE:
@@ -2515,7 +2694,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         {
             sap_window *under = sap_window_at(p->mouse_x, p->mouse_y);
 
-            if(under && sap_window_owner(under) != p) under = NULL;
+            /* An icon is the host's chrome, not a window the program enters (D407). */
+            if(under && (sap_window_owner(under) != p || sap_window_is_iconified(under))) under = NULL;
 
             if(under != p->mouse_window)
             {
@@ -2632,6 +2812,8 @@ void *host_window_create(host_program *p, int x, int y, int w, int h, const char
         sap_window_set_owner(win, p);  /* The program the window's events are for (D253). */
         sap_window_set_close(win, true);
         sap_window_set_size(win, true);
+        sap_window_set_full(win, true);  /* The maximize and minimize boxes beside the close box (D407). */
+        sap_window_set_min(win, true);
     }
 
     return win;
@@ -2665,6 +2847,8 @@ void host_window_destroy(host_program *p, void *w)
         p->wobble_window    = NULL;
         p->wobble_amplitude = 0;
     }
+
+    forget_min_icon(w);  /* Its icon goes with it (D407). */
 
     sap_window_destroy((sap_window *)w);
 
@@ -3445,7 +3629,10 @@ void *host_resource_image(host_program *p, int resource_id)
     return host_bitmap_new(p, w, h, rgba);
 }
 
-void *host_resource_icon(host_program *p, int icon_id, int width, int height)
+/** Decodes an icon of a program's .icon section (D344) into a fresh RGBA buffer the caller frees, at the
+ *  size asked through the same choice host_resource_icon() makes: a PNG of the exact size, an SVG
+ *  rasterized at it, the nearest PNG scaled. Returns NULL when the program has no such icon. */
+static uint8_t *decode_icon_rgba(host_program *p, int icon_id, int width, int height, int *out_w, int *out_h)
 {
     if(!p || !p->image_base || width <= 0 || height <= 0) return NULL;
 
@@ -3487,6 +3674,19 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
         default:
             return NULL;
     }
+
+    *out_w = w;
+    *out_h = h;
+
+    return rgba;
+}
+
+void *host_resource_icon(host_program *p, int icon_id, int width, int height)
+{
+    int      w = 0, h = 0;
+    uint8_t *rgba = decode_icon_rgba(p, icon_id, width, height, &w, &h);
+
+    if(!rgba) return NULL;
 
     return host_bitmap_new(p, w, h, rgba);
 }

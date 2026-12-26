@@ -95,6 +95,16 @@ Windows are moved and sized by dragging their title or size box: the dragged win
 and settles with a decaying wobble; moving dialogs stay opaque and only wobble. The close box sends
 `SAP_EVENT_CLOSED`; Alt+F4 closes, Alt+F5 zooms, Alt+arrows move and Alt+Shift+arrows size the top window.
 
+The title bar also carries a maximize and a minimize box beside the close box, packed left to right while the
+window shows them. The maximize box does what Alt+F5 does, over the whole desktop and back, and draws a doubled
+square while the window is zoomed. The minimize box hides the window into its icon at the desktop's bottom-right
+corner: the window stays visible and in the z-order as a small window whose content is empty, so the routing,
+the owner checks and the covering cascade treat the icon as the window, and the host draws the owning program's
+own icon there, or a small pictogram when it has none. A press on the icon brings the window back to the
+rectangle it had. The icons take the corner slots left to right along the bottom edge, wrapping up into rows
+when a row is full, and a window above them covers them, as desktop icons are covered. The keys, the menu bar
+and the active title skip hidden and iconified windows when they look for the top window.
+
 === The system theme
 
 One theme is chosen for the whole of DOS64, and every Sapphire program draws with it: a `sap_theme` of seventeen

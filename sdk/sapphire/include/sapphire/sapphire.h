@@ -132,6 +132,7 @@ extern "C"
         SAP_PART_TITLE,
         SAP_PART_CLOSE,
         SAP_PART_FULL,
+        SAP_PART_MINIMIZE,
         SAP_PART_MOVE,
         SAP_PART_SIZE,
         SAP_PART_INFO,
