@@ -1160,8 +1160,8 @@ static void show_contents(view *v)
     surface *g  = v->u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
-    sap_colour   paper_c = g->palette[v->u->theme.paper & 0x0F];
-    sap_colour   black_c = g->palette[GFX_BLACK & 0x0F];
+    sap_colour   paper_c = v->u->theme.paper;
+    sap_colour   black_c = SAP_BLACK;
 
     items_thousands((uint64_t)size, bytes, sizeof(bytes));
 

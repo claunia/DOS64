@@ -8,26 +8,27 @@
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
  * @file schemes.c
- * @brief MAXVIEW's colour schemes: DR DOS 6's colour sets in GEM's colours and fill patterns, GEM's palette, and
- *        the Color Schemes dialog.
+ * @brief The system theme as MAXVIEW draws it, and the Color Schemes dialog (D269).
  *
- * The eight colour sets are those DR DOS 6's VIEWMAX.INI defines, in GEM's VDI terms: a foreground and a background
- * colour, an interior and a style. The patterns and the palette were measured from ViewMAX running on VGA.
+ * MAXVIEW keeps no colour schemes of its own: the theme is the system's, read from the host through the
+ * bindings (D269), and the dialog sets it for the whole of DOS64. The presets are the default, FreeGEM's
+ * classic look and DR DOS 6's eight colour sets, which the host carries.
  */
 
 #include <string.h>
 
 #include <sapphire/control.h>
+#include <sapphire/theme.h>
 
 #include "schemes.h"
 
@@ -44,130 +45,97 @@ static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
     parent->last = obj;
 }
 
-void schemes_defaults(scheme_list *l)
+ui_theme ui_theme_from_system(const sap_theme *sys)
 {
-    static const scheme sets[] = {
-        {"Monochrome", {1, 0, 2, 5}, {0, 0, 2, 4},  {1, 0, 2, 4}, {1, 0, 2, 4},  {1, 0, 2, 2}, {0, 0, 2, 4}},
-        {     "Color", {4, 5, 2, 5}, {8, 0, 2, 4},  {5, 0, 2, 4}, {4, 8, 2, 4},  {5, 8, 2, 2}, {5, 8, 2, 4}},
-        {"LCD/Plasma", {0, 1, 2, 5}, {0, 1, 1, 0},  {1, 0, 2, 4}, {0, 0, 1, 0},  {1, 0, 2, 2}, {0, 0, 1, 0}},
-        {    "Bright", {2, 0, 1, 0}, {5, 0, 1, 0},  {6, 0, 1, 0}, {6, 6, 1, 0},  {5, 5, 1, 0}, {3, 0, 1, 0}},
-        {    "Pastel", {3, 0, 2, 4}, {6, 0, 2, 4},  {5, 0, 2, 4}, {5, 0, 2, 4},  {0, 6, 2, 4}, {3, 0, 2, 4}},
-        {   "Pasture", {3, 6, 2, 4}, {3, 5, 2, 4},  {3, 6, 2, 4}, {5, 3, 2, 4},  {3, 6, 2, 4}, {3, 6, 2, 4}},
-        {      "Trad", {7, 5, 2, 4}, {2, 0, 2, 4}, {11, 0, 2, 4}, {4, 2, 2, 4}, {11, 0, 2, 4}, {6, 4, 2, 4}},
-        {    "Sunset", {2, 2, 2, 2}, {6, 6, 2, 4},  {6, 2, 2, 4}, {2, 6, 2, 1},  {6, 6, 2, 5}, {2, 6, 2, 4}},
-    };
+    /* GEM's lightest dither, density 1: an eighth of the pixels in the foreground. */
+    static const sap_pattern lightest = {{0x44, 0x00, 0x11, 0x00, 0x44, 0x00, 0x11, 0x00}};
 
-    memset(l, 0, sizeof(*l));
-    memcpy(l->sets, sets, sizeof(sets));
-    l->count   = (int)(sizeof(sets) / sizeof(sets[0]));
-    l->current = 1;
+    ui_theme t;
+
+    t.text      = sys->text;
+    t.paper     = sys->paper;
+    t.mnemonic  = sys->mnemonic;
+    t.highlight = sys->highlight;
+    t.shadow    = sys->shadow;
+
+    t.desktop  = (ui_fill){sys->desktop_pattern, sys->desktop_fg, sys->desktop_bg};
+    t.face     = (ui_fill){sys->face_pattern, sys->face_fg, sys->face_bg};
+    t.title    = (ui_fill){sys->title_pattern, sys->title_fg, sys->title_bg};
+    t.inactive = (ui_fill){sys->inactive_pattern, sys->inactive_fg, sys->inactive_bg};
+    t.info     = (ui_fill){sys->info_pattern, sys->info_fg, sys->info_bg};
+    t.track    = (ui_fill){sys->track_pattern, sys->track_fg, sys->track_bg};
+
+    /* The dialog title bar MAXVIEW derives: the text colour on the paper colour under the lightest dither,
+     * which is what ViewMAX's Color scheme — the default theme — had. */
+    t.dialog_title = (ui_fill){lightest, sys->text, sys->paper};
+
+    return t;
 }
 
-uint8_t schemes_colour(int vdi)
-{
-    // GEM's colours: white, black, the six full ones, the greys, then the six dark ones.
-    static const uint8_t colours[16] = {GFX_WHITE,      GFX_BLACK,      GFX_LIGHT_RED, GFX_LIGHT_GREEN,
-                                        GFX_LIGHT_BLUE, GFX_LIGHT_CYAN, GFX_YELLOW,    GFX_LIGHT_MAGENTA,
-                                        GFX_LIGHT_GRAY, GFX_DARK_GRAY,  GFX_RED,       GFX_GREEN,
-                                        GFX_BLUE,       GFX_CYAN,       GFX_BROWN,     GFX_MAGENTA};
-
-    return colours[vdi & 15];
-}
-
-const sap_pattern *schemes_pattern(int style)
-{
-    // GEM's dither patterns, from an eighth of the pixels in the foreground to all of them.
-    static const sap_pattern patterns[8] = {
-        {{0x44, 0x00, 0x11, 0x00, 0x44, 0x00, 0x11, 0x00}}, {{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}},
-        {{0x55, 0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22}}, {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},
-        {{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}}, {{0xFF, 0xAA, 0xFF, 0xAA, 0xFF, 0xAA, 0xFF, 0xAA}},
-        {{0xBB, 0xFF, 0xEE, 0xFF, 0xBB, 0xFF, 0xEE, 0xFF}}, {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
-    };
-
-    if(style < 1) style = 1;
-    if(style > 8) style = 8;
-
-    return &patterns[style - 1];
-}
-
-ui_fill schemes_fill(scheme_fill f)
-{
-    ui_fill out = {SAP_PATTERN_SOLID, schemes_colour(f.foreground), schemes_colour(f.background)};
-
-    // Hollow is GEM's colour 0, white; hatches, which no set uses, are taken as patterns.
-    if(f.interior == SCHEME_HOLLOW)
-        out.foreground = schemes_colour(0);
-    else if(f.interior != SCHEME_SOLID)
-        out.pattern = *schemes_pattern(f.style);
-
-    return out;
-}
-
-void schemes_apply(const scheme *s, ui_theme *t)
-{
-    t->title    = schemes_fill(s->title);
-    t->info     = schemes_fill(s->info);
-    t->inactive = schemes_fill(s->inactive);
-    t->desktop  = schemes_fill(s->desktop);
-    t->track    = schemes_fill(s->track);
-    t->face     = schemes_fill(s->face);
-}
-
-void schemes_palette(uint8_t rgb[16][3])
-{
-    // GEM's palette on VGA: full colours at full brightness, dark ones and the light grey at two thirds, as the
-    // standard palette has them, and the dark grey at a third.
-    static const uint8_t palette[16][3] = {
-        {0x00, 0x00, 0x00},
-        {0x00, 0x00, 0xA8},
-        {0x00, 0xA8, 0x00},
-        {0x00, 0xA8, 0xA8},
-        {0xA8, 0x00, 0x00},
-        {0xA8, 0x00, 0xA8},
-        {0xA8, 0xA8, 0x00},
-        {0xA8, 0xA8, 0xA8},
-        {0x57, 0x57, 0x57},
-        {0x00, 0x00, 0xFF},
-        {0x00, 0xFF, 0x00},
-        {0x00, 0xFF, 0xFF},
-        {0xFF, 0x00, 0x00},
-        {0xFF, 0x00, 0xFF},
-        {0xFF, 0xFF, 0x00},
-        {0xFF, 0xFF, 0xFF},
-    };
-
-    memcpy(rgb, palette, sizeof(palette));
-}
-
-// ----- The Color Schemes dialog
+/* ----- The Color Schemes dialog */
 
 /* Button values returned by sap_dialog_run. */
 #define BTN_CANCEL 0
 #define BTN_OK     1
 
-bool schemes_dialog(ui *u, scheme_list *l)
+/** Case-insensitive equality, for matching the selector name against the presets' names. */
+static bool same_name(const char *a, const char *b)
 {
-    /* Build the newline-separated scheme names for the list box. */
-    static char names[SCHEMES_MAX * 40];
-    names[0] = '\0';
-
-    for(int i = 0; i < l->count; i++)
+    while(*a && *b)
     {
-        if(i > 0) strcat(names, "\n");
-        strcat(names, l->sets[i].name);
+        char ca = *a++, cb = *b++;
+
+        if(ca >= 'A' && ca <= 'Z') ca += 'a' - 'A';
+        if(cb >= 'A' && cb <= 'Z') cb += 'a' - 'A';
+        if(ca != cb) return false;
     }
 
-    /* The dialog as a tree of sap_object's (D344, D402).
-     *
-     * The old UI_PANEL is dropped: the dialog root already draws its background. The live preview (the old
-     * preview() callback, which changed u->theme as the selection moved) is also dropped: the host owns the theme
-     * during a dialog and the program cannot change it. The chosen scheme is applied after the dialog closes. */
+    return *a == *b;
+}
+
+bool schemes_dialog(sap_handle *h)
+{
+    int count = sap_theme_preset_count(h);
+
+    if(count <= 0) return false;
+
+    /* The preset names, newline-separated, for the list box. */
+    static char names[16 * 40];
+    names[0] = '\0';
+
+    for(int i = 0; i < count && i < 16; i++)
+    {
+        const char *name = sap_theme_preset_name(h, i);
+
+        if(!name) break;
+        if(i > 0) strcat(names, "\n");
+        strcat(names, name);
+    }
+
+    /* The current selection: the preset the system theme's selector name names, or none when the theme is
+     *  custom. */
+    const char *current = sap_theme_name(h);
+    int         selected = -1;
+
+    for(int i = 0; i < count && i < 16; i++)
+    {
+        const char *name = sap_theme_preset_name(h, i);
+
+        if(name && current && same_name(name, current))
+        {
+            selected = i;
+            break;
+        }
+    }
+
+    /* The dialog as a tree of sap_object's (D344, D402). The host owns the theme during a dialog, so there
+     *  is no live preview: the chosen preset is set as the system theme after the dialog closes. */
     static sap_object root, list_obj, btn_cancel, btn_ok;
     static sap_list   list_state;
 
     memset(&list_state, 0, sizeof(list_state));
-    list_state.selected = l->current;
-    list_state.top      = l->current > 5 ? l->current - 5 : 0;
+    list_state.selected = selected;
+    list_state.top      = selected > 5 ? selected - 5 : 0;
 
     memset(&root, 0, sizeof(root));
     root.kind = SAP_OBJ_BOX;
@@ -203,11 +171,16 @@ bool schemes_dialog(ui *u, scheme_list *l)
     btn_ok.value = BTN_OK;
     link_child(&root, &btn_ok, prev);
 
-    int chosen = sap_dialog_run(u->g->h, &root);
+    int chosen = sap_dialog_run(h, &root);
 
     if(chosen != BTN_OK || list_state.selected < 0) return false;
 
-    l->current = list_state.selected;
-    schemes_apply(&l->sets[l->current], &u->theme);
+    /* Sets the system theme: the host applies it live to every program and persists it to SAPPHIRE.INI. */
+    sap_theme    theme;
+    const char  *name = sap_theme_preset_name(h, list_state.selected);
+
+    if(!name || !sap_theme_preset(h, list_state.selected, &theme)) return false;
+
+    sap_theme_set(h, &theme, name);
     return true;
 }

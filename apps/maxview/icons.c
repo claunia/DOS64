@@ -43,13 +43,13 @@ const char *icons_name(int set)
     return set >= 0 && set < ICONS_SETS ? names[set] : names[ICONS_GENERIC];
 }
 
-/** A line from @p x0, @p y0 to @p x1, @p y1, in @p ink (a GFX_* index mapped through the surface's palette).
- *  Uses sap_draw_pixel directly; icons are small and always within bounds, so no clip check is needed. */
-static void line(surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
+/** A line from @p x0, @y0 to @p x1, @p y1, in @p ink. Uses sap_draw_pixel directly; icons are small and
+ *  always within bounds, so no clip check is needed. */
+static void line(surface *g, int x0, int y0, int x1, int y1, sap_colour ink)
 {
     sap_handle  *h = g->h;
     sap_surface *s = g->screen;
-    sap_colour   c = g->palette[ink & 0x0F];
+    sap_colour   c = ink;
     int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
 
     for(;;)
@@ -75,12 +75,12 @@ static void line(surface *g, int x0, int y0, int x1, int y1, uint8_t ink)
 }
 
 /** Set @p set's sign in the 16x12 box at @p x, @p y. */
-static void sign(surface *g, int set, int x, int y, uint8_t ink, uint8_t paper)
+static void sign(surface *g, int set, int x, int y, sap_colour ink, sap_colour paper)
 {
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
-    sap_colour   ci = g->palette[ink & 0x0F];
-    sap_colour   cp = g->palette[paper & 0x0F];
+    sap_colour   ci = ink;
+    sap_colour   cp = paper;
 
 #define F(a, b, w, h) sap_draw_fill(sh, ss, (sap_rect){x + (a), y + (b), (w), (h)}, ci)
 #define R(a, b, w, h) sap_draw_frame(sh, ss, (sap_rect){x + (a), y + (b), (w), (h)}, 1, ci)
@@ -223,10 +223,10 @@ void icons_draw(surface *g, int set, bool document, int x, int y, bool inverted)
 {
     sap_handle  *h = g->h;
     sap_surface *s = g->screen;
-    uint8_t      ink   = inverted ? GFX_WHITE : GFX_BLACK;
-    uint8_t      paper = inverted ? GFX_BLACK : GFX_WHITE;
-    sap_colour   ci    = g->palette[ink & 0x0F];
-    sap_colour   cp    = g->palette[paper & 0x0F];
+    sap_colour   ink   = inverted ? SAP_WHITE : SAP_BLACK;
+    sap_colour   paper = inverted ? SAP_BLACK : SAP_WHITE;
+    sap_colour   ci    = ink;
+    sap_colour   cp    = paper;
 
     if(set < 0 || set >= ICONS_SETS) set = ICONS_GENERIC;
 

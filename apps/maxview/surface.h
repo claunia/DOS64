@@ -43,38 +43,16 @@ extern "C"
 {
 #endif
 
-    /** VGA's 16 colours, as its default palette has them. */
-    enum
-    {
-        GFX_BLACK,
-        GFX_BLUE,
-        GFX_GREEN,
-        GFX_CYAN,
-        GFX_RED,
-        GFX_MAGENTA,
-        GFX_BROWN,
-        GFX_LIGHT_GRAY,
-        GFX_DARK_GRAY,
-        GFX_LIGHT_BLUE,
-        GFX_LIGHT_GREEN,
-        GFX_LIGHT_CYAN,
-        GFX_LIGHT_RED,
-        GFX_LIGHT_MAGENTA,
-        GFX_YELLOW,
-        GFX_WHITE
-    };
-
-    /** What is drawn on: the Sapphire screen surface, and the palette colours map through. */
+    /** What is drawn on: the Sapphire screen surface. Colours are the system theme's true colours (D269). */
     typedef struct
     {
         sap_handle  *h;       ///< The Sapphire connection.
         sap_surface *screen;  ///< The host's screen surface.
-        sap_colour   palette[16];  ///< GFX_* index to RGBA.
         int          width, height;
         sap_rect     clip;
     } surface;
 
-    /** Connects to the host and sets up the screen surface and palette. False when the host is not there. */
+    /** Connects to the host and sets up the screen surface. False when the host is not there. */
     bool surface_open(surface *s, sap_handle *h, int width, int height);
 
     /** Disconnects from the host. */

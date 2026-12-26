@@ -35,6 +35,7 @@
 #include <dos64.h>
 #include <sapphire/sapphire.h>
 #include <sapphire/control.h>
+#include <sapphire/theme.h>
 
 #include "apps.h"
 #include "event.h"
@@ -260,8 +261,6 @@ int ui_line_h = 16;
 static void present(sap_rect r) { surface_present(&the_surface, r); }
 
 static view desktop;
-
-static scheme_list colour_sets;
 
 static app_list programs;
 
@@ -543,13 +542,12 @@ static void load_settings(ui *u)
     size_t      length = fread(text, 1, sizeof(text), f);
     fclose(f);
 
-    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs, .schemes = &colour_sets};
+    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs};
     settings_read(text, length, &s);
 
     desktop.prefs  = s.prefs;
     u->click_menus = s.click_menus;
     set_double_click(s.prefs.double_click);
-    schemes_apply(&colour_sets.sets[colour_sets.current], &u->theme);
 
     if(s.have_windows) view_load_state(&desktop, s.windows);
 }
@@ -557,7 +555,7 @@ static void load_settings(ui *u)
 static bool save_settings(ui *u)
 {
     settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .have_windows = true,
-                  .apps = &programs, .schemes = &colour_sets};
+                  .apps = &programs};
     view_save_state(&desktop, s.windows);
 
     static char text[65536];
@@ -739,8 +737,12 @@ static bool dispatch_command(ui *u, int command)
         case CMD_CONFIGURE:    configure_application(&desktop); break;
 
         case CMD_SCHEMES:
-            if(schemes_dialog(u, &colour_sets))
+            if(schemes_dialog(the_sap))
+            {
+                /* The system theme changed under us: MAXVIEW draws with it now. */
+                u->theme = ui_theme_from_system(sap_theme_get(the_sap));
                 view_draw(&desktop);
+            }
             break;
 
         case CMD_OPEN: case CMD_SHOW: case CMD_FIND: case CMD_COPY:
@@ -784,10 +786,7 @@ int maxview_main(sap_handle *h)
 
     event_init();
 
-    ui u = {&the_surface, ui_default_theme(), false, present};
-
-    schemes_defaults(&colour_sets);
-    schemes_apply(&colour_sets.sets[colour_sets.current], &u.theme);
+    ui u = {&the_surface, ui_theme_from_system(sap_theme_get(h)), false, present};
 
     apps_defaults(&programs);
     view_init(&desktop, &u);

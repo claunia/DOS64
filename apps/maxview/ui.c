@@ -35,25 +35,6 @@
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
 
-ui_theme ui_default_theme(void)
-{
-    // ViewMAX's Color scheme in GEM's palette, which MAXVIEW loads (schemes.c), as its colour set 1 gives it.
-    return (ui_theme){
-        .text         = GFX_BLACK,
-        .paper        = GFX_WHITE,
-        .mnemonic     = GFX_LIGHT_RED,
-        .highlight    = GFX_WHITE,
-        .shadow       = GFX_DARK_GRAY,
-        .desktop      = {SAP_PATTERN_HALF, GFX_LIGHT_BLUE, GFX_LIGHT_GRAY},
-        .face         = {SAP_PATTERN_HALF, GFX_LIGHT_CYAN, GFX_LIGHT_GRAY},
-        .title        = {{{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}}, GFX_LIGHT_BLUE, GFX_LIGHT_CYAN},
-        .inactive     = {SAP_PATTERN_HALF, GFX_LIGHT_CYAN,      GFX_WHITE},
-        .info         = {SAP_PATTERN_HALF, GFX_LIGHT_GRAY,      GFX_WHITE},
-        .track        = {{{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}}, GFX_LIGHT_CYAN, GFX_LIGHT_GRAY},
-        .dialog_title = {{{0x44, 0x00, 0x11, 0x00, 0x44, 0x00, 0x11, 0x00}},      GFX_BLACK,      GFX_WHITE},
-    };
-}
-
 /** Fills @p r with the ui_fill @p f, through Sapphire (D402). */
 static void fill(ui *u, sap_rect r, const ui_fill *f)
 {
@@ -61,18 +42,15 @@ static void fill(ui *u, sap_rect r, const ui_fill *f)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
 
-    sap_draw_pattern_fill(sh, ss, (sap_rect){r.x, r.y, r.w, r.h}, &f->pattern, g->palette[f->foreground & 0x0F],
-                          g->palette[f->background & 0x0F]);
+    sap_draw_pattern_fill(sh, ss, (sap_rect){r.x, r.y, r.w, r.h}, &f->pattern, f->foreground, f->background);
 }
 
 /** Greys out what was drawn in @p r in colour @p ink: every other one of its pixels becomes @p paper. */
-static void dim(ui *u, sap_rect r, uint8_t ink, uint8_t paper)
+static void dim(ui *u, sap_rect r, sap_colour ink, sap_colour paper)
 {
     surface *g  = u->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
-    sap_colour   ink_c   = g->palette[ink & 0x0F];
-    sap_colour   paper_c = g->palette[paper & 0x0F];
 
     sap_rect c = sap_rect_intersect((sap_rect){r.x, r.y, r.w, r.h},
                                     (sap_rect){g->clip.x, g->clip.y, g->clip.w, g->clip.h});
@@ -82,8 +60,8 @@ static void dim(ui *u, sap_rect r, uint8_t ink, uint8_t paper)
         {
             sap_colour px = sap_draw_get_pixel(sh, ss, x, y);
 
-            if(px.r == ink_c.r && px.g == ink_c.g && px.b == ink_c.b && ((x + y) & 1))
-                sap_draw_pixel(sh, ss, x, y, paper_c);
+            if(px.r == ink.r && px.g == ink.g && px.b == ink.b && ((x + y) & 1))
+                sap_draw_pixel(sh, ss, x, y, paper);
         }
 }
 
@@ -94,10 +72,10 @@ static void raised(ui *u, sap_rect r, bool round)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
-    sap_colour text_c      = g->palette[t->text & 0x0F];
-    sap_colour highlight_c = g->palette[t->highlight & 0x0F];
-    sap_colour shadow_c    = g->palette[t->shadow & 0x0F];
-    sap_colour paper_c     = g->palette[t->paper & 0x0F];
+    sap_colour text_c      = t->text;
+    sap_colour highlight_c = t->highlight;
+    sap_colour shadow_c    = t->shadow;
+    sap_colour paper_c     = t->paper;
 
     fill(u, (sap_rect){r.x + 1, r.y + 1, r.w - 2, r.h - 2}, &t->face);
     sap_draw_frame(sh, ss, (sap_rect){r.x, r.y, r.w, r.h}, 1, text_c);
@@ -123,8 +101,8 @@ static void boxed_title(ui *u, sap_rect r, const char *title, bool boxed, bool d
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
-    sap_colour text_c  = g->palette[t->text & 0x0F];
-    sap_colour paper_c = g->palette[t->paper & 0x0F];
+    sap_colour text_c  = t->text;
+    sap_colour paper_c = t->paper;
 
     int w = 0, x, y;
     sap_draw_text_measure(sh, NULL, title, strlen(title), &w, NULL);
@@ -263,7 +241,7 @@ static void glyph_box(ui *u, sap_rect r, char glyph)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     int          cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-    sap_colour   ink = g->palette[u->theme.text & 0x0F];
+    sap_colour   ink = u->theme.text;
 
     raised(u, r, false);
 
@@ -318,8 +296,8 @@ void ui_window_draw(ui *u, const ui_window *w)
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
     const ui_theme *t = &u->theme;
-    sap_colour text_c  = g->palette[t->text & 0x0F];
-    sap_colour paper_c = g->palette[t->paper & 0x0F];
+    sap_colour text_c  = t->text;
+    sap_colour paper_c = t->paper;
 
     sap_rect title = {w->r.x + 1, w->r.y + 1, w->r.w - 2, title_height()};
 

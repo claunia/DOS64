@@ -48,8 +48,8 @@
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
 #define LINE      ui_line_h  ///< A tree row's height: the system font's line height (D269).
 
-/* ----- Sapphire drawing helpers (D402): the surface carries the sap_handle and sap_surface; GFX_* colour
- * indices map through its palette to the sap_colour the sap_draw_* bindings take. */
+/* ----- Sapphire drawing helpers (D402): the surface carries the sap_handle and sap_surface the sap_draw_*
+ * bindings draw through, in the system theme's true colours (D269). */
 
 /** The transparent colour, for text backgrounds that leave what is under them (sap_draw_text's transparent background). */
 #define TRANS ((sap_colour){0, 0, 0, 0})
@@ -332,8 +332,8 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
     surface *g   = v->u->g;
     sap_handle  *sh  = g->h;
     sap_surface *ss  = g->screen;
-    uint8_t      ink = inverted ? GFX_WHITE : GFX_BLACK, paper = inverted ? GFX_BLACK : GFX_WHITE;
-    sap_colour   ci  = g->palette[ink & 0x0F], cp = g->palette[paper & 0x0F];
+    sap_colour   ci = inverted ? SAP_WHITE : SAP_BLACK;
+    sap_colour   cp = inverted ? SAP_BLACK : SAP_WHITE;
 
     switch(it->kind)
     {
@@ -434,9 +434,9 @@ static void draw_contents(view *v, const ui_window *f, view_window *w, bool fram
     surface *gs = v->u->g;
     sap_handle  *sh = gs->h;
     sap_surface *ss = gs->screen;
-    sap_colour   paper = gs->palette[v->u->theme.paper & 0x0F];
-    sap_colour   black = gs->palette[GFX_BLACK & 0x0F];
-    sap_colour   white = gs->palette[GFX_WHITE & 0x0F];
+    sap_colour   paper = v->u->theme.paper;
+    sap_colour   black = SAP_BLACK;
+    sap_colour   white = SAP_WHITE;
 
     sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper);
     sap_draw_clip(sh, ss, (sap_rect){area.x, area.y, area.w, area.h});
@@ -533,9 +533,9 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
     surface *g    = v->u->g;
     sap_handle  *sh   = g->h;
     sap_surface *ss   = g->screen;
-    sap_colour   paper = g->palette[v->u->theme.paper & 0x0F];
-    sap_colour   black = g->palette[GFX_BLACK & 0x0F];
-    sap_colour   white = g->palette[GFX_WHITE & 0x0F];
+    sap_colour   paper = v->u->theme.paper;
+    sap_colour   black = SAP_BLACK;
+    sap_colour   white = SAP_WHITE;
     int          rows = area.h / LINE;
 
     sap_draw_fill(sh, ss, (sap_rect){area.x, area.y, area.w, area.h}, paper);
@@ -581,7 +581,7 @@ static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
 
         if(frame && i == w->tree_focus)
         {
-            sap_colour dot = i == w->tree_bar ? g->palette[(GFX_BLACK ^ 15) & 0x0F] : black;
+            sap_colour dot = i == w->tree_bar ? white : black;
 
             for(int k = 0; k < area.w; k += 2)
             {
@@ -626,8 +626,8 @@ void view_draw(view *v)
 
     /* The desktop's pattern. */
     sap_draw_pattern_fill(sh, ss, (sap_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT},
-                          &v->u->theme.desktop.pattern, g->palette[v->u->theme.desktop.foreground & 0x0F],
-                          g->palette[v->u->theme.desktop.background & 0x0F]);
+                          &v->u->theme.desktop.pattern, v->u->theme.desktop.foreground,
+                          v->u->theme.desktop.background);
 
     for(int i = 0; i < 2; i++)
         if(visible(v, i)) draw_window(v, i);

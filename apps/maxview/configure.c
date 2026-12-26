@@ -64,7 +64,7 @@ bool configure_possible(view *v)
 typedef struct
 {
     surface    *g;
-    uint8_t         text_colour;
+    sap_colour  text_colour;
 } paint_ctx;
 
 /** An icon set in the Icon type window: its application and its documents, named under them.
@@ -77,7 +77,7 @@ static void paint_set(int x, int y, int w, int h, int line, void *data)
     surface *g  = ctx->g;
     sap_handle  *sh = g->h;
     sap_surface *ss = g->screen;
-    sap_colour   fg = g->palette[ctx->text_colour & 0x0F];
+    sap_colour   fg = ctx->text_colour;
 
     static const char *const labels[2] = {"application", "files"};
 

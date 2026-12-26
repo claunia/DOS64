@@ -31,27 +31,6 @@
 
 #include "surface.h"
 
-/* ----- The palette: GFX_* index to Sapphire RGBA. GEM's 16 colours. */
-
-static const sap_colour gem_palette[16] = {
-    {0x00, 0x00, 0x00, 0xFF},  // GFX_BLACK
-    {0x00, 0x00, 0xAA, 0xFF},  // GFX_BLUE
-    {0x00, 0xAA, 0x00, 0xFF},  // GFX_GREEN
-    {0x00, 0xAA, 0xAA, 0xFF},  // GFX_CYAN
-    {0xAA, 0x00, 0x00, 0xFF},  // GFX_RED
-    {0xAA, 0x00, 0xAA, 0xFF},  // GFX_MAGENTA
-    {0xAA, 0x55, 0x00, 0xFF},  // GFX_BROWN
-    {0xAA, 0xAA, 0xAA, 0xFF},  // GFX_LIGHT_GRAY
-    {0x55, 0x55, 0x55, 0xFF},  // GFX_DARK_GRAY
-    {0x55, 0x55, 0xFF, 0xFF},  // GFX_LIGHT_BLUE
-    {0x55, 0xFF, 0x55, 0xFF},  // GFX_LIGHT_GREEN
-    {0x55, 0xFF, 0xFF, 0xFF},  // GFX_LIGHT_CYAN
-    {0xFF, 0x55, 0x55, 0xFF},  // GFX_LIGHT_RED
-    {0xFF, 0x55, 0xFF, 0xFF},  // GFX_LIGHT_MAGENTA
-    {0xFF, 0xFF, 0x55, 0xFF},  // GFX_YELLOW
-    {0xFF, 0xFF, 0xFF, 0xFF},  // GFX_WHITE
-};
-
 bool surface_open(surface *s, sap_handle *h, int width, int height)
 {
     memset(s, 0, sizeof(*s));
@@ -64,8 +43,6 @@ bool surface_open(surface *s, sap_handle *h, int width, int height)
     s->width  = width;
     s->height = height;
     s->clip   = (sap_rect){0, 0, width, height};
-
-    memcpy(s->palette, gem_palette, sizeof(gem_palette));
 
     return true;
 }

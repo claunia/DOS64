@@ -53,15 +53,16 @@ extern int ui_line_h;
     typedef struct
     {
         sap_pattern pattern;
-        uint8_t     foreground, background;  ///< GFX_* indices, mapped through the surface's palette.
+        sap_colour  foreground, background;  ///< True colour, from the system theme.
     } ui_fill;
 
-    /** The colours and patterns things are drawn with, which the colour schemes change. */
+    /** The colours and patterns things are drawn with: the system theme (D269), which the Color Schemes
+     *  dialog changes for the whole of DOS64, plus the dialog title bar MAXVIEW derives from it. */
     typedef struct
     {
-        uint8_t text, paper;        ///< Text, and the white of windows, menus and dialogs' insides.
-        uint8_t mnemonic;           ///< The bar under an underlined letter.
-        uint8_t highlight, shadow;  ///< The light and dark edges of raised things.
+        sap_colour text, paper;        ///< Text, and the white of windows, menus and dialogs' insides.
+        sap_colour mnemonic;           ///< The bar under an underlined letter.
+        sap_colour highlight, shadow;  ///< The light and dark edges of raised things.
         ui_fill desktop;            ///< Between the windows.
         ui_fill face;               ///< Raised things: buttons, boxes, sliders, dialogs' frames.
         ui_fill title;              ///< An active window's title bar.
@@ -79,9 +80,6 @@ extern int ui_line_h;
         bool            click_menus;  ///< Menus drop down when their title is clicked, not touched.
         void (*present)(sap_rect r);  ///< Shows what was drawn; NULL in the tests.
     } ui;
-
-    /** The default theme, ViewMAX's Colour scheme: blue desktop, cyan and grey raised things, black on white. */
-    ui_theme ui_default_theme(void);
 
     // ----- Windows
 
