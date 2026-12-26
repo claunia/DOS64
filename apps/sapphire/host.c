@@ -1678,7 +1678,15 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
         run_paint_callbacks(p, c, ax, ay);
 }
 
-/** The rectangle a dialog covers, in Sapphire pixels: the box centered on the screen, plus its frame. */
+/** The height the title strip takes above a dialog's content box, 0 when the dialog has no title. */
+static int dialog_title_h(host_program *p, sap_object *tree)
+{
+    return tree->text ? p->default_font.height + 6 : 0;
+}
+
+/** The rectangle a dialog covers, in Sapphire pixels: the content box centered on the screen, the
+ *  title strip above it when the dialog has one, and the frame around both. The tree's w and h are
+ *  the content box, so a program lays its children out without knowing the host's font metrics. */
 static sap_rect dialog_rect(host_program *p, sap_object *tree)
 {
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
@@ -1686,22 +1694,25 @@ static sap_rect dialog_rect(host_program *p, sap_object *tree)
 
     int w = tree->w > 0 ? tree->w : 320;
     int h = tree->h > 0 ? tree->h : 200;
+    int title_h = dialog_title_h(p, tree);
 
     int x = (sap_w - w) / 2;
-    int y = (sap_h - h) / 2;
+    int y = (sap_h - h - title_h) / 2 + title_h;
 
-    return (sap_rect){x - 4, y - 4, w + 8, h + 8};
+    return (sap_rect){x - 4, y - 4 - title_h, w + 8, h + 8 + title_h};
 }
 
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
     sap_rect outer         = dialog_rect(p, tree);
     sap_rect display_outer = to_display_rect(p, outer);
-    int     x = outer.x + 4, y = outer.y + 4;
-    int     w = outer.w - 8, h = outer.h - 8;
+    int     title_h       = dialog_title_h(p, tree);
+    int     x = outer.x + 4, y = outer.y + 4 + title_h;
+    int     w = outer.w - 8, h = outer.h - 8 - title_h;
 
-    sap_draw_fill(&p->screen, (sap_rect){x, y, w, h}, p->theme.paper);
-    sap_draw_frame(&p->screen, (sap_rect){x, y, w, h}, 2, p->theme.text);
+    /* One frame round the whole dialog; the title strip fills the top when there is a title. */
+    sap_draw_fill(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, p->theme.paper);
+    sap_draw_frame(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, 2, p->theme.text);
 
     if(tree->text)
     {
@@ -1709,23 +1720,21 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         int    underline;
         size_t n = sap_label(tree->text, text, sizeof(text), &underline);
         int    tw = 0;
-        int    bar_h = p->default_font.height + 2;
 
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = x + (w - tw) / 2;
 
-        sap_draw_fill(&p->screen, (sap_rect){x + 2, y + 2, w - 4, bar_h}, p->theme.title_bg);
-        sap_draw_text(&p->screen, &p->default_font, tx, y + 2 + (bar_h - p->default_font.height) / 2, text, n,
+        sap_draw_fill(&p->screen, (sap_rect){x + 2, y - title_h + 2, w - 4, title_h - 2}, p->theme.title_bg);
+        sap_draw_text(&p->screen, &p->default_font, tx, y - title_h + (title_h - p->default_font.height) / 2, text, n,
                       p->theme.title_fg, (sap_colour){0, 0, 0, 0});
     }
 
-    int tree_y = y + 2 + (p->default_font.height + 2) + 6;
+    /* The children draw inside the content box, at its origin + 8 across and + 4 down (D402). */
+    for(sap_object *c = tree->child; c; c = c->next)
+        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, x + 8, y + 4);
 
     for(sap_object *c = tree->child; c; c = c->next)
-        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, x + 8, tree_y);
-
-    for(sap_object *c = tree->child; c; c = c->next)
-        run_paint_callbacks(p, c, x + 8, tree_y);
+        run_paint_callbacks(p, c, x + 8, y + 4);
 
     if(p->dialog_decor) p->dialog_decor(p, outer, p->dialog_decor_ctx);
 
@@ -1917,10 +1926,10 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                 if(is_press)
                 {
-                    /* Children draw at the box origin + 8 across and the title strip + 10 down,
-                     * as dialog_draw draws them; the strip is the font's height, not a fixed size. */
+                    /* Children draw inside the content box at its origin + 8 across and + 4 down,
+                     * as dialog_draw draws them; the title strip sits above the box. */
                     int ox = outer.x + 4 + 8;
-                    int oy = outer.y + 4 + p->default_font.height + 10;
+                    int oy = outer.y + 4 + dialog_title_h(p, tree) + 4;
 
                     sap_object *hit = dialog_hit_test(tree, ox, oy, e.x, e.y);
 
@@ -2347,8 +2356,9 @@ int host_dialog_run(host_program *p, void *tree)
 }
 
 /* Draws an alert's icon after the dialog's tree: the decoration hook dialog_draw calls (D402).
- * Children draw at the box origin + 8 across and the title strip + 10 down, so the icon's
- * tree-relative position converts to absolute from the outer rectangle the same way. */
+ * Children draw inside the content box at its origin + 8 across and + 4 down, and an alert has no
+ * title strip, so the icon's tree-relative position converts to absolute from the outer rectangle
+ * the same way. */
 static void alert_decor_draw(host_program *p, sap_rect outer, void *ctx)
 {
     const alert_icon_decor *d = ctx;
@@ -2356,7 +2366,7 @@ static void alert_decor_draw(host_program *p, sap_rect outer, void *ctx)
     if(!d || !d->icon) return;
 
     int x = outer.x + 4 + 8 + d->x;
-    int y = outer.y + 4 + d->line_height + 10 + d->y;
+    int y = outer.y + 4 + 4 + d->y;
 
     alert_draw_icon(&p->screen, &p->default_font, d->icon, x, y, d->size);
 }
@@ -2415,16 +2425,16 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     if(button_count * (bw + 10) - 10 + 16 > width) bw = (width - 16 + 10) / button_count - 10;
     if(bw < 40) bw = 40;
 
-    /* The vertical layout, in the tree's coordinates (children draw at the box origin + 8 across
-     * and the title strip + 10 down): a 4-pixel gap, the text block, a 10-pixel gap, the buttons,
-     * and a 10-pixel bottom margin. The box also holds the title strip dialog_draw reserves. */
+    /* The vertical layout, in the tree's coordinates (children draw inside the content box at its
+     * origin + 8 across and + 4 down): a 4-pixel gap, the text block, a 10-pixel gap, the buttons,
+     * and a 10-pixel bottom margin. An alert has no title, so the box is the content alone. */
     int top   = 4;
     int block = count * lh;
 
     if(icon_size > block) block = icon_size;
 
     int buttons_y = top + block + 10;
-    int height    = lh + 10 + buttons_y + lh + 4 + 10;
+    int height    = buttons_y + lh + 4 + 10;
 
     static sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
     static char       line_text[ALERT_MAX_LINES][128];
@@ -2616,10 +2626,11 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
 
         sap_field_set(&field, current, 79);
 
-        /* The layout follows the font's line height, as dialog_draw's title strip does. */
+        /* The layout follows the font's line height; the box is the content area, the title strip
+         * above it, and the children draw at its origin + 8 across and + 4 down. */
         const int box_w = 400, box_h = 250;
         int       list_y = 3 * lh + 10;
-        int       btn_y  = box_h - 2 * lh - 14;
+        int       btn_y  = box_h - lh - 14;
         int       list_h = btn_y - 10 - list_y;
 
         memset(&root, 0, sizeof(root));

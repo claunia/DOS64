@@ -116,7 +116,9 @@ extern "C"
 
     /** Runs a dialog from a tree until an exit object is chosen. @p tree is the root, in the program's memory.
      *  Returns the chosen object's value, or -1 for Escape. The host draws the dialog, edits its fields, and tracks
-     *  its buttons. */
+     *  its buttons. The root's w and h are the content area: the host frames it, draws the root's text as a title
+     *  strip above it, and draws the children inside it at its origin + 8 across and + 4 down, so the program
+     *  lays them out within w by h without knowing the host's font metrics. */
     int sap_dialog_run(sap_handle *h, sap_object *tree);
 
     /** An alert: an icon, text in lines separated by \n, and buttons separated by |, as "&Cancel|&Retry".

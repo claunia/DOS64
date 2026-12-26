@@ -149,7 +149,7 @@ bool schemes_dialog(sap_handle *h)
     memset(&list_obj, 0, sizeof(list_obj));
     list_obj.kind  = SAP_OBJ_LIST;
     list_obj.flags = SAP_OBJ_FLAG_SELECTABLE;
-    list_obj.x = 24; list_obj.y = 14; list_obj.w = 282; list_obj.h = 134;
+    list_obj.x = 24; list_obj.y = 14; list_obj.w = 282; list_obj.h = 116;
     list_obj.text  = names;
     list_obj.value = (uintptr_t)&list_state;
     link_child(&root, &list_obj, prev); prev = &list_obj;
@@ -177,7 +177,7 @@ bool schemes_dialog(sap_handle *h)
     btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
     btn_ok.text  = "&OK";
     btn_ok.w = 60; btn_ok.h = 20;
-    btn_ok.x = 330 - 60 - 8; btn_ok.y = 162 - 28;
+    btn_ok.x = 330 - 60 - 16; btn_ok.y = 162 - 28;
     btn_ok.value = BTN_OK;
     link_child(&root, &btn_ok, prev);
 
