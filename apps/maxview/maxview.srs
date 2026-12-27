@@ -377,12 +377,12 @@ END
 ; patched in; the field's maximum length (28) comes from the resource.
 DIALOG 107
 BEGIN
-    BOX 0,0,340,62,"Name Conflict During Copy"
-    TEXT 16,12,0,16,"",411
-    FIELD 16,34,300,20,28,SELECTABLE
-    BUTTON 8,34,60,20,"&Stop",2,SELECTABLE|EXIT
-    BUTTON 184,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 272,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BOX 0,0,340,88,"Name Conflict During Copy"
+    TEXT 16,8,0,16,"",411
+    FIELD 16,28,308,20,28,SELECTABLE
+    BUTTON 16,52,70,20,"&Stop",2,SELECTABLE|EXIT
+    BUTTON 130,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 254,52,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The File Information / Rename dialog: the size and modified lines (values 421, 422), the name field's
