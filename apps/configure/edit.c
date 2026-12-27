@@ -372,6 +372,9 @@ static bool runs(const char *line, const char *program)
     size_t      word = strcspn(line, " \t/");
     const char *base = line;
 
+    // An assignment, as PATH=..., runs no program: its value's last name is not a command.
+    if(memchr(line, '=', word)) return false;
+
     for(size_t i = 0; i < word; i++)
         if(line[i] == '\\' || line[i] == ':') base = line + i + 1;
 
