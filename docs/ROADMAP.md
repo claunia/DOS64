@@ -3106,6 +3106,10 @@ into.
 - [ ] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
       target: the captures at https://www.seasip.info/Gem/History/viewmax2.html show 3D controls, so they get
       the same 3D treatment the windows and dialogs got
+- [ ] Window and dialog titles are surrounded above and below by the title bar's pattern: the title should
+      reside in a completely white square, with no pattern showing above or below it
+- [ ] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
+      list bars share the arrow drawing, so both are affected)
 
 ## Backlog
 
