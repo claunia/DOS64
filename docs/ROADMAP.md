@@ -2775,6 +2775,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
       learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
       translated or copied; their own HELP topics, and the same proof of Sapphire
+- [ ] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
+      name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
+- [ ] Every control panel category has a help topic of its own: the categories that today answer with "No help
+      is available for this category." get real help text, as the Regional settings category has
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
 passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and is
@@ -3117,6 +3121,9 @@ into.
       raised group's client area empty white, fragments of other windows' text in wrong places) and the
       picture kept changing between screenshots with no input; reproduced twice, the second time on a clean
       boot with a single clean click, on the D434 build too; cause unknown
+- [ ] The control panel's icon window has no keyboard navigation: the mouse alone reaches the categories, so
+      they cannot be selected, opened or left from the keyboard; the arrows or Tab should move the selection
+      between the icons and Enter open the selected category's dialog
 
 ## Backlog
 
