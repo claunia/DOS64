@@ -3036,7 +3036,7 @@ into.
 - [ ] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
 - [x] Ctrl+C is not intercepted by Sapphire: pressing it in a Sapphire program kills back to the DOS64 prompt
       instead of reaching the program
-- [ ] Sapphire's keyboard shortcuts do not work at all
+- [x] Sapphire's keyboard shortcuts do not work at all
 - [ ] Changing the menu bar's title does not close the previous pull-down: the old menu stays open under the new
       one
 - [ ] There is no way to choose whether a window shows the tree sidebar: on load one window always has it and the
