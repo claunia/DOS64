@@ -42,10 +42,11 @@ extern "C"
 #endif
 
 /** The system font's line height in Sapphire pixels, queried from the host at startup (D269). Text uses the
- *  system's default font, never an uploaded one; the menu bar's height is this plus a pixel above and below. */
+ *  system's default font, never an uploaded one; the menu bar's height is this plus the room the mnemonic
+ *  underline and the border take below the text (D427). */
 extern int ui_line_h;
 
-#define UI_MENU_HEIGHT (ui_line_h + 2)  ///< The menu bar's height, as the host derives it.
+#define UI_MENU_HEIGHT (ui_line_h + 5)  ///< The menu bar's height, as the host derives it.
 
     /** A pattern in two colours. */
     typedef struct

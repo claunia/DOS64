@@ -773,6 +773,42 @@ TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
     EXPECT_GT(t.CountNotUnset(), 0);
 }
 
+TEST(SapphireMenuBarDraw, UnderlineSitsBelowTheTextCell)
+{
+    /* The mnemonic underline goes a row under the baseline (D427): for the 16-pixel test font, the row
+     *  below its cell, inside the bar and clear of the border. "&File" underlines its first letter, and
+     *  the test font draws no glyph but 'A', so only the underline marks the row. */
+    DrawSurface t;
+    TestMenuBar m;
+
+    sap_menu_bar_draw(&t.s, &t.tf.font, &t.theme, &m.root, 64, -1);
+
+    sap_rect r  = sap_menu_title_rect(&t.tf.font, &m.root, 0, 64);
+    int      mh = r.h + 1;               /* The title rect stops one row above the bar's height. */
+    int      ty = (mh - 16) / 2;         /* The text centers in the bar. */
+    int      ux = r.x + 4;               /* The title text starts 4 pixels into its rect. */
+
+    EXPECT_EQ(sap_font_underline_row(&t.tf.font), 16);
+    EXPECT_EQ(t.At(ux, ty + 16), t.theme.mnemonic);     /* The underline row, below the cell. */
+    EXPECT_EQ(t.At(ux + 7, ty + 16), t.theme.mnemonic); /* Its last pixel: the letter is 8 wide. */
+    EXPECT_EQ(t.At(ux, ty + 15), t.theme.paper);        /* The cell's last row stays clear. */
+    EXPECT_EQ(t.At(ux, ty + 17), t.theme.paper);        /* Clear of the bar's border below. */
+}
+
+TEST(SapphireMenuPulldownRect, DefaultItemHeightKeepsRoomForTheUnderline)
+{
+    /* An item without its own height takes the line height plus two rows, so the underline under the
+     *  baseline fits inside the item with a clear row below the letters (D427). */
+    DrawSurface t;
+    TestMenuBar m;
+
+    m.item1.h = 0;
+
+    sap_rect r = sap_menu_pulldown_rect(&t.tf.font, &m.root, 0, 64);
+
+    EXPECT_EQ(r.h, 4 + 16 + 2); /* The box's padding plus one default-height item. */
+}
+
 /* ----- Window frame drawing (D402). */
 
 TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)

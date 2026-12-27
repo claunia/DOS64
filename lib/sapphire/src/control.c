@@ -28,7 +28,16 @@
 /** The menu bar's height: the line height and a pixel above and below. */
 static int menu_height(const sap_font *font)
 {
-    return font->height + 2;
+    /* The bar keeps room below the text for the mnemonic underline, which sits a row under the baseline
+     *  (D427), a clear row under it, and the border. */
+    return font->height + 5;
+}
+
+/* A pull-down item's height: its own when set, else the line height plus two rows so the mnemonic
+ *  underline under the baseline (D427) fits inside the item with a clear row below the letters. */
+static int menu_item_height(const sap_font *font, const sap_object *item)
+{
+    return item->h > 0 ? item->h : font->height + 2;
 }
 
 /* ----- Labels. */
@@ -684,7 +693,7 @@ sap_rect sap_menu_pulldown_rect(const sap_font *font, sap_object *bar, int index
     {
         int iw = item->text ? sap_label_width(font, item->text) + 24 : 0;
         if(iw > w) w = iw;
-        h += item->h > 0 ? item->h : font->height;
+        h += menu_item_height(font, item);
     }
 
     if(w < 64) w = 64;
@@ -713,7 +722,7 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_them
 
     for(sap_object *item = pulldown->child; item; item = item->next, i++)
     {
-        int ih = item->h > 0 ? item->h : font->height;
+        int ih = menu_item_height(font, item);
 
         if(item->flags & SAP_OBJ_FLAG_SEPARATOR)
         {

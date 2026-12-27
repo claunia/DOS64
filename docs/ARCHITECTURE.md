@@ -13741,3 +13741,14 @@ bottom border and the frame, since the host draws a dialog's children at the con
 inside a 2-pixel frame. The two categories whose content reached into the freed zone keep their gaps:
 VDM's list loses 10 pixels of height and Hardware's driver list goes from 150 to 140, and CP_BODY_BOTTOM
 moves to h - 40 to keep documenting a 4-pixel gap above the row.
+
+### D427: The mnemonic underline sits a clear row below the letters, as ViewMAX 2 draws it
+
+2026-12-27. The mnemonic underline went at the font's last ink row — a TrueType font's ascent minus
+descent minus one, a bitmap font's last cell row — which lands on the descender row, touching the
+letters' bottom with no distance. ViewMAX 2's captures show the underline a clear row below the letters
+instead: one row under the baseline. sap_font_underline_row() now returns the TrueType ascent plus one
+and the bitmap row below the cell, and the containers grew to hold it: the menu bar is the line height
+plus five rows (menu_height()) and a pull-down item without its own height takes the line height plus
+two (menu_item_height()), so the underline fits inside each with a clear row below the letters and above
+the border.
