@@ -332,6 +332,14 @@ void sap_draw_frame(sap_surface *s, sap_rect r, int thickness, sap_colour colour
     sap_draw_fill(s, (sap_rect){r.x + r.w - thickness, r.y, thickness, r.h}, colour);
 }
 
+void sap_draw_shadow(sap_surface *s, sap_rect r, int offset, sap_colour colour)
+{
+    /* The silhouette offset by (offset, offset) shows only outside r: the right band, from offset below the
+     * top to offset below the bottom, and the bottom band, which takes the corner. */
+    sap_draw_pattern_fill_over(s, (sap_rect){r.x + r.w, r.y + offset, offset, r.h}, &sap_half, colour);
+    sap_draw_pattern_fill_over(s, (sap_rect){r.x + offset, r.y + r.h, r.w, offset}, &sap_half, colour);
+}
+
 void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
                            sap_colour background)
 {

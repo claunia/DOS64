@@ -2212,6 +2212,10 @@ static void draw_window(host_program *p, sap_window *w, bool active)
 {
     if(!sap_window_is_iconified(w))
     {
+        /* The drop shadow first, over what is beneath (D435); plain windows are desktop icons, cast none. */
+        if(!sap_window_is_plain(w))
+            sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
+
         sap_window_draw(&p->screen, w, &p->default_font, &p->theme, active);
         return;
     }
@@ -2290,11 +2294,15 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
         {
             sap_rect wr = sap_window_rect(dragged);
             sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
+            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
             sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
             sap_window_move(dragged, wr.x, wr.y);
         }
         else
+        {
+            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
             sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
+        }
     }
 
     /* Presents the whole screen. */
@@ -2337,10 +2345,11 @@ static void drag_render(host_program *p)
 
     if(!w) return;
 
-    /* The footprint: the window's rectangle with the wobble's offset, as draw_desktop renders it. */
+    /* The footprint: the window's rectangle with the wobble's offset, as draw_desktop renders it, grown by
+     * the shadow's reach on the right and bottom so the save and the restore cover the shadow too (D435). */
     sap_rect wr    = sap_window_rect(w);
     int      off   = (w == p->wobble_window) ? wobble_offset(p) : 0;
-    sap_rect foot  = {wr.x + off, wr.y, wr.w, wr.h};
+    sap_rect foot  = {wr.x + off, wr.y, wr.w + SAP_SHADOW, wr.h + SAP_SHADOW};
     sap_rect dirty = foot;
 
     /* The first render repaints without the window, so the save captures the underneath. */
@@ -2367,6 +2376,7 @@ static void drag_render(host_program *p)
     sap_theme trans = translucent_theme(&p->theme);
 
     sap_window_move(w, foot.x, foot.y);
+    sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
     sap_window_draw(&p->screen, w, &p->default_font, &trans, true);
     sap_window_move(w, wr.x, wr.y);
 
@@ -2861,9 +2871,24 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     int     x = outer.x + 4, y = outer.y + 4 + title_h;
     int     w = outer.w - 8, h = outer.h - 8 - title_h;
 
-    /* One frame round the whole dialog; the title strip fills the top when there is a title. */
-    sap_draw_fill(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, p->theme.paper);
-    sap_draw_frame(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, 2, p->theme.text);
+    /* The drop shadow first, over what is beneath, then the paper and the frame: a black outline all
+     * around, with the dark bezel inside it on the bottom and right edges only — a light bezel on the top
+     * and left read as a gap between the outline and the title strip, so those edges are just the outline
+     * (D435). The save dialog_run took covers the shadow: its rect margins the frame by 4 pixels, exactly
+     * SAP_SHADOW's reach. */
+    sap_rect frame = {x, y - title_h, w, h + title_h};
+
+    sap_draw_shadow(&p->screen, frame, SAP_SHADOW, SAP_BLACK);
+    sap_draw_fill(&p->screen, frame, p->theme.paper);
+    sap_draw_frame(&p->screen, frame, 1, p->theme.text);
+    sap_draw_fill(&p->screen,
+                  (sap_rect){frame.x + 1, frame.y + frame.h - SAP_WIN_BORDER_BR, frame.w - 2,
+                             SAP_WIN_BORDER_BR - 1},
+                  p->theme.shadow);
+    sap_draw_fill(&p->screen,
+                  (sap_rect){frame.x + frame.w - SAP_WIN_BORDER_BR, frame.y + 1, SAP_WIN_BORDER_BR - 1,
+                             frame.h - 2},
+                  p->theme.shadow);
 
     if(tree->text)
     {
@@ -2875,7 +2900,9 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = x + (w - tw) / 2;
 
-        sap_draw_pattern_fill(&p->screen, (sap_rect){x + 2, y - title_h + 2, w - 4, title_h - 2},
+        /* The strip's fill clears the outline on the top and left and the outline plus the dark bezel on
+         * the right (D435). */
+        sap_draw_pattern_fill(&p->screen, (sap_rect){x + 1, y - title_h + 1, w - 4, title_h - 1},
                               &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
         sap_draw_text(&p->screen, &p->default_font, tx, y - title_h + (title_h - p->default_font.height) / 2, text, n,
                       p->theme.text, (sap_colour){0, 0, 0, 0});

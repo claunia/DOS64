@@ -267,14 +267,14 @@ sap_rect sap_window_content(const sap_window *w)
 
     if(w->info && ih <= 0) ih = SAP_WIN_BOX;
 
-    int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + ih + (ih ? 1 : 0);
+    int top    = SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP + ih + (ih ? 1 : 0);
     int right  = w->vbar ? SAP_WIN_BOX : 0;
     int bottom = w->hbar ? SAP_WIN_BOX : 0;
 
-    r.x = SAP_WIN_BORDER;
+    r.x = SAP_WIN_BORDER_TL;
     r.y = top;
-    r.w = w->r.w - 2 * SAP_WIN_BORDER - right;
-    r.h = w->r.h - top - SAP_WIN_BORDER - bottom;
+    r.w = w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - right;
+    r.h = w->r.h - top - SAP_WIN_BORDER_BR - bottom;
 
     if(r.w < 0) r.w = 0;
     if(r.h < 0) r.h = 0;
@@ -290,7 +290,7 @@ int sap_window_info_height(const sap_window *w, const sap_font *font)
     if(!w || !w->info || !font) return 0;
 
     /* The text starts 2 pixels into the strip and keeps 2 pixels clear of its right edge. */
-    int width = w->r.w - 2 * SAP_WIN_BORDER - 4;
+    int width = w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - 4;
 
     if(width < 1) width = 1;
 
@@ -341,7 +341,8 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
     /* A plain window has no parts: its whole rectangle is content. */
     if(w->plain) return SAP_PART_CONTENT;
 
-    sap_rect title = {SAP_WIN_BORDER, SAP_WIN_BORDER, w->r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
+    sap_rect title = {SAP_WIN_BORDER_TL, SAP_WIN_BORDER_TL,
+                      w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, SAP_WIN_TITLE};
 
     if(wx >= title.x && wy >= title.y && wx < title.x + title.w && wy < title.y + title.h)
     {
@@ -373,7 +374,7 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     sap_rect c = sap_window_content(w);
 
-    if(w->info && wy < c.y + SAP_WIN_BORDER) return SAP_PART_INFO;
+    if(w->info && wy < c.y + SAP_WIN_GAP) return SAP_PART_INFO;
 
     if(wx >= c.x && wy >= c.y && wx < c.x + c.w && wy < c.y + c.h) return SAP_PART_CONTENT;
 
@@ -762,11 +763,18 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
     sap_rect r = w->r;
 
-    /* The frame. */
-    sap_draw_frame(s, r, SAP_WIN_BORDER, theme->text);
+    /* The frame: a black outline all around, with the dark bezel inside it on the bottom and right edges
+     * only. A light bezel on the top and left read as a gap between the outline and the title bar, so
+     * those edges are just the outline (D435). */
+    sap_draw_frame(s, r, 1, theme->text);
+    sap_draw_fill(s, (sap_rect){r.x + 1, r.y + r.h - SAP_WIN_BORDER_BR, r.w - 2, SAP_WIN_BORDER_BR - 1},
+                  theme->shadow);
+    sap_draw_fill(s, (sap_rect){r.x + r.w - SAP_WIN_BORDER_BR, r.y + 1, SAP_WIN_BORDER_BR - 1, r.h - 2},
+                  theme->shadow);
 
     /* The title bar. */
-    sap_rect title = {r.x + SAP_WIN_BORDER, r.y + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
+    sap_rect title = {r.x + SAP_WIN_BORDER_TL, r.y + SAP_WIN_BORDER_TL,
+                      r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, SAP_WIN_TITLE};
     const sap_pattern *title_pattern = active ? &theme->title_pattern : &theme->inactive_pattern;
     sap_colour          title_fg     = active ? theme->title_fg : theme->inactive_fg;
     sap_colour          title_bg     = active ? theme->title_bg : theme->inactive_bg;
@@ -873,6 +881,12 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
      * the wrapped lines, and the content area below shrinks by the same (sap_window_content). */
     sap_rect c = sap_window_content(w);
 
+    /* The frame's interior: the gap, the separator and the information strip are clipped to it, so a window
+     *  too small for its title, information line and content cannot paint over its own frame (D435). */
+    sap_rect inner = {r.x + SAP_WIN_BORDER_TL, r.y + SAP_WIN_BORDER_TL,
+                      r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR,
+                      r.h - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR};
+
     /* The rows the layout leaves between the title bar, the information strip and the content area are the
      *  frame's to paint: left unpainted, stale pixels show through them as dotted lines cut in the middle
      *  (D425). The row above the content area carries the dotted separator ViewMAX 2 draws across the top of
@@ -881,13 +895,14 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     if(c.h > 0)
     {
         sap_rect gap = sap_rect_intersect(
-            (sap_rect){r.x + SAP_WIN_BORDER, title.y + title.h, r.w - 2 * SAP_WIN_BORDER,
-                       c.y - SAP_WIN_BORDER - SAP_WIN_TITLE},
-            r);
+            (sap_rect){r.x + SAP_WIN_BORDER_TL, title.y + title.h,
+                       r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR,
+                       c.y - SAP_WIN_BORDER_TL - SAP_WIN_TITLE},
+            inner);
 
         if(gap.w > 0 && gap.h > 0) sap_draw_fill(s, gap, theme->paper);
 
-        sap_rect sep = sap_rect_intersect((sap_rect){r.x + c.x, r.y + c.y - 1, c.w, 1}, r);
+        sap_rect sep = sap_rect_intersect((sap_rect){r.x + c.x, r.y + c.y - 1, c.w, 1}, inner);
 
         if(sep.w > 0 && sep.h > 0) sap_draw_dotted_hline(s, sep.x, sep.y, sep.w, theme->text);
     }
@@ -897,8 +912,9 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
         int h = sap_window_info_height(w, font);
 
         sap_rect info = sap_rect_intersect(
-            (sap_rect){r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, h},
-            r);
+            (sap_rect){r.x + SAP_WIN_BORDER_TL, title.y + title.h + SAP_WIN_GAP,
+                       r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, h},
+            inner);
 
         sap_draw_pattern_fill(s, info, &theme->info_pattern, theme->info_fg, theme->info_bg);
 

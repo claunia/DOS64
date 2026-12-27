@@ -99,7 +99,7 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
     count += *body_count;
 
     /* The button row keeps 8 pixels of paper between its bottom border and the dialog's bottom border
-     *  (D426): the children draw at the content's origin + 4 down and the frame's border is 2 pixels,
+     *  (D426): the children draw at the content's origin + 4 down and the frame's bottom border is 3 pixels,
      *  so a row at h - 36 ends 8 pixels above the frame. The buttons sit at the bottom right as ViewMAX
      *  2 puts them (D433): the help first, a bare ?, then Cancel, then OK, the row ending 8 pixels from
      *  the right edge (the children draw 8 pixels in, so the last button ends at w - 16). */

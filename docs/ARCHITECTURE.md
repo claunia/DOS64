@@ -13848,3 +13848,21 @@ last look and alternates from it, and stamps each replayed press with the left b
 replayed release with it up: a counted press of button 0 is a left down transition by definition, and
 the kernel's count gives only the state at call time, so the host derives the transition's own state.
 The other buttons keep their polled bits.
+
+### D435: Windows and dialogs carry a black outline, a dark bottom/right bezel and a 4-pixel dither shadow
+
+2026-12-27. Measured pixel by pixel from the ViewMAX 2 captures (seasip.info/Gem/History/viewmax2.html):
+their raised boxes — buttons, the close box, the tree's node boxes, the scroll arrows — are a 1-pixel black
+outline with a 2-pixel bezel inside it, white on the top and left edges and dark grey on the bottom and
+right, over a dithered face, and their dialogs and inset panels cast a 4-pixel black checkerboard shadow
+offset to the bottom right, drawn over whatever is beneath, the dither set where x+y is even. Their file
+windows themselves are flat 1-pixel black frames with no bezel and no shadow. Sapphire's windows and
+dialogs now carry the outline and the shadow, and the dark half of the bezel on the bottom and right edges
+only: a light bezel on the top and left was built first and read as a gap between the outline and the title
+bar, so those edges are just the outline and the title bar meets it directly. The frame is therefore
+asymmetric — SAP_WIN_BORDER_TL is 1, SAP_WIN_BORDER_BR is 3 (outline plus the 2-pixel dark bezel), and
+SAP_WIN_GAP keeps the painted rows between the title bar and the information strip or content. The shadow
+is sap_draw_shadow, the half dither anchored at x+y even exactly as the reference, drawn by the host before
+each window and dialog so it falls on what is beneath; the drag footprint and the dialog's save rect are
+grown to cover it. The gap, separator and information strip are clipped to the frame's interior so a window
+too small for its title, information line and content cannot paint over its own frame.

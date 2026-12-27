@@ -137,6 +137,13 @@ extern "C"
     /** A frame @p thickness pixels wide inside @p r. */
     void sap_draw_frame(sap_surface *s, sap_rect r, int thickness, sap_colour colour);
 
+    /** How far a window's or dialog's drop shadow reaches past its bottom and right edges (D435). */
+    #define SAP_SHADOW 4
+
+    /** A drop shadow: @p r's silhouette offset by (@p offset, @p offset), drawn only in the bands that fall
+     *  outside @p r — right and bottom — as a half dither of @p colour over what is beneath (D435). */
+    void sap_draw_shadow(sap_surface *s, sap_rect r, int offset, sap_colour colour);
+
     /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
     void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
                                sap_colour background);

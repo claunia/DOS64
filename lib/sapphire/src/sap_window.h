@@ -199,7 +199,11 @@ extern "C"
     /** The layout constants, in Sapphire pixels. */
 #define SAP_WIN_BOX    17  ///< Close, size and scroll arrow boxes, and scroll bars' width.
 #define SAP_WIN_TITLE  17  ///< The title bar's height.
-#define SAP_WIN_BORDER 1   ///< The frame's width around a window.
+#define SAP_WIN_BORDER_TL 1  ///< The frame's width on the top and left edges: just the black outline (D435).
+#define SAP_WIN_BORDER_BR 3  ///< The frame's width on the bottom and right edges: the outline plus the dark
+                             ///< bezel inside it (D435).
+#define SAP_WIN_GAP      3  ///< The painted rows between the title bar and the information strip or the
+                             ///< content (D435).
 
     /** The window at @p x, @p y in desktop coordinates, the topmost first; NULL for the desktop. */
     sap_window *sap_window_at(int x, int y);

@@ -172,6 +172,34 @@ TEST(SapphireDraw, FramesAndLines)
     EXPECT_EQ(t.Count(SAP_GREEN), 16 + 12 - 1);
 }
 
+TEST(SapphireDraw, ShadowDithersTheOffsetBandsOnly)
+{
+    RgbaSurface t;
+
+    sap_draw_fill(&t.s, {0, 0, 16, 12}, SAP_WHITE);
+    sap_draw_shadow(&t.s, {4, 3, 6, 5}, 4, SAP_BLACK);
+
+    /* The right band: 4 wide, abutting the frame, from 4 below the top to 4 below the bottom. */
+    EXPECT_EQ(t.At(11, 7), SAP_BLACK);  /* (11+7) even: the dither's set pixel. */
+    EXPECT_EQ(t.At(10, 7), SAP_WHITE);  /* (10+7) odd: what was beneath shows. */
+    EXPECT_EQ(t.At(10, 6), SAP_WHITE);  /* Above the band: the offset starts it 4 below the top. */
+    EXPECT_EQ(t.At(10, 10), SAP_BLACK); /* (10+10) even, inside the band. */
+    EXPECT_EQ(t.At(13, 11), SAP_BLACK); /* The band reaches 4 below the bottom, (13+11) even. */
+    EXPECT_EQ(t.At(10, 11), SAP_WHITE); /* (10+11) odd. */
+
+    /* The bottom band: 4 tall, from 4 right of the left edge, corner included. */
+    EXPECT_EQ(t.At(8, 8), SAP_BLACK);   /* (8+8) even. */
+    EXPECT_EQ(t.At(9, 8), SAP_WHITE);   /* (9+8) odd. */
+    EXPECT_EQ(t.At(7, 8), SAP_WHITE);   /* Left of the band: the offset starts it 4 in. */
+    EXPECT_EQ(t.At(12, 10), SAP_BLACK); /* The corner, (12+10) even. */
+    EXPECT_EQ(t.At(14, 8), SAP_WHITE);  /* Beyond the offset's reach. */
+
+    /* The rectangle itself is untouched. */
+    EXPECT_EQ(t.At(5, 5), SAP_WHITE);
+    EXPECT_EQ(t.At(9, 7), SAP_WHITE);   /* The rect's own bottom-right corner pixel. */
+    EXPECT_EQ(t.Count(SAP_BLACK), 14);  /* 10 in the right band, 12 in the bottom, 8 shared in the corner. */
+}
+
 TEST(SapphireDraw, PatternsMeetAcrossFills)
 {
     RgbaSurface a, b;
