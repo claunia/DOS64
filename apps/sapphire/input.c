@@ -115,27 +115,36 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
             unsigned shift = shift_state();
             int      pc = presses.count, rc = releases.count;
-            bool     down = false;
+            /* The button state at the last look, which the counts alone do not give: the replay starts from
+             * it and alternates, so a release counted in a look of its own is replayed too (D434). */
+            static uint32_t last_buttons = 0;
+            bool     down = (last_buttons & DOS64_MOUSE_LEFT) != 0;
 
-            /* The transitions in turn. */
+            /* The transitions in turn. A replayed press carries the left button down and a replayed release
+             * carries it up, whatever the polled state is: a click quicker than a look has already ended when
+             * it is replayed, and stamping it with the polled state would hand the programs a press with the
+             * button up, which they ignore (D434). */
             while(pc > 0 || rc > 0)
             {
                 if(!down && pc > 0)
                 {
-                    host_route_press(p, presses.x, presses.y, (uint8_t)status.buttons, (uint8_t)shift,
-                                     dos64_ticks());
+                    host_route_press(p, presses.x, presses.y, (uint8_t)(status.buttons | DOS64_MOUSE_LEFT),
+                                     (uint8_t)shift, dos64_ticks());
                     pc--;
                     down = true;
                 }
                 else if(down && rc > 0)
                 {
-                    host_route_release(p, releases.x, releases.y, (uint8_t)status.buttons, (uint8_t)shift);
+                    host_route_release(p, releases.x, releases.y,
+                                       (uint8_t)(status.buttons & ~DOS64_MOUSE_LEFT), (uint8_t)shift);
                     rc--;
                     down = false;
                 }
                 else
                     break;
             }
+
+            last_buttons = status.buttons;
 
             /* The position, or a button transition the counts brought, even at the screen's corner. */
             if(status.x != 0 || status.y != 0 || status.buttons != 0 || presses.count || releases.count)

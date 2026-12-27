@@ -13834,3 +13834,17 @@ D420 the text drawing word-wraps to the object's width and clips to it, so a zer
 alert's text while the box still measured correctly. Each line object now gets
 w = width - 16 - text_x, the box's inner width right of the icon, which fits every pre-wrapped line
 on one row.
+
+### D434: A replayed mouse transition carries its own button state
+
+2026-12-27. The host polls the mouse and replays the presses and releases DOS64 counted since the last
+look, so that a click quicker than a look is not lost. The replay stamped every event with the polled
+button state, though: a click that had already ended when the look came was handed to the programs as a
+press with the button up, which they ignore, so fast clicks did nothing in CPANEL's icon window while
+the host's own menu bar still answered. The replay also started each look assuming the button was up,
+so a release counted in a look of its own — the common case of a press caught in one look and the
+release in the next — was never replayed at all. The replay now starts from the button state at the
+last look and alternates from it, and stamps each replayed press with the left button down and each
+replayed release with it up: a counted press of button 0 is a left down transition by definition, and
+the kernel's count gives only the state at call time, so the host derives the transition's own state.
+The other buttons keep their polled bits.
