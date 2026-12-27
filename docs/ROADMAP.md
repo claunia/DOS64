@@ -3140,7 +3140,7 @@ into.
       the content and under the buttons — in a background of its own, different from standard windows'
       white content, with the white content area inset inside it: the host fills the frame with the theme's
       face and draws the controls in an inset white panel, the button row under it (D441)
-- [ ] The first click after Sapphire opens is sacrificial — it is lost: the pointer moves but the
+- [x] The first click after Sapphire opens is sacrificial — it is lost: the pointer moves but the
       click does nothing (no menu drops down, no window raises); the next click works. Repro: boot
       into the Sapphire desktop and click a menu title once. Why is it lost — the guest pointer
       driver not ready yet, the host dropping the first button transition, or the event queue not
