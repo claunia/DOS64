@@ -375,6 +375,17 @@ TEST_F(TimeTest, BuildLayoutsPutEachControlInItsOwnObject)
     EXPECT_EQ(objs[11].value, (uintptr_t)&time_state.fields[CP_TIME_FIELD_HOUR]);
     EXPECT_EQ(objs[12].value, (uintptr_t)&time_state.fields[CP_TIME_FIELD_MINUTE]);
     EXPECT_EQ(objs[13].value, (uintptr_t)&time_state.fields[CP_TIME_FIELD_SECOND]);
+
+    /* The six fields share one width and one gap, so both rows space them evenly (D436): 56 pixels wide
+     *  with a 10-pixel gap, from x 90, and each label under its field at the same x and width. */
+    for(int i = 0; i < 6; i++)
+    {
+        int at = i < 3 ? 4 + i : 8 + i;
+        EXPECT_EQ(objs[at].w, 56) << "field " << i;
+        EXPECT_EQ(objs[at].x, 90 + (i % 3) * 66) << "field " << i;
+        EXPECT_EQ(objs[at + 3].x, objs[at].x) << "label " << i;
+        EXPECT_EQ(objs[at + 3].w, objs[at].w) << "label " << i;
+    }
     EXPECT_STREQ(time_state.fields[CP_TIME_FIELD_DAY].text, "26");
     EXPECT_STREQ(time_state.fields[CP_TIME_FIELD_YEAR].text, "2026");
     EXPECT_STREQ(time_state.fields[CP_TIME_FIELD_HOUR].text, "10");
