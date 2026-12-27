@@ -3083,7 +3083,7 @@ into.
 - [x] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
       as the preferences dialog's do, and draw on top of each other; the program groups' new dialogs are laid out
       without overlaps
-- [ ] Window titles are not centered and draw on the title bar's own background: in real ViewMAX 2 with the
+- [x] Window titles are not centered and draw on the title bar's own background: in real ViewMAX 2 with the
       default theme the title sits centered in the bar, in black text on a solid white box of its own, not on
       the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
       should be checked against real ViewMAX 2
