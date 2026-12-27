@@ -479,6 +479,14 @@ extern "C"
          *  of the cursor mask, read in the program's memory (D403), and (@p hot_x, @p hot_y) the hot spot in
          *  mask pixels. The host copies the masks (D410). */
         void (*pointer_custom)(void *ctx, int hot_x, int hot_y, const uint16_t *masks);
+
+        /* ----- DOS programs (D411), appended so older programs' tables keep their layout. */
+
+        /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves
+         *  key event mode while it runs, so the program reads the type-ahead buffer and its keys and its
+         *  Ctrl+C work as ever, and takes the mode back after. Returns the program's exit code, or a negated
+         *  DOS64_E_* error. */
+        int64_t (*exec_dos)(void *ctx, const char *path, const char *command_line);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
@@ -496,6 +504,12 @@ extern "C"
      *  (D253): while this program is blocked, the host routes the events to the new one. Returns 0 when
      *  it ran, -1 when not; a NULL handle or a host without the call returns -1. */
     int sap_exec_wait(sap_handle *h, const char *path);
+
+    /** Runs a DOS program at the command line through the host (D411): the keyboard leaves key event mode
+     *  while it runs, so the program reads the type-ahead buffer and its keys and its Ctrl+C work as ever,
+     *  and takes the mode back after. Returns the program's exit code or a negated DOS64_E_* error; a NULL
+     *  handle, a host without the call, or a NULL path returns -1. */
+    int64_t sap_exec_dos(sap_handle *h, const char *path, const char *command_line);
 
     /** Asks the host to repaint the whole desktop after something drew over it outside the host, as a DOS
      *  program run at the command line does (D253); every program is asked to redraw its own. */

@@ -78,8 +78,11 @@ goes to the program whose bar shows; the mouse over a window goes to its owner; 
 desktop's program — the eldest one not blocked waiting for another. A blocked program's capture, bar and windows
 do not hold an event.
 
-Ctrl+C reaches the program as a key, not the end of the session: the host takes it from the kernel's break check
-with a handler that keeps the session, and routes it like a typed key, so a program can answer it.
+Ctrl+C reaches the program as a key, not the end of the session: the host keeps the keyboard in key event mode
+(D252), where what keys give is queued as key events instead of the type-ahead buffer, so the kernel's break
+check never sees a Ctrl+C — no ^C echo on the screen, no end of the session — and the poll loop routes each
+event like a typed key, with the event's own shift state. A DOS program run at the command line reads the
+type-ahead buffer, so the host leaves the mode while it runs (sap_exec_dos) and takes it back after.
 
 ==== Who draws what
 

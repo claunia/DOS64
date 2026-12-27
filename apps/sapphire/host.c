@@ -4028,6 +4028,22 @@ int host_exec_wait(host_program *p, const char *path)
     return 0;
 }
 
+/** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
+ *  event mode while it runs, so the program reads the type-ahead buffer and its keys and its Ctrl+C work as
+ *  ever, and takes the mode back after, emptying what the program left typed ahead. The session's fibers
+ *  are cooperative (D084), so none polls the input while this one is inside the exec. Returns the program's
+ *  exit code or a negated DOS64_E_* error. */
+int64_t host_exec_dos(const char *path, const char *command_line)
+{
+    dos64_keyboard_raw(DOS64_KEYBOARD_MODE_NORMAL);
+
+    int64_t result = dos64_exec(path, command_line, NULL, 0);
+
+    host_input_keys();
+
+    return result;
+}
+
 int host_exec(host_program *p, const char *path)
 {
     if(!p || !path || !*path) return -1;

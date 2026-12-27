@@ -240,7 +240,9 @@ static void run(const char *folder, const char *command, bool wait)
         char cmd[2048 + 8];
 
         snprintf(cmd, sizeof(cmd), "/C %s", command);
-        result = dos64_exec("C:\\COMMAND.COM", cmd, NULL, 0);
+        /* The host leaves key event mode while the DOS program runs, so it reads the type-ahead buffer and
+         * its keys and its Ctrl+C work as ever (D411). */
+        result = sap_exec_dos(the_sap, "C:\\COMMAND.COM", cmd);
     }
 
     if(result < 0)

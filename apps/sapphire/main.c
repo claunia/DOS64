@@ -232,7 +232,7 @@ int main(int argc, char **argv)
     dos64_mouse_show();
 
     /* Ctrl+C reaches the programs as a key instead of ending the session (D411). */
-    host_input_ctrl_c();
+    host_input_keys();
 
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 

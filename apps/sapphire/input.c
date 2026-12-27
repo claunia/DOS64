@@ -34,39 +34,43 @@
 
 #include "input.h"
 
-/* ----- Ctrl+C (D411). The kernel's break check takes a Ctrl+C waiting in the type-ahead buffer at a console
- * system call and, the program having no Ctrl+C handler, ends it: SAPPHIRE would drop back to the prompt. The
- * handler below keeps the session and notes the key; the poll loop gives the program the key event it would
- * have received. Key event mode (D252) would keep the word out of the buffer too, but the mode is global while
- * SAPPHIRE lives, and the DOS programs MAXVIEW runs as children read that buffer, so they would go deaf. */
+/* ----- The keyboard in key event mode (D252, D411). Keys go through the layout, the locks and the access
+ * aids as ever, but what they give is queued as key events for dos64_keyboard_keys() instead of the
+ * type-ahead buffer: the kernel's break check never sees a Ctrl+C, so it neither echoes ^C on the screen
+ * nor ends the session, and the key reaches the program as the event it was, with nothing synthesized. The
+ * mode is the whole session's and ends with it; a DOS program run at the command line reads the type-ahead
+ * buffer, so host_exec_dos() leaves the mode while it runs. Ctrl+Break is still a break in this mode, as
+ * DOS64 documents it. */
 
-#define KEY_CTRL_C 0x2E03  ///< Ctrl+C as the layout gives it: C's scan code << 8 | 'c' & 0x1F.
-
-static volatile bool ctrl_c_taken;  ///< The kernel's Ctrl+C handler ran; the poll loop owes the program the key.
-
-/** The kernel calls this for a Ctrl+C (and Ctrl+Break) its break check took, in the middle of a system call, so
- *  it only takes note; returning 1 lets the session go on instead of ending it. */
-static int on_ctrl_c(void)
+/** The shift state a DOS64_KEY_* word gives, as SAP_MOD_*. */
+static unsigned shift_bits(uint32_t shifts)
 {
-    ctrl_c_taken = true;
+    unsigned shift = 0;
 
-    return 1;
+    if(shifts & 0x03) shift |= SAP_MOD_SHIFT;
+    if(shifts & 0x04) shift |= SAP_MOD_CTRL;
+    if(shifts & 0x08) shift |= SAP_MOD_ALT;
+
+    return shift;
 }
-
-void host_input_ctrl_c(void) { dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_ctrl_c); }
 
 static unsigned shift_state(void)
 {
-    int64_t  flags = dos64_keyboard_state(-1);
-    unsigned shift = 0;
+    int64_t flags = dos64_keyboard_state(-1);
 
     if(flags < 0) return 0;
 
-    if(flags & 0x03) shift |= SAP_MOD_SHIFT;
-    if(flags & 0x04) shift |= SAP_MOD_CTRL;
-    if(flags & 0x08) shift |= SAP_MOD_ALT;
+    return shift_bits((uint32_t)flags);
+}
 
-    return shift;
+/** Puts the keyboard in key event mode (D252) and empties the type-ahead buffer: what was typed before the
+ *  mode took over waits there, where the mode never looks, and a Ctrl+C among it the break check would
+ *  still take at the next console-group call. Called once at start-up and after each DOS program run at
+ *  the command line (D411). */
+void host_input_keys(void)
+{
+    dos64_keyboard_raw(DOS64_KEYBOARD_MODE_KEYS);
+    dos64_console_flush();
 }
 
 void host_input_poll(host_program *p, unsigned milliseconds)
@@ -75,23 +79,29 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
     for(;;)
     {
-        /* A Ctrl+C the break check took reaches the program as the key it was, through the same router. */
-        if(ctrl_c_taken)
-        {
-            ctrl_c_taken = false;
-            host_route_key(p, KEY_CTRL_C, SAP_MOD_CTRL);
-        }
+        /* The key events that key event mode queued, each press with the word the layout gave it. Releases
+         * and the presses that gave no word (the shift keys alone) are not routed, as the type-ahead buffer
+         * never gave them either; a dead key's extra words come as events of their own and are routed too. */
+        dos64_key_event events[8];
+        int64_t         count  = dos64_keyboard_keys(events, 8, 0);
+        bool            routed = false;
 
-        int64_t key = dos64_keyboard_read();
-
-        if(key >= 0)
+        for(int64_t i = 0; i < count; i++)
         {
+            const dos64_key_event *e = &events[i];
+
+            if((e->flags & DOS64_KEY_EVENT_RELEASED) || !e->word) continue;
+
+            uint16_t word = e->word;
+
             /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's. */
-            if((key & 0xFF) == 0xE0 && (key >> 8)) key &= 0xFF00;
+            if((word & 0xFF) == 0xE0 && (word >> 8)) word &= 0xFF00;
 
-            host_route_key(p, (uint16_t)key, (uint8_t)shift_state());
-            return;
+            host_route_key(p, word, (uint8_t)shift_bits(e->shifts));
+            routed = true;
         }
+
+        if(routed) return;
 
         /* What the mouse did since the last look. The button's presses and releases are counted by DOS64 between
          * looks, so that a click quicker than a look is not lost. */

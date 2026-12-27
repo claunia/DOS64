@@ -83,6 +83,12 @@ int sap_exec_wait(sap_handle *h, const char *path)
     return h->api->exec_wait(h->api->ctx, path);
 }
 
+int64_t sap_exec_dos(sap_handle *h, const char *path, const char *command_line)
+{
+    if(!h || !h->api->exec_dos || !path) return -1;
+    return h->api->exec_dos(h->api->ctx, path, command_line);
+}
+
 void sap_desktop_redraw(sap_handle *h)
 {
     if(!h || !h->api->desktop_redraw) return;

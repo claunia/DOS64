@@ -631,6 +631,13 @@ int host_exec_wait(host_program *p, const char *path)
     return g_return_int;
 }
 
+int64_t host_exec_dos(const char *path, const char *command_line)
+{
+    record("host_exec_dos", nullptr);
+    g_call.ptrs = {path, command_line};
+    return g_return_int;
+}
+
 void host_desktop_redraw(host_program *p)
 {
     record("host_desktop_redraw", p);
@@ -1396,6 +1403,15 @@ TEST_F(HostApiTest, ExecWaitPassesPathThrough)
     EXPECT_EQ(g_call.name, "host_exec_wait");
     EXPECT_EQ(g_call.ctx, &ctx_sentinel);
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "CALC.ACC");
+}
+
+TEST_F(HostApiTest, ExecDosPassesPathAndCommandLineThrough)
+{
+    g_return_int = 0;
+    EXPECT_EQ(api.exec_dos(api.ctx, "C:\\COMMAND.COM", "/C DIR"), 0);
+    EXPECT_EQ(g_call.name, "host_exec_dos");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "C:\\COMMAND.COM");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "/C DIR");
 }
 
 TEST_F(HostApiTest, DesktopRedrawPassesThrough)

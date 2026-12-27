@@ -13545,15 +13545,21 @@ until another pointer call, and goes back to the arrow when the program that mad
 outlives its program. MAXVIEW's drag picks the hand and puts the arrow back on the drop, where its
 `dos64_mouse_graphics_cursor()` calls did nothing in a native mode.
 
-### D411: Sapphire takes Ctrl+C with a handler and gives the program the key
+### D411: Sapphire takes Ctrl+C in key event mode and gives the program the key
 
 2026-12-27. Ctrl+C in a Sapphire program ended the whole session: the kernel's break check (break.c) takes a
 Ctrl+C waiting in the type-ahead buffer after a console-group system call — and Sapphire polls the keyboard
-through those constantly — and, the program having no Ctrl+C handler, ends it, back to the prompt. SAPPHIRE now
-installs a Ctrl+C handler that only notes the break and returns 1, and its input poll delivers the key to the
-program as the word the layout would have given — C's scan code << 8 | 0x03 — with the Ctrl modifier, through
-the same router as a typed key. Two other roads were weighed and rejected: key event mode (D252) also keeps the
-words out of the type-ahead buffer, but the mode is global while SAPPHIRE lives and the DOS programs MAXVIEW
-runs as children (COMMAND.COM) read that buffer, so they would go deaf; and stuffing the word back with
-dos64_keyboard_stuff() is eaten by the same break check at once, in a loop. Ctrl+Break goes through the same
-handler and reaches the program as Ctrl+C.
+through those constantly — and, the program having no Ctrl+C handler, ends it, back to the prompt, echoing ^C
+to the program's stdout first, which a native mode draws on the graphics screen. SAPPHIRE now puts the keyboard
+in key event mode (D252) at start-up: keys go through the layout as ever, but what they give is queued as key
+events for dos64_keyboard_keys() instead of the type-ahead buffer, so the break check never sees a Ctrl+C — no
+echo, no end — and the input poll routes each event's word to the program like a typed key, with the event's
+own shift state. The type-ahead buffer is emptied when the mode is taken (what was typed before waits there,
+where the mode never looks, and a Ctrl+C among it the break check would still take at the next console-group
+call), and the mode ends with the session. The mode is global while SAPPHIRE lives, and a DOS program run at
+the command line reads the type-ahead buffer: host_exec_dos(), behind the host API's sap_exec_dos() that
+MAXVIEW's DOS commands use, leaves the mode while the program runs and takes it back after, so the child's
+keys and its Ctrl+C work as ever. Weighed and rejected: a Ctrl+C handler keeps the session but the kernel
+echoes ^C before calling it, and the echo draws on the graphics screen; dos64_keyboard_stuff() is eaten by the
+same break check at once, in a loop; the Ctrl+C hook runs before the echo but would swallow a DOS child's
+Ctrl+C too. Ctrl+Break is still a break in key event mode, as DOS64 documents it.

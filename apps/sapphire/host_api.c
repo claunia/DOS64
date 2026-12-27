@@ -526,6 +526,13 @@ static int api_exec_wait(void *ctx, const char *path)
     return host_exec_wait((host_program *)ctx, path);
 }
 
+static int64_t api_exec_dos(void *ctx, const char *path, const char *command_line)
+{
+    (void)ctx;
+
+    return host_exec_dos(path, command_line);
+}
+
 static void api_desktop_redraw(void *ctx)
 {
     host_desktop_redraw((host_program *)ctx);
@@ -647,6 +654,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->desktop_redraw     = api_desktop_redraw;
     api->pointer_shape      = api_pointer_shape;
     api->pointer_custom     = api_pointer_custom;
+    api->exec_dos           = api_exec_dos;
 }
 
 /* ----- The program's coroutine (D253). */

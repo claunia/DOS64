@@ -306,6 +306,11 @@ extern "C"
      *  name resolves in the caller's Sapphire directory. Returns 0 when it ran, -1 when not started. */
     int host_exec_wait(host_program *p, const char *path);
 
+    /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
+     *  event mode while it runs, so the program reads the type-ahead buffer and its Ctrl+C works as ever,
+     *  and takes the mode back after. Returns the program's exit code or a negated DOS64_E_* error. */
+    int64_t host_exec_dos(const char *path, const char *command_line);
+
     /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run at
      *  the command line does: the background and the window frames, the menu bar strip back, and every
      *  program asked to redraw its own (D253). */

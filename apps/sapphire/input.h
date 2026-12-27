@@ -35,9 +35,10 @@ extern "C"
      *  (D253). Returns when an event is queued for @p p or the time is up. */
     void host_input_poll(host_program *p, unsigned milliseconds);
 
-    /** Takes Ctrl+C away from the kernel's break check: installs the handler that keeps the session, so the
-     *  poll loop can give the program the key (D411). Called once at start-up. */
-    void host_input_ctrl_c(void);
+    /** Puts the keyboard in key event mode (D252) and empties the type-ahead buffer, so a Ctrl+C reaches the
+     *  programs as a key instead of ending the session (D411). Called once at start-up and after each DOS
+     *  program run at the command line. */
+    void host_input_keys(void);
 
 #ifdef __cplusplus
 }
