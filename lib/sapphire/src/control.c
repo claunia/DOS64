@@ -485,22 +485,44 @@ static int title_width(const sap_font *font, const sap_object *title)
 
 sap_rect sap_menu_title_rect(const sap_font *font, sap_object *bar, int index, int width)
 {
-    (void)width;
+    /* Two groups (D415): the titles without SAP_OBJ_FLAG_RIGHT lay out from the left edge as ever; the
+     * flagged ones — a bar's application-name menu — anchor to the right edge, kept at least 8 pixels
+     * clear of the left group. */
+    int left_end = 4, right_w = 0;
 
-    int x = 8;
+    for(sap_object *c = bar ? bar->child : NULL; c; c = c->next)
+    {
+        if(c->flags & SAP_OBJ_FLAG_RIGHT)
+            right_w += title_width(font, c);
+        else
+            left_end += title_width(font, c);
+    }
+
+    int right_x = width - 4 - right_w;
+
+    if(right_x < left_end + 8)
+        right_x = left_end + 8;
+
+    int lx = 4, rx = right_x;
     sap_object *c = bar ? bar->child : NULL;
     int i = 0;
 
     while(c && i < index)
     {
-        x += title_width(font, c);
+        if(c->flags & SAP_OBJ_FLAG_RIGHT)
+            rx += title_width(font, c);
+        else
+            lx += title_width(font, c);
+
         c = c->next;
         i++;
     }
 
     if(!c) return (sap_rect){0, 0, 0, 0};
 
-    return (sap_rect){x - 4, 0, title_width(font, c), menu_height(font) - 1};
+    int x = (c->flags & SAP_OBJ_FLAG_RIGHT) ? rx : lx;
+
+    return (sap_rect){x, 0, title_width(font, c), menu_height(font) - 1};
 }
 
 int sap_menu_bar_at(const sap_font *font, sap_object *bar, int x, int y, int width)

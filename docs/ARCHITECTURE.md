@@ -13606,3 +13606,13 @@ the save captures the underneath and not the window's own pixels; the window's o
 content, clipped to the window, as ever. The grab's wobble renders through the same path while the drag
 lasts; size and scroll bar drags keep the full repaint. The save is dropped unread at the release, whose
 repaint covers everything.
+
+### D415: A menu bar's application-name title sits at the right end, separated
+
+2026-12-27. A menu bar title flagged SAP_OBJ_FLAG_RIGHT lays out in a right group anchored to the bar's
+right edge instead of in the left group that runs from the left edge as ever; the groups stay at least 8
+pixels apart, the right group shifting left only when the bar is too crowded to hold both. Hit-testing,
+drawing, the open title's invert and the pull-down's position all go through sap_menu_title_rect(), so
+they follow the flag with no other change. MAXVIEW flags its "&MAXVIEW" title in build_menu_tree(), which
+puts the application-name menu at the right end of the bar, separated from File, Options, View, Groups,
+Help and the host's Accessories, instead of among them.

@@ -56,6 +56,7 @@ extern "C"
 #define SAP_OBJ_FLAG_HIDDEN       0x20  ///< Not drawn.
 #define SAP_OBJ_FLAG_FOCUS_FIRST  0x40  ///< Takes the focus first.
 #define SAP_OBJ_FLAG_SEPARATOR    0x80  ///< A menu separator (SAP_OBJ_BOX with no text).
+#define SAP_OBJ_FLAG_RIGHT        0x100 ///< A menu bar title right-aligned, separated from the rest (D415).
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01

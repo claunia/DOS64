@@ -101,6 +101,27 @@ static bool build_menu_tree(sap_handle *h)
 
     if(icons) icons->state = SAP_OBJ_STATE_DISABLED;
 
+    /* The application-name menu goes to the right end of the bar, separated from the other titles (D415). */
+    for(sap_object *t = menu_root->child; t; t = t->next)
+    {
+        char        bare[64];
+        int         k = 0;
+        const char *s = t->text;
+
+        if(!s) continue;
+
+        while(*s && k < (int)sizeof(bare) - 1)
+        {
+            if(*s != '&') bare[k++] = *s;
+            s++;
+        }
+
+        bare[k] = '\0';
+
+        if(!strcmp(bare, "MAXVIEW"))
+            t->flags |= SAP_OBJ_FLAG_RIGHT;
+    }
+
     sap_menu_bar_set(h, menu_root);
 
     return true;
