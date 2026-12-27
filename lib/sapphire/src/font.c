@@ -309,6 +309,16 @@ int sap_ttf_line_height(const sap_ttf_font *font)
     return font->ascent - font->descent + font->line_gap;
 }
 
+int sap_font_underline_row(const sap_font *font)
+{
+    if(!font) return 0;
+
+    if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
+        return font->ttf->ascent - font->ttf->descent - 1;
+
+    return font->height - 1;
+}
+
 int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background)
 {

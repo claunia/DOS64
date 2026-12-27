@@ -129,6 +129,12 @@ extern "C"
      *  file: a bad magic or version, truncated or inconsistent tables, character codes outside a byte. */
     bool sap_bitmap_font_load(sap_bitmap_font *font, const void *data, size_t size);
 
+    /** The row within a line of text, relative to the text's top, where an underline goes: the line's last
+     *  ink row, below the baseline, so the underline never crosses the letters (D269). The same row the
+     *  SAP_TEXT_UNDERLINED effect draws at: a TrueType font's ascent minus descent minus one, a bitmap
+     *  font's last cell row. */
+    int sap_font_underline_row(const sap_font *font);
+
 #ifdef __cplusplus
 }
 #endif

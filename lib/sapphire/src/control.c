@@ -228,7 +228,8 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     int ux = 0, uw = 0;
                     sap_font_measure(font, text, (size_t)underline, &ux, NULL);
                     sap_font_measure(font, text + underline, 1, &uw, NULL);
-                    sap_draw_fill(s, (sap_rect){tx + ux, ty + font->height - 2, uw, 2}, theme->mnemonic);
+                    sap_draw_fill(s, (sap_rect){tx + ux, ty + sap_font_underline_row(font), uw, 1},
+                                  theme->mnemonic);
                 }
             }
 
@@ -531,15 +532,17 @@ void sap_menu_bar_draw(sap_surface *s, const sap_font *font, const sap_theme *th
             int    underline;
             size_t len = sap_label(title->text, text, sizeof(text), &underline);
 
-            sap_draw_text(s, font, r.x + 4, (mh - font->height) / 2, text, len, theme->text,
-                          (sap_colour){0, 0, 0, 0});
+            int ty = (mh - font->height) / 2;
+
+            sap_draw_text(s, font, r.x + 4, ty, text, len, theme->text, (sap_colour){0, 0, 0, 0});
 
             if(underline >= 0)
             {
                 int ux = 0, uw = 0;
                 sap_font_measure(font, text, (size_t)underline, &ux, NULL);
                 sap_font_measure(font, text + underline, 1, &uw, NULL);
-                sap_draw_fill(s, (sap_rect){r.x + 4 + ux, font->height - 2, uw, 2}, theme->mnemonic);
+                sap_draw_fill(s, (sap_rect){r.x + 4 + ux, ty + sap_font_underline_row(font), uw, 1},
+                              theme->mnemonic);
             }
         }
 
@@ -608,14 +611,16 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_them
 
             sap_colour fg = (item->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
 
-            sap_draw_text(s, font, x + 11, iy + (ih - font->height) / 2, text, n, fg, (sap_colour){0, 0, 0, 0});
+            int ty = iy + (ih - font->height) / 2;
+
+            sap_draw_text(s, font, x + 11, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
 
             if(underline >= 0)
             {
                 int ux = 0, uw = 0;
                 sap_font_measure(font, text, (size_t)underline, &ux, NULL);
                 sap_font_measure(font, text + underline, 1, &uw, NULL);
-                sap_draw_fill(s, (sap_rect){x + 11 + ux, iy + (ih - font->height) / 2 + font->height - 2, uw, 2},
+                sap_draw_fill(s, (sap_rect){x + 11 + ux, ty + sap_font_underline_row(font), uw, 1},
                               theme->mnemonic);
             }
 
