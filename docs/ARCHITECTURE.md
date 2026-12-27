@@ -13609,7 +13609,7 @@ repaint covers everything.
 
 ### D415: A menu bar's application-name title sits at the right end, separated
 
-2026-12-27. A menu bar title flagged SAP_OBJ_FLAG_RIGHT lays out in a right group anchored to the bar's
+2026-12-27. A menu bar title flagged SAP_OBJ_APP_MENU lays out in a right group anchored to the bar's
 right edge instead of in the left group that runs from the left edge as ever; the groups stay at least 8
 pixels apart, the right group shifting left only when the bar is too crowded to hold both. Hit-testing,
 drawing, the open title's invert and the pull-down's position all go through sap_menu_title_rect(), so
@@ -13622,7 +13622,7 @@ Help and the host's Accessories, instead of among them.
 2026-12-27. CPANEL.APP registered no menu bar, so while it ran the bar at the top of the screen was
 MAXVIEW's (front_bar_program() falls back to the eldest program that has one). It now builds a bar of its
 own in main.c's build_menu(), in calc's hand-built pattern, with every text from STRINGTABLE 1: a File menu
-with Exit, and the application-name title "&Control Panel" carrying SAP_OBJ_FLAG_RIGHT (D415), so it sits
+with Exit, and the application-name title "&Control Panel" carrying SAP_OBJ_APP_MENU (D415), so it sits
 at the bar's right end, separated, with Information... under it showing an about alert. Menu picks arrive
 as SAP_EVENT_MENU and dispatch on their command value, as calc does. The host chains its Accessories title
 into the bar, as it does for every program.

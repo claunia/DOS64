@@ -175,7 +175,7 @@ static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
 }
 
 /** Builds the bar's tree once, its texts from the string table. The application-name title carries
- *  SAP_OBJ_FLAG_RIGHT, so the host lays it out at the bar's right end, separated from File (D415). */
+ *  SAP_OBJ_APP_MENU, so the host lays it out at the bar's right end, separated from File (D415). */
 static void build_menu(sap_handle *h)
 {
     sap_rect desktop = sap_desktop_rect(h);
@@ -208,7 +208,7 @@ static void build_menu(sap_handle *h)
 
     memset(&menu_app_title, 0, sizeof(menu_app_title));
     menu_app_title.kind  = SAP_OBJ_BOX;
-    menu_app_title.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_RIGHT;
+    menu_app_title.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_APP_MENU;
     menu_app_title.text  = CP_STR(CP_STR_MENU_APP);
     menu_app_title.w     = 64;
     menu_app_title.h     = 17;

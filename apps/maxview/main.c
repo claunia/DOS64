@@ -119,7 +119,7 @@ static bool build_menu_tree(sap_handle *h)
         bare[k] = '\0';
 
         if(!strcmp(bare, "MAXVIEW"))
-            t->flags |= SAP_OBJ_FLAG_RIGHT;
+            t->flags |= SAP_OBJ_APP_MENU;
     }
 
     sap_menu_bar_set(h, menu_root);
