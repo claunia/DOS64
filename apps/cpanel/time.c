@@ -380,17 +380,20 @@ static int build_datetime(cp_time_state *state, sap_object *objs, int y)
         return 4;
     }
 
+    /* The six fields share one width and one gap, so both rows space them evenly (D436): 56 pixels wide —
+     *  the year's four digits and the six-character labels need the room — with a 10-pixel gap, from x 90,
+     *  right of the row's label. */
     static const struct
     {
         int label_id;
         int x, w;
     } names[CP_TIME_FIELD_COUNT] = {
-        {   CP_STR_TIME_DAY,  90, 40},
-        { CP_STR_TIME_MONTH, 140, 48},
-        {  CP_STR_TIME_YEAR, 190, 56},
-        {  CP_STR_TIME_HOUR,  90, 40},
-        {CP_STR_TIME_MINUTE, 140, 48},
-        {CP_STR_TIME_SECOND, 190, 48},
+        {   CP_STR_TIME_DAY,  90, 56},
+        { CP_STR_TIME_MONTH, 156, 56},
+        {  CP_STR_TIME_YEAR, 222, 56},
+        {  CP_STR_TIME_HOUR,  90, 56},
+        {CP_STR_TIME_MINUTE, 156, 56},
+        {CP_STR_TIME_SECOND, 222, 56},
     };
 
     cpanel_set_object(&objs[3], SAP_OBJ_TEXT, 0, y + 60, 80, 22, CP_STR(CP_STR_TIME_DATE_LABEL), 0, 0);

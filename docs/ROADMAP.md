@@ -3065,7 +3065,7 @@ into.
 - [x] Text labels do not wrap at the end of their container: a label longer than its object draws past the
       container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
       this reason)
-- [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
+- [x] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
       and month boxes differs from the month and year one (10 against 2 pixels), and the boxes' widths differ (40,
       48 and 56), the same in the hour, minute and second row; the fields should be equal in size and evenly spaced
 - [x] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
@@ -3124,6 +3124,14 @@ into.
 - [ ] The control panel's icon window has no keyboard navigation: the mouse alone reaches the categories, so
       they cannot be selected, opened or left from the keyboard; the arrows or Tab should move the selection
       between the icons and Enter open the selected category's dialog
+- [ ] Dialog title bars stop several pixels short of the dialog's border instead of reaching it: the title
+      strip's fill is inset from the frame, so the strip's ends leave a margin before the side borders; the
+      ViewMAX 2 captures (https://www.seasip.info/Gem/History/viewmax2.html) show the title bar running the
+      full width of the dialog up to its border
+- [ ] Dialogs paint their whole frame in the paper white of a standard window's content area: the ViewMAX 2
+      captures (https://www.seasip.info/Gem/History/viewmax2.html) show the dialog's face — the area around
+      the content and under the buttons — in a background of its own, different from standard windows'
+      white content, with the white content area inset inside it
 
 ## Backlog
 

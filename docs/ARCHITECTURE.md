@@ -13866,3 +13866,12 @@ is sap_draw_shadow, the half dither anchored at x+y even exactly as the referenc
 each window and dialog so it falls on what is beneath; the drag footprint and the dialog's save rect are
 grown to cover it. The gap, separator and information strip are clipped to the frame's interior so a window
 too small for its title, information line and content cannot paint over its own frame.
+
+### D436: The date/time tab's six fields share one width and one gap
+
+2026-12-27. The Time category's date/time tab laid its day, month and year fields out at x 90, 140 and 190
+with widths 40, 48 and 56 — gaps of 10 and 2 pixels and three different widths — and the hour, minute and
+second row repeated the unevenness. The six fields now share one width, 56 pixels (the year's four digits
+and the six-character labels need the room), and one gap, 10 pixels, both rows starting at x 90 right of
+the row's label, so the fields are equal in size and evenly spaced; each label sits under its field at the
+same x and width.
