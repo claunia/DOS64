@@ -3054,7 +3054,7 @@ into.
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
       environment and initialize it, so getenv() and the rest work
-- [ ] The dotted line separating some components stops drawing in the middle: visible in the file browser below the
+- [x] The dotted line separating some components stops drawing in the middle: visible in the file browser below the
       path field, where the separator draws only part of its width
 - [ ] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
       automatically when the number of items exceeds what the list's height shows, and disappear when they fit
