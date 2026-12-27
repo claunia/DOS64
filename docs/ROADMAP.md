@@ -3008,7 +3008,7 @@ into.
       lowest protection radio likewise run on behind their buttons row, as do the New Folder and Display by
       Wildcard dialogs' fields (the layouts come from the original hand-built dialogs, kept as-was when they
       moved into DIALOG resources)
-- [ ] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
+- [x] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
       the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
       kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
       likewise overlaps its "Bytes available" row
