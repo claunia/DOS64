@@ -13667,3 +13667,17 @@ TrueType font's text drawing never covered (its background leaves uncovered pixe
 showed through the [+]. draw_tree() now draws ViewMAX's structure, with the name column 40 pixels right of
 the level's indent (the box's 24 plus a 16-pixel dash) and tree_width() counting it; the [+] box's click
 zone is unchanged.
+
+### D420: Long text wraps instead of drawing past its container
+
+2026-12-27. Two places drew text past their container's edge: the host's window information strip drew its
+line as one unwrapped line, so a long line ran past the window's right edge (MAXVIEW's counts line in a
+narrow window); and a Sapphire TEXT object's label drew as one line past its object. Both now word-wrap
+with sap_text_wrap_next() (draw.c): lines break at spaces, a word wider than the line splits mid-word, and
+a wrapped line's leading spaces are dropped. The information strip grows to hold its wrapped lines:
+sap_window_info_height() measures it, the host keeps it in the window's info_h through sap_window_rewrap()
+at every information, size and zoom change, and sap_window_content() reserves it, so the content area
+below shrinks and the repaint's redraw broadcast puts every program's content right; the strip's text is
+clipped to the strip. A TEXT label wraps to its object's width, the block centered vertically as one line
+was, clipped to the object, its mnemonic underline following the character to its line. Button, check box
+and radio labels stay single-line.

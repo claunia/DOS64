@@ -22,6 +22,7 @@
  * lines, circles, ellipses, polygons and rounded boxes, in RGBA and indexed pixel formats.
  */
 
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -1502,6 +1503,73 @@ TEST(SapphireDrawEncoding, Utf8WorksOnProportionalFontsToo)
     end = sap_draw_text_ex(&u.s, &font, 2, 2, "A", 1, SAP_RED, none, &attr);
     EXPECT_EQ(end, 2);
     EXPECT_EQ(u.Count(SAP_RED), 0);
+}
+
+/** A fixed 8x8 font: every character an 8-pixel cell, so a line holds width / 8 characters. The glyph
+ *  store outlives the font. */
+static sap_font wrap_font(std::vector<uint8_t> &glyphs, sap_bitmap_font &bitmap)
+{
+    glyphs.assign(256 * 8, 0);
+    bitmap = sap_bitmap_font{8, glyphs.data()};
+    return sap_font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+}
+
+/** The lines a wrap of @p text to @p width pixels gives, as strings. */
+static std::vector<std::string> wrap_lines(const char *text, const sap_font *font, int width)
+{
+    std::vector<std::string> lines;
+    size_t                   pos = 0, off, len;
+
+    while(sap_text_wrap_next(text, font, width, &pos, &off, &len)) lines.emplace_back(text + off, len);
+
+    return lines;
+}
+
+TEST(SapphireDrawWrap, FitsOnOneLine)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    EXPECT_EQ(wrap_lines("abc", &font, 24), (std::vector<std::string>{"abc"}));
+    EXPECT_EQ(wrap_lines("abc def", &font, 56), (std::vector<std::string>{"abc def"}));
+}
+
+TEST(SapphireDrawWrap, BreaksAtSpaces)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    /* Eleven characters a line: the second word's last three characters do not fit. */
+    EXPECT_EQ(wrap_lines("aaaa aaaa aaaa", &font, 88), (std::vector<std::string>{"aaaa aaaa", "aaaa"}));
+}
+
+TEST(SapphireDrawWrap, SplitsAWordWiderThanTheLine)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    EXPECT_EQ(wrap_lines("abcdef", &font, 24), (std::vector<std::string>{"abc", "def"}));
+}
+
+TEST(SapphireDrawWrap, DropsLeadingSpacesOfWrappedLines)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    EXPECT_EQ(wrap_lines("aa  bb", &font, 24), (std::vector<std::string>{"aa", "bb"}));
+}
+
+TEST(SapphireDrawWrap, EmptyTextGivesNoLines)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    EXPECT_TRUE(wrap_lines("", &font, 24).empty());
 }
 
 }  // namespace

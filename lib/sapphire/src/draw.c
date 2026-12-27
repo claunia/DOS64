@@ -847,6 +847,69 @@ void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, 
     }
 }
 
+/* ----- Word wrap (D420). */
+
+bool sap_text_wrap_next(const char *text, const sap_font *font, int width, size_t *pos, size_t *off,
+                        size_t *len)
+{
+    if(!text || !font || !pos || !off || !len) return false;
+
+    size_t n = strlen(text), p = *pos;
+
+    if(p >= n) return false;
+
+    /* A wrapped line starts at its first word: leading spaces are dropped. */
+    while(p < n && text[p] == ' ') p++;
+
+    if(p >= n)
+    {
+        *pos = n;
+        return false;
+    }
+
+    size_t start = p, fit = p, space = (size_t)-1, i = p;
+
+    /* The longest prefix that fits, and the last space inside it. */
+    while(i < n)
+    {
+        int w = 0;
+        sap_font_measure(font, text + start, i + 1 - start, &w, NULL);
+
+        if(width > 0 && w > width) break;
+
+        fit = i + 1;
+        if(text[i] == ' ') space = i;
+        i++;
+    }
+
+    if(i >= n)
+    {
+        /* The rest fits on this line. */
+        *off = start;
+        *len = n - start;
+        *pos = n;
+        return true;
+    }
+
+    if(space != (size_t)-1 && space > start)
+    {
+        /* Break at the last space that fits; the next line starts after it. */
+        *off = start;
+        *len = space - start;
+        *pos = space + 1;
+    }
+    else
+    {
+        /* A word wider than the line splits mid-word; one character always goes, so this cannot loop. */
+        if(fit <= start) fit = start + 1;
+        *off   = start;
+        *len   = fit - start;
+        *pos   = fit;
+    }
+
+    return true;
+}
+
 void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground, sap_colour background)
 {
     draw_bits(s, x, y, b->width, b->height, b->mask, b->image, foreground, background, background.a == 0, 0, NULL);

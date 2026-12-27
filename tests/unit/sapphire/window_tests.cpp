@@ -21,6 +21,8 @@
  * @brief Unit tests for Sapphire's event queue: key events, mouse presses, releases, moves and double clicks.
  */
 
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include "sap_window.h"
@@ -1083,6 +1085,40 @@ TEST(SapphireWindow, IconSlotRect)
     sap_rect s17 = sap_icon_slot_rect(desk, 17, 32, 4, 4);
     EXPECT_EQ(s17.x, s0.x);
     EXPECT_EQ(s17.y, s0.y - 36);
+}
+
+TEST(SapphireWindow, InfoStripHeightWrapsToTheWindowWidth)
+{
+    /* A fixed 8x8 font: every character an 8-pixel cell. */
+    std::vector<uint8_t> glyphs(256 * 8, 0);
+    sap_bitmap_font      bitmap{8, glyphs.data()};
+    sap_font             font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+
+    sap_window *w = sap_window_create((sap_rect){0, 0, 100, 100}, "t");
+    ASSERT_NE(w, nullptr);
+
+    /* No line: no strip. */
+    EXPECT_EQ(sap_window_info_height(w, &font), 0);
+
+    /* One short line: the strip's own height. */
+    sap_window_set_info(w, "abc");
+    EXPECT_EQ(sap_window_info_height(w, &font), SAP_WIN_BOX);
+
+    /* The inner width is 100 - 2 borders - 4 margins = 94 pixels, eleven characters: two lines. */
+    sap_window_set_info(w, "aaaa aaaa aaaa");
+    EXPECT_EQ(sap_window_info_height(w, &font), 2 * 8 + (SAP_WIN_BOX - 8));
+
+    /* The content area starts below the wrapped strip, once the host has stored its height. */
+    sap_window_rewrap(w, &font);
+    sap_rect c = sap_window_content(w);
+    EXPECT_EQ(c.y, SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + 2 * 8 + (SAP_WIN_BOX - 8) + 1);
+
+    /* Clearing the line gives the content its height back. */
+    sap_window_set_info(w, NULL);
+    sap_window_rewrap(w, &font);
+    EXPECT_EQ(sap_window_content(w).y, SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER);
+
+    sap_window_destroy(w);
 }
 
 }  // namespace

@@ -218,25 +218,71 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 char   text[256];
                 int    underline;
                 size_t n = sap_label(obj->text, text, sizeof(text), &underline);
-                int    tx = ax;
 
                 if(obj->kind == SAP_OBJ_BUTTON)
                 {
-                    int tw = 0;
+                    /* A button's label stays one centered line. */
+                    int tw = 0, tx = ax;
                     sap_font_measure(font, text, n, &tw, NULL);
                     tx = ax + (obj->w - tw) / 2;
                     if(tx < ax) tx = ax;
+
+                    sap_draw_text(s, font, tx, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
+
+                    if(underline >= 0)
+                    {
+                        int ux = 0, uw = 0;
+                        sap_font_measure(font, text, (size_t)underline, &ux, NULL);
+                        sap_font_measure(font, text + underline, 1, &uw, NULL);
+                        sap_draw_fill(s, (sap_rect){tx + ux, ty + sap_font_underline_row(font), uw, 1},
+                                      theme->mnemonic);
+                    }
                 }
-
-                sap_draw_text(s, font, tx, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
-
-                if(underline >= 0)
+                else
                 {
-                    int ux = 0, uw = 0;
-                    sap_font_measure(font, text, (size_t)underline, &ux, NULL);
-                    sap_font_measure(font, text + underline, 1, &uw, NULL);
-                    sap_draw_fill(s, (sap_rect){tx + ux, ty + sap_font_underline_row(font), uw, 1},
-                                  theme->mnemonic);
+                    /* A text label word-wraps to its object's width and continues on the next line
+                     * (D420), the block centered vertically as one line was, clipped to the object so it
+                     * never draws past the container's edge. */
+                    int width = obj->w;
+
+                    if(width < 1) width = 1;
+
+                    int    lines = 0;
+                    size_t pos = 0, off, len;
+
+                    while(sap_text_wrap_next(text, font, width, &pos, &off, &len)) lines++;
+
+                    if(lines < 1) lines = 1;
+
+                    int ty0 = ay + (obj->h - lines * font->height) / 2;
+
+                    if(ty0 < ay) ty0 = ay;
+
+                    sap_rect save = s->clip;
+                    s->clip = sap_rect_intersect((sap_rect){ax, ay, obj->w, obj->h}, save);
+
+                    pos   = 0;
+                    int i = 0;
+
+                    while(sap_text_wrap_next(text, font, width, &pos, &off, &len))
+                    {
+                        int ly = ty0 + i * font->height;
+
+                        sap_draw_text(s, font, ax, ly, text + off, len, fg, (sap_colour){0, 0, 0, 0});
+
+                        if(underline >= 0 && (size_t)underline >= off && (size_t)underline < off + len)
+                        {
+                            int ux = 0, uw = 0;
+                            sap_font_measure(font, text + off, (size_t)underline - off, &ux, NULL);
+                            sap_font_measure(font, text + underline, 1, &uw, NULL);
+                            sap_draw_fill(s, (sap_rect){ax + ux, ly + sap_font_underline_row(font), uw, 1},
+                                          theme->mnemonic);
+                        }
+
+                        i++;
+                    }
+
+                    s->clip = save;
                 }
             }
 

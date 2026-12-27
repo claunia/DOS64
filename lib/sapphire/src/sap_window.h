@@ -169,6 +169,14 @@ extern "C"
     /** Where a window shows its contents, in the window's coordinates. */
     sap_rect sap_window_content(const sap_window *w);
 
+    /** The height the information strip needs for the window's line in @p font, wrapped to the window's
+     *  width (D420); 0 when there is no line. The host stores it in the window's info_h. */
+    int sap_window_info_height(const sap_window *w, const sap_font *font);
+
+    /** Recomputes the window's information strip height for @p font and its current width (D420), storing
+     *  it for sap_window_content(). */
+    void sap_window_rewrap(sap_window *w, const sap_font *font);
+
     /** The part of a window at @p x, @p y, in the window's coordinates. */
     sap_window_part sap_window_part_at(const sap_window *w, int x, int y);
 

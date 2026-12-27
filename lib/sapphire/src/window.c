@@ -26,6 +26,8 @@ struct sap_window
     sap_rect      r;
     char         *title;
     char         *info;
+    int           info_h;  ///< The information strip's height in pixels, its line wrapped (D420); 0 when
+                           ///< there is no line. The host keeps it current with the font and the width.
     bool          visible;
     bool          close, size;
     bool          full, min;  ///< The maximize and minimize boxes, beside the close box (D407).
@@ -258,8 +260,14 @@ sap_rect sap_window_content(const sap_window *w)
     if(w->iconified) return r;
 
     /* As MAXVIEW's ui_window_content: the title bar above, the information line under it when there is one,
-     * the vertical scroll bar on the right when there is one, the horizontal one below. */
-    int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + (w->info ? SAP_WIN_BOX + 1 : 0);
+     * the vertical scroll bar on the right when there is one, the horizontal one below. The information
+     * strip's height is its line wrapped to the window's width (D420), which the host keeps in info_h; one
+     * line is assumed until it is first measured. */
+    int ih = w->info_h;
+
+    if(w->info && ih <= 0) ih = SAP_WIN_BOX;
+
+    int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + ih + (ih ? 1 : 0);
     int right  = w->vbar ? SAP_WIN_BOX : 0;
     int bottom = w->hbar ? SAP_WIN_BOX : 0;
 
@@ -272,6 +280,42 @@ sap_rect sap_window_content(const sap_window *w)
     if(r.h < 0) r.h = 0;
 
     return r;
+}
+
+/** The height the information strip needs for @p w's line in @p font: the line word-wrapped to the
+ *  window's inner width, each wrapped line a font line high, with the strip's padding kept (D420). Returns
+ *  0 when the window has no information line. The host stores this in the window's info_h. */
+int sap_window_info_height(const sap_window *w, const sap_font *font)
+{
+    if(!w || !w->info || !font) return 0;
+
+    /* The text starts 2 pixels into the strip and keeps 2 pixels clear of its right edge. */
+    int width = w->r.w - 2 * SAP_WIN_BORDER - 4;
+
+    if(width < 1) width = 1;
+
+    int    lines = 0;
+    size_t pos = 0, off, len;
+
+    while(sap_text_wrap_next(w->info, font, width, &pos, &off, &len)) lines++;
+
+    if(lines < 1) lines = 1;
+
+    int pad = SAP_WIN_BOX - font->height;
+
+    if(pad < 0) pad = 0;
+
+    return lines * font->height + pad;
+}
+
+/** Recomputes the window's information strip height for @p font and its current width (D420), storing it
+ *  in info_h for sap_window_content(). The host calls this whenever the line, the width or the font can
+ *  have changed, before the repaint that broadcasts the redraw. */
+void sap_window_rewrap(sap_window *w, const sap_font *font)
+{
+    if(!w) return;
+
+    w->info_h = sap_window_info_height(w, font);
 }
 
 /** The vertical scroll bar's track, between its arrows, in the window's coordinates. */
@@ -747,16 +791,45 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
         sap_surface_unclip(s);
     }
 
-    /* The information line. */
+    /* The information line, its text word-wrapped to the window's width (D420): the strip grows to hold
+     * the wrapped lines, and the content area below shrinks by the same (sap_window_content). */
     sap_rect c = sap_window_content(w);
 
     if(w->info && font)
     {
-        sap_rect info = {r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER,
-                         SAP_WIN_BOX};
+        int h = sap_window_info_height(w, font);
+
+        sap_rect info = sap_rect_intersect(
+            (sap_rect){r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, h},
+            r);
+
         sap_draw_pattern_fill(s, info, &theme->info_pattern, theme->info_fg, theme->info_bg);
-        sap_draw_text(s, font, info.x + 2, info.y + (SAP_WIN_BOX - font->height) / 2, w->info, strlen(w->info),
-                      theme->text, (sap_colour){0, 0, 0, 0});
+
+        int width = info.w - 4;
+
+        if(width < 1) width = 1;
+
+        int pad = SAP_WIN_BOX - font->height;
+
+        if(pad < 0) pad = 0;
+
+        /* The wrapped lines, vertically centered in the strip as one line was. */
+        int    ty  = info.y + pad / 2;
+        size_t pos = 0, off, len;
+        int    i   = 0;
+
+        /* Clipped to the strip, so the text never draws over the content below. */
+        sap_rect save = s->clip;
+        s->clip = sap_rect_intersect(info, save);
+
+        while(sap_text_wrap_next(w->info, font, width, &pos, &off, &len))
+        {
+            sap_draw_text(s, font, info.x + 2, ty + i * font->height, w->info + off, len, theme->text,
+                          (sap_colour){0, 0, 0, 0});
+            i++;
+        }
+
+        s->clip = save;
     }
 
     /* The vertical scroll bar. */

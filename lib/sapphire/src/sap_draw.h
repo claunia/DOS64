@@ -171,6 +171,13 @@ extern "C"
     void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, int *w, int *h,
                              const sap_text_attr *attr);
 
+    /** Advances a word wrap of @p text to @p width pixels in @p font (D420): sets @p off and @p len to the
+     *  next line's byte offset and length in @p text, @p pos past it, and returns true; returns false when
+     *  the text is exhausted. Lines break at spaces, a word wider than the line splits mid-word, and a
+     *  wrapped line's leading spaces are dropped. @p pos starts at 0. */
+    bool sap_text_wrap_next(const char *text, const sap_font *font, int width, size_t *pos, size_t *off,
+                            size_t *len);
+
     /** Draws a bitmap with its top left at @p x, @p y. */
     void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground,
                          sap_colour background);

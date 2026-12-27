@@ -2417,6 +2417,7 @@ static bool window_event(host_program *p, const sap_event *e)
 
             case 0x6C00:  /* Alt+F5: zoom. */
                 sap_window_zoom(top);
+                sap_window_rewrap(top, &p->default_font);
                 wobble_start(p, top);
                 draw_desktop(p);
                 queue_window_event(p, SAP_EVENT_SIZED, top, (sap_rect){0, 0, 0, 0});
@@ -2437,7 +2438,10 @@ static bool window_event(host_program *p, const sap_event *e)
                 if(e->key == 0x9D00) dx = step;
 
                 if(e->modifiers & SAP_MOD_SHIFT)
+                {
                     sap_window_size(top, r.w + dx, r.h + dy);
+                    sap_window_rewrap(top, &p->default_font);
+                }
                 else
                     sap_window_move(top, r.x + dx, r.y + dy);
 
@@ -2477,6 +2481,7 @@ static bool window_event(host_program *p, const sap_event *e)
             if(nw < 64) nw = 64;
             if(nh < 48) nh = 48;
             sap_window_size(p->drag_window, nw, nh);
+            sap_window_rewrap(p->drag_window, &p->default_font);
             draw_desktop(p);
         }
         else if(p->drag_part == SAP_PART_VSLIDER || p->drag_part == SAP_PART_HSLIDER)
@@ -2579,6 +2584,7 @@ static bool window_event(host_program *p, const sap_event *e)
         case SAP_PART_FULL:
             /* The maximize box (D407): what Alt+F5 does — over the whole desktop, and back. */
             sap_window_zoom(w);
+            sap_window_rewrap(w, &p->default_font);
             wobble_start(p, w);
             draw_desktop(p);
             queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
@@ -3448,6 +3454,7 @@ void host_window_size(host_program *p, void *w, int width, int height)
     if(!w) return;
 
     sap_window_size((sap_window *)w, width, height);
+    sap_window_rewrap((sap_window *)w, &p->default_font);
 
     /* Repaints at the new size and asks every program to redraw its own (D253). */
     draw_desktop(p);
@@ -3479,6 +3486,7 @@ void host_window_set_info(host_program *p, void *w, const char *info)
     if((old == NULL) != (info == NULL) || (old && info && strcmp(old, info) != 0))
     {
         sap_window_set_info((sap_window *)w, info);
+        sap_window_rewrap((sap_window *)w, &p->default_font);
         draw_desktop(p);
     }
 }
@@ -3522,6 +3530,7 @@ void host_window_zoom(host_program *p, void *w)
     if(!w) return;
 
     sap_window_zoom((sap_window *)w);
+    sap_window_rewrap((sap_window *)w, &p->default_font);
     draw_desktop(p);
     queue_window_event(p, SAP_EVENT_SIZED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
 }
