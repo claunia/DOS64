@@ -3108,7 +3108,7 @@ into.
       the same 3D treatment the windows and dialogs got
 - [ ] Window and dialog titles are surrounded above and below by the title bar's pattern: the title should
       reside in a completely white square, with no pattern showing above or below it
-- [ ] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
+- [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
       list bars share the arrow drawing, so both are affected)
 
 ## Backlog
