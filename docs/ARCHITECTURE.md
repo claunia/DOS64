@@ -13789,3 +13789,14 @@ highlight keep to the width beside the bar, the text clipped to it, and a paint 
 reduced width. Clicks on the bar go through sap_vscrollbar_part_at() and sap_scroll_step(), the same
 helpers a window's bar uses: the arrows step one line, the track pages; the slider does not drag on a
 click. The host's static list_line_count() is replaced by the shared sap_list_line_count().
+
+### D431: A secret field flag masks a field's text with a star per character
+
+2026-12-27. Sapphire's fields had no way to hide what is typed, so the control panel's Wi-Fi passphrase
+and the disk security Master and User Keys showed as typed while editing. A new object flag,
+SAP_OBJ_FLAG_SECRET (0x200, defined in both the host's sap_control.h and the SDK's control.h), marks a
+field secret: the field's drawing in control.c then shows one star per character, as CONFIGURE does, and
+never the text, with the focus cursor bar placed after the stars the cursor has passed. Editing is
+unchanged — the sap_field keeps the real text, only the drawing masks it. CPANEL sets the flag on the
+Wi-Fi passphrase field (network.c) and on the disk security Master Key and the four New/Again Master and
+User Key fields (disks.c); every other field keeps its plain text.

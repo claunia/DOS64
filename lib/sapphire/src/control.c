@@ -386,14 +386,29 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 const sap_field *f = (const sap_field *)obj->value;
                 int ty = ay + (obj->h - font->height) / 2;
                 if(ty < ay + 1) ty = ay + 1;
-                sap_draw_text(s, font, ax + 2, ty, f->text, (size_t)f->length, theme->text,
+
+                /* A secret field shows a star per character, as CONFIGURE does, and never its text (D431). */
+                char         stars[sizeof(f->text)];
+                const char  *shown = f->text;
+                int          shown_len = f->length;
+
+                if(obj->flags & SAP_OBJ_FLAG_SECRET)
+                {
+                    int n = f->length < (int)sizeof(stars) ? f->length : (int)sizeof(stars);
+                    memset(stars, '*', (size_t)n);
+                    shown     = stars;
+                    shown_len = n;
+                }
+
+                sap_draw_text(s, font, ax + 2, ty, shown, (size_t)shown_len, theme->text,
                               (sap_colour){0, 0, 0, 0});
 
                 /* The cursor, when the field has the focus: a bar after the characters before it. */
                 if(obj->state & SAP_OBJ_STATE_FOCUSED)
                 {
                     int cx = 0;
-                    sap_font_measure(font, f->text, (size_t)f->cursor, &cx, NULL);
+                    int cursor = f->cursor < shown_len ? f->cursor : shown_len;
+                    sap_font_measure(font, shown, (size_t)cursor, &cx, NULL);
                     sap_draw_vline(s, ax + 2 + cx, ty, font->height, theme->text);
                 }
             }

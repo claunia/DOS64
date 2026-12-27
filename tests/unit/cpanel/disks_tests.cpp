@@ -666,7 +666,10 @@ TEST_F(DisksTest, ConditionalTabsShowNotes)
     disks_state.security = CP_DISK_SECURITY_ON;
     EXPECT_EQ(build(CP_DISK_TAB_MASTER, objs), 5);
     EXPECT_EQ(objs[4].kind, SAP_OBJ_FIELD);
+    EXPECT_TRUE(objs[4].flags & SAP_OBJ_FLAG_SECRET);  // The Master Key is never shown as typed (D431).
     EXPECT_EQ(build(CP_DISK_TAB_KEYS, objs), 11);
+    for(int i = 0; i < 4; i++)
+        EXPECT_TRUE(objs[4 + i * 2].flags & SAP_OBJ_FLAG_SECRET);  // The keys are never shown as typed (D431).
     EXPECT_EQ(build(CP_DISK_TAB_SECURITY, objs), 7);  // security on: three radios
 }
 

@@ -58,6 +58,7 @@ extern "C"
 #define SAP_OBJ_FLAG_FOCUS_FIRST  0x40
 #define SAP_OBJ_FLAG_SEPARATOR    0x80
 #define SAP_OBJ_APP_MENU          0x100  /* The application-name menu title, laid out at the right end (D415). */
+#define SAP_OBJ_FLAG_SECRET       0x200  /* A field that shows a star per character, never its text (D431). */
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01

@@ -454,6 +454,8 @@ TEST_F(NetworkTest, WifiNetworksAreListedAndEdited)
     EXPECT_NE(strstr(network_state.wifi_list_text, "Claunia.com"), nullptr);
     EXPECT_NE(strstr(network_state.wifi_list_text, "passphrase"), nullptr);
     EXPECT_NE(strstr(network_state.wifi_list_text, "open network"), nullptr);
+    EXPECT_TRUE(objs[11].flags & SAP_OBJ_FLAG_SECRET);   // The passphrase is never shown as typed (D431).
+    EXPECT_FALSE(objs[9].flags & SAP_OBJ_FLAG_SECRET);   // The network name is not secret.
 
     // Add appends a network and clears the fields.
     strcpy(network_state.wifi_name, "Home");

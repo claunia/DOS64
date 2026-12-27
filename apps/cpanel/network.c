@@ -27,7 +27,7 @@
  * section of its own, named by Bind, and the options of a section this category does not ask for are kept. With
  * every card on DHCP and nothing else, NET.CFG needs no section. The Wi-Fi tab edits the networks of NET.CFG's
  * first Wi-Fi section without Bind through lib/wificfg, in their order, which is the order they are tried in; its
- * passphrase field shows the text as typed, which Sapphire's fields cannot mask, and is cleared as soon as the
+ * passphrase field is secret, a star per character as CONFIGURE shows (D431), and is cleared as soon as the
  * network is added. The client is SMB.IFS's IFS= line of CONFIG.SYS, which takes the place of an old DEVICE= line
  * of SMB.SYS; the server is SERVER in AUTOEXEC.BAT. OK validates only what it writes, and the old files are kept
  * as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK.
@@ -459,7 +459,7 @@ static int build_wifi(cp_network_state *state, sap_object *objs, int y)
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
     cpanel_set_object(&objs[10], SAP_OBJ_TEXT, 0, y + 248, 110, 22, CP_STR(CP_STR_NET_WIFI_PASS), 0, 0);
     cpanel_set_object(&objs[11], SAP_OBJ_FIELD, 115, y + 248, 225, 22, NULL, (uintptr_t)&state->wifi_pass_field,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
+                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE | SAP_OBJ_FLAG_SECRET);
     cpanel_set_object(&objs[12], SAP_OBJ_BUTTON, 350, y + 248, 90, 22, CP_STR(CP_STR_NET_ADD), CP_NET_CMD_ADD,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 

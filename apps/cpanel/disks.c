@@ -28,8 +28,8 @@
  * can give each drive its own, which is kept until the choice here changes. MIRROR and XDF are commands of
  * AUTOEXEC.BAT, XDF offered only when the computer has a floppy controller's drive. Disk security's keys are set as
  * soon as OK is pressed, before any file is written, as CONFIGURE does it: when the action fails, no file is
- * written, as the files may count on it. Its key fields show the keys as typed, which Sapphire's fields cannot
- * hide, and are wiped once OK has passed validation. LOGIN in CONFIG.SYS asks for the User Key at each start while
+ * written, as the files may count on it. Its key fields are secret, a star per character as CONFIGURE shows
+ * (D431), and are wiped once OK has passed validation. LOGIN in CONFIG.SYS asks for the User Key at each start while
  * security is on.
  */
 
@@ -443,6 +443,7 @@ static int build_master(cp_disks_state *state, sap_object *objs, int y)
     if(!state->secured || state->security == CP_DISK_SECURITY_KEEP) return build_note(objs, y, CP_STR_DISK_NO_MASTER);
 
     build_row(objs, 3, y + 64, CP_STR_DISK_MASTER_LABEL, &state->fields[CP_DISK_FIELD_MASTER]);
+    objs[4].flags |= SAP_OBJ_FLAG_SECRET;  /* The Master Key is never shown as typed (D431). */
     return 5;
 }
 
@@ -454,7 +455,10 @@ static int build_keys(cp_disks_state *state, sap_object *objs, int y)
     if(state->security != CP_DISK_SECURITY_ON) return build_note(objs, y, CP_STR_DISK_NO_KEYS);
 
     for(int i = 0; i < 4; i++)
+    {
         build_row(objs, 3 + i * 2, y + 64 + i * 30, labels[i], &state->fields[CP_DISK_FIELD_NEW_MASTER + i]);
+        objs[4 + i * 2].flags |= SAP_OBJ_FLAG_SECRET;  /* The keys are never shown as typed (D431). */
+    }
 
     return 11;
 }

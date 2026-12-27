@@ -1224,4 +1224,67 @@ TEST(SapphireControl, VScrollBarPartAt)
     EXPECT_EQ(sap_vscrollbar_part_at(bar, scrolled, 40), SAP_PART_VSLIDER);
 }
 
+TEST(SapphireTreeDraw, SecretFieldDrawsStarsNotText)
+{
+    /* A secret field shows a star per character, as CONFIGURE does, and never its text (D431). The test
+     *  font draws 'A' and '*' as filled blocks and 'B' as blank, so the text "BA" would leave the first
+     *  cell empty while two stars fill both. Field at (4,4) 40x20: the text starts at x 6, row 6, in
+     *  8-pixel cells, and the focused cursor bar follows the last star. */
+    DrawSurface t;
+
+    for(int row = 0; row < 16; row++) t.tf.data['*' * 16 + row] = 0xFF;
+
+    sap_field field;
+    sap_field_set(&field, "BA", 80);
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 64; root.h = 48;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_FIELD;
+    obj.x = 4; obj.y = 4; obj.w = 40; obj.h = 20;
+    obj.value = (uintptr_t)&field;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE | SAP_OBJ_FLAG_SECRET;
+    obj.state = SAP_OBJ_STATE_FOCUSED;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
+
+    EXPECT_EQ(t.At(10, 12), t.theme.text);   /* The first star, where 'B' would leave paper. */
+    EXPECT_EQ(t.At(20, 12), t.theme.text);   /* The second star. */
+    EXPECT_EQ(t.At(22, 12), t.theme.text);   /* The cursor bar after both stars. */
+    EXPECT_EQ(t.At(23, 12), t.theme.paper);  /* The bar is one pixel wide. */
+}
+
+TEST(SapphireTreeDraw, PlainFieldDrawsItsText)
+{
+    /* The same field without the secret flag draws its text: "BA" leaves the first cell blank and fills
+     *  the second with 'A' (D431). */
+    DrawSurface t;
+
+    sap_field field;
+    sap_field_set(&field, "BA", 80);
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 64; root.h = 48;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_FIELD;
+    obj.x = 4; obj.y = 4; obj.w = 40; obj.h = 20;
+    obj.value = (uintptr_t)&field;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
+
+    EXPECT_EQ(t.At(10, 12), t.theme.paper);  /* 'B' is blank in the test font. */
+    EXPECT_EQ(t.At(20, 12), t.theme.text);   /* 'A' is a filled block. */
+}
+
 } // namespace
