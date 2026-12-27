@@ -143,4 +143,86 @@ TEST_F(Groups, FormatsAShortcutAsItsKeyValue)
     EXPECT_STREQ(out, "Control Panel|C:\\DOS64\\SAPPHIRE\\CPANEL.APP");
 }
 
+TEST_F(Groups, AddsGroupsUpToTheLimit)
+{
+    group_list l{};
+
+    EXPECT_EQ(groups_add(&l, "Games"), &l.list[0]);
+    EXPECT_EQ(l.count, 1);
+    EXPECT_STREQ(l.list[0].name, "Games");
+    EXPECT_EQ(l.list[0].count, 0);
+
+    EXPECT_EQ(groups_add(&l, "Tools"), &l.list[1]);
+    EXPECT_EQ(l.count, 2);
+
+    /* An empty name, a duplicate any case, and a full list are refused. */
+    EXPECT_EQ(groups_add(&l, ""), nullptr);
+    EXPECT_EQ(groups_add(&l, "games"), nullptr);
+    EXPECT_EQ(l.count, 2);
+
+    l.count = GROUPS_MAX;
+    EXPECT_EQ(groups_add(&l, "One more"), nullptr);
+}
+
+TEST_F(Groups, RemovesAGroupShiftingTheOnesAfterIt)
+{
+    group_list l{};
+
+    groups_add(&l, "One");
+    groups_add(&l, "Two");
+    groups_add(&l, "Three");
+    groups_add_shortcut(&l.list[1], "T", "C:\\T.EXE");
+
+    EXPECT_TRUE(groups_remove(&l, 0));
+    ASSERT_EQ(l.count, 2);
+    EXPECT_STREQ(l.list[0].name, "Two");
+    EXPECT_STREQ(l.list[1].name, "Three");
+    ASSERT_EQ(l.list[0].count, 1);
+    EXPECT_STREQ(l.list[0].shortcut[0].label, "T");
+    EXPECT_EQ(l.list[2].name[0], '\0');
+
+    EXPECT_FALSE(groups_remove(&l, 2));
+    EXPECT_FALSE(groups_remove(&l, -1));
+    EXPECT_EQ(l.count, 2);
+}
+
+TEST_F(Groups, RenamesAGroup)
+{
+    group_list l{};
+
+    groups_add(&l, "One");
+    groups_add(&l, "Two");
+
+    EXPECT_TRUE(groups_rename(&l, 0, "First"));
+    EXPECT_STREQ(l.list[0].name, "First");
+
+    /* The same name, another group's name any case, an empty name and a bad index are refused. */
+    EXPECT_TRUE(groups_rename(&l, 0, "First"));
+    EXPECT_FALSE(groups_rename(&l, 0, "two"));
+    EXPECT_FALSE(groups_rename(&l, 0, ""));
+    EXPECT_FALSE(groups_rename(&l, 5, "Nope"));
+    EXPECT_STREQ(l.list[0].name, "First");
+    EXPECT_STREQ(l.list[1].name, "Two");
+}
+
+TEST_F(Groups, RemovesAShortcutShiftingTheOnesAfterIt)
+{
+    group g{};
+
+    groups_add_shortcut(&g, "One", "C:\\ONE.EXE");
+    groups_add_shortcut(&g, "Two", "C:\\TWO.EXE");
+    groups_add_shortcut(&g, "Three", "C:\\THREE.EXE");
+
+    EXPECT_TRUE(groups_remove_shortcut(&g, 1));
+    ASSERT_EQ(g.count, 2);
+    EXPECT_STREQ(g.shortcut[0].label, "One");
+    EXPECT_STREQ(g.shortcut[1].label, "Three");
+    EXPECT_STREQ(g.shortcut[1].command, "C:\\THREE.EXE");
+    EXPECT_EQ(g.shortcut[2].label[0], '\0');
+
+    EXPECT_FALSE(groups_remove_shortcut(&g, 2));
+    EXPECT_FALSE(groups_remove_shortcut(&g, -1));
+    EXPECT_EQ(g.count, 2);
+}
+
 }  // namespace

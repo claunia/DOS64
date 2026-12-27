@@ -36,11 +36,11 @@ extern "C"
 {
 #endif
 
-#define GROUPS_MAX       16  ///< The most groups MAXVIEW keeps.
-#define GROUP_NAME       64  ///< Bytes of a group's name, UTF-8.
-#define GROUP_SHORTCUTS  64  ///< The most shortcuts a group holds.
-#define SHORTCUT_LABEL   64  ///< Bytes of a shortcut's label, UTF-8.
-#define SHORTCUT_COMMAND 512 ///< Bytes of a shortcut's command line.
+#define GROUPS_MAX       16   ///< The most groups MAXVIEW keeps.
+#define GROUP_NAME       64   ///< Bytes of a group's name, UTF-8.
+#define GROUP_SHORTCUTS  64   ///< The most shortcuts a group holds.
+#define SHORTCUT_LABEL   64   ///< Bytes of a shortcut's label, UTF-8.
+#define SHORTCUT_COMMAND 512  ///< Bytes of a shortcut's command line.
 
     /** A program shortcut: the label shown under its icon, and the command line that runs it. */
     typedef struct
@@ -70,8 +70,22 @@ extern "C"
     /** The group named @p name, letter case aside, or NULL. */
     group *groups_find(group_list *l, const char *name);
 
+    /** Adds a group named @p name, empty, at the end; NULL when the list is full, the name is empty, or a
+     *  group of that name is there already, letter case aside. */
+    group *groups_add(group_list *l, const char *name);
+
+    /** Removes the group at @p index, shifting the ones after it down; false when out of range. */
+    bool groups_remove(group_list *l, int index);
+
+    /** Renames the group at @p index; false when out of range, the name is empty, or another group has
+     *  that name, letter case aside. */
+    bool groups_rename(group_list *l, int index, const char *name);
+
     /** Adds a shortcut to @p g; false when it is full. */
     bool groups_add_shortcut(group *g, const char *label, const char *command);
+
+    /** Removes the shortcut at @p index from @p g, shifting the ones after it down; false when out of range. */
+    bool groups_remove_shortcut(group *g, int index);
 
     /**
      * Reads one key of a [GroupN] section: Name= sets the group's name, ShortcutM= adds its M-th

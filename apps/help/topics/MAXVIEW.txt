@@ -45,6 +45,8 @@ Tab goes from window to window, accessories too.
             preferences; Enter DOS commands starts <COMMAND>.
   View      Close, Resize, Refresh, Hide tree, Show as text or as icons,
             the Name, Type, Size and Date orders, and Wildcards.
+  Groups    New group and New shortcut, Rename group, Remove group and
+            Remove shortcut: the program groups, below.
   Help      Menus, Dialogs, Windows and Trees: the keys that work in each.
   MAXVIEW   Information: MAXVIEW's and DOS64's version.
   Accessories  The accessories <SAPPHIRE> found as it started, the
@@ -84,6 +86,29 @@ MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, every
 open window ([Window1] to [WindowN]) and the programs configured, in the
 layout of ViewMAX's VIEWMAX.INI. MAXVIEW reads it when it starts and
 restores the windows.
+.page Program groups
+MAXVIEW's program groups are Windows 3's Program Manager groups: each is
+a window of its own holding the shortcuts of the programs of its group,
+and a double-click or Enter on a shortcut runs its program, as the file
+manager does. At the first start there are two: Main, with the Control
+Panel, and Accessories, with the Calculator and the Clock.
+
+The Groups menu works on the groups and their shortcuts, and asks for a
+group's window when the active one is a folder's: New group opens a window
+for a group named as typed, Rename group gives the active group's window
+a new name, and Remove group takes the group and its window away, after a
+confirmation. New shortcut adds a shortcut to the active group, asking for
+its label and its command; Remove shortcut, or the Delete key with a
+shortcut in the selection frame, takes it away, after a confirmation.
+Icons dragged from a folder's window onto a group's window become
+shortcuts there too: each selected file gives one, named as it is shown,
+that runs it.
+
+Every change to the groups writes MAXVIEW.INI at once, as Windows 3's
+Program Manager wrote its own: there is no need to save. The groups are
+kept in [Group1] to [GroupN] sections, each with its Name key and a
+Shortcut key per shortcut, its label and its command separated by a
+vertical bar, and are read back when MAXVIEW starts.
 
 The colours are not MAXVIEW's own: the system theme, kept in SAPPHIRE.INI,
 is what every Sapphire program draws with (see <SAPPHIRE>).

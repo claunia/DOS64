@@ -134,6 +134,15 @@ BEGIN
 103 "Accessories" ; MV_STR_GROUP_ACCESSORIES
 104 "Calculator" ; MV_STR_SHORTCUT_CALCULATOR
 105 "Clock" ; MV_STR_SHORTCUT_CLOCK
+106 "Click a group's window first." ; MV_STR_SELECT_GROUP_WINDOW
+107 "A group named %.60s is there already." ; MV_STR_GROUP_EXISTS_FMT
+108 "MAXVIEW cannot keep more groups." ; MV_STR_TOO_MANY_GROUPS
+109 "This group cannot hold more shortcuts." ; MV_STR_GROUP_FULL
+110 "Remove the group %.60s and its shortcuts?" ; MV_STR_CONFIRM_REMOVE_GROUP_FMT
+111 "Remove the shortcut %.60s?" ; MV_STR_CONFIRM_REMOVE_SHORTCUT_FMT
+112 "&Yes|&No" ; MV_STR_BTN_YES_NO
+113 "The shortcut needs a label and a command." ; MV_STR_SHORTCUT_NEEDS_BOTH
+114 "This group has no shortcuts." ; MV_STR_GROUP_EMPTY
 END
 
 MENU 1
@@ -177,6 +186,14 @@ BEGIN
     "&Date order",25 ; CMD_DATE
     SEPARATOR
     "&Wildcards...",26 ; CMD_WILDCARDS
+"&Groups"
+    "&New group...",34 ; CMD_NEWGROUP
+    "New &shortcut...",35 ; CMD_NEWSHORTCUT
+    SEPARATOR
+    "&Rename group...",36 ; CMD_RENAMEGROUP
+    "Re&move group...",37 ; CMD_REMOVEGROUP
+    SEPARATOR
+    "Remove short&cut...",38 ; CMD_REMOVESHORTCUT
 "&Help"
     "&Menus...",27 ; CMD_HELP_MENUS
     "&Dialogs...",28 ; CMD_HELP_DIALOGS
@@ -539,6 +556,41 @@ BEGIN
     FIELD 16,12,220,20,12,"&Wildcards:",SELECTABLE
     BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New Group and Rename Group dialogs (Groups' New group and Rename group): the name field is found by
+; its kind and patched in, its maximum length (48) from the resource; Rename's starts with the current name.
+; The host does not draw a field's label, so a TEXT names it.
+DIALOG 122
+BEGIN
+    BOX 0,0,300,88,"New Group"
+    TEXT 16,8,0,16,"Name:"
+    FIELD 16,26,268,20,48,"&Name:",SELECTABLE
+    BUTTON 94,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 190,52,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 123
+BEGIN
+    BOX 0,0,300,88,"Rename Group"
+    TEXT 16,8,0,16,"Name:"
+    FIELD 16,26,268,20,48,"&Name:",SELECTABLE
+    BUTTON 94,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 190,52,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New Shortcut dialog (Groups' New shortcut): the label and command fields are found by their labels
+; and patched in, their maximum lengths (48 and 79) from the resource; TEXTs name them, as the host does
+; not draw a field's label.
+DIALOG 124
+BEGIN
+    BOX 0,0,470,120,"New Shortcut"
+    TEXT 16,8,0,16,"Label:"
+    FIELD 16,26,438,20,48,"&Label:",SELECTABLE
+    TEXT 16,50,0,16,"Command:"
+    FIELD 16,68,438,20,79,"&Command:",SELECTABLE
+    BUTTON 264,92,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 360,92,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The icons (D344): MAXVIEW's own drawings, the SVGs under icons/, each 32x32 and in true colour. Each

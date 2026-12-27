@@ -63,8 +63,8 @@
  * are commands.h's CMD_*, named in maxview.srs's trailing comments; maxview_menu_tests checks the two never
  * drift apart. */
 
-/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 54, 64 are given. */
-static sap_object  menu_objects[64];
+/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 63, 80 are given. */
+static sap_object  menu_objects[80];
 static sap_object *menu_root;
 
 /** The pull-down item with command @p command under the title at @p title_index, to change its state; NULL when
@@ -89,7 +89,7 @@ static sap_object *menu_item(int title_index, uintptr_t command)
  *  missing or corrupt. */
 static bool build_menu_tree(sap_handle *h)
 {
-    menu_root = sap_resource_menu(h, SAPP_MENU_1, menu_objects, 64);
+    menu_root = sap_resource_menu(h, SAPP_MENU_1, menu_objects, 80);
 
     if(!menu_root) return false;
 
@@ -315,6 +315,10 @@ static bool save_settings(ui *u)
     return fclose(f) == 0 && good;
 }
 
+/** Saves MAXVIEW.INI for the changes view.c makes to the groups, through the desktop's save_settings
+ *  callback (D402). */
+static bool save_view_settings(view *v) { return save_settings(v->u); }
+
 static void preferences(view *v)
 {
     ui        *u = v->u;
@@ -396,6 +400,11 @@ static bool dispatch_command(ui *u, int command)
         case CMD_CONFIGURE:    configure_application(&desktop); break;
         case CMD_CONTROLPANEL: run(NULL, MAXVIEW_CPANEL_COMMAND, false); break;
 
+        case CMD_NEWGROUP: case CMD_NEWSHORTCUT: case CMD_RENAMEGROUP:
+        case CMD_REMOVEGROUP: case CMD_REMOVESHORTCUT:
+            view_group_command(&desktop, command);
+            break;
+
         case CMD_OPEN: case CMD_SHOW: case CMD_FIND: case CMD_COPY:
         case CMD_DELETE: case CMD_INFO: case CMD_UNDELETE: case CMD_FORMAT:
         case CMD_DOS: case CMD_PASSWORD: case CMD_GLOBAL_PASSWORD:
@@ -447,6 +456,7 @@ int maxview_main(sap_handle *h)
 
     apps_defaults(&programs);
     view_init(&desktop, &u);
+    desktop.save_settings = save_view_settings;
     pw_init(&u);
     desktop.apps = &programs;
     find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");

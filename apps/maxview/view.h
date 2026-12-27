@@ -86,7 +86,9 @@ typedef struct
     int  double_click;  ///< 1 slow to 5 fast.
 } view_prefs;
 
-typedef struct
+typedef struct view view;  ///< The desktop, named so its own callbacks can take one.
+
+struct view
 {
     ui             *u;
     view_window     win[VIEW_MAX_WINDOWS];
@@ -101,13 +103,16 @@ typedef struct
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
+    /// Saves MAXVIEW.INI, called after every change to the groups so none needs a save command, as Windows
+    /// 3's Program Manager wrote its own (D402); main.c sets it. False when the write failed.
+    bool (*save_settings)(view *v);
     view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 
     /* The desktop's own icon, under the windows (D402). */
     sap_window *desk_sw;           ///< The plain window under all the others that carries it.
     bool        computer_selected; ///< The Computer icon is selected.
     sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
-} view;
+};
 
 /** What Save preferences keeps of a window. */
 typedef struct
@@ -147,6 +152,11 @@ bool view_event(view *v, const event *e);
 
 /** Carries out a View menu command. */
 void view_command(view *v, int command);
+
+/** Carries out a Groups menu command (New group, New shortcut, Rename group, Remove group, Remove
+ *  shortcut): the dialogs, the group windows they open and close, and the save of MAXVIEW.INI every
+ *  change makes at once through view's save_settings (D402). */
+void view_group_command(view *v, int command);
 
 /** Reads the open windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);

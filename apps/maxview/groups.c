@@ -44,10 +44,7 @@ static bool begins(const char *a, const char *b)
 }
 
 /** Whether @p a and @p b are the same text, letter case aside. */
-static bool same(const char *a, const char *b)
-{
-    return begins(a, b) && !a[strlen(b)];
-}
+static bool same(const char *a, const char *b) { return begins(a, b) && !a[strlen(b)]; }
 
 void groups_defaults(group_list *l)
 {
@@ -73,6 +70,38 @@ group *groups_find(group_list *l, const char *name)
     return NULL;
 }
 
+group *groups_add(group_list *l, const char *name)
+{
+    if(l->count >= GROUPS_MAX || !name[0] || groups_find(l, name)) return NULL;
+
+    group *g = &l->list[l->count++];
+
+    memset(g, 0, sizeof(*g));
+    snprintf(g->name, sizeof(g->name), "%s", name);
+    return g;
+}
+
+bool groups_remove(group_list *l, int index)
+{
+    if(index < 0 || index >= l->count) return false;
+
+    memmove(&l->list[index], &l->list[index + 1], (size_t)(l->count - index - 1) * sizeof(l->list[0]));
+    memset(&l->list[--l->count], 0, sizeof(l->list[0]));
+    return true;
+}
+
+bool groups_rename(group_list *l, int index, const char *name)
+{
+    if(index < 0 || index >= l->count || !name[0]) return false;
+
+    group *other = groups_find(l, name);
+
+    if(other && other != &l->list[index]) return false;
+
+    snprintf(l->list[index].name, sizeof(l->list[index].name), "%s", name);
+    return true;
+}
+
 bool groups_add_shortcut(group *g, const char *label, const char *command)
 {
     if(g->count >= GROUP_SHORTCUTS) return false;
@@ -84,34 +113,50 @@ bool groups_add_shortcut(group *g, const char *label, const char *command)
     return true;
 }
 
-/** The group a [GroupN] section's keys go to, growing the list to N; NULL when N is out of range. */
-static group *section_group(group_list *l, const char *section)
+bool groups_remove_shortcut(group *g, int index)
 {
-    if(!begins(section, "Group")) return NULL;
+    if(index < 0 || index >= g->count) return false;
 
-    const char *n = section + 5;
+    memmove(&g->shortcut[index], &g->shortcut[index + 1], (size_t)(g->count - index - 1) * sizeof(g->shortcut[0]));
+    memset(&g->shortcut[--g->count], 0, sizeof(g->shortcut[0]));
+    return true;
+}
+
+/** The 1-based number of a [GroupN] section, or 0 when @p section is not one in range. */
+static int section_index(const char *section)
+{
+    if(!begins(section, "Group")) return 0;
+
+    const char *n     = section + 5;
     int         index = 0;
 
-    if(!isdigit((unsigned char)*n)) return NULL;
+    if(!isdigit((unsigned char)*n)) return 0;
 
     while(isdigit((unsigned char)*n)) index = index * 10 + (*n++ - '0');
 
-    if(*n || index < 1 || index > GROUPS_MAX) return NULL;
+    if(*n || index < 1 || index > GROUPS_MAX) return 0;
 
+    return index;
+}
+
+/** Grows the list to @p index sections, emptying the new slots. */
+static void grow_to(group_list *l, int index)
+{
     while(l->count < index) memset(&l->list[l->count++], 0, sizeof(l->list[0]));
-
-    return &l->list[index - 1];
 }
 
 bool groups_parse_key(group_list *l, const char *section, const char *key, const char *value)
 {
-    group *g = section_group(l, section);
+    int index = section_index(section);
 
-    if(!g) return false;
+    if(!index) return false;
 
+    /* The key and the value are checked before the list grows to the section, so a key that is not the
+     * group's leaves no empty group behind. */
     if(same(key, "Name"))
     {
-        snprintf(g->name, sizeof(g->name), "%s", value);
+        grow_to(l, index);
+        snprintf(l->list[index - 1].name, sizeof(l->list[index - 1].name), "%s", value);
         return true;
     }
 
@@ -134,10 +179,9 @@ bool groups_parse_key(group_list *l, const char *section, const char *key, const
 
     snprintf(label, sizeof(label), "%.*s", (int)(bar - value), value);
 
-    return groups_add_shortcut(g, label, bar + 1);
+    grow_to(l, index);
+    return groups_add_shortcut(&l->list[index - 1], label, bar + 1);
 }
 
 void groups_format_shortcut(const group_shortcut *s, char *out, size_t size)
-{
-    snprintf(out, size, "%s|%s", s->label, s->command);
-}
+{ snprintf(out, size, "%s|%s", s->label, s->command); }

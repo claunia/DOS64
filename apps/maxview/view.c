@@ -82,6 +82,7 @@
 #define KEY_MINUS     0x4A2D
 #define KEY_BACKSPACE 0x0E08
 #define KEY_CTRL_N    0x310E
+#define KEY_DELETE    0x5300
 
 static void present(view *v, sap_rect r)
 {
@@ -228,6 +229,9 @@ static grid contents_grid(sap_rect area, const contents *c);
 static int  tree_width(const view_window *w);
 static void close_level(view_window *w);
 static void draw_desktop_icons(view *v);
+static void remove_shortcut_at(view *v, int i);
+static int  drop_group_window(view *v, int x, int y);
+static void drag_add_shortcuts(view *v, int i);
 
 /** The title and the information line of window @p i, as its panes show them. */
 static void title_info(view *v, int i, char *title, size_t title_size, char *info, size_t info_size)
@@ -1384,6 +1388,7 @@ static bool group_key(view *v, view_window *w, const event *e)
         case KEY_ENTER:
             if(f < grp->count && v->run) v->run(NULL, grp->shortcut[f].command, false);
             return true;
+        case KEY_DELETE: remove_shortcut_at(v, v->active); return true;
     }
 
     return false;
@@ -1567,6 +1572,15 @@ static bool drag(view *v, int x0, int y0)
     while(e.kind != EVENT_RELEASE);
 
     dos64_mouse_graphics_cursor(0, 0, arrow_pointer);
+
+    /* Dropped on a group's window, the selected files become its shortcuts, not copies (D402). */
+    int gi = drop_group_window(v, e.x, e.y);
+
+    if(gi >= 0)
+    {
+        drag_add_shortcuts(v, gi);
+        return true;
+    }
 
     char target[VIEW_PATH];
 
@@ -1878,6 +1892,352 @@ void view_command(view *v, int command)
     }
 
     view_draw(v);
+}
+
+// ----- The Groups menu's commands
+
+/** The group the active window shows, or -1 when it is a folder or the drives; the commands that need a
+ *  group window alert when @p alert and there is none. */
+static int active_group(view *v, bool alert)
+{
+    int g = v->win[v->active].group;
+
+    if(g < 0 && alert)
+        sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, MV_STR(MV_STR_SELECT_GROUP_WINDOW), MV_STR(MV_STR_BTN_OK), 0);
+
+    return g;
+}
+
+/** Asks for a group's name with the dialog at @p dlg (maxview.srs's DIALOG 122 or 123, D344), starting
+ *  with @p initial; false when cancelled or left empty. The name goes to @p out. */
+static bool group_name_dialog(view *v, int dlg, const char *initial, char *out, size_t size)
+{
+    static sap_object objects[8];
+    static sap_field  field;
+
+    sap_object *root = sap_resource_dialog(v->u->g->h, dlg, objects, 8);
+
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        return false;
+    }
+
+    memset(&field, 0, sizeof(field));
+
+    sap_object *f = mv_find_kind(root, SAP_OBJ_FIELD);
+
+    if(f)
+    {
+        field.max = (int)f->value; /* the maximum length, from the resource */
+        f->value  = (uintptr_t)&field;
+    }
+
+    snprintf(field.text, sizeof(field.text), "%s", initial);
+    field.length = (int)strlen(field.text);
+    field.cursor = field.length;
+
+    if(sap_dialog_run(v->u->g->h, root) != 1 || !field.length) return false;
+
+    snprintf(out, size, "%s", field.text);
+    return true;
+}
+
+/** Asks for a shortcut's label and command with maxview.srs's DIALOG 124 (D344), its two fields found by
+ *  their labels; false when cancelled. */
+static bool shortcut_dialog(view *v, char *label, size_t label_size, char *command, size_t command_size)
+{
+    static sap_object objects[8];
+    static sap_field  label_field, command_field;
+
+    sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_124, objects, 8);
+
+    if(!root)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        return false;
+    }
+
+    sap_object *fl = mv_find_label(root, "&Label:");
+    sap_object *fc = mv_find_label(root, "&Command:");
+
+    memset(&label_field, 0, sizeof(label_field));
+    memset(&command_field, 0, sizeof(command_field));
+
+    if(fl)
+    {
+        label_field.max = (int)fl->value; /* the maximum lengths, from the resource */
+        fl->value       = (uintptr_t)&label_field;
+    }
+
+    if(fc)
+    {
+        command_field.max = (int)fc->value;
+        fc->value         = (uintptr_t)&command_field;
+    }
+
+    if(sap_dialog_run(v->u->g->h, root) != 1) return false;
+
+    snprintf(label, label_size, "%s", label_field.text);
+    snprintf(command, command_size, "%s", command_field.text);
+    return true;
+}
+
+/** Opens a window for the group at @p g, cascaded on the active one, on top and with the selection frame
+ *  (D253); false when no window is left or the host's could not be created. */
+static bool group_window_open(view *v, int g)
+{
+    sap_handle *h = v->u->g->h;
+
+    if(v->nwin >= VIEW_MAX_WINDOWS)
+    {
+        sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
+        return false;
+    }
+
+    int          i = v->nwin;
+    view_window *w = &v->win[i];
+
+    window_slot_init(v, i);
+
+    w->group = g;
+    w->r     = cascade_rect(sap_desktop_rect(h), v->win[v->active].r);
+
+    w->sw = sap_window_create(h, w->r, "");
+
+    if(!w->sw) return false;
+
+    sap_window_show(h, w->sw, true);
+
+    /* The new window is the top one and takes the selection frame (D253). */
+    v->zorder[v->nwin++] = i;
+    v->active            = i;
+    v->tree_side         = false;
+
+    sync_window(v, i);
+    view_draw(v);
+    return true;
+}
+
+/** Closes the window showing the group at @p g and shifts the windows of the groups after it down, as
+ *  groups_remove shifts theirs; the last window becomes the drives', so the desktop is never empty (D253). */
+static void group_window_close(view *v, int g)
+{
+    for(int i = 0; i < v->nwin; i++)
+        if(v->win[i].group == g)
+        {
+            if(v->nwin > 1)
+                window_remove(v, i);
+            else
+            {
+                v->win[i].group = -1;
+                show_drives(&v->win[i]);
+                sync_window(v, i);
+            }
+
+            break;
+        }
+
+    for(int i = 0; i < v->nwin; i++)
+        if(v->win[i].group > g) v->win[i].group--;
+}
+
+/** Removes the shortcut in the selection frame of the group window at @p i, after a confirmation, and
+ *  saves MAXVIEW.INI at once (D402). */
+static void remove_shortcut_at(view *v, int i)
+{
+    view_window *w = &v->win[i];
+    group       *g = &v->groups.list[w->group];
+
+    if(w->c.focus >= g->count)
+    {
+        sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, MV_STR(MV_STR_GROUP_EMPTY), MV_STR(MV_STR_BTN_OK), 0);
+        return;
+    }
+
+    char text[128];
+
+    snprintf(text, sizeof(text), MV_STR(MV_STR_CONFIRM_REMOVE_SHORTCUT_FMT), g->shortcut[w->c.focus].label);
+
+    if(sap_dialog_alert(v->u->g->h, SAP_ICON_NOTE, text, MV_STR(MV_STR_BTN_YES_NO), 1) != 0) return;
+
+    groups_remove_shortcut(g, w->c.focus);
+
+    if(w->c.focus >= g->count) w->c.focus = g->count - 1;
+    if(w->c.focus < 0) w->c.focus = 0;
+
+    sync_window(v, i);
+    view_draw(v);
+
+    if(v->save_settings) v->save_settings(v);
+}
+
+/** The topmost window under @p x, @p y when it is a group's, or -1: the window there takes the drop, as
+ *  drop_target's folder does (D253). */
+static int drop_group_window(view *v, int x, int y)
+{
+    for(int k = v->nwin - 1; k >= 0; k--)
+    {
+        int i = v->zorder[k];
+
+        if(!visible(v, i) || !sap_rect_contains(window_rect(v, i), x, y)) continue;
+
+        return v->win[i].group >= 0 ? i : -1;
+    }
+
+    return -1;
+}
+
+/** Adds a shortcut per selected file of the window the drag started from to the group the window at @p i
+ *  shows, and saves MAXVIEW.INI at once (D402). The label is the name as it is shown, the command its full
+ *  path, so a double-click runs it as the file manager does. */
+static void drag_add_shortcuts(view *v, int i)
+{
+    view_window *from  = &v->win[v->active];
+    group       *g     = &v->groups.list[v->win[i].group];
+    int          added = 0;
+
+    for(int k = 0; k < from->c.items.count; k++)
+    {
+        item *it = &from->c.items.items[k];
+
+        if(!it->selected || (it->kind != ITEM_APPLICATION && it->kind != ITEM_DOCUMENT)) continue;
+
+        char path[VIEW_PATH];
+
+        join_path(path, sizeof(path), from->c.path, it->name);
+
+        if(groups_add_shortcut(g, it->shown, path))
+            added++;
+        else
+        {
+            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
+            break;
+        }
+    }
+
+    if(!added) return;
+
+    sync_window(v, i);
+    view_draw(v);
+
+    if(v->save_settings) v->save_settings(v);
+}
+
+void view_group_command(view *v, int command)
+{
+    sap_handle *h = v->u->g->h;
+
+    switch(command)
+    {
+        case CMD_NEWGROUP:
+        {
+            char name[GROUP_NAME];
+
+            if(!group_name_dialog(v, SAPP_DLG_122, "", name, sizeof(name))) return;
+
+            group *g = groups_add(&v->groups, name);
+
+            if(!g)
+            {
+                if(v->groups.count >= GROUPS_MAX)
+                    sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_GROUPS), MV_STR(MV_STR_BTN_OK), 0);
+                else
+                {
+                    char text[128];
+
+                    snprintf(text, sizeof(text), MV_STR(MV_STR_GROUP_EXISTS_FMT), name);
+                    sap_dialog_alert(h, SAP_ICON_NOTE, text, MV_STR(MV_STR_BTN_OK), 0);
+                }
+
+                return;
+            }
+
+            group_window_open(v, (int)(g - v->groups.list));
+
+            if(v->save_settings) v->save_settings(v);
+            return;
+        }
+
+        case CMD_RENAMEGROUP:
+        {
+            int g = active_group(v, true);
+
+            if(g < 0) return;
+
+            char name[GROUP_NAME];
+
+            if(!group_name_dialog(v, SAPP_DLG_123, v->groups.list[g].name, name, sizeof(name))) return;
+
+            if(!groups_rename(&v->groups, g, name))
+            {
+                char text[128];
+
+                snprintf(text, sizeof(text), MV_STR(MV_STR_GROUP_EXISTS_FMT), name);
+                sap_dialog_alert(h, SAP_ICON_NOTE, text, MV_STR(MV_STR_BTN_OK), 0);
+                return;
+            }
+
+            sync_window(v, v->active);
+            view_draw(v);
+
+            if(v->save_settings) v->save_settings(v);
+            return;
+        }
+
+        case CMD_REMOVEGROUP:
+        {
+            int g = active_group(v, true);
+
+            if(g < 0) return;
+
+            char text[160];
+
+            snprintf(text, sizeof(text), MV_STR(MV_STR_CONFIRM_REMOVE_GROUP_FMT), v->groups.list[g].name);
+
+            if(sap_dialog_alert(h, SAP_ICON_NOTE, text, MV_STR(MV_STR_BTN_YES_NO), 1) != 0) return;
+
+            group_window_close(v, g);
+            groups_remove(&v->groups, g);
+            view_draw(v);
+
+            if(v->save_settings) v->save_settings(v);
+            return;
+        }
+
+        case CMD_NEWSHORTCUT:
+        {
+            int g = active_group(v, true);
+
+            if(g < 0) return;
+
+            char label[SHORTCUT_LABEL], cmd[SHORTCUT_COMMAND];
+
+            if(!shortcut_dialog(v, label, sizeof(label), cmd, sizeof(cmd))) return;
+
+            if(!label[0] || !cmd[0])
+            {
+                sap_dialog_alert(h, SAP_ICON_NOTE, MV_STR(MV_STR_SHORTCUT_NEEDS_BOTH), MV_STR(MV_STR_BTN_OK), 0);
+                return;
+            }
+
+            if(!groups_add_shortcut(&v->groups.list[g], label, cmd))
+            {
+                sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
+                return;
+            }
+
+            sync_window(v, v->active);
+            view_draw(v);
+
+            if(v->save_settings) v->save_settings(v);
+            return;
+        }
+
+        case CMD_REMOVESHORTCUT:
+            if(active_group(v, true) >= 0) remove_shortcut_at(v, v->active);
+            return;
+    }
 }
 
 void view_refresh_all(view *v)
