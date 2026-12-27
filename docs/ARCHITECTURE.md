@@ -13576,3 +13576,16 @@ lines invisible. Every filled part is now rendered with its pattern — title ba
 title strips, selected list lines, info lines, buttons and boxes, scrollbar tracks and the minimized-window
 pictogram — and text over a fill is drawn in the theme's text colour, as GEM draws title text and as MAXVIEW's
 schemes.c records ViewMAX's dialog titles did.
+
+### D413: A list box's lines are as tall as the list declares
+
+2026-12-27. A sap_list gains line_h, the height of one line's cell in pixels, 0 meaning the font's height, as
+every text list has always had; the field goes into both headers that define sap_list, which share the layout
+(D403). The host derived every list's line height from the font — the visible line count, the lines'
+positions, the selection highlight, the keyboard scrolling and the click hit-test — so a list whose painter
+draws taller cells got its painter called with the font's height as the cell height. MAXVIEW's Configure
+Application icon-set list is such a list, a row of which is a 32x32 icon with its label under it; the
+painter, centring the icon and label in the cell it was given, drew them stacked over the neighbouring
+lines' labels. All of those places take the line height from sap_list_line_h() now, the painter's cell is
+the line's own rectangle as the SDK header always documented, and the Configure Application list declares
+line_h = ICON_SIZE + 4 + ui_line_h.

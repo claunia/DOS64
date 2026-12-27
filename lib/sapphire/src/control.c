@@ -321,11 +321,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
             sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
             sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
 
-            int inner_h = obj->h - 4;
-            int visible = inner_h / font->height;
-            if(visible < 1) visible = 1;
-
-            int top = 0, selected = -1;
+            int top = 0, selected = -1, line_h = font->height > 0 ? font->height : 1;
             bool has_paint = false;
             if(obj->value)
             {
@@ -333,13 +329,18 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 top       = l->top;
                 selected  = l->selected;
                 has_paint = l->paint != NULL;
+                line_h    = sap_list_line_h(l, font->height);
             }
+
+            int inner_h = obj->h - 4;
+            int visible = inner_h / line_h;
+            if(visible < 1) visible = 1;
 
             /* Draw the selection highlight even when a paint callback draws the lines. */
             if(selected >= top && selected < top + visible)
             {
-                int ly = ay + 2 + (selected - top) * font->height;
-                sap_draw_pattern_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, font->height}, &theme->title_pattern,
+                int ly = ay + 2 + (selected - top) * line_h;
+                sap_draw_pattern_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, line_h}, &theme->title_pattern,
                                       theme->title_fg, theme->title_bg);
             }
 
@@ -356,7 +357,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
 
                     if(line >= top)
                     {
-                        int ly = ay + 2 + (line - top) * font->height;
+                        int ly = ay + 2 + (line - top) * line_h;
                         sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), theme->text,
                                       (sap_colour){0, 0, 0, 0});
                     }

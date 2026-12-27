@@ -97,11 +97,14 @@ extern "C"
      *  updates this in the program's memory (D403).
      *
      *  When @p paint is not NULL, the host calls it for each visible line instead of drawing the text itself. The
-     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings. */
+     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings. A list whose lines
+     *  are taller than the font's height (an icon per line, say) sets @p line_h, and every line's cell is that
+     *  many pixels tall (D413). */
     typedef struct
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        int line_h;    ///< A line's cell height in pixels, or 0 for the font's height (D413).
         /** Custom painter for a line. @p x, @p y, @p w, @p h are the absolute screen coordinates of the line's
          *  cell; @p line is the line's index; @p data is this struct's paint_data. The callback draws through the
          *  sap_draw_* bindings using the program's own sap_handle. */

@@ -2565,7 +2565,7 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
 
         if(l->paint)
         {
-            int line_h = p->default_font.height;
+            int line_h = sap_list_line_h(l, p->default_font.height);
             int visible = (obj->h - 4) / line_h;
             if(visible < 1) visible = 1;
 
@@ -2821,8 +2821,8 @@ static int dialog_run(host_program *p, sap_object *tree)
                 {
                     sap_list *l     = (sap_list *)focus->value;
                     int       lines = list_line_count(focus->text);
-                    /* The list's lines are the font's height apart, as control.c draws them. */
-                    int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
+                    /* The list's lines are its own line_h apart when set, the font's height otherwise (D413). */
+                    int       line_h = sap_list_line_h(l, p->default_font.height);
                     int       visible = (focus->h - 4) / line_h;
                     if(visible < 1) visible = 1;
                     bool      redraw  = false;
@@ -2878,7 +2878,7 @@ static int dialog_run(host_program *p, sap_object *tree)
                         {
                             sap_list *l = (sap_list *)hit->value;
                             int       rel_y = e.y - (oy + hit->y);
-                            int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
+                            int       line_h = sap_list_line_h(l, p->default_font.height);
                             int       line  = l->top + (rel_y - 2) / line_h;
                             int       lines = list_line_count(hit->text);
 
@@ -3648,6 +3648,7 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
             list_text[off] = 0;
         }
 
+        memset(&list_state, 0, sizeof(list_state)); /* line_h, paint and paint_data included (D413). */
         list_state.top      = 0;
         list_state.selected = -1;
 

@@ -61,7 +61,8 @@ typedef struct
 } paint_ctx;
 
 /** An icon set in the Icon type window: its application and its documents, named under them.
- *  Called by the host for each visible line of the list box (D403). Draws through sap_draw_* calls,
+ *  Called by the host for each visible line of the list box (D403), with the line's cell as x, y, w, h; h is
+ *  the list's line_h, a row here being an icon and its label (D413). Draws through sap_draw_* calls,
  *  which send fire-and-forget commands through the pipe; the host drains the pipe after this returns. */
 static void paint_set(int x, int y, int w, int h, int line, void *data)
 {
@@ -194,6 +195,7 @@ void configure_application(view *v)
     list_state.top        = a.app_icon;
     list_state.paint      = paint_set;
     list_state.paint_data = &ctx;
+    list_state.line_h     = ICON_SIZE + 4 + ui_line_h; /* A row holds an icon and its label (D413). */
 
     sap_object *root = sap_resource_dialog(v->u->g->h, SAPP_DLG_119, objects, 20);
 

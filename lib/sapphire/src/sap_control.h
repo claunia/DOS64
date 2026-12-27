@@ -165,9 +165,17 @@ extern "C"
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        int line_h;    ///< A line's cell height, or 0 for the font's height (D413).
         void (*paint)(int x, int y, int w, int h, int line, void *data);
         void *paint_data;
     } sap_list;
+
+    /** The height of one list line: the list's own line_h when set, the font's height otherwise (D413). */
+    static inline int sap_list_line_h(const sap_list *l, int font_h)
+    {
+        if(l && l->line_h > 0) return l->line_h;
+        return font_h > 0 ? font_h : 1;
+    }
 
     /* ----- Alert icons. */
 
