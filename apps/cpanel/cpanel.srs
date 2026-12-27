@@ -517,6 +517,78 @@ BEGIN
 491 "The flow control must be N, X or H." ; CP_STR_SER_FLOW_INVALID
 492 "The timeout must be from 1 to 3600 seconds,\nor nothing." ; CP_STR_SER_TIMEOUT_INVALID
 493 "Serial's MODE and QEMUGA lines are saved in AUTOEXEC.BAT.\nChanges take effect when DOS64 starts again." ; CP_STR_SER_HELP
+494 "File systems" ; CP_STR_TAB_FSDS
+495 "Protect" ; CP_STR_TAB_PROTECT
+496 "Mirror" ; CP_STR_TAB_MIRROR
+497 "XDF" ; CP_STR_TAB_XDF
+498 "Security" ; CP_STR_TAB_SECURITY
+499 "Master key" ; CP_STR_TAB_MASTER
+500 "Keys" ; CP_STR_TAB_KEYS
+501 "File systems are read by drivers, .IFS files, which" ; CP_STR_DISK_FSDS_LINE1
+502 "CONFIG.SYS loads with IFS= lines: FAT, exFAT and CDs." ; CP_STR_DISK_FSDS_LINE2
+503 "The boot drive's driver stays loaded in any case." ; CP_STR_DISK_FSDS_LINE3
+504 "File system drivers to load:" ; CP_STR_DISK_FSDS_LABEL
+505 "the boot drive's" ; CP_STR_DISK_BOOT_SUFFIX
+506 "UNDELETE puts deleted files back. The Delete Sentry" ; CP_STR_DISK_PROTECT_LINE1
+507 "keeps them whole, hidden in each drive's \\SENTRY, for" ; CP_STR_DISK_PROTECT_LINE2
+508 "some days; the Tracker only remembers where data was." ; CP_STR_DISK_PROTECT_LINE3
+509 "Protect deleted files with:" ; CP_STR_DISK_PROTECT_LABEL
+510 "&None: only while nothing is written over them" ; CP_STR_DISK_PROTECT_NONE
+511 "Delete &Sentry: deleted files kept in \\SENTRY" ; CP_STR_DISK_PROTECT_SENTRY
+512 "Delete &Tracker: where deleted files were" ; CP_STR_DISK_PROTECT_TRACKER
+513 "Drives, as C: D:" ; CP_STR_DISK_DRIVES_LABEL
+514 "Days, from 0 to 999:" ; CP_STR_DISK_DAYS_LABEL
+515 "Percentage, 1 to 100:" ; CP_STR_DISK_PERCENT_LABEL
+516 "MIRROR saves a copy of a drive's system area, its FATs" ; CP_STR_DISK_MIRROR_LINE1
+517 "and its root directory, in MIRROR.FIL, so UNFORMAT can" ; CP_STR_DISK_MIRROR_LINE2
+518 "put the drive back after a format by mistake." ; CP_STR_DISK_MIRROR_LINE3
+519 "Save the drives' system area at start-up:" ; CP_STR_DISK_MIRROR_LABEL
+520 "&Yes: MIRROR in AUTOEXEC.BAT" ; CP_STR_DISK_MIRROR_YES
+521 "XDF diskettes hold 1.86 MB on a 3.5 inch high density" ; CP_STR_DISK_XDF_LINE1
+522 "diskette, and 1.52 MB on a 5.25 inch one. USB floppy" ; CP_STR_DISK_XDF_LINE2
+523 "drives cannot; XDFCOPY copies them either way." ; CP_STR_DISK_XDF_LINE3
+524 "Use XDF diskettes from start-up:" ; CP_STR_DISK_XDF_LABEL
+525 "&Yes: XDF in AUTOEXEC.BAT" ; CP_STR_DISK_XDF_YES
+526 "No floppy drive: the kernel finds none." ; CP_STR_DISK_NO_FLOPPY
+527 "DR-DOS's disk security locks the disk DOS64 starts" ; CP_STR_DISK_SEC_LINE1
+528 "from with two keys: the User Key, asked by LOGIN at" ; CP_STR_DISK_SEC_LINE2
+529 "each start, and the Master Key, which turns it on/off." ; CP_STR_DISK_SEC_LINE3
+530 "Security is off:" ; CP_STR_DISK_SEC_OFF_LABEL
+531 "Security is on:" ; CP_STR_DISK_SEC_ON_LABEL
+532 "&Leave it off" ; CP_STR_DISK_SEC_OFF_LEAVE
+533 "&Turn it on, with the keys typed on the Keys tab" ; CP_STR_DISK_SEC_OFF_ON
+534 "&Keep it as it is" ; CP_STR_DISK_SEC_ON_KEEP
+535 "&Change its keys" ; CP_STR_DISK_SEC_ON_CHANGE
+536 "&Turn it off" ; CP_STR_DISK_SEC_ON_OFF
+537 "Changing the keys, or turning security off, needs the" ; CP_STR_DISK_MASTER_LINE1
+538 "Master Key. It is checked as soon as OK is pressed," ; CP_STR_DISK_MASTER_LINE2
+539 "and shown as typed, which Sapphire cannot hide." ; CP_STR_DISK_MASTER_LINE3
+540 "Master Key now:" ; CP_STR_DISK_MASTER_LABEL
+541 "Security is off or kept as it is: no key is needed." ; CP_STR_DISK_NO_MASTER
+542 "The new Master Key and User Key, each typed twice." ; CP_STR_DISK_KEYS_LINE1
+543 "Keys are 1 to 12 letters, digits, apostrophes," ; CP_STR_DISK_KEYS_LINE2
+544 "underscores or hyphens. They are shown as typed." ; CP_STR_DISK_KEYS_LINE3
+545 "New Master Key:" ; CP_STR_DISK_NEW_MASTER_LABEL
+546 "Master Key again:" ; CP_STR_DISK_AGAIN_MASTER_LABEL
+547 "New User Key:" ; CP_STR_DISK_NEW_USER_LABEL
+548 "User Key again:" ; CP_STR_DISK_AGAIN_USER_LABEL
+549 "Turn security on, or choose to change its keys, first." ; CP_STR_DISK_NO_KEYS
+550 "Give the drives by their letters, as C: D:." ; CP_STR_DISK_DRIVES_INVALID
+551 "The days must be a number from 0 to 999." ; CP_STR_DISK_DAYS_INVALID
+552 "The percentage must be a number from 1 to 100." ; CP_STR_DISK_PERCENT_INVALID
+553 "Keys are 1 to 12 letters, digits, apostrophes,\nunderscores or hyphens." ; CP_STR_DISK_KEY_INVALID
+554 "The Master Key typed again is not the same." ; CP_STR_DISK_MASTER_AGAIN
+555 "The User Key typed again is not the same." ; CP_STR_DISK_USER_AGAIN
+556 "The User Key must not be the Master Key." ; CP_STR_DISK_USER_MASTER
+557 "That is not the Master Key." ; CP_STR_DISK_MASTER_WRONG
+558 "Disk security needs DOS64 started from\na partitioned disk." ; CP_STR_DISK_SEC_NOT_SUPPORTED
+559 "The Master Key was not right; security is as it was." ; CP_STR_DISK_SEC_WRONG_MASTER
+560 "A key was not valid; security is as it was." ; CP_STR_DISK_SEC_BAD_KEY
+561 "The disk could not be written;\nsecurity may be as it was." ; CP_STR_DISK_SEC_WRITE_FAILED
+562 "Disk security turned off, the partitions'\ntypes back to plain" ; CP_STR_DISK_SEC_OFF_DONE
+563 "Disk security's keys changed" ; CP_STR_DISK_SEC_KEYS_DONE
+564 "Disk security turned on, the partitions'\ntypes secured" ; CP_STR_DISK_SEC_ON_DONE
+565 "Disks' settings are saved in CONFIG.SYS, AUTOEXEC.BAT and\nUNDELETE.INI. Disk security's keys are set as soon as OK is\npressed. Other changes take effect when DOS64 starts again." ; CP_STR_DISK_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

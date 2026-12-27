@@ -26,8 +26,8 @@ project(cpanel LANGUAGES C CXX)
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(cpanel main.c categories.c dialog.c display.c energy.c hardware.c loader.c mouse.c network.c regional.c
-                      screen.c serial.c settings.c strings.c system.c theme.c time.c
+add_executable(cpanel main.c categories.c dialog.c disks.c display.c energy.c hardware.c loader.c mouse.c network.c
+                      regional.c screen.c serial.c settings.c strings.c system.c theme.c time.c
                       "${CMAKE_CURRENT_SOURCE_DIR}/../configure/edit.c"
                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp"
                       "${lib}/base/src/crc32.c" "${lib}/base/src/string.c"

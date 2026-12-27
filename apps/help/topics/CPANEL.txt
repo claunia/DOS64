@@ -121,6 +121,29 @@ OK saves the changes in AUTOEXEC.BAT, keeping the old copy as
 AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect
 when DOS64 starts again.
 
+Disks has seven tabs. File systems lists the file system drivers,
+the .IFS files in C:\DOS64, each marked [X] when CONFIG.SYS loads it
+with an IFS= line; the boot drive's driver stays marked. Protect
+chooses how UNDELETE keeps deleted files: none, the Delete Sentry,
+which hides them in each drive's \SENTRY for some days and up to a
+percentage of the drive, or the Delete Tracker, which only remembers
+where they were; the choice is saved in UNDELETE.INI and UNDELETE
+/LOAD is started from AUTOEXEC.BAT. Mirror chooses whether
+AUTOEXEC.BAT runs MIRROR, which saves the drives' system areas for
+UNFORMAT, and on which drives. XDF chooses whether AUTOEXEC.BAT runs
+XDF for XDF diskettes, offered only while the kernel finds a floppy
+drive. Security turns DR-DOS's disk security on or off, Master key
+asks the current Master Key, and Keys changes the Master and User
+Keys, each typed twice. The keys are shown as typed, which
+Sapphire's fields cannot hide, and are cleared as soon as OK passes
+validation.
+
+OK sets disk security's keys at once, before any file is written,
+and saves the other changes in CONFIG.SYS, AUTOEXEC.BAT and
+UNDELETE.INI, keeping the old copies as CONFIG.BAK, AUTOEXEC.BAK and
+UNDELETE.BAK. Cancel leaves the files and the keys unchanged. Other
+changes take effect when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS

@@ -114,3 +114,10 @@ target_include_directories(cpanel_serial_tests PRIVATE "${PROJECT_SOURCE_DIR}/sd
                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                        "${PROJECT_SOURCE_DIR}/kernel/include"
                                                        "${PROJECT_SOURCE_DIR}/lib/efiboot/include")
+
+# Disks' FSDs, protection, mirror, XDF and security keys, with the kernel's file system and security calls stubbed.
+dos64_add_unit_test(cpanel_disks_tests SOURCES disks_tests.cpp "${cpanel}/disks.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_disks_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                      "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                      "${PROJECT_SOURCE_DIR}/kernel/include")

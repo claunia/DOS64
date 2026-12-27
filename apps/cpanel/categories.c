@@ -26,6 +26,7 @@
 
 #include "cpanel.h"
 #include "cpanel_res.h"
+#include "disks.h"
 #include "display.h"
 #include "energy.h"
 #include "hardware.h"
@@ -57,6 +58,8 @@ static const int network_tabs[]  = {CP_STR_TAB_CARD1, CP_STR_TAB_CARD2, CP_STR_T
                                    CP_STR_TAB_WIFI, CP_STR_TAB_CLIENT, CP_STR_TAB_FILESERVER};
 static const int serial_tabs[]   = {CP_STR_TAB_COM1, CP_STR_TAB_COM2, CP_STR_TAB_COM3, CP_STR_TAB_COM4,
                                    CP_STR_TAB_AGENT};
+static const int disks_tabs[]    = {CP_STR_TAB_FSDS, CP_STR_TAB_PROTECT, CP_STR_TAB_MIRROR, CP_STR_TAB_XDF,
+                                   CP_STR_TAB_SECURITY, CP_STR_TAB_MASTER, CP_STR_TAB_KEYS};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -214,7 +217,23 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .apply     = cp_serial_apply,
                              .open      = cp_serial_open,
                                 },
-    [CP_CATEGORY_DISKS]    = CP_CATEGORY(CP_STR_CATEGORY_DISKS, SAPP_DATA_9),
+    [CP_CATEGORY_DISKS] =
+        {
+                             .name_id   = CP_STR_CATEGORY_DISKS,
+                             .icon_res  = SAPP_DATA_9,
+                             .tab_count = 7,
+                             .tab_rows  = 2,
+                             .tab_ids   = disks_tabs,
+                             .w         = 480,
+                             .h         = 340,
+                             .help_id   = CP_STR_DISK_HELP,
+                             .ctx       = &disks_state,
+                             .build     = cp_disks_build,
+                             .sync      = cp_disks_sync,
+                             .apply     = cp_disks_apply,
+                             .open      = cp_disks_open,
+                             .command   = cp_disks_command,
+                                },
     [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM, SAPP_DATA_10),
     [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND, SAPP_DATA_11),
     [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP, SAPP_DATA_12),
