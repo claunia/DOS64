@@ -2756,7 +2756,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
       controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
       calculator and the clock) as Sapphire's; its HELP topic updated
-- [ ] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
+- [x] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
       of Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale (SAPPHIRE.INI's `Scale`
       key, D269), the keyboard and mouse, the country and code page, the sound volume. As Windows 3.1's: a window
       showing an icon per category, and double-clicking an icon opens that category's options in a dialog of its own,
