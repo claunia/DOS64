@@ -13588,4 +13588,5 @@ Application icon-set list is such a list, a row of which is a 32x32 icon with it
 painter, centring the icon and label in the cell it was given, drew them stacked over the neighbouring
 lines' labels. All of those places take the line height from sap_list_line_h() now, the painter's cell is
 the line's own rectangle as the SDK header always documented, and the Configure Application list declares
-line_h = ICON_SIZE + 4 + ui_line_h.
+line_h = ICON_SIZE + 4 + ui_line_h. A click in a list is clamped to its visible rows, so the frame and a
+partial row at the bottom select the nearest visible line, never one scrolled out of view.

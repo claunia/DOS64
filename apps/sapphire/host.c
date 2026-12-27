@@ -2881,6 +2881,15 @@ static int dialog_run(host_program *p, sap_object *tree)
                             int       line_h = sap_list_line_h(l, p->default_font.height);
                             int       line  = l->top + (rel_y - 2) / line_h;
                             int       lines = list_line_count(hit->text);
+                            int       visible = (hit->h - 4) / line_h;
+
+                            if(visible < 1) visible = 1;
+
+                            /* Clamp the click to the visible rows: the frame and a partial row at the bottom
+                             * select the nearest visible line, never one scrolled out of view (D413). */
+                            if(line < l->top) line = l->top;
+                            if(line >= l->top + visible) line = l->top + visible - 1;
+                            if(line >= lines) line = lines - 1;
 
                             if(line >= 0 && line < lines)
                                 l->selected = line;
