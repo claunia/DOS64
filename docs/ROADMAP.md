@@ -3064,7 +3064,7 @@ into.
 - [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
       and month boxes differs from the month and year one (10 against 2 pixels), and the boxes' widths differ (40,
       48 and 56), the same in the hour, minute and second row; the fields should be equal in size and evenly spaced
-- [ ] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
+- [x] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
       the content's height minus 26 with a height of 22, leaving no margin below them; there should be at least 8
       pixels between the buttons' bottom border and the dialog's bottom
 - [ ] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
