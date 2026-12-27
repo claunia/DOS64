@@ -3039,7 +3039,7 @@ into.
 - [x] Sapphire's keyboard shortcuts do not work at all
 - [x] Changing the menu bar's title does not close the previous pull-down: the old menu stays open under the new
       one
-- [ ] There is no way to choose whether a window shows the tree sidebar: on load one window always has it and the
+- [x] There is no way to choose whether a window shows the tree sidebar: on load one window always has it and the
       other does not, and new windows never have it
 - [x] The calculator accessory takes over the whole desktop for itself instead of floating over it with the rest
       of the windows, as an accessory does
