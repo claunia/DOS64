@@ -116,6 +116,8 @@ struct host_program
     int          menu_selected;
     bool         menu_pressed;
     bool         menu_was_down;
+    void        *menu_save;      ///< What the open pull-down covered, to put back when it moves or closes.
+    sap_rect     menu_save_rect; ///< The pull-down's rectangle, in Sapphire pixels.
 
     /* Window drag tracking (D402): moving or sizing a window by its title or size box. */
     sap_window  *drag_window;
@@ -1279,6 +1281,28 @@ void host_font_free(host_program *p, void *font)
 
 /* ----- Menu support (D404): the host reads the program's menu tree in its own memory (D403). */
 
+/** Puts back what the open pull-down covered and forgets the save, so the desktop shows through where the
+ *  pull-down was (D402). Called before the menu closes or moves to another title. */
+static void menu_pulldown_restore(host_program *p)
+{
+    if(!p->menu_save) return;
+
+    host_draw_restore(p, p->menu_save, p->menu_save_rect.x, p->menu_save_rect.y, p->menu_save_rect.w,
+                      p->menu_save_rect.h);
+    host_draw_save_free(p, p->menu_save);
+    p->menu_save = NULL;
+}
+
+/** Forgets the pull-down's save without restoring it: a desktop repaint already put fresh pixels under
+ *  it, which draw_menu saves again (D402). */
+static void menu_pulldown_forget(host_program *p)
+{
+    if(!p->menu_save) return;
+
+    host_draw_save_free(p, p->menu_save);
+    p->menu_save = NULL;
+}
+
 /** Draws the menu bar and any open menu, from the program's tree. */
 static void draw_menu(host_program *p)
 {
@@ -1293,8 +1317,20 @@ static void draw_menu(host_program *p)
     sap_menu_bar_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
 
     if(p->open_menu >= 0)
+    {
+        sap_rect r = sap_menu_pulldown_rect(&p->default_font, (sap_object *)p->menu_tree, p->open_menu, sap_w);
+
+        /* Saves what the pull-down covers, to put back when it moves or closes. A save already there
+         * belongs to this same open menu: a hover redraw must not save the pull-down's own pixels. */
+        if(!p->menu_save && r.w > 0 && r.h > 0)
+        {
+            p->menu_save      = host_draw_save(p, r.x, r.y, r.w, r.h);
+            p->menu_save_rect = r;
+        }
+
         sap_menu_pulldown_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
                                sap_w, p->menu_selected);
+    }
 
     /* The menu bar is 18 Sapphire pixels high; presents the display pixels. */
     dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(p->screen_width - 1)};
@@ -1412,6 +1448,7 @@ static void accessories_chain(host_program *p)
  *  did. */
 static void menu_pick(host_program *p, sap_object *item, int x, int y)
 {
+    menu_pulldown_restore(p);
     p->open_menu = -1;
     draw_menu(p);
 
@@ -1464,6 +1501,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x011B)  /* Escape */
         {
+            menu_pulldown_restore(p);
             p->open_menu = -1;
             draw_menu(p);
             return true;
@@ -1471,6 +1509,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4B00)  /* Left */
         {
+            menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + bar_count - 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1479,6 +1518,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4D00)  /* Right */
         {
+            menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1597,6 +1637,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(title >= 0 && title != p->open_menu && is_press)
         {
+            menu_pulldown_restore(p);
             p->open_menu = title;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1617,6 +1658,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(is_press && item_index < 0 && title < 0)
         {
+            menu_pulldown_restore(p);
             p->open_menu = -1;
             draw_menu(p);
             return true;
@@ -1914,7 +1956,12 @@ static void draw_desktop(host_program *p)
     for(host_program *q = programs; q; q = q->next)
         sap_event_queue_redraw(q->program_events, all);
 
-    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. */
+    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. Any open
+     * pull-down's save is forgotten, not restored: the repaint already put fresh pixels under it, and
+     * draw_menu saves them again. */
+    for(host_program *q = programs; q; q = q->next)
+        menu_pulldown_forget(q);
+
     draw_bar_strip(p);
 }
 
@@ -3079,6 +3126,7 @@ static void deliver_messages(host_program *p)
 
 void host_menu_bar_set(host_program *p, const void *tree)
 {
+    menu_pulldown_restore(p);
     p->menu_tree    = (const sap_object *)tree;
     p->menu_bar_set = p->menu_tree != NULL;
     p->open_menu    = -1;

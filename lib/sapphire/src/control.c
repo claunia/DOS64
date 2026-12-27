@@ -547,34 +547,47 @@ void sap_menu_bar_draw(sap_surface *s, const sap_font *font, const sap_theme *th
     }
 }
 
-void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
-                            sap_object *bar, int index, int width, int selected)
+/** The rectangle an open pull-down covers, in Sapphire pixels: under its title, as wide as its widest
+ *  item, as tall as its items. Empty when the title has no pull-down. */
+sap_rect sap_menu_pulldown_rect(const sap_font *font, sap_object *bar, int index, int width)
 {
     sap_object *title = sap_menu_bar_title(bar, index);
-    if(!title || !title->child) return;
 
-    sap_rect title_r = sap_menu_title_rect(font, bar, index, width);
+    if(!title || !title->child) return (sap_rect){0, 0, 0, 0};
+
+    sap_rect    title_r  = sap_menu_title_rect(font, bar, index, width);
     sap_object *pulldown = title->child;
 
     /* The pull-down box: as wide as its widest item, as tall as its items. */
-    int w = 0, h = 4, count = 0;
+    int w = 0, h = 4;
 
     for(sap_object *item = pulldown->child; item; item = item->next)
     {
         int iw = item->text ? sap_label_width(font, item->text) + 24 : 0;
         if(iw > w) w = iw;
         h += item->h > 0 ? item->h : font->height;
-        count++;
     }
 
     if(w < 64) w = 64;
 
     int x = title_r.x;
     if(x + w > width) x = width - w;
-    int y = menu_height(font) - 1;
 
-    sap_draw_fill(s, (sap_rect){x, y, w, h}, theme->paper);
-    sap_draw_frame(s, (sap_rect){x, y, w, h}, 1, theme->text);
+    return (sap_rect){x, menu_height(font) - 1, w, h};
+}
+
+void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
+                            sap_object *bar, int index, int width, int selected)
+{
+    sap_object *title = sap_menu_bar_title(bar, index);
+    if(!title || !title->child) return;
+
+    sap_rect    r        = sap_menu_pulldown_rect(font, bar, index, width);
+    sap_object *pulldown = title->child;
+    int         x = r.x, y = r.y, w = r.w;
+
+    sap_draw_fill(s, (sap_rect){x, y, w, r.h}, theme->paper);
+    sap_draw_frame(s, (sap_rect){x, y, w, r.h}, 1, theme->text);
 
     int iy = y + 2;
     int i = 0;
