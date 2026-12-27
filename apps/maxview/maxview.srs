@@ -231,11 +231,11 @@ BEGIN
 END
 
 ; The Help menu's four key lists. Fully static: the topic's title, intro and rows are all in the
-; resource, and help_topic() loads the one its command names and runs it. Each root's height is
-; 42 + rows * 16 + 10, and its OK button 30 above the bottom, as key_help() laid them out.
+; resource, and help_topic() loads the one its command names and runs it. Each root ends with its
+; OK button on a row of its own below the last text row.
 DIALOG 101
 BEGIN
-    BOX 0,0,528,212,"Help on Menus"
+    BOX 0,0,528,238,"Help on Menus"
     TEXT 16,10,0,16,"These keys work with the menus:"
     TEXT 16,42,0,16,"Alt+letter"
     TEXT 208,42,0,16,"drop down the menu of that letter"
@@ -257,12 +257,12 @@ BEGIN
     TEXT 208,170,0,16,"drop down the Help menu"
     TEXT 16,186,0,16,"F10"
     TEXT 208,186,0,16,"drop down the MAXVIEW menu"
-    BUTTON 232,182,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 232,210,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 102
 BEGIN
-    BOX 0,0,528,228,"Help on Dialogs"
+    BOX 0,0,528,254,"Help on Dialogs"
     TEXT 16,10,0,16,"These keys work in the dialogs:"
     TEXT 16,42,0,16,"Enter"
     TEXT 208,42,0,16,"take the settings, with the button"
@@ -286,12 +286,12 @@ BEGIN
     TEXT 208,186,0,16,"empty a text field"
     TEXT 16,202,0,16,"F1"
     TEXT 208,202,0,16,"the dialog's own help"
-    BUTTON 232,198,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 232,226,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 103
 BEGIN
-    BOX 0,0,528,244,"Help on Windows"
+    BOX 0,0,528,270,"Help on Windows"
     TEXT 16,10,0,16,"These keys work in a window:"
     TEXT 16,42,0,16,"Space"
     TEXT 208,42,0,16,"select a folder or file, or not"
@@ -317,12 +317,12 @@ BEGIN
     TEXT 208,202,0,16,"go up or down a page"
     TEXT 16,218,0,16,"Home or End"
     TEXT 208,218,0,16,"go to the first or the last"
-    BUTTON 232,214,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 232,242,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 104
 BEGIN
-    BOX 0,0,528,196,"Help on Trees"
+    BOX 0,0,528,222,"Help on Trees"
     TEXT 16,10,0,16,"These keys work in a window's tree:"
     TEXT 16,42,0,16,"+"
     TEXT 208,42,0,16,"show the folders a level below"
@@ -342,7 +342,7 @@ BEGIN
     TEXT 208,154,0,16,""
     TEXT 16,170,0,16,"Home or End"
     TEXT 208,170,0,16,"go to the first or the last"
-    BUTTON 232,166,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 232,194,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The MAXVIEW menu's Information. The rows' values are 301 + the row, so information() finds them to
@@ -350,7 +350,7 @@ END
 ; the other rows' texts are static here.
 DIALOG 105
 BEGIN
-    BOX 0,0,320,152,"MAXVIEW"
+    BOX 0,0,320,176,"MAXVIEW"
     TEXT 0,12,320,16,"MAXVIEW",301
     TEXT 0,28,320,16,"",302
     TEXT 0,44,320,16,"DOS64's graphical shell,",303
@@ -359,7 +359,7 @@ BEGIN
     TEXT 0,92,320,16,"",306
     TEXT 0,108,320,16,"Copyright (c) 2026 Natalia Portillo.",307
     TEXT 0,124,320,16,"GPL-3.0-or-later",308
-    BUTTON 128,122,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 128,148,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The copy and delete confirmation (confirm_counts): the title and the two count lines are patched in;
@@ -405,27 +405,27 @@ END
 ; sap_field (its maximum, 32, from the resource) are patched in.
 DIALOG 109
 BEGIN
-    BOX 0,0,400,114,"Folder Information / Rename"
+    BOX 0,0,400,142,"Folder Information / Rename"
     FIELD 16,8,360,20,32,"Folder name:",SELECTABLE
     TEXT 16,36,0,16,"",501
     TEXT 16,54,0,16,"",502
     TEXT 16,72,0,16,"",503
     TEXT 16,90,0,16,"",504
-    BUTTON 244,86,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 332,86,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 244,114,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 332,114,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Disk Information dialog: the six lines (values 511 to 516) are patched in.
 DIALOG 110
 BEGIN
-    BOX 0,0,400,124,"Disk Information"
+    BOX 0,0,400,152,"Disk Information"
     TEXT 16,10,0,16,"",511
     TEXT 16,28,0,16,"",512
     TEXT 16,46,0,16,"",513
     TEXT 16,64,0,16,"",514
     TEXT 16,82,0,16,"",515
     TEXT 16,100,0,16,"",516
-    BUTTON 170,96,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 170,124,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Find File dialog: the two fields are found by their labels and their sap_field's patched in (their
