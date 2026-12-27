@@ -3080,7 +3080,7 @@ into.
       on a mouse press on its title, and the keyboard (arrows, Enter, Esc) works only once a menu is open
 - [ ] Ctrl+Backspace does not empty a text field, though MAXVIEW's Help on Dialogs says it does (seen in the Rename
       Group dialog, where the typed text was appended to the field's contents instead)
-- [ ] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
+- [x] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
       as the preferences dialog's do, and draw on top of each other; the program groups' new dialogs are laid out
       without overlaps
 
