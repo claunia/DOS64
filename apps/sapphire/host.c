@@ -2107,9 +2107,10 @@ static void draw_window(host_program *p, sap_window *w, bool active)
         }
 
     /* No icon of its own: a small window pictogram, a frame with a title strip. */
-    sap_draw_fill(&p->screen, r, p->theme.face_bg);
+    sap_draw_pattern_fill(&p->screen, r, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
     sap_draw_frame(&p->screen, r, 1, p->theme.text);
-    sap_draw_fill(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, p->theme.title_bg);
+    sap_draw_pattern_fill(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, &p->theme.title_pattern,
+                          p->theme.title_fg, p->theme.title_bg);
     sap_draw_frame(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
 }
 

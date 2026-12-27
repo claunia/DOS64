@@ -13569,9 +13569,10 @@ Ctrl+C too. Ctrl+Break is still a break in key event mode, as DOS64 documents it
 2026-12-27. Each filled part of a sap_theme (desktop, face, title, inactive title, info line, scrollbar track)
 gives a pattern and two colours, as GEM's fills do: the pattern's set pixels take the foreground, the clear
 ones the background, as sap_draw_pattern_fill() renders and the desktop always has. The host used to fill
-title bars and selected list lines with the solid background colour and draw their text in the foreground
-colour, reading the fill's two colours as the fill's and the text's; under the FreeGEM preset, whose title
-fill is red on red as measured from OpenGEM, that made window titles and selected list lines invisible. Title
-bars (active and inactive), dialog title strips and selected list lines are now filled with the theme's title
-pattern and their text is drawn in the theme's text colour over it, as GEM draws title text and as MAXVIEW's
+every part but the desktop with the solid background colour and draw text over fills in the fill's foreground
+colour, reading the fill's two colours as the fill's and the text's; under the FreeGEM preset, whose title and
+info fills are red on red as measured from OpenGEM, that made window titles, info lines and selected list
+lines invisible. Every filled part is now rendered with its pattern — title bars (active and inactive), dialog
+title strips, selected list lines, info lines, buttons and boxes, scrollbar tracks and the minimized-window
+pictogram — and text over a fill is drawn in the theme's text colour, as GEM draws title text and as MAXVIEW's
 schemes.c records ViewMAX's dialog titles did.

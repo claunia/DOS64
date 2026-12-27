@@ -592,7 +592,7 @@ static void draw_box(sap_surface *s, sap_rect r, const sap_theme *theme, bool pr
     sap_colour light = pressed ? theme->shadow : theme->highlight;
     sap_colour dark  = pressed ? theme->highlight : theme->shadow;
 
-    sap_draw_fill(s, r, theme->face_bg);
+    sap_draw_pattern_fill(s, r, &theme->face_pattern, theme->face_fg, theme->face_bg);
     sap_draw_hline(s, r.x, r.y, r.w, light);
     sap_draw_vline(s, r.x, r.y, r.h, light);
     sap_draw_hline(s, r.x, r.y + r.h - 1, r.w, dark);
@@ -701,7 +701,8 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
         if(w->zoomed)
         {
             sap_draw_frame(s, (sap_rect){cx - 4, cy - 4, 7, 7}, 1, theme->text);
-            sap_draw_fill(s, (sap_rect){cx - 1, cy - 1, 7, 7}, theme->face_bg);
+            sap_draw_pattern_fill(s, (sap_rect){cx - 1, cy - 1, 7, 7}, &theme->face_pattern, theme->face_fg,
+                                  theme->face_bg);
             sap_draw_frame(s, (sap_rect){cx - 1, cy - 1, 7, 7}, 1, theme->text);
         }
         else
@@ -753,9 +754,9 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     {
         sap_rect info = {r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER,
                          SAP_WIN_BOX};
-        sap_draw_fill(s, info, theme->info_bg);
+        sap_draw_pattern_fill(s, info, &theme->info_pattern, theme->info_fg, theme->info_bg);
         sap_draw_text(s, font, info.x + 2, info.y + (SAP_WIN_BOX - font->height) / 2, w->info, strlen(w->info),
-                      theme->info_fg, theme->info_bg);
+                      theme->text, (sap_colour){0, 0, 0, 0});
     }
 
     /* The vertical scroll bar. */
@@ -775,7 +776,8 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
         /* The track and slider. */
         sap_rect track = vtrack(w);
-        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
+        sap_draw_pattern_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h},
+                              &theme->track_pattern, theme->track_fg, theme->track_bg);
 
         int start, length;
         sap_window_slider(track.h, w->v, &start, &length);
@@ -801,7 +803,8 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
         /* The track and slider. */
         sap_rect track = htrack(w);
-        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
+        sap_draw_pattern_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h},
+                              &theme->track_pattern, theme->track_fg, theme->track_bg);
 
         int start, length;
         sap_window_slider(track.w, w->h, &start, &length);
