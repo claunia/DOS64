@@ -143,6 +143,8 @@ BEGIN
 112 "&Yes|&No" ; MV_STR_BTN_YES_NO
 113 "The shortcut needs a label and a command." ; MV_STR_SHORTCUT_NEEDS_BOTH
 114 "This group has no shortcuts." ; MV_STR_GROUP_EMPTY
+115 "&Hide tree" ; MV_STR_MENU_HIDE_TREE
+116 "S&how tree" ; MV_STR_MENU_SHOW_TREE
 END
 
 MENU 1

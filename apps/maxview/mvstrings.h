@@ -157,6 +157,8 @@ enum
     MV_STR_BTN_YES_NO         = 112,
     MV_STR_SHORTCUT_NEEDS_BOTH = 113,
     MV_STR_GROUP_EMPTY        = 114,
+    MV_STR_MENU_HIDE_TREE     = 115,
+    MV_STR_MENU_SHOW_TREE     = 116,
 
     MV_STR_COUNT /**< The number of slots of mv_strings. */
 };

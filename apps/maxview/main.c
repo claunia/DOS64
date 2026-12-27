@@ -141,6 +141,22 @@ static view desktop;
 
 static app_list programs;
 
+/** Keeps the View menu's tree item's label true to the active window: "Hide tree" while its tree is shown,
+ *  "Show tree" while it is not. The host draws the pull-downs from this tree in MAXVIEW's memory as it opens
+ *  them, so the label must be current before the menu opens, not when the item is picked; main's loop calls
+ *  this after every event. Both labels carry the same mnemonic, H. */
+static void menu_sync_tree_item(void)
+{
+    sap_object *item = menu_item(2, CMD_TREE);  /* the View title's pull-down */
+
+    if(!item) return;
+
+    const view_window *w = &desktop.win[desktop.active];
+    bool shown = w->group < 0 && !w->c.drives && w->split;
+
+    item->text = MV_STR(shown ? MV_STR_MENU_HIDE_TREE : MV_STR_MENU_SHOW_TREE);
+}
+
 /** A Help menu topic: the keys of one part of MAXVIEW, in two columns. The topic is maxview.srs's
  *  DIALOG 101 to 104, fully static — title, intro and rows all in the resource (D344); this loads the
  *  one the command names and runs it (D403, D404). */
@@ -503,6 +519,7 @@ int maxview_main(sap_handle *h)
     if(!build_menu_tree(h))
         sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_MENU), MV_STR(MV_STR_BTN_OK), 0);
 
+    menu_sync_tree_item();
     view_draw(&desktop);
 
     /* The main event loop (D404): one wait for every event, and a switch on its kind. Menu picks arrive as
@@ -550,6 +567,10 @@ int maxview_main(sap_handle *h)
             default:
                 break;
         }
+
+        /* The host draws the pull-downs from this tree as it opens them, so the labels that depend on the
+         * desktop's state are synced after every event. */
+        menu_sync_tree_item();
     }
 
     surface_close(&the_surface);

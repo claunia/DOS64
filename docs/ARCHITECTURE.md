@@ -13691,3 +13691,13 @@ untouched, the same root cause as D419/D420), so the border ran straight through
 explicit paper gap behind the label with sap_draw_fill(), and draws the label with a transparent
 background, as ViewMAX's group boxes do. The dialog's Double Click Speed radios also moved up in
 maxview.srs (y 146 to 140) to sit centered in their frame.
+
+### D422: A menu item's label follows the desktop's state, synced after every event
+
+2026-12-27. MAXVIEW's View menu held a fixed "&Hide tree" label while its command toggled the active
+window's tree both ways, so the item named the opposite of what a pick would do. The label now reads
+"Hide tree" while the active window's tree is shown and "Show tree" while it is not, both strings in the
+STRINGTABLE (MV_STR_MENU_HIDE_TREE, MV_STR_MENU_SHOW_TREE) and both carrying the mnemonic H. The host
+draws the pull-downs from the program's tree in its own memory as it opens them (D403), so a label that
+depends on the desktop's state must be current before the menu opens, not when the item is picked:
+menu_sync_tree_item() repoints the item's text after every event of main's loop and once at start-up.
