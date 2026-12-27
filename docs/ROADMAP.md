@@ -3019,7 +3019,7 @@ into.
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
       meant for it (the layout comes from the original hand-built dialog, kept as-was)
-- [ ] Sapphire shows no mouse pointer
+- [x] Sapphire shows no mouse pointer
 - [x] MAXVIEW's self-drawn interface and the programs' Sapphire windows did not coexist: MAXVIEW's own windows
       are Sapphire windows now (the MAXVIEW-as-desktop task above), drawn in z-order, and the flush cascade no
       longer answers a program's own flush with a redraw to itself
