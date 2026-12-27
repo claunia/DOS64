@@ -13681,3 +13681,13 @@ below shrinks and the repaint's redraw broadcast puts every program's content ri
 clipped to the strip. A TEXT label wraps to its object's width, the block centered vertically as one line
 was, clipped to the object, its mnemonic underline following the character to its line. Button, check box
 and radio labels stay single-line.
+
+### D421: A frame's label breaks its top border
+
+2026-12-27. SAP_OBJ_FRAME drew its border and then relied on the label text's background colour to break
+the line behind the label; the TrueType face never paints text backgrounds (uncovered pixels are left
+untouched, the same root cause as D419/D420), so the border ran straight through "Safety", "System" and
+"Double Click Speed:" in MAXVIEW's Set Preferences dialog. The frame now draws the border, clears an
+explicit paper gap behind the label with sap_draw_fill(), and draws the label with a transparent
+background, as ViewMAX's group boxes do. The dialog's Double Click Speed radios also moved up in
+maxview.srs (y 146 to 140) to sit centered in their frame.

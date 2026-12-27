@@ -423,15 +423,27 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
         }
 
         case SAP_OBJ_FRAME:
+        {
             sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
             if(obj->text)
             {
                 char text[256];
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
-                sap_draw_text(s, font, ax + 8, ay - font->height / 2, text, strlen(text), theme->text, theme->paper);
+
+                /* The label breaks the top border, as ViewMAX's group boxes do (D421): a paper gap is
+                 * cleared in the border behind the text and the text drawn over it. The text's own
+                 * background cannot clear the line — the TrueType face leaves uncovered pixels
+                 * untouched — so the gap is cleared explicitly. */
+                int tw = 0;
+                sap_font_measure(font, text, strlen(text), &tw, NULL);
+                int lx = ax + 8, ly = ay - font->height / 2;
+
+                sap_draw_fill(s, (sap_rect){lx - 2, ay, tw + 4, 1}, theme->paper);
+                sap_draw_text(s, font, lx, ly, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
             }
             break;
+        }
 
         default:
             break;
