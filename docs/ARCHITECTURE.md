@@ -14020,3 +14020,15 @@ files there, and the host loads the default font from dir\FONTS\ATASCIIC.TTF. Th
 that a font whose path is not given — a bare file name — is loaded from that subdirectory, so no font
 lands in the Sapphire directory's root again. The accessories (.ACC) stay in the root: they are programs,
 not fonts.
+
+
+### D445: The control panel's icon window is navigable from the keyboard
+
+2026-12-27. The icon window reached its categories only with the mouse. The arrows now move the selection
+from icon to icon — Left and Right to the previous and next icon, Up and Down a row up and down in the
+grid — Tab and Shift+Tab cycle through all of them, wrapping at the ends, Enter opens the selected
+category's dialog as a double-click does, and Escape clears the selection. With no selection yet, the
+forward keys select the first icon and the backward ones the last. Key events carry no window (D402): the
+host routes them to the program that owns the top window, and to its own modal loop while a category
+dialog runs, which already gives Tab, Enter and Escape their dialog meanings, so a dialog opened from the
+keyboard is left from the keyboard too.
