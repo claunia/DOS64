@@ -3108,7 +3108,7 @@ into.
       as the control panel's dialog buttons are now, the help buttons' height included: every push button is 72 by 22
       pixels at least, wider when its label needs it, and 8 pixels clear of its dialog's right and bottom
       borders (D437)
-- [ ] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
+- [x] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
       is loaded from that directory
 - [x] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
       target: the captures at https://www.seasip.info/Gem/History/viewmax2.html show 3D controls, so they get
