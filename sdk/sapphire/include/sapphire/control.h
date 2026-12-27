@@ -74,10 +74,9 @@ extern "C"
 #define SAP_BUTTON_GAP    8   ///< The room between two buttons of a row.
 #define SAP_BUTTON_MARGIN 8   ///< The least paper between a button and its container's right and bottom borders.
 
-    /** Where a dialog's children must end to keep SAP_BUTTON_MARGIN pixels of paper before the border: the
-     *  host draws them 8 pixels across and 4 down from the content box's origin, inside a 3-pixel border on the
-     *  right and bottom edges. A button row ends at SAP_DIALOG_RIGHT(w) and at SAP_DIALOG_BOTTOM(h), w and h
-     *  being the root box's. */
+    /** Where a dialog's children end at most, in a root box w wide and h high: a button row ends at
+     *  SAP_DIALOG_RIGHT(w) and at SAP_DIALOG_BOTTOM(h). The host puts the white panel of the controls and the
+     *  face around it, with the button row, from these (D441). */
 #define SAP_DIALOG_RIGHT(w)  ((w) - 19)
 #define SAP_DIALOG_BOTTOM(h) ((h) - 15)
 

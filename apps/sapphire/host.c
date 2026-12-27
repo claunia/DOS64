@@ -170,7 +170,7 @@ struct host_program
     size_t   saved_capacity;
 
     /* Alert decoration (D402): dialog_draw calls this after the tree, to draw an alert's icon. */
-    void (*dialog_decor)(host_program *p, sap_rect outer, void *ctx);
+    void (*dialog_decor)(host_program *p, sap_rect origin, void *ctx);
     void *dialog_decor_ctx;
 
     /* Fonts the program uploaded. */
@@ -2845,41 +2845,131 @@ static int dialog_title_h(host_program *p, sap_object *tree)
     return tree->text ? p->default_font.height + 6 : 0;
 }
 
-/** The rectangle a dialog covers, in Sapphire pixels: the content box centered on the screen, the
- *  title strip above it when the dialog has one, and the frame around both. The tree's w and h are
- *  the content box, so a program lays its children out without knowing the host's font metrics. */
+/** Where a dialog's parts are, in Sapphire pixels (D441). The frame holds the title strip, and under it the
+ *  face: the dithered background ViewMAX 2 gives a dialog, with the white panel of the controls inset in it
+ *  and the row of buttons under the panel, on the face. */
+typedef struct
+{
+    sap_rect frame;   /* The frame: its outline, the title strip, the face and the bezel. */
+    sap_rect outer;   /* What the dialog covers: the frame and its shadow's reach on every side. */
+    sap_rect panel;   /* The white panel, its outline included. */
+    int      ox, oy;  /* Where the children's coordinates start. */
+    int      row_y;   /* The y, in the tree, of the bottom row of buttons, or -1 when the dialog has none. */
+    int      row_dy;  /* How far down the row is drawn from where the tree has it, to clear the panel. */
+    bool     shadow;  /* The panel casts its shadow on the face: there is room for it above the row. */
+} dialog_layout;
+
+/** Whether @p c is a push button, which a tab is not. */
+static bool dialog_is_push_button(const sap_object *c)
+{
+    return c->kind == SAP_OBJ_BUTTON && !(c->flags & (SAP_OBJ_FLAG_TAB | SAP_OBJ_FLAG_HIDDEN));
+}
+
+/** Whether @p c, a child of the dialog's root, is in the bottom row of buttons of @p l. */
+static bool dialog_in_row(const dialog_layout *l, const sap_object *c)
+{
+    return l->row_y >= 0 && dialog_is_push_button(c) && c->y == l->row_y;
+}
+
+/** Lays a dialog out (D441). The tree's w and h are the box the program laid its children out in, which draw
+ *  from its origin + 8 across and + 4 down and end at SAP_DIALOG_RIGHT(w) and SAP_DIALOG_BOTTOM(h) at most.
+ *  The bottom row of buttons is the push buttons lowest in the tree, when nothing else reaches down beside
+ *  them: the panel ends above it, and the row is drawn as much lower as the panel's edge and shadow need,
+ *  so a program's own layout need not leave the room. A dialog too high for the screen gives up the face
+ *  above the panel, then the panel's shadow, to fit. */
+static dialog_layout dialog_lay_out(host_program *p, sap_object *tree)
+{
+    enum { PAD = 4, FACE = 8, GAP_SHADOW = SAP_SHADOW + 4, GAP_PLAIN = 4 };
+
+    dialog_layout l;
+    int           scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int           sap_w = p->screen_width / scale, sap_h = p->screen_height / scale;
+    int           w = tree->w > 0 ? tree->w : 320;
+    int           h = tree->h > 0 ? tree->h : 200;
+    int           title_h = dialog_title_h(p, tree);
+
+    /* The bottom row: the push buttons with the greatest y, unless another child reaches below their top. */
+    int row_y = -1, row_h = 0, content_bottom = 0;
+
+    for(const sap_object *c = tree->child; c; c = c->next)
+        if(dialog_is_push_button(c) && c->y > row_y) row_y = c->y;
+
+    for(const sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->flags & SAP_OBJ_FLAG_HIDDEN) continue;
+
+        if(dialog_is_push_button(c) && c->y == row_y)
+        {
+            if(c->h > row_h) row_h = c->h;
+            continue;
+        }
+
+        if(c->y + c->h > content_bottom) content_bottom = c->y + c->h;
+    }
+
+    if(row_y >= 0 && content_bottom > row_y) row_y = -1;
+
+    l.row_y = row_y;
+
+    /* The heights, from the title strip down: the face, the panel around the content, and either the gap,
+     * the row and the face under it, or the face under the panel. */
+    int top = FACE, gap = GAP_SHADOW;
+    int content_h = row_y >= 0 ? content_bottom : SAP_DIALOG_BOTTOM(h);
+    int panel_h   = 1 + PAD + content_h + PAD + 1;
+    int below     = row_y >= 0 ? row_h + FACE : FACE;
+    int frame_h   = title_h + top + panel_h + (row_y >= 0 ? gap : 0) + below + SAP_WIN_BORDER_BR;
+
+    if(frame_h > sap_h)
+    {
+        int over = frame_h - sap_h;
+        int cut  = over < FACE - 2 ? over : FACE - 2;
+
+        top     -= cut;
+        frame_h -= cut;
+        over    -= cut;
+
+        if(over > 0 && row_y >= 0)
+        {
+            frame_h -= gap - GAP_PLAIN;
+            gap      = GAP_PLAIN;
+        }
+    }
+
+    int panel_w = 1 + PAD + SAP_DIALOG_RIGHT(w) + PAD + 1;
+    int frame_w = SAP_WIN_BORDER_TL + FACE + panel_w + FACE + SAP_WIN_BORDER_BR;
+
+    l.frame = (sap_rect){(sap_w - frame_w) / 2, (sap_h - frame_h) / 2, frame_w, frame_h};
+    l.outer = (sap_rect){l.frame.x - 4, l.frame.y - 4, frame_w + 8, frame_h + 8};
+    l.panel = (sap_rect){l.frame.x + SAP_WIN_BORDER_TL + FACE, l.frame.y + title_h + top, panel_w, panel_h};
+    l.ox    = l.panel.x + 1 + PAD;
+    l.oy    = l.panel.y + 1 + PAD;
+    l.shadow = gap == GAP_SHADOW || row_y < 0;
+    l.row_dy = row_y >= 0 ? content_bottom + PAD + 1 + gap - row_y : 0;
+
+    return l;
+}
+
+/** The rectangle a dialog covers, in Sapphire pixels: its frame and its shadow's reach. */
 static sap_rect dialog_rect(host_program *p, sap_object *tree)
 {
-    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
-    int sap_w = p->screen_width / scale, sap_h = p->screen_height / scale;
-
-    int w = tree->w > 0 ? tree->w : 320;
-    int h = tree->h > 0 ? tree->h : 200;
-    int title_h = dialog_title_h(p, tree);
-
-    int x = (sap_w - w) / 2;
-    int y = (sap_h - h - title_h) / 2 + title_h;
-
-    return (sap_rect){x - 4, y - 4 - title_h, w + 8, h + 8 + title_h};
+    return dialog_lay_out(p, tree).outer;
 }
 
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
-    sap_rect outer         = dialog_rect(p, tree);
-    sap_rect display_outer = to_display_rect(p, outer);
-    int     title_h       = dialog_title_h(p, tree);
-    int     x = outer.x + 4, y = outer.y + 4 + title_h;
-    int     w = outer.w - 8, h = outer.h - 8 - title_h;
+    dialog_layout l             = dialog_lay_out(p, tree);
+    sap_rect      outer         = l.outer;
+    sap_rect      display_outer = to_display_rect(p, outer);
+    int           title_h       = dialog_title_h(p, tree);
+    sap_rect      frame         = l.frame;
 
-    /* The drop shadow first, over what is beneath, then the paper and the frame: a black outline all
+    /* The drop shadow first, over what is beneath, then the face and the frame: a black outline all
      * around, with the dark bezel inside it on the bottom and right edges only — a light bezel on the top
      * and left read as a gap between the outline and the title strip, so those edges are just the outline
      * (D435). The save dialog_run took covers the shadow: its rect margins the frame by 4 pixels, exactly
-     * SAP_SHADOW's reach. */
-    sap_rect frame = {x, y - title_h, w, h + title_h};
-
+     * SAP_SHADOW's reach. The face is the theme's, the dithered background ViewMAX 2 gives a dialog (D441). */
     sap_draw_shadow(&p->screen, frame, SAP_SHADOW, SAP_BLACK);
-    sap_draw_fill(&p->screen, frame, p->theme.paper);
+    sap_draw_pattern_fill(&p->screen, frame, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
     sap_draw_frame(&p->screen, frame, 1, p->theme.text);
     sap_draw_fill(&p->screen,
                   (sap_rect){frame.x + 1, frame.y + frame.h - SAP_WIN_BORDER_BR, frame.w - 2,
@@ -2898,24 +2988,32 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         int    tw = 0;
 
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
-        int tx = x + (w - tw) / 2;
+        int tx = frame.x + (frame.w - tw) / 2;
 
         /* The strip's fill clears the outline on the top and left and the outline plus the dark bezel on
          * the right (D435). */
-        sap_draw_pattern_fill(&p->screen, (sap_rect){x + 1, y - title_h + 1, w - 4, title_h - 1},
+        sap_draw_pattern_fill(&p->screen, (sap_rect){frame.x + 1, frame.y + 1, frame.w - 4, title_h - 1},
                               &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
-        sap_draw_text(&p->screen, &p->default_font, tx, y - title_h + (title_h - p->default_font.height) / 2, text, n,
+        sap_draw_text(&p->screen, &p->default_font, tx, frame.y + (title_h - p->default_font.height) / 2, text, n,
                       p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 
-    /* The children draw inside the content box, at its origin + 8 across and + 4 down (D402). */
+    /* The white panel the controls stand in, inset in the face, in a black outline, casting its shadow on
+     * the face when there is the room (D441). */
+    if(l.shadow) sap_draw_shadow(&p->screen, l.panel, SAP_SHADOW, SAP_BLACK);
+
+    sap_draw_fill(&p->screen, l.panel, p->theme.paper);
+    sap_draw_frame(&p->screen, l.panel, 1, p->theme.text);
+
+    /* The children draw from the layout's origin, the bottom row of buttons as much lower as the layout
+     * says (D402, D441). */
     for(sap_object *c = tree->child; c; c = c->next)
-        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, x + 8, y + 4);
+        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, l.ox, l.oy + (dialog_in_row(&l, c) ? l.row_dy : 0));
 
     for(sap_object *c = tree->child; c; c = c->next)
-        run_paint_callbacks(p, c, x + 8, y + 4);
+        run_paint_callbacks(p, c, l.ox, l.oy + (dialog_in_row(&l, c) ? l.row_dy : 0));
 
-    if(p->dialog_decor) p->dialog_decor(p, outer, p->dialog_decor_ctx);
+    if(p->dialog_decor) p->dialog_decor(p, (sap_rect){l.ox, l.oy, 0, 0}, p->dialog_decor_ctx);
 
     dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
                        (uint16_t)(display_outer.y + display_outer.h - 1),
@@ -3137,12 +3235,14 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                 if(is_press)
                 {
-                    /* Children draw inside the content box at its origin + 8 across and + 4 down,
-                     * as dialog_draw draws them; the title strip sits above the box. */
-                    int ox = outer.x + 4 + 8;
-                    int oy = outer.y + 4 + dialog_title_h(p, tree) + 4;
+                    /* The children are where dialog_draw draws them: from the layout's origin, the bottom
+                     * row of buttons lower (D441). */
+                    dialog_layout lay = dialog_lay_out(p, tree);
+                    sap_object   *hit = NULL;
+                    int           ox = lay.ox, oy = lay.oy;
 
-                    sap_object *hit = dialog_hit_test(tree, ox, oy, e.x, e.y);
+                    for(sap_object *c = tree->child; c && !hit; c = c->next)
+                        hit = dialog_hit_test(c, ox, oy + (dialog_in_row(&lay, c) ? lay.row_dy : 0), e.x, e.y);
 
                     if(hit)
                     {
@@ -3695,18 +3795,16 @@ int host_dialog_run(host_program *p, void *tree)
     return dialog_run(p, (sap_object *)tree);
 }
 
-/* Draws an alert's icon after the dialog's tree: the decoration hook dialog_draw calls (D402).
- * Children draw inside the content box at its origin + 8 across and + 4 down, and an alert has no
- * title strip, so the icon's tree-relative position converts to absolute from the outer rectangle
- * the same way. */
-static void alert_decor_draw(host_program *p, sap_rect outer, void *ctx)
+/* Draws an alert's icon after the dialog's tree: the decoration hook dialog_draw calls (D402), with the
+ * origin of the children's coordinates in @p origin's x and y, which the icon's position is from too. */
+static void alert_decor_draw(host_program *p, sap_rect origin, void *ctx)
 {
     const alert_icon_decor *d = ctx;
 
     if(!d || !d->icon) return;
 
-    int x = outer.x + 4 + 8 + d->x;
-    int y = outer.y + 4 + 4 + d->y;
+    int x = origin.x + d->x;
+    int y = origin.y + d->y;
 
     alert_draw_icon(&p->screen, &p->default_font, d->icon, x, y, d->size);
 }
@@ -3785,10 +3883,11 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         }
     }
 
-    /* The box widths to the longest line, or to the button row when that is wider; only a row wider
+    /* The box widths to the longest line and the 4 pixels that keep it clear of the panel's right edge
+     * (D441), or to the button row when that is wider; only a row wider
      * than the screen allows has its buttons shrunk to fit. The row ends SAP_BUTTON_MARGIN pixels
      * before the right border and starts no further left than the children's origin. */
-    int width = alert_longest(wrapped, count, text, alert_measure_font, &p->default_font) + text_x + 16;
+    int width = alert_longest(wrapped, count, text, alert_measure_font, &p->default_font) + text_x + 20;
     int total = button_count * (bw + SAP_BUTTON_GAP) - SAP_BUTTON_GAP;
 
     if(width < 160) width = 160;

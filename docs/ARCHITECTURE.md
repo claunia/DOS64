@@ -13958,3 +13958,27 @@ its boxes from the strip. The user asked for a dotted line under the title bar i
 on the last gap row whatever follows, from one side of the frame's interior to the other, so over the scroll
 bar's column too; a window with an information line keeps D425's separator between the strip and its
 content as well.
+
+### D441: A dialog has a face, with its controls in a white panel inset in it and its buttons under the panel
+
+2026-12-27. A dialog was its frame filled with the paper, like a window's content. ViewMAX 2's captures
+(seasip.info/Gem/History/viewmax2.html, Set Preferences and Find File measured pixel by pixel) show another
+thing: the frame is filled with the dithered face, the controls stand in a white panel in a black outline,
+inset about 11 pixels in the face, which casts the 4-pixel dither shadow on it, and the buttons are under the
+panel, on the face. The host now builds that from the tree a program gives it, so no program changes its
+layout. dialog_lay_out() finds the button row: the push buttons, tabs apart, with the greatest y, when no
+other child reaches below their top. The panel is the children's box, x 0 to SAP_DIALOG_RIGHT(w), down to the
+lowest child above the row, with 4 pixels of paper around it inside its outline; around the panel go 8 pixels
+of face on the left, the right and under the title strip; the row is drawn SAP_SHADOW + 4 pixels under the
+panel, however near the tree has it, and 8 pixels of face follow it. The frame is therefore 11 pixels wider
+than the tree's w, and its height comes from the content, not from the tree's h. A dialog with no row, or
+whose buttons stand beside other controls, is one panel over the box. The drawing, the hit test and the
+alert's icon all take the children's origin and the row's offset from that one layout.
+
+The screen is 640 by 400 Sapphire pixels on a 1280 by 800 display, and CPANEL's highest categories filled it
+already. A dialog higher than the screen gives up the face between the title strip and the panel, down to 2
+pixels, and then the panel's shadow, the row coming 4 pixels under the panel. The light bezel ViewMAX 2 has on
+the frame's top and left stays out, as D435 decided, and the title strip stays the full width of the frame.
+The alert's box is 4 pixels wider than its longest line, to keep it clear of the panel's edge. MAXVIEW's File
+Information dialog had its buttons beside its Attributes frame, which would have made it one panel: they are
+on a row below, and the frame has its 240 pixels again.

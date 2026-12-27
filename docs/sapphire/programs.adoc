@@ -67,9 +67,14 @@ The host walks the `.rsrc` tree in the program's own image, in place, copying no
 === Dialogs
 
 A dialog is a tree of `sap_object`s in the program's memory, run with `sap_dialog_run()`. The root's `w` and `h`
-are the content area: the host frames it, draws the root's `text` as a title strip above it, and draws the
-children inside it at its origin + 8 across and + 4 down, so the program lays them out within `w` by `h`
-without knowing the host's font metrics. The host edits the fields, tracks the buttons and hit-tests the
+are the box the program lays its children out in, without knowing the host's font metrics: they end at
+`SAP_DIALOG_RIGHT(w)` across and `SAP_DIALOG_BOTTOM(h)` down at most. The host makes the dialog from it: a
+frame with the root's `text` as a title strip, and under it the dialog's face, the theme's patterned
+background, with a white panel inset in it that holds the controls. The push buttons lowest in the tree, when
+they share one row and nothing else reaches down beside them, are the dialog's button row: the panel ends
+above them and the host draws them under it, on the face, as much lower as the panel's edge needs. A dialog
+with no such row is one panel. The frame is wider and higher than `w` by `h` by the face around the panel,
+and the host centers it on the screen. The host edits the fields, tracks the buttons and hit-tests the
 controls; the program reads the chosen object's value when the dialog returns. Fields take the character keys
 the keyboard gives, with Backspace, Delete, the arrows, Home and End editing at the cursor.
 
