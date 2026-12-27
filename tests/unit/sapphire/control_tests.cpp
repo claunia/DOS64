@@ -667,6 +667,22 @@ TEST(SapphireTreeDraw, DrawsText)
     EXPECT_GT(t.CountNotUnset(), 0);
 }
 
+/* A label with no width, as a resource's "TEXT x,y,0,16", still draws: one line, as long as its text. */
+TEST(SapphireTreeDraw, DrawsTextWithoutAWidth)
+{
+    DrawSurface t;
+
+    sap_object text = {0};
+    text.kind = SAP_OBJ_TEXT;
+    text.text = "AAA AAA";
+    text.x = 5; text.y = 5; text.w = 0; text.h = 16;
+
+    int before = t.CountNotUnset();
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &text, 0, 0);
+
+    EXPECT_GT(t.CountNotUnset(), before);
+}
+
 TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
 {
     DrawSurface t;

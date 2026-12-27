@@ -265,9 +265,10 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     /* A text label word-wraps to its object's width and continues on the next line
                      * (D420), the block centered vertically as one line was, clipped to the object so it
                      * never draws past the container's edge. */
-                    int width = obj->w;
-
-                    if(width < 1) width = 1;
+                    /* A label without a width, as a resource's TEXT with 0 for it, is one line as long as
+                     * its text: it neither wraps nor is cut at its own right edge (D437). */
+                    bool sized = obj->w > 0;
+                    int  width = sized ? obj->w : 0; /* 0 does not wrap */
 
                     int    lines = 0;
                     size_t pos = 0, off, len;
@@ -281,7 +282,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     if(ty0 < ay) ty0 = ay;
 
                     sap_rect save = s->clip;
-                    s->clip = sap_rect_intersect((sap_rect){ax, ay, obj->w, obj->h}, save);
+                    if(sized) s->clip = sap_rect_intersect((sap_rect){ax, ay, obj->w, obj->h}, save);
 
                     pos   = 0;
                     int i = 0;
