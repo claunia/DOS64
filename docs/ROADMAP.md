@@ -3067,10 +3067,10 @@ into.
 - [x] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
       the content's height minus 26 with a height of 22, leaving no margin below them; there should be at least 8
       pixels between the buttons' bottom border and the dialog's bottom
-- [ ] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
+- [x] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
       flag that masks them (CONFIGURE shows a star per character); the field is cleared as soon as the network is
       added and the list never shows the passphrase, but it is visible while typing
-- [ ] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
+- [x] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
       have no secret flag that masks them (CONFIGURE shows a star per character); the fields are wiped as soon as OK
       passes validation, but the keys are visible while typing and while a validation alert is up
 - [x] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
