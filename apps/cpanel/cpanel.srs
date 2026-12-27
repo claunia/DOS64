@@ -433,6 +433,56 @@ BEGIN
 407 "The IRQ must be a number from 0 to 15,\nor nothing for none." ; CP_STR_HW_IRQ_INVALID
 408 "The memory must be from 80000 to FE000, on an 8 KB\nboundary, as D000 or D0000." ; CP_STR_HW_MEMORY_INVALID
 409 "Hardware's drivers are saved in CONFIG.SYS as DEVICE= lines.\nChanges take effect when DOS64 starts again." ; CP_STR_HW_HELP
+410 "Card 1" ; CP_STR_TAB_CARD1
+411 "Card 2" ; CP_STR_TAB_CARD2
+412 "Card 3" ; CP_STR_TAB_CARD3
+413 "Card 4" ; CP_STR_TAB_CARD4
+414 "Wi-Fi" ; CP_STR_TAB_WIFI
+415 "Client" ; CP_STR_TAB_CLIENT
+416 "Server" ; CP_STR_TAB_FILESERVER
+417 "Each card needs an IP address. Most networks have a" ; CP_STR_NET_CARD_LINE1
+418 "DHCP server that lends one, with the mask, the router" ; CP_STR_NET_CARD_LINE2
+419 "and the DNS servers. A fixed address is typed below." ; CP_STR_NET_CARD_LINE3
+420 "The address of %s.SYS's card:" ; CP_STR_NET_CARD_LABEL
+421 "&DHCP: a server lends the address (the default)" ; CP_STR_NET_DHCP
+422 "A &fixed address, typed in the fields below" ; CP_STR_NET_FIXED
+423 "IP address:" ; CP_STR_NET_ADDRESS
+424 "Subnet mask:" ; CP_STR_NET_NETMASK
+425 "Router (gateway):" ; CP_STR_NET_ROUTER
+426 "DNS servers:" ; CP_STR_NET_DNS
+427 "No such card: load its driver with Hardware first." ; CP_STR_NET_NO_CARD
+428 "The Wi-Fi networks DOS64 joins by itself, in their" ; CP_STR_NET_WIFI_LINE1
+429 "order: the first in range is tried, then the next." ; CP_STR_NET_WIFI_LINE2
+430 "NET.CFG keeps them; guard it as you would a password." ; CP_STR_NET_WIFI_LINE3
+431 "Networks, tried in order:" ; CP_STR_NET_WIFI_LABEL
+432 "&Remove" ; CP_STR_NET_REMOVE
+433 "&Up" ; CP_STR_NET_UP
+434 "Do&wn" ; CP_STR_NET_DOWN
+435 "Network name:" ; CP_STR_NET_WIFI_NAME
+436 "Passphrase:" ; CP_STR_NET_WIFI_PASS
+437 "&Add" ; CP_STR_NET_ADD
+438 "No Wi-Fi card: load its driver with Hardware first." ; CP_STR_NET_NO_WIFI
+439 "The network's name has 1 to 32 characters,\nas NET SCAN shows it, and no control character." ; CP_STR_NET_WIFI_NAME_INVALID
+440 "The passphrase has up to 64 characters: 8 to 63,\nor 64 hexadecimal digits, for WPA2." ; CP_STR_NET_WIFI_PASS_INVALID
+441 "NET.CFG keeps up to 16 Wi-Fi networks." ; CP_STR_NET_WIFI_FULL
+442 "passphrase" ; CP_STR_NET_PASSPHRASE
+443 "open network" ; CP_STR_NET_OPEN
+444 "The network client, SMB.IFS, connects other computers'" ; CP_STR_NET_CLIENT_LINE1
+445 "shares as drives: NET USE F: \\\\COMPUTER\\SHARE gives" ; CP_STR_NET_CLIENT_LINE2
+446 "a letter. CONFIG.SYS loads it with an IFS= line." ; CP_STR_NET_CLIENT_LINE3
+447 "Load the network client at start-up:" ; CP_STR_NET_CLIENT_LABEL
+448 "&No" ; CP_STR_NET_NO
+449 "&Yes: SMB.IFS in CONFIG.SYS" ; CP_STR_NET_CLIENT_YES
+450 "SERVER shares this computer's directories with other" ; CP_STR_NET_SERVER_LINE1
+451 "computers by SMB, staying resident while programs run." ; CP_STR_NET_SERVER_LINE2
+452 "NET SHARE gives the directories; NET USER the accounts." ; CP_STR_NET_SERVER_LINE3
+453 "Start the file server at start-up:" ; CP_STR_NET_SERVER_LABEL
+454 "&Yes: SERVER in AUTOEXEC.BAT" ; CP_STR_NET_SERVER_YES
+455 "The address must be four numbers from 0 to 255,\nas 192.168.1.20." ; CP_STR_NET_ADDRESS_INVALID
+456 "The subnet mask must be four numbers from 0 to 255,\nas 255.255.255.0." ; CP_STR_NET_NETMASK_INVALID
+457 "The router must be an address, as 192.168.1.1,\nor nothing for none." ; CP_STR_NET_ROUTER_INVALID
+458 "The DNS servers must be up to three addresses,\nseparated by blanks." ; CP_STR_NET_DNS_INVALID
+459 "Network's settings are saved in NET.CFG, CONFIG.SYS and\nAUTOEXEC.BAT. Changes take effect when DOS64 starts again." ; CP_STR_NET_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

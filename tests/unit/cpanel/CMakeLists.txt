@@ -96,3 +96,13 @@ target_include_directories(cpanel_hardware_tests PRIVATE "${PROJECT_SOURCE_DIR}/
                                                          "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                          "${PROJECT_SOURCE_DIR}/kernel/include"
                                                          "${PROJECT_SOURCE_DIR}/lib/hwmatch/include")
+
+# Network's NET.CFG sections, Wi-Fi networks, SMB.IFS client and SERVER, through lib/wificfg's edits.
+dos64_add_unit_test(cpanel_network_tests SOURCES network_tests.cpp "${cpanel}/network.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c" "${PROJECT_SOURCE_DIR}/lib/wificfg/src/edit.c"
+                    "${PROJECT_SOURCE_DIR}/lib/wificfg/src/line.c" "${PROJECT_SOURCE_DIR}/lib/base/src/string.c")
+target_include_directories(cpanel_network_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                        "${PROJECT_SOURCE_DIR}/kernel/include"
+                                                        "${PROJECT_SOURCE_DIR}/lib/wificfg/include"
+                                                        "${PROJECT_SOURCE_DIR}/lib/base/include")

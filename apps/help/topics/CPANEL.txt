@@ -94,6 +94,21 @@ OK saves the marked drivers as DEVICE= lines in CONFIG.SYS, keeping the
 old copy as CONFIG.BAK. Cancel leaves the file unchanged. Changes take
 effect when DOS64 starts again.
 
+Network has a tab per card, up to four, for the cards whose drivers
+CONFIG.SYS loads. Each chooses DHCP, the default, or a fixed address
+with its subnet mask, router and DNS servers, saved as Protocol TCPIP
+sections of C:\DOS64\NET.CFG; when any card changes, every card gets a
+section of its own. Wi-Fi lists the networks a Wi-Fi card joins, in the
+order they are tried, with Add, Remove, Up and Down; the passphrase is
+shown as typed, which Sapphire's fields cannot hide, and is cleared as
+soon as the network is added. Client chooses whether CONFIG.SYS loads
+SMB.IFS, the network client, and Server whether AUTOEXEC.BAT starts
+SERVER, the file server.
+
+OK saves the changes in NET.CFG, CONFIG.SYS and AUTOEXEC.BAT, keeping
+the old copies as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK. Cancel leaves
+the files unchanged. Changes take effect when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
