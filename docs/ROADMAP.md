@@ -3065,7 +3065,7 @@ into.
 - [x] Text labels do not wrap at the end of their container: a label longer than its object draws past the
       container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
       this reason)
-- [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
+- [x] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
       and month boxes differs from the month and year one (10 against 2 pixels), and the boxes' widths differ (40,
       48 and 56), the same in the hour, minute and second row; the fields should be equal in size and evenly spaced
 - [x] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
