@@ -3099,10 +3099,20 @@ into.
 - [x] Check boxes, radio buttons and push buttons show no focus indicator: SAP_OBJ_STATE_FOCUSED is drawn only
       for text fields (the cursor bar), so in every dialog the keyboard focus on a check box, radio or button is
       invisible; ViewMAX 2 draws a dotted focus rectangle around the focused control's label
+- [ ] Buttons have inconsistent sizes: except for the help button's width, all buttons should be the same size
+      as the control panel's dialog buttons are now, the help buttons' height included
+- [ ] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
+      is loaded from that directory
+- [ ] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
+      target: the captures at https://www.seasip.info/Gem/History/viewmax2.html show 3D controls, so they get
+      the same 3D treatment the windows and dialogs got
 
 ## Backlog
 
 Wanted someday, not scheduled in any milestone.
+
+- [ ] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
+      the syntax coloring the other languages have
 
 - [ ] VDMEDIT: a full-screen program on `lib/tui` that edits the VDM settings of one of the DOS programs in the
       current directory, as Windows' PIF Editor did: it lists the programs there, chooses one, and writes its
