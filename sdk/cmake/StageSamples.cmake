@@ -16,8 +16,9 @@
 #   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
 #
 # Names that fit 8.3 are put in capitals, as DOS shows them: hello/hello.c becomes HELLO\HELLO.C, while long names,
-# such as CMakeLists.txt and build.ninja, stay as they are. Files are only copied when they changed, and files no longer
-# wanted are removed.
+# such as CMakeLists.txt and build.ninja, stay as they are. Headers keep their names too, service/notes.h becoming
+# SERVICE\notes.h, as the sources include them: Clang warns of an include whose case differs from the file's. Files are
+# only copied when they changed, and files no longer wanted are removed.
 
 cmake_minimum_required(VERSION 3.20)
 
@@ -27,7 +28,7 @@ foreach(variable SOURCE BUILT OUTPUTS DESTINATION STAMP)
     endif()
 endforeach()
 
-# <path> with each part that fits 8.3 in capitals, into <variable>.
+# <path> with each part that fits 8.3 in capitals, but for headers, into <variable>.
 function(dos_name path variable)
     string(REPLACE "/" ";" parts "${path}")
     set(result "")
@@ -37,7 +38,7 @@ function(dos_name path variable)
             string(LENGTH "${CMAKE_MATCH_1}" name_length)
             string(LENGTH "${CMAKE_MATCH_3}" extension_length)
 
-            if(name_length LESS_EQUAL 8 AND extension_length LESS_EQUAL 3)
+            if(name_length LESS_EQUAL 8 AND extension_length LESS_EQUAL 3 AND NOT CMAKE_MATCH_3 STREQUAL "h")
                 string(TOUPPER "${part}" part)
             endif()
         endif()

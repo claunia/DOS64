@@ -250,7 +250,7 @@ DRIVER    SAMPLE.SYS, a driver of a character device, SAMPLE$: DEVLOAD
           <dos64/driver.h>: dos64k_add_char_device, dos64k_log.
 CHARDEV   TIMER.SYS, a driver of TIMER$, a timer of microseconds from the
           processor's time stamp counter, read and set through its IOCTLs,
-          with the structures of TIMER.H, and told of opens and closes; and
+          with the structures of timer.h, and told of opens and closes; and
           TIMER.EXE, which reads it, sets, stops and starts it and times a
           wait with it: DEVLOAD CHARDEV\TIMER.SYS, then
           CHARDEV\TIMER [microseconds | /STOP | /START | /RESET].
