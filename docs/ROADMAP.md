@@ -3070,6 +3070,9 @@ into.
 - [ ] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
       flag that masks them (CONFIGURE shows a star per character); the field is cleared as soon as the network is
       added and the list never shows the passphrase, but it is visible while typing
+- [ ] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
+      have no secret flag that masks them (CONFIGURE shows a star per character); the fields are wiped as soon as OK
+      passes validation, but the keys are visible while typing and while a validation alert is up
 
 ## Backlog
 
