@@ -3104,8 +3104,10 @@ into.
 - [x] Check boxes, radio buttons and push buttons show no focus indicator: SAP_OBJ_STATE_FOCUSED is drawn only
       for text fields (the cursor bar), so in every dialog the keyboard focus on a check box, radio or button is
       invisible; ViewMAX 2 draws a dotted focus rectangle around the focused control's label
-- [ ] Buttons have inconsistent sizes: except for the help button's width, all buttons should be the same size
-      as the control panel's dialog buttons are now, the help buttons' height included
+- [x] Buttons have inconsistent sizes: except for the help button's width, all buttons should be the same size
+      as the control panel's dialog buttons are now, the help buttons' height included: every push button is 72 by 22
+      pixels at least, wider when its label needs it, and 8 pixels clear of its dialog's right and bottom
+      borders (D437)
 - [ ] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
       is loaded from that directory
 - [ ] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
