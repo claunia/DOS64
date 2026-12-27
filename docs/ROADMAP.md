@@ -3115,8 +3115,9 @@ into.
       the same 3D treatment the windows and dialogs got: push buttons, scroll bars and title bar
       boxes are raised boxes measured from the captures, and check boxes, radio buttons, fields, lists and
       tabs, which the captures show flat or not at all, get the same relief (D438)
-- [ ] Window and dialog titles are surrounded above and below by the title bar's pattern: the title should
-      reside in a completely white square, with no pattern showing above or below it
+- [x] Window titles are surrounded above and below by the title bar's pattern: the title should
+      reside in a completely white square, with no pattern showing above or below it: its paper box is as high
+      as the title bar (D439)
 - [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
       list bars share the arrow drawing, so both are affected)
 - [ ] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
