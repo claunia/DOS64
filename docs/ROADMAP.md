@@ -3050,7 +3050,7 @@ into.
       removing the other lines the reader recognizes leaves several values for one setting, and which one wins
       depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
       remove the duplicates they recognize
-- [ ] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
+- [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
       environment and initialize it, so getenv() and the rest work
