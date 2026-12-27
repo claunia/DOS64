@@ -13948,3 +13948,13 @@ so the bar's pattern still showed in the rows above and below the title: a row o
 font, more with the default font, whose line is lower. ViewMAX 2's title stands in a white box with none of
 the pattern over or under it. The box is now as high as the title bar and the text centers in it; its width,
 the text and 8 pixels of paper each side, is as it was.
+
+### D440: A dotted line parts every window's title bar from what is under it
+
+2026-12-27. D425's dotted separator is on the row above the content area. In a window with no information
+line that row is the last of the title bar's three gap rows, so the line stood right under the title bar; in
+a window with an information line it stood under the strip, and nothing but paper parted the title bar and
+its boxes from the strip. The user asked for a dotted line under the title bar in every window. It is drawn
+on the last gap row whatever follows, from one side of the frame's interior to the other, so over the scroll
+bar's column too; a window with an information line keeps D425's separator between the strip and its
+content as well.

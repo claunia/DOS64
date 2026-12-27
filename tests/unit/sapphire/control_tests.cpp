@@ -1022,10 +1022,15 @@ TEST(SapphireWindowDraw, PaintsGapRowsAndSeparatorAboveContent)
 
     sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
 
-    /* The rows between the title bar and the info strip: painted paper, no dots. */
+    /* The rows between the title bar and the info strip: painted paper, and on the last of them the dotted
+     *  line that parts the title bar from the rest of the window, from one side of the frame to the other
+     *  (D440): x 5..60, dots at odd x. */
     EXPECT_EQ(d.At(30, 22), d.theme.paper);
     EXPECT_EQ(d.At(30, 23), d.theme.paper);
-    EXPECT_EQ(d.At(30, 24), d.theme.paper);
+    EXPECT_EQ(d.At(5, 24), d.theme.text);
+    EXPECT_EQ(d.At(6, 24), d.theme.paper);
+    EXPECT_EQ(d.At(59, 24), d.theme.text);
+    EXPECT_EQ(d.At(5, 23), d.theme.paper);
 
     /* The separator row above the content: a dot at the content's left edge, paper between the dots, dots
      *  to the content's right edge (56 wide from x 5, dots at odd x, so the last dot at x 59). */

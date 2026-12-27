@@ -966,6 +966,17 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
         sap_rect sep = sap_rect_intersect((sap_rect){r.x + c.x, r.y + c.y - 1, c.w, 1}, inner);
 
         if(sep.w > 0 && sep.h > 0) sap_draw_dotted_hline(s, sep.x, sep.y, sep.w, theme->text);
+
+        /* A dotted line also parts the title bar and its boxes from the rest of the window, whatever comes
+         * under them: on the last of the title bar's gap rows, from one side of the frame to the other. With
+         * no information line that is the separator's own row, which it then carries over the scroll bar's
+         * column too (D440). */
+        sap_rect under = sap_rect_intersect(
+            (sap_rect){r.x + SAP_WIN_BORDER_TL, title.y + title.h + SAP_WIN_GAP - 1,
+                       r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, 1},
+            inner);
+
+        if(under.w > 0 && under.h > 0) sap_draw_dotted_hline(s, under.x, under.y, under.w, theme->text);
     }
 
     if(w->info && font)
