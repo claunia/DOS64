@@ -129,3 +129,13 @@ target_include_directories(cpanel_vdm_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/s
                                                     "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                     "${PROJECT_SOURCE_DIR}/kernel/include")
 
+# COMMAND.COM's prompt, its preview and COMMAND.INI's directives, with the kernel's calls stubbed.
+dos64_add_unit_test(cpanel_command_tests SOURCES command_tests.cpp "${cpanel}/command.c" "${cpanel}/settings.c"
+                    "${cpanel}/dialog.c" "${cpanel}/../configure/edit.c"
+                    "${PROJECT_SOURCE_DIR}/lib/shell/src/prompt.c"
+                    "${PROJECT_SOURCE_DIR}/lib/shell/src/directives.c"
+                    "${PROJECT_SOURCE_DIR}/lib/shell/src/ini.c")
+target_include_directories(cpanel_command_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                        "${PROJECT_SOURCE_DIR}/kernel/include"
+                                                        "${PROJECT_SOURCE_DIR}/lib/shell/include")

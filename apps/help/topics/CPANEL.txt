@@ -157,6 +157,27 @@ copy as VDM.BAK; a setting set back to its default loses its line.
 Cancel leaves the file unchanged. Changes take effect the next time the
 VDM runs a program.
 
+COMMAND.COM has two tabs. Prompt holds the prompt COMMAND.COM shows
+before each command, typed with its $ codes, and a preview of what it
+makes with the computer's present directory, date and time. The preview
+follows the field when a button is pressed or a tab chosen, not on each
+key; escape sequences are left out of it, and $U shows nothing, Sapphire
+programs getting no environment. The codes list offers every $ code;
+Add code appends the selected one to the prompt. Empty is COMMAND.COM's
+own prompt.
+
+COMMAND.INI lists the directives every shell reads as it starts, in
+COMMAND.INI's global section, those the file gives marked *; 4DOS's
+4DOS.INI takes the same directives. Change opens a directive's dialog,
+with its choices as a list or a field for a free value, Default setting
+it back to its default and What it does showing its help.
+
+OK saves the prompt as PROMPT in AUTOEXEC.BAT, replacing a SET PROMPT=
+line, and the changed directives in COMMAND.INI, keeping the old copies
+as AUTOEXEC.BAK and COMMAND.BAK; a directive set back to its default
+loses its line. Cancel leaves the files unchanged. Changes take effect
+when a shell starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS

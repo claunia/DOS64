@@ -26,8 +26,8 @@ project(cpanel LANGUAGES C CXX)
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(cpanel main.c categories.c dialog.c disks.c display.c energy.c hardware.c loader.c mouse.c network.c
-                      regional.c screen.c serial.c settings.c strings.c system.c theme.c time.c vdm.c
+add_executable(cpanel main.c categories.c command.c dialog.c disks.c display.c energy.c hardware.c loader.c mouse.c
+                      network.c regional.c screen.c serial.c settings.c strings.c system.c theme.c time.c vdm.c
                       "${CMAKE_CURRENT_SOURCE_DIR}/../configure/edit.c"
                       "${CMAKE_CURRENT_SOURCE_DIR}/../configure/vdmtable.c"
                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp"
@@ -40,12 +40,13 @@ add_executable(cpanel main.c categories.c dialog.c disks.c display.c energy.c ha
                       "${lib}/nls/src/codepages.c" "${lib}/nls/src/console.c"
                       "${lib}/nls/src/country.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
                       "${lib}/nls/src/nls.c" "${lib}/part/src/part.c" "${lib}/part/src/security.c"
+                      "${lib}/shell/src/directives.c" "${lib}/shell/src/ini.c" "${lib}/shell/src/prompt.c"
                       "${lib}/usb/src/storage_quirks.c" "${lib}/wificfg/src/edit.c" "${lib}/wificfg/src/line.c")
 target_include_directories(cpanel PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
                                           "${sdk}/libdos64/include" "${lib}/base/include"
                                           "${lib}/efiboot/include" "${lib}/fs/include" "${lib}/hwmatch/include"
                                           "${lib}/nls/include" "${lib}/wificfg/include"
-                                          "${lib}/part/include" "${lib}/usb/include"
+                                          "${lib}/part/include" "${lib}/shell/include" "${lib}/usb/include"
                                           "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                           "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(cpanel PRIVATE -Wall -Wextra -Wno-missing-field-initializers)

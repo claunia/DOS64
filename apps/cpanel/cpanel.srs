@@ -605,6 +605,58 @@ BEGIN
 579 "This value is too long to edit here: 79 characters at most." ; CP_STR_VALUE_TOO_LONG
 580 "[%s] %s" ; CP_STR_VDM_TITLE
 581 "VDM's settings are saved in \\DOS64\\VDM\\VDM.INI; a setting set\nback to its default loses its line. Changes take effect the next\ntime the VDM runs a program." ; CP_STR_VDM_HELP
+582 "Prompt" ; CP_STR_TAB_PROMPT
+583 "COMMAND.INI" ; CP_STR_TAB_COMMAND_INI
+584 "The prompt COMMAND.COM shows before each command:" ; CP_STR_CMD_LINE1
+585 "text and the $ codes below. Empty is its own: the" ; CP_STR_CMD_LINE2
+586 "drive and directory, then >. PROMPT in AUTOEXEC.BAT" ; CP_STR_CMD_LINE3
+587 "sets it." ; CP_STR_CMD_LINE4
+588 "&Prompt:" ; CP_STR_CMD_PROMPT_LABEL
+589 "Preview:" ; CP_STR_CMD_PREVIEW_LABEL
+590 "&Codes:" ; CP_STR_CMD_CODES_LABEL
+591 "&Add code" ; CP_STR_CMD_ADD_CODE
+592 "&Refresh" ; CP_STR_CMD_REFRESH
+593 "Escape sequences are left out of this preview." ; CP_STR_CMD_PREVIEW_NOTE
+594 "$P  The current drive and directory" ; CP_STR_CMD_CODE_DIR
+595 "$p  The same, in lower case" ; CP_STR_CMD_CODE_DIR_LOWER
+596 "$W  The directory, shortened" ; CP_STR_CMD_CODE_DIR_SHORT
+597 "$N  The current drive" ; CP_STR_CMD_CODE_DRIVE
+598 "$G  >" ; CP_STR_CMD_CODE_GT
+599 "$L  <" ; CP_STR_CMD_CODE_LT
+600 "$B  |" ; CP_STR_CMD_CODE_BAR
+601 "$Q  =" ; CP_STR_CMD_CODE_EQ
+602 "$C  (" ; CP_STR_CMD_CODE_LPAREN
+603 "$F  )" ; CP_STR_CMD_CODE_RPAREN
+604 "$S  A blank" ; CP_STR_CMD_CODE_BLANK
+605 "$$  $" ; CP_STR_CMD_CODE_DOLLAR
+606 "$_  A new line" ; CP_STR_CMD_CODE_NEWLINE
+607 "$D  The date, long form" ; CP_STR_CMD_CODE_DATE_LONG
+608 "$d  The date, short form" ; CP_STR_CMD_CODE_DATE_SHORT
+609 "$J  The date, as yyyy-mm-dd" ; CP_STR_CMD_CODE_DATE_ISO
+610 "$T  The time, 12-hour" ; CP_STR_CMD_CODE_TIME_12
+611 "$t  The time, 24-hour" ; CP_STR_CMD_CODE_TIME_24
+612 "$M  hh:mm, 12-hour" ; CP_STR_CMD_CODE_HHMM_12
+613 "$m  hh:mm, 24-hour" ; CP_STR_CMD_CODE_HHMM_24
+614 "$R  The last exit code" ; CP_STR_CMD_CODE_EXIT_CODE
+615 "$U  The LOGINNAME variable" ; CP_STR_CMD_CODE_LOGINNAME
+616 "$V  The DOS version" ; CP_STR_CMD_CODE_VERSION
+617 "$Z  The shell's level" ; CP_STR_CMD_CODE_LEVEL
+618 "$+  A + for each directory PUSHD saved" ; CP_STR_CMD_CODE_PUSHD
+619 "$XC: The directory of drive C:" ; CP_STR_CMD_CODE_XDRIVE
+620 "$H  A backspace" ; CP_STR_CMD_CODE_BACKSPACE
+621 "$E  Escape, for ANSI.SYS: $E[1;33m" ; CP_STR_CMD_CODE_ESCAPE
+622 "COMMAND.COM's settings, in COMMAND.INI's global" ; CP_STR_CMD_DIR_LINE1
+623 "section, which every shell reads as it starts: those" ; CP_STR_CMD_DIR_LINE2
+624 "COMMAND.INI gives are marked *; Change shows what" ; CP_STR_CMD_DIR_LINE3
+625 "one does. 4DOS's 4DOS.INI takes the same directives." ; CP_STR_CMD_DIR_LINE4
+626 "&Directives:" ; CP_STR_CMD_DIR_LABEL
+627 "Select a directive in the list first." ; CP_STR_CMD_NO_SELECTION
+628 "%s takes a number from %ld to %ld." ; CP_STR_CMD_VALID_NUMBER
+629 "%s takes a character, or Auto for the country's." ; CP_STR_CMD_VALID_SEPARATOR
+630 "%s takes a character, or its code, but | < > , = or a blank." ; CP_STR_CMD_VALID_CHAR
+631 "(its own)" ; CP_STR_CMD_ITS_OWN
+632 "as the text says" ; CP_STR_CMD_DEFAULT_THE_TEXT
+633 "COMMAND.COM's settings are saved in COMMAND.INI and PROMPT in\nAUTOEXEC.BAT. Changes take effect when a shell starts again." ; CP_STR_CMD_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

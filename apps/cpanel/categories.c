@@ -26,6 +26,7 @@
 
 #include "cpanel.h"
 #include "cpanel_res.h"
+#include "command.h"
 #include "disks.h"
 #include "display.h"
 #include "energy.h"
@@ -61,6 +62,7 @@ static const int serial_tabs[]   = {CP_STR_TAB_COM1, CP_STR_TAB_COM2, CP_STR_TAB
                                    CP_STR_TAB_AGENT};
 static const int disks_tabs[]    = {CP_STR_TAB_FSDS, CP_STR_TAB_PROTECT, CP_STR_TAB_MIRROR, CP_STR_TAB_XDF,
                                    CP_STR_TAB_SECURITY, CP_STR_TAB_MASTER, CP_STR_TAB_KEYS};
+static const int command_tabs[]  = {CP_STR_TAB_PROMPT, CP_STR_TAB_COMMAND_INI};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -250,7 +252,22 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .open      = cp_vdm_open,
                              .command   = cp_vdm_command,
                                 },
-    [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND, SAPP_DATA_11),
+    [CP_CATEGORY_COMMAND] =
+        {
+                             .name_id   = CP_STR_CATEGORY_COMMAND,
+                             .icon_res  = SAPP_DATA_11,
+                             .tab_count = 2,
+                             .tab_ids   = command_tabs,
+                             .w         = 480,
+                             .h         = 380,
+                             .help_id   = CP_STR_CMD_HELP,
+                             .ctx       = &command_state,
+                             .build     = cp_command_build,
+                             .sync      = cp_command_sync,
+                             .apply     = cp_command_apply,
+                             .open      = cp_command_open,
+                             .command   = cp_command_command,
+                                },
     [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP, SAPP_DATA_12),
     [CP_CATEGORY_THEME] =
         {
