@@ -18,7 +18,7 @@
  */
 /**
  * @file startup_tests.cpp
- * @brief Host tests of CPANEL's Start-up category: MIXER /LOAD, JOYSTICK /LOAD and MAXVIEW last in AUTOEXEC.BAT.
+ * @brief Host tests of CPANEL's Start-up category: MIXER /LOAD, JOYSTICK /LOAD and Sapphire last in AUTOEXEC.BAT.
  */
 
 #include <cctype>
@@ -164,36 +164,36 @@ protected:
         cat.w         = 480;
         cat.h         = 340;
 
-        cp_strings[CP_STR_START_MIXER_LINE1] = "line";
-        cp_strings[CP_STR_START_MIXER_LINE2] = "line";
-        cp_strings[CP_STR_START_MIXER_LINE3] = "line";
-        cp_strings[CP_STR_START_MIXER_LINE4] = "line";
-        cp_strings[CP_STR_START_MIXER_LINE5] = "line";
-        cp_strings[CP_STR_START_MIXER_LABEL] = "Set the saved volumes at start-up:";
-        cp_strings[CP_STR_START_MIXER_NO]    = "&No: every card starts at a volume of 80";
-        cp_strings[CP_STR_START_MIXER_YES]   = "&Yes: MIXER /LOAD in AUTOEXEC.BAT";
-        cp_strings[CP_STR_START_NO_SOUND]    = "No sound card's driver is loaded, in Hardware.";
-        cp_strings[CP_STR_START_JOY_LINE1]   = "line";
-        cp_strings[CP_STR_START_JOY_LINE2]   = "line";
-        cp_strings[CP_STR_START_JOY_LINE3]   = "line";
-        cp_strings[CP_STR_START_JOY_LINE4]   = "line";
-        cp_strings[CP_STR_START_JOY_LINE5]   = "line";
-        cp_strings[CP_STR_START_JOY_LINE6]   = "line";
-        cp_strings[CP_STR_START_JOY_LABEL]   = "Set the saved calibrations at start-up:";
-        cp_strings[CP_STR_START_JOY_NO]      = "&No: each device's driver calibrates it";
-        cp_strings[CP_STR_START_JOY_YES]     = "&Yes: JOYSTICK /LOAD in AUTOEXEC.BAT";
-        cp_strings[CP_STR_START_MAX_LINE1]   = "line";
-        cp_strings[CP_STR_START_MAX_LINE2]   = "line";
-        cp_strings[CP_STR_START_MAX_LINE3]   = "line";
-        cp_strings[CP_STR_START_MAX_LINE4]   = "line";
-        cp_strings[CP_STR_START_MAX_LINE5]   = "line";
-        cp_strings[CP_STR_START_MAX_LINE6]   = "line";
-        cp_strings[CP_STR_START_MAX_LABEL]   = "Start MAXVIEW at start-up:";
-        cp_strings[CP_STR_START_MAX_NO]      = "&No: the command prompt";
-        cp_strings[CP_STR_START_MAX_YES]     = "&Yes: MAXVIEW at the end of AUTOEXEC.BAT";
-        cp_strings[CP_STR_START_HELP]        = "help";
-        cp_strings[CP_STR_BTN_OK]            = "OK";
-        cp_strings[CP_STR_BTN_CANCEL]        = "Cancel";
+        cp_strings[CP_STR_START_MIXER_LINE1]    = "line";
+        cp_strings[CP_STR_START_MIXER_LINE2]    = "line";
+        cp_strings[CP_STR_START_MIXER_LINE3]    = "line";
+        cp_strings[CP_STR_START_MIXER_LINE4]    = "line";
+        cp_strings[CP_STR_START_MIXER_LINE5]    = "line";
+        cp_strings[CP_STR_START_MIXER_LABEL]    = "Set the saved volumes at start-up:";
+        cp_strings[CP_STR_START_MIXER_NO]       = "&No: every card starts at a volume of 80";
+        cp_strings[CP_STR_START_MIXER_YES]      = "&Yes: MIXER /LOAD in AUTOEXEC.BAT";
+        cp_strings[CP_STR_START_NO_SOUND]       = "No sound card's driver is loaded, in Hardware.";
+        cp_strings[CP_STR_START_JOY_LINE1]      = "line";
+        cp_strings[CP_STR_START_JOY_LINE2]      = "line";
+        cp_strings[CP_STR_START_JOY_LINE3]      = "line";
+        cp_strings[CP_STR_START_JOY_LINE4]      = "line";
+        cp_strings[CP_STR_START_JOY_LINE5]      = "line";
+        cp_strings[CP_STR_START_JOY_LINE6]      = "line";
+        cp_strings[CP_STR_START_JOY_LABEL]      = "Set the saved calibrations at start-up:";
+        cp_strings[CP_STR_START_JOY_NO]         = "&No: each device's driver calibrates it";
+        cp_strings[CP_STR_START_JOY_YES]        = "&Yes: JOYSTICK /LOAD in AUTOEXEC.BAT";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE1] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE2] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE3] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE4] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE5] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LINE6] = "line";
+        cp_strings[CP_STR_START_SAPPHIRE_LABEL] = "Start Sapphire at start-up:";
+        cp_strings[CP_STR_START_SAPPHIRE_NO]    = "&No: the command prompt";
+        cp_strings[CP_STR_START_SAPPHIRE_YES]   = "&Yes: SAPPHIRE at the end of AUTOEXEC.BAT";
+        cp_strings[CP_STR_START_HELP]           = "help";
+        cp_strings[CP_STR_BTN_OK]               = "OK";
+        cp_strings[CP_STR_BTN_CANCEL]           = "Cancel";
     }
 
     void TearDown() override
@@ -220,7 +220,7 @@ TEST_F(StartupTest, ReadsTheChoicesAndTheSoundCard)
 
     EXPECT_EQ(startup_state.mixer, 1u);
     EXPECT_EQ(startup_state.joystick, 1u);
-    EXPECT_EQ(startup_state.maxview, 1u);
+    EXPECT_EQ(startup_state.sapphire, 1u);  // a legacy MAXVIEW line counts
     EXPECT_TRUE(startup_state.sound);
     EXPECT_EQ(startup_state.was_mixer, 1u);
 
@@ -229,8 +229,13 @@ TEST_F(StartupTest, ReadsTheChoicesAndTheSoundCard)
 
     EXPECT_EQ(startup_state.mixer, 0u);
     EXPECT_EQ(startup_state.joystick, 0u);
-    EXPECT_EQ(startup_state.maxview, 0u);
+    EXPECT_EQ(startup_state.sapphire, 0u);
     EXPECT_FALSE(startup_state.sound);
+
+    cp_startup_close(&startup_state);
+    open_files("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\n", "");
+
+    EXPECT_EQ(startup_state.sapphire, 1u);  // SAPPHIRE with a program also starts the environment
 }
 
 TEST_F(StartupTest, BuildVolumesTabWithAndWithoutSound)
@@ -254,7 +259,7 @@ TEST_F(StartupTest, BuildVolumesTabWithAndWithoutSound)
     EXPECT_STREQ(objs[5].text, "No sound card's driver is loaded, in Hardware.");
 }
 
-TEST_F(StartupTest, BuildJoystickAndMaxviewTabs)
+TEST_F(StartupTest, BuildJoystickAndSapphireTabs)
 {
     open_files("JOYSTICK /LOAD\r\n", "");
 
@@ -264,9 +269,9 @@ TEST_F(StartupTest, BuildJoystickAndMaxviewTabs)
     EXPECT_STREQ(objs[6].text, "Set the saved calibrations at start-up:");
     EXPECT_EQ(objs[8].state & SAP_OBJ_STATE_CHECKED, SAP_OBJ_STATE_CHECKED);  // Yes
 
-    ASSERT_EQ(cp_startup_build(nullptr, &cat, CP_START_TAB_MAXVIEW, objs, 12), 9);
-    EXPECT_STREQ(objs[6].text, "Start MAXVIEW at start-up:");
-    EXPECT_EQ(objs[7].state & SAP_OBJ_STATE_CHECKED, SAP_OBJ_STATE_CHECKED);  // No: MAXVIEW is not there
+    ASSERT_EQ(cp_startup_build(nullptr, &cat, CP_START_TAB_SAPPHIRE, objs, 12), 9);
+    EXPECT_STREQ(objs[6].text, "Start Sapphire at start-up:");
+    EXPECT_EQ(objs[7].state & SAP_OBJ_STATE_CHECKED, SAP_OBJ_STATE_CHECKED);  // No: SAPPHIRE is not there
 }
 
 TEST_F(StartupTest, SyncCopiesTheRadios)
@@ -281,11 +286,11 @@ TEST_F(StartupTest, SyncCopiesTheRadios)
     cp_startup_sync(nullptr, &cat, CP_START_TAB_VOLUMES, objs, 8);
     EXPECT_EQ(startup_state.mixer, 1u);
 
-    ASSERT_EQ(cp_startup_build(nullptr, &cat, CP_START_TAB_MAXVIEW, objs, 12), 9);
+    ASSERT_EQ(cp_startup_build(nullptr, &cat, CP_START_TAB_SAPPHIRE, objs, 12), 9);
     objs[7].state = 0;
     objs[8].state = SAP_OBJ_STATE_CHECKED;
-    cp_startup_sync(nullptr, &cat, CP_START_TAB_MAXVIEW, objs, 9);
-    EXPECT_EQ(startup_state.maxview, 1u);
+    cp_startup_sync(nullptr, &cat, CP_START_TAB_SAPPHIRE, objs, 9);
+    EXPECT_EQ(startup_state.sapphire, 1u);
 }
 
 TEST_F(StartupTest, ApplyAddsAndRemovesTheLoadLines)
@@ -318,58 +323,82 @@ TEST_F(StartupTest, ApplyAddsAndRemovesTheLoadLines)
     EXPECT_NE(autoexec.find("REM keep"), std::string::npos);
 }
 
-TEST_F(StartupTest, ApplyMovesMaxviewToTheLastLine)
+TEST_F(StartupTest, ApplyMovesSapphireToTheLastLine)
 {
-    open_files("MAXVIEW /X\r\nREM after\r\n", "");
+    open_files("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\nREM after\r\n", "");
 
-    startup_state.maxview = 1;
+    startup_state.sapphire = 1;
 
     EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
 
     std::string autoexec = TempFiles::read(files.autoexec);
 
     // The user's own line is kept, and it is the last one.
-    EXPECT_NE(autoexec.find("MAXVIEW /X"), std::string::npos);
-    EXPECT_LT(autoexec.find("REM after"), autoexec.find("MAXVIEW /X"));
-    EXPECT_EQ(autoexec.find("MAXVIEW /X"), autoexec.rfind("MAXVIEW /X"));
+    EXPECT_NE(autoexec.find("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP"), std::string::npos);
+    EXPECT_LT(autoexec.find("REM after"), autoexec.find("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP"));
+    EXPECT_EQ(autoexec.find("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP"),
+              autoexec.rfind("SAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP"));
 }
 
-TEST_F(StartupTest, ApplyAppendsMaxviewWhenAbsent)
+TEST_F(StartupTest, ApplyAppendsSapphireWhenAbsent)
 {
     open_files("REM keep\r\n", "");
 
-    startup_state.maxview = 1;
+    startup_state.sapphire = 1;
 
     EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
 
     std::string autoexec = TempFiles::read(files.autoexec);
     EXPECT_NE(autoexec.find("REM keep"), std::string::npos);
-    EXPECT_GT(autoexec.find("MAXVIEW"), autoexec.find("REM keep"));
+    EXPECT_GT(autoexec.find("SAPPHIRE"), autoexec.find("REM keep"));
 }
 
-TEST_F(StartupTest, ApplyLeavesMaxviewAloneWhenAlreadyLast)
+TEST_F(StartupTest, ApplyLeavesSapphireAloneWhenAlreadyLast)
 {
-    open_files("REM keep\r\nMAXVIEW\r\n", "");
+    open_files("REM keep\r\nSAPPHIRE\r\n", "");
 
-    startup_state.maxview = 1;
+    startup_state.sapphire = 1;
 
     EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
-    EXPECT_EQ(TempFiles::read(files.autoexec), "REM keep\r\nMAXVIEW\r\n");
+    EXPECT_EQ(TempFiles::read(files.autoexec), "REM keep\r\nSAPPHIRE\r\n");
     EXPECT_FALSE(TempFiles::exists(files.autoexec_bak));
 }
 
-TEST_F(StartupTest, ApplyRemovesMaxview)
+TEST_F(StartupTest, ApplyRemovesSapphire)
 {
-    open_files("REM keep\r\nMAXVIEW\r\n", "");
+    open_files("REM keep\r\nSAPPHIRE\r\n", "");
 
-    EXPECT_EQ(startup_state.maxview, 1u);
-    startup_state.maxview = 0;
+    EXPECT_EQ(startup_state.sapphire, 1u);
+    startup_state.sapphire = 0;
 
     EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
 
     std::string autoexec = TempFiles::read(files.autoexec);
+    EXPECT_EQ(autoexec.find("SAPPHIRE"), std::string::npos);
+    EXPECT_NE(autoexec.find("REM keep"), std::string::npos);
+
+    // A legacy MAXVIEW line is taken out too.
+    cp_startup_close(&startup_state);
+    open_files("REM keep\r\nMAXVIEW\r\n", "");
+
+    EXPECT_EQ(startup_state.sapphire, 1u);
+    startup_state.sapphire = 0;
+
+    EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
+
+    autoexec = TempFiles::read(files.autoexec);
     EXPECT_EQ(autoexec.find("MAXVIEW"), std::string::npos);
     EXPECT_NE(autoexec.find("REM keep"), std::string::npos);
+}
+
+TEST_F(StartupTest, ApplyKeepsOtherSapphireLines)
+{
+    open_files("SAPPHIRE C:\\A.APP\r\nREM mid\r\nSAPPHIRE C:\\B.APP\r\n", "");
+
+    EXPECT_EQ(cp_startup_apply(nullptr, &cat), 0);
+
+    // The first SAPPHIRE line moves to the end; the other is left where it was.
+    EXPECT_EQ(TempFiles::read(files.autoexec), "REM mid\r\nSAPPHIRE C:\\B.APP\r\nSAPPHIRE C:\\A.APP\r\n");
 }
 
 TEST_F(StartupTest, ApplyWithoutChangesTouchesNothing)

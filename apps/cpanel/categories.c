@@ -64,7 +64,7 @@ static const int serial_tabs[]   = {CP_STR_TAB_COM1, CP_STR_TAB_COM2, CP_STR_TAB
 static const int disks_tabs[]    = {CP_STR_TAB_FSDS, CP_STR_TAB_PROTECT, CP_STR_TAB_MIRROR, CP_STR_TAB_XDF,
                                    CP_STR_TAB_SECURITY, CP_STR_TAB_MASTER, CP_STR_TAB_KEYS};
 static const int command_tabs[]  = {CP_STR_TAB_PROMPT, CP_STR_TAB_COMMAND_INI};
-static const int startup_tabs[]  = {CP_STR_TAB_VOLUMES, CP_STR_TAB_JOYSTICK, CP_STR_TAB_MAXVIEW};
+static const int startup_tabs[]  = {CP_STR_TAB_VOLUMES, CP_STR_TAB_JOYSTICK, CP_STR_TAB_SAPPHIRE};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 

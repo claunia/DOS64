@@ -19,9 +19,9 @@
 /**
  * @file startup.c
  * @brief CPANEL's Start-up category, the last: MIXER /LOAD, when a sound card's driver is chosen, JOYSTICK /LOAD,
- *        and MAXVIEW at the end of AUTOEXEC.BAT (D409).
+ *        and Sapphire at the end of AUTOEXEC.BAT (D409).
  *
- * MAXVIEW stays until it is left, so it must be AUTOEXEC.BAT's last line: the lines after it would wait for it.
+ * Sapphire stays until it is left, so it must be AUTOEXEC.BAT's last line: the lines after it would wait for it.
  * The category comes last so that it applies last, after every other category has added its lines. The sound
  * card is read from CONFIG.SYS at open, as CONFIGURE's configure_sound() checks it.
  */
@@ -63,11 +63,13 @@ void cp_startup_read_settings(cp_startup_state *state)
 
     state->mixer    = config_find_command_for(autoexec, "MIXER", "/LOAD") >= 0;
     state->joystick = config_find_command_for(autoexec, "JOYSTICK", "/LOAD") >= 0;
-    state->maxview  = config_find_command(autoexec, "MAXVIEW") >= 0;
+
+    // A legacy MAXVIEW line counts too: MAXVIEW.EXE starts SAPPHIRE with MAXVIEW.APP.
+    state->sapphire = config_find_command(autoexec, "SAPPHIRE") >= 0 || config_find_command(autoexec, "MAXVIEW") >= 0;
 
     state->was_mixer    = state->mixer;
     state->was_joystick = state->joystick;
-    state->was_maxview  = state->maxview;
+    state->was_sapphire = state->sapphire;
 
     // DOS64's sound card drivers, as CONFIGURE's configure_sound() checks them.
     state->sound = config_find_device(config, "AC97") >= 0 || config_find_device(config, "HDA") >= 0;
@@ -151,16 +153,16 @@ int cp_startup_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obj
                             state->joystick, 6);
     }
 
-    static const int lines[] = {CP_STR_START_MAX_LINE1, CP_STR_START_MAX_LINE2, CP_STR_START_MAX_LINE3,
-                                CP_STR_START_MAX_LINE4, CP_STR_START_MAX_LINE5, CP_STR_START_MAX_LINE6};
+    static const int lines[] = {CP_STR_START_SAPPHIRE_LINE1, CP_STR_START_SAPPHIRE_LINE2, CP_STR_START_SAPPHIRE_LINE3,
+                                CP_STR_START_SAPPHIRE_LINE4, CP_STR_START_SAPPHIRE_LINE5, CP_STR_START_SAPPHIRE_LINE6};
 
     if(cap < 9) return -1;
 
     for(unsigned i = 0; i < 6; i++)
         cpanel_set_object(&objs[i], SAP_OBJ_TEXT, 0, y + (int)i * 18, 460, 16, CP_STR(lines[i]), 0, 0);
 
-    return build_choice(objs, y + 112, CP_STR_START_MAX_LABEL, CP_STR_START_MAX_NO, CP_STR_START_MAX_YES,
-                        state->maxview, 6);
+    return build_choice(objs, y + 112, CP_STR_START_SAPPHIRE_LABEL, CP_STR_START_SAPPHIRE_NO, CP_STR_START_SAPPHIRE_YES,
+                        state->sapphire, 6);
 }
 
 /** Copies the tab's checked radio into its choice: 0 for No, 1 for Yes. */
@@ -188,7 +190,7 @@ void cp_startup_sync(sap_handle *h, const cpanel_category *cat, int tab, const s
             return;
 
         default:
-            sync_choice(objs, count, 7, &state->maxview);
+            sync_choice(objs, count, 7, &state->sapphire);
             return;
     }
 }
@@ -217,21 +219,27 @@ int cp_startup_apply(sap_handle *h, const cpanel_category *cat)
             config_remove_command_for(autoexec, "JOYSTICK", "/LOAD");
     }
 
-    // MAXVIEW goes last, after what the other categories added; a line of its own as the user wrote it is kept.
-    long line = config_find_command(autoexec, "MAXVIEW");
+    // Sapphire goes last, after what the other categories added; a line of its own as the user wrote it is kept.
+    long line = config_find_command(autoexec, "SAPPHIRE");
 
-    if(!state->maxview)
+    if(line < 0) line = config_find_command(autoexec, "MAXVIEW");
+
+    if(!state->sapphire)
     {
-        if(state->was_maxview) config_remove_command(autoexec, "MAXVIEW");
+        if(state->was_sapphire)
+        {
+            config_remove_command(autoexec, "SAPPHIRE");
+            config_remove_command(autoexec, "MAXVIEW");
+        }
     }
     else if(line < 0 || (size_t)line != autoexec->count - 1)
     {
-        char kept[200] = "MAXVIEW";
+        char kept[200] = "SAPPHIRE";
 
         if(line >= 0)
         {
             snprintf(kept, sizeof(kept), "%s", autoexec->lines[line]);
-            config_remove_command(autoexec, "MAXVIEW");
+            config_text_remove(autoexec, (size_t)line, (size_t)line + 1);
         }
 
         config_text_append(autoexec, kept);

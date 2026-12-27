@@ -184,10 +184,12 @@ runs MIXER /LOAD, which sets the sound cards' volumes and devices from
 volume of 80 without it. The tab is offered only while a sound card's
 driver is loaded, chosen in Hardware. Joystick calibrations chooses
 whether AUTOEXEC.BAT runs JOYSTICK /LOAD, which sets the saved
-calibrations from \DOS64\JOYSTICK.INI. MAXVIEW chooses whether
-AUTOEXEC.BAT starts MAXVIEW, DOS64's graphical shell; it stays until it
-is left, so it is always moved to the file's last line, keeping the
-line as it was written.
+calibrations from \DOS64\JOYSTICK.INI. Sapphire chooses whether
+AUTOEXEC.BAT starts Sapphire, DOS64's graphical environment: SAPPHIRE,
+with MAXVIEW's desktop besides any program it is given, on a VGA
+display. Sapphire stays until it is left, so its line is always moved
+to the file's last line, keeping the line as it was written; a legacy
+MAXVIEW line counts as Sapphire's.
 
 OK saves the choices in AUTOEXEC.BAT, keeping the old copy as
 AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect

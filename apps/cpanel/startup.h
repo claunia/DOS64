@@ -18,7 +18,7 @@
  */
 /**
  * @file startup.h
- * @brief CPANEL's Start-up category: MIXER /LOAD, JOYSTICK /LOAD and MAXVIEW at the end of AUTOEXEC.BAT (D409).
+ * @brief CPANEL's Start-up category: MIXER /LOAD, JOYSTICK /LOAD and Sapphire at the end of AUTOEXEC.BAT (D409).
  */
 
 #ifndef CPANEL_STARTUP_H
@@ -37,7 +37,7 @@ extern "C"
     {
         CP_START_TAB_VOLUMES,
         CP_START_TAB_JOYSTICK,
-        CP_START_TAB_MAXVIEW
+        CP_START_TAB_SAPPHIRE
     };
 
     /** The working settings, kept while the modal tabs are rebuilt. Zero-initialize before use. */
@@ -47,7 +47,7 @@ extern "C"
 
         unsigned mixer, was_mixer;        ///< MIXER /LOAD in AUTOEXEC.BAT.
         unsigned joystick, was_joystick;  ///< JOYSTICK /LOAD in AUTOEXEC.BAT.
-        unsigned maxview, was_maxview;    ///< MAXVIEW in AUTOEXEC.BAT.
+        unsigned sapphire, was_sapphire;  ///< SAPPHIRE, or a legacy MAXVIEW line, in AUTOEXEC.BAT.
         bool     sound;                   ///< A sound card's driver (AC97, HDA) is loaded in CONFIG.SYS.
     } cp_startup_state;
 
