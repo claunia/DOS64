@@ -61,7 +61,7 @@ extern "C"
 #define CP_MAX_OBJECTS      256
 #define CP_TAB_ROWS(cat)    ((cat)->tab_rows > 0 ? (cat)->tab_rows : 1)
 #define CP_BODY_Y(cat)      ((cat)->tab_count > 1 ? CP_TAB_ROWS(cat) * 22 + 4 : 0)
-#define CP_BODY_BOTTOM(cat) ((cat)->h - 30)
+#define CP_BODY_BOTTOM(cat) ((cat)->h - 40)
 
     /** The categories in the main window's grid, in their display order. */
     enum

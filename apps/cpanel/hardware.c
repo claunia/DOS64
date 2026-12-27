@@ -266,7 +266,7 @@ static int build_drivers(cp_hardware_state *state, sap_object *objs, int y)
     state->list.selected = state->selected;
     state->list.top      = state->selected > 5 ? state->selected - 5 : 0;
 
-    cpanel_set_object(&objs[5], SAP_OBJ_LIST, 0, y + 88, 440, 150, state->list_text, (uintptr_t)&state->list,
+    cpanel_set_object(&objs[5], SAP_OBJ_LIST, 0, y + 88, 440, 140, state->list_text, (uintptr_t)&state->list,
                       SAP_OBJ_FLAG_SELECTABLE);
     return 6;
 }

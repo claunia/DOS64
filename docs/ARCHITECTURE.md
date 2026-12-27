@@ -13731,3 +13731,13 @@ the title bar and the content area with the theme's paper before the strip draws
 draws the dotted separator ViewMAX 2 draws across the top of the contents — the full width of the content
 area, in the theme's text colour — on the row above it, which is the title bar's gap row when the window
 has no information line.
+
+### D426: CPANEL's dialog button row keeps an 8-pixel margin above the dialog's bottom border
+
+2026-12-27. CPANEL's build_tree() put the OK/Cancel/Help row at the category's height minus 26 with a
+height of 22, which lands the buttons' bottom rows on the dialog frame's own bottom border: no margin at
+all. The row now sits at the height minus 36, which leaves exactly 8 pixels of paper between the buttons'
+bottom border and the frame, since the host draws a dialog's children at the content's origin + 4 down
+inside a 2-pixel frame. The two categories whose content reached into the freed zone keep their gaps:
+VDM's list loses 10 pixels of height and Hardware's driver list goes from 150 to 140, and CP_BODY_BOTTOM
+moves to h - 40 to keep documenting a 4-pixel gap above the row.

@@ -128,7 +128,7 @@ int cp_vdm_build(sap_handle *h, const cpanel_category *cat, int tab, sap_object 
     cpanel_set_object(&objs[5], SAP_OBJ_TEXT, 0, y + 100, 200, 22, CP_STR(CP_STR_VDM_SETTINGS_LABEL), 0, 0);
     cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 380, y + 98, 80, 24, CP_STR(CP_STR_BTN_CHANGE), CP_CMD_BASE,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[7], SAP_OBJ_LIST, 0, y + 126, 460, cat->h - 126 - 34, state->list_text,
+    cpanel_set_object(&objs[7], SAP_OBJ_LIST, 0, y + 126, 460, cat->h - 126 - 44, state->list_text,
                       (uintptr_t)&state->list, SAP_OBJ_FLAG_SELECTABLE);
 
     return 8;
