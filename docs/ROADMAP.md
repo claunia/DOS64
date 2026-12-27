@@ -3096,6 +3096,9 @@ into.
       (https://www.seasip.info/Gem/History/freegem.html) show raised borders, light on the top and left edges
       and dark on the bottom and right, with a drop shadow offset to the bottom-right of each window and
       dialog
+- [ ] Check boxes, radio buttons and push buttons show no focus indicator: SAP_OBJ_STATE_FOCUSED is drawn only
+      for text fields (the cursor bar), so in every dialog the keyboard focus on a check box, radio or button is
+      invisible; ViewMAX 2 draws a dotted focus rectangle around the focused control's label
 
 ## Backlog
 
