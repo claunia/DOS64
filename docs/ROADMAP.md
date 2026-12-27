@@ -2763,7 +2763,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       with HELP on each. MAXVIEW's own settings (its colour scheme dialog, its file manager preferences) stay in
       MAXVIEW; the control panel takes over Sapphire's and the system's. Opened from MAXVIEW's menu and from the
       desktop, as Windows' Control Panel
-- [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
+- [x] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
       its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
       double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
       a file of MAXVIEW's, read at start-up and written when they change; a "Main" group with DOS64's own programs
