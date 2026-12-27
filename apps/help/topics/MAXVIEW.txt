@@ -4,32 +4,57 @@ Starts MAXVIEW, DOS64's graphical shell, which shows the drives and their
 folders and files in windows and runs programs from them, after DR DOS 6's
 ViewMAX.
 
-MAXVIEW
+MAXVIEW [program.APP]
 
-MAXVIEW needs a VGA display, on which it uses the 640x480 graphics mode,
-and works with the keyboard and the mouse. File's Exit to DOS ends it.
+Typing MAXVIEW at the prompt starts <SAPPHIRE> with MAXVIEW, the Desktop,
+as SAPPHIRE alone does; with a program named, MAXVIEW NAME.APP starts
+Sapphire with that program instead. MAXVIEW runs on Sapphire's graphics
+screen, whose scale SAPPHIRE.INI's Scale key gives (see <SAPPHIRE>), and
+works with the keyboard and the mouse. File's Exit to DOS ends it.
 .page Notes
-The top window shows the current drive: its tree of folders on the left,
-the folder chosen on the right. The bottom window shows the drives. Opening
-a drive or folder shows it in its window; the close box goes back up. Tab
-goes from window to window; the Help menu lists every key.
+When MAXVIEW starts, two windows float over the desktop's background, one
+cascaded on the other: one shows the current folder, its tree of folders
+on the left and the folder's contents on the right, and the other shows
+the drives. The Computer icon sits in the column the windows leave free
+on the left: a click selects it, a double-click opens a new window
+showing the drives.
 
-  File      Opens or runs, shows a file's contents, finds files, copies,
-            deletes, shows and changes a file's or folder's information,
-            assigns and removes passwords, runs <UNDELETE> and <FORMAT>
-            for diskettes. Icons dragged onto a folder, a drive or a window
-            are copied there.
+Windows float freely over the background and over each other, moved,
+sized, topped and closed with the mouse or the keyboard: Alt+arrow keys
+move the active window, Alt+Shift+arrow keys size it, Alt+F5 makes it
+fill the desktop or gives it its own size back, and Alt+F4 or the close
+box destroys it. Each title bar also carries a maximize and a minimize
+box beside the close box: maximize does what Alt+F5 does, and minimize
+hides the window into its icon at the desktop's bottom-right corner, a
+press on the icon bringing it back. The last window goes up a level
+instead, so the desktop is never empty; Backspace and View's Close go up
+a level in any window.
+Up to 32 windows are open at once; File's New Window, or Ctrl+N, opens
+one showing what the active window shows, cascaded on top of it. A
+double-click or Enter on a folder or drive opens it in the same window.
+Tab goes from window to window, accessories too.
+
+  File      New Window; Open/Run, Show contents, Find, Copy, Delete,
+            Info/Rename and Password; Undelete and Format diskette, which
+            run <UNDELETE> and <FORMAT>; Exit to DOS. Icons dragged onto a
+            folder, a drive or a window are copied there.
   Options   Configure application gives a program its document types,
             whether it asks for parameters, and its icons; opening a
             document then runs its program, found in the document's folder
-            or on the <PATH>. Preferences, Global password, Color schemes,
-            which chooses the system theme's preset (see <SAPPHIRE>), and
-            Save preferences; Enter DOS commands starts <COMMAND>.
-  View      Text or icons, the order, wildcards, the tree, Refresh.
-  MAXVIEW   Information, and the Calculator and the Clock: windows of
-            their own over the others, which Alt+F4 closes. The Clock sets
-            the date and time, and has an alarm that sounds while MAXVIEW
-            runs.
+            or on the <PATH>. Preferences, Global password and Save
+            preferences; Enter DOS commands starts <COMMAND>.
+  View      Close, Resize, Refresh, Hide tree, Show as text or as icons,
+            the Name, Type, Size and Date orders, and Wildcards.
+  Groups    New group and New shortcut, Rename group, Remove group and
+            Remove shortcut: the program groups, below.
+  Help      Menus, Dialogs, Windows and Trees: the keys that work in each.
+  MAXVIEW   Information: MAXVIEW's and DOS64's version.
+  Accessories  The accessories <SAPPHIRE> found as it started, the
+            Calculator and the Clock in \DOS64\SAPPHIRE, each in a window
+            of its own over the others, which Alt+F4 closes. The Clock
+            sets the date and time, and has an alarm that sounds while
+            MAXVIEW runs. F11 runs the Clock and F12 the Calculator in
+            every program.
 
 File's Password gives the file or folder chosen a password, as <PASSWORD>
 does: for a file, Delete, Delete/Write or Delete/Write/Read says what it
@@ -48,17 +73,45 @@ In Wildcards and Find File, ? stands for one character of any alphabet, or
 none at the end of a name or before its dot, as on DOS: README.* finds
 README too. Capital and small letters match in every alphabet.
 
-Programs run on a cleared screen in text mode, and MAXVIEW comes back after
-them; those MAXVIEW starts wait for a key first. A .APP or .ACC file is a
-Sapphire program, which <SAPPHIRE> runs in graphics mode; MAXVIEW comes back
-when it ends.
+Opening a program runs it at once. A .APP file is a Sapphire program:
+<SAPPHIRE> runs it beside MAXVIEW, each in a window of its own, and asks
+for no parameters. A .ACC accessory runs on its own and MAXVIEW waits for
+it, as F11 and F12 do. Anything else (.EXE, .COM, .BAT) runs on a cleared
+screen in text mode through <COMMAND>: the Open Application dialog asks
+for its parameters first, unless the program is configured as taking
+none, and when it ends MAXVIEW comes back.
 
 Save preferences, or ending MAXVIEW when the preferences say so, writes
-MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, both
-windows and the programs configured, in the layout of ViewMAX's VIEWMAX.INI.
-MAXVIEW reads it when it starts. The colours are not MAXVIEW's own: the
-system theme, kept in SAPPHIRE.INI, is what every Sapphire program draws
-with; Color schemes chooses its preset and <CONFIGURE> edits its colours.
+MAXVIEW.INI beside MAXVIEW.APP in \DOS64\SAPPHIRE: the preferences, every
+open window ([Window1] to [WindowN]) and the programs configured, in the
+layout of ViewMAX's VIEWMAX.INI. MAXVIEW reads it when it starts and
+restores the windows.
+.page Program groups
+MAXVIEW's program groups are Windows 3's Program Manager groups: each is
+a window of its own holding the shortcuts of the programs of its group,
+and a double-click or Enter on a shortcut runs its program, as the file
+manager does. At the first start there are two: Main, with the Control
+Panel, and Accessories, with the Calculator and the Clock.
+
+The Groups menu works on the groups and their shortcuts, and asks for a
+group's window when the active one is a folder's: New group opens a window
+for a group named as typed, Rename group gives the active group's window
+a new name, and Remove group takes the group and its window away, after a
+confirmation. New shortcut adds a shortcut to the active group, asking for
+its label and its command; Remove shortcut, or the Delete key with a
+shortcut in the selection frame, takes it away, after a confirmation.
+Icons dragged from a folder's window onto a group's window become
+shortcuts there too: each selected file gives one, named as it is shown,
+that runs it.
+
+Every change to the groups writes MAXVIEW.INI at once, as Windows 3's
+Program Manager wrote its own: there is no need to save. The groups are
+kept in [Group1] to [GroupN] sections, each with its Name key and a
+Shortcut key per shortcut, its label and its command separated by a
+vertical bar, and are read back when MAXVIEW starts.
+
+The colours are not MAXVIEW's own: the system theme, kept in SAPPHIRE.INI,
+is what every Sapphire program draws with (see <SAPPHIRE>).
 
 Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>, <PASSWORD>,
 <SAPPHIRE>, <CONFIGURE>

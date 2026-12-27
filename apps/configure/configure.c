@@ -48,7 +48,7 @@ static const configure_subject *const subjects[] = {
     &configure_country, &configure_time,     &configure_screen,          &configure_system,
     &configure_loader,  &configure_hardware, &configure_network_subject, &configure_serial,
     &configure_disks,   &configure_vdm,      &configure_command,         &configure_startup,
-    &configure_theme};
+    &configure_sapphire};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  256

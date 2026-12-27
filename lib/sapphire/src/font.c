@@ -309,6 +309,19 @@ int sap_ttf_line_height(const sap_ttf_font *font)
     return font->ascent - font->descent + font->line_gap;
 }
 
+int sap_font_underline_row(const sap_font *font)
+{
+    if(!font) return 0;
+
+    /* ViewMAX 2 draws the mnemonic underline a clear row below the letters' bottom (D427): one row under
+     *  the baseline, which for a TrueType font is its ascent plus one and for a bitmap font the row below
+     *  its cell. */
+    if(font->kind == SAP_FONT_TRUETYPE && font->ttf)
+        return font->ttf->ascent + 1;
+
+    return font->height;
+}
+
 int sap_ttf_draw_text(sap_ttf_font *font, sap_surface *s, int x, int y, const char *text, size_t length,
                       sap_colour foreground, sap_colour background)
 {

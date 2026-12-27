@@ -21,6 +21,8 @@
  * @brief Unit tests for Sapphire's event queue: key events, mouse presses, releases, moves and double clicks.
  */
 
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include "sap_window.h"
@@ -478,11 +480,11 @@ TEST(SapphireWindow, ContentRect)
 
     sap_rect c = sap_window_content(w);
 
-    /* Border + title + border at the top, border on each side. */
-    EXPECT_EQ(c.x, SAP_WIN_BORDER);
-    EXPECT_EQ(c.y, SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER);
-    EXPECT_EQ(c.w, 200 - 2 * SAP_WIN_BORDER);
-    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER) - SAP_WIN_BORDER);
+    /* The top/left frame, the title and the gap at the top; the bottom/right frame on the other sides. */
+    EXPECT_EQ(c.x, SAP_WIN_BORDER_TL);
+    EXPECT_EQ(c.y, SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP);
+    EXPECT_EQ(c.w, 200 - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR);
+    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP) - SAP_WIN_BORDER_BR);
 }
 
 TEST(SapphireWindow, ContentRectWithScrollBars)
@@ -498,8 +500,8 @@ TEST(SapphireWindow, ContentRectWithScrollBars)
     sap_rect c = sap_window_content(w);
 
     /* The vertical bar takes SAP_WIN_BOX on the right, the horizontal one below. */
-    EXPECT_EQ(c.w, 200 - 2 * SAP_WIN_BORDER - SAP_WIN_BOX);
-    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER) - SAP_WIN_BORDER - SAP_WIN_BOX);
+    EXPECT_EQ(c.w, 200 - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - SAP_WIN_BOX);
+    EXPECT_EQ(c.h, 100 - (SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP) - SAP_WIN_BORDER_BR - SAP_WIN_BOX);
 }
 
 TEST(SapphireWindow, ContentRectWithInfo)
@@ -514,7 +516,7 @@ TEST(SapphireWindow, ContentRectWithInfo)
     sap_rect c = sap_window_content(w);
 
     /* The info line adds SAP_WIN_BOX + 1 at the top. */
-    int expected_y = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + SAP_WIN_BOX + 1;
+    int expected_y = SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP + SAP_WIN_BOX + 1;
     EXPECT_EQ(c.y, expected_y);
 }
 
@@ -526,8 +528,8 @@ TEST(SapphireWindow, PartAtTitle)
     ASSERT_NE(w, nullptr);
 
     /* The title bar is at the top, between the close and size boxes. */
-    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + SAP_WIN_BOX + 5,
-                                  100 + SAP_WIN_BORDER + 5),
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + SAP_WIN_BOX + 5,
+                                  100 + SAP_WIN_BORDER_TL + 5),
               SAP_PART_TITLE);
 }
 
@@ -541,7 +543,7 @@ TEST(SapphireWindow, PartAtCloseBox)
     sap_window_set_close(w, true);
 
     /* The close box is at the left of the title bar. */
-    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER + 2, 100 + SAP_WIN_BORDER + 2),
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + 2, 100 + SAP_WIN_BORDER_TL + 2),
               SAP_PART_CLOSE);
 }
 
@@ -555,8 +557,8 @@ TEST(SapphireWindow, PartAtSizeBox)
     sap_window_set_size(w, true);
 
     /* The size box is at the right of the title bar. */
-    int wx = 100 + 200 - SAP_WIN_BORDER - SAP_WIN_BOX + 2;
-    EXPECT_EQ(sap_window_part_at(w, wx, 100 + SAP_WIN_BORDER + 2), SAP_PART_SIZE);
+    int wx = 100 + 200 - SAP_WIN_BORDER_BR - SAP_WIN_BOX + 2;
+    EXPECT_EQ(sap_window_part_at(w, wx, 100 + SAP_WIN_BORDER_TL + 2), SAP_PART_SIZE);
 }
 
 TEST(SapphireWindow, PartAtContent)
@@ -953,6 +955,170 @@ TEST(SapphireEventQueue, RedrawAfterConsumedStartsFresh)
     EXPECT_TRUE(sap_event_queue_empty(q));
 
     sap_event_queue_free(q);
+}
+
+TEST(SapphireWindow, PartAtFullBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+
+    /* The maximize box sits beside the close box, one box over (D407). */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER_TL + 2),
+              SAP_PART_FULL);
+
+    /* Without the box shown, the same spot is the title bar. */
+    sap_window_set_full(w, false);
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER_TL + 2),
+              SAP_PART_TITLE);
+}
+
+TEST(SapphireWindow, PartAtMinBox)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({100, 100, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+    sap_window_set_min(w, true);
+
+    /* The minimize box packs after the close and maximize boxes (D407). */
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + 2 * SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER_TL + 2),
+              SAP_PART_MINIMIZE);
+
+    /* The boxes pack only when shown: without the maximize box the minimize box takes its place. */
+    sap_window_set_full(w, false);
+    EXPECT_EQ(sap_window_part_at(w, 100 + SAP_WIN_BORDER_TL + SAP_WIN_BOX + 2, 100 + SAP_WIN_BORDER_TL + 2),
+              SAP_PART_MINIMIZE);
+}
+
+TEST(SapphireWindow, IconifyRestore)
+{
+    WindowCleanup cleanup;
+
+    sap_window_set_desktop({0, 0, 640, 480});
+
+    sap_window *w = sap_window_create({100, 100, 200, 150}, "Test");
+    ASSERT_NE(w, nullptr);
+    sap_window_show(w, true);
+
+    sap_window_iconify(w, {600, 440, 32, 32});
+
+    EXPECT_TRUE(sap_window_is_iconified(w));
+    EXPECT_TRUE(sap_window_is_visible(w));  /* The icon is a visible window in the z-order (D407). */
+
+    sap_rect r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 600);
+    EXPECT_EQ(r.y, 440);
+    EXPECT_EQ(r.w, 32);
+    EXPECT_EQ(r.h, 32);
+
+    /* An icon has no content: the program cannot draw over it. */
+    sap_rect c = sap_window_content(w);
+    EXPECT_EQ(c.w, 0);
+    EXPECT_EQ(c.h, 0);
+
+    /* A press anywhere on the icon works its minimize box. */
+    EXPECT_EQ(sap_window_part_at(w, 610, 450), SAP_PART_MINIMIZE);
+
+    /* Zoom does nothing while iconified. */
+    sap_window_zoom(w);
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.w, 32);
+    EXPECT_EQ(r.h, 32);
+
+    sap_window_restore(w);
+
+    EXPECT_FALSE(sap_window_is_iconified(w));
+    r = sap_window_rect(w);
+    EXPECT_EQ(r.x, 100);
+    EXPECT_EQ(r.y, 100);
+    EXPECT_EQ(r.w, 200);
+    EXPECT_EQ(r.h, 150);
+
+    /* Content comes back. */
+    c = sap_window_content(w);
+    EXPECT_GT(c.w, 0);
+    EXPECT_GT(c.h, 0);
+}
+
+TEST(SapphireWindow, IconifyKeepsZOrder)
+{
+    WindowCleanup cleanup;
+
+    sap_window *a = sap_window_create({0, 0, 100, 100}, "A");
+    sap_window *b = sap_window_create({10, 10, 100, 100}, "B");
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    sap_window_show(a, true);
+    sap_window_show(b, true);
+
+    /* b was created last, so it is on top; iconifying it must not change that (D407). */
+    sap_window_iconify(b, {600, 440, 32, 32});
+    EXPECT_EQ(sap_window_first(), b);
+
+    /* The icon is found under the pointer like any window. */
+    EXPECT_EQ(sap_window_at(610, 450), b);
+}
+
+TEST(SapphireWindow, IconSlotRect)
+{
+    /* Slot 0 sits in the bottom-right corner, the next slots to its left along the bottom edge (D407). */
+    sap_rect desk = {0, 0, 640, 400};
+    sap_rect s0   = sap_icon_slot_rect(desk, 0, 32, 4, 4);
+    EXPECT_EQ(s0.x, 640 - 4 - 32);
+    EXPECT_EQ(s0.y, 400 - 4 - 32);
+    EXPECT_EQ(s0.w, 32);
+    EXPECT_EQ(s0.h, 32);
+
+    sap_rect s1 = sap_icon_slot_rect(desk, 1, 32, 4, 4);
+    EXPECT_EQ(s1.x, s0.x - 36);
+    EXPECT_EQ(s1.y, s0.y);
+
+    /* A row holds (640 - 8 + 4) / 36 = 17 icons; slot 17 wraps up into the next row. */
+    sap_rect s17 = sap_icon_slot_rect(desk, 17, 32, 4, 4);
+    EXPECT_EQ(s17.x, s0.x);
+    EXPECT_EQ(s17.y, s0.y - 36);
+}
+
+TEST(SapphireWindow, InfoStripHeightWrapsToTheWindowWidth)
+{
+    /* A fixed 8x8 font: every character an 8-pixel cell. */
+    std::vector<uint8_t> glyphs(256 * 8, 0);
+    sap_bitmap_font      bitmap{8, glyphs.data()};
+    sap_font             font{SAP_FONT_BITMAP, 8, &bitmap, nullptr};
+
+    sap_window *w = sap_window_create((sap_rect){0, 0, 100, 100}, "t");
+    ASSERT_NE(w, nullptr);
+
+    /* No line: no strip. */
+    EXPECT_EQ(sap_window_info_height(w, &font), 0);
+
+    /* One short line: the strip's own height. */
+    sap_window_set_info(w, "abc");
+    EXPECT_EQ(sap_window_info_height(w, &font), SAP_WIN_BOX);
+
+    /* The inner width is 100 - 1 - 3 borders - 4 margins = 92 pixels, eleven characters: two lines. */
+    sap_window_set_info(w, "aaaa aaaa aaaa");
+    EXPECT_EQ(sap_window_info_height(w, &font), 2 * 8 + (SAP_WIN_BOX - 8));
+
+    /* The content area starts below the wrapped strip, once the host has stored its height. */
+    sap_window_rewrap(w, &font);
+    sap_rect c = sap_window_content(w);
+    EXPECT_EQ(c.y, SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP + 2 * 8 + (SAP_WIN_BOX - 8) + 1);
+
+    /* Clearing the line gives the content its height back. */
+    sap_window_set_info(w, NULL);
+    sap_window_rewrap(w, &font);
+    EXPECT_EQ(sap_window_content(w).y, SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP);
+
+    sap_window_destroy(w);
 }
 
 }  // namespace

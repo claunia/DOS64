@@ -56,6 +56,9 @@ extern "C"
 #define SAP_OBJ_FLAG_HIDDEN       0x20  ///< Not drawn.
 #define SAP_OBJ_FLAG_FOCUS_FIRST  0x40  ///< Takes the focus first.
 #define SAP_OBJ_FLAG_SEPARATOR    0x80  ///< A menu separator (SAP_OBJ_BOX with no text).
+#define SAP_OBJ_APP_MENU          0x100  ///< The application-name menu title, laid out at the right end, separated (D415).
+#define SAP_OBJ_FLAG_SECRET       0x200  ///< A field that shows a star per character, never its text (D431).
+#define SAP_OBJ_FLAG_HELP         0x400  ///< The dialog's help button: F1 works it whatever its label (D433).
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01
@@ -97,11 +100,14 @@ extern "C"
      *  updates this in the program's memory (D403).
      *
      *  When @p paint is not NULL, the host calls it for each visible line instead of drawing the text itself. The
-     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings. */
+     *  callback runs in the program's memory (D403) and draws through the sap_draw_* bindings. A list whose lines
+     *  are taller than the font's height (an icon per line, say) sets @p line_h, and every line's cell is that
+     *  many pixels tall (D413). */
     typedef struct
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        int line_h;    ///< A line's cell height in pixels, or 0 for the font's height (D413).
         /** Custom painter for a line. @p x, @p y, @p w, @p h are the absolute screen coordinates of the line's
          *  cell; @p line is the line's index; @p data is this struct's paint_data. The callback draws through the
          *  sap_draw_* bindings using the program's own sap_handle. */

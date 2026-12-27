@@ -92,7 +92,8 @@ first. The clipboard belongs to the host, so it survives the program that filled
 === A window of one's own
 
 A program that wants a window creates it with `sap_window_create()` and shows it with `sap_window_show()`. The
-host draws the frame, the title bar, the close and size boxes and the scroll bars, and tracks the drags; the
+host draws the frame, the title bar, the close, maximize, minimize and size boxes and the scroll bars, and
+tracks the drags; the
 program draws only the content, in answer to `SAP_EVENT_REDRAW` and the window's own events (`SAP_EVENT_MOVED`,
 `SIZED`, `TOPPED`, `CLOSED`, which carry the window's rectangle). Drawing goes through `sap_draw_set_window()`,
 which clips it to the content area in desktop coordinates; `sap_draw_flush()` presents it and draws back what

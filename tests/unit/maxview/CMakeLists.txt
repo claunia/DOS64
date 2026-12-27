@@ -22,8 +22,7 @@
 set(maxview "${PROJECT_SOURCE_DIR}/apps/maxview")
 set(sdk "${PROJECT_SOURCE_DIR}/sdk")
 
-# MAXVIEW's system theme: schemes.c through the SDK bindings against a fake host (D269, D403).
-# schemes.c includes maxview_res.h, the header SRSC generates from maxview.srs (D344), so the host build
+# mvstrings.c includes maxview_res.h, the header SRSC generates from maxview.srs (D344), so the host build
 # compiles the script too — SRSC asks for --rsrc or --coff as well, whose binary is a byproduct here.
 set(maxview_header "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.h")
 
@@ -39,23 +38,17 @@ add_custom_command(
 
 add_custom_target(maxview_res_header DEPENDS "${maxview_header}")
 
-dos64_add_unit_test(maxview_theme_tests SOURCES theme_tests.cpp resource_server.cpp
-                    "${maxview}/schemes.c"
-                    "${maxview}/res.c"
-                    "${maxview}/mvstrings.c"
-                    "${sdk}/sapphire/sapphire.c"
-                    "${sdk}/sapphire/resource.c")
-target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapphire/include"
-                                                      "${CMAKE_CURRENT_BINARY_DIR}")
-target_compile_definitions(maxview_theme_tests PRIVATE MAXVIEW_RES_BIN="${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin")
-add_dependencies(maxview_theme_tests maxview_res_header)
+# MAXVIEW's system theme: ui_theme_from_system()'s mapping of the host's sap_theme (D269).
+dos64_add_unit_test(maxview_theme_tests SOURCES theme_tests.cpp "${maxview}/schemes.c")
+target_include_directories(maxview_theme_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
 # The pure rules of the panes under the host's windows (D253).
 dos64_add_unit_test(maxview_panes_tests SOURCES panes_tests.cpp)
 target_include_directories(maxview_panes_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
-# The desktop's Computer icon cell (D402): its place and hit test, pure helpers in desktop.h.
-dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp)
+# The desktop's own layout (D402): the Computer icon's cell and hit test, and the rectangle the windows
+# float at over the background, pure helpers in desktop.h.
+dos64_add_unit_test(maxview_desktop_icon_tests SOURCES desktop_icon_tests.cpp desktop_float_tests.cpp)
 target_include_directories(maxview_desktop_icon_tests PRIVATE "${maxview}" "${sdk}/sapphire/include")
 
 # The item kinds: which names are programs, documents and folders (D343). items.c reads its information
@@ -94,6 +87,7 @@ add_dependencies(maxview_icons_tests maxview_res_header)
 dos64_add_unit_test(maxview_settings_tests SOURCES settings_windows_tests.cpp
                     "${maxview}/settings.c"
                     "${maxview}/apps.c"
+                    "${maxview}/groups.c"
                     "${maxview}/items.c"
                     "${maxview}/mvstrings.c"
                     "${sdk}/sapphire/sapphire.c")
@@ -102,6 +96,16 @@ target_include_directories(maxview_settings_tests PRIVATE "${maxview}" "${PROJEC
                                                           "${sdk}/sapphire/include"
                                                           "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(maxview_settings_tests maxview_res_header)
+
+# The program groups: the first-start groups, the lookup and the [GroupN] keys (groups.c asks mvstrings.c
+# for its texts, so the test generates maxview_res.h like the items tests do and points mv_strings at them).
+dos64_add_unit_test(maxview_groups_tests SOURCES groups_tests.cpp
+                    "${maxview}/groups.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_groups_tests PRIVATE "${maxview}" "${sdk}/sapphire/include"
+                                                        "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_groups_tests maxview_res_header)
 
 # The programs list defaults: Sapphire programs (.APP/.ACC) take no parameters, so they run at once (D343).
 # apps.c asks items.c about names, which reads its texts from STRINGTABLE 1 (mvstrings.c), so the test

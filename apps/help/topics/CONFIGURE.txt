@@ -201,24 +201,18 @@ Joystick calibrations
                   JOYSTICK /LOAD in AUTOEXEC.BAT, which sets the
                   calibrations of the joysticks and gamepads JOYSTICK
                   saved.
-MAXVIEW at start-up
-                  MAXVIEW, the graphical shell, as AUTOEXEC.BAT's last
-                  line. Whenever MAXVIEW is started there, CONFIGURE moves
-                  it to the end of the file, as the lines after it would
-                  wait for it to be left.
+Sapphire at start-up
+                  Sapphire, the graphical environment SAPPHIRE starts,
+                  as AUTOEXEC.BAT's last line. Whenever Sapphire is
+                  started there, CONFIGURE moves its line to the end of
+                  the file, as the lines after it would wait for it to
+                  be left. A legacy MAXVIEW line counts as Sapphire's.
 
-Sapphire theme, SAPPHIRE.INI's Theme keys:
-Text and edges    The colours text, the window paper, the keyboard
-                  mnemonics and the highlight and shadow edges use.
-Desktop, face, title
-                  The desktop's, the window face's and the active title
-                  bar's foreground and background colours.
-Inactive, info, track
-                  The inactive title bar's, the info line's and the
-                  scrollbar track's foreground and background colours.
-Each colour is six hex digits, RRGGBB; changing one makes the theme
-custom. MAXVIEW's Color Schemes dialog chooses the built-in presets
-instead. The theme is system-wide: every Sapphire program draws with it.
+Sapphire:
+Scale         SAPPHIRE.INI's Scale=, the display pixels per Sapphire
+              pixel: automatic (0), 1 to 4, or the current value when it
+              is above 4. It takes effect when SAPPHIRE starts again. The
+              Control Panel's Display category offers the same setting.
 
 Review:
 Changes    What is done at once, as disk security, then every line each
@@ -237,14 +231,13 @@ passed over: the code page's when the country has only one.
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
 \DOS64\VDM\VDM.INI, COMMAND.INI, LOADER.INI and \DOS64\SAPPHIRE.INI stays
-as it was, but for NET.CFG's Protocol TCPIP sections, which are written
-anew when a card's address changes, keeping the options CONFIGURE does not
-ask for, and the Network lines of NET.CFG's Wi-Fi section for every card,
-written anew in their order when they change, and SAPPHIRE.INI's Theme
-lines, written anew when the theme changes; sections bound to one card
-stay as they are. The Changes page shows a Wi-Fi passphrase as stars. With a
-boot menu's blocks, CONFIG.SYS's settings go in its common part, before the
-first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
+as it was, but for NET.CFG's Protocol TCPIP sections, which are written anew
+when a card's address changes, keeping the options CONFIGURE does not ask
+for, and the Network lines of NET.CFG's Wi-Fi section for every card,
+written anew in their order when they change; sections bound to one card
+stay as they are. The Changes page shows a Wi-Fi passphrase as stars. With
+a boot menu's blocks, CONFIG.SYS's settings go in its common part, before
+the first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
 AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK, LOADER.BAK and
 SAPPHIRE.BAK; a file that was not there is made. LOADER.INI is in
 \EFI\DOS64 on the volume the firmware started the loader from, usually the
@@ -259,10 +252,11 @@ deletes \1STBOOT and takes that line out of AUTOEXEC.BAT, keeping the
 others, so that it runs again only when you start it.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
-settings take effect when DOS64 starts again, but VDM.INI's from the next
-DOS program, as CONFIGURE says when it ends.
+settings take effect when DOS64 starts again, SAPPHIRE.INI's when SAPPHIRE
+starts again, and VDM.INI's from the next DOS program, as CONFIGURE says
+when it ends.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
 <IPCONFIG>, <SMB.IFS>, <SERVER>, <LOGIN>, <MIXER>, <JOYSTICK>, <MAXVIEW>,
-<SAPPHIRE>, <PROMPT>, <LOADER.INI>, <AUTOEXEC.BAT>
+<PROMPT>, <LOADER.INI>, <AUTOEXEC.BAT>, <SAPPHIRE>, <CPANEL>

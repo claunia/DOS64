@@ -44,6 +44,12 @@ _Static_assert(SAP_ICON_NOTE == ALERT_ICON_NOTE, "alert icon ids must match the 
 _Static_assert(SAP_ICON_READ == ALERT_ICON_READ, "alert icon ids must match the SDK's SAP_ICON_*");
 _Static_assert(SAP_ICON_STOP == ALERT_ICON_STOP, "alert icon ids must match the SDK's SAP_ICON_*");
 
+/* The host's pointer shape ids must stay the SDK's SAP_POINTER_*, or a program's shape draws as another. */
+_Static_assert(SAP_POINTER_ARROW == POINTER_SHAPE_ARROW, "pointer shape ids must match the SDK's SAP_POINTER_*");
+_Static_assert(SAP_POINTER_HAND == POINTER_SHAPE_HAND, "pointer shape ids must match the SDK's SAP_POINTER_*");
+_Static_assert(SAP_POINTER_FORBIDDEN == POINTER_SHAPE_FORBIDDEN, "pointer shape ids must match the SDK's SAP_POINTER_*");
+_Static_assert(SAP_POINTER_STOP == POINTER_SHAPE_STOP, "pointer shape ids must match the SDK's SAP_POINTER_*");
+
 /* ----- Screen. */
 
 static sap_surface *api_draw_screen(void *ctx)
@@ -520,9 +526,26 @@ static int api_exec_wait(void *ctx, const char *path)
     return host_exec_wait((host_program *)ctx, path);
 }
 
+static int64_t api_exec_dos(void *ctx, const char *path, const char *command_line)
+{
+    (void)ctx;
+
+    return host_exec_dos(path, command_line);
+}
+
 static void api_desktop_redraw(void *ctx)
 {
     host_desktop_redraw((host_program *)ctx);
+}
+
+static void api_pointer_shape(void *ctx, int shape)
+{
+    host_pointer_shape((host_program *)ctx, shape);
+}
+
+static void api_pointer_custom(void *ctx, int hot_x, int hot_y, const uint16_t *masks)
+{
+    host_pointer_custom((host_program *)ctx, hot_x, hot_y, masks);
 }
 
 /* ----- The table. */
@@ -629,6 +652,9 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->window_zoom        = api_window_zoom;
     api->desktop_rect       = api_desktop_rect;
     api->desktop_redraw     = api_desktop_redraw;
+    api->pointer_shape      = api_pointer_shape;
+    api->pointer_custom     = api_pointer_custom;
+    api->exec_dos           = api_exec_dos;
 }
 
 /* ----- The program's coroutine (D253). */

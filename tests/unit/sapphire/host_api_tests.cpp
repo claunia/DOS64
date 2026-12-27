@@ -631,9 +631,29 @@ int host_exec_wait(host_program *p, const char *path)
     return g_return_int;
 }
 
+int64_t host_exec_dos(const char *path, const char *command_line)
+{
+    record("host_exec_dos", nullptr);
+    g_call.ptrs = {path, command_line};
+    return g_return_int;
+}
+
 void host_desktop_redraw(host_program *p)
 {
     record("host_desktop_redraw", p);
+}
+
+void host_pointer_shape(host_program *p, int shape)
+{
+    record("host_pointer_shape", p);
+    g_call.ints = {shape};
+}
+
+void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks)
+{
+    record("host_pointer_custom", p);
+    g_call.ints = {hot_x, hot_y};
+    g_call.ptrs = {masks};
 }
 
 void host_window_set_info(host_program *p, void *w, const char *info)
@@ -1385,6 +1405,15 @@ TEST_F(HostApiTest, ExecWaitPassesPathThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "CALC.ACC");
 }
 
+TEST_F(HostApiTest, ExecDosPassesPathAndCommandLineThrough)
+{
+    g_return_int = 0;
+    EXPECT_EQ(api.exec_dos(api.ctx, "C:\\COMMAND.COM", "/C DIR"), 0);
+    EXPECT_EQ(g_call.name, "host_exec_dos");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "C:\\COMMAND.COM");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "/C DIR");
+}
+
 TEST_F(HostApiTest, DesktopRedrawPassesThrough)
 {
     api.desktop_redraw(api.ctx);
@@ -1436,6 +1465,24 @@ TEST_F(HostApiTest, DesktopRectComesFromTheHost)
     EXPECT_EQ(r.y, 18);
     EXPECT_EQ(r.w, 640);
     EXPECT_EQ(r.h, 382);
+}
+
+TEST_F(HostApiTest, PointerShapePassesThrough)
+{
+    api.pointer_shape(api.ctx, SAP_POINTER_HAND);
+    EXPECT_EQ(g_call.name, "host_pointer_shape");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{SAP_POINTER_HAND}));
+}
+
+TEST_F(HostApiTest, PointerCustomPassesThrough)
+{
+    static const uint16_t masks[32] = {0xFFFF};
+    api.pointer_custom(api.ctx, 3, 4, masks);
+    EXPECT_EQ(g_call.name, "host_pointer_custom");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{3, 4}));
+    EXPECT_EQ(g_call.ptrs[0], static_cast<const void *>(masks));
 }
 
 }  // namespace

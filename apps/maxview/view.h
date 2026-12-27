@@ -27,6 +27,7 @@
 #include "apps.h"
 #include "event.h"
 #include "grid.h"
+#include "groups.h"
 #include "items.h"
 #include "tree.h"
 #include "ui.h"
@@ -66,6 +67,7 @@ typedef struct
 {
     sap_rect    r;       ///< Its place on the desktop, as the host's window has it.
     sap_window *sw;      ///< The host's window, which draws the frame and tracks the drags (D253).
+    int         group;   ///< The group this window shows in view's groups, or -1 for a folder or the drives.
     bool        split;
     tree      tree;
     int       tree_focus;  ///< The folder in the selection frame.
@@ -84,7 +86,9 @@ typedef struct
     int  double_click;  ///< 1 slow to 5 fast.
 } view_prefs;
 
-typedef struct
+typedef struct view view;  ///< The desktop, named so its own callbacks can take one.
+
+struct view
 {
     ui             *u;
     view_window     win[VIEW_MAX_WINDOWS];
@@ -95,16 +99,20 @@ typedef struct
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
     app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
+    group_list groups;  ///< The program groups, each shown in a window of its own.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
+    /// Saves MAXVIEW.INI, called after every change to the groups so none needs a save command, as Windows
+    /// 3's Program Manager wrote its own (D402); main.c sets it. False when the write failed.
+    bool (*save_settings)(view *v);
     view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 
-    /* The desktop's own icons, under the windows (D402). */
-    sap_window *desk_sw;           ///< The plain window under all the others that carries them.
+    /* The desktop's own icon, under the windows (D402). */
+    sap_window *desk_sw;           ///< The plain window under all the others that carries it.
     bool        computer_selected; ///< The Computer icon is selected.
     sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
-} view;
+};
 
 /** What Save preferences keeps of a window. */
 typedef struct
@@ -125,9 +133,13 @@ void view_init(view *v, ui *u);
  *  their frames, tracks their drags and sends their events; a window the state had whole is zoomed. */
 void view_windows_open(view *v);
 
-/** Opens the plain window under the others that carries the desktop's own icons, and fetches their
+/** Opens the plain window under the others that carries the desktop's own icon, and fetches its
  *  resources; call after view_windows_open (D402). */
 void view_desktop_open(view *v);
+
+/** Appends a window per group of view's groups, cascaded after the windows there are; call after the
+ *  settings are loaded and before view_windows_open, which opens the host's windows of all of them. */
+void view_groups_open(view *v);
 
 /** Carries out a host window event (moved, sized, topped, closed, scrolled) for one of the desktop's
  *  windows (D253). */
@@ -140,6 +152,11 @@ bool view_event(view *v, const event *e);
 
 /** Carries out a View menu command. */
 void view_command(view *v, int command);
+
+/** Carries out a Groups menu command (New group, New shortcut, Rename group, Remove group, Remove
+ *  shortcut): the dialogs, the group windows they open and close, and the save of MAXVIEW.INI every
+ *  change makes at once through view's save_settings (D402). */
+void view_group_command(view *v, int command);
 
 /** Reads the open windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);

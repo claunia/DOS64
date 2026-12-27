@@ -20,8 +20,8 @@ Note the size of `build/uefi-debug/lemu/disk-serial.log` before the restart in s
 ## Steps
 
 1. `CONFIGURE` shows the Index: Regional settings, Time, Screen, System, Loader, Hardware, Serial ports, Disks, VDM,
-   COMMAND.COM and Start-up; Network is not there, as no network driver is chosen yet. Esc leaves it with `CONFIGURE:
-   nothing was changed`, and `TYPE CONFIG.SYS` shows its two lines.
+   COMMAND.COM, Start-up and Sapphire; Network is not there, as no network driver is chosen yet. Esc leaves it with
+   `CONFIGURE: nothing was changed`, and `TYPE CONFIG.SYS` shows its two lines.
 2. `CONFIGURE` again, Enter on Regional settings, then each page with Enter unless said:
    - Country `049 Germany`; Code page `850 (the country's own)`; Keyboard `GR`, chosen for Germany.
    - Time zone area `E` for Europe; Time zone `M` for Madrid; Hardware clock: UTC.
@@ -43,6 +43,7 @@ Note the size of `build/uefi-debug/lemu/disk-serial.log` before the restart in s
      ANSI.SYS is chosen.
    - COMMAND.INI: `N` to NoClobber, Change: Yes and No each explained; Yes.
    - Sound volumes: Yes; MAXVIEW at start-up: No.
+   - Sapphire: Scale left as it is.
 3. The Changes page, its list focused for the arrows and Page Down, lists:
    - CONFIG.SYS: `- FILES=40`, `+ FILES=200`, `+ COUNTRY=049,850`, `+ TZ=Europe/Madrid`, `+ RTC=UTC`,
      `+ DEVICE=C:\DOS64\ANSI.SYS`, `+ BREAK=ON`, `+ NUMLOCK=ON`, `+ DEVICE=C:\DOS64\E1000E.SYS`,

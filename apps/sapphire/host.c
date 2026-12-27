@@ -116,6 +116,8 @@ struct host_program
     int          menu_selected;
     bool         menu_pressed;
     bool         menu_was_down;
+    void        *menu_save;      ///< What the open pull-down covered, to put back when it moves or closes.
+    sap_rect     menu_save_rect; ///< The pull-down's rectangle, in Sapphire pixels.
 
     /* Window drag tracking (D402): moving or sizing a window by its title or size box. */
     sap_window  *drag_window;
@@ -124,6 +126,8 @@ struct host_program
     int          drag_start_x, drag_start_y;  ///< Where the drag started, in desktop coordinates.
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
     int          drag_orig_w, drag_orig_h;    ///< The window's original size.
+    void        *drag_save;       ///< The underneath saved under the dragged window (D414).
+    sap_rect     drag_save_rect;  ///< The footprint the save covers, in Sapphire pixels (D414).
 
     /* Wobble animation (D402): a decaying oscillation when a window is grabbed or released. */
     sap_window  *wobble_window;
@@ -184,19 +188,22 @@ struct host_program
     /* Fonts the resource handlers loaded for the program (D344). */
     struct host_rfont *resource_fonts;
 
-    /* The Accessories menu (D402): the host appends one title to the program's menu bar, whose
-     * items run the .ACC files SAPPHIRE found as it started. The objects live in the host's
-     * memory; one address space (D403) lets the lib's menu walkers read them like the program's
-     * own, so the title is chained into the program's bar while the bar is set. */
-    sap_object  acc_title;
-    sap_object  acc_box;
+    /* The accessories (D417): the .ACC files SAPPHIRE found as it started are items of the program's
+     * application-name menu — the bar title carrying SAP_OBJ_APP_MENU — as GEM's desk menu holds the
+     * desk accessories. The objects live in the host's memory; one address space (D403) lets the lib's
+     * menu walkers read them like the program's own. A bar without an application-name title offers
+     * no accessories. */
+    sap_object  acc_own_box;      ///< Host-owned pull-down, attached when the app menu title has none.
     sap_object  acc_items[ACCESSORIES_MAX];
-    bool        acc_built;       ///< The title and items are initialized.
-    bool        acc_chained;     ///< The title is linked into the program's bar now.
-    sap_object *acc_bar;         ///< The bar root the title is linked into.
-    sap_object *acc_bar_last;    ///< The bar root's ->last before the title was linked.
-    sap_object *acc_prev;        ///< The title linked after, NULL when the host's is the first child.
-    sap_object *acc_prev_next;   ///< What acc_prev->next (or the bar's ->child) was before.
+    bool        acc_built;        ///< The items are initialized.
+    bool        acc_chained;      ///< The items are linked into the application menu now.
+    sap_object *acc_title;        ///< The application-menu title the items hang under.
+    sap_object *acc_box;          ///< The pull-down box the items are linked into.
+    sap_object *acc_box_last;     ///< acc_box's ->last before the items were linked.
+    sap_object *acc_prev;         ///< The item the host's first item follows, NULL when it is first.
+    sap_object *acc_prev_next;    ///< What acc_prev->next (or acc_box's ->child) was before.
+    sap_object *acc_title_child;  ///< acc_title's ->child before acc_own_box was attached.
+    sap_object *acc_title_last;   ///< acc_title's ->last before acc_own_box was attached.
 
     /* The coroutine the program runs on (D253), and its end state, read by the other coroutines. */
     thrd_t           thread;
@@ -286,9 +293,20 @@ static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 
 /* ----- The system theme (D269). */
 
+/** The programs running now, the eldest first (D253); declared here so the theme's live application (D408)
+ *  can reach every one of them. */
+static host_program *programs = NULL;
+
 /** The theme the whole of DOS64 uses, and the selector name it was read or set under. */
 static sap_theme system_theme;
 static char      system_theme_name[32] = "Default";
+
+/* Defined below, with the window manager; the theme's live application (D408) repaints through them. */
+static void draw_desktop(host_program *p);
+static void draw_desktop_skip(host_program *p, sap_window *skip);
+static void drag_render(host_program *p);
+static void forget_min_icon(sap_window *w);
+static void draw_window(host_program *p, sap_window *w, bool active);
 
 void host_theme_load(void)
 {
@@ -314,9 +332,18 @@ bool host_theme_set(host_program *p, const void *theme, const char *name)
     system_theme = *t;
     snprintf(system_theme_name, sizeof(system_theme_name), "%s", name && *name ? name : "Custom");
 
-    if(p) p->theme = *t;
+    /* Applies live to every program (D408), as the bindings promise: each program's copy, which the host
+     *  draws its windows, menus and dialogs with, and a repaint of the whole desktop, which asks every
+     *  program to redraw its own content with the new colours. Programs also read the theme through
+     *  sap_theme_get()'s live pointer into system_theme (D403). */
+    for(host_program *q = programs; q; q = q->next)
+        q->theme = *t;
 
-    return theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
+    bool saved = theme_ini_save(SAPPHIRE_INI, t, system_theme_name);
+
+    if(p) draw_desktop(p);
+
+    return saved;
 }
 
 int host_theme_preset_count(void)
@@ -483,17 +510,18 @@ void host_program_free(host_program *p)
 
 /* ----- Running programs (D253): each a coroutine, reaped when it ends. */
 
-/** The programs running now, the eldest first. */
-static host_program *programs = NULL;
-
 /** The first program started and its exit code, read when it is reaped. */
 static host_program *first_program = NULL;
 static int           first_exit_code = 0;
+
+static void pointer_owner_gone(host_program *p);  /* Defined with the pointer itself, below. */
 
 void host_program_finished(host_program *p, int exit_code)
 {
     p->exit_code = exit_code;
     p->finished  = true;
+
+    pointer_owner_gone(p);
 }
 
 host_program *app_start(const char *path, const char *sapphire_dir, int scale, const host_display *display)
@@ -532,10 +560,6 @@ host_program *app_start(const char *path, const char *sapphire_dir, int scale, c
     return p;
 }
 
-/** Draws the desktop: the background pattern, then every visible window from back to front (D402). Defined
- *  below, with the window manager. */
-static void draw_desktop(host_program *p);
-
 /** Cleans up one ended program: unregisters it, asks the rest to redraw what it covered (D402), frees it and
  *  unloads its image. Its thread must be joined already. */
 static void app_reap_one(host_program *p)
@@ -557,6 +581,7 @@ static void app_reap_one(host_program *p)
     /* Forgets the windows the ended program tracked; they are destroyed next (D253). */
     p->mouse_window     = NULL;
     p->drag_window      = NULL;
+    p->drag_save        = NULL;  /* The save itself is freed with p->saves in host_program_free. */
     p->draw_window      = NULL;
     p->wobble_window    = NULL;
     p->wobble_amplitude = 0;
@@ -566,7 +591,11 @@ static void app_reap_one(host_program *p)
     {
         sap_window *next = sap_window_next(w);
 
-        if(sap_window_owner(w) == p) sap_window_destroy(w);
+        if(sap_window_owner(w) == p)
+        {
+            forget_min_icon(w);  /* Its icon goes with it (D407). */
+            sap_window_destroy(w);
+        }
 
         w = next;
     }
@@ -617,6 +646,17 @@ static void draw_menu(host_program *p);
 /** The pointer's last position, in Sapphire pixels, whatever coroutine saw it (D253). */
 static int host_mouse_x, host_mouse_y;
 
+/** The top window as the user sees it (D407): the first in the z-order that is visible and not iconified, so a
+ *  hidden or minimized window keeps neither the keys, nor the menu bar, nor the active title. */
+static sap_window *top_window(void)
+{
+    for(sap_window *w = sap_window_first(); w; w = sap_window_next(w))
+        if(sap_window_is_visible(w) && !sap_window_is_iconified(w))
+            return w;
+
+    return NULL;
+}
+
 /** The program whose menu bar shows (D253): the newest modal dialog that has a bar, else the top window's
  *  owner when it has one, else the eldest program that has one. A dialog without a bar leaves the bar alone. */
 static host_program *front_bar_program(void)
@@ -628,7 +668,7 @@ static host_program *front_bar_program(void)
 
     if(front) return front;
 
-    sap_window *top = sap_window_first();
+    sap_window *top = top_window();
 
     if(top && sap_window_owner(top))
     {
@@ -686,7 +726,7 @@ static host_program *route_target(host_program *from, int kind, int x, int y)
     bool in_bar = kind != SAP_EVENT_KEY && sy < 18;  /* the menu bar strip, as draw_menu presents */
 
     host_program *bar = in_bar ? front_bar_program() : NULL;
-    sap_window   *top = kind == SAP_EVENT_KEY ? sap_window_first() : NULL;
+    sap_window   *top = kind == SAP_EVENT_KEY ? top_window() : NULL;
     sap_window   *w   = (kind != SAP_EVENT_KEY && !in_bar) ? sap_window_at(sx, sy) : NULL;
 
     /* A blocked program cannot process events: the bar it shows and its windows do not capture either. */
@@ -923,6 +963,9 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             sap_rect flushed = {x, y, w, h};
             int n = zorder_cascade(windows, count, count, flushed, hits, content_hit, 16);
 
+            /* The active window is the top one as the user sees it (D407). */
+            sap_window *active = top_window();
+
             if(n > 0)
             {
                 sap_rect saved = p->screen.clip;
@@ -933,7 +976,7 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
                 {
                     sap_window *q = ptrs[hits[i]];
 
-                    sap_window_draw(&p->screen, q, &p->default_font, &p->theme, q == sap_window_first());
+                    draw_window(p, q, q == active);
 
                     if(content_hit[i])
                     {
@@ -1144,10 +1187,237 @@ void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, u
     (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
 }
 
+/* ----- The mouse pointer (D066). In a native mode the kernel leaves the cursor to the program drawing the
+ * display itself, so the host draws it over everything and puts back what it covered when it moves. The put-back
+ * only touches pixels that still hold the host's own ink, so a draw that covered the pointer in between keeps
+ * its pixels and nothing stale is written back over them. */
+
+#define POINTER_ROWS 16      ///< The cursor masks are 16 rows of 16 bits.
+#define POINTER_MAX_SCALE 4  ///< main.c clamps the scale to 1 to 4.
+
+static struct
+{
+    bool     drawn;      ///< The pointer's ink is in the display now.
+    int32_t  x, y;       ///< Its top left corner, in display pixels.
+    int32_t  mx, my;     ///< The last mouse position refreshed, in display pixels.
+    int      scale, bpp; ///< The display pixels a mask pixel covers, and the bytes a display pixel takes.
+    int      shape;      ///< The standardized shape drawn, a POINTER_SHAPE_* id, when custom is false.
+    bool     custom;     ///< The program's own cursor is drawn, from custom_masks below.
+    uint16_t custom_masks[POINTER_ROWS * 2]; ///< The program's own cursor, copied from its memory (D403).
+    int      custom_hot_x, custom_hot_y;     ///< Its hot spot, in mask pixels.
+    host_program *owner; ///< The program that chose the cursor, to put the arrow back when it ends (D410).
+    uint32_t saved[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE]; ///< What was under the ink.
+    uint32_t ink[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE];   ///< What the host wrote.
+} pointer;
+
+/** Reads the display pixel at @p x, @p y, raw, in the surface's format. */
+static uint32_t pointer_read(const host_program *p, int x, int y)
+{
+    const uint8_t *at = (const uint8_t *)p->screen.pixels + (int64_t)y * p->screen.pitch + (int64_t)x * pointer.bpp;
+    return pointer.bpp == 4 ? *(const uint32_t *)at : *at;
+}
+
+/** Writes the raw display pixel at @p x, @p y. */
+static void pointer_write(host_program *p, int x, int y, uint32_t v)
+{
+    uint8_t *at = (uint8_t *)p->screen.pixels + (int64_t)y * p->screen.pitch + (int64_t)x * pointer.bpp;
+
+    if(pointer.bpp == 4) *(uint32_t *)at = v;
+    else *at = (uint8_t)v;
+}
+
+/** Takes the pointer's ink off the display, but only where it is still the host's own. */
+static void pointer_erase(host_program *p)
+{
+    if(!pointer.drawn) return;
+
+    int w = POINTER_ROWS * pointer.scale;
+
+    for(int y = 0; y < w; y++)
+    {
+        int dy = pointer.y + y;
+
+        if(dy < 0 || dy >= p->screen.height) continue;
+
+        for(int x = 0; x < w; x++)
+        {
+            int dx = pointer.x + x;
+
+            if(dx < 0 || dx >= p->screen.width) continue;
+
+            int i = y * w + x;
+
+            if(pointer_read(p, dx, dy) == pointer.ink[i]) pointer_write(p, dx, dy, pointer.saved[i]);
+        }
+    }
+
+    pointer.drawn = false;
+}
+
+/** The arrow's masks, as ViewMAX's with the fill black and the outline white: 16 rows of the screen mask, then
+ *  16 of the cursor mask. */
+static const uint16_t arrow_masks[POINTER_ROWS * 2] = {
+    0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03FF, 0x01FF, 0x00FF, 0x007F,
+    0x003F, 0x001F, 0x01FF, 0x10FF, 0x30FF, 0xF87F, 0xF87F, 0xFC3F,
+    0xC000, 0xA000, 0x9000, 0x8800, 0x8400, 0x8200, 0x8100, 0x8080,
+    0x8040, 0x83E0, 0x9200, 0xA900, 0xC900, 0x0480, 0x0480, 0x03C0
+};
+
+/** The hand's masks, as ViewMAX's, already with the fill black and the outline white: a closed hand with the
+ *  index finger pointing up, the shape a hyperlink and a drag show. */
+static const uint16_t hand_masks[POINTER_ROWS * 2] = {
+    0xF3FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE049, 0xE000, 0x8000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x8001, 0xC003, 0xE007,
+    0x0C00, 0x1200, 0x1200, 0x1200, 0x1200, 0x13B6, 0x1249, 0x7249,
+    0x9249, 0x9001, 0x9001, 0x8001, 0x4002, 0x2004, 0x1008, 0x0FF0
+};
+
+/** The forbidden signal's masks, drawn for Sapphire in the same style: a circle with a diagonal slash, black
+ *  with a white outline, for a movement that cannot be done. */
+static const uint16_t forbidden_masks[POINTER_ROWS * 2] = {
+    0xFC3F, 0xF00F, 0xE007, 0xC3C3, 0xC1E3, 0x80E1, 0x8071, 0x8831,
+    0x8C11, 0x8E01, 0x8701, 0xC783, 0xC3C3, 0xE007, 0xF00F, 0xFC3F,
+    0x03C0, 0x0C30, 0x13C8, 0x2424, 0x2A14, 0x4912, 0x588A, 0x544A,
+    0x522A, 0x511A, 0x4892, 0x2854, 0x2424, 0x13C8, 0x0C30, 0x03C0
+};
+
+/** The palm stop signal's masks, drawn for Sapphire in the same style: an open palm, black with a white
+ *  outline, for stopping an action in progress. */
+static const uint16_t stop_masks[POINTER_ROWS * 2] = {
+    0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001,
+    0xC001, 0xC001, 0x0001, 0x0001, 0x0001, 0x8001, 0x8003, 0x8003,
+    0x3FFE, 0x2492, 0x2492, 0x2492, 0x2492, 0x2492, 0x2492, 0x2002,
+    0x2002, 0x2002, 0xE002, 0x9002, 0x9002, 0x5002, 0x4004, 0x7FFC
+};
+
+/** The pointer's standardized shapes, each with its hot spot in mask pixels: the arrow's at its top left
+ *  corner, the hand's at its fingertip, the forbidden signal's and the palm's at their centres. The shapes are
+ *  Sapphire's own: in a native mode the host draws the pointer itself (D066), and programs choose one through
+ *  host_pointer_shape() or send their own through host_pointer_custom() (D410). */
+static const struct
+{
+    const uint16_t *masks;
+    int             hot_x, hot_y;
+} pointer_shapes[] = {
+    {arrow_masks, 0, 0},
+    {hand_masks, 4, 0},
+    {forbidden_masks, 7, 7},
+    {stop_masks, 7, 9},
+};
+
+/** Draws the pointer at the last refreshed mouse position, with the chosen cursor — a standardized shape or the
+ *  program's own — and the visibility the kernel's mouse state holds. Each mask pixel covers scale x scale
+ *  display pixels, as every Sapphire pixel does, and the cursor's hot spot stays at the mouse's position. */
+static void pointer_draw(host_program *p)
+{
+    dos64_mouse_cursor cur;
+
+    if(dos64_mouse_get_cursor(&cur) < 0 || cur.shown < 0) return;
+
+    const uint16_t *masks = pointer.custom ? pointer.custom_masks : pointer_shapes[pointer.shape].masks;
+    int             hot_x = pointer.custom ? pointer.custom_hot_x : pointer_shapes[pointer.shape].hot_x;
+    int             hot_y = pointer.custom ? pointer.custom_hot_y : pointer_shapes[pointer.shape].hot_y;
+    int             s     = p->screen.scale > 1 ? p->screen.scale : 1;
+    int             w     = POINTER_ROWS * s;
+
+    pointer.x     = pointer.mx - hot_x * s;
+    pointer.y     = pointer.my - hot_y * s;
+    pointer.scale = s;
+    pointer.bpp   = p->screen.format == SAP_PIXEL_RGBA ? 4 : 1;
+
+    /* The ink's colours in the surface's format: the screen mask clears a pixel to black, the cursor mask
+     *  inverts it, as the kernel's own cursor compositor does (D066). */
+    bool     rgba  = p->screen.format == SAP_PIXEL_RGBA;
+    uint32_t rgb   = rgba ? (0xFFu << p->screen.red_shift) | (0xFFu << p->screen.green_shift) |
+                                (0xFFu << p->screen.blue_shift)
+                          : 0x0F;
+    uint32_t black = rgba ? 0xFF000000u : 0;
+    uint32_t white = rgba ? rgb | 0xFF000000u : 0x0F;
+
+    for(int r = 0; r < POINTER_ROWS; r++)
+        for(int c = 0; c < POINTER_ROWS; c++)
+        {
+            uint16_t bit   = (uint16_t)(0x8000 >> c);
+            bool     clear = (masks[r] & bit) == 0;
+            bool     flip  = (masks[POINTER_ROWS + r] & bit) != 0;
+
+            for(int yy = 0; yy < s; yy++)
+                for(int xx = 0; xx < s; xx++)
+                {
+                    int dx = pointer.x + c * s + xx, dy = pointer.y + r * s + yy;
+
+                    if(dx < 0 || dy < 0 || dx >= p->screen.width || dy >= p->screen.height) continue;
+
+                    int      i    = (r * s + yy) * w + (c * s + xx);
+                    uint32_t base = pointer_read(p, dx, dy);
+                    uint32_t v    = clear ? black : base;
+
+                    if(flip) v = clear ? white : v ^ rgb;
+
+                    pointer.saved[i] = base;
+                    pointer.ink[i]   = v;
+                    pointer_write(p, dx, dy, v);
+                }
+        }
+
+    pointer.drawn = true;
+}
+
+void host_pointer_refresh(host_program *p, int mx, int my)
+{
+    pointer.mx = mx;
+    pointer.my = my;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+void host_pointer_shape(host_program *p, int shape)
+{
+    if(shape < 0 || shape >= (int)(sizeof(pointer_shapes) / sizeof(pointer_shapes[0]))) return;
+
+    pointer.custom = false;
+    pointer.shape  = shape;
+    pointer.owner  = p;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks)
+{
+    if(!masks || hot_x < 0 || hot_x >= POINTER_ROWS || hot_y < 0 || hot_y >= POINTER_ROWS) return;
+
+    memcpy(pointer.custom_masks, masks, sizeof(pointer.custom_masks));
+    pointer.custom_hot_x = hot_x;
+    pointer.custom_hot_y = hot_y;
+    pointer.custom       = true;
+    pointer.owner        = p;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+/** Puts the arrow back when the program that chose the current cursor ends, so a cursor never outlives its
+ *  program (D410). Defined here, with the pointer itself; called from host_program_finished(). */
+static void pointer_owner_gone(host_program *p)
+{
+    if(pointer.owner != p) return;
+
+    pointer.custom = false;
+    pointer.shape  = POINTER_SHAPE_ARROW;
+    pointer.owner  = NULL;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
 /* ----- Save and restore. */
 
 void *host_draw_save(host_program *p, int x, int y, int w, int h)
 {
+    pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
+
     struct host_save *s = calloc(1, sizeof(*s));
 
     if(!s) return NULL;
@@ -1250,6 +1520,28 @@ void host_font_free(host_program *p, void *font)
 
 /* ----- Menu support (D404): the host reads the program's menu tree in its own memory (D403). */
 
+/** Puts back what the open pull-down covered and forgets the save, so the desktop shows through where the
+ *  pull-down was (D402). Called before the menu closes or moves to another title. */
+static void menu_pulldown_restore(host_program *p)
+{
+    if(!p->menu_save) return;
+
+    host_draw_restore(p, p->menu_save, p->menu_save_rect.x, p->menu_save_rect.y, p->menu_save_rect.w,
+                      p->menu_save_rect.h);
+    host_draw_save_free(p, p->menu_save);
+    p->menu_save = NULL;
+}
+
+/** Forgets the pull-down's save without restoring it: a desktop repaint already put fresh pixels under
+ *  it, which draw_menu saves again (D402). */
+static void menu_pulldown_forget(host_program *p)
+{
+    if(!p->menu_save) return;
+
+    host_draw_save_free(p, p->menu_save);
+    p->menu_save = NULL;
+}
+
 /** Draws the menu bar and any open menu, from the program's tree. */
 static void draw_menu(host_program *p)
 {
@@ -1264,8 +1556,20 @@ static void draw_menu(host_program *p)
     sap_menu_bar_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
 
     if(p->open_menu >= 0)
+    {
+        sap_rect r = sap_menu_pulldown_rect(&p->default_font, (sap_object *)p->menu_tree, p->open_menu, sap_w);
+
+        /* Saves what the pull-down covers, to put back when it moves or closes. A save already there
+         * belongs to this same open menu: a hover redraw must not save the pull-down's own pixels. */
+        if(!p->menu_save && r.w > 0 && r.h > 0)
+        {
+            p->menu_save      = host_draw_save(p, r.x, r.y, r.w, r.h);
+            p->menu_save_rect = r;
+        }
+
         sap_menu_pulldown_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
                                sap_w, p->menu_selected);
+    }
 
     /* The menu bar is 18 Sapphire pixels high; presents the display pixels. */
     dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(p->screen_width - 1)};
@@ -1283,27 +1587,16 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
     sap_event_queue_push(p->program_events, &e);
 }
 
-/* ----- The Accessories menu (D402). */
+/* ----- The accessories (D417). */
 
-/** Initializes the host's Accessories title and its items, mirroring how a program builds its own
- *  titles and items: a selectable box whose child is the pull-down box, and selectable texts whose
- *  value is the item's index. Done once per program. */
+/** Initializes the host's accessory items, mirroring how a program builds its own: selectable texts
+ *  named for the .ACC files SAPPHIRE found, whose value is the item's index. Done once per program. */
 static void accessories_build(host_program *p)
 {
     if(p->acc_built) return;
 
-    memset(&p->acc_title, 0, sizeof(p->acc_title));
-    memset(&p->acc_box, 0, sizeof(p->acc_box));
-
-    p->acc_title.kind  = SAP_OBJ_BOX;
-    p->acc_title.flags = SAP_OBJ_FLAG_SELECTABLE;
-    p->acc_title.text  = "&Accessories";
-    p->acc_title.w     = 64;
-    p->acc_title.h     = 17;
-    p->acc_title.child = &p->acc_box;
-    p->acc_title.last  = &p->acc_box;
-
-    p->acc_box.kind = SAP_OBJ_BOX;
+    memset(&p->acc_own_box, 0, sizeof(p->acc_own_box));
+    p->acc_own_box.kind = SAP_OBJ_BOX;
 
     for(int i = 0; i < host_accessories.count; i++)
     {
@@ -1314,37 +1607,45 @@ static void accessories_build(host_program *p)
         p->acc_items[i].text  = host_accessories.names[i];
         p->acc_items[i].value = (uintptr_t)i;
 
-        if(i == 0)
-            p->acc_box.child = &p->acc_items[i];
-        else
+        if(i > 0)
             p->acc_items[i - 1].next = &p->acc_items[i];
     }
-
-    if(host_accessories.count > 0)
-        p->acc_box.last = &p->acc_items[host_accessories.count - 1];
 
     p->acc_built = true;
 }
 
-/** Unlinks the host's Accessories title from the program's bar, restoring the links it replaced. */
+/** Unlinks the host's accessory items from the program's application-name menu, restoring the links
+ *  they replaced. */
 static void accessories_unchain(host_program *p)
 {
     if(!p->acc_chained) return;
 
-    if(p->acc_prev)
-        p->acc_prev->next = p->acc_prev_next;
-    else if(p->acc_bar)
-        p->acc_bar->child = p->acc_prev_next;
+    if(p->acc_box == &p->acc_own_box)
+    {
+        /* The host's box served as the application menu's pull-down: put the title's links back. */
+        p->acc_title->child = p->acc_title_child;
+        p->acc_title->last  = p->acc_title_last;
+    }
+    else
+    {
+        /* The items followed the application menu's own items: cut them off and restore the box. */
+        if(p->acc_prev)
+            p->acc_prev->next = p->acc_prev_next;
+        else
+            p->acc_box->child = p->acc_prev_next;
 
-    if(p->acc_bar)
-        p->acc_bar->last = p->acc_bar_last;
+        p->acc_box->last = p->acc_box_last;
+    }
 
     p->acc_chained = false;
 }
 
-/** Links the host's Accessories title at the end of the program's menu bar, when accessories were
- *  found at start-up. The lib's menu walkers follow ->child/->next, so the title is drawn, hit-tested
- *  and keyboard-navigated like the program's own (D403: one address space). */
+/** Links the host's accessory items into the program's application-name menu — the bar title carrying
+ *  SAP_OBJ_APP_MENU — when accessories were found at start-up, as GEM's desk menu holds the desk
+ *  accessories (D417). The items follow the menu's own items, or the host's box becomes the pull-down
+ *  when the title has none. The lib's menu walkers follow ->child/->next, so the items are drawn,
+ *  hit-tested and keyboard-navigated like the program's own (D403: one address space). A bar without
+ *  an application-name title offers no accessories. */
 static void accessories_chain(host_program *p)
 {
     accessories_unchain(p);
@@ -1353,36 +1654,74 @@ static void accessories_chain(host_program *p)
 
     accessories_build(p);
 
-    sap_object *bar  = (sap_object *)p->menu_tree;
-    sap_object *last = bar->child;
+    sap_object *bar   = (sap_object *)p->menu_tree;
+    sap_object *title = NULL;
 
-    p->acc_bar      = bar;
-    p->acc_bar_last = bar->last;
+    for(sap_object *t = bar->child; t; t = t->next)
+        if(t->flags & SAP_OBJ_APP_MENU)
+        {
+            title = t;
+            break;
+        }
 
-    if(!last)
+    if(!title) return;
+
+    p->acc_title = title;
+
+    if(title->child)
     {
-        p->acc_prev      = NULL;
-        p->acc_prev_next = bar->child;
-        bar->child       = &p->acc_title;
+        /* The application menu has its own pull-down: the accessories follow its items. */
+        sap_object *box  = title->child;
+        sap_object *last = box->child;
+
+        p->acc_box         = box;
+        p->acc_box_last    = box->last;
+        p->acc_title_child = NULL;
+        p->acc_title_last  = NULL;
+
+        if(!last)
+        {
+            p->acc_prev      = NULL;
+            p->acc_prev_next = box->child;
+            box->child       = &p->acc_items[0];
+        }
+        else
+        {
+            while(last->next) last = last->next;
+
+            p->acc_prev      = last;
+            p->acc_prev_next = last->next;
+            last->next       = &p->acc_items[0];
+        }
+
+        box->last = &p->acc_items[host_accessories.count - 1];
     }
     else
     {
-        while(last->next) last = last->next;
+        /* The title has no pull-down: the host's box becomes the application menu's. */
+        p->acc_box         = &p->acc_own_box;
+        p->acc_box_last    = NULL;
+        p->acc_prev        = NULL;
+        p->acc_prev_next   = NULL;
+        p->acc_title_child = title->child;
+        p->acc_title_last  = title->last;
 
-        p->acc_prev      = last;
-        p->acc_prev_next = last->next;
-        last->next       = &p->acc_title;
+        title->child = &p->acc_own_box;
+        title->last  = &p->acc_own_box;
+
+        p->acc_own_box.child = &p->acc_items[0];
+        p->acc_own_box.last  = &p->acc_items[host_accessories.count - 1];
     }
 
-    bar->last     = &p->acc_title;
     p->acc_chained = true;
 }
 
-/** Dispatches a menu pick (D402): an item of the host's Accessories menu runs its .ACC file, any
+/** Dispatches a menu pick (D417): an accessory item of the application menu runs its .ACC file, any
  *  other item is queued to the program as its command. Closes the menu first, as the pick sites
  *  did. */
 static void menu_pick(host_program *p, sap_object *item, int x, int y)
 {
+    menu_pulldown_restore(p);
     p->open_menu = -1;
     draw_menu(p);
 
@@ -1431,10 +1770,64 @@ static bool menu_event(host_program *p, const sap_event *e)
 
     if(e->kind == SAP_EVENT_KEY)
     {
-        if(p->open_menu < 0) return false;
+        if(p->open_menu < 0)
+        {
+            /* Alt+letter drops down the menu of that letter, F1 the Help menu, F10 the application menu
+             * (D418): the letter underlined in a title's name, as sap_mnemonic reads it. */
+            char letter = sap_alt_letter(e->key, e->modifiers);
+            int  want   = -1;
+
+            if(letter)
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->text && sap_mnemonic(title->text) == letter)
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+            else if(e->key == 0x3B00)  /* F1: the Help menu. */
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->text && sap_mnemonic(title->text) == 'H')
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+            else if(e->key == 0x4400)  /* F10: the application menu. */
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->flags & SAP_OBJ_APP_MENU)
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+
+            if(want < 0) return false;
+
+            p->open_menu     = want;
+            p->menu_selected = -1;
+            draw_menu(p);
+            return true;
+        }
 
         if(e->key == 0x011B)  /* Escape */
         {
+            menu_pulldown_restore(p);
             p->open_menu = -1;
             draw_menu(p);
             return true;
@@ -1442,6 +1835,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4B00)  /* Left */
         {
+            menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + bar_count - 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1450,6 +1844,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(e->key == 0x4D00)  /* Right */
         {
+            menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + 1) % bar_count;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1501,7 +1896,31 @@ static bool menu_event(host_program *p, const sap_event *e)
             return true;
         }
 
-        return true;
+        /* A letter chooses the item with that underlined letter (D418). */
+        {
+            char letter = sap_alt_letter(e->key, e->modifiers);
+            unsigned ch = e->key & 0xFF;
+
+            if(!letter && ch >= 'a' && ch <= 'z') letter = (char)(ch - 32);
+            else if(!letter && ch >= 'A' && ch <= 'Z') letter = (char)ch;
+
+            if(letter)
+            {
+                sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
+
+                for(sap_object *item = pulldown ? pulldown->child : NULL; item; item = item->next)
+                {
+                    if(item->text && !(item->flags & SAP_OBJ_FLAG_SEPARATOR) &&
+                       !(item->state & SAP_OBJ_STATE_DISABLED) && sap_mnemonic(item->text) == letter)
+                    {
+                        menu_pick(p, item, e->x, e->y);
+                        break;
+                    }
+                }
+            }
+
+            return true;
+        }
     }
 
     if(e->kind == SAP_EVENT_MOUSE)
@@ -1568,6 +1987,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(title >= 0 && title != p->open_menu && is_press)
         {
+            menu_pulldown_restore(p);
             p->open_menu = title;
             p->menu_selected = -1;
             draw_menu(p);
@@ -1588,6 +2008,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(is_press && item_index < 0 && title < 0)
         {
+            menu_pulldown_restore(p);
             p->open_menu = -1;
             draw_menu(p);
             return true;
@@ -1688,10 +2109,140 @@ static void queue_window_event(host_program *p, sap_event_kind kind, sap_window 
 /* Forward declarations for functions defined later (D402). */
 static void deliver_messages(host_program *p);
 
+/* ----- Minimized windows' icons (D407). */
+
+/** Decodes an icon of a program's .icon section (D344) into a fresh RGBA buffer the caller frees; defined
+ *  below, with the resource handlers. */
+static uint8_t *decode_icon_rgba(host_program *p, int icon_id, int width, int height, int *out_w, int *out_h);
+
+/** A minimized window's icon: the window and its decoded picture, NULL when the program has no icon and the
+ *  host draws a pictogram instead (D407). */
+struct min_icon
+{
+    sap_window      *w;
+    sap_image       *img;
+    struct min_icon *next;
+};
+
+static struct min_icon *min_icons = NULL;
+
+/** The icon's side, the space between icons and to the desktop's edges, in Sapphire pixels (D407). */
+#define MIN_ICON_SIZE   32
+#define MIN_ICON_GAP    4
+#define MIN_ICON_MARGIN 4
+
+/** Forgets a window's icon, freeing its picture (D407). */
+static void forget_min_icon(sap_window *w)
+{
+    struct min_icon **link = &min_icons;
+
+    while(*link)
+    {
+        if((*link)->w == w)
+        {
+            struct min_icon *dead = *link;
+            *link = dead->next;
+
+            if(dead->img) sap_image_free(dead->img);
+
+            free(dead);
+            return;
+        }
+
+        link = &(*link)->next;
+    }
+}
+
+/** Remembers a window's icon, decoded from its owner's own icon (number 1 of its .icon section, D344); the
+ *  picture stays NULL when the program has none (D407). */
+static void remember_min_icon(sap_window *w)
+{
+    forget_min_icon(w);
+
+    struct min_icon *mi = calloc(1, sizeof(*mi));
+
+    if(!mi) return;
+
+    mi->w = w;
+
+    host_program *owner = (host_program *)sap_window_owner(w);
+    int           iw = 0, ih = 0;
+    uint8_t      *rgba = owner ? decode_icon_rgba(owner, 1, MIN_ICON_SIZE, MIN_ICON_SIZE, &iw, &ih) : NULL;
+
+    if(rgba)
+    {
+        mi->img = sap_image_new(iw, ih, SAP_PIXEL_RGBA, rgba);
+        free(rgba);
+    }
+
+    mi->next  = min_icons;
+    min_icons = mi;
+}
+
+/** The rectangle of the first free corner slot for a new icon (D407): the lowest slot no iconified window
+ *  already holds. */
+static sap_rect free_min_icon_rect(void)
+{
+    sap_rect desk = sap_window_desktop();
+
+    for(int slot = 0; slot < 1024; slot++)
+    {
+        sap_rect r     = sap_icon_slot_rect(desk, slot, MIN_ICON_SIZE, MIN_ICON_GAP, MIN_ICON_MARGIN);
+        bool     taken = false;
+
+        for(sap_window *w = sap_window_first(); w && !taken; w = sap_window_next(w))
+            if(sap_window_is_iconified(w))
+            {
+                sap_rect wr = sap_window_rect(w);
+
+                if(wr.x < r.x + r.w && r.x < wr.x + wr.w && wr.y < r.y + r.h && r.y < wr.y + wr.h)
+                    taken = true;
+            }
+
+        if(!taken) return r;
+    }
+
+    /* A desktop full of icons: pile the next one on the last slot rather than loop forever. */
+    return sap_icon_slot_rect(desk, 1023, MIN_ICON_SIZE, MIN_ICON_GAP, MIN_ICON_MARGIN);
+}
+
+/** Draws one window: its frame, or its icon when it is iconified (D407) — the owning program's own icon
+ *  where it has one, a small window pictogram in the theme's colours where it has none. */
+static void draw_window(host_program *p, sap_window *w, bool active)
+{
+    if(!sap_window_is_iconified(w))
+    {
+        /* The drop shadow first, over what is beneath (D435); plain windows are desktop icons, cast none. */
+        if(!sap_window_is_plain(w))
+            sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
+
+        sap_window_draw(&p->screen, w, &p->default_font, &p->theme, active);
+        return;
+    }
+
+    sap_rect r = sap_window_rect(w);
+
+    for(struct min_icon *mi = min_icons; mi; mi = mi->next)
+        if(mi->w == w && mi->img)
+        {
+            sap_draw_image(&p->screen, mi->img, r.x, r.y);
+            return;
+        }
+
+    /* No icon of its own: a small window pictogram, a frame with a title strip. */
+    sap_draw_pattern_fill(&p->screen, r, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
+    sap_draw_frame(&p->screen, r, 1, p->theme.text);
+    sap_draw_pattern_fill(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, &p->theme.title_pattern,
+                          p->theme.title_fg, p->theme.title_bg);
+    sap_draw_frame(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
+}
+
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
- *  Each window's frame is drawn by sap_window_draw; its content is the program's, redrawn on request.
- *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402). */
-static void draw_desktop(host_program *p)
+ *  Each window's frame or icon is drawn by draw_window; its content is the program's, redrawn on request.
+ *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402).
+ *  @p skip is left out entirely (D414): the drag's first render repaints without the dragged window, so the
+ *  save drag_render takes afterwards captures the underneath and not the window's own pixels. */
+static void draw_desktop_skip(host_program *p, sap_window *skip)
 {
     sap_rect desk = sap_window_desktop();
 
@@ -1710,6 +2261,9 @@ static void draw_desktop(host_program *p)
     /* The dragged window is drawn last, translucent, so it floats over the others. */
     sap_window *dragged = (p->drag_window && p->drag_part == SAP_PART_TITLE) ? p->drag_window : NULL;
 
+    /* The active window is the top one as the user sees it, skipping hidden and iconified ones (D407). */
+    sap_window *active = top_window();
+
     /* Draws in reverse: the last in the list (the bottom) first. */
     for(int i = count - 1; i >= 0; i--)
     {
@@ -1717,22 +2271,22 @@ static void draw_desktop(host_program *p)
 
         for(int j = 0; j < i && w; j++) w = sap_window_next(w);
 
-        if(!w || w == dragged) continue;
+        if(!w || w == dragged || w == skip) continue;
 
         /* Applies the wobble offset to the wobbling window. */
         if(w == p->wobble_window && p->wobble_amplitude > 0)
         {
             sap_rect wr = sap_window_rect(w);
             sap_window_move(w, wr.x + wobble_offset(p), wr.y);
-            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
+            draw_window(p, w, w == active);
             sap_window_move(w, wr.x, wr.y);
         }
         else
-            sap_window_draw(&p->screen, w, &p->default_font, &p->theme, i == 0);
+            draw_window(p, w, w == active);
     }
 
     /* The dragged window, 50% translucent. */
-    if(dragged)
+    if(dragged && dragged != skip)
     {
         sap_theme trans = translucent_theme(&p->theme);
 
@@ -1740,11 +2294,15 @@ static void draw_desktop(host_program *p)
         {
             sap_rect wr = sap_window_rect(dragged);
             sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
+            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
             sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
             sap_window_move(dragged, wr.x, wr.y);
         }
         else
+        {
+            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
             sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
+        }
     }
 
     /* Presents the whole screen. */
@@ -1759,8 +2317,93 @@ static void draw_desktop(host_program *p)
     for(host_program *q = programs; q; q = q->next)
         sap_event_queue_redraw(q->program_events, all);
 
-    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. */
+    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. Any open
+     * pull-down's save is forgotten, not restored: the repaint already put fresh pixels under it, and
+     * draw_menu saves them again. */
+    for(host_program *q = programs; q; q = q->next)
+        menu_pulldown_forget(q);
+
     draw_bar_strip(p);
+}
+
+static void draw_desktop(host_program *p)
+{
+    draw_desktop_skip(p, NULL);
+}
+
+/** Renders one frame of a title drag (D414). A full repaint per move erased the windows underneath, and
+ *  their content came back only when their programs processed the redraw the repaint broadcast — which,
+ *  the dragging coroutine never yielding while the mouse moves, happened only when the drag ended, leaving
+ *  stale pixels under the translucent window. Instead: puts back what the previous footprint covered, saves
+ *  the underneath under the new footprint, and draws the window over it, 50% translucent, so the underneath
+ *  keeps its live pixels under the window and needs no redraw during the drag. The first render since the
+ *  grab repaints without the window first, so the save captures the underneath and not the window's own
+ *  pixels. The window's content is its program's: it is asked to redraw, clipped to the window. */
+static void drag_render(host_program *p)
+{
+    sap_window *w = p->drag_window;
+
+    if(!w) return;
+
+    /* The footprint: the window's rectangle with the wobble's offset, as draw_desktop renders it, grown by
+     * the shadow's reach on the right and bottom so the save and the restore cover the shadow too (D435). */
+    sap_rect wr    = sap_window_rect(w);
+    int      off   = (w == p->wobble_window) ? wobble_offset(p) : 0;
+    sap_rect foot  = {wr.x + off, wr.y, wr.w + SAP_SHADOW, wr.h + SAP_SHADOW};
+    sap_rect dirty = foot;
+
+    /* The first render repaints without the window, so the save captures the underneath. */
+    if(!p->drag_save)
+        draw_desktop_skip(p, w);
+
+    /* Puts back what the previous footprint covered. */
+    if(p->drag_save)
+    {
+        dirty = sap_rect_union(dirty, p->drag_save_rect);
+        host_draw_restore(p, p->drag_save, p->drag_save_rect.x, p->drag_save_rect.y,
+                          p->drag_save_rect.w, p->drag_save_rect.h);
+        host_draw_save_free(p, p->drag_save);
+        p->drag_save = NULL;
+    }
+
+    /* Saves the underneath under the new footprint and draws the window over it, translucent. */
+    sap_rect clip = p->screen.clip;
+    sap_surface_unclip(&p->screen);
+
+    p->drag_save_rect = foot;
+    p->drag_save      = host_draw_save(p, foot.x, foot.y, foot.w, foot.h);
+
+    sap_theme trans = translucent_theme(&p->theme);
+
+    sap_window_move(w, foot.x, foot.y);
+    sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
+    sap_window_draw(&p->screen, w, &p->default_font, &trans, true);
+    sap_window_move(w, wr.x, wr.y);
+
+    p->screen.clip = clip;
+
+    /* Presents what changed, clamped to the screen, as host_draw_flush presents (D269). */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int dx = dirty.x * scale, dy = dirty.y * scale, dw = dirty.w * scale, dh = dirty.h * scale;
+
+    if(dx < 0) { dw += dx; dx = 0; }
+    if(dy < 0) { dh += dy; dy = 0; }
+    if(dx + dw > p->screen_width)  dw = p->screen_width - dx;
+    if(dy + dh > p->screen_height) dh = p->screen_height - dy;
+
+    if(dw > 0 && dh > 0)
+    {
+        dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
+        dos64_video_present(&area);
+    }
+
+    /* The bar strip is the host's territory: put it back when the drag reached it. */
+    if(dirty.y < 18)
+        draw_bar_strip(p);
+
+    /* The window's content is its program's: asks it to redraw, clipped to the window's content area. */
+    sap_rect c = sap_window_content(w);
+    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h});
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
@@ -1770,7 +2413,7 @@ static bool window_event(host_program *p, const sap_event *e)
     /* Keyboard window controls (D402): Alt+F4 closes, Alt+F5 zooms, Alt+arrows moves, Alt+Shift+arrows sizes. */
     if(e->kind == SAP_EVENT_KEY && (e->modifiers & SAP_MOD_ALT))
     {
-        sap_window *top = sap_window_first();
+        sap_window *top = top_window();
 
         /* Only the window's own program may close, zoom or move it from the keyboard: a key routed past
          * a blocked program to the accessory it waits for must not act on the blocked one's window (D253). */
@@ -1784,6 +2427,7 @@ static bool window_event(host_program *p, const sap_event *e)
 
             case 0x6C00:  /* Alt+F5: zoom. */
                 sap_window_zoom(top);
+                sap_window_rewrap(top, &p->default_font);
                 wobble_start(p, top);
                 draw_desktop(p);
                 queue_window_event(p, SAP_EVENT_SIZED, top, (sap_rect){0, 0, 0, 0});
@@ -1804,7 +2448,10 @@ static bool window_event(host_program *p, const sap_event *e)
                 if(e->key == 0x9D00) dx = step;
 
                 if(e->modifiers & SAP_MOD_SHIFT)
+                {
                     sap_window_size(top, r.w + dx, r.h + dy);
+                    sap_window_rewrap(top, &p->default_font);
+                }
                 else
                     sap_window_move(top, r.x + dx, r.y + dy);
 
@@ -1836,7 +2483,7 @@ static bool window_event(host_program *p, const sap_event *e)
         if(p->drag_part == SAP_PART_TITLE)
         {
             sap_window_move(p->drag_window, p->drag_orig_x + dx, p->drag_orig_y + dy);
-            draw_desktop(p);
+            drag_render(p);  /* D414: the underneath stays live under the translucent window. */
         }
         else if(p->drag_part == SAP_PART_SIZE)
         {
@@ -1844,6 +2491,7 @@ static bool window_event(host_program *p, const sap_event *e)
             if(nw < 64) nw = 64;
             if(nh < 48) nh = 48;
             sap_window_size(p->drag_window, nw, nh);
+            sap_window_rewrap(p->drag_window, &p->default_font);
             draw_desktop(p);
         }
         else if(p->drag_part == SAP_PART_VSLIDER || p->drag_part == SAP_PART_HSLIDER)
@@ -1888,6 +2536,13 @@ static bool window_event(host_program *p, const sap_event *e)
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
 
+        /* The drag's save is dropped unread: the repaint below covers everything (D414). */
+        if(p->drag_save)
+        {
+            host_draw_save_free(p, p->drag_save);
+            p->drag_save = NULL;
+        }
+
         /* The window settles with a wobble (D402), except scroll bar drags. */
         if(part == SAP_PART_TITLE || part == SAP_PART_SIZE)
         {
@@ -1920,11 +2575,11 @@ static bool window_event(host_program *p, const sap_event *e)
      * never topped — a plain window under the others, as the desktop is, stays under them (D402). */
     if(sap_window_is_plain(w)) return false;
 
-    /* Tops the window. */
+    /* Tops the window. An icon's restore below sends the event with the restored rectangle instead. */
     if(sap_window_first() != w)
     {
         sap_window_top(w);
-        queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
+        if(!sap_window_is_iconified(w)) queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
         draw_desktop(p);
     }
 
@@ -1934,6 +2589,37 @@ static bool window_event(host_program *p, const sap_event *e)
     {
         case SAP_PART_CLOSE:
             queue_window_event(p, SAP_EVENT_CLOSED, w, (sap_rect){0, 0, 0, 0});
+            return true;
+
+        case SAP_PART_FULL:
+            /* The maximize box (D407): what Alt+F5 does — over the whole desktop, and back. */
+            sap_window_zoom(w);
+            sap_window_rewrap(w, &p->default_font);
+            wobble_start(p, w);
+            draw_desktop(p);
+            queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
+            return true;
+
+        case SAP_PART_MINIMIZE:
+            if(sap_window_is_iconified(w))
+            {
+                /* A press on the icon brings the window back to its rectangle (D407). Tell the owner after
+                 * the restore, so the event carries that rectangle and not the icon's (D253). */
+                sap_window_restore(w);
+                queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
+                forget_min_icon(w);
+                wobble_start(p, w);
+                draw_desktop(p);
+            }
+            else
+            {
+                /* The minimize box hides the window into its icon at the desktop's bottom-right corner. */
+                sap_rect icon = free_min_icon_rect();
+                sap_window_iconify(w, icon);
+                remember_min_icon(w);
+                draw_desktop(p);
+            }
+
             return true;
 
         case SAP_PART_TITLE:
@@ -2088,6 +2774,37 @@ static sap_object *find_parent(sap_object *root, sap_object *obj)
     return NULL;
 }
 
+/** The button, check box or radio button whose label's underlined letter is @p letter, depth-first. */
+static sap_object *dialog_mnemonic(sap_object *tree, char letter)
+{
+    for(sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->text && (c->kind == SAP_OBJ_BUTTON || c->kind == SAP_OBJ_CHECK || c->kind == SAP_OBJ_RADIO) &&
+           sap_mnemonic(c->text) == letter)
+            return c;
+
+        sap_object *found = dialog_mnemonic(c, letter);
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
+/** The button marked as the dialog's help with SAP_OBJ_FLAG_HELP, depth-first (D433). */
+static sap_object *dialog_help_button(sap_object *tree)
+{
+    for(sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_HELP))
+            return c;
+
+        sap_object *found = dialog_help_button(c);
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
 static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
@@ -2101,17 +2818,10 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
 
         if(l->paint)
         {
-            int line_h = p->default_font.height;
-            int visible = (obj->h - 4) / line_h;
-            if(visible < 1) visible = 1;
-
-            int lines = 0;
-            if(obj->text)
-            {
-                lines = 1;
-                for(const char *t = obj->text; *t; t++)
-                    if(*t == '\n') lines++;
-            }
+            int line_h = sap_list_line_h(l, p->default_font.height);
+            int lines   = sap_list_line_count(obj->text);
+            int visible = sap_list_visible(obj->h, line_h);
+            int sb_w    = sap_list_scroll_w(lines, visible);
 
             for(int i = 0; i < visible && l->top + i < lines; i++)
             {
@@ -2119,7 +2829,8 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
                 int lx   = ax + 2;
                 int ly   = ay + 2 + i * line_h;
 
-                l->paint(lx, ly, obj->w - 4, line_h, line, l->paint_data);
+                /* The width without the scroll bar, so a painted line never runs under it (D430). */
+                l->paint(lx, ly, obj->w - 4 - sb_w, line_h, line, l->paint_data);
             }
         }
     }
@@ -2160,9 +2871,24 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     int     x = outer.x + 4, y = outer.y + 4 + title_h;
     int     w = outer.w - 8, h = outer.h - 8 - title_h;
 
-    /* One frame round the whole dialog; the title strip fills the top when there is a title. */
-    sap_draw_fill(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, p->theme.paper);
-    sap_draw_frame(&p->screen, (sap_rect){x, y - title_h, w, h + title_h}, 2, p->theme.text);
+    /* The drop shadow first, over what is beneath, then the paper and the frame: a black outline all
+     * around, with the dark bezel inside it on the bottom and right edges only — a light bezel on the top
+     * and left read as a gap between the outline and the title strip, so those edges are just the outline
+     * (D435). The save dialog_run took covers the shadow: its rect margins the frame by 4 pixels, exactly
+     * SAP_SHADOW's reach. */
+    sap_rect frame = {x, y - title_h, w, h + title_h};
+
+    sap_draw_shadow(&p->screen, frame, SAP_SHADOW, SAP_BLACK);
+    sap_draw_fill(&p->screen, frame, p->theme.paper);
+    sap_draw_frame(&p->screen, frame, 1, p->theme.text);
+    sap_draw_fill(&p->screen,
+                  (sap_rect){frame.x + 1, frame.y + frame.h - SAP_WIN_BORDER_BR, frame.w - 2,
+                             SAP_WIN_BORDER_BR - 1},
+                  p->theme.shadow);
+    sap_draw_fill(&p->screen,
+                  (sap_rect){frame.x + frame.w - SAP_WIN_BORDER_BR, frame.y + 1, SAP_WIN_BORDER_BR - 1,
+                             frame.h - 2},
+                  p->theme.shadow);
 
     if(tree->text)
     {
@@ -2174,9 +2900,12 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = x + (w - tw) / 2;
 
-        sap_draw_fill(&p->screen, (sap_rect){x + 2, y - title_h + 2, w - 4, title_h - 2}, p->theme.title_bg);
+        /* The strip's fill clears the outline on the top and left and the outline plus the dark bezel on
+         * the right (D435). */
+        sap_draw_pattern_fill(&p->screen, (sap_rect){x + 1, y - title_h + 1, w - 4, title_h - 1},
+                              &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
         sap_draw_text(&p->screen, &p->default_font, tx, y - title_h + (title_h - p->default_font.height) / 2, text, n,
-                      p->theme.title_fg, (sap_colour){0, 0, 0, 0});
+                      p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 
     /* The children draw inside the content box, at its origin + 8 across and + 4 down (D402). */
@@ -2218,15 +2947,6 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     return from;
 }
 
-static int list_line_count(const char *text)
-{
-    if(!text) return 0;
-    int count = 1;
-    for(const char *p = text; *p; p++)
-        if(*p == '\n') count++;
-    return count;
-}
-
 static int dialog_run(host_program *p, sap_object *tree)
 {
     /* A modal dialog captures every event while it runs (D253). */
@@ -2241,6 +2961,8 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     if(display_outer.w > 0 && display_outer.h > 0)
     {
+        pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
+
         size_t need = sap_draw_save_size(display_outer, bpp);
 
         if(need > p->saved_capacity)
@@ -2261,14 +2983,18 @@ static int dialog_run(host_program *p, sap_object *tree)
         }
     }
 
-    dialog_draw(p, tree);
-
+    /* The first focus is set before the first draw, so its indicator (the field's cursor, a control's
+     * dotted ring, D424) shows at once and not only after the first event. */
     sap_object *focus = dialog_next_focus(tree, NULL, 1);
 
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
 
+    dialog_draw(p, tree);
+
     int result = -2;
-    bool was_down = false;  /* The button state across the loop's events; per dialog, not shared (D253). */
+    /* Starts with the window manager's current state: a dialog opened by a button press must not treat the
+     * still-held button as a new press in its first event loop (D253). */
+    bool was_down = p->win_was_down;
 
     while(result == -2)
     {
@@ -2342,6 +3068,36 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                     if(result == -2) dialog_draw(p, tree);
                 }
+                else if(sap_alt_letter(e.key, e.modifiers) || e.key == 0x3B00)  /* Alt+letter, F1 */
+                {
+                    /* An Alt+letter works the control with that underlined letter; F1 works the button
+                     * marked as the dialog's help (D433), or the one underlined H (D418). */
+                    char letter = sap_alt_letter(e.key, e.modifiers);
+
+                    sap_object *target = letter ? dialog_mnemonic(tree, letter) : dialog_help_button(tree);
+
+                    if(!target && !letter) target = dialog_mnemonic(tree, 'H');
+
+                    if(target)
+                    {
+                        if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                        focus = target;
+                        focus->state |= SAP_OBJ_STATE_FOCUSED;
+
+                        if(target->kind == SAP_OBJ_BUTTON)
+                            result = (int)target->value;
+                        else if(target->kind == SAP_OBJ_CHECK)
+                            target->state ^= SAP_OBJ_STATE_CHECKED;
+                        else if(target->kind == SAP_OBJ_RADIO)
+                        {
+                            sap_object *parent = find_parent(tree, target);
+                            if(parent) clear_radio_group(parent, target);
+                            target->state |= SAP_OBJ_STATE_CHECKED;
+                        }
+
+                        if(result == -2) dialog_draw(p, tree);
+                    }
+                }
                 else if(focus && focus->kind == SAP_OBJ_FIELD && focus->value)
                 {
                     sap_field *f = (sap_field *)focus->value;
@@ -2351,11 +3107,10 @@ static int dialog_run(host_program *p, sap_object *tree)
                 else if(focus && focus->kind == SAP_OBJ_LIST && focus->value)
                 {
                     sap_list *l     = (sap_list *)focus->value;
-                    int       lines = list_line_count(focus->text);
-                    /* The list's lines are the font's height apart, as control.c draws them. */
-                    int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
-                    int       visible = (focus->h - 4) / line_h;
-                    if(visible < 1) visible = 1;
+                    int       lines = sap_list_line_count(focus->text);
+                    /* The list's lines are its own line_h apart when set, the font's height otherwise (D413). */
+                    int       line_h = sap_list_line_h(l, p->default_font.height);
+                    int       visible = sap_list_visible(focus->h, line_h);
                     bool      redraw  = false;
 
                     if(e.key == 0x4800 && l->selected > 0)
@@ -2407,14 +3162,37 @@ static int dialog_run(host_program *p, sap_object *tree)
                         }
                         else if(hit->kind == SAP_OBJ_LIST && hit->value)
                         {
-                            sap_list *l = (sap_list *)hit->value;
-                            int       rel_y = e.y - (oy + hit->y);
-                            int       line_h = p->default_font.height > 0 ? p->default_font.height : 1;
-                            int       line  = l->top + (rel_y - 2) / line_h;
-                            int       lines = list_line_count(hit->text);
+                            sap_list *l      = (sap_list *)hit->value;
+                            int       rel_x  = e.x - (ox + hit->x);
+                            int       rel_y  = e.y - (oy + hit->y);
+                            int       line_h = sap_list_line_h(l, p->default_font.height);
+                            int       lines   = sap_list_line_count(hit->text);
+                            int       visible = sap_list_visible(hit->h, line_h);
+                            int       sb_w    = sap_list_scroll_w(lines, visible);
 
-                            if(line >= 0 && line < lines)
-                                l->selected = line;
+                            if(sb_w > 0 && rel_x >= hit->w - 2 - sb_w && rel_y >= 2 && rel_y < hit->h - 2)
+                            {
+                                /* The scroll bar: the arrows step and the track pages, as a window's bar
+                                 * does (D430); the slider itself does not drag on a click. */
+                                sap_rect bar = {0, 2, sb_w, hit->h - 4};
+                                sap_scroll scroll = {lines, visible, l->top};
+
+                                l->top = sap_scroll_step(scroll, sap_vscrollbar_part_at(bar, scroll, rel_y));
+                            }
+                            else
+                            {
+                                int line = l->top + (rel_y - 2) / line_h;
+
+                                /* Clamp the click to the visible rows: the frame and a partial row at the
+                                 * bottom select the nearest visible line, never one scrolled out of view
+                                 * (D413). */
+                                if(line < l->top) line = l->top;
+                                if(line >= l->top + visible) line = l->top + visible - 1;
+                                if(line >= lines) line = lines - 1;
+
+                                if(line >= 0 && line < lines)
+                                    l->selected = line;
+                            }
                         }
 
                         if(result == -2) dialog_draw(p, tree);
@@ -2456,11 +3234,16 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         /* Delivers queued inter-program messages (D402). */
         if(p->messages) deliver_messages(p);
 
-        /* Advances the wobble animation (D402). */
+        /* Advances the wobble animation (D402). A title drag renders through drag_render instead, so the
+         * wobble does not erase the underneath the drag's save holds (D414). */
         if(p->wobble_amplitude > 0)
         {
             wobble_tick(p);
-            draw_desktop(p);
+
+            if(p->drag_window && p->drag_part == SAP_PART_TITLE)
+                drag_render(p);
+            else
+                draw_desktop(p);
         }
 
         /* Fires any timers whose time has come (D404). */
@@ -2515,7 +3298,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         {
             sap_window *under = sap_window_at(p->mouse_x, p->mouse_y);
 
-            if(under && sap_window_owner(under) != p) under = NULL;
+            /* An icon is the host's chrome, not a window the program enters (D407). */
+            if(under && (sap_window_owner(under) != p || sap_window_is_iconified(under))) under = NULL;
 
             if(under != p->mouse_window)
             {
@@ -2632,6 +3416,8 @@ void *host_window_create(host_program *p, int x, int y, int w, int h, const char
         sap_window_set_owner(win, p);  /* The program the window's events are for (D253). */
         sap_window_set_close(win, true);
         sap_window_set_size(win, true);
+        sap_window_set_full(win, true);  /* The maximize and minimize boxes beside the close box (D407). */
+        sap_window_set_min(win, true);
     }
 
     return win;
@@ -2665,6 +3451,8 @@ void host_window_destroy(host_program *p, void *w)
         p->wobble_window    = NULL;
         p->wobble_amplitude = 0;
     }
+
+    forget_min_icon(w);  /* Its icon goes with it (D407). */
 
     sap_window_destroy((sap_window *)w);
 
@@ -2708,6 +3496,7 @@ void host_window_size(host_program *p, void *w, int width, int height)
     if(!w) return;
 
     sap_window_size((sap_window *)w, width, height);
+    sap_window_rewrap((sap_window *)w, &p->default_font);
 
     /* Repaints at the new size and asks every program to redraw its own (D253). */
     draw_desktop(p);
@@ -2739,6 +3528,7 @@ void host_window_set_info(host_program *p, void *w, const char *info)
     if((old == NULL) != (info == NULL) || (old && info && strcmp(old, info) != 0))
     {
         sap_window_set_info((sap_window *)w, info);
+        sap_window_rewrap((sap_window *)w, &p->default_font);
         draw_desktop(p);
     }
 }
@@ -2782,6 +3572,7 @@ void host_window_zoom(host_program *p, void *w)
     if(!w) return;
 
     sap_window_zoom((sap_window *)w);
+    sap_window_rewrap((sap_window *)w, &p->default_font);
     draw_desktop(p);
     queue_window_event(p, SAP_EVENT_SIZED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
 }
@@ -2887,12 +3678,13 @@ static void deliver_messages(host_program *p)
 
 void host_menu_bar_set(host_program *p, const void *tree)
 {
+    menu_pulldown_restore(p);
     p->menu_tree    = (const sap_object *)tree;
     p->menu_bar_set = p->menu_tree != NULL;
     p->open_menu    = -1;
     p->menu_selected = -1;
 
-    /* The host's Accessories title follows the program's own titles (D402). */
+    /* The accessories join the program's application-name menu (D417). */
     accessories_chain(p);
 
     draw_menu(p);
@@ -3018,6 +3810,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         lines_obj[line].x    = text_x;
         lines_obj[line].y    = top + line * lh;
         lines_obj[line].h    = lh;
+        /* D433: set the wrap/clip width, else the D420 text drawing clips
+           the line to a zero-width rectangle and no alert ever draws text. */
+        lines_obj[line].w    = width - 16 - text_x;
         lines_obj[line].text = line_text[line];
 
         lines_obj[line].next = NULL;
@@ -3030,7 +3825,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         const char *start = buttons;
         int         btn   = 0;
         int         total = button_count * (bw + 10) - 10;
-        int         bx    = (width - total) / 2;
+        /* Right-aligned, as ViewMAX 2 puts a dialog's buttons (D433): the row ends 8 pixels from the
+         * box's right edge, the children drawing 8 pixels in from the content's origin. */
+        int         bx    = width - 16 - total;
 
         for(const char *s = buttons;; s++)
         {
@@ -3173,6 +3970,7 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
             list_text[off] = 0;
         }
 
+        memset(&list_state, 0, sizeof(list_state)); /* line_h, paint and paint_data included (D413). */
         list_state.top      = 0;
         list_state.selected = -1;
 
@@ -3445,7 +4243,10 @@ void *host_resource_image(host_program *p, int resource_id)
     return host_bitmap_new(p, w, h, rgba);
 }
 
-void *host_resource_icon(host_program *p, int icon_id, int width, int height)
+/** Decodes an icon of a program's .icon section (D344) into a fresh RGBA buffer the caller frees, at the
+ *  size asked through the same choice host_resource_icon() makes: a PNG of the exact size, an SVG
+ *  rasterized at it, the nearest PNG scaled. Returns NULL when the program has no such icon. */
+static uint8_t *decode_icon_rgba(host_program *p, int icon_id, int width, int height, int *out_w, int *out_h)
 {
     if(!p || !p->image_base || width <= 0 || height <= 0) return NULL;
 
@@ -3488,6 +4289,19 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
             return NULL;
     }
 
+    *out_w = w;
+    *out_h = h;
+
+    return rgba;
+}
+
+void *host_resource_icon(host_program *p, int icon_id, int width, int height)
+{
+    int      w = 0, h = 0;
+    uint8_t *rgba = decode_icon_rgba(p, icon_id, width, height, &w, &h);
+
+    if(!rgba) return NULL;
+
     return host_bitmap_new(p, w, h, rgba);
 }
 
@@ -3499,7 +4313,9 @@ extern int app_run(const char *path, const char *sapphire_dir, int scale, void *
 
 void host_run_accessory(host_program *p, const char *path)
 {
-    (void)host_exec_wait(p, path);
+    /* Modeless, as host_exec() (D423): the accessory floats over the desktop with the rest of the windows,
+     *  and waiting for it here froze the program that launched it while it ran. */
+    (void)host_exec(p, path);
 }
 
 int host_exec_wait(host_program *p, const char *path)
@@ -3527,9 +4343,10 @@ int host_exec_wait(host_program *p, const char *path)
 
     if(!acc) return -1;
 
-    /* Waits for it on this coroutine, as the accessory shortcuts did: the reaper leaves it to this one.
-     * While blocked here this program cannot process events, so the router sends them past it to the
-     * accessory (D253), which is what a windowless accessory that draws the whole screen needs. */
+    /* Waits for it on this coroutine: the reaper leaves it to this one. While blocked here this program
+     * cannot process events, so the router sends them past it to the new one (D253). No in-tree caller has
+     * used it since accessories went modeless (D423); it stays for a program that deliberately wants a
+     * modal run. */
     acc->join_waited = true;
     p->waiting_for   = acc;
     thrd_join(acc->thread, NULL);
@@ -3537,6 +4354,22 @@ int host_exec_wait(host_program *p, const char *path)
     app_reap_one(acc);
 
     return 0;
+}
+
+/** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
+ *  event mode while it runs, so the program reads the type-ahead buffer and its keys and its Ctrl+C work as
+ *  ever, and takes the mode back after, emptying what the program left typed ahead. The session's fibers
+ *  are cooperative (D084), so none polls the input while this one is inside the exec. Returns the program's
+ *  exit code or a negated DOS64_E_* error. */
+int64_t host_exec_dos(const char *path, const char *command_line)
+{
+    dos64_keyboard_raw(DOS64_KEYBOARD_MODE_NORMAL);
+
+    int64_t result = dos64_exec(path, command_line, NULL, 0);
+
+    host_input_keys();
+
+    return result;
 }
 
 int host_exec(host_program *p, const char *path)

@@ -78,6 +78,12 @@ goes to the program whose bar shows; the mouse over a window goes to its owner; 
 desktop's program — the eldest one not blocked waiting for another. A blocked program's capture, bar and windows
 do not hold an event.
 
+Ctrl+C reaches the program as a key, not the end of the session: the host keeps the keyboard in key event mode
+(D252), where what keys give is queued as key events instead of the type-ahead buffer, so the kernel's break
+check never sees a Ctrl+C — no ^C echo on the screen, no end of the session — and the poll loop routes each
+event like a typed key, with the event's own shift state. A DOS program run at the command line reads the
+type-ahead buffer, so the host leaves the mode while it runs (sap_exec_dos) and takes it back after.
+
 ==== Who draws what
 
 The host draws the desktop background, the window frames, the menu bar strip and the dialog chrome; each program
@@ -95,6 +101,26 @@ Windows are moved and sized by dragging their title or size box: the dragged win
 and settles with a decaying wobble; moving dialogs stay opaque and only wobble. The close box sends
 `SAP_EVENT_CLOSED`; Alt+F4 closes, Alt+F5 zooms, Alt+arrows move and Alt+Shift+arrows size the top window.
 
+The title bar also carries a maximize and a minimize box beside the close box, packed left to right while the
+window shows them. The maximize box does what Alt+F5 does, over the whole desktop and back, and draws a doubled
+square while the window is zoomed. The minimize box hides the window into its icon at the desktop's bottom-right
+corner: the window stays visible and in the z-order as a small window whose content is empty, so the routing,
+the owner checks and the covering cascade treat the icon as the window, and the host draws the owning program's
+own icon there, or a small pictogram when it has none. A press on the icon brings the window back to the
+rectangle it had. The icons take the corner slots left to right along the bottom edge, wrapping up into rows
+when a row is full, and a window above them covers them, as desktop icons are covered. The keys, the menu bar
+and the active title skip hidden and iconified windows when they look for the top window.
+
+The mouse pointer is the host's too: in a native mode the kernel leaves the cursor to the program drawing the
+display, so the host draws the pointer itself over everything, black with a white outline, and puts back what it
+covered when it moves. A program chooses among the standardized cursors with `sap_pointer_shape()`: the arrow
+(`SAP_POINTER_ARROW`), the hand with the index finger pointing up (`SAP_POINTER_HAND`, a hyperlink or a drag),
+the forbidden signal (`SAP_POINTER_FORBIDDEN`, a movement that cannot be done) and the palm stop signal
+(`SAP_POINTER_STOP`, stopping an action in progress); or it sends its own cursor with `sap_pointer_custom()` —
+16 screen-mask rows then 16 cursor-mask rows and a hot spot, which the host copies. The change shows at once and
+lasts until another pointer call or until the program ends, when the arrow comes back, so a cursor never outlives
+its program.
+
 === The system theme
 
 One theme is chosen for the whole of DOS64, and every Sapphire program draws with it: a `sap_theme` of seventeen
@@ -111,5 +137,7 @@ it, `sap_theme_name` its selector name, `sap_theme_set` changes it, and `sap_the
 each filled part as foreground, background and pattern. `sap_theme_set` applies the theme live to every running
 program and writes it back to the file, keeping the file's other keys.
 
-MAXVIEW's Color Schemes dialog chooses a preset; CONFIGURE's Sapphire theme pages edit a custom theme's colours.
-MAXVIEW itself draws with the system theme like any other program and keeps no colour scheme of its own.
+The Control Panel's Theme category chooses a preset or edits a custom theme's colours and applies the change to
+every open program. CONFIGURE no longer edits the theme; its Sapphire category keeps only the display scale, which
+the Control Panel's Display category also offers. MAXVIEW itself draws with the system theme like any other
+program, keeps no colour scheme of its own, and does not edit the theme.

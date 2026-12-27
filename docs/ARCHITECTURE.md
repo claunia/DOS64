@@ -5091,6 +5091,14 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
   persists it to the file; CONFIGURE's Sapphire theme pages edit a custom theme's colours. MAXVIEW itself draws
   with the system theme like any other program and keeps no colour scheme of its own.
 
+2026-12-26. MAXVIEW no longer edits the theme: the Color Schemes dialog has left its Options menu, and MAXVIEW
+controls only its own settings — its preferences, its programs list and its passwords. CONFIGURE's Sapphire
+theme pages edit the theme today, and the control panel takes that over when it comes.
+
+2026-12-26. The Control Panel's Theme category now owns the system theme and applies changes to every open program.
+CONFIGURE's replacement Sapphire subject keeps only the display's Scale key; it no longer reads or writes any Theme
+key. The Control Panel's Display category offers the same scale setting.
+
 ### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
 
 A PC's RTC has an alarm, and ACPI lets it switch a computer in S5 on again: RTC_EN in PM1's enable register makes the
@@ -13234,7 +13242,7 @@ fonts (the console's 8x16 and 8x8 in the code page, and GEM's own, D269) and out
 through FreeType, hinted), in em sizes, with the effects (bold, italic, underlined, outlined), rotated by right angles,
 aligned and justified, measured before drawn (`sap_draw_text_measure`), in UTF-8. Themes (D269) name colours by
 role, never by value: `SAP_COLOUR_TEXT`, `SAP_COLOUR_PAPER`, `SAP_COLOUR_HIGHLIGHT`, and the rest, so that the
-theme chosen in CONFIGURE or MAXVIEW's Color Schemes dialog applies to every program.
+theme chosen in the Control Panel applies to every program.
 
 **Sharing the screen.** DOS64 runs one program at a time, so SAPPHIRE.EXE is the one program that runs, and each
 Sapphire program and accessory runs as a coroutine inside it (D253's pipes and C11 threads): `sap_init` starts the
@@ -13242,8 +13250,8 @@ coroutine and joins the pipe; the host's main loop waits on every program's pipe
 together, and dispatches each event to the program it is for: keys and mouse clicks to the top window's program,
 redraws to whichever program's window was uncovered, timers to whoever set them. A program started from another
 (`sap_exec`) is a new coroutine; when it ends (`sap_exit`), its windows close and the host redraws what they
-covered. Accessories (`.ACC`, D343) are coroutines too, loaded as SAPPHIRE starts, each offered in every program's
-menu through `sap_menu_register`. The top window gets the keys; the others redraw when asked and never see a key
+covered. Accessories (`.ACC`, D343) are coroutines too, loaded as SAPPHIRE starts, each offered as an item of every
+program's application-name menu by the host (D417). The top window gets the keys; the others redraw when asked and never see a key
 meant for another program.
 
 **What the VDI leaves out, and why.**
@@ -13274,8 +13282,9 @@ meant for another program.
 - *The `shel_*` calls* (shell and desktop communication: `shel_read`, `shel_write`, `shel_get`, `shel_put`,
   `shel_find`, `shel_envrn`). They talked to GEM's Desktop; MAXVIEW is DOS64's Desktop and talks to SAPPHIRE
   directly, as its host, not through calls a program makes.
-- *`menu_register`* (add an accessory to the menu bar). Accessories are offered in every program's menu by the
-  host, which knows what is loaded; a program does not register them itself.
+- *`menu_register`* (add an accessory to the menu bar). Accessories are items of every program's
+  application-name menu, placed by the host, which knows what is loaded; a program does not register them
+  itself (D417).
 - *`objc_edit`* (edit a text field in an object tree). The controls layer edits fields itself, in
   `sap_dialog_run` and `sap_control_edit`; a program never walks the tree to edit one character.
 - *`form_error`* (an alert with an error number). `sap_dialog_alert` covers it, with the text the program gives.
@@ -13436,3 +13445,424 @@ S5, ending the programs that run, as the user asked for an automatic power-off. 
 waking vector, the processors' state saved and restored, and every driver brought back on resume (a suspend and resume
 callback in the driver ABI); until that is done the kernel refuses a SLEEP time as not supported, and the ROADMAP holds
 the tasks.
+
+### D407: Windows carry maximize and minimize boxes beside the close box, and minimize hides the window into its icon at the desktop's bottom-right corner
+
+2026-12-26. The user asked for proper maximize and minimize widgets for the windows: buttons in the title bar, beside
+the close box, that maximize a window over the desktop and restore it, and minimize it out of the way. GEM's windows
+have a close box and a full box but no minimize, and Sapphire had only the close and size boxes with Alt+F5 zooming
+from the keyboard, so the widgets are new chrome, drawn and hit-tested by the window component and worked by the host
+as its other frame parts are (D402).
+
+The boxes. The title bar's left end packs the boxes left to right from the close box — close, maximize, minimize —
+each `SAP_WIN_BOX` wide and only while the window shows it, with `sap_window_set_full()` and `sap_window_set_min()`
+as `sap_window_set_close()` and `sap_window_set_size()` give the others; the size box stays at the right end. The
+maximize box draws a square, doubled into a restore glyph while the window is zoomed, and the minimize box a bar near
+its bottom. Pressing maximize does exactly what Alt+F5 does: `sap_window_zoom()` toggles the window over the whole
+desktop and back, with the wobble and the sized event. `SAP_PART_FULL`, reserved in the part enum since D402, and the
+new `SAP_PART_MINIMIZE` are what the hit-test returns for them.
+
+Minimize, as the user specified it, hides the window into its icon at the bottom-right corner of the desktop, not into
+a title-bar strip docked at the bottom edge, which was the alternative offered. `sap_window_iconify()` saves the
+window's rectangle, moves the window to the icon's rectangle and marks it iconified: the window stays visible and in
+the z-order, so the host's routing, its owner checks (D253) and the covering cascade treat the icon as the window
+without any special case, and a press on it hit-tests as `SAP_PART_MINIMIZE`. Its content rectangle is empty, so the
+program cannot draw over its own icon, and `sap_window_zoom()` does nothing while iconified. `sap_window_restore()`
+puts the saved rectangle back. No moved or sized event is queued either way: the program's window never conceptually
+moved, and the redraw every repaint asks for covers the rest. A restore tops the window, as any press does, and queues
+the topped event after putting the saved rectangle back, so the event never carries the icon's rectangle.
+
+The icons. The host draws each iconified window itself, where the z-order puts it: the owning program's own icon
+(number 1 of its `.icon` section, D344) decoded at 32 by 32 through the same choice as `host_resource_icon()` — a PNG
+of the exact size, an SVG rasterized, the nearest PNG scaled — cached per window and freed on restore, on destroy and
+when the program ends; a program without an icon gets a small window pictogram drawn in the theme's colours. The icons
+take the bottom-right corner slots `sap_icon_slot_rect()` gives: slot 0 in the corner, the next to its left along the
+bottom edge, wrapping up into rows above when a row is full, 4 pixels apart and 4 from the edges. They sit in the
+z-order like any window, so a window above them covers them, as Windows 3.x's desktop icons were covered; the keyboard
+controls and the menu bar's owner skip iconified and hidden windows when they look for the top window, so a minimized
+window does not keep the keys or the bar.
+
+### D408: A theme change applies live to every open program, not only to the one that set it
+
+2026-12-26. The bindings have always promised it — `sap_theme_set()` "applies it live to every program", and
+`sap_theme_get()` returns a live pointer into the host's `system_theme`, which programs share through the mapped
+address space (D403) — but the host kept each program's own `theme` copy, the one it draws that program's windows,
+menus and dialogs with, updated only in the program that called. A change reached only the programs started after
+it, and open windows kept the theme they read at startup until restarted, which the roadmap listed as a known bug.
+The control panel (D409) had to change the theme of all open windows on acceptance, so `host_theme_set()` now
+writes every running program's copy and repaints the whole desktop, whose redraw request reaches every program;
+the known bug is removed. What still waits for a restart is the display's scale, which is read at program start.
+
+### D409: The control panel is a Sapphire program whose categories use tabbed dialogs and string-table text
+
+2026-12-26. The user asked for `CPANEL.APP` in `\DOS64\SAPPHIRE`, a control panel of its own with one icon per
+settings category and a dialog with HELP for each, initially beside MAXVIEW and eventually holding every setting
+CONFIGURE edits, plus Sapphire's theme and display. It is a Sapphire program like MAXVIEW, not a new host component:
+its main window draws the category grid on redraw events, and each category descriptor names its string resources,
+icon, tabs, state and build, sync, open and apply functions. The program and the host share the object trees through
+the mapped address space, as D403 says.
+
+All of CPANEL's user-visible text is in `cpanel.srs`'s STRINGTABLE 1, as the user asked for Sapphire applications:
+`strings.h` names the ids, `strings.c` loads them once through `sap_resource_string()`, and a host test checks the
+script's trailing names and numbers against the header so they cannot drift. Category descriptors carry string ids,
+not C text literals. HELP topics remain end-user documents, not dumps of these interface strings. The grid's fourteen
+category icons are SVG DATA resources: existing full-colour program art is reused where it matches the category, and
+CPANEL owns the five drawings for Loader, Serial ports, Start-up, Theme and Display. A host test checks every resource
+file and its category connection. MAXVIEW opens the same program from Options and from a Control Panel icon below the
+desktop's Computer icon; both entry points use its existing Sapphire program launcher.
+
+Sapphire has no tab control. A category's tabs are therefore modal re-entry: a tab button returns its command from
+`sap_dialog_run()`, the framework calls the category's sync function to keep the host-edited control states, rebuilds
+the flat tree for the new tab and runs the dialog again. OK syncs the current tab and applies the category's state;
+Cancel and Escape do not apply it. Theme acceptance calls `sap_theme_set()`, whose D408 broadcast changes every open
+program immediately. Display's Scale tab uses SAPPHIRE.EXE's exact key recognition and value semantics, removes every
+recognized duplicate and preserves the file's other bytes; the new scale takes effect at the next SAPPHIRE start, as
+D408 records. Its Resolution tab reads `\EFI\DOS64\LOADER.INI` with the loader's case-insensitive key and value
+semantics and its last valid setting, removes every duplicate on writing, and makes the firmware-default choice remove
+`resolution=` rather than write `resolution=keep`. OK uses the efiboot file accessors on the loader's own volume and
+keeps the old file as `LOADER.BAK`; a full reboot is required and is never implied. CONFIGURE has lost its theme pages
+and keeps only a Scale page while the categories move to CPANEL one at a time; its Sapphire subject recognizes the same
+`Scale=` and `scale=` keys in 512-byte chunks and removes every recognized duplicate when the choice changes. The
+roadmap's umbrella item stays open until the mirror is complete. Regional settings is the first ported category:
+its Country, Code page and Keyboard tabs enumerate COUNTRY.SYS and KEYBOARD.SYS, and its OK applies COUNTRY= and KEYB
+through the same line editors as CONFIGURE, with original/working texts, `.BAK` backups and AUTOEXEC.BAT's `@ECHO OFF`.
+Cancel remains memory-only. It derives the boot drive from `dos64_get_pib()->program`, not `getenv()`: Sapphire's CRT
+does not initialize LLVM libc's environment manager, which a `getenv()` call faults in.
+
+### D410: The host owns the pointer's cursors, standardized and custom
+
+2026-12-27. In a native mode the kernel leaves the cursor to the program drawing the display (D066), so the host
+draws the pointer itself, and the user asked that its shape stay Sapphire's responsibility, not the kernel's: no
+kernel call carries cursor masks for Sapphire any more. The host therefore owns the cursors and offers four
+standardized ones, all black with a white outline so they read on any background: the arrow (ViewMAX's, re-inked),
+the hand with the index finger pointing up (ViewMAX's, its hot spot at the fingertip rather than the empty point
+MAXVIEW's inert call named), and two drawn for Sapphire — the forbidden signal (a circle with a diagonal slash,
+for a movement that cannot be done) and the palm stop signal (an open palm, for stopping an action in progress) —
+each hot-spotted at its centre. A program chooses one through `sap_pointer_shape()` or sends its own cursor
+through `sap_pointer_custom()` (16 screen-mask rows then 16 cursor-mask rows and a hot spot, copied from the
+program's memory, D403), both bindings appended to `sap_host_api` so older programs' tables keep their layout,
+the `SAP_POINTER_*` ids asserted equal to the host's own `POINTER_SHAPE_*` ones. The choice shows at once, lasts
+until another pointer call, and goes back to the arrow when the program that made it ends, so a cursor never
+outlives its program. MAXVIEW's drag picks the hand and puts the arrow back on the drop, where its
+`dos64_mouse_graphics_cursor()` calls did nothing in a native mode.
+
+### D411: Sapphire takes Ctrl+C in key event mode and gives the program the key
+
+2026-12-27. Ctrl+C in a Sapphire program ended the whole session: the kernel's break check (break.c) takes a
+Ctrl+C waiting in the type-ahead buffer after a console-group system call — and Sapphire polls the keyboard
+through those constantly — and, the program having no Ctrl+C handler, ends it, back to the prompt, echoing ^C
+to the program's stdout first, which a native mode draws on the graphics screen. SAPPHIRE now puts the keyboard
+in key event mode (D252) at start-up: keys go through the layout as ever, but what they give is queued as key
+events for dos64_keyboard_keys() instead of the type-ahead buffer, so the break check never sees a Ctrl+C — no
+echo, no end — and the input poll routes each event's word to the program like a typed key, with the event's
+own shift state. The type-ahead buffer is emptied when the mode is taken (what was typed before waits there,
+where the mode never looks, and a Ctrl+C among it the break check would still take at the next console-group
+call), and the mode ends with the session. The mode is global while SAPPHIRE lives, and a DOS program run at
+the command line reads the type-ahead buffer: host_exec_dos(), behind the host API's sap_exec_dos() that
+MAXVIEW's DOS commands use, leaves the mode while the program runs and takes it back after, so the child's
+keys and its Ctrl+C work as ever. Weighed and rejected: a Ctrl+C handler keeps the session but the kernel
+echoes ^C before calling it, and the echo draws on the graphics screen; dos64_keyboard_stuff() is eaten by the
+same break check at once, in a loop; the Ctrl+C hook runs before the echo but would swallow a DOS child's
+Ctrl+C too. Ctrl+Break is still a break in key event mode, as DOS64 documents it.
+
+### D412: A theme's fills are a pattern and two colours; text is drawn in the text colour
+
+2026-12-27. Each filled part of a sap_theme (desktop, face, title, inactive title, info line, scrollbar track)
+gives a pattern and two colours, as GEM's fills do: the pattern's set pixels take the foreground, the clear
+ones the background, as sap_draw_pattern_fill() renders and the desktop always has. The host used to fill
+every part but the desktop with the solid background colour and draw text over fills in the fill's foreground
+colour, reading the fill's two colours as the fill's and the text's; under the FreeGEM preset, whose title and
+info fills are red on red as measured from OpenGEM, that made window titles, info lines and selected list
+lines invisible. Every filled part is now rendered with its pattern — title bars (active and inactive), dialog
+title strips, selected list lines, info lines, buttons and boxes, scrollbar tracks and the minimized-window
+pictogram — and text over a fill is drawn in the theme's text colour, as GEM draws title text and as MAXVIEW's
+schemes.c records ViewMAX's dialog titles did.
+
+### D413: A list box's lines are as tall as the list declares
+
+2026-12-27. A sap_list gains line_h, the height of one line's cell in pixels, 0 meaning the font's height, as
+every text list has always had; the field goes into both headers that define sap_list, which share the layout
+(D403). The host derived every list's line height from the font — the visible line count, the lines'
+positions, the selection highlight, the keyboard scrolling and the click hit-test — so a list whose painter
+draws taller cells got its painter called with the font's height as the cell height. MAXVIEW's Configure
+Application icon-set list is such a list, a row of which is a 32x32 icon with its label under it; the
+painter, centring the icon and label in the cell it was given, drew them stacked over the neighbouring
+lines' labels. All of those places take the line height from sap_list_line_h() now, the painter's cell is
+the line's own rectangle as the SDK header always documented, and the Configure Application list declares
+line_h = ICON_SIZE + 4 + ui_line_h. A click in a list is clamped to its visible rows, so the frame and a
+partial row at the bottom select the nearest visible line, never one scrolled out of view.
+
+### D414: A title drag saves the underneath instead of repainting it
+
+2026-12-27. Dragging a window by its title repainted the whole desktop per mouse move — background, every
+frame, the dragged window 50% translucent — and broadcast a redraw to every program, whose content the
+repaint had erased. The dragging coroutine never yields while the mouse moves (each poll brings another
+move, each repaint another redraw for itself), so the other programs processed those redraws only when the
+drag ended: under the translucent window the underneath showed erased, stale pixels until the release. A
+title drag now renders through drag_render(): it puts back what the window's previous footprint covered
+from a save, saves the underneath under the new footprint, and draws the window over it translucent,
+presenting only the two footprints. The underneath keeps its live pixels under the window and needs no
+redraw during the drag. The first render since the grab repaints without the window (draw_desktop_skip), so
+the save captures the underneath and not the window's own pixels; the window's owner is asked to redraw its
+content, clipped to the window, as ever. The grab's wobble renders through the same path while the drag
+lasts; size and scroll bar drags keep the full repaint. The save is dropped unread at the release, whose
+repaint covers everything.
+
+### D415: A menu bar's application-name title sits at the right end, separated
+
+2026-12-27. A menu bar title flagged SAP_OBJ_APP_MENU lays out in a right group anchored to the bar's
+right edge instead of in the left group that runs from the left edge as ever; the groups stay at least 8
+pixels apart, the right group shifting left only when the bar is too crowded to hold both. Hit-testing,
+drawing, the open title's invert and the pull-down's position all go through sap_menu_title_rect(), so
+they follow the flag with no other change. MAXVIEW flags its "&MAXVIEW" title in build_menu_tree(), which
+puts the application-name menu at the right end of the bar, separated from File, Options, View, Groups,
+Help and the host's Accessories, instead of among them.
+
+### D416: CPANEL registers its own menu bar
+
+2026-12-27. CPANEL.APP registered no menu bar, so while it ran the bar at the top of the screen was
+MAXVIEW's (front_bar_program() falls back to the eldest program that has one). It now builds a bar of its
+own in main.c's build_menu(), in calc's hand-built pattern, with every text from STRINGTABLE 1: a File menu
+with Exit, and the application-name title "&Control Panel" carrying SAP_OBJ_APP_MENU (D415), so it sits
+at the bar's right end, separated, with Information... under it showing an about alert. Menu picks arrive
+as SAP_EVENT_MENU and dispatch on their command value, as calc does. The host chains its Accessories title
+into the bar, as it does for every program.
+
+### D417: The accessories are items of the application-name menu
+
+2026-12-27. The host used to chain a separate "Accessories" title at the end of every program's menu bar.
+That gave the accessories a menu of their own, which is not how GEM does it: in FreeGEM's AES (GEMMNLIB.C,
+menu_fixup(), called from mn_bar() at every menu_bar) the desk accessories tree M_DESK is linked under the
+desk title — the application-name menu — whose text menu_fixup() patches from the process name and which it
+moves to the bar's right end. The accessories are now items of the program's application-name menu instead:
+accessories_chain() finds the bar title carrying SAP_OBJ_APP_MENU (D415) and appends the host's item
+objects to its pull-down, attaching a host-owned box when the title has none; a bar without an
+application-name title (calc, clock) offers no accessories in its bar. Picks on the host's items still run
+their .ACC files (menu_pick), and F11/F12 keep running CLOCK.ACC and CALC.ACC.
+
+### D418: Keyboard shortcuts: Alt+letter, F1, F10, dialog mnemonics, Ctrl+Backspace
+
+2026-12-27. sap_mnemonic() and sap_alt_letter() existed since the control library's first version but
+nothing called them, which is why the shortcuts the Help texts document did not work at all. They are now
+wired up. In the menu bar, Alt+letter drops down the menu whose title carries that underlined letter, F1
+the Help menu (the title underlined H) and F10 the application-name menu (the title carrying
+SAP_OBJ_APP_MENU, D415); while a pull-down is open, a letter picks the item with that underlined letter,
+skipping separators and disabled items. In a dialog, Alt+letter works the button, check box or radio
+button with that underlined letter (buttons press, checks toggle, radios select within their group) and
+moves the focus to it; F1 works the control underlined H, the dialog's help. In a text field,
+Ctrl+Backspace empties the field — the word may carry 08h or 7Fh as its character, so the check is on the
+scan code plus SAP_MOD_CTRL. Keys the menu bar does not claim still reach the program, and a program
+without a menu bar keeps its keys untouched.
+
+### D419: MAXVIEW's tree draws as DR-DOS ViewMAX's
+
+2026-12-27. Measured from ViewMAX/2's own screen (seasip.info's vm2tree.png, pixel by pixel): a folder
+with subfolders shows its [+] or [-] box at its level's indent with a short dash from the box's right edge
+to the name, and no arm runs from any trunk into the box; a folder without subfolders shows no box but the
+corner — a stub down from the row's top to the arm — with the arm running from the level straight to the
+name; each trunk hangs from its ancestor box's left edge and goes on down only while that ancestor has a
+later sibling; and the names align in one column per level, one indent step right of the boxes. MAXVIEW's
+draw_tree() drew an arm from a trunk 12 pixels left of the box through the whole box instead, which the
+TrueType font's text drawing never covered (its background leaves uncovered pixels untouched), so the arm
+showed through the [+]. draw_tree() now draws ViewMAX's structure, with the name column 40 pixels right of
+the level's indent (the box's 24 plus a 16-pixel dash) and tree_width() counting it; the [+] box's click
+zone is unchanged.
+
+### D420: Long text wraps instead of drawing past its container
+
+2026-12-27. Two places drew text past their container's edge: the host's window information strip drew its
+line as one unwrapped line, so a long line ran past the window's right edge (MAXVIEW's counts line in a
+narrow window); and a Sapphire TEXT object's label drew as one line past its object. Both now word-wrap
+with sap_text_wrap_next() (draw.c): lines break at spaces, a word wider than the line splits mid-word, and
+a wrapped line's leading spaces are dropped. The information strip grows to hold its wrapped lines:
+sap_window_info_height() measures it, the host keeps it in the window's info_h through sap_window_rewrap()
+at every information, size and zoom change, and sap_window_content() reserves it, so the content area
+below shrinks and the repaint's redraw broadcast puts every program's content right; the strip's text is
+clipped to the strip. A TEXT label wraps to its object's width, the block centered vertically as one line
+was, clipped to the object, its mnemonic underline following the character to its line. Button, check box
+and radio labels stay single-line.
+
+### D421: A frame's label breaks its top border
+
+2026-12-27. SAP_OBJ_FRAME drew its border and then relied on the label text's background colour to break
+the line behind the label; the TrueType face never paints text backgrounds (uncovered pixels are left
+untouched, the same root cause as D419/D420), so the border ran straight through "Safety", "System" and
+"Double Click Speed:" in MAXVIEW's Set Preferences dialog. The frame now draws the border, clears an
+explicit paper gap behind the label with sap_draw_fill(), and draws the label with a transparent
+background, as ViewMAX's group boxes do. The dialog's Double Click Speed radios also moved up in
+maxview.srs (y 146 to 140) to sit centered in their frame.
+
+### D422: A menu item's label follows the desktop's state, synced after every event
+
+2026-12-27. MAXVIEW's View menu held a fixed "&Hide tree" label while its command toggled the active
+window's tree both ways, so the item named the opposite of what a pick would do. The label now reads
+"Hide tree" while the active window's tree is shown and "Show tree" while it is not, both strings in the
+STRINGTABLE (MV_STR_MENU_HIDE_TREE, MV_STR_MENU_SHOW_TREE) and both carrying the mnemonic H. The host
+draws the pull-downs from the program's tree in its own memory as it opens them (D403), so a label that
+depends on the desktop's state must be current before the menu opens, not when the item is picked:
+menu_sync_tree_item() repoints the item's text after every event of main's loop and once at start-up.
+
+### D423: Accessories run modeless, beside the program that launched them
+
+2026-12-27. An .ACC accessory used to run modal: host_exec_wait() joined its coroutine on the launcher's,
+so MAXVIEW's fiber blocked until the accessory ended (D253 routed the events past the blocked program).
+Every accessory is a floating window now, and the block froze the desktop while one ran: the launcher's
+windows went blank, unanswered, because its fiber never redrew them. Accessories now start like .APP
+programs, with host_exec() (MAXVIEW's run() and the F11/F12 shortcuts through host_run_accessory()), and
+the reaper cleans them up when they end. host_exec_wait() stays in the host and the SDK for a program that
+deliberately wants a modal run; no in-tree caller uses it.
+
+### D424: A focused check box, radio button or push button rings its label with dots
+
+2026-12-27. SAP_OBJ_STATE_FOCUSED was drawn only for text fields (the cursor bar), so the keyboard focus
+on a check box, radio button or push button was invisible in every dialog. They now draw a dotted
+rectangle around their label, as ViewMAX 2 does: a button's around its centered label inside the frame,
+a check box's or radio button's around the label beside its box, via focus_rect() in control.c and the
+new sap_draw_dotted_vline() beside sap_draw_dotted_hline(). The dialog's first focus is also set before
+its first draw now, so the indicator shows at once instead of only after the first event.
+
+### D425: The window frame paints its gap rows and draws ViewMAX 2's dotted separator above the content
+
+2026-12-27. The frame's layout leaves one row unpainted between the title bar and the information strip
+and one between the strip and the content area (sap_window_content() counts a border row the drawing never
+covered), so stale pixels showed through them as dotted lines cut in the middle — in the file browser below
+the path field and between the title and the info panel. sap_window_draw() now fills the whole span between
+the title bar and the content area with the theme's paper before the strip draws over its own rows, and
+draws the dotted separator ViewMAX 2 draws across the top of the contents — the full width of the content
+area, in the theme's text colour — on the row above it, which is the title bar's gap row when the window
+has no information line.
+
+### D426: CPANEL's dialog button row keeps an 8-pixel margin above the dialog's bottom border
+
+2026-12-27. CPANEL's build_tree() put the OK/Cancel/Help row at the category's height minus 26 with a
+height of 22, which lands the buttons' bottom rows on the dialog frame's own bottom border: no margin at
+all. The row now sits at the height minus 36, which leaves exactly 8 pixels of paper between the buttons'
+bottom border and the frame, since the host draws a dialog's children at the content's origin + 4 down
+inside a 2-pixel frame. The two categories whose content reached into the freed zone keep their gaps:
+VDM's list loses 10 pixels of height and Hardware's driver list goes from 150 to 140, and CP_BODY_BOTTOM
+moves to h - 40 to keep documenting a 4-pixel gap above the row.
+
+### D427: The mnemonic underline sits a clear row below the letters, as ViewMAX 2 draws it
+
+2026-12-27. The mnemonic underline went at the font's last ink row — a TrueType font's ascent minus
+descent minus one, a bitmap font's last cell row — which lands on the descender row, touching the
+letters' bottom with no distance. ViewMAX 2's captures show the underline a clear row below the letters
+instead: one row under the baseline. sap_font_underline_row() now returns the TrueType ascent plus one
+and the bitmap row below the cell, and the containers grew to hold it: the menu bar is the line height
+plus five rows (menu_height()) and a pull-down item without its own height takes the line height plus
+two (menu_item_height()), so the underline fits inside each with a clear row below the letters and above
+the border.
+
+### D428: Window titles center on a paper box of their own, black on white as ViewMAX 2 draws them
+
+2026-12-27. The title text went left-aligned after the window boxes, drawn in the theme's text colour
+straight over the title bar's pattern. ViewMAX 2's captures show the title centered in the space between
+the boxes on a solid white box one line high whatever the theme, the text black on it. sap_window_draw()
+now measures the title, pads it 8 pixels each side into a box one font line high, centers that box in
+the free span between the left boxes and the size box, fills it with the theme's paper and draws the
+text centered in it in the theme's text colour, clipped to the free span as before.
+
+### D429: The C library's app properties are filled by the library itself, so Sapphire programs get an environment
+
+2026-12-27. A Sapphire .APP or .ACC has no crt1: sapcrt1.cpp is its start-up, and it never defined the
+AppProperties app that config/app.h declares weak, so the symbol resolved to zero and the first getenv()
+page-faulted in EnvironmentManager::get_instance(). The definition and its filling move into the C library
+itself, as a new entrypoint, dos64_app_init() (src/stdlib/dos64/app_init.cpp): it takes the PIB with
+DOS64_SYS_GET_PIB, records the start-up tick, and points app.env_ptr at a null-terminated array of the
+environment's NAME=value strings, falling back to an empty environment when the array cannot be allocated.
+crt1.cpp calls it too and drops its own copy of the logic, so both start-ups share one implementation; both
+call it before the constructors run, because a constructor may call getenv() already. For a .APP, mapped
+into its host's address space and run on the host's thread (D403), GET_PIB returns the host's PIB, which is
+the environment the program actually runs with. sapcrt1.cpp declares the function extern "C" itself: the
+Sapphire SDK cannot include the library's internal headers.
+
+### D430: A list box draws its own vertical scroll bar when its lines overflow, as a window's bar
+
+2026-12-27. Large lists, the control panel's keyboard layout list among them, showed no scroll bar and
+could not be scrolled with the pointer. A list box now takes a vertical scroll bar on its right edge when
+its lines overflow what its height shows, and none when they fit: sap_list_line_count(), sap_list_visible()
+and sap_list_scroll_w() in sap_control.h give the geometry both the drawing and the input use, so they
+cannot drift apart. The bar is the window scroll bar's own — sap_draw_vscrollbar() in window.c, extracted
+from sap_window_draw()'s vertical bar code, which now calls it too — 17 pixels wide with the up and down
+arrow boxes, the track pattern and the slider sap_window_slider() positions. The list's text and selection
+highlight keep to the width beside the bar, the text clipped to it, and a paint callback is given the
+reduced width. Clicks on the bar go through sap_vscrollbar_part_at() and sap_scroll_step(), the same
+helpers a window's bar uses: the arrows step one line, the track pages; the slider does not drag on a
+click. The host's static list_line_count() is replaced by the shared sap_list_line_count().
+
+### D431: A secret field flag masks a field's text with a star per character
+
+2026-12-27. Sapphire's fields had no way to hide what is typed, so the control panel's Wi-Fi passphrase
+and the disk security Master and User Keys showed as typed while editing. A new object flag,
+SAP_OBJ_FLAG_SECRET (0x200, defined in both the host's sap_control.h and the SDK's control.h), marks a
+field secret: the field's drawing in control.c then shows one star per character, as CONFIGURE does, and
+never the text, with the focus cursor bar placed after the stars the cursor has passed. Editing is
+unchanged — the sap_field keeps the real text, only the drawing masks it. CPANEL sets the flag on the
+Wi-Fi passphrase field (network.c) and on the disk security Master Key and the four New/Again Master and
+User Key fields (disks.c); every other field keeps its plain text.
+
+### D432: Scroll bar arrows point the way their boxes ask
+
+2026-12-27. The scroll bars' arrows were inverted: the up box drew a down-pointing triangle and the down
+box an up-pointing one, and the horizontal bar's left and right arrows were inverted the same way. All
+four arrow painters in window.c built their triangle with the wide base on the side the point should be:
+the loop that walked rows or columns from the point outwards gave the first row or column the widest
+line. Each painter now walks from the point (one pixel) to the base (seven), keeping the same footprint,
+so the up box shows a point at the top, the down box a point at the bottom, and the left and right boxes
+their points at the left and right. The horizontal bar's drawing moved into a public sap_draw_hscrollbar(),
+the twin of sap_draw_vscrollbar() (D430), which sap_window_draw() now calls, so both bars' arrows are
+covered by the same pixel-level test.
+
+### D433: Dialog buttons are Help (a bare ?), Cancel and OK, right-aligned in that order
+
+2026-12-27. ViewMAX 2's dialogs carry their buttons at the bottom right: a help button drawn as the
+single character "?" (never the word "Help"), then Cancel, then OK, in that order from the right edge
+inwards, with an 8-pixel margin. Every dialog now follows it: CPANEL's category row draws ? at
+cat->w-212 (36 wide), Cancel at cat->w-168 (72) and OK at cat->w-88 (72, default); CPANEL's Change
+sub-dialogs draw What, Default, Cancel, OK right-aligned; MAXVIEW's hand-laid DIALOG resources had
+six centered OK buttons (dialogs 101-105 and 110) moved to the right margin; the host's alerts and
+file selector already sat at the right margin and the alert's buttons were moved there too
+(bx = width - 16 - total). The one exception is MAXVIEW's Find File dialog, which keeps its
+Cancel (left) / Go To (center) / Find (right) layout on purpose. Because the help button no longer
+carries an underlined H, F1 can no longer find it through the mnemonic walk: buttons that open help
+now carry SAP_OBJ_FLAG_HELP (0x400) and the host's dialog_help_button() finds them depth-first, F1
+pressing the flagged button first and falling back to the underlined-H mnemonic for older dialogs.
+The ? button exists only where a Help button existed before (CPANEL's categories); MAXVIEW's and the
+host's own dialogs have no help content wired, so they keep OK/Cancel only. The same pass fixed a
+pre-existing regression from D420: the alert's line objects never had their width set, and since
+D420 the text drawing word-wraps to the object's width and clips to it, so a zero width erased every
+alert's text while the box still measured correctly. Each line object now gets
+w = width - 16 - text_x, the box's inner width right of the icon, which fits every pre-wrapped line
+on one row.
+
+### D434: A replayed mouse transition carries its own button state
+
+2026-12-27. The host polls the mouse and replays the presses and releases DOS64 counted since the last
+look, so that a click quicker than a look is not lost. The replay stamped every event with the polled
+button state, though: a click that had already ended when the look came was handed to the programs as a
+press with the button up, which they ignore, so fast clicks did nothing in CPANEL's icon window while
+the host's own menu bar still answered. The replay also started each look assuming the button was up,
+so a release counted in a look of its own — the common case of a press caught in one look and the
+release in the next — was never replayed at all. The replay now starts from the button state at the
+last look and alternates from it, and stamps each replayed press with the left button down and each
+replayed release with it up: a counted press of button 0 is a left down transition by definition, and
+the kernel's count gives only the state at call time, so the host derives the transition's own state.
+The other buttons keep their polled bits.
+
+### D435: Windows and dialogs carry a black outline, a dark bottom/right bezel and a 4-pixel dither shadow
+
+2026-12-27. Measured pixel by pixel from the ViewMAX 2 captures (seasip.info/Gem/History/viewmax2.html):
+their raised boxes — buttons, the close box, the tree's node boxes, the scroll arrows — are a 1-pixel black
+outline with a 2-pixel bezel inside it, white on the top and left edges and dark grey on the bottom and
+right, over a dithered face, and their dialogs and inset panels cast a 4-pixel black checkerboard shadow
+offset to the bottom right, drawn over whatever is beneath, the dither set where x+y is even. Their file
+windows themselves are flat 1-pixel black frames with no bezel and no shadow. Sapphire's windows and
+dialogs now carry the outline and the shadow, and the dark half of the bezel on the bottom and right edges
+only: a light bezel on the top and left was built first and read as a gap between the outline and the title
+bar, so those edges are just the outline and the title bar meets it directly. The frame is therefore
+asymmetric — SAP_WIN_BORDER_TL is 1, SAP_WIN_BORDER_BR is 3 (outline plus the 2-pixel dark bezel), and
+SAP_WIN_GAP keeps the painted rows between the title bar and the information strip or content. The shadow
+is sap_draw_shadow, the half dither anchored at x+y even exactly as the reference, drawn by the host before
+each window and dialog so it falls on what is beneath; the drag footprint and the dialog's save rect are
+grown to cover it. The gap, separator and information strip are clipped to the frame's interior so a window
+too small for its title, information line and content cannot paint over its own frame.

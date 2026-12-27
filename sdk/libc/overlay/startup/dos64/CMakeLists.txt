@@ -31,6 +31,7 @@ add_startup_object(
   DEPENDS
     libc.config.app_h
     libc.src.__support.OSUtil.osutil
+    libc.src.stdlib.dos64.dos64_app_init
     libc.src.stdlib.exit
     libc.src.stdlib.malloc
 )

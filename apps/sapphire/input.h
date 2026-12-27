@@ -35,6 +35,11 @@ extern "C"
      *  (D253). Returns when an event is queued for @p p or the time is up. */
     void host_input_poll(host_program *p, unsigned milliseconds);
 
+    /** Puts the keyboard in key event mode (D252) and empties the type-ahead buffer, so a Ctrl+C reaches the
+     *  programs as a key instead of ending the session (D411). Called once at start-up and after each DOS
+     *  program run at the command line. */
+    void host_input_keys(void);
+
 #ifdef __cplusplus
 }
 #endif

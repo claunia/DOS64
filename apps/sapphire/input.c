@@ -34,18 +34,43 @@
 
 #include "input.h"
 
+/* ----- The keyboard in key event mode (D252, D411). Keys go through the layout, the locks and the access
+ * aids as ever, but what they give is queued as key events for dos64_keyboard_keys() instead of the
+ * type-ahead buffer: the kernel's break check never sees a Ctrl+C, so it neither echoes ^C on the screen
+ * nor ends the session, and the key reaches the program as the event it was, with nothing synthesized. The
+ * mode is the whole session's and ends with it; a DOS program run at the command line reads the type-ahead
+ * buffer, so host_exec_dos() leaves the mode while it runs. Ctrl+Break is still a break in this mode, as
+ * DOS64 documents it. */
+
+/** The shift state a DOS64_KEY_* word gives, as SAP_MOD_*. */
+static unsigned shift_bits(uint32_t shifts)
+{
+    unsigned shift = 0;
+
+    if(shifts & 0x03) shift |= SAP_MOD_SHIFT;
+    if(shifts & 0x04) shift |= SAP_MOD_CTRL;
+    if(shifts & 0x08) shift |= SAP_MOD_ALT;
+
+    return shift;
+}
+
 static unsigned shift_state(void)
 {
-    int64_t  flags = dos64_keyboard_state(-1);
-    unsigned shift = 0;
+    int64_t flags = dos64_keyboard_state(-1);
 
     if(flags < 0) return 0;
 
-    if(flags & 0x03) shift |= SAP_MOD_SHIFT;
-    if(flags & 0x04) shift |= SAP_MOD_CTRL;
-    if(flags & 0x08) shift |= SAP_MOD_ALT;
+    return shift_bits((uint32_t)flags);
+}
 
-    return shift;
+/** Puts the keyboard in key event mode (D252) and empties the type-ahead buffer: what was typed before the
+ *  mode took over waits there, where the mode never looks, and a Ctrl+C among it the break check would
+ *  still take at the next console-group call. Called once at start-up and after each DOS program run at
+ *  the command line (D411). */
+void host_input_keys(void)
+{
+    dos64_keyboard_raw(DOS64_KEYBOARD_MODE_KEYS);
+    dos64_console_flush();
 }
 
 void host_input_poll(host_program *p, unsigned milliseconds)
@@ -54,16 +79,29 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
     for(;;)
     {
-        int64_t key = dos64_keyboard_read();
+        /* The key events that key event mode queued, each press with the word the layout gave it. Releases
+         * and the presses that gave no word (the shift keys alone) are not routed, as the type-ahead buffer
+         * never gave them either; a dead key's extra words come as events of their own and are routed too. */
+        dos64_key_event events[8];
+        int64_t         count  = dos64_keyboard_keys(events, 8, 0);
+        bool            routed = false;
 
-        if(key >= 0)
+        for(int64_t i = 0; i < count; i++)
         {
-            /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's. */
-            if((key & 0xFF) == 0xE0 && (key >> 8)) key &= 0xFF00;
+            const dos64_key_event *e = &events[i];
 
-            host_route_key(p, (uint16_t)key, (uint8_t)shift_state());
-            return;
+            if((e->flags & DOS64_KEY_EVENT_RELEASED) || !e->word) continue;
+
+            uint16_t word = e->word;
+
+            /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's. */
+            if((word & 0xFF) == 0xE0 && (word >> 8)) word &= 0xFF00;
+
+            host_route_key(p, word, (uint8_t)shift_bits(e->shifts));
+            routed = true;
         }
+
+        if(routed) return;
 
         /* What the mouse did since the last look. The button's presses and releases are counted by DOS64 between
          * looks, so that a click quicker than a look is not lost. */
@@ -77,21 +115,28 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
             unsigned shift = shift_state();
             int      pc = presses.count, rc = releases.count;
-            bool     down = false;
+            /* The button state at the last look, which the counts alone do not give: the replay starts from
+             * it and alternates, so a release counted in a look of its own is replayed too (D434). */
+            static uint32_t last_buttons = 0;
+            bool     down = (last_buttons & DOS64_MOUSE_LEFT) != 0;
 
-            /* The transitions in turn. */
+            /* The transitions in turn. A replayed press carries the left button down and a replayed release
+             * carries it up, whatever the polled state is: a click quicker than a look has already ended when
+             * it is replayed, and stamping it with the polled state would hand the programs a press with the
+             * button up, which they ignore (D434). */
             while(pc > 0 || rc > 0)
             {
                 if(!down && pc > 0)
                 {
-                    host_route_press(p, presses.x, presses.y, (uint8_t)status.buttons, (uint8_t)shift,
-                                     dos64_ticks());
+                    host_route_press(p, presses.x, presses.y, (uint8_t)(status.buttons | DOS64_MOUSE_LEFT),
+                                     (uint8_t)shift, dos64_ticks());
                     pc--;
                     down = true;
                 }
                 else if(down && rc > 0)
                 {
-                    host_route_release(p, releases.x, releases.y, (uint8_t)status.buttons, (uint8_t)shift);
+                    host_route_release(p, releases.x, releases.y,
+                                       (uint8_t)(status.buttons & ~DOS64_MOUSE_LEFT), (uint8_t)shift);
                     rc--;
                     down = false;
                 }
@@ -99,9 +144,14 @@ void host_input_poll(host_program *p, unsigned milliseconds)
                     break;
             }
 
+            last_buttons = status.buttons;
+
             /* The position, or a button transition the counts brought, even at the screen's corner. */
             if(status.x != 0 || status.y != 0 || status.buttons != 0 || presses.count || releases.count)
                 host_route_move(p, status.x, status.y, (uint8_t)status.buttons, (uint8_t)shift);
+
+            /* The pointer follows the mouse and is put back on top of whatever was drawn since the last look. */
+            host_pointer_refresh(p, status.x, status.y);
         }
 
         if(host_input_waiting(p)) return;

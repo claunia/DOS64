@@ -86,7 +86,7 @@ static void read_window(view_state *w, const char *key, const char *value)
 void settings_read(const char *text, size_t length, settings *s)
 {
     char   section[32] = "", line[512];
-    bool   programs = false;
+    bool   programs = false, groups_seen = false;
     size_t at = 0;
 
     while(at < length)
@@ -195,6 +195,20 @@ void settings_read(const char *text, size_t length, settings *s)
 
             read_window(w, key, value);
         }
+        else if(begins(section, "Group"))
+        {
+            /* The file's groups replace the first-start ones, as its programs replace the defaults. */
+            if(!s->groups) continue;
+
+            if(!groups_seen)
+            {
+                s->groups->count = 0;
+                groups_seen      = true;
+                s->have_groups   = true;
+            }
+
+            groups_parse_key(s->groups, section, key, value);
+        }
     }
 }
 
@@ -263,6 +277,24 @@ size_t settings_write(const settings *s, char *out, size_t size)
             put(&w, "%s\r\n", line);
         }
     }
+
+    if(s->groups)
+        for(int i = 0; i < s->groups->count; i++)
+        {
+            const group *g = &s->groups->list[i];
+
+            if(!g->name[0]) continue;
+
+            put(&w, "\r\n[Group%d]\r\nName=%s\r\n", i + 1, g->name);
+
+            for(int k = 0; k < g->count; k++)
+            {
+                char line[SHORTCUT_LABEL + SHORTCUT_COMMAND + 2];
+
+                groups_format_shortcut(&g->shortcut[k], line, sizeof(line));
+                put(&w, "Shortcut%d=%s\r\n", k + 1, line);
+            }
+        }
 
     return w.full ? 0 : w.length;
 }

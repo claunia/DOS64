@@ -18,8 +18,8 @@
  */
 /**
  * @file desktop_icon_tests.cpp
- * @brief Unit tests for the desktop's Computer icon cell (D402): its place at the desktop's top left and
- *        its hit test.
+ * @brief Unit tests for the desktop's Computer and Control Panel cells (D402): their places at the desktop's
+ *        top left and the Computer hit test.
  */
 
 #include <gtest/gtest.h>

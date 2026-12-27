@@ -34,7 +34,6 @@
 #include <tui/tui.h>
 
 #include "edit.h"
-#include "sap_theme.h"
 
 /** The files CONFIGURE edits. */
 typedef enum
@@ -46,7 +45,7 @@ typedef enum
     FILE_VDM,       ///< VDM.INI, in \DOS64\VDM: the VDM's settings.
     FILE_COMMAND,   ///< COMMAND.INI, beside COMMAND.COM or in the boot drive's root: the shell's settings.
     FILE_LOADER,    ///< LOADER.INI, \EFI\DOS64 where the loader is: the EFI System partition, usually (D262).
-    FILE_SAPPHIRE,  ///< SAPPHIRE.INI, in \DOS64: the system theme and the directory of Sapphire's programs (D269).
+    FILE_SAPPHIRE,  ///< SAPPHIRE.INI, in \DOS64: Sapphire's display scale (D269).
     FILE_COUNT
 } configure_file_id;
 
@@ -188,10 +187,11 @@ bool configure_wifi(void);
 /** Whether a sound card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_sound(void);
 
-/** Puts @p theme into SAPPHIRE.INI's @p text: every line that sets a Theme key out — a key this CONFIGURE
- *  does not know kept — and the new block in at the end, every other line as it was (D269). Makes no system
- *  call, so the host's unit tests check it. */
-void configure_theme_write(config_text *text, const sap_theme *theme);
+/** SAPPHIRE.INI's scale, read with SAPPHIRE.EXE's Scale= and scale= key recognition and 512-byte chunks. */
+int configure_scale_read(const config_text *text);
+
+/** Removes every recognized Scale key from @p text and appends one canonical Scale=@p scale line. */
+void configure_scale_write(config_text *text, int scale);
 
 /** Whether ANSI.SYS is chosen in the Screen category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_ansi(void);
@@ -205,6 +205,6 @@ unsigned configure_network_drivers(const char **names, unsigned max);
 /** The subjects, in the order of their pages. */
 extern const configure_subject configure_command, configure_country, configure_loader, configure_disks,
     configure_hardware, configure_network_subject, configure_startup, configure_screen, configure_serial,
-    configure_system, configure_theme, configure_time, configure_vdm;
+    configure_system, configure_sapphire, configure_time, configure_vdm;
 
 #endif  // DOS64_CONFIGURE_H

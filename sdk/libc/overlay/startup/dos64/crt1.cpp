@@ -14,20 +14,16 @@
  * split from the command line: blanks separate them, double quotes group them,
  * and two double quotes inside quotes stand for one; there are no backslash
  * escapes, as backslashes are path separators. The environment comes from the
- * PIB too. main returns into exit(), which runs the atexit handlers and flushes
- * the streams.
+ * PIB too, which dos64_app_init() passes to the C library (D429). main returns
+ * into exit(), which runs the atexit handlers and flushes the streams.
  */
 
 #include "config/app.h"
 #include "image.h"
-#include "src/__support/OSUtil/dos64/syscall.h"
 #include "src/__support/macros/config.h"
+#include "src/stdlib/dos64_app_init.h"
 #include "src/stdlib/exit.h"
 #include "src/stdlib/malloc.h"
-
-namespace LIBC_NAMESPACE_DECL {
-AppProperties app;
-} // namespace LIBC_NAMESPACE_DECL
 
 namespace {
 
@@ -93,27 +89,13 @@ void __main(void) { dos64_startup::run_constructors(true); }
 [[noreturn]] void dos64_start(dos64_pib *pib) {
   using namespace LIBC_NAMESPACE;
 
-  app.pib = pib;
-  app.start_ticks =
-      static_cast<unsigned long long>(dos64::syscall(DOS64_SYS_TICKS));
-
-  // The environment: an array of pointers into the PIB's block.
-  int variables = 0;
-  for (const char *e = pib->environment; e && *e; e += length(e) + 1)
-    ++variables;
-
-  auto **envp = static_cast<char **>(
-      malloc(sizeof(char *) * static_cast<unsigned>(variables + 1)));
-  if (!envp)
+  // What the C library knows about the program: the PIB, the start-up tick,
+  // and the environment getenv() reads (D111), filled by the library itself
+  // so the Sapphire start-up shares it (D429).
+  if (!dos64_app_init())
     exit(127);
 
-  int at = 0;
-  for (char *e = pib->environment; e && *e; e += length(e) + 1)
-    envp[at++] = e;
-  envp[at] = nullptr;
-
-  // getenv() reads it from here: there is no POSIX environ (D111).
-  app.env_ptr = reinterpret_cast<uintptr_t *>(envp);
+  char **envp = reinterpret_cast<char **>(app.env_ptr);
 
   // The arguments: the program, then the command line split.
   const char *line = pib->command_line ? pib->command_line : "";

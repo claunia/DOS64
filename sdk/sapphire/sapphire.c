@@ -83,10 +83,28 @@ int sap_exec_wait(sap_handle *h, const char *path)
     return h->api->exec_wait(h->api->ctx, path);
 }
 
+int64_t sap_exec_dos(sap_handle *h, const char *path, const char *command_line)
+{
+    if(!h || !h->api->exec_dos || !path) return -1;
+    return h->api->exec_dos(h->api->ctx, path, command_line);
+}
+
 void sap_desktop_redraw(sap_handle *h)
 {
     if(!h || !h->api->desktop_redraw) return;
     h->api->desktop_redraw(h->api->ctx);
+}
+
+void sap_pointer_shape(sap_handle *h, int shape)
+{
+    if(!h || !h->api->pointer_shape) return;
+    h->api->pointer_shape(h->api->ctx, shape);
+}
+
+void sap_pointer_custom(sap_handle *h, int hot_x, int hot_y, const uint16_t *masks)
+{
+    if(!h || !h->api->pointer_custom || !masks) return;
+    h->api->pointer_custom(h->api->ctx, hot_x, hot_y, masks);
 }
 
 sap_surface *sap_draw_screen(sap_handle *h)

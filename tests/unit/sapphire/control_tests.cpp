@@ -273,6 +273,29 @@ TEST(SapphireField, KeyBackspaceDeletesBeforeCursor)
     EXPECT_EQ(f.length, 1);
 }
 
+TEST(SapphireField, KeyCtrlBackspaceEmpties)
+{
+    sap_field f;
+    sap_field_set(&f, "ABC", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, SAP_MOD_CTRL)); /* Ctrl+Backspace, character 08h. */
+    EXPECT_STREQ(f.text, "");
+    EXPECT_EQ(f.length, 0);
+    EXPECT_EQ(f.cursor, 0);
+
+    sap_field_set(&f, "ABC", 10);
+    EXPECT_TRUE(sap_field_key(&f, 0x0E7F, SAP_MOD_CTRL)); /* The same key, character 7Fh. */
+    EXPECT_STREQ(f.text, "");
+    EXPECT_EQ(f.length, 0);
+    EXPECT_EQ(f.cursor, 0);
+
+    /* Plain Backspace still deletes one character. */
+    sap_field_set(&f, "ABC", 10);
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, 0));
+    EXPECT_STREQ(f.text, "AB");
+    EXPECT_EQ(f.length, 2);
+}
+
 TEST(SapphireField, KeyDeleteDeletesAtCursor)
 {
     sap_field f;
@@ -669,6 +692,45 @@ TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
     EXPECT_GT(after, before);
 }
 
+TEST(SapphireTreeDraw, FocusedCheckRingsItsLabelWithDots)
+{
+    DrawSurface focused, plain;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 60; root.h = 40;
+
+    sap_object check = {0};
+    check.kind = SAP_OBJ_CHECK;
+    check.flags = SAP_OBJ_FLAG_SELECTABLE;
+    check.text = "AAA";
+    check.x = 2; check.y = 2; check.w = 50; check.h = 16;
+
+    sap_object focused_check = check;
+    focused_check.state = SAP_OBJ_STATE_FOCUSED;
+
+    sap_object plain_root = root, focused_root = root;
+    plain_root.child = plain_root.last = &check;
+    focused_root.child = focused_root.last = &focused_check;
+
+    sap_tree_draw(&plain.s, &plain.tf.font, &plain.theme, &plain_root, 0, 0);
+    sap_tree_draw(&focused.s, &focused.tf.font, &focused.theme, &focused_root, 0, 0);
+
+    /* With the 8x16 test font the label starts at x = 2 + 12 + 6 = 20, y = 2, and the focus ring's top
+     * edge is y = 1 from x = 18, every other pixel: (18, 1) is touched by nothing else. */
+    sap_colour dot = focused.At(18, 1), text = focused.theme.text;
+    EXPECT_EQ(dot.r, text.r);
+    EXPECT_EQ(dot.g, text.g);
+    EXPECT_EQ(dot.b, text.b);
+    EXPECT_EQ(dot.a, text.a);
+
+    sap_colour bare = plain.At(18, 1), paper = plain.theme.paper;
+    EXPECT_EQ(bare.r, paper.r);
+    EXPECT_EQ(bare.g, paper.g);
+    EXPECT_EQ(bare.b, paper.b);
+    EXPECT_EQ(bare.a, paper.a);
+}
+
 TEST(SapphireMenuBarDraw, DrawsTitles)
 {
     DrawSurface t;
@@ -711,6 +773,42 @@ TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
     EXPECT_GT(t.CountNotUnset(), 0);
 }
 
+TEST(SapphireMenuBarDraw, UnderlineSitsBelowTheTextCell)
+{
+    /* The mnemonic underline goes a row under the baseline (D427): for the 16-pixel test font, the row
+     *  below its cell, inside the bar and clear of the border. "&File" underlines its first letter, and
+     *  the test font draws no glyph but 'A', so only the underline marks the row. */
+    DrawSurface t;
+    TestMenuBar m;
+
+    sap_menu_bar_draw(&t.s, &t.tf.font, &t.theme, &m.root, 64, -1);
+
+    sap_rect r  = sap_menu_title_rect(&t.tf.font, &m.root, 0, 64);
+    int      mh = r.h + 1;               /* The title rect stops one row above the bar's height. */
+    int      ty = (mh - 16) / 2;         /* The text centers in the bar. */
+    int      ux = r.x + 4;               /* The title text starts 4 pixels into its rect. */
+
+    EXPECT_EQ(sap_font_underline_row(&t.tf.font), 16);
+    EXPECT_EQ(t.At(ux, ty + 16), t.theme.mnemonic);     /* The underline row, below the cell. */
+    EXPECT_EQ(t.At(ux + 7, ty + 16), t.theme.mnemonic); /* Its last pixel: the letter is 8 wide. */
+    EXPECT_EQ(t.At(ux, ty + 15), t.theme.paper);        /* The cell's last row stays clear. */
+    EXPECT_EQ(t.At(ux, ty + 17), t.theme.paper);        /* Clear of the bar's border below. */
+}
+
+TEST(SapphireMenuPulldownRect, DefaultItemHeightKeepsRoomForTheUnderline)
+{
+    /* An item without its own height takes the line height plus two rows, so the underline under the
+     *  baseline fits inside the item with a clear row below the letters (D427). */
+    DrawSurface t;
+    TestMenuBar m;
+
+    m.item1.h = 0;
+
+    sap_rect r = sap_menu_pulldown_rect(&t.tf.font, &m.root, 0, 64);
+
+    EXPECT_EQ(r.h, 4 + 16 + 2); /* The box's padding plus one default-height item. */
+}
+
 /* ----- Window frame drawing (D402). */
 
 TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)
@@ -726,30 +824,42 @@ TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)
 
     sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
 
-    /* The frame border in the theme's text colour. */
+    /* The frame: a black outline all around, with the dark bezel inside it on the bottom and right edges
+     *  only — the top and left are just the outline, and the title bar meets it directly (D435). Window at
+     *  (4,4) 60x40: the outline ring at x/y 4 and 63/43, the dark bezel rows 41..42 and columns 61..62. */
     EXPECT_EQ(d.At(4, 4), d.theme.text);
     EXPECT_EQ(d.At(63, 43), d.theme.text);
+    EXPECT_EQ(d.At(4, 20), d.theme.text);    /* The left outline, midway. */
+    EXPECT_EQ(d.At(63, 20), d.theme.text);   /* The right outline, midway. */
+    EXPECT_EQ(d.At(30, 41), d.theme.shadow); /* The dark bezel, bottom edge. */
+    EXPECT_EQ(d.At(30, 42), d.theme.shadow);
+    EXPECT_EQ(d.At(61, 20), d.theme.shadow); /* The dark bezel, right edge. */
+    EXPECT_EQ(d.At(62, 42), d.theme.shadow);
+
+    /* The title bar starts directly inside the top outline — no light bezel strip (D435); the bar is rows
+     *  5..21, the close box x 5..21, the size box x 44..60. */
+    EXPECT_EQ(d.At(22, 5), d.theme.title_fg); /* The pattern meets the outline at the top. */
 
     /* The title bar filled with the active title background, clear of the boxes. */
-    EXPECT_EQ(d.At(23, 6), d.theme.title_bg);
-    EXPECT_EQ(d.At(22, 10), d.theme.title_bg); /* Between the close box and the text. */
+    EXPECT_EQ(d.At(22, 10), d.theme.title_bg);
+    EXPECT_EQ(d.At(23, 10), d.theme.title_bg); /* Between the close box and the text. */
     EXPECT_EQ(d.At(30, 21), d.theme.title_bg); /* Below the text, inside the bar. */
 
     /* The close box's X and the size box's diagonal, in the text colour. */
     EXPECT_EQ(d.At(13, 13), d.theme.text); /* The X's centre. */
     EXPECT_EQ(d.At(16, 16), d.theme.text); /* One arm of the X. */
-    EXPECT_EQ(d.At(59, 18), d.theme.text); /* The size diagonal's first pixel. */
+    EXPECT_EQ(d.At(57, 18), d.theme.text); /* The size diagonal's first pixel. */
 
     /* The title text: 'A' is a filled 8x16 block in the test font, drawn in the title
-     *  foreground from x=24, and clipped to the 20 pixels between the boxes. */
+     *  foreground from x=24, and clipped to the 18 pixels between the boxes. */
     EXPECT_EQ(d.At(24, 5), d.theme.title_fg);
-    EXPECT_EQ(d.At(43, 5), d.theme.title_fg); /* The third 'A', still inside the clip. */
-    EXPECT_EQ(d.At(44, 5), d.theme.title_bg); /* Clipped away, before the size box. */
-    EXPECT_EQ(d.At(45, 5), d.theme.title_bg); /* Clipped away, before the size box. */
+    EXPECT_EQ(d.At(41, 5), d.theme.title_fg); /* The last 'A', still inside the clip. */
+    EXPECT_EQ(d.At(42, 5), d.theme.title_bg); /* Clipped away, before the size box. */
+    EXPECT_EQ(d.At(43, 5), d.theme.title_bg); /* Clipped away, before the size box. */
 
     /* The content area is left for the program. */
     EXPECT_EQ(d.At(30, 30), unset);
-    EXPECT_EQ(d.At(5, 23), unset);
+    EXPECT_EQ(d.At(5, 25), unset);
 
     sap_window_destroy(w);
 }
@@ -765,13 +875,107 @@ TEST(SapphireWindowDraw, InactiveTitleAndInfoLine)
 
     sap_window_draw(&d.s, w, &d.tf.font, &d.theme, false);
 
-    /* An inactive window's title bar takes the inactive background. */
-    EXPECT_EQ(d.At(23, 6), d.theme.inactive_bg);
+    /* An inactive window's title bar takes the inactive background; the bar is rows 5..21 and starts
+     *  directly inside the top outline (D435). */
+    EXPECT_EQ(d.At(15, 10), d.theme.inactive_bg);
 
-    /* The information line under the title bar: filled, with its text in the info colours. */
-    EXPECT_EQ(d.At(5, 23), d.theme.info_bg);
-    EXPECT_EQ(d.At(7, 23), d.theme.info_fg);  /* The 'A' block's first pixel. */
-    EXPECT_EQ(d.At(15, 23), d.theme.info_bg); /* Right of the glyph. */
+    /* The information line under the title bar: rows 25..40, clipped to the frame's interior so it cannot
+     *  paint over the bottom bezel (D435), its text 2 pixels into the strip, in the info colours. */
+    EXPECT_EQ(d.At(21, 30), d.theme.info_bg);
+    EXPECT_EQ(d.At(7, 25), d.theme.info_fg);  /* The 'A' block's first pixel. */
+    EXPECT_EQ(d.At(15, 25), d.theme.info_bg); /* Right of the glyph. */
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, PaintsGapRowsAndSeparatorAboveContent)
+{
+    /* The rows the layout leaves between the title bar, the information strip and the content area must be
+     *  painted, or stale pixels show through them as dotted lines cut in the middle; the row above the
+     *  content carries ViewMAX 2's dotted separator, the full width of the content (D425). Window at (4,4)
+     *  60x46, tall enough that the content area exists inside the asymmetric frame (D435): title bar rows
+     *  5..21, gap rows 22..24, info strip rows 25..41, separator row 42, content from row 43. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 46}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_info(w, "A");
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* The rows between the title bar and the info strip: painted paper, no dots. */
+    EXPECT_EQ(d.At(30, 22), d.theme.paper);
+    EXPECT_EQ(d.At(30, 23), d.theme.paper);
+    EXPECT_EQ(d.At(30, 24), d.theme.paper);
+
+    /* The separator row above the content: a dot at the content's left edge, paper between the dots, dots
+     *  to the content's right edge (56 wide from x 5, dots at odd x, so the last dot at x 59). */
+    EXPECT_EQ(d.At(5, 42), d.theme.text);
+    EXPECT_EQ(d.At(6, 42), d.theme.paper);
+    EXPECT_EQ(d.At(7, 42), d.theme.text);
+    EXPECT_EQ(d.At(59, 42), d.theme.text);
+    EXPECT_EQ(d.At(60, 42), d.theme.paper);
+
+    /* The content area below is left for the program. */
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+    EXPECT_EQ(d.At(30, 43), unset);
+    EXPECT_EQ(d.At(30, 46), unset);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, SeparatorDirectlyUnderTitleBarWhenNoInfoLine)
+{
+    /* With no information line the content starts after the title bar's gap rows, and the last gap row
+     *  carries the separator (D425). Window at (4,4) 60x40: title bar rows 5..21, gap rows 22..24,
+     *  separator row 24, content from row 25. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* The gap rows under the title bar: painted paper. */
+    EXPECT_EQ(d.At(30, 22), d.theme.paper);
+    EXPECT_EQ(d.At(30, 23), d.theme.paper);
+
+    EXPECT_EQ(d.At(5, 24), d.theme.text);
+    EXPECT_EQ(d.At(6, 24), d.theme.paper);
+    EXPECT_EQ(d.At(7, 24), d.theme.text);
+    EXPECT_EQ(d.At(59, 24), d.theme.text);
+    EXPECT_EQ(d.At(60, 24), d.theme.paper);
+
+    /* The content area below is still left for the program. */
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+    EXPECT_EQ(d.At(5, 25), unset);
+    EXPECT_EQ(d.At(30, 30), unset);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, TitleCentersOnAPaperBox)
+{
+    /* The title centers in the space between the window boxes on a paper box one line high, the text in
+     *  the theme's text colour — ViewMAX 2's black on white whatever the theme (D428). Window at (4,4)
+     *  60x40 with only the close box: the free span is x 24..58 (35 wide), the title bar rows 5..21. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* "A" measures 8 wide, so the box is 24 wide (8 pixels of paper each side), centered: x 29..52, and one
+     *  line high: rows 5..20 (the 16-pixel test font centered in the 17-row bar). */
+    EXPECT_EQ(d.At(29, 5), d.theme.paper);   /* The box's top-left corner. */
+    EXPECT_EQ(d.At(52, 20), d.theme.paper);  /* Its bottom-right corner. */
+    EXPECT_EQ(d.At(37, 5), d.theme.text);    /* The 'A' block's first pixel, centered in the box. */
+    EXPECT_EQ(d.At(44, 20), d.theme.text);   /* Its last pixel. */
 
     sap_window_destroy(w);
 }
@@ -817,26 +1021,354 @@ TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
 
     sap_window_draw(&s, w, &tf.font, &theme, true);
 
-    /* The content rectangle is 61x50 at (1,19) in the window's own coordinates; the vertical bar hangs at its
-     *  right, at the window's absolute position. The up arrow's box is raised: highlight top left, shadow
-     *  bottom right. */
-    EXPECT_EQ(at(72, 29), theme.highlight);
-    EXPECT_EQ(at(88, 45), theme.shadow);
+    /* The content rectangle is 59x46 at (1,21) in the window's own coordinates; the vertical bar hangs at
+     *  its right, at the window's absolute position, x 70..86 rows 31..76. The up arrow's box is raised:
+     *  highlight top left, shadow bottom right. */
+    EXPECT_EQ(at(70, 31), theme.highlight);
+    EXPECT_EQ(at(86, 47), theme.shadow);
 
     /* The up and down arrows' glyphs, in the text colour, at their boxes' centres. */
-    EXPECT_EQ(at(80, 37), theme.text);
-    EXPECT_EQ(at(80, 70), theme.text);
+    EXPECT_EQ(at(78, 39), theme.text);
+    EXPECT_EQ(at(78, 68), theme.text);
 
-    /* The track below the arrows and the slider on it: 8 of the track's 16 pixels for 20 visible of 100. */
-    EXPECT_EQ(at(80, 50), theme.face_bg);  /* The slider's face. */
-    EXPECT_EQ(at(80, 58), theme.track_bg); /* The track below the slider. */
+    /* The track below the arrows and the slider on it: 8 of the track's 12 pixels for 20 visible of 100. */
+    EXPECT_EQ(at(78, 51), theme.face_bg);  /* The slider's face. */
+    EXPECT_EQ(at(78, 56), theme.track_bg); /* The track below the slider. */
 
     /* The content area is left for the program, and the title bar keeps its background where no bar is. */
     sap_colour unset = {0x55, 0x55, 0x55, 0x55};
     EXPECT_EQ(at(30, 40), unset);
-    EXPECT_EQ(at(62, 19), theme.title_bg);
+    EXPECT_EQ(at(70, 11), theme.title_bg);
 
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindowDraw, MaximizeAndMinimizeBoxes)
+{
+    /* A surface wide enough for the close, maximize and minimize boxes beside each other and the size box. */
+    constexpr int W = 120, H = 60;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    sap_window *w = sap_window_create({4, 4, 100, 40}, "");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_set_full(w, true);
+    sap_window_set_min(w, true);
+    sap_window_set_size(w, true);
+    sap_window_show(w, true);
+
+    sap_window_draw(&s, w, &tf.font, &theme, true);
+
+    /* The boxes pack from the close box: close at x 5..21, maximize at 22..38, minimize at 39..55, each
+     *  17 wide, on the title bar at rows 5..21; the size box at x 84..100 (D407). */
+    EXPECT_EQ(at(13, 13), theme.text);    /* The close box's X centre. */
+    EXPECT_EQ(at(30, 10), theme.text);    /* The maximize square's top edge. */
+    EXPECT_EQ(at(27, 13), theme.text);    /* The maximize square's left edge. */
+    EXPECT_EQ(at(30, 13), theme.face_bg); /* Hollow inside the square. */
+    EXPECT_EQ(at(47, 16), theme.text);    /* The minimize bar. */
+    EXPECT_EQ(at(47, 10), theme.face_bg); /* Above the bar. */
+    EXPECT_EQ(at(56, 13), theme.title_bg);/* Title bar right of the minimize box. */
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, MaximizeBoxShowsRestoreGlyphWhenZoomed)
+{
+    constexpr int W = 120, H = 60;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    sap_window *w = sap_window_create({4, 4, 100, 40}, "");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_full(w, true);
+    sap_window_show(w, true);
+
+    /* The desktop is the window's own rectangle, so zooming marks it zoomed without moving it. */
+    sap_window_set_desktop({4, 4, 100, 40});
+    sap_window_zoom(w);
+
+    sap_window_draw(&s, w, &tf.font, &theme, true);
+
+    /* The restore glyph: two squares, the front one filled over the back one (D407). The maximize box is
+     *  the first box, at x 5..21, its centre at (13, 13); the back square spans (9,9)..(15,15), the front
+     *  one (12,12)..(18,18). */
+    EXPECT_EQ(at(11, 9), theme.text);     /* The back square's top edge, left of the front one. */
+    EXPECT_EQ(at(15, 12), theme.text);    /* The front square's top edge. */
+    EXPECT_EQ(at(14, 13), theme.face_bg); /* Inside the front square, filled over the back one. */
+    EXPECT_EQ(at(11, 15), theme.text);    /* The back square's bottom edge, visible left of the front. */
+
+    sap_window_destroy(w);
+    sap_window_set_desktop({0, 0, 0, 0});
+}
+
+TEST(SapphireWindowDraw, IconifiedWindowDrawsNothing)
+{
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_show(w, true);
+
+    /* The host draws the icon itself; the window's own drawing gives nothing (D407). */
+    sap_window_iconify(w, {4, 4, 32, 32});
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+    EXPECT_EQ(d.CountNotUnset(), 0);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireTreeDraw, ListScrollBarAppearsWhenLinesOverflow)
+{
+    /* A list whose lines overflow what its height shows takes a vertical scroll bar on its right edge,
+     *  drawn as a window's bar: 17 wide, the up and down arrow boxes and the track with its slider
+     *  between (D430). List at (10,10) 80x84: the inner height is 80, so 5 lines of 16 show; 12 lines
+     *  overflow, and the bar covers x 71..87, y 12..91. */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = W; root.h = H;
+
+    sap_list list = {0};
+    list.selected = -1;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_LIST;
+    obj.x = 10; obj.y = 10; obj.w = 80; obj.h = 84;
+    obj.text  = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl";
+    obj.value = (uintptr_t)&list;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&s, &tf.font, &theme, &root, 0, 0);
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    EXPECT_EQ(at(71, 12), theme.highlight);  /* The up arrow box's top-left, light edge. */
+    EXPECT_EQ(at(87, 91), theme.shadow);     /* The down arrow box's bottom-right, dark edge. */
+    EXPECT_EQ(at(71, 29), theme.highlight);  /* The slider's top-left, at the track's top for top = 0. */
+}
+
+TEST(SapphireTreeDraw, ListScrollBarDisappearsWhenLinesFit)
+{
+    /* The same list with lines that fit shows no bar: its right edge stays the paper of its fill (D430). */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = W; root.h = H;
+
+    sap_list list = {0};
+    list.selected = -1;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_LIST;
+    obj.x = 10; obj.y = 10; obj.w = 80; obj.h = 84;
+    obj.text  = "a\nb\nc";
+    obj.value = (uintptr_t)&list;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&s, &tf.font, &theme, &root, 0, 0);
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    EXPECT_EQ(at(71, 12), theme.paper);
+    EXPECT_EQ(at(87, 91), theme.paper);
+}
+
+TEST(SapphireControl, ListGeometryHelpers)
+{
+    /* The geometry the list's drawing and its input agree on (D430). */
+    EXPECT_EQ(sap_list_line_count(nullptr), 0);
+    EXPECT_EQ(sap_list_line_count("a"), 1);
+    EXPECT_EQ(sap_list_line_count("a\nb\nc"), 3);
+
+    EXPECT_EQ(sap_list_visible(84, 16), 5);
+    EXPECT_EQ(sap_list_visible(20, 16), 1);  /* At least one line shows. */
+
+    EXPECT_EQ(sap_list_scroll_w(12, 5), SAP_LIST_SCROLL_W);
+    EXPECT_EQ(sap_list_scroll_w(5, 5), 0);
+    EXPECT_EQ(sap_list_scroll_w(3, 5), 0);
+}
+
+TEST(SapphireControl, VScrollBarPartAt)
+{
+    /* The parts of a vertical bar 17 wide and 80 tall: the arrow boxes, the track's pages and the
+     *  slider (D430). The track is rows 17..62, 46 long; for 12 lines, 5 visible, the slider is
+     *  46*5/12 = 19 long. */
+    sap_rect   bar = {0, 0, 17, 80};
+    sap_scroll s   = {12, 5, 0};
+
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 5), SAP_PART_UP);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 70), SAP_PART_DOWN);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 20), SAP_PART_VSLIDER);     /* ty 3, inside 0..18. */
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 50), SAP_PART_PAGE_DOWN);   /* ty 33, past the slider. */
+
+    /* With first = 5 the slider starts at ty 19, leaving a page-up part above it. */
+    sap_scroll scrolled = {12, 5, 5};
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, scrolled, 17), SAP_PART_PAGE_UP);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, scrolled, 40), SAP_PART_VSLIDER);
+}
+
+TEST(SapphireTreeDraw, SecretFieldDrawsStarsNotText)
+{
+    /* A secret field shows a star per character, as CONFIGURE does, and never its text (D431). The test
+     *  font draws 'A' and '*' as filled blocks and 'B' as blank, so the text "BA" would leave the first
+     *  cell empty while two stars fill both. Field at (4,4) 40x20: the text starts at x 6, row 6, in
+     *  8-pixel cells, and the focused cursor bar follows the last star. */
+    DrawSurface t;
+
+    for(int row = 0; row < 16; row++) t.tf.data['*' * 16 + row] = 0xFF;
+
+    sap_field field;
+    sap_field_set(&field, "BA", 80);
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 64; root.h = 48;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_FIELD;
+    obj.x = 4; obj.y = 4; obj.w = 40; obj.h = 20;
+    obj.value = (uintptr_t)&field;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE | SAP_OBJ_FLAG_SECRET;
+    obj.state = SAP_OBJ_STATE_FOCUSED;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
+
+    EXPECT_EQ(t.At(10, 12), t.theme.text);   /* The first star, where 'B' would leave paper. */
+    EXPECT_EQ(t.At(20, 12), t.theme.text);   /* The second star. */
+    EXPECT_EQ(t.At(22, 12), t.theme.text);   /* The cursor bar after both stars. */
+    EXPECT_EQ(t.At(23, 12), t.theme.paper);  /* The bar is one pixel wide. */
+}
+
+TEST(SapphireTreeDraw, PlainFieldDrawsItsText)
+{
+    /* The same field without the secret flag draws its text: "BA" leaves the first cell blank and fills
+     *  the second with 'A' (D431). */
+    DrawSurface t;
+
+    sap_field field;
+    sap_field_set(&field, "BA", 80);
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 64; root.h = 48;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_FIELD;
+    obj.x = 4; obj.y = 4; obj.w = 40; obj.h = 20;
+    obj.value = (uintptr_t)&field;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &root, 0, 0);
+
+    EXPECT_EQ(t.At(10, 12), t.theme.paper);  /* 'B' is blank in the test font. */
+    EXPECT_EQ(t.At(20, 12), t.theme.text);   /* 'A' is a filled block. */
+}
+
+TEST(SapphireControl, ScrollBarArrowsPointTheRightWay)
+{
+    /* The scroll bars' arrows point the way their box asks: up and down in a vertical bar, left and
+     *  right in a horizontal one (D432). The face is solid paper here, so every interior pixel that is
+     *  not the arrow is paper and every arrow pixel is the text colour. Vertical bar at (10,10) 17x80:
+     *  the up box is (10,10) 17x17 with its arrow rows 15..18, the down box (10,73) with rows 81..84.
+     *  Horizontal bar at (10,95) 80x17: the left box (10,95) with arrow columns 15..18, the right box
+     *  (73,95) with columns 81..84. */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    sap_theme theme = sap_theme_default();
+    theme.face_pattern = sap_solid;
+    theme.face_fg = theme.face_bg = theme.paper;
+
+    sap_draw_vscrollbar(&s, {10, 10, 17, 80}, &theme, {12, 5, 0});
+    sap_draw_hscrollbar(&s, {10, 95, 80, 17}, &theme, {12, 5, 0});
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    /* The up arrow: a single pixel at the top row, seven at the bottom row. */
+    EXPECT_EQ(at(18, 15), theme.text);
+    EXPECT_EQ(at(17, 15), theme.paper);
+    EXPECT_EQ(at(19, 15), theme.paper);
+    EXPECT_EQ(at(15, 18), theme.text);
+    EXPECT_EQ(at(21, 18), theme.text);
+    EXPECT_EQ(at(14, 18), theme.paper);
+
+    /* The down arrow: seven at the top row, a single pixel at the bottom row. */
+    EXPECT_EQ(at(15, 81), theme.text);
+    EXPECT_EQ(at(21, 81), theme.text);
+    EXPECT_EQ(at(18, 84), theme.text);
+    EXPECT_EQ(at(17, 84), theme.paper);
+    EXPECT_EQ(at(19, 84), theme.paper);
+
+    /* The left arrow: a single pixel at the left column, seven at the right column. */
+    EXPECT_EQ(at(15, 103), theme.text);
+    EXPECT_EQ(at(15, 102), theme.paper);
+    EXPECT_EQ(at(15, 104), theme.paper);
+    EXPECT_EQ(at(18, 100), theme.text);
+    EXPECT_EQ(at(18, 106), theme.text);
+
+    /* The right arrow: seven at the left column, a single pixel at the right column. */
+    EXPECT_EQ(at(81, 100), theme.text);
+    EXPECT_EQ(at(81, 106), theme.text);
+    EXPECT_EQ(at(84, 103), theme.text);
+    EXPECT_EQ(at(84, 102), theme.paper);
+    EXPECT_EQ(at(84, 104), theme.paper);
+}
+
 } // namespace
+
+

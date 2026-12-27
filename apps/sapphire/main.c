@@ -22,7 +22,8 @@
  *
  * SAPPHIRE.EXE holds Sapphire's components (drawing, windows and events, controls and resources, from lib/sapphire)
  * and runs the programs, which reach them through the sap_host_api function table (D343). Started alone, it runs
- * MAXVIEW, as GEM.EXE ran its Desktop; started with a program, `SAPPHIRE NAME.APP`, it runs that program.
+ * MAXVIEW, as GEM.EXE ran its Desktop; started with a program, `SAPPHIRE NAME.APP`, it runs that program besides
+ * MAXVIEW, the desktop always loaded under it.
  *
  * A .APP is a PE32+ image of the sapphire subsystem (5341h, D343), which COMMAND.COM does not run. SAPPHIRE maps it
  * into its own address space with DOS64_SYS_LOAD_MODULE (D403), fills the sap_host_api table with the host's
@@ -39,6 +40,7 @@
 
 #include "host.h"
 #include "accessories.h"
+#include "input.h"
 
 #define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
 
@@ -46,7 +48,8 @@ static void usage(void)
 {
     printf("Starts SAPPHIRE, the host of Sapphire, DOS64's library for graphical programs.\n\n"
            "SAPPHIRE [program.APP]\n\n"
-           "Started alone, SAPPHIRE runs MAXVIEW, the Desktop. Started with a program, it runs that program.\n"
+           "Started alone, SAPPHIRE runs MAXVIEW, the Desktop. Started with a program, it runs that program\n"
+           "besides MAXVIEW, which is always loaded as the desktop under it.\n"
            "Sapphire's programs are .APP files and its accessories .ACC files, which COMMAND.COM does not run:\n"
            "they are started from MAXVIEW or with SAPPHIRE NAME.APP.\n");
 }
@@ -174,6 +177,16 @@ static bool screen_open(void **pixels, int *width, int *height, int *pitch, int 
     return false;
 }
 
+/** Whether @p path is MAXVIEW.APP, the desktop SAPPHIRE runs alone: it is not loaded twice beside itself. */
+static bool is_desktop(const char *path, const char *default_app)
+{
+    if(!dos64_stricmp(path, default_app)) return true;
+
+    const char *base = strrchr(path, '\\');
+
+    return !dos64_stricmp(base ? base + 1 : path, "MAXVIEW.APP");
+}
+
 int main(int argc, char **argv)
 {
     char sapphire_dir[512];
@@ -186,7 +199,8 @@ int main(int argc, char **argv)
     /* The accessories SAPPHIRE offers in every program's menu, found once as it starts (D402). */
     accessories_scan(sapphire_dir, &host_accessories);
 
-    const char *app_path = default_app;
+    const char *app_path     = default_app;
+    bool        with_desktop = false;
 
     for(int i = 1; i < argc; i++)
     {
@@ -196,7 +210,8 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        app_path = argv[i];
+        app_path     = argv[i];
+        with_desktop = true;
     }
 
     void             *pixels;
@@ -212,15 +227,27 @@ int main(int argc, char **argv)
 
     int scale = sapphire_scale(configured_scale, width, height);
 
+    /* The kernel leaves the cursor to the program drawing a native mode itself (D066): the host draws it, so it
+     *  asks for the cursor to show. */
+    dos64_mouse_show();
+
+    /* Ctrl+C reaches the programs as a key instead of ending the session (D411). */
+    host_input_keys();
+
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 
     /* The desktop is the screen below the menu bar strip, in Sapphire pixels (D402): the background a
      * repaint covers and what a zoomed window fills. */
     host_set_desktop(0, 18, width / (scale > 1 ? scale : 1), height / (scale > 1 ? scale : 1) - 18);
 
+    /* The desktop beside the requested program, started first so the program's windows float above it (D253). */
+    if(with_desktop && !is_desktop(app_path, default_app) && !app_start(default_app, sapphire_dir, scale, &display))
+        fprintf(stderr, "SAPPHIRE: cannot run %s, the desktop; continuing without it.\n", default_app);
+
     if(!app_start(app_path, sapphire_dir, scale, &display))
     {
         fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
+        dos64_mouse_hide();
         dos64_video_save_restore(&saved, 0);
         return 1;
     }
@@ -228,6 +255,7 @@ int main(int argc, char **argv)
     /* Waits until every program has ended, reaping them as they go (D253). */
     int result = app_wait_all();
 
+    dos64_mouse_hide();
     dos64_video_save_restore(&saved, 0);
 
     return result;

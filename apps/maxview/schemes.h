@@ -18,11 +18,10 @@
  */
 /**
  * @file schemes.h
- * @brief The system theme as MAXVIEW draws it, and the Color Schemes dialog (D269).
+ * @brief The system theme as MAXVIEW draws it (D269).
  *
  * The theme is system-wide: one is chosen for the whole of DOS64, kept in SAPPHIRE.INI, and used by every
- * program. MAXVIEW keeps no colour schemes of its own; its dialog chooses among the built-in presets and
- * sets the system theme.
+ * program. MAXVIEW keeps no colour schemes of its own and does not edit the theme.
  */
 
 #ifndef MAXVIEW_SCHEMES_H
@@ -42,11 +41,6 @@ extern "C"
     /** The system theme as MAXVIEW draws it: the host's sap_theme field for field, plus the dialog title
      *  bar, which MAXVIEW derives from the text and paper colours. */
     ui_theme ui_theme_from_system(const sap_theme *sys);
-
-    /** The Color Schemes dialog: a chooser of the built-in presets — the default, FreeGEM's classic look
-     *  and DR DOS 6's eight colour sets — that sets the system theme for the whole of DOS64 (D269), which
-     *  every program then uses. True when one was chosen with OK. */
-    bool schemes_dialog(sap_handle *h);
 
 #ifdef __cplusplus
 }

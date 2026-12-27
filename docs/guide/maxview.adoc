@@ -41,7 +41,8 @@ To start MAXVIEW:
 C:\>MAXVIEW
 ----
 +
-The MAXVIEW screen appears, with the menu bar at the top and two windows below it.
+The MAXVIEW screen appears, with the menu bar at the top, two windows below it, and the Computer and Control Panel
+icons at the left.
 
 .The MAXVIEW screen
 image::maxview-screen.png[]
@@ -63,6 +64,10 @@ The MAXVIEW screen has these parts:
 
 Menu bar::
 The line at the top, with the menus File, Options, View, Help and MAXVIEW. Each holds the commands of its kind.
+
+Desktop icons::
+The icons at the left edge, behind the windows. `Computer` opens a new window at the drives. `Control Panel`, below
+it, opens CPANEL.APP with Sapphire's and the system's settings.
 
 Top window::
 The current drive when MAXVIEW starts. Its left side is the drive's tree of folders, titled with the drive's letter,
@@ -424,6 +429,12 @@ To set an alarm:
 
 The alarm sounds at its time while MAXVIEW runs, whether the Clock shows or not.
 
+=== Opening the Control Panel
+
+Double-click `Control Panel`, below `Computer` on the desktop, or choose `Open control panel` from the Options menu.
+CPANEL.APP opens in a window of its own with Sapphire's and the system's settings, including the theme and display.
+MAXVIEW's own preferences stay in its Options menu.
+
 === Setting MAXVIEW's Preferences
 
 indexterm:[MAXVIEW,preferences]
@@ -449,14 +460,10 @@ a file.
 
 ==== Choosing the colours
 
-. From the Options menu, choose `Color schemes`.
-. Select a preset in the list: Default, FreeGEM, Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or
-  Sunset. The dialog shows how it looks.
-. Choose `OK`.
-
 The colours are the system theme's, one for the whole of DOS64: every Sapphire program draws with them, and the
-choice is kept in `SAPPHIRE.INI` in `\DOS64`, so it applies to the next program as well. To edit a theme's colours
-yourself instead of choosing a preset, use CONFIGURE's Sapphire theme pages.
+choice is kept in `SAPPHIRE.INI` in `\DOS64`, so it applies to the next program as well. MAXVIEW does not edit the
+theme: open the Control Panel and choose its Theme category. OK applies a preset or your own colours to every open
+program at once and saves them.
 
 ==== Saving the settings
 

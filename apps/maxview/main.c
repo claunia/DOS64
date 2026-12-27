@@ -63,8 +63,8 @@
  * are commands.h's CMD_*, named in maxview.srs's trailing comments; maxview_menu_tests checks the two never
  * drift apart. */
 
-/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 53, 64 are given. */
-static sap_object  menu_objects[64];
+/** The menu bar's objects, filled from the MENU resource at start-up; the bar needs 63, 80 are given. */
+static sap_object  menu_objects[80];
 static sap_object *menu_root;
 
 /** The pull-down item with command @p command under the title at @p title_index, to change its state; NULL when
@@ -89,7 +89,7 @@ static sap_object *menu_item(int title_index, uintptr_t command)
  *  missing or corrupt. */
 static bool build_menu_tree(sap_handle *h)
 {
-    menu_root = sap_resource_menu(h, SAPP_MENU_1, menu_objects, 64);
+    menu_root = sap_resource_menu(h, SAPP_MENU_1, menu_objects, 80);
 
     if(!menu_root) return false;
 
@@ -100,6 +100,27 @@ static bool build_menu_tree(sap_handle *h)
     sap_object *icons = menu_item(2, CMD_ICONS);
 
     if(icons) icons->state = SAP_OBJ_STATE_DISABLED;
+
+    /* The application-name menu goes to the right end of the bar, separated from the other titles (D415). */
+    for(sap_object *t = menu_root->child; t; t = t->next)
+    {
+        char        bare[64];
+        int         k = 0;
+        const char *s = t->text;
+
+        if(!s) continue;
+
+        while(*s && k < (int)sizeof(bare) - 1)
+        {
+            if(*s != '&') bare[k++] = *s;
+            s++;
+        }
+
+        bare[k] = '\0';
+
+        if(!strcmp(bare, "MAXVIEW"))
+            t->flags |= SAP_OBJ_APP_MENU;
+    }
 
     sap_menu_bar_set(h, menu_root);
 
@@ -119,6 +140,22 @@ static void present(sap_rect r) { surface_present(&the_surface, r); }
 static view desktop;
 
 static app_list programs;
+
+/** Keeps the View menu's tree item's label true to the active window: "Hide tree" while its tree is shown,
+ *  "Show tree" while it is not. The host draws the pull-downs from this tree in MAXVIEW's memory as it opens
+ *  them, so the label must be current before the menu opens, not when the item is picked; main's loop calls
+ *  this after every event. Both labels carry the same mnemonic, H. */
+static void menu_sync_tree_item(void)
+{
+    sap_object *item = menu_item(2, CMD_TREE);  /* the View title's pull-down */
+
+    if(!item) return;
+
+    const view_window *w = &desktop.win[desktop.active];
+    bool shown = w->group < 0 && !w->c.drives && w->split;
+
+    item->text = MV_STR(shown ? MV_STR_MENU_HIDE_TREE : MV_STR_MENU_SHOW_TREE);
+}
 
 /** A Help menu topic: the keys of one part of MAXVIEW, in two columns. The topic is maxview.srs's
  *  DIALOG 101 to 104, fully static — title, intro and rows all in the resource (D344); this loads the
@@ -227,20 +264,22 @@ static void run(const char *folder, const char *command, bool wait)
         snprintf(full, sizeof(full), "%s\\%s", folder, program);
 
     /* A Sapphire program (.APP/.ACC) is started by the host (D343); anything else goes to COMMAND.COM.
-     *  An accessory runs modal, waited for as the F11/F12 shortcuts run it, so the host routes the events
-     *  to it while this program is blocked (D253); a .APP runs beside this one. Sapphire programs take no
-     *  parameters, so the rest of the command line is left out. */
+     *  Both run beside this one, as their own coroutine (D423): an accessory floats over the desktop with
+     *  the rest of the windows, and waiting for it here froze this program while it ran. Sapphire programs
+     *  take no parameters, so the rest of the command line is left out. */
     bool    sap = items_sapphire_program(full);
     int64_t result;
 
     if(sap)
-        result = items_sapphire_accessory(full) ? sap_exec_wait(the_sap, full) : sap_exec(the_sap, full);
+        result = sap_exec(the_sap, full);
     else
     {
         char cmd[2048 + 8];
 
         snprintf(cmd, sizeof(cmd), "/C %s", command);
-        result = dos64_exec("C:\\COMMAND.COM", cmd, NULL, 0);
+        /* The host leaves key event mode while the DOS program runs, so it reads the type-ahead buffer and
+         * its keys and its Ctrl+C work as ever (D411). */
+        result = sap_exec_dos(the_sap, "C:\\COMMAND.COM", cmd);
     }
 
     if(result < 0)
@@ -277,16 +316,18 @@ static void find_settings(const char *program)
     snprintf(ini_path, sizeof(ini_path), "%.*sMAXVIEW.INI", n, program ? program : "");
 }
 
-static void load_settings(ui *u)
+/** Reads MAXVIEW.INI into the desktop; whether the file gave [GroupN] sections. */
+static bool load_settings(ui *u)
 {
     FILE *f = fopen(ini_path, "rb");
-    if(!f) return;
+    if(!f) return false;
 
     static char text[65536];
     size_t      length = fread(text, 1, sizeof(text), f);
     fclose(f);
 
-    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs};
+    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs,
+                  .groups = &desktop.groups};
     settings_read(text, length, &s);
 
     desktop.prefs  = s.prefs;
@@ -294,12 +335,14 @@ static void load_settings(ui *u)
     set_double_click(s.prefs.double_click);
 
     if(s.have_windows) view_load_state(&desktop, s.windows, s.nwindows);
+
+    return s.have_groups;
 }
 
 static bool save_settings(ui *u)
 {
     settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .have_windows = true,
-                  .apps = &programs};
+                  .apps = &programs, .groups = &desktop.groups};
     s.nwindows = view_save_state(&desktop, s.windows, VIEW_MAX_WINDOWS);
 
     static char text[65536];
@@ -310,6 +353,10 @@ static bool save_settings(ui *u)
     bool good = fwrite(text, 1, length, f) == length;
     return fclose(f) == 0 && good;
 }
+
+/** Saves MAXVIEW.INI for the changes view.c makes to the groups, through the desktop's save_settings
+ *  callback (D402). */
+static bool save_view_settings(view *v) { return save_settings(v->u); }
 
 static void preferences(view *v)
 {
@@ -390,14 +437,11 @@ static bool dispatch_command(ui *u, int command)
 
         case CMD_PREFERENCES:  preferences(&desktop); break;
         case CMD_CONFIGURE:    configure_application(&desktop); break;
+        case CMD_CONTROLPANEL: run(NULL, MAXVIEW_CPANEL_COMMAND, false); break;
 
-        case CMD_SCHEMES:
-            if(schemes_dialog(the_sap))
-            {
-                /* The system theme changed under us: MAXVIEW draws with it now. */
-                u->theme = ui_theme_from_system(sap_theme_get(the_sap));
-                view_draw(&desktop);
-            }
+        case CMD_NEWGROUP: case CMD_NEWSHORTCUT: case CMD_RENAMEGROUP:
+        case CMD_REMOVEGROUP: case CMD_REMOVESHORTCUT:
+            view_group_command(&desktop, command);
             break;
 
         case CMD_OPEN: case CMD_SHOW: case CMD_FIND: case CMD_COPY:
@@ -451,13 +495,22 @@ int maxview_main(sap_handle *h)
 
     apps_defaults(&programs);
     view_init(&desktop, &u);
+    desktop.save_settings = save_view_settings;
     pw_init(&u);
     desktop.apps = &programs;
     find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");
-    load_settings(&u);
+
+    bool have_groups = load_settings(&u);
+
     desktop.run = run;
 
-    /* The host's windows for the desktop's two, with the saved state loaded (D253). */
+    /* A window per program group, then the host's windows for all of them (D253). */
+    view_groups_open(&desktop);
+
+    /* The first start's groups are written at once, as Windows 3's Program Manager wrote its own: no save
+     * command is needed, and every change to the groups saves them (D402). */
+    if(!have_groups) save_settings(&u);
+
     view_windows_open(&desktop);
     view_desktop_open(&desktop);
 
@@ -466,6 +519,7 @@ int maxview_main(sap_handle *h)
     if(!build_menu_tree(h))
         sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_MENU), MV_STR(MV_STR_BTN_OK), 0);
 
+    menu_sync_tree_item();
     view_draw(&desktop);
 
     /* The main event loop (D404): one wait for every event, and a switch on its kind. Menu picks arrive as
@@ -513,6 +567,10 @@ int maxview_main(sap_handle *h)
             default:
                 break;
         }
+
+        /* The host draws the pull-downs from this tree as it opens them, so the labels that depend on the
+         * desktop's state are synced after every event. */
+        menu_sync_tree_item();
     }
 
     surface_close(&the_surface);

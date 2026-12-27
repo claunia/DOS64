@@ -741,6 +741,8 @@ diskettes, and the disk security that LOGIN uses.
 |COMMAND.COM |The prompt, with a preview of it, and every setting of COMMAND.INI.
 |Start-up |Loading the saved sound volumes and joystick calibrations, and starting MAXVIEW, the graphical shell, when
 DOS64 starts.
+|Sapphire |Sapphire's display scale, from automatic to four display pixels per Sapphire pixel. The Control Panel's
+Display category offers the same setting and the resolution.
 |Review |The changes.
 |===
 

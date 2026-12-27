@@ -18,14 +18,15 @@
  */
 /**
  * @file settings.h
- * @brief MAXVIEW.INI: the preferences, the windows, the programs list and the colour sets, in the layout of
- *        ViewMAX's VIEWMAX.INI.
+ * @brief MAXVIEW.INI: the preferences, the windows, the programs list, the program groups and the colour
+ *        sets, in the layout of ViewMAX's VIEWMAX.INI.
  */
 
 #ifndef MAXVIEW_SETTINGS_H
 #define MAXVIEW_SETTINGS_H
 
 #include "apps.h"
+#include "groups.h"
 #include "view.h"
 
 #ifdef __cplusplus
@@ -39,9 +40,11 @@ extern "C"
         view_prefs   prefs;
         bool         click_menus;
         bool         have_windows;  ///< The file gave the windows.
+        bool         have_groups;   ///< The file gave [GroupN] sections.
         int          nwindows;      ///< How many of windows[] the file gave.
         view_state   windows[VIEW_MAX_WINDOWS];
         app_list    *apps;     ///< Replaced when the file has a [Programs] section.
+        group_list  *groups;   ///< Replaced when the file has [GroupN] sections.
     } settings;
 
     /** Reads MAXVIEW.INI's @p text into @p s, which keeps what the file does not give. */

@@ -186,4 +186,101 @@ TEST(MaxviewSettingsWindows, NoWindowSectionsMeansNoWindowsWritten)
     EXPECT_EQ(std::string(text, length).find("[Window"), std::string::npos);
 }
 
+TEST(MaxviewSettingsWindows, ReadsGroupSectionsReplacingTheFirstStartOnes)
+{
+    const char ini[] = "[Group1]\r\n"
+                       "Name=Main\r\n"
+                       "Shortcut1=Control Panel|C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\n"
+                       "\r\n"
+                       "[Group2]\r\n"
+                       "Name=Accessories\r\n"
+                       "Shortcut1=Calculator|C:\\DOS64\\SAPPHIRE\\CALC.ACC\r\n"
+                       "Shortcut2=Clock|C:\\DOS64\\SAPPHIRE\\CLOCK.ACC\r\n";
+
+    group_list groups{};
+
+    /* The first-start groups are there before the read, as view_init leaves them. */
+    groups.count = 2;
+    snprintf(groups.list[0].name, sizeof(groups.list[0].name), "Main");
+    snprintf(groups.list[1].name, sizeof(groups.list[1].name), "Accessories");
+
+    settings s{};
+    s.groups = &groups;
+
+    settings_read(ini, sizeof(ini) - 1, &s);
+
+    EXPECT_TRUE(s.have_groups);
+    ASSERT_EQ(groups.count, 2);
+    EXPECT_STREQ(groups.list[0].name, "Main");
+    ASSERT_EQ(groups.list[0].count, 1);
+    EXPECT_STREQ(groups.list[0].shortcut[0].label, "Control Panel");
+    EXPECT_STREQ(groups.list[0].shortcut[0].command, "C:\\DOS64\\SAPPHIRE\\CPANEL.APP");
+    EXPECT_STREQ(groups.list[1].name, "Accessories");
+    ASSERT_EQ(groups.list[1].count, 2);
+    EXPECT_STREQ(groups.list[1].shortcut[1].label, "Clock");
+}
+
+TEST(MaxviewSettingsWindows, NoGroupSectionsKeepsWhatIsThere)
+{
+    const char ini[] = "[Prefs]\r\nConfirmDeletes=1\r\n";
+
+    group_list groups{};
+
+    groups.count = 1;
+    snprintf(groups.list[0].name, sizeof(groups.list[0].name), "Main");
+
+    settings s{};
+    s.groups = &groups;
+
+    settings_read(ini, sizeof(ini) - 1, &s);
+
+    EXPECT_FALSE(s.have_groups);
+    ASSERT_EQ(groups.count, 1);
+    EXPECT_STREQ(groups.list[0].name, "Main");
+}
+
+TEST(MaxviewSettingsWindows, WritesGroupsAndReadsThemBack)
+{
+    group_list groups{};
+
+    groups.count = 2;
+    snprintf(groups.list[0].name, sizeof(groups.list[0].name), "Main");
+    groups_add_shortcut(&groups.list[0], "Control Panel", "C:\\DOS64\\SAPPHIRE\\CPANEL.APP");
+    snprintf(groups.list[1].name, sizeof(groups.list[1].name), "Accessories");
+    groups_add_shortcut(&groups.list[1], "Calculator", "C:\\DOS64\\SAPPHIRE\\CALC.ACC");
+    groups_add_shortcut(&groups.list[1], "Clock", "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+
+    settings s{};
+    s.groups = &groups;
+
+    static char text[65536];
+    size_t      length = settings_write(&s, text, sizeof(text));
+
+    ASSERT_GT(length, 0u);
+
+    std::string out(text, length);
+
+    EXPECT_NE(out.find("[Group1]\r\nName=Main\r\n"), std::string::npos);
+    EXPECT_NE(out.find("Shortcut1=Control Panel|C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\n"), std::string::npos);
+    EXPECT_NE(out.find("[Group2]\r\nName=Accessories\r\n"), std::string::npos);
+    EXPECT_NE(out.find("Shortcut2=Clock|C:\\DOS64\\SAPPHIRE\\CLOCK.ACC\r\n"), std::string::npos);
+
+    group_list back{};
+
+    settings r{};
+    r.groups = &back;
+
+    settings_read(text, length, &r);
+
+    ASSERT_EQ(back.count, 2);
+    EXPECT_STREQ(back.list[0].name, "Main");
+    ASSERT_EQ(back.list[0].count, 1);
+    EXPECT_STREQ(back.list[0].shortcut[0].label, "Control Panel");
+    EXPECT_STREQ(back.list[0].shortcut[0].command, "C:\\DOS64\\SAPPHIRE\\CPANEL.APP");
+    EXPECT_STREQ(back.list[1].name, "Accessories");
+    ASSERT_EQ(back.list[1].count, 2);
+    EXPECT_STREQ(back.list[1].shortcut[1].label, "Clock");
+    EXPECT_STREQ(back.list[1].shortcut[1].command, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+}
+
 }  // namespace

@@ -137,6 +137,13 @@ extern "C"
     /** A frame @p thickness pixels wide inside @p r. */
     void sap_draw_frame(sap_surface *s, sap_rect r, int thickness, sap_colour colour);
 
+    /** How far a window's or dialog's drop shadow reaches past its bottom and right edges (D435). */
+    #define SAP_SHADOW 4
+
+    /** A drop shadow: @p r's silhouette offset by (@p offset, @p offset), drawn only in the bands that fall
+     *  outside @p r — right and bottom — as a half dither of @p colour over what is beneath (D435). */
+    void sap_draw_shadow(sap_surface *s, sap_rect r, int offset, sap_colour colour);
+
     /** Fills @p r with a pattern, aligned to the surface so that neighbouring fills meet. */
     void sap_draw_pattern_fill(sap_surface *s, sap_rect r, const sap_pattern *pattern, sap_colour foreground,
                                sap_colour background);
@@ -171,6 +178,13 @@ extern "C"
     void sap_font_measure_ex(const sap_font *font, const char *text, size_t length, int *w, int *h,
                              const sap_text_attr *attr);
 
+    /** Advances a word wrap of @p text to @p width pixels in @p font (D420): sets @p off and @p len to the
+     *  next line's byte offset and length in @p text, @p pos past it, and returns true; returns false when
+     *  the text is exhausted. Lines break at spaces, a word wider than the line splits mid-word, and a
+     *  wrapped line's leading spaces are dropped. @p pos starts at 0. */
+    bool sap_text_wrap_next(const char *text, const sap_font *font, int width, size_t *pos, size_t *off,
+                            size_t *len);
+
     /** Draws a bitmap with its top left at @p x, @p y. */
     void sap_draw_bitmap(sap_surface *s, const sap_bitmap *b, int x, int y, sap_colour foreground,
                          sap_colour background);
@@ -189,8 +203,10 @@ extern "C"
     void sap_draw_save(const sap_surface *s, sap_rect r, void *buffer, int bytes_per_pixel);
     void sap_draw_restore(sap_surface *s, sap_rect r, const void *buffer, int bytes_per_pixel);
 
-    /** Draws a dotted line, every other pixel, as menus separate their groups. */
+    /** Draws a dotted line, every other pixel, as menus separate their groups and focus rectangles ring
+     *  a focused control's label. */
     void sap_draw_dotted_hline(sap_surface *s, int x, int y, int w, sap_colour colour);
+    void sap_draw_dotted_vline(sap_surface *s, int x, int y, int height, sap_colour colour);
 
     /** A filled disc and a circle of radius @p r around @p cx, @p cy, as radio buttons are drawn. */
     void sap_draw_disc(sap_surface *s, int cx, int cy, int r, sap_colour colour);

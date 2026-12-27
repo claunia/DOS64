@@ -1,0 +1,229 @@
+.topic CPANEL
+.title Control Panel
+CPANEL.APP is DOS64's control panel, a Sapphire program with a window
+of settings-category icons.
+
+SAPPHIRE C:\DOS64\SAPPHIRE\CPANEL.APP
+
+Start CPANEL with SAPPHIRE and its full path, as above. CPANEL.APP is in
+C:\DOS64\SAPPHIRE, beside MAXVIEW.APP. Sapphire runs it in a window of
+its own over the desktop.
+
+The main window presents the settings categories as icons. A click
+selects a category's icon. Double-click a category to open its dialog.
+
+Regional settings has Country, Code page and Keyboard tabs. The country
+lists the countries in COUNTRY.SYS and chooses its own code page when it
+changes. The code page lists that country's choices. The keyboard lists
+the layouts in KEYBOARD.SYS, or none for the US layout.
+
+OK saves the country and code page in CONFIG.SYS and the keyboard's KEYB
+command in AUTOEXEC.BAT, taking effect when DOS64 starts again. Cancel
+leaves both files unchanged. Saving keeps their old copies as CONFIG.BAK
+and AUTOEXEC.BAK.
+
+Time has five tabs. Area and Zone choose the time zone from the zones in
+C:\DOS64\ZONEINFO, IANA's database, first by area and then by city; Other
+holds the zones of no area, as UTC and CET. Clock chooses whether the
+hardware clock holds local time, as DOS and Windows keep it, or UTC, as
+Linux and macOS do. Server chooses whether NTP sets the clock from a time
+server at start-up, and with /R keeps it in step; it needs a network card's
+driver loaded in CONFIG.SYS.
+
+Date/time shows the date and time DOS64 keeps now and lets you set them:
+edit the day, month, year, hour, minute or second fields and OK sets the
+clock at once, as the TIME and DATE commands do. Cancel leaves the clock
+running.
+
+OK saves the zone as TZ= in CONFIG.SYS (without a zone, no TZ=, and the
+zone is UTC), the clock as RTC=UTC when it holds UTC, and the time server
+as NTP in AUTOEXEC.BAT. Cancel leaves the files and the clock unchanged.
+
+System has nine tabs, one for each CONFIG.SYS directive: Ctrl+C chooses
+when BREAK checks for Ctrl+C; Disk cache and Open files give BUFFERS= and
+FILES=, empty for DOS64's own sizes; Computer name gives HOSTNAME=; Last
+drive chooses LASTDRIVE= from a list of letters; Num Lock chooses
+NUMLOCK=; Shell gives SHELL=; Switches checks SWITCHES=' /F, /N and /K;
+and Ignored offers to take out the DOS= and STACKS= lines DOS64 accepts
+and ignores, when CONFIG.SYS has them.
+
+OK validates every field and saves the changes in CONFIG.SYS, keeping the
+old copy as CONFIG.BAK; a setting left at its default has no line. Cancel
+leaves the file unchanged. Changes take effect when DOS64 starts again.
+
+Mouse has two tabs. Speed gives MOUSE='s sensitivities across, down and
+of the double-speed threshold, from 1 to 100, empty for 50. Acceleration
+chooses the profile: Normal adds nothing, and Moderate, Fast and Fastest
+speed the pointer up more the faster the mouse moves. OK saves MOUSE= in
+CONFIG.SYS with only the fields not left at their defaults; Cancel leaves
+the file unchanged.
+
+Energy gives POWERSAVE='s minutes without use, from 1 to 1440, after
+which DOS64 stops the disks' motors, turns the screen black, puts the
+computer to sleep, and switches it off. A time left empty is never, and a
+sleep time is refused when the computer cannot sleep. OK saves the line
+with only the times set; Cancel leaves the file unchanged.
+
+Loader has six tabs for LOADER.INI, on the EFI system partition. Log
+chooses where the start-up log goes: the serial port COM1, the screen,
+both, or nowhere. Logo chooses the start-up picture: DOS64's own
+C:\LOGO.SYS, none (logo=off), or another picture, whose path the Picture
+tab gives, a BMP on C: that must be there. Runtime chooses whether the
+firmware's runtime services are used or left alone (runtime=off). EDID
+chooses whether the display's EDIDs are written beside LOADER.INI at each
+start (edid=dump). USB quirks gives usb-storage.quirks= for disks that do
+not follow the standards, as Linux's gives them. The graphics mode is
+chosen in Display's Resolution tab.
+
+OK validates the picture and the quirks and saves the changes in
+LOADER.INI, keeping the old copy as LOADER.BAK; a setting left at its
+default has no line. Cancel leaves the file unchanged. Changes take
+effect when DOS64 starts again.
+
+Hardware has four tabs. Drivers lists the drivers in C:\DOS64 that
+declare the hardware they drive, each marked [X] when CONFIG.SYS loads
+it. The drivers that fit hardware found in the computer are offered
+marked, and a USB device's driver can be marked before the device is
+plugged in. Select a driver and Check / clear marks or unmarks it.
+NE2000 and WD8003 give an ISA network card's I/O port, IRQ and shared
+memory, which nothing can find, and their tabs are shown only while
+their driver is marked. TG3 chooses whether TG3.SYS's cards interrupt
+with MSI or with their interrupt line (/NOMSI).
+
+OK saves the marked drivers as DEVICE= lines in CONFIG.SYS, keeping the
+old copy as CONFIG.BAK. Cancel leaves the file unchanged. Changes take
+effect when DOS64 starts again.
+
+Network has a tab per card, up to four, for the cards whose drivers
+CONFIG.SYS loads. Each chooses DHCP, the default, or a fixed address
+with its subnet mask, router and DNS servers, saved as Protocol TCPIP
+sections of C:\DOS64\NET.CFG; when any card changes, every card gets a
+section of its own. Wi-Fi lists the networks a Wi-Fi card joins, in the
+order they are tried, with Add, Remove, Up and Down; the passphrase is
+shown as typed, which Sapphire's fields cannot hide, and is cleared as
+soon as the network is added. Client chooses whether CONFIG.SYS loads
+SMB.IFS, the network client, and Server whether AUTOEXEC.BAT starts
+SERVER, the file server.
+
+OK saves the changes in NET.CFG, CONFIG.SYS and AUTOEXEC.BAT, keeping
+the old copies as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK. Cancel leaves
+the files unchanged. Changes take effect when DOS64 starts again.
+
+Serial ports has a tab per port the kernel finds, COM1 to COM4, each
+with the port's speed, parity, data bits, stop bits, flow control and
+timeout, saved as a MODE COMn line of AUTOEXEC.BAT; the switches the
+tab does not ask for are kept. COM1's tab is not offered while the
+kernel's log writes to it: Loader's Log tab sends the log elsewhere.
+Agent chooses whether AUTOEXEC.BAT runs QEMUGA, QEMU's guest agent, on
+the virtio console port or on a serial port.
+
+OK saves the changes in AUTOEXEC.BAT, keeping the old copy as
+AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect
+when DOS64 starts again.
+
+Disks has seven tabs. File systems lists the file system drivers,
+the .IFS files in C:\DOS64, each marked [X] when CONFIG.SYS loads it
+with an IFS= line; the boot drive's driver stays marked. Protect
+chooses how UNDELETE keeps deleted files: none, the Delete Sentry,
+which hides them in each drive's \SENTRY for some days and up to a
+percentage of the drive, or the Delete Tracker, which only remembers
+where they were; the choice is saved in UNDELETE.INI and UNDELETE
+/LOAD is started from AUTOEXEC.BAT. Mirror chooses whether
+AUTOEXEC.BAT runs MIRROR, which saves the drives' system areas for
+UNFORMAT, and on which drives. XDF chooses whether AUTOEXEC.BAT runs
+XDF for XDF diskettes, offered only while the kernel finds a floppy
+drive. Security turns DR-DOS's disk security on or off, Master key
+asks the current Master Key, and Keys changes the Master and User
+Keys, each typed twice. The keys are shown as typed, which
+Sapphire's fields cannot hide, and are cleared as soon as OK passes
+validation.
+
+OK sets disk security's keys at once, before any file is written,
+and saves the other changes in CONFIG.SYS, AUTOEXEC.BAT and
+UNDELETE.INI, keeping the old copies as CONFIG.BAK, AUTOEXEC.BAK and
+UNDELETE.BAK. Cancel leaves the files and the keys unchanged. Other
+changes take effect when DOS64 starts again.
+
+VDM lists the VDM's settings, the ones VDM.INI sets marked *. The VDM
+runs DOS programs on an emulated PC, built on DOSBox Staging; a program
+may override the settings in its own NAME.INI or NAME.VDM beside it.
+Select a setting and Change opens its dialog: the choices it takes as a
+list, or a field for a free value, with Default setting it back to its
+default. What it does shows the setting's help and the selected choice's
+in an alert.
+
+OK saves the changed settings in C:\DOS64\VDM\VDM.INI, keeping the old
+copy as VDM.BAK; a setting set back to its default loses its line.
+Cancel leaves the file unchanged. Changes take effect the next time the
+VDM runs a program.
+
+COMMAND.COM has two tabs. Prompt holds the prompt COMMAND.COM shows
+before each command, typed with its $ codes, and a preview of what it
+makes with the computer's present directory, date and time. The preview
+follows the field when a button is pressed or a tab chosen, not on each
+key; escape sequences are left out of it, and $U shows nothing, Sapphire
+programs getting no environment. The codes list offers every $ code;
+Add code appends the selected one to the prompt. Empty is COMMAND.COM's
+own prompt.
+
+COMMAND.INI lists the directives every shell reads as it starts, in
+COMMAND.INI's global section, those the file gives marked *; 4DOS's
+4DOS.INI takes the same directives. Change opens a directive's dialog,
+with its choices as a list or a field for a free value, Default setting
+it back to its default and What it does showing its help.
+
+OK saves the prompt as PROMPT in AUTOEXEC.BAT, replacing a SET PROMPT=
+line, and the changed directives in COMMAND.INI, keeping the old copies
+as AUTOEXEC.BAK and COMMAND.BAK; a directive set back to its default
+loses its line. Cancel leaves the files unchanged. Changes take effect
+when a shell starts again.
+
+Start-up has three tabs. Sound volumes chooses whether AUTOEXEC.BAT
+runs MIXER /LOAD, which sets the sound cards' volumes and devices from
+\DOS64\MIXER.INI, where MIXER's F2 saves them; every card starts at a
+volume of 80 without it. The tab is offered only while a sound card's
+driver is loaded, chosen in Hardware. Joystick calibrations chooses
+whether AUTOEXEC.BAT runs JOYSTICK /LOAD, which sets the saved
+calibrations from \DOS64\JOYSTICK.INI. Sapphire chooses whether
+AUTOEXEC.BAT starts Sapphire, DOS64's graphical environment: SAPPHIRE,
+with MAXVIEW's desktop besides any program it is given, on a VGA
+display. Sapphire stays until it is left, so its line is always moved
+to the file's last line, keeping the line as it was written; a legacy
+MAXVIEW line counts as Sapphire's.
+
+OK saves the choices in AUTOEXEC.BAT, keeping the old copy as
+AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect
+when DOS64 starts again.
+
+Screen has tabs for the console's text mode and ANSI.SYS. The text mode
+offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
+AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
+tab chooses whether CONFIG.SYS loads the driver for terminal colours and
+cursor moves. OK saves the changes; Cancel leaves the files unchanged.
+
+The Preset tab chooses a built-in colour scheme. The other three tabs
+edit the theme's seventeen colours as six hex digits, RRGGBB; changing
+one makes the theme custom. The tabs switch between the preset and the
+colour groups without changing the system theme.
+
+OK applies the theme to every open Sapphire program at once and saves
+it in SAPPHIRE.INI. Cancel leaves the theme unchanged. Help explains
+the category.
+
+Display has two tabs. Scale gives the display pixels each Sapphire
+pixel uses. Automatic (0) chooses the scale from the display's size and
+its EDID; the other choices use that many pixels directly. A change
+takes effect the next time SAPPHIRE starts: end its programs and start
+it again.
+
+Resolution chooses the graphics mode the loader uses before DOS64
+starts. Keep the firmware's mode uses the display's usual mode. Any
+other choice asks the loader for the closest mode it offers. A full
+reboot is required; OK does not reboot the computer. An unsupported
+mode can leave the display blank. If that happens, start another
+system and remove resolution= from \EFI\DOS64\LOADER.INI.
+
+OK saves Display's choices; Cancel leaves them unchanged. Saving an
+existing LOADER.INI keeps its old copy as LOADER.BAK beside it.
+
+Related: <SAPPHIRE>, <MAXVIEW>, <CONFIGURE>

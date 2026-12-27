@@ -21,7 +21,7 @@
  * @brief Sapphire's Clock accessory (CLOCK.ACC): a standalone Sapphire program with the ViewMAX clock's face, alarm
  *        and date setting (D343).
  *
- * The clock draws itself on the Sapphire screen with sap_draw_* calls and runs its own event loop with
+ * The clock draws itself in a Sapphire window with sap_draw_* calls and runs its own event loop with
  * sap_event_wait. SAPPHIRE.EXE loads it at startup and offers it in every program's menu (D343); run alone, it is a
  * normal Sapphire program.
  */
@@ -30,16 +30,18 @@
 #include <string.h>
 
 #include <dos64.h>
-#include <sapphire/sapphire.h>
 #include <sapphire/control.h>
 #include <sapphire/draw.h>
+#include <sapphire/sapphire.h>
+#include <sapphire/theme.h>
+#include <sapphire/window.h>
 
 #include "clockface.h"
 
-/* ----- Layout. */
+/* ----- Layout, without the old self-drawn title (D402). */
 
 #define CLOCK_W  240
-#define CLOCK_H  120
+#define CLOCK_H  98
 
 #define MODE_W   24
 #define NOTE_W   24
@@ -59,9 +61,11 @@
 
 static sap_handle  *the_sap;
 static sap_surface *the_screen;
+static sap_window  *the_window;
+static sap_rect     window_rect;
 static int          line_h = 16;  ///< The system font's line height, queried at startup (D269).
 static int          origin_x, origin_y;
-static int          screen_w, screen_h;
+static int          screen_w;
 
 static face_time current_time;
 static face_time alarm_time = {1980, 1, 1, 0, 0};
@@ -133,70 +137,87 @@ static face_time shown_time(void)
 
 /* ----- Drawing. */
 
+/** The window's content in desktop coordinates, and the fixed layout's origin centred in it. */
+static bool content_area(sap_rect *content)
+{
+    sap_rect c = sap_window_content(the_sap, the_window);
+
+    if(c.w <= 0 || c.h <= 0) return false;
+
+    *content = (sap_rect){window_rect.x + c.x, window_rect.y + c.y, c.w, c.h};
+    origin_x = content->x + (content->w > CLOCK_W ? (content->w - CLOCK_W) / 2 : 0);
+    origin_y = content->y + (content->h > CLOCK_H ? (content->h - CLOCK_H) / 2 : 0);
+    return true;
+}
+
 static void draw_clock(void)
 {
-    sap_handle  *h = the_sap;
-    sap_surface *s = the_screen;
-    char         time_str[16], date_str[16];
-    int          at[FACE_FIELDS][2];
-    face_time    ft = shown_time();
+    sap_handle      *h     = the_sap;
+    sap_surface     *s     = the_screen;
+    const sap_theme *theme = sap_theme_get(h);
+    sap_rect         content;
+    char             time_str[16], date_str[16];
+    int              at[FACE_FIELDS][2];
+    face_time        ft = shown_time();
+
+    if(!theme || !content_area(&content)) return;
 
     face_text(&ft, time_str, date_str, at);
 
     int cx = origin_x;
     int cy = origin_y;
 
-    /* The clock's body. */
-    sap_draw_fill(h, s, (sap_rect){cx, cy, CLOCK_W, CLOCK_H}, SAP_LIGHT_BLUE);
-    sap_draw_frame(h, s, (sap_rect){cx, cy, CLOCK_W, CLOCK_H}, 2, SAP_BLACK);
+    sap_draw_set_window(h, the_window);
+    sap_draw_fill(h, s, content, theme->paper);
 
-    /* The title. */
-    sap_draw_fill(h, s, (sap_rect){cx + 2, cy + 2, CLOCK_W - 4, 20}, SAP_BLUE);
-    sap_draw_text(h, s, NULL, cx + 8, cy + 2 + (20 - line_h) / 2, "Clock", 5, SAP_WHITE, SAP_BLUE);
+    /* The clock's body; the host draws the window's frame and title. */
+    sap_rect body = {cx, cy, CLOCK_W, CLOCK_H};
+    sap_draw_fill(h, s, body, theme->face_bg);
+    sap_draw_frame(h, s, body, 1, theme->text);
 
-    int content_y = cy + 30;
-    int content_h = CLOCK_H - 40;
+    int content_y = cy + 8;
+    int content_h = CLOCK_H - 18;
 
     /* The mode box: C for the clock, A for the alarm. */
     sap_rect mode = {cx + 8, content_y, MODE_W, 20};
-    sap_draw_fill(h, s, mode, SAP_WHITE);
-    sap_draw_frame(h, s, mode, 1, SAP_BLACK);
+    sap_draw_fill(h, s, mode, theme->paper);
+    sap_draw_frame(h, s, mode, 1, theme->text);
     int mw = 0;
     sap_draw_text_measure(h, NULL, alarm_mode ? "A" : "C", 1, &mw, NULL);
     sap_draw_text(h, s, NULL, mode.x + (MODE_W - mw) / 2, mode.y + (20 - line_h) / 2, alarm_mode ? "A" : "C", 1,
-                  SAP_BLACK, SAP_WHITE);
+                  theme->text, theme->paper);
 
     /* The time. */
     sap_rect time_r = {cx + 8 + MODE_W + 4, content_y, CLOCK_W - 16 - MODE_W - NOTE_W - 8, 20};
-    sap_draw_fill(h, s, time_r, SAP_LIGHT_GREEN);
-    sap_draw_frame(h, s, time_r, 1, SAP_BLACK);
+    sap_draw_fill(h, s, time_r, theme->face_fg);
+    sap_draw_frame(h, s, time_r, 1, theme->text);
     int tw = 0;
     sap_draw_text_measure(h, NULL, time_str, strlen(time_str), &tw, NULL);
-    sap_draw_text(h, s, NULL, time_r.x + (time_r.w - tw) / 2, time_r.y + (20 - line_h) / 2, time_str,
-                  strlen(time_str), SAP_BLACK, SAP_LIGHT_GREEN);
+    sap_draw_text(h, s, NULL, time_r.x + (time_r.w - tw) / 2, time_r.y + (20 - line_h) / 2, time_str, strlen(time_str),
+                  theme->text, theme->face_fg);
 
     /* The alarm note: an eighth note, dimmed while the alarm is off. */
     sap_rect note = {cx + CLOCK_W - 8 - NOTE_W, content_y, NOTE_W, 20};
-    sap_draw_fill(h, s, note, SAP_WHITE);
-    sap_draw_frame(h, s, note, 1, SAP_BLACK);
-    sap_draw_vline(h, s, note.x + 14, note.y + 3, 12, SAP_BLACK);
-    sap_draw_pixel(h, s, note.x + 15, note.y + 4, SAP_BLACK);
-    sap_draw_pixel(h, s, note.x + 16, note.y + 5, SAP_BLACK);
-    sap_draw_disc(h, s, note.x + 10, note.y + 15, 3, SAP_BLACK);
+    sap_draw_fill(h, s, note, theme->paper);
+    sap_draw_frame(h, s, note, 1, theme->text);
+    sap_draw_vline(h, s, note.x + 14, note.y + 3, 12, theme->text);
+    sap_draw_pixel(h, s, note.x + 15, note.y + 4, theme->text);
+    sap_draw_pixel(h, s, note.x + 16, note.y + 5, theme->text);
+    sap_draw_disc(h, s, note.x + 10, note.y + 15, 3, theme->text);
 
     if(!alarm_on)
         for(int y = note.y + 1; y < note.y + note.h - 1; y++)
             for(int x = note.x + 1; x < note.x + note.w - 1; x++)
-                if((x + y) & 1) sap_draw_pixel(h, s, x, y, SAP_WHITE);
+                if((x + y) & 1) sap_draw_pixel(h, s, x, y, theme->paper);
 
     /* The date. */
     sap_rect date = {cx + 8, content_y + 26, CLOCK_W - 16, content_h - 30};
-    sap_draw_fill(h, s, date, SAP_LIGHT_CYAN);
-    sap_draw_frame(h, s, date, 1, SAP_BLACK);
+    sap_draw_fill(h, s, date, theme->paper);
+    sap_draw_frame(h, s, date, 1, theme->text);
     int dw = 0;
     sap_draw_text_measure(h, NULL, date_str, strlen(date_str), &dw, NULL);
     sap_draw_text(h, s, NULL, date.x + (date.w - dw) / 2, date.y + (date.h - line_h) / 2, date_str, strlen(date_str),
-                  SAP_BLACK, SAP_LIGHT_CYAN);
+                  theme->text, theme->paper);
 
     /* The field highlight. */
     if(field != FACE_NONE)
@@ -213,7 +234,8 @@ static void draw_clock(void)
         sap_draw_invert(h, s, fr);
     }
 
-    sap_draw_flush(h, (sap_rect){cx, cy, CLOCK_W, CLOCK_H});
+    sap_draw_flush(h, content);
+    sap_draw_clear_window(h);
 }
 
 /* ----- Event handling. */
@@ -299,18 +321,36 @@ int app_main(const sap_host_api *api)
     /* The system font's line height; text uses the default font, never an uploaded one (D269). */
     sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
 
-    screen_w = 640;
-    screen_h = 480;
-    origin_x = (screen_w - CLOCK_W) / 2;
-    origin_y = (screen_h - CLOCK_H) / 2;
+    /* Centre the clock's window on the desktop. The host's frame and title take 20 pixels vertically and two
+     * horizontally (D402). */
+    sap_rect desktop = sap_desktop_rect(h);
+
+    if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
+
+    screen_w = desktop.w;
+    int w = CLOCK_W + 2, hgt = CLOCK_H + 20;
+
+    if(w > desktop.w) w = desktop.w;
+    if(hgt > desktop.h) hgt = desktop.h;
+
+    window_rect = (sap_rect){desktop.x + (desktop.w - w) / 2, desktop.y + (desktop.h - hgt) / 2, w, hgt};
+    the_window  = sap_window_create(h, window_rect, "Clock");
+
+    if(!the_window)
+    {
+        sap_exit(h);
+        return 1;
+    }
 
     current_time = now();
     field        = FACE_NONE;
     build_menu();
     sap_menu_bar_set(h, &menu_root);
+    sap_window_show(h, the_window, true);
 
-    sap_draw_fill(h, the_screen, (sap_rect){0, 0, screen_w, screen_h}, SAP_CYAN);
     draw_clock();
+
+    bool mouse_down = false;
 
     for(bool running = true; running;)
     {
@@ -366,31 +406,54 @@ int app_main(const sap_host_api *api)
                 break;
 
             case SAP_EVENT_MOUSE:
-                if(e.buttons & SAP_MOUSE_LEFT)
-                {
-                    int cx = origin_x;
-                    int cy = origin_y + 30;
+            {
+                bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
 
-                    /* Mode box: toggle alarm mode. */
-                    if(e.x >= cx + 8 && e.x < cx + 8 + MODE_W && e.y >= cy && e.y < cy + 20)
+                if(e.window == the_window && down && !mouse_down)
+                {
+                    sap_rect content;
+
+                    if(content_area(&content) && sap_rect_contains(content, e.x, e.y))
                     {
-                        alarm_mode = !alarm_mode;
-                        typed      = -1;
-                        if(alarm_mode) alarm_time.hour = alarm_time.minute = 0;
-                        draw_clock();
-                    }
-                    /* Note box: toggle alarm. */
-                    else if(e.x >= cx + CLOCK_W - 8 - NOTE_W && e.x < cx + CLOCK_W - 8 && e.y >= cy &&
-                            e.y < cy + 20)
-                    {
-                        alarm_on = !alarm_on;
-                        draw_clock();
+                        int cx = origin_x;
+                        int cy = origin_y + 8;
+
+                        /* Mode box: toggle alarm mode. */
+                        if(e.x >= cx + 8 && e.x < cx + 8 + MODE_W && e.y >= cy && e.y < cy + 20)
+                        {
+                            alarm_mode = !alarm_mode;
+                            typed      = -1;
+                            if(alarm_mode) alarm_time.hour = alarm_time.minute = 0;
+                            draw_clock();
+                        }
+                        /* Note box: toggle alarm. */
+                        else if(e.x >= cx + CLOCK_W - 8 - NOTE_W && e.x < cx + CLOCK_W - 8 && e.y >= cy &&
+                                e.y < cy + 20)
+                        {
+                            alarm_on = !alarm_on;
+                            draw_clock();
+                        }
                     }
                 }
+
+                mouse_down = down;
+                break;
+            }
+
+            case SAP_EVENT_MOVED:
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_TOPPED:
+                if(e.window == the_window && e.rect.w > 0 && e.rect.h > 0) window_rect = e.rect;
+
+                draw_clock();
                 break;
 
             case SAP_EVENT_REDRAW:
                 draw_clock();
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == the_window) running = false;
                 break;
 
             default:
@@ -398,6 +461,7 @@ int app_main(const sap_host_api *api)
         }
     }
 
+    sap_window_destroy(h, the_window);
     sap_exit(h);
     return 0;
 }

@@ -190,5 +190,5 @@ TEST(SvgTest, EveryMaxviewIconIsDrawn)
         EXPECT_GT(opaque, 32 * 32 / 5) << entry.path();
     }
 
-    EXPECT_EQ(icons, 78);
+    EXPECT_EQ(icons, 80);
 }

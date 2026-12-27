@@ -176,6 +176,27 @@ extern "C"
     void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h);
     void host_draw_save_free(host_program *p, void *save);
 
+    /* ----- The mouse pointer (D066). */
+
+#define POINTER_SHAPE_ARROW     0 ///< The arrow.
+#define POINTER_SHAPE_HAND      1 ///< The hand with the index finger pointing up: a hyperlink, a drag.
+#define POINTER_SHAPE_FORBIDDEN 2 ///< The forbidden signal: a movement that cannot be done.
+#define POINTER_SHAPE_STOP      3 ///< The palm stop signal: stopping an action in progress.
+
+    /** Draws the pointer at the mouse's display position @p mx, @p my, putting back what its last position
+     *  covered. Called on every input poll, so the pointer follows the mouse and survives repaints. */
+    void host_pointer_refresh(host_program *p, int mx, int my);
+
+    /** Chooses one of the pointer's standardized shapes, a POINTER_SHAPE_* id, and draws it at once. The shape
+     *  lasts until another pointer call or until the program ends, when the arrow comes back (D410). */
+    void host_pointer_shape(host_program *p, int shape);
+
+    /** Sets the pointer to the program's own cursor: @p masks are 16 rows of the screen mask then 16 of the
+     *  cursor mask, read in the program's memory (D403), and (@p hot_x, @p hot_y) the hot spot in mask pixels,
+     *  each 0 to 15. The host copies the masks; the cursor lasts until another pointer call or until the
+     *  program ends, when the arrow comes back (D410). */
+    void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks);
+
     /* ----- Fonts. */
 
     void *host_font_upload(host_program *p, int height, const uint8_t *glyphs);
@@ -269,8 +290,8 @@ extern "C"
 
     /* ----- Accessories (D343). */
 
-    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did.
-     *  The same as host_exec_wait() with a full path. */
+    /** Runs an accessory .ACC by path as its own coroutine, without waiting for it, as host_exec() does
+     *  (D423). The same as host_exec() with a full path. */
     void host_run_accessory(host_program *p, const char *path);
 
     /* ----- Starting a program from a program (D402). */
@@ -279,11 +300,16 @@ extern "C"
      *  (no drive, no backslash) resolves in the caller's Sapphire directory. Returns 0 when started. */
     int host_exec(host_program *p, const char *path);
 
-    /** Starts the Sapphire program at @p path as its own coroutine and waits for it on this one, as the
-     *  accessory shortcuts do: while this program is blocked, the router sends the events past it to the
-     *  new one (D253), so a windowless accessory that draws the whole screen still gets the keys. A bare
-     *  name resolves in the caller's Sapphire directory. Returns 0 when it ran, -1 when not started. */
+    /** Starts the Sapphire program at @p path as its own coroutine and waits for it on this one: while this
+     *  program is blocked, the router sends the events past it to the new one (D253). No in-tree caller has
+     *  used it since accessories went modeless (D423). A bare name resolves in the caller's Sapphire
+     *  directory. Returns 0 when it ran, -1 when not started. */
     int host_exec_wait(host_program *p, const char *path);
+
+    /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
+     *  event mode while it runs, so the program reads the type-ahead buffer and its Ctrl+C works as ever,
+     *  and takes the mode back after. Returns the program's exit code or a negated DOS64_E_* error. */
+    int64_t host_exec_dos(const char *path, const char *command_line);
 
     /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run at
      *  the command line does: the background and the window frames, the menu bar strip back, and every

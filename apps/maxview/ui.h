@@ -42,10 +42,11 @@ extern "C"
 #endif
 
 /** The system font's line height in Sapphire pixels, queried from the host at startup (D269). Text uses the
- *  system's default font, never an uploaded one; the menu bar's height is this plus a pixel above and below. */
+ *  system's default font, never an uploaded one; the menu bar's height is this plus the room the mnemonic
+ *  underline and the border take below the text (D427). */
 extern int ui_line_h;
 
-#define UI_MENU_HEIGHT (ui_line_h + 2)  ///< The menu bar's height, as the host derives it.
+#define UI_MENU_HEIGHT (ui_line_h + 5)  ///< The menu bar's height, as the host derives it.
 
     /** A pattern in two colours. */
     typedef struct
@@ -54,8 +55,8 @@ extern int ui_line_h;
         sap_colour  foreground, background;  ///< True colour, from the system theme.
     } ui_fill;
 
-    /** The colours and patterns things are drawn with: the system theme (D269), which the Color Schemes
-     *  dialog changes for the whole of DOS64, plus the dialog title bar MAXVIEW derives from it. */
+    /** The colours and patterns things are drawn with: the system theme (D269), read from the host whenever
+     *  the contents are drawn, plus the dialog title bar MAXVIEW derives from it. */
     typedef struct
     {
         sap_colour text, paper;        ///< Text, and the white of windows, menus and dialogs' insides.

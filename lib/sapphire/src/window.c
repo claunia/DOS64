@@ -26,8 +26,11 @@ struct sap_window
     sap_rect      r;
     char         *title;
     char         *info;
+    int           info_h;  ///< The information strip's height in pixels, its line wrapped (D420); 0 when
+                           ///< there is no line. The host keeps it current with the font and the width.
     bool          visible;
     bool          close, size;
+    bool          full, min;  ///< The maximize and minimize boxes, beside the close box (D407).
     bool          plain;  ///< No frame, title or bars: the program draws the whole rectangle (D402).
     bool          vbar, hbar;
     sap_scroll    v, h;
@@ -36,6 +39,10 @@ struct sap_window
     /* Zoom state (D402): the position and size before Alt+F5 maximised the window. */
     bool          zoomed;
     sap_rect      restore;
+
+    /* Iconified state (D407): the rectangle before the window hid into its icon at the desktop's corner. */
+    bool          iconified;
+    sap_rect      icon_restore;
 
     /* The program that owns the window, set by the host; the components never read it (D253). */
     void         *owner;
@@ -207,6 +214,16 @@ void sap_window_set_size(sap_window *w, bool size)
     if(w) w->size = size;
 }
 
+void sap_window_set_full(sap_window *w, bool full)
+{
+    if(w) w->full = full;
+}
+
+void sap_window_set_min(sap_window *w, bool min)
+{
+    if(w) w->min = min;
+}
+
 void sap_window_set_vscroll(sap_window *w, sap_scroll scroll)
 {
     if(w)
@@ -239,16 +256,25 @@ sap_rect sap_window_content(const sap_window *w)
         return r;
     }
 
+    /* An iconified window shows no content: the program cannot draw over its icon (D407). */
+    if(w->iconified) return r;
+
     /* As MAXVIEW's ui_window_content: the title bar above, the information line under it when there is one,
-     * the vertical scroll bar on the right when there is one, the horizontal one below. */
-    int top    = SAP_WIN_BORDER + SAP_WIN_TITLE + SAP_WIN_BORDER + (w->info ? SAP_WIN_BOX + 1 : 0);
+     * the vertical scroll bar on the right when there is one, the horizontal one below. The information
+     * strip's height is its line wrapped to the window's width (D420), which the host keeps in info_h; one
+     * line is assumed until it is first measured. */
+    int ih = w->info_h;
+
+    if(w->info && ih <= 0) ih = SAP_WIN_BOX;
+
+    int top    = SAP_WIN_BORDER_TL + SAP_WIN_TITLE + SAP_WIN_GAP + ih + (ih ? 1 : 0);
     int right  = w->vbar ? SAP_WIN_BOX : 0;
     int bottom = w->hbar ? SAP_WIN_BOX : 0;
 
-    r.x = SAP_WIN_BORDER;
+    r.x = SAP_WIN_BORDER_TL;
     r.y = top;
-    r.w = w->r.w - 2 * SAP_WIN_BORDER - right;
-    r.h = w->r.h - top - SAP_WIN_BORDER - bottom;
+    r.w = w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - right;
+    r.h = w->r.h - top - SAP_WIN_BORDER_BR - bottom;
 
     if(r.w < 0) r.w = 0;
     if(r.h < 0) r.h = 0;
@@ -256,12 +282,40 @@ sap_rect sap_window_content(const sap_window *w)
     return r;
 }
 
-/** The vertical scroll bar's track, between its arrows, in the window's coordinates. */
-static sap_rect vtrack(const sap_window *w)
+/** The height the information strip needs for @p w's line in @p font: the line word-wrapped to the
+ *  window's inner width, each wrapped line a font line high, with the strip's padding kept (D420). Returns
+ *  0 when the window has no information line. The host stores this in the window's info_h. */
+int sap_window_info_height(const sap_window *w, const sap_font *font)
 {
-    sap_rect c = sap_window_content(w);
+    if(!w || !w->info || !font) return 0;
 
-    return (sap_rect){c.x + c.w, c.y + SAP_WIN_BOX, SAP_WIN_BOX, c.h - 2 * SAP_WIN_BOX};
+    /* The text starts 2 pixels into the strip and keeps 2 pixels clear of its right edge. */
+    int width = w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - 4;
+
+    if(width < 1) width = 1;
+
+    int    lines = 0;
+    size_t pos = 0, off, len;
+
+    while(sap_text_wrap_next(w->info, font, width, &pos, &off, &len)) lines++;
+
+    if(lines < 1) lines = 1;
+
+    int pad = SAP_WIN_BOX - font->height;
+
+    if(pad < 0) pad = 0;
+
+    return lines * font->height + pad;
+}
+
+/** Recomputes the window's information strip height for @p font and its current width (D420), storing it
+ *  in info_h for sap_window_content(). The host calls this whenever the line, the width or the font can
+ *  have changed, before the repaint that broadcasts the redraw. */
+void sap_window_rewrap(sap_window *w, const sap_font *font)
+{
+    if(!w) return;
+
+    w->info_h = sap_window_info_height(w, font);
 }
 
 /** The horizontal scroll bar's track, between its arrows, in the window's coordinates. */
@@ -281,14 +335,38 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     if(wx < 0 || wy < 0 || wx >= w->r.w || wy >= w->r.h) return SAP_PART_NONE;
 
+    /* An iconified window is all icon: a press anywhere on it works its minimize box (D407). */
+    if(w->iconified) return SAP_PART_MINIMIZE;
+
     /* A plain window has no parts: its whole rectangle is content. */
     if(w->plain) return SAP_PART_CONTENT;
 
-    sap_rect title = {SAP_WIN_BORDER, SAP_WIN_BORDER, w->r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
+    sap_rect title = {SAP_WIN_BORDER_TL, SAP_WIN_BORDER_TL,
+                      w->r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, SAP_WIN_TITLE};
 
     if(wx >= title.x && wy >= title.y && wx < title.x + title.w && wy < title.y + title.h)
     {
-        if(w->close && wx < title.x + SAP_WIN_BOX) return SAP_PART_CLOSE;
+        /* The boxes beside the close box pack left to right, each only when it is shown (D407). */
+        int bx = title.x;
+
+        if(w->close)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_CLOSE;
+            bx += SAP_WIN_BOX;
+        }
+
+        if(w->full)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_FULL;
+            bx += SAP_WIN_BOX;
+        }
+
+        if(w->min)
+        {
+            if(wx < bx + SAP_WIN_BOX) return SAP_PART_MINIMIZE;
+            bx += SAP_WIN_BOX;
+        }
+
         if(w->size && wx >= title.x + title.w - SAP_WIN_BOX) return SAP_PART_SIZE;
 
         return SAP_PART_TITLE;
@@ -296,24 +374,16 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     sap_rect c = sap_window_content(w);
 
-    if(w->info && wy < c.y + SAP_WIN_BORDER) return SAP_PART_INFO;
+    if(w->info && wy < c.y + SAP_WIN_GAP) return SAP_PART_INFO;
 
     if(wx >= c.x && wy >= c.y && wx < c.x + c.w && wy < c.y + c.h) return SAP_PART_CONTENT;
 
     if(w->vbar && wx >= c.x + c.w && wy >= c.y && wy < c.y + c.h)
     {
-        sap_rect t = vtrack(w);
-        int      start, length;
+        /* The bar beside the content, in the window's coordinates (D430). */
+        sap_rect bar = {c.x + c.w, c.y, SAP_WIN_BOX, c.h};
 
-        if(wy < t.y) return SAP_PART_UP;
-        if(wy >= t.y + t.h) return SAP_PART_DOWN;
-
-        sap_window_slider(t.h, w->v, &start, &length);
-
-        if(wy < t.y + start) return SAP_PART_PAGE_UP;
-        if(wy >= t.y + start + length) return SAP_PART_PAGE_DOWN;
-
-        return SAP_PART_VSLIDER;
+        return sap_vscrollbar_part_at(bar, w->v, wy);
     }
 
     if(w->hbar && wy >= c.y + c.h && wx >= c.x && wx < c.x + c.w)
@@ -398,6 +468,26 @@ int sap_scroll_step(sap_scroll s, sap_window_part part)
     return first;
 }
 
+sap_window_part sap_vscrollbar_part_at(sap_rect bar, sap_scroll s, int y)
+{
+    if(y < bar.y + bar.w) return SAP_PART_UP;
+    if(y >= bar.y + bar.h - bar.w) return SAP_PART_DOWN;
+
+    /* The track, between the arrows. */
+    int track_h = bar.h - 2 * bar.w;
+    if(track_h < 0) track_h = 0;
+
+    int ty = y - (bar.y + bar.w);
+    int start, length;
+
+    sap_window_slider(track_h, s, &start, &length);
+
+    if(ty < start) return SAP_PART_PAGE_UP;
+    if(ty >= start + length) return SAP_PART_PAGE_DOWN;
+
+    return SAP_PART_VSLIDER;
+}
+
 /* ----- Window manager (D402). */
 
 sap_window *sap_window_at(int x, int y)
@@ -445,7 +535,7 @@ bool sap_window_is_visible(const sap_window *w)
 /** Toggles a window between its own size and the whole desktop (D402). */
 void sap_window_zoom(sap_window *w)
 {
-    if(!w) return;
+    if(!w || w->iconified) return;  /* An icon has no size to toggle (D407). */
 
     if(w->zoomed)
     {
@@ -458,6 +548,50 @@ void sap_window_zoom(sap_window *w)
         w->r = desktop;
         w->zoomed = true;
     }
+}
+
+/** Hides a window into its icon at @p icon (D407): saves its rectangle, moves it to the icon's and marks it
+ *  iconified. The window stays visible and in the z-order, so the host's routing, owner checks and covering
+ *  all treat the icon as the window; its content is empty, so the program cannot draw over it. */
+void sap_window_iconify(sap_window *w, sap_rect icon)
+{
+    if(!w || w->iconified) return;
+
+    w->icon_restore = w->r;
+    w->r            = icon;
+    w->iconified    = true;
+}
+
+/** Brings an iconified window back to the rectangle it had before sap_window_iconify() (D407). */
+void sap_window_restore(sap_window *w)
+{
+    if(!w || !w->iconified) return;
+
+    w->r         = w->icon_restore;
+    w->iconified = false;
+}
+
+bool sap_window_is_iconified(const sap_window *w)
+{
+    return w && w->iconified;
+}
+
+/** The rectangle of the icon of slot @p slot at the desktop's bottom-right corner (D407): slot 0 in the
+ *  corner, the next slots to its left along the bottom edge, wrapping up into rows above when a row is
+ *  full. @p size is the icon's side, @p gap the space between icons, @p margin the space to the edges. */
+sap_rect sap_icon_slot_rect(sap_rect desk, int slot, int size, int gap, int margin)
+{
+    if(slot < 0) slot = 0;
+
+    int per_row = (desk.w - 2 * margin + gap) / (size + gap);
+
+    if(per_row < 1) per_row = 1;
+
+    int row = slot / per_row;
+    int col = slot % per_row;
+
+    return (sap_rect){desk.x + desk.w - margin - size - col * (size + gap),
+                      desk.y + desk.h - margin - size - row * (size + gap), size, size};
 }
 
 bool sap_window_get_vscroll(const sap_window *w, sap_scroll *out)
@@ -507,55 +641,113 @@ static void draw_box(sap_surface *s, sap_rect r, const sap_theme *theme, bool pr
     sap_colour light = pressed ? theme->shadow : theme->highlight;
     sap_colour dark  = pressed ? theme->highlight : theme->shadow;
 
-    sap_draw_fill(s, r, theme->face_bg);
+    sap_draw_pattern_fill(s, r, &theme->face_pattern, theme->face_fg, theme->face_bg);
     sap_draw_hline(s, r.x, r.y, r.w, light);
     sap_draw_vline(s, r.x, r.y, r.h, light);
     sap_draw_hline(s, r.x, r.y + r.h - 1, r.w, dark);
     sap_draw_vline(s, r.x + r.w - 1, r.y, r.h, dark);
 }
 
-/** Draws a left-pointing arrow in a box. */
+/** Draws a left-pointing arrow in a box: the point at the left, the base at the right (D432). */
 static void draw_arrow_left(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_vline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+        /* Column i from the left: 1, 3, 5, 7 pixels tall, centered vertically. */
+        sap_draw_vline(s, cx - 3 + i, cy - i, 2 * i + 1, theme->text);
     }
 }
 
-/** Draws a right-pointing arrow in a box. */
+/** Draws a right-pointing arrow in a box: the base at the left, the point at the right (D432). */
 static void draw_arrow_right(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_vline(s, cx + i, cy - i, 2 * i + 1, theme->text);
+        int height = 2 * (3 - i) + 1;
+        sap_draw_vline(s, cx + i, cy - (3 - i), height, theme->text);
     }
 }
 
-/** Draws an up-pointing arrow in a box. */
+/** Draws an up-pointing arrow in a box: the point at the top, the base at the bottom (D432). */
 static void draw_arrow_up(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_hline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+        /* Row i from the top: 1, 3, 5, 7 pixels wide, centered horizontally. */
+        sap_draw_hline(s, cx - i, cy - 3 + i, 2 * i + 1, theme->text);
     }
 }
 
-/** Draws a down-pointing arrow in a box. */
+/** Draws a down-pointing arrow in a box: the base at the top, the point at the bottom (D432). */
 static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_hline(s, cx - i, cy + i, 2 * i + 1, theme->text);
+        int width = 2 * (3 - i) + 1;
+        sap_draw_hline(s, cx - (3 - i), cy + i, width, theme->text);
     }
+}
+
+/** Draws a vertical scroll bar in @p bar: the up and down arrow boxes, each @p bar.w square, the track
+ *  between them and the slider for @p scroll. Shared with the list boxes' own bar (D430). */
+void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll)
+{
+    /* The up arrow. */
+    sap_rect up = {bar.x, bar.y, bar.w, bar.w};
+    draw_box(s, up, theme, false);
+    draw_arrow_up(s, up, theme);
+
+    /* The down arrow. */
+    sap_rect down = {bar.x, bar.y + bar.h - bar.w, bar.w, bar.w};
+    draw_box(s, down, theme, false);
+    draw_arrow_down(s, down, theme);
+
+    /* The track and slider, between the arrows. */
+    sap_rect track = {bar.x, bar.y + bar.w, bar.w, bar.h - 2 * bar.w};
+    if(track.h < 0) track.h = 0;
+
+    sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+
+    int start, length;
+    sap_window_slider(track.h, scroll, &start, &length);
+
+    sap_rect slider = {track.x, track.y + start, track.w, length};
+    draw_box(s, slider, theme, false);
+}
+
+/** Draws a horizontal scroll bar in @p bar: the left and right arrow boxes, each @p bar.h square, the
+ *  track between them and the slider for @p scroll. The horizontal twin of sap_draw_vscrollbar() (D432). */
+void sap_draw_hscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll)
+{
+    /* The left arrow. */
+    sap_rect left = {bar.x, bar.y, bar.h, bar.h};
+    draw_box(s, left, theme, false);
+    draw_arrow_left(s, left, theme);
+
+    /* The right arrow. */
+    sap_rect right = {bar.x + bar.w - bar.h, bar.y, bar.h, bar.h};
+    draw_box(s, right, theme, false);
+    draw_arrow_right(s, right, theme);
+
+    /* The track and slider, between the arrows. */
+    sap_rect track = {bar.x + bar.h, bar.y, bar.w - 2 * bar.h, bar.h};
+    if(track.w < 0) track.w = 0;
+
+    sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+
+    int start, length;
+    sap_window_slider(track.w, scroll, &start, &length);
+
+    sap_rect slider = {track.x + start, track.y, length, track.h};
+    draw_box(s, slider, theme, false);
 }
 
 void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
@@ -563,25 +755,41 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 {
     if(!w || !w->visible) return;
 
+    /* An iconified window's icon is the host's to draw (D407). */
+    if(w->iconified) return;
+
     /* A plain window has no frame: the program draws its whole rectangle. */
     if(w->plain) return;
 
     sap_rect r = w->r;
 
-    /* The frame. */
-    sap_draw_frame(s, r, SAP_WIN_BORDER, theme->text);
+    /* The frame: a black outline all around, with the dark bezel inside it on the bottom and right edges
+     * only. A light bezel on the top and left read as a gap between the outline and the title bar, so
+     * those edges are just the outline (D435). */
+    sap_draw_frame(s, r, 1, theme->text);
+    sap_draw_fill(s, (sap_rect){r.x + 1, r.y + r.h - SAP_WIN_BORDER_BR, r.w - 2, SAP_WIN_BORDER_BR - 1},
+                  theme->shadow);
+    sap_draw_fill(s, (sap_rect){r.x + r.w - SAP_WIN_BORDER_BR, r.y + 1, SAP_WIN_BORDER_BR - 1, r.h - 2},
+                  theme->shadow);
 
     /* The title bar. */
-    sap_rect title = {r.x + SAP_WIN_BORDER, r.y + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
-    sap_colour title_bg = active ? theme->title_bg : theme->inactive_bg;
-    sap_colour title_fg = active ? theme->title_fg : theme->inactive_fg;
+    sap_rect title = {r.x + SAP_WIN_BORDER_TL, r.y + SAP_WIN_BORDER_TL,
+                      r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, SAP_WIN_TITLE};
+    const sap_pattern *title_pattern = active ? &theme->title_pattern : &theme->inactive_pattern;
+    sap_colour          title_fg     = active ? theme->title_fg : theme->inactive_fg;
+    sap_colour          title_bg     = active ? theme->title_bg : theme->inactive_bg;
 
-    sap_draw_fill(s, title, title_bg);
+    /* The bar is the theme's title fill, its pattern in its two colours as the desktop is; the fill's
+     * colours are the pattern's, not the text's, which is drawn in the theme's text colour over it. */
+    sap_draw_pattern_fill(s, title, title_pattern, title_fg, title_bg);
+
+    /* The boxes on the title bar pack left to right from the close box, each only when it is shown (D407). */
+    int bx = title.x;
 
     /* The close box. */
     if(w->close)
     {
-        sap_rect close = {title.x, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        sap_rect close = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
         draw_box(s, close, theme, false);
 
         /* An X. */
@@ -592,6 +800,42 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
             sap_draw_pixel(s, cx + i, cy + i, theme->text);
             sap_draw_pixel(s, cx + i, cy - i, theme->text);
         }
+
+        bx += SAP_WIN_BOX;
+    }
+
+    /* The maximize box: a square, doubled into a restore glyph when the window is zoomed (D407). */
+    if(w->full)
+    {
+        sap_rect full = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, full, theme, false);
+
+        int cx = full.x + SAP_WIN_BOX / 2, cy = full.y + SAP_WIN_TITLE / 2;
+
+        if(w->zoomed)
+        {
+            sap_draw_frame(s, (sap_rect){cx - 4, cy - 4, 7, 7}, 1, theme->text);
+            sap_draw_pattern_fill(s, (sap_rect){cx - 1, cy - 1, 7, 7}, &theme->face_pattern, theme->face_fg,
+                                  theme->face_bg);
+            sap_draw_frame(s, (sap_rect){cx - 1, cy - 1, 7, 7}, 1, theme->text);
+        }
+        else
+            sap_draw_frame(s, (sap_rect){cx - 3, cy - 3, 7, 7}, 1, theme->text);
+
+        bx += SAP_WIN_BOX;
+    }
+
+    /* The minimize box: a bar near the bottom (D407). */
+    if(w->min)
+    {
+        sap_rect min = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
+        draw_box(s, min, theme, false);
+
+        int cx = min.x + SAP_WIN_BOX / 2, cy = min.y + SAP_WIN_TITLE / 2;
+
+        sap_draw_hline(s, cx - 3, cy + 3, 7, theme->text);
+
+        bx += SAP_WIN_BOX;
     }
 
     /* The size box. */
@@ -605,28 +849,100 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
             sap_draw_pixel(s, size.x + SAP_WIN_BOX - 4 - i, size.y + SAP_WIN_TITLE - 4 - i, theme->text);
     }
 
-    /* The title text. */
+    /* The title text, clear of the boxes on both sides: centered in the space between them on a paper
+     *  box one line high, the text in the theme's text colour — black on white as ViewMAX 2 draws it
+     *  whatever the theme (D428). */
     if(w->title && font)
     {
-        int tx = title.x + (w->close ? SAP_WIN_BOX + 2 : 2);
-        int max_w = title.w - (w->close ? SAP_WIN_BOX + 2 : 2) - (w->size ? SAP_WIN_BOX + 2 : 2);
+        int avail_x = bx + 2;
+        int avail_w = title.w - (bx - title.x) - 2 - (w->size ? SAP_WIN_BOX + 2 : 2);
 
-        sap_surface_clip(s, (sap_rect){tx, title.y, max_w, title.h});
-        sap_draw_text(s, font, tx, title.y + (SAP_WIN_TITLE - font->height) / 2, w->title, strlen(w->title),
-                      title_fg, title_bg);
+        if(avail_w < 0) avail_w = 0;
+
+        int tw = 0;
+        sap_font_measure(font, w->title, strlen(w->title), &tw, NULL);
+
+        int box_w = tw + 16; /* 8 pixels of paper each side of the text, as ViewMAX 2 pads it */
+        if(box_w > avail_w) box_w = avail_w;
+
+        int box_x = avail_x + (avail_w - box_w) / 2;
+        int box_y = title.y + (SAP_WIN_TITLE - font->height) / 2;
+
+        if(box_y < title.y) box_y = title.y;
+
+        sap_surface_clip(s, (sap_rect){avail_x, title.y, avail_w, title.h});
+        sap_draw_fill(s, (sap_rect){box_x, box_y, box_w, font->height}, theme->paper);
+        sap_draw_text(s, font, box_x + (box_w - tw) / 2, box_y, w->title, strlen(w->title), theme->text,
+                      (sap_colour){0, 0, 0, 0});
         sap_surface_unclip(s);
     }
 
-    /* The information line. */
+    /* The information line, its text word-wrapped to the window's width (D420): the strip grows to hold
+     * the wrapped lines, and the content area below shrinks by the same (sap_window_content). */
     sap_rect c = sap_window_content(w);
+
+    /* The frame's interior: the gap, the separator and the information strip are clipped to it, so a window
+     *  too small for its title, information line and content cannot paint over its own frame (D435). */
+    sap_rect inner = {r.x + SAP_WIN_BORDER_TL, r.y + SAP_WIN_BORDER_TL,
+                      r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR,
+                      r.h - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR};
+
+    /* The rows the layout leaves between the title bar, the information strip and the content area are the
+     *  frame's to paint: left unpainted, stale pixels show through them as dotted lines cut in the middle
+     *  (D425). The row above the content area carries the dotted separator ViewMAX 2 draws across the top of
+     *  the contents, the full width of the content. The fill goes before the strip so the strip draws over
+     *  its own rows. */
+    if(c.h > 0)
+    {
+        sap_rect gap = sap_rect_intersect(
+            (sap_rect){r.x + SAP_WIN_BORDER_TL, title.y + title.h,
+                       r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR,
+                       c.y - SAP_WIN_BORDER_TL - SAP_WIN_TITLE},
+            inner);
+
+        if(gap.w > 0 && gap.h > 0) sap_draw_fill(s, gap, theme->paper);
+
+        sap_rect sep = sap_rect_intersect((sap_rect){r.x + c.x, r.y + c.y - 1, c.w, 1}, inner);
+
+        if(sep.w > 0 && sep.h > 0) sap_draw_dotted_hline(s, sep.x, sep.y, sep.w, theme->text);
+    }
 
     if(w->info && font)
     {
-        sap_rect info = {r.x + SAP_WIN_BORDER, title.y + title.h + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER,
-                         SAP_WIN_BOX};
-        sap_draw_fill(s, info, theme->info_bg);
-        sap_draw_text(s, font, info.x + 2, info.y + (SAP_WIN_BOX - font->height) / 2, w->info, strlen(w->info),
-                      theme->info_fg, theme->info_bg);
+        int h = sap_window_info_height(w, font);
+
+        sap_rect info = sap_rect_intersect(
+            (sap_rect){r.x + SAP_WIN_BORDER_TL, title.y + title.h + SAP_WIN_GAP,
+                       r.w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR, h},
+            inner);
+
+        sap_draw_pattern_fill(s, info, &theme->info_pattern, theme->info_fg, theme->info_bg);
+
+        int width = info.w - 4;
+
+        if(width < 1) width = 1;
+
+        int pad = SAP_WIN_BOX - font->height;
+
+        if(pad < 0) pad = 0;
+
+        /* The wrapped lines, vertically centered in the strip as one line was. */
+        int    ty  = info.y + pad / 2;
+        size_t pos = 0, off, len;
+        int    i   = 0;
+
+        /* Clipped to the strip, so the text never draws over the content below. */
+        sap_rect save = s->clip;
+        s->clip = sap_rect_intersect(info, save);
+
+        while(sap_text_wrap_next(w->info, font, width, &pos, &off, &len))
+        {
+            sap_draw_text(s, font, info.x + 2, ty + i * font->height, w->info + off, len, theme->text,
+                          (sap_colour){0, 0, 0, 0});
+            i++;
+        }
+
+        s->clip = save;
     }
 
     /* The vertical scroll bar. */
@@ -634,25 +950,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     {
         sap_rect bar = {r.x + c.x + c.w, r.y + c.y, SAP_WIN_BOX, c.h};
 
-        /* The up arrow. */
-        sap_rect up = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, up, theme, false);
-        draw_arrow_up(s, up, theme);
-
-        /* The down arrow. */
-        sap_rect down = {bar.x, bar.y + bar.h - SAP_WIN_BOX, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, down, theme, false);
-        draw_arrow_down(s, down, theme);
-
-        /* The track and slider. */
-        sap_rect track = vtrack(w);
-        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
-
-        int start, length;
-        sap_window_slider(track.h, w->v, &start, &length);
-
-        sap_rect slider = {track.x + r.x, track.y + r.y + start, track.w, length};
-        draw_box(s, slider, theme, false);
+        sap_draw_vscrollbar(s, bar, theme, w->v);
     }
 
     /* The horizontal scroll bar. */
@@ -660,25 +958,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     {
         sap_rect bar = {r.x + c.x, r.y + c.y + c.h, c.w, SAP_WIN_BOX};
 
-        /* The left arrow. */
-        sap_rect left = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, left, theme, false);
-        draw_arrow_left(s, left, theme);
-
-        /* The right arrow. */
-        sap_rect right = {bar.x + bar.w - SAP_WIN_BOX, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, right, theme, false);
-        draw_arrow_right(s, right, theme);
-
-        /* The track and slider. */
-        sap_rect track = htrack(w);
-        sap_draw_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h}, theme->track_bg);
-
-        int start, length;
-        sap_window_slider(track.w, w->h, &start, &length);
-
-        sap_rect slider = {track.x + r.x + start, track.y + r.y, length, track.h};
-        draw_box(s, slider, theme, false);
+        sap_draw_hscrollbar(s, bar, theme, w->h);
     }
 }
 

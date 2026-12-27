@@ -1,0 +1,44 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+The Display category's icon: a monitor's pixels and its resolution.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="frame" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbf9f1"/><stop offset="0.5" stop-color="#e2ddcd"/><stop offset="1" stop-color="#b7b19e"/></linearGradient>
+<linearGradient id="screen" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#2f6fd6"/><stop offset="0.55" stop-color="#1b2330"/><stop offset="1" stop-color="#06090d"/></linearGradient>
+<linearGradient id="pixel" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+</defs>
+<rect x="1.5" y="2.5" width="29" height="21" rx="2.4" fill="url(#frame)" stroke="#5a5546" stroke-width="1.1"/>
+<rect x="3.5" y="4.5" width="25" height="16" rx="1.3" fill="url(#screen)" stroke="#2a2d33" stroke-width="0.9"/>
+<path d="M4.8 5.7H27" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.3" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="url(#pixel)" stroke="#b8dcff" stroke-width="0.65">
+<rect x="7" y="8" width="6" height="5" rx="0.4"/>
+<rect x="15" y="8" width="6" height="5" rx="0.4"/>
+<rect x="7" y="15" width="6" height="4" rx="0.4"/>
+<rect x="15" y="15" width="6" height="4" rx="0.4"/>
+</g>
+<g fill="none" stroke="#ffd93b" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M24 7V11M24 7H20M24 7L27 4"/>
+<path d="M24 18V14M24 18H20M24 18L27 21"/>
+</g>
+<path d="M12 23.5H20L21.5 27H10.5Z" fill="url(#frame)" stroke="#5a5546" stroke-width="0.85" stroke-linejoin="round"/>
+<rect x="7.5" y="27" width="17" height="2.5" rx="1.1" fill="url(#frame)" stroke="#5a5546" stroke-width="0.85"/>
+<circle cx="27.5" cy="21.5" r="0.75" fill="#58e03a" stroke="#14560b" stroke-width="0.4"/>
+</svg>

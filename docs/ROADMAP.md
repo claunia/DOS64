@@ -2683,6 +2683,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
+- [x] Proper maximize and minimize widgets for the windows: buttons in the title bar, beside the close box,
+      that maximize a window over the desktop and restore it, and minimize it out of the way, with their
+      appropriate functionality
 - [x] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
       lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
       edited; menus and dialogs made from them; resources inside the program, in its `.rsrc` section (D344): PE's
@@ -2735,7 +2738,16 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       "Computer" icon sits in the left column its windows leave free, selects on a click, deselects on a click
       elsewhere or in a window, and opens a new file manager window at the drives list on a double-click, as
       Windows 95's My Computer does
-- [ ] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
+- [x] MAXVIEW's windows float over the desktop's background (D402): the host draws the desktop's pattern the
+      whole screen below the menu bar, and MAXVIEW's windows open at a moderate size — three fifths of the width
+      the Computer icon's column leaves free and half the desktop's height — the drives' window at the top left
+      of that area and the folder's cascaded over it, so the background shows around them instead of two windows
+      tiling the desktop as ViewMAX did; new windows cascade from the active one, and a saved state restores
+      them floating
+- [x] MAXVIEW controls only its own settings (D269): the Color Schemes dialog has left its Options menu — the
+      system theme is Sapphire's, which CONFIGURE's Sapphire theme pages edit today and the control panel takes
+      over when it comes; MAXVIEW keeps its own preferences, its programs list and its passwords
+- [x] MAXVIEW as GEM's desktop: the desktop's background extends the whole screen, not only the area its windows
       cover; its windows float freely over it, moved, sized, topped and closed, beside the programs' windows, on
       Sapphire's windows, menus and resources. A "Computer" icon on the desktop, as Windows 95's, opens a new file
       manager window at the drives list. The file manager recognises the executable types: `.APP` and `.ACC` files
@@ -2743,15 +2755,15 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       run at the command line, and control returns to MAXVIEW when they finish. Each program is shown with the icon
       of its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs. MAXVIEW
       controls only its own settings; Sapphire's settings move to the control panel below. Its own accessories (the
-      calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
-- [ ] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
+      calculator and the clock) as Sapphire's; its HELP topic updated
+- [x] The control panel: a Sapphire program of its own, `CPANEL.APP`, in `\DOS64\SAPPHIRE`, that holds every setting
       of Sapphire and of DOS64 that CONFIGURE edits today — the theme, the display's scale (SAPPHIRE.INI's `Scale`
       key, D269), the keyboard and mouse, the country and code page, the sound volume. As Windows 3.1's: a window
       showing an icon per category, and double-clicking an icon opens that category's options in a dialog of its own,
       with HELP on each. MAXVIEW's own settings (its colour scheme dialog, its file manager preferences) stay in
       MAXVIEW; the control panel takes over Sapphire's and the system's. Opened from MAXVIEW's menu and from the
       desktop, as Windows' Control Panel
-- [ ] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
+- [x] Program groups in MAXVIEW: windows 3.x-style groups, each a window holding the shortcuts of the programs of
       its group, created, named and removed by the user, the shortcuts dragged or added from the file manager;
       double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
       a file of MAXVIEW's, read at start-up and written when they change; a "Main" group with DOS64's own programs
@@ -2763,6 +2775,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
       learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
       translated or copied; their own HELP topics, and the same proof of Sapphire
+- [ ] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
+      name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
+- [ ] Every control panel category has a help topic of its own: the categories that today answer with "No help
+      is available for this category." get real help text, as the Regional settings category has
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
 passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and is
@@ -2988,40 +3004,133 @@ into.
       NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
-- [ ] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
-- [ ] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
-- [ ] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
+- [x] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
+- [x] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
+- [x] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
       430 wide and the buttons sit on its row), and its Find File dialog's list runs on behind its buttons
       row, so the list takes the clicks meant for the Go To button; the Assign / Remove dialogs' field and
       lowest protection radio likewise run on behind their buttons row, as do the New Folder and Display by
       Wildcard dialogs' fields (the layouts come from the original hand-built dialogs, kept as-was when they
       moved into DIALOG resources)
-- [ ] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
+- [x] MAXVIEW's Help topics and Information dialogs' OK button overlaps their last text row: the button sits at
       the root's height minus 30, inside the last row (the layout comes from the original hand-built dialogs,
       kept as-was when they moved into DIALOG resources); the Disk Information dialog's centered OK button
       likewise overlaps its "Bytes available" row
-- [ ] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
+- [x] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
       selected list lines draw invisibly: the host fills them with the solid title background colour and draws
       the text in the same colour instead of applying the theme's title pattern
-- [ ] Changing the theme in MAXVIEW's Color Schemes dialog recolours the host's own drawing at once but not
-      MAXVIEW's self-drawn windows, which keep the theme they read at startup until the next start
-- [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
+- [x] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
       meant for it (the layout comes from the original hand-built dialog, kept as-was)
-- [ ] Sapphire shows no mouse pointer
+- [x] Sapphire shows no mouse pointer
 - [x] MAXVIEW's self-drawn interface and the programs' Sapphire windows did not coexist: MAXVIEW's own windows
       are Sapphire windows now (the MAXVIEW-as-desktop task above), drawn in z-order, and the flush cascade no
       longer answers a program's own flush with a redraw to itself
-- [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
+- [x] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
       under the translucent dragged window until the release
+- [x] Sapphire's menus draw a keyboard shortcut's underline marker at the text's own height, so it overlaps the
+      letter instead of underlining it
+- [x] The menu bar's application-name menu sits among the other titles instead of right-aligned and separated
+      from them
+- [x] The accessories do not get their own menu: they go inside the application's menu
+- [x] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
+- [x] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
+      line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
+- [x] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
+- [x] Ctrl+C is not intercepted by Sapphire: pressing it in a Sapphire program kills back to the DOS64 prompt
+      instead of reaching the program
+- [x] Sapphire's keyboard shortcuts do not work at all
+- [x] Changing the menu bar's title does not close the previous pull-down: the old menu stays open under the new
+      one
+- [x] There is no way to choose whether a window shows the tree sidebar: on load one window always has it and the
+      other does not, and new windows never have it
+- [x] The calculator accessory takes over the whole desktop for itself instead of floating over it with the rest
+      of the windows, as an accessory does
 - [x] Since booting through the mini file system drivers, the start-up logo appears late, read through them: the
       bootloader reads `LOGO.SYS` itself, beside DOS64.SYS, and hands it to the kernel, which shows it before any file
       system driver runs
+- [ ] CONFIGURE can leave duplicate keys in the INI files its writers edit: adding or replacing a key without
+      removing the other lines the reader recognizes leaves several values for one setting, and which one wins
+      depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
+      remove the duplicates they recognize
+- [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
+      page-faults inside a Sapphire program (seen in CPANEL.APP, in
+      `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
+      environment and initialize it, so getenv() and the rest work
+- [x] The dotted line separating some components stops drawing in the middle: visible in the file browser below the
+      path field, where the separator draws only part of its width
+- [x] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
+      automatically when the number of items exceeds what the list's height shows, and disappear when they fit
+- [x] Text labels do not wrap at the end of their container: a label longer than its object draws past the
+      container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
+      this reason)
+- [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
+      and month boxes differs from the month and year one (10 against 2 pixels), and the boxes' widths differ (40,
+      48 and 56), the same in the hour, minute and second row; the fields should be equal in size and evenly spaced
+- [x] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
+      the content's height minus 26 with a height of 22, leaving no margin below them; there should be at least 8
+      pixels between the buttons' bottom border and the dialog's bottom
+- [x] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
+      flag that masks them (CONFIGURE shows a star per character); the field is cleared as soon as the network is
+      added and the list never shows the passphrase, but it is visible while typing
+- [x] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
+      have no secret flag that masks them (CONFIGURE shows a star per character); the fields are wiped as soon as OK
+      passes validation, but the keys are visible while typing and while a validation alert is up
+- [x] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
+      (seen with MAXVIEW's Groups menu open and a press on the Disk Drives window's title bar; QMP's info registers
+      shows the CPU halted in its idle loop with interrupts enabled and no timer interrupt arriving)
+- [x] Alt+letter does not drop down a menu, though MAXVIEW's Help on Menus says it does: the host opens a menu only
+      on a mouse press on its title, and the keyboard (arrows, Enter, Esc) works only once a menu is open
+- [x] Ctrl+Backspace does not empty a text field, though MAXVIEW's Help on Dialogs says it does (seen in the Rename
+      Group dialog, where the typed text was appended to the field's contents instead)
+- [x] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
+      as the preferences dialog's do, and draw on top of each other; the program groups' new dialogs are laid out
+      without overlaps
+- [x] Window titles are not centered and draw on the title bar's own background: in real ViewMAX 2 with the
+      default theme the title sits centered in the bar, in black text on a solid white box of its own, not on
+      the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
+      should be checked against real ViewMAX 2
+- [x] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
+      word, then Cancel, then OK, right-aligned in that order; this affects all current dialogs except the
+      Find File dialog, which keeps its Cancel at the left, Go To in the center and Find at the right
+- [x] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
+      (https://www.seasip.info/Gem/History/viewmax2.html) show it lower, with a clear distance below the
+      letters' lower part
+- [x] Windows and dialogs have no 3D bezels or shadows: the ViewMAX 2 captures
+      (https://www.seasip.info/Gem/History/viewmax2.html) show raised borders, light on the top and left edges
+      and dark on the bottom and right, with a drop shadow offset to the bottom-right of each window and
+      dialog
+- [x] Check boxes, radio buttons and push buttons show no focus indicator: SAP_OBJ_STATE_FOCUSED is drawn only
+      for text fields (the cursor bar), so in every dialog the keyboard focus on a check box, radio or button is
+      invisible; ViewMAX 2 draws a dotted focus rectangle around the focused control's label
+- [ ] Buttons have inconsistent sizes: except for the help button's width, all buttons should be the same size
+      as the control panel's dialog buttons are now, the help buttons' height included
+- [ ] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
+      is loaded from that directory
+- [ ] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
+      target: the captures at https://www.seasip.info/Gem/History/viewmax2.html show 3D controls, so they get
+      the same 3D treatment the windows and dialogs got
+- [ ] Window and dialog titles are surrounded above and below by the title bar's pattern: the title should
+      reside in a completely white square, with no pattern showing above or below it
+- [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
+      list bars share the arrow drawing, so both are affected)
+- [ ] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
+      Main group's title bar while the control panel's window overlapped it, when windows drew half-overlapped
+      with smeared contents (the control panel's icons left behind at the edges, scroll bars floating, the
+      raised group's client area empty white, fragments of other windows' text in wrong places) and the
+      picture kept changing between screenshots with no input; reproduced twice, the second time on a clean
+      boot with a single clean click, on the D434 build too; cause unknown
+- [ ] The control panel's icon window has no keyboard navigation: the mouse alone reaches the categories, so
+      they cannot be selected, opened or left from the keyboard; the arrows or Tab should move the selection
+      between the icons and Enter open the selected category's dialog
 
 ## Backlog
 
 Wanted someday, not scheduled in any milestone.
+
+- [ ] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
+      the syntax coloring the other languages have
 
 - [ ] VDMEDIT: a full-screen program on `lib/tui` that edits the VDM settings of one of the DOS programs in the
       current directory, as Windows' PIF Editor did: it lists the programs there, chooses one, and writes its
@@ -3096,6 +3205,9 @@ Wanted someday, not scheduled in any milestone.
       to its window or at its own size, zoomed, scrolled, rotated by right angles, and the previous and next pictures
       of its folder shown; opened from MAXVIEW as the application of those documents' types, and from the prompt with
       a file's name; in `\DOS64` with its HELP topic, `/?` and a LEMU scenario; after Sapphire's milestone
+- [ ] More applications on Sapphire: Klondike, Minesweeper, a terminal, a sound recorder, and Bluetooth and joystick
+      control panels, each as an additional application with its package (D247), HELP topic and `/?`; after
+      Sapphire's milestone
 - [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
       backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,
       threads, timers, files, shared objects where DOS64 has them) on `libdos64` and ISO C, and no POSIX layer (D109,
@@ -3132,6 +3244,10 @@ Wanted someday, not scheduled in any milestone.
       a way left to try is carrying on in the emulated CPU past the faulting instruction, for as long as the client's
       code keeps reaching video memory, so that a loop costs one fault. Done so (D382): DOOM's timedemo went from 3.0
       frames a second to 17.5, and ends cleanly; Quake's mode 10 from 3.5 to 29.8
+- [ ] Sapphire: when the scale gives an image smaller than the resolution, center the image in the available screen
+      space instead of drawing it at the top left
+- [ ] Sapphire: when the scale is 0, render at the resolution with no scaling (today 0 is Automatic, which chooses
+      the scale from the display's size and its EDID, so this changes what 0 means or adds a separate choice)
 
 ## SDK libraries
 

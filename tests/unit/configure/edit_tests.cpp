@@ -125,6 +125,22 @@ TEST(ConfigureEdit, FindsCommandsByTheirProgramHoweverWritten)
     config_text_free(&text);
 }
 
+TEST(ConfigureEdit, DoesNotTakeAnAssignmentForACommand)
+{
+    config_text text;
+    std::string before = "PATH=C:\\DOS64;C:\\DOS64\\SAPPHIRE\r\nSET PROMPT=$P$G\r\nSAPPHIRE C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\n";
+
+    ASSERT_TRUE(config_text_read(&text, before.data(), before.size()));
+    EXPECT_EQ(config_find_command(&text, "SAPPHIRE"), 2);
+    EXPECT_EQ(config_find_command(&text, "PATH"), -1);
+    EXPECT_EQ(config_find_command(&text, "SET"), 1);
+    config_text_free(&text);
+
+    // Removing the program takes its line, not the assignment whose value ends in its name.
+    EXPECT_EQ(edited(before, [](config_text &t) { config_remove_command(&t, "SAPPHIRE"); }),
+              "PATH=C:\\DOS64;C:\\DOS64\\SAPPHIRE\r\nSET PROMPT=$P$G\r\n");
+}
+
 TEST(ConfigureEdit, SetsAddsAndRemovesCommands)
 {
     std::string before = "@ECHO OFF\r\nKEYB US\r\nPROMPT $P$G\r\n";

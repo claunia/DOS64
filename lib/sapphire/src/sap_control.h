@@ -57,6 +57,9 @@ extern "C"
 #define SAP_OBJ_FLAG_HIDDEN       0x20
 #define SAP_OBJ_FLAG_FOCUS_FIRST  0x40
 #define SAP_OBJ_FLAG_SEPARATOR    0x80
+#define SAP_OBJ_APP_MENU          0x100  /* The application-name menu title, laid out at the right end (D415). */
+#define SAP_OBJ_FLAG_SECRET       0x200  /* A field that shows a star per character, never its text (D431). */
+#define SAP_OBJ_FLAG_HELP         0x400  /* The dialog's help button: F1 works it whatever its label (D433). */
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01
@@ -135,11 +138,24 @@ extern "C"
     void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                                 sap_object *bar, int index, int width, int selected);
 
+    /** The rectangle an open pull-down menu covers, in Sapphire pixels; empty when the title has none. */
+    sap_rect sap_menu_pulldown_rect(const sap_font *font, sap_object *bar, int index, int width);
+
     /** Draws a window's frame: title bar, close and size boxes, borders, scroll bars and information line.
      *  @p active says whether the window is the top one (its title is highlighted). The content area is left
      *  for the program to draw (D402). Declared here, beside the theme, which it needs. */
     void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                          const sap_theme *theme, bool active);
+
+    /** Draws a vertical scroll bar in @p bar — the up and down arrow boxes, the track between them and
+     *  the slider for @p scroll — as a window's bar is drawn. List boxes use it for their own bar (D430).
+     *  Declared here, beside the theme, which it needs. */
+    void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll);
+
+    /** Draws a horizontal scroll bar in @p bar — the left and right arrow boxes, the track between them
+     *  and the slider for @p scroll — as a window's bar is drawn (D432). Declared here, beside the theme,
+     *  which it needs. */
+    void sap_draw_hscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll);
 
     /* ----- Text fields (host-side). */
 
@@ -162,9 +178,45 @@ extern "C"
     {
         int top;       ///< The first visible line.
         int selected;  ///< The selected line, or -1 for none.
+        int line_h;    ///< A line's cell height, or 0 for the font's height (D413).
         void (*paint)(int x, int y, int w, int h, int line, void *data);
         void *paint_data;
     } sap_list;
+
+    /** The height of one list line: the list's own line_h when set, the font's height otherwise (D413). */
+    static inline int sap_list_line_h(const sap_list *l, int font_h)
+    {
+        if(l && l->line_h > 0) return l->line_h;
+        return font_h > 0 ? font_h : 1;
+    }
+
+    /** A list box's vertical scroll bar width, as a window scroll bar's (D430). */
+#define SAP_LIST_SCROLL_W 17
+
+    /** The lines in a list box's text: its strings separated by \n, none when it has no text (D430). */
+    static inline int sap_list_line_count(const char *text)
+    {
+        if(!text) return 0;
+
+        int count = 1;
+        for(const char *p = text; *p; p++)
+            if(*p == '\n') count++;
+        return count;
+    }
+
+    /** The lines a list box shows in its height: the inner height in line heights, at least one (D430). */
+    static inline int sap_list_visible(int h, int line_h)
+    {
+        int visible = (h - 4) / (line_h > 0 ? line_h : 1);
+        return visible < 1 ? 1 : visible;
+    }
+
+    /** The width the list box's vertical scroll bar takes: SAP_LIST_SCROLL_W when its lines overflow what
+     *  is visible, 0 when they fit and no bar is drawn (D430). */
+    static inline int sap_list_scroll_w(int lines, int visible)
+    {
+        return lines > visible ? SAP_LIST_SCROLL_W : 0;
+    }
 
     /* ----- Alert icons. */
 

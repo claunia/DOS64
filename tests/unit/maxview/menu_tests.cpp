@@ -234,7 +234,7 @@ TEST(MaxviewMenu, TitlesInOrder)
     MenuScript script = menu_script();
 
     /* main.c's menu_item() finds "Show as icons" under the title at index 2, the View menu. */
-    std::vector<std::string> expected = {"&File", "&Options", "&View", "&Help", "&MAXVIEW"};
+    std::vector<std::string> expected = {"&File", "&Options", "&View", "&Groups", "&Help", "&MAXVIEW"};
 
     ASSERT_EQ(script.titles.size(), expected.size());
 

@@ -48,7 +48,6 @@ BEGIN
 16 "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes." ; MV_STR_FORMAT_SELECT_DRIVE
 17 "Type a password of letters, digits\nand signs, without blanks or any of\n; . , \\ / : * ? \" < > | + = [ ]" ; MV_STR_PASSWORD_RULES
 18 "The password cannot be changed here:\nthe disk may not take passwords." ; MV_STR_PASSWORD_CANNOT_CHANGE
-19 "Chooses the system theme - one for the\nwhole of DOS64, used by every Sapphire\nprogram - from the built-in presets.\nOK sets it for every program and keeps\nit in SAPPHIRE.INI. CONFIGURE's theme\npages edit a custom theme's colours." ; MV_STR_SCHEMES_HELP
 20 "The folder cannot be made: a file or\nfolder of that name may be there." ; MV_STR_FOLDER_CANNOT_MAKE
 21 "&OK" ; MV_STR_BTN_OK
 22 "&Cancel|E&xit" ; MV_STR_BTN_CANCEL_EXIT
@@ -130,12 +129,28 @@ BEGIN
 98 "Application name:  %-8.40s  %s%s" ; MV_STR_CONFIGURE_NAME_FMT
 99 "MAXVIEW cannot open more windows." ; MV_STR_TOO_MANY_WINDOWS
 100 "Computer" ; MV_STR_COMPUTER
+101 "Control Panel" ; MV_STR_CONTROL_PANEL
+102 "Main" ; MV_STR_GROUP_MAIN
+103 "Accessories" ; MV_STR_GROUP_ACCESSORIES
+104 "Calculator" ; MV_STR_SHORTCUT_CALCULATOR
+105 "Clock" ; MV_STR_SHORTCUT_CLOCK
+106 "Click a group's window first." ; MV_STR_SELECT_GROUP_WINDOW
+107 "A group named %.60s is there already." ; MV_STR_GROUP_EXISTS_FMT
+108 "MAXVIEW cannot keep more groups." ; MV_STR_TOO_MANY_GROUPS
+109 "This group cannot hold more shortcuts." ; MV_STR_GROUP_FULL
+110 "Remove the group %.60s and its shortcuts?" ; MV_STR_CONFIRM_REMOVE_GROUP_FMT
+111 "Remove the shortcut %.60s?" ; MV_STR_CONFIRM_REMOVE_SHORTCUT_FMT
+112 "&Yes|&No" ; MV_STR_BTN_YES_NO
+113 "The shortcut needs a label and a command." ; MV_STR_SHORTCUT_NEEDS_BOTH
+114 "This group has no shortcuts." ; MV_STR_GROUP_EMPTY
+115 "&Hide tree" ; MV_STR_MENU_HIDE_TREE
+116 "S&how tree" ; MV_STR_MENU_SHOW_TREE
 END
 
 MENU 1
 BEGIN
 "&File"
-    "New &Window",33 ; CMD_NEWWINDOW
+    "New &Window",32 ; CMD_NEWWINDOW
     "&Open/Run...",1 ; CMD_OPEN
     "&Show contents",2 ; CMD_SHOW
     "Fi&nd...",3 ; CMD_FIND
@@ -151,35 +166,43 @@ BEGIN
 "&Options"
     "&Configure application...",11 ; CMD_CONFIGURE
     SEPARATOR
+    "Open control pane&l",33 ; CMD_CONTROLPANEL
     "&Preferences...",12 ; CMD_PREFERENCES
     "&Global password...",13 ; CMD_GLOBAL_PASSWORD
-    "C&olor schemes...",14 ; CMD_SCHEMES
-    "&Save preferences",15 ; CMD_SAVE
+    "&Save preferences",14 ; CMD_SAVE
     SEPARATOR
-    "&Enter DOS commands",16 ; CMD_DOS
+    "&Enter DOS commands",15 ; CMD_DOS
 "&View"
-    "&Close",17 ; CMD_CLOSE
-    "&Resize",18 ; CMD_RESIZE
-    "Re&fresh",19 ; CMD_REFRESH
+    "&Close",16 ; CMD_CLOSE
+    "&Resize",17 ; CMD_RESIZE
+    "Re&fresh",18 ; CMD_REFRESH
     SEPARATOR
-    "&Hide tree",20 ; CMD_TREE
+    "&Hide tree",19 ; CMD_TREE
     SEPARATOR
-    "Show as &text",21 ; CMD_TEXT
-    "Show as &icons",22 ; CMD_ICONS
+    "Show as &text",20 ; CMD_TEXT
+    "Show as &icons",21 ; CMD_ICONS
     SEPARATOR
-    "&Name order",23 ; CMD_NAME
-    "T&ype order",24 ; CMD_TYPE
-    "&Size order",25 ; CMD_SIZE
-    "&Date order",26 ; CMD_DATE
+    "&Name order",22 ; CMD_NAME
+    "T&ype order",23 ; CMD_TYPE
+    "&Size order",24 ; CMD_SIZE
+    "&Date order",25 ; CMD_DATE
     SEPARATOR
-    "&Wildcards...",27 ; CMD_WILDCARDS
+    "&Wildcards...",26 ; CMD_WILDCARDS
+"&Groups"
+    "&New group...",34 ; CMD_NEWGROUP
+    "New &shortcut...",35 ; CMD_NEWSHORTCUT
+    SEPARATOR
+    "&Rename group...",36 ; CMD_RENAMEGROUP
+    "Re&move group...",37 ; CMD_REMOVEGROUP
+    SEPARATOR
+    "Remove short&cut...",38 ; CMD_REMOVESHORTCUT
 "&Help"
-    "&Menus...",28 ; CMD_HELP_MENUS
-    "&Dialogs...",29 ; CMD_HELP_DIALOGS
-    "&Windows...",30 ; CMD_HELP_WINDOWS
-    "&Trees...",31 ; CMD_HELP_TREES
+    "&Menus...",27 ; CMD_HELP_MENUS
+    "&Dialogs...",28 ; CMD_HELP_DIALOGS
+    "&Windows...",29 ; CMD_HELP_WINDOWS
+    "&Trees...",30 ; CMD_HELP_TREES
 "&MAXVIEW"
-    "&Information...",32 ; CMD_INFORMATION
+    "&Information...",31 ; CMD_INFORMATION
     SEPARATOR
 END
 
@@ -190,7 +213,7 @@ END
 ; dialog and match res.h.
 DIALOG 100
 BEGIN
-    BOX 0,0,456,190,"Set Preferences"
+    BOX 0,0,456,220,"Set Preferences"
     FRAME 8,6,440,66,"Safety"
     CHECK 24,26,180,16,"Confirm &deletes",101,SELECTABLE ; MV_PREF_CONFIRM_DELETES
     CHECK 208,26,200,16,"Confirm &overwrites",102,SELECTABLE ; MV_PREF_CONFIRM_OVERWRITES
@@ -200,21 +223,21 @@ BEGIN
     CHECK 24,100,180,16,"Sound &effects",105,SELECTABLE ; MV_PREF_SOUND
     CHECK 208,100,220,16,"Click to drop down &menus",106,SELECTABLE ; MV_PREF_CLICK_MENUS
     FRAME 24,124,408,48,"Double Click Speed:"
-    RADIO 40,146,64,16,"S&low",111,SELECTABLE|RADIO_GROUP ; speed 1
-    RADIO 112,146,40,16,"&2",112,SELECTABLE ; speed 2
-    RADIO 184,146,40,16,"&3",113,SELECTABLE ; speed 3
-    RADIO 256,146,40,16,"&4",114,SELECTABLE ; speed 4
-    RADIO 328,146,64,16,"F&ast",115,SELECTABLE ; speed 5
-    BUTTON 280,160,80,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 368,160,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    RADIO 40,140,64,16,"S&low",111,SELECTABLE|RADIO_GROUP ; speed 1
+    RADIO 112,140,40,16,"&2",112,SELECTABLE ; speed 2
+    RADIO 184,140,40,16,"&3",113,SELECTABLE ; speed 3
+    RADIO 256,140,40,16,"&4",114,SELECTABLE ; speed 4
+    RADIO 328,140,64,16,"F&ast",115,SELECTABLE ; speed 5
+    BUTTON 280,192,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 368,192,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Help menu's four key lists. Fully static: the topic's title, intro and rows are all in the
-; resource, and help_topic() loads the one its command names and runs it. Each root's height is
-; 42 + rows * 16 + 10, and its OK button 30 above the bottom, as key_help() laid them out.
+; resource, and help_topic() loads the one its command names and runs it. Each root ends with its
+; OK button on a row of its own below the last text row.
 DIALOG 101
 BEGIN
-    BOX 0,0,528,212,"Help on Menus"
+    BOX 0,0,528,238,"Help on Menus"
     TEXT 16,10,0,16,"These keys work with the menus:"
     TEXT 16,42,0,16,"Alt+letter"
     TEXT 208,42,0,16,"drop down the menu of that letter"
@@ -236,12 +259,12 @@ BEGIN
     TEXT 208,170,0,16,"drop down the Help menu"
     TEXT 16,186,0,16,"F10"
     TEXT 208,186,0,16,"drop down the MAXVIEW menu"
-    BUTTON 232,182,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,210,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 102
 BEGIN
-    BOX 0,0,528,228,"Help on Dialogs"
+    BOX 0,0,528,254,"Help on Dialogs"
     TEXT 16,10,0,16,"These keys work in the dialogs:"
     TEXT 16,42,0,16,"Enter"
     TEXT 208,42,0,16,"take the settings, with the button"
@@ -265,12 +288,12 @@ BEGIN
     TEXT 208,186,0,16,"empty a text field"
     TEXT 16,202,0,16,"F1"
     TEXT 208,202,0,16,"the dialog's own help"
-    BUTTON 232,198,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,226,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 103
 BEGIN
-    BOX 0,0,528,244,"Help on Windows"
+    BOX 0,0,528,270,"Help on Windows"
     TEXT 16,10,0,16,"These keys work in a window:"
     TEXT 16,42,0,16,"Space"
     TEXT 208,42,0,16,"select a folder or file, or not"
@@ -296,12 +319,12 @@ BEGIN
     TEXT 208,202,0,16,"go up or down a page"
     TEXT 16,218,0,16,"Home or End"
     TEXT 208,218,0,16,"go to the first or the last"
-    BUTTON 232,214,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,242,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 104
 BEGIN
-    BOX 0,0,528,196,"Help on Trees"
+    BOX 0,0,528,222,"Help on Trees"
     TEXT 16,10,0,16,"These keys work in a window's tree:"
     TEXT 16,42,0,16,"+"
     TEXT 208,42,0,16,"show the folders a level below"
@@ -321,7 +344,7 @@ BEGIN
     TEXT 208,154,0,16,""
     TEXT 16,170,0,16,"Home or End"
     TEXT 208,170,0,16,"go to the first or the last"
-    BUTTON 232,166,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,194,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The MAXVIEW menu's Information. The rows' values are 301 + the row, so information() finds them to
@@ -329,7 +352,7 @@ END
 ; the other rows' texts are static here.
 DIALOG 105
 BEGIN
-    BOX 0,0,320,152,"MAXVIEW"
+    BOX 0,0,320,176,"MAXVIEW"
     TEXT 0,12,320,16,"MAXVIEW",301
     TEXT 0,28,320,16,"",302
     TEXT 0,44,320,16,"DOS64's graphical shell,",303
@@ -338,7 +361,7 @@ BEGIN
     TEXT 0,92,320,16,"",306
     TEXT 0,108,320,16,"Copyright (c) 2026 Natalia Portillo.",307
     TEXT 0,124,320,16,"GPL-3.0-or-later",308
-    BUTTON 128,122,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 248,148,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The copy and delete confirmation (confirm_counts): the title and the two count lines are patched in;
@@ -356,12 +379,12 @@ END
 ; patched in; the field's maximum length (28) comes from the resource.
 DIALOG 107
 BEGIN
-    BOX 0,0,340,62,"Name Conflict During Copy"
-    TEXT 16,12,0,16,"",411
-    FIELD 16,34,300,20,28,SELECTABLE
-    BUTTON 8,34,60,20,"&Stop",2,SELECTABLE|EXIT
-    BUTTON 184,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 272,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BOX 0,0,340,88,"Name Conflict During Copy"
+    TEXT 16,8,0,16,"",411
+    FIELD 16,28,308,20,28,SELECTABLE
+    BUTTON 16,52,70,20,"&Stop",2,SELECTABLE|EXIT
+    BUTTON 130,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 254,52,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The File Information / Rename dialog: the size and modified lines (values 421, 422), the name field's
@@ -384,63 +407,63 @@ END
 ; sap_field (its maximum, 32, from the resource) are patched in.
 DIALOG 109
 BEGIN
-    BOX 0,0,400,114,"Folder Information / Rename"
+    BOX 0,0,400,142,"Folder Information / Rename"
     FIELD 16,8,360,20,32,"Folder name:",SELECTABLE
     TEXT 16,36,0,16,"",501
     TEXT 16,54,0,16,"",502
     TEXT 16,72,0,16,"",503
     TEXT 16,90,0,16,"",504
-    BUTTON 244,86,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 332,86,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 244,114,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 332,114,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Disk Information dialog: the six lines (values 511 to 516) are patched in.
 DIALOG 110
 BEGIN
-    BOX 0,0,400,124,"Disk Information"
+    BOX 0,0,400,152,"Disk Information"
     TEXT 16,10,0,16,"",511
     TEXT 16,28,0,16,"",512
     TEXT 16,46,0,16,"",513
     TEXT 16,64,0,16,"",514
     TEXT 16,82,0,16,"",515
     TEXT 16,100,0,16,"",516
-    BUTTON 170,96,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 332,124,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Find File dialog: the two fields are found by their labels and their sap_field's patched in (their
 ; maximums, 28 and 3, from the resource), and the list's lines and sap_list are patched in.
 DIALOG 111
 BEGIN
-    BOX 0,0,432,204,"Find File"
+    BOX 0,0,432,232,"Find File"
     FIELD 16,8,380,20,28,"&File to find:",SELECTABLE
     FIELD 16,34,380,20,3,"&Drive to search:",SELECTABLE
     TEXT 16,62,0,16,"Files Found:"
     LIST 16,80,400,116,SELECTABLE
-    BUTTON 8,176,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 216,176,70,20,"&Go To",5,SELECTABLE|EXIT
-    BUTTON 364,176,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,204,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 216,204,70,20,"&Go To",5,SELECTABLE|EXIT
+    BUTTON 364,204,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Open Application dialog: the title line (value 521) and the parameters field's sap_field (its
 ; maximum, 42, from the resource) are patched in.
 DIALOG 112
 BEGIN
-    BOX 0,0,470,62,"Open Application"
+    BOX 0,0,470,90,"Open Application"
     TEXT 16,10,0,16,"",521
     FIELD 16,34,430,20,42,"&Parameters:",SELECTABLE
-    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 314,62,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,62,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Open a File dialog (a document with no program configured for its type): the title line (value 531)
 ; and the program field's sap_field (its maximum, 40, from the resource) are patched in.
 DIALOG 113
 BEGIN
-    BOX 0,0,470,62,"Open a File"
+    BOX 0,0,470,90,"Open a File"
     TEXT 16,10,0,16,"",531
     FIELD 16,34,430,20,40,"&Program:",SELECTABLE
-    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 314,62,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,62,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Password Protected File / Folder dialog: the title (file or folder), the frame's name, the
@@ -448,12 +471,12 @@ END
 ; field's maximum (8) comes from the resource.
 DIALOG 114
 BEGIN
-    BOX 0,0,264,88,"Password Protected File"
+    BOX 0,0,264,116,"Password Protected File"
     FRAME 16,8,232,72,""
     TEXT 72,26,0,16,"",601
     FIELD 48,48,180,20,8,"&Password:",SELECTABLE
-    BUTTON 106,60,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 186,60,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 106,88,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 186,88,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove File Password dialog: the name line (value 611), the field's sap_field and the
@@ -461,50 +484,39 @@ END
 ; maximum (8) comes from the resource.
 DIALOG 115
 BEGIN
-    BOX 0,0,300,154,"Assign / Remove File Password"
+    BOX 0,0,300,182,"Assign / Remove File Password"
     TEXT 24,8,0,16,"",611
     FIELD 24,30,240,20,8,"&Password:",SELECTABLE
     FRAME 24,60,224,86,"Protection:"
     RADIO 40,80,180,16,"&Delete",612,SELECTABLE|RADIO_GROUP
     RADIO 40,102,180,16,"Delete/&Write",613,SELECTABLE
     RADIO 40,124,180,16,"Delete/Write/R&ead",614,SELECTABLE
-    BUTTON 8,126,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 142,126,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 222,126,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,154,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,154,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,154,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove Folder Password dialog: as DIALOG 115 but without the protection radios (a
 ; folder's password is always read protection); the name line (value 611) and the field are patched in.
 DIALOG 116
 BEGIN
-    BOX 0,0,300,56,"Assign / Remove Folder Password"
+    BOX 0,0,300,86,"Assign / Remove Folder Password"
     TEXT 24,8,0,16,"",611
     FIELD 24,30,240,20,8,"&Password:",SELECTABLE
-    BUTTON 8,28,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 142,28,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 222,28,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,58,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,58,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,58,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove Global Password dialog: only the field's sap_field is patched in, its maximum
 ; (8) from the resource. Note the buttons' values: Remove is 1 and Assign is 3 here.
 DIALOG 117
 BEGIN
-    BOX 0,0,280,52,"Assign / Remove Global Password"
+    BOX 0,0,280,72,"Assign / Remove Global Password"
     FIELD 48,16,200,20,8,"&Password:",SELECTABLE
-    BUTTON 8,24,70,20,"&Remove",1,SELECTABLE|EXIT
-    BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
-END
-
-; The Color Schemes dialog: the list's lines (the preset names) and its sap_list are patched in. The
-; Help button has no EXIT flag: a click returns its value (2) and the dialog loop shows the help alert.
-DIALOG 118
-BEGIN
-    BOX 0,0,330,162,"Color Schemes"
-    LIST 24,14,282,116,SELECTABLE
-    BUTTON 142,134,24,20,"?",2,SELECTABLE
-    BUTTON 174,134,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 254,134,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,44,70,20,"&Remove",1,SELECTABLE|EXIT
+    BUTTON 122,44,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 202,44,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Configure Application dialog: the name line (value 621), the Takes parameters check (622), the
@@ -513,7 +525,7 @@ END
 ; labels only identify them for the program; their maximum (3) comes from the resource and may repeat.
 DIALOG 119
 BEGIN
-    BOX 0,0,418,250,"Configure Application"
+    BOX 0,0,418,276,"Configure Application"
     TEXT 16,14,0,16,"",621
     CHECK 168,40,180,16,"&Takes parameters",622,SELECTABLE
     LIST 16,66,234,132,SELECTABLE
@@ -525,27 +537,62 @@ BEGIN
     FIELD 344,176,60,20,3,"Document 6",SELECTABLE
     FIELD 344,198,60,20,3,"Document 7",SELECTABLE
     FIELD 344,220,60,20,3,"Document 8",SELECTABLE
-    BUTTON 8,222,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 252,222,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 340,222,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,248,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 252,248,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 340,248,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The New Folder dialog: the field is patched in, its maximum length (28) from the resource.
 DIALOG 120
 BEGIN
-    BOX 0,0,300,44,"New Folder"
+    BOX 0,0,300,68,"New Folder"
     FIELD 16,12,260,20,28,"Name:",SELECTABLE
-    BUTTON 144,16,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 232,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 144,40,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 232,40,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Display by Wildcard dialog: the field is patched in, its maximum length (12) from the resource.
 DIALOG 121
 BEGIN
-    BOX 0,0,260,44,"Display by Wildcard"
+    BOX 0,0,260,68,"Display by Wildcard"
     FIELD 16,12,220,20,12,"&Wildcards:",SELECTABLE
-    BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 104,40,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 192,40,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New Group and Rename Group dialogs (Groups' New group and Rename group): the name field is found by
+; its kind and patched in, its maximum length (48) from the resource; Rename's starts with the current name.
+; The host does not draw a field's label, so a TEXT names it.
+DIALOG 122
+BEGIN
+    BOX 0,0,300,88,"New Group"
+    TEXT 16,8,0,16,"Name:"
+    FIELD 16,26,268,20,48,"&Name:",SELECTABLE
+    BUTTON 94,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 190,52,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+DIALOG 123
+BEGIN
+    BOX 0,0,300,88,"Rename Group"
+    TEXT 16,8,0,16,"Name:"
+    FIELD 16,26,268,20,48,"&Name:",SELECTABLE
+    BUTTON 94,52,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 190,52,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New Shortcut dialog (Groups' New shortcut): the label and command fields are found by their labels
+; and patched in, their maximum lengths (48 and 79) from the resource; TEXTs name them, as the host does
+; not draw a field's label.
+DIALOG 124
+BEGIN
+    BOX 0,0,470,120,"New Shortcut"
+    TEXT 16,8,0,16,"Label:"
+    FIELD 16,26,438,20,48,"&Label:",SELECTABLE
+    TEXT 16,50,0,16,"Command:"
+    FIELD 16,68,438,20,79,"&Command:",SELECTABLE
+    BUTTON 264,92,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 360,92,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The icons (D344): MAXVIEW's own drawings, the SVGs under icons/, each 32x32 and in true colour. Each

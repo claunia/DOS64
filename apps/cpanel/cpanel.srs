@@ -1,0 +1,713 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; cpanel.srs: CPANEL's resources (D409). Every user-visible text is in STRINGTABLE 1; strings.h names
+; each id and strings.c loads the table once at start-up. Each entry's trailing comment names its CP_STR_*
+; constant, and the host test cpanel_strings_tests checks the two never drift apart.
+
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+1 "Control Panel" ; CP_STR_TITLE
+2 "This category is not there yet." ; CP_STR_NOT_THERE_YET
+3 "No help is available for this category." ; CP_STR_NO_HELP
+4 "The settings could not be saved." ; CP_STR_APPLY_FAILED
+5 "This category's dialog has too many controls." ; CP_STR_DIALOG_TOO_LARGE
+6 "&OK" ; CP_STR_BTN_OK
+7 "&Cancel" ; CP_STR_BTN_CANCEL
+8 "?" ; CP_STR_BTN_HELP
+9 "Regional settings" ; CP_STR_CATEGORY_REGIONAL
+10 "Time" ; CP_STR_CATEGORY_TIME
+11 "Screen" ; CP_STR_CATEGORY_SCREEN
+12 "System" ; CP_STR_CATEGORY_SYSTEM
+13 "Loader" ; CP_STR_CATEGORY_LOADER
+14 "Hardware" ; CP_STR_CATEGORY_HARDWARE
+15 "Network" ; CP_STR_CATEGORY_NETWORK
+16 "Serial ports" ; CP_STR_CATEGORY_SERIAL
+17 "Disks" ; CP_STR_CATEGORY_DISKS
+18 "VDM" ; CP_STR_CATEGORY_VDM
+19 "COMMAND.COM" ; CP_STR_CATEGORY_COMMAND
+20 "Start-up" ; CP_STR_CATEGORY_STARTUP
+21 "Theme" ; CP_STR_CATEGORY_THEME
+22 "Display" ; CP_STR_CATEGORY_DISPLAY
+23 "Preset" ; CP_STR_TAB_PRESET
+24 "Text and edges" ; CP_STR_TAB_TEXT
+25 "Desktop, face, title" ; CP_STR_TAB_PARTS
+26 "Inactive, info, track" ; CP_STR_TAB_LINES
+27 "Choose a built-in colour scheme." ; CP_STR_THEME_PRESET_LINE1
+28 "OK applies it to every open program." ; CP_STR_THEME_PRESET_LINE2
+29 "Each colour is six hex digits, RRGGBB." ; CP_STR_THEME_COLOURS_LINE1
+30 "Changing one makes the theme custom." ; CP_STR_THEME_COLOURS_LINE2
+31 "Each colour must be six hex digits, RRGGBB." ; CP_STR_THEME_INVALID
+32 "Choose a preset or edit colours.\nOK applies it to all open programs\nand saves SAPPHIRE.INI." ; CP_STR_THEME_HELP
+33 "Default" ; CP_STR_PRESET_DEFAULT
+34 "FreeGEM" ; CP_STR_PRESET_FREEGEM
+35 "Monochrome" ; CP_STR_PRESET_MONOCHROME
+36 "Color" ; CP_STR_PRESET_COLOR
+37 "LCD/Plasma" ; CP_STR_PRESET_LCD_PLASMA
+38 "Bright" ; CP_STR_PRESET_BRIGHT
+39 "Pastel" ; CP_STR_PRESET_PASTEL
+40 "Pasture" ; CP_STR_PRESET_PASTURE
+41 "Trad" ; CP_STR_PRESET_TRAD
+42 "Sunset" ; CP_STR_PRESET_SUNSET
+43 "Text" ; CP_STR_COLOUR_TEXT
+44 "Paper" ; CP_STR_COLOUR_PAPER
+45 "Mnemonic" ; CP_STR_COLOUR_MNEMONIC
+46 "Highlight" ; CP_STR_COLOUR_HIGHLIGHT
+47 "Shadow" ; CP_STR_COLOUR_SHADOW
+48 "Desktop foreground" ; CP_STR_COLOUR_DESKTOP_FG
+49 "Desktop background" ; CP_STR_COLOUR_DESKTOP_BG
+50 "Face foreground" ; CP_STR_COLOUR_FACE_FG
+51 "Face background" ; CP_STR_COLOUR_FACE_BG
+52 "Title foreground" ; CP_STR_COLOUR_TITLE_FG
+53 "Title background" ; CP_STR_COLOUR_TITLE_BG
+54 "Inactive foreground" ; CP_STR_COLOUR_INACTIVE_FG
+55 "Inactive background" ; CP_STR_COLOUR_INACTIVE_BG
+56 "Info foreground" ; CP_STR_COLOUR_INFO_FG
+57 "Info background" ; CP_STR_COLOUR_INFO_BG
+58 "Track foreground" ; CP_STR_COLOUR_TRACK_FG
+59 "Track background" ; CP_STR_COLOUR_TRACK_BG
+60 "The theme changed, but SAPPHIRE.INI\ncould not be written." ; CP_STR_THEME_SAVE_FAILED
+61 "Display pixels per Sapphire pixel." ; CP_STR_DISPLAY_SCALE_LINE1
+62 "0 chooses the scale automatically." ; CP_STR_DISPLAY_SCALE_LINE2
+63 "Changes take effect when SAPPHIRE starts again." ; CP_STR_DISPLAY_SCALE_LINE3
+64 "Scale:" ; CP_STR_DISPLAY_SCALE_LABEL
+65 "&Automatic (0)" ; CP_STR_DISPLAY_SCALE_AUTO
+66 "&1 display pixel" ; CP_STR_DISPLAY_SCALE_1
+67 "&2 display pixels" ; CP_STR_DISPLAY_SCALE_2
+68 "&3 display pixels" ; CP_STR_DISPLAY_SCALE_3
+69 "&4 display pixels" ; CP_STR_DISPLAY_SCALE_4
+70 "Current value (%d)" ; CP_STR_DISPLAY_SCALE_CUSTOM
+71 "Scale sets display pixels per Sapphire pixel and takes effect\nwhen SAPPHIRE starts again. Resolution is chosen by the loader;\na full reboot is required. An unsupported mode can blank the\ndisplay; remove resolution= from LOADER.INI on another system." ; CP_STR_DISPLAY_HELP
+72 "SAPPHIRE.INI could not be written." ; CP_STR_DISPLAY_SAVE_FAILED
+73 "Scale" ; CP_STR_TAB_SCALE
+74 "Resolution" ; CP_STR_TAB_RESOLUTION
+75 "The loader chooses the graphics mode before DOS64 starts." ; CP_STR_DISPLAY_RESOLUTION_LINE1
+76 "An unsupported mode can blank the display; then remove" ; CP_STR_DISPLAY_RESOLUTION_LINE2
+77 "resolution= from \\EFI\\DOS64\\LOADER.INI on another system." ; CP_STR_DISPLAY_RESOLUTION_LINE3
+78 "A full reboot is required; OK does not reboot." ; CP_STR_DISPLAY_RESOLUTION_REBOOT
+79 "The mode now is %s." ; CP_STR_DISPLAY_RESOLUTION_NOW
+80 "not known" ; CP_STR_DISPLAY_RESOLUTION_UNKNOWN
+81 "The mode:" ; CP_STR_DISPLAY_RESOLUTION_LABEL
+82 "Keep the firmware's mode (the default)" ; CP_STR_DISPLAY_RESOLUTION_KEEP
+83 "LOADER.INI could not be written." ; CP_STR_DISPLAY_RESOLUTION_SAVE_FAILED
+84 "Country" ; CP_STR_TAB_COUNTRY
+85 "Code page" ; CP_STR_TAB_CODEPAGE
+86 "Keyboard" ; CP_STR_TAB_KEYBOARD
+87 "Dates, times, numbers, money and name sorting" ; CP_STR_REGIONAL_COUNTRY_LINE1
+88 "follow the country's conventions." ; CP_STR_REGIONAL_COUNTRY_LINE2
+89 "COUNTRY= in CONFIG.SYS; code pages come from COUNTRY.SYS." ; CP_STR_REGIONAL_COUNTRY_LINE3
+90 "The country:" ; CP_STR_REGIONAL_COUNTRY_LABEL
+91 "The code page sets the characters text and the screen use." ; CP_STR_REGIONAL_CODEPAGE_LINE1
+92 "It is COUNTRY='s second number, and KEYB's." ; CP_STR_REGIONAL_CODEPAGE_LINE2
+93 "The country's own code page is marked." ; CP_STR_REGIONAL_CODEPAGE_LINE3
+94 "The code page:" ; CP_STR_REGIONAL_CODEPAGE_LABEL
+95 "The keyboard layout says which character each key gives." ; CP_STR_REGIONAL_KEYBOARD_LINE1
+96 "AUTOEXEC.BAT's KEYB loads it from KEYBOARD.SYS." ; CP_STR_REGIONAL_KEYBOARD_LINE2
+97 "None gives the US layout; Ctrl+Alt+F1 US, F2 back." ; CP_STR_REGIONAL_KEYBOARD_LINE3
+98 "The keyboard layout:" ; CP_STR_REGIONAL_KEYBOARD_LABEL
+99 "Country and code page are saved in CONFIG.SYS.\nKeyboard layout is saved in AUTOEXEC.BAT.\nChanges take effect when DOS64 starts again." ; CP_STR_REGIONAL_HELP
+100 "  (the country's own)" ; CP_STR_REGIONAL_CODEPAGE_OWN
+101 "(none: the US layout)" ; CP_STR_REGIONAL_LAYOUT_NONE
+102 "COUNTRY.SYS cannot be read; the country stays as it is." ; CP_STR_REGIONAL_COUNTRY_UNAVAILABLE
+103 "United States" ; CP_STR_COUNTRY_UNITED_STATES
+104 "Canada (French)" ; CP_STR_COUNTRY_CANADA_FRENCH
+105 "Latin America" ; CP_STR_COUNTRY_LATIN_AMERICA
+106 "Russia" ; CP_STR_COUNTRY_RUSSIA
+107 "Greece" ; CP_STR_COUNTRY_GREECE
+108 "Netherlands" ; CP_STR_COUNTRY_NETHERLANDS
+109 "Belgium" ; CP_STR_COUNTRY_BELGIUM
+110 "France" ; CP_STR_COUNTRY_FRANCE
+111 "Spain" ; CP_STR_COUNTRY_SPAIN
+112 "Hungary" ; CP_STR_COUNTRY_HUNGARY
+113 "Yugoslavia" ; CP_STR_COUNTRY_YUGOSLAVIA
+114 "Italy" ; CP_STR_COUNTRY_ITALY
+115 "Romania" ; CP_STR_COUNTRY_ROMANIA
+116 "Switzerland" ; CP_STR_COUNTRY_SWITZERLAND
+117 "Czechoslovakia" ; CP_STR_COUNTRY_CZECHOSLOVAKIA
+118 "Austria" ; CP_STR_COUNTRY_AUSTRIA
+119 "United Kingdom" ; CP_STR_COUNTRY_UNITED_KINGDOM
+120 "Denmark" ; CP_STR_COUNTRY_DENMARK
+121 "Sweden" ; CP_STR_COUNTRY_SWEDEN
+122 "Norway" ; CP_STR_COUNTRY_NORWAY
+123 "Poland" ; CP_STR_COUNTRY_POLAND
+124 "Germany" ; CP_STR_COUNTRY_GERMANY
+125 "Peru" ; CP_STR_COUNTRY_PERU
+126 "Mexico" ; CP_STR_COUNTRY_MEXICO
+127 "Cuba" ; CP_STR_COUNTRY_CUBA
+128 "Argentina" ; CP_STR_COUNTRY_ARGENTINA
+129 "Brazil" ; CP_STR_COUNTRY_BRAZIL
+130 "Chile" ; CP_STR_COUNTRY_CHILE
+131 "Colombia" ; CP_STR_COUNTRY_COLOMBIA
+132 "Venezuela" ; CP_STR_COUNTRY_VENEZUELA
+133 "Malaysia" ; CP_STR_COUNTRY_MALAYSIA
+134 "International English" ; CP_STR_COUNTRY_INTERNATIONAL_ENGLISH
+135 "Indonesia" ; CP_STR_COUNTRY_INDONESIA
+136 "Philippines" ; CP_STR_COUNTRY_PHILIPPINES
+137 "New Zealand" ; CP_STR_COUNTRY_NEW_ZEALAND
+138 "Singapore" ; CP_STR_COUNTRY_SINGAPORE
+139 "Thailand" ; CP_STR_COUNTRY_THAILAND
+140 "Japan" ; CP_STR_COUNTRY_JAPAN
+141 "Korea" ; CP_STR_COUNTRY_KOREA
+142 "Vietnam" ; CP_STR_COUNTRY_VIETNAM
+143 "China" ; CP_STR_COUNTRY_CHINA
+144 "Taiwan" ; CP_STR_COUNTRY_TAIWAN
+145 "Turkey" ; CP_STR_COUNTRY_TURKEY
+146 "India" ; CP_STR_COUNTRY_INDIA
+147 "Portugal" ; CP_STR_COUNTRY_PORTUGAL
+148 "Luxembourg" ; CP_STR_COUNTRY_LUXEMBOURG
+149 "Ireland" ; CP_STR_COUNTRY_IRELAND
+150 "Iceland" ; CP_STR_COUNTRY_ICELAND
+151 "Albania" ; CP_STR_COUNTRY_ALBANIA
+152 "Malta" ; CP_STR_COUNTRY_MALTA
+153 "Finland" ; CP_STR_COUNTRY_FINLAND
+154 "Bulgaria" ; CP_STR_COUNTRY_BULGARIA
+155 "Lithuania" ; CP_STR_COUNTRY_LITHUANIA
+156 "Latvia" ; CP_STR_COUNTRY_LATVIA
+157 "Estonia" ; CP_STR_COUNTRY_ESTONIA
+158 "Belarus" ; CP_STR_COUNTRY_BELARUS
+159 "Ukraine" ; CP_STR_COUNTRY_UKRAINE
+160 "Serbia" ; CP_STR_COUNTRY_SERBIA
+161 "Croatia" ; CP_STR_COUNTRY_CROATIA
+162 "Croatia" ; CP_STR_COUNTRY_CROATIA_2
+163 "Slovenia" ; CP_STR_COUNTRY_SLOVENIA
+164 "Bosnia and Herzegovina" ; CP_STR_COUNTRY_BOSNIA_AND_HERZEGOVINA
+165 "North Macedonia" ; CP_STR_COUNTRY_NORTH_MACEDONIA
+166 "Czech Republic" ; CP_STR_COUNTRY_CZECH_REPUBLIC
+167 "Slovakia" ; CP_STR_COUNTRY_SLOVAKIA
+168 "Middle East" ; CP_STR_COUNTRY_MIDDLE_EAST
+169 "Israel" ; CP_STR_COUNTRY_ISRAEL
+170 "Screen" ; CP_STR_TAB_SCREEN
+171 "ANSI.SYS" ; CP_STR_TAB_ANSI
+172 "The console starts in 80 columns and 25, 43 or 50 lines." ; CP_STR_SCREEN_LINE1
+173 "More lines show more of a listing or file at once." ; CP_STR_SCREEN_LINE2
+174 "MODE CON LINES= sets it; programs may pick their own." ; CP_STR_SCREEN_LINE3
+175 "The text mode:" ; CP_STR_SCREEN_LABEL
+176 "&25 lines of 80 columns" ; CP_STR_SCREEN_25
+177 "&43 lines of 80 columns" ; CP_STR_SCREEN_43
+178 "&50 lines of 80 columns" ; CP_STR_SCREEN_50
+179 "ANSI.SYS carries out escape sequences for colours" ; CP_STR_ANSI_LINE1
+180 "and cursor moves. Without it the console drops them," ; CP_STR_ANSI_LINE2
+181 "showing text alone. It is a DEVICE line in CONFIG.SYS." ; CP_STR_ANSI_LINE3
+182 "ANSI.SYS:" ; CP_STR_ANSI_LABEL
+183 "&Load ANSI.SYS for terminal colours and cursor moves" ; CP_STR_ANSI_LOAD
+184 "Do &not load it; the console drops ANSI sequences" ; CP_STR_ANSI_DONT
+185 "Screen lines are saved in AUTOEXEC.BAT.\nANSI.SYS is loaded from CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_SCREEN_HELP
+186 "Area" ; CP_STR_TAB_AREA
+187 "Zone" ; CP_STR_TAB_ZONE
+188 "Clock" ; CP_STR_TAB_CLOCK
+189 "Server" ; CP_STR_TAB_SERVER
+190 "Date/time" ; CP_STR_TAB_DATETIME
+191 "DOS64's clock counts UTC; programs and files get local" ; CP_STR_TIME_AREA_LINE1
+192 "time in the time zone, with summer time moving forward" ; CP_STR_TIME_AREA_LINE2
+193 "and back by itself. Zones are IANA's, by area and city." ; CP_STR_TIME_AREA_LINE3
+194 "The area:" ; CP_STR_TIME_AREA_LABEL
+195 "Other" ; CP_STR_TIME_AREA_OTHER
+196 "No time zones were found in \\DOS64\\ZONEINFO." ; CP_STR_TIME_ZONES_UNAVAILABLE
+197 "The zone of the place DOS64 is in, named by its city;" ; CP_STR_TIME_ZONE_LINE1
+198 "each knows its offset from UTC and its summer time." ; CP_STR_TIME_ZONE_LINE2
+199 "TZ= in CONFIG.SYS sets it; without it the zone is UTC." ; CP_STR_TIME_ZONE_LINE3
+200 "The zone, in %s:" ; CP_STR_TIME_ZONE_LABEL
+201 "The hardware clock (the RTC) keeps the time while the" ; CP_STR_TIME_CLOCK_LINE1
+202 "computer is off. RTC= says whether it holds local time," ; CP_STR_TIME_CLOCK_LINE2
+203 "as DOS and Windows do, or UTC, as Linux and macOS do." ; CP_STR_TIME_CLOCK_LINE3
+204 "The hardware clock holds:" ; CP_STR_TIME_CLOCK_LABEL
+205 "&Local time, as DOS and Windows keep it (default)" ; CP_STR_TIME_CLOCK_LOCAL
+206 "&UTC, as Linux and macOS keep it" ; CP_STR_TIME_CLOCK_UTC
+207 "With the network up, NTP sets the clock from a time" ; CP_STR_TIME_SERVER_LINE1
+208 "server: those DHCP gives, then \\DOS64\\NTP.INI's, the" ; CP_STR_TIME_SERVER_LINE2
+209 "NTP Pool's and Cloudflare's; /R rechecks it every hour." ; CP_STR_TIME_SERVER_LINE3
+210 "At start-up:" ; CP_STR_TIME_SERVER_LABEL
+211 "&Do not ask a time server" ; CP_STR_TIME_SERVER_NONE
+212 "Set the clock at &start-up: NTP" ; CP_STR_TIME_SERVER_START
+213 "Set it at start-up and &keep it in step: NTP /R" ; CP_STR_TIME_SERVER_RESIDENT
+214 "NTP needs a network card driver loaded in CONFIG.SYS." ; CP_STR_TIME_SERVER_UNAVAILABLE
+215 "The current date and time, as DOS64 keeps them." ; CP_STR_TIME_DATETIME_LINE1
+216 "Edit a field and OK sets the clock immediately." ; CP_STR_TIME_DATETIME_LINE2
+217 "Cancel leaves it running; the RTC keeps it while off." ; CP_STR_TIME_DATETIME_LINE3
+218 "The date:" ; CP_STR_TIME_DATE_LABEL
+219 "day" ; CP_STR_TIME_DAY
+220 "month" ; CP_STR_TIME_MONTH
+221 "year" ; CP_STR_TIME_YEAR
+222 "The time:" ; CP_STR_TIME_TIME_LABEL
+223 "hour" ; CP_STR_TIME_HOUR
+224 "minute" ; CP_STR_TIME_MINUTE
+225 "second" ; CP_STR_TIME_SECOND
+226 "This area has no zones; pick another area." ; CP_STR_TIME_ZONE_EMPTY
+227 "The clock cannot be read on this system." ; CP_STR_TIME_CLOCK_UNAVAILABLE
+228 "The date or time is not valid.\nThe clock was not set." ; CP_STR_TIME_DATETIME_INVALID
+229 "The clock could not be set." ; CP_STR_TIME_DATETIME_FAILED
+230 "Time zone and hardware clock are saved in CONFIG.SYS.\nTime server is saved in AUTOEXEC.BAT.\nThe date and time tab sets the clock at once.\nOther changes take effect when DOS64 starts again." ; CP_STR_TIME_HELP
+231 "Ctrl+C" ; CP_STR_TAB_BREAK
+232 "Disk cache" ; CP_STR_TAB_BUFFERS
+233 "Open files" ; CP_STR_TAB_FILES
+234 "Computer name" ; CP_STR_TAB_HOSTNAME
+235 "Last drive" ; CP_STR_TAB_LASTDRIVE
+236 "Mouse" ; CP_STR_CATEGORY_MOUSE
+237 "Acceleration" ; CP_STR_TAB_ACCELERATION
+238 "Num Lock" ; CP_STR_TAB_NUMLOCK
+239 "Energy" ; CP_STR_CATEGORY_ENERGY
+240 "Shell" ; CP_STR_TAB_SHELL
+241 "Switches" ; CP_STR_TAB_SWITCHES
+242 "Ignored" ; CP_STR_TAB_IGNORED
+243 "When Ctrl+C or Ctrl+Break is pressed, DOS64 notices it" ; CP_STR_SYSTEM_BREAK_LINE1
+244 "at the program's next system call that checks for it," ; CP_STR_SYSTEM_BREAK_LINE2
+245 "and stops the program unless it handles Ctrl+C itself." ; CP_STR_SYSTEM_BREAK_LINE3
+246 "Ctrl+C is checked:" ; CP_STR_SYSTEM_BREAK_LABEL
+247 "O&ff: only console input and output check (default)" ; CP_STR_SYSTEM_BREAK_OFF
+248 "O&n: every system call checks" ; CP_STR_SYSTEM_BREAK_ON
+249 "DOS64 keeps lately read and written disk sectors in a" ; CP_STR_SYSTEM_BUFFERS_LINE1
+250 "cache of buffers, so reading them again needs no disk." ; CP_STR_SYSTEM_BUFFERS_LINE2
+251 "Leave it empty for DOS64's own size, a 128th of memory." ; CP_STR_SYSTEM_BUFFERS_LINE3
+252 "Buffers, from 1 to 16384:" ; CP_STR_SYSTEM_BUFFERS_LABEL
+253 "How many files can be open at once, in all programs" ; CP_STR_SYSTEM_FILES_LINE1
+254 "together: the entries of the system's file table. Leave" ; CP_STR_SYSTEM_FILES_LINE2
+255 "it empty for 128; FILES= only makes the table larger." ; CP_STR_SYSTEM_FILES_LINE3
+256 "Files, from 8 to 4096:" ; CP_STR_SYSTEM_FILES_LABEL
+257 "The computer's name on networks: NET shows it, SMB.SYS" ; CP_STR_SYSTEM_HOSTNAME_LINE1
+258 "gives it to the servers it connects to, and DHCP may" ; CP_STR_SYSTEM_HOSTNAME_LINE2
+259 "answer for it by name. Leave it empty for DOS64." ; CP_STR_SYSTEM_HOSTNAME_LINE3
+260 "The name, letters, digits and hyphens:" ; CP_STR_SYSTEM_HOSTNAME_LABEL
+261 "The last drive letter DOS64 makes available: the" ; CP_STR_SYSTEM_LASTDRIVE_LINE1
+262 "letters drivers such as RAMDRIVE.SYS and commands such" ; CP_STR_SYSTEM_LASTDRIVE_LINE2
+263 "as SUBST can give new drives stop there." ; CP_STR_SYSTEM_LASTDRIVE_LINE3
+264 "The last drive:" ; CP_STR_SYSTEM_LASTDRIVE_LABEL
+265 "Z:  every letter (the default)" ; CP_STR_SYSTEM_LASTDRIVE_DEFAULT
+266 "How far the pointer goes as the mouse moves, from 1 to" ; CP_STR_MOUSE_LINE1
+267 "100 across and down: 50, the default, as the mouse" ; CP_STR_MOUSE_LINE2
+268 "counts, 100 twice as far, 25 half. Empty means 50." ; CP_STR_MOUSE_LINE3
+269 "Across:" ; CP_STR_MOUSE_ACROSS_LABEL
+270 "Down:" ; CP_STR_MOUSE_DOWN_LABEL
+271 "Double speed threshold:" ; CP_STR_MOUSE_THRESHOLD_LABEL
+272 "An acceleration profile speeds the pointer up more the" ; CP_STR_MOUSE_ACCEL_LINE1
+273 "faster the mouse moves, so a quick flick crosses the" ; CP_STR_MOUSE_ACCEL_LINE2
+274 "screen and a slow move stays precise." ; CP_STR_MOUSE_ACCEL_LINE3
+275 "The profile:" ; CP_STR_MOUSE_ACCEL_LABEL
+276 "&Normal: no acceleration (the default)" ; CP_STR_MOUSE_ACCEL_NORMAL
+277 "&Moderate" ; CP_STR_MOUSE_ACCEL_MODERATE
+278 "&Fast" ; CP_STR_MOUSE_ACCEL_FAST
+279 "F&astest" ; CP_STR_MOUSE_ACCEL_FASTEST
+280 "Whether Num Lock is on when DOS64 starts, so that the" ; CP_STR_SYSTEM_NUMLOCK_LINE1
+281 "keypad gives numbers, or off, so that it moves the" ; CP_STR_SYSTEM_NUMLOCK_LINE2
+282 "cursor. Without NUMLOCK=, the firmware's setting stays." ; CP_STR_SYSTEM_NUMLOCK_LINE3
+283 "Num Lock at start-up:" ; CP_STR_SYSTEM_NUMLOCK_LABEL
+284 "&Leave it as the firmware set it (the default)" ; CP_STR_SYSTEM_NUMLOCK_LEAVE
+285 "O&n" ; CP_STR_SYSTEM_NUMLOCK_ON
+286 "O&ff" ; CP_STR_SYSTEM_NUMLOCK_OFF
+287 "Minutes without use, from 1 to 1440, after which DOS64" ; CP_STR_ENERGY_LINE1
+288 "stops the disks, turns the screen black, puts the" ; CP_STR_ENERGY_LINE2
+289 "computer to sleep, and switches it off. Empty: never." ; CP_STR_ENERGY_LINE3
+290 "Stop the disks after:" ; CP_STR_ENERGY_DISK_LABEL
+291 "Turn the monitor off after:" ; CP_STR_ENERGY_MONITOR_LABEL
+292 "Sleep after:" ; CP_STR_ENERGY_SLEEP_LABEL
+293 "Switch off after:" ; CP_STR_ENERGY_OFF_LABEL
+294 "The program DOS64 runs once CONFIG.SYS is read: the" ; CP_STR_SYSTEM_SHELL_LINE1
+295 "command interpreter, with its switches. Without SHELL=," ; CP_STR_SYSTEM_SHELL_LINE2
+296 "it is C:\\COMMAND.COM /P. Leave it empty for that." ; CP_STR_SYSTEM_SHELL_LINE3
+297 "The shell and its switches:" ; CP_STR_SYSTEM_SHELL_LABEL
+298 "SWITCHES= changes how DOS64 starts. /F skips the two" ; CP_STR_SYSTEM_SWITCHES_LINE1
+299 "seconds' wait after 'Starting DOS64...'; /N takes the" ; CP_STR_SYSTEM_SWITCHES_LINE2
+300 "message and the F5 and F8 keys away." ; CP_STR_SYSTEM_SWITCHES_LINE3
+301 "The switches:" ; CP_STR_SYSTEM_SWITCHES_LABEL
+302 "/&F  No two seconds' wait after 'Starting DOS64...'" ; CP_STR_SYSTEM_SWITCH_F
+303 "/&N  No 'Starting DOS64...', and F5 and F8 off" ; CP_STR_SYSTEM_SWITCH_N
+304 "/&K  An enhanced keyboard acts as a conventional one" ; CP_STR_SYSTEM_SWITCH_K
+305 "CONFIG.SYS has DOS= or STACKS=, which MS-DOS used to" ; CP_STR_SYSTEM_IGNORED_LINE1
+306 "load itself into high memory and set aside stacks for" ; CP_STR_SYSTEM_IGNORED_LINE2
+307 "hardware interrupts; DOS64 ignores them. They can stay" ; CP_STR_SYSTEM_IGNORED_LINE3
+308 "These lines:" ; CP_STR_SYSTEM_IGNORED_LABEL
+309 "&Take DOS= and STACKS= out of CONFIG.SYS" ; CP_STR_SYSTEM_IGNORED_REMOVE
+310 "CONFIG.SYS has no DOS= or STACKS= line." ; CP_STR_SYSTEM_IGNORED_NONE
+311 "%s must be a number from %lu to %lu,\nor nothing for DOS64's own." ; CP_STR_SYSTEM_NUMBER_INVALID
+312 "A name has 1 to 63 letters, digits and hyphens, and\nneither starts nor ends with a hyphen.\nLeave it empty for DOS64." ; CP_STR_SYSTEM_HOSTNAME_INVALID
+313 "%s must be from 1 to 100, or empty for 50." ; CP_STR_MOUSE_INVALID
+314 "The speed across" ; CP_STR_MOUSE_ACROSS_NAME
+315 "The speed down" ; CP_STR_MOUSE_DOWN_NAME
+316 "The double speed threshold" ; CP_STR_MOUSE_THRESHOLD_NAME
+317 "%s must be from 1 to 1440 minutes,\nor empty for never." ; CP_STR_ENERGY_INVALID
+318 "The disks' time" ; CP_STR_ENERGY_DISK_NAME
+319 "The monitor's time" ; CP_STR_ENERGY_MONITOR_NAME
+320 "The time to sleep" ; CP_STR_ENERGY_SLEEP_NAME
+321 "The time to switch off" ; CP_STR_ENERGY_OFF_NAME
+322 "This computer cannot sleep:\nleave the time to sleep empty." ; CP_STR_ENERGY_CANNOT_SLEEP
+323 "System's settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_SYSTEM_HELP
+324 "Speed" ; CP_STR_TAB_SPEED
+325 "Mouse settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_MOUSE_HELP
+326 "Energy settings are saved in CONFIG.SYS.\nChanges take effect when DOS64 starts again." ; CP_STR_ENERGY_HELP
+327 "Log" ; CP_STR_TAB_LOG
+328 "Logo" ; CP_STR_TAB_LOGO
+329 "Picture" ; CP_STR_TAB_PICTURE
+330 "Runtime" ; CP_STR_TAB_RUNTIME
+331 "EDID" ; CP_STR_TAB_EDID
+332 "USB quirks" ; CP_STR_TAB_QUIRKS
+333 "The loader and the kernel log every step of start-up," ; CP_STR_LOADER_LOG_LINE1
+334 "for finding what went wrong. COM1 receives it unless" ; CP_STR_LOADER_LOG_LINE2
+335 "told otherwise; the screen shows it while DOS64 starts." ; CP_STR_LOADER_LOG_LINE3
+336 "The log goes to:" ; CP_STR_LOADER_LOG_LABEL
+337 "The &serial port, COM1 (the default)" ; CP_STR_LOADER_LOG_SERIAL
+338 "The s&creen: COM1 is left to programs" ; CP_STR_LOADER_LOG_SCREEN
+339 "&Both the serial port and the screen" ; CP_STR_LOADER_LOG_BOTH
+340 "&Nowhere: COM1 is left to programs" ; CP_STR_LOADER_LOG_NONE
+341 "While DOS64 starts, a logo covers the screen until the" ; CP_STR_LOADER_LOGO_LINE1
+342 "first prompt or Esc, showing what was written behind" ; CP_STR_LOADER_LOGO_LINE2
+343 "it. It is a BMP picture on C:, the start-up drive." ; CP_STR_LOADER_LOGO_LINE3
+344 "The logo:" ; CP_STR_LOADER_LOGO_LABEL
+345 "&DOS64's, C:\\LOGO.SYS (the default)" ; CP_STR_LOADER_LOGO_DOS64
+346 "&No logo: logo=off" ; CP_STR_LOADER_LOGO_NONE
+347 "&Another picture, chosen on the Picture tab" ; CP_STR_LOADER_LOGO_OTHER
+348 "The picture covering the screen while DOS64 starts: a" ; CP_STR_LOADER_PICTURE_LINE1
+349 "BMP file on C:, the drive DOS64 starts from, shown" ; CP_STR_LOADER_PICTURE_LINE2
+350 "centred on black. Used when the logo is another picture." ; CP_STR_LOADER_PICTURE_LINE3
+351 "The picture:" ; CP_STR_LOADER_PICTURE_LABEL
+352 "Type the picture's whole path on C:, such as\nC:\\PICTURES\\LOGO.BMP." ; CP_STR_LOADER_PICTURE_INVALID
+353 "%s is not there." ; CP_STR_LOADER_PICTURE_MISSING
+354 "The firmware's runtime services read the clock, keep" ; CP_STR_LOADER_RUNTIME_LINE1
+355 "UEFI variables and turn the computer off. Some firmware" ; CP_STR_LOADER_RUNTIME_LINE2
+356 "breaks when the loader moves them, and starting stops." ; CP_STR_LOADER_RUNTIME_LINE3
+357 "The firmware's runtime services:" ; CP_STR_LOADER_RUNTIME_LABEL
+358 "&Use them (the default)" ; CP_STR_LOADER_RUNTIME_ON
+359 "&Leave them alone: runtime=off" ; CP_STR_LOADER_RUNTIME_OFF
+360 "The EDID is the display's description of itself: its" ; CP_STR_LOADER_EDID_LINE1
+361 "maker, size and modes. The loader can write each one the" ; CP_STR_LOADER_EDID_LINE2
+362 "firmware gives beside LOADER.INI at each start." ; CP_STR_LOADER_EDID_LINE3
+363 "Write the display's EDIDs:" ; CP_STR_LOADER_EDID_LABEL
+364 "&No (the default)" ; CP_STR_LOADER_EDID_NO
+365 "&Yes: edid=dump" ; CP_STR_LOADER_EDID_YES
+366 "Some USB disks do not follow the standards. Give another" ; CP_STR_LOADER_QUIRKS_LINE1
+367 "one its quirks here, as Linux's usb-storage.quirks= gives" ; CP_STR_LOADER_QUIRKS_LINE2
+368 "them: VID:PID:QUIRKS in hexadecimal, joined by +." ; CP_STR_LOADER_QUIRKS_LINE3
+369 "The quirks:" ; CP_STR_LOADER_QUIRKS_LABEL
+370 "Loader's settings are saved in \\EFI\\DOS64\\LOADER.INI.\nThe graphics mode is chosen in Display's Resolution tab.\nChanges take effect when DOS64 starts again." ; CP_STR_LOADER_HELP
+371 "LOADER.INI could not be written." ; CP_STR_LOADER_SAVE_FAILED
+372 "Drivers" ; CP_STR_TAB_DRIVERS
+373 "NE2000" ; CP_STR_TAB_NE2000
+374 "WD8003" ; CP_STR_TAB_WD8003
+375 "TG3" ; CP_STR_TAB_TG3
+376 "Drivers make DOS64 work with the computer's hardware:" ; CP_STR_HW_DRIVERS_LINE1
+377 "network cards, sound, and other devices, loaded at" ; CP_STR_HW_DRIVERS_LINE2
+378 "start-up with DEVICE=. Marked are those to load." ; CP_STR_HW_DRIVERS_LINE3
+379 "Drivers to load:" ; CP_STR_HW_DRIVERS_LABEL
+380 "&Check / clear" ; CP_STR_HW_TOGGLE
+381 "[X]" ; CP_STR_HW_MARK_SET
+382 "[ ]" ; CP_STR_HW_MARK_CLEAR
+383 "no such hardware found" ; CP_STR_HW_NO_HARDWARE
+384 "its USB device is not plugged in now" ; CP_STR_HW_USB_ABSENT
+385 "an ISA card, by its port" ; CP_STR_HW_WD8003_LABEL
+386 "NE2000.SYS finds NE2000 cards on PCI by itself. An ISA" ; CP_STR_HW_NE2000_LINE1
+387 "card cannot be found: its port is given with /IO:, in" ; CP_STR_HW_NE2000_LINE2
+388 "hexadecimal, and its IRQ from 0 to 15. Empty: PCI only." ; CP_STR_HW_NE2000_LINE3
+389 "ISA card's I/O port, 100-3E0:" ; CP_STR_HW_NE2000_PORT_LABEL
+390 "IRQ, 0-15, empty for none:" ; CP_STR_HW_IRQ_LABEL
+391 "Check NE2000.SYS on the Drivers tab first." ; CP_STR_HW_NE2000_NOTE
+392 "WD8003.SYS drives Western Digital's and SMC's WD8003E," ; CP_STR_HW_WD8003_LINE1
+393 "an ISA card nothing can find. Its port is given with" ; CP_STR_HW_WD8003_LINE2
+394 "/IO:; its shared memory is 8 KB, as D000 or D0000." ; CP_STR_HW_WD8003_LINE3
+395 "Card's I/O port, 100-3E0:" ; CP_STR_HW_WD8003_PORT_LABEL
+396 "Shared memory, D000 or D0000:" ; CP_STR_HW_MEMORY_LABEL
+397 "Check WD8003.SYS on the Drivers tab first." ; CP_STR_HW_WD8003_NOTE
+398 "Broadcom's BCM5700 to BCM5704 cards have MSI, but some" ; CP_STR_HW_TG3_LINE1
+399 "lose interrupts with it, and the network then stalls." ; CP_STR_HW_TG3_LINE2
+400 "/NOMSI keeps TG3.SYS's cards on their interrupt line." ; CP_STR_HW_TG3_LINE3
+401 "TG3.SYS's cards interrupt by:" ; CP_STR_HW_TG3_LABEL
+402 "MSI, where the card has it" ; CP_STR_HW_TG3_MSI
+403 "The card's interrupt line, without MSI (/NOMSI)" ; CP_STR_HW_TG3_NOMSI
+404 "Check TG3.SYS on the Drivers tab first." ; CP_STR_HW_TG3_NOTE
+405 "The port must be a hexadecimal number from 100 to 3E0." ; CP_STR_HW_PORT_REQUIRED
+406 "The port must be a hexadecimal number from 100 to 3E0,\nor nothing." ; CP_STR_HW_PORT_OPTIONAL
+407 "The IRQ must be a number from 0 to 15,\nor nothing for none." ; CP_STR_HW_IRQ_INVALID
+408 "The memory must be from 80000 to FE000, on an 8 KB\nboundary, as D000 or D0000." ; CP_STR_HW_MEMORY_INVALID
+409 "Hardware's drivers are saved in CONFIG.SYS as DEVICE= lines.\nChanges take effect when DOS64 starts again." ; CP_STR_HW_HELP
+410 "Card 1" ; CP_STR_TAB_CARD1
+411 "Card 2" ; CP_STR_TAB_CARD2
+412 "Card 3" ; CP_STR_TAB_CARD3
+413 "Card 4" ; CP_STR_TAB_CARD4
+414 "Wi-Fi" ; CP_STR_TAB_WIFI
+415 "Client" ; CP_STR_TAB_CLIENT
+416 "Server" ; CP_STR_TAB_FILESERVER
+417 "Each card needs an IP address. Most networks have a" ; CP_STR_NET_CARD_LINE1
+418 "DHCP server that lends one, with the mask, the router" ; CP_STR_NET_CARD_LINE2
+419 "and the DNS servers. A fixed address is typed below." ; CP_STR_NET_CARD_LINE3
+420 "The address of %s.SYS's card:" ; CP_STR_NET_CARD_LABEL
+421 "&DHCP: a server lends the address (the default)" ; CP_STR_NET_DHCP
+422 "A &fixed address, typed in the fields below" ; CP_STR_NET_FIXED
+423 "IP address:" ; CP_STR_NET_ADDRESS
+424 "Subnet mask:" ; CP_STR_NET_NETMASK
+425 "Router (gateway):" ; CP_STR_NET_ROUTER
+426 "DNS servers:" ; CP_STR_NET_DNS
+427 "No such card: load its driver with Hardware first." ; CP_STR_NET_NO_CARD
+428 "The Wi-Fi networks DOS64 joins by itself, in their" ; CP_STR_NET_WIFI_LINE1
+429 "order: the first in range is tried, then the next." ; CP_STR_NET_WIFI_LINE2
+430 "NET.CFG keeps them; guard it as you would a password." ; CP_STR_NET_WIFI_LINE3
+431 "Networks, tried in order:" ; CP_STR_NET_WIFI_LABEL
+432 "&Remove" ; CP_STR_NET_REMOVE
+433 "&Up" ; CP_STR_NET_UP
+434 "Do&wn" ; CP_STR_NET_DOWN
+435 "Network name:" ; CP_STR_NET_WIFI_NAME
+436 "Passphrase:" ; CP_STR_NET_WIFI_PASS
+437 "&Add" ; CP_STR_NET_ADD
+438 "No Wi-Fi card: load its driver with Hardware first." ; CP_STR_NET_NO_WIFI
+439 "The network's name has 1 to 32 characters,\nas NET SCAN shows it, and no control character." ; CP_STR_NET_WIFI_NAME_INVALID
+440 "The passphrase has up to 64 characters: 8 to 63,\nor 64 hexadecimal digits, for WPA2." ; CP_STR_NET_WIFI_PASS_INVALID
+441 "NET.CFG keeps up to 16 Wi-Fi networks." ; CP_STR_NET_WIFI_FULL
+442 "passphrase" ; CP_STR_NET_PASSPHRASE
+443 "open network" ; CP_STR_NET_OPEN
+444 "The network client, SMB.IFS, connects other computers'" ; CP_STR_NET_CLIENT_LINE1
+445 "shares as drives: NET USE F: \\\\COMPUTER\\SHARE gives" ; CP_STR_NET_CLIENT_LINE2
+446 "a letter. CONFIG.SYS loads it with an IFS= line." ; CP_STR_NET_CLIENT_LINE3
+447 "Load the network client at start-up:" ; CP_STR_NET_CLIENT_LABEL
+448 "&No" ; CP_STR_NET_NO
+449 "&Yes: SMB.IFS in CONFIG.SYS" ; CP_STR_NET_CLIENT_YES
+450 "SERVER shares this computer's directories with other" ; CP_STR_NET_SERVER_LINE1
+451 "computers by SMB, staying resident while programs run." ; CP_STR_NET_SERVER_LINE2
+452 "NET SHARE gives the directories; NET USER the accounts." ; CP_STR_NET_SERVER_LINE3
+453 "Start the file server at start-up:" ; CP_STR_NET_SERVER_LABEL
+454 "&Yes: SERVER in AUTOEXEC.BAT" ; CP_STR_NET_SERVER_YES
+455 "The address must be four numbers from 0 to 255,\nas 192.168.1.20." ; CP_STR_NET_ADDRESS_INVALID
+456 "The subnet mask must be four numbers from 0 to 255,\nas 255.255.255.0." ; CP_STR_NET_NETMASK_INVALID
+457 "The router must be an address, as 192.168.1.1,\nor nothing for none." ; CP_STR_NET_ROUTER_INVALID
+458 "The DNS servers must be up to three addresses,\nseparated by blanks." ; CP_STR_NET_DNS_INVALID
+459 "Network's settings are saved in NET.CFG, CONFIG.SYS and\nAUTOEXEC.BAT. Changes take effect when DOS64 starts again." ; CP_STR_NET_HELP
+460 "COM1" ; CP_STR_TAB_COM1
+461 "COM2" ; CP_STR_TAB_COM2
+462 "COM3" ; CP_STR_TAB_COM3
+463 "COM4" ; CP_STR_TAB_COM4
+464 "Agent" ; CP_STR_TAB_AGENT
+465 "The port's line, as the device on it, a modem, a mouse" ; CP_STR_SER_LINE1
+466 "or another computer, expects it: 9600,N,8,1 often. The" ; CP_STR_SER_LINE2
+467 "flow is N none, X XON/XOFF, H RTS/CTS; MODE sets it." ; CP_STR_SER_LINE3
+468 "Speed (baud):" ; CP_STR_SER_SPEED
+469 "Parity (N,E,O,M,S):" ; CP_STR_SER_PARITY
+470 "Data bits (5-8):" ; CP_STR_SER_DATA
+471 "Stop bits (1,1.5,2):" ; CP_STR_SER_STOP
+472 "Flow (N,X,H):" ; CP_STR_SER_FLOW
+473 "Timeout (seconds):" ; CP_STR_SER_TIMEOUT
+474 "The kernel finds no such port." ; CP_STR_SER_NO_PORT
+475 "COM1 carries the kernel's log (Loader's Log tab)." ; CP_STR_SER_COM1_LOG
+476 "In a QEMU virtual machine, QEMUGA answers the host's" ; CP_STR_SER_AGENT_LINE1
+477 "guest agent: the time, the computer's name, its drives," ; CP_STR_SER_AGENT_LINE2
+478 "files and programs, and switching off when asked." ; CP_STR_SER_AGENT_LINE3
+479 "QEMU's guest agent:" ; CP_STR_SER_AGENT_LABEL
+480 "&Do not answer the host" ; CP_STR_SER_AGENT_NONE
+481 "On the &virtio console port: QEMUGA /Q" ; CP_STR_SER_AGENT_VIRTIO
+482 "On COM&1: QEMUGA /COM:1 /Q" ; CP_STR_SER_AGENT_COM1
+483 "On COM&2: QEMUGA /COM:2 /Q" ; CP_STR_SER_AGENT_COM2
+484 "On COM&3: QEMUGA /COM:3 /Q" ; CP_STR_SER_AGENT_COM3
+485 "On COM&4: QEMUGA /COM:4 /Q" ; CP_STR_SER_AGENT_COM4
+486 "The speed must be one of 110, 150, 300, 600, 1200,\n... 38400, 57600 or 115200." ; CP_STR_SER_SPEED_INVALID
+487 "The parity must be N, E, O, M or S." ; CP_STR_SER_PARITY_INVALID
+488 "The data bits must be 5, 6, 7 or 8." ; CP_STR_SER_DATA_INVALID
+489 "The stop bits must be 1, 1.5 or 2." ; CP_STR_SER_STOP_INVALID
+490 "1.5 stop bits go with 5 data bits only." ; CP_STR_SER_STOP_DATA_INVALID
+491 "The flow control must be N, X or H." ; CP_STR_SER_FLOW_INVALID
+492 "The timeout must be from 1 to 3600 seconds,\nor nothing." ; CP_STR_SER_TIMEOUT_INVALID
+493 "Serial's MODE and QEMUGA lines are saved in AUTOEXEC.BAT.\nChanges take effect when DOS64 starts again." ; CP_STR_SER_HELP
+494 "File systems" ; CP_STR_TAB_FSDS
+495 "Protect" ; CP_STR_TAB_PROTECT
+496 "Mirror" ; CP_STR_TAB_MIRROR
+497 "XDF" ; CP_STR_TAB_XDF
+498 "Security" ; CP_STR_TAB_SECURITY
+499 "Master key" ; CP_STR_TAB_MASTER
+500 "Keys" ; CP_STR_TAB_KEYS
+501 "File systems are read by drivers, .IFS files, which" ; CP_STR_DISK_FSDS_LINE1
+502 "CONFIG.SYS loads with IFS= lines: FAT, exFAT and CDs." ; CP_STR_DISK_FSDS_LINE2
+503 "The boot drive's driver stays loaded in any case." ; CP_STR_DISK_FSDS_LINE3
+504 "File system drivers to load:" ; CP_STR_DISK_FSDS_LABEL
+505 "the boot drive's" ; CP_STR_DISK_BOOT_SUFFIX
+506 "UNDELETE puts deleted files back. The Delete Sentry" ; CP_STR_DISK_PROTECT_LINE1
+507 "keeps them whole, hidden in each drive's \\SENTRY, for" ; CP_STR_DISK_PROTECT_LINE2
+508 "some days; the Tracker only remembers where data was." ; CP_STR_DISK_PROTECT_LINE3
+509 "Protect deleted files with:" ; CP_STR_DISK_PROTECT_LABEL
+510 "&None: only while nothing is written over them" ; CP_STR_DISK_PROTECT_NONE
+511 "Delete &Sentry: deleted files kept in \\SENTRY" ; CP_STR_DISK_PROTECT_SENTRY
+512 "Delete &Tracker: where deleted files were" ; CP_STR_DISK_PROTECT_TRACKER
+513 "Drives, as C: D:" ; CP_STR_DISK_DRIVES_LABEL
+514 "Days, from 0 to 999:" ; CP_STR_DISK_DAYS_LABEL
+515 "Percentage, 1 to 100:" ; CP_STR_DISK_PERCENT_LABEL
+516 "MIRROR saves a copy of a drive's system area, its FATs" ; CP_STR_DISK_MIRROR_LINE1
+517 "and its root directory, in MIRROR.FIL, so UNFORMAT can" ; CP_STR_DISK_MIRROR_LINE2
+518 "put the drive back after a format by mistake." ; CP_STR_DISK_MIRROR_LINE3
+519 "Save the drives' system area at start-up:" ; CP_STR_DISK_MIRROR_LABEL
+520 "&Yes: MIRROR in AUTOEXEC.BAT" ; CP_STR_DISK_MIRROR_YES
+521 "XDF diskettes hold 1.86 MB on a 3.5 inch high density" ; CP_STR_DISK_XDF_LINE1
+522 "diskette, and 1.52 MB on a 5.25 inch one. USB floppy" ; CP_STR_DISK_XDF_LINE2
+523 "drives cannot; XDFCOPY copies them either way." ; CP_STR_DISK_XDF_LINE3
+524 "Use XDF diskettes from start-up:" ; CP_STR_DISK_XDF_LABEL
+525 "&Yes: XDF in AUTOEXEC.BAT" ; CP_STR_DISK_XDF_YES
+526 "No floppy drive: the kernel finds none." ; CP_STR_DISK_NO_FLOPPY
+527 "DR-DOS's disk security locks the disk DOS64 starts" ; CP_STR_DISK_SEC_LINE1
+528 "from with two keys: the User Key, asked by LOGIN at" ; CP_STR_DISK_SEC_LINE2
+529 "each start, and the Master Key, which turns it on/off." ; CP_STR_DISK_SEC_LINE3
+530 "Security is off:" ; CP_STR_DISK_SEC_OFF_LABEL
+531 "Security is on:" ; CP_STR_DISK_SEC_ON_LABEL
+532 "&Leave it off" ; CP_STR_DISK_SEC_OFF_LEAVE
+533 "&Turn it on, with the keys typed on the Keys tab" ; CP_STR_DISK_SEC_OFF_ON
+534 "&Keep it as it is" ; CP_STR_DISK_SEC_ON_KEEP
+535 "&Change its keys" ; CP_STR_DISK_SEC_ON_CHANGE
+536 "&Turn it off" ; CP_STR_DISK_SEC_ON_OFF
+537 "Changing the keys, or turning security off, needs the" ; CP_STR_DISK_MASTER_LINE1
+538 "Master Key. It is checked as soon as OK is pressed," ; CP_STR_DISK_MASTER_LINE2
+539 "and shown as typed, which Sapphire cannot hide." ; CP_STR_DISK_MASTER_LINE3
+540 "Master Key now:" ; CP_STR_DISK_MASTER_LABEL
+541 "Security is off or kept as it is: no key is needed." ; CP_STR_DISK_NO_MASTER
+542 "The new Master Key and User Key, each typed twice." ; CP_STR_DISK_KEYS_LINE1
+543 "Keys are 1 to 12 letters, digits, apostrophes," ; CP_STR_DISK_KEYS_LINE2
+544 "underscores or hyphens. They are shown as typed." ; CP_STR_DISK_KEYS_LINE3
+545 "New Master Key:" ; CP_STR_DISK_NEW_MASTER_LABEL
+546 "Master Key again:" ; CP_STR_DISK_AGAIN_MASTER_LABEL
+547 "New User Key:" ; CP_STR_DISK_NEW_USER_LABEL
+548 "User Key again:" ; CP_STR_DISK_AGAIN_USER_LABEL
+549 "Turn security on, or choose to change its keys, first." ; CP_STR_DISK_NO_KEYS
+550 "Give the drives by their letters, as C: D:." ; CP_STR_DISK_DRIVES_INVALID
+551 "The days must be a number from 0 to 999." ; CP_STR_DISK_DAYS_INVALID
+552 "The percentage must be a number from 1 to 100." ; CP_STR_DISK_PERCENT_INVALID
+553 "Keys are 1 to 12 letters, digits, apostrophes,\nunderscores or hyphens." ; CP_STR_DISK_KEY_INVALID
+554 "The Master Key typed again is not the same." ; CP_STR_DISK_MASTER_AGAIN
+555 "The User Key typed again is not the same." ; CP_STR_DISK_USER_AGAIN
+556 "The User Key must not be the Master Key." ; CP_STR_DISK_USER_MASTER
+557 "That is not the Master Key." ; CP_STR_DISK_MASTER_WRONG
+558 "Disk security needs DOS64 started from\na partitioned disk." ; CP_STR_DISK_SEC_NOT_SUPPORTED
+559 "The Master Key was not right; security is as it was." ; CP_STR_DISK_SEC_WRONG_MASTER
+560 "A key was not valid; security is as it was." ; CP_STR_DISK_SEC_BAD_KEY
+561 "The disk could not be written;\nsecurity may be as it was." ; CP_STR_DISK_SEC_WRITE_FAILED
+562 "Disk security turned off, the partitions'\ntypes back to plain" ; CP_STR_DISK_SEC_OFF_DONE
+563 "Disk security's keys changed" ; CP_STR_DISK_SEC_KEYS_DONE
+564 "Disk security turned on, the partitions'\ntypes secured" ; CP_STR_DISK_SEC_ON_DONE
+565 "Disks' settings are saved in CONFIG.SYS, AUTOEXEC.BAT and\nUNDELETE.INI. Disk security's keys are set as soon as OK is\npressed. Other changes take effect when DOS64 starts again." ; CP_STR_DISK_HELP
+566 "The VDM runs DOS programs on an emulated PC, built on" ; CP_STR_VDM_LINE1
+567 "DOSBox Staging. These are its settings; the ones VDM.INI" ; CP_STR_VDM_LINE2
+568 "sets are marked *. Change shows what a setting and its" ; CP_STR_VDM_LINE3
+569 "choices do. A program may override them in its own" ; CP_STR_VDM_LINE4
+570 "NAME.INI or NAME.VDM beside it." ; CP_STR_VDM_LINE5
+571 "Settings:" ; CP_STR_VDM_SETTINGS_LABEL
+572 "&Change" ; CP_STR_BTN_CHANGE
+573 "&What it does" ; CP_STR_BTN_WHAT_IT_DOES
+574 "&Default" ; CP_STR_BTN_DEFAULT
+575 "Default: %s" ; CP_STR_DEFAULT_LINE
+576 "nothing" ; CP_STR_NOTHING
+577 "&Value:" ; CP_STR_VALUE_LABEL
+578 "Select a setting in the list first." ; CP_STR_VDM_NO_SELECTION
+579 "This value is too long to edit here: 79 characters at most." ; CP_STR_VALUE_TOO_LONG
+580 "[%s] %s" ; CP_STR_VDM_TITLE
+581 "VDM's settings are saved in \\DOS64\\VDM\\VDM.INI; a setting set\nback to its default loses its line. Changes take effect the next\ntime the VDM runs a program." ; CP_STR_VDM_HELP
+582 "Prompt" ; CP_STR_TAB_PROMPT
+583 "COMMAND.INI" ; CP_STR_TAB_COMMAND_INI
+584 "The prompt COMMAND.COM shows before each command:" ; CP_STR_CMD_LINE1
+585 "text and the $ codes below. Empty is its own: the" ; CP_STR_CMD_LINE2
+586 "drive and directory, then >. PROMPT in AUTOEXEC.BAT" ; CP_STR_CMD_LINE3
+587 "sets it." ; CP_STR_CMD_LINE4
+588 "&Prompt:" ; CP_STR_CMD_PROMPT_LABEL
+589 "Preview:" ; CP_STR_CMD_PREVIEW_LABEL
+590 "&Codes:" ; CP_STR_CMD_CODES_LABEL
+591 "&Add code" ; CP_STR_CMD_ADD_CODE
+592 "&Refresh" ; CP_STR_CMD_REFRESH
+593 "Escape sequences are left out of this preview." ; CP_STR_CMD_PREVIEW_NOTE
+594 "$P  The current drive and directory" ; CP_STR_CMD_CODE_DIR
+595 "$p  The same, in lower case" ; CP_STR_CMD_CODE_DIR_LOWER
+596 "$W  The directory, shortened" ; CP_STR_CMD_CODE_DIR_SHORT
+597 "$N  The current drive" ; CP_STR_CMD_CODE_DRIVE
+598 "$G  >" ; CP_STR_CMD_CODE_GT
+599 "$L  <" ; CP_STR_CMD_CODE_LT
+600 "$B  |" ; CP_STR_CMD_CODE_BAR
+601 "$Q  =" ; CP_STR_CMD_CODE_EQ
+602 "$C  (" ; CP_STR_CMD_CODE_LPAREN
+603 "$F  )" ; CP_STR_CMD_CODE_RPAREN
+604 "$S  A blank" ; CP_STR_CMD_CODE_BLANK
+605 "$$  $" ; CP_STR_CMD_CODE_DOLLAR
+606 "$_  A new line" ; CP_STR_CMD_CODE_NEWLINE
+607 "$D  The date, long form" ; CP_STR_CMD_CODE_DATE_LONG
+608 "$d  The date, short form" ; CP_STR_CMD_CODE_DATE_SHORT
+609 "$J  The date, as yyyy-mm-dd" ; CP_STR_CMD_CODE_DATE_ISO
+610 "$T  The time, 12-hour" ; CP_STR_CMD_CODE_TIME_12
+611 "$t  The time, 24-hour" ; CP_STR_CMD_CODE_TIME_24
+612 "$M  hh:mm, 12-hour" ; CP_STR_CMD_CODE_HHMM_12
+613 "$m  hh:mm, 24-hour" ; CP_STR_CMD_CODE_HHMM_24
+614 "$R  The last exit code" ; CP_STR_CMD_CODE_EXIT_CODE
+615 "$U  The LOGINNAME variable" ; CP_STR_CMD_CODE_LOGINNAME
+616 "$V  The DOS version" ; CP_STR_CMD_CODE_VERSION
+617 "$Z  The shell's level" ; CP_STR_CMD_CODE_LEVEL
+618 "$+  A + for each directory PUSHD saved" ; CP_STR_CMD_CODE_PUSHD
+619 "$XC: The directory of drive C:" ; CP_STR_CMD_CODE_XDRIVE
+620 "$H  A backspace" ; CP_STR_CMD_CODE_BACKSPACE
+621 "$E  Escape, for ANSI.SYS: $E[1;33m" ; CP_STR_CMD_CODE_ESCAPE
+622 "COMMAND.COM's settings, in COMMAND.INI's global" ; CP_STR_CMD_DIR_LINE1
+623 "section, which every shell reads as it starts: those" ; CP_STR_CMD_DIR_LINE2
+624 "COMMAND.INI gives are marked *; Change shows what" ; CP_STR_CMD_DIR_LINE3
+625 "one does. 4DOS's 4DOS.INI takes the same directives." ; CP_STR_CMD_DIR_LINE4
+626 "&Directives:" ; CP_STR_CMD_DIR_LABEL
+627 "Select a directive in the list first." ; CP_STR_CMD_NO_SELECTION
+628 "%s takes a number from %ld to %ld." ; CP_STR_CMD_VALID_NUMBER
+629 "%s takes a character, or Auto for the country's." ; CP_STR_CMD_VALID_SEPARATOR
+630 "%s takes a character, or its code, but | < > , = or a blank." ; CP_STR_CMD_VALID_CHAR
+631 "(its own)" ; CP_STR_CMD_ITS_OWN
+632 "as the text says" ; CP_STR_CMD_DEFAULT_THE_TEXT
+633 "COMMAND.COM's settings are saved in COMMAND.INI and PROMPT in\nAUTOEXEC.BAT. Changes take effect when a shell starts again." ; CP_STR_CMD_HELP
+634 "Sound volumes" ; CP_STR_TAB_VOLUMES
+635 "Joystick" ; CP_STR_TAB_JOYSTICK
+636 "Sapphire" ; CP_STR_TAB_SAPPHIRE
+637 "DOS64 starts every sound card at a volume of 80 of 100," ; CP_STR_START_MIXER_LINE1
+638 "playing and recording on its first devices. MIXER sets" ; CP_STR_START_MIXER_LINE2
+639 "the volumes and the devices, and F2 saves them in" ; CP_STR_START_MIXER_LINE3
+640 "\\DOS64\\MIXER.INI; MIXER /LOAD, run at each start, sets" ; CP_STR_START_MIXER_LINE4
+641 "them again from there, matching cards by name." ; CP_STR_START_MIXER_LINE5
+642 "Set the saved volumes at start-up:" ; CP_STR_START_MIXER_LABEL
+643 "&No: every card starts at a volume of 80" ; CP_STR_START_MIXER_NO
+644 "&Yes: MIXER /LOAD in AUTOEXEC.BAT" ; CP_STR_START_MIXER_YES
+645 "No sound card's driver is loaded, in Hardware." ; CP_STR_START_NO_SOUND
+646 "JOYSTICK calibrates a joystick or a gamepad: where each" ; CP_STR_START_JOY_LINE1
+647 "stick rests and how far it goes. DOS64 keeps the" ; CP_STR_START_JOY_LINE2
+648 "calibration until it restarts, and JOYSTICK keeps it in" ; CP_STR_START_JOY_LINE3
+649 "\\DOS64\\JOYSTICK.INI; JOYSTICK /LOAD, run at each start," ; CP_STR_START_JOY_LINE4
+650 "sets it again from there, for every device of the same" ; CP_STR_START_JOY_LINE5
+651 "vendor and product." ; CP_STR_START_JOY_LINE6
+652 "Set the saved calibrations at start-up:" ; CP_STR_START_JOY_LABEL
+653 "&No: each device's driver calibrates it" ; CP_STR_START_JOY_NO
+654 "&Yes: JOYSTICK /LOAD in AUTOEXEC.BAT" ; CP_STR_START_JOY_YES
+655 "Sapphire is DOS64's graphical environment, after DR" ; CP_STR_START_SAPPHIRE_LINE1
+656 "DOS 6's ViewMAX: SAPPHIRE starts it, with MAXVIEW's" ; CP_STR_START_SAPPHIRE_LINE2
+657 "desktop of the drives, folders and files, which runs" ; CP_STR_START_SAPPHIRE_LINE3
+658 "programs with the keyboard or the mouse. File's Exit" ; CP_STR_START_SAPPHIRE_LINE4
+659 "to DOS goes to the command prompt. Started at the end" ; CP_STR_START_SAPPHIRE_LINE5
+660 "of AUTOEXEC.BAT, it is what DOS64 shows once started." ; CP_STR_START_SAPPHIRE_LINE6
+661 "Start Sapphire at start-up:" ; CP_STR_START_SAPPHIRE_LABEL
+662 "&No: the command prompt" ; CP_STR_START_SAPPHIRE_NO
+663 "&Yes: SAPPHIRE at the end of AUTOEXEC.BAT" ; CP_STR_START_SAPPHIRE_YES
+664 "Start-up's choices are saved in AUTOEXEC.BAT. Sapphire goes\nlast, after every other line; changes take effect when DOS64\nstarts again." ; CP_STR_START_HELP
+665 "&File" ; CP_STR_MENU_FILE
+666 "E&xit" ; CP_STR_MENU_EXIT
+667 "&Control Panel" ; CP_STR_MENU_APP
+668 "&Information..." ; CP_STR_MENU_INFO
+669 "DOS64 Control Panel: Sapphire's settings, category by category." ; CP_STR_ABOUT
+END
+
+DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page
+DATA  2 "../icons/clock.svg" ; Time
+DATA  3 "../icons/mode.svg" ; Screen
+DATA  4 "../icons/sysinfo.svg" ; System
+DATA  5 "icons/loader.svg" ; Loader
+DATA  6 "../icons/installhw.svg" ; Hardware
+DATA  7 "../icons/net.svg" ; Network
+DATA  8 "icons/serial.svg" ; Serial ports
+DATA  9 "../icons/fdisk.svg" ; Disks
+DATA 10 "../icons/vdm.svg" ; VDM
+DATA 11 "../icons/command.svg" ; COMMAND.COM
+DATA 12 "icons/startup.svg" ; Start-up
+DATA 13 "icons/theme.svg" ; Theme
+DATA 14 "icons/display.svg" ; Display
+DATA 15 "icons/mouse.svg" ; Mouse
+DATA 16 "icons/energy.svg" ; Energy
