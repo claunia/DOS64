@@ -432,36 +432,36 @@ END
 ; maximums, 28 and 3, from the resource), and the list's lines and sap_list are patched in.
 DIALOG 111
 BEGIN
-    BOX 0,0,432,204,"Find File"
+    BOX 0,0,432,232,"Find File"
     FIELD 16,8,380,20,28,"&File to find:",SELECTABLE
     FIELD 16,34,380,20,3,"&Drive to search:",SELECTABLE
     TEXT 16,62,0,16,"Files Found:"
     LIST 16,80,400,116,SELECTABLE
-    BUTTON 8,176,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 216,176,70,20,"&Go To",5,SELECTABLE|EXIT
-    BUTTON 364,176,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,204,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 216,204,70,20,"&Go To",5,SELECTABLE|EXIT
+    BUTTON 364,204,60,20,"Fi&nd",6,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Open Application dialog: the title line (value 521) and the parameters field's sap_field (its
 ; maximum, 42, from the resource) are patched in.
 DIALOG 112
 BEGIN
-    BOX 0,0,470,62,"Open Application"
+    BOX 0,0,470,90,"Open Application"
     TEXT 16,10,0,16,"",521
     FIELD 16,34,430,20,42,"&Parameters:",SELECTABLE
-    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 314,62,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,62,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Open a File dialog (a document with no program configured for its type): the title line (value 531)
 ; and the program field's sap_field (its maximum, 40, from the resource) are patched in.
 DIALOG 113
 BEGIN
-    BOX 0,0,470,62,"Open a File"
+    BOX 0,0,470,90,"Open a File"
     TEXT 16,10,0,16,"",531
     FIELD 16,34,430,20,40,"&Program:",SELECTABLE
-    BUTTON 314,34,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 402,34,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 314,62,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 402,62,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Password Protected File / Folder dialog: the title (file or folder), the frame's name, the
@@ -482,39 +482,39 @@ END
 ; maximum (8) comes from the resource.
 DIALOG 115
 BEGIN
-    BOX 0,0,300,154,"Assign / Remove File Password"
+    BOX 0,0,300,182,"Assign / Remove File Password"
     TEXT 24,8,0,16,"",611
     FIELD 24,30,240,20,8,"&Password:",SELECTABLE
     FRAME 24,60,224,86,"Protection:"
     RADIO 40,80,180,16,"&Delete",612,SELECTABLE|RADIO_GROUP
     RADIO 40,102,180,16,"Delete/&Write",613,SELECTABLE
     RADIO 40,124,180,16,"Delete/Write/R&ead",614,SELECTABLE
-    BUTTON 8,126,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 142,126,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 222,126,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,154,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,154,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,154,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove Folder Password dialog: as DIALOG 115 but without the protection radios (a
 ; folder's password is always read protection); the name line (value 611) and the field are patched in.
 DIALOG 116
 BEGIN
-    BOX 0,0,300,56,"Assign / Remove Folder Password"
+    BOX 0,0,300,86,"Assign / Remove Folder Password"
     TEXT 24,8,0,16,"",611
     FIELD 24,30,240,20,8,"&Password:",SELECTABLE
-    BUTTON 8,28,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 142,28,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 222,28,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,58,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 142,58,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 222,58,70,20,"&Assign",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove Global Password dialog: only the field's sap_field is patched in, its maximum
 ; (8) from the resource. Note the buttons' values: Remove is 1 and Assign is 3 here.
 DIALOG 117
 BEGIN
-    BOX 0,0,280,52,"Assign / Remove Global Password"
+    BOX 0,0,280,72,"Assign / Remove Global Password"
     FIELD 48,16,200,20,8,"&Password:",SELECTABLE
-    BUTTON 8,24,70,20,"&Remove",1,SELECTABLE|EXIT
-    BUTTON 122,24,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 202,24,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,44,70,20,"&Remove",1,SELECTABLE|EXIT
+    BUTTON 122,44,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 202,44,70,20,"&Assign",3,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Configure Application dialog: the name line (value 621), the Takes parameters check (622), the
@@ -543,19 +543,19 @@ END
 ; The New Folder dialog: the field is patched in, its maximum length (28) from the resource.
 DIALOG 120
 BEGIN
-    BOX 0,0,300,44,"New Folder"
+    BOX 0,0,300,68,"New Folder"
     FIELD 16,12,260,20,28,"Name:",SELECTABLE
-    BUTTON 144,16,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 232,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 144,40,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 232,40,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Display by Wildcard dialog: the field is patched in, its maximum length (12) from the resource.
 DIALOG 121
 BEGIN
-    BOX 0,0,260,44,"Display by Wildcard"
+    BOX 0,0,260,68,"Display by Wildcard"
     FIELD 16,12,220,20,12,"&Wildcards:",SELECTABLE
-    BUTTON 104,16,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 192,16,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 104,40,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 192,40,60,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The New Group and Rename Group dialogs (Groups' New group and Rename group): the name field is found by
