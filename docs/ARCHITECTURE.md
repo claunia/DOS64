@@ -13752,3 +13752,12 @@ and the bitmap row below the cell, and the containers grew to hold it: the menu 
 plus five rows (menu_height()) and a pull-down item without its own height takes the line height plus
 two (menu_item_height()), so the underline fits inside each with a clear row below the letters and above
 the border.
+
+### D428: Window titles center on a paper box of their own, black on white as ViewMAX 2 draws them
+
+2026-12-27. The title text went left-aligned after the window boxes, drawn in the theme's text colour
+straight over the title bar's pattern. ViewMAX 2's captures show the title centered in the space between
+the boxes on a solid white box one line high whatever the theme, the text black on it. sap_window_draw()
+now measures the title, pads it 8 pixels each side into a box one font line high, centers that box in
+the free span between the left boxes and the size box, fills it with the theme's paper and draws the
+text centered in it in the theme's text colour, clipped to the free span as before.

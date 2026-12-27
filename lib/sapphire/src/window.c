@@ -779,15 +779,31 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
             sap_draw_pixel(s, size.x + SAP_WIN_BOX - 4 - i, size.y + SAP_WIN_TITLE - 4 - i, theme->text);
     }
 
-    /* The title text, clear of the boxes on both sides. */
+    /* The title text, clear of the boxes on both sides: centered in the space between them on a paper
+     *  box one line high, the text in the theme's text colour — black on white as ViewMAX 2 draws it
+     *  whatever the theme (D428). */
     if(w->title && font)
     {
-        int tx = bx + 2;
-        int max_w = title.w - (bx - title.x) - 2 - (w->size ? SAP_WIN_BOX + 2 : 2);
+        int avail_x = bx + 2;
+        int avail_w = title.w - (bx - title.x) - 2 - (w->size ? SAP_WIN_BOX + 2 : 2);
 
-        sap_surface_clip(s, (sap_rect){tx, title.y, max_w, title.h});
-        sap_draw_text(s, font, tx, title.y + (SAP_WIN_TITLE - font->height) / 2, w->title, strlen(w->title),
-                      theme->text, (sap_colour){0, 0, 0, 0});
+        if(avail_w < 0) avail_w = 0;
+
+        int tw = 0;
+        sap_font_measure(font, w->title, strlen(w->title), &tw, NULL);
+
+        int box_w = tw + 16; /* 8 pixels of paper each side of the text, as ViewMAX 2 pads it */
+        if(box_w > avail_w) box_w = avail_w;
+
+        int box_x = avail_x + (avail_w - box_w) / 2;
+        int box_y = title.y + (SAP_WIN_TITLE - font->height) / 2;
+
+        if(box_y < title.y) box_y = title.y;
+
+        sap_surface_clip(s, (sap_rect){avail_x, title.y, avail_w, title.h});
+        sap_draw_fill(s, (sap_rect){box_x, box_y, box_w, font->height}, theme->paper);
+        sap_draw_text(s, font, box_x + (box_w - tw) / 2, box_y, w->title, strlen(w->title), theme->text,
+                      (sap_colour){0, 0, 0, 0});
         sap_surface_unclip(s);
     }
 

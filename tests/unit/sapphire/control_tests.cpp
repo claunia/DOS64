@@ -929,6 +929,30 @@ TEST(SapphireWindowDraw, SeparatorDirectlyUnderTitleBarWhenNoInfoLine)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindowDraw, TitleCentersOnAPaperBox)
+{
+    /* The title centers in the space between the window boxes on a paper box one line high, the text in
+     *  the theme's text colour — ViewMAX 2's black on white whatever the theme (D428). Window at (4,4)
+     *  60x40 with only the close box: the free span is x 24..60 (37 wide), the title bar rows 5..21. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_close(w, true);
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* "A" measures 8 wide, so the box is 24 wide (8 padding each side), centered: x 30..53, and one
+     *  line high: rows 5..20 (the 16-pixel test font centered in the 17-row bar). */
+    EXPECT_EQ(d.At(30, 5), d.theme.paper);   /* The box's top-left corner. */
+    EXPECT_EQ(d.At(53, 20), d.theme.paper);  /* Its bottom-right corner. */
+    EXPECT_EQ(d.At(38, 5), d.theme.text);    /* The 'A' block's first pixel, centered in the box. */
+    EXPECT_EQ(d.At(45, 20), d.theme.text);   /* Its last pixel. */
+
+    sap_window_destroy(w);
+}
+
 TEST(SapphireWindowDraw, HiddenAndNullWindowsDrawNothing)
 {
     DrawSurface d;
