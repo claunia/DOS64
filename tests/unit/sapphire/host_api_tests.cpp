@@ -636,6 +636,19 @@ void host_desktop_redraw(host_program *p)
     record("host_desktop_redraw", p);
 }
 
+void host_pointer_shape(host_program *p, int shape)
+{
+    record("host_pointer_shape", p);
+    g_call.ints = {shape};
+}
+
+void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks)
+{
+    record("host_pointer_custom", p);
+    g_call.ints = {hot_x, hot_y};
+    g_call.ptrs = {masks};
+}
+
 void host_window_set_info(host_program *p, void *w, const char *info)
 {
     record("host_window_set_info", p);
@@ -1436,6 +1449,24 @@ TEST_F(HostApiTest, DesktopRectComesFromTheHost)
     EXPECT_EQ(r.y, 18);
     EXPECT_EQ(r.w, 640);
     EXPECT_EQ(r.h, 382);
+}
+
+TEST_F(HostApiTest, PointerShapePassesThrough)
+{
+    api.pointer_shape(api.ctx, SAP_POINTER_HAND);
+    EXPECT_EQ(g_call.name, "host_pointer_shape");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{SAP_POINTER_HAND}));
+}
+
+TEST_F(HostApiTest, PointerCustomPassesThrough)
+{
+    static const uint16_t masks[32] = {0xFFFF};
+    api.pointer_custom(api.ctx, 3, 4, masks);
+    EXPECT_EQ(g_call.name, "host_pointer_custom");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{3, 4}));
+    EXPECT_EQ(g_call.ptrs[0], static_cast<const void *>(masks));
 }
 
 }  // namespace

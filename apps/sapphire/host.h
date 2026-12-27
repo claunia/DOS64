@@ -178,9 +178,24 @@ extern "C"
 
     /* ----- The mouse pointer (D066). */
 
+#define POINTER_SHAPE_ARROW     0 ///< The arrow.
+#define POINTER_SHAPE_HAND      1 ///< The hand with the index finger pointing up: a hyperlink, a drag.
+#define POINTER_SHAPE_FORBIDDEN 2 ///< The forbidden signal: a movement that cannot be done.
+#define POINTER_SHAPE_STOP      3 ///< The palm stop signal: stopping an action in progress.
+
     /** Draws the pointer at the mouse's display position @p mx, @p my, putting back what its last position
      *  covered. Called on every input poll, so the pointer follows the mouse and survives repaints. */
     void host_pointer_refresh(host_program *p, int mx, int my);
+
+    /** Chooses one of the pointer's standardized shapes, a POINTER_SHAPE_* id, and draws it at once. The shape
+     *  lasts until another pointer call or until the program ends, when the arrow comes back (D410). */
+    void host_pointer_shape(host_program *p, int shape);
+
+    /** Sets the pointer to the program's own cursor: @p masks are 16 rows of the screen mask then 16 of the
+     *  cursor mask, read in the program's memory (D403), and (@p hot_x, @p hot_y) the hot spot in mask pixels,
+     *  each 0 to 15. The host copies the masks; the cursor lasts until another pointer call or until the
+     *  program ends, when the arrow comes back (D410). */
+    void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks);
 
     /* ----- Fonts. */
 

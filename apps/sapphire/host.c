@@ -507,10 +507,14 @@ void host_program_free(host_program *p)
 static host_program *first_program = NULL;
 static int           first_exit_code = 0;
 
+static void pointer_owner_gone(host_program *p);  /* Defined with the pointer itself, below. */
+
 void host_program_finished(host_program *p, int exit_code)
 {
     p->exit_code = exit_code;
     p->finished  = true;
+
+    pointer_owner_gone(p);
 }
 
 host_program *app_start(const char *path, const char *sapphire_dir, int scale, const host_display *display)
@@ -1189,6 +1193,11 @@ static struct
     int32_t  x, y;       ///< Its top left corner, in display pixels.
     int32_t  mx, my;     ///< The last mouse position refreshed, in display pixels.
     int      scale, bpp; ///< The display pixels a mask pixel covers, and the bytes a display pixel takes.
+    int      shape;      ///< The standardized shape drawn, a POINTER_SHAPE_* id, when custom is false.
+    bool     custom;     ///< The program's own cursor is drawn, from custom_masks below.
+    uint16_t custom_masks[POINTER_ROWS * 2]; ///< The program's own cursor, copied from its memory (D403).
+    int      custom_hot_x, custom_hot_y;     ///< Its hot spot, in mask pixels.
+    host_program *owner; ///< The program that chose the cursor, to put the arrow back when it ends (D410).
     uint32_t saved[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE]; ///< What was under the ink.
     uint32_t ink[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE];   ///< What the host wrote.
 } pointer;
@@ -1237,31 +1246,74 @@ static void pointer_erase(host_program *p)
     pointer.drawn = false;
 }
 
-/** The pointer's shape, as ViewMAX's arrow with the fill black and the outline white: 16 rows of the screen
- *  mask, then 16 of the cursor mask, and the hot spot at its top left corner. The shape is Sapphire's own: in a
- *  native mode the kernel leaves the cursor to the program drawing the display itself (D066), and it keeps only
- *  the visibility. */
-static const uint16_t pointer_masks[POINTER_ROWS * 2] = {
+/** The arrow's masks, as ViewMAX's with the fill black and the outline white: 16 rows of the screen mask, then
+ *  16 of the cursor mask. */
+static const uint16_t arrow_masks[POINTER_ROWS * 2] = {
     0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03FF, 0x01FF, 0x00FF, 0x007F,
     0x003F, 0x001F, 0x01FF, 0x10FF, 0x30FF, 0xF87F, 0xF87F, 0xFC3F,
     0xC000, 0xA000, 0x9000, 0x8800, 0x8400, 0x8200, 0x8100, 0x8080,
     0x8040, 0x83E0, 0x9200, 0xA900, 0xC900, 0x0480, 0x0480, 0x03C0
 };
 
-/** Draws the pointer at the last refreshed mouse position, with the host's own shape and the visibility the
- *  kernel's mouse state holds. Each mask pixel covers scale x scale display pixels, as every Sapphire pixel
- *  does. */
+/** The hand's masks, as ViewMAX's, already with the fill black and the outline white: a closed hand with the
+ *  index finger pointing up, the shape a hyperlink and a drag show. */
+static const uint16_t hand_masks[POINTER_ROWS * 2] = {
+    0xF3FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE049, 0xE000, 0x8000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x8001, 0xC003, 0xE007,
+    0x0C00, 0x1200, 0x1200, 0x1200, 0x1200, 0x13B6, 0x1249, 0x7249,
+    0x9249, 0x9001, 0x9001, 0x8001, 0x4002, 0x2004, 0x1008, 0x0FF0
+};
+
+/** The forbidden signal's masks, drawn for Sapphire in the same style: a circle with a diagonal slash, black
+ *  with a white outline, for a movement that cannot be done. */
+static const uint16_t forbidden_masks[POINTER_ROWS * 2] = {
+    0xFC3F, 0xF00F, 0xE007, 0xC3C3, 0xC1E3, 0x80E1, 0x8071, 0x8831,
+    0x8C11, 0x8E01, 0x8701, 0xC783, 0xC3C3, 0xE007, 0xF00F, 0xFC3F,
+    0x03C0, 0x0C30, 0x13C8, 0x2424, 0x2A14, 0x4912, 0x588A, 0x544A,
+    0x522A, 0x511A, 0x4892, 0x2854, 0x2424, 0x13C8, 0x0C30, 0x03C0
+};
+
+/** The palm stop signal's masks, drawn for Sapphire in the same style: an open palm, black with a white
+ *  outline, for stopping an action in progress. */
+static const uint16_t stop_masks[POINTER_ROWS * 2] = {
+    0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001, 0xC001,
+    0xC001, 0xC001, 0x0001, 0x0001, 0x0001, 0x8001, 0x8003, 0x8003,
+    0x3FFE, 0x2492, 0x2492, 0x2492, 0x2492, 0x2492, 0x2492, 0x2002,
+    0x2002, 0x2002, 0xE002, 0x9002, 0x9002, 0x5002, 0x4004, 0x7FFC
+};
+
+/** The pointer's standardized shapes, each with its hot spot in mask pixels: the arrow's at its top left
+ *  corner, the hand's at its fingertip, the forbidden signal's and the palm's at their centres. The shapes are
+ *  Sapphire's own: in a native mode the host draws the pointer itself (D066), and programs choose one through
+ *  host_pointer_shape() or send their own through host_pointer_custom() (D410). */
+static const struct
+{
+    const uint16_t *masks;
+    int             hot_x, hot_y;
+} pointer_shapes[] = {
+    {arrow_masks, 0, 0},
+    {hand_masks, 4, 0},
+    {forbidden_masks, 7, 7},
+    {stop_masks, 7, 9},
+};
+
+/** Draws the pointer at the last refreshed mouse position, with the chosen cursor — a standardized shape or the
+ *  program's own — and the visibility the kernel's mouse state holds. Each mask pixel covers scale x scale
+ *  display pixels, as every Sapphire pixel does, and the cursor's hot spot stays at the mouse's position. */
 static void pointer_draw(host_program *p)
 {
     dos64_mouse_cursor cur;
 
     if(dos64_mouse_get_cursor(&cur) < 0 || cur.shown < 0) return;
 
-    int s = p->screen.scale > 1 ? p->screen.scale : 1;
-    int w = POINTER_ROWS * s;
+    const uint16_t *masks = pointer.custom ? pointer.custom_masks : pointer_shapes[pointer.shape].masks;
+    int             hot_x = pointer.custom ? pointer.custom_hot_x : pointer_shapes[pointer.shape].hot_x;
+    int             hot_y = pointer.custom ? pointer.custom_hot_y : pointer_shapes[pointer.shape].hot_y;
+    int             s     = p->screen.scale > 1 ? p->screen.scale : 1;
+    int             w     = POINTER_ROWS * s;
 
-    pointer.x     = pointer.mx;
-    pointer.y     = pointer.my;
+    pointer.x     = pointer.mx - hot_x * s;
+    pointer.y     = pointer.my - hot_y * s;
     pointer.scale = s;
     pointer.bpp   = p->screen.format == SAP_PIXEL_RGBA ? 4 : 1;
 
@@ -1278,8 +1330,8 @@ static void pointer_draw(host_program *p)
         for(int c = 0; c < POINTER_ROWS; c++)
         {
             uint16_t bit   = (uint16_t)(0x8000 >> c);
-            bool     clear = (pointer_masks[r] & bit) == 0;
-            bool     flip  = (pointer_masks[POINTER_ROWS + r] & bit) != 0;
+            bool     clear = (masks[r] & bit) == 0;
+            bool     flip  = (masks[POINTER_ROWS + r] & bit) != 0;
 
             for(int yy = 0; yy < s; yy++)
                 for(int xx = 0; xx < s; xx++)
@@ -1307,6 +1359,46 @@ void host_pointer_refresh(host_program *p, int mx, int my)
 {
     pointer.mx = mx;
     pointer.my = my;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+void host_pointer_shape(host_program *p, int shape)
+{
+    if(shape < 0 || shape >= (int)(sizeof(pointer_shapes) / sizeof(pointer_shapes[0]))) return;
+
+    pointer.custom = false;
+    pointer.shape  = shape;
+    pointer.owner  = p;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+void host_pointer_custom(host_program *p, int hot_x, int hot_y, const uint16_t *masks)
+{
+    if(!masks || hot_x < 0 || hot_x >= POINTER_ROWS || hot_y < 0 || hot_y >= POINTER_ROWS) return;
+
+    memcpy(pointer.custom_masks, masks, sizeof(pointer.custom_masks));
+    pointer.custom_hot_x = hot_x;
+    pointer.custom_hot_y = hot_y;
+    pointer.custom       = true;
+    pointer.owner        = p;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
+/** Puts the arrow back when the program that chose the current cursor ends, so a cursor never outlives its
+ *  program (D410). Defined here, with the pointer itself; called from host_program_finished(). */
+static void pointer_owner_gone(host_program *p)
+{
+    if(pointer.owner != p) return;
+
+    pointer.custom = false;
+    pointer.shape  = POINTER_SHAPE_ARROW;
+    pointer.owner  = NULL;
 
     pointer_erase(p);
     pointer_draw(p);

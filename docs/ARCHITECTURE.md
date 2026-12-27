@@ -13527,3 +13527,20 @@ its Country, Code page and Keyboard tabs enumerate COUNTRY.SYS and KEYBOARD.SYS,
 through the same line editors as CONFIGURE, with original/working texts, `.BAK` backups and AUTOEXEC.BAT's `@ECHO OFF`.
 Cancel remains memory-only. It derives the boot drive from `dos64_get_pib()->program`, not `getenv()`: Sapphire's CRT
 does not initialize LLVM libc's environment manager, which a `getenv()` call faults in.
+
+### D410: The host owns the pointer's cursors, standardized and custom
+
+2026-12-27. In a native mode the kernel leaves the cursor to the program drawing the display (D066), so the host
+draws the pointer itself, and the user asked that its shape stay Sapphire's responsibility, not the kernel's: no
+kernel call carries cursor masks for Sapphire any more. The host therefore owns the cursors and offers four
+standardized ones, all black with a white outline so they read on any background: the arrow (ViewMAX's, re-inked),
+the hand with the index finger pointing up (ViewMAX's, its hot spot at the fingertip rather than the empty point
+MAXVIEW's inert call named), and two drawn for Sapphire — the forbidden signal (a circle with a diagonal slash,
+for a movement that cannot be done) and the palm stop signal (an open palm, for stopping an action in progress) —
+each hot-spotted at its centre. A program chooses one through `sap_pointer_shape()` or sends its own cursor
+through `sap_pointer_custom()` (16 screen-mask rows then 16 cursor-mask rows and a hot spot, copied from the
+program's memory, D403), both bindings appended to `sap_host_api` so older programs' tables keep their layout,
+the `SAP_POINTER_*` ids asserted equal to the host's own `POINTER_SHAPE_*` ones. The choice shows at once, lasts
+until another pointer call, and goes back to the arrow when the program that made it ends, so a cursor never
+outlives its program. MAXVIEW's drag picks the hand and puts the arrow back on the drop, where its
+`dos64_mouse_graphics_cursor()` calls did nothing in a native mode.
