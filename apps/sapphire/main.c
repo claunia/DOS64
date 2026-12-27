@@ -226,6 +226,10 @@ int main(int argc, char **argv)
 
     int scale = sapphire_scale(configured_scale, width, height);
 
+    /* The kernel leaves the cursor to the program drawing a native mode itself (D066): the host draws it, so it
+     *  asks for the cursor to show. */
+    dos64_mouse_show();
+
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 
     /* The desktop is the screen below the menu bar strip, in Sapphire pixels (D402): the background a
@@ -239,6 +243,7 @@ int main(int argc, char **argv)
     if(!app_start(app_path, sapphire_dir, scale, &display))
     {
         fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
+        dos64_mouse_hide();
         dos64_video_save_restore(&saved, 0);
         return 1;
     }
@@ -246,6 +251,7 @@ int main(int argc, char **argv)
     /* Waits until every program has ended, reaping them as they go (D253). */
     int result = app_wait_all();
 
+    dos64_mouse_hide();
     dos64_video_save_restore(&saved, 0);
 
     return result;

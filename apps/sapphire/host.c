@@ -1175,10 +1175,149 @@ void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, u
     (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
 }
 
+/* ----- The mouse pointer (D066). In a native mode the kernel leaves the cursor to the program drawing the
+ * display itself, so the host draws it over everything and puts back what it covered when it moves. The put-back
+ * only touches pixels that still hold the host's own ink, so a draw that covered the pointer in between keeps
+ * its pixels and nothing stale is written back over them. */
+
+#define POINTER_ROWS 16      ///< The cursor masks are 16 rows of 16 bits.
+#define POINTER_MAX_SCALE 4  ///< main.c clamps the scale to 1 to 4.
+
+static struct
+{
+    bool     drawn;      ///< The pointer's ink is in the display now.
+    int32_t  x, y;       ///< Its top left corner, in display pixels.
+    int32_t  mx, my;     ///< The last mouse position refreshed, in display pixels.
+    int      scale, bpp; ///< The display pixels a mask pixel covers, and the bytes a display pixel takes.
+    uint32_t saved[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE]; ///< What was under the ink.
+    uint32_t ink[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE];   ///< What the host wrote.
+} pointer;
+
+/** Reads the display pixel at @p x, @p y, raw, in the surface's format. */
+static uint32_t pointer_read(const host_program *p, int x, int y)
+{
+    const uint8_t *at = (const uint8_t *)p->screen.pixels + (int64_t)y * p->screen.pitch + (int64_t)x * pointer.bpp;
+    return pointer.bpp == 4 ? *(const uint32_t *)at : *at;
+}
+
+/** Writes the raw display pixel at @p x, @p y. */
+static void pointer_write(host_program *p, int x, int y, uint32_t v)
+{
+    uint8_t *at = (uint8_t *)p->screen.pixels + (int64_t)y * p->screen.pitch + (int64_t)x * pointer.bpp;
+
+    if(pointer.bpp == 4) *(uint32_t *)at = v;
+    else *at = (uint8_t)v;
+}
+
+/** Takes the pointer's ink off the display, but only where it is still the host's own. */
+static void pointer_erase(host_program *p)
+{
+    if(!pointer.drawn) return;
+
+    int w = POINTER_ROWS * pointer.scale;
+
+    for(int y = 0; y < w; y++)
+    {
+        int dy = pointer.y + y;
+
+        if(dy < 0 || dy >= p->screen.height) continue;
+
+        for(int x = 0; x < w; x++)
+        {
+            int dx = pointer.x + x;
+
+            if(dx < 0 || dx >= p->screen.width) continue;
+
+            int i = y * w + x;
+
+            if(pointer_read(p, dx, dy) == pointer.ink[i]) pointer_write(p, dx, dy, pointer.saved[i]);
+        }
+    }
+
+    pointer.drawn = false;
+}
+
+/** The pointer's shape, as ViewMAX's arrow with the fill black and the outline white: 16 rows of the screen
+ *  mask, then 16 of the cursor mask, and the hot spot at its top left corner. The shape is Sapphire's own: in a
+ *  native mode the kernel leaves the cursor to the program drawing the display itself (D066), and it keeps only
+ *  the visibility. */
+static const uint16_t pointer_masks[POINTER_ROWS * 2] = {
+    0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03FF, 0x01FF, 0x00FF, 0x007F,
+    0x003F, 0x001F, 0x01FF, 0x10FF, 0x30FF, 0xF87F, 0xF87F, 0xFC3F,
+    0xC000, 0xA000, 0x9000, 0x8800, 0x8400, 0x8200, 0x8100, 0x8080,
+    0x8040, 0x83E0, 0x9200, 0xA900, 0xC900, 0x0480, 0x0480, 0x03C0
+};
+
+/** Draws the pointer at the last refreshed mouse position, with the host's own shape and the visibility the
+ *  kernel's mouse state holds. Each mask pixel covers scale x scale display pixels, as every Sapphire pixel
+ *  does. */
+static void pointer_draw(host_program *p)
+{
+    dos64_mouse_cursor cur;
+
+    if(dos64_mouse_get_cursor(&cur) < 0 || cur.shown < 0) return;
+
+    int s = p->screen.scale > 1 ? p->screen.scale : 1;
+    int w = POINTER_ROWS * s;
+
+    pointer.x     = pointer.mx;
+    pointer.y     = pointer.my;
+    pointer.scale = s;
+    pointer.bpp   = p->screen.format == SAP_PIXEL_RGBA ? 4 : 1;
+
+    /* The ink's colours in the surface's format: the screen mask clears a pixel to black, the cursor mask
+     *  inverts it, as the kernel's own cursor compositor does (D066). */
+    bool     rgba  = p->screen.format == SAP_PIXEL_RGBA;
+    uint32_t rgb   = rgba ? (0xFFu << p->screen.red_shift) | (0xFFu << p->screen.green_shift) |
+                                (0xFFu << p->screen.blue_shift)
+                          : 0x0F;
+    uint32_t black = rgba ? 0xFF000000u : 0;
+    uint32_t white = rgba ? rgb | 0xFF000000u : 0x0F;
+
+    for(int r = 0; r < POINTER_ROWS; r++)
+        for(int c = 0; c < POINTER_ROWS; c++)
+        {
+            uint16_t bit   = (uint16_t)(0x8000 >> c);
+            bool     clear = (pointer_masks[r] & bit) == 0;
+            bool     flip  = (pointer_masks[POINTER_ROWS + r] & bit) != 0;
+
+            for(int yy = 0; yy < s; yy++)
+                for(int xx = 0; xx < s; xx++)
+                {
+                    int dx = pointer.x + c * s + xx, dy = pointer.y + r * s + yy;
+
+                    if(dx < 0 || dy < 0 || dx >= p->screen.width || dy >= p->screen.height) continue;
+
+                    int      i    = (r * s + yy) * w + (c * s + xx);
+                    uint32_t base = pointer_read(p, dx, dy);
+                    uint32_t v    = clear ? black : base;
+
+                    if(flip) v = clear ? white : v ^ rgb;
+
+                    pointer.saved[i] = base;
+                    pointer.ink[i]   = v;
+                    pointer_write(p, dx, dy, v);
+                }
+        }
+
+    pointer.drawn = true;
+}
+
+void host_pointer_refresh(host_program *p, int mx, int my)
+{
+    pointer.mx = mx;
+    pointer.my = my;
+
+    pointer_erase(p);
+    pointer_draw(p);
+}
+
 /* ----- Save and restore. */
 
 void *host_draw_save(host_program *p, int x, int y, int w, int h)
 {
+    pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
+
     struct host_save *s = calloc(1, sizeof(*s));
 
     if(!s) return NULL;
@@ -2473,6 +2612,8 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     if(display_outer.w > 0 && display_outer.h > 0)
     {
+        pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
+
         size_t need = sap_draw_save_size(display_outer, bpp);
 
         if(need > p->saved_capacity)

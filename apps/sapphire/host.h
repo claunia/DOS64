@@ -176,6 +176,12 @@ extern "C"
     void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h);
     void host_draw_save_free(host_program *p, void *save);
 
+    /* ----- The mouse pointer (D066). */
+
+    /** Draws the pointer at the mouse's display position @p mx, @p my, putting back what its last position
+     *  covered. Called on every input poll, so the pointer follows the mouse and survives repaints. */
+    void host_pointer_refresh(host_program *p, int mx, int my);
+
     /* ----- Fonts. */
 
     void *host_font_upload(host_program *p, int height, const uint8_t *glyphs);

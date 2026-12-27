@@ -102,6 +102,9 @@ void host_input_poll(host_program *p, unsigned milliseconds)
             /* The position, or a button transition the counts brought, even at the screen's corner. */
             if(status.x != 0 || status.y != 0 || status.buttons != 0 || presses.count || releases.count)
                 host_route_move(p, status.x, status.y, (uint8_t)status.buttons, (uint8_t)shift);
+
+            /* The pointer follows the mouse and is put back on top of whatever was drawn since the last look. */
+            host_pointer_refresh(p, status.x, status.y);
         }
 
         if(host_input_waiting(p)) return;
