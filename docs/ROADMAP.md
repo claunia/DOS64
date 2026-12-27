@@ -3033,7 +3033,7 @@ into.
 - [x] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
 - [x] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
       line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
-- [ ] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
+- [x] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
 - [x] Ctrl+C is not intercepted by Sapphire: pressing it in a Sapphire program kills back to the DOS64 prompt
       instead of reaching the program
 - [x] Sapphire's keyboard shortcuts do not work at all
