@@ -260,8 +260,8 @@ static int build_drivers(cp_hardware_state *state, sap_object *objs, int y)
     }
 
     cpanel_set_object(&objs[3], SAP_OBJ_TEXT, 0, y + 64, 220, 22, CP_STR(CP_STR_HW_DRIVERS_LABEL), 0, 0);
-    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 240, y + 64, 160, 22, CP_STR(CP_STR_HW_TOGGLE), CP_CMD_BASE,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 240, y + 64, CP_BUTTON_FIT(13), CP_BUTTON_H, CP_STR(CP_STR_HW_TOGGLE),
+                      CP_CMD_BASE, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
     state->list.selected = state->selected;
     state->list.top      = state->selected > 5 ? state->selected - 5 : 0;

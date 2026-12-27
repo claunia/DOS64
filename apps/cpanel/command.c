@@ -440,10 +440,11 @@ int cp_command_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obj
 
         cpanel_set_object(&objs[12], SAP_OBJ_LIST, 90, y + 160, 280, 130, state->codes_text,
                           (uintptr_t)&state->codes_list, SAP_OBJ_FLAG_SELECTABLE);
-        cpanel_set_object(&objs[13], SAP_OBJ_BUTTON, 380, y + 160, 80, 24, CP_STR(CP_STR_CMD_ADD_CODE), CP_CMD_BASE,
-                          SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-        cpanel_set_object(&objs[14], SAP_OBJ_BUTTON, 380, y + 188, 80, 24, CP_STR(CP_STR_CMD_REFRESH), CP_CMD_BASE + 1,
-                          SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+        /* "Add code" needs more than the standard width, and "Refresh" under it takes the same (D437). */
+        cpanel_set_object(&objs[13], SAP_OBJ_BUTTON, 380, y + 160, CP_BUTTON_FIT(8), CP_BUTTON_H,
+                          CP_STR(CP_STR_CMD_ADD_CODE), CP_CMD_BASE, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+        cpanel_set_object(&objs[14], SAP_OBJ_BUTTON, 380, y + 186, CP_BUTTON_FIT(8), CP_BUTTON_H,
+                          CP_STR(CP_STR_CMD_REFRESH), CP_CMD_BASE + 1, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
         return 15;
     }
@@ -456,10 +457,11 @@ int cp_command_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obj
         cpanel_set_object(&objs[i], SAP_OBJ_TEXT, 0, y + (int)i * 18, 460, 16, CP_STR(lines[i]), 0, 0);
 
     cpanel_set_object(&objs[4], SAP_OBJ_TEXT, 0, y + 76, 200, 22, CP_STR(CP_STR_CMD_DIR_LABEL), 0, 0);
-    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 380, y + 74, 80, 24, CP_STR(CP_STR_BTN_CHANGE), CP_CMD_BASE,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[6], SAP_OBJ_LIST, 0, y + 102, 460, 220, state->list_text, (uintptr_t)&state->list,
-                      SAP_OBJ_FLAG_SELECTABLE);
+    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 388, y + 76, CP_BUTTON_W, CP_BUTTON_H, CP_STR(CP_STR_BTN_CHANGE),
+                      CP_CMD_BASE, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    /* The list ends 4 pixels above the button row, wherever the category's height puts it (D437). */
+    cpanel_set_object(&objs[6], SAP_OBJ_LIST, 0, y + 102, 460, CP_BODY_BOTTOM(cat) - (y + 102), state->list_text,
+                      (uintptr_t)&state->list, SAP_OBJ_FLAG_SELECTABLE);
 
     return 7;
 }
@@ -588,16 +590,16 @@ int cp_command_build_change(cp_command_state *state, sap_object *objs, int cap)
                           SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
 
     /* The button row sits at the bottom right as ViewMAX 2 puts a dialog's buttons (D433): Cancel
-     *  before OK, the row ending 8 pixels from the right edge (the children draw 8 pixels in, so the
-     *  last button ends at 480 - 16). */
-    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 16, 284, 150, 24, CP_STR(CP_STR_BTN_WHAT_IT_DOES), CP_DLG_WHAT,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 176, 284, 90, 24, CP_STR(CP_STR_BTN_DEFAULT), CP_DLG_DEFAULT,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 296, 284, 80, 24, CP_STR(CP_STR_BTN_CANCEL), CP_DLG_CANCEL,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 384, 284, 80, 24, CP_STR(CP_STR_BTN_OK), CP_DLG_OK,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
+     *  before OK, the row ending with the value's control above it, at 460. The buttons have the
+     *  standard size (D437), the first one the width its label needs. */
+    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 16, 284, CP_BUTTON_FIT(12), CP_BUTTON_H,
+                      CP_STR(CP_STR_BTN_WHAT_IT_DOES), CP_DLG_WHAT, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 16 + CP_BUTTON_FIT(12) + CP_BUTTON_GAP, 284, CP_BUTTON_W, CP_BUTTON_H,
+                      CP_STR(CP_STR_BTN_DEFAULT), CP_DLG_DEFAULT, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 460 - 2 * CP_BUTTON_W - CP_BUTTON_GAP, 284, CP_BUTTON_W, CP_BUTTON_H,
+                      CP_STR(CP_STR_BTN_CANCEL), CP_DLG_CANCEL, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 460 - CP_BUTTON_W, 284, CP_BUTTON_W, CP_BUTTON_H, CP_STR(CP_STR_BTN_OK),
+                      CP_DLG_OK, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
 
     return 8;
 }

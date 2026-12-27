@@ -66,7 +66,8 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
     int count = 0;
 
     memset(objects, 0, sizeof(sap_object) * CP_MAX_OBJECTS);
-    cpanel_set_object(&objects[count++], SAP_OBJ_BOX, 0, 0, cat->w, cat->h, CP_STR(cat->name_id), 0, 0);
+    cpanel_set_object(&objects[count++], SAP_OBJ_BOX, 0, 0, CP_FRAME_W(cat), CP_FRAME_H(cat), CP_STR(cat->name_id), 0,
+                      0);
 
     if(cat->tab_count < 1 || cat->tab_count > 16 || cat->tab_rows < 0 || cat->tab_rows > 4 ||
        CP_TAB_ROWS(cat) > cat->tab_count)
@@ -98,19 +99,24 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
 
     count += *body_count;
 
-    /* The button row keeps 8 pixels of paper between its bottom border and the dialog's bottom border
-     *  (D426): the children draw at the content's origin + 4 down and the frame's bottom border is 3 pixels,
-     *  so a row at h - 36 ends 8 pixels above the frame. The buttons sit at the bottom right as ViewMAX
-     *  2 puts them (D433): the help first, a bare ?, then Cancel, then OK, the row ending 8 pixels from
-     *  the right edge (the children draw 8 pixels in, so the last button ends at w - 16). */
-    int y = cat->h - 36;
+    /* The button row keeps 8 pixels of paper between its borders and the dialog's bottom and right ones
+     *  (D426, D437): the children draw at the content's origin + 8 across and + 4 down and the frame's
+     *  bezel takes 3 pixels on those edges, so in the box, which is CP_FRAME_W() by CP_FRAME_H(), a row
+     *  at h - 36 ending at w - 16 stays 8 pixels clear of both. The buttons sit at the bottom right as
+     *  ViewMAX 2 puts them (D433): the help first, a bare ? half as wide as the others, then Cancel, then
+     *  OK, each of the standard size. */
+    int y     = cat->h - 14 - CP_BUTTON_H;
+    int right = cat->w - 16;
+    int ok_x  = right - CP_BUTTON_W;
+    int can_x = ok_x - CP_BUTTON_GAP - CP_BUTTON_W;
 
-    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, cat->w - 212, y, 36, 22, CP_STR(CP_STR_BTN_HELP), CP_BTN_HELP,
+    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, can_x - CP_BUTTON_GAP - CP_BUTTON_W / 2, y, CP_BUTTON_W / 2,
+                      CP_BUTTON_H, CP_STR(CP_STR_BTN_HELP), CP_BTN_HELP,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT | SAP_OBJ_FLAG_HELP);
-    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, cat->w - 168, y, 72, 22, CP_STR(CP_STR_BTN_CANCEL), CP_BTN_CANCEL,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, cat->w - 88, y, 72, 22, CP_STR(CP_STR_BTN_OK), CP_BTN_OK,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, can_x, y, CP_BUTTON_W, CP_BUTTON_H, CP_STR(CP_STR_BTN_CANCEL),
+                      CP_BTN_CANCEL, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, ok_x, y, CP_BUTTON_W, CP_BUTTON_H, CP_STR(CP_STR_BTN_OK),
+                      CP_BTN_OK, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
 
     cpanel_link_children(objects, count);
     return count;

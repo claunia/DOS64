@@ -63,6 +63,21 @@ extern "C"
 #define CP_BODY_Y(cat)      ((cat)->tab_count > 1 ? CP_TAB_ROWS(cat) * 22 + 4 : 0)
 #define CP_BODY_BOTTOM(cat) ((cat)->h - 40)
 
+    /* Every push button's size (D437): Sapphire's standard one, and CP_BUTTON_FIT(n) for a label of n
+     * characters, which is wider when the label needs the room: Sapphire's dialog font is 8 pixels a
+     * character, and a label keeps SAP_BUTTON_PAD pixels on each side. Buttons of a row are CP_BUTTON_GAP
+     * apart. */
+#define CP_BUTTON_W      SAP_BUTTON_MIN_W
+#define CP_BUTTON_H      SAP_BUTTON_MIN_H
+#define CP_BUTTON_GAP    SAP_BUTTON_GAP
+#define CP_BUTTON_FIT(n) ((n) * 8 + 2 * SAP_BUTTON_PAD > CP_BUTTON_W ? (n) * 8 + 2 * SAP_BUTTON_PAD : CP_BUTTON_W)
+
+    /* A category's dialog box: its layout's w and h, and the room the frame's bezel takes on the right and
+     * bottom edges, so that the button row, ending at w - 16 and h - 14, keeps 8 pixels of paper before
+     * them (D437). */
+#define CP_FRAME_W(cat) ((cat)->w + 3)
+#define CP_FRAME_H(cat) ((cat)->h + 1)
+
     /** The categories in the main window's grid, in their display order. */
     enum
     {

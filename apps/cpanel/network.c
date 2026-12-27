@@ -448,20 +448,20 @@ static int build_wifi(cp_network_state *state, sap_object *objs, int y)
 
     cpanel_set_object(&objs[4], SAP_OBJ_LIST, 0, y + 88, 440, 100, state->wifi_list_text, (uintptr_t)&state->wifi_list,
                       SAP_OBJ_FLAG_SELECTABLE);
-    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 0, y + 194, 100, 22, CP_STR(CP_STR_NET_REMOVE), CP_NET_CMD_REMOVE,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 110, y + 194, 100, 22, CP_STR(CP_STR_NET_UP), CP_NET_CMD_UP,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 220, y + 194, 100, 22, CP_STR(CP_STR_NET_DOWN), CP_NET_CMD_DOWN,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 0, y + 194, CP_BUTTON_W, CP_BUTTON_H, CP_STR(CP_STR_NET_REMOVE),
+                      CP_NET_CMD_REMOVE, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, CP_BUTTON_W + CP_BUTTON_GAP, y + 194, CP_BUTTON_W, CP_BUTTON_H,
+                      CP_STR(CP_STR_NET_UP), CP_NET_CMD_UP, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 2 * (CP_BUTTON_W + CP_BUTTON_GAP), y + 194, CP_BUTTON_W, CP_BUTTON_H,
+                      CP_STR(CP_STR_NET_DOWN), CP_NET_CMD_DOWN, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
     cpanel_set_object(&objs[8], SAP_OBJ_TEXT, 0, y + 222, 110, 22, CP_STR(CP_STR_NET_WIFI_NAME), 0, 0);
     cpanel_set_object(&objs[9], SAP_OBJ_FIELD, 115, y + 222, 325, 22, NULL, (uintptr_t)&state->wifi_name_field,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
     cpanel_set_object(&objs[10], SAP_OBJ_TEXT, 0, y + 248, 110, 22, CP_STR(CP_STR_NET_WIFI_PASS), 0, 0);
-    cpanel_set_object(&objs[11], SAP_OBJ_FIELD, 115, y + 248, 225, 22, NULL, (uintptr_t)&state->wifi_pass_field,
+    cpanel_set_object(&objs[11], SAP_OBJ_FIELD, 115, y + 248, 243, 22, NULL, (uintptr_t)&state->wifi_pass_field,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE | SAP_OBJ_FLAG_SECRET);
-    cpanel_set_object(&objs[12], SAP_OBJ_BUTTON, 350, y + 248, 90, 22, CP_STR(CP_STR_NET_ADD), CP_NET_CMD_ADD,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[12], SAP_OBJ_BUTTON, 440 - CP_BUTTON_W, y + 248, CP_BUTTON_W, CP_BUTTON_H,
+                      CP_STR(CP_STR_NET_ADD), CP_NET_CMD_ADD, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
     return 13;
 }
