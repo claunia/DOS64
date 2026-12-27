@@ -3023,7 +3023,7 @@ into.
 - [x] MAXVIEW's self-drawn interface and the programs' Sapphire windows did not coexist: MAXVIEW's own windows
       are Sapphire windows now (the MAXVIEW-as-desktop task above), drawn in z-order, and the flush cascade no
       longer answers a program's own flush with a redraw to itself
-- [ ] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
+- [x] During a window drag the windows underneath redraw only when the drag ends, so their pixels are stale
       under the translucent dragged window until the release
 - [x] Sapphire's menus draw a keyboard shortcut's underline marker at the text's own height, so it overlaps the
       letter instead of underlining it
