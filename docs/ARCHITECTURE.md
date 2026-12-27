@@ -13940,3 +13940,11 @@ inside its right, the open one in the paper and two pixels higher than the other
 close with a line. CPANEL's tab rows use it, each tab but the last of its row a pixel wider so that it shares
 a line with the next, the open one still disabled so that it is not chosen again. Menus, labels and group
 frames stay flat, as ViewMAX 2's.
+
+### D439: A window's title box is as high as its title bar
+
+2026-12-27. D428 put the title on a paper box one font line high, centered in the 17 rows of the title bar,
+so the bar's pattern still showed in the rows above and below the title: a row or two with the 16-row BIOS
+font, more with the default font, whose line is lower. ViewMAX 2's title stands in a white box with none of
+the pattern over or under it. The box is now as high as the title bar and the text centers in it; its width,
+the text and 8 pixels of paper each side, is as it was.

@@ -910,8 +910,9 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     }
 
     /* The title text, clear of the boxes on both sides: centered in the space between them on a paper
-     *  box one line high, the text in the theme's text colour — black on white as ViewMAX 2 draws it
-     *  whatever the theme (D428). */
+     *  box, the text in the theme's text colour — black on white as ViewMAX 2 draws it whatever the theme
+     *  (D428). The box is as high as the title bar, so that none of the bar's pattern shows above or below
+     *  the title, and the text centers in it (D439). */
     if(w->title && font)
     {
         int avail_x = bx + 2;
@@ -926,13 +927,13 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
         if(box_w > avail_w) box_w = avail_w;
 
         int box_x = avail_x + (avail_w - box_w) / 2;
-        int box_y = title.y + (SAP_WIN_TITLE - font->height) / 2;
+        int text_y = title.y + (SAP_WIN_TITLE - font->height) / 2;
 
-        if(box_y < title.y) box_y = title.y;
+        if(text_y < title.y) text_y = title.y;
 
         sap_surface_clip(s, (sap_rect){avail_x, title.y, avail_w, title.h});
-        sap_draw_fill(s, (sap_rect){box_x, box_y, box_w, font->height}, theme->paper);
-        sap_draw_text(s, font, box_x + (box_w - tw) / 2, box_y, w->title, strlen(w->title), theme->text,
+        sap_draw_fill(s, (sap_rect){box_x, title.y, box_w, title.h}, theme->paper);
+        sap_draw_text(s, font, box_x + (box_w - tw) / 2, text_y, w->title, strlen(w->title), theme->text,
                       (sap_colour){0, 0, 0, 0});
         sap_surface_unclip(s);
     }

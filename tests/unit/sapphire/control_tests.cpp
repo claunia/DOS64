@@ -1076,7 +1076,7 @@ TEST(SapphireWindowDraw, SeparatorDirectlyUnderTitleBarWhenNoInfoLine)
 
 TEST(SapphireWindowDraw, TitleCentersOnAPaperBox)
 {
-    /* The title centers in the space between the window boxes on a paper box one line high, the text in
+    /* The title centers in the space between the window boxes on a paper box as high as the bar, the text in
      *  the theme's text colour — ViewMAX 2's black on white whatever the theme (D428). Window at (4,4)
      *  60x40 with only the close box: the free span is x 24..58 (35 wide), the title bar rows 5..21. */
     DrawSurface d;
@@ -1088,10 +1088,12 @@ TEST(SapphireWindowDraw, TitleCentersOnAPaperBox)
 
     sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
 
-    /* "A" measures 8 wide, so the box is 24 wide (8 pixels of paper each side), centered: x 29..52, and one
-     *  line high: rows 5..20 (the 16-pixel test font centered in the 17-row bar). */
+    /* "A" measures 8 wide, so the box is 24 wide (8 pixels of paper each side), centered: x 29..52, and as
+     *  high as the bar, rows 5..21, with none of its pattern above or below the title (D439); the 16-pixel
+     *  test font centers in the 17 rows. */
     EXPECT_EQ(d.At(29, 5), d.theme.paper);   /* The box's top-left corner. */
-    EXPECT_EQ(d.At(52, 20), d.theme.paper);  /* Its bottom-right corner. */
+    EXPECT_EQ(d.At(52, 21), d.theme.paper);  /* Its bottom-right corner, on the bar's last row. */
+    EXPECT_EQ(d.At(40, 21), d.theme.paper);  /* The row under the text. */
     EXPECT_EQ(d.At(37, 5), d.theme.text);    /* The 'A' block's first pixel, centered in the box. */
     EXPECT_EQ(d.At(44, 20), d.theme.text);   /* Its last pixel. */
 
