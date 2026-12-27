@@ -483,6 +483,40 @@ BEGIN
 457 "The router must be an address, as 192.168.1.1,\nor nothing for none." ; CP_STR_NET_ROUTER_INVALID
 458 "The DNS servers must be up to three addresses,\nseparated by blanks." ; CP_STR_NET_DNS_INVALID
 459 "Network's settings are saved in NET.CFG, CONFIG.SYS and\nAUTOEXEC.BAT. Changes take effect when DOS64 starts again." ; CP_STR_NET_HELP
+460 "COM1" ; CP_STR_TAB_COM1
+461 "COM2" ; CP_STR_TAB_COM2
+462 "COM3" ; CP_STR_TAB_COM3
+463 "COM4" ; CP_STR_TAB_COM4
+464 "Agent" ; CP_STR_TAB_AGENT
+465 "The port's line, as the device on it, a modem, a mouse" ; CP_STR_SER_LINE1
+466 "or another computer, expects it: 9600,N,8,1 often. The" ; CP_STR_SER_LINE2
+467 "flow is N none, X XON/XOFF, H RTS/CTS; MODE sets it." ; CP_STR_SER_LINE3
+468 "Speed (baud):" ; CP_STR_SER_SPEED
+469 "Parity (N,E,O,M,S):" ; CP_STR_SER_PARITY
+470 "Data bits (5-8):" ; CP_STR_SER_DATA
+471 "Stop bits (1,1.5,2):" ; CP_STR_SER_STOP
+472 "Flow (N,X,H):" ; CP_STR_SER_FLOW
+473 "Timeout (seconds):" ; CP_STR_SER_TIMEOUT
+474 "The kernel finds no such port." ; CP_STR_SER_NO_PORT
+475 "COM1 carries the kernel's log (Loader's Log tab)." ; CP_STR_SER_COM1_LOG
+476 "In a QEMU virtual machine, QEMUGA answers the host's" ; CP_STR_SER_AGENT_LINE1
+477 "guest agent: the time, the computer's name, its drives," ; CP_STR_SER_AGENT_LINE2
+478 "files and programs, and switching off when asked." ; CP_STR_SER_AGENT_LINE3
+479 "QEMU's guest agent:" ; CP_STR_SER_AGENT_LABEL
+480 "&Do not answer the host" ; CP_STR_SER_AGENT_NONE
+481 "On the &virtio console port: QEMUGA /Q" ; CP_STR_SER_AGENT_VIRTIO
+482 "On COM&1: QEMUGA /COM:1 /Q" ; CP_STR_SER_AGENT_COM1
+483 "On COM&2: QEMUGA /COM:2 /Q" ; CP_STR_SER_AGENT_COM2
+484 "On COM&3: QEMUGA /COM:3 /Q" ; CP_STR_SER_AGENT_COM3
+485 "On COM&4: QEMUGA /COM:4 /Q" ; CP_STR_SER_AGENT_COM4
+486 "The speed must be one of 110, 150, 300, 600, 1200,\n... 38400, 57600 or 115200." ; CP_STR_SER_SPEED_INVALID
+487 "The parity must be N, E, O, M or S." ; CP_STR_SER_PARITY_INVALID
+488 "The data bits must be 5, 6, 7 or 8." ; CP_STR_SER_DATA_INVALID
+489 "The stop bits must be 1, 1.5 or 2." ; CP_STR_SER_STOP_INVALID
+490 "1.5 stop bits go with 5 data bits only." ; CP_STR_SER_STOP_DATA_INVALID
+491 "The flow control must be N, X or H." ; CP_STR_SER_FLOW_INVALID
+492 "The timeout must be from 1 to 3600 seconds,\nor nothing." ; CP_STR_SER_TIMEOUT_INVALID
+493 "Serial's MODE and QEMUGA lines are saved in AUTOEXEC.BAT.\nChanges take effect when DOS64 starts again." ; CP_STR_SER_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

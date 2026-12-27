@@ -106,3 +106,11 @@ target_include_directories(cpanel_network_tests PRIVATE "${PROJECT_SOURCE_DIR}/s
                                                         "${PROJECT_SOURCE_DIR}/kernel/include"
                                                         "${PROJECT_SOURCE_DIR}/lib/wificfg/include"
                                                         "${PROJECT_SOURCE_DIR}/lib/base/include")
+
+# Serial ports' MODE lines, the log's COM1 from LOADER.INI's bytes, and QEMUGA, with the kernel's ports stubbed.
+dos64_add_unit_test(cpanel_serial_tests SOURCES serial_tests.cpp "${cpanel}/serial.c" "${cpanel}/settings.c"
+                    "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_serial_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                       "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                       "${PROJECT_SOURCE_DIR}/kernel/include"
+                                                       "${PROJECT_SOURCE_DIR}/lib/efiboot/include")

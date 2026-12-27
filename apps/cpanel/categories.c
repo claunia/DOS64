@@ -34,6 +34,7 @@
 #include "network.h"
 #include "regional.h"
 #include "screen.h"
+#include "serial.h"
 #include "system.h"
 #include "theme.h"
 #include "time.h"
@@ -54,6 +55,8 @@ static const int loader_tabs[]   = {CP_STR_TAB_LOG, CP_STR_TAB_LOGO, CP_STR_TAB_
 static const int hardware_tabs[] = {CP_STR_TAB_DRIVERS, CP_STR_TAB_NE2000, CP_STR_TAB_WD8003, CP_STR_TAB_TG3};
 static const int network_tabs[]  = {CP_STR_TAB_CARD1, CP_STR_TAB_CARD2, CP_STR_TAB_CARD3, CP_STR_TAB_CARD4,
                                    CP_STR_TAB_WIFI, CP_STR_TAB_CLIENT, CP_STR_TAB_FILESERVER};
+static const int serial_tabs[]   = {CP_STR_TAB_COM1, CP_STR_TAB_COM2, CP_STR_TAB_COM3, CP_STR_TAB_COM4,
+                                   CP_STR_TAB_AGENT};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -196,7 +199,21 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .open      = cp_network_open,
                              .command   = cp_network_command,
                                 },
-    [CP_CATEGORY_SERIAL]   = CP_CATEGORY(CP_STR_CATEGORY_SERIAL, SAPP_DATA_8),
+    [CP_CATEGORY_SERIAL] =
+        {
+                             .name_id   = CP_STR_CATEGORY_SERIAL,
+                             .icon_res  = SAPP_DATA_8,
+                             .tab_count = 5,
+                             .tab_ids   = serial_tabs,
+                             .w         = 480,
+                             .h         = 340,
+                             .help_id   = CP_STR_SER_HELP,
+                             .ctx       = &serial_state,
+                             .build     = cp_serial_build,
+                             .sync      = cp_serial_sync,
+                             .apply     = cp_serial_apply,
+                             .open      = cp_serial_open,
+                                },
     [CP_CATEGORY_DISKS]    = CP_CATEGORY(CP_STR_CATEGORY_DISKS, SAPP_DATA_9),
     [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM, SAPP_DATA_10),
     [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND, SAPP_DATA_11),

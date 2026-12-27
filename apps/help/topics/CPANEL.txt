@@ -109,6 +109,18 @@ OK saves the changes in NET.CFG, CONFIG.SYS and AUTOEXEC.BAT, keeping
 the old copies as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK. Cancel leaves
 the files unchanged. Changes take effect when DOS64 starts again.
 
+Serial ports has a tab per port the kernel finds, COM1 to COM4, each
+with the port's speed, parity, data bits, stop bits, flow control and
+timeout, saved as a MODE COMn line of AUTOEXEC.BAT; the switches the
+tab does not ask for are kept. COM1's tab is not offered while the
+kernel's log writes to it: Loader's Log tab sends the log elsewhere.
+Agent chooses whether AUTOEXEC.BAT runs QEMUGA, QEMU's guest agent, on
+the virtio console port or on a serial port.
+
+OK saves the changes in AUTOEXEC.BAT, keeping the old copy as
+AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect
+when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
