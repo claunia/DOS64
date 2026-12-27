@@ -3114,8 +3114,9 @@ into.
 - [ ] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
       Main group's title bar while the control panel's window overlapped it, when windows drew half-overlapped
       with smeared contents (the control panel's icons left behind at the edges, scroll bars floating, the
-      raised group's client area empty white) and the picture kept changing between screenshots with no input;
-      cause unknown, not yet reproduced on a clean build
+      raised group's client area empty white, fragments of other windows' text in wrong places) and the
+      picture kept changing between screenshots with no input; reproduced twice, the second time on a clean
+      boot with a single clean click, on the D434 build too; cause unknown
 
 ## Backlog
 
