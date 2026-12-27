@@ -3088,7 +3088,8 @@ into.
       the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
       should be checked against real ViewMAX 2
 - [ ] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
-      word, then Cancel, then OK, right-aligned in that order; this affects all current dialogs
+      word, then Cancel, then OK, right-aligned in that order; this affects all current dialogs except the
+      Find File dialog, which keeps its Cancel at the left, Go To in the center and Find at the right
 - [x] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
       (https://www.seasip.info/Gem/History/viewmax2.html) show it lower, with a clear distance below the
       letters' lower part
@@ -3110,6 +3111,11 @@ into.
       reside in a completely white square, with no pattern showing above or below it
 - [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
       list bars share the arrow drawing, so both are affected)
+- [ ] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
+      Main group's title bar while the control panel's window overlapped it, when windows drew half-overlapped
+      with smeared contents (the control panel's icons left behind at the edges, scroll bars floating, the
+      raised group's client area empty white) and the picture kept changing between screenshots with no input;
+      cause unknown, not yet reproduced on a clean build
 
 ## Backlog
 
