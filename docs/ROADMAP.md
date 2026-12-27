@@ -3067,6 +3067,9 @@ into.
 - [ ] In all dialogs the button row sits flush against the dialog's bottom border: the framework puts the buttons at
       the content's height minus 26 with a height of 22, leaving no margin below them; there should be at least 8
       pixels between the buttons' bottom border and the dialog's bottom
+- [ ] The control panel's Network category Wi-Fi tab shows a passphrase as typed: Sapphire's fields have no secret
+      flag that masks them (CONFIGURE shows a star per character); the field is cleared as soon as the network is
+      added and the list never shows the passphrase, but it is visible while typing
 
 ## Backlog
 
