@@ -139,3 +139,10 @@ target_include_directories(cpanel_command_tests PRIVATE "${PROJECT_SOURCE_DIR}/s
                                                         "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                         "${PROJECT_SOURCE_DIR}/kernel/include"
                                                         "${PROJECT_SOURCE_DIR}/lib/shell/include")
+
+# Start-up's MIXER /LOAD, JOYSTICK /LOAD and MAXVIEW last, with the kernel's calls stubbed.
+dos64_add_unit_test(cpanel_startup_tests SOURCES startup_tests.cpp "${cpanel}/startup.c" "${cpanel}/settings.c"
+                    "${cpanel}/dialog.c" "${cpanel}/../configure/edit.c")
+target_include_directories(cpanel_startup_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
+                                                        "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
+                                                        "${PROJECT_SOURCE_DIR}/kernel/include")

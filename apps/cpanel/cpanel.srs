@@ -657,6 +657,37 @@ BEGIN
 631 "(its own)" ; CP_STR_CMD_ITS_OWN
 632 "as the text says" ; CP_STR_CMD_DEFAULT_THE_TEXT
 633 "COMMAND.COM's settings are saved in COMMAND.INI and PROMPT in\nAUTOEXEC.BAT. Changes take effect when a shell starts again." ; CP_STR_CMD_HELP
+634 "Sound volumes" ; CP_STR_TAB_VOLUMES
+635 "Joystick" ; CP_STR_TAB_JOYSTICK
+636 "MAXVIEW" ; CP_STR_TAB_MAXVIEW
+637 "DOS64 starts every sound card at a volume of 80 of 100," ; CP_STR_START_MIXER_LINE1
+638 "playing and recording on its first devices. MIXER sets" ; CP_STR_START_MIXER_LINE2
+639 "the volumes and the devices, and F2 saves them in" ; CP_STR_START_MIXER_LINE3
+640 "\\DOS64\\MIXER.INI; MIXER /LOAD, run at each start, sets" ; CP_STR_START_MIXER_LINE4
+641 "them again from there, matching cards by name." ; CP_STR_START_MIXER_LINE5
+642 "Set the saved volumes at start-up:" ; CP_STR_START_MIXER_LABEL
+643 "&No: every card starts at a volume of 80" ; CP_STR_START_MIXER_NO
+644 "&Yes: MIXER /LOAD in AUTOEXEC.BAT" ; CP_STR_START_MIXER_YES
+645 "No sound card's driver is loaded, in Hardware." ; CP_STR_START_NO_SOUND
+646 "JOYSTICK calibrates a joystick or a gamepad: where each" ; CP_STR_START_JOY_LINE1
+647 "stick rests and how far it goes. DOS64 keeps the" ; CP_STR_START_JOY_LINE2
+648 "calibration until it restarts, and JOYSTICK keeps it in" ; CP_STR_START_JOY_LINE3
+649 "\\DOS64\\JOYSTICK.INI; JOYSTICK /LOAD, run at each start," ; CP_STR_START_JOY_LINE4
+650 "sets it again from there, for every device of the same" ; CP_STR_START_JOY_LINE5
+651 "vendor and product." ; CP_STR_START_JOY_LINE6
+652 "Set the saved calibrations at start-up:" ; CP_STR_START_JOY_LABEL
+653 "&No: each device's driver calibrates it" ; CP_STR_START_JOY_NO
+654 "&Yes: JOYSTICK /LOAD in AUTOEXEC.BAT" ; CP_STR_START_JOY_YES
+655 "MAXVIEW is DOS64's graphical shell, after DR DOS 6's" ; CP_STR_START_MAX_LINE1
+656 "ViewMAX: windows of the drives, folders and files," ; CP_STR_START_MAX_LINE2
+657 "which runs programs with the keyboard or the mouse." ; CP_STR_START_MAX_LINE3
+658 "Started at the end of AUTOEXEC.BAT, it is what DOS64" ; CP_STR_START_MAX_LINE4
+659 "shows once it has started; File's Exit to DOS goes to" ; CP_STR_START_MAX_LINE5
+660 "the command prompt. It needs a VGA display." ; CP_STR_START_MAX_LINE6
+661 "Start MAXVIEW at start-up:" ; CP_STR_START_MAX_LABEL
+662 "&No: the command prompt" ; CP_STR_START_MAX_NO
+663 "&Yes: MAXVIEW at the end of AUTOEXEC.BAT" ; CP_STR_START_MAX_YES
+664 "Start-up's choices are saved in AUTOEXEC.BAT. MAXVIEW goes\nlast, after every other line; changes take effect when DOS64\nstarts again." ; CP_STR_START_HELP
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

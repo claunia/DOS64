@@ -37,6 +37,7 @@
 #include "regional.h"
 #include "screen.h"
 #include "serial.h"
+#include "startup.h"
 #include "system.h"
 #include "theme.h"
 #include "time.h"
@@ -63,6 +64,7 @@ static const int serial_tabs[]   = {CP_STR_TAB_COM1, CP_STR_TAB_COM2, CP_STR_TAB
 static const int disks_tabs[]    = {CP_STR_TAB_FSDS, CP_STR_TAB_PROTECT, CP_STR_TAB_MIRROR, CP_STR_TAB_XDF,
                                    CP_STR_TAB_SECURITY, CP_STR_TAB_MASTER, CP_STR_TAB_KEYS};
 static const int command_tabs[]  = {CP_STR_TAB_PROMPT, CP_STR_TAB_COMMAND_INI};
+static const int startup_tabs[]  = {CP_STR_TAB_VOLUMES, CP_STR_TAB_JOYSTICK, CP_STR_TAB_MAXVIEW};
 static const int theme_tabs[]    = {CP_STR_TAB_PRESET, CP_STR_TAB_TEXT, CP_STR_TAB_PARTS, CP_STR_TAB_LINES};
 static const int display_tabs[]  = {CP_STR_TAB_SCALE, CP_STR_TAB_RESOLUTION};
 
@@ -268,7 +270,21 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .open      = cp_command_open,
                              .command   = cp_command_command,
                                 },
-    [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP, SAPP_DATA_12),
+    [CP_CATEGORY_STARTUP] =
+        {
+                             .name_id   = CP_STR_CATEGORY_STARTUP,
+                             .icon_res  = SAPP_DATA_12,
+                             .tab_count = 3,
+                             .tab_ids   = startup_tabs,
+                             .w         = 480,
+                             .h         = 340,
+                             .help_id   = CP_STR_START_HELP,
+                             .ctx       = &startup_state,
+                             .build     = cp_startup_build,
+                             .sync      = cp_startup_sync,
+                             .apply     = cp_startup_apply,
+                             .open      = cp_startup_open,
+                                },
     [CP_CATEGORY_THEME] =
         {
                              .name_id   = CP_STR_CATEGORY_THEME,

@@ -27,7 +27,8 @@ set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(cpanel main.c categories.c command.c dialog.c disks.c display.c energy.c hardware.c loader.c mouse.c
-                      network.c regional.c screen.c serial.c settings.c strings.c system.c theme.c time.c vdm.c
+                      network.c regional.c screen.c serial.c settings.c startup.c strings.c system.c theme.c time.c
+                      vdm.c
                       "${CMAKE_CURRENT_SOURCE_DIR}/../configure/edit.c"
                       "${CMAKE_CURRENT_SOURCE_DIR}/../configure/vdmtable.c"
                       "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp"

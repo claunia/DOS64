@@ -178,6 +178,21 @@ as AUTOEXEC.BAK and COMMAND.BAK; a directive set back to its default
 loses its line. Cancel leaves the files unchanged. Changes take effect
 when a shell starts again.
 
+Start-up has three tabs. Sound volumes chooses whether AUTOEXEC.BAT
+runs MIXER /LOAD, which sets the sound cards' volumes and devices from
+\DOS64\MIXER.INI, where MIXER's F2 saves them; every card starts at a
+volume of 80 without it. The tab is offered only while a sound card's
+driver is loaded, chosen in Hardware. Joystick calibrations chooses
+whether AUTOEXEC.BAT runs JOYSTICK /LOAD, which sets the saved
+calibrations from \DOS64\JOYSTICK.INI. MAXVIEW chooses whether
+AUTOEXEC.BAT starts MAXVIEW, DOS64's graphical shell; it stays until it
+is left, so it is always moved to the file's last line, keeping the
+line as it was written.
+
+OK saves the choices in AUTOEXEC.BAT, keeping the old copy as
+AUTOEXEC.BAK. Cancel leaves the file unchanged. Changes take effect
+when DOS64 starts again.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
