@@ -343,7 +343,7 @@ static int tree_width(const view_window *w)
 
     for(int i = 0; i < w->tree.count; i++)
     {
-        int n = w->tree.nodes[i].depth * (TREE_STEP / 8) + 4 + (int)strlen(w->tree.nodes[i].shown);
+        int n = w->tree.nodes[i].depth * (TREE_STEP / 8) + 5 + (int)strlen(w->tree.nodes[i].shown);
 
         if(n > widest) widest = n;
     }
@@ -698,18 +698,19 @@ static void draw_tree(view *v, sap_rect area, view_window *w, bool frame)
         int              y = area.y + (i - w->tree_top) * LINE, x0 = area.x + 4 - w->tree_left * 8;
         int              x = x0 + n->depth * TREE_STEP;
 
-        // The lines that join each folder to its parent's.
-        for(int d = 1; d <= n->depth; d++)
-        {
-            int lx = x0 + (d - 1) * TREE_STEP + 12;
+        // The trunks of the levels above, each hanging from its folder's box's left edge and going on
+        // down while that folder has a later sibling (D419).
+        for(int d = 1; d < n->depth; d++)
+            if(sibling_after(&w->tree, i, d))
+                sap_draw_vline(sh, ss, x0 + d * TREE_STEP, y, LINE, ink);
 
-            if(d == n->depth)
-            {
-                sap_draw_vline(sh, ss, lx, y, sibling_after(&w->tree, i, d) ? LINE : LINE / 2, ink);
-                sap_draw_hline(sh, ss, lx, y + LINE / 2, TREE_STEP - 12 + 24, ink);
-            }
-            else if(sibling_after(&w->tree, i, d))
-                sap_draw_vline(sh, ss, lx, y, LINE, ink);
+        // The node's own level, as ViewMAX's tree draws it (D419): a folder with subfolders shows its
+        // [+] or [-] box and a dash from the box to the name; one without shows the corner and its arm
+        // running from the level straight to the name. No arm runs from a trunk into the box.
+        if(!n->has_children)
+        {
+            sap_draw_vline(sh, ss, x, y, sibling_after(&w->tree, i, n->depth) ? LINE : LINE / 2, ink);
+            sap_draw_hline(sh, ss, x, y + LINE / 2, 40, ink);
         }
 
         char marker[4] = "   ";
@@ -718,7 +719,10 @@ static void draw_tree(view *v, sap_rect area, view_window *w, bool frame)
 
         sap_draw_text(sh, ss, NULL, x, y, marker, 3, ink, n->has_children ? paper : TRANS);
 
-        int      tx   = x + 24 + (n->depth ? 12 : 0);
+        if(n->has_children)
+            sap_draw_hline(sh, ss, x + 24, y + LINE / 2, 16, ink);
+
+        int      tx   = x + 40;
         int      name_w = 0;
         sap_draw_text_measure(sh, NULL, n->shown, strlen(n->shown), &name_w, NULL);
         sap_rect text = {tx - 1, y, name_w + 2, LINE};

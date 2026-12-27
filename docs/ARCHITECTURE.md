@@ -13653,3 +13653,17 @@ moves the focus to it; F1 works the control underlined H, the dialog's help. In 
 Ctrl+Backspace empties the field — the word may carry 08h or 7Fh as its character, so the check is on the
 scan code plus SAP_MOD_CTRL. Keys the menu bar does not claim still reach the program, and a program
 without a menu bar keeps its keys untouched.
+
+### D419: MAXVIEW's tree draws as DR-DOS ViewMAX's
+
+2026-12-27. Measured from ViewMAX/2's own screen (seasip.info's vm2tree.png, pixel by pixel): a folder
+with subfolders shows its [+] or [-] box at its level's indent with a short dash from the box's right edge
+to the name, and no arm runs from any trunk into the box; a folder without subfolders shows no box but the
+corner — a stub down from the row's top to the arm — with the arm running from the level straight to the
+name; each trunk hangs from its ancestor box's left edge and goes on down only while that ancestor has a
+later sibling; and the names align in one column per level, one indent step right of the boxes. MAXVIEW's
+draw_tree() drew an arm from a trunk 12 pixels left of the box through the whole box instead, which the
+TrueType font's text drawing never covered (its background leaves uncovered pixels untouched), so the arm
+showed through the [+]. draw_tree() now draws ViewMAX's structure, with the name column 40 pixels right of
+the level's indent (the box's 24 plus a 16-pixel dash) and tree_width() counting it; the [+] box's click
+zone is unchanged.
