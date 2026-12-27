@@ -39,6 +39,7 @@
 #include "system.h"
 #include "theme.h"
 #include "time.h"
+#include "vdm.h"
 
 #define CP_CATEGORY(name, icon) \
     {.name_id = (name), .icon_res = (icon), .tab_count = 1, .w = 420, .h = 240, .help_id = CP_STR_NO_HELP}
@@ -234,7 +235,21 @@ const cpanel_category cpanel_categories[CP_CATEGORY_COUNT] = {
                              .open      = cp_disks_open,
                              .command   = cp_disks_command,
                                 },
-    [CP_CATEGORY_VDM]      = CP_CATEGORY(CP_STR_CATEGORY_VDM, SAPP_DATA_10),
+    [CP_CATEGORY_VDM] =
+        {
+                             .name_id   = CP_STR_CATEGORY_VDM,
+                             .icon_res  = SAPP_DATA_10,
+                             .tab_count = 1,
+                             .w         = 480,
+                             .h         = 380,
+                             .help_id   = CP_STR_VDM_HELP,
+                             .ctx       = &vdm_state,
+                             .build     = cp_vdm_build,
+                             .sync      = cp_vdm_sync,
+                             .apply     = cp_vdm_apply,
+                             .open      = cp_vdm_open,
+                             .command   = cp_vdm_command,
+                                },
     [CP_CATEGORY_COMMAND]  = CP_CATEGORY(CP_STR_CATEGORY_COMMAND, SAPP_DATA_11),
     [CP_CATEGORY_STARTUP]  = CP_CATEGORY(CP_STR_CATEGORY_STARTUP, SAPP_DATA_12),
     [CP_CATEGORY_THEME] =

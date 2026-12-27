@@ -144,6 +144,19 @@ UNDELETE.INI, keeping the old copies as CONFIG.BAK, AUTOEXEC.BAK and
 UNDELETE.BAK. Cancel leaves the files and the keys unchanged. Other
 changes take effect when DOS64 starts again.
 
+VDM lists the VDM's settings, the ones VDM.INI sets marked *. The VDM
+runs DOS programs on an emulated PC, built on DOSBox Staging; a program
+may override the settings in its own NAME.INI or NAME.VDM beside it.
+Select a setting and Change opens its dialog: the choices it takes as a
+list, or a field for a free value, with Default setting it back to its
+default. What it does shows the setting's help and the selected choice's
+in an alert.
+
+OK saves the changed settings in C:\DOS64\VDM\VDM.INI, keeping the old
+copy as VDM.BAK; a setting set back to its default loses its line.
+Cancel leaves the file unchanged. Changes take effect the next time the
+VDM runs a program.
+
 Screen has tabs for the console's text mode and ANSI.SYS. The text mode
 offers 25, 43 or 50 lines of 80 columns. Choosing 25 removes MODE CON from
 AUTOEXEC.BAT; 43 or 50 writes MODE CON LINES=43 or LINES=50. The ANSI.SYS
