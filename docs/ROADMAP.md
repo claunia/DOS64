@@ -3031,7 +3031,7 @@ into.
       from them
 - [x] The accessories do not get their own menu: they go inside the application's menu
 - [x] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
-- [ ] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
+- [x] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
       line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
 - [ ] MAXVIEW's Set Preferences dialog is broken: its layout is completely out of place
 - [x] Ctrl+C is not intercepted by Sapphire: pressing it in a Sapphire program kills back to the DOS64 prompt
@@ -3058,7 +3058,7 @@ into.
       path field, where the separator draws only part of its width
 - [ ] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
       automatically when the number of items exceeds what the list's height shows, and disappear when they fit
-- [ ] Text labels do not wrap at the end of their container: a label longer than its object draws past the
+- [x] Text labels do not wrap at the end of their container: a label longer than its object draws past the
       container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
       this reason)
 - [ ] The control panel's Time category date/time tab spaces and sizes its fields unevenly: the gap between the day
