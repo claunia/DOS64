@@ -85,10 +85,16 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
 
             int row = i / per_row;
             int col = i % per_row;
-            cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, col * width, row * 22, width, 20,
-                              CP_STR(cat->tab_ids[i]), CP_TAB_BASE + i, SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+            /* Tabs, drawn as such (D438): each but the last of its row is a pixel wider, so that it shares
+             * its right line with the next one, and the open one is checked, and disabled so that it is
+             * not chosen again. */
+            bool last = col == per_row - 1 || i == cat->tab_count - 1;
 
-            if(i == tab) objects[count - 1].state = SAP_OBJ_STATE_DISABLED;
+            cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, col * width, row * 22, width + (last ? 0 : 1), 20,
+                              CP_STR(cat->tab_ids[i]), CP_TAB_BASE + i,
+                              SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT | SAP_OBJ_FLAG_TAB);
+
+            if(i == tab) objects[count - 1].state = SAP_OBJ_STATE_DISABLED | SAP_OBJ_STATE_CHECKED;
         }
     }
 
