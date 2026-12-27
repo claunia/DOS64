@@ -3126,7 +3126,7 @@ into.
       raised group's client area empty white, fragments of other windows' text in wrong places) and the
       picture kept changing between screenshots with no input; reproduced twice, the second time on a clean
       boot with a single clean click, on the D434 build too; cause unknown
-- [ ] The control panel's icon window has no keyboard navigation: the mouse alone reaches the categories, so
+- [x] The control panel's icon window has no keyboard navigation: the mouse alone reaches the categories, so
       they cannot be selected, opened or left from the keyboard; the arrows or Tab should move the selection
       between the icons and Enter open the selected category's dialog
 - [x] Dialog title bars stop several pixels short of the dialog's border instead of reaching it: the title
