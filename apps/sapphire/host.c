@@ -2990,11 +2990,22 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = frame.x + (frame.w - tw) / 2;
 
-        /* The strip's fill clears the outline on the top and left and the outline plus the dark bezel on
-         * the right (D435). */
-        sap_draw_pattern_fill(&p->screen, (sap_rect){frame.x + 1, frame.y + 1, frame.w - 4, title_h - 1},
-                              &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
-        sap_draw_text(&p->screen, &p->default_font, tx, frame.y + (title_h - p->default_font.height) / 2, text, n,
+        /* The strip runs the full width of the dialog, from the outline on the left to the outline on the
+         * right, over the dark bezel, which starts under it, and a line closes it: ViewMAX 2's title bar
+         * reaches the dialog's border on both sides. The title itself stands in a paper box as high as the
+         * strip, 8 pixels of paper each side of the text, which reaches neither side border, in the theme's
+         * text colour: black on white, as a window's title (D428, D442). */
+        sap_rect strip = {frame.x + 1, frame.y + 1, frame.w - 2, title_h - 2};
+        int      box_w = tw + 16;
+
+        if(box_w > strip.w - 8) box_w = strip.w - 8;
+        if(box_w < 0) box_w = 0;
+
+        sap_draw_pattern_fill(&p->screen, strip, &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
+        sap_draw_hline(&p->screen, strip.x, strip.y + strip.h, strip.w, p->theme.text);
+        sap_draw_fill(&p->screen, (sap_rect){frame.x + (frame.w - box_w) / 2, strip.y, box_w, strip.h},
+                      p->theme.paper);
+        sap_draw_text(&p->screen, &p->default_font, tx, strip.y + (strip.h - p->default_font.height) / 2, text, n,
                       p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 

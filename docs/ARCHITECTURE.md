@@ -13982,3 +13982,15 @@ the frame's top and left stays out, as D435 decided, and the title strip stays t
 The alert's box is 4 pixels wider than its longest line, to keep it clear of the panel's edge. MAXVIEW's File
 Information dialog had its buttons beside its Attributes frame, which would have made it one panel: they are
 on a row below, and the frame has its 240 pixels again.
+
+### D442: A dialog's title strip runs to its border on both sides, with the title in a white box
+
+2026-12-27. The dialog's title strip was filled from the outline on the left to the dark bezel on the right
+(D435), so it stopped 2 pixels short of the right border, 4 on a display scaled by 2, and its title was drawn
+straight over the strip's pattern. The strip now runs from outline to outline, over the bezel, which starts
+under it, and a line in the text colour closes it underneath. The title stands in a paper box as high as the
+strip, with 8 pixels of paper each side of the text, in the theme's text colour, as a window's does (D428,
+D439): the box reaches neither side border, and the title is black on white whatever the theme, as ViewMAX
+2's captures show it. ViewMAX 2 itself insets the whole strip 3 pixels in the dialog's face, under 11 pixels
+of face; the strip stays at the top of the frame here, as D435 and D441 have it, which keeps those rows for
+the tall dialogs.
