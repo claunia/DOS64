@@ -13250,8 +13250,8 @@ coroutine and joins the pipe; the host's main loop waits on every program's pipe
 together, and dispatches each event to the program it is for: keys and mouse clicks to the top window's program,
 redraws to whichever program's window was uncovered, timers to whoever set them. A program started from another
 (`sap_exec`) is a new coroutine; when it ends (`sap_exit`), its windows close and the host redraws what they
-covered. Accessories (`.ACC`, D343) are coroutines too, loaded as SAPPHIRE starts, each offered in every program's
-menu through `sap_menu_register`. The top window gets the keys; the others redraw when asked and never see a key
+covered. Accessories (`.ACC`, D343) are coroutines too, loaded as SAPPHIRE starts, each offered as an item of every
+program's application-name menu by the host (D417). The top window gets the keys; the others redraw when asked and never see a key
 meant for another program.
 
 **What the VDI leaves out, and why.**
@@ -13282,8 +13282,9 @@ meant for another program.
 - *The `shel_*` calls* (shell and desktop communication: `shel_read`, `shel_write`, `shel_get`, `shel_put`,
   `shel_find`, `shel_envrn`). They talked to GEM's Desktop; MAXVIEW is DOS64's Desktop and talks to SAPPHIRE
   directly, as its host, not through calls a program makes.
-- *`menu_register`* (add an accessory to the menu bar). Accessories are offered in every program's menu by the
-  host, which knows what is loaded; a program does not register them itself.
+- *`menu_register`* (add an accessory to the menu bar). Accessories are items of every program's
+  application-name menu, placed by the host, which knows what is loaded; a program does not register them
+  itself (D417).
 - *`objc_edit`* (edit a text field in an object tree). The controls layer edits fields itself, in
   `sap_dialog_run` and `sap_control_edit`; a program never walks the tree to edit one character.
 - *`form_error`* (an alert with an error number). `sap_dialog_alert` covers it, with the text the program gives.
@@ -13626,3 +13627,15 @@ with Exit, and the application-name title "&Control Panel" carrying SAP_OBJ_APP_
 at the bar's right end, separated, with Information... under it showing an about alert. Menu picks arrive
 as SAP_EVENT_MENU and dispatch on their command value, as calc does. The host chains its Accessories title
 into the bar, as it does for every program.
+
+### D417: The accessories are items of the application-name menu
+
+2026-12-27. The host used to chain a separate "Accessories" title at the end of every program's menu bar.
+That gave the accessories a menu of their own, which is not how GEM does it: in FreeGEM's AES (GEMMNLIB.C,
+menu_fixup(), called from mn_bar() at every menu_bar) the desk accessories tree M_DESK is linked under the
+desk title — the application-name menu — whose text menu_fixup() patches from the process name and which it
+moves to the bar's right end. The accessories are now items of the program's application-name menu instead:
+accessories_chain() finds the bar title carrying SAP_OBJ_APP_MENU (D415) and appends the host's item
+objects to its pull-down, attaching a host-owned box when the title has none; a bar without an
+application-name title (calc, clock) offers no accessories in its bar. Picks on the host's items still run
+their .ACC files (menu_pick), and F11/F12 keep running CLOCK.ACC and CALC.ACC.

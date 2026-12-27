@@ -188,19 +188,22 @@ struct host_program
     /* Fonts the resource handlers loaded for the program (D344). */
     struct host_rfont *resource_fonts;
 
-    /* The Accessories menu (D402): the host appends one title to the program's menu bar, whose
-     * items run the .ACC files SAPPHIRE found as it started. The objects live in the host's
-     * memory; one address space (D403) lets the lib's menu walkers read them like the program's
-     * own, so the title is chained into the program's bar while the bar is set. */
-    sap_object  acc_title;
-    sap_object  acc_box;
+    /* The accessories (D417): the .ACC files SAPPHIRE found as it started are items of the program's
+     * application-name menu — the bar title carrying SAP_OBJ_APP_MENU — as GEM's desk menu holds the
+     * desk accessories. The objects live in the host's memory; one address space (D403) lets the lib's
+     * menu walkers read them like the program's own. A bar without an application-name title offers
+     * no accessories. */
+    sap_object  acc_own_box;      ///< Host-owned pull-down, attached when the app menu title has none.
     sap_object  acc_items[ACCESSORIES_MAX];
-    bool        acc_built;       ///< The title and items are initialized.
-    bool        acc_chained;     ///< The title is linked into the program's bar now.
-    sap_object *acc_bar;         ///< The bar root the title is linked into.
-    sap_object *acc_bar_last;    ///< The bar root's ->last before the title was linked.
-    sap_object *acc_prev;        ///< The title linked after, NULL when the host's is the first child.
-    sap_object *acc_prev_next;   ///< What acc_prev->next (or the bar's ->child) was before.
+    bool        acc_built;        ///< The items are initialized.
+    bool        acc_chained;      ///< The items are linked into the application menu now.
+    sap_object *acc_title;        ///< The application-menu title the items hang under.
+    sap_object *acc_box;          ///< The pull-down box the items are linked into.
+    sap_object *acc_box_last;     ///< acc_box's ->last before the items were linked.
+    sap_object *acc_prev;         ///< The item the host's first item follows, NULL when it is first.
+    sap_object *acc_prev_next;    ///< What acc_prev->next (or acc_box's ->child) was before.
+    sap_object *acc_title_child;  ///< acc_title's ->child before acc_own_box was attached.
+    sap_object *acc_title_last;   ///< acc_title's ->last before acc_own_box was attached.
 
     /* The coroutine the program runs on (D253), and its end state, read by the other coroutines. */
     thrd_t           thread;
@@ -1584,27 +1587,16 @@ static void queue_menu_event(host_program *p, int command, int x, int y)
     sap_event_queue_push(p->program_events, &e);
 }
 
-/* ----- The Accessories menu (D402). */
+/* ----- The accessories (D417). */
 
-/** Initializes the host's Accessories title and its items, mirroring how a program builds its own
- *  titles and items: a selectable box whose child is the pull-down box, and selectable texts whose
- *  value is the item's index. Done once per program. */
+/** Initializes the host's accessory items, mirroring how a program builds its own: selectable texts
+ *  named for the .ACC files SAPPHIRE found, whose value is the item's index. Done once per program. */
 static void accessories_build(host_program *p)
 {
     if(p->acc_built) return;
 
-    memset(&p->acc_title, 0, sizeof(p->acc_title));
-    memset(&p->acc_box, 0, sizeof(p->acc_box));
-
-    p->acc_title.kind  = SAP_OBJ_BOX;
-    p->acc_title.flags = SAP_OBJ_FLAG_SELECTABLE;
-    p->acc_title.text  = "&Accessories";
-    p->acc_title.w     = 64;
-    p->acc_title.h     = 17;
-    p->acc_title.child = &p->acc_box;
-    p->acc_title.last  = &p->acc_box;
-
-    p->acc_box.kind = SAP_OBJ_BOX;
+    memset(&p->acc_own_box, 0, sizeof(p->acc_own_box));
+    p->acc_own_box.kind = SAP_OBJ_BOX;
 
     for(int i = 0; i < host_accessories.count; i++)
     {
@@ -1615,37 +1607,45 @@ static void accessories_build(host_program *p)
         p->acc_items[i].text  = host_accessories.names[i];
         p->acc_items[i].value = (uintptr_t)i;
 
-        if(i == 0)
-            p->acc_box.child = &p->acc_items[i];
-        else
+        if(i > 0)
             p->acc_items[i - 1].next = &p->acc_items[i];
     }
-
-    if(host_accessories.count > 0)
-        p->acc_box.last = &p->acc_items[host_accessories.count - 1];
 
     p->acc_built = true;
 }
 
-/** Unlinks the host's Accessories title from the program's bar, restoring the links it replaced. */
+/** Unlinks the host's accessory items from the program's application-name menu, restoring the links
+ *  they replaced. */
 static void accessories_unchain(host_program *p)
 {
     if(!p->acc_chained) return;
 
-    if(p->acc_prev)
-        p->acc_prev->next = p->acc_prev_next;
-    else if(p->acc_bar)
-        p->acc_bar->child = p->acc_prev_next;
+    if(p->acc_box == &p->acc_own_box)
+    {
+        /* The host's box served as the application menu's pull-down: put the title's links back. */
+        p->acc_title->child = p->acc_title_child;
+        p->acc_title->last  = p->acc_title_last;
+    }
+    else
+    {
+        /* The items followed the application menu's own items: cut them off and restore the box. */
+        if(p->acc_prev)
+            p->acc_prev->next = p->acc_prev_next;
+        else
+            p->acc_box->child = p->acc_prev_next;
 
-    if(p->acc_bar)
-        p->acc_bar->last = p->acc_bar_last;
+        p->acc_box->last = p->acc_box_last;
+    }
 
     p->acc_chained = false;
 }
 
-/** Links the host's Accessories title at the end of the program's menu bar, when accessories were
- *  found at start-up. The lib's menu walkers follow ->child/->next, so the title is drawn, hit-tested
- *  and keyboard-navigated like the program's own (D403: one address space). */
+/** Links the host's accessory items into the program's application-name menu — the bar title carrying
+ *  SAP_OBJ_APP_MENU — when accessories were found at start-up, as GEM's desk menu holds the desk
+ *  accessories (D417). The items follow the menu's own items, or the host's box becomes the pull-down
+ *  when the title has none. The lib's menu walkers follow ->child/->next, so the items are drawn,
+ *  hit-tested and keyboard-navigated like the program's own (D403: one address space). A bar without
+ *  an application-name title offers no accessories. */
 static void accessories_chain(host_program *p)
 {
     accessories_unchain(p);
@@ -1654,32 +1654,69 @@ static void accessories_chain(host_program *p)
 
     accessories_build(p);
 
-    sap_object *bar  = (sap_object *)p->menu_tree;
-    sap_object *last = bar->child;
+    sap_object *bar   = (sap_object *)p->menu_tree;
+    sap_object *title = NULL;
 
-    p->acc_bar      = bar;
-    p->acc_bar_last = bar->last;
+    for(sap_object *t = bar->child; t; t = t->next)
+        if(t->flags & SAP_OBJ_APP_MENU)
+        {
+            title = t;
+            break;
+        }
 
-    if(!last)
+    if(!title) return;
+
+    p->acc_title = title;
+
+    if(title->child)
     {
-        p->acc_prev      = NULL;
-        p->acc_prev_next = bar->child;
-        bar->child       = &p->acc_title;
+        /* The application menu has its own pull-down: the accessories follow its items. */
+        sap_object *box  = title->child;
+        sap_object *last = box->child;
+
+        p->acc_box         = box;
+        p->acc_box_last    = box->last;
+        p->acc_title_child = NULL;
+        p->acc_title_last  = NULL;
+
+        if(!last)
+        {
+            p->acc_prev      = NULL;
+            p->acc_prev_next = box->child;
+            box->child       = &p->acc_items[0];
+        }
+        else
+        {
+            while(last->next) last = last->next;
+
+            p->acc_prev      = last;
+            p->acc_prev_next = last->next;
+            last->next       = &p->acc_items[0];
+        }
+
+        box->last = &p->acc_items[host_accessories.count - 1];
     }
     else
     {
-        while(last->next) last = last->next;
+        /* The title has no pull-down: the host's box becomes the application menu's. */
+        p->acc_box         = &p->acc_own_box;
+        p->acc_box_last    = NULL;
+        p->acc_prev        = NULL;
+        p->acc_prev_next   = NULL;
+        p->acc_title_child = title->child;
+        p->acc_title_last  = title->last;
 
-        p->acc_prev      = last;
-        p->acc_prev_next = last->next;
-        last->next       = &p->acc_title;
+        title->child = &p->acc_own_box;
+        title->last  = &p->acc_own_box;
+
+        p->acc_own_box.child = &p->acc_items[0];
+        p->acc_own_box.last  = &p->acc_items[host_accessories.count - 1];
     }
 
-    bar->last     = &p->acc_title;
     p->acc_chained = true;
 }
 
-/** Dispatches a menu pick (D402): an item of the host's Accessories menu runs its .ACC file, any
+/** Dispatches a menu pick (D417): an accessory item of the application menu runs its .ACC file, any
  *  other item is queued to the program as its command. Closes the menu first, as the pick sites
  *  did. */
 static void menu_pick(host_program *p, sap_object *item, int x, int y)
@@ -3473,7 +3510,7 @@ void host_menu_bar_set(host_program *p, const void *tree)
     p->open_menu    = -1;
     p->menu_selected = -1;
 
-    /* The host's Accessories title follows the program's own titles (D402). */
+    /* The accessories join the program's application-name menu (D417). */
     accessories_chain(p);
 
     draw_menu(p);
