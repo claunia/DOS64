@@ -1486,16 +1486,6 @@ static void rubber(view *v, view_window *w, sap_rect area, int x0, int y0, bool 
         if(sap_rect_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
 }
 
-/// The mouse pointers: a hand while icons are dragged, as ViewMAX's, and the arrow. Screen masks, then cursor masks.
-static const uint16_t hand_pointer[32]  = {0xF3FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE049, 0xE000, 0x8000,
-                                           0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x8001, 0xC003, 0xE007,
-                                           0x0C00, 0x1200, 0x1200, 0x1200, 0x1200, 0x13B6, 0x1249, 0x7249,
-                                           0x9249, 0x9001, 0x9001, 0x8001, 0x4002, 0x2004, 0x1008, 0x0FF0};
-static const uint16_t arrow_pointer[32] = {0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03FF, 0x01FF, 0x00FF, 0x007F,
-                                           0x003F, 0x001F, 0x01FF, 0x10FF, 0x30FF, 0xF87F, 0xF87F, 0xFC3F,
-                                           0x0000, 0x4000, 0x6000, 0x7000, 0x7800, 0x7C00, 0x7E00, 0x7F00,
-                                           0x7F80, 0x7C00, 0x6C00, 0x4600, 0x0600, 0x0300, 0x0300, 0x0000};
-
 /** Where icons dropped at @p x, @p y are copied: a folder or drive icon there, else the folder of the window there. */
 static bool drop_target(view *v, int x, int y, char *out, size_t size)
 {
@@ -1564,14 +1554,14 @@ static bool drag(view *v, int x0, int y0)
         break;
     }
 
-    dos64_mouse_graphics_cursor(8, 0, hand_pointer);
+    sap_pointer_shape(v->u->g->h, SAP_POINTER_HAND);
 
     event e;
 
     do event_next(v->u->g->h, &e, 1000);
     while(e.kind != EVENT_RELEASE);
 
-    dos64_mouse_graphics_cursor(0, 0, arrow_pointer);
+    sap_pointer_shape(v->u->g->h, SAP_POINTER_ARROW);
 
     /* Dropped on a group's window, the selected files become its shortcuts, not copies (D402). */
     int gi = drop_group_window(v, e.x, e.y);
