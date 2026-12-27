@@ -60,6 +60,7 @@ extern "C"
 #define SAP_OBJ_APP_MENU          0x100  /* The application-name menu title, laid out at the right end (D415). */
 #define SAP_OBJ_FLAG_SECRET       0x200  /* A field that shows a star per character, never its text (D431). */
 #define SAP_OBJ_FLAG_HELP         0x400  /* The dialog's help button: F1 works it whatever its label (D433). */
+#define SAP_OBJ_FLAG_TAB          0x800  /* A button drawn as a tab; SAP_OBJ_STATE_CHECKED is the open one (D438). */
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01
@@ -159,6 +160,20 @@ extern "C"
      *  for the program to draw (D402). Declared here, beside the theme, which it needs. */
     void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                          const sap_theme *theme, bool active);
+
+    /** How sap_draw_box3d() draws its box (D438). */
+#define SAP_BOX_PRESSED 0x01 /* A raised box held down: its light and dark edges change places. */
+#define SAP_BOX_SUNKEN  0x02 /* A well: dark on the top and left, light on the bottom and right. */
+#define SAP_BOX_ROUND   0x04 /* The outline leaves its four corner pixels out, as a push button's. */
+#define SAP_BOX_PAPER   0x08 /* Filled with the theme's paper and not with its face. */
+
+    /** The pixels a scroll bar's slider stands in from each side of its track (D438). */
+#define SAP_SLIDER_INSET 2
+
+    /** Draws the 3D box every control is made of, as ViewMAX 2's (D438): a one-pixel outline in the text
+     *  colour around @p r, a bezel of @p bezel pixels inside it, light on the top and left and dark on the
+     *  bottom and right, and the face. @p flags are SAP_BOX_*. */
+    void sap_draw_box3d(sap_surface *s, sap_rect r, const sap_theme *theme, int bezel, unsigned flags);
 
     /** Draws a vertical scroll bar in @p bar — the up and down arrow boxes, the track between them and
      *  the slider for @p scroll — as a window's bar is drawn. List boxes use it for their own bar (D430).

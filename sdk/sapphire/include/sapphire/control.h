@@ -59,6 +59,7 @@ extern "C"
 #define SAP_OBJ_APP_MENU          0x100  ///< The application-name menu title, laid out at the right end, separated (D415).
 #define SAP_OBJ_FLAG_SECRET       0x200  ///< A field that shows a star per character, never its text (D431).
 #define SAP_OBJ_FLAG_HELP         0x400  ///< The dialog's help button: F1 works it whatever its label (D433).
+#define SAP_OBJ_FLAG_TAB          0x800  ///< A button drawn as a tab; SAP_OBJ_STATE_CHECKED is the open one (D438).
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01

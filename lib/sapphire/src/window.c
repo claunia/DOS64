@@ -634,18 +634,65 @@ sap_rect sap_window_desktop(void) { return desktop; }
 
 /* ----- Window drawing (D402). */
 
-/** Draws a box with a 3D effect: light on the top and left, dark on the bottom and right, or the reverse when
- *  @p pressed. */
+void sap_draw_box3d(sap_surface *s, sap_rect r, const sap_theme *theme, int bezel, unsigned flags)
+{
+    if(r.w < 2 || r.h < 2) return;
+
+    bool       sunken = (flags & (SAP_BOX_SUNKEN | SAP_BOX_PRESSED)) != 0;
+    sap_colour light  = sunken ? theme->shadow : theme->highlight;
+    sap_colour dark   = sunken ? theme->highlight : theme->shadow;
+
+    /* The face, then the outline over it: a rounded one leaves its four corner pixels to what is beneath. */
+    sap_rect inner = {r.x + 1, r.y + 1, r.w - 2, r.h - 2};
+
+    if(flags & SAP_BOX_PAPER)
+        sap_draw_fill(s, inner, theme->paper);
+    else
+        sap_draw_pattern_fill(s, inner, &theme->face_pattern, theme->face_fg, theme->face_bg);
+
+    if(flags & SAP_BOX_ROUND)
+    {
+        sap_draw_hline(s, r.x + 1, r.y, r.w - 2, theme->text);
+        sap_draw_hline(s, r.x + 1, r.y + r.h - 1, r.w - 2, theme->text);
+        sap_draw_vline(s, r.x, r.y + 1, r.h - 2, theme->text);
+        sap_draw_vline(s, r.x + r.w - 1, r.y + 1, r.h - 2, theme->text);
+    }
+    else
+        sap_draw_frame(s, r, 1, theme->text);
+
+    /* The bezel's rings, as ViewMAX 2 draws them: the light edge runs along the top and the left and stops
+     * one pixel short of the far corners, the dark edge takes the bottom and the right, and the bottom right
+     * corner pixel of each ring is light again. */
+    for(int i = 0; i < bezel; i++)
+    {
+        int x0 = inner.x + i, y0 = inner.y + i;
+        int x1 = inner.x + inner.w - 1 - i, y1 = inner.y + inner.h - 1 - i;
+
+        if(x1 <= x0 || y1 <= y0) break;
+
+        sap_draw_hline(s, x0, y0, x1 - x0, light);
+        sap_draw_vline(s, x0, y0, y1 - y0, light);
+        sap_draw_hline(s, x0, y1, x1 - x0, dark);
+        sap_draw_vline(s, x1, y0, y1 - y0, dark);
+        sap_draw_pixel(s, x1, y1, light);
+    }
+
+    /* The three pixels that round the bezel's inner corners. */
+    int x0 = inner.x + bezel, y0 = inner.y + bezel;
+    int x1 = inner.x + inner.w - 1 - bezel, y1 = inner.y + inner.h - 1 - bezel;
+
+    if(bezel > 0 && x1 - x0 >= 3 && y1 - y0 >= 3)
+    {
+        sap_draw_pixel(s, x0, y0, light);
+        sap_draw_pixel(s, x1, y0, dark);
+        sap_draw_pixel(s, x0, y1, dark);
+    }
+}
+
+/** A raised box of a title bar or a scroll bar: a black outline, a one-pixel bezel and the face (D438). */
 static void draw_box(sap_surface *s, sap_rect r, const sap_theme *theme, bool pressed)
 {
-    sap_colour light = pressed ? theme->shadow : theme->highlight;
-    sap_colour dark  = pressed ? theme->highlight : theme->shadow;
-
-    sap_draw_pattern_fill(s, r, &theme->face_pattern, theme->face_fg, theme->face_bg);
-    sap_draw_hline(s, r.x, r.y, r.w, light);
-    sap_draw_vline(s, r.x, r.y, r.h, light);
-    sap_draw_hline(s, r.x, r.y + r.h - 1, r.w, dark);
-    sap_draw_vline(s, r.x + r.w - 1, r.y, r.h, dark);
+    sap_draw_box3d(s, r, theme, 1, pressed ? SAP_BOX_PRESSED : 0);
 }
 
 /** Draws a left-pointing arrow in a box: the point at the left, the base at the right (D432). */
@@ -697,7 +744,9 @@ static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
 }
 
 /** Draws a vertical scroll bar in @p bar: the up and down arrow boxes, each @p bar.w square, the track
- *  between them and the slider for @p scroll. Shared with the list boxes' own bar (D430). */
+ *  between them and the slider for @p scroll. Shared with the list boxes' own bar (D430). Each part is a
+ *  raised box in a black outline, and the slider stands SAP_SLIDER_INSET pixels in from the track's sides,
+ *  as ViewMAX 2's (D438). */
 void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll)
 {
     /* The up arrow. */
@@ -715,11 +764,13 @@ void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, s
     if(track.h < 0) track.h = 0;
 
     sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+    sap_draw_vline(s, track.x, track.y, track.h, theme->text);
+    sap_draw_vline(s, track.x + track.w - 1, track.y, track.h, theme->text);
 
     int start, length;
     sap_window_slider(track.h, scroll, &start, &length);
 
-    sap_rect slider = {track.x, track.y + start, track.w, length};
+    sap_rect slider = {track.x + SAP_SLIDER_INSET, track.y + start, track.w - 2 * SAP_SLIDER_INSET, length};
     draw_box(s, slider, theme, false);
 }
 
@@ -742,12 +793,21 @@ void sap_draw_hscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, s
     if(track.w < 0) track.w = 0;
 
     sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+    sap_draw_hline(s, track.x, track.y, track.w, theme->text);
+    sap_draw_hline(s, track.x, track.y + track.h - 1, track.w, theme->text);
 
     int start, length;
     sap_window_slider(track.w, scroll, &start, &length);
 
-    sap_rect slider = {track.x + start, track.y, length, track.h};
+    sap_rect slider = {track.x + start, track.y + SAP_SLIDER_INSET, length, track.h - 2 * SAP_SLIDER_INSET};
     draw_box(s, slider, theme, false);
+}
+
+/** A box of the title bar: its outline's top and left lines lie on the pixels above and left of it, which
+ *  are the frame's outline or the box before it, so that no line is doubled (D438). */
+static void draw_title_box(sap_surface *s, sap_rect r, const sap_theme *theme)
+{
+    draw_box(s, (sap_rect){r.x - 1, r.y - 1, r.w + 1, r.h + 1}, theme, false);
 }
 
 void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
@@ -790,7 +850,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     if(w->close)
     {
         sap_rect close = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
-        draw_box(s, close, theme, false);
+        draw_title_box(s, close, theme);
 
         /* An X. */
         int cx = close.x + SAP_WIN_BOX / 2, cy = close.y + SAP_WIN_TITLE / 2;
@@ -808,7 +868,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     if(w->full)
     {
         sap_rect full = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
-        draw_box(s, full, theme, false);
+        draw_title_box(s, full, theme);
 
         int cx = full.x + SAP_WIN_BOX / 2, cy = full.y + SAP_WIN_TITLE / 2;
 
@@ -829,7 +889,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     if(w->min)
     {
         sap_rect min = {bx, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
-        draw_box(s, min, theme, false);
+        draw_title_box(s, min, theme);
 
         int cx = min.x + SAP_WIN_BOX / 2, cy = min.y + SAP_WIN_TITLE / 2;
 
@@ -842,7 +902,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     if(w->size)
     {
         sap_rect size = {title.x + title.w - SAP_WIN_BOX, title.y, SAP_WIN_BOX, SAP_WIN_TITLE};
-        draw_box(s, size, theme, false);
+        draw_title_box(s, size, theme);
 
         /* A diagonal line. */
         for(int i = 0; i < 6; i++)

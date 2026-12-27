@@ -683,6 +683,108 @@ TEST(SapphireTreeDraw, DrawsTextWithoutAWidth)
     EXPECT_GT(t.CountNotUnset(), before);
 }
 
+/* A push button is a raised box (D438): a rounded outline, light inside its top and left, dark inside its
+ * bottom and right, two pixels of each when it is the default, and the edges change places when it is held. */
+TEST(SapphireTreeDraw, ButtonIsARaisedBox)
+{
+    DrawSurface t;
+
+    sap_object btn = {0};
+    btn.kind = SAP_OBJ_BUTTON;
+    btn.x = 4; btn.y = 4; btn.w = 40; btn.h = 22;
+
+    sap_colour unset = t.At(4, 4);
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &btn, 0, 0);
+
+    EXPECT_EQ(t.At(4, 4), unset);              /* The corner pixel stays out of the outline. */
+    EXPECT_EQ(t.At(5, 4), t.theme.text);
+    EXPECT_EQ(t.At(4, 5), t.theme.text);
+    EXPECT_EQ(t.At(6, 5), t.theme.highlight);  /* The bezel's top. */
+    EXPECT_EQ(t.At(5, 10), t.theme.highlight); /* Its left. */
+    EXPECT_EQ(t.At(42, 10), t.theme.shadow);   /* Its right. */
+    EXPECT_EQ(t.At(20, 24), t.theme.shadow);   /* Its bottom. */
+    EXPECT_FALSE(t.At(6, 10) == t.theme.highlight); /* One pixel only. */
+
+    btn.flags = SAP_OBJ_FLAG_DEFAULT;
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &btn, 0, 0);
+
+    EXPECT_EQ(t.At(6, 10), t.theme.highlight);
+    EXPECT_EQ(t.At(41, 10), t.theme.shadow);
+
+    btn.flags = 0;
+    btn.state = SAP_OBJ_STATE_SELECTED;
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &btn, 0, 0);
+
+    EXPECT_EQ(t.At(5, 10), t.theme.shadow);
+    EXPECT_EQ(t.At(42, 10), t.theme.highlight);
+}
+
+/* A check box and a field are wells (D438): dark inside the top and left of the outline, over the paper. */
+TEST(SapphireTreeDraw, CheckBoxAndFieldAreWells)
+{
+    DrawSurface t;
+
+    sap_object check = {0};
+    check.kind = SAP_OBJ_CHECK;
+    check.x = 4; check.y = 4; check.w = 40; check.h = 16;
+    check.state = SAP_OBJ_STATE_CHECKED;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &check, 0, 0);
+
+    /* The box is 12 pixels, the test font's 16 less 4, centered in the object's 16 rows: rows 6 to 17. */
+    EXPECT_EQ(t.At(4, 6), t.theme.text);
+    EXPECT_EQ(t.At(5, 7), t.theme.shadow);
+    EXPECT_EQ(t.At(14, 10), t.theme.highlight);
+    EXPECT_EQ(t.At(7, 9), t.theme.text);   /* The cross's first pixel. */
+    EXPECT_EQ(t.At(12, 9), t.theme.text);  /* And the other stroke's. */
+    EXPECT_EQ(t.At(6, 12), t.theme.paper);
+
+    sap_field field;
+    sap_field_set(&field, "", 8);
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_FIELD;
+    obj.x = 4; obj.y = 24; obj.w = 40; obj.h = 20;
+    obj.value = (uintptr_t)&field;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &obj, 0, 0);
+
+    EXPECT_EQ(t.At(4, 24), t.theme.text);
+    EXPECT_EQ(t.At(5, 25), t.theme.shadow);
+    EXPECT_EQ(t.At(42, 30), t.theme.highlight);
+    EXPECT_EQ(t.At(20, 30), t.theme.paper);
+}
+
+/* A tab (D438) is open at the bottom when it is the open one, and filled with the paper; the others start
+ * two pixels lower, have the face and close with a line. */
+TEST(SapphireTreeDraw, TabsOpenAndClosed)
+{
+    DrawSurface t;
+
+    sap_object tab = {0};
+    tab.kind  = SAP_OBJ_BUTTON;
+    tab.flags = SAP_OBJ_FLAG_TAB;
+    tab.state = SAP_OBJ_STATE_CHECKED | SAP_OBJ_STATE_DISABLED;
+    tab.x = 4; tab.y = 4; tab.w = 30; tab.h = 20;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &tab, 0, 0);
+
+    EXPECT_EQ(t.At(10, 4), t.theme.text);       /* The top line. */
+    EXPECT_EQ(t.At(10, 5), t.theme.highlight);
+    EXPECT_EQ(t.At(10, 23), t.theme.paper);     /* No line closes it. */
+    EXPECT_EQ(t.At(32, 12), t.theme.shadow);
+
+    tab.state = 0;
+    tab.x     = 40;
+    tab.w     = 20;
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &tab, 0, 0);
+
+    EXPECT_FALSE(t.At(46, 4) == t.theme.text);   /* Two pixels lower. */
+    EXPECT_EQ(t.At(46, 6), t.theme.text);
+    EXPECT_EQ(t.At(46, 23), t.theme.text);      /* Closed with a line. */
+}
+
 TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
 {
     DrawSurface t;
@@ -1038,17 +1140,24 @@ TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
     sap_window_draw(&s, w, &tf.font, &theme, true);
 
     /* The content rectangle is 59x46 at (1,21) in the window's own coordinates; the vertical bar hangs at
-     *  its right, at the window's absolute position, x 70..86 rows 31..76. The up arrow's box is raised:
-     *  highlight top left, shadow bottom right. */
-    EXPECT_EQ(at(70, 31), theme.highlight);
-    EXPECT_EQ(at(86, 47), theme.shadow);
+     *  its right, at the window's absolute position, x 70..86 rows 31..76. The up arrow's box is raised
+     *  inside its outline (D438): highlight top left, shadow bottom right, the corner pixel light again. */
+    EXPECT_EQ(at(70, 31), theme.text);
+    EXPECT_EQ(at(71, 32), theme.highlight);
+    EXPECT_EQ(at(85, 45), theme.shadow);
+    EXPECT_EQ(at(85, 46), theme.highlight);
+    EXPECT_EQ(at(86, 47), theme.text);
 
     /* The up and down arrows' glyphs, in the text colour, at their boxes' centres. */
     EXPECT_EQ(at(78, 39), theme.text);
     EXPECT_EQ(at(78, 68), theme.text);
 
-    /* The track below the arrows and the slider on it: 8 of the track's 12 pixels for 20 visible of 100. */
+    /* The track below the arrows and the slider on it: 8 of the track's 12 pixels for 20 visible of 100.
+     *  The slider stands 2 pixels in from the track's sides, which are lines (D438). */
     EXPECT_EQ(at(78, 51), theme.face_bg);  /* The slider's face. */
+    EXPECT_EQ(at(70, 51), theme.text);     /* The track's left line. */
+    EXPECT_EQ(at(71, 51), theme.track_bg); /* The track beside the slider. */
+    EXPECT_EQ(at(72, 51), theme.text);     /* The slider's outline. */
     EXPECT_EQ(at(78, 56), theme.track_bg); /* The track below the slider. */
 
     /* The content area is left for the program, and the title bar keeps its background where no bar is. */
@@ -1190,9 +1299,12 @@ TEST(SapphireTreeDraw, ListScrollBarAppearsWhenLinesOverflow)
         return sap_colour{p[0], p[1], p[2], p[3]};
     };
 
-    EXPECT_EQ(at(71, 12), theme.highlight);  /* The up arrow box's top-left, light edge. */
-    EXPECT_EQ(at(87, 91), theme.shadow);     /* The down arrow box's bottom-right, dark edge. */
-    EXPECT_EQ(at(71, 29), theme.highlight);  /* The slider's top-left, at the track's top for top = 0. */
+    EXPECT_EQ(at(71, 12), theme.text);       /* The up arrow box's outline (D438). */
+    EXPECT_EQ(at(72, 13), theme.highlight);  /* Its top-left, light edge. */
+    EXPECT_EQ(at(87, 91), theme.text);       /* The down arrow box's outline. */
+    EXPECT_EQ(at(86, 89), theme.shadow);     /* Its right, dark edge. */
+    EXPECT_EQ(at(73, 29), theme.text);       /* The slider's outline, at the track's top for top = 0. */
+    EXPECT_EQ(at(74, 30), theme.highlight);  /* The slider's top-left, light edge. */
 }
 
 TEST(SapphireTreeDraw, ListScrollBarDisappearsWhenLinesFit)
@@ -1271,7 +1383,7 @@ TEST(SapphireTreeDraw, SecretFieldDrawsStarsNotText)
 {
     /* A secret field shows a star per character, as CONFIGURE does, and never its text (D431). The test
      *  font draws 'A' and '*' as filled blocks and 'B' as blank, so the text "BA" would leave the first
-     *  cell empty while two stars fill both. Field at (4,4) 40x20: the text starts at x 6, row 6, in
+     *  cell empty while two stars fill both. Field at (4,4) 40x20: the text starts at x 7, row 6, in
      *  8-pixel cells, and the focused cursor bar follows the last star. */
     DrawSurface t;
 
@@ -1298,8 +1410,8 @@ TEST(SapphireTreeDraw, SecretFieldDrawsStarsNotText)
 
     EXPECT_EQ(t.At(10, 12), t.theme.text);   /* The first star, where 'B' would leave paper. */
     EXPECT_EQ(t.At(20, 12), t.theme.text);   /* The second star. */
-    EXPECT_EQ(t.At(22, 12), t.theme.text);   /* The cursor bar after both stars. */
-    EXPECT_EQ(t.At(23, 12), t.theme.paper);  /* The bar is one pixel wide. */
+    EXPECT_EQ(t.At(23, 12), t.theme.text);   /* The cursor bar after both stars. */
+    EXPECT_EQ(t.At(24, 12), t.theme.paper);  /* The bar is one pixel wide. */
 }
 
 TEST(SapphireTreeDraw, PlainFieldDrawsItsText)

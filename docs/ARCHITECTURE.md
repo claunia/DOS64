@@ -13911,3 +13911,32 @@ its Cancel button: it ends before it. COMMAND.COM's directive list was 220 pixel
 height and touched the button row: it ends at CP_BODY_BOTTOM. And a TEXT of width 0, which is how MAXVIEW's
 resources give a label of unknown length, drew nothing since D420 clipped a label to its width: such a label
 is again one unwrapped line as long as its text.
+
+### D438: Controls are drawn in relief, as ViewMAX 2's: raised boxes, wells and tabs
+
+2026-12-27. D435 gave the windows and dialogs ViewMAX 2's outline, bezel and shadow, and left every control
+flat: a push button was a frame, doubled for the default, the scroll bars' boxes had a light and a dark line
+but no outline, and the list's scroll bar ran into its frame. The captures at
+seasip.info/Gem/History/viewmax2.html were measured again, pixel by pixel, for the controls. A raised box
+there is a one-pixel black outline, a one-pixel bezel inside it and the dithered face: the light edge runs
+along the top and the left and stops a pixel short of the far corners, the dark edge takes the bottom and the
+right, the bottom right pixel of the ring is light again, and three pixels round the bezel's inner corners.
+A push button's outline leaves its four corner pixels out, and the default button's bezel is two pixels. A
+scroll bar's arrow boxes and slider are such boxes, the slider standing in from the track's sides, which are
+black lines. sap_draw_box3d() draws that box, with SAP_BOX_PRESSED and SAP_BOX_SUNKEN changing the light and
+dark edges' places, SAP_BOX_ROUND the outline and SAP_BOX_PAPER the fill, and everything uses it: push
+buttons, the scroll bars of windows and lists, with SAP_SLIDER_INSET, 2 pixels, in a bar of 17, and the
+title bar's boxes, whose outlines lie on the frame's and on each other's so that no line is doubled. A held
+push button shows it with its bezel and is no longer inverted.
+
+ViewMAX 2 draws its check boxes, radio buttons and fields flat, and has no tabs. The user asked for the same
+relief on them. A check box, a field and a list box are wells: the box sunken, over the paper. A checked box
+holds ViewMAX 2's cross, two pixels thick. A radio button is a circle with a ring inside it, dark on its
+upper left half and light on its lower right one, and a dot when chosen. Both were 7 pixels across with the
+8-pixel font, too small for an outline, a bezel and a mark: they are 11 at least. A field's text starts 3
+pixels in and not 2, clear of the bezel. Tabs are a new flag on a button, SAP_OBJ_FLAG_TAB (0x800), the open
+one marked with SAP_OBJ_STATE_CHECKED: a box open at the bottom, light inside its top and left and dark
+inside its right, the open one in the paper and two pixels higher than the others, which have the face and
+close with a line. CPANEL's tab rows use it, each tab but the last of its row a pixel wider so that it shares
+a line with the next, the open one still disabled so that it is not chosen again. Menus, labels and group
+frames stay flat, as ViewMAX 2's.

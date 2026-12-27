@@ -90,6 +90,24 @@ width when its label needs it.
 A dialog's buttons stand at its bottom right, `Cancel` before `OK`. The alerts and the file selector follow the
 same rule: an alert's buttons share the width its longest label needs, and its box widens to hold them.
 
+The host draws every control in relief, lit from the top left, in the theme's highlight and shadow colours:
+
+* A push button is a raised box with rounded corners over the theme's face. The default button's edge is two
+  pixels thick, and a button's light and dark edges change places while it is held down.
+* A check box, a radio button, a field and a list box are wells in the paper: dark inside their top and left
+  edges, light inside their bottom and right ones. A checked box holds a cross, a chosen radio button a dot.
+* A scroll bar's arrows and its slider are raised boxes, and the slider stands clear of its track's sides. The
+  boxes of a window's title bar are raised too.
+* A button with `SAP_OBJ_FLAG_TAB` is a tab: a box open at the bottom. The tab whose state has
+  `SAP_OBJ_STATE_CHECKED` is the open one: it is drawn two pixels higher than the others and in the paper, so
+  that it runs into the page under it, while the others have the face and close with a line. A program lays
+  its tabs side by side, each a pixel wider than its share so that it shares a line with the next, rebuilds
+  the page when one is chosen, and gives the open one `SAP_OBJ_STATE_DISABLED` too, so that it is not chosen
+  again.
+
+A check box or a radio button is 11 pixels across at least, or the font's line height less 4, and its label
+starts 6 pixels after it.
+
 === Asking for a file
 
 `sap_file_selector()` runs the host's file selector: a directory field, a list of the directory's entries and

@@ -194,6 +194,58 @@ static void focus_rect(sap_surface *s, int x, int y, int w, int h, sap_colour co
     sap_draw_dotted_vline(s, x + w - 1, y, h, colour);
 }
 
+/** A tab (D438): a box open at the bottom, its top corners rounded, light inside its top and left edges and
+ *  dark inside its right one. The open tab is as high as its object and filled with the paper, so that it
+ *  runs into the page under it; the others start two pixels lower, have the face and close with a line. */
+static void tab_draw(sap_surface *s, sap_rect r, const sap_theme *theme, bool open)
+{
+    if(!open)
+    {
+        r.y += 2;
+        r.h -= 2;
+    }
+
+    if(r.w < 4 || r.h < 4) return;
+
+    sap_rect inner = {r.x + 1, r.y + 1, r.w - 2, r.h - 1};
+
+    if(open)
+        sap_draw_fill(s, inner, theme->paper);
+    else
+        sap_draw_pattern_fill(s, inner, &theme->face_pattern, theme->face_fg, theme->face_bg);
+
+    sap_draw_hline(s, r.x + 1, r.y, r.w - 2, theme->text);
+    sap_draw_vline(s, r.x, r.y + 1, r.h - 1, theme->text);
+    sap_draw_vline(s, r.x + r.w - 1, r.y + 1, r.h - 1, theme->text);
+
+    sap_draw_hline(s, r.x + 1, r.y + 1, r.w - 3, theme->highlight);
+    sap_draw_vline(s, r.x + 1, r.y + 1, r.h - 1, theme->highlight);
+    sap_draw_vline(s, r.x + r.w - 2, r.y + 1, r.h - 1, theme->shadow);
+
+    if(!open) sap_draw_hline(s, r.x, r.y + r.h - 1, r.w, theme->text);
+}
+
+/** A radio button's well (D438): a circle of radius @p r in the text colour, and inside it a ring that is
+ *  dark on its upper left half and light on its lower right one, around the paper. */
+static void radio_draw(sap_surface *s, int cx, int cy, int r, const sap_theme *theme)
+{
+    sap_draw_disc(s, cx, cy, r, theme->paper);
+
+    int inner = r - 1;
+
+    for(int dy = -inner; dy <= inner; dy++)
+        for(int dx = -inner; dx <= inner; dx++)
+        {
+            int d = 4 * (dx * dx + dy * dy);
+
+            if(d > (2 * inner + 1) * (2 * inner + 1) || d <= (2 * inner - 1) * (2 * inner - 1)) continue;
+
+            sap_draw_pixel(s, cx + dx, cy + dy, dx + dy < 0 ? theme->shadow : theme->highlight);
+        }
+
+    sap_draw_circle(s, cx, cy, r, theme->text);
+}
+
 /** Draws one object and its children, at the absolute position @p x, @p y. */
 static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                         const sap_object *obj, int x, int y)
@@ -210,7 +262,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
     if(ty < ay) ty = ay;
 
     int box = font->height - 4;
-    if(box < 7) box = 7;
+    if(box < 11) box = 11; /* an outline, a bezel and a mark of five pixels at least (D438) */
 
     switch(obj->kind)
     {
@@ -230,6 +282,26 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
         case SAP_OBJ_BUTTON:
         {
             sap_colour fg = (obj->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
+            bool       tab = obj->kind == SAP_OBJ_BUTTON && (obj->flags & SAP_OBJ_FLAG_TAB);
+
+            /* A push button is a raised box under its label, with rounded corners, a bezel of one pixel, or
+             * of two when it is the default, and its edges changing places while it is held down; a tab is a
+             * box open at the bottom, and the open one's label is never dimmed (D438). */
+            if(tab)
+            {
+                bool open = (obj->state & SAP_OBJ_STATE_CHECKED) != 0;
+
+                tab_draw(s, (sap_rect){ax, ay, obj->w, obj->h}, theme, open);
+
+                if(open)
+                    fg = theme->text;
+                else
+                    ty++;
+            }
+            else if(obj->kind == SAP_OBJ_BUTTON)
+                sap_draw_box3d(s, (sap_rect){ax, ay, obj->w, obj->h}, theme,
+                               (obj->flags & SAP_OBJ_FLAG_DEFAULT) ? 2 : 1,
+                               SAP_BOX_ROUND | ((obj->state & SAP_OBJ_STATE_SELECTED) ? SAP_BOX_PRESSED : 0));
 
             if(obj->text)
             {
@@ -309,14 +381,8 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 }
             }
 
-            if(obj->kind == SAP_OBJ_BUTTON)
-            {
-                sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
-                if(obj->flags & SAP_OBJ_FLAG_DEFAULT)
-                    sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
-            }
-
-            if(obj->state & SAP_OBJ_STATE_SELECTED)
+            /* A chosen label inverts; a held push button shows it with its bezel, a tab not at all. */
+            if((obj->state & SAP_OBJ_STATE_SELECTED) && obj->kind != SAP_OBJ_BUTTON)
                 sap_draw_invert(s, (sap_rect){ax, ay, obj->w, obj->h});
             break;
         }
@@ -326,11 +392,21 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
             /* A check box: a small box centered in the object and its label. */
             int by = ay + (obj->h - box) / 2;
             if(by < ay) by = ay;
-            sap_draw_frame(s, (sap_rect){ax, by, box, box}, 1, theme->text);
+
+            /* A well in the paper, and in it, when checked, the cross ViewMAX 2 draws, two pixels thick
+             * (D438). */
+            sap_draw_box3d(s, (sap_rect){ax, by, box, box}, theme, 1, SAP_BOX_SUNKEN | SAP_BOX_PAPER);
+
             if(obj->state & SAP_OBJ_STATE_CHECKED)
             {
-                int inset = box / 4;
-                sap_draw_fill(s, (sap_rect){ax + inset, by + inset, box - 2 * inset, box - 2 * inset}, theme->text);
+                int n = box - 6;
+
+                for(int i = 0; i < n; i++)
+                {
+                    sap_draw_hline(s, ax + 3 + i, by + 3 + i, i + 1 < n ? 2 : 1, theme->text);
+                    sap_draw_hline(s, ax + 3 + n - 1 - i - (i + 1 < n ? 1 : 0), by + 3 + i, i + 1 < n ? 2 : 1,
+                                   theme->text);
+                }
             }
             if(obj->text)
             {
@@ -352,11 +428,11 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
         case SAP_OBJ_RADIO:
         {
             /* A radio button: a small circle centered in the object and its label. */
-            int cx = ax + box / 2, cy = ay + obj->h / 2, r = box / 2 - 1;
-            sap_draw_circle(s, cx, cy, r, theme->text);
+            int cx = ax + box / 2, cy = ay + obj->h / 2, r = box / 2;
+            radio_draw(s, cx, cy, r, theme);
             if(obj->state & SAP_OBJ_STATE_CHECKED)
             {
-                int dr = r - 2;
+                int dr = r - 3;
                 if(dr < 1) dr = 1;
                 sap_draw_disc(s, cx, cy, dr, theme->text);
             }
@@ -379,8 +455,8 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
 
         case SAP_OBJ_FIELD:
         {
-            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
-            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->text);
+            /* A well in the paper (D438). */
+            sap_draw_box3d(s, (sap_rect){ax, ay, obj->w, obj->h}, theme, 1, SAP_BOX_SUNKEN | SAP_BOX_PAPER);
             /* The field's text is in its value as a pointer to a sap_field. */
             if(obj->value)
             {
@@ -401,7 +477,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     shown_len = n;
                 }
 
-                sap_draw_text(s, font, ax + 2, ty, shown, (size_t)shown_len, theme->text,
+                sap_draw_text(s, font, ax + 3, ty, shown, (size_t)shown_len, theme->text,
                               (sap_colour){0, 0, 0, 0});
 
                 /* The cursor, when the field has the focus: a bar after the characters before it. */
@@ -410,7 +486,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     int cx = 0;
                     int cursor = f->cursor < shown_len ? f->cursor : shown_len;
                     sap_font_measure(font, shown, (size_t)cursor, &cx, NULL);
-                    sap_draw_vline(s, ax + 2 + cx, ty, font->height, theme->text);
+                    sap_draw_vline(s, ax + 3 + cx, ty, font->height, theme->text);
                 }
             }
             break;
@@ -424,9 +500,7 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
              * instead; this function only draws the frame and the selection highlight. When the lines
              * overflow what is visible, a vertical scroll bar takes the right edge, as a window's bar
              * does (D430). */
-            sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
-            sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
-            sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
+            sap_draw_box3d(s, (sap_rect){ax, ay, obj->w, obj->h}, theme, 1, SAP_BOX_SUNKEN | SAP_BOX_PAPER);
 
             int top = 0, selected = -1, line_h = font->height > 0 ? font->height : 1;
             bool has_paint = false;
