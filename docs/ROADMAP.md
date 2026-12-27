@@ -3133,10 +3133,11 @@ into.
       strip's fill is inset from the frame, so the strip's ends leave a margin before the side borders; the
       ViewMAX 2 captures (https://www.seasip.info/Gem/History/viewmax2.html) show the title bar running the
       full width of the dialog up to its border
-- [ ] Dialogs paint their whole frame in the paper white of a standard window's content area: the ViewMAX 2
+- [x] Dialogs paint their whole frame in the paper white of a standard window's content area: the ViewMAX 2
       captures (https://www.seasip.info/Gem/History/viewmax2.html) show the dialog's face — the area around
       the content and under the buttons — in a background of its own, different from standard windows'
-      white content, with the white content area inset inside it
+      white content, with the white content area inset inside it: the host fills the frame with the theme's
+      face and draws the controls in an inset white panel, the button row under it (D441)
 
 ## Backlog
 
