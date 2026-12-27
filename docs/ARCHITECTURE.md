@@ -13701,3 +13701,13 @@ STRINGTABLE (MV_STR_MENU_HIDE_TREE, MV_STR_MENU_SHOW_TREE) and both carrying the
 draws the pull-downs from the program's tree in its own memory as it opens them (D403), so a label that
 depends on the desktop's state must be current before the menu opens, not when the item is picked:
 menu_sync_tree_item() repoints the item's text after every event of main's loop and once at start-up.
+
+### D423: Accessories run modeless, beside the program that launched them
+
+2026-12-27. An .ACC accessory used to run modal: host_exec_wait() joined its coroutine on the launcher's,
+so MAXVIEW's fiber blocked until the accessory ended (D253 routed the events past the blocked program).
+Every accessory is a floating window now, and the block froze the desktop while one ran: the launcher's
+windows went blank, unanswered, because its fiber never redrew them. Accessories now start like .APP
+programs, with host_exec() (MAXVIEW's run() and the F11/F12 shortcuts through host_run_accessory()), and
+the reaper cleans them up when they end. host_exec_wait() stays in the host and the SDK for a program that
+deliberately wants a modal run; no in-tree caller uses it.

@@ -264,14 +264,14 @@ static void run(const char *folder, const char *command, bool wait)
         snprintf(full, sizeof(full), "%s\\%s", folder, program);
 
     /* A Sapphire program (.APP/.ACC) is started by the host (D343); anything else goes to COMMAND.COM.
-     *  An accessory runs modal, waited for as the F11/F12 shortcuts run it, so the host routes the events
-     *  to it while this program is blocked (D253); a .APP runs beside this one. Sapphire programs take no
-     *  parameters, so the rest of the command line is left out. */
+     *  Both run beside this one, as their own coroutine (D423): an accessory floats over the desktop with
+     *  the rest of the windows, and waiting for it here froze this program while it ran. Sapphire programs
+     *  take no parameters, so the rest of the command line is left out. */
     bool    sap = items_sapphire_program(full);
     int64_t result;
 
     if(sap)
-        result = items_sapphire_accessory(full) ? sap_exec_wait(the_sap, full) : sap_exec(the_sap, full);
+        result = sap_exec(the_sap, full);
     else
     {
         char cmd[2048 + 8];

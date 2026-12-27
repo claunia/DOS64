@@ -290,8 +290,8 @@ extern "C"
 
     /* ----- Accessories (D343). */
 
-    /** Runs an accessory .ACC by path as its own coroutine, waited for on this one, as the nested run did.
-     *  The same as host_exec_wait() with a full path. */
+    /** Runs an accessory .ACC by path as its own coroutine, without waiting for it, as host_exec() does
+     *  (D423). The same as host_exec() with a full path. */
     void host_run_accessory(host_program *p, const char *path);
 
     /* ----- Starting a program from a program (D402). */
@@ -300,10 +300,10 @@ extern "C"
      *  (no drive, no backslash) resolves in the caller's Sapphire directory. Returns 0 when started. */
     int host_exec(host_program *p, const char *path);
 
-    /** Starts the Sapphire program at @p path as its own coroutine and waits for it on this one, as the
-     *  accessory shortcuts do: while this program is blocked, the router sends the events past it to the
-     *  new one (D253), so a windowless accessory that draws the whole screen still gets the keys. A bare
-     *  name resolves in the caller's Sapphire directory. Returns 0 when it ran, -1 when not started. */
+    /** Starts the Sapphire program at @p path as its own coroutine and waits for it on this one: while this
+     *  program is blocked, the router sends the events past it to the new one (D253). No in-tree caller has
+     *  used it since accessories went modeless (D423). A bare name resolves in the caller's Sapphire
+     *  directory. Returns 0 when it ran, -1 when not started. */
     int host_exec_wait(host_program *p, const char *path);
 
     /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key

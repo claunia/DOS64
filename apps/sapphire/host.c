@@ -4266,7 +4266,9 @@ extern int app_run(const char *path, const char *sapphire_dir, int scale, void *
 
 void host_run_accessory(host_program *p, const char *path)
 {
-    (void)host_exec_wait(p, path);
+    /* Modeless, as host_exec() (D423): the accessory floats over the desktop with the rest of the windows,
+     *  and waiting for it here froze the program that launched it while it ran. */
+    (void)host_exec(p, path);
 }
 
 int host_exec_wait(host_program *p, const char *path)
@@ -4294,9 +4296,10 @@ int host_exec_wait(host_program *p, const char *path)
 
     if(!acc) return -1;
 
-    /* Waits for it on this coroutine, as the accessory shortcuts did: the reaper leaves it to this one.
-     * While blocked here this program cannot process events, so the router sends them past it to the
-     * accessory (D253), which is what a windowless accessory that draws the whole screen needs. */
+    /* Waits for it on this coroutine: the reaper leaves it to this one. While blocked here this program
+     * cannot process events, so the router sends them past it to the new one (D253). No in-tree caller has
+     * used it since accessories went modeless (D423); it stays for a program that deliberately wants a
+     * modal run. */
     acc->join_waited = true;
     p->waiting_for   = acc;
     thrd_join(acc->thread, NULL);
