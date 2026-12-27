@@ -19,9 +19,9 @@
 /**
  * @file startup.c
  * @brief CONFIGURE's Start-up category, the last: MIXER /LOAD, when a sound card's driver is chosen, JOYSTICK /LOAD,
- * and MAXVIEW at the end of AUTOEXEC.BAT.
+ * and Sapphire at the end of AUTOEXEC.BAT.
  *
- * MAXVIEW stays until it is left, so it must be AUTOEXEC.BAT's last line: the lines after it would wait for it. The
+ * Sapphire stays until it is left, so it must be AUTOEXEC.BAT's last line: the lines after it would wait for it. The
  * category comes last so that it applies last, after every other category has added its lines.
  */
 
@@ -36,19 +36,22 @@ static struct
 {
     unsigned mixer, was_mixer;
     unsigned joystick, was_joystick;
-    unsigned maxview, was_maxview;
+    unsigned sapphire, was_sapphire;
 } c;
 
 static void read(void)
 {
-    c.mixer   = config_find_command_for(configure_original(FILE_AUTOEXEC), "MIXER", "/LOAD") >= 0;
-    c.maxview = config_find_command(configure_original(FILE_AUTOEXEC), "MAXVIEW") >= 0;
+    c.mixer = config_find_command_for(configure_original(FILE_AUTOEXEC), "MIXER", "/LOAD") >= 0;
+
+    // A legacy MAXVIEW line counts too: MAXVIEW.EXE starts SAPPHIRE with MAXVIEW.APP.
+    c.sapphire = config_find_command(configure_original(FILE_AUTOEXEC), "SAPPHIRE") >= 0 ||
+                 config_find_command(configure_original(FILE_AUTOEXEC), "MAXVIEW") >= 0;
 
     c.joystick     = config_find_command_for(configure_original(FILE_AUTOEXEC), "JOYSTICK", "/LOAD") >= 0;
     c.was_joystick = c.joystick;
 
-    c.was_mixer   = c.mixer;
-    c.was_maxview = c.maxview;
+    c.was_mixer    = c.mixer;
+    c.was_sapphire = c.sapphire;
 }
 
 static int mixer_page(bool first)
@@ -77,16 +80,17 @@ static int joystick_page(bool first)
         "Set the saved calibrations at start-up:", choices, 2, &c.joystick, first);
 }
 
-static int maxview_page(bool first)
+static int sapphire_page(bool first)
 {
-    static const char *const choices[] = {"&No: the command prompt", "&Yes: MAXVIEW at the end of AUTOEXEC.BAT"};
+    static const char *const choices[] = {"&No: the command prompt", "&Yes: SAPPHIRE at the end of AUTOEXEC.BAT"};
 
     return configure_choice_page(
-        "MAXVIEW at start-up",
-        "MAXVIEW is DOS64's graphical shell, after DR DOS 6's ViewMAX: windows of the drives, folders and files, "
-        "which runs programs with the keyboard or the mouse. Started at the end of AUTOEXEC.BAT, it is what DOS64 "
-        "shows once it has started; File's Exit to DOS goes to the command prompt. It needs a VGA display.",
-        "Start MAXVIEW at start-up:", choices, 2, &c.maxview, first);
+        "Sapphire at start-up",
+        "Sapphire is DOS64's graphical environment, after DR DOS 6's ViewMAX: SAPPHIRE starts it, with MAXVIEW's "
+        "desktop of the drives, folders and files, which runs programs with the keyboard or the mouse. Started at "
+        "the end of AUTOEXEC.BAT, it is what DOS64 shows once it has started; File's Exit to DOS goes to the "
+        "command prompt. It needs a VGA display.",
+        "Start Sapphire at start-up:", choices, 2, &c.sapphire, first);
 }
 
 static void apply(void)
@@ -109,24 +113,30 @@ static void apply(void)
             config_remove_command_for(autoexec, "JOYSTICK", "/LOAD");
     }
 
-    // MAXVIEW goes last, after what the other categories added; a line of its own as the user wrote it is kept.
-    long line = config_find_command(autoexec, "MAXVIEW");
+    // Sapphire goes last, after what the other categories added; a line of its own as the user wrote it is kept.
+    long line = config_find_command(autoexec, "SAPPHIRE");
 
-    if(!c.maxview)
+    if(line < 0) line = config_find_command(autoexec, "MAXVIEW");
+
+    if(!c.sapphire)
     {
-        if(c.was_maxview) config_remove_command(autoexec, "MAXVIEW");
+        if(c.was_sapphire)
+        {
+            config_remove_command(autoexec, "SAPPHIRE");
+            config_remove_command(autoexec, "MAXVIEW");
+        }
 
         return;
     }
 
     if(line >= 0 && (size_t)line == autoexec->count - 1) return;
 
-    char kept[200] = "MAXVIEW";
+    char kept[200] = "SAPPHIRE";
 
     if(line >= 0)
     {
         snprintf(kept, sizeof(kept), "%s", autoexec->lines[line]);
-        config_remove_command(autoexec, "MAXVIEW");
+        config_text_remove(autoexec, (size_t)line, (size_t)line + 1);
     }
 
     config_text_append(autoexec, kept);
@@ -135,7 +145,7 @@ static void apply(void)
 static const configure_page pages[] = {
     {        "Sound volumes",    mixer_page, configure_sound},
     {"Joystick calibrations", joystick_page,            NULL},
-    {  "MAXVIEW at start-up",  maxview_page,            NULL},
+    { "Sapphire at start-up", sapphire_page,            NULL},
 };
 
 const configure_subject configure_startup = {"Start-up", read, apply, pages, sizeof(pages) / sizeof(pages[0])};
