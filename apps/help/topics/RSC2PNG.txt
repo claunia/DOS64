@@ -1,0 +1,33 @@
+.topic RSC2PNG
+.title RSC2PNG
+Takes the icons out of a GEM resource file (.RSC) and writes each as a PNG
+picture, for a Sapphire program to use. A GEM icon is one colour on a mask:
+the mask becomes the picture's transparency, so the icon shows over any
+background.
+
+RSC2PNG [drive:][path]input-file [[drive:]directory]
+RSC2PNG /?
+
+  input-file  The GEM resource file to read.
+  directory   Where the pictures are written, the current directory by
+              default. It must exist.
+  /?          Shows this usage.
+.page Notes
+Each icon is written as ICON_n_wxh.PNG, n being its number in the file,
+from 0, and w and h its size in pixels: ICON_0_32x32.PNG. RSC2PNG names
+each file as it writes it. The pictures are in true colour with
+transparency: the icon's own pixels are black or white, and the others show
+what is beneath.
+
+Up to 32 icons are taken from a file, which may be 4 MB at most.
+
+Exit codes: 0 when the icons were written, 1 when the file cannot be read
+or holds no icons.
+
+Related: <SAPPHIRE>, <MAXVIEW>
+.page Examples
+  RSC2PNG DESKTOP.RSC
+    Writes the icons of DESKTOP.RSC in the current directory.
+
+  RSC2PNG C:\GEM\DESKTOP.RSC C:\ICONS
+    Writes them in C:\ICONS.

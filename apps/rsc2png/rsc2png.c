@@ -194,10 +194,20 @@ static uint8_t *ibitmap_to_rgba(const gem_icon_t *icon)
 
 int main(int argc, char **argv)
 {
+    static const char usage[] = "Takes the icons out of a GEM resource file and writes each as a PNG picture.\n\n"
+                                "RSC2PNG [drive:][path]input-file [[drive:]directory]\n\n"
+                                "  input-file  The GEM resource file (.RSC) to read.\n"
+                                "  directory   Where the pictures are written, the current directory by default.\n";
+
+    if(argc > 1 && strcmp(argv[1], "/?") == 0)
+    {
+        fputs(usage, stdout);
+        return 0;
+    }
+
     if(argc < 2)
     {
-        fprintf(stderr, "Usage: rsc2png INPUT.RSC [OUTPUT_DIR]\n");
-        fprintf(stderr, "Converts GEM .RSC icons to PNG with alpha (D344).\n");
+        fputs(usage, stderr);
         return 1;
     }
 
