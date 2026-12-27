@@ -3076,13 +3076,26 @@ into.
 - [ ] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
       (seen with MAXVIEW's Groups menu open and a press on the Disk Drives window's title bar; QMP's info registers
       shows the CPU halted in its idle loop with interrupts enabled and no timer interrupt arriving)
-- [ ] Alt+letter does not drop down a menu, though MAXVIEW's Help on Menus says it does: the host opens a menu only
+- [x] Alt+letter does not drop down a menu, though MAXVIEW's Help on Menus says it does: the host opens a menu only
       on a mouse press on its title, and the keyboard (arrows, Enter, Esc) works only once a menu is open
-- [ ] Ctrl+Backspace does not empty a text field, though MAXVIEW's Help on Dialogs says it does (seen in the Rename
+- [x] Ctrl+Backspace does not empty a text field, though MAXVIEW's Help on Dialogs says it does (seen in the Rename
       Group dialog, where the typed text was appended to the field's contents instead)
 - [x] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
       as the preferences dialog's do, and draw on top of each other; the program groups' new dialogs are laid out
       without overlaps
+- [ ] Window titles are not centered and draw on the title bar's own background: in real ViewMAX 2 with the
+      default theme the title sits centered in the bar, in black text on a solid white box of its own, not on
+      the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
+      should be checked against real ViewMAX 2
+- [ ] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
+      word, then Cancel, then OK, left-aligned in that order; this affects all current dialogs
+- [ ] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
+      (https://www.seasip.info/Gem/History/viewmax2.html) show it lower, with a clear distance below the
+      letters' lower part
+- [ ] Windows and dialogs have no 3D bezels or shadows: the FreeGEM captures
+      (https://www.seasip.info/Gem/History/freegem.html) show raised borders, light on the top and left edges
+      and dark on the bottom and right, with a drop shadow offset to the bottom-right of each window and
+      dialog
 
 ## Backlog
 
