@@ -3073,7 +3073,7 @@ into.
 - [ ] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
       have no secret flag that masks them (CONFIGURE shows a star per character); the fields are wiped as soon as OK
       passes validation, but the keys are visible while typing and while a validation alert is up
-- [ ] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
+- [x] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
       (seen with MAXVIEW's Groups menu open and a press on the Disk Drives window's title bar; QMP's info registers
       shows the CPU halted in its idle loop with interrupts enabled and no timer interrupt arriving)
 - [x] Alt+letter does not drop down a menu, though MAXVIEW's Help on Menus says it does: the host opens a menu only
