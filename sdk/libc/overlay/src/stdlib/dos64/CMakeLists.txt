@@ -6,7 +6,20 @@
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# The stdlib functions that depend on DOS64: the heap and abort.
+# The stdlib functions that depend on DOS64: the heap, abort, and what the
+# start-up code tells the library about the program.
+
+add_entrypoint_object(
+  dos64_app_init
+  SRCS
+    app_init.cpp
+  HDRS
+    ../dos64_app_init.h
+  DEPENDS
+    libc.config.app_h
+    libc.src.__support.OSUtil.osutil
+    libc.src.stdlib.malloc
+)
 
 add_header_library(
   abort_utils

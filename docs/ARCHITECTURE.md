@@ -13761,3 +13761,17 @@ the boxes on a solid white box one line high whatever the theme, the text black 
 now measures the title, pads it 8 pixels each side into a box one font line high, centers that box in
 the free span between the left boxes and the size box, fills it with the theme's paper and draws the
 text centered in it in the theme's text colour, clipped to the free span as before.
+
+### D429: The C library's app properties are filled by the library itself, so Sapphire programs get an environment
+
+2026-12-27. A Sapphire .APP or .ACC has no crt1: sapcrt1.cpp is its start-up, and it never defined the
+AppProperties app that config/app.h declares weak, so the symbol resolved to zero and the first getenv()
+page-faulted in EnvironmentManager::get_instance(). The definition and its filling move into the C library
+itself, as a new entrypoint, dos64_app_init() (src/stdlib/dos64/app_init.cpp): it takes the PIB with
+DOS64_SYS_GET_PIB, records the start-up tick, and points app.env_ptr at a null-terminated array of the
+environment's NAME=value strings, falling back to an empty environment when the array cannot be allocated.
+crt1.cpp calls it too and drops its own copy of the logic, so both start-ups share one implementation; both
+call it before the constructors run, because a constructor may call getenv() already. For a .APP, mapped
+into its host's address space and run on the host's thread (D403), GET_PIB returns the host's PIB, which is
+the environment the program actually runs with. sapcrt1.cpp declares the function extern "C" itself: the
+Sapphire SDK cannot include the library's internal headers.
