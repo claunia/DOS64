@@ -13616,3 +13616,13 @@ drawing, the open title's invert and the pull-down's position all go through sap
 they follow the flag with no other change. MAXVIEW flags its "&MAXVIEW" title in build_menu_tree(), which
 puts the application-name menu at the right end of the bar, separated from File, Options, View, Groups,
 Help and the host's Accessories, instead of among them.
+
+### D416: CPANEL registers its own menu bar
+
+2026-12-27. CPANEL.APP registered no menu bar, so while it ran the bar at the top of the screen was
+MAXVIEW's (front_bar_program() falls back to the eldest program that has one). It now builds a bar of its
+own in main.c's build_menu(), in calc's hand-built pattern, with every text from STRINGTABLE 1: a File menu
+with Exit, and the application-name title "&Control Panel" carrying SAP_OBJ_FLAG_RIGHT (D415), so it sits
+at the bar's right end, separated, with Information... under it showing an about alert. Menu picks arrive
+as SAP_EVENT_MENU and dispatch on their command value, as calc does. The host chains its Accessories title
+into the bar, as it does for every program.

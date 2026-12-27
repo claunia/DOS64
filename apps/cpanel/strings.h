@@ -707,6 +707,11 @@ extern "C"
         CP_STR_START_SAPPHIRE_NO            = 662,
         CP_STR_START_SAPPHIRE_YES           = 663,
         CP_STR_START_HELP                    = 664,
+        CP_STR_MENU_FILE                     = 665,
+        CP_STR_MENU_EXIT                     = 666,
+        CP_STR_MENU_APP                      = 667,
+        CP_STR_MENU_INFO                     = 668,
+        CP_STR_ABOUT                         = 669,
 
         CP_STR_COUNT /**< The number of slots of cp_strings. */
     };

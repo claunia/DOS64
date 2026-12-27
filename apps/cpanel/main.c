@@ -157,6 +157,77 @@ static int hit_test(sap_handle *h, sap_window *win, sap_rect wr, int x, int y)
     return -1;
 }
 
+/* ----- The menu bar: File/Exit and the application-name menu at the right end (D416). */
+
+enum { CMD_EXIT = 1, CMD_INFO = 2 };
+
+static sap_object menu_root, menu_file_title, menu_file_box, menu_file_exit;
+static sap_object menu_app_title, menu_app_box, menu_app_info;
+
+static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
+{
+    obj->next = NULL;
+
+    if(prev) prev->next = obj;
+    else parent->child = obj;
+
+    parent->last = obj;
+}
+
+/** Builds the bar's tree once, its texts from the string table. The application-name title carries
+ *  SAP_OBJ_FLAG_RIGHT, so the host lays it out at the bar's right end, separated from File (D415). */
+static void build_menu(sap_handle *h)
+{
+    sap_rect desktop = sap_desktop_rect(h);
+
+    memset(&menu_root, 0, sizeof(menu_root));
+    menu_root.kind = SAP_OBJ_BOX;
+    menu_root.w    = desktop.x + desktop.w;
+    menu_root.h    = 18;
+
+    memset(&menu_file_title, 0, sizeof(menu_file_title));
+    menu_file_title.kind  = SAP_OBJ_BOX;
+    menu_file_title.flags = SAP_OBJ_FLAG_SELECTABLE;
+    menu_file_title.text  = CP_STR(CP_STR_MENU_FILE);
+    menu_file_title.w     = 64;
+    menu_file_title.h     = 17;
+    menu_file_title.child = &menu_file_box;
+    menu_file_title.last  = &menu_file_box;
+
+    memset(&menu_file_box, 0, sizeof(menu_file_box));
+    menu_file_box.kind = SAP_OBJ_BOX;
+
+    memset(&menu_file_exit, 0, sizeof(menu_file_exit));
+    menu_file_exit.kind  = SAP_OBJ_TEXT;
+    menu_file_exit.flags = SAP_OBJ_FLAG_SELECTABLE;
+    menu_file_exit.text  = CP_STR(CP_STR_MENU_EXIT);
+    menu_file_exit.value = CMD_EXIT;
+
+    link_child(&menu_file_box, &menu_file_exit, NULL);
+    link_child(&menu_root, &menu_file_title, NULL);
+
+    memset(&menu_app_title, 0, sizeof(menu_app_title));
+    menu_app_title.kind  = SAP_OBJ_BOX;
+    menu_app_title.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_RIGHT;
+    menu_app_title.text  = CP_STR(CP_STR_MENU_APP);
+    menu_app_title.w     = 64;
+    menu_app_title.h     = 17;
+    menu_app_title.child = &menu_app_box;
+    menu_app_title.last  = &menu_app_box;
+
+    memset(&menu_app_box, 0, sizeof(menu_app_box));
+    menu_app_box.kind = SAP_OBJ_BOX;
+
+    memset(&menu_app_info, 0, sizeof(menu_app_info));
+    menu_app_info.kind  = SAP_OBJ_TEXT;
+    menu_app_info.flags = SAP_OBJ_FLAG_SELECTABLE;
+    menu_app_info.text  = CP_STR(CP_STR_MENU_INFO);
+    menu_app_info.value = CMD_INFO;
+
+    link_child(&menu_app_box, &menu_app_info, NULL);
+    link_child(&menu_root, &menu_app_title, &menu_file_title);
+}
+
 /** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls with the host's function table. */
 int app_main(const sap_host_api *api)
 {
@@ -166,6 +237,8 @@ int app_main(const sap_host_api *api)
 
     cp_strings_load(h);
     load_icons(h);
+    build_menu(h);
+    sap_menu_bar_set(h, &menu_root);
 
     sap_rect desktop = sap_desktop_rect(h);
 
@@ -274,6 +347,13 @@ int app_main(const sap_host_api *api)
 
             case SAP_EVENT_CLOSED:
                 if(e.window == win) running = false;
+                break;
+
+            case SAP_EVENT_MENU:
+                if(e.command == CMD_EXIT)
+                    running = false;
+                else if(e.command == CMD_INFO)
+                    sap_dialog_alert(h, SAP_ICON_NOTE, CP_STR(CP_STR_ABOUT), CP_STR(CP_STR_BTN_OK), 0);
                 break;
 
             default:

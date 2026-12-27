@@ -688,6 +688,11 @@ BEGIN
 662 "&No: the command prompt" ; CP_STR_START_SAPPHIRE_NO
 663 "&Yes: SAPPHIRE at the end of AUTOEXEC.BAT" ; CP_STR_START_SAPPHIRE_YES
 664 "Start-up's choices are saved in AUTOEXEC.BAT. Sapphire goes\nlast, after every other line; changes take effect when DOS64\nstarts again." ; CP_STR_START_HELP
+665 "&File" ; CP_STR_MENU_FILE
+666 "E&xit" ; CP_STR_MENU_EXIT
+667 "&Control Panel" ; CP_STR_MENU_APP
+668 "&Information..." ; CP_STR_MENU_INFO
+669 "DOS64 Control Panel: Sapphire's settings, category by category." ; CP_STR_ABOUT
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page
