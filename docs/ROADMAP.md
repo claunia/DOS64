@@ -3056,7 +3056,7 @@ into.
       environment and initialize it, so getenv() and the rest work
 - [x] The dotted line separating some components stops drawing in the middle: visible in the file browser below the
       path field, where the separator draws only part of its width
-- [ ] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
+- [x] Large lists, such as the control panel's keyboard layout list, have no scrollbar: one should appear
       automatically when the number of items exceeds what the list's height shows, and disappear when they fit
 - [x] Text labels do not wrap at the end of their container: a label longer than its object draws past the
       container's edge instead of continuing on the next line (CPANEL's explanation lines are kept short by hand for
