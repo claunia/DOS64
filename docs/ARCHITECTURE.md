@@ -13994,3 +13994,19 @@ D439): the box reaches neither side border, and the title is black on white what
 2's captures show it. ViewMAX 2 itself insets the whole strip 3 pixels in the dialog's face, under 11 pixels
 of face; the strip stays at the top of the frame here, as D435 and D441 have it, which keeps those rows for
 the tall dialogs.
+
+### D443: A dialog's title strip is inset in its face, as ViewMAX 2's
+
+2026-12-27. D442 ran the title strip from one border of the dialog to the other, at the top of the frame, as
+the bug report asked. The user then chose the captures over the report: ViewMAX 2's strip is a box in a black
+outline, inset in the dialog's face, with 3 pixels of face between it and the frame's bezel on each side and
+face over it, and the title in a white box in its middle. The strip is now that box: 3 pixels in from the
+frame's outline on the left and from its bezel on the right, 4 pixels of face over it where ViewMAX 2 has 11,
+filled with the theme's title pattern, with the title in a paper box as high as its inside, 8 pixels of paper
+each side of the text, in the text colour. This supersedes D442's full width and the line under the strip,
+and D441's statement that the strip stays the full width of the frame. The layout's heights are, from the
+top: the outline, the face over the strip, the strip, the face, the panel, the gap, the button row and the
+face under it. A dialog too high for the screen gives them up in this order, only as far as it must: the face
+between the strip and the panel down to 2 pixels, the face over the strip down to 1, the panel's shadow, and
+half the face under the buttons; CPANEL's highest categories, 380 pixels of layout on a screen of 400, then
+fill the screen exactly.

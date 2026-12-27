@@ -2852,6 +2852,7 @@ typedef struct
 {
     sap_rect frame;   /* The frame: its outline, the title strip, the face and the bezel. */
     sap_rect outer;   /* What the dialog covers: the frame and its shadow's reach on every side. */
+    sap_rect strip;   /* The title strip, its outline included; empty when the dialog has no title. */
     sap_rect panel;   /* The white panel, its outline included. */
     int      ox, oy;  /* Where the children's coordinates start. */
     int      row_y;   /* The y, in the tree, of the bottom row of buttons, or -1 when the dialog has none. */
@@ -2875,8 +2876,8 @@ static bool dialog_in_row(const dialog_layout *l, const sap_object *c)
  *  from its origin + 8 across and + 4 down and end at SAP_DIALOG_RIGHT(w) and SAP_DIALOG_BOTTOM(h) at most.
  *  The bottom row of buttons is the push buttons lowest in the tree, when nothing else reaches down beside
  *  them: the panel ends above it, and the row is drawn as much lower as the panel's edge and shadow need,
- *  so a program's own layout need not leave the room. A dialog too high for the screen gives up the face
- *  above the panel, then the panel's shadow, to fit. */
+ *  so a program's own layout need not leave the room. A dialog too high for the screen gives up some of
+ *  its face and the panel's shadow, to fit. */
 static dialog_layout dialog_lay_out(host_program *p, sap_object *tree)
 {
     enum { PAD = 4, FACE = 8, GAP_SHADOW = SAP_SHADOW + 4, GAP_PLAIN = 4 };
@@ -2911,36 +2912,61 @@ static dialog_layout dialog_lay_out(host_program *p, sap_object *tree)
 
     l.row_y = row_y;
 
-    /* The heights, from the title strip down: the face, the panel around the content, and either the gap,
-     * the row and the face under it, or the face under the panel. */
-    int top = FACE, gap = GAP_SHADOW;
+    /* The heights, from the top down: the frame's outline, the face over the title strip and the strip, when
+     * the dialog has a title, the face, the panel around the content, and either the gap, the row and the
+     * face under it, or the face under the panel. The strip is inset in the face, as ViewMAX 2's (D443). */
+    enum { ABOVE = 4, SIDE = 3 };
+
+    int above = title_h ? ABOVE : 0, top = FACE, gap = GAP_SHADOW, under = FACE;
     int content_h = row_y >= 0 ? content_bottom : SAP_DIALOG_BOTTOM(h);
     int panel_h   = 1 + PAD + content_h + PAD + 1;
-    int below     = row_y >= 0 ? row_h + FACE : FACE;
-    int frame_h   = title_h + top + panel_h + (row_y >= 0 ? gap : 0) + below + SAP_WIN_BORDER_BR;
+    int fixed     = (title_h ? SAP_WIN_BORDER_TL + title_h : 0) + panel_h + (row_y >= 0 ? row_h : 0) +
+                    SAP_WIN_BORDER_BR;
+    int over      = fixed + above + top + (row_y >= 0 ? gap : 0) + under - sap_h;
 
-    if(frame_h > sap_h)
+    /* A dialog too high for the screen gives up, in this order and only as far as it must: the face between
+     * the strip and the panel, down to 2 pixels, the face over the strip, down to 1, the panel's shadow,
+     * and half the face under the buttons. */
+    if(over > 0)
     {
-        int over = frame_h - sap_h;
-        int cut  = over < FACE - 2 ? over : FACE - 2;
+        int cut = over < top - 2 ? over : top - 2;
 
-        top     -= cut;
-        frame_h -= cut;
-        over    -= cut;
-
-        if(over > 0 && row_y >= 0)
-        {
-            frame_h -= gap - GAP_PLAIN;
-            gap      = GAP_PLAIN;
-        }
+        top  -= cut;
+        over -= cut;
     }
 
+    if(over > 0 && above > 1)
+    {
+        int cut = over < above - 1 ? over : above - 1;
+
+        above -= cut;
+        over  -= cut;
+    }
+
+    if(over > 0 && row_y >= 0)
+    {
+        over -= gap - GAP_PLAIN;
+        gap   = GAP_PLAIN;
+    }
+
+    if(over > 0)
+    {
+        int cut = over < under / 2 ? over : under / 2;
+
+        under -= cut;
+    }
+
+    int frame_h = fixed + above + top + (row_y >= 0 ? gap : 0) + under;
     int panel_w = 1 + PAD + SAP_DIALOG_RIGHT(w) + PAD + 1;
     int frame_w = SAP_WIN_BORDER_TL + FACE + panel_w + FACE + SAP_WIN_BORDER_BR;
+    int head    = title_h ? SAP_WIN_BORDER_TL + above + title_h : 0;
 
     l.frame = (sap_rect){(sap_w - frame_w) / 2, (sap_h - frame_h) / 2, frame_w, frame_h};
     l.outer = (sap_rect){l.frame.x - 4, l.frame.y - 4, frame_w + 8, frame_h + 8};
-    l.panel = (sap_rect){l.frame.x + SAP_WIN_BORDER_TL + FACE, l.frame.y + title_h + top, panel_w, panel_h};
+    l.strip = title_h ? (sap_rect){l.frame.x + SAP_WIN_BORDER_TL + SIDE, l.frame.y + SAP_WIN_BORDER_TL + above,
+                                   frame_w - SAP_WIN_BORDER_TL - SAP_WIN_BORDER_BR - 2 * SIDE, title_h}
+                      : (sap_rect){0, 0, 0, 0};
+    l.panel = (sap_rect){l.frame.x + SAP_WIN_BORDER_TL + FACE, l.frame.y + head + top, panel_w, panel_h};
     l.ox    = l.panel.x + 1 + PAD;
     l.oy    = l.panel.y + 1 + PAD;
     l.shadow = gap == GAP_SHADOW || row_y < 0;
@@ -2960,7 +2986,6 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     dialog_layout l             = dialog_lay_out(p, tree);
     sap_rect      outer         = l.outer;
     sap_rect      display_outer = to_display_rect(p, outer);
-    int           title_h       = dialog_title_h(p, tree);
     sap_rect      frame         = l.frame;
 
     /* The drop shadow first, over what is beneath, then the face and the frame: a black outline all
@@ -2990,22 +3015,21 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = frame.x + (frame.w - tw) / 2;
 
-        /* The strip runs the full width of the dialog, from the outline on the left to the outline on the
-         * right, over the dark bezel, which starts under it, and a line closes it: ViewMAX 2's title bar
-         * reaches the dialog's border on both sides. The title itself stands in a paper box as high as the
-         * strip, 8 pixels of paper each side of the text, which reaches neither side border, in the theme's
-         * text colour: black on white, as a window's title (D428, D442). */
-        sap_rect strip = {frame.x + 1, frame.y + 1, frame.w - 2, title_h - 2};
-        int      box_w = tw + 16;
+        /* The strip is inset in the face, as ViewMAX 2's: a box in a black outline, clear of the frame's
+         * borders on every side, filled with the theme's title pattern. The title stands in a paper box as
+         * high as the strip's inside, 8 pixels of paper each side of the text, in the theme's text colour:
+         * black on white, as a window's title (D428, D443). */
+        sap_rect inside = {l.strip.x + 1, l.strip.y + 1, l.strip.w - 2, l.strip.h - 2};
+        int      box_w  = tw + 16;
 
-        if(box_w > strip.w - 8) box_w = strip.w - 8;
+        if(box_w > inside.w - 8) box_w = inside.w - 8;
         if(box_w < 0) box_w = 0;
 
-        sap_draw_pattern_fill(&p->screen, strip, &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
-        sap_draw_hline(&p->screen, strip.x, strip.y + strip.h, strip.w, p->theme.text);
-        sap_draw_fill(&p->screen, (sap_rect){frame.x + (frame.w - box_w) / 2, strip.y, box_w, strip.h},
+        sap_draw_pattern_fill(&p->screen, inside, &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
+        sap_draw_frame(&p->screen, l.strip, 1, p->theme.text);
+        sap_draw_fill(&p->screen, (sap_rect){frame.x + (frame.w - box_w) / 2, inside.y, box_w, inside.h},
                       p->theme.paper);
-        sap_draw_text(&p->screen, &p->default_font, tx, strip.y + (strip.h - p->default_font.height) / 2, text, n,
+        sap_draw_text(&p->screen, &p->default_font, tx, inside.y + (inside.h - p->default_font.height) / 2, text, n,
                       p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 
