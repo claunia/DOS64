@@ -3110,9 +3110,11 @@ into.
       borders (D437)
 - [ ] Fonts are not all in `C:\DOS64\SAPPHIRE\FONTS`: every font moves there, and a font whose path is not given
       is loaded from that directory
-- [ ] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
+- [x] Sapphire's controls (scroll bars, buttons, widgets) keep ViewMAX 1's 2D look although ViewMAX 2 was the
       target: the captures at https://www.seasip.info/Gem/History/viewmax2.html show 3D controls, so they get
-      the same 3D treatment the windows and dialogs got
+      the same 3D treatment the windows and dialogs got: push buttons, scroll bars and title bar
+      boxes are raised boxes measured from the captures, and check boxes, radio buttons, fields, lists and
+      tabs, which the captures show flat or not at all, get the same relief (D438)
 - [ ] Window and dialog titles are surrounded above and below by the title bar's pattern: the title should
       reside in a completely white square, with no pattern showing above or below it
 - [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
