@@ -339,7 +339,8 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
             if(selected >= top && selected < top + visible)
             {
                 int ly = ay + 2 + (selected - top) * font->height;
-                sap_draw_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, font->height}, theme->title_bg);
+                sap_draw_pattern_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, font->height}, &theme->title_pattern,
+                                      theme->title_fg, theme->title_bg);
             }
 
             /* Draw the text lines only when there is no custom painter; the host calls the painter instead. */
@@ -356,8 +357,8 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     if(line >= top)
                     {
                         int ly = ay + 2 + (line - top) * font->height;
-                        sap_colour fg = (line == selected) ? theme->title_fg : theme->text;
-                        sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), fg, (sap_colour){0, 0, 0, 0});
+                        sap_draw_text(s, font, ax + 4, ly, p, (size_t)(nl - p), theme->text,
+                                      (sap_colour){0, 0, 0, 0});
                     }
 
                     line++;

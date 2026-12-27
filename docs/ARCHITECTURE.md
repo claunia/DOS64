@@ -13563,3 +13563,15 @@ keys and its Ctrl+C work as ever. Weighed and rejected: a Ctrl+C handler keeps t
 echoes ^C before calling it, and the echo draws on the graphics screen; dos64_keyboard_stuff() is eaten by the
 same break check at once, in a loop; the Ctrl+C hook runs before the echo but would swallow a DOS child's
 Ctrl+C too. Ctrl+Break is still a break in key event mode, as DOS64 documents it.
+
+### D412: A theme's fills are a pattern and two colours; text is drawn in the text colour
+
+2026-12-27. Each filled part of a sap_theme (desktop, face, title, inactive title, info line, scrollbar track)
+gives a pattern and two colours, as GEM's fills do: the pattern's set pixels take the foreground, the clear
+ones the background, as sap_draw_pattern_fill() renders and the desktop always has. The host used to fill
+title bars and selected list lines with the solid background colour and draw their text in the foreground
+colour, reading the fill's two colours as the fill's and the text's; under the FreeGEM preset, whose title
+fill is red on red as measured from OpenGEM, that made window titles and selected list lines invisible. Title
+bars (active and inactive), dialog title strips and selected list lines are now filled with the theme's title
+pattern and their text is drawn in the theme's text colour over it, as GEM draws title text and as MAXVIEW's
+schemes.c records ViewMAX's dialog titles did.

@@ -661,10 +661,13 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
     /* The title bar. */
     sap_rect title = {r.x + SAP_WIN_BORDER, r.y + SAP_WIN_BORDER, r.w - 2 * SAP_WIN_BORDER, SAP_WIN_TITLE};
-    sap_colour title_bg = active ? theme->title_bg : theme->inactive_bg;
-    sap_colour title_fg = active ? theme->title_fg : theme->inactive_fg;
+    const sap_pattern *title_pattern = active ? &theme->title_pattern : &theme->inactive_pattern;
+    sap_colour          title_fg     = active ? theme->title_fg : theme->inactive_fg;
+    sap_colour          title_bg     = active ? theme->title_bg : theme->inactive_bg;
 
-    sap_draw_fill(s, title, title_bg);
+    /* The bar is the theme's title fill, its pattern in its two colours as the desktop is; the fill's
+     * colours are the pattern's, not the text's, which is drawn in the theme's text colour over it. */
+    sap_draw_pattern_fill(s, title, title_pattern, title_fg, title_bg);
 
     /* The boxes on the title bar pack left to right from the close box, each only when it is shown (D407). */
     int bx = title.x;
@@ -739,7 +742,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
         sap_surface_clip(s, (sap_rect){tx, title.y, max_w, title.h});
         sap_draw_text(s, font, tx, title.y + (SAP_WIN_TITLE - font->height) / 2, w->title, strlen(w->title),
-                      title_fg, title_bg);
+                      theme->text, (sap_colour){0, 0, 0, 0});
         sap_surface_unclip(s);
     }
 

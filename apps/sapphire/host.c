@@ -2637,9 +2637,10 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         sap_font_measure(&p->default_font, text, n, &tw, NULL);
         int tx = x + (w - tw) / 2;
 
-        sap_draw_fill(&p->screen, (sap_rect){x + 2, y - title_h + 2, w - 4, title_h - 2}, p->theme.title_bg);
+        sap_draw_pattern_fill(&p->screen, (sap_rect){x + 2, y - title_h + 2, w - 4, title_h - 2},
+                              &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
         sap_draw_text(&p->screen, &p->default_font, tx, y - title_h + (title_h - p->default_font.height) / 2, text, n,
-                      p->theme.title_fg, (sap_colour){0, 0, 0, 0});
+                      p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 
     /* The children draw inside the content box, at its origin + 8 across and + 4 down (D402). */
