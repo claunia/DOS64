@@ -318,14 +318,6 @@ void sap_window_rewrap(sap_window *w, const sap_font *font)
     w->info_h = sap_window_info_height(w, font);
 }
 
-/** The vertical scroll bar's track, between its arrows, in the window's coordinates. */
-static sap_rect vtrack(const sap_window *w)
-{
-    sap_rect c = sap_window_content(w);
-
-    return (sap_rect){c.x + c.w, c.y + SAP_WIN_BOX, SAP_WIN_BOX, c.h - 2 * SAP_WIN_BOX};
-}
-
 /** The horizontal scroll bar's track, between its arrows, in the window's coordinates. */
 static sap_rect htrack(const sap_window *w)
 {
@@ -387,18 +379,10 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     if(w->vbar && wx >= c.x + c.w && wy >= c.y && wy < c.y + c.h)
     {
-        sap_rect t = vtrack(w);
-        int      start, length;
+        /* The bar beside the content, in the window's coordinates (D430). */
+        sap_rect bar = {c.x + c.w, c.y, SAP_WIN_BOX, c.h};
 
-        if(wy < t.y) return SAP_PART_UP;
-        if(wy >= t.y + t.h) return SAP_PART_DOWN;
-
-        sap_window_slider(t.h, w->v, &start, &length);
-
-        if(wy < t.y + start) return SAP_PART_PAGE_UP;
-        if(wy >= t.y + start + length) return SAP_PART_PAGE_DOWN;
-
-        return SAP_PART_VSLIDER;
+        return sap_vscrollbar_part_at(bar, w->v, wy);
     }
 
     if(w->hbar && wy >= c.y + c.h && wx >= c.x && wx < c.x + c.w)
@@ -481,6 +465,26 @@ int sap_scroll_step(sap_scroll s, sap_window_part part)
     if(first > last) first = last;
 
     return first;
+}
+
+sap_window_part sap_vscrollbar_part_at(sap_rect bar, sap_scroll s, int y)
+{
+    if(y < bar.y + bar.w) return SAP_PART_UP;
+    if(y >= bar.y + bar.h - bar.w) return SAP_PART_DOWN;
+
+    /* The track, between the arrows. */
+    int track_h = bar.h - 2 * bar.w;
+    if(track_h < 0) track_h = 0;
+
+    int ty = y - (bar.y + bar.w);
+    int start, length;
+
+    sap_window_slider(track_h, s, &start, &length);
+
+    if(ty < start) return SAP_PART_PAGE_UP;
+    if(ty >= start + length) return SAP_PART_PAGE_DOWN;
+
+    return SAP_PART_VSLIDER;
 }
 
 /* ----- Window manager (D402). */
@@ -687,6 +691,33 @@ static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
     }
 }
 
+/** Draws a vertical scroll bar in @p bar: the up and down arrow boxes, each @p bar.w square, the track
+ *  between them and the slider for @p scroll. Shared with the list boxes' own bar (D430). */
+void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll)
+{
+    /* The up arrow. */
+    sap_rect up = {bar.x, bar.y, bar.w, bar.w};
+    draw_box(s, up, theme, false);
+    draw_arrow_up(s, up, theme);
+
+    /* The down arrow. */
+    sap_rect down = {bar.x, bar.y + bar.h - bar.w, bar.w, bar.w};
+    draw_box(s, down, theme, false);
+    draw_arrow_down(s, down, theme);
+
+    /* The track and slider, between the arrows. */
+    sap_rect track = {bar.x, bar.y + bar.w, bar.w, bar.h - 2 * bar.w};
+    if(track.h < 0) track.h = 0;
+
+    sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+
+    int start, length;
+    sap_window_slider(track.h, scroll, &start, &length);
+
+    sap_rect slider = {track.x, track.y + start, track.w, length};
+    draw_box(s, slider, theme, false);
+}
+
 void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                      const sap_theme *theme, bool active)
 {
@@ -872,26 +903,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     {
         sap_rect bar = {r.x + c.x + c.w, r.y + c.y, SAP_WIN_BOX, c.h};
 
-        /* The up arrow. */
-        sap_rect up = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, up, theme, false);
-        draw_arrow_up(s, up, theme);
-
-        /* The down arrow. */
-        sap_rect down = {bar.x, bar.y + bar.h - SAP_WIN_BOX, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, down, theme, false);
-        draw_arrow_down(s, down, theme);
-
-        /* The track and slider. */
-        sap_rect track = vtrack(w);
-        sap_draw_pattern_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h},
-                              &theme->track_pattern, theme->track_fg, theme->track_bg);
-
-        int start, length;
-        sap_window_slider(track.h, w->v, &start, &length);
-
-        sap_rect slider = {track.x + r.x, track.y + r.y + start, track.w, length};
-        draw_box(s, slider, theme, false);
+        sap_draw_vscrollbar(s, bar, theme, w->v);
     }
 
     /* The horizontal scroll bar. */

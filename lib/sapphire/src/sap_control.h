@@ -145,6 +145,11 @@ extern "C"
     void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
                          const sap_theme *theme, bool active);
 
+    /** Draws a vertical scroll bar in @p bar — the up and down arrow boxes, the track between them and
+     *  the slider for @p scroll — as a window's bar is drawn. List boxes use it for their own bar (D430).
+     *  Declared here, beside the theme, which it needs. */
+    void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll);
+
     /* ----- Text fields (host-side). */
 
     /** An editable text field. */
@@ -176,6 +181,34 @@ extern "C"
     {
         if(l && l->line_h > 0) return l->line_h;
         return font_h > 0 ? font_h : 1;
+    }
+
+    /** A list box's vertical scroll bar width, as a window scroll bar's (D430). */
+#define SAP_LIST_SCROLL_W 17
+
+    /** The lines in a list box's text: its strings separated by \n, none when it has no text (D430). */
+    static inline int sap_list_line_count(const char *text)
+    {
+        if(!text) return 0;
+
+        int count = 1;
+        for(const char *p = text; *p; p++)
+            if(*p == '\n') count++;
+        return count;
+    }
+
+    /** The lines a list box shows in its height: the inner height in line heights, at least one (D430). */
+    static inline int sap_list_visible(int h, int line_h)
+    {
+        int visible = (h - 4) / (line_h > 0 ? line_h : 1);
+        return visible < 1 ? 1 : visible;
+    }
+
+    /** The width the list box's vertical scroll bar takes: SAP_LIST_SCROLL_W when its lines overflow what
+     *  is visible, 0 when they fit and no bar is drawn (D430). */
+    static inline int sap_list_scroll_w(int lines, int visible)
+    {
+        return lines > visible ? SAP_LIST_SCROLL_W : 0;
     }
 
     /* ----- Alert icons. */

@@ -2794,16 +2794,9 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
         if(l->paint)
         {
             int line_h = sap_list_line_h(l, p->default_font.height);
-            int visible = (obj->h - 4) / line_h;
-            if(visible < 1) visible = 1;
-
-            int lines = 0;
-            if(obj->text)
-            {
-                lines = 1;
-                for(const char *t = obj->text; *t; t++)
-                    if(*t == '\n') lines++;
-            }
+            int lines   = sap_list_line_count(obj->text);
+            int visible = sap_list_visible(obj->h, line_h);
+            int sb_w    = sap_list_scroll_w(lines, visible);
 
             for(int i = 0; i < visible && l->top + i < lines; i++)
             {
@@ -2811,7 +2804,8 @@ static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy
                 int lx   = ax + 2;
                 int ly   = ay + 2 + i * line_h;
 
-                l->paint(lx, ly, obj->w - 4, line_h, line, l->paint_data);
+                /* The width without the scroll bar, so a painted line never runs under it (D430). */
+                l->paint(lx, ly, obj->w - 4 - sb_w, line_h, line, l->paint_data);
             }
         }
     }
@@ -2909,15 +2903,6 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     }
 
     return from;
-}
-
-static int list_line_count(const char *text)
-{
-    if(!text) return 0;
-    int count = 1;
-    for(const char *p = text; *p; p++)
-        if(*p == '\n') count++;
-    return count;
 }
 
 static int dialog_run(host_program *p, sap_object *tree)
@@ -3080,11 +3065,10 @@ static int dialog_run(host_program *p, sap_object *tree)
                 else if(focus && focus->kind == SAP_OBJ_LIST && focus->value)
                 {
                     sap_list *l     = (sap_list *)focus->value;
-                    int       lines = list_line_count(focus->text);
+                    int       lines = sap_list_line_count(focus->text);
                     /* The list's lines are its own line_h apart when set, the font's height otherwise (D413). */
                     int       line_h = sap_list_line_h(l, p->default_font.height);
-                    int       visible = (focus->h - 4) / line_h;
-                    if(visible < 1) visible = 1;
+                    int       visible = sap_list_visible(focus->h, line_h);
                     bool      redraw  = false;
 
                     if(e.key == 0x4800 && l->selected > 0)
@@ -3136,23 +3120,37 @@ static int dialog_run(host_program *p, sap_object *tree)
                         }
                         else if(hit->kind == SAP_OBJ_LIST && hit->value)
                         {
-                            sap_list *l = (sap_list *)hit->value;
-                            int       rel_y = e.y - (oy + hit->y);
+                            sap_list *l      = (sap_list *)hit->value;
+                            int       rel_x  = e.x - (ox + hit->x);
+                            int       rel_y  = e.y - (oy + hit->y);
                             int       line_h = sap_list_line_h(l, p->default_font.height);
-                            int       line  = l->top + (rel_y - 2) / line_h;
-                            int       lines = list_line_count(hit->text);
-                            int       visible = (hit->h - 4) / line_h;
+                            int       lines   = sap_list_line_count(hit->text);
+                            int       visible = sap_list_visible(hit->h, line_h);
+                            int       sb_w    = sap_list_scroll_w(lines, visible);
 
-                            if(visible < 1) visible = 1;
+                            if(sb_w > 0 && rel_x >= hit->w - 2 - sb_w && rel_y >= 2 && rel_y < hit->h - 2)
+                            {
+                                /* The scroll bar: the arrows step and the track pages, as a window's bar
+                                 * does (D430); the slider itself does not drag on a click. */
+                                sap_rect bar = {0, 2, sb_w, hit->h - 4};
+                                sap_scroll scroll = {lines, visible, l->top};
 
-                            /* Clamp the click to the visible rows: the frame and a partial row at the bottom
-                             * select the nearest visible line, never one scrolled out of view (D413). */
-                            if(line < l->top) line = l->top;
-                            if(line >= l->top + visible) line = l->top + visible - 1;
-                            if(line >= lines) line = lines - 1;
+                                l->top = sap_scroll_step(scroll, sap_vscrollbar_part_at(bar, scroll, rel_y));
+                            }
+                            else
+                            {
+                                int line = l->top + (rel_y - 2) / line_h;
 
-                            if(line >= 0 && line < lines)
-                                l->selected = line;
+                                /* Clamp the click to the visible rows: the frame and a partial row at the
+                                 * bottom select the nearest visible line, never one scrolled out of view
+                                 * (D413). */
+                                if(line < l->top) line = l->top;
+                                if(line >= l->top + visible) line = l->top + visible - 1;
+                                if(line >= lines) line = lines - 1;
+
+                                if(line >= 0 && line < lines)
+                                    l->selected = line;
+                            }
                         }
 
                         if(result == -2) dialog_draw(p, tree);

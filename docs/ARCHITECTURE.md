@@ -13775,3 +13775,17 @@ call it before the constructors run, because a constructor may call getenv() alr
 into its host's address space and run on the host's thread (D403), GET_PIB returns the host's PIB, which is
 the environment the program actually runs with. sapcrt1.cpp declares the function extern "C" itself: the
 Sapphire SDK cannot include the library's internal headers.
+
+### D430: A list box draws its own vertical scroll bar when its lines overflow, as a window's bar
+
+2026-12-27. Large lists, the control panel's keyboard layout list among them, showed no scroll bar and
+could not be scrolled with the pointer. A list box now takes a vertical scroll bar on its right edge when
+its lines overflow what its height shows, and none when they fit: sap_list_line_count(), sap_list_visible()
+and sap_list_scroll_w() in sap_control.h give the geometry both the drawing and the input use, so they
+cannot drift apart. The bar is the window scroll bar's own — sap_draw_vscrollbar() in window.c, extracted
+from sap_window_draw()'s vertical bar code, which now calls it too — 17 pixels wide with the up and down
+arrow boxes, the track pattern and the slider sap_window_slider() positions. The list's text and selection
+highlight keep to the width beside the bar, the text clipped to it, and a paint callback is given the
+reduced width. Clicks on the bar go through sap_vscrollbar_part_at() and sap_scroll_step(), the same
+helpers a window's bar uses: the arrows step one line, the track pages; the slider does not drag on a
+click. The host's static list_line_count() is replaced by the shared sap_list_line_count().

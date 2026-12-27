@@ -405,7 +405,9 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
             /* A list box: a sunken frame, the visible lines, and the selected line highlighted.
              * The lines are in obj->text, separated by \n. The state (top, selected) is in a sap_list at
              * obj->value. When the sap_list has a paint callback, the host calls it for each visible line
-             * instead; this function only draws the frame and the selection highlight. */
+             * instead; this function only draws the frame and the selection highlight. When the lines
+             * overflow what is visible, a vertical scroll bar takes the right edge, as a window's bar
+             * does (D430). */
             sap_draw_fill(s, (sap_rect){ax, ay, obj->w, obj->h}, theme->paper);
             sap_draw_frame(s, (sap_rect){ax, ay, obj->w, obj->h}, 1, theme->shadow);
             sap_draw_frame(s, (sap_rect){ax + 1, ay + 1, obj->w - 2, obj->h - 2}, 1, theme->text);
@@ -421,21 +423,26 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 line_h    = sap_list_line_h(l, font->height);
             }
 
-            int inner_h = obj->h - 4;
-            int visible = inner_h / line_h;
-            if(visible < 1) visible = 1;
+            int lines   = sap_list_line_count(obj->text);
+            int visible = sap_list_visible(obj->h, line_h);
+            int sb_w    = sap_list_scroll_w(lines, visible);
+            int text_w  = obj->w - 4 - sb_w;
 
             /* Draw the selection highlight even when a paint callback draws the lines. */
             if(selected >= top && selected < top + visible)
             {
                 int ly = ay + 2 + (selected - top) * line_h;
-                sap_draw_pattern_fill(s, (sap_rect){ax + 2, ly, obj->w - 4, line_h}, &theme->title_pattern,
+                sap_draw_pattern_fill(s, (sap_rect){ax + 2, ly, text_w, line_h}, &theme->title_pattern,
                                       theme->title_fg, theme->title_bg);
             }
 
-            /* Draw the text lines only when there is no custom painter; the host calls the painter instead. */
+            /* Draw the text lines only when there is no custom painter; the host calls the painter instead.
+             * The lines are clipped to the text area, so a long line never runs under the scroll bar. */
             if(!has_paint && obj->text)
             {
+                sap_rect save = s->clip;
+                sap_surface_clip(s, sap_rect_intersect((sap_rect){ax + 2, ay + 2, text_w, obj->h - 4}, save));
+
                 const char *p   = obj->text;
                 int         line = 0;
 
@@ -454,6 +461,16 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                     line++;
                     p = *nl ? nl + 1 : nl;
                 }
+
+                s->clip = save;
+            }
+
+            /* The scroll bar, when the lines overflow: the same bar a window draws (D430). */
+            if(sb_w > 0)
+            {
+                sap_rect bar = {ax + obj->w - 2 - sb_w, ay + 2, sb_w, obj->h - 4};
+
+                sap_draw_vscrollbar(s, bar, theme, (sap_scroll){lines, visible, top});
             }
             break;
         }

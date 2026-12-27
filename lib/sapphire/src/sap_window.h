@@ -190,6 +190,10 @@ extern "C"
      *  page parts a page, clamped to what the bar scrolls; any other part leaves it (D402). */
     int sap_scroll_step(sap_scroll s, sap_window_part part);
 
+    /** The part of a vertical scroll bar at @p y — in the same coordinates as @p bar — for what it
+     *  scrolls: the up and down arrow boxes, the track's page parts or the slider (D430). */
+    sap_window_part sap_vscrollbar_part_at(sap_rect bar, sap_scroll s, int y);
+
     /* ----- Window drawing and management (D402). */
 
     /** The layout constants, in Sapphire pixels. */

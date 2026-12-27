@@ -1110,4 +1110,118 @@ TEST(SapphireWindowDraw, IconifiedWindowDrawsNothing)
     sap_window_destroy(w);
 }
 
+TEST(SapphireTreeDraw, ListScrollBarAppearsWhenLinesOverflow)
+{
+    /* A list whose lines overflow what its height shows takes a vertical scroll bar on its right edge,
+     *  drawn as a window's bar: 17 wide, the up and down arrow boxes and the track with its slider
+     *  between (D430). List at (10,10) 80x84: the inner height is 80, so 5 lines of 16 show; 12 lines
+     *  overflow, and the bar covers x 71..87, y 12..91. */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = W; root.h = H;
+
+    sap_list list = {0};
+    list.selected = -1;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_LIST;
+    obj.x = 10; obj.y = 10; obj.w = 80; obj.h = 84;
+    obj.text  = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl";
+    obj.value = (uintptr_t)&list;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&s, &tf.font, &theme, &root, 0, 0);
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    EXPECT_EQ(at(71, 12), theme.highlight);  /* The up arrow box's top-left, light edge. */
+    EXPECT_EQ(at(87, 91), theme.shadow);     /* The down arrow box's bottom-right, dark edge. */
+    EXPECT_EQ(at(71, 29), theme.highlight);  /* The slider's top-left, at the track's top for top = 0. */
+}
+
+TEST(SapphireTreeDraw, ListScrollBarDisappearsWhenLinesFit)
+{
+    /* The same list with lines that fit shows no bar: its right edge stays the paper of its fill (D430). */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    TestFont  tf;
+    sap_theme theme = sap_theme_default();
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = W; root.h = H;
+
+    sap_list list = {0};
+    list.selected = -1;
+
+    sap_object obj = {0};
+    obj.kind  = SAP_OBJ_LIST;
+    obj.x = 10; obj.y = 10; obj.w = 80; obj.h = 84;
+    obj.text  = "a\nb\nc";
+    obj.value = (uintptr_t)&list;
+
+    root.child = &obj;
+    root.last  = &obj;
+
+    sap_tree_draw(&s, &tf.font, &theme, &root, 0, 0);
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    EXPECT_EQ(at(71, 12), theme.paper);
+    EXPECT_EQ(at(87, 91), theme.paper);
+}
+
+TEST(SapphireControl, ListGeometryHelpers)
+{
+    /* The geometry the list's drawing and its input agree on (D430). */
+    EXPECT_EQ(sap_list_line_count(nullptr), 0);
+    EXPECT_EQ(sap_list_line_count("a"), 1);
+    EXPECT_EQ(sap_list_line_count("a\nb\nc"), 3);
+
+    EXPECT_EQ(sap_list_visible(84, 16), 5);
+    EXPECT_EQ(sap_list_visible(20, 16), 1);  /* At least one line shows. */
+
+    EXPECT_EQ(sap_list_scroll_w(12, 5), SAP_LIST_SCROLL_W);
+    EXPECT_EQ(sap_list_scroll_w(5, 5), 0);
+    EXPECT_EQ(sap_list_scroll_w(3, 5), 0);
+}
+
+TEST(SapphireControl, VScrollBarPartAt)
+{
+    /* The parts of a vertical bar 17 wide and 80 tall: the arrow boxes, the track's pages and the
+     *  slider (D430). The track is rows 17..62, 46 long; for 12 lines, 5 visible, the slider is
+     *  46*5/12 = 19 long. */
+    sap_rect   bar = {0, 0, 17, 80};
+    sap_scroll s   = {12, 5, 0};
+
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 5), SAP_PART_UP);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 70), SAP_PART_DOWN);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 20), SAP_PART_VSLIDER);     /* ty 3, inside 0..18. */
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, s, 50), SAP_PART_PAGE_DOWN);   /* ty 33, past the slider. */
+
+    /* With first = 5 the slider starts at ty 19, leaving a page-up part above it. */
+    sap_scroll scrolled = {12, 5, 5};
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, scrolled, 17), SAP_PART_PAGE_UP);
+    EXPECT_EQ(sap_vscrollbar_part_at(bar, scrolled, 40), SAP_PART_VSLIDER);
+}
+
 } // namespace
