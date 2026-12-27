@@ -3097,8 +3097,8 @@ into.
 - [x] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
       (https://www.seasip.info/Gem/History/viewmax2.html) show it lower, with a clear distance below the
       letters' lower part
-- [ ] Windows and dialogs have no 3D bezels or shadows: the FreeGEM captures
-      (https://www.seasip.info/Gem/History/freegem.html) show raised borders, light on the top and left edges
+- [x] Windows and dialogs have no 3D bezels or shadows: the ViewMAX 2 captures
+      (https://www.seasip.info/Gem/History/viewmax2.html) show raised borders, light on the top and left edges
       and dark on the bottom and right, with a drop shadow offset to the bottom-right of each window and
       dialog
 - [x] Check boxes, radio buttons and push buttons show no focus indicator: SAP_OBJ_STATE_FOCUSED is drawn only
