@@ -13800,3 +13800,15 @@ never the text, with the focus cursor bar placed after the stars the cursor has 
 unchanged — the sap_field keeps the real text, only the drawing masks it. CPANEL sets the flag on the
 Wi-Fi passphrase field (network.c) and on the disk security Master Key and the four New/Again Master and
 User Key fields (disks.c); every other field keeps its plain text.
+
+### D432: Scroll bar arrows point the way their boxes ask
+
+2026-12-27. The scroll bars' arrows were inverted: the up box drew a down-pointing triangle and the down
+box an up-pointing one, and the horizontal bar's left and right arrows were inverted the same way. All
+four arrow painters in window.c built their triangle with the wide base on the side the point should be:
+the loop that walked rows or columns from the point outwards gave the first row or column the widest
+line. Each painter now walks from the point (one pixel) to the base (seven), keeping the same footprint,
+so the up box shows a point at the top, the down box a point at the bottom, and the left and right boxes
+their points at the left and right. The horizontal bar's drawing moved into a public sap_draw_hscrollbar(),
+the twin of sap_draw_vscrollbar() (D430), which sap_window_draw() now calls, so both bars' arrows are
+covered by the same pixel-level test.

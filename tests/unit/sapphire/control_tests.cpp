@@ -1287,4 +1287,59 @@ TEST(SapphireTreeDraw, PlainFieldDrawsItsText)
     EXPECT_EQ(t.At(20, 12), t.theme.text);   /* 'A' is a filled block. */
 }
 
+TEST(SapphireControl, ScrollBarArrowsPointTheRightWay)
+{
+    /* The scroll bars' arrows point the way their box asks: up and down in a vertical bar, left and
+     *  right in a horizontal one (D432). The face is solid paper here, so every interior pixel that is
+     *  not the arrow is paper and every arrow pixel is the text colour. Vertical bar at (10,10) 17x80:
+     *  the up box is (10,10) 17x17 with its arrow rows 15..18, the down box (10,73) with rows 81..84.
+     *  Horizontal bar at (10,95) 80x17: the left box (10,95) with arrow columns 15..18, the right box
+     *  (73,95) with columns 81..84. */
+    constexpr int W = 120, H = 120;
+    std::vector<uint8_t> pixels(W * 4 * H, 0x55);
+    sap_surface s;
+    sap_surface_init(&s, pixels.data(), W * 4, W, H, SAP_PIXEL_RGBA);
+
+    sap_theme theme = sap_theme_default();
+    theme.face_pattern = sap_solid;
+    theme.face_fg = theme.face_bg = theme.paper;
+
+    sap_draw_vscrollbar(&s, {10, 10, 17, 80}, &theme, {12, 5, 0});
+    sap_draw_hscrollbar(&s, {10, 95, 80, 17}, &theme, {12, 5, 0});
+
+    auto at = [&](int x, int y) {
+        const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
+        return sap_colour{p[0], p[1], p[2], p[3]};
+    };
+
+    /* The up arrow: a single pixel at the top row, seven at the bottom row. */
+    EXPECT_EQ(at(18, 15), theme.text);
+    EXPECT_EQ(at(17, 15), theme.paper);
+    EXPECT_EQ(at(19, 15), theme.paper);
+    EXPECT_EQ(at(15, 18), theme.text);
+    EXPECT_EQ(at(21, 18), theme.text);
+    EXPECT_EQ(at(14, 18), theme.paper);
+
+    /* The down arrow: seven at the top row, a single pixel at the bottom row. */
+    EXPECT_EQ(at(15, 81), theme.text);
+    EXPECT_EQ(at(21, 81), theme.text);
+    EXPECT_EQ(at(18, 84), theme.text);
+    EXPECT_EQ(at(17, 84), theme.paper);
+    EXPECT_EQ(at(19, 84), theme.paper);
+
+    /* The left arrow: a single pixel at the left column, seven at the right column. */
+    EXPECT_EQ(at(15, 103), theme.text);
+    EXPECT_EQ(at(15, 102), theme.paper);
+    EXPECT_EQ(at(15, 104), theme.paper);
+    EXPECT_EQ(at(18, 100), theme.text);
+    EXPECT_EQ(at(18, 106), theme.text);
+
+    /* The right arrow: seven at the left column, a single pixel at the right column. */
+    EXPECT_EQ(at(81, 100), theme.text);
+    EXPECT_EQ(at(81, 106), theme.text);
+    EXPECT_EQ(at(84, 103), theme.text);
+    EXPECT_EQ(at(84, 102), theme.paper);
+    EXPECT_EQ(at(84, 104), theme.paper);
+}
+
 } // namespace

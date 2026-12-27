@@ -647,47 +647,51 @@ static void draw_box(sap_surface *s, sap_rect r, const sap_theme *theme, bool pr
     sap_draw_vline(s, r.x + r.w - 1, r.y, r.h, dark);
 }
 
-/** Draws a left-pointing arrow in a box. */
+/** Draws a left-pointing arrow in a box: the point at the left, the base at the right (D432). */
 static void draw_arrow_left(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_vline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+        /* Column i from the left: 1, 3, 5, 7 pixels tall, centered vertically. */
+        sap_draw_vline(s, cx - 3 + i, cy - i, 2 * i + 1, theme->text);
     }
 }
 
-/** Draws a right-pointing arrow in a box. */
+/** Draws a right-pointing arrow in a box: the base at the left, the point at the right (D432). */
 static void draw_arrow_right(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_vline(s, cx + i, cy - i, 2 * i + 1, theme->text);
+        int height = 2 * (3 - i) + 1;
+        sap_draw_vline(s, cx + i, cy - (3 - i), height, theme->text);
     }
 }
 
-/** Draws an up-pointing arrow in a box. */
+/** Draws an up-pointing arrow in a box: the point at the top, the base at the bottom (D432). */
 static void draw_arrow_up(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_hline(s, cx - i, cy - i, 2 * i + 1, theme->text);
+        /* Row i from the top: 1, 3, 5, 7 pixels wide, centered horizontally. */
+        sap_draw_hline(s, cx - i, cy - 3 + i, 2 * i + 1, theme->text);
     }
 }
 
-/** Draws a down-pointing arrow in a box. */
+/** Draws a down-pointing arrow in a box: the base at the top, the point at the bottom (D432). */
 static void draw_arrow_down(sap_surface *s, sap_rect r, const sap_theme *theme)
 {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
     for(int i = 0; i < 4; i++)
     {
-        sap_draw_hline(s, cx - i, cy + i, 2 * i + 1, theme->text);
+        int width = 2 * (3 - i) + 1;
+        sap_draw_hline(s, cx - (3 - i), cy + i, width, theme->text);
     }
 }
 
@@ -715,6 +719,33 @@ void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, s
     sap_window_slider(track.h, scroll, &start, &length);
 
     sap_rect slider = {track.x, track.y + start, track.w, length};
+    draw_box(s, slider, theme, false);
+}
+
+/** Draws a horizontal scroll bar in @p bar: the left and right arrow boxes, each @p bar.h square, the
+ *  track between them and the slider for @p scroll. The horizontal twin of sap_draw_vscrollbar() (D432). */
+void sap_draw_hscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll)
+{
+    /* The left arrow. */
+    sap_rect left = {bar.x, bar.y, bar.h, bar.h};
+    draw_box(s, left, theme, false);
+    draw_arrow_left(s, left, theme);
+
+    /* The right arrow. */
+    sap_rect right = {bar.x + bar.w - bar.h, bar.y, bar.h, bar.h};
+    draw_box(s, right, theme, false);
+    draw_arrow_right(s, right, theme);
+
+    /* The track and slider, between the arrows. */
+    sap_rect track = {bar.x + bar.h, bar.y, bar.w - 2 * bar.h, bar.h};
+    if(track.w < 0) track.w = 0;
+
+    sap_draw_pattern_fill(s, track, &theme->track_pattern, theme->track_fg, theme->track_bg);
+
+    int start, length;
+    sap_window_slider(track.w, scroll, &start, &length);
+
+    sap_rect slider = {track.x + start, track.y, length, track.h};
     draw_box(s, slider, theme, false);
 }
 
@@ -911,26 +942,7 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
     {
         sap_rect bar = {r.x + c.x, r.y + c.y + c.h, c.w, SAP_WIN_BOX};
 
-        /* The left arrow. */
-        sap_rect left = {bar.x, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, left, theme, false);
-        draw_arrow_left(s, left, theme);
-
-        /* The right arrow. */
-        sap_rect right = {bar.x + bar.w - SAP_WIN_BOX, bar.y, SAP_WIN_BOX, SAP_WIN_BOX};
-        draw_box(s, right, theme, false);
-        draw_arrow_right(s, right, theme);
-
-        /* The track and slider. */
-        sap_rect track = htrack(w);
-        sap_draw_pattern_fill(s, (sap_rect){track.x + r.x, track.y + r.y, track.w, track.h},
-                              &theme->track_pattern, theme->track_fg, theme->track_bg);
-
-        int start, length;
-        sap_window_slider(track.w, w->h, &start, &length);
-
-        sap_rect slider = {track.x + r.x + start, track.y + r.y, length, track.h};
-        draw_box(s, slider, theme, false);
+        sap_draw_hscrollbar(s, bar, theme, w->h);
     }
 }
 

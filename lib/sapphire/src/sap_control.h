@@ -151,6 +151,11 @@ extern "C"
      *  Declared here, beside the theme, which it needs. */
     void sap_draw_vscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll);
 
+    /** Draws a horizontal scroll bar in @p bar — the left and right arrow boxes, the track between them
+     *  and the slider for @p scroll — as a window's bar is drawn (D432). Declared here, beside the theme,
+     *  which it needs. */
+    void sap_draw_hscrollbar(sap_surface *s, sap_rect bar, const sap_theme *theme, sap_scroll scroll);
+
     /* ----- Text fields (host-side). */
 
     /** An editable text field. */
