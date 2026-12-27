@@ -3087,7 +3087,7 @@ into.
       default theme the title sits centered in the bar, in black text on a solid white box of its own, not on
       the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
       should be checked against real ViewMAX 2
-- [ ] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
+- [x] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
       word, then Cancel, then OK, right-aligned in that order; this affects all current dialogs except the
       Find File dialog, which keeps its Cancel at the left, Go To in the center and Find at the right
 - [x] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
