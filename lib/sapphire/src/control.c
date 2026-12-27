@@ -176,6 +176,15 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 
 /* ----- Tree walking: draw. */
 
+/** A dotted rectangle, as ViewMAX 2 draws around the focused control's label (D424). */
+static void focus_rect(sap_surface *s, int x, int y, int w, int h, sap_colour colour)
+{
+    sap_draw_dotted_hline(s, x, y, w, colour);
+    sap_draw_dotted_hline(s, x, y + h - 1, w, colour);
+    sap_draw_dotted_vline(s, x, y, h, colour);
+    sap_draw_dotted_vline(s, x + w - 1, y, h, colour);
+}
+
 /** Draws one object and its children, at the absolute position @p x, @p y. */
 static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                         const sap_object *obj, int x, int y)
@@ -237,6 +246,10 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                         sap_draw_fill(s, (sap_rect){tx + ux, ty + sap_font_underline_row(font), uw, 1},
                                       theme->mnemonic);
                     }
+
+                    /* The focus shows as a dotted rectangle around the label (D424). */
+                    if(obj->state & SAP_OBJ_STATE_FOCUSED)
+                        focus_rect(s, tx - 2, ty - 1, tw + 4, font->height + 2, theme->text);
                 }
                 else
                 {
@@ -315,6 +328,13 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
                 sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+
+                if(obj->state & SAP_OBJ_STATE_FOCUSED)
+                {
+                    int tw = 0;
+                    sap_font_measure(font, text, strlen(text), &tw, NULL);
+                    focus_rect(s, ax + box + 4, ty - 1, tw + 4, font->height + 2, theme->text);
+                }
             }
             break;
         }
@@ -336,6 +356,13 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
                 int  underline;
                 sap_label(obj->text, text, sizeof(text), &underline);
                 sap_draw_text(s, font, ax + box + 6, ty, text, strlen(text), theme->text, (sap_colour){0, 0, 0, 0});
+
+                if(obj->state & SAP_OBJ_STATE_FOCUSED)
+                {
+                    int tw = 0;
+                    sap_font_measure(font, text, strlen(text), &tw, NULL);
+                    focus_rect(s, ax + box + 4, ty - 1, tw + 4, font->height + 2, theme->text);
+                }
             }
             break;
         }

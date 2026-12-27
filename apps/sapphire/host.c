@@ -2956,11 +2956,13 @@ static int dialog_run(host_program *p, sap_object *tree)
         }
     }
 
-    dialog_draw(p, tree);
-
+    /* The first focus is set before the first draw, so its indicator (the field's cursor, a control's
+     * dotted ring, D424) shows at once and not only after the first event. */
     sap_object *focus = dialog_next_focus(tree, NULL, 1);
 
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
+
+    dialog_draw(p, tree);
 
     int result = -2;
     /* Starts with the window manager's current state: a dialog opened by a button press must not treat the

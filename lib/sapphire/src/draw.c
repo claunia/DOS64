@@ -1012,6 +1012,11 @@ void sap_draw_dotted_hline(sap_surface *s, int x, int y, int w, sap_colour colou
     for(int i = 0; i < w; i += 2) sap_draw_pixel(s, x + i, y, colour);
 }
 
+void sap_draw_dotted_vline(sap_surface *s, int x, int y, int height, sap_colour colour)
+{
+    for(int i = 0; i < height; i += 2) sap_draw_pixel(s, x, y + i, colour);
+}
+
 void sap_draw_disc(sap_surface *s, int cx, int cy, int r, sap_colour colour)
 {
     for(int dy = -r; dy <= r; dy++)

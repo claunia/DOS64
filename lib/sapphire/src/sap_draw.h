@@ -196,8 +196,10 @@ extern "C"
     void sap_draw_save(const sap_surface *s, sap_rect r, void *buffer, int bytes_per_pixel);
     void sap_draw_restore(sap_surface *s, sap_rect r, const void *buffer, int bytes_per_pixel);
 
-    /** Draws a dotted line, every other pixel, as menus separate their groups. */
+    /** Draws a dotted line, every other pixel, as menus separate their groups and focus rectangles ring
+     *  a focused control's label. */
     void sap_draw_dotted_hline(sap_surface *s, int x, int y, int w, sap_colour colour);
+    void sap_draw_dotted_vline(sap_surface *s, int x, int y, int height, sap_colour colour);
 
     /** A filled disc and a circle of radius @p r around @p cx, @p cy, as radio buttons are drawn. */
     void sap_draw_disc(sap_surface *s, int cx, int cy, int r, sap_colour colour);

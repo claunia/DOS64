@@ -692,6 +692,45 @@ TEST(SapphireTreeDraw, HiddenObjectNotDrawn)
     EXPECT_GT(after, before);
 }
 
+TEST(SapphireTreeDraw, FocusedCheckRingsItsLabelWithDots)
+{
+    DrawSurface focused, plain;
+
+    sap_object root = {0};
+    root.kind = SAP_OBJ_BOX;
+    root.x = 0; root.y = 0; root.w = 60; root.h = 40;
+
+    sap_object check = {0};
+    check.kind = SAP_OBJ_CHECK;
+    check.flags = SAP_OBJ_FLAG_SELECTABLE;
+    check.text = "AAA";
+    check.x = 2; check.y = 2; check.w = 50; check.h = 16;
+
+    sap_object focused_check = check;
+    focused_check.state = SAP_OBJ_STATE_FOCUSED;
+
+    sap_object plain_root = root, focused_root = root;
+    plain_root.child = plain_root.last = &check;
+    focused_root.child = focused_root.last = &focused_check;
+
+    sap_tree_draw(&plain.s, &plain.tf.font, &plain.theme, &plain_root, 0, 0);
+    sap_tree_draw(&focused.s, &focused.tf.font, &focused.theme, &focused_root, 0, 0);
+
+    /* With the 8x16 test font the label starts at x = 2 + 12 + 6 = 20, y = 2, and the focus ring's top
+     * edge is y = 1 from x = 18, every other pixel: (18, 1) is touched by nothing else. */
+    sap_colour dot = focused.At(18, 1), text = focused.theme.text;
+    EXPECT_EQ(dot.r, text.r);
+    EXPECT_EQ(dot.g, text.g);
+    EXPECT_EQ(dot.b, text.b);
+    EXPECT_EQ(dot.a, text.a);
+
+    sap_colour bare = plain.At(18, 1), paper = plain.theme.paper;
+    EXPECT_EQ(bare.r, paper.r);
+    EXPECT_EQ(bare.g, paper.g);
+    EXPECT_EQ(bare.b, paper.b);
+    EXPECT_EQ(bare.a, paper.a);
+}
+
 TEST(SapphireMenuBarDraw, DrawsTitles)
 {
     DrawSurface t;

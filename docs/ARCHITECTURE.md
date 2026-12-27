@@ -13711,3 +13711,12 @@ windows went blank, unanswered, because its fiber never redrew them. Accessories
 programs, with host_exec() (MAXVIEW's run() and the F11/F12 shortcuts through host_run_accessory()), and
 the reaper cleans them up when they end. host_exec_wait() stays in the host and the SDK for a program that
 deliberately wants a modal run; no in-tree caller uses it.
+
+### D424: A focused check box, radio button or push button rings its label with dots
+
+2026-12-27. SAP_OBJ_STATE_FOCUSED was drawn only for text fields (the cursor bar), so the keyboard focus
+on a check box, radio button or push button was invisible in every dialog. They now draw a dotted
+rectangle around their label, as ViewMAX 2 does: a button's around its centered label inside the frame,
+a check box's or radio button's around the label beside its box, via focus_rect() in control.c and the
+new sap_draw_dotted_vline() beside sap_draw_dotted_hline(). The dialog's first focus is also set before
+its first draw now, so the indicator shows at once instead of only after the first event.
