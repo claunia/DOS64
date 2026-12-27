@@ -1770,7 +1770,60 @@ static bool menu_event(host_program *p, const sap_event *e)
 
     if(e->kind == SAP_EVENT_KEY)
     {
-        if(p->open_menu < 0) return false;
+        if(p->open_menu < 0)
+        {
+            /* Alt+letter drops down the menu of that letter, F1 the Help menu, F10 the application menu
+             * (D418): the letter underlined in a title's name, as sap_mnemonic reads it. */
+            char letter = sap_alt_letter(e->key, e->modifiers);
+            int  want   = -1;
+
+            if(letter)
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->text && sap_mnemonic(title->text) == letter)
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+            else if(e->key == 0x3B00)  /* F1: the Help menu. */
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->text && sap_mnemonic(title->text) == 'H')
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+            else if(e->key == 0x4400)  /* F10: the application menu. */
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *title = sap_menu_bar_title(tree, i);
+
+                    if(title->flags & SAP_OBJ_APP_MENU)
+                    {
+                        want = i;
+                        break;
+                    }
+                }
+            }
+
+            if(want < 0) return false;
+
+            p->open_menu     = want;
+            p->menu_selected = -1;
+            draw_menu(p);
+            return true;
+        }
 
         if(e->key == 0x011B)  /* Escape */
         {
@@ -1843,7 +1896,31 @@ static bool menu_event(host_program *p, const sap_event *e)
             return true;
         }
 
-        return true;
+        /* A letter chooses the item with that underlined letter (D418). */
+        {
+            char letter = sap_alt_letter(e->key, e->modifiers);
+            unsigned ch = e->key & 0xFF;
+
+            if(!letter && ch >= 'a' && ch <= 'z') letter = (char)(ch - 32);
+            else if(!letter && ch >= 'A' && ch <= 'Z') letter = (char)ch;
+
+            if(letter)
+            {
+                sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
+
+                for(sap_object *item = pulldown ? pulldown->child : NULL; item; item = item->next)
+                {
+                    if(item->text && !(item->flags & SAP_OBJ_FLAG_SEPARATOR) &&
+                       !(item->state & SAP_OBJ_STATE_DISABLED) && sap_mnemonic(item->text) == letter)
+                    {
+                        menu_pick(p, item, e->x, e->y);
+                        break;
+                    }
+                }
+            }
+
+            return true;
+        }
     }
 
     if(e->kind == SAP_EVENT_MOUSE)
@@ -2681,6 +2758,22 @@ static sap_object *find_parent(sap_object *root, sap_object *obj)
     return NULL;
 }
 
+/** The button, check box or radio button whose label's underlined letter is @p letter, depth-first. */
+static sap_object *dialog_mnemonic(sap_object *tree, char letter)
+{
+    for(sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->text && (c->kind == SAP_OBJ_BUTTON || c->kind == SAP_OBJ_CHECK || c->kind == SAP_OBJ_RADIO) &&
+           sap_mnemonic(c->text) == letter)
+            return c;
+
+        sap_object *found = dialog_mnemonic(c, letter);
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
 static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
@@ -2939,6 +3032,36 @@ static int dialog_run(host_program *p, sap_object *tree)
                     }
 
                     if(result == -2) dialog_draw(p, tree);
+                }
+                else if(sap_alt_letter(e.key, e.modifiers) || e.key == 0x3B00)  /* Alt+letter, F1 */
+                {
+                    /* Works the control with that underlined letter; F1 the one underlined H, the
+                     * dialog's help (D418). */
+                    char letter = sap_alt_letter(e.key, e.modifiers);
+
+                    if(!letter) letter = 'H';
+
+                    sap_object *target = dialog_mnemonic(tree, letter);
+
+                    if(target)
+                    {
+                        if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                        focus = target;
+                        focus->state |= SAP_OBJ_STATE_FOCUSED;
+
+                        if(target->kind == SAP_OBJ_BUTTON)
+                            result = (int)target->value;
+                        else if(target->kind == SAP_OBJ_CHECK)
+                            target->state ^= SAP_OBJ_STATE_CHECKED;
+                        else if(target->kind == SAP_OBJ_RADIO)
+                        {
+                            sap_object *parent = find_parent(tree, target);
+                            if(parent) clear_radio_group(parent, target);
+                            target->state |= SAP_OBJ_STATE_CHECKED;
+                        }
+
+                        if(result == -2) dialog_draw(p, tree);
+                    }
                 }
                 else if(focus && focus->kind == SAP_OBJ_FIELD && focus->value)
                 {

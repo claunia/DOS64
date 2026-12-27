@@ -110,8 +110,6 @@ void sap_field_set(sap_field *f, const char *text, int max)
 
 bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
 {
-    (void)shift;
-
     if(!f) return false;
 
     /* The key arrives as the keyboard gives it: the character in the low byte, the scan code in the
@@ -125,6 +123,15 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
         f->text[f->cursor] = (char)ch;
         f->cursor++;
         f->length++;
+        return true;
+    }
+
+    /* Ctrl+Backspace empties the field (D418); the word may carry 08h or 7Fh as its character. */
+    if((key >> 8) == 0x0E && (shift & SAP_MOD_CTRL))
+    {
+        f->text[0] = 0;
+        f->length  = 0;
+        f->cursor  = 0;
         return true;
     }
 

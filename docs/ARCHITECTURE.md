@@ -13639,3 +13639,17 @@ accessories_chain() finds the bar title carrying SAP_OBJ_APP_MENU (D415) and app
 objects to its pull-down, attaching a host-owned box when the title has none; a bar without an
 application-name title (calc, clock) offers no accessories in its bar. Picks on the host's items still run
 their .ACC files (menu_pick), and F11/F12 keep running CLOCK.ACC and CALC.ACC.
+
+### D418: Keyboard shortcuts: Alt+letter, F1, F10, dialog mnemonics, Ctrl+Backspace
+
+2026-12-27. sap_mnemonic() and sap_alt_letter() existed since the control library's first version but
+nothing called them, which is why the shortcuts the Help texts document did not work at all. They are now
+wired up. In the menu bar, Alt+letter drops down the menu whose title carries that underlined letter, F1
+the Help menu (the title underlined H) and F10 the application-name menu (the title carrying
+SAP_OBJ_APP_MENU, D415); while a pull-down is open, a letter picks the item with that underlined letter,
+skipping separators and disabled items. In a dialog, Alt+letter works the button, check box or radio
+button with that underlined letter (buttons press, checks toggle, radios select within their group) and
+moves the focus to it; F1 works the control underlined H, the dialog's help. In a text field,
+Ctrl+Backspace empties the field — the word may carry 08h or 7Fh as its character, so the check is on the
+scan code plus SAP_MOD_CTRL. Keys the menu bar does not claim still reach the program, and a program
+without a menu bar keeps its keys untouched.

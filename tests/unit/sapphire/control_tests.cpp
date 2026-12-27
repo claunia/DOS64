@@ -273,6 +273,29 @@ TEST(SapphireField, KeyBackspaceDeletesBeforeCursor)
     EXPECT_EQ(f.length, 1);
 }
 
+TEST(SapphireField, KeyCtrlBackspaceEmpties)
+{
+    sap_field f;
+    sap_field_set(&f, "ABC", 10);
+
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, SAP_MOD_CTRL)); /* Ctrl+Backspace, character 08h. */
+    EXPECT_STREQ(f.text, "");
+    EXPECT_EQ(f.length, 0);
+    EXPECT_EQ(f.cursor, 0);
+
+    sap_field_set(&f, "ABC", 10);
+    EXPECT_TRUE(sap_field_key(&f, 0x0E7F, SAP_MOD_CTRL)); /* The same key, character 7Fh. */
+    EXPECT_STREQ(f.text, "");
+    EXPECT_EQ(f.length, 0);
+    EXPECT_EQ(f.cursor, 0);
+
+    /* Plain Backspace still deletes one character. */
+    sap_field_set(&f, "ABC", 10);
+    EXPECT_TRUE(sap_field_key(&f, 0x0E08, 0));
+    EXPECT_STREQ(f.text, "AB");
+    EXPECT_EQ(f.length, 2);
+}
+
 TEST(SapphireField, KeyDeleteDeletesAtCursor)
 {
     sap_field f;
