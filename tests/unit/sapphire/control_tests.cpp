@@ -838,6 +838,61 @@ TEST(SapphireWindowDraw, InactiveTitleAndInfoLine)
     sap_window_destroy(w);
 }
 
+TEST(SapphireWindowDraw, PaintsGapRowsAndSeparatorAboveContent)
+{
+    /* The rows the layout leaves between the title bar, the information strip and the content area must be
+     *  painted, or stale pixels show through them as dotted lines cut in the middle; the row above the
+     *  content carries ViewMAX 2's dotted separator, the full width of the content (D425). Window at (4,4):
+     *  title bar rows 5..21, gap row 22, info strip rows 23..39, separator row 40, content from row 41. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_info(w, "A");
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    /* The row between the title bar and the info strip: painted paper, no dots. */
+    EXPECT_EQ(d.At(5, 22), d.theme.paper);
+    EXPECT_EQ(d.At(30, 22), d.theme.paper);
+
+    /* The separator row above the content: a dot at the content's left edge, paper between the dots, dots
+     *  to the content's right edge (58 wide from x 5, so the last dot at x 61). */
+    EXPECT_EQ(d.At(5, 40), d.theme.text);
+    EXPECT_EQ(d.At(6, 40), d.theme.paper);
+    EXPECT_EQ(d.At(7, 40), d.theme.text);
+    EXPECT_EQ(d.At(61, 40), d.theme.text);
+    EXPECT_EQ(d.At(62, 40), d.theme.paper);
+
+    sap_window_destroy(w);
+}
+
+TEST(SapphireWindowDraw, SeparatorDirectlyUnderTitleBarWhenNoInfoLine)
+{
+    /* With no information line the content starts right under the title bar's gap row, and that row carries
+     *  the separator (D425). Window at (4,4): title bar rows 5..21, separator row 22, content from row 23. */
+    DrawSurface d;
+
+    sap_window *w = sap_window_create({4, 4, 60, 40}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    EXPECT_EQ(d.At(5, 22), d.theme.text);
+    EXPECT_EQ(d.At(6, 22), d.theme.paper);
+    EXPECT_EQ(d.At(7, 22), d.theme.text);
+    EXPECT_EQ(d.At(61, 22), d.theme.text);
+
+    /* The content area below is still left for the program. */
+    sap_colour unset = {0x55, 0x55, 0x55, 0x55};
+    EXPECT_EQ(d.At(5, 23), unset);
+    EXPECT_EQ(d.At(30, 30), unset);
+
+    sap_window_destroy(w);
+}
+
 TEST(SapphireWindowDraw, HiddenAndNullWindowsDrawNothing)
 {
     DrawSurface d;

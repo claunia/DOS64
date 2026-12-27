@@ -795,6 +795,25 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
      * the wrapped lines, and the content area below shrinks by the same (sap_window_content). */
     sap_rect c = sap_window_content(w);
 
+    /* The rows the layout leaves between the title bar, the information strip and the content area are the
+     *  frame's to paint: left unpainted, stale pixels show through them as dotted lines cut in the middle
+     *  (D425). The row above the content area carries the dotted separator ViewMAX 2 draws across the top of
+     *  the contents, the full width of the content. The fill goes before the strip so the strip draws over
+     *  its own rows. */
+    if(c.h > 0)
+    {
+        sap_rect gap = sap_rect_intersect(
+            (sap_rect){r.x + SAP_WIN_BORDER, title.y + title.h, r.w - 2 * SAP_WIN_BORDER,
+                       c.y - SAP_WIN_BORDER - SAP_WIN_TITLE},
+            r);
+
+        if(gap.w > 0 && gap.h > 0) sap_draw_fill(s, gap, theme->paper);
+
+        sap_rect sep = sap_rect_intersect((sap_rect){r.x + c.x, r.y + c.y - 1, c.w, 1}, r);
+
+        if(sep.w > 0 && sep.h > 0) sap_draw_dotted_hline(s, sep.x, sep.y, sep.w, theme->text);
+    }
+
     if(w->info && font)
     {
         int h = sap_window_info_height(w, font);

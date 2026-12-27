@@ -13720,3 +13720,14 @@ rectangle around their label, as ViewMAX 2 does: a button's around its centered 
 a check box's or radio button's around the label beside its box, via focus_rect() in control.c and the
 new sap_draw_dotted_vline() beside sap_draw_dotted_hline(). The dialog's first focus is also set before
 its first draw now, so the indicator shows at once instead of only after the first event.
+
+### D425: The window frame paints its gap rows and draws ViewMAX 2's dotted separator above the content
+
+2026-12-27. The frame's layout leaves one row unpainted between the title bar and the information strip
+and one between the strip and the content area (sap_window_content() counts a border row the drawing never
+covered), so stale pixels showed through them as dotted lines cut in the middle — in the file browser below
+the path field and between the title and the info panel. sap_window_draw() now fills the whole span between
+the title bar and the content area with the theme's paper before the strip draws over its own rows, and
+draws the dotted separator ViewMAX 2 draws across the top of the contents — the full width of the content
+area, in the theme's text colour — on the row above it, which is the title bar's gap row when the window
+has no information line.
