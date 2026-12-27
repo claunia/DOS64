@@ -212,7 +212,9 @@ static void information(void)
 
         if(t->text) sap_draw_text_measure(the_sap, NULL, t->text, strlen(t->text), &w, NULL);
 
-        t->x = (320 - w) / 2;
+        /* Centered between the 8 pixels of paper at the box's left and right: its children's room is its
+         * width less the 19 pixels the host's offset, the frame and that margin take (D437). */
+        t->x = (root->w - 19 - w) / 2;
         t->w = w;
     }
 

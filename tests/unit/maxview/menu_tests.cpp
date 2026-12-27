@@ -568,4 +568,59 @@ TEST(MaxviewMenu, StringTableMatchesMvstringsH)
     EXPECT_EQ(matched, (int)values.size()) << "every MV_STR_* constant must be named in the script";
 }
 
+/* ----- The push buttons' standard (D437): every BUTTON of a dialog is at least 72 by 22 pixels, and none
+ * ends nearer than 8 pixels of paper to its box's right and bottom borders. The host draws a dialog's
+ * children 8 pixels across and 4 down from the box's origin, inside a 3-pixel border on those two edges,
+ * so a button ends at w - 19 and h - 15 at most; buttons of a row stay 8 pixels apart. */
+
+TEST(MaxviewMenu, DialogButtonsFollowTheStandard)
+{
+    struct Rect
+    {
+        int x, y, w, h;
+    };
+
+    std::vector<std::string> lines = lines_of(read_file("maxview.srs"));
+    int                      dialog = 0, buttons = 0;
+    Rect                     box{0, 0, 0, 0};
+    std::vector<Rect>        row;
+
+    for(const std::string &line : lines)
+    {
+        size_t p = line.find_first_not_of(" \t");
+
+        if(p == std::string::npos || line[p] == ';') continue;
+
+        std::string stripped = line.substr(p);
+        Rect        r{0, 0, 0, 0};
+
+        if(stripped.rfind("DIALOG", 0) == 0)
+        {
+            dialog = atoi(stripped.c_str() + 6);
+            row.clear();
+        }
+        else if(dialog && sscanf(stripped.c_str(), "BOX %d,%d,%d,%d", &r.x, &r.y, &r.w, &r.h) == 4)
+            box = r;
+        else if(dialog && sscanf(stripped.c_str(), "BUTTON %d,%d,%d,%d", &r.x, &r.y, &r.w, &r.h) == 4)
+        {
+            buttons++;
+
+            EXPECT_GE(r.w, 72) << "dialog " << dialog << ": " << stripped;
+            EXPECT_GE(r.h, 22) << "dialog " << dialog << ": " << stripped;
+            EXPECT_LE(r.x + r.w, box.w - 19) << "dialog " << dialog << ": " << stripped;
+            EXPECT_LE(r.y + r.h, box.h - 15) << "dialog " << dialog << ": " << stripped;
+
+            for(const Rect &o : row)
+                EXPECT_TRUE(r.x >= o.x + o.w + 8 || o.x >= r.x + r.w + 8 || r.y >= o.y + o.h || o.y >= r.y + r.h)
+                    << "dialog " << dialog << ": " << stripped << " is nearer than 8 pixels to another button";
+
+            row.push_back(r);
+        }
+        else if(stripped == "END")
+            dialog = 0;
+    }
+
+    EXPECT_GT(buttons, 0) << "no BUTTON found in maxview.srs";
+}
+
 } // namespace
