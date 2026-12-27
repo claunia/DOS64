@@ -3015,7 +3015,7 @@ into.
 - [x] Under the FreeGEM preset, whose title bars are red on red as measured from OpenGEM, window titles and
       selected list lines draw invisibly: the host fills them with the solid title background colour and draws
       the text in the same colour instead of applying the theme's title pattern
-- [ ] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
+- [x] The Configure Application dialog's icon-set list draws its icons stacked over its labels: the host
       passes each visible line's height to the list's painter, which positions the icons as if it were the
       whole list's height; and its eighth document field overlaps the Install button, taking the clicks
       meant for it (the layout comes from the original hand-built dialog, kept as-was)
