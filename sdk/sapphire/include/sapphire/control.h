@@ -66,6 +66,20 @@ extern "C"
 #define SAP_OBJ_STATE_DISABLED  0x04
 #define SAP_OBJ_STATE_FOCUSED   0x08
 
+    /** A push button's standard size (D437): never smaller, and wider when its label needs the room. */
+#define SAP_BUTTON_MIN_W  72  ///< The least width.
+#define SAP_BUTTON_MIN_H  22  ///< The least height.
+#define SAP_BUTTON_PAD    8   ///< The least room between the label and each side border.
+#define SAP_BUTTON_GAP    8   ///< The room between two buttons of a row.
+#define SAP_BUTTON_MARGIN 8   ///< The least paper between a button and its container's right and bottom borders.
+
+    /** Where a dialog's children must end to keep SAP_BUTTON_MARGIN pixels of paper before the border: the
+     *  host draws them 8 pixels across and 4 down from the content box's origin, inside a 3-pixel border on the
+     *  right and bottom edges. A button row ends at SAP_DIALOG_RIGHT(w) and at SAP_DIALOG_BOTTOM(h), w and h
+     *  being the root box's. */
+#define SAP_DIALOG_RIGHT(w)  ((w) - 19)
+#define SAP_DIALOG_BOTTOM(h) ((h) - 15)
+
     /** An object in a tree (D344). The program builds trees of these in its own memory; the host reads them there.
      *  Position and size are relative to the parent, in pixels. */
     struct sap_object

@@ -84,13 +84,29 @@ dialog's title.
 |`TEXT` |A label. `&` in the label marks the underlined letter. The optional value identifies the
 object when the program patches it.
 |`FIELD` |An editable text field.
-|`BUTTON` |A push button. `&` marks the underlined letter.
+|`BUTTON` |A push button. `&` marks the underlined letter. A push button is at least 72 pixels wide and 22
+high, and wider when its label needs it: see <<button-sizes>>.
 |`CHECK` |A check box.
 |`RADIO` |A radio button. `RADIO_GROUP` starts a group.
 |`LIST` |A list box. The program patches in its lines (newline-separated text) and its `sap_list`.
 |`FRAME` |A frame round a group of controls, its label on the top line. The controls are its siblings in the
 flat list, positioned inside its rectangle.
 |===
+
+[[button-sizes]]
+==== The size and place of push buttons
+
+Every push button of a Sapphire program has the same size, so that dialogs look alike:
+
+* A button is 72 pixels wide and 22 high, at least.
+* It is wider when its label needs the room: the label keeps 8 pixels clear of each side border. The dialog font
+  is 8 pixels a character, so a label of twelve characters makes its button 112 pixels wide.
+* Buttons of a row stand 8 pixels apart.
+* A dialog's buttons are at its bottom right, `Cancel` before `OK`, and keep 8 pixels clear of the dialog's
+  right and bottom borders: in a root box `w` wide and `h` high, a button ends at `w` - 19 across and `h` - 15
+  down at most.
+
+The example below has its two buttons end at 210 across, with the field above them, in a box 229 pixels wide.
 
 === MENU
 
@@ -157,12 +173,12 @@ END
 
 DIALOG 100
 BEGIN
-    BOX 0,0,220,120
+    BOX 0,0,229,120
     TEXT 10,10,200,16,"Hello, World!"
     TEXT 10,30,200,16,"Enter your name:"
     FIELD 10,50,200,20,80
-    BUTTON 30,80,70,24,"&OK",1
-    BUTTON 120,80,70,24,"&Cancel",2
+    BUTTON 138,80,72,22,"&OK",1
+    BUTTON 58,80,72,22,"&Cancel",2
 END
 
 ICON 1 "hello.svg"

@@ -13875,3 +13875,39 @@ second row repeated the unevenness. The six fields now share one width, 56 pixel
 and the six-character labels need the room), and one gap, 10 pixels, both rows starting at x 90 right of
 the row's label, so the fields are equal in size and evenly spaced; each label sits under its field at the
 same x and width.
+
+### D437: Every push button is at least 72 by 22 pixels, wider for its label, 8 pixels clear of the border
+
+2026-12-27. Sapphire's push buttons had as many sizes as dialogs: CPANEL's row was 72 by 22 since D433, its
+Change dialogs' 80, 90 and 150 by 24, the buttons inside its tabs 80, 100 and 160 wide; MAXVIEW's resources had 60,
+64, 70 and 80 by 20; the alerts 80 by the line height plus 4 and the file selector 70. One standard now holds
+for all of them, in `<sapphire/control.h>` and the library's twin of it: SAP_BUTTON_MIN_W, 72, and
+SAP_BUTTON_MIN_H, 22, are the least size; a label keeps SAP_BUTTON_PAD, 8 pixels, from each side border, so a
+button is wider only when its label needs it; buttons of a row stand SAP_BUTTON_GAP, 8 pixels, apart; and a
+button keeps SAP_BUTTON_MARGIN, 8 pixels of paper, before its container's right and bottom borders. The
+dialog font is 8 pixels a character, the default TrueType font at its 8-pixel em and the BIOS font it falls
+back to alike, so a program lays a button out as 8 times its label's length plus 16, or 72: "What it does" is
+112, "Check / clear" 120, "Add code" 80, with "Refresh" under it the same. The help button, a bare ?, stays
+half a button wide, as the bug report asked. CPANEL's tab buttons are tabs, not push buttons: they span the
+dialog's width and keep their 20-pixel rows.
+
+The margin is measured to the frame's bezel, not to its outline. D426 and D433 put the rows 8 pixels from the
+frame when it was 2 pixels thick; D435's bezel made it 3 on the right and bottom edges, which left 5 and 7
+pixels of paper. A dialog's children draw 8 across and 4 down from the content box's origin, so a button must
+end at w - 19 and h - 15 at most: SAP_DIALOG_RIGHT() and SAP_DIALOG_BOTTOM(). No control moved to make the
+room: the boxes grew instead, so every distance between a button and the controls around it is what it was.
+CPANEL's categories keep their layout sizes and build_tree() makes the box 3 pixels wider and 1 taller
+(CP_FRAME_W, CP_FRAME_H). MAXVIEW's DIALOG resources, which were laid out as if the children drew at the box's
+origin and so had their buttons under the right bezel, each grew 3 pixels wider and to the height its button
+row needs, the rightmost button ending with the controls above it; Set Preferences grew 11, as its frames ran
+under the bezel too, and Configure Application 5. The alert widens its box to its button row, and shrinks the
+buttons only when the screen is narrower than the row; the file selector's box is 403 wide, its buttons ending
+with its field and list. The unit test MaxviewMenu.DialogButtonsFollowTheStandard checks every BUTTON of
+maxview.srs against the least size, the margins and the gap.
+
+Four faults in the same dialogs were fixed with it. The copy and delete confirmation had its buttons beside
+its second line, over a long count: they are on a row below. File Information's Attributes frame ran under
+its Cancel button: it ends before it. COMMAND.COM's directive list was 220 pixels high whatever the category's
+height and touched the button row: it ends at CP_BODY_BOTTOM. And a TEXT of width 0, which is how MAXVIEW's
+resources give a label of unknown length, drew nothing since D420 clipped a label to its width: such a label
+is again one unwrapped line as long as its text.

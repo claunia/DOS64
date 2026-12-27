@@ -3755,32 +3755,68 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
 
     if(button_count > MAX_BUTTONS) button_count = MAX_BUTTONS;
 
-    /* The box widths to the longest line; the buttons shrink to fit it. */
+    /* The buttons' labels, and the size they share (D437): the standard one, wider when the longest
+     * label needs the room, taller when the font does. */
+    char btn_text[MAX_BUTTONS][32];
+    int  bw = SAP_BUTTON_MIN_W, bh = lh + 4;
+
+    if(bh < SAP_BUTTON_MIN_H) bh = SAP_BUTTON_MIN_H;
+
+    {
+        const char *start = buttons;
+        int         btn   = 0;
+
+        for(const char *s = buttons; btn < button_count; s++)
+        {
+            if(*s != '|' && *s != 0) continue;
+
+            size_t len = (size_t)(s - start);
+            if(len >= sizeof(btn_text[0])) len = sizeof(btn_text[0]) - 1;
+            memcpy(btn_text[btn], start, len);
+            btn_text[btn][len] = 0;
+
+            int need = sap_label_width(&p->default_font, btn_text[btn]) + 2 * SAP_BUTTON_PAD;
+
+            if(need > bw) bw = need;
+
+            btn++;
+            if(*s == 0) break;
+            start = s + 1;
+        }
+    }
+
+    /* The box widths to the longest line, or to the button row when that is wider; only a row wider
+     * than the screen allows has its buttons shrunk to fit. The row ends SAP_BUTTON_MARGIN pixels
+     * before the right border and starts no further left than the children's origin. */
     int width = alert_longest(wrapped, count, text, alert_measure_font, &p->default_font) + text_x + 16;
+    int total = button_count * (bw + SAP_BUTTON_GAP) - SAP_BUTTON_GAP;
 
     if(width < 160) width = 160;
+    if(width < total + 19) width = total + 19;
     if(width > max_box) width = max_box;
 
-    int bw = 80;
-
-    if(button_count * (bw + 10) - 10 + 16 > width) bw = (width - 16 + 10) / button_count - 10;
-    if(bw < 40) bw = 40;
+    if(total > SAP_DIALOG_RIGHT(width))
+    {
+        bw = (SAP_DIALOG_RIGHT(width) + SAP_BUTTON_GAP) / button_count - SAP_BUTTON_GAP;
+        if(bw < 40) bw = 40;
+        total = button_count * (bw + SAP_BUTTON_GAP) - SAP_BUTTON_GAP;
+    }
 
     /* The vertical layout, in the tree's coordinates (children draw inside the content box at its
      * origin + 8 across and + 4 down): a 4-pixel gap, the text block, a 10-pixel gap, the buttons,
-     * and a 10-pixel bottom margin. An alert has no title, so the box is the content alone. */
+     * and SAP_BUTTON_MARGIN pixels of paper below them. An alert has no title, so the box is the
+     * content alone. */
     int top   = 4;
     int block = count * lh;
 
     if(icon_size > block) block = icon_size;
 
     int buttons_y = top + block + 10;
-    int height    = buttons_y + lh + 4 + 10;
+    int height    = buttons_y + bh + 15;
 
     /* Per call, not shared: two coroutines can be in alerts at once (D253). */
     sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
     char       line_text[ALERT_MAX_LINES][128];
-    char       btn_text[MAX_BUTTONS][32];
 
     memset(&root, 0, sizeof(root));
     root.kind = SAP_OBJ_BOX;
@@ -3822,44 +3858,29 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     }
 
     {
-        const char *start = buttons;
-        int         btn   = 0;
-        int         total = button_count * (bw + 10) - 10;
-        /* Right-aligned, as ViewMAX 2 puts a dialog's buttons (D433): the row ends 8 pixels from the
-         * box's right edge, the children drawing 8 pixels in from the content's origin. */
-        int         bx    = width - 16 - total;
+        /* Right-aligned, as ViewMAX 2 puts a dialog's buttons (D433): the row ends SAP_BUTTON_MARGIN
+         * pixels of paper before the box's right border (D437). */
+        int bx = SAP_DIALOG_RIGHT(width) - total;
 
-        for(const char *s = buttons;; s++)
+        if(bx < 0) bx = 0;
+
+        for(int btn = 0; btn < button_count; btn++)
         {
-            if(*s == '|' || *s == 0)
-            {
-                if(btn >= MAX_BUTTONS) break;
+            memset(&btns[btn], 0, sizeof(btns[btn]));
+            btns[btn].kind  = SAP_OBJ_BUTTON;
+            btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
+            if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
+            btns[btn].x     = bx + btn * (bw + SAP_BUTTON_GAP);
+            btns[btn].y     = buttons_y;
+            btns[btn].w     = bw;
+            btns[btn].h     = bh;
+            btns[btn].text  = btn_text[btn];
+            btns[btn].value = (uintptr_t)btn;
 
-                size_t len = (size_t)(s - start);
-                if(len >= sizeof(btn_text[0])) len = sizeof(btn_text[0]) - 1;
-                memcpy(btn_text[btn], start, len);
-                btn_text[btn][len] = 0;
-
-                memset(&btns[btn], 0, sizeof(btns[btn]));
-                btns[btn].kind  = SAP_OBJ_BUTTON;
-                btns[btn].flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-                if(btn == default_button) btns[btn].flags |= SAP_OBJ_FLAG_DEFAULT;
-                btns[btn].x     = bx + btn * (bw + 10);
-                btns[btn].y     = buttons_y;
-                btns[btn].w     = bw;
-                btns[btn].h     = lh + 4;
-                btns[btn].text  = btn_text[btn];
-                btns[btn].value = (uintptr_t)btn;
-
-                btns[btn].next = NULL;
-                if(prev) prev->next = &btns[btn]; else root.child = &btns[btn];
-                root.last = &btns[btn];
-                prev = &btns[btn];
-
-                btn++;
-                if(*s == 0) break;
-                start = s + 1;
-            }
+            btns[btn].next = NULL;
+            if(prev) prev->next = &btns[btn]; else root.child = &btns[btn];
+            root.last = &btns[btn];
+            prev = &btns[btn];
         }
     }
 
@@ -3978,9 +3999,10 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
 
         /* The layout follows the font's line height; the box is the content area, the title strip
          * above it, and the children draw at its origin + 8 across and + 4 down. */
-        const int box_w = 400, box_h = 250;
+        const int box_w = 403, box_h = 250;
         int       list_y = 3 * lh + 10;
-        int       btn_y  = box_h - lh - 14;
+        int       btn_h  = lh + 4 < SAP_BUTTON_MIN_H ? SAP_BUTTON_MIN_H : lh + 4;
+        int       btn_y  = SAP_DIALOG_BOTTOM(box_h) - btn_h;
         int       list_h = btn_y - 10 - list_y;
 
         memset(&root, 0, sizeof(root));
@@ -4022,7 +4044,8 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
         btn_cancel.kind  = SAP_OBJ_BUTTON;
         btn_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
         btn_cancel.text  = "&Cancel";
-        btn_cancel.x = 234; btn_cancel.y = btn_y; btn_cancel.w = 70; btn_cancel.h = lh + 4;
+        btn_cancel.x = SAP_DIALOG_RIGHT(box_w) - 2 * SAP_BUTTON_MIN_W - SAP_BUTTON_GAP;
+        btn_cancel.y = btn_y; btn_cancel.w = SAP_BUTTON_MIN_W; btn_cancel.h = btn_h;
         btn_cancel.value = 0;
         link_child(&root, &btn_cancel, prev); prev = &btn_cancel;
 
@@ -4030,7 +4053,8 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
         btn_ok.kind  = SAP_OBJ_BUTTON;
         btn_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
         btn_ok.text  = "&OK";
-        btn_ok.x = 314; btn_ok.y = btn_y; btn_ok.w = 70; btn_ok.h = lh + 4;
+        btn_ok.x = SAP_DIALOG_RIGHT(box_w) - SAP_BUTTON_MIN_W;
+        btn_ok.y = btn_y; btn_ok.w = SAP_BUTTON_MIN_W; btn_ok.h = btn_h;
         btn_ok.value = 1;
         link_child(&root, &btn_ok, prev);
 

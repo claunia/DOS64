@@ -22,12 +22,12 @@ END
 
 DIALOG 100
 BEGIN
-    BOX 0,0,220,120
+    BOX 0,0,229,120
     TEXT 10,10,200,16,"Hello, World!"
     TEXT 10,30,200,16,"Enter your name:"
     FIELD 10,50,200,20,80
-    BUTTON 30,80,70,24,"&OK",1
-    BUTTON 120,80,70,24,"&Cancel",2
+    BUTTON 138,80,72,22,"&OK",1
+    BUTTON 58,80,72,22,"&Cancel",2
 END
 
 ICON 1 "hello.svg"

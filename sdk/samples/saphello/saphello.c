@@ -52,7 +52,7 @@ int app_main(const sap_host_api *api)
 
     memset(&obj_box, 0, sizeof(obj_box));
     obj_box.kind = SAP_OBJ_BOX;
-    obj_box.x = 0; obj_box.y = 0; obj_box.w = 220; obj_box.h = 120;
+    obj_box.x = 0; obj_box.y = 0; obj_box.w = 229; obj_box.h = 120;
     obj_box.child = &obj_title;
     obj_box.last = &obj_cancel;
 
@@ -75,10 +75,13 @@ int app_main(const sap_host_api *api)
     obj_field.value = (uintptr_t)&field;
     obj_field.next = &obj_ok;
 
+    /* The buttons have Sapphire's standard size and stand at the bottom right, Cancel before OK, ending
+     * with the field above them, 8 pixels clear of the box's right border. */
     memset(&obj_ok, 0, sizeof(obj_ok));
     obj_ok.kind = SAP_OBJ_BUTTON;
     obj_ok.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT;
-    obj_ok.x = 30; obj_ok.y = 80; obj_ok.w = 70; obj_ok.h = 24;
+    obj_ok.x = SAP_DIALOG_RIGHT(obj_box.w) - SAP_BUTTON_MIN_W; obj_ok.y = 80;
+    obj_ok.w = SAP_BUTTON_MIN_W; obj_ok.h = SAP_BUTTON_MIN_H;
     obj_ok.text = str_ok;
     obj_ok.value = 1;
     obj_ok.next = &obj_cancel;
@@ -86,7 +89,8 @@ int app_main(const sap_host_api *api)
     memset(&obj_cancel, 0, sizeof(obj_cancel));
     obj_cancel.kind = SAP_OBJ_BUTTON;
     obj_cancel.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
-    obj_cancel.x = 120; obj_cancel.y = 80; obj_cancel.w = 70; obj_cancel.h = 24;
+    obj_cancel.x = obj_ok.x - SAP_BUTTON_GAP - SAP_BUTTON_MIN_W; obj_cancel.y = 80;
+    obj_cancel.w = SAP_BUTTON_MIN_W; obj_cancel.h = SAP_BUTTON_MIN_H;
     obj_cancel.text = str_cancel;
     obj_cancel.value = 2;
     obj_cancel.next = NULL;

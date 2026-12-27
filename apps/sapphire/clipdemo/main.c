@@ -104,7 +104,7 @@ int app_main(const sap_host_api *api)
         btn_copy.kind  = SAP_OBJ_BUTTON;
         btn_copy.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT;
         btn_copy.text  = "&Copy link";
-        btn_copy.x = 10; btn_copy.y = 120; btn_copy.w = 110; btn_copy.h = 24;
+        btn_copy.x = 10; btn_copy.y = 120; btn_copy.w = 88; btn_copy.h = SAP_BUTTON_MIN_H;
         btn_copy.value = 1;
         prev->next = &btn_copy; root.last = &btn_copy; prev = &btn_copy;
 
@@ -112,7 +112,7 @@ int app_main(const sap_host_api *api)
         btn_paste.kind  = SAP_OBJ_BUTTON;
         btn_paste.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
         btn_paste.text  = "&Paste";
-        btn_paste.x = 130; btn_paste.y = 120; btn_paste.w = 110; btn_paste.h = 24;
+        btn_paste.x = 106; btn_paste.y = 120; btn_paste.w = SAP_BUTTON_MIN_W; btn_paste.h = SAP_BUTTON_MIN_H;
         btn_paste.value = 2;
         prev->next = &btn_paste; root.last = &btn_paste; prev = &btn_paste;
 
@@ -120,7 +120,7 @@ int app_main(const sap_host_api *api)
         btn_close.kind  = SAP_OBJ_BUTTON;
         btn_close.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT;
         btn_close.text  = "&Close";
-        btn_close.x = 250; btn_close.y = 120; btn_close.w = 110; btn_close.h = 24;
+        btn_close.x = 186; btn_close.y = 120; btn_close.w = SAP_BUTTON_MIN_W; btn_close.h = SAP_BUTTON_MIN_H;
         btn_close.value = 0;
         prev->next = &btn_close; root.last = &btn_close;
 
