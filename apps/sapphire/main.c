@@ -40,6 +40,7 @@
 
 #include "host.h"
 #include "accessories.h"
+#include "input.h"
 
 #define DEFAULT_SAPPHIRE_DIR "C:\\DOS64\\SAPPHIRE"
 
@@ -229,6 +230,9 @@ int main(int argc, char **argv)
     /* The kernel leaves the cursor to the program drawing a native mode itself (D066): the host draws it, so it
      *  asks for the cursor to show. */
     dos64_mouse_show();
+
+    /* Ctrl+C reaches the programs as a key instead of ending the session (D411). */
+    host_input_ctrl_c();
 
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 

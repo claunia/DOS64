@@ -13544,3 +13544,16 @@ the `SAP_POINTER_*` ids asserted equal to the host's own `POINTER_SHAPE_*` ones.
 until another pointer call, and goes back to the arrow when the program that made it ends, so a cursor never
 outlives its program. MAXVIEW's drag picks the hand and puts the arrow back on the drop, where its
 `dos64_mouse_graphics_cursor()` calls did nothing in a native mode.
+
+### D411: Sapphire takes Ctrl+C with a handler and gives the program the key
+
+2026-12-27. Ctrl+C in a Sapphire program ended the whole session: the kernel's break check (break.c) takes a
+Ctrl+C waiting in the type-ahead buffer after a console-group system call — and Sapphire polls the keyboard
+through those constantly — and, the program having no Ctrl+C handler, ends it, back to the prompt. SAPPHIRE now
+installs a Ctrl+C handler that only notes the break and returns 1, and its input poll delivers the key to the
+program as the word the layout would have given — C's scan code << 8 | 0x03 — with the Ctrl modifier, through
+the same router as a typed key. Two other roads were weighed and rejected: key event mode (D252) also keeps the
+words out of the type-ahead buffer, but the mode is global while SAPPHIRE lives and the DOS programs MAXVIEW
+runs as children (COMMAND.COM) read that buffer, so they would go deaf; and stuffing the word back with
+dos64_keyboard_stuff() is eaten by the same break check at once, in a loop. Ctrl+Break goes through the same
+handler and reaches the program as Ctrl+C.

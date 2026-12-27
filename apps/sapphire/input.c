@@ -34,6 +34,27 @@
 
 #include "input.h"
 
+/* ----- Ctrl+C (D411). The kernel's break check takes a Ctrl+C waiting in the type-ahead buffer at a console
+ * system call and, the program having no Ctrl+C handler, ends it: SAPPHIRE would drop back to the prompt. The
+ * handler below keeps the session and notes the key; the poll loop gives the program the key event it would
+ * have received. Key event mode (D252) would keep the word out of the buffer too, but the mode is global while
+ * SAPPHIRE lives, and the DOS programs MAXVIEW runs as children read that buffer, so they would go deaf. */
+
+#define KEY_CTRL_C 0x2E03  ///< Ctrl+C as the layout gives it: C's scan code << 8 | 'c' & 0x1F.
+
+static volatile bool ctrl_c_taken;  ///< The kernel's Ctrl+C handler ran; the poll loop owes the program the key.
+
+/** The kernel calls this for a Ctrl+C (and Ctrl+Break) its break check took, in the middle of a system call, so
+ *  it only takes note; returning 1 lets the session go on instead of ending it. */
+static int on_ctrl_c(void)
+{
+    ctrl_c_taken = true;
+
+    return 1;
+}
+
+void host_input_ctrl_c(void) { dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_ctrl_c); }
+
 static unsigned shift_state(void)
 {
     int64_t  flags = dos64_keyboard_state(-1);
@@ -54,6 +75,13 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
     for(;;)
     {
+        /* A Ctrl+C the break check took reaches the program as the key it was, through the same router. */
+        if(ctrl_c_taken)
+        {
+            ctrl_c_taken = false;
+            host_route_key(p, KEY_CTRL_C, SAP_MOD_CTRL);
+        }
+
         int64_t key = dos64_keyboard_read();
 
         if(key >= 0)

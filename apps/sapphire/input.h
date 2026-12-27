@@ -35,6 +35,10 @@ extern "C"
      *  (D253). Returns when an event is queued for @p p or the time is up. */
     void host_input_poll(host_program *p, unsigned milliseconds);
 
+    /** Takes Ctrl+C away from the kernel's break check: installs the handler that keeps the session, so the
+     *  poll loop can give the program the key (D411). Called once at start-up. */
+    void host_input_ctrl_c(void);
+
 #ifdef __cplusplus
 }
 #endif
