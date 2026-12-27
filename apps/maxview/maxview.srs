@@ -392,15 +392,15 @@ END
 ; patched in.
 DIALOG 108
 BEGIN
-    BOX 0,0,363,153,"File Information / Rename"
+    BOX 0,0,363,183,"File Information / Rename"
     FIELD 16,8,320,20,32,SELECTABLE
     TEXT 16,36,0,16,"",421
     TEXT 16,54,0,16,"",422
-    FRAME 16,76,168,62,"Attributes:"
+    FRAME 16,76,240,62,"Attributes:"
     RADIO 32,96,120,16,"&Read/Write",431,SELECTABLE|RADIO_GROUP
     RADIO 32,116,120,16,"Read-O&nly",432,SELECTABLE
-    BUTTON 192,116,72,22,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 272,116,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 192,146,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 272,146,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Folder Information / Rename dialog: the four lines (values 501 to 504) and the name field's
