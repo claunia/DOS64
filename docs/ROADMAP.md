@@ -3029,7 +3029,7 @@ into.
       letter instead of underlining it
 - [x] The menu bar's application-name menu sits among the other titles instead of right-aligned and separated
       from them
-- [ ] The accessories do not get their own menu: they go inside the application's menu
+- [x] The accessories do not get their own menu: they go inside the application's menu
 - [ ] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
 - [ ] A window's text field draws text beyond the window's bounds: in the `C:\*.*` window the information
       line's "3 file(s)." runs past the window's right edge, "(s)." falling outside it
