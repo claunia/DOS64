@@ -211,7 +211,7 @@ END
 ; dialog and match res.h.
 DIALOG 100
 BEGIN
-    BOX 0,0,456,190,"Set Preferences"
+    BOX 0,0,456,220,"Set Preferences"
     FRAME 8,6,440,66,"Safety"
     CHECK 24,26,180,16,"Confirm &deletes",101,SELECTABLE ; MV_PREF_CONFIRM_DELETES
     CHECK 208,26,200,16,"Confirm &overwrites",102,SELECTABLE ; MV_PREF_CONFIRM_OVERWRITES
@@ -226,8 +226,8 @@ BEGIN
     RADIO 184,146,40,16,"&3",113,SELECTABLE ; speed 3
     RADIO 256,146,40,16,"&4",114,SELECTABLE ; speed 4
     RADIO 328,146,64,16,"F&ast",115,SELECTABLE ; speed 5
-    BUTTON 280,160,80,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 368,160,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 280,192,80,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 368,192,80,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Help menu's four key lists. Fully static: the topic's title, intro and rows are all in the
@@ -469,12 +469,12 @@ END
 ; field's maximum (8) comes from the resource.
 DIALOG 114
 BEGIN
-    BOX 0,0,264,88,"Password Protected File"
+    BOX 0,0,264,116,"Password Protected File"
     FRAME 16,8,232,72,""
     TEXT 72,26,0,16,"",601
     FIELD 48,48,180,20,8,"&Password:",SELECTABLE
-    BUTTON 106,60,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 186,60,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 106,88,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 186,88,70,20,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Assign / Remove File Password dialog: the name line (value 611), the field's sap_field and the
@@ -523,7 +523,7 @@ END
 ; labels only identify them for the program; their maximum (3) comes from the resource and may repeat.
 DIALOG 119
 BEGIN
-    BOX 0,0,418,250,"Configure Application"
+    BOX 0,0,418,276,"Configure Application"
     TEXT 16,14,0,16,"",621
     CHECK 168,40,180,16,"&Takes parameters",622,SELECTABLE
     LIST 16,66,234,132,SELECTABLE
@@ -535,9 +535,9 @@ BEGIN
     FIELD 344,176,60,20,3,"Document 6",SELECTABLE
     FIELD 344,198,60,20,3,"Document 7",SELECTABLE
     FIELD 344,220,60,20,3,"Document 8",SELECTABLE
-    BUTTON 8,222,70,20,"&Remove",2,SELECTABLE|EXIT
-    BUTTON 252,222,70,20,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 340,222,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 8,248,70,20,"&Remove",2,SELECTABLE|EXIT
+    BUTTON 252,248,70,20,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 340,248,70,20,"&Install",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The New Folder dialog: the field is patched in, its maximum length (28) from the resource.
