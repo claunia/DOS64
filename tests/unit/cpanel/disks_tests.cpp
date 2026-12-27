@@ -669,3 +669,42 @@ TEST_F(DisksTest, ConditionalTabsShowNotes)
     EXPECT_EQ(build(CP_DISK_TAB_KEYS, objs), 11);
     EXPECT_EQ(build(CP_DISK_TAB_SECURITY, objs), 7);  // security on: three radios
 }
+
+TEST_F(DisksTest, RowsLandInsideTheReturnedCount)
+{
+    open_files("REM keep\r\n", "REM keep\r\n", "");
+    cp_disks_read_settings(&disks_state);
+
+    sap_object objs[20];
+
+    // Every row's label and field are inside the count the tab returns, below the radios and clear of them.
+    ASSERT_EQ(build(CP_DISK_TAB_PROTECT, objs), 13);
+    EXPECT_EQ(objs[7].kind, SAP_OBJ_TEXT);
+    EXPECT_EQ(objs[8].kind, SAP_OBJ_FIELD);
+    EXPECT_EQ(objs[11].kind, SAP_OBJ_TEXT);
+    EXPECT_EQ(objs[12].kind, SAP_OBJ_FIELD);
+    EXPECT_EQ(objs[12].value, (uintptr_t)&disks_state.fields[CP_DISK_FIELD_PERCENT]);
+    EXPECT_GT(objs[7].y, objs[6].y + objs[6].h);
+    EXPECT_GT(objs[9].y, objs[8].y + objs[8].h);
+    EXPECT_GT(objs[11].y, objs[10].y + objs[10].h);
+
+    ASSERT_EQ(build(CP_DISK_TAB_MIRROR, objs), 8);
+    EXPECT_EQ(objs[6].kind, SAP_OBJ_TEXT);
+    EXPECT_EQ(objs[7].kind, SAP_OBJ_FIELD);
+    EXPECT_EQ(objs[7].value, (uintptr_t)&disks_state.fields[CP_DISK_FIELD_MIRROR_DRIVES]);
+    EXPECT_GT(objs[6].y, objs[5].y + objs[5].h);
+
+    disks_state.secured  = true;
+    disks_state.security = CP_DISK_SECURITY_ON;
+    ASSERT_EQ(build(CP_DISK_TAB_MASTER, objs), 5);
+    EXPECT_EQ(objs[3].kind, SAP_OBJ_TEXT);
+    EXPECT_EQ(objs[4].kind, SAP_OBJ_FIELD);
+
+    ASSERT_EQ(build(CP_DISK_TAB_KEYS, objs), 11);
+    for(int i = 0; i < 4; i++)
+    {
+        EXPECT_EQ(objs[3 + i * 2].kind, SAP_OBJ_TEXT);
+        EXPECT_EQ(objs[4 + i * 2].kind, SAP_OBJ_FIELD);
+        if(i) EXPECT_GT(objs[3 + i * 2].y, objs[2 + i * 2].y + objs[2 + i * 2].h);
+    }
+}

@@ -359,11 +359,11 @@ static int build_fsds(cp_disks_state *state, sap_object *objs, int y)
     return 6;
 }
 
-/** A label and its field, one row of a tab. */
-static void build_row(sap_object *objs, int row, int y, int label_id, sap_field *field)
+/** A label and its field, one row of a tab: the label at @p index, the field right after it, both at @p row_y. */
+static void build_row(sap_object *objs, int index, int row_y, int label_id, sap_field *field)
 {
-    cpanel_set_object(&objs[3 + row * 2], SAP_OBJ_TEXT, 0, y + 64 + row * 30, 170, 22, CP_STR(label_id), 0, 0);
-    cpanel_set_object(&objs[4 + row * 2], SAP_OBJ_FIELD, 180, y + 64 + row * 30, 260, 22, NULL, (uintptr_t)field,
+    cpanel_set_object(&objs[index], SAP_OBJ_TEXT, 0, row_y, 170, 22, CP_STR(label_id), 0, 0);
+    cpanel_set_object(&objs[index + 1], SAP_OBJ_FIELD, 180, row_y, 260, 22, NULL, (uintptr_t)field,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
 }
 
@@ -381,9 +381,9 @@ static int build_protect(cp_disks_state *state, sap_object *objs, int y)
         if((unsigned)i == state->protect) objs[4 + i].state = SAP_OBJ_STATE_CHECKED;
     }
 
-    build_row(objs, 3, y, CP_STR_DISK_DRIVES_LABEL, &state->fields[CP_DISK_FIELD_DRIVES]);
-    build_row(objs, 4, y, CP_STR_DISK_DAYS_LABEL, &state->fields[CP_DISK_FIELD_DAYS]);
-    build_row(objs, 5, y, CP_STR_DISK_PERCENT_LABEL, &state->fields[CP_DISK_FIELD_PERCENT]);
+    build_row(objs, 7, y + 176, CP_STR_DISK_DRIVES_LABEL, &state->fields[CP_DISK_FIELD_DRIVES]);
+    build_row(objs, 9, y + 206, CP_STR_DISK_DAYS_LABEL, &state->fields[CP_DISK_FIELD_DAYS]);
+    build_row(objs, 11, y + 236, CP_STR_DISK_PERCENT_LABEL, &state->fields[CP_DISK_FIELD_PERCENT]);
     return 13;
 }
 
@@ -397,7 +397,7 @@ static int build_mirror(cp_disks_state *state, sap_object *objs, int y)
 
     objs[state->mirror ? 5 : 4].state = SAP_OBJ_STATE_CHECKED;
 
-    build_row(objs, 3, y, CP_STR_DISK_DRIVES_LABEL, &state->fields[CP_DISK_FIELD_MIRROR_DRIVES]);
+    build_row(objs, 6, y + 150, CP_STR_DISK_DRIVES_LABEL, &state->fields[CP_DISK_FIELD_MIRROR_DRIVES]);
     return 8;
 }
 
@@ -442,7 +442,7 @@ static int build_master(cp_disks_state *state, sap_object *objs, int y)
     // Changing the keys, or turning security off, needs the Master Key.
     if(!state->secured || state->security == CP_DISK_SECURITY_KEEP) return build_note(objs, y, CP_STR_DISK_NO_MASTER);
 
-    build_row(objs, 0, y, CP_STR_DISK_MASTER_LABEL, &state->fields[CP_DISK_FIELD_MASTER]);
+    build_row(objs, 3, y + 64, CP_STR_DISK_MASTER_LABEL, &state->fields[CP_DISK_FIELD_MASTER]);
     return 5;
 }
 
@@ -453,7 +453,8 @@ static int build_keys(cp_disks_state *state, sap_object *objs, int y)
 
     if(state->security != CP_DISK_SECURITY_ON) return build_note(objs, y, CP_STR_DISK_NO_KEYS);
 
-    for(int i = 0; i < 4; i++) build_row(objs, i, y, labels[i], &state->fields[CP_DISK_FIELD_NEW_MASTER + i]);
+    for(int i = 0; i < 4; i++)
+        build_row(objs, 3 + i * 2, y + 64 + i * 30, labels[i], &state->fields[CP_DISK_FIELD_NEW_MASTER + i]);
 
     return 11;
 }
