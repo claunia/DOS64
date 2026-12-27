@@ -126,6 +126,8 @@ struct host_program
     int          drag_start_x, drag_start_y;  ///< Where the drag started, in desktop coordinates.
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
     int          drag_orig_w, drag_orig_h;    ///< The window's original size.
+    void        *drag_save;       ///< The underneath saved under the dragged window (D414).
+    sap_rect     drag_save_rect;  ///< The footprint the save covers, in Sapphire pixels (D414).
 
     /* Wobble animation (D402): a decaying oscillation when a window is grabbed or released. */
     sap_window  *wobble_window;
@@ -298,6 +300,8 @@ static char      system_theme_name[32] = "Default";
 
 /* Defined below, with the window manager; the theme's live application (D408) repaints through them. */
 static void draw_desktop(host_program *p);
+static void draw_desktop_skip(host_program *p, sap_window *skip);
+static void drag_render(host_program *p);
 static void forget_min_icon(sap_window *w);
 static void draw_window(host_program *p, sap_window *w, bool active);
 
@@ -574,6 +578,7 @@ static void app_reap_one(host_program *p)
     /* Forgets the windows the ended program tracked; they are destroyed next (D253). */
     p->mouse_window     = NULL;
     p->drag_window      = NULL;
+    p->drag_save        = NULL;  /* The save itself is freed with p->saves in host_program_free. */
     p->draw_window      = NULL;
     p->wobble_window    = NULL;
     p->wobble_amplitude = 0;
@@ -2116,8 +2121,10 @@ static void draw_window(host_program *p, sap_window *w, bool active)
 
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
  *  Each window's frame or icon is drawn by draw_window; its content is the program's, redrawn on request.
- *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402). */
-static void draw_desktop(host_program *p)
+ *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402).
+ *  @p skip is left out entirely (D414): the drag's first render repaints without the dragged window, so the
+ *  save drag_render takes afterwards captures the underneath and not the window's own pixels. */
+static void draw_desktop_skip(host_program *p, sap_window *skip)
 {
     sap_rect desk = sap_window_desktop();
 
@@ -2146,7 +2153,7 @@ static void draw_desktop(host_program *p)
 
         for(int j = 0; j < i && w; j++) w = sap_window_next(w);
 
-        if(!w || w == dragged) continue;
+        if(!w || w == dragged || w == skip) continue;
 
         /* Applies the wobble offset to the wobbling window. */
         if(w == p->wobble_window && p->wobble_amplitude > 0)
@@ -2161,7 +2168,7 @@ static void draw_desktop(host_program *p)
     }
 
     /* The dragged window, 50% translucent. */
-    if(dragged)
+    if(dragged && dragged != skip)
     {
         sap_theme trans = translucent_theme(&p->theme);
 
@@ -2195,6 +2202,84 @@ static void draw_desktop(host_program *p)
         menu_pulldown_forget(q);
 
     draw_bar_strip(p);
+}
+
+static void draw_desktop(host_program *p)
+{
+    draw_desktop_skip(p, NULL);
+}
+
+/** Renders one frame of a title drag (D414). A full repaint per move erased the windows underneath, and
+ *  their content came back only when their programs processed the redraw the repaint broadcast — which,
+ *  the dragging coroutine never yielding while the mouse moves, happened only when the drag ended, leaving
+ *  stale pixels under the translucent window. Instead: puts back what the previous footprint covered, saves
+ *  the underneath under the new footprint, and draws the window over it, 50% translucent, so the underneath
+ *  keeps its live pixels under the window and needs no redraw during the drag. The first render since the
+ *  grab repaints without the window first, so the save captures the underneath and not the window's own
+ *  pixels. The window's content is its program's: it is asked to redraw, clipped to the window. */
+static void drag_render(host_program *p)
+{
+    sap_window *w = p->drag_window;
+
+    if(!w) return;
+
+    /* The footprint: the window's rectangle with the wobble's offset, as draw_desktop renders it. */
+    sap_rect wr    = sap_window_rect(w);
+    int      off   = (w == p->wobble_window) ? wobble_offset(p) : 0;
+    sap_rect foot  = {wr.x + off, wr.y, wr.w, wr.h};
+    sap_rect dirty = foot;
+
+    /* The first render repaints without the window, so the save captures the underneath. */
+    if(!p->drag_save)
+        draw_desktop_skip(p, w);
+
+    /* Puts back what the previous footprint covered. */
+    if(p->drag_save)
+    {
+        dirty = sap_rect_union(dirty, p->drag_save_rect);
+        host_draw_restore(p, p->drag_save, p->drag_save_rect.x, p->drag_save_rect.y,
+                          p->drag_save_rect.w, p->drag_save_rect.h);
+        host_draw_save_free(p, p->drag_save);
+        p->drag_save = NULL;
+    }
+
+    /* Saves the underneath under the new footprint and draws the window over it, translucent. */
+    sap_rect clip = p->screen.clip;
+    sap_surface_unclip(&p->screen);
+
+    p->drag_save_rect = foot;
+    p->drag_save      = host_draw_save(p, foot.x, foot.y, foot.w, foot.h);
+
+    sap_theme trans = translucent_theme(&p->theme);
+
+    sap_window_move(w, foot.x, foot.y);
+    sap_window_draw(&p->screen, w, &p->default_font, &trans, true);
+    sap_window_move(w, wr.x, wr.y);
+
+    p->screen.clip = clip;
+
+    /* Presents what changed, clamped to the screen, as host_draw_flush presents (D269). */
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int dx = dirty.x * scale, dy = dirty.y * scale, dw = dirty.w * scale, dh = dirty.h * scale;
+
+    if(dx < 0) { dw += dx; dx = 0; }
+    if(dy < 0) { dh += dy; dy = 0; }
+    if(dx + dw > p->screen_width)  dw = p->screen_width - dx;
+    if(dy + dh > p->screen_height) dh = p->screen_height - dy;
+
+    if(dw > 0 && dh > 0)
+    {
+        dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
+        dos64_video_present(&area);
+    }
+
+    /* The bar strip is the host's territory: put it back when the drag reached it. */
+    if(dirty.y < 18)
+        draw_bar_strip(p);
+
+    /* The window's content is its program's: asks it to redraw, clipped to the window's content area. */
+    sap_rect c = sap_window_content(w);
+    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h});
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
@@ -2270,7 +2355,7 @@ static bool window_event(host_program *p, const sap_event *e)
         if(p->drag_part == SAP_PART_TITLE)
         {
             sap_window_move(p->drag_window, p->drag_orig_x + dx, p->drag_orig_y + dy);
-            draw_desktop(p);
+            drag_render(p);  /* D414: the underneath stays live under the translucent window. */
         }
         else if(p->drag_part == SAP_PART_SIZE)
         {
@@ -2321,6 +2406,13 @@ static bool window_event(host_program *p, const sap_event *e)
         int part = p->drag_part;
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
+
+        /* The drag's save is dropped unread: the repaint below covers everything (D414). */
+        if(p->drag_save)
+        {
+            host_draw_save_free(p, p->drag_save);
+            p->drag_save = NULL;
+        }
 
         /* The window settles with a wobble (D402), except scroll bar drags. */
         if(part == SAP_PART_TITLE || part == SAP_PART_SIZE)
@@ -2934,11 +3026,16 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         /* Delivers queued inter-program messages (D402). */
         if(p->messages) deliver_messages(p);
 
-        /* Advances the wobble animation (D402). */
+        /* Advances the wobble animation (D402). A title drag renders through drag_render instead, so the
+         * wobble does not erase the underneath the drag's save holds (D414). */
         if(p->wobble_amplitude > 0)
         {
             wobble_tick(p);
-            draw_desktop(p);
+
+            if(p->drag_window && p->drag_part == SAP_PART_TITLE)
+                drag_render(p);
+            else
+                draw_desktop(p);
         }
 
         /* Fires any timers whose time has come (D404). */

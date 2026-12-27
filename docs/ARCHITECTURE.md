@@ -13590,3 +13590,19 @@ lines' labels. All of those places take the line height from sap_list_line_h() n
 the line's own rectangle as the SDK header always documented, and the Configure Application list declares
 line_h = ICON_SIZE + 4 + ui_line_h. A click in a list is clamped to its visible rows, so the frame and a
 partial row at the bottom select the nearest visible line, never one scrolled out of view.
+
+### D414: A title drag saves the underneath instead of repainting it
+
+2026-12-27. Dragging a window by its title repainted the whole desktop per mouse move — background, every
+frame, the dragged window 50% translucent — and broadcast a redraw to every program, whose content the
+repaint had erased. The dragging coroutine never yields while the mouse moves (each poll brings another
+move, each repaint another redraw for itself), so the other programs processed those redraws only when the
+drag ended: under the translucent window the underneath showed erased, stale pixels until the release. A
+title drag now renders through drag_render(): it puts back what the window's previous footprint covered
+from a save, saves the underneath under the new footprint, and draws the window over it translucent,
+presenting only the two footprints. The underneath keeps its live pixels under the window and needs no
+redraw during the drag. The first render since the grab repaints without the window (draw_desktop_skip), so
+the save captures the underneath and not the window's own pixels; the window's owner is asked to redraw its
+content, clipped to the window, as ever. The grab's wobble renders through the same path while the drag
+lasts; size and scroll bar drags keep the full repaint. The save is dropped unread at the release, whose
+repaint covers everything.
