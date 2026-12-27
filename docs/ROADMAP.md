@@ -3001,7 +3001,7 @@ into.
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
 - [x] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
-- [ ] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
+- [x] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
 - [ ] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
       430 wide and the buttons sit on its row), and its Find File dialog's list runs on behind its buttons
       row, so the list takes the clicks meant for the Go To button; the Assign / Remove dialogs' field and
