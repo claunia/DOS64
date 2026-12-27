@@ -3073,6 +3073,16 @@ into.
 - [ ] The control panel's Disks category shows the disk security Master and User Keys as typed: Sapphire's fields
       have no secret flag that masks them (CONFIGURE shows a star per character); the fields are wiped as soon as OK
       passes validation, but the keys are visible while typing and while a validation alert is up
+- [ ] Pressing a window's title bar while a menu is open freezes the whole desktop: no click or key is answered
+      (seen with MAXVIEW's Groups menu open and a press on the Disk Drives window's title bar; QMP's info registers
+      shows the CPU halted in its idle loop with interrupts enabled and no timer interrupt arriving)
+- [ ] Alt+letter does not drop down a menu, though MAXVIEW's Help on Menus says it does: the host opens a menu only
+      on a mouse press on its title, and the keyboard (arrows, Enter, Esc) works only once a menu is open
+- [ ] Ctrl+Backspace does not empty a text field, though MAXVIEW's Help on Dialogs says it does (seen in the Rename
+      Group dialog, where the typed text was appended to the field's contents instead)
+- [ ] The old dialogs' controls overlap in their resources: New Folder's field and buttons share rows and columns,
+      as the preferences dialog's do, and draw on top of each other; the program groups' new dialogs are laid out
+      without overlaps
 
 ## Backlog
 
@@ -3151,6 +3161,9 @@ Wanted someday, not scheduled in any milestone.
       to its window or at its own size, zoomed, scrolled, rotated by right angles, and the previous and next pictures
       of its folder shown; opened from MAXVIEW as the application of those documents' types, and from the prompt with
       a file's name; in `\DOS64` with its HELP topic, `/?` and a LEMU scenario; after Sapphire's milestone
+- [ ] More applications on Sapphire: Klondike, Minesweeper, a terminal, a sound recorder, and Bluetooth and joystick
+      control panels, each as an additional application with its package (D247), HELP topic and `/?`; after
+      Sapphire's milestone
 - [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
       backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,
       threads, timers, files, shared objects where DOS64 has them) on `libdos64` and ISO C, and no POSIX layer (D109,
