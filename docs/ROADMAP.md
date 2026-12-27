@@ -3027,7 +3027,7 @@ into.
       under the translucent dragged window until the release
 - [x] Sapphire's menus draw a keyboard shortcut's underline marker at the text's own height, so it overlaps the
       letter instead of underlining it
-- [ ] The menu bar's application-name menu sits among the other titles instead of right-aligned and separated
+- [x] The menu bar's application-name menu sits among the other titles instead of right-aligned and separated
       from them
 - [ ] The accessories do not get their own menu: they go inside the application's menu
 - [ ] MAXVIEW's tree view draws the tree arm beyond the [+] box, overlapping it
