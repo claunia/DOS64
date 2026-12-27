@@ -89,6 +89,18 @@ void sap_desktop_redraw(sap_handle *h)
     h->api->desktop_redraw(h->api->ctx);
 }
 
+void sap_pointer_shape(sap_handle *h, int shape)
+{
+    if(!h || !h->api->pointer_shape) return;
+    h->api->pointer_shape(h->api->ctx, shape);
+}
+
+void sap_pointer_custom(sap_handle *h, int hot_x, int hot_y, const uint16_t *masks)
+{
+    if(!h || !h->api->pointer_custom || !masks) return;
+    h->api->pointer_custom(h->api->ctx, hot_x, hot_y, masks);
+}
+
 sap_surface *sap_draw_screen(sap_handle *h)
 {
     if(!h || !h->api->draw_screen) return NULL;

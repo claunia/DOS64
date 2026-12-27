@@ -467,6 +467,18 @@ extern "C"
          *  at the command line does: the background and the window frames, the menu bar strip back, and
          *  every program asked to redraw its own (D253). */
         void (*desktop_redraw)(void *ctx);
+
+        /* ----- The mouse pointer (D410), appended so older programs' tables keep their layout. */
+
+        /** Chooses the pointer's shape, one of the SAP_POINTER_* ids. The host owns the shapes and draws the
+         *  pointer itself in a native mode (D066); the change shows at once and lasts until another call or
+         *  until the program ends, when the arrow comes back. */
+        void (*pointer_shape)(void *ctx, int shape);
+
+        /** Sets the pointer to the application's own cursor: @p masks are 16 rows of the screen mask then 16
+         *  of the cursor mask, read in the program's memory (D403), and (@p hot_x, @p hot_y) the hot spot in
+         *  mask pixels. The host copies the masks (D410). */
+        void (*pointer_custom)(void *ctx, int hot_x, int hot_y, const uint16_t *masks);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
@@ -488,6 +500,26 @@ extern "C"
     /** Asks the host to repaint the whole desktop after something drew over it outside the host, as a DOS
      *  program run at the command line does (D253); every program is asked to redraw its own. */
     void sap_desktop_redraw(sap_handle *h);
+
+    /** The pointer's standardized shapes for sap_pointer_shape() (D410): the arrow, the hand with the index
+     *  finger pointing up (a hyperlink, a drag), the forbidden signal (a movement that cannot be done), and
+     *  the palm stop signal (stopping an action in progress). */
+#define SAP_POINTER_ARROW     0
+#define SAP_POINTER_HAND      1
+#define SAP_POINTER_FORBIDDEN 2
+#define SAP_POINTER_STOP      3
+
+    /** Chooses one of the pointer's standardized shapes, a SAP_POINTER_* id (D410). The host owns the shapes
+     *  and draws the pointer itself in a native mode (D066); the change shows at once and lasts until another
+     *  pointer call or until the program ends, when the arrow comes back. A NULL handle or a host without the
+     *  call does nothing. */
+    void sap_pointer_shape(sap_handle *h, int shape);
+
+    /** Sets the pointer to the application's own cursor (D410): @p masks are 16 rows of the screen mask then
+     *  16 of the cursor mask, and (@p hot_x, @p hot_y) the hot spot in mask pixels, each 0 to 15. The host
+     *  copies the masks; the cursor lasts until another pointer call or until the program ends, when the arrow
+     *  comes back. A NULL handle, a host without the call, or NULL @p masks does nothing. */
+    void sap_pointer_custom(sap_handle *h, int hot_x, int hot_y, const uint16_t masks[32]);
 
 #ifdef __cplusplus
 }
