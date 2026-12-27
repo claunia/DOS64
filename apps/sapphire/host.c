@@ -238,21 +238,26 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 
 /* ----- Lifecycle. */
 
-/** The default TrueType font's file name, in the Sapphire directory (D269). */
+/** The default TrueType font's file name, in the Sapphire directory's FONTS subdirectory (D269, D444). */
 #define DEFAULT_FONT_FILE "ATASCIIC.TTF"
+
+/** The subdirectory of the Sapphire directory every font lives in (D444): a font whose path is not
+ *  given — a bare file name — is loaded from there. */
+#define FONTS_SUBDIR "FONTS"
 
 /** The default TrueType font's em size in pixels (D269): 8, Atascii Basic's native design size —
  *  the size the default render has always used, so MAXVIEW's layout is unchanged. */
 #define DEFAULT_FONT_EM 8.0f
 
-/** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at a
- *  DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the
+/** Loads the default TrueType font from @p dir/FONTS_SUBDIR/DEFAULT_FONT_FILE — a font whose path is
+ *  not given is loaded from the Sapphire directory's FONTS subdirectory (D444) — rasterizing glyphs at
+ *  a DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the
  *  caller frees after sap_ttf_free(); returns NULL, with @p data_out NULL, when the file is missing,
  *  unreadable or not a font, and the caller falls back to the BIOS bitmap font. */
 static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 {
     char path[512];
-    snprintf(path, sizeof(path), "%s\\%s", dir, DEFAULT_FONT_FILE);
+    snprintf(path, sizeof(path), "%s\\%s\\%s", dir, FONTS_SUBDIR, DEFAULT_FONT_FILE);
 
     *data_out = NULL;
 
@@ -414,8 +419,9 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     if(country > 0)
         sap_resource_set_language(sap_resource_country_langid((uint16_t)country));
 
-    /* The default TrueType font, read from the Sapphire directory at run time, never built into the host
-     * (D269). Falls back to the BIOS bitmap font above when the file is missing or not a font. */
+    /* The default TrueType font, read from the Sapphire directory's FONTS subdirectory at run time,
+     * never built into the host (D269, D444). Falls back to the BIOS bitmap font above when the file
+     * is missing or not a font. */
     p->ttf_font = load_default_font(p->sapphire_dir, &p->ttf_data);
 
     p->default_font_em = DEFAULT_FONT_EM;

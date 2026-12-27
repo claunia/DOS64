@@ -12,7 +12,7 @@
  *
  * The default system font is Atascii Basic, an 8x8 monospace pixel font based on the
  * Atari ST charset (GEM's origin platform), licensed under SIL OFL 1.1, read from
- * C:\\DOS64\\SAPPHIRE\\ATASCIIC.TTF at run time. Glyphs are rasterized on demand at the
+ * C:\\DOS64\\SAPPHIRE\\FONTS\\ATASCIIC.TTF at run time. Glyphs are rasterized on demand at the
  * requested em size and cached; FreeType runs the font's TrueType hinting bytecode so stems
  * snap to the pixel grid; the surface's scale handles display scaling.
  */

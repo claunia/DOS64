@@ -183,35 +183,35 @@ if(DOS64_BUILD_SDK)
     # SAPPHIRE.INI, the host's settings: the directory Sapphire's programs and accessories are in (D343).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.INI" DESTINATION DOS64/SAPPHIRE.INI)
 
-    # The default TrueType font, Atascii Basic (SIL OFL 1.1, D269): a file of its own in \DOS64\SAPPHIRE,
+    # The default TrueType font, Atascii Basic (SIL OFL 1.1, D269): a file of its own in \DOS64\SAPPHIRE\FONTS (D444),
     # read at run time, never built into SAPPHIRE.EXE or a program.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Atascii-Basic.ttf"
-                     DESTINATION DOS64/SAPPHIRE/ATASCIIC.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/ATASCIIC.TTF)
 
     # The outline equivalents of GEM's Swiss and Dutch (SIL OFL 1.1, D269), chosen in the side-by-side
-    # comparison in third_party/fonts/CANDIDATES.md: files of their own in \DOS64\SAPPHIRE, read at run
+    # comparison in third_party/fonts/CANDIDATES.md: files of their own in \DOS64\SAPPHIRE\FONTS (D444), read at run
     # time, never built into SAPPHIRE.EXE or a program. Arimo is the Swiss (sans) family, Tinos the
     # Dutch (serif) family.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Regular.ttf"
-                     DESTINATION DOS64/SAPPHIRE/ARIMO.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/ARIMO.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Bold.ttf"
-                     DESTINATION DOS64/SAPPHIRE/ARIMOB.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/ARIMOB.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-Italic.ttf"
-                     DESTINATION DOS64/SAPPHIRE/ARIMOI.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/ARIMOI.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Arimo-BoldItalic.ttf"
-                     DESTINATION DOS64/SAPPHIRE/ARIMBI.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/ARIMBI.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Regular.ttf"
-                     DESTINATION DOS64/SAPPHIRE/TINOS.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/TINOS.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Bold.ttf"
-                     DESTINATION DOS64/SAPPHIRE/TINOSB.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/TINOSB.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-Italic.ttf"
-                     DESTINATION DOS64/SAPPHIRE/TINOSI.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/TINOSI.TTF)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/Tinos-BoldItalic.ttf"
-                     DESTINATION DOS64/SAPPHIRE/TINOSBI.TTF)
+                     DESTINATION DOS64/SAPPHIRE/FONTS/TINOSBI.TTF)
 
     # GEM's own bitmap fonts (GPL-2.0+, from OpenGEM Release 7, D269): the system fonts and GDOS's Swiss
     # and Dutch in their sizes, converted by gemfonts from third_party/gem-fonts to Sapphire's .SBF
-    # format — files of their own in \DOS64\SAPPHIRE, read at run time, never built into SAPPHIRE.EXE or
+    # format — files of their own in \DOS64\SAPPHIRE\FONTS (D444), read at run time, never built into SAPPHIRE.EXE or
     # a program. Where the release carries two variants of a size, the GV one is staged, the variant the
     # side-by-side comparison in third_party/fonts/CANDIDATES.md used; 7 and 18 pt exist only as GVP.
     set(gem_fonts_dir "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/gem-fonts")
@@ -233,7 +233,7 @@ if(DOS64_BUILD_SDK)
             DEPENDS dos64_host_tools "${gem_fonts_dir}/${gem_src}"
             COMMENT "Converting GEM's ${gem_src} to ${gem_dst}"
             VERBATIM)
-        dos64_stage_file(FILE "${gem_sbf}" DESTINATION DOS64/SAPPHIRE/${gem_dst} DEPENDS dos64_host_tools)
+        dos64_stage_file(FILE "${gem_sbf}" DESTINATION DOS64/SAPPHIRE/FONTS/${gem_dst} DEPENDS dos64_host_tools)
     endforeach()
 
     # LOCK's screens, beside it (D240).

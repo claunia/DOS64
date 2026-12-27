@@ -68,7 +68,7 @@ Release 7, a FreeGEM distribution under the GPL (version 2 or later), imported i
 with their origin, version and the licence read from the release itself; see `third_party/gem-fonts/UPSTREAM.md`.
 
 The host tool `gemfonts` (`tools/gemfonts`) converts them to the `.SBF` format at build time, and the build
-stages the results in `\DOS64\SAPPHIRE`: `SWISS07.SBF` to `SWISS48.SBF`, `DUTCH07.SBF` to `DUTCH48.SBF`, and
+stages the results in `\DOS64\SAPPHIRE\FONTS`: `SWISS07.SBF` to `SWISS48.SBF`, `DUTCH07.SBF` to `DUTCH48.SBF`, and
 the system fonts `STANDARD.SBF`, `VIEWMAX.SBF`, `ROMAN.SBF`, `SANSERIF.SBF` and `MODERN.SBF`. Where the
 release carries two variants of a size, the GV one is staged, the variant the side-by-side comparison in
 `third_party/fonts/CANDIDATES.md` used; 7 and 18 pt exist only in the GVP variant.

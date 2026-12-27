@@ -14010,3 +14010,13 @@ face under it. A dialog too high for the screen gives them up in this order, onl
 between the strip and the panel down to 2 pixels, the face over the strip down to 1, the panel's shadow, and
 half the face under the buttons; CPANEL's highest categories, 380 pixels of layout on a screen of 400, then
 fill the screen exactly.
+
+### D444: Every font lives in the Sapphire directory's FONTS subdirectory
+
+2026-12-27. D269 put the default TrueType font, ATASCIIC.TTF, directly in the Sapphire directory, and the
+build staged every other font — the Arimo and Tinos outline fonts and the GEM bitmap .SBF fonts — beside
+it. They now all live in its FONTS subdirectory, C:\DOS64\SAPPHIRE\FONTS: the build stages all 30 font
+files there, and the host loads the default font from dir\FONTS\ATASCIIC.TTF. The rule from now on is
+that a font whose path is not given — a bare file name — is loaded from that subdirectory, so no font
+lands in the Sapphire directory's root again. The accessories (.ACC) stay in the root: they are programs,
+not fonts.
