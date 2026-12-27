@@ -3088,7 +3088,7 @@ into.
       the bar's pattern (captures at https://www.seasip.info/Gem/History/viewmax2.html); the other themes
       should be checked against real ViewMAX 2
 - [ ] The dialogs' buttons do not match ViewMAX 2's: Help, represented only by the `?` character and not the
-      word, then Cancel, then OK, left-aligned in that order; this affects all current dialogs
+      word, then Cancel, then OK, right-aligned in that order; this affects all current dialogs
 - [ ] The keyboard acceleration's underline marker sits too near the text: ViewMAX 2's captures
       (https://www.seasip.info/Gem/History/viewmax2.html) show it lower, with a clear distance below the
       letters' lower part
