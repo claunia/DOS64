@@ -2780,6 +2780,21 @@ static sap_object *dialog_mnemonic(sap_object *tree, char letter)
     return NULL;
 }
 
+/** The button marked as the dialog's help with SAP_OBJ_FLAG_HELP, depth-first (D433). */
+static sap_object *dialog_help_button(sap_object *tree)
+{
+    for(sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_HELP))
+            return c;
+
+        sap_object *found = dialog_help_button(c);
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
 static void run_paint_callbacks(host_program *p, sap_object *obj, int ox, int oy)
 {
     if(obj->flags & SAP_OBJ_FLAG_HIDDEN) return;
@@ -3028,13 +3043,13 @@ static int dialog_run(host_program *p, sap_object *tree)
                 }
                 else if(sap_alt_letter(e.key, e.modifiers) || e.key == 0x3B00)  /* Alt+letter, F1 */
                 {
-                    /* Works the control with that underlined letter; F1 the one underlined H, the
-                     * dialog's help (D418). */
+                    /* An Alt+letter works the control with that underlined letter; F1 works the button
+                     * marked as the dialog's help (D433), or the one underlined H (D418). */
                     char letter = sap_alt_letter(e.key, e.modifiers);
 
-                    if(!letter) letter = 'H';
+                    sap_object *target = letter ? dialog_mnemonic(tree, letter) : dialog_help_button(tree);
 
-                    sap_object *target = dialog_mnemonic(tree, letter);
+                    if(!target && !letter) target = dialog_mnemonic(tree, 'H');
 
                     if(target)
                     {
@@ -3768,6 +3783,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         lines_obj[line].x    = text_x;
         lines_obj[line].y    = top + line * lh;
         lines_obj[line].h    = lh;
+        /* D433: set the wrap/clip width, else the D420 text drawing clips
+           the line to a zero-width rectangle and no alert ever draws text. */
+        lines_obj[line].w    = width - 16 - text_x;
         lines_obj[line].text = line_text[line];
 
         lines_obj[line].next = NULL;
@@ -3780,7 +3798,9 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         const char *start = buttons;
         int         btn   = 0;
         int         total = button_count * (bw + 10) - 10;
-        int         bx    = (width - total) / 2;
+        /* Right-aligned, as ViewMAX 2 puts a dialog's buttons (D433): the row ends 8 pixels from the
+         * box's right edge, the children drawing 8 pixels in from the content's origin. */
+        int         bx    = width - 16 - total;
 
         for(const char *s = buttons;; s++)
         {

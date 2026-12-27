@@ -31,7 +31,7 @@ BEGIN
 5 "This category's dialog has too many controls." ; CP_STR_DIALOG_TOO_LARGE
 6 "&OK" ; CP_STR_BTN_OK
 7 "&Cancel" ; CP_STR_BTN_CANCEL
-8 "&Help" ; CP_STR_BTN_HELP
+8 "?" ; CP_STR_BTN_HELP
 9 "Regional settings" ; CP_STR_CATEGORY_REGIONAL
 10 "Time" ; CP_STR_CATEGORY_TIME
 11 "Screen" ; CP_STR_CATEGORY_SCREEN

@@ -259,7 +259,7 @@ BEGIN
     TEXT 208,170,0,16,"drop down the Help menu"
     TEXT 16,186,0,16,"F10"
     TEXT 208,186,0,16,"drop down the MAXVIEW menu"
-    BUTTON 232,210,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,210,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 102
@@ -288,7 +288,7 @@ BEGIN
     TEXT 208,186,0,16,"empty a text field"
     TEXT 16,202,0,16,"F1"
     TEXT 208,202,0,16,"the dialog's own help"
-    BUTTON 232,226,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,226,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 103
@@ -319,7 +319,7 @@ BEGIN
     TEXT 208,202,0,16,"go up or down a page"
     TEXT 16,218,0,16,"Home or End"
     TEXT 208,218,0,16,"go to the first or the last"
-    BUTTON 232,242,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,242,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 DIALOG 104
@@ -344,7 +344,7 @@ BEGIN
     TEXT 208,154,0,16,""
     TEXT 16,170,0,16,"Home or End"
     TEXT 208,170,0,16,"go to the first or the last"
-    BUTTON 232,194,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 456,194,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The MAXVIEW menu's Information. The rows' values are 301 + the row, so information() finds them to
@@ -361,7 +361,7 @@ BEGIN
     TEXT 0,92,320,16,"",306
     TEXT 0,108,320,16,"Copyright (c) 2026 Natalia Portillo.",307
     TEXT 0,124,320,16,"GPL-3.0-or-later",308
-    BUTTON 128,148,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 248,148,64,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The copy and delete confirmation (confirm_counts): the title and the two count lines are patched in;
@@ -427,7 +427,7 @@ BEGIN
     TEXT 16,64,0,16,"",514
     TEXT 16,82,0,16,"",515
     TEXT 16,100,0,16,"",516
-    BUTTON 170,124,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
+    BUTTON 332,124,60,20,"&OK",0,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The Find File dialog: the two fields are found by their labels and their sap_field's patched in (their

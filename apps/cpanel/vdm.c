@@ -335,14 +335,17 @@ int cp_vdm_build_change(cp_vdm_state *state, sap_object *objs, int cap)
         cpanel_set_object(&objs[3], SAP_OBJ_FIELD, 90, 32, 370, 24, NULL, (uintptr_t)&state->field,
                           SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
 
-    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 0, 284, 150, 24, CP_STR(CP_STR_BTN_WHAT_IT_DOES), CP_DLG_WHAT,
+    /* The button row sits at the bottom right as ViewMAX 2 puts a dialog's buttons (D433): Cancel
+     *  before OK, the row ending 8 pixels from the right edge (the children draw 8 pixels in, so the
+     *  last button ends at 480 - 16). */
+    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 16, 284, 150, 24, CP_STR(CP_STR_BTN_WHAT_IT_DOES), CP_DLG_WHAT,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 160, 284, 90, 24, CP_STR(CP_STR_BTN_DEFAULT), CP_DLG_DEFAULT,
+    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 176, 284, 90, 24, CP_STR(CP_STR_BTN_DEFAULT), CP_DLG_DEFAULT,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 280, 284, 80, 24, CP_STR(CP_STR_BTN_OK), CP_DLG_OK,
+    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 296, 284, 80, 24, CP_STR(CP_STR_BTN_CANCEL), CP_DLG_CANCEL,
+                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
+    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 384, 284, 80, 24, CP_STR(CP_STR_BTN_OK), CP_DLG_OK,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 368, 284, 80, 24, CP_STR(CP_STR_BTN_CANCEL), CP_DLG_CANCEL,
-                      SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
     return 8;
 }

@@ -13812,3 +13812,25 @@ so the up box shows a point at the top, the down box a point at the bottom, and 
 their points at the left and right. The horizontal bar's drawing moved into a public sap_draw_hscrollbar(),
 the twin of sap_draw_vscrollbar() (D430), which sap_window_draw() now calls, so both bars' arrows are
 covered by the same pixel-level test.
+
+### D433: Dialog buttons are Help (a bare ?), Cancel and OK, right-aligned in that order
+
+2026-12-27. ViewMAX 2's dialogs carry their buttons at the bottom right: a help button drawn as the
+single character "?" (never the word "Help"), then Cancel, then OK, in that order from the right edge
+inwards, with an 8-pixel margin. Every dialog now follows it: CPANEL's category row draws ? at
+cat->w-212 (36 wide), Cancel at cat->w-168 (72) and OK at cat->w-88 (72, default); CPANEL's Change
+sub-dialogs draw What, Default, Cancel, OK right-aligned; MAXVIEW's hand-laid DIALOG resources had
+six centered OK buttons (dialogs 101-105 and 110) moved to the right margin; the host's alerts and
+file selector already sat at the right margin and the alert's buttons were moved there too
+(bx = width - 16 - total). The one exception is MAXVIEW's Find File dialog, which keeps its
+Cancel (left) / Go To (center) / Find (right) layout on purpose. Because the help button no longer
+carries an underlined H, F1 can no longer find it through the mnemonic walk: buttons that open help
+now carry SAP_OBJ_FLAG_HELP (0x400) and the host's dialog_help_button() finds them depth-first, F1
+pressing the flagged button first and falling back to the underlined-H mnemonic for older dialogs.
+The ? button exists only where a Help button existed before (CPANEL's categories); MAXVIEW's and the
+host's own dialogs have no help content wired, so they keep OK/Cancel only. The same pass fixed a
+pre-existing regression from D420: the alert's line objects never had their width set, and since
+D420 the text drawing word-wraps to the object's width and clips to it, so a zero width erased every
+alert's text while the box still measured correctly. Each line object now gets
+w = width - 16 - text_x, the box's inner width right of the icon, which fits every pre-wrapped line
+on one row.

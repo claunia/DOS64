@@ -371,8 +371,12 @@ TEST_F(VdmTest, ChangeBeginInitializesTheChoiceList)
     EXPECT_EQ(objs[3].value, (uintptr_t)&vdm_state.choice_list);
     EXPECT_EQ(objs[4].value, (uintptr_t)CP_DLG_WHAT);
     EXPECT_EQ(objs[5].value, (uintptr_t)CP_DLG_DEFAULT);
-    EXPECT_EQ(objs[6].value, (uintptr_t)CP_DLG_OK);
-    EXPECT_EQ(objs[7].value, (uintptr_t)CP_DLG_CANCEL);
+    EXPECT_EQ(objs[6].value, (uintptr_t)CP_DLG_CANCEL);  // Cancel before OK, as ViewMAX 2 orders them (D433).
+    EXPECT_EQ(objs[7].value, (uintptr_t)CP_DLG_OK);
+
+    // The button row is right-aligned: OK ends 8 pixels from the box's right edge (D433).
+    EXPECT_EQ(objs[7].x + objs[7].w, 480 - 16);
+    EXPECT_EQ(objs[6].x + objs[6].w + 8, objs[7].x);
 
     // The choice list's text is the choices' values joined with \n.
     std::string expected;
