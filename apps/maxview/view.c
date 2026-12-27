@@ -106,6 +106,8 @@ static void load_contents(contents *c)
 /** Reads what the window shows again, and its tree. */
 static void refresh(view_window *w)
 {
+    if(w->group >= 0) return;
+
     load_contents(&w->c);
 
     if(w->split && !w->c.drives)
@@ -148,6 +150,7 @@ static void window_slot_init(view *v, int i)
     view_window *w = &v->win[i];
 
     memset(w, 0, sizeof(*w));
+    w->group = -1;
     snprintf(w->c.wildcard, sizeof(w->c.wildcard), "*.*");
     w->tree.list = fs_subfolders;
     w->tree.show = fs_shown_folder;
@@ -180,15 +183,11 @@ void view_init(view *v, ui *u)
     if(desk.w <= 0 || desk.h <= 0)
         desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
 
-    /* The desktop's left column stays free for its own icons, Computer at its top and Control Panel below (D402). */
-    int         label_w = 0, panel_label_w = 0;
-    const char *label       = MV_STR(MV_STR_COMPUTER);
-    const char *panel_label = MV_STR(MV_STR_CONTROL_PANEL);
+    /* The desktop's left column stays free for its own icon, Computer at its top (D402). */
+    int         label_w = 0;
+    const char *label   = MV_STR(MV_STR_COMPUTER);
 
     sap_draw_text_measure(u->g->h, NULL, label, strlen(label), &label_w, NULL);
-    sap_draw_text_measure(u->g->h, NULL, panel_label, strlen(panel_label), &panel_label_w, NULL);
-
-    if(panel_label_w > label_w) label_w = panel_label_w;
 
     int left = desktop_icon_column(label_w);
 
@@ -213,6 +212,9 @@ void view_init(view *v, ui *u)
     v->win[0].split = true;
     show_folder(&v->win[0], current);
     show_drives(&v->win[1]);
+
+    /* The first-start groups, until MAXVIEW.INI gives its own. */
+    groups_defaults(&v->groups);
 }
 
 // ----- Layout
@@ -233,6 +235,13 @@ static void title_info(view *v, int i, char *title, size_t title_size, char *inf
     view_window *w = &v->win[i];
     contents    *c = &w->c;
 
+    if(w->group >= 0)
+    {
+        snprintf(title, title_size, "%s", v->groups.list[w->group].name);
+        info[0] = '\0';
+        return;
+    }
+
     if(c->drives)
         snprintf(title, title_size, "%s", MV_STR(MV_STR_DISK_DRIVES_TITLE));
     else
@@ -250,6 +259,12 @@ static void title_info(view *v, int i, char *title, size_t title_size, char *inf
         info[0] = '\0';
     else
         items_info(&c->items, c->order, !w->split, info, info_size);
+}
+
+/** How many items the window's contents pane shows: its group's shortcuts, or its folder's items. */
+static int window_count(const view *v, const view_window *w)
+{
+    return w->group >= 0 ? v->groups.list[w->group].count : w->c.items.count;
 }
 
 /** The content areas of window @p i's panes, in desktop coordinates: the tree's on the left of a split
@@ -310,7 +325,7 @@ static void sync_window(view *v, int i)
         grid g = contents_grid(contents, &w->c);
 
         sap_window_set_vscroll(h, w->sw,
-                               (sap_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top});
+                               (sap_scroll){grid_total_rows(&g, window_count(v, w)), g.rows, w->c.top});
         sap_window_set_hscroll(h, w->sw, (sap_scroll){0, 0, 0});
     }
 }
@@ -401,6 +416,48 @@ static bool draw_pe_icon(view *v, const item *it, int x, int y)
         sap_draw_png(sh, ss, icon->data, icon->size, x, y, icon_w, icon_h);
 
     return true;
+}
+
+/** Draws a shortcut's icon: the program's own from its .icon section, or the generic program icon (D344).
+ *  The program is the command's first token, quoted when it has spaces. */
+static void draw_shortcut_icon(view *v, const char *command, int x, int y)
+{
+    const char *p = command;
+
+    while(*p == ' ') p++;
+
+    if(*p == '"') p++;
+
+    char path[VIEW_PATH];
+
+    snprintf(path, sizeof(path), "%s", p);
+
+    char *end = strchr(path, '"');
+
+    if(!end) end = strchr(path, ' ');
+
+    if(end) *end = '\0';
+
+    view_icon_cache_entry *e = icon_cache_find(v, path);
+
+    if(e)
+    {
+        const pe_icon_entry *icon = pe_icon_select(&e->icons, ICON_SIZE, ICON_SIZE);
+
+        if(icon)
+        {
+            surface *g = v->u->g;
+
+            if(icon->kind == PE_ICON_KIND_SVG)
+                sap_draw_svg(g->h, g->screen, (const char *)icon->data, icon->size, x, y, ICON_SIZE, ICON_SIZE);
+            else
+                sap_draw_png(g->h, g->screen, icon->data, icon->size, x, y, ICON_SIZE, ICON_SIZE);
+
+            return;
+        }
+    }
+
+    icons_draw(v->u->g, ICONS_GENERIC, false, x, y, false);
 }
 
 static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
@@ -554,6 +611,59 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
     sap_draw_unclip(sh, ss);
 }
 
+/** Draws the shortcuts of the group a window shows: their icons in a grid, each with its label under it,
+ *  and the selection frame on the focused one. */
+static void draw_group_contents(view *v, sap_rect area, view_window *w, bool frame)
+{
+    group       *g    = &v->groups.list[w->group];
+    grid         grid = grid_make(area, false);
+    surface     *gs   = v->u->g;
+    sap_handle  *sh   = gs->h;
+    sap_surface *ss   = gs->screen;
+    sap_colour   paper = v->u->theme.paper;
+    sap_colour   ink   = v->u->theme.text;
+
+    sap_draw_fill(sh, ss, area, paper);
+    sap_draw_clip(sh, ss, area);
+
+    for(int i = w->c.top * grid.columns; i < g->count && i < (w->c.top + grid.rows + 1) * grid.columns; i++)
+    {
+        sap_rect cell = grid_cell(&grid, i, w->c.top);
+        int      x    = cell.x + (cell.w - ICON_SIZE) / 2, y = cell.y + 3;
+
+        draw_shortcut_icon(v, g->shortcut[i].command, x, y);
+
+        char   label[SHORTCUT_LABEL];
+        size_t n = cut(g->shortcut[i].label, (size_t)(cell.w / 8), label);
+        int    label_w = 0;
+
+        sap_draw_text_measure(sh, NULL, label, n, &label_w, NULL);
+
+        int lx = cell.x + (cell.w - label_w) / 2;
+
+        sap_draw_text(sh, ss, NULL, lx, y + ICON_SIZE + 4, label, n, ink, TRANS);
+
+        if(frame && i == w->c.focus)
+        {
+            sap_rect r = {cell.x + 2, cell.y + 1, cell.w - 4, cell.h - 2};
+
+            for(int k = r.x; k < r.x + r.w; k += 2)
+            {
+                sap_draw_pixel(sh, ss, k, r.y, ink);
+                sap_draw_pixel(sh, ss, k, r.y + r.h - 1, ink);
+            }
+
+            for(int k = r.y; k < r.y + r.h; k += 2)
+            {
+                sap_draw_pixel(sh, ss, r.x, k, ink);
+                sap_draw_pixel(sh, ss, r.x + r.w - 1, k, ink);
+            }
+        }
+    }
+
+    sap_draw_unclip(sh, ss);
+}
+
 /** Whether node @p i has a later sibling: its parent's vertical line goes on under it. */
 static bool sibling_after(const tree *t, int i, int depth)
 {
@@ -646,13 +756,18 @@ static void draw_window(view *v, int i)
 
     bool active = v->active == i;
 
-    if(w->split)
+    if(w->group >= 0)
+        draw_group_contents(v, contents, w, active);
+    else
     {
-        draw_tree(v, tree, w, active && v->tree_side);
-        sap_draw_vline(h, v->u->g->screen, contents.x - 1, contents.y, contents.h, v->u->theme.shadow);
-    }
+        if(w->split)
+        {
+            draw_tree(v, tree, w, active && v->tree_side);
+            sap_draw_vline(h, v->u->g->screen, contents.x - 1, contents.y, contents.h, v->u->theme.shadow);
+        }
 
-    draw_contents(v, contents, w, active && (!w->split || !v->tree_side));
+        draw_contents(v, contents, w, active && (!w->split || !v->tree_side));
+    }
 
     sap_rect c = sap_window_content(h, w->sw);
     sap_draw_flush(h, (sap_rect){w->r.x + c.x, w->r.y + c.y, c.w, c.h});
@@ -756,8 +871,8 @@ static void draw_desktop_icon(view *v, sap_rect cell, const char *label, int lab
                   TRANS);
 }
 
-/** Draws Computer and Control Panel in their cells at the desktop's top left, so the flush cascade redraws
- *  whatever window covers them (D402). */
+/** Draws Computer in its cell at the desktop's top left, so the flush cascade redraws whatever window
+ *  covers it (D402). */
 static void draw_desktop_icons(view *v)
 {
     if(!v->desk_sw) return;
@@ -765,26 +880,41 @@ static void draw_desktop_icons(view *v)
     sap_handle *h  = v->u->g->h;
     sap_rect    desk = sap_desktop_rect(h);
     const char *computer_label = MV_STR(MV_STR_COMPUTER);
-    const char *panel_label    = MV_STR(MV_STR_CONTROL_PANEL);
-    int         computer_w = 0, panel_w = 0;
+    int         computer_w = 0;
 
     sap_draw_text_measure(h, NULL, computer_label, strlen(computer_label), &computer_w, NULL);
-    sap_draw_text_measure(h, NULL, panel_label, strlen(panel_label), &panel_w, NULL);
 
-    int label_w = computer_w > panel_w ? computer_w : panel_w;
-
-    v->computer_cell      = desktop_icon_cell(desk, label_w, ui_line_h);
-    v->control_panel_cell = desktop_control_panel_cell(desk, label_w, ui_line_h);
+    v->computer_cell = desktop_icon_cell(desk, computer_w, ui_line_h);
 
     sap_draw_set_window(h, v->desk_sw);
 
     draw_desktop_icon(v, v->computer_cell, computer_label, computer_w, v->computer_selected, icons_draw_computer);
-    draw_desktop_icon(v, v->control_panel_cell, panel_label, panel_w, v->control_panel_selected,
-                      icons_draw_control_panel);
 
     sap_draw_flush(h, v->computer_cell);
-    sap_draw_flush(h, v->control_panel_cell);
     sap_draw_clear_window(h);
+}
+
+void view_groups_open(view *v)
+{
+    sap_rect desk = sap_desktop_rect(v->u->g->h);
+
+    for(int g = 0; g < v->groups.count && v->nwin < VIEW_MAX_WINDOWS; g++)
+    {
+        if(!v->groups.list[g].name[0]) continue;
+
+        int i = v->nwin;
+
+        window_slot_init(v, i);
+
+        view_window *w    = &v->win[i];
+        sap_rect     base = i ? v->win[i - 1].r : desk;
+
+        w->group = g;
+        w->r     = cascade_rect(desk, base);
+
+        /* The group windows go on top of the folder windows there are (D253). */
+        v->zorder[v->nwin++] = i;
+    }
 }
 
 /** Opens a window cascaded on the active one: with @p drives, showing the drives' list, as the desktop's
@@ -803,6 +933,9 @@ static void window_new(view *v, bool drives)
     int          i = v->nwin;
     view_window *w = &v->win[i];
     view_window *a = &v->win[v->active];
+
+    /* From a group window there is no folder to copy: the new window shows the drives. */
+    if(a->group >= 0) drives = true;
 
     window_slot_init(v, i);
     w->r = cascade_rect(sap_desktop_rect(h), a->r);
@@ -902,9 +1035,16 @@ void view_window_event(view *v, const sap_event *e)
 
         case SAP_EVENT_CLOSED:
             /* The close box and Alt+F4 destroy the window; the last one goes up a level instead, so the
-             * desktop is never empty (D253). View's Close goes up a level in any window. */
+             * desktop is never empty (D253). View's Close goes up a level in any window. A group window
+             * that is the last one becomes the drives' window. */
             if(v->nwin > 1)
                 window_remove(v, i);
+            else if(w->group >= 0)
+            {
+                w->group = -1;
+                show_drives(w);
+                sync_window(v, i);
+            }
             else
                 close_level(w);
             view_draw(v);
@@ -1023,7 +1163,7 @@ static void open_item(view *v, int i)
 /** Goes up a level: from a drive's root to the drives, in a whole window. */
 static void close_level(view_window *w)
 {
-    if(w->c.drives) return;
+    if(w->group >= 0 || w->c.drives) return;
 
     char  *slash = strrchr(w->c.path, '\\');
     size_t n     = strlen(w->c.path);
@@ -1056,8 +1196,10 @@ static void move_focus(view *v, int i, int to)
 
     grid g = contents_grid(contents, &w->c);
 
+    int count = window_count(v, w);
+
     if(to < 0) to = 0;
-    if(to >= w->c.items.count) to = w->c.items.count - 1;
+    if(to >= count) to = count - 1;
     if(to < 0) return;
 
     w->c.focus = to;
@@ -1212,6 +1354,35 @@ static bool contents_key(view *v, view_window *w, const event *e)
             return true;
         case KEY_ENTER:
             open_item(v, v->active);
+            return true;
+    }
+
+    return false;
+}
+
+/** A key in a group window: the arrows move the frame over the shortcuts, Enter runs the one it is on. */
+static bool group_key(view *v, view_window *w, const event *e)
+{
+    sap_rect tree, contents;
+
+    pane_areas(v, v->active, &tree, &contents);
+
+    grid   g   = grid_make(contents, false);
+    group *grp = &v->groups.list[w->group];
+    int    f   = w->c.focus;
+
+    switch(e->key)
+    {
+        case KEY_LEFT:  move_focus(v, v->active, f - 1); return true;
+        case KEY_RIGHT: move_focus(v, v->active, f + 1); return true;
+        case KEY_UP:    move_focus(v, v->active, f - g.columns); return true;
+        case KEY_DOWN:  move_focus(v, v->active, f + g.columns); return true;
+        case KEY_PGUP:  move_focus(v, v->active, f - g.columns * g.rows); return true;
+        case KEY_PGDN:  move_focus(v, v->active, f + g.columns * g.rows); return true;
+        case KEY_HOME:  move_focus(v, v->active, 0); return true;
+        case KEY_END:   move_focus(v, v->active, grp->count - 1); return true;
+        case KEY_ENTER:
+            if(f < grp->count && v->run) v->run(NULL, grp->shortcut[f].command, false);
             return true;
     }
 
@@ -1451,6 +1622,24 @@ static void press_contents(view *v, int i, sap_rect area, const event *e)
     }
 }
 
+/** A press in a group window's shortcuts: a click chooses one, a double click runs it. */
+static void press_group(view *v, int i, sap_rect area, const event *e)
+{
+    view_window *w = &v->win[i];
+    group       *g = &v->groups.list[w->group];
+    grid         grid = grid_make(area, false);
+    int          at = grid_at(&grid, w->c.top, g->count, e->x, e->y);
+
+    v->active    = i;
+    v->tree_side = false;
+
+    if(at < 0) return;
+
+    w->c.focus = at;
+
+    if(e->kind == EVENT_DOUBLE && v->run) v->run(NULL, g->shortcut[at].command, false);
+}
+
 static void press_tree(view *v, int i, sap_rect area, const event *e)
 {
     view_window *w    = &v->win[i];
@@ -1488,39 +1677,29 @@ static bool press(view *v, const event *e)
 {
     int i = -1;
 
-    /* A press on the desktop's own window: Computer or Control Panel. A click selects one, a double-click
-     *  opens Computer's drives window or runs CPANEL.APP through the same launcher as the Options menu (D402). */
+    /* A press on the desktop's own window: Computer. A click selects it, a double-click opens its drives
+     *  window (D402). */
     if(e->window && e->window == v->desk_sw)
     {
-        bool computer = sap_rect_contains(v->computer_cell, e->x, e->y);
-        bool panel    = sap_rect_contains(v->control_panel_cell, e->x, e->y);
-
-        if(computer || panel)
+        if(sap_rect_contains(v->computer_cell, e->x, e->y))
         {
             if(e->kind == EVENT_DOUBLE)
             {
-                v->computer_selected      = false;
-                v->control_panel_selected = false;
-
-                if(computer)
-                    window_new(v, true);
-                else if(v->run)
-                    v->run(NULL, MAXVIEW_CPANEL_COMMAND, false);
+                v->computer_selected = false;
+                window_new(v, true);
             }
             else
             {
-                v->computer_selected      = computer;
-                v->control_panel_selected = panel;
+                v->computer_selected = true;
                 view_draw(v);
             }
 
             return true;
         }
 
-        if(v->computer_selected || v->control_panel_selected)
+        if(v->computer_selected)
         {
-            v->computer_selected      = false;
-            v->control_panel_selected = false;
+            v->computer_selected = false;
             view_draw(v);
         }
 
@@ -1542,16 +1721,17 @@ static bool press(view *v, const event *e)
 
     if(i < 0) return false;
 
-    /* A press in a window deselects the desktop's icons. */
-    v->computer_selected      = false;
-    v->control_panel_selected = false;
+    /* A press in a window deselects the desktop's icon. */
+    v->computer_selected = false;
 
     view_window *w = &v->win[i];
     sap_rect     tree, contents;
 
     pane_areas(v, i, &tree, &contents);
 
-    if(w->split && sap_rect_contains(tree, e->x, e->y))
+    if(w->group >= 0 && sap_rect_contains(contents, e->x, e->y))
+        press_group(v, i, contents, e);
+    else if(w->split && sap_rect_contains(tree, e->x, e->y))
         press_tree(v, i, tree, e);
     else if(sap_rect_contains(contents, e->x, e->y))
         press_contents(v, i, contents, e);
@@ -1594,6 +1774,8 @@ bool view_event(view *v, const event *e)
      * and SAP_EVENT_SIZED (D253). */
     else if(w->split && v->tree_side)
         done = tree_key(v, w, e);
+    else if(w->group >= 0)
+        done = group_key(v, w, e);
     else
         done = contents_key(v, w, e);
 
@@ -1648,6 +1830,9 @@ static void wildcards(view *v, view_window *w)
 void view_command(view *v, int command)
 {
     view_window *w = &v->win[v->active];
+
+    /* The View menu's commands act on a folder window; a group window has none of their settings yet. */
+    if(w->group >= 0) return;
 
     switch(command)
     {
@@ -1705,7 +1890,7 @@ int view_chosen(view *v, item **out, int max)
     view_window *w = &v->win[v->active];
     int          n = 0;
 
-    if(w->split && v->tree_side) return 0;
+    if(w->group >= 0 || (w->split && v->tree_side)) return 0;
 
     for(int i = 0; i < w->c.items.count && n < max; i++)
         if(w->c.items.items[i].selected && w->c.items.items[i].kind != ITEM_NEW_FOLDER) out[n++] = &w->c.items.items[i];
@@ -1716,7 +1901,12 @@ int view_chosen(view *v, item **out, int max)
     return n;
 }
 
-const char *view_folder(view *v) { return v->win[v->active].c.drives ? NULL : v->win[v->active].c.path; }
+const char *view_folder(view *v)
+{
+    const view_window *w = &v->win[v->active];
+
+    return w->group >= 0 || w->c.drives ? NULL : w->c.path;
+}
 
 const char *view_other_folder(view *v)
 {
@@ -1728,6 +1918,8 @@ const char *view_other_folder(view *v)
         if(i == v->active) continue;
 
         view_window *w = &v->win[i];
+
+        if(w->group >= 0) continue;
 
         return w->c.drives ? NULL : w->c.path;
     }
@@ -1768,16 +1960,20 @@ int view_icon_set(const view *v, const item *it)
 
 int view_save_state(const view *v, view_state *out, int max)
 {
-    int n = v->nwin < max ? v->nwin : max;
+    int n = 0;
 
-    for(int i = 0; i < n; i++)
+    for(int i = 0; i < v->nwin && n < max; i++)
     {
         const view_window *w = &v->win[i];
 
-        out[i] = (view_state){
+        /* The group windows are opened from the groups themselves, not from a saved state. */
+        if(w->group >= 0) continue;
+
+        out[n] = (view_state){
             .drives = w->c.drives, .split = w->split, .text = w->c.text, .full = v->full == i, .order = w->c.order};
-        snprintf(out[i].path, sizeof(out[i].path), "%s", w->c.path);
-        snprintf(out[i].wildcard, sizeof(out[i].wildcard), "%s", w->c.wildcard);
+        snprintf(out[n].path, sizeof(out[n].path), "%s", w->c.path);
+        snprintf(out[n].wildcard, sizeof(out[n].wildcard), "%s", w->c.wildcard);
+        n++;
     }
 
     return n;

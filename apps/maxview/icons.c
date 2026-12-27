@@ -101,12 +101,10 @@ static const int drive_res[] = {
     SAPP_DATA_75, /* ram */
 };
 
-#define FOLDER_RES        SAPP_DATA_65
-#define COMPUTER_RES      SAPP_DATA_77 /* the desktop's Computer icon */
-#define CONTROL_PANEL_RES SAPP_DATA_79 /* the desktop's Control Panel icon */
+#define FOLDER_RES   SAPP_DATA_65
+#define COMPUTER_RES SAPP_DATA_77 /* the desktop's Computer icon */
 
-static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon,
-    control_panel_icon;
+static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon;
 
 const char *icons_name(int set)
 {
@@ -146,7 +144,6 @@ void icons_load(sap_handle *h)
     for(int k = 0; k < 5; k++) load_pair(h, &drive_icons[k], drive_res[k]);
 
     load_pair(h, &computer_icon, COMPUTER_RES);
-    load_pair(h, &control_panel_icon, CONTROL_PANEL_RES);
 }
 
 /** Draws one icon: its SVG at @p x, @p y, or a plain frame when the resource is missing. */
@@ -180,11 +177,6 @@ void icons_draw_folder(surface *g, int x, int y, bool inverted)
 void icons_draw_computer(surface *g, int x, int y, bool inverted)
 {
     draw_pair(g, &computer_icon, x, y, inverted);
-}
-
-void icons_draw_control_panel(surface *g, int x, int y, bool inverted)
-{
-    draw_pair(g, &control_panel_icon, x, y, inverted);
 }
 
 void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted)

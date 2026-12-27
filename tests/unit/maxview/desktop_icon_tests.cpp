@@ -62,19 +62,6 @@ TEST(MaxviewDesktopIcon, HitTest)
     EXPECT_FALSE(desktop_icon_hit(desk, 24, 16, 300, 300));
 }
 
-TEST(MaxviewDesktopIcon, ControlPanelIsBelowComputer)
-{
-    sap_rect desk     = {0, 18, 640, 382};
-    sap_rect computer = desktop_icon_cell(desk, 80, 16);
-    sap_rect panel    = desktop_control_panel_cell(desk, 80, 16);
-
-    EXPECT_EQ(panel.x, computer.x);
-    EXPECT_EQ(panel.w, computer.w);
-    EXPECT_EQ(panel.h, computer.h);
-    EXPECT_EQ(panel.y, computer.y + computer.h + DESKTOP_ICON_MARGIN);
-    EXPECT_GT(panel.y, computer.y + computer.h - 1);
-}
-
 TEST(MaxviewDesktopIcon, ColumnLeavesTheCellFree)
 {
     /* The windows start right of the cell, with the margins and the gap between. */

@@ -31,7 +31,7 @@ add_custom_command(
     COMMAND $<TARGET_FILE:srsc> "${maxview}/maxview.srs"
             --rsrc "${CMAKE_CURRENT_BINARY_DIR}/maxview_res.bin"
             --header "${maxview_header}"
-    DEPENDS "${maxview}/maxview.srs" srsc "${maxview}/icons/cpanel.svg" "${maxview}/icons/cpanel_inv.svg"
+    DEPENDS "${maxview}/maxview.srs" srsc
     WORKING_DIRECTORY "${maxview}"
     COMMENT "Compiling MAXVIEW's resource header for the host tests"
     VERBATIM)
@@ -87,6 +87,7 @@ add_dependencies(maxview_icons_tests maxview_res_header)
 dos64_add_unit_test(maxview_settings_tests SOURCES settings_windows_tests.cpp
                     "${maxview}/settings.c"
                     "${maxview}/apps.c"
+                    "${maxview}/groups.c"
                     "${maxview}/items.c"
                     "${maxview}/mvstrings.c"
                     "${sdk}/sapphire/sapphire.c")
@@ -95,6 +96,16 @@ target_include_directories(maxview_settings_tests PRIVATE "${maxview}" "${PROJEC
                                                           "${sdk}/sapphire/include"
                                                           "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(maxview_settings_tests maxview_res_header)
+
+# The program groups: the first-start groups, the lookup and the [GroupN] keys (groups.c asks mvstrings.c
+# for its texts, so the test generates maxview_res.h like the items tests do and points mv_strings at them).
+dos64_add_unit_test(maxview_groups_tests SOURCES groups_tests.cpp
+                    "${maxview}/groups.c"
+                    "${maxview}/mvstrings.c"
+                    "${sdk}/sapphire/sapphire.c")
+target_include_directories(maxview_groups_tests PRIVATE "${maxview}" "${sdk}/sapphire/include"
+                                                        "${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(maxview_groups_tests maxview_res_header)
 
 # The programs list defaults: Sapphire programs (.APP/.ACC) take no parameters, so they run at once (D343).
 # apps.c asks items.c about names, which reads its texts from STRINGTABLE 1 (mvstrings.c), so the test

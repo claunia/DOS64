@@ -277,16 +277,18 @@ static void find_settings(const char *program)
     snprintf(ini_path, sizeof(ini_path), "%.*sMAXVIEW.INI", n, program ? program : "");
 }
 
-static void load_settings(ui *u)
+/** Reads MAXVIEW.INI into the desktop; whether the file gave [GroupN] sections. */
+static bool load_settings(ui *u)
 {
     FILE *f = fopen(ini_path, "rb");
-    if(!f) return;
+    if(!f) return false;
 
     static char text[65536];
     size_t      length = fread(text, 1, sizeof(text), f);
     fclose(f);
 
-    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs};
+    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs,
+                  .groups = &desktop.groups};
     settings_read(text, length, &s);
 
     desktop.prefs  = s.prefs;
@@ -294,12 +296,14 @@ static void load_settings(ui *u)
     set_double_click(s.prefs.double_click);
 
     if(s.have_windows) view_load_state(&desktop, s.windows, s.nwindows);
+
+    return s.have_groups;
 }
 
 static bool save_settings(ui *u)
 {
     settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .have_windows = true,
-                  .apps = &programs};
+                  .apps = &programs, .groups = &desktop.groups};
     s.nwindows = view_save_state(&desktop, s.windows, VIEW_MAX_WINDOWS);
 
     static char text[65536];
@@ -446,10 +450,18 @@ int maxview_main(sap_handle *h)
     pw_init(&u);
     desktop.apps = &programs;
     find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");
-    load_settings(&u);
+
+    bool have_groups = load_settings(&u);
+
     desktop.run = run;
 
-    /* The host's windows for the desktop's two, with the saved state loaded (D253). */
+    /* A window per program group, then the host's windows for all of them (D253). */
+    view_groups_open(&desktop);
+
+    /* The first start's groups are written at once, as Windows 3's Program Manager wrote its own: no save
+     * command is needed, and every change to the groups saves them (D402). */
+    if(!have_groups) save_settings(&u);
+
     view_windows_open(&desktop);
     view_desktop_open(&desktop);
 

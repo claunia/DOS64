@@ -144,6 +144,10 @@ enum
     MV_STR_TOO_MANY_WINDOWS   = 99,
     MV_STR_COMPUTER           = 100,
     MV_STR_CONTROL_PANEL      = 101,
+    MV_STR_GROUP_MAIN         = 102,
+    MV_STR_GROUP_ACCESSORIES  = 103,
+    MV_STR_SHORTCUT_CALCULATOR = 104,
+    MV_STR_SHORTCUT_CLOCK     = 105,
 
     MV_STR_COUNT /**< The number of slots of mv_strings. */
 };

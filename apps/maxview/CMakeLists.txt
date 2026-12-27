@@ -34,7 +34,7 @@ set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 # A .APP is its own format (D343, D403), neither an executable nor a DLL: SAPPHIRE.EXE loads it with
 # DOS64_SYS_LOAD_MODULE and starts a thread at dos64_sap_start from sapcrt1.cpp, passing the pipe pair. The standard
 # crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main(request, response) instead.
-add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c fs.c grid.c
+add_executable(maxview app_entry.c main.c event.c surface.c apps.c configure.c fs.c grid.c groups.c
                        icons.c items.c ops.c password.c peicon.c res.c schemes.c settings.c mvstrings.c tree.c view.c
                        "${lib}/base/src/string.c" "${lib}/fs/src/names.c"
                        "${lib}/nls/src/codepages.c" "${lib}/nls/src/dbcs.c" "${lib}/nls/src/dbcsfile.c"
@@ -67,8 +67,6 @@ add_custom_command(
             --coff "${maxview_coff}"
             --header "${maxview_header}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/maxview.srs" "${DOS64_SRSC}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/icons/cpanel.svg"
-            "${CMAKE_CURRENT_SOURCE_DIR}/icons/cpanel_inv.svg"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Compiling MAXVIEW's resources"
     VERBATIM)
