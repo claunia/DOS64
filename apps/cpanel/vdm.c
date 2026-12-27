@@ -126,7 +126,7 @@ int cp_vdm_build(sap_handle *h, const cpanel_category *cat, int tab, sap_object 
         cpanel_set_object(&objs[i], SAP_OBJ_TEXT, 0, y + 4 + (int)i * 18, 460, 16, CP_STR(lines[i]), 0, 0);
 
     cpanel_set_object(&objs[5], SAP_OBJ_TEXT, 0, y + 100, 200, 22, CP_STR(CP_STR_VDM_SETTINGS_LABEL), 0, 0);
-    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 380, y + 98, 80, 24, CP_STR(CP_STR_VDM_CHANGE), CP_CMD_BASE,
+    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 380, y + 98, 80, 24, CP_STR(CP_STR_BTN_CHANGE), CP_CMD_BASE,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
     cpanel_set_object(&objs[7], SAP_OBJ_LIST, 0, y + 126, 460, cat->h - 126 - 34, state->list_text,
                       (uintptr_t)&state->list, SAP_OBJ_FLAG_SELECTABLE);
@@ -321,12 +321,12 @@ int cp_vdm_build_change(cp_vdm_state *state, sap_object *objs, int cap)
     if(cap < 8) return -1;
 
     snprintf(state->title, sizeof(state->title), CP_STR(CP_STR_VDM_TITLE), s->section, s->name);
-    snprintf(state->default_line, sizeof(state->default_line), CP_STR(CP_STR_VDM_DEFAULT_LINE),
-             s->default_value && *s->default_value ? s->default_value : CP_STR(CP_STR_VDM_NOTHING));
+    snprintf(state->default_line, sizeof(state->default_line), CP_STR(CP_STR_DEFAULT_LINE),
+             s->default_value && *s->default_value ? s->default_value : CP_STR(CP_STR_NOTHING));
 
     cpanel_set_object(&objs[0], SAP_OBJ_BOX, 0, 0, 480, 340, state->title, 0, 0);
     cpanel_set_object(&objs[1], SAP_OBJ_TEXT, 0, 8, 460, 18, state->default_line, 0, 0);
-    cpanel_set_object(&objs[2], SAP_OBJ_TEXT, 0, 34, 80, 22, CP_STR(CP_STR_VDM_VALUE_LABEL), 0, 0);
+    cpanel_set_object(&objs[2], SAP_OBJ_TEXT, 0, 34, 80, 22, CP_STR(CP_STR_VALUE_LABEL), 0, 0);
 
     if(s->choice_count)
         cpanel_set_object(&objs[3], SAP_OBJ_LIST, 90, 32, 370, 240, state->choice_text, (uintptr_t)&state->choice_list,
@@ -335,32 +335,16 @@ int cp_vdm_build_change(cp_vdm_state *state, sap_object *objs, int cap)
         cpanel_set_object(&objs[3], SAP_OBJ_FIELD, 90, 32, 370, 24, NULL, (uintptr_t)&state->field,
                           SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE);
 
-    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 0, 284, 150, 24, CP_STR(CP_STR_VDM_WHAT), CP_VDM_CMD_WHAT,
+    cpanel_set_object(&objs[4], SAP_OBJ_BUTTON, 0, 284, 150, 24, CP_STR(CP_STR_BTN_WHAT_IT_DOES), CP_DLG_WHAT,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 160, 284, 90, 24, CP_STR(CP_STR_VDM_DEFAULT_BUTTON), CP_VDM_CMD_DEFAULT,
+    cpanel_set_object(&objs[5], SAP_OBJ_BUTTON, 160, 284, 90, 24, CP_STR(CP_STR_BTN_DEFAULT), CP_DLG_DEFAULT,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 280, 284, 80, 24, CP_STR(CP_STR_BTN_OK), CP_VDM_CMD_OK,
+    cpanel_set_object(&objs[6], SAP_OBJ_BUTTON, 280, 284, 80, 24, CP_STR(CP_STR_BTN_OK), CP_DLG_OK,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT);
-    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 368, 284, 80, 24, CP_STR(CP_STR_BTN_CANCEL), CP_VDM_CMD_CANCEL,
+    cpanel_set_object(&objs[7], SAP_OBJ_BUTTON, 368, 284, 80, 24, CP_STR(CP_STR_BTN_CANCEL), CP_DLG_CANCEL,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
     return 8;
-}
-
-/** Links the flat objects after the root as its children, in their array order, as the framework's dialogs do. */
-static void link_children(sap_object *objects, int count)
-{
-    sap_object *root = &objects[0];
-
-    root->child = count > 1 ? &objects[1] : NULL;
-    root->last  = count > 1 ? &objects[count - 1] : NULL;
-
-    for(int i = 1; i < count; i++)
-    {
-        objects[i].next  = i + 1 < count ? &objects[i + 1] : NULL;
-        objects[i].child = NULL;
-        objects[i].last  = NULL;
-    }
 }
 
 /** The dialog that changes one setting: its choices or a field, What it does, Default, OK and Cancel. */
@@ -368,7 +352,7 @@ static void change_dialog(sap_handle *h, cp_vdm_state *state, unsigned i)
 {
     if(!cp_vdm_change_begin(state, i))
     {
-        sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_VDM_TOO_LONG), CP_STR(CP_STR_BTN_OK), 0);
+        sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_VALUE_TOO_LONG), CP_STR(CP_STR_BTN_OK), 0);
         return;
     }
 
@@ -379,29 +363,29 @@ static void change_dialog(sap_handle *h, cp_vdm_state *state, unsigned i)
 
         if(n < 0) return;
 
-        link_children(objs, n);
+        cpanel_link_children(objs, n);
 
         int r = sap_dialog_run(h, &objs[0]);
 
         change_sync(state);
 
-        if(r == CP_VDM_CMD_CANCEL || r == -1) return;
+        if(r == CP_DLG_CANCEL || r == -1) return;
 
-        if(r == CP_VDM_CMD_WHAT)
+        if(r == CP_DLG_WHAT)
         {
             cp_vdm_help_text(state);
             sap_dialog_alert(h, SAP_ICON_READ, state->alert, CP_STR(CP_STR_BTN_OK), 0);
             continue;
         }
 
-        if(r == CP_VDM_CMD_DEFAULT)
+        if(r == CP_DLG_DEFAULT)
         {
             cp_vdm_change_default(state);
             cp_vdm_change_accept(state);
             return;
         }
 
-        if(r == CP_VDM_CMD_OK)
+        if(r == CP_DLG_OK)
         {
             cp_vdm_change_accept(state);
             return;

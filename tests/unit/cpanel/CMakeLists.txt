@@ -124,7 +124,8 @@ target_include_directories(cpanel_disks_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk
 
 # VDM's settings list, change dialog and VDM.INI writes, with the kernel's calls stubbed.
 dos64_add_unit_test(cpanel_vdm_tests SOURCES vdm_tests.cpp "${cpanel}/vdm.c" "${cpanel}/settings.c"
-                    "${cpanel}/../configure/edit.c" "${cpanel}/../configure/vdmtable.c")
+                    "${cpanel}/dialog.c" "${cpanel}/../configure/edit.c" "${cpanel}/../configure/vdmtable.c")
 target_include_directories(cpanel_vdm_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include"
                                                     "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                                     "${PROJECT_SOURCE_DIR}/kernel/include")
+

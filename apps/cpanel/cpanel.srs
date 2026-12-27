@@ -595,14 +595,14 @@ BEGIN
 569 "choices do. A program may override them in its own" ; CP_STR_VDM_LINE4
 570 "NAME.INI or NAME.VDM beside it." ; CP_STR_VDM_LINE5
 571 "Settings:" ; CP_STR_VDM_SETTINGS_LABEL
-572 "&Change" ; CP_STR_VDM_CHANGE
-573 "&What it does" ; CP_STR_VDM_WHAT
-574 "&Default" ; CP_STR_VDM_DEFAULT_BUTTON
-575 "Default: %s" ; CP_STR_VDM_DEFAULT_LINE
-576 "nothing" ; CP_STR_VDM_NOTHING
-577 "&Value:" ; CP_STR_VDM_VALUE_LABEL
+572 "&Change" ; CP_STR_BTN_CHANGE
+573 "&What it does" ; CP_STR_BTN_WHAT_IT_DOES
+574 "&Default" ; CP_STR_BTN_DEFAULT
+575 "Default: %s" ; CP_STR_DEFAULT_LINE
+576 "nothing" ; CP_STR_NOTHING
+577 "&Value:" ; CP_STR_VALUE_LABEL
 578 "Select a setting in the list first." ; CP_STR_VDM_NO_SELECTION
-579 "This value is too long to edit here: 79 characters at most." ; CP_STR_VDM_TOO_LONG
+579 "This value is too long to edit here: 79 characters at most." ; CP_STR_VALUE_TOO_LONG
 580 "[%s] %s" ; CP_STR_VDM_TITLE
 581 "VDM's settings are saved in \\DOS64\\VDM\\VDM.INI; a setting set\nback to its default loses its line. Changes take effect the next\ntime the VDM runs a program." ; CP_STR_VDM_HELP
 END

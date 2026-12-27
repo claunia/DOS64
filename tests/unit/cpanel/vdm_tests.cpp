@@ -93,20 +93,6 @@ extern "C"
         dialog_run_calls++;
         return -1;
     }
-
-    void cpanel_set_object(sap_object *obj, int kind, int x, int y, int w, int h, const char *text, uintptr_t value,
-                           int flags)
-    {
-        memset(obj, 0, sizeof(*obj));
-        obj->kind  = kind;
-        obj->flags = flags;
-        obj->x     = x;
-        obj->y     = y;
-        obj->w     = w;
-        obj->h     = h;
-        obj->text  = text;
-        obj->value = value;
-    }
 }
 
 namespace
@@ -204,14 +190,14 @@ protected:
         cp_strings[CP_STR_VDM_LINE4]          = "line";
         cp_strings[CP_STR_VDM_LINE5]          = "line";
         cp_strings[CP_STR_VDM_SETTINGS_LABEL] = "Settings:";
-        cp_strings[CP_STR_VDM_CHANGE]         = "&Change";
-        cp_strings[CP_STR_VDM_WHAT]           = "&What it does";
-        cp_strings[CP_STR_VDM_DEFAULT_BUTTON] = "&Default";
-        cp_strings[CP_STR_VDM_DEFAULT_LINE]   = "Default: %s";
-        cp_strings[CP_STR_VDM_NOTHING]        = "nothing";
-        cp_strings[CP_STR_VDM_VALUE_LABEL]    = "&Value:";
+        cp_strings[CP_STR_BTN_CHANGE]         = "&Change";
+        cp_strings[CP_STR_BTN_WHAT_IT_DOES]   = "&What it does";
+        cp_strings[CP_STR_BTN_DEFAULT]        = "&Default";
+        cp_strings[CP_STR_DEFAULT_LINE]       = "Default: %s";
+        cp_strings[CP_STR_NOTHING]            = "nothing";
+        cp_strings[CP_STR_VALUE_LABEL]        = "&Value:";
         cp_strings[CP_STR_VDM_NO_SELECTION]   = "Select a setting in the list first.";
-        cp_strings[CP_STR_VDM_TOO_LONG]       = "This value is too long to edit here: 79 characters at most.";
+        cp_strings[CP_STR_VALUE_TOO_LONG]     = "This value is too long to edit here: 79 characters at most.";
         cp_strings[CP_STR_VDM_TITLE]          = "[%s] %s";
         cp_strings[CP_STR_VDM_HELP]           = "help";
         cp_strings[CP_STR_BTN_OK]             = "OK";
@@ -383,10 +369,10 @@ TEST_F(VdmTest, ChangeBeginInitializesTheChoiceList)
     EXPECT_STREQ(objs[1].text, "Default: svga_s3");
     EXPECT_EQ(objs[3].kind, SAP_OBJ_LIST);
     EXPECT_EQ(objs[3].value, (uintptr_t)&vdm_state.choice_list);
-    EXPECT_EQ(objs[4].value, (uintptr_t)CP_VDM_CMD_WHAT);
-    EXPECT_EQ(objs[5].value, (uintptr_t)CP_VDM_CMD_DEFAULT);
-    EXPECT_EQ(objs[6].value, (uintptr_t)CP_VDM_CMD_OK);
-    EXPECT_EQ(objs[7].value, (uintptr_t)CP_VDM_CMD_CANCEL);
+    EXPECT_EQ(objs[4].value, (uintptr_t)CP_DLG_WHAT);
+    EXPECT_EQ(objs[5].value, (uintptr_t)CP_DLG_DEFAULT);
+    EXPECT_EQ(objs[6].value, (uintptr_t)CP_DLG_OK);
+    EXPECT_EQ(objs[7].value, (uintptr_t)CP_DLG_CANCEL);
 
     // The choice list's text is the choices' values joined with \n.
     std::string expected;

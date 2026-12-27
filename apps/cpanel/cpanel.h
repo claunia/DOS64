@@ -48,6 +48,16 @@ extern "C"
 #define CP_TAB_BASE   100  /* tab buttons answer CP_TAB_BASE + the tab's index */
 #define CP_CMD_BASE   1000 /* a category's own buttons answer from here */
 
+    /* The buttons of a category's own modal dialog (VDM's change dialog, COMMAND.COM's directive dialog), answered to
+     * its own sap_dialog_run loop. */
+    enum
+    {
+        CP_DLG_OK = 1,
+        CP_DLG_CANCEL,
+        CP_DLG_DEFAULT,
+        CP_DLG_WHAT
+    };
+
 #define CP_MAX_OBJECTS      256
 #define CP_TAB_ROWS(cat)    ((cat)->tab_rows > 0 ? (cat)->tab_rows : 1)
 #define CP_BODY_Y(cat)      ((cat)->tab_count > 1 ? CP_TAB_ROWS(cat) * 22 + 4 : 0)
@@ -107,6 +117,10 @@ extern "C"
     /** Initializes one flat dialog object; the framework links the siblings. */
     void cpanel_set_object(sap_object *obj, int kind, int x, int y, int w, int h, const char *text, uintptr_t value,
                            int flags);
+
+    /** Links the flat objects after the root as its children, in their array order, for a category's own modal
+     *  dialog. */
+    void cpanel_link_children(sap_object *objects, int count);
 
     /** Runs a category's tabbed dialog until OK, Cancel or Escape. */
     void cpanel_run_category(sap_handle *h, const cpanel_category *cat);

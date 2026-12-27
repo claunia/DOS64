@@ -44,7 +44,7 @@ void cpanel_set_object(sap_object *obj, int kind, int x, int y, int w, int h, co
 }
 
 /** Links the flat objects after the root as its children, in their array order. */
-static void link_children(sap_object *objects, int count)
+void cpanel_link_children(sap_object *objects, int count)
 {
     sap_object *root = &objects[0];
 
@@ -107,7 +107,7 @@ static int build_tree(sap_handle *h, const cpanel_category *cat, int tab, sap_ob
     cpanel_set_object(&objects[count++], SAP_OBJ_BUTTON, cat->w - 88, y, 72, 22, CP_STR(CP_STR_BTN_HELP), CP_BTN_HELP,
                       SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT);
 
-    link_children(objects, count);
+    cpanel_link_children(objects, count);
     return count;
 }
 

@@ -36,15 +36,6 @@ extern "C"
 #define CP_VDM_LINE     68   ///< A list line's slot: the mark, [section], name and value, cut to fit.
 #define CP_VDM_CHOICES  32   ///< The most choices a setting offers in the change dialog.
 
-    /** The change dialog's own buttons, answered to its own sap_dialog_run loop. */
-    enum
-    {
-        CP_VDM_CMD_OK = 1,
-        CP_VDM_CMD_CANCEL,
-        CP_VDM_CMD_DEFAULT,
-        CP_VDM_CMD_WHAT
-    };
-
     /** The working settings and the dialogs' data, kept while the modal dialogs are rebuilt. Zero-initialize before
      *  use. */
     typedef struct
