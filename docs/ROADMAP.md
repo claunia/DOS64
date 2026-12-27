@@ -3133,7 +3133,8 @@ into.
       strip's fill is inset from the frame, so the strip's ends leave a margin before the side borders; the
       ViewMAX 2 captures (https://www.seasip.info/Gem/History/viewmax2.html) show the title bar running the
       full width of the dialog up to its border: the strip runs from outline to outline, and the title stands
-      in a white box on it, black on white (D442)
+      in a white box on it, black on white (D442); the user then chose the captures' own look, the strip
+      inset in the dialog's face with the title in a white box (D443)
 - [x] Dialogs paint their whole frame in the paper white of a standard window's content area: the ViewMAX 2
       captures (https://www.seasip.info/Gem/History/viewmax2.html) show the dialog's face — the area around
       the content and under the buttons — in a background of its own, different from standard windows'
