@@ -237,6 +237,11 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
     return (sap_rect){r.x * scale, r.y * scale, r.w * scale, r.h * scale};
 }
 
+/* The pointer's side of drawing, defined with the pointer below (D447). */
+static sap_surface *canvas(host_program *p);
+static void         pointer_erase(host_program *p);
+static void         present(host_program *p, const dos64_rect *area);
+
 /* ----- Lifecycle. */
 
 /** The default TrueType font's file name, in the Sapphire directory's FONTS subdirectory (D269, D444). */
@@ -766,13 +771,13 @@ static void draw_bar_strip(host_program *from)
     int sap_w = from->screen_width / scale;
 
     /* The bar strip is 18 Sapphire pixels high, as draw_menu presents. */
-    sap_draw_pattern_fill(&from->screen, (sap_rect){0, 0, sap_w, 18}, &from->theme.desktop_pattern,
+    sap_draw_pattern_fill(canvas(from), (sap_rect){0, 0, sap_w, 18}, &from->theme.desktop_pattern,
                           from->theme.desktop_fg, from->theme.desktop_bg);
 
     if(front) draw_menu(front);
 
     dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(from->screen_width - 1)};
-    dos64_video_present(&area);
+    present(from, &area);
 }
 
 /** Repaints the menu bar strip when the bar's program changes (D253). */
@@ -866,69 +871,69 @@ void host_draw_unclip(host_program *p)
 
 void host_draw_pixel(host_program *p, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_pixel(&p->screen, x, y, to_colour(r, g, b, a));
+    sap_draw_pixel(canvas(p), x, y, to_colour(r, g, b, a));
 }
 
 void host_draw_fill(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_fill(&p->screen, to_rect(x, y, w, h), to_colour(r, g, b, a));
+    sap_draw_fill(canvas(p), to_rect(x, y, w, h), to_colour(r, g, b, a));
 }
 
 void host_draw_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_hline(&p->screen, x, y, w, to_colour(r, g, b, a));
+    sap_draw_hline(canvas(p), x, y, w, to_colour(r, g, b, a));
 }
 
 void host_draw_vline(host_program *p, int x, int y, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_vline(&p->screen, x, y, height, to_colour(r, g, b, a));
+    sap_draw_vline(canvas(p), x, y, height, to_colour(r, g, b, a));
 }
 
 void host_draw_frame(host_program *p, int x, int y, int w, int h, int thickness, uint8_t r, uint8_t g, uint8_t b,
                      uint8_t a)
 {
-    sap_draw_frame(&p->screen, to_rect(x, y, w, h), thickness, to_colour(r, g, b, a));
+    sap_draw_frame(canvas(p), to_rect(x, y, w, h), thickness, to_colour(r, g, b, a));
 }
 
 void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_line(&p->screen, x0, y0, x1, y1, to_colour(r, g, b, a));
+    sap_draw_line(canvas(p), x0, y0, x1, y1, to_colour(r, g, b, a));
 }
 
 void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
                          uint8_t a)
 {
-    sap_draw_round_box(&p->screen, to_rect(x, y, w, h), radius, to_colour(r, g, b, a));
+    sap_draw_round_box(canvas(p), to_rect(x, y, w, h), radius, to_colour(r, g, b, a));
 }
 
 void host_draw_disc(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_disc(&p->screen, cx, cy, radius, to_colour(r, g, b, a));
+    sap_draw_disc(canvas(p), cx, cy, radius, to_colour(r, g, b, a));
 }
 
 void host_draw_circle(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_circle(&p->screen, cx, cy, radius, to_colour(r, g, b, a));
+    sap_draw_circle(canvas(p), cx, cy, radius, to_colour(r, g, b, a));
 }
 
 void host_draw_ellipse(host_program *p, int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_ellipse(&p->screen, to_rect(x, y, w, h), to_colour(r, g, b, a));
+    sap_draw_ellipse(canvas(p), to_rect(x, y, w, h), to_colour(r, g, b, a));
 }
 
 void host_draw_polygon(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_polygon(&p->screen, (const sap_point *)points, count, to_colour(r, g, b, a));
+    sap_draw_polygon(canvas(p), (const sap_point *)points, count, to_colour(r, g, b, a));
 }
 
 void host_draw_polyline(host_program *p, const int *points, int count, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_polyline(&p->screen, (const sap_point *)points, count, to_colour(r, g, b, a));
+    sap_draw_polyline(canvas(p), (const sap_point *)points, count, to_colour(r, g, b, a));
 }
 
 void host_draw_invert(host_program *p, int x, int y, int w, int h)
 {
-    sap_draw_invert(&p->screen, to_rect(x, y, w, h));
+    sap_draw_invert(canvas(p), to_rect(x, y, w, h));
 }
 
 void host_draw_flush(host_program *p, int x, int y, int w, int h)
@@ -1017,7 +1022,7 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
     if(dw <= 0 || dh <= 0) return;
 
     dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
-    dos64_video_present(&area);
+    present(p, &area);
 }
 
 void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, uint8_t *b, uint8_t *a)
@@ -1030,6 +1035,8 @@ void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, 
     int dx = x * scale, dy = y * scale;
 
     if(dx < 0 || dx >= p->screen_width || dy < 0 || dy >= p->screen_height) return;
+
+    pointer_erase(p);
 
     uint8_t *row = (uint8_t *)p->screen_pixels + dy * p->screen_pitch;
 
@@ -1057,7 +1064,7 @@ void host_draw_pattern_fill(host_program *p, int x, int y, int w, int h, const u
 {
     sap_pattern pat;
     memcpy(pat.rows, pattern, 8);
-    sap_draw_pattern_fill(&p->screen, to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
+    sap_draw_pattern_fill(canvas(p), to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
 }
 
 void host_draw_pattern_fill_over(host_program *p, int x, int y, int w, int h, const uint8_t *pattern, uint8_t fr,
@@ -1065,12 +1072,12 @@ void host_draw_pattern_fill_over(host_program *p, int x, int y, int w, int h, co
 {
     sap_pattern pat;
     memcpy(pat.rows, pattern, 8);
-    sap_draw_pattern_fill_over(&p->screen, to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa));
+    sap_draw_pattern_fill_over(canvas(p), to_rect(x, y, w, h), &pat, to_colour(fr, fg, fb, fa));
 }
 
 void host_draw_dotted_hline(host_program *p, int x, int y, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    sap_draw_dotted_hline(&p->screen, x, y, w, to_colour(r, g, b, a));
+    sap_draw_dotted_hline(canvas(p), x, y, w, to_colour(r, g, b, a));
 }
 
 /* ----- SVG rendering (D344). */
@@ -1079,14 +1086,14 @@ int host_draw_svg(host_program *p, const char *svg_data, int svg_size, int x, in
 {
     if(!p || !svg_data || svg_size <= 0) return -1;
 
-    return sap_svg_draw(&p->screen, svg_data, (size_t)svg_size, x, y, width, height) ? 0 : -1;
+    return sap_svg_draw(canvas(p), svg_data, (size_t)svg_size, x, y, width, height) ? 0 : -1;
 }
 
 int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, int x, int y, int width, int height)
 {
     if(!p || !png_data || png_size <= 0) return -1;
 
-    return sap_png_draw(&p->screen, png_data, (size_t)png_size, x, y, width, height) ? 0 : -1;
+    return sap_png_draw(canvas(p), png_data, (size_t)png_size, x, y, width, height) ? 0 : -1;
 }
 
 /* ----- Text. */
@@ -1105,7 +1112,7 @@ static const sap_font *find_font(host_program *p, void *font)
 int host_draw_text(host_program *p, void *font, int x, int y, const char *text, size_t length, uint8_t fr, uint8_t fg,
                    uint8_t fb, uint8_t fa, uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
-    return sap_draw_text(&p->screen, find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
+    return sap_draw_text(canvas(p), find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
                          to_colour(br, bg, bb, ba));
 }
 
@@ -1119,7 +1126,7 @@ int host_draw_text_ex(host_program *p, void *font, int x, int y, const char *tex
                       const void *attr)
 {
     /* The program's sap_text_attr, read in its memory (D403); it mirrors the host's own field for field. */
-    return sap_draw_text_ex(&p->screen, find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
+    return sap_draw_text_ex(canvas(p), find_font(p, font), x, y, text, length, to_colour(fr, fg, fb, fa),
                             to_colour(br, bg, bb, ba), (const sap_text_attr *)attr);
 }
 
@@ -1161,6 +1168,7 @@ void host_draw_bitmap_free(host_program *p, void *b)
 
 void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh)
 {
+    pointer_erase(p);
     sap_draw_copy(&p->screen, to_rect(rx, ry, rw, rh), x, y);
 }
 
@@ -1189,7 +1197,7 @@ void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, u
 
                 if(px_rgba[3] == 0) continue;
 
-                sap_draw_pixel(&p->screen, x + px, y + py,
+                sap_draw_pixel(canvas(p), x + px, y + py,
                                (sap_colour){px_rgba[0], px_rgba[1], px_rgba[2], px_rgba[3]});
             }
         return;
@@ -1199,9 +1207,10 @@ void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, u
 }
 
 /* ----- The mouse pointer (D066). In a native mode the kernel leaves the cursor to the program drawing the
- * display itself, so the host draws it over everything and puts back what it covered when it moves. The put-back
- * only touches pixels that still hold the host's own ink, so a draw that covered the pointer in between keeps
- * its pixels and nothing stale is written back over them. */
+ * display itself, so the host draws it over everything and puts back what it covered when it moves. Nothing is
+ * drawn over or under the pointer while it shows (D447): every drawing call takes the screen from canvas(), which
+ * takes the pointer off first when it is in the way, and present() puts it back over what was drawn. So what the
+ * pointer covered is always what is saved, and putting it back leaves no trace. */
 
 #define POINTER_ROWS 16      ///< The cursor masks are 16 rows of 16 bits.
 #define POINTER_MAX_SCALE 4  ///< main.c clamps the scale to 1 to 4.
@@ -1209,6 +1218,7 @@ void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, u
 static struct
 {
     bool     drawn;      ///< The pointer's ink is in the display now.
+    bool     placed;     ///< The mouse's position is known, so the pointer has a place.
     int32_t  x, y;       ///< Its top left corner, in display pixels.
     int32_t  mx, my;     ///< The last mouse position refreshed, in display pixels.
     int      scale, bpp; ///< The display pixels a mask pixel covers, and the bytes a display pixel takes.
@@ -1218,7 +1228,6 @@ static struct
     int      custom_hot_x, custom_hot_y;     ///< Its hot spot, in mask pixels.
     host_program *owner; ///< The program that chose the cursor, to put the arrow back when it ends (D410).
     uint32_t saved[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE]; ///< What was under the ink.
-    uint32_t ink[POINTER_ROWS * POINTER_MAX_SCALE * POINTER_ROWS * POINTER_MAX_SCALE];   ///< What the host wrote.
 } pointer;
 
 /** Reads the display pixel at @p x, @p y, raw, in the surface's format. */
@@ -1237,7 +1246,7 @@ static void pointer_write(host_program *p, int x, int y, uint32_t v)
     else *at = (uint8_t)v;
 }
 
-/** Takes the pointer's ink off the display, but only where it is still the host's own. */
+/** Takes the pointer off the display, putting back what it covered. */
 static void pointer_erase(host_program *p)
 {
     if(!pointer.drawn) return;
@@ -1256,13 +1265,28 @@ static void pointer_erase(host_program *p)
 
             if(dx < 0 || dx >= p->screen.width) continue;
 
-            int i = y * w + x;
-
-            if(pointer_read(p, dx, dy) == pointer.ink[i]) pointer_write(p, dx, dy, pointer.saved[i]);
+            pointer_write(p, dx, dy, pointer.saved[y * w + x]);
         }
     }
 
     pointer.drawn = false;
+}
+
+/** The screen of @p p to draw on, its clip set already: the pointer is taken off it first when it is inside the
+ *  clip, and present() puts it back (D447). */
+static sap_surface *canvas(host_program *p)
+{
+    if(pointer.drawn)
+    {
+        int      side = POINTER_ROWS * pointer.scale;
+        sap_rect clip = to_display_rect(p, p->screen.clip);
+
+        if(pointer.x < clip.x + clip.w && clip.x < pointer.x + side && pointer.y < clip.y + clip.h &&
+           clip.y < pointer.y + side)
+            pointer_erase(p);
+    }
+
+    return &p->screen;
 }
 
 /** The arrow's masks, as ViewMAX's with the fill black and the outline white: 16 rows of the screen mask, then
@@ -1366,7 +1390,6 @@ static void pointer_draw(host_program *p)
                     if(flip) v = clear ? white : v ^ rgb;
 
                     pointer.saved[i] = base;
-                    pointer.ink[i]   = v;
                     pointer_write(p, dx, dy, v);
                 }
         }
@@ -1374,12 +1397,28 @@ static void pointer_draw(host_program *p)
     pointer.drawn = true;
 }
 
+/** Shows @p area of what was drawn, in display pixels, with the pointer over it again when drawing took it off. */
+static void present(host_program *p, const dos64_rect *area)
+{
+    if(pointer.placed && !pointer.drawn) pointer_draw(p);
+
+    dos64_video_present(area);
+}
+
 void host_pointer_refresh(host_program *p, int mx, int my)
 {
-    pointer.mx = mx;
-    pointer.my = my;
+    dos64_mouse_cursor cur;
+
+    /* Still where it was drawn: nothing to do, as whatever drew over it took it off. */
+    if(pointer.drawn && pointer.mx == mx && pointer.my == my && dos64_mouse_get_cursor(&cur) >= 0 && cur.shown >= 0)
+        return;
 
     pointer_erase(p);
+
+    pointer.mx     = mx;
+    pointer.my     = my;
+    pointer.placed = true;
+
     pointer_draw(p);
 }
 
@@ -1464,6 +1503,7 @@ void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h)
 
     if(!s) return;
 
+    pointer_erase(p);
     sap_draw_restore(&p->screen, to_display_rect(p, to_rect(x, y, w, h)), s->pixels, s->bytes_per_pixel);
 }
 
@@ -1564,7 +1604,7 @@ static void draw_menu(host_program *p)
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int sap_w = p->screen_width / scale;
 
-    sap_menu_bar_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
+    sap_menu_bar_draw(canvas(p), &p->default_font, &p->theme, (sap_object *)p->menu_tree, sap_w, p->open_menu);
 
     if(p->open_menu >= 0)
     {
@@ -1578,13 +1618,13 @@ static void draw_menu(host_program *p)
             p->menu_save_rect = r;
         }
 
-        sap_menu_pulldown_draw(&p->screen, &p->default_font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
+        sap_menu_pulldown_draw(canvas(p), &p->default_font, &p->theme, (sap_object *)p->menu_tree, p->open_menu,
                                sap_w, p->menu_selected);
     }
 
     /* The menu bar is 18 Sapphire pixels high; presents the display pixels. */
     dos64_rect area = {0, 0, (uint16_t)(18 * scale - 1), (uint16_t)(p->screen_width - 1)};
-    dos64_video_present(&area);
+    present(p, &area);
 }
 
 /** Queues a menu pick for the program (D404). */
@@ -2196,9 +2236,9 @@ static void draw_window(host_program *p, sap_window *w, bool active)
     {
         /* The drop shadow first, over what is beneath (D435); plain windows are desktop icons, cast none. */
         if(!sap_window_is_plain(w))
-            sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
+            sap_draw_shadow(canvas(p), sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
 
-        sap_window_draw(&p->screen, w, &p->default_font, &p->theme, active);
+        sap_window_draw(canvas(p), w, &p->default_font, &p->theme, active);
         return;
     }
 
@@ -2207,16 +2247,16 @@ static void draw_window(host_program *p, sap_window *w, bool active)
     for(struct min_icon *mi = min_icons; mi; mi = mi->next)
         if(mi->w == w && mi->img)
         {
-            sap_draw_image(&p->screen, mi->img, r.x, r.y);
+            sap_draw_image(canvas(p), mi->img, r.x, r.y);
             return;
         }
 
     /* No icon of its own: a small window pictogram, a frame with a title strip. */
-    sap_draw_pattern_fill(&p->screen, r, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
-    sap_draw_frame(&p->screen, r, 1, p->theme.text);
-    sap_draw_pattern_fill(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, &p->theme.title_pattern,
+    sap_draw_pattern_fill(canvas(p), r, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
+    sap_draw_frame(canvas(p), r, 1, p->theme.text);
+    sap_draw_pattern_fill(canvas(p), (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, &p->theme.title_pattern,
                           p->theme.title_fg, p->theme.title_bg);
-    sap_draw_frame(&p->screen, (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
+    sap_draw_frame(canvas(p), (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
 }
 
 /** Draws the desktop: the background pattern, then every visible window from back to front (D402).
@@ -2233,7 +2273,7 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
                           p->screen_height / (p->screen.scale > 1 ? p->screen.scale : 1)};
 
     /* The desktop background. */
-    sap_draw_pattern_fill(&p->screen, desk, &p->theme.desktop_pattern, p->theme.desktop_fg, p->theme.desktop_bg);
+    sap_draw_pattern_fill(canvas(p), desk, &p->theme.desktop_pattern, p->theme.desktop_fg, p->theme.desktop_bg);
 
     /* The windows, from the bottom of the z-order up, so that the top ones overwrite. */
     int count = 0;
@@ -2276,20 +2316,20 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
         {
             sap_rect wr = sap_window_rect(dragged);
             sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
-            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
-            sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
+            sap_draw_shadow(canvas(p), sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
+            sap_window_draw(canvas(p), dragged, &p->default_font, &trans, true);
             sap_window_move(dragged, wr.x, wr.y);
         }
         else
         {
-            sap_draw_shadow(&p->screen, sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
-            sap_window_draw(&p->screen, dragged, &p->default_font, &trans, true);
+            sap_draw_shadow(canvas(p), sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
+            sap_window_draw(canvas(p), dragged, &p->default_font, &trans, true);
         }
     }
 
     /* Presents the whole screen. */
     dos64_rect area = {0, 0, (uint16_t)(p->screen_height - 1), (uint16_t)(p->screen_width - 1)};
-    dos64_video_present(&area);
+    present(p, &area);
 
     /* The repaint covered every window's content area with the background and the frames, so every program
      * redraws what is its own (D253): one coalesced redraw a program, the whole screen. */
@@ -2358,8 +2398,8 @@ static void drag_render(host_program *p)
     sap_theme trans = translucent_theme(&p->theme);
 
     sap_window_move(w, foot.x, foot.y);
-    sap_draw_shadow(&p->screen, sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
-    sap_window_draw(&p->screen, w, &p->default_font, &trans, true);
+    sap_draw_shadow(canvas(p), sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
+    sap_window_draw(canvas(p), w, &p->default_font, &trans, true);
     sap_window_move(w, wr.x, wr.y);
 
     p->screen.clip = clip;
@@ -2376,7 +2416,7 @@ static void drag_render(host_program *p)
     if(dw > 0 && dh > 0)
     {
         dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
-        dos64_video_present(&area);
+        present(p, &area);
     }
 
     /* The bar strip is the host's territory: put it back when the drag reached it. */
@@ -2993,14 +3033,14 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
      * and left read as a gap between the outline and the title strip, so those edges are just the outline
      * (D435). The save dialog_run took covers the shadow: its rect margins the frame by 4 pixels, exactly
      * SAP_SHADOW's reach. The face is the theme's, the dithered background ViewMAX 2 gives a dialog (D441). */
-    sap_draw_shadow(&p->screen, frame, SAP_SHADOW, SAP_BLACK);
-    sap_draw_pattern_fill(&p->screen, frame, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
-    sap_draw_frame(&p->screen, frame, 1, p->theme.text);
-    sap_draw_fill(&p->screen,
+    sap_draw_shadow(canvas(p), frame, SAP_SHADOW, SAP_BLACK);
+    sap_draw_pattern_fill(canvas(p), frame, &p->theme.face_pattern, p->theme.face_fg, p->theme.face_bg);
+    sap_draw_frame(canvas(p), frame, 1, p->theme.text);
+    sap_draw_fill(canvas(p),
                   (sap_rect){frame.x + 1, frame.y + frame.h - SAP_WIN_BORDER_BR, frame.w - 2,
                              SAP_WIN_BORDER_BR - 1},
                   p->theme.shadow);
-    sap_draw_fill(&p->screen,
+    sap_draw_fill(canvas(p),
                   (sap_rect){frame.x + frame.w - SAP_WIN_BORDER_BR, frame.y + 1, SAP_WIN_BORDER_BR - 1,
                              frame.h - 2},
                   p->theme.shadow);
@@ -3025,25 +3065,25 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
         if(box_w > inside.w - 8) box_w = inside.w - 8;
         if(box_w < 0) box_w = 0;
 
-        sap_draw_pattern_fill(&p->screen, inside, &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
-        sap_draw_frame(&p->screen, l.strip, 1, p->theme.text);
-        sap_draw_fill(&p->screen, (sap_rect){frame.x + (frame.w - box_w) / 2, inside.y, box_w, inside.h},
+        sap_draw_pattern_fill(canvas(p), inside, &p->theme.title_pattern, p->theme.title_fg, p->theme.title_bg);
+        sap_draw_frame(canvas(p), l.strip, 1, p->theme.text);
+        sap_draw_fill(canvas(p), (sap_rect){frame.x + (frame.w - box_w) / 2, inside.y, box_w, inside.h},
                       p->theme.paper);
-        sap_draw_text(&p->screen, &p->default_font, tx, inside.y + (inside.h - p->default_font.height) / 2, text, n,
+        sap_draw_text(canvas(p), &p->default_font, tx, inside.y + (inside.h - p->default_font.height) / 2, text, n,
                       p->theme.text, (sap_colour){0, 0, 0, 0});
     }
 
     /* The white panel the controls stand in, inset in the face, in a black outline, casting its shadow on
      * the face when there is the room (D441). */
-    if(l.shadow) sap_draw_shadow(&p->screen, l.panel, SAP_SHADOW, SAP_BLACK);
+    if(l.shadow) sap_draw_shadow(canvas(p), l.panel, SAP_SHADOW, SAP_BLACK);
 
-    sap_draw_fill(&p->screen, l.panel, p->theme.paper);
-    sap_draw_frame(&p->screen, l.panel, 1, p->theme.text);
+    sap_draw_fill(canvas(p), l.panel, p->theme.paper);
+    sap_draw_frame(canvas(p), l.panel, 1, p->theme.text);
 
     /* The children draw from the layout's origin, the bottom row of buttons as much lower as the layout
      * says (D402, D441). */
     for(sap_object *c = tree->child; c; c = c->next)
-        sap_tree_draw(&p->screen, &p->default_font, &p->theme, c, l.ox, l.oy + (dialog_in_row(&l, c) ? l.row_dy : 0));
+        sap_tree_draw(canvas(p), &p->default_font, &p->theme, c, l.ox, l.oy + (dialog_in_row(&l, c) ? l.row_dy : 0));
 
     for(sap_object *c = tree->child; c; c = c->next)
         run_paint_callbacks(p, c, l.ox, l.oy + (dialog_in_row(&l, c) ? l.row_dy : 0));
@@ -3053,7 +3093,7 @@ static sap_rect dialog_draw(host_program *p, sap_object *tree)
     dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
                        (uint16_t)(display_outer.y + display_outer.h - 1),
                        (uint16_t)(display_outer.x + display_outer.w - 1)};
-    dos64_video_present(&area);
+    present(p, &area);
 
     return outer;
 }
@@ -3338,12 +3378,15 @@ static int dialog_run(host_program *p, sap_object *tree)
     }
 
     if(saved)
+    {
+        pointer_erase(p);
         sap_draw_restore(&p->screen, display_outer, p->saved, bpp);
+    }
 
     dos64_rect area = {(uint16_t)display_outer.y, (uint16_t)display_outer.x,
                        (uint16_t)(display_outer.y + display_outer.h - 1),
                        (uint16_t)(display_outer.x + display_outer.w - 1)};
-    dos64_video_present(&area);
+    present(p, &area);
 
     p->modal_depth--;
 
@@ -3841,7 +3884,7 @@ static void alert_decor_draw(host_program *p, sap_rect origin, void *ctx)
     int x = origin.x + d->x;
     int y = origin.y + d->y;
 
-    alert_draw_icon(&p->screen, &p->default_font, d->icon, x, y, d->size);
+    alert_draw_icon(canvas(p), &p->default_font, d->icon, x, y, d->size);
 }
 
 int host_dialog_alert(host_program *p, int icon, const char *text, const char *buttons, int default_button)

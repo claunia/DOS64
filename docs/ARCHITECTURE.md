@@ -14046,3 +14046,14 @@ names the damaged window, and MAXVIEW answers it by redrawing only that window. 
 draws with the damaged window as the draw window and can only damage windows above it, so every repair
 climbs the z-order and the chain ends at the top window, whose flush damages nothing. Redraws that name no
 window still ask for the whole surface, and a redraw coalesces only with one naming the same window.
+
+### D447: Nothing is drawn over the pointer: drawing takes it off first
+
+2026-12-28. The host drew the pointer over the display and, to move it, put back the saved pixels wherever the
+pointer's own ink was still there, taking any other colour for something drawn since. A program that drew over
+the pointer in the ink's colour, white paper over the white outline or black text over the black fill, was
+taken for the pointer: the pixels saved from what was there before, often another window, came back as a ghost
+of the pointer. The ink's colour says nothing about who wrote it, so the guess is gone. Every drawing call
+takes the screen through one function, which takes the pointer off when it lies inside the clip, and showing
+what was drawn puts it back over the new picture. A poll of the mouse no longer draws the pointer again when
+nothing moved it.

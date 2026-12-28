@@ -3160,7 +3160,7 @@ into.
       arrives only via the queued redraw, so until the program processes it the window shows its frame
       only ("totally transparent"). Check the drag-start sequence still delivers the content redraw
       promptly after the D446 per-window repair scoping.
-- [ ] The mouse cursor leaves a ghost whose color depends on the color of the window element behind the
+- [x] The mouse cursor leaves a ghost whose color depends on the color of the window element behind the
       current window
       Details: pointer_draw (host.c) computes each cursor pixel's ink from the background — the screen
       mask clears to black and the cursor mask inverts the pixel — so the outline colour follows what is
@@ -3168,6 +3168,8 @@ into.
       background changed between draw and erase the comparison fails and the inverted pixel is left
       behind: a ghost coloured by the background. Masks: arrow_masks, hand_masks, forbidden_masks,
       stop_masks (host.c).
+      Fixed: drawing takes the pointer off the display before it writes under it, instead of guessing from the
+      colours afterwards what was drawn over it (D447).
 - [x] Closing the calculator has given an exception: page fault at 10115f2cf (error 6, address
       1015cf010) in MAXVIEW.APP, offset 1e2cf
       Details: verified by objdump on the staged MAXVIEW.APP (PE32+): offset 0x1e2cf lies inside
