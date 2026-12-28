@@ -311,7 +311,7 @@ BEGIN
     TEXT 16,138,0,16,"F5"
     TEXT 208,138,0,16,"read the window's folder again"
     TEXT 16,154,0,16,"Alt+F4"
-    TEXT 208,154,0,16,"go back to the folder it was in"
+    TEXT 208,154,0,16,"close the window"
     TEXT 16,170,0,16,"Alt+F5"
     TEXT 208,170,0,16,"make the window fill the desktop,"
     TEXT 16,186,0,16,""
