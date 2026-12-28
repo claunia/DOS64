@@ -1021,6 +1021,10 @@ static void show_contents(view *v)
 
         snprintf(info, sizeof(info), MV_STR(MV_STR_VIEW_STATUS_FMT), lines, bytes, hex ? MV_STR(MV_STR_VIEW_HEX_NOTE) : "");
 
+        /* The information line first: it takes its room from the content area, and a page laid out before it was
+         *  there drew its first line over it. */
+        sap_window_set_info(sh, win, info);
+
         /* The content area in desktop coordinates, and the text's page in it. */
         sap_rect c    = sap_window_content(sh, win);
         sap_rect area = {wr.x + c.x, wr.y + c.y, c.w, c.h};
@@ -1029,7 +1033,6 @@ static void show_contents(view *v)
         if(rows < 1) rows = 1;
         if(columns < 1) columns = 1;
 
-        sap_window_set_info(sh, win, info);
         sap_window_set_vscroll(sh, win, (sap_scroll){(int)total, rows, top});
         sap_window_set_hscroll(sh, win, (sap_scroll){hex ? 78 : 256, columns, left});
 
