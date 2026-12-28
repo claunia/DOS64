@@ -374,8 +374,10 @@ TEST_F(VdmTest, ChangeBeginInitializesTheChoiceList)
     EXPECT_EQ(objs[6].value, (uintptr_t)CP_DLG_CANCEL);  // Cancel before OK, as ViewMAX 2 orders them (D433).
     EXPECT_EQ(objs[7].value, (uintptr_t)CP_DLG_OK);
 
-    // The button row is right-aligned: OK ends 8 pixels from the box's right edge (D433).
-    EXPECT_EQ(objs[7].x + objs[7].w, 480 - 16);
+    // The button row is right-aligned (D433): OK ends with the choice list above it, at 460, which keeps the
+    // standard margin to the frame's bezel (D437).
+    EXPECT_EQ(objs[7].x + objs[7].w, objs[3].x + objs[3].w);
+    EXPECT_EQ(objs[7].x + objs[7].w, 460);
     EXPECT_EQ(objs[6].x + objs[6].w + 8, objs[7].x);
 
     // The choice list's text is the choices' values joined with \n.
