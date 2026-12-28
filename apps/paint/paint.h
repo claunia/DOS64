@@ -131,9 +131,21 @@ extern "C"
 #define PT_INK_CELL_H  8
 #define PT_INK_GAP     2
 #define PT_WIDTH_MIN   1
-#define PT_WIDTH_MAX   8
+#define PT_WIDTH_MAX   41 /* GEM Paint's slider runs to 41, read out under the track */
 #define PT_SLIDER_W    96
 #define PT_SLIDER_H    84
+
+/* The brush's default tip, as the original's Brush Shape dialog opens with it selected: a solid
+ * rectangle whose top left sits at the pointer. The eraser stamps the same shape in white. */
+#define PT_TIP_W 14
+#define PT_TIP_H 12
+
+/* The text tool's faces and sizes, as the Typeface menu offers them; 8 and 16 point are greyed
+ * out in the original and stay disabled here. */
+#define PT_FACE_SYSTEM 0
+#define PT_FACE_SWISS  1
+#define PT_FACE_DUTCH  2
+#define PT_SIZE_COUNT  8
 
     /* The right panel: the pattern preview, its name and the fill patterns. */
 #define PT_PANEL_R_W   140

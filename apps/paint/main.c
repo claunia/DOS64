@@ -20,13 +20,21 @@
  * @file main.c
  * @brief PAINT.APP, Sapphire Paint: a clean-room recreation of GEM Paint 2.01.
  *
- * The second increment: the picture canvas and the .IMG pictures (D465). Each picture lives in its own
+ * The second and third increments: the picture canvas and the .IMG pictures (D465), and the tools'
+ * drawing (D466). Each picture lives in its own
  * document window with its own panels, as the original gives every picture window its own tool palette,
  * inks and patterns; the one menu bar acts on the active (topped) document. File's New, Open..., Close,
  * Save, Save as... and Abandon load and save pictures byte-compatible with GEM Paint 2.01's .IMG
  * format, mono and four-plane (img.c): Open... through the host's file selector, Save as... through a
  * small dialog of our own, because the host's selector only chooses files that exist and so cannot
- * name a new one. The tools' drawing comes in the next increments. Built as CPANEL is (D409): the host
+ * name a new one. The tools follow what GEM Paint 2.01 does, observed in the MS-DOS VM: the pencil
+ * and the line draw in the ink with the width setting's thickness, the brush stamps its tip in the
+ * pattern, the shapes fill with the pattern, the faucet floods the contiguous region with the
+ * pattern, the airbrush sprays pattern dots while dragging, the eraser stamps white with the tip,
+ * the marquee selects a dashed rectangle the Selection menu's Clear, Complement and Flip operations
+ * work on, and the text tool types live at a caret in the ink and the Typeface and Typestyle menus'
+ * face, size and style. The pure drawing lives in tools.c; this file wires the events, the overlays
+ * and the menus to it. Built as CPANEL is (D409): the host
  * draws the desktop, the window frames and the menus; the program draws its panels and canvases on
  * redraw events. An additional program in \APPS\PAINT with its own package (D247), not part of the
  * base system.
@@ -35,12 +43,14 @@
 #include "paint.h"
 
 #include "img.h"
+#include "tools.h"
 
 #include <dos64.h>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include <sapphire/selector.h>
 
@@ -177,6 +187,42 @@ static sap_object *close_item;
 static sap_object *save_item;
 static sap_object *save_as_item;
 static sap_object *abandon_item;
+static sap_object *undo_item;
+static sap_object *clear_item, *complement_item, *flip_h_item, *flip_v_item;
+static sap_object *face_items[3];                 /* System, Swiss, Dutch */
+static sap_object *size_items[PT_SIZE_COUNT];      /* the sizes pt_sizes[] offers */
+static sap_object *style_items[4];                /* Normal, Bold, Italic, Underline */
+static sap_object *justify_items[3];              /* Left, Center, Right */
+
+/* The Typeface menu's size commands mapped to pt_sizes[] indices; -1 for the two the original
+ * greys out. */
+static int size_command_index(int cmd)
+{
+    switch(cmd)
+    {
+        case PT_CMD_SIZE_7PT:  return 0;
+        case PT_CMD_SIZE_10PT: return 1;
+        case PT_CMD_SIZE_14PT: return 2;
+        case PT_CMD_SIZE_18PT: return 3;
+        case PT_CMD_SIZE_20PT: return 4;
+        case PT_CMD_SIZE_28PT: return 5;
+        case PT_CMD_SIZE_36PT: return 6;
+        case PT_CMD_SIZE_72PT: return 7;
+        default:               return -1;
+    }
+}
+
+/* The Typestyle menu's style commands mapped to their SAP_TEXT_* effect bit; Normal is none. */
+static unsigned style_command_effects(int cmd)
+{
+    switch(cmd)
+    {
+        case PT_CMD_STYLE_BOLD:      return SAP_TEXT_BOLD;
+        case PT_CMD_STYLE_ITALIC:    return SAP_TEXT_ITALIC;
+        case PT_CMD_STYLE_UNDERLINE: return SAP_TEXT_UNDERLINED;
+        default:                     return 0;
+    }
+}
 
 static sap_object *new_object(void)
 {
@@ -237,12 +283,36 @@ static void build_menu(sap_handle *h)
                 o->state = it->state;
                 o->key   = it->key;
 
-                if(it->command == PT_CMD_GRID_ON) grid_item = o;
-                if(it->command == PT_CMD_TRANSPARENT_ON) transparent_item = o;
-                if(it->command == PT_CMD_CLOSE) close_item = o;
-                if(it->command == PT_CMD_SAVE) save_item = o;
-                if(it->command == PT_CMD_SAVE_AS) save_as_item = o;
-                if(it->command == PT_CMD_ABANDON) abandon_item = o;
+                switch(it->command)
+                {
+                    case PT_CMD_GRID_ON: grid_item = o; break;
+                    case PT_CMD_TRANSPARENT_ON: transparent_item = o; break;
+                    case PT_CMD_CLOSE: close_item = o; break;
+                    case PT_CMD_SAVE: save_item = o; break;
+                    case PT_CMD_SAVE_AS: save_as_item = o; break;
+                    case PT_CMD_ABANDON: abandon_item = o; break;
+                    case PT_CMD_UNDO: undo_item = o; break;
+                    case PT_CMD_CLEAR: clear_item = o; break;
+                    case PT_CMD_COMPLEMENT: complement_item = o; break;
+                    case PT_CMD_FLIP_H: flip_h_item = o; break;
+                    case PT_CMD_FLIP_V: flip_v_item = o; break;
+                    case PT_CMD_TYPEFACE_SYSTEM: face_items[0] = o; break;
+                    case PT_CMD_TYPEFACE_SWISS: face_items[1] = o; break;
+                    case PT_CMD_TYPEFACE_DUTCH: face_items[2] = o; break;
+                    case PT_CMD_STYLE_NORMAL: style_items[0] = o; break;
+                    case PT_CMD_STYLE_BOLD: style_items[1] = o; break;
+                    case PT_CMD_STYLE_ITALIC: style_items[2] = o; break;
+                    case PT_CMD_STYLE_UNDERLINE: style_items[3] = o; break;
+                    case PT_CMD_STYLE_LEFT: justify_items[0] = o; break;
+                    case PT_CMD_STYLE_CENTER: justify_items[1] = o; break;
+                    case PT_CMD_STYLE_RIGHT: justify_items[2] = o; break;
+                    default:
+                    {
+                        int si = size_command_index(it->command);
+                        if(si >= 0) size_items[si] = o;
+                        break;
+                    }
+                }
             }
 
             append_child(pulldown, o);
@@ -275,10 +345,131 @@ typedef struct
     int  selected_pattern;
     int  line_width;
     bool grid_on;
+    bool transparent;
+    /* The tool's drag, in picture coordinates: where the press started, the previous and the
+     * current point, and the freeform's collected points. */
+    bool dragging;
+    int  anchor_x, anchor_y;
+    int  last_x, last_y;
+    int  cur_x, cur_y;
+    int  ff_x[256], ff_y[256], ff_n;
+    /* The marquee's selection, in picture coordinates; it persists until a new drag. */
+    bool has_selection;
+    int  sel_x0, sel_y0, sel_x1, sel_y1;
+    /* The text session: the caret's line starts and the typed text, newlines between lines. The
+     * text is drawn live over the canvas and plots into the picture when the session ends. */
+    bool text_active;
+    int  text_x, text_y;      /* the session's first caret, in picture coordinates */
+    int  caret_x, caret_y;    /* the caret now */
+    char text_buf[512];
+    int  text_len;
+    /* The text's face, size and style, per window as the panels are. */
+    int      face;            /* PT_FACE_* */
+    int      size_idx;        /* index into pt_sizes[] */
+    unsigned effects;         /* SAP_TEXT_* bits */
+    int      justify;         /* 0 left, 1 center, 2 right */
+    /* The undo snapshot: the picture's pixels before the last operation. */
+    uint8_t *undo;
+    int      undo_w, undo_h;
 } pt_doc;
 
 static pt_doc docs[PT_MAX_DOCS];
 static int    active = -1; /* the document the menus act on */
+
+/* The Typeface menu's sizes, in the menu's order; 8 and 16 point are greyed out in the original
+ * and are not here. */
+static const int pt_sizes[PT_SIZE_COUNT] = {7, 10, 14, 18, 20, 28, 36, 72};
+
+/* The fonts the text tool has loaded, by file name, shared by the documents (a font belongs to
+ * the handle, not to a window). */
+#define PT_FONT_CACHE 16
+static sap_font *font_cache[PT_FONT_CACHE];
+static char      font_names[PT_FONT_CACHE][32];
+static int       font_count;
+
+/* The pointer's shapes for the canvas, as 16 rows of screen mask then 16 of cursor mask (D410):
+ * a set screen bit with a clear cursor bit shows what is underneath, a clear screen bit paints
+ * black, and a set cursor bit flips the pixel to white or inverts it — so an inverting shape
+ * (screen bits all set, cursor bits on the shape) shows on any background. */
+static const uint16_t crosshair_masks[32] = {
+    0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+    0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+    0x0000, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x7FFE,
+    0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0000
+};
+
+/* The airbrush's pointer: a ring of inverting dots around the hot spot, as the original's
+ * scattered-dot cursor shows the spray's reach. */
+static const uint16_t spray_masks[32] = {
+    0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+    0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+    0x0000, 0x0540, 0x1010, 0x2008, 0x4004, 0x4004, 0x2008, 0x4004,
+    0x2008, 0x4004, 0x4004, 0x2008, 0x1010, 0x0540, 0x0000, 0x0000
+};
+
+/* The brush's and the eraser's pointer: the tip's outline, inverting, with the hot spot at its
+ * top left, as the original anchors the tip there. Built once at start-up. */
+static uint16_t tip_masks[32];
+
+/* The pointer the host shows now, so it is only changed when the context changes. */
+static int pointer_now = -1;
+
+enum
+{
+    PT_CURSOR_ARROW = 0,
+    PT_CURSOR_CROSSHAIR,
+    PT_CURSOR_SPRAY,
+    PT_CURSOR_TIP
+};
+
+static void build_tip_masks(void)
+{
+    memset(tip_masks, 0, sizeof(tip_masks));
+    for(int r = 0; r < 16; r++)
+        tip_masks[r] = 0xFFFF; /* the screen mask: everything shows or inverts */
+
+    for(int c = 0; c < PT_TIP_W && c < 16; c++)
+    {
+        uint16_t bit = (uint16_t)(0x8000 >> c);
+        tip_masks[16 + 0] |= bit;          /* the top edge */
+        tip_masks[16 + PT_TIP_H - 1] |= bit; /* the bottom edge */
+    }
+    for(int r = 1; r < PT_TIP_H - 1 && r < 16; r++)
+    {
+        tip_masks[16 + r] |= 0x8000;                        /* the left edge */
+        tip_masks[16 + r] |= (uint16_t)(0x8000 >> (PT_TIP_W - 1)); /* the right edge */
+    }
+}
+
+/* Sets the pointer to the context's shape, only when it changes: over the canvas the drawing
+ * tools get their own pointers, everywhere else the arrow. */
+static void update_pointer(sap_handle *h, pt_doc *d, bool in_canvas)
+{
+    int want = PT_CURSOR_ARROW;
+
+    if(in_canvas && d)
+    {
+        switch(d->selected_tool)
+        {
+            case PT_TOOL_BRUSH:
+            case PT_TOOL_ERASER: want = PT_CURSOR_TIP; break;
+            case PT_TOOL_AIRBRUSH: want = PT_CURSOR_SPRAY; break;
+            case PT_TOOL_MICROSCOPE: want = PT_CURSOR_ARROW; break;
+            default: want = PT_CURSOR_CROSSHAIR; break;
+        }
+    }
+
+    if(want == pointer_now) return;
+    pointer_now = want;
+
+    switch(want)
+    {
+        case PT_CURSOR_CROSSHAIR: sap_pointer_custom(h, 7, 7, crosshair_masks); break;
+        case PT_CURSOR_SPRAY: sap_pointer_custom(h, 7, 7, spray_masks); break;
+        case PT_CURSOR_TIP: sap_pointer_custom(h, 0, 0, tip_masks); break;
+        default: sap_pointer_shape(h, SAP_POINTER_ARROW); break;
+    }
+}
 
 static sap_surface *the_screen;
 
@@ -863,6 +1054,87 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
     }
 }
 
+/* The text session's live overlay, drawn by draw_canvas() and defined below with the tools: the
+ * context carries the canvas's view and the caret's position, which each line leaves at its end. */
+typedef struct
+{
+    sap_rect view;
+    int      caret_x, caret_y; /* in picture coordinates */
+    bool     have_caret;
+} pt_overlay_ctx;
+
+static void text_lines(sap_handle *h, pt_doc *d,
+                       void (*fn)(sap_handle *, pt_doc *, const char *, int, int, int, void *),
+                       void *ctx);
+static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx);
+static sap_font *doc_font(sap_handle *h, pt_doc *d);
+
+/* A pixel of an overlay, only inside the canvas's view, so a drag that leaves the canvas (the
+ * host captures the mouse) never paints over the panels. */
+static void view_pixel(sap_handle *h, sap_rect view, int x, int y, sap_colour ink)
+{
+    if(sap_rect_contains(view, x, y)) sap_draw_pixel(h, the_screen, x, y, ink);
+}
+
+/* A line clipped to the canvas's view, for the rubber bands. */
+static void view_line(sap_handle *h, sap_rect view, int x0, int y0, int x1, int y1, sap_colour ink)
+{
+    int dx  = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx  = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+
+    for(;;)
+    {
+        view_pixel(h, view, x0, y0, ink);
+        if(x0 == x1 && y0 == y1) break;
+
+        int e2 = 2 * err;
+        if(e2 > -dy) { err -= dy; x0 += sx; }
+        if(e2 < dx)  { err += dx; y0 += sy; }
+    }
+}
+
+/* A rectangle's outline clipped to the view. */
+static void view_rect(sap_handle *h, sap_rect view, int x0, int y0, int x1, int y1, sap_colour ink)
+{
+    if(x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if(y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+
+    view_line(h, view, x0, y0, x1, y0, ink);
+    view_line(h, view, x0, y1, x1, y1, ink);
+    view_line(h, view, x0, y0, x0, y1, ink);
+    view_line(h, view, x1, y0, x1, y1, ink);
+}
+
+/* A pixel of an overlay, inverted, only inside the canvas's view: the marquee's and the
+ * selection's dashes invert so they show on any picture, as GEM Paint's marching ants do. */
+static void view_invert_pixel(sap_handle *h, sap_rect view, int x, int y)
+{
+    if(sap_rect_contains(view, x, y)) sap_draw_invert(h, the_screen, (sap_rect){x, y, 1, 1});
+}
+
+/* A dashed rectangle clipped to the view, for the marquee's rubber band and the selection, as
+ * GEM Paint draws them: three pixels on, three off. */
+static void view_dashed_rect(sap_handle *h, sap_rect view, int x0, int y0, int x1, int y1)
+{
+    if(x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if(y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+
+    for(int x = x0; x <= x1; x++)
+        if(((x - x0) % 6) < 3)
+        {
+            view_invert_pixel(h, view, x, y0);
+            view_invert_pixel(h, view, x, y1);
+        }
+
+    for(int y = y0; y <= y1; y++)
+        if(((y - y0) % 6) < 3)
+        {
+            view_invert_pixel(h, view, x0, y);
+            view_invert_pixel(h, view, x1, y);
+        }
+}
+
 /* The canvas: the picture at one screen pixel per picture pixel, scrolled, inside the canvas's frame,
  * with the grid's dots over it when Grid On is checked. Runs of equal pixels go to the screen as one
  * horizontal line each. */
@@ -912,6 +1184,87 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
         for(int x = canvas.x + 8; x < canvas.x + canvas.w - 1; x += 8)
             for(int y = canvas.y + 8; y < canvas.y + canvas.h - 1; y += 8)
                 sap_draw_pixel(h, the_screen, x, y, theme->text);
+
+    /* The tools' overlays, clipped to the canvas's view: the rubber band while a drag lasts, the
+     * selection's dashes while one exists, and the text session's live text with its caret. */
+    if(d->img.pixels)
+    {
+        int ox = view.x - d->scroll_x;
+        int oy = view.y - d->scroll_y;
+
+        if(d->dragging)
+        {
+            int ax = ox + d->anchor_x, ay = oy + d->anchor_y;
+            int cx = ox + d->cur_x, cy = oy + d->cur_y;
+            sap_colour ink = gem_palette[d->selected_ink & 15];
+
+            switch(d->selected_tool)
+            {
+                case PT_TOOL_LINE:
+                    /* GEM Paint's band is one pixel; the width applies when the line commits. */
+                    view_line(h, view, ax, ay, cx, cy, ink);
+                    break;
+
+                case PT_TOOL_RECT:
+                case PT_TOOL_ROUND_RECT:
+                case PT_TOOL_POLYGON:
+                case PT_TOOL_PIE:
+                    view_rect(h, view, ax, ay, cx, cy, ink);
+                    break;
+
+                case PT_TOOL_ELLIPSE:
+                {
+                    /* The ellipse's outline, plotted parametrically around the band's centre. */
+                    int rx = abs(cx - ax) / 2, ry = abs(cy - ay) / 2;
+                    int mx = (ax + cx) / 2, my = (ay + cy) / 2;
+
+                    for(int t = 0; t < 128; t++)
+                    {
+                        double a = t * 6.283185307179586 / 128.0;
+                        view_pixel(h, view, mx + (int)(rx * cos(a)), my + (int)(ry * sin(a)), ink);
+                    }
+                    break;
+                }
+
+                case PT_TOOL_MARQUEE:
+                    view_dashed_rect(h, view, ax, ay, cx, cy);
+                    break;
+
+                case PT_TOOL_FREEFORM:
+                    for(int i = 1; i < d->ff_n; i++)
+                        view_line(h, view, ox + d->ff_x[i - 1], oy + d->ff_y[i - 1],
+                                  ox + d->ff_x[i], oy + d->ff_y[i], ink);
+                    if(d->ff_n > 0)
+                        view_line(h, view, ox + d->ff_x[d->ff_n - 1], oy + d->ff_y[d->ff_n - 1],
+                                  cx, cy, ink);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        if(d->has_selection)
+            view_dashed_rect(h, view, ox + d->sel_x0, oy + d->sel_y0, ox + d->sel_x1,
+                             oy + d->sel_y1);
+
+        if(d->text_active)
+        {
+            pt_overlay_ctx ctx;
+            ctx.view       = view;
+            ctx.have_caret = false;
+
+            text_lines(h, d, overlay_line, &ctx);
+
+            if(ctx.have_caret)
+            {
+                int lh = 8;
+                sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &lh);
+                view_line(h, view, ox + ctx.caret_x, oy + ctx.caret_y, ox + ctx.caret_x,
+                          oy + ctx.caret_y + lh - 1, gem_palette[d->selected_ink & 15]);
+            }
+        }
+    }
 
     sap_draw_frame(h, the_screen, canvas, 1, theme->text);
 }
@@ -1066,8 +1419,9 @@ static pt_doc *doc_create(sap_handle *h, pt_image *img, const char *path)
 
     d->selected_tool    = PT_TOOL_BRUSH; /* GEM Paint opens with the brush selected */
     d->selected_ink     = 15;
-    d->selected_pattern = -1;
+    d->selected_pattern = 0;             /* its first swatch, solid black, selected */
     d->line_width       = 1;
+    d->face             = PT_FACE_SWISS; /* the text opens in Swiss, 7 point */
     d->redraw           = true;
 
     sap_window_show(h, d->win, true);
@@ -1083,10 +1437,453 @@ static void doc_close(sap_handle *h, pt_doc *d)
 
     sap_window_destroy(h, d->win);
     pt_img_free(&d->img);
+    free(d->undo);
     memset(d, 0, sizeof(*d));
 
     /* A TOPPED event names the next active window when there is one. */
     if(active == i) active = -1;
+}
+
+/* ----- The tools. */
+
+/* The document's fill pattern, from its selected swatch. */
+static pt_pattern doc_pattern(pt_doc *d)
+{
+    const pt_swatch_def *sw = &swatch_defs[d->selected_pattern];
+    pt_pattern           pat = {sw->fg, sw->bg, sw->kind};
+    return pat;
+}
+
+/* Keeps the picture's pixels before an operation, for Tools > Undo. */
+static void snapshot_undo(pt_doc *d)
+{
+    if(!d->img.pixels) return;
+
+    size_t bytes = (size_t)d->img.width * d->img.height;
+    uint8_t *copy = malloc(bytes);
+
+    if(!copy) return;
+
+    memcpy(copy, d->img.pixels, bytes);
+    free(d->undo);
+    d->undo    = copy;
+    d->undo_w  = d->img.width;
+    d->undo_h  = d->img.height;
+    d->redraw  = true;
+}
+
+/* Puts the snapshot back, keeping it so a second Undo redoes the operation. */
+static void apply_undo(pt_doc *d)
+{
+    if(!d->undo || !d->img.pixels) return;
+    if(d->undo_w != d->img.width || d->undo_h != d->img.height) return;
+
+    size_t bytes = (size_t)d->img.width * d->img.height;
+    uint8_t *now = malloc(bytes);
+
+    if(!now) return;
+
+    memcpy(now, d->img.pixels, bytes);
+    memcpy(d->img.pixels, d->undo, bytes);
+    memcpy(d->undo, now, bytes);
+    free(now);
+
+    d->dirty  = true;
+    d->redraw = true;
+}
+
+/* ----- The text's fonts. */
+
+/* The font of a file name, loaded once and kept; NULL when the file cannot be loaded. */
+static sap_font *font_by_name(sap_handle *h, const char *name)
+{
+    for(int i = 0; i < font_count; i++)
+        if(strcmp(font_names[i], name) == 0) return font_cache[i];
+
+    if(font_count >= PT_FONT_CACHE) return NULL;
+
+    sap_font *f = sap_font_load(h, name, 0);
+
+    font_cache[font_count] = f;
+    snprintf(font_names[font_count], sizeof(font_names[0]), "%s", name);
+    font_count++;
+    return f;
+}
+
+/* The document's text font, from its face and size; the System face is the system's own font
+ * whatever the size, as the original's menu greys the sizes out for it. */
+static sap_font *doc_font(sap_handle *h, pt_doc *d)
+{
+    char name[32];
+
+    if(d->face == PT_FACE_SYSTEM) return font_by_name(h, "STANDARD.SBF");
+
+    snprintf(name, sizeof(name), "%s%02d.SBF", d->face == PT_FACE_SWISS ? "SWISS" : "DUTCH",
+             pt_sizes[d->size_idx]);
+    return font_by_name(h, name);
+}
+
+/* The text's attributes: the style's effects; the justification is applied by the caller through
+ * the line's offset, so no box here. */
+static void doc_text_attr(pt_doc *d, sap_text_attr *attr)
+{
+    memset(attr, 0, sizeof(*attr));
+    attr->effects = d->effects;
+}
+
+/* The width of one line of the session's text, for the justification. */
+static int text_line_width(sap_handle *h, pt_doc *d, const char *line, int len)
+{
+    sap_font     *font = doc_font(h, d);
+    sap_text_attr attr;
+    int           w = 0, hgt = 0;
+
+    doc_text_attr(d, &attr);
+    sap_draw_text_measure_ex(h, font, line, (size_t)len, &w, &hgt, &attr);
+    return w;
+}
+
+/* The session's lines: calls @p fn for each line with its text, length, x and y in picture
+ * coordinates, the x already justified within the block's widest line. */
+static void text_lines(sap_handle *h, pt_doc *d,
+                       void (*fn)(sap_handle *, pt_doc *, const char *, int, int, int, void *),
+                       void *ctx)
+{
+    int widths[64], lines = 0;
+    int start = 0, max_w = 0;
+
+    for(int i = 0; i <= d->text_len && lines < 64; i++)
+    {
+        if(i == d->text_len || d->text_buf[i] == '\n')
+        {
+            int w = text_line_width(h, d, d->text_buf + start, i - start);
+            widths[lines++] = w;
+            if(w > max_w) max_w = w;
+            start = i + 1;
+        }
+    }
+
+    start = 0;
+    int line = 0, y = d->text_y;
+    int line_h = 8;
+    sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &line_h);
+
+    for(int i = 0; i <= d->text_len && line < lines; i++)
+    {
+        if(i == d->text_len || d->text_buf[i] == '\n')
+        {
+            int len = i - start;
+            int x   = d->text_x;
+
+            if(d->justify == 1) x += (max_w - widths[line]) / 2;
+            else if(d->justify == 2) x += max_w - widths[line];
+
+            fn(h, d, d->text_buf + start, len, x, y, ctx);
+            y += line_h;
+            start = i + 1;
+            line++;
+        }
+    }
+}
+
+/* Plots one line of the session into the picture, when the session ends. */
+static void plot_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx)
+{
+    (void)ctx;
+    if(len <= 0 || !d->img.pixels) return;
+
+    sap_font     *font = doc_font(h, d);
+    sap_text_attr attr;
+    int           w = 0, hgt = 0;
+
+    doc_text_attr(d, &attr);
+    sap_draw_text_measure_ex(h, font, text, (size_t)len, &w, &hgt, &attr);
+    if(w <= 0 || hgt <= 0) return;
+
+    uint8_t *coverage = malloc((size_t)w * hgt);
+    if(!coverage) return;
+
+    if(sap_font_render(h, font, text, (size_t)len, &attr, coverage, w, hgt))
+        pt_plot_coverage(&d->img, x, y, coverage, w, hgt, (uint8_t)d->selected_ink);
+
+    free(coverage);
+}
+
+/* Ends the text session, plotting its text into the picture. */
+static void commit_text(sap_handle *h, pt_doc *d)
+{
+    if(!d->text_active) return;
+
+    d->text_active = false;
+
+    if(d->text_len == 0) return; /* an untouched caret plots nothing */
+
+    snapshot_undo(d);
+    text_lines(h, d, plot_line, NULL);
+    d->text_len = 0;
+    d->dirty    = true;
+    d->redraw   = true;
+}
+
+/* Draws one line of the live session over the canvas, in the ink, as the original re-renders its
+ * text when the ink changes; leaves the caret at the line's end. */
+static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx)
+{
+    pt_overlay_ctx *o = ctx;
+    int             w = len > 0 ? text_line_width(h, d, text, len) : 0;
+
+    o->caret_x    = x + w;
+    o->caret_y    = y;
+    o->have_caret = true;
+
+    if(len <= 0) return;
+
+    int sx = o->view.x + x - d->scroll_x;
+    int sy = o->view.y + y - d->scroll_y;
+
+    if(sx >= o->view.x + o->view.w || sy >= o->view.y + o->view.h || sy + 64 < o->view.y) return;
+
+    sap_text_attr attr;
+    doc_text_attr(d, &attr);
+    sap_draw_text_ex(h, the_screen, doc_font(h, d), sx, sy, text, (size_t)len,
+                     gem_palette[d->selected_ink & 15], (sap_colour){0, 0, 0, 0}, &attr);
+}
+
+/* The airbrush's spray at one point: dots of the pattern scattered around it. */
+static void spray_at(pt_doc *d, int x, int y)
+{
+    pt_pattern pat = doc_pattern(d);
+
+    for(int i = 0; i < 24; i++)
+    {
+        int dx = rand() % 17 - 8;
+        int dy = rand() % 17 - 8;
+
+        if(dx * dx + dy * dy > 64) continue;
+        pt_plot(&d->img, x + dx, y + dy, pat, d->transparent);
+    }
+}
+
+/* ----- The tools' events, in picture coordinates. */
+
+static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
+{
+    /* Any press on the canvas ends a live text session, plotting its text into the picture. */
+    if(d->text_active) commit_text(h, d);
+
+    d->dragging = true;
+    d->anchor_x = d->last_x = d->cur_x = x;
+    d->anchor_y = d->last_y = d->cur_y = y;
+    d->ff_n     = 0;
+
+    switch(d->selected_tool)
+    {
+        case PT_TOOL_PENCIL:
+            snapshot_undo(d);
+            pt_thick_line(&d->img, x, y, x, y, d->line_width, (uint8_t)d->selected_ink);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_ERASER:
+        {
+            snapshot_undo(d);
+            pt_pattern white = {0, 0, 0};
+            pt_stamp(&d->img, x, y, PT_TIP_W, PT_TIP_H, white, false);
+            d->dirty = true;
+            break;
+        }
+
+        case PT_TOOL_BRUSH:
+            snapshot_undo(d);
+            pt_stamp(&d->img, x, y, PT_TIP_W, PT_TIP_H, doc_pattern(d), d->transparent);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_AIRBRUSH:
+            snapshot_undo(d);
+            spray_at(d, x, y);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_FAUCET:
+            snapshot_undo(d);
+            pt_flood_fill(&d->img, x, y, doc_pattern(d), d->transparent);
+            d->dirty    = true;
+            d->dragging = false; /* one shot, not a drag */
+            break;
+
+        case PT_TOOL_TEXT:
+            commit_text(h, d);
+            d->text_active = true;
+            d->text_x = d->caret_x = x;
+            d->text_y = d->caret_y = y;
+            d->text_len = 0;
+            d->dragging   = false;
+            break;
+
+        case PT_TOOL_MARQUEE:
+            /* A press outside the selection starts a new one; the old one goes at the release. */
+            break;
+
+        default: /* the line and the shapes: rubber bands until the release */
+            break;
+    }
+
+    d->redraw = true;
+}
+
+static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
+{
+    (void)h;
+    d->cur_x = x;
+    d->cur_y = y;
+
+    switch(d->selected_tool)
+    {
+        case PT_TOOL_PENCIL:
+            pt_thick_line(&d->img, d->last_x, d->last_y, x, y, d->line_width,
+                          (uint8_t)d->selected_ink);
+            d->last_x = x;
+            d->last_y = y;
+            d->dirty  = true;
+            break;
+
+        case PT_TOOL_ERASER:
+        {
+            pt_pattern white = {0, 0, 0};
+            pt_stamp_line(&d->img, d->last_x, d->last_y, x, y, PT_TIP_W, PT_TIP_H, white, false);
+            d->last_x = x;
+            d->last_y = y;
+            d->dirty  = true;
+            break;
+        }
+
+        case PT_TOOL_BRUSH:
+            pt_stamp_line(&d->img, d->last_x, d->last_y, x, y, PT_TIP_W, PT_TIP_H, doc_pattern(d),
+                          d->transparent);
+            d->last_x = x;
+            d->last_y = y;
+            d->dirty  = true;
+            break;
+
+        case PT_TOOL_AIRBRUSH:
+            /* Sprays along the way, so a fast drag leaves no gap. */
+        {
+            int steps = abs(x - d->last_x) + abs(y - d->last_y);
+            if(steps < 1) steps = 1;
+            for(int i = 1; i <= steps; i += 4)
+                spray_at(d, d->last_x + (x - d->last_x) * i / steps,
+                         d->last_y + (y - d->last_y) * i / steps);
+            d->last_x = x;
+            d->last_y = y;
+            d->dirty  = true;
+            break;
+        }
+
+        case PT_TOOL_FREEFORM:
+            if(d->ff_n < 256 && (abs(x - d->last_x) + abs(y - d->last_y)) > 2)
+            {
+                d->ff_x[d->ff_n] = x;
+                d->ff_y[d->ff_n] = y;
+                d->ff_n++;
+                d->last_x = x;
+                d->last_y = y;
+            }
+            break;
+
+        default: /* the rubber-band tools only move the current point */
+            break;
+    }
+
+    d->redraw = true;
+}
+
+static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
+{
+    (void)h;
+    pt_pattern pat = doc_pattern(d);
+
+    d->cur_x = x;
+    d->cur_y = y;
+
+    switch(d->selected_tool)
+    {
+        case PT_TOOL_LINE:
+            pt_thick_line(&d->img, d->anchor_x, d->anchor_y, x, y, d->line_width,
+                          (uint8_t)d->selected_ink);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_RECT:
+            pt_fill_rect(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_ROUND_RECT:
+        {
+            int w = abs(x - d->anchor_x), hgt = abs(y - d->anchor_y);
+            int radius = (w < hgt ? w : hgt) / 4;
+            pt_fill_round_rect(&d->img, d->anchor_x, d->anchor_y, x, y, radius, pat, d->transparent);
+            d->dirty = true;
+            break;
+        }
+
+        case PT_TOOL_POLYGON:
+            pt_fill_triangle(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_PIE:
+            pt_fill_pie(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_ELLIPSE:
+            pt_fill_ellipse(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            d->dirty = true;
+            break;
+
+        case PT_TOOL_FREEFORM:
+            if(d->ff_n >= 2)
+            {
+                d->ff_x[d->ff_n] = x;
+                d->ff_y[d->ff_n] = y;
+                d->ff_n++;
+                pt_fill_polygon(&d->img, d->ff_x, d->ff_y, d->ff_n, pat, d->transparent);
+                d->dirty = true;
+            }
+            d->ff_n = 0;
+            break;
+
+        case PT_TOOL_MARQUEE:
+        {
+            int x0 = d->anchor_x < x ? d->anchor_x : x;
+            int x1 = d->anchor_x < x ? x : d->anchor_x;
+            int y0 = d->anchor_y < y ? d->anchor_y : y;
+            int y1 = d->anchor_y < y ? y : d->anchor_y;
+
+            if(x0 < 0) x0 = 0;
+            if(y0 < 0) y0 = 0;
+            if(x1 >= d->img.width) x1 = d->img.width - 1;
+            if(y1 >= d->img.height) y1 = d->img.height - 1;
+
+            if(x1 - x0 >= 1 && y1 - y0 >= 1)
+            {
+                d->has_selection = true;
+                d->sel_x0 = x0; d->sel_y0 = y0;
+                d->sel_x1 = x1; d->sel_y1 = y1;
+            }
+            else
+                d->has_selection = false;
+            break;
+        }
+
+        default:
+            break;
+    }
+
+    d->dragging = false;
+    d->redraw   = true;
 }
 
 /* ----- The pictures' files. */
@@ -1345,6 +2142,39 @@ static void sync_menu_states(void)
     if(save_as_item) save_as_item->state = (d && d->img.pixels) ? 0 : SAP_OBJ_STATE_DISABLED;
 
     if(grid_item && d) grid_item->state = d->grid_on ? SAP_OBJ_STATE_CHECKED : 0;
+
+    /* The Selection menu's items follow the active document's selection, and Undo its snapshot,
+     * as GEM Paint greys them out without one. */
+    bool sel = d && d->has_selection;
+
+    if(clear_item) clear_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(complement_item) complement_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(flip_h_item) flip_h_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(flip_v_item) flip_v_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(undo_item) undo_item->state = (d && d->undo) ? 0 : SAP_OBJ_STATE_DISABLED;
+
+    if(!d) return;
+
+    if(transparent_item) transparent_item->state = d->transparent ? SAP_OBJ_STATE_CHECKED : 0;
+
+    /* The Typeface and Typestyle menus mark the active document's current choices with their
+     * triangles; the sizes grey out for the System face, as the original's menu does. */
+    for(int i = 0; i < 3; i++)
+        if(face_items[i]) face_items[i]->state = d->face == i ? SAP_OBJ_STATE_CHECKED : 0;
+
+    for(int i = 0; i < PT_SIZE_COUNT; i++)
+        if(size_items[i])
+            size_items[i]->state = d->face == PT_FACE_SYSTEM ? SAP_OBJ_STATE_DISABLED
+                                   : d->size_idx == i        ? SAP_OBJ_STATE_CHECKED
+                                                             : 0;
+
+    static const unsigned style_effects[4] = {0, SAP_TEXT_BOLD, SAP_TEXT_ITALIC, SAP_TEXT_UNDERLINED};
+
+    for(int i = 0; i < 4; i++)
+        if(style_items[i]) style_items[i]->state = d->effects == style_effects[i] ? SAP_OBJ_STATE_CHECKED : 0;
+
+    for(int i = 0; i < 3; i++)
+        if(justify_items[i]) justify_items[i]->state = d->justify == i ? SAP_OBJ_STATE_CHECKED : 0;
 }
 
 /** The .APP's entry point, which sapcrt1.cpp's dos64_sap_start calls with the host's function table. */
@@ -1356,6 +2186,7 @@ int app_main(const sap_host_api *api)
 
     pt_strings_load(h);
     build_menu(h);
+    build_tip_masks();
     sap_menu_bar_set(h, &menu_root);
 
     the_screen = sap_draw_screen(h);
@@ -1389,7 +2220,23 @@ int app_main(const sap_host_api *api)
                 pt_doc *d    = doc_by_window(e.window);
                 bool    down = (e.buttons & SAP_MOUSE_LEFT) != 0;
 
-                if(d && down && !d->mouse_down)
+                if(!d)
+                {
+                    update_pointer(h, NULL, false);
+                    break;
+                }
+
+                sap_rect content   = content_rect(h, d->win, d->wr);
+                sap_rect view      = canvas_view(content);
+                bool     in_canvas = d->img.pixels && sap_rect_contains(view, e.x, e.y);
+
+                update_pointer(h, d, in_canvas);
+
+                /* The event's point in picture coordinates. */
+                int px = e.x - view.x + d->scroll_x;
+                int py = e.y - view.y + d->scroll_y;
+
+                if(down && !d->mouse_down)
                 {
                     active = (int)(d - docs);
 
@@ -1400,7 +2247,7 @@ int app_main(const sap_host_api *api)
                     else if(hit >= 200 && hit < 300) d->selected_pattern = hit - 200;
                     else if(hit == 300)
                     {
-                        sap_rect track = width_track(content_rect(h, d->win, d->wr));
+                        sap_rect track = width_track(content);
                         int      pos   = e.y - track.y;
 
                         if(pos < 0) pos = 0;
@@ -1408,12 +2255,46 @@ int app_main(const sap_host_api *api)
 
                         d->line_width = PT_WIDTH_MIN + pos * (PT_WIDTH_MAX - PT_WIDTH_MIN) / (track.h - 1);
                     }
+                    else if(in_canvas)
+                        tool_press(h, d, px, py);
 
-                    if(hit >= 0) d->redraw = true;
-                    /* Clicks on the canvas itself draw with the tools in a later increment. */
+                    if(hit >= 0 || in_canvas) d->redraw = true;
+                }
+                else if(down && d->dragging)
+                    tool_drag(h, d, px, py);
+                else if(!down && d->mouse_down && d->dragging)
+                    tool_release(h, d, px, py);
+
+                d->mouse_down = down;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+            {
+                /* The text session's typing, when one is live: characters append, Backspace
+                 * deletes the last, Enter starts a new line. */
+                pt_doc *d = doc_by_window(e.window);
+
+                if(!d) d = doc_active();
+                if(!d || !d->text_active) break;
+
+                int  scan = e.key >> 8;
+                char ch   = (char)(e.key & 0xFF);
+
+                if(scan == 0x0E) /* Backspace */
+                {
+                    if(d->text_len > 0) d->text_len--;
+                }
+                else if(scan == 0x1C) /* Enter */
+                {
+                    if(d->text_len < (int)sizeof(d->text_buf) - 1) d->text_buf[d->text_len++] = '\n';
+                }
+                else if(ch >= 32 && ch < 127)
+                {
+                    if(d->text_len < (int)sizeof(d->text_buf) - 1) d->text_buf[d->text_len++] = ch;
                 }
 
-                if(d) d->mouse_down = down;
+                d->redraw = true;
                 break;
             }
 
@@ -1528,8 +2409,118 @@ int app_main(const sap_host_api *api)
                     }
 
                     case PT_CMD_TRANSPARENT_ON:
-                        if(transparent_item) transparent_item->state ^= SAP_OBJ_STATE_CHECKED;
+                    {
+                        pt_doc *d = doc_active();
+                        if(d)
+                        {
+                            d->transparent = !d->transparent;
+                            d->redraw      = true;
+                        }
                         break;
+                    }
+
+                    case PT_CMD_UNDO:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d) apply_undo(d);
+                        break;
+                    }
+
+                    case PT_CMD_CLEAR:
+                    case PT_CMD_COMPLEMENT:
+                    case PT_CMD_FLIP_H:
+                    case PT_CMD_FLIP_V:
+                    {
+                        /* The Selection menu's operations on the active document's selection. */
+                        pt_doc *d = doc_active();
+
+                        if(d && d->has_selection && d->img.pixels)
+                        {
+                            snapshot_undo(d);
+
+                            switch(e.command)
+                            {
+                                case PT_CMD_CLEAR:
+                                    pt_clear_rect(&d->img, d->sel_x0, d->sel_y0, d->sel_x1, d->sel_y1);
+                                    break;
+                                case PT_CMD_COMPLEMENT:
+                                    pt_complement_rect(&d->img, d->sel_x0, d->sel_y0, d->sel_x1,
+                                                       d->sel_y1);
+                                    break;
+                                case PT_CMD_FLIP_H:
+                                    pt_flip_h(&d->img, d->sel_x0, d->sel_y0, d->sel_x1, d->sel_y1);
+                                    break;
+                                default:
+                                    pt_flip_v(&d->img, d->sel_x0, d->sel_y0, d->sel_x1, d->sel_y1);
+                                    break;
+                            }
+
+                            d->dirty  = true;
+                            d->redraw = true;
+                        }
+                        break;
+                    }
+
+                    case PT_CMD_TYPEFACE_SYSTEM:
+                    case PT_CMD_TYPEFACE_SWISS:
+                    case PT_CMD_TYPEFACE_DUTCH:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d)
+                        {
+                            d->face   = e.command - PT_CMD_TYPEFACE_SYSTEM;
+                            d->redraw = true; /* a live text session re-renders in the new face */
+                        }
+                        break;
+                    }
+
+                    case PT_CMD_SIZE_7PT:
+                    case PT_CMD_SIZE_8PT:
+                    case PT_CMD_SIZE_10PT:
+                    case PT_CMD_SIZE_14PT:
+                    case PT_CMD_SIZE_16PT:
+                    case PT_CMD_SIZE_18PT:
+                    case PT_CMD_SIZE_20PT:
+                    case PT_CMD_SIZE_28PT:
+                    case PT_CMD_SIZE_36PT:
+                    case PT_CMD_SIZE_72PT:
+                    {
+                        pt_doc *d   = doc_active();
+                        int     idx = size_command_index(e.command);
+                        if(d && idx >= 0)
+                        {
+                            d->size_idx = idx;
+                            d->redraw   = true;
+                        }
+                        break;
+                    }
+
+                    case PT_CMD_STYLE_NORMAL:
+                    case PT_CMD_STYLE_BOLD:
+                    case PT_CMD_STYLE_ITALIC:
+                    case PT_CMD_STYLE_UNDERLINE:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d)
+                        {
+                            d->effects = style_command_effects(e.command);
+                            d->redraw  = true;
+                        }
+                        break;
+                    }
+
+                    case PT_CMD_STYLE_LEFT:
+                    case PT_CMD_STYLE_CENTER:
+                    case PT_CMD_STYLE_RIGHT:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d)
+                        {
+                            d->justify = e.command - PT_CMD_STYLE_LEFT;
+                            d->redraw  = true;
+                        }
+                        break;
+                    }
 
                     default:
                         sap_dialog_alert(h, SAP_ICON_NOTE, PT_STR(PT_STR_NOT_THERE_YET), PT_STR(PT_STR_BTN_OK),
@@ -1546,6 +2537,9 @@ int app_main(const sap_host_api *api)
 
     for(int i = 0; i < PT_MAX_DOCS; i++)
         if(docs[i].used) doc_close(h, &docs[i]);
+
+    for(int i = 0; i < font_count; i++)
+        if(font_cache[i]) sap_font_free(h, font_cache[i]);
 
     sap_exit(h);
     return 0;

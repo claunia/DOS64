@@ -14380,3 +14380,55 @@ and Down choose a line and a letter goes to the next line that starts with it. T
 list's geometry are pure code in `lib/sapphire`, unit tested; the host only runs the list's loop. No call was
 added to the host's table. SRSC has a `COMBO` statement, whose lines the program gives as it gives a `LIST`'s;
 RSC2SRS makes none, GEM having no such object. WINDEMO's Text dialog shows both forms.
+
+### D466: Sapphire Paint's tools' drawing, observed from GEM Paint 2.01 running in the VM
+
+2026-12-28. The third increment of Sapphire Paint (D462, D465) is the tools' drawing. The drawing itself lives in
+`apps/paint/tools.c`, pure functions on the picture's pixel buffer with no Sapphire dependency, so the host tests
+(`tests/unit/paint/tools_tests.cpp`, 24 cases) exercise every tool directly; `apps/paint/main.c` wires them to the
+panel, the canvas's overlays and the menus.
+
+Which tool draws in the ink and which in the pattern was settled by observation, not guessed: GEM Paint 2.01
+running in the MS-DOS 6.22 VM with a red ink and a green pattern selected draws its line, pencil and text in the
+RED ink and its brush, shapes, faucet fill and airbrush in the GREEN pattern. The eraser paints white with the
+brush's tip shape, top-left anchored at the pointer and independent of the width setting. The width slider runs
+from 1 to 41 (the original's readout was seen at 1, 13, 21, 35, 39 and 41, clamping at 41) and thickens only the
+line and the pencil, as a square brush of the width's side centred on the path; the brush stamps its default tip,
+a solid 14x12 rectangle anchored at its top left, along the drag so a fast drag leaves no gaps. The faucet flood
+fills the contiguous region of the seed pixel's own index with the pattern; the airbrush sprays pattern dots
+around the pointer while the button is held, along the drag. The shapes — rectangle, rounded rectangle, triangle,
+pie, ellipse and the freeform polygon — show a one-pixel rubber band while the drag lasts and commit a pure
+pattern fill, a half dither plotting as a one-pixel checkerboard of the pattern's own two colours, with no ink
+outline. A dither's background pixels are skipped in the transparent mode, leaving what was underneath.
+
+The marquee drags a dashed rectangle that persists after the operation, inverting its dashes so they show on any
+picture as the original's marching ants do; the Selection menu's four items are greyed out while no selection
+exists and enabled with one, as the original shows. Clear paints the selection white (verified twice in the VM).
+Complement and Flip are implemented as the index invert (15 minus the index) and the mirror within the
+selection's rectangle; the original's exact semantics for these two could not be verified in the VM and are
+recorded here as approximations. Tools > Undo keeps one snapshot of the picture's pixels before each operation
+and swaps it back, so a second Undo redoes the operation.
+
+The text tool opens a live session at the clicked point: typing renders over the canvas in the current ink, face,
+size and style, re-rendering when any of them changes while the session lasts, as the original does; Enter starts
+a new line, Backspace deletes the last character, and a click elsewhere on the canvas plots the text into the
+picture as pixels and opens a new caret, while panel clicks and tool switches leave the session alone. The
+Typeface menu's faces map to the fonts staged in `C:\DOS64\SAPPHIRE\FONTS` — System to `STANDARD.SBF`, Swiss and
+Dutch to `SWISSnn.SBF` and `DUTCHnn.SBF` at the menu's sizes (7, 10, 14, 18, 20, 28, 36 and 72 point; 8 and 16
+stay greyed out as the original greys them) — loaded once per name through `sap_font_load` and plotted through
+`sap_font_render`'s coverage at half ink or more. The Typestyle menu's Normal, Bold, Italic and Underline map to
+the `SAP_TEXT_*` effect bits and its justification items offset each line within the block's widest line. Both
+menus mark the active document's current choices, and the sizes grey out for the System face, as the original's
+menu does. Editing is append-only at the caret: moving within already typed text is not implemented.
+
+Each drawing tool gets its own pointer over the canvas through `sap_pointer_custom`: an inverting crosshair for
+the line, pencil, shapes, marquee and text, a ring of inverting dots for the airbrush, and the brush tip's
+outline for the brush and the eraser. The microscope tool is not implemented: selecting it draws nothing, and
+the original's magnified view is left for a later increment. Dragging the content inside an existing selection
+to move it, which the original does, is likewise not implemented. The rubber bands of the shapes other than the
+ellipse are their bounding rectangle's outline; the ellipse's is plotted parametrically.
+
+Verified in the DOS64 VM with the current host: pencil, line, rectangle, faucet fill, Undo, marquee with
+Selection > Clear, the text session live and committed, the brush's stroke and the ellipse's fill all behave as
+above. (An earlier run crashed the host on the text tool's first font load; the cause was the VM's SAPPHIRE.EXE
+predating D463's font APIs, not the program — redeploying the current host fixed it.)
