@@ -158,6 +158,11 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tuisample/TUISAMPL.EXE" DESTINATION TESTS/TUISAMPL.EXE
                      DEPENDS sdk-program-tuisample)
     dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/tests/sdk/tuisample/TODO.TXT" DESTINATION TESTS/TODO.TXT)
+    # SAPSAMPL.APP, the sample of the Sapphire Developer's Guide and Reference, whose listings are this program's.
+    dos64_add_sdk_program(sapsample "${PROJECT_SOURCE_DIR}/tests/sdk/sapsample" SAPSAMPL.APP
+                          CMAKE_ARGS "-DDOS64_SRSC=${DOS64_SRSC}" DEPENDS dos64_host_tools)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sapsample/SAPSAMPL.APP" DESTINATION TESTS/SAPSAMPL.APP
+                     DEPENDS sdk-program-sapsample)
     dos64_add_sdk_program(mousetst "${PROJECT_SOURCE_DIR}/tests/sdk/mousetst" MOUSETST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mousetst/MOUSETST.EXE" DESTINATION TESTS/MOUSETST.EXE
                      DEPENDS sdk-program-mousetst)

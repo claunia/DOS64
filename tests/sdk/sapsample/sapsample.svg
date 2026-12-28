@@ -1,0 +1,25 @@
+<!--
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+https://llvm.org/LICENSE.txt for the license and its exceptions.
+
+The icon of SAPSAMPL, the sample of the Sapphire Developer's Guide and Reference: a window with a gem in it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="w" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fdf6ff"/><stop offset="1" stop-color="#e3d2f2"/></linearGradient>
+<linearGradient id="t" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#7b4fd0"/><stop offset="1" stop-color="#e05aa8"/></linearGradient>
+<linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fe0ff"/><stop offset="0.5" stop-color="#2f7fe8"/><stop offset="1" stop-color="#1a3fa8"/></linearGradient>
+</defs>
+<rect x="2.5" y="4.5" width="27" height="23" rx="2" fill="url(#w)" stroke="#3a2457" stroke-width="1.2"/>
+<rect x="3.2" y="5.2" width="25.6" height="5" fill="url(#t)"/>
+<rect x="5" y="6.4" width="2.6" height="2.6" fill="#fff4b0" stroke="#3a2457" stroke-width="0.5"/>
+<path d="M16 13 22 17 16 25 10 17z" fill="url(#g)" stroke="#102a70" stroke-width="0.9" stroke-linejoin="round"/>
+<path d="M10 17H22M13.5 17 16 13 18.5 17 16 25z" fill="none" stroke="#dff4ff" stroke-width="0.7" stroke-linejoin="round" opacity="0.85"/>
+<circle cx="24.5" cy="14" r="1.2" fill="#ffd93b"/>
+<circle cx="7.5" cy="22.5" r="1" fill="#5fd08a"/>
+</svg>

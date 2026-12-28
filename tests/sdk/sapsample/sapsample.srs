@@ -1,0 +1,44 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+; <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+;
+; sapsample.srs: the resources of SAPSAMPL.APP, the sample program of the Sapphire Developer's Guide and Reference.
+
+; tag::script[]
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+    1 "Sample"
+    2 "Hello, %s!"
+    3 "SAPSAMPL, the sample program of the\nSapphire Developer's Guide and Reference."
+    4 "&OK"
+    5 "World"
+END
+
+MENU 1
+BEGIN
+"&File"
+    "&Greeting...",1
+    SEPARATOR
+    "E&xit",3
+"&Sample"
+    "&About...",2
+END
+
+DIALOG 100
+BEGIN
+    BOX 0,0,279,133,"Greeting"
+    TEXT 16,8,0,16,"Whom to greet:"
+    FIELD 16,26,228,20,24,"&Name:",SELECTABLE|EDITABLE|FOCUS_FIRST
+    CHECK 16,56,200,16,"Show the &clock",10,SELECTABLE
+    BUTTON 108,96,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 188,96,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+ICON 1 "sapsample.svg"
+; end::script[]
