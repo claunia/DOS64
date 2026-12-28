@@ -14246,3 +14246,14 @@ surface of a bitmap was. Now:
 - The three kinds of bitmap a program holds (decoded from its resources in colour, D344; uploaded, of one colour;
   off the screen) are one `host_bitmap` in `apps/sapphire/bitmap.c`, which is pure and unit tested (D154).
   `sap_draw_bitmap_draw()` draws all three and `sap_draw_bitmap_free()` frees all three.
+
+### D461: A file selector for saving, beside the one for opening
+
+2026-12-28. The selector answered a typed path that named nothing with "No such file or directory", so no program
+could ask with it where to save a new file. `sap_file_selector_save()` is the same dialog for that: a path whose
+last part is a name, without wildcards, in a directory that exists, is chosen though no file has it yet. The
+directory missing is still an alert, since no program can save there. `sap_file_selector()` is unchanged and still
+gives only files that exist, so a program opening one need not check what the user typed. A second function and
+not a flag: the first has no argument to carry one, and its entry in the host's table keeps its place, with the new
+one appended. The selector does not ask before a file that exists is written over: the program knows whether it
+replaces the file or adds to it.

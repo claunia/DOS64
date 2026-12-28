@@ -79,6 +79,13 @@ bool selector_parent(const char *path, char *out, size_t size);
 /** Whether @p path is a root: "C:", "C:\", or "\". */
 bool selector_path_is_root(const char *path);
 
+/**
+ * Whether @p path, which names nothing that exists, can be the name of a file to make, as the user
+ * types one to save under: its last part is a name, not empty, not "." or "..", and without the
+ * wildcards '*' and '?'. Whether its directory exists is for the caller to find out.
+ */
+bool selector_names_new_file(const char *path);
+
 /** Sorts @p entries: directories first, then by name without case. */
 void selector_sort(selector_entry *entries, int count);
 

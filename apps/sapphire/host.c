@@ -4722,17 +4722,34 @@ static void link_child(sap_object *parent, sap_object *obj, sap_object *prev)
     parent->last = obj;
 }
 
+/** Whether @p path is a directory that exists; a root is taken to. */
+static bool selector_directory_exists(const char *path)
+{
+    if(selector_path_is_root(path)) return true;
+
+    dos64_find_data data;
+    int64_t         search = dos64_find_first(path, DOS64_ATTR_DIRECTORY, &data);
+
+    if(search < 0) return false;
+
+    dos64_find_close(search);
+
+    return (data.info.attributes & DOS64_ATTR_DIRECTORY) != 0;
+}
+
 /**
  * The host's file selector (D402): a modal dialog, as GEM's, with a directory field, the
  * directory's entries in a list (directories first, then the files that match the pattern), and
  * OK and Cancel buttons. Choosing a directory navigates into it; choosing a file copies its full
  * path into @p out_path and returns 1; Cancel, Escape, or an empty OK return 0. A path typed in
- * the field and confirmed with OK navigates or chooses, whichever it names. The dialog's objects
+ * the field and confirmed with OK navigates or chooses, whichever it names; when @p save is set, one
+ * that names nothing yet, in a directory that exists, is chosen too, as the name of a file to make
+ * (D461). The dialog's objects
  * are static, as host_dialog_alert's: the stack is too small for them, and the dialog is modal,
  * so no two selectors run at once.
  */
-int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
-                       char *out_path, int out_size)
+static int file_selector(host_program *p, const char *title, const char *dir, const char *pattern, char *out_path,
+                         int out_size, bool save)
 {
     if(!p || !out_path || out_size <= 0) return 0;
 
@@ -4806,7 +4823,7 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
 
         memset(&root, 0, sizeof(root));
         root.kind = SAP_OBJ_BOX;
-        root.text = (title && *title) ? title : "Select a file";
+        root.text = (title && *title) ? title : save ? "Save a file" : "Select a file";
         root.w    = box_w;
         root.h    = box_h;
 
@@ -4909,6 +4926,23 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
                     break;
                 }
 
+                /* Nothing of that name. To the selector for saving it is the name of a file to make, when it is
+                 * a name and its directory is there (D461). */
+                if(save && selector_names_new_file(full))
+                {
+                    char folder[1024];
+
+                    if(!selector_parent(full, folder, sizeof(folder)) || selector_directory_exists(folder))
+                    {
+                        snprintf(out_path, (size_t)out_size, "%s", full);
+                        result = 1;
+                        break;
+                    }
+
+                    host_dialog_alert(p, SAP_ICON_NOTE, "No such directory.", "&OK", 0);
+                    continue;
+                }
+
                 host_dialog_alert(p, SAP_ICON_NOTE, "No such file or directory.", "&OK", 0);
                 continue;
             }
@@ -4945,6 +4979,18 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
     free(entries);
     free(list_text);
     return result;
+}
+
+int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
+                       char *out_path, int out_size)
+{
+    return file_selector(p, title, dir, pattern, out_path, out_size, false);
+}
+
+int host_file_selector_save(host_program *p, const char *title, const char *dir, const char *pattern,
+                            char *out_path, int out_size)
+{
+    return file_selector(p, title, dir, pattern, out_path, out_size, true);
 }
 
 /* ----- Resources (D344): the program's .rsrc and .icon sections, read in place from its loaded image. */

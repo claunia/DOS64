@@ -35,10 +35,21 @@ extern "C"
      * optional DOS wildcard ("*.APP") the listed files must match, NULL or empty for every file.
      * Returns 1 when a file was chosen, with its full path copied into @p out_path (up to
      * @p out_size bytes, always terminated), 0 when the user cancelled, and 0 when the host is
-     * too old to have the selector.
+     * too old to have the selector. The file exists: a path the user types that names none is
+     * refused.
      */
     int sap_file_selector(sap_handle *h, const char *title, const char *dir, const char *pattern,
                           char *out_path, int out_size);
+
+    /**
+     * Shows the host's file selector for the name to save a file under, and waits for the user. As
+     * sap_file_selector(), but a path the user types that names no file yet, in a directory that
+     * exists, is chosen too. A file that exists may be chosen as well: the program asks before
+     * writing over it. Returns 1 with the full path in @p out_path, 0 when the user cancelled, and 0
+     * when the host is too old to have this selector.
+     */
+    int sap_file_selector_save(sap_handle *h, const char *title, const char *dir, const char *pattern,
+                               char *out_path, int out_size);
 
 #ifdef __cplusplus
 }

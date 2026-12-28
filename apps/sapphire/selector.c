@@ -171,6 +171,22 @@ bool selector_path_is_root(const char *path)
     return false;
 }
 
+bool selector_names_new_file(const char *path)
+{
+    if(!path || !*path) return false;
+
+    /* The last part: after the last backslash, or after the drive's colon, or the whole of it. */
+    const char *name  = path;
+    const char *slash = strrchr(path, '\\');
+
+    if(slash) name = slash + 1;
+    else if(selector_path_is_absolute(path)) name = path + 2;
+
+    if(!*name || !strcmp(name, ".") || !strcmp(name, "..")) return false;
+
+    return !strpbrk(name, "*?");
+}
+
 void selector_sort(selector_entry *entries, int count)
 {
     if(!entries || count < 2) return;

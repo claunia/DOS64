@@ -628,6 +628,15 @@ int host_clipboard_get(const char *name, void *buffer, int size)
     return g_return_int;
 }
 
+int host_file_selector_save(host_program *p, const char *title, const char *dir, const char *pattern,
+                            char *out_path, int out_size)
+{
+    record("host_file_selector_save", p);
+    g_call.ptrs = {title, dir, pattern, out_path};
+    g_call.ints = {out_size};
+    return g_return_int;
+}
+
 int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
                        char *out_path, int out_size)
 {
@@ -1431,6 +1440,23 @@ TEST_F(HostApiTest, FileSelectorPassesTitleDirPatternAndBufferThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "Open");
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "C:\\DOS64");
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.APP");
+    EXPECT_EQ(g_call.ptrs[3], (void *)path);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
+}
+
+TEST_F(HostApiTest, TheFileSelectorForSavingIsItsOwnEntry)
+{
+    char path[32];
+
+    ASSERT_NE(api.file_selector_save, nullptr);
+
+    g_return_int = 1;
+    EXPECT_EQ(api.file_selector_save(api.ctx, "Save", "C:\\NOTES", "*.TXT", path, sizeof(path)), 1);
+    EXPECT_EQ(g_call.name, "host_file_selector_save");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "Save");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "C:\\NOTES");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.TXT");
     EXPECT_EQ(g_call.ptrs[3], (void *)path);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
 }

@@ -284,3 +284,7 @@ if(sap_file_selector(sap, "Open a Note", "C:\\NOTES", "*.TXT", path,
 It shows the directory given, with its directories and the files that fit the pattern, lets the user go from
 directory to directory or type a path, and returns 1 with the path of the file chosen, or 0 when the user
 cancelled.
+
+The file it returns exists. To ask for the name to save a file under, call `sap_file_selector_save()`, which
+takes the same arguments and shows the same dialog, but also accepts a name the user types that no file has yet,
+in a directory that exists. It accepts a file that exists too, so ask before writing over one.

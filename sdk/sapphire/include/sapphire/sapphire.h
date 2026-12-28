@@ -508,6 +508,13 @@ extern "C"
         /** Copies @p r of the surface @p from to @p x, @p y of the surface @p to, each the screen's, NULL for
          *  it, or a bitmap's. */
         void (*draw_copy_between)(void *ctx, sap_surface *to, int x, int y, sap_surface *from, sap_rect r);
+
+        /* ----- The file selector for saving (D461), appended so older programs' tables keep their layout. */
+
+        /** The file selector, as file_selector, for the name to save a file under: a path typed in the field
+         *  that names no file yet, in a directory that exists, is chosen too. */
+        int (*file_selector_save)(void *ctx, const char *title, const char *dir, const char *pattern,
+                                  char *out_path, int out_size);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

@@ -142,6 +142,29 @@ TEST(SelectorPath, RootDetection)
     EXPECT_FALSE(selector_path_is_root(nullptr));
 }
 
+TEST(SelectorPath, ANewFilesNameIsANameWithoutWildcards)
+{
+    EXPECT_TRUE(selector_names_new_file("C:\\NOTES\\NEW.TXT"));
+    EXPECT_TRUE(selector_names_new_file("C:\\NEW.TXT"));
+    EXPECT_TRUE(selector_names_new_file("\\NEW"));
+    EXPECT_TRUE(selector_names_new_file("C:NEW.TXT"));
+    EXPECT_TRUE(selector_names_new_file("NEW.TXT"));
+    EXPECT_TRUE(selector_names_new_file("C:\\A.B\\..NEW"));
+
+    EXPECT_FALSE(selector_names_new_file(nullptr));
+    EXPECT_FALSE(selector_names_new_file(""));
+    EXPECT_FALSE(selector_names_new_file("C:\\NOTES\\*.TXT"));
+    EXPECT_FALSE(selector_names_new_file("C:\\NOTES\\NEW?.TXT"));
+    EXPECT_FALSE(selector_names_new_file("C:\\NOTES\\"));
+    EXPECT_FALSE(selector_names_new_file("C:"));
+    EXPECT_FALSE(selector_names_new_file("C:\\NOTES\\."));
+    EXPECT_FALSE(selector_names_new_file("C:\\NOTES\\.."));
+    EXPECT_FALSE(selector_names_new_file(".."));
+
+    /* A wildcard in a directory's name is that directory's problem, not the name's. */
+    EXPECT_TRUE(selector_names_new_file("C:\\N*\\NEW.TXT"));
+}
+
 TEST(SelectorSort, DirectoriesFirstThenByName)
 {
     selector_entry entries[5];

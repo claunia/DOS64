@@ -282,6 +282,14 @@ extern "C"
     int host_file_selector(host_program *p, const char *title, const char *dir, const char *pattern,
                            char *out_path, int out_size);
 
+    /**
+     * The file selector for saving (D461): host_file_selector(), but a path typed in the field that names
+     * nothing yet, in a directory that exists, is chosen too, as the name of the file to make. Choosing a file
+     * that exists gives it as well; whether to write over it is the program's to ask.
+     */
+    int host_file_selector_save(host_program *p, const char *title, const char *dir, const char *pattern,
+                                char *out_path, int out_size);
+
     /* ----- Resources (D344). */
 
     /** A string from one of the program's string table resources, read in place from its loaded image.

@@ -532,6 +532,12 @@ static int api_file_selector(void *ctx, const char *title, const char *dir, cons
     return host_file_selector((host_program *)ctx, title, dir, pattern, out_path, out_size);
 }
 
+static int api_file_selector_save(void *ctx, const char *title, const char *dir, const char *pattern,
+                                  char *out_path, int out_size)
+{
+    return host_file_selector_save((host_program *)ctx, title, dir, pattern, out_path, out_size);
+}
+
 static int api_exec(void *ctx, const char *path)
 {
     return host_exec((host_program *)ctx, path);
@@ -613,6 +619,8 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->draw_bitmap_surface = api_draw_bitmap_surface;
     api->draw_target         = api_draw_target;
     api->draw_copy_between   = api_draw_copy_between;
+
+    api->file_selector_save = api_file_selector_save;
 
     api->draw_save       = api_draw_save;
     api->draw_restore    = api_draw_restore;
