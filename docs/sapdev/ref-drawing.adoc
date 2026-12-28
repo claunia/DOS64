@@ -451,6 +451,70 @@ Systems::
 DOS64
 
 [.function]
+=== sap_draw_pattern_polygon, sap_draw_pattern_ellipse, sap_draw_pattern_round_box
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_pattern_polygon(sap_handle *h, sap_surface *s,
+                              const sap_point *points, int count,
+                              const sap_pattern *pattern,
+                              sap_colour foreground, sap_colour background);
+void sap_draw_pattern_ellipse(sap_handle *h, sap_surface *s, sap_rect r,
+                              const sap_pattern *pattern,
+                              sap_colour foreground, sap_colour background);
+void sap_draw_pattern_round_box(sap_handle *h, sap_surface *s, sap_rect r,
+                                int radius, const sap_pattern *pattern,
+                                sap_colour foreground,
+                                sap_colour background);
+----
+
+Description::
++
+--
+These functions fill a shape with `pattern`, its set pixels in `foreground` and the others in `background`, as
+`sap_draw_pattern_fill` fills a rectangle. The `sap_draw_pattern_polygon` function fills the polygon whose corners
+are the `count` points at `points`, `sap_draw_pattern_ellipse` the ellipse that fits in the rectangle `r`, and
+`sap_draw_pattern_round_box` the rectangle `r` with its corners rounded with the radius `radius`.
+
+The pattern is lined up with the surface, so that two shapes that touch meet without a seam. None of them draws an
+outline: a program draws it over the fill, with `sap_draw_polyline`, `sap_draw_ellipse` or
+`sap_draw_round_box_outline`.
+--
+
+See Also::
+`sap_draw_pattern_fill`, `sap_draw_polygon`, `sap_draw_round_box_outline`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_round_box_outline
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_round_box_outline(sap_handle *h, sap_surface *s, sap_rect r,
+                                int radius, sap_colour colour);
+----
+
+Description::
+The `sap_draw_round_box_outline` function draws the outline of the rectangle `r`, one pixel thick, in `colour`, its
+corners rounded with the radius `radius`.
+
+See Also::
+`sap_draw_round_box`, `sap_draw_pattern_round_box`
+
+Systems::
+DOS64
+
+[.function]
 === sap_draw_copy
 
 [horizontal.entry,labelwidth=18]

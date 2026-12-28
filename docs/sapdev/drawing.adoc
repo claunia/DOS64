@@ -66,6 +66,7 @@ sap_draw_text(sap, screen, NULL, x, y, text, strlen(text), theme->text,
 |`sap_draw_frame` |The outline of a rectangle, of a thickness, inside it.
 |`sap_draw_fill` |A filled rectangle.
 |`sap_draw_round_box` |A filled rectangle with rounded corners.
+|`sap_draw_round_box_outline` |The outline of a rectangle with rounded corners.
 |`sap_draw_circle`, `sap_draw_disc` |A circle, and a filled one.
 |`sap_draw_ellipse` |An ellipse inside a rectangle.
 |`sap_draw_polygon` |A filled polygon.
@@ -80,6 +81,10 @@ A `sap_pattern` is eight rows of eight pixels, a byte a row. `sap_draw_pattern_f
 two colours, and `sap_draw_pattern_fill_over()` draws only its set pixels over what is there. Patterns are lined up
 with the screen, so that two fills side by side meet without a seam. `SAP_PATTERN_SOLID` and `SAP_PATTERN_HALF` are
 ready made, and the theme has those of the desktop, the title bars and the rest.
+
+`sap_draw_pattern_polygon()`, `sap_draw_pattern_ellipse()` and `sap_draw_pattern_round_box()` fill a polygon, an
+ellipse and a rectangle with rounded corners with a pattern in the same way. They draw no outline: the program draws
+it over the fill.
 
 === Lines With a Style and a Width
 
