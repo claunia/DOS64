@@ -317,3 +317,38 @@ TEST(EditorSyntax, ShippedLabelsAndFunctions)
     ed_syntax_free(nasm);
     ed_syntax_free(rexx);
 }
+
+// SRS.SYN colours Sapphire's resource scripts as srsc reads them (D455).
+TEST(EditorSyntax, SrsResourceScripts)
+{
+    std::string text = read_file(std::filesystem::path(DOS64_EDIT_SYNTAX) / "SRS.SYN");
+    ed_syntax  *s    = ed_syntax_parse(text.data(), text.size());
+
+    ASSERT_NE(s, nullptr);
+    EXPECT_STREQ(ed_syntax_name(s), "SRS");
+    EXPECT_TRUE(ed_syntax_matches(s, "MAXVIEW.SRS", nullptr, 0));
+    EXPECT_TRUE(ed_syntax_matches(s, "cpanel.srs", nullptr, 0));
+    EXPECT_FALSE(ed_syntax_matches(s, "README.TXT", nullptr, 0));
+
+    EXPECT_EQ(colours(s, "DIALOG 100"), "kkkkkk.nnn");
+    EXPECT_EQ(colours(s, "MENU 1"), "kkkk.n");
+    EXPECT_EQ(colours(s, "STRINGTABLE 1"), "kkkkkkkkkkk.n");
+    EXPECT_EQ(colours(s, "BEGIN"), "kkkkk");
+    EXPECT_EQ(colours(s, "END"), "kkk");
+    EXPECT_EQ(colours(s, "LANGUAGE 0x0409"), "kkkkkkkk.nnnnnn");
+    EXPECT_EQ(colours(s, "    SEPARATOR"), "....kkkkkkkkk");
+    EXPECT_EQ(colours(s, "    BOX 0,0,363,183,\"Title\""), "....ttt.n.n.nnn.nnn.sssssss");
+    EXPECT_EQ(colours(s, "    TEXT 5,5,100,20,\"Name\",301"), "....tttt.n.n.nnn.nn.ssssss.nnn");
+    EXPECT_EQ(colours(s, "FIELD 10,10,100,20,50,\"label\",SELECTABLE|EDITABLE"),
+              "ttttt.nn.nn.nnn.nn.nn.sssssss.kkkkkkkkkk.kkkkkkkk");
+    EXPECT_EQ(colours(s, "    \"New &Window\",32 ; CMD_NEWWINDOW"), "....sssssssssssss.nn.ccccccccccccccc");
+    EXPECT_EQ(colours(s, "3 \"No help.\" ; CP_STR_NO_HELP"), "n.ssssssssss.cccccccccccccccc");
+    EXPECT_EQ(colours(s, "ICON 1 \"../icons/theme.svg\""), "kkkk.n.ssssssssssssssssssss");
+    EXPECT_EQ(colours(s, "DATA 1 \"file.bin\""), "kkkk.n.ssssssssss");
+    EXPECT_EQ(colours(s, "\"&File\""), "sssssss");
+    EXPECT_EQ(colours(s, "\"a\\\"b\""), "ssssss");
+    EXPECT_EQ(colours(s, "; a comment"), "ccccccccccc");
+    // srsc reads its keywords in upper case only, so a lower-case word is a name, not a keyword.
+    EXPECT_EQ(colours(s, "dialog 100"), "wwwwww.nnn");
+    ed_syntax_free(s);
+}

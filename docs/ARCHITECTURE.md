@@ -14163,3 +14163,16 @@ Theme=ViewMAX asks for the old one.
 
 The SDK's preset constants are renumbered with the new preset and mirror the host's enum, which the layout
 mirror test guards, and CPANEL's theme list carries the ViewMAX name from its own string table.
+
+
+### D455: EDIT colours Sapphire's resource scripts
+
+2026-12-28. EDIT highlights languages from definition files in the SYNTAX directory beside it, and none knew
+Sapphire's resource scripts, so an .SRS opened as plain text. SRS.SYN now colours them: the block headers
+(LANGUAGE, STRINGTABLE, DIALOG, MENU, ICON, IMAGE, DATA), BEGIN and END, the menu SEPARATOR and the object
+flags (SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN, FOCUS_FIRST) as keywords, the dialog object
+kinds (BOX, TEXT, FIELD, BUTTON, CHECK, RADIO, LIST, FRAME) as types, ';' comments to the end of the line,
+numbers, and strings with their '\' escapes. srsc reads its keywords in upper case only, so the definition is
+case-sensitive and a lower-case word shows as a name, which is what srsc would do with it. The build stages
+every .SYN in apps/edit/syntax to C:\DOS64\SYNTAX by glob, so the file needs no build change, and
+EditorSyntax.SrsResourceScripts pins the colouring of the format's lines.
