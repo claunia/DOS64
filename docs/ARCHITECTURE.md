@@ -14349,3 +14349,14 @@ picture at the current view's size and converts mono pictures to four-plane with
 New picture is about 380x285 with the desktop's hatch around it rather than filling the canvas view — the Size
 Picture dialog increment will settle both. Typed file names are not codepage-converted (the SDK sysroot has no
 NLS conversion calls); ASCII names are identical in CP437 and UTF-8, so this only affects names with accents.
+
+### D468: A checked item of a pull-down menu shows a tick
+
+2026-12-28. `SAP_OBJ_STATE_CHECKED` marked check boxes, round buttons and tabs, and a pull-down ignored it: a
+program had no way to show a setting as on in a menu, or the one chosen among several, as GEM's `menu_icheck()`
+does, and Sapphire Paint needs it for its grid, its patterns and its typefaces. `sap_menu_pulldown_draw()` now draws
+a tick for a checked item in the margin left of its text, seven pixels by six and two thick, in the item's colour,
+so that it dims with a disabled item and inverts with the selected one. The margin was there already, so no menu
+changes its width. The state is the object's own, as for the disabled state: the host only draws it, and the program
+sets and clears it when the item is chosen, with no new call in the host's table. WINDEMO has a menu that shows
+it.

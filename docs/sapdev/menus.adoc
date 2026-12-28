@@ -138,6 +138,19 @@ if(save) save->state |= SAP_OBJ_STATE_DISABLED;  /* Nothing to save yet. */
 A disabled item is shown dimmed and cannot be chosen. Changing an item's `text` renames it, as from `Hide tree` to
 `Show tree`.
 
+An item with `SAP_OBJ_STATE_CHECKED` is shown with a tick before its name, for a setting that is on or for the one
+chosen among several:
+
+[source,c]
+----
+sap_object *grid = menu_item(bar, 7);
+
+if(grid) grid->state ^= SAP_OBJ_STATE_CHECKED;  /* The grid goes on, or off. */
+----
+
+The host only draws the tick. The program sets and clears the state itself when the item is chosen, and clears it in
+the other items of a group of which one is chosen.
+
 A program may also build the whole tree itself, without a resource, by filling in the objects and linking them with
 `child`, `last` and `next`.
 

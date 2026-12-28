@@ -128,7 +128,8 @@ The first object of a dialog is its root, a box. Its `w` and `h` are the room th
 |===
 |State |What it says
 
-|`SAP_OBJ_STATE_CHECKED` |A check box is checked, a round button is the chosen one, a tab is the open one.
+|`SAP_OBJ_STATE_CHECKED` |A check box is checked, a round button is the chosen one, a tab is the open one. In a
+menu, the item shows a tick.
 |`SAP_OBJ_STATE_DISABLED` |Shown dimmed, and cannot be chosen.
 |`SAP_OBJ_STATE_SELECTED`, `SAP_OBJ_STATE_FOCUSED` |The host's own, while the dialog runs.
 |===

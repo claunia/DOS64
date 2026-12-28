@@ -33,6 +33,12 @@ static int menu_height(const sap_font *font)
     return font->height + 5;
 }
 
+/* The tick of a checked pull-down item (D468): where it starts in the item's left margin, and its size. The
+ *  text starts 11 pixels in, so the tick and a pixel either side of it fit before it. */
+#define SAP_MENU_TICK_X 2
+#define SAP_MENU_TICK_W 7
+#define SAP_MENU_TICK_H 6
+
 /* A pull-down item's height: its own when set, else the line height plus two rows so the mnemonic
  *  underline under the baseline (D427) fits inside the item with a clear row below the letters. */
 static int menu_item_height(const sap_font *font, const sap_object *item)
@@ -868,6 +874,16 @@ void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_them
             sap_colour fg = (item->state & SAP_OBJ_STATE_DISABLED) ? theme->shadow : theme->text;
 
             int ty = iy + (ih - font->height) / 2;
+
+            /* A checked item's tick, in the margin left of the text (D468): seven columns by six rows, two
+             * pixels thick, its short stroke going down and its long one up. */
+            if(item->state & SAP_OBJ_STATE_CHECKED)
+            {
+                int cy = iy + (ih - SAP_MENU_TICK_H) / 2;
+
+                for(int c = 0; c < SAP_MENU_TICK_W; c++)
+                    sap_draw_fill(s, (sap_rect){x + SAP_MENU_TICK_X + c, cy + (c < 3 ? c + 2 : 6 - c), 1, 2}, fg);
+            }
 
             sap_draw_text(s, font, x + 11, ty, text, n, fg, (sap_colour){0, 0, 0, 0});
 

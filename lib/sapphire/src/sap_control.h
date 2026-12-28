@@ -64,7 +64,7 @@ extern "C"
 
     /** Object states (D344). */
 #define SAP_OBJ_STATE_SELECTED  0x01
-#define SAP_OBJ_STATE_CHECKED   0x02
+#define SAP_OBJ_STATE_CHECKED   0x02  /* A check box, round button or tab's value; a menu item's tick (D468). */
 #define SAP_OBJ_STATE_DISABLED  0x04
 #define SAP_OBJ_STATE_FOCUSED   0x08
 

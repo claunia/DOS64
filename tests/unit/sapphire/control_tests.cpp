@@ -899,6 +899,57 @@ TEST(SapphireMenuPulldownDraw, DrawsSelectedItem)
     EXPECT_GT(t.CountNotUnset(), 0);
 }
 
+TEST(SapphireMenuPulldownDraw, DrawsTheTickOfACheckedItem)
+{
+    /* A checked item shows a tick in the margin left of its text (D468): seven columns by six rows from two
+     *  pixels inside the pull-down, centred in the item's height. The test font draws no glyph but 'A', so
+     *  the margin holds nothing else. */
+    DrawSurface plain, checked;
+    TestMenuBar a, b;
+
+    b.item1.state = SAP_OBJ_STATE_CHECKED;
+
+    sap_menu_pulldown_draw(&plain.s, &plain.tf.font, &plain.theme, &a.root, 0, 64, -1);
+    sap_menu_pulldown_draw(&checked.s, &checked.tf.font, &checked.theme, &b.root, 0, 64, -1);
+
+    sap_rect r  = sap_menu_pulldown_rect(&checked.tf.font, &b.root, 0, 64);
+    int      x  = r.x + 2;
+    int      cy = r.y + 2 + (16 - 6) / 2;    /* The first item is 16 high, two rows under the frame. */
+
+    /* The tick's shape: '#' is ink. */
+    static const char *const shape[6] = {
+        "......#",
+        ".....##",
+        "#...##.",
+        "##.##..",
+        ".###...",
+        "..#....",
+    };
+
+    for(int row = 0; row < 6; row++)
+        for(int col = 0; col < 7; col++)
+        {
+            EXPECT_EQ(checked.At(x + col, cy + row), shape[row][col] == '#' ? checked.theme.text : checked.theme.paper)
+                << "column " << col << ", row " << row;
+            EXPECT_EQ(plain.At(x + col, cy + row), plain.theme.paper) << "column " << col << ", row " << row;
+        }
+}
+
+TEST(SapphireMenuPulldownDraw, DimsTheTickOfADisabledItem)
+{
+    DrawSurface t;
+    TestMenuBar m;
+
+    m.item1.state = SAP_OBJ_STATE_CHECKED | SAP_OBJ_STATE_DISABLED;
+
+    sap_menu_pulldown_draw(&t.s, &t.tf.font, &t.theme, &m.root, 0, 64, -1);
+
+    sap_rect r = sap_menu_pulldown_rect(&t.tf.font, &m.root, 0, 64);
+
+    /* The tick's lowest point: column 2, row 5. */
+    EXPECT_EQ(t.At(r.x + 2 + 2, r.y + 2 + (16 - 6) / 2 + 5), t.theme.shadow);
+}
+
 TEST(SapphireMenuBarDraw, UnderlineSitsBelowTheTextCell)
 {
     /* The mnemonic underline goes a row under the baseline (D427): for the 16-pixel test font, the row
