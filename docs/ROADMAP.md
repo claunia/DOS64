@@ -3268,7 +3268,7 @@ into.
 
 Wanted someday, not scheduled in any milestone.
 
-- [ ] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
+- [x] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
       the syntax coloring the other languages have
 
 - [ ] VDMEDIT: a full-screen program on `lib/tui` that edits the VDM settings of one of the DOS programs in the
