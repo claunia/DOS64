@@ -1217,9 +1217,10 @@ TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
 
     /* The track below the arrows and the slider on it: 8 of the track's 12 pixels for 20 visible of 100.
      *  The slider stands 2 pixels in from the track's sides, which are lines (D438). */
-    EXPECT_EQ(at(78, 51), theme.face_bg);  /* The slider's face. */
-    EXPECT_EQ(at(70, 51), theme.text);     /* The track's left line. */
+    auto face  = [&](int x, int y) { return PatternAt(theme.face_pattern, x, y, theme.face_fg, theme.face_bg); };
     auto track = [&](int x, int y) { return PatternAt(theme.track_pattern, x, y, theme.track_fg, theme.track_bg); };
+    EXPECT_EQ(at(78, 51), face(78, 51)); /* The slider's face, in the theme's pattern. */
+    EXPECT_EQ(at(70, 51), theme.text);   /* The track's left line. */
     EXPECT_EQ(at(71, 51), track(71, 51)); /* The track's pattern beside the slider. */
     EXPECT_EQ(at(72, 51), theme.text);    /* The slider's outline. */
     EXPECT_EQ(at(78, 56), track(78, 56)); /* The track's pattern below the slider. */
