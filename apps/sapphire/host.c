@@ -549,12 +549,17 @@ void host_program_free(host_program *p)
 static host_program *first_program = NULL;
 static int           first_exit_code = 0;
 
+/** The program the mouse's button went down in, until it comes up: the mouse is its own meanwhile, wherever it goes. */
+static host_program *mouse_held;
+
 static void pointer_owner_gone(host_program *p);  /* Defined with the pointer itself, below. */
 
 void host_program_finished(host_program *p, int exit_code)
 {
     p->exit_code = exit_code;
     p->finished  = true;
+
+    if(mouse_held == p) mouse_held = NULL;
 
     pointer_owner_gone(p);
 }
@@ -775,6 +780,8 @@ static host_program *route_target(host_program *from, int kind, int x, int y)
         if((p->drag_window || p->open_menu >= 0) && !p->waiting_for) capture = p;
     }
 
+    if(!capture && kind != SAP_EVENT_KEY && mouse_held && !mouse_held->waiting_for) capture = mouse_held;
+
     int scale = from->screen.scale > 1 ? from->screen.scale : 1;
     int sx = x / scale, sy = y / scale;
 
@@ -862,6 +869,8 @@ void host_route_press(host_program *from, int x, int y, uint8_t buttons, uint8_t
 
     if(target) sap_event_queue_press(target->hw_events, x, y, buttons, modifiers, ticks);
 
+    if(!mouse_held) mouse_held = target;
+
     note_front(from);
 }
 
@@ -872,6 +881,8 @@ void host_route_release(host_program *from, int x, int y, uint8_t buttons, uint8
     host_program *target = route_target(from, SAP_EVENT_MOUSE, x, y);
 
     if(target) sap_event_queue_release(target->hw_events, x, y, buttons, modifiers);
+
+    if(!buttons) mouse_held = NULL;
 
     note_front(from);
 }
