@@ -52,6 +52,7 @@ add_executable(setup
     "${lib}/part/src/part.c"
     "${lib}/part/src/security.c"
     "${lib}/part/src/write.c"
+    "${lib}/pkg/src/groups.c"
     "${lib}/pkg/src/index.c"
     "${lib}/pkg/src/install.c"
     "${lib}/pkg/src/manifest.c"

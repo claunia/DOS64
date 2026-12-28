@@ -67,6 +67,7 @@ bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definit
         NONE,
         PACKAGE,
         PATHS,
+        GROUPS,
         LICENSES,
         OTHER
     } in = NONE;
@@ -104,14 +105,27 @@ bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definit
         {
             in = n == 9 && !strncmp(p, "[Package]", 9)      ? PACKAGE
                  : n == 7 && !strncmp(p, "[Paths]", 7)      ? PATHS
+                 : n == 8 && !strncmp(p, "[Groups]", 8)     ? GROUPS
                  : n == 10 && !strncmp(p, "[Licenses]", 10) ? LICENSES
                                                             : OTHER;
+
+            /* [Groups]' header goes into the manifest with its lines, so they land in that section
+             * there; [Package]'s own header is the one the manifest starts with. */
+            if(in == GROUPS)
+            {
+                memcpy(manifest + used, p, n);
+                used += n;
+                manifest[used++] = '\n';
+            }
+
             continue;
         }
 
-        if(in == PACKAGE)
+        if(in == PACKAGE || in == GROUPS)
         {
-            if(n > 8 && !strncmp(p, "Version", 7) && (p[7] == '=' || is_space(p[7])))
+            /* [Package]'s and [Groups]' lines go into the manifest as they are, which pkg_manifest_parse
+             * below reads and checks. */
+            if(in == PACKAGE && n > 8 && !strncmp(p, "Version", 7) && (p[7] == '=' || is_space(p[7])))
             {
                 free(manifest);
                 return fail(error, size, line, "the version is the build's, and a definition does not give it");
@@ -168,7 +182,7 @@ bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definit
         else
         {
             free(manifest);
-            return fail(error, size, line, "a line is outside [Package], [Paths] and [Licenses]");
+            return fail(error, size, line, "a line is outside [Package], [Paths], [Groups] and [Licenses]");
         }
     }
 

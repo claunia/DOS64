@@ -20,7 +20,7 @@
 # of the lines of drivers an upgrade renamed.
 
 dos64_add_unit_test(pkg_tests SOURCES zip_tests.cpp manifest_tests.cpp resolve_tests.cpp index_tests.cpp
-                            install_tests.cpp
+                            install_tests.cpp groups_tests.cpp
                     LIBRARIES dos64_pkg)
 
 dos64_add_unit_test(pkg_app_tests SOURCES fdnpkg_tests.cpp "${PROJECT_SOURCE_DIR}/apps/pkg/fdnpkg.c"

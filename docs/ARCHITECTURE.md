@@ -14524,3 +14524,38 @@ scroll bars disappearing; Hide Patterns widens the canvas and toggles back; Pain
 four lines; and saving the mono DANCER.IMG after a mark writes a four-plane file with both pixel
 sizes 165 that decodes back pixel-identical (the same black pixel count as the original). The host
 tests pass: 38 tools cases (12 new for the tips and the crop), 12 img, 6 pat, 2 strings.
+### D470: Packages declare their MAXVIEW program groups, and installing merges them into MAXVIEW.INI
+
+2026-12-28. An additional program installed in its own directory, as Sapphire Paint is in \APPS\PAINT,
+must be able to put its shortcut into MAXVIEW's program groups without MAXVIEW being run first. The
+package format now carries the groups: a definition's [Groups] section names the shortcuts as
+`Shortcut=<group>|<label>|<command>`, mkpkg passes the section into the package's manifest (PACKAGE.INI
+gains the same [Groups] section, read and written by lib/pkg's pkg_manifest_parse/format), and
+pkg_install() merges the shortcuts into \DOS64\SAPPHIRE\MAXVIEW.INI when the package is installed,
+pkg_remove() taking them out when it is removed. PKG and SETUP get the behavior from lib/pkg alone, and
+so does the host's mkpkg install that fills the images.
+
+The merge (lib/pkg/src/groups.c, pure text logic, host-tested) works line by line and keeps everything
+it does not touch byte for byte, so a hand-edited MAXVIEW.INI survives. A shortcut is appended to the
+[GroupN] section whose Name names its group, letter case aside — an existing group, Main or a user's
+own, takes it; a group with that name is created at the end, after the highest number, when there is
+none. A shortcut whose command the group already holds is left alone, so installing twice changes
+nothing. New lines use the file's own line ending, CRLF when it has none, as MAXVIEW writes. Removing
+takes a shortcut out by its command and drops a group left without shortcuts, with its section; a
+remove that empties the file takes the file away. An upgrade removes only the shortcuts the new version
+does not declare and merges the rest, so groups are neither moved nor renumbered. When MAXVIEW's
+directory does not exist (no MAXVIEW installed), the merge does nothing.
+
+packages/DOS64.INI declares the first-start groups — Main with the Control Panel, Accessories with the
+calculator and the clock, MAXVIEW's own defaults — so installing the system writes MAXVIEW.INI with them
+before MAXVIEW first runs, which would otherwise replace its built-in defaults with whatever groups the
+file holds. packages/PAINT.INI declares `Shortcut=Applications|Sapphire Paint|C:\APPS\PAINT\PAINT.APP`.
+The names and labels are literal texts: a localized MAXVIEW would have written its own language's at
+first run, and a package's are fixed.
+
+Verified with the real build: mkpkg build puts [Groups] into DOS64.PKG and PAINT.PKG, and mkpkg install
+of the repository into a scratch root writes \DOS64\SAPPHIRE\MAXVIEW.INI with Main, Accessories and
+Applications (Sapphire Paint), byte-identical after a second install. The host tests cover the
+manifest's [Groups] round trip, the definition parser's (a missing header once let the lines land in
+[Package] and pass over unnoticed), the merge's cases — append, create, dedupe, idempotence, line
+endings, remove, empty-group removal, overflow — and install/upgrade/remove end to end on a fake drive.

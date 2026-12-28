@@ -127,6 +127,8 @@ struct Drive
         std::system(("mkdir -p \"$(dirname '" + h + "')\"").c_str());
         std::ofstream(h, std::ios::binary) << data;
     }
+
+    void make_dir(const char *path) const { std::system(("mkdir -p \"" + host(path) + "\"").c_str()); }
 };
 
 /** A package in memory, from its files, as mkpkg makes one. */
@@ -171,9 +173,10 @@ struct Package
         return true;
     }
 
-    /** A DOS64 package; files named in @p config are configuration files, and @p lie gives a file a wrong hash. */
+    /** A DOS64 package; files named in @p config are configuration files, and @p lie gives a file a wrong hash.
+     *  @p groups holds extra [Groups] lines, "Shortcut=<group>|<label>|<command>" each with its CRLF. */
     Package(const char *name, const char *version, const std::map<std::string, std::string> &files,
-            const std::set<std::string> &config = {}, const std::string &lie = "")
+            const std::set<std::string> &config = {}, const std::string &lie = "", const std::string &groups = "")
     {
         pkg_manifest m;
 
@@ -191,6 +194,8 @@ struct Package
 
         char       *text     = pkg_manifest_format(&m);
         std::string manifest = text;
+
+        if(!groups.empty()) manifest += "\r\n[Groups]\r\n" + groups;
 
         std::free(text);
         pkg_manifest_free(&m);
@@ -549,5 +554,98 @@ TEST(PkgInstall, Dos64StaysInstalled)
     pkg_report_free(&report);
     EXPECT_EQ(pkg_remove(&i.drive.target, &i.db, "dos64", nullptr, &report), PKG_PROTECTED);
     EXPECT_TRUE(i.drive.has("DOS64.SYS"));
+    pkg_report_free(&report);
+}
+TEST(PkgInstall, GroupShortcutsMergeIntoMaxviewIni)
+{
+    Installed  i;
+    pkg_report report;
+
+    // MAXVIEW.INI with Main and a user's own group, numbered with a gap.
+    const std::string ini = "[Prefs]\r\n"
+                            "ConfirmDeletes=1\r\n"
+                            "\r\n"
+                            "[Group1]\r\n"
+                            "Name=Main\r\n"
+                            "Shortcut1=Control Panel|C:\\DOS64\\SAPPHIRE\\CPANEL.APP\r\n"
+                            "\r\n"
+                            "[Group7]\r\n"
+                            "Name=Mine\r\n"
+                            "Shortcut1=My Tool|C:\\TOOLS\\MY.EXE\r\n";
+
+    i.drive.write("DOS64\\SAPPHIRE\\MAXVIEW.INI", ini);
+
+    Package paint("PAINT", "0.01", {{"APPS\\PAINT\\PAINT.APP", "MZ paint"}}, {}, "",
+                  "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+
+    ASSERT_EQ(i.install(paint, &report), PKG_OK) << report.failed;
+
+    // The Applications group is created at the end, after the highest number, the rest kept byte for byte.
+    const std::string merged = i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI");
+
+    EXPECT_EQ(merged, ini + "\r\n[Group8]\r\nName=Applications\r\n"
+                               "Shortcut1=Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+    pkg_report_free(&report);
+
+    // An upgrade changes nothing: not renumbered, not moved, not duplicated.
+    ASSERT_EQ(i.install(paint, &report, true), PKG_OK) << report.failed;
+    EXPECT_EQ(i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI"), merged);
+    pkg_report_free(&report);
+
+    // Removing the package takes the shortcut out and the group it left empty with it.
+    ASSERT_EQ(pkg_remove(&i.drive.target, &i.db, "PAINT", nullptr, &report), PKG_OK) << report.failed;
+    EXPECT_EQ(i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI"), ini);
+    pkg_report_free(&report);
+}
+
+TEST(PkgInstall, UpgradeDropsOnlyTheRemovedShortcuts)
+{
+    Installed  i;
+    pkg_report report;
+
+    i.drive.make_dir("DOS64\\SAPPHIRE");
+
+    Package v1("PAINT", "0.01", {{"APPS\\PAINT\\PAINT.APP", "MZ paint"}}, {}, "",
+               "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n"
+               "Shortcut=Applications|Paint 2|C:\\APPS\\PAINT\\PAINT2.APP\r\n");
+
+    ASSERT_EQ(i.install(v1, &report), PKG_OK) << report.failed;
+    pkg_report_free(&report);
+
+    const std::string first = i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI");
+
+    EXPECT_EQ(first, "[Group1]\r\nName=Applications\r\n"
+                     "Shortcut1=Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n"
+                     "Shortcut2=Paint 2|C:\\APPS\\PAINT\\PAINT2.APP\r\n");
+
+    // v2 drops the second shortcut: it goes, and the first stays on its own line, in its own section.
+    Package v2("PAINT", "0.02", {{"APPS\\PAINT\\PAINT.APP", "MZ paint"}}, {}, "",
+               "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+
+    ASSERT_EQ(i.install(v2, &report, true), PKG_OK) << report.failed;
+
+    EXPECT_EQ(i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI"),
+              "[Group1]\r\nName=Applications\r\nShortcut1=Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+    pkg_report_free(&report);
+}
+
+TEST(PkgInstall, GroupShortcutsCreateMaxviewIni)
+{
+    Installed  i;
+    pkg_report report;
+
+    i.drive.make_dir("DOS64\\SAPPHIRE"); /* MAXVIEW's directory, as its install leaves it */
+
+    Package paint("PAINT", "0.01", {{"APPS\\PAINT\\PAINT.APP", "MZ paint"}}, {}, "",
+                  "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+
+    ASSERT_EQ(i.install(paint, &report), PKG_OK) << report.failed;
+    EXPECT_EQ(i.drive.read("DOS64\\SAPPHIRE\\MAXVIEW.INI"),
+              "[Group1]\r\nName=Applications\r\nShortcut1=Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n");
+    pkg_report_free(&report);
+
+    // Removing it empties the file, which goes away.
+    ASSERT_EQ(pkg_remove(&i.drive.target, &i.db, "PAINT", nullptr, &report), PKG_OK) << report.failed;
+    EXPECT_FALSE(i.drive.has("DOS64\\SAPPHIRE\\MAXVIEW.INI"));
     pkg_report_free(&report);
 }
