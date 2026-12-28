@@ -813,6 +813,9 @@ static bool build_dialog_data(resource_entry *e, buffer *out)
         {
             uint32_t offset = (uint32_t)payload.size;
             buf_put(&payload, objects[i].text, strlen(objects[i].text) + 1);
+
+            /* Adding the text may have moved the payload, and the record with it. */
+            obj = payload.data + objects_off + i * RSRC_OBJ_SIZE;
             put32(obj + 20, offset);
         }
         else

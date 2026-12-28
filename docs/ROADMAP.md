@@ -3197,7 +3197,7 @@ into.
       (window_remove, or the last group window becomes the drives' window). No minimized-group-icon-on-
       desktop representation exists in the code — the desktop draws only its own icons
       (draw_desktop_icons). Needs a design for what a closed group leaves on the desktop.
-- [ ] In the global password dialog the Cancel button is rendered as a diamond: a problem with the
+- [x] In the global password dialog the Cancel button is rendered as a diamond: a problem with the
       compilation of the binary resources
       Details: root cause known — tools/srsc/srsc.c's build_dialog_data holds the pointer
       obj = payload.data + objects_off + i*RSRC_OBJ_SIZE across the text buf_put, which can realloc; the
@@ -3207,6 +3207,7 @@ into.
       between builds since it depends on realloc behaviour. The fix is one line: recompute obj after the
       text buf_put. build_menu_data and the stringtable writer already recompute payload.data and are
       safe.
+      Fixed: SRSC finds the record again after adding its text, which may move the payload.
 - [ ] Mouse clicks on pull-down menu items hit the wrong item, a separator or nothing: the host's
       hit-test geometry does not match the draw
       Details: root cause found — commit bd15d9dc (D427, the mnemonic underline row) grew the draw-side

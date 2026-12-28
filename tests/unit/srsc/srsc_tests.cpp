@@ -625,6 +625,42 @@ END
     EXPECT_EQ(rd32(data, obj + 20), 0xFFFFFFFFu);
 }
 
+/* The payload grows, and may move, while the texts are added: every record keeps its text, wherever the
+ * buffer's capacity ran out. */
+TEST(Srsc, DialogTextsSurviveTheBufferGrowing)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const int count = 200;
+
+    std::string script = "DIALOG 100\nBEGIN\n    BOX 0,0,220,120\n";
+
+    for(int i = 0; i < count; i++)
+        script += "    BUTTON 30,80,70,24,\"Button number " + std::to_string(i) + "\"," + std::to_string(i + 1) + "\n";
+
+    script += "END\n";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script.c_str()));
+    ASSERT_EQ(run_srsc(d.file("test.srs") + " --rsrc " + d.file("out.bin")), 0);
+
+    auto data = read_binary(d.file("out.bin"));
+    int  sres = find_sres(data, 1 /* RESTYPE_TREE */);
+    ASSERT_GE(sres, 0);
+
+    size_t payload = (size_t)sres + 16;
+    ASSERT_EQ(rd32(data, payload), (uint32_t)count + 1);
+
+    for(int i = 0; i < count; i++)
+    {
+        size_t   obj  = payload + 4 + (size_t)(i + 1) * 40;
+        uint32_t text = rd32(data, obj + 20);
+
+        ASSERT_LT((uint64_t)payload + text, data.size());
+        EXPECT_EQ(std::string((const char *)data.data() + payload + text), "Button number " + std::to_string(i));
+        EXPECT_EQ(rd32(data, obj + 24), (uint32_t)i + 1);
+    }
+}
+
 TEST(Srsc, DialogBadFlags)
 {
     TempDir d;
