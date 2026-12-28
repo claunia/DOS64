@@ -2497,6 +2497,9 @@ static bool window_event(host_program *p, const sap_event *e)
 
     p->win_was_down = now_down;
 
+    /* An open menu takes the mouse: the window under it is not pressed (D404). */
+    if(p->open_menu >= 0) return false;
+
     /* Continues a drag in progress. */
     if(p->drag_window && now_down)
     {
