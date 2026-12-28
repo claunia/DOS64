@@ -70,3 +70,5 @@ commands, its configuration, the network and the DOS programs you already have. 
 setting of the Control Panel needs more than a page to explain.
 
 DOS64 also has HELP: at the command prompt, type `HELP SAPPHIRE`, `HELP MAXVIEW` or `HELP CPANEL`.
+
+Programmers who want to write programs for Sapphire have the DOS64 Sapphire Developer's Guide and Reference.

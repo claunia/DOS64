@@ -66,5 +66,5 @@ MAXVIEW, the accessories and the Control Panel in full. The chapters Using Sapph
 give the essentials.
 
 Programmers have their own books: the DOS64 SDK Reference, the DOS64 C Library Reference, the DOS64 C{pp} Library
-Reference, the DOS64 Text-Mode User Interface Guide, Debugging in DOS64, and the DOS64 DDK Reference for those who
-write drivers.
+Reference, the DOS64 Text-Mode User Interface Guide, the DOS64 Sapphire Developer's Guide and Reference, Debugging
+in DOS64, and the DOS64 DDK Reference for those who write drivers.
