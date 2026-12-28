@@ -2768,7 +2768,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       double-clicking a shortcut runs the program, as the file manager does. The groups and their shortcuts kept in
       a file of MAXVIEW's, read at start-up and written when they change; a "Main" group with DOS64's own programs
       at first start
-- [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
+- [x] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
 - [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
       needed written down for the next ones. If GEM Paint's and GEM Write's sources are not found, they are recreated

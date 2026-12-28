@@ -30,7 +30,7 @@ list(APPEND samples ping chat netuse sniffer snap service chardev ramdisk)
 list(APPEND samples snake dice gallery cppdemo)
 
 # The Sapphire samples (.APP programs, which SAPPHIRE.EXE runs).
-list(APPEND samples saphello)
+list(APPEND samples saphello sapsampl)
 
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})

@@ -105,7 +105,8 @@ CMake finds clang and SRSC by themselves. `HELLO.APP` is then in `BUILD`:
 C:\WORK\HELLO>SAPPHIRE C:\WORK\HELLO\BUILD\HELLO.APP
 ----
 
-The sample in `\DEV\SAMPLES\SAPHELLO` is built this way.
+The two Sapphire samples of the SDK, in `\DEV\SAMPLES\SAPHELLO` and `\DEV\SAMPLES\SAPSAMPL`, are built this way.
+DOS64 comes with both built, each beside its sources.
 
 === Programs in C{pp}
 

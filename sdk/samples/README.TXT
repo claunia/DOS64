@@ -293,6 +293,23 @@ CPPDEMO   C++: classes, templates, containers, strings, streams,
           exceptions and RTTI, each part checked; its exit code is the
           number of checks that failed.
 
+Sapphire
+These two are programs for Sapphire, DOS64's graphical environment: .APP
+files, which SAPPHIRE runs and COMMAND.COM does not. Start one from MAXVIEW,
+or with SAPPHIRE C:\DEV\SAMPLES\SAPSAMPL\SAPSAMPL.APP. MAKE and NINJA here
+pass them by: CMake builds each from its directory, with SRSC for its
+resources. The Sapphire Developer's Guide and Reference describes them.
+SAPHELLO  HELLO.APP: a dialog built in the program, with strings and an
+          icon from its resources, and an alert.
+          sap_init, sap_resource_string, sap_dialog_run, sap_dialog_alert,
+          sap_exit.
+SAPSAMPL  A window that greets and shows the time: a menu bar and a dialog
+          from its resources, a window drawn when asked, a timer, an icon.
+          sap_resource_menu, sap_menu_bar_set, sap_window_create,
+          sap_event_wait, sap_event_timer, sap_draw_set_window,
+          sap_draw_text, sap_draw_flush, sap_resource_dialog,
+          sap_dialog_run, sap_theme_get.
+
 Building them on DOS64
 Set up the SDK once in a session, then build every sample with MAKE, or
 with NINJA, in this directory:

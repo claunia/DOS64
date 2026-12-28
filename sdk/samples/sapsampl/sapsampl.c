@@ -7,7 +7,7 @@
  * see <https://llvm.org/LICENSE.txt> for the license and its exceptions.
  */
 /**
- * @file sapsample.c
+ * @file sapsampl.c
  * @brief The sample program of the Sapphire Developer's Guide and
  * Reference: a window that greets someone and shows the time.
  *
@@ -24,12 +24,12 @@
 #include <sapphire/sapphire.h>
 #include <sapphire/theme.h>
 
-#include "sapsample_res.h" /* Made by SRSC from sapsample.srs. */
+#include "sapsampl_res.h" /* Made by SRSC from sapsampl.srs. */
 // end::includes[]
 
 // tag::data[]
 /* The commands of the menu's items and of the dialog's controls, as
- * sapsample.srs numbers them. */
+ * sapsampl.srs numbers them. */
 enum
 {
     CMD_GREETING = 1,

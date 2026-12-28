@@ -32,7 +32,7 @@ Resources are written in a _resource script_, a text file whose name ends in `.S
 
 [source]
 ----
-include::../../tests/sdk/sapsample/sapsample.srs[tag=script]
+include::../../sdk/samples/sapsampl/sapsampl.srs[tag=script]
 ----
 
 Each resource has a kind and a number: string table 1, menu 1, dialog 100, icon 1. `sapphire_add_resources()`, in
@@ -80,7 +80,7 @@ Each returns `NULL` when the resource is not there. A program should still run t
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=string]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=string]
 ----
 
 === Keeping Text in the String Table

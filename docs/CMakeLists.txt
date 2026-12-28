@@ -69,9 +69,9 @@ dos64_add_manual(sapphire SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.
 
 file(GLOB sapdev_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/*.adoc"
      "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/images/*.png")
-set(sap_sample "${PROJECT_SOURCE_DIR}/tests/sdk/sapsample")
+set(sap_sample "${PROJECT_SOURCE_DIR}/sdk/samples/sapsampl")
 dos64_add_manual(sapdev SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/SAPDEV.adoc" OUTPUT SAPDEV.pdf PACKAGE
-                 DEPENDS ${sapdev_chapters} "${sap_sample}/sapsample.c" "${sap_sample}/sapsample.srs"
+                 DEPENDS ${sapdev_chapters} "${sap_sample}/sapsampl.c" "${sap_sample}/sapsampl.srs"
                          "${sap_sample}/CMakeLists.txt")
 
 dos64_add_manuals_target()

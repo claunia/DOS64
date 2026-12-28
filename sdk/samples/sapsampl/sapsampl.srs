@@ -6,7 +6,7 @@
 ; Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 ; <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 ;
-; sapsample.srs: the resources of SAPSAMPL.APP, the sample program of the Sapphire Developer's Guide and Reference.
+; sapsampl.srs: the resources of SAPSAMPL.APP, the sample program of the Sapphire Developer's Guide and Reference.
 
 ; tag::script[]
 LANGUAGE 0x0409
@@ -40,5 +40,5 @@ BEGIN
     BUTTON 188,96,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
-ICON 1 "sapsample.svg"
+ICON 1 "sapsampl.svg"
 ; end::script[]

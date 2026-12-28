@@ -255,6 +255,14 @@ and a specialisation, the containers, strings and streams, a file written and re
 own and the standard library's, and RTTI with `typeid` and `dynamic_cast`; each part checked, the exit code the
 number of checks that failed.
 
+`saphello`:: `HELLO.APP`, a program for Sapphire, DOS64's graphical environment: a dialog that asks a name, built
+in the program, with its strings and its icon in its resources, and a message that greets. SAPPHIRE runs it:
+`SAPPHIRE C:\DEV\SAMPLES\SAPHELLO\HELLO.APP`.
+
+`sapsampl`:: `SAPSAMPL.APP`, a fuller program for Sapphire: a window it draws when asked, with a menu bar and a
+dialog from its resources, a timer and an icon. The DOS64 Sapphire Developer's Guide and Reference builds it step by
+step.
+
 On a host, a sample builds as any CMake project, with the SDK's toolchain file, and the `samples` directory builds them
 all, each in a directory of the build's:
 
@@ -268,4 +276,5 @@ cmake --build all
 ----
 
 On DOS64, in `\DEV\SAMPLES` after `\DEV\DEVVARS`, `MAKE` or `NINJA` builds every sample in its directory, and
-`MAKE hello/hello.exe` one of them, named as the makefile names it.
+`MAKE hello/hello.exe` one of them, named as the makefile names it. The two Sapphire samples need their resources
+compiled, which CMake does: `CMAKE -G Ninja -B BUILD`, then `NINJA -C BUILD`, in the sample's directory.

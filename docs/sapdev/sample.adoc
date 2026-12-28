@@ -24,8 +24,8 @@
 
 This chapter builds a whole program: SAPSAMPL, a window that greets someone and, when asked, shows the time. It is
 small, but it has what every Sapphire program has: an icon, a menu bar and a dialog from its resources, a window it
-draws when it is told to, and a loop of events. Its listings are the program's own files, which are built and run
-with DOS64 itself.
+draws when it is told to, and a loop of events. Its listings are the program's own files: it is one of the SDK's samples, in the `samples/sapsampl`
+directory of the SDK and in `\DEV\SAMPLES\SAPSAMPL` on DOS64, where it comes built.
 
 .SAPSAMPL
 image::sample-window.png[]
@@ -38,26 +38,26 @@ The program is three files, and a fourth for CMake:
 |===
 |File |What it holds
 
-|`sapsample.c` |The program.
-|`sapsample.srs` |Its resources.
-|`sapsample.svg` |Its icon.
+|`sapsampl.c` |The program.
+|`sapsampl.srs` |Its resources.
+|`sapsampl.svg` |Its icon.
 |`CMakeLists.txt` |How it is built.
 |===
 
 [source,cmake]
 ----
-include::../../tests/sdk/sapsample/CMakeLists.txt[tag=build]
+include::../../sdk/samples/sapsampl/CMakeLists.txt[tag=build]
 ----
 
 `dos64_sapphire_app()` makes the executable `SAPSAMPL.APP`, and `sapphire_add_resources()` compiles the script and
-gives the program `sapsample_res.h`. <<building>> tells how to configure and build it, on another computer or on
+gives the program `sapsampl_res.h`. <<building>> tells how to configure and build it, on another computer or on
 DOS64.
 
 === The Resources
 
 [source]
 ----
-include::../../tests/sdk/sapsample/sapsample.srs[tag=script]
+include::../../sdk/samples/sapsampl/sapsampl.srs[tag=script]
 ----
 
 The string table has the texts the program shows. The menu bar has two menus: File, and the program's own, Sample.
@@ -70,9 +70,9 @@ The numbers after the items and the controls, 1, 2, 3 and 10, are their commands
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=includes]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=includes]
 
-include::../../tests/sdk/sapsample/sapsample.c[tag=data]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=data]
 ----
 
 `<sapphire/sapphire.h>` declares nearly everything; `<sapphire/theme.h>` is for the theme's colours. The program
@@ -83,7 +83,7 @@ do.
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=main]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=main]
 ----
 
 `app_main()` connects to Sapphire, sets up the menu bar and opens a window a third of the desktop in size, in its
@@ -91,14 +91,14 @@ middle. `string()` reads the string table, and gives a text of the program's own
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=string]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=string]
 ----
 
 === The Menu Bar
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=menu]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=menu]
 ----
 
 `sap_resource_menu()` builds the bar's tree from the script into the sixteen objects, which are static because
@@ -109,7 +109,7 @@ bar is handed over.
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=loop]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=loop]
 ----
 
 The loop draws the window when `redraw` says so, then waits for an event:
@@ -126,7 +126,7 @@ The program draws in one place only, at the top of the loop, whatever the reason
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=draw]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=draw]
 ----
 
 The content's rectangle is asked for each time and moved to the window's place on the desktop. Between
@@ -143,7 +143,7 @@ image::sample-clock.png[]
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=dialog]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=dialog]
 ----
 
 `sap_resource_dialog()` builds the tree. The program then walks the controls: the field is pointed at a `sap_field`
@@ -158,17 +158,17 @@ image::sample-dialog.png[]
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tag=end]
+include::../../sdk/samples/sapsampl/sapsampl.c[tag=end]
 ----
 
 The window is destroyed and the connection given back before `app_main()` returns.
 
 === Running It
 
-Build the project, copy `SAPSAMPL.APP` to DOS64 and start it:
+On DOS64, start the one that comes built:
 
 ----
-C:\>SAPPHIRE C:\WORK\SAPSAMPL.APP
+C:\>SAPPHIRE C:\DEV\SAMPLES\SAPSAMPL\SAPSAMPL.APP
 ----
 
 Or open its icon in MAXVIEW, where it shows the icon of its resources. Try it: move the window partly off the
@@ -180,5 +180,5 @@ any of those cases in particular.
 
 [source,c]
 ----
-include::../../tests/sdk/sapsample/sapsample.c[tags=**]
+include::../../sdk/samples/sapsampl/sapsampl.c[tags=**]
 ----

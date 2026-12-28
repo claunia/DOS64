@@ -112,7 +112,7 @@ The DOS64 SDK holds everything a Sapphire program needs:
 |`SRSC` |The resource compiler, which makes a program's resources from a script.
 |`dos64_sapphire_app()` and `sapphire_add_resources()` |The CMake functions that make a target a Sapphire program
 and give it its resources.
-|`SAMPLES\SAPHELLO` |A small sample.
+|`SAMPLES\SAPHELLO` and `SAMPLES\SAPSAMPL` |Two samples: a dialog, and the program this book builds step by step.
 |===
 
 On DOS64 itself they are in `\DEV`, with the rest of the SDK.

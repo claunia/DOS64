@@ -1,0 +1,42 @@
+.topic SAPSAMPL
+.title SAPSAMPL
+SAPSAMPL.APP is the SDK's sample of a program for Sapphire, DOS64's
+graphical environment: a window that greets someone and, when asked, shows
+the time. It comes with the SDK package, built, with its sources beside it.
+
+SAPPHIRE C:\DEV\SAMPLES\SAPSAMPL\SAPSAMPL.APP
+
+Start SAPSAMPL with <SAPPHIRE> and its full path, as above, or open its
+icon in <MAXVIEW>. COMMAND.COM does not run it: it is a Sapphire program.
+
+  File      Greeting asks whom to greet and whether to show the clock;
+            Exit ends the program.
+  Sample    About tells what the program is. The accessories follow it.
+
+The window can be moved, sized, minimized and closed as any Sapphire
+window. Closing it ends the program.
+.page Notes
+SAPSAMPL shows what every Sapphire program has: a menu bar and a dialog
+kept in its resources, a window whose content it draws when Sapphire asks,
+a timer, and an icon, which MAXVIEW shows for its file. Its sources are
+four files in \DEV\SAMPLES\SAPSAMPL:
+
+  SAPSAMPL.C      The program.
+  SAPSAMPL.SRS    Its resources: strings, the menu bar, the dialog.
+  SAPSAMPL.SVG    Its icon.
+  CMakeLists.txt  How it is built.
+
+The DOS64 Sapphire Developer's Guide and Reference, in \DOS64\DOCS, builds
+it step by step.
+
+To build it again on DOS64, with the SDK package installed:
+
+  \DEV\DEVVARS
+  CD \DEV\SAMPLES\SAPSAMPL
+  CMAKE -G Ninja -B BUILD
+  NINJA -C BUILD
+
+SAPSAMPL.APP is then in BUILD. SAPHELLO, beside it, is a smaller sample:
+a dialog and a message.
+
+Related: <SAPPHIRE>, <MAXVIEW>, <CPANEL>
