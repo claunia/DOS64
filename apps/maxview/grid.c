@@ -26,17 +26,27 @@
 
 grid grid_make(sap_rect area, bool text)
 {
-    grid g = {area, text ? area.w : GRID_ICON_W, text ? GRID_TEXT_H : GRID_ICON_H, 1, 0};
+    if(!text) return grid_make_icons(area, GRID_ICON_W);
 
-    if(!text)
-    {
-        g.columns = area.w / GRID_ICON_W;
+    grid g = {area, area.w, GRID_TEXT_H, 1, 0};
 
-        if(g.columns < 1) g.columns = 1;
+    g.rows = area.h / g.cell_h;
 
-        // The cells share what is left over.
-        g.cell_w = area.w / g.columns;
-    }
+    if(g.rows < 1) g.rows = 1;
+
+    return g;
+}
+
+grid grid_make_icons(sap_rect area, int cell_w)
+{
+    grid g = {area, cell_w, GRID_ICON_H, 1, 0};
+
+    g.columns = area.w / cell_w;
+
+    if(g.columns < 1) g.columns = 1;
+
+    // The cells share what is left over.
+    g.cell_w = area.w / g.columns;
 
     g.rows = area.h / g.cell_h;
 

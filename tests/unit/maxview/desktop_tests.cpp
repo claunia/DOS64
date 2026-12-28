@@ -261,6 +261,20 @@ TEST(MaxviewGrid, IconsAndText)
     EXPECT_EQ(grid_scroll_to(&g, 3, 2), 0);
     EXPECT_EQ(grid_scroll_to(&g, 1, 7), 1);
 
+    // A group's shortcuts get wider cells, so that a label such as "Control Panel" is whole.
+    grid s = grid_make_icons({10, 20, 600, 150}, GRID_SHORTCUT_W);
+
+    EXPECT_EQ(s.columns, 4);
+    EXPECT_EQ(s.cell_w, 150);
+    EXPECT_EQ(s.rows, 3);
+    EXPECT_GE(s.cell_w / 8, 13);
+    EXPECT_EQ(grid_at(&s, 0, 5, 10 + 150 + 5, 25), 1);
+
+    grid narrow = grid_make_icons({0, 0, 100, 150}, GRID_SHORTCUT_W);
+
+    EXPECT_EQ(narrow.columns, 1);
+    EXPECT_EQ(narrow.cell_w, 100);
+
     grid t = grid_make({0, 0, 300, 160}, true);
 
     EXPECT_EQ(t.columns, 1);

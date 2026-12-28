@@ -250,6 +250,7 @@ static sap_rect window_rect(const view *v, int i)
 static bool visible(const view *v, int i) { (void)v; (void)i; return true; }
 
 static grid contents_grid(sap_rect area, const contents *c);
+static grid window_grid(const view_window *w, sap_rect contents);
 static int  tree_width(const view_window *w);
 static void close_level(view_window *w);
 static int  draw_desktop_icons(view *v, sap_rect *drawn);
@@ -362,7 +363,7 @@ static void sync_window(view *v, int i)
     }
     else
     {
-        grid g = contents_grid(contents, &w->c);
+        grid g = window_grid(w, contents);
 
         sap_window_set_vscroll(h, w->sw,
                                (sap_scroll){grid_total_rows(&g, window_count(v, w)), g.rows, w->c.top});
@@ -371,6 +372,12 @@ static void sync_window(view *v, int i)
 }
 
 static grid contents_grid(sap_rect area, const contents *c) { return grid_make(area, c->text); }
+
+/** The grid of what window @p w shows in @p contents: a group's shortcuts in their wider cells, a folder's items. */
+static grid window_grid(const view_window *w, sap_rect contents)
+{
+    return w->group >= 0 ? grid_make_icons(contents, GRID_SHORTCUT_W) : contents_grid(contents, &w->c);
+}
 
 /** The longest line of the tree, in characters, for its horizontal scroll bar. */
 static int tree_width(const view_window *w)
@@ -637,7 +644,7 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
 static void draw_group_contents(view *v, sap_rect area, view_window *w, bool frame)
 {
     group       *g    = &v->groups.list[w->group];
-    grid         grid = grid_make(area, false);
+    grid         grid = grid_make_icons(area, GRID_SHORTCUT_W);
     surface     *gs   = v->u->g;
     sap_handle  *sh   = gs->h;
     sap_surface *ss   = gs->screen;
@@ -1212,7 +1219,7 @@ static void fit_scroll(view *v, int i)
 
     pane_areas(v, i, &tree, &contents);
 
-    grid g    = w->group >= 0 ? grid_make(contents, false) : contents_grid(contents, &w->c);
+    grid g    = window_grid(w, contents);
     int  last = grid_total_rows(&g, window_count(v, w)) - g.rows;
 
     if(w->c.top > last) w->c.top = last;
@@ -1413,7 +1420,7 @@ static void move_focus(view *v, int i, int to)
 
     pane_areas(v, i, &tree, &contents);
 
-    grid g = contents_grid(contents, &w->c);
+    grid g = window_grid(w, contents);
 
     int count = window_count(v, w);
 
@@ -1586,7 +1593,7 @@ static bool group_key(view *v, view_window *w, const event *e)
 
     pane_areas(v, v->active, &tree, &contents);
 
-    grid   g   = grid_make(contents, false);
+    grid   g   = grid_make_icons(contents, GRID_SHORTCUT_W);
     group *grp = &v->groups.list[w->group];
     int    f   = w->c.focus;
 
@@ -1933,7 +1940,7 @@ static void press_group(view *v, int i, sap_rect area, const event *e)
 {
     view_window *w = &v->win[i];
     group       *g = &v->groups.list[w->group];
-    grid         grid = grid_make(area, false);
+    grid         grid = grid_make_icons(area, GRID_SHORTCUT_W);
     int          at = grid_at(&grid, w->c.top, g->count, e->x, e->y);
 
     v->active    = i;

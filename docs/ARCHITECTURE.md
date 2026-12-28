@@ -14176,3 +14176,11 @@ numbers, and strings with their '\' escapes. srsc reads its keywords in upper ca
 case-sensitive and a lower-case word shows as a name, which is what srsc would do with it. The build stages
 every .SYN in apps/edit/syntax to C:\DOS64\SYNTAX by glob, so the file needs no build change, and
 EditorSyntax.SrsResourceScripts pins the colouring of the format's lines.
+
+### D456: A group's shortcuts have wider cells than a folder's files
+
+2026-12-28. A group's window laid its shortcuts out in the cells of a folder's icons, 96 pixels, which hold an 8.3
+name: twelve characters. A shortcut's label is not a file's name, and the one MAXVIEW itself makes at the first start
+did not fit: the Main group showed "Control Pan~". A group's cells are now at least 136 pixels wide, seventeen
+characters, through `grid_make_icons()`, which every place that lays out, draws, scrolls or hit-tests a group's
+window shares through one helper; a longer label is still cut with a tilde. The folders' windows keep their cells.

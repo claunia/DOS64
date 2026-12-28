@@ -34,6 +34,7 @@ extern "C"
 #endif
 
 #define GRID_ICON_W 96  ///< A cell of an icon and its name, in the system font.
+#define GRID_SHORTCUT_W 136  ///< A cell of a group's shortcut: its label is not a file's name, and takes 17 characters.
 #define GRID_ICON_H 52  ///< The 32-pixel icon (icons.h), its name under it, and their margins.
 #define GRID_TEXT_H ui_line_h  ///< A text row's height: the system font's line height (D269).
 
@@ -47,6 +48,9 @@ extern "C"
 
     /** Icons in @p area, as many across as fit; text, a line each, when @p text. */
     grid grid_make(sap_rect area, bool text);
+
+    /** Icons in @p area in cells at least @p cell_w wide, as many across as fit, sharing what is left over. */
+    grid grid_make_icons(sap_rect area, int cell_w);
 
     /** Rows @p count items take. */
     int grid_total_rows(const grid *g, int count);
