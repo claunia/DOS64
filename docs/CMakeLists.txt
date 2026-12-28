@@ -20,9 +20,8 @@
 # its programmer's guide and the reference of <dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
 # DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>;
 # RBASIC.pdf the guide and the language reference of Claunia's Rapid BASIC (D334); DEBUG.pdf the book "Debugging in
-# DOS64", on building programs with debugging information and debugging them with DEBUG (D379); SAPPHIRE.pdf the
-# guide to Sapphire, DOS64's library for graphical programs, its .SRS resource script language and the SRSC
-# resource compiler (D251, D344). All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
+# DOS64", on building programs with debugging information and debugging them with DEBUG (D379). All but STYLE.pdf go
+# in \DOS64\DOCS, for the DOCS package.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -60,9 +59,5 @@ file(GLOB debug_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/debug/*.
      "${CMAKE_CURRENT_SOURCE_DIR}/debug/images/*.png")
 dos64_add_manual(debug SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/debug/DEBUG.adoc" OUTPUT DEBUG.pdf PACKAGE
                  DEPENDS ${debug_chapters})
-
-file(GLOB sapphire_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/*.adoc")
-dos64_add_manual(sapphire SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.adoc" OUTPUT SAPPHIRE.pdf PACKAGE
-                 DEPENDS ${sapphire_chapters})
 
 dos64_add_manuals_target()
