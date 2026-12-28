@@ -103,6 +103,56 @@ extern "C"
      * index, as GEM Paint plots its text. */
     void pt_plot_coverage(pt_image *img, int x, int y, const uint8_t *coverage, int w, int h, uint8_t ink);
 
+    /* ----- The brush's tips (D469). */
+
+    /* A brush tip: a w by h bitmap, one bit a pixel (0x8000 >> x set means the pixel belongs to
+     * the tip), stamped with its top left at the pointer. The Brush Shape dialog's thirty-five
+     * tips — seven shape families in five sizes — are generated procedurally by pt_tip_make(). */
+#define PT_TIP_MAX 16
+
+    typedef struct
+    {
+        int      w, h;
+        uint16_t rows[PT_TIP_MAX];
+    } pt_tip;
+
+    /* The tip families, in the Brush Shape dialog's row order. */
+    enum
+    {
+        PT_TIP_VBAR,      /* a vertical bar */
+        PT_TIP_HBAR,      /* a horizontal bar */
+        PT_TIP_DIAG_UP,   /* a / diagonal */
+        PT_TIP_DIAG_DOWN, /* a \ diagonal */
+        PT_TIP_DIAMOND,
+        PT_TIP_CIRCLE,
+        PT_TIP_SQUARE,
+        PT_TIP_FAMILY_COUNT
+    };
+
+    /* The sizes per family, increasing left to right in the dialog; the smallest two are dotted
+     * (a half dither), as the original's dialog shows. */
+#define PT_TIP_SIZES 5
+
+    /* Builds the tip of @p family (PT_TIP_*) and @p size (0 to PT_TIP_SIZES-1). The largest
+     * square, the original's default, is a solid 14 by 12 rectangle. */
+    void pt_tip_make(pt_tip *tip, int family, int size);
+
+    /* Whether the tip's pixel (x, y) belongs to it; false outside the tip. */
+    bool pt_tip_pixel(const pt_tip *tip, int x, int y);
+
+    /* Stamps the tip with its top left at (x, y), plotting the pattern only on the tip's pixels. */
+    void pt_stamp_tip(pt_image *img, int x, int y, const pt_tip *tip, pt_pattern pat, bool transparent);
+
+    /* Stamps the tip at every point of the line from (x0, y0) to (x1, y1), so a fast drag leaves
+     * no gaps between the mouse's events. */
+    void pt_stamp_line_tip(pt_image *img, int x0, int y0, int x1, int y1, const pt_tip *tip,
+                           pt_pattern pat, bool transparent);
+
+    /* Resizes the picture to w by h keeping its top left, padding new pixels with white (index 0);
+     * the Size Picture dialog's crops and the Screen size use it. Returns 0 on success, -1 when
+     * the allocation fails (the picture is left unchanged then). */
+    int pt_crop(pt_image *img, int w, int h);
+
 #ifdef __cplusplus
 }
 #endif

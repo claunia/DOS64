@@ -14474,3 +14474,53 @@ half-and-half checkerboard, the Edit Pattern dialog edits and applies, Make Patt
 selected swatch with the selection's scaled content, Save Patterns writes a file whose untouched
 patterns are byte-identical to GEM's COLOR.PAT, and Load Patterns replaces the set from a file.
 Patterns > Hide Patterns remains for a later increment.
+### D469: Sapphire Paint's dialogs: Brush Shape, View Picture, Size Picture, Paint Info, and New's hatch
+
+2026-12-28. The fifth increment of Sapphire Paint (D462, D465, D466, D467) is the dialogs, observed
+from GEM Paint 2.01 running in the MS-DOS VM wherever the original answered to input.
+
+Tools > Brush Shape… opens the modal dialog the original shows: a grid of thirty-five tips, seven
+shape families (vertical and horizontal bars, both diagonals, diamonds, circles, squares) in five
+increasing sizes, the smallest two of each family dotted. The tips are generated procedurally in
+`apps/paint/tools.c` (`pt_tip_make`, pure logic, host-tested), not copied from the original's
+bitmaps; the largest square, a solid 14x12 rectangle, is the default, as the original's dialog opens
+with it selected. Clicking a tip selects it and closes the dialog, as the original's does; the brush
+and the eraser then stamp the tip's bitmap (`pt_stamp_tip`, `pt_stamp_line_tip`) instead of the fixed
+rectangle of D466, and the pointer shows the tip's outline, rebuilt whenever the active document's
+tip changes. Each document keeps its own tip, as it keeps its own panels.
+
+Tools > View Picture… shows a modal overlay with the whole picture scaled to fit and the currently
+visible view's region marked inside it with an inverting frame; a click dismisses it. The original's
+overlay was observed but its exact rectangle semantics could not be decoded (it swallowed every
+click outside its inner rectangle, and a click inside both dismissed it and drew on the canvas), so
+this is a documented approximation. Tools > Size Picture… shows the original's four icon buttons,
+Full, Half, Quarter and Screen, with their labels below; the original's dialog would not answer to
+clicks or keys in the observation VM, so the effects follow the icons' semantics, also recorded as
+an approximation: Full keeps the whole picture, Half keeps its top half, Quarter its top-left
+quarter, and Screen resizes it to the desktop's size, cropping or padding white at the bottom right
+(`pt_crop`, pure logic, host-tested), with an undo snapshot. PAINT > Paint Info… shows the version
+and credits the original: GEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988.
+
+Two behaviors deferred from D465 are settled here. File > New opens a white 380x285 four-plane
+picture anchored at the canvas view's top left with the desktop's half-dither hatch filling what the
+picture does not cover, as the original shows, instead of filling the view. Save converts a mono
+picture to four-plane with both pixel sizes 165, as the original's does; the mono indices 0 and 15
+are valid four-plane indices, so the pixels carry over unchanged. The original's Save-as writing at
+the current view's size is recorded but NOT copied: Sapphire Paint's documents scroll, and cropping
+the saved file to the visible region would destroy data; the whole picture is written.
+
+Patterns > Hide Patterns, deferred from D467, toggles the right panel: the canvas takes its width,
+the scroll bars re-sync, and the menu item marks itself while hidden. One host gap surfaced during
+verification: `sap_menu_pulldown_draw` (lib/sapphire/src/control.c) never draws an item's
+SAP_OBJ_STATE_CHECKED mark, so the checked states PAINT sets (Grid On, Transparent On, Hide
+Patterns, the Typeface and Typestyle marks) are invisible in the pull-downs; the host has since
+drawn the mark (its D468 above), so the checks PAINT sets show.
+
+Verified in the DOS64 VM: the New picture is 380x285 with the hatch around it; the Brush Shape
+dialog renders the thirty-five tips and clicking the largest circle closes it, changes the pointer
+to the circle's outline and stamps a filled circle; View Picture shows the whole picture with the
+view's frame and dismisses on click; Size Picture's Quarter crops the picture to 190x142 with the
+scroll bars disappearing; Hide Patterns widens the canvas and toggles back; Paint Info shows the
+four lines; and saving the mono DANCER.IMG after a mark writes a four-plane file with both pixel
+sizes 165 that decodes back pixel-identical (the same black pixel count as the original). The host
+tests pass: 38 tools cases (12 new for the tips and the crop), 12 img, 6 pat, 2 strings.

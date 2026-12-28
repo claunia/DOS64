@@ -107,6 +107,13 @@ extern "C"
         PT_STR_CANCEL             = 65,
         PT_STR_LOAD_PATTERNS_TITLE = 66,
         PT_STR_SAVE_PATTERNS_TITLE = 67,
+        PT_STR_BRUSH_SHAPE_TITLE   = 68,
+        PT_STR_VIEW_PICTURE_TITLE  = 69,
+        PT_STR_SIZE_PICTURE_TITLE  = 70,
+        PT_STR_SIZE_FULL           = 71,
+        PT_STR_SIZE_HALF           = 72,
+        PT_STR_SIZE_QUARTER        = 73,
+        PT_STR_SIZE_SCREEN         = 74,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };

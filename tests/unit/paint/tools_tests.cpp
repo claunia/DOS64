@@ -482,3 +482,188 @@ TEST(ToolsTests, TransparentTileSkipsIndexZero)
 
     free(img.pixels);
 }
+/* ----- The brush's tips and the crop (D469). */
+
+TEST(ToolsTests, TipLargestSquareIsTheSolidDefault)
+{
+    pt_tip tip;
+    pt_tip_make(&tip, PT_TIP_SQUARE, PT_TIP_SIZES - 1);
+
+    EXPECT_EQ(tip.w, 14);
+    EXPECT_EQ(tip.h, 12);
+
+    for(int y = 0; y < tip.h; y++)
+        for(int x = 0; x < tip.w; x++)
+            EXPECT_TRUE(pt_tip_pixel(&tip, x, y)) << x << "," << y;
+}
+
+TEST(ToolsTests, TipSmallestTwoSizesAreDotted)
+{
+    for(int family = 0; family < PT_TIP_FAMILY_COUNT; family++)
+        for(int size = 0; size < 2; size++)
+        {
+            pt_tip tip;
+            pt_tip_make(&tip, family, size);
+
+            int count = 0;
+
+            for(int y = 0; y < tip.h; y++)
+                for(int x = 0; x < tip.w; x++)
+                    if(pt_tip_pixel(&tip, x, y))
+                    {
+                        /* Every pixel the shape keeps sits on the dither's even squares; the
+                         * diagonals dither along x, a checkerboard would erase them whole. */
+                        int parity = (family == PT_TIP_DIAG_UP || family == PT_TIP_DIAG_DOWN) ? (x & 1)
+                                                                                              : ((x + y) & 1);
+                        EXPECT_EQ(parity, 0) << "family " << family << " size " << size << " at " << x << "," << y;
+                        count++;
+                    }
+
+            EXPECT_GT(count, 0) << "family " << family << " size " << size;
+        }
+}
+
+TEST(ToolsTests, TipCircleExcludesItsCorners)
+{
+    pt_tip tip;
+    pt_tip_make(&tip, PT_TIP_CIRCLE, PT_TIP_SIZES - 1);
+
+    EXPECT_FALSE(pt_tip_pixel(&tip, 0, 0));
+    EXPECT_FALSE(pt_tip_pixel(&tip, tip.w - 1, tip.h - 1));
+    EXPECT_TRUE(pt_tip_pixel(&tip, tip.w / 2, tip.h / 2));
+    EXPECT_TRUE(pt_tip_pixel(&tip, tip.w / 2, 0));
+}
+
+TEST(ToolsTests, TipDiamondExcludesItsCorners)
+{
+    pt_tip tip;
+    pt_tip_make(&tip, PT_TIP_DIAMOND, PT_TIP_SIZES - 1);
+
+    EXPECT_FALSE(pt_tip_pixel(&tip, 0, 0));
+    EXPECT_TRUE(pt_tip_pixel(&tip, tip.w / 2, tip.h / 2));
+    EXPECT_TRUE(pt_tip_pixel(&tip, tip.w / 2, 0));
+    EXPECT_TRUE(pt_tip_pixel(&tip, 0, tip.h / 2));
+}
+
+TEST(ToolsTests, TipDiagonalsFollowTheirSlope)
+{
+    pt_tip up, down;
+    pt_tip_make(&up, PT_TIP_DIAG_UP, PT_TIP_SIZES - 1);
+    pt_tip_make(&down, PT_TIP_DIAG_DOWN, PT_TIP_SIZES - 1);
+
+    EXPECT_TRUE(pt_tip_pixel(&down, 0, 0));
+    EXPECT_TRUE(pt_tip_pixel(&down, down.w - 1, down.h - 1));
+    EXPECT_FALSE(pt_tip_pixel(&down, down.w - 1, 0));
+
+    EXPECT_TRUE(pt_tip_pixel(&up, 0, up.h - 1));
+    EXPECT_TRUE(pt_tip_pixel(&up, up.w - 1, 0));
+    EXPECT_FALSE(pt_tip_pixel(&up, 0, 0));
+}
+
+TEST(ToolsTests, TipBarsAreSolidRectanglesOfTheirDimensions)
+{
+    pt_tip vbar, hbar;
+    pt_tip_make(&vbar, PT_TIP_VBAR, PT_TIP_SIZES - 1);
+    pt_tip_make(&hbar, PT_TIP_HBAR, PT_TIP_SIZES - 1);
+
+    EXPECT_EQ(vbar.w, 3);
+    EXPECT_EQ(vbar.h, 16);
+    EXPECT_EQ(hbar.w, 16);
+    EXPECT_EQ(hbar.h, 3);
+
+    for(int y = 0; y < vbar.h; y++)
+        for(int x = 0; x < vbar.w; x++)
+            EXPECT_TRUE(pt_tip_pixel(&vbar, x, y));
+}
+
+TEST(ToolsTests, TipPixelIsFalseOutsideTheTip)
+{
+    pt_tip tip;
+    pt_tip_make(&tip, PT_TIP_SQUARE, PT_TIP_SIZES - 1);
+
+    EXPECT_FALSE(pt_tip_pixel(&tip, -1, 0));
+    EXPECT_FALSE(pt_tip_pixel(&tip, 0, -1));
+    EXPECT_FALSE(pt_tip_pixel(&tip, tip.w, 0));
+    EXPECT_FALSE(pt_tip_pixel(&tip, 0, tip.h));
+}
+
+TEST(ToolsTests, StampTipPlotsOnlyTheTipsPixels)
+{
+    pt_image img = make_image(20, 20);
+    pt_tip   tip;
+    pt_tip_make(&tip, PT_TIP_DIAG_DOWN, PT_TIP_SIZES - 1);
+
+    pt_pattern pat = {5, 5, 0};
+    pt_stamp_tip(&img, 2, 3, &tip, pat, false);
+
+    for(int y = 0; y < 20; y++)
+        for(int x = 0; x < 20; x++)
+        {
+            bool in = x >= 2 && y >= 3 && pt_tip_pixel(&tip, x - 2, y - 3);
+            EXPECT_EQ(px(img, x, y), in ? 5 : 0) << x << "," << y;
+        }
+
+    free(img.pixels);
+}
+
+TEST(ToolsTests, StampLineTipLeavesNoGaps)
+{
+    pt_image img = make_image(40, 40);
+    pt_tip   tip;
+    pt_tip_make(&tip, PT_TIP_SQUARE, PT_TIP_SIZES - 1); /* 14x12 solid */
+
+    pt_pattern pat = {7, 7, 0};
+    pt_stamp_line_tip(&img, 0, 0, 30, 0, &tip, pat, false);
+
+    /* Every column from 0 to 30 + 13 is covered at the tip's middle row. */
+    for(int x = 0; x <= 30 + 13; x++) EXPECT_EQ(px(img, x, 5), 7) << x;
+
+    free(img.pixels);
+}
+
+TEST(ToolsTests, CropShrinksKeepingTheTopLeft)
+{
+    pt_image img = make_image(10, 10);
+
+    for(int i = 0; i < 100; i++) img.pixels[i] = (uint8_t)(i & 15);
+
+    ASSERT_EQ(pt_crop(&img, 4, 3), 0);
+    EXPECT_EQ(img.width, 4);
+    EXPECT_EQ(img.height, 3);
+    EXPECT_EQ(img.planes, 4); /* the header's fields are kept */
+
+    for(int y = 0; y < 3; y++)
+        for(int x = 0; x < 4; x++)
+            EXPECT_EQ(px(img, x, y), (y * 10 + x) & 15) << x << "," << y;
+
+    free(img.pixels);
+}
+
+TEST(ToolsTests, CropGrowsPaddingWhite)
+{
+    pt_image img = make_image(3, 2);
+
+    memset(img.pixels, 9, 6);
+
+    ASSERT_EQ(pt_crop(&img, 5, 4), 0);
+    EXPECT_EQ(img.width, 5);
+    EXPECT_EQ(img.height, 4);
+
+    for(int y = 0; y < 4; y++)
+        for(int x = 0; x < 5; x++)
+            EXPECT_EQ(px(img, x, y), (x < 3 && y < 2) ? 9 : 0) << x << "," << y;
+
+    free(img.pixels);
+}
+
+TEST(ToolsTests, CropRejectsEmptySizes)
+{
+    pt_image img = make_image(3, 2);
+
+    EXPECT_EQ(pt_crop(&img, 0, 2), -1);
+    EXPECT_EQ(pt_crop(&img, 2, 0), -1);
+    EXPECT_EQ(img.width, 3); /* unchanged */
+    EXPECT_EQ(img.height, 2);
+
+    free(img.pixels);
+}

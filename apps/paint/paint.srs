@@ -79,7 +79,7 @@ BEGIN
 51 "&Right Justify" ; PT_STR_MENU_RIGHT_JUSTIFY
 52 "Paint &Info..." ; PT_STR_MENU_PAINT_INFO
 53 "&Snapshot" ; PT_STR_MENU_SNAPSHOT
-54 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01" ; PT_STR_ABOUT
+54 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01\nGEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988" ; PT_STR_ABOUT
 55 "Not there yet." ; PT_STR_NOT_THERE_YET
 56 "&OK" ; PT_STR_BTN_OK
 57 "NONE" ; PT_STR_PATTERN_NONE
@@ -93,6 +93,13 @@ BEGIN
 65 "Cancel" ; PT_STR_CANCEL
 66 "Load Patterns" ; PT_STR_LOAD_PATTERNS_TITLE
 67 "Save Patterns" ; PT_STR_SAVE_PATTERNS_TITLE
+68 "Brush Shape" ; PT_STR_BRUSH_SHAPE_TITLE
+69 "View Picture" ; PT_STR_VIEW_PICTURE_TITLE
+70 "Picture Size" ; PT_STR_SIZE_PICTURE_TITLE
+71 "Full" ; PT_STR_SIZE_FULL
+72 "Half" ; PT_STR_SIZE_HALF
+73 "Quarter" ; PT_STR_SIZE_QUARTER
+74 "Screen" ; PT_STR_SIZE_SCREEN
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it

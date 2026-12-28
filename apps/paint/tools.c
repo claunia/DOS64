@@ -18,13 +18,15 @@
  */
 /**
  * @file tools.c
- * @brief PAINT.APP's drawing tools as pure functions on the picture's pixel buffer (D466).
+ * @brief PAINT.APP's drawing tools as pure functions on the picture's pixel buffer (D466, D469).
  *
  * The behaviors follow GEM Paint 2.01 as observed running in the MS-DOS VM: the pattern's half
  * dither is a one-pixel checkerboard aligned to the picture, the brush stamps its tip with the
  * top left at the pointer, the width thickens the line and the pencil with a square brush centered
  * on the path, the fill spreads over the contiguous pixels of the seed's own index, and the
- * Selection menu's Clear paints the rectangle white.
+ * Selection menu's Clear paints the rectangle white. D469 adds the Brush Shape dialog's tips,
+ * generated procedurally in seven families of five sizes, the tip-masked stamps that use them,
+ * and the crop the Size Picture dialog resizes pictures with.
  *
  * This file is pure logic: no Sapphire calls, so the host's unit tests exercise it directly.
  */
@@ -387,4 +389,123 @@ void pt_plot_coverage(pt_image *img, int x, int y, const uint8_t *coverage, int 
         for(int dx = 0; dx < w; dx++)
             if(coverage[(size_t)dy * w + dx] >= 128)
                 plot_index(img, x + dx, y + dy, ink);
+}
+
+/* ----- The brush's tips (D469). */
+
+/* The families' sizes, width then height, increasing with the size index; all within PT_TIP_MAX.
+ * The largest square is the 14 by 12 solid rectangle the original's dialog opens with selected. */
+static const uint8_t tip_dims[PT_TIP_FAMILY_COUNT][PT_TIP_SIZES][2] = {
+    {{1, 4}, {1, 6}, {2, 8}, {2, 12}, {3, 16}},   /* PT_TIP_VBAR */
+    {{4, 1}, {6, 1}, {8, 2}, {12, 2}, {16, 3}},   /* PT_TIP_HBAR */
+    {{4, 4}, {6, 6}, {8, 8}, {12, 12}, {16, 16}}, /* PT_TIP_DIAG_UP */
+    {{4, 4}, {6, 6}, {8, 8}, {12, 12}, {16, 16}}, /* PT_TIP_DIAG_DOWN */
+    {{3, 3}, {5, 5}, {7, 7}, {11, 11}, {15, 15}}, /* PT_TIP_DIAMOND */
+    {{3, 3}, {5, 5}, {7, 7}, {11, 11}, {15, 15}}, /* PT_TIP_CIRCLE */
+    {{2, 2}, {4, 4}, {6, 6}, {10, 10}, {14, 12}}, /* PT_TIP_SQUARE */
+};
+
+void pt_tip_make(pt_tip *tip, int family, int size)
+{
+    memset(tip, 0, sizeof(*tip));
+
+    if(family < 0 || family >= PT_TIP_FAMILY_COUNT) family = PT_TIP_SQUARE;
+    if(size < 0 || size >= PT_TIP_SIZES) size = PT_TIP_SIZES - 1;
+
+    int w = tip_dims[family][size][0];
+    int h = tip_dims[family][size][1];
+
+    if(w > PT_TIP_MAX) w = PT_TIP_MAX;
+    if(h > PT_TIP_MAX) h = PT_TIP_MAX;
+
+    tip->w = w;
+    tip->h = h;
+
+    /* The diagonals' thickness grows with the size; the round families' radius is half their side. */
+    int thick = size < 2 ? 0 : size < 4 ? 1 : 2;
+    int radius = (w - 1) / 2;
+
+    for(int y = 0; y < h; y++)
+        for(int x = 0; x < w; x++)
+        {
+            bool on = false;
+
+            switch(family)
+            {
+                case PT_TIP_DIAG_UP:   on = abs(x + y - (w - 1)) <= thick; break;
+                case PT_TIP_DIAG_DOWN: on = abs(x - y) <= thick; break;
+                case PT_TIP_DIAMOND:
+                    on = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2) <= radius;
+                    break;
+                case PT_TIP_CIRCLE:
+                {
+                    int dx = x - (w - 1) / 2, dy = y - (h - 1) / 2;
+                    on = dx * dx + dy * dy <= radius * radius + radius / 2;
+                    break;
+                }
+                default: on = true; break; /* the bars and the square: the whole rectangle */
+            }
+
+            /* The smallest two sizes of each family are dotted, a half dither. The diagonals
+             * dither along x: a checkerboard would keep or erase a one-pixel diagonal whole,
+             * depending on its parity. */
+            if(on && size < 2)
+                on = (family == PT_TIP_DIAG_UP || family == PT_TIP_DIAG_DOWN) ? (x & 1) == 0
+                                                                              : ((x + y) & 1) == 0;
+
+            if(on) tip->rows[y] |= (uint16_t)(0x8000 >> x);
+        }
+}
+
+bool pt_tip_pixel(const pt_tip *tip, int x, int y)
+{
+    if(x < 0 || y < 0 || x >= tip->w || y >= tip->h || y >= PT_TIP_MAX) return false;
+    return (tip->rows[y] & (uint16_t)(0x8000 >> x)) != 0;
+}
+
+void pt_stamp_tip(pt_image *img, int x, int y, const pt_tip *tip, pt_pattern pat, bool transparent)
+{
+    for(int dy = 0; dy < tip->h; dy++)
+        for(int dx = 0; dx < tip->w; dx++)
+            if(pt_tip_pixel(tip, dx, dy)) pt_plot(img, x + dx, y + dy, pat, transparent);
+}
+
+void pt_stamp_line_tip(pt_image *img, int x0, int y0, int x1, int y1, const pt_tip *tip,
+                       pt_pattern pat, bool transparent)
+{
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+
+    for(;;)
+    {
+        pt_stamp_tip(img, x0, y0, tip, pat, transparent);
+
+        if(x0 == x1 && y0 == y1) break;
+
+        int e2 = 2 * err;
+        if(e2 > -dy) { err -= dy; x0 += sx; }
+        if(e2 < dx)  { err += dx; y0 += sy; }
+    }
+}
+
+int pt_crop(pt_image *img, int w, int h)
+{
+    if(w < 1 || h < 1) return -1;
+
+    uint8_t *pixels = calloc((size_t)w * h, 1);
+
+    if(!pixels) return -1;
+
+    int cw = w < img->width ? w : img->width;
+    int ch = h < img->height ? h : img->height;
+
+    for(int y = 0; y < ch; y++)
+        memcpy(pixels + (size_t)y * w, img->pixels + (size_t)y * img->width, (size_t)cw);
+
+    free(img->pixels);
+    img->pixels = pixels;
+    img->width  = w;
+    img->height = h;
+    return 0;
 }

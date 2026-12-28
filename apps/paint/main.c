@@ -21,7 +21,9 @@
  * @brief PAINT.APP, Sapphire Paint: a clean-room recreation of GEM Paint 2.01.
  *
  * The second and third increments: the picture canvas and the .IMG pictures (D465), and the tools'
- * drawing (D466). Each picture lives in its own
+ * drawing (D466). The fifth (D469) is the dialogs: the Brush Shape dialog's thirty-five tips, which
+ * the brush and the eraser stamp, View Picture, Size Picture and Paint Info, plus File > New's
+ * 380x285 picture with the desktop's hatch around it and Patterns > Hide Patterns. Each picture lives in its own
  * document window with its own panels, as the original gives every picture window its own tool palette,
  * inks and patterns; the one menu bar acts on the active (topped) document. File's New, Open..., Close,
  * Save, Save as... and Abandon load and save pictures byte-compatible with GEM Paint 2.01's .IMG
@@ -61,6 +63,11 @@
  * original writes its own display's values; these are confirmed against it in the VM. */
 #define PT_NEW_PIXEL_W 1000
 #define PT_NEW_PIXEL_H 1000
+
+/* A new picture's size in pixels (D469): GEM Paint's New picture is 380x285, anchored at the
+ * canvas view's top left with the desktop's hatch around it, not filling the view. */
+#define PT_NEW_W 380
+#define PT_NEW_H 285
 
 /* ----- The menu bar, as GEM Paint 2.01 shows it. GEM's submenus (the typefaces and the justifications
  * have arrows) are flat items here: the host's pull-downs have no submenus yet. */
@@ -195,6 +202,8 @@ static sap_object *size_items[PT_SIZE_COUNT];      /* the sizes pt_sizes[] offer
 static sap_object *style_items[4];                /* Normal, Bold, Italic, Underline */
 static sap_object *justify_items[3];              /* Left, Center, Right */
 static sap_object *make_pattern_item, *edit_pattern_item;
+static sap_object *hide_patterns_item;
+static sap_object *brush_shape_item, *view_picture_item, *size_picture_item;
 
 /* The Typeface menu's size commands mapped to pt_sizes[] indices; -1 for the two the original
  * greys out. */
@@ -310,6 +319,10 @@ static void build_menu(sap_handle *h)
                     case PT_CMD_STYLE_RIGHT: justify_items[2] = o; break;
                     case PT_CMD_MAKE_PATTERN: make_pattern_item = o; break;
                     case PT_CMD_EDIT_PATTERN: edit_pattern_item = o; break;
+                    case PT_CMD_HIDE_PATTERNS: hide_patterns_item = o; break;
+                    case PT_CMD_BRUSH_SHAPE: brush_shape_item = o; break;
+                    case PT_CMD_VIEW_PICTURE: view_picture_item = o; break;
+                    case PT_CMD_SIZE_PICTURE: size_picture_item = o; break;
                     default:
                     {
                         int si = size_command_index(it->command);
@@ -350,6 +363,11 @@ typedef struct
     int  line_width;
     bool grid_on;
     bool transparent;
+    bool patterns_hidden;      /* Patterns > Hide Patterns: the right panel gives its width to the canvas */
+    /* The brush's tip, from the Brush Shape dialog (D469): the family and size it was picked by,
+     * and the bitmap itself, which the brush and the eraser stamp. */
+    int    tip_family, tip_size;
+    pt_tip tip;
     /* The tool's drag, in picture coordinates: where the press started, the previous and the
      * current point, and the freeform's collected points. */
     bool dragging;
@@ -411,9 +429,12 @@ static const uint16_t spray_masks[32] = {
     0x2008, 0x4004, 0x4004, 0x2008, 0x1010, 0x0540, 0x0000, 0x0000
 };
 
-/* The brush's and the eraser's pointer: the tip's outline, inverting, with the hot spot at its
- * top left, as the original anchors the tip there. Built once at start-up. */
+/* The brush's and the eraser's pointer: the selected tip's outline, inverting, with the hot spot
+ * at its top left, as the original anchors the tip there. Built from the document's tip whenever
+ * it changes (D469). */
 static uint16_t tip_masks[32];
+static pt_tip   cursor_tip;
+static bool     cursor_tip_set;
 
 /* The pointer the host shows now, so it is only changed when the context changes. */
 static int pointer_now = -1;
@@ -426,27 +447,28 @@ enum
     PT_CURSOR_TIP
 };
 
-static void build_tip_masks(void)
+/* The tip's outline: its pixels with at least one four-neighbour outside the tip. */
+static void build_tip_masks(const pt_tip *tip)
 {
     memset(tip_masks, 0, sizeof(tip_masks));
     for(int r = 0; r < 16; r++)
         tip_masks[r] = 0xFFFF; /* the screen mask: everything shows or inverts */
 
-    for(int c = 0; c < PT_TIP_W && c < 16; c++)
-    {
-        uint16_t bit = (uint16_t)(0x8000 >> c);
-        tip_masks[16 + 0] |= bit;          /* the top edge */
-        tip_masks[16 + PT_TIP_H - 1] |= bit; /* the bottom edge */
-    }
-    for(int r = 1; r < PT_TIP_H - 1 && r < 16; r++)
-    {
-        tip_masks[16 + r] |= 0x8000;                        /* the left edge */
-        tip_masks[16 + r] |= (uint16_t)(0x8000 >> (PT_TIP_W - 1)); /* the right edge */
-    }
+    for(int y = 0; y < tip->h && y < 16; y++)
+        for(int x = 0; x < tip->w && x < 16; x++)
+        {
+            if(!pt_tip_pixel(tip, x, y)) continue;
+
+            bool edge = !pt_tip_pixel(tip, x - 1, y) || !pt_tip_pixel(tip, x + 1, y) ||
+                        !pt_tip_pixel(tip, x, y - 1) || !pt_tip_pixel(tip, x, y + 1);
+
+            if(edge) tip_masks[16 + y] |= (uint16_t)(0x8000 >> x);
+        }
 }
 
 /* Sets the pointer to the context's shape, only when it changes: over the canvas the drawing
- * tools get their own pointers, everywhere else the arrow. */
+ * tools get their own pointers, everywhere else the arrow. The tip pointer is rebuilt when the
+ * active document's tip changes. */
 static void update_pointer(sap_handle *h, pt_doc *d, bool in_canvas)
 {
     int want = PT_CURSOR_ARROW;
@@ -461,6 +483,15 @@ static void update_pointer(sap_handle *h, pt_doc *d, bool in_canvas)
             case PT_TOOL_MICROSCOPE: want = PT_CURSOR_ARROW; break;
             default: want = PT_CURSOR_CROSSHAIR; break;
         }
+    }
+
+    if(want == PT_CURSOR_TIP && d &&
+       (!cursor_tip_set || memcmp(&cursor_tip, &d->tip, sizeof(pt_tip)) != 0))
+    {
+        cursor_tip     = d->tip;
+        cursor_tip_set = true;
+        build_tip_masks(&d->tip);
+        pointer_now = -1; /* the shape changed under the same cursor kind */
     }
 
     if(want == pointer_now) return;
@@ -655,16 +686,19 @@ static sap_rect swatch_cell(sap_rect content, int pattern, int line_h)
                       PT_SWATCH_W, PT_SWATCH_H};
 }
 
-static sap_rect canvas_rect(sap_rect content)
+/* The canvas: the area between the two panels. With the patterns hidden (Patterns > Hide
+ * Patterns, D469) the right panel's width joins it. */
+static sap_rect canvas_rect(sap_rect content, bool patterns_hidden)
 {
-    return (sap_rect){content.x + PT_PANEL_L_W, content.y, content.w - PT_PANEL_L_W - PT_PANEL_R_W, content.h};
+    int right = patterns_hidden ? 0 : PT_PANEL_R_W;
+    return (sap_rect){content.x + PT_PANEL_L_W, content.y, content.w - PT_PANEL_L_W - right, content.h};
 }
 
 /* The part of the canvas the picture shows in: the canvas inside its one-pixel frame, so the frame
  * never covers the picture's edge pixels. */
-static sap_rect canvas_view(sap_rect content)
+static sap_rect canvas_view(sap_rect content, bool patterns_hidden)
 {
-    sap_rect canvas = canvas_rect(content);
+    sap_rect canvas = canvas_rect(content, patterns_hidden);
     return (sap_rect){canvas.x + 1, canvas.y + 1, canvas.w - 2, canvas.h - 2};
 }
 
@@ -1170,10 +1204,14 @@ static void view_dashed_rect(sap_handle *h, sap_rect view, int x0, int y0, int x
 static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
 {
     const sap_theme *theme  = sap_theme_get(h);
-    sap_rect         canvas = canvas_rect(content);
-    sap_rect         view   = canvas_view(content);
+    sap_rect         canvas = canvas_rect(content, d->patterns_hidden);
+    sap_rect         view   = canvas_view(content, d->patterns_hidden);
 
     sap_draw_fill(h, the_screen, canvas, theme->paper);
+
+    /* The desktop's hatch around the picture, as GEM Paint shows it: the picture is anchored at
+     * the view's top left and the hatch fills what it does not cover (D469). */
+    sap_draw_pattern_fill(h, the_screen, view, &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
 
     if(d->img.pixels)
     {
@@ -1310,7 +1348,7 @@ static void draw_doc(sap_handle *h, pt_doc *d)
     sap_draw_fill(h, the_screen, content, theme->paper);
 
     draw_left_panel(h, d, content);
-    draw_right_panel(h, d, content, line_h);
+    if(!d->patterns_hidden) draw_right_panel(h, d, content, line_h);
     draw_canvas(h, d, content);
 
     sap_draw_flush(h, content);
@@ -1328,8 +1366,9 @@ static int panel_hit(sap_handle *h, pt_doc *d, int x, int y, int line_h)
     for(int i = 0; i < 16; i++)
         if(sap_rect_contains(ink_cell(content, i), x, y)) return 100 + ink_order[i];
 
-    for(int p = 0; p < PT_PATTERN_COUNT; p++)
-        if(sap_rect_contains(swatch_cell(content, p, line_h), x, y)) return 200 + p;
+    if(!d->patterns_hidden)
+        for(int p = 0; p < PT_PATTERN_COUNT; p++)
+            if(sap_rect_contains(swatch_cell(content, p, line_h), x, y)) return 200 + p;
 
     if(sap_rect_contains(width_track(content), x, y)) return 300;
 
@@ -1386,7 +1425,7 @@ static sap_rect doc_window_rect(sap_handle *h)
 static void doc_clamp_scroll(sap_handle *h, pt_doc *d)
 {
     sap_rect content = content_rect(h, d->win, d->wr);
-    sap_rect view    = canvas_view(content);
+    sap_rect view    = canvas_view(content, d->patterns_hidden);
     int      max_x   = d->img.pixels ? d->img.width - view.w : 0;
     int      max_y   = d->img.pixels ? d->img.height - view.h : 0;
 
@@ -1403,7 +1442,7 @@ static void doc_clamp_scroll(sap_handle *h, pt_doc *d)
 static void doc_sync_scrollbars(sap_handle *h, pt_doc *d)
 {
     sap_rect content = content_rect(h, d->win, d->wr);
-    sap_rect view    = canvas_view(content);
+    sap_rect view    = canvas_view(content, d->patterns_hidden);
 
     if(d->img.pixels && d->img.height > view.h)
         sap_window_set_vscroll(h, d->win, (sap_scroll){d->img.height, view.h, d->scroll_y});
@@ -1451,6 +1490,9 @@ static pt_doc *doc_create(sap_handle *h, pt_image *img, const char *path)
     d->selected_pattern = 0;             /* its first swatch, solid black, selected */
     d->line_width       = 1;
     d->face             = PT_FACE_SWISS; /* the text opens in Swiss, 7 point */
+    d->tip_family       = PT_TIP_SQUARE; /* the Brush Shape dialog opens with the largest square */
+    d->tip_size         = PT_TIP_SIZES - 1;
+    pt_tip_make(&d->tip, d->tip_family, d->tip_size);
     d->redraw           = true;
 
     sap_window_show(h, d->win, true);
@@ -1718,14 +1760,14 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
         {
             snapshot_undo(d);
             pt_pattern white = {0, 0, 0};
-            pt_stamp(&d->img, x, y, PT_TIP_W, PT_TIP_H, white, false);
+            pt_stamp_tip(&d->img, x, y, &d->tip, white, false);
             d->dirty = true;
             break;
         }
 
         case PT_TOOL_BRUSH:
             snapshot_undo(d);
-            pt_stamp(&d->img, x, y, PT_TIP_W, PT_TIP_H, doc_pattern(d), d->transparent);
+            pt_stamp_tip(&d->img, x, y, &d->tip, doc_pattern(d), d->transparent);
             d->dirty = true;
             break;
 
@@ -1781,7 +1823,7 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_ERASER:
         {
             pt_pattern white = {0, 0, 0};
-            pt_stamp_line(&d->img, d->last_x, d->last_y, x, y, PT_TIP_W, PT_TIP_H, white, false);
+            pt_stamp_line_tip(&d->img, d->last_x, d->last_y, x, y, &d->tip, white, false);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -1789,8 +1831,8 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         }
 
         case PT_TOOL_BRUSH:
-            pt_stamp_line(&d->img, d->last_x, d->last_y, x, y, PT_TIP_W, PT_TIP_H, doc_pattern(d),
-                          d->transparent);
+            pt_stamp_line_tip(&d->img, d->last_x, d->last_y, x, y, &d->tip, doc_pattern(d),
+                              d->transparent);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -2005,12 +2047,9 @@ static void cmd_new(sap_handle *h)
         return;
     }
 
-    /* A fresh white picture the size of the window's canvas, four-plane, square pixels. */
-    sap_rect content = content_rect(h, d->win, d->wr);
-    sap_rect view    = canvas_view(content);
-    int      w       = view.w > 8 ? view.w : 8;
-    int      hgt     = view.h > 8 ? view.h : 8;
-    uint8_t *pixels  = calloc((size_t)w * hgt, 1); /* index 0: white */
+    /* A fresh white 380x285 four-plane picture, GEM Paint's New size (D469), anchored at the
+     * canvas view's top left with the desktop's hatch around it; square pixels. */
+    uint8_t *pixels = calloc((size_t)PT_NEW_W * PT_NEW_H, 1); /* index 0: white */
 
     if(!pixels)
     {
@@ -2019,7 +2058,7 @@ static void cmd_new(sap_handle *h)
         return;
     }
 
-    d->img   = (pt_image){w, hgt, 4, PT_NEW_PIXEL_W, PT_NEW_PIXEL_H, pixels};
+    d->img   = (pt_image){PT_NEW_W, PT_NEW_H, 4, PT_NEW_PIXEL_W, PT_NEW_PIXEL_H, pixels};
     d->dirty = false; /* a fresh picture has no changes yet: GEM Paint greys Save and Abandon on it */
 
     doc_sync_scrollbars(h, d);
@@ -2122,6 +2161,15 @@ static void cmd_save(sap_handle *h, pt_doc *d, bool as)
     }
     else
         snprintf(path, sizeof(path), "%s", d->path);
+
+    /* GEM Paint's Save converts a mono picture to four-plane, both pixel sizes 165 (D469); the
+     * mono indices 0 and 15 are valid four-plane indices, so the pixels carry over unchanged. */
+    if(d->img.planes == 1)
+    {
+        d->img.planes  = 4;
+        d->img.pixel_w = 165;
+        d->img.pixel_h = 165;
+    }
 
     if(img_save_file(path, &d->img))
     {
@@ -2484,6 +2532,468 @@ static void cmd_edit_pattern(sap_handle *h)
         redraw_all_docs(); /* the dialog covered windows; put back what was underneath */
 }
 
+/* ----- The Tools menu's dialogs (D469). */
+
+/* Draws a tip's bitmap at (x, y), coalescing horizontal runs into one line each. */
+static void draw_tip_bitmap(sap_handle *h, int x, int y, const pt_tip *tip, sap_colour ink)
+{
+    for(int ty = 0; ty < tip->h; ty++)
+    {
+        int tx = 0;
+
+        while(tx < tip->w)
+        {
+            if(!pt_tip_pixel(tip, tx, ty))
+            {
+                tx++;
+                continue;
+            }
+
+            int run = 1;
+            while(tx + run < tip->w && pt_tip_pixel(tip, tx + run, ty)) run++;
+            sap_draw_hline(h, the_screen, x + tx, y + ty, run, ink);
+            tx += run;
+        }
+    }
+}
+
+/* The Brush Shape dialog's grid: seven families (rows) in five sizes (columns), as GEM Paint's
+ * dialog shows them; the smallest two sizes of each family come out dotted from pt_tip_make(). */
+#define PT_BRUSH_CELL_W 40
+#define PT_BRUSH_CELL_H 32
+#define PT_BRUSH_COLS   PT_TIP_SIZES
+#define PT_BRUSH_ROWS   PT_TIP_FAMILY_COUNT
+
+static sap_rect brush_cell(sap_rect content, int family, int size)
+{
+    int grid_w = PT_BRUSH_COLS * PT_BRUSH_CELL_W - 2;
+    int grid_h = PT_BRUSH_ROWS * PT_BRUSH_CELL_H - 2;
+    int gx     = content.x + (content.w - grid_w) / 2;
+    int gy     = content.y + (content.h - grid_h) / 2;
+
+    return (sap_rect){gx + size * PT_BRUSH_CELL_W, gy + family * PT_BRUSH_CELL_H,
+                      PT_BRUSH_CELL_W - 2, PT_BRUSH_CELL_H - 2};
+}
+
+/* Tools > Brush Shape…: the modal dialog that picks the brush's tip, as GEM Paint's shows it — a
+ * grid of the seven shape families in five sizes, the current one framed. Clicking a tip selects
+ * it and closes the dialog, as the original's does; the brush and the eraser stamp the new tip
+ * and the pointer shows its outline at once. The tips are generated procedurally; the original's
+ * exact bitmaps were not copied. */
+static void cmd_brush_shape(sap_handle *h, pt_doc *d)
+{
+    sap_rect desktop = sap_desktop_rect(h);
+    sap_rect wr      = {desktop.x + (desktop.w - 260) / 2, desktop.y + (desktop.h - 300) / 2, 260, 300};
+
+    if(wr.x < desktop.x) wr.x = desktop.x;
+    if(wr.y < desktop.y) wr.y = desktop.y;
+
+    sap_window *win = sap_window_create(h, wr, PT_STR(PT_STR_BRUSH_SHAPE_TITLE));
+
+    if(!win) return;
+
+    sap_window_show(h, win, true);
+
+    bool running = true, redraw = true, down = false;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            const sap_theme *theme   = sap_theme_get(h);
+            sap_rect         content = content_rect(h, win, wr);
+
+            sap_draw_set_window(h, win);
+            sap_draw_fill(h, the_screen, content, theme->paper);
+
+            for(int family = 0; family < PT_TIP_FAMILY_COUNT; family++)
+                for(int size = 0; size < PT_TIP_SIZES; size++)
+                {
+                    pt_tip   tip;
+                    sap_rect cell = brush_cell(content, family, size);
+
+                    pt_tip_make(&tip, family, size);
+                    sap_draw_fill(h, the_screen, cell, theme->paper);
+                    sap_draw_frame(h, the_screen, cell, 1, theme->text);
+                    draw_tip_bitmap(h, cell.x + (cell.w - tip.w) / 2, cell.y + (cell.h - tip.h) / 2,
+                                    &tip, theme->text);
+
+                    if(family == d->tip_family && size == d->tip_size)
+                        sap_draw_invert(h, the_screen, cell);
+                }
+
+            sap_draw_flush(h, content);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_MOUSE:
+            {
+                if(e.window != win) break;
+
+                bool pressed = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                if(pressed && !down)
+                {
+                    sap_rect content = content_rect(h, win, wr);
+
+                    for(int family = 0; family < PT_TIP_FAMILY_COUNT && running; family++)
+                        for(int size = 0; size < PT_TIP_SIZES; size++)
+                            if(sap_rect_contains(brush_cell(content, family, size), e.x, e.y))
+                            {
+                                d->tip_family = family;
+                                d->tip_size   = size;
+                                pt_tip_make(&d->tip, family, size);
+                                running = false;
+                                break;
+                            }
+                }
+
+                down = pressed;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+                if(e.key == 0x011B) running = false; /* Escape: keep the old tip */
+                break;
+
+            case SAP_EVENT_REDRAW:
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+    redraw_all_docs(); /* the dialog covered windows; put back what was underneath */
+}
+
+/* Tools > View Picture…: a modal overlay showing the whole picture scaled to fit, with the
+ * currently visible view's region marked inside it; a click dismisses it, as the original's
+ * overlay does. GEM Paint's exact rectangle semantics could not be decoded from observation
+ * (its overlay swallowed every click outside the inner rectangle), so this is a documented
+ * approximation: the whole picture, and the view's rectangle within it. */
+static void cmd_view_picture(sap_handle *h, pt_doc *d)
+{
+    sap_rect dcontent = content_rect(h, d->win, d->wr);
+    sap_rect dview    = canvas_view(dcontent, d->patterns_hidden);
+    sap_rect desktop  = sap_desktop_rect(h);
+    sap_rect wr       = {desktop.x + (desktop.w - 460) / 2, desktop.y + (desktop.h - 360) / 2, 460, 360};
+
+    if(wr.x < desktop.x) wr.x = desktop.x;
+    if(wr.y < desktop.y) wr.y = desktop.y;
+
+    sap_window *win = sap_window_create(h, wr, PT_STR(PT_STR_VIEW_PICTURE_TITLE));
+
+    if(!win) return;
+
+    sap_window_show(h, win, true);
+
+    bool running = true, redraw = true, down = false;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            const sap_theme *theme   = sap_theme_get(h);
+            sap_rect         content = content_rect(h, win, wr);
+            sap_rect         avail   = {content.x + 16, content.y + 16, content.w - 32, content.h - 32};
+
+            sap_draw_set_window(h, win);
+            sap_draw_fill(h, the_screen, content, theme->paper);
+
+            int W = d->img.width, H = d->img.height;
+            int s = avail.w / W;
+            if(avail.h / H < s) s = avail.h / H;
+            if(s < 1) s = 1;
+
+            int ox = avail.x + (avail.w - W * s) / 2;
+            int oy = avail.y + (avail.h - H * s) / 2;
+            if(ox < avail.x) ox = avail.x;
+            if(oy < avail.y) oy = avail.y;
+
+            /* The picture, run-coalesced, each pixel an s by s block, clipped to the avail box. */
+            for(int y = 0; y < H; y++)
+            {
+                int sy = oy + y * s;
+                if(sy >= avail.y + avail.h) break;
+                if(sy + s <= avail.y) continue;
+
+                const uint8_t *row = d->img.pixels + (size_t)y * W;
+                int            x   = 0;
+
+                while(x < W)
+                {
+                    int idx = row[x] & 15;
+                    int run = 1;
+                    while(x + run < W && (row[x + run] & 15) == idx) run++;
+
+                    int x0 = ox + x * s;
+                    int x1 = ox + (x + run) * s;
+                    if(x1 > avail.x && x0 < avail.x + avail.w)
+                    {
+                        if(x0 < avail.x) x0 = avail.x;
+                        if(x1 > avail.x + avail.w) x1 = avail.x + avail.w;
+                        sap_draw_fill(h, the_screen, (sap_rect){x0, sy, x1 - x0, s}, gem_palette[idx]);
+                    }
+
+                    x += run;
+                }
+            }
+
+            /* The view's region within the picture, marked with an inverting frame. */
+            int vx = d->scroll_x, vy = d->scroll_y, vw = dview.w, vh = dview.h;
+            if(vx < 0) { vw += vx; vx = 0; }
+            if(vy < 0) { vh += vy; vy = 0; }
+            if(vx + vw > W) vw = W - vx;
+            if(vy + vh > H) vh = H - vy;
+
+            if(vw > 0 && vh > 0)
+            {
+                int rx = ox + vx * s, ry = oy + vy * s, rw = vw * s, rh = vh * s;
+                sap_draw_invert(h, the_screen, (sap_rect){rx, ry, rw, 1});
+                sap_draw_invert(h, the_screen, (sap_rect){rx, ry + rh - 1, rw, 1});
+                sap_draw_invert(h, the_screen, (sap_rect){rx, ry, 1, rh});
+                sap_draw_invert(h, the_screen, (sap_rect){rx + rw - 1, ry, 1, rh});
+            }
+
+            sap_draw_flush(h, content);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_MOUSE:
+            {
+                if(e.window != win) break;
+
+                bool pressed = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                if(pressed && !down) running = false; /* a click dismisses the overlay */
+                down = pressed;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+                if(e.key == 0x011B) running = false;
+                break;
+
+            case SAP_EVENT_REDRAW:
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+    redraw_all_docs();
+}
+
+/* The Size Picture dialog's four options, in its row order. */
+enum
+{
+    PT_SIZE_OPT_FULL = 0,
+    PT_SIZE_OPT_HALF,
+    PT_SIZE_OPT_QUARTER,
+    PT_SIZE_OPT_SCREEN,
+    PT_SIZE_OPT_COUNT
+};
+
+#define PT_SIZE_CELL_W 96
+#define PT_SIZE_CELL_H 72
+#define PT_SIZE_ICON_W 48
+#define PT_SIZE_ICON_H 36
+
+static sap_rect size_cell(sap_rect content, int opt)
+{
+    int grid_w = PT_SIZE_OPT_COUNT * PT_SIZE_CELL_W - 2;
+    int gx     = content.x + (content.w - grid_w) / 2;
+
+    return (sap_rect){gx + opt * PT_SIZE_CELL_W, content.y + 16, PT_SIZE_CELL_W - 2, PT_SIZE_CELL_H};
+}
+
+/* Draws one option's icon: a white box whose shading shows what the option keeps — Full all
+ * white, Half its bottom half shaded, Quarter all but its top-left quarter shaded, Screen a
+ * screen framed inside it. GEM Paint's dialog would not answer to clicks or keys in the
+ * observation VM, so the effects follow the icons' semantics; this is a documented
+ * approximation. */
+static void draw_size_icon(sap_handle *h, sap_rect box, int opt)
+{
+    const sap_theme *theme = sap_theme_get(h);
+
+    sap_draw_fill(h, the_screen, box, theme->paper);
+
+    switch(opt)
+    {
+        case PT_SIZE_OPT_HALF:
+            sap_draw_pattern_fill(h, the_screen,
+                                  (sap_rect){box.x, box.y + box.h / 2, box.w, box.h - box.h / 2},
+                                  &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
+            break;
+
+        case PT_SIZE_OPT_QUARTER:
+            sap_draw_pattern_fill(h, the_screen,
+                                  (sap_rect){box.x + box.w / 2, box.y, box.w - box.w / 2, box.h},
+                                  &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
+            sap_draw_pattern_fill(h, the_screen,
+                                  (sap_rect){box.x, box.y + box.h / 2, box.w / 2, box.h - box.h / 2},
+                                  &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
+            break;
+
+        case PT_SIZE_OPT_SCREEN:
+            sap_draw_frame(h, the_screen,
+                           (sap_rect){box.x + 8, box.y + 6, box.w - 16, box.h - 12}, 1, theme->text);
+            break;
+
+        default: /* Full: all white */
+            break;
+    }
+
+    sap_draw_frame(h, the_screen, box, 1, theme->text);
+}
+
+/* Tools > Size Picture…: the modal dialog that resizes the picture, as GEM Paint's shows it —
+ * four icon buttons in a row, Full, Half, Quarter and Screen, their labels below. Clicking one
+ * applies it and closes the dialog: Full keeps the whole picture, Half keeps its top half,
+ * Quarter its top-left quarter, and Screen resizes it to the desktop's size, cropping or padding
+ * with white at the bottom right (pt_crop). */
+static void cmd_size_picture(sap_handle *h, pt_doc *d)
+{
+    sap_rect desktop = sap_desktop_rect(h);
+    sap_rect wr      = {desktop.x + (desktop.w - 440) / 2, desktop.y + (desktop.h - 170) / 2, 440, 170};
+
+    if(wr.x < desktop.x) wr.x = desktop.x;
+    if(wr.y < desktop.y) wr.y = desktop.y;
+
+    sap_window *win = sap_window_create(h, wr, PT_STR(PT_STR_SIZE_PICTURE_TITLE));
+
+    if(!win) return;
+
+    sap_window_show(h, win, true);
+
+    bool running = true, redraw = true, down = false;
+    int  apply   = -1;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            const sap_theme *theme   = sap_theme_get(h);
+            sap_rect         content = content_rect(h, win, wr);
+
+            sap_draw_set_window(h, win);
+            sap_draw_fill(h, the_screen, content, theme->paper);
+
+            for(int opt = 0; opt < PT_SIZE_OPT_COUNT; opt++)
+            {
+                sap_rect cell = size_cell(content, opt);
+                sap_rect icon = {cell.x + (cell.w - PT_SIZE_ICON_W) / 2, cell.y + 4,
+                                 PT_SIZE_ICON_W, PT_SIZE_ICON_H};
+
+                draw_size_icon(h, icon, opt);
+                draw_text_centered(h, (sap_rect){cell.x, cell.y + 44, cell.w, 16},
+                                   PT_STR(PT_STR_SIZE_FULL + opt), theme->text);
+            }
+
+            sap_draw_flush(h, content);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_MOUSE:
+            {
+                if(e.window != win) break;
+
+                bool pressed = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                if(pressed && !down)
+                {
+                    sap_rect content = content_rect(h, win, wr);
+
+                    for(int opt = 0; opt < PT_SIZE_OPT_COUNT; opt++)
+                        if(sap_rect_contains(size_cell(content, opt), e.x, e.y))
+                        {
+                            apply   = opt;
+                            running = false;
+                            break;
+                        }
+                }
+
+                down = pressed;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+                if(e.key == 0x011B) running = false;
+                break;
+
+            case SAP_EVENT_REDRAW:
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+
+    if(apply >= 0 && d->img.pixels)
+    {
+        int w = d->img.width, hgt = d->img.height;
+
+        switch(apply)
+        {
+            case PT_SIZE_OPT_HALF: hgt = hgt / 2; break;
+            case PT_SIZE_OPT_QUARTER: w = w / 2; hgt = hgt / 2; break;
+            case PT_SIZE_OPT_SCREEN: w = desktop.w; hgt = desktop.h; break;
+            default: break; /* Full: the whole picture stays */
+        }
+
+        if(w < 1) w = 1;
+        if(hgt < 1) hgt = 1;
+
+        if(w != d->img.width || hgt != d->img.height)
+        {
+            snapshot_undo(d);
+
+            if(pt_crop(&d->img, w, hgt) == 0)
+            {
+                d->dirty = true;
+                doc_sync_scrollbars(h, d);
+            }
+        }
+    }
+
+    redraw_all_docs();
+}
+
 /* The menu items whose state depends on the active document, synced after every event: Save and
  * Abandon only for a picture with unsaved changes, the file commands only while a document is open, and Grid
  * On's check following the active document's grid. */
@@ -2513,6 +3023,16 @@ static void sync_menu_states(void)
      * holds the selected swatch. */
     if(make_pattern_item) make_pattern_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
     if(edit_pattern_item) edit_pattern_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
+
+    /* Hide Patterns marks itself while the panel is hidden; the Tools dialogs need a picture. */
+    if(hide_patterns_item)
+        hide_patterns_item->state = !d ? SAP_OBJ_STATE_DISABLED
+                                     : d->patterns_hidden ? SAP_OBJ_STATE_CHECKED : 0;
+
+    bool pic = d && d->img.pixels;
+    if(brush_shape_item) brush_shape_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(view_picture_item) view_picture_item->state = pic ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(size_picture_item) size_picture_item->state = pic ? 0 : SAP_OBJ_STATE_DISABLED;
 
     if(!d) return;
 
@@ -2548,7 +3068,6 @@ int app_main(const sap_host_api *api)
     pt_strings_load(h);
     pt_pat_defaults(pat_tiles); /* GEM Paint's built-in pattern set (D467) */
     build_menu(h);
-    build_tip_masks();
     sap_menu_bar_set(h, &menu_root);
 
     the_screen = sap_draw_screen(h);
@@ -2589,7 +3108,7 @@ int app_main(const sap_host_api *api)
                 }
 
                 sap_rect content   = content_rect(h, d->win, d->wr);
-                sap_rect view      = canvas_view(content);
+                sap_rect view      = canvas_view(content, d->patterns_hidden);
                 bool     in_canvas = d->img.pixels && sap_rect_contains(view, e.x, e.y);
 
                 update_pointer(h, d, in_canvas);
@@ -2774,6 +3293,39 @@ int app_main(const sap_host_api *api)
                     case PT_CMD_EDIT_PATTERN:
                         cmd_edit_pattern(h);
                         break;
+
+                    case PT_CMD_BRUSH_SHAPE:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d) cmd_brush_shape(h, d);
+                        break;
+                    }
+
+                    case PT_CMD_VIEW_PICTURE:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d && d->img.pixels) cmd_view_picture(h, d);
+                        break;
+                    }
+
+                    case PT_CMD_SIZE_PICTURE:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d && d->img.pixels) cmd_size_picture(h, d);
+                        break;
+                    }
+
+                    case PT_CMD_HIDE_PATTERNS:
+                    {
+                        pt_doc *d = doc_active();
+                        if(d)
+                        {
+                            d->patterns_hidden = !d->patterns_hidden;
+                            doc_sync_scrollbars(h, d);
+                            d->redraw = true;
+                        }
+                        break;
+                    }
 
                     case PT_CMD_GRID_ON:
                     {
