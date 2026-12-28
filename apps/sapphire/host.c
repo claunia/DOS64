@@ -2860,6 +2860,9 @@ static void drag_end(const sap_window *w)
     if(drag_image.p && drag_image.w == w) drag_settle();
 }
 
+#define WINDOW_MIN_W 64  ///< The least width a window is sized to, by the mouse or the keyboard.
+#define WINDOW_MIN_H 48  ///< The least height.
+
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
  *  scroll events (D402). Returns true when the event was consumed by the window manager. */
 static bool window_event(host_program *p, const sap_event *e)
@@ -2908,7 +2911,12 @@ static bool window_event(host_program *p, const sap_event *e)
 
                 if(e->modifiers & SAP_MOD_SHIFT)
                 {
-                    sap_window_size(top, r.w + dx, r.h + dy);
+                    /* No smaller than the mouse makes it: sized further, the window was a line nobody could
+                     *  find again. */
+                    int nw = r.w + dx < WINDOW_MIN_W ? WINDOW_MIN_W : r.w + dx;
+                    int nh = r.h + dy < WINDOW_MIN_H ? WINDOW_MIN_H : r.h + dy;
+
+                    sap_window_size(top, nw, nh);
                     sap_window_rewrap(top, &p->default_font);
                 }
                 else
@@ -2972,8 +2980,8 @@ static bool window_event(host_program *p, const sap_event *e)
         else if(p->drag_part == SAP_PART_SIZE)
         {
             int nw = p->drag_orig_w + dx, nh = p->drag_orig_h + dy;
-            if(nw < 64) nw = 64;
-            if(nh < 48) nh = 48;
+            if(nw < WINDOW_MIN_W) nw = WINDOW_MIN_W;
+            if(nh < WINDOW_MIN_H) nh = WINDOW_MIN_H;
 
             sap_rect before = window_reach(p->drag_window), old = sap_window_rect(p->drag_window);
 
