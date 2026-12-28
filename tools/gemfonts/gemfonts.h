@@ -63,6 +63,12 @@ bool psf_load(const uint8_t *data, size_t size, const char *name, gem_font *out)
  *  size in @p out_size (the caller frees it). Returns false when the font cannot be represented. */
 bool sbf_serialize(const gem_font *font, uint8_t **out, size_t *out_size);
 
+/** Makes @p font twice its size: each pixel a block of two by two, the widths and the metrics doubled, as
+ *  GEM's VDI doubled a bitmap font for a point size it had no file for (D464). Returns false, with the font
+ *  as it was, when twice the size does not fit an .SBF file (a character wider than 127 pixels) or without
+ *  memory. */
+bool gem_font_double(gem_font *font);
+
 /** Frees the atlas of a gem_font filled by a parser. */
 void gem_font_free(gem_font *font);
 

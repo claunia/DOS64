@@ -14282,3 +14282,11 @@ replaces the file or adds to it.
 
 The fonts' code that touches no file is `apps/sapphire/fonts.c`, unit tested (D154). The three entries are appended
 to the host's table. This entry takes D463 because the branch porting the painting program has D462.
+
+### D464: The 72 point bitmap fonts are the 36 point ones doubled
+
+2026-12-28. GEM's applications offer 72 points, and the GDOS fonts imported (D269) stop at 48: GEM had no file for
+72 either, and its VDI doubled the 36 point font. So that every program gets the size the same way, from
+`sap_font_load()`, and none writes the doubling itself, the build makes `SWISS72.SBF` and `DUTCH72.SBF` from the 36
+point files with `gemfonts --double`: each pixel a block of two by two, the widths and the metrics twice. No new
+source font is imported and nothing is drawn anew.

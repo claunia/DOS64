@@ -75,11 +75,16 @@ static void base_name(const char *path, char *out, size_t cap)
 
 int main(int argc, char **argv)
 {
-    if(argc != 3)
+    /* --double before the files: the font at twice its size (D464). */
+    bool twice = argc == 4 && !strcmp(argv[1], "--double");
+
+    if(argc != 3 && !twice)
     {
-        fprintf(stderr, "usage: gemfonts <input> <output>\n");
+        fprintf(stderr, "usage: gemfonts [--double] <input> <output>\n");
         return 1;
     }
+
+    if(twice) argv++;
 
     size_t size = 0;
     uint8_t *data = read_file(argv[1], &size);
@@ -110,6 +115,13 @@ int main(int argc, char **argv)
     if(!ok)
     {
         fprintf(stderr, "gemfonts: %s is not a valid GEM bitmap font\n", argv[1]);
+        return 1;
+    }
+
+    if(twice && !gem_font_double(&font))
+    {
+        fprintf(stderr, "gemfonts: %s cannot be doubled\n", argv[1]);
+        gem_font_free(&font);
         return 1;
     }
 

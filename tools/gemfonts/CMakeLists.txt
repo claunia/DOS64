@@ -29,4 +29,4 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_C_STANDARD_REQUIRED ON)
 endif()
 
-add_executable(gemfonts main.c gdos.c psf.c sbf.c)
+add_executable(gemfonts main.c gdos.c psf.c sbf.c scale.c)

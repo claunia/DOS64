@@ -334,6 +334,49 @@ TEST(Gemfonts, ConvertsMultiSectionFileMerged)
     EXPECT_TRUE(glyph_pixel(f.font, 'A', 57, 38)); /* And its right foot. */
 }
 
+TEST(Gemfonts, DoublesAFontPixelByPixel)
+{
+    TempDir     dir;
+    std::string once = dir.file("swiss36.sbf"), twice = dir.file("swiss72.sbf");
+
+    /* 72 points are 36 at twice the size (D464). */
+    ASSERT_EQ(run_gemfonts(font_path("AA0360GV.VGA"), once), 0);
+
+    std::string cmd = "\"" GEMFONTS_PATH "\" --double \"" + font_path("AA0360GV.VGA") + "\" \"" + twice + "\" 2>/dev/null";
+    ASSERT_EQ(std::system(cmd.c_str()), 0);
+
+    LoadedFont a, b;
+    ASSERT_TRUE(a.load(once));
+    ASSERT_TRUE(b.load(twice)) << "the doubled file is one the loader takes";
+
+    EXPECT_EQ(b.font.first, a.font.first);
+    EXPECT_EQ(b.font.last, a.font.last);
+    EXPECT_EQ(b.font.height, 2 * a.font.height);
+    EXPECT_EQ(b.font.baseline, 2 * a.font.baseline);
+
+    for(int code = a.font.first; code <= a.font.last; code++)
+        ASSERT_EQ(b.font.widths[code - b.font.first], 2 * a.font.widths[code - a.font.first]) << code;
+
+    /* Every pixel of a few letters is a block of two by two. */
+    for(int code : {(int)'A', (int)'g', (int)'W', 200})
+    {
+        EXPECT_EQ(glyph_ink(b.font, code), 4 * glyph_ink(a.font, code)) << code;
+
+        for(int row = 0; row < a.font.height; row++)
+            for(int col = 0; col < a.font.widths[code - a.font.first]; col++)
+            {
+                bool set = glyph_pixel(a.font, code, row, col);
+
+                ASSERT_EQ(glyph_pixel(b.font, code, 2 * row, 2 * col), set) << code << " " << row << " " << col;
+                ASSERT_EQ(glyph_pixel(b.font, code, 2 * row + 1, 2 * col + 1), set) << code << " " << row << " " << col;
+            }
+    }
+
+    /* The option is before the files, and nothing else is one. */
+    cmd = "\"" GEMFONTS_PATH "\" --twice \"" + font_path("AA0360GV.VGA") + "\" \"" + twice + "\" 2>/dev/null";
+    EXPECT_NE(std::system(cmd.c_str()), 0);
+}
+
 TEST(Gemfonts, ConvertsPSFSystemFont)
 {
     TempDir dir;
