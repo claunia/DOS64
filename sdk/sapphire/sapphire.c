@@ -391,6 +391,197 @@ void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const
     if(off) target_end(h);
 }
 
+/* ----- Pattern-filled shapes (D462), composed program-side from the host's primitives: the table has no
+ * pattern-shape calls, so these walk the shape scanline by scanline and fill each span with
+ * sap_draw_pattern_fill(), which aligns the pattern to the surface, so neighbouring spans meet. All the
+ * math is integer, in doubled coordinates where halves would appear, so no floating point and no sqrt. */
+
+/** The integer square root of @p v, rounded down. */
+static uint64_t shape_isqrt64(uint64_t v)
+{
+    uint64_t root = 0, bit = 1ULL << 62;
+
+    while(bit > v) bit >>= 2;
+
+    while(bit)
+    {
+        if(v >= root + bit)
+        {
+            v    -= root + bit;
+            root  = (root >> 1) + bit;
+        }
+        else
+            root >>= 1;
+
+        bit >>= 2;
+    }
+
+    return root;
+}
+
+void sap_draw_pattern_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count,
+                              const sap_pattern *pattern, sap_colour foreground, sap_colour background)
+{
+    if(!h || !h->api->draw_pattern_fill || !points || count < 3) return;
+
+    int min_y = points[0].y, max_y = points[0].y;
+
+    for(int i = 1; i < count; i++)
+    {
+        if(points[i].y < min_y) min_y = points[i].y;
+        if(points[i].y > max_y) max_y = points[i].y;
+    }
+
+    for(int y = min_y; y <= max_y; y++)
+    {
+        int xs[128], n = 0;
+
+        /* The edges' crossings with the scanline's middle, half-open in y so each crossing counts once. */
+        for(int i = 0; i < count && n < 128; i++)
+        {
+            sap_point a = points[i], b = points[(i + 1) % count];
+
+            if(a.y == b.y) continue;
+
+            int y0 = a.y < b.y ? a.y : b.y, y1 = a.y < b.y ? b.y : a.y;
+
+            if(2 * y + 1 < 2 * y0 || 2 * y + 1 >= 2 * y1) continue;
+
+            /* x at the scanline's middle, in doubled coordinates, rounded. */
+            int64_t num = (int64_t)(2 * b.x - 2 * a.x) * (2 * y + 1 - 2 * a.y);
+            int64_t den = 2 * (int64_t)(b.y - a.y);
+            int     x   = (int)((2 * a.x * den + num) / den);
+
+            xs[n++] = (x + 1) / 2;
+        }
+
+        for(int i = 1; i < n; i++)
+        {
+            int v = xs[i], j = i - 1;
+
+            while(j >= 0 && xs[j] > v)
+            {
+                xs[j + 1] = xs[j];
+                j--;
+            }
+
+            xs[j + 1] = v;
+        }
+
+        for(int i = 0; i + 1 < n; i += 2)
+            if(xs[i + 1] > xs[i])
+                sap_draw_pattern_fill(h, s, (sap_rect){xs[i], y, xs[i + 1] - xs[i], 1}, pattern, foreground,
+                                       background);
+    }
+
+    (void)s;
+}
+
+void sap_draw_pattern_ellipse(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                              sap_colour foreground, sap_colour background)
+{
+    if(!h || !h->api->draw_pattern_fill || r.w <= 0 || r.h <= 0) return;
+
+    /* Doubled coordinates: the centre at (2x + w, 2y + h), the radii w and h. */
+    int64_t cx2 = 2 * (int64_t)r.x + r.w, cy2 = 2 * (int64_t)r.y + r.h;
+    int64_t rx2 = r.w, ry2 = r.h;
+
+    for(int y = r.y; y < r.y + r.h; y++)
+    {
+        int64_t dy2 = 2 * (int64_t)y + 1 - cy2;
+        int64_t num = rx2 * rx2 * ry2 * ry2 - dy2 * dy2 * rx2 * rx2;
+
+        if(num <= 0) continue;
+
+        int64_t dx2 = (int64_t)shape_isqrt64((uint64_t)(num / (ry2 * ry2)));
+        int     x0  = (int)((cx2 - dx2) / 2), x1 = (int)((cx2 + dx2) / 2);
+
+        if(x1 > x0)
+            sap_draw_pattern_fill(h, s, (sap_rect){x0, y, x1 - x0, 1}, pattern, foreground, background);
+    }
+
+    (void)s;
+}
+
+/** The corner radius clamped to what the rectangle can hold. */
+static int shape_clamp_radius(sap_rect r, int radius)
+{
+    int m = r.w < r.h ? r.w : r.h;
+
+    if(radius < 0) radius = 0;
+    if(radius > m / 2) radius = m / 2;
+
+    return radius;
+}
+
+/** How far a rounded corner inset the scanline @p y of a box at @p r with radius @p radius, 0 in the middle. */
+static int shape_round_inset(sap_rect r, int radius, int y)
+{
+    int d;
+
+    if(y < r.y + radius) d = r.y + radius - 1 - y;
+    else if(y >= r.y + r.h - radius) d = y - (r.y + r.h - radius);
+    else return 0;
+
+    if(d < 0 || d >= radius) return radius;
+
+    return radius - (int)shape_isqrt64((uint64_t)radius * radius - (uint64_t)d * d);
+}
+
+void sap_draw_pattern_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius,
+                                const sap_pattern *pattern, sap_colour foreground, sap_colour background)
+{
+    if(!h || !h->api->draw_pattern_fill || r.w <= 0 || r.h <= 0) return;
+
+    radius = shape_clamp_radius(r, radius);
+
+    for(int y = r.y; y < r.y + r.h; y++)
+    {
+        int inset = shape_round_inset(r, radius, y);
+
+        if(r.w - 2 * inset > 0)
+            sap_draw_pattern_fill(h, s, (sap_rect){r.x + inset, y, r.w - 2 * inset, 1}, pattern, foreground,
+                                   background);
+    }
+
+    (void)s;
+}
+
+void sap_draw_round_box_outline(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour)
+{
+    if(!h || r.w <= 0 || r.h <= 0) return;
+
+    radius = shape_clamp_radius(r, radius);
+
+    if(radius == 0)
+    {
+        sap_draw_frame(h, s, r, 1, colour);
+        return;
+    }
+
+    sap_draw_hline(h, s, r.x + radius, r.y, r.w - 2 * radius, colour);
+    sap_draw_hline(h, s, r.x + radius, r.y + r.h - 1, r.w - 2 * radius, colour);
+    sap_draw_vline(h, s, r.x, r.y + radius, r.h - 2 * radius, colour);
+    sap_draw_vline(h, s, r.x + r.w - 1, r.y + radius, r.h - 2 * radius, colour);
+
+    /* The four quarter arcs, plotted from their circles. */
+    const int cx[4] = {r.x + radius, r.x + r.w - 1 - radius, r.x + radius, r.x + r.w - 1 - radius};
+    const int cy[4] = {r.y + radius, r.y + radius, r.y + r.h - 1 - radius, r.y + r.h - 1 - radius};
+    const int sx[4] = {-1, 1, -1, 1};
+    const int sy[4] = {-1, -1, 1, 1};
+
+    for(int c = 0; c < 4; c++)
+        for(int i = 0; i <= radius; i++)
+        {
+            int d = (int)shape_isqrt64((uint64_t)radius * radius - (uint64_t)i * i);
+
+            sap_draw_pixel(h, s, cx[c] + sx[c] * d, cy[c] + sy[c] * i, colour);
+            sap_draw_pixel(h, s, cx[c] + sx[c] * i, cy[c] + sy[c] * d, colour);
+        }
+
+    (void)s;
+}
+
 void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
 {
     if(!h || !h->api->draw_dotted_hline) return;

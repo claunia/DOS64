@@ -151,6 +151,27 @@ extern "C"
     void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
                                     sap_colour foreground);
 
+    /* ----- Pattern-filled shapes (D462). The host's table has no pattern-shape calls, so these are composed
+     * program-side from its primitives: they walk the shape scanline by scanline and fill each span with
+     * sap_draw_pattern_fill(), which aligns the pattern to the surface, so neighbouring spans meet. The
+     * outline is the program's to draw over the fill. */
+
+    /** Fills the polygon of @p count points with @p pattern; outline it with sap_draw_polyline(). */
+    void sap_draw_pattern_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count,
+                                  const sap_pattern *pattern, sap_colour foreground, sap_colour background);
+
+    /** Fills the ellipse inside @p r with @p pattern; outline it with sap_draw_ellipse(). */
+    void sap_draw_pattern_ellipse(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
+                                  sap_colour foreground, sap_colour background);
+
+    /** Fills a rectangle with rounded corners of radius @p radius with @p pattern; outline it with
+     * sap_draw_round_box_outline(). */
+    void sap_draw_pattern_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius,
+                                    const sap_pattern *pattern, sap_colour foreground, sap_colour background);
+
+    /** The one-pixel outline of a rectangle with rounded corners of radius @p radius. */
+    void sap_draw_round_box_outline(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour);
+
     /** Draws a dotted line, every other pixel, as menus separate their groups. */
     void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour);
 

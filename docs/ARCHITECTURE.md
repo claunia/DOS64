@@ -14310,3 +14310,10 @@ what the original's default set renders as, not from its data file. The panels s
 white checker of GEM's desktop. The picture canvas, the .IMG files, the tools' drawing and the dialogs come in
 later increments. The program's strings are a STRINGTABLE in paint.srs like CPANEL's (D409), with the host
 test that keeps the script and the header in step.
+
+The tool icons are hand-drawn copycats, at the project owner's direction: the original's bitmaps were
+extracted from its resource file to serve as the drawing reference, and each icon is redrawn with the
+drawing primitives following that reference; none of the bitmap data is embedded in the repo. The SDK gained the
+pattern-filled shape calls the dither-filled icons need (sap_draw_pattern_polygon, sap_draw_pattern_ellipse,
+sap_draw_pattern_round_box and sap_draw_round_box_outline), composed program-side from the host's
+primitives, so the host's function table is unchanged.

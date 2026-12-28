@@ -98,21 +98,21 @@ extern "C"
     /* The tools of the palette, in their grid order, as GEM Paint 2.01 shows them. */
     enum
     {
-        PT_TOOL_SPRAY,     /* the spray gun */
-        PT_TOOL_MARQUEE,   /* the dotted rectangle: select an area */
+        PT_TOOL_SPRAY,     /* the spray gun on its stand */
+        PT_TOOL_MARQUEE,   /* the dashed rectangle: select an area */
         PT_TOOL_TEXT,
-        PT_TOOL_PENCIL,
-        PT_TOOL_PEN,       /* the calligraphy nib */
+        PT_TOOL_PENCIL,    /* the pencil, point down */
+        PT_TOOL_PEN,       /* the brush, bristles down */
         PT_TOOL_LINE,
-        PT_TOOL_FILL,      /* the paint bucket */
+        PT_TOOL_FILL,      /* the paint bucket, tipping */
         PT_TOOL_SPRAYCAN,  /* the airbrush */
-        PT_TOOL_ROLLER,
-        PT_TOOL_RECT,
+        PT_TOOL_ROLLER,    /* the paint roller and its tray */
+        PT_TOOL_RECT,      /* the dither-filled rectangle */
         PT_TOOL_ROUND_RECT,
-        PT_TOOL_POLYGON,
-        PT_TOOL_PIE,
+        PT_TOOL_POLYGON,   /* the right triangle */
+        PT_TOOL_PIE,       /* the quarter disc */
         PT_TOOL_ELLIPSE,
-        PT_TOOL_FREEFORM,
+        PT_TOOL_FREEFORM,  /* the freeform blob */
         PT_TOOL_COUNT
     };
 
@@ -125,15 +125,15 @@ extern "C"
 #define PT_TOOL_COLS   3
 #define PT_TOOL_ROWS   5
 #define PT_TOOL_CELL_W 32
-#define PT_TOOL_CELL_H 30
+#define PT_TOOL_CELL_H 32
 #define PT_INK_COLS    4
 #define PT_INK_CELL_W  20
 #define PT_INK_CELL_H  8
 #define PT_INK_GAP     2
 #define PT_WIDTH_MIN   1
 #define PT_WIDTH_MAX   8
-#define PT_SLIDER_W    92
-#define PT_SLIDER_H    80
+#define PT_SLIDER_W    96
+#define PT_SLIDER_H    84
 
     /* The right panel: the pattern preview, its name and the fill patterns. */
 #define PT_PANEL_R_W   140
