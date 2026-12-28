@@ -10,9 +10,9 @@
 # toolchain file. Resources come from hello.srs, compiled by SRSC and embedded in the .rsrc and .icon sections.
 
 cmake_minimum_required(VERSION 3.25)
-project(saphello LANGUAGES C CXX)
+project(saphello LANGUAGES C)
 
 add_executable(saphello saphello.c)
 dos64_sapphire_app(saphello)
 sapphire_add_resources(saphello "${CMAKE_CURRENT_SOURCE_DIR}/hello.srs")
-set_target_properties(saphello PROPERTIES OUTPUT_NAME HELLO C_STANDARD 17 CXX_STANDARD 17)
+set_target_properties(saphello PROPERTIES OUTPUT_NAME HELLO C_STANDARD 17)

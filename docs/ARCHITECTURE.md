@@ -14206,3 +14206,14 @@ The dialogs of three categories, System, VDM and COMMAND.COM, were 380 pixels hi
 382 a display of 400 Sapphire pixels leaves below the menu bar once the title strip and the frame are added, so their
 title covered the menu bar. They are 344 now, as the others at most; their lists, which have scroll bars, are the
 shorter for it.
+
+### D459: A Sapphire program's start-up code comes from the bindings' library
+
+2026-12-28. `dos64_sapphire_app()` compiled `sapcrt1.cpp` into each program from `${DOS64_SYSROOT}/lib`. On DOS64
+itself that could not work: the SDK there has no `DOS64_SYSROOT`, and the file made every Sapphire project one of C
+and C++, for which CMake on DOS64 finds no C++ compiler. So no Sapphire program could be built on DOS64 with the SDK
+it ships. `sapcrt1.cpp` is now a member of `libsapphire.a`: the linker takes it for the entry symbol
+`dos64_sap_start` that the function already names, as it takes any member for an undefined symbol. A program written
+in C is a C project, nothing depends on where the SDK is installed, and `\DEV\SAMPLES\SAPHELLO` configures, builds
+and runs on DOS64 with `CMAKE -G Ninja -B BUILD` and `NINJA -C BUILD`. DOS64's own Sapphire programs, built from
+the tree, still compile the file with their sources.

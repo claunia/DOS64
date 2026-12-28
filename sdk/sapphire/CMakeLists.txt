@@ -12,14 +12,15 @@
 # The license is Apache-2.0 WITH LLVM-exception, as for the rest of the SDK's runtime (D027, D269).
 
 cmake_minimum_required(VERSION 3.25)
-project(sapphire_bindings LANGUAGES C)
+project(sapphire_bindings LANGUAGES C CXX)
 
-add_library(sapphire STATIC sapphire.c resource.c)
+# sapcrt1.cpp, the .APP/.ACC entry point, is a member of the library (D459): the linker takes it for the entry
+# symbol dos64_sap_start that dos64_sapphire_app() names, so a program written in C needs neither the file nor a
+# C++ compiler, which CMake on DOS64 has none to find, and nothing depends on where the SDK is installed.
+add_library(sapphire STATIC sapphire.c resource.c sapcrt1.cpp)
 target_include_directories(sapphire PUBLIC include PRIVATE .)
 target_compile_options(sapphire PRIVATE -Wall -Wextra)
-set_target_properties(sapphire PROPERTIES C_STANDARD 17)
+set_target_properties(sapphire PROPERTIES C_STANDARD 17 CXX_STANDARD 17)
 
 install(TARGETS sapphire ARCHIVE DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
-# sapcrt1.cpp, the .APP/.ACC entry point, compiled into each Sapphire program by dos64_sapphire_app() (D343).
-install(FILES sapcrt1.cpp DESTINATION lib)

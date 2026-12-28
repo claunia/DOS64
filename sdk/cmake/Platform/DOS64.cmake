@@ -96,7 +96,8 @@ endfunction()
 # (5341h), which COMMAND.COM does not run. SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE and calls
 # dos64_sap_start from sapcrt1.cpp, passing the sap_host_api function table; the program's app_main() takes it from
 # there. The standard crt1.o is left out (-nostartfiles) because it calls main(); sapcrt1.cpp calls app_main()
-# instead. The target links the Sapphire bindings (sapphire) and compiles sapcrt1.cpp from the SDK.
+# instead: it is in the Sapphire bindings (sapphire), which the target links, and the linker takes it from there for
+# the entry symbol, so a program in C needs no C++ compiler (D459).
 #
 #   dos64_sapphire_app(<target> [ACC])
 #
@@ -111,7 +112,6 @@ function(dos64_sapphire_app target)
     endif()
 
     target_link_options(${target} PRIVATE -nostartfiles -Wl,--subsystem,0x5341 -Wl,--entry,dos64_sap_start)
-    target_sources(${target} PRIVATE "${DOS64_SYSROOT}/lib/sapcrt1.cpp")
     target_link_libraries(${target} PRIVATE sapphire)
 endfunction()
 
