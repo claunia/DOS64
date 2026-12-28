@@ -78,6 +78,8 @@ include::troubleshooting.adoc[]
 
 = Using the Optional Tools
 
+include::sapphire.adoc[]
+
 include::maxview.adoc[]
 
 include::packages.adoc[]

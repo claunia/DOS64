@@ -739,8 +739,8 @@ load the network client, which connects other computers' shares, and whether to 
 diskettes, and the disk security that LOGIN uses.
 |VDM |Every setting of the virtual DOS machine that runs DOS programs.
 |COMMAND.COM |The prompt, with a preview of it, and every setting of COMMAND.INI.
-|Start-up |Loading the saved sound volumes and joystick calibrations, and starting MAXVIEW, the graphical shell, when
-DOS64 starts.
+|Start-up |Loading the saved sound volumes and joystick calibrations, and starting Sapphire, the graphical
+environment, when DOS64 starts.
 |Sapphire |Sapphire's display scale, from automatic to four display pixels per Sapphire pixel. The Control Panel's
 Display category offers the same setting and the resolution.
 |Review |The changes.

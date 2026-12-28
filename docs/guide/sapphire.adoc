@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on Sapphire, DOS64's graphical environment: starting it, its windows, menus and dialogs,
+// several programs at once, the accessories, the Control Panel, and leaving it.
+
+[[sapphire]]
+== Using Sapphire
+
+((Sapphire)) is DOS64's graphical environment. Its programs show what they do in windows, with menus and dialogs, and
+are worked with the mouse or the keyboard. Several of them share the screen at once, each in windows of its own.
+
+Four programs come with Sapphire: MAXVIEW, its desktop, which shows your drives, folders and files and runs your
+programs; the Control Panel, which holds DOS64's settings; and two accessories, the Calculator and the Clock. This
+chapter tells what they have in common and describes the accessories and the Control Panel. The next chapter
+describes MAXVIEW.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Start Sapphire, now or each time DOS64 starts |<<sapphire-starting>>
+|Move, size, put away and close windows |<<sapphire-windows>>
+|Use menus and dialogs |<<sapphire-menus>>
+|Work with several programs at once |<<sapphire-programs>>
+|Use the Calculator and the Clock |<<sapphire-accessories>>
+|Change DOS64's settings, and Sapphire's size and colours |<<cpanel>>
+|Go back to the command prompt |<<sapphire-leaving>>
+|===
+
+[[sapphire-files]]
+=== What Sapphire Is Made Of
+
+Sapphire comes with DOS64: you do not install it apart. `SAPPHIRE.EXE`, in `\DOS64`, is Sapphire itself, and keeps
+its settings in `SAPPHIRE.INI`, beside it. Its programs are files whose names end in `.APP`, and its accessories
+files whose names end in `.ACC`. Those that come with DOS64 are in the `\DOS64\SAPPHIRE` directory: `MAXVIEW.APP`,
+`CPANEL.APP`, which is the Control Panel, `CALC.ACC` and `CLOCK.ACC`, with two small demonstrations for people who
+write Sapphire programs, `WINDEMO.APP` and `CLIPDEMO.ACC`.
+
+A Sapphire program runs only in Sapphire. COMMAND.COM does not run it when you type its name at the command prompt:
+start it from MAXVIEW, or with the SAPPHIRE command, as the next section tells.
+
+[[sapphire-starting]]
+=== Starting Sapphire
+
+indexterm:[Sapphire,starting]
+To start Sapphire:
+
+. At the command prompt, type:
++
+----
+C:\>SAPPHIRE
+----
++
+The screen changes to graphics and MAXVIEW, the desktop, appears.
+
+`MAXVIEW` at the command prompt does the same.
+
+To start Sapphire with a program, type the program's name, with its path, after SAPPHIRE. For example, to open the
+Control Panel:
+
+----
+C:\>SAPPHIRE C:\DOS64\SAPPHIRE\CPANEL.APP
+----
+
+The program opens in a window of its own, with MAXVIEW's desktop behind it. You may use the same line in a batch
+program.
+
+Sapphire uses the whole of your display, at its own resolution and in all its colours. A mouse helps, but every task
+can be done with the keyboard.
+
+If Sapphire cannot find the program you named, it tells you and goes back to the command prompt:
+
+----
+C:\>SAPPHIRE NOTHERE.APP
+SAPPHIRE: cannot run NOTHERE.APP.
+----
+
+On a display that has no graphics mode Sapphire can use, it says:
+
+----
+SAPPHIRE: no graphics mode is available.
+----
+
+NOTE: To have DOS64 show Sapphire each time it starts, instead of the command prompt, choose to start Sapphire in
+the `Start-up` category of CONFIGURE or of the Control Panel. It adds a line with `SAPPHIRE` at the end of your
+`AUTOEXEC.BAT` file.
+
+[[sapphire-windows]]
+=== Working with Windows
+
+indexterm:[Sapphire,windows]
+The line at the top of the screen is the menu bar, with the menus of the program you are working in. Below it is the
+desktop, and on it the windows of every program. The window in front of the others is the _active_ one: its title bar
+is darker, and what you type goes to it.
+
+Every window has a title bar, with the window's name in its middle and these boxes:
+
+[cols="1,3",options="header"]
+|===
+|Box |What it does
+
+|Close box, with a cross, at the left end |Closes the window.
+|Maximize box, with a square, beside it |Makes the window fill the desktop. Clicked again, it gives the window back
+the size and the place it had.
+|Minimize box, with a line, beside it |Puts the window away as an icon in the bottom right corner of the desktop.
+|Size box, with an arrow, at the right end |Changes the window's size when you drag it.
+|===
+
+A window that holds more than it shows has scroll bars at its right or its bottom. Some windows have an information
+line under their title bar, which tells about what they show.
+
+==== Using the mouse
+
+[cols="1,3",options="header"]
+|===
+|To |Do this
+
+|Make a window the active one |Click anywhere in it.
+|Move a window |Drag its title bar.
+|Change a window's size |Drag its size box: across to make the window wider or narrower, down or up to make it taller
+or shorter. Its top left corner stays where it is.
+|Make a window fill the desktop |Click its maximize box.
+|Put a window away |Click its minimize box.
+|Bring back a window put away |Click its icon in the bottom right corner of the desktop.
+|Close a window |Click its close box.
+|See the rest of what a window holds |Click the arrows of its scroll bar, drag the slider between them, or click
+above or below the slider to go a page.
+|===
+
+==== Using the keyboard
+
+These keys work on the active window, in every program:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Alt] with an arrow key |Moves the window a pixel that way. Hold the keys down to move it further.
+|kbd:[Alt+Shift] with an arrow key |Makes the window wider with kbd:[Right], narrower with kbd:[Left], taller with
+kbd:[Down] and shorter with kbd:[Up], sixteen pixels at a time.
+|kbd:[Alt+F5] |Makes the window fill the desktop, or gives it back its own size.
+|kbd:[Alt+F4] |Closes the window.
+|===
+
+A window is never made smaller than its boxes need, with the mouse or with the keyboard.
+
+[[sapphire-menus]]
+=== Using Menus and Dialogs
+
+indexterm:[Sapphire,menus]
+indexterm:[Sapphire,dialogs]
+To choose a command with the mouse, point to its menu's name in the menu bar, or click it, and click the command
+when the menu drops down. A command whose name ends in three dots asks for more in a dialog first.
+
+In a dialog, click a field to type in it, a box or a round button to choose it, a line of a list to select it, and a
+button to press it. Some dialogs have several pages, with a row of tabs at the top: click a tab to see its page.
+
+These keys do the same:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Alt] with a letter |Drops down the menu whose name has that letter underlined, such as kbd:[Alt+F] for File.
+In a menu, the underlined letter of a command chooses it. In a dialog, kbd:[Alt] with a letter goes to the item that
+has it underlined.
+|kbd:[F10] |Drops down the menu with the program's name, at the right end of the bar.
+|kbd:[F1] |Drops down the Help menu, in a program that has one. In a dialog with a `?` button, shows its help.
+|Arrow keys |In a menu, highlight the command above or below, or drop down the menu beside it.
+|kbd:[Tab] or kbd:[Shift+Tab] |In a dialog, goes to the next item, or the one before.
+|kbd:[Space] |In a dialog, checks a box or clears it, or presses the button you are on.
+|kbd:[Ctrl+Backspace] |Empties a field.
+|kbd:[Enter] |Chooses the highlighted command. In a dialog, takes the settings, with the button that has the thicker
+border.
+|kbd:[Esc] |Puts the menu away, or leaves the dialog and changes nothing.
+|===
+
+[[sapphire-programs]]
+=== Working with Several Programs
+
+indexterm:[Sapphire,several programs]
+Sapphire runs several of its programs at once. Each has its windows, and they all share the desktop: you may have
+MAXVIEW's windows, the Control Panel and the Clock on the screen together.
+
+To start a program, open it in MAXVIEW, as <<maxview-running>> tells. MAXVIEW is not needed to keep it running.
+
+To go to another program, click one of its windows. The window comes in front of the others, the menu bar shows that
+program's menus, and what you type goes to it. If the window is hidden under others, move or minimize those first.
+
+To end a program, choose `Exit` from its File menu, or close its window.
+
+NOTE: DOS programs do not run in a window. When you start one from MAXVIEW, it takes the whole screen in text mode,
+and Sapphire comes back when it ends.
+
+[[sapphire-accessories]]
+=== Using the Calculator and the Clock
+
+indexterm:[Calculator]
+indexterm:[Clock]
+The accessories are small programs you can call up from any Sapphire program, without leaving what you are doing.
+Each opens in a window of its own, in front of the others.
+
+[cols="1,2,2",options="header"]
+|===
+|Accessory |Key |Other ways to open it
+
+|Calculator |kbd:[F12] |Open `Calculator` in MAXVIEW's Accessories group, or choose `CALC.ACC` from the menu at the
+right end of the menu bar.
+|Clock |kbd:[F11] |Open `Clock` in MAXVIEW's Accessories group, or choose `CLOCK.ACC` from the same menu.
+|===
+
+To put an accessory away, press kbd:[Alt+F4], click its close box, or choose `Exit` from its File menu.
+
+.The Calculator and the Clock
+image::sapphire-accessories.png[]
+
+==== Using the Calculator
+
+. Press kbd:[F12].
+. Type the numbers and the signs `+`, `-`, `*` and `/`, or click the Calculator's keys.
+. Press kbd:[Enter] or `=` for the result.
+
+`C` clears the calculation, and `EC` the last number typed. `MC`, `MR`, `M+` and `M-` clear the Calculator's memory,
+recall it, add to it and subtract from it.
+
+==== Setting the date and the time with the Clock
+
+. Press kbd:[F11].
++
+The Clock shows the time and, under it, the date.
+. Press kbd:[Left] or kbd:[Right] to go to the hour, the minutes, am or pm, the day, the month or the year.
+. Press kbd:[Up] or kbd:[Down], or type its digits, to change it.
++
+The computer's date and time change at once.
+
+==== Setting an alarm
+
+. In the Clock, press kbd:[Enter], or click the `C` in its corner: it turns to `A`, and the Clock shows the alarm's
+time.
+. Set the alarm's time as you set the clock's.
+. Press kbd:[Space], or click the note at the right, to turn the alarm on: the note is no longer dimmed.
+. Press kbd:[Enter] to show the time again.
+
+The alarm sounds at its time as long as the Clock stays open. You may minimize the Clock meanwhile.
+
+[[cpanel]]
+=== Using the Control Panel
+
+indexterm:[Control Panel]
+The ((Control Panel)) holds the settings of DOS64 and of Sapphire, those that CONFIGURE offers at the command prompt
+(see <<config-configure>>), each kind in a category of its own.
+
+To change a setting:
+
+. In MAXVIEW, open `Control Panel` in the Main group, or choose `Open control panel` from the Options menu.
++
+The Control Panel's window shows an icon for each category.
++
+.The Control Panel
+image::cpanel-screen.png[]
+. Double-click a category's icon, or go to it with the arrow keys and press kbd:[Enter].
++
+The category's dialog appears, with a tab for each of its pages.
+. Change what you want. The `?` button, or kbd:[F1], tells what the category sets.
+. Choose `OK` to save the changes, or `Cancel` to leave everything as it was.
+
+The Control Panel writes the same files CONFIGURE does, `CONFIG.SYS`, `AUTOEXEC.BAT` and the others, and keeps the
+copy it replaces under the same name ending in `.BAK`. Most changes take effect the next time DOS64 starts.
+
+[cols="1,3",options="header"]
+|===
+|Category |What it sets
+
+|Regional settings |Your country, code page and keyboard layout. See <<config-country>>.
+|Time |The time zone, whether the computer's clock keeps local time or UTC, a time server, and the date and time,
+which change at once. See <<config-clock>>.
+|Screen |25, 43 or 50 lines of text at the command prompt, and whether to load ANSI.SYS.
+|System |kbd:[Ctrl+C] checking, the disk cache, the open files, the computer's name, the last drive letter, Num Lock,
+the command interpreter and the start-up switches.
+|Mouse |The mouse's speed and acceleration.
+|Energy |After how many minutes without use the disks stop, the screen turns black and the computer sleeps or
+switches off. See <<power-unused>>.
+|Loader |Where the start-up messages go, the logo shown while DOS64 starts, and the settings for computers whose
+firmware or USB disks give trouble.
+|Hardware |The drivers of your hardware, and the settings of the network cards that need them.
+|Network |For each network card, an address from the network or a fixed one, the wireless networks to join, the
+network client and the file server. See <<network>>.
+|Serial ports |The speed and the other settings of each serial port.
+|Disks |The file system drivers, the protection of deleted files, MIRROR, XDF diskettes and disk security. See
+<<protecting>>.
+|VDM |The settings of the virtual DOS machine that runs DOS programs. See <<dos-programs>>.
+|COMMAND.COM |The prompt, with a preview of it, and the settings of `COMMAND.INI`.
+|Start-up |Loading the saved sound volumes and joystick calibrations, and starting Sapphire when DOS64 starts.
+|Theme |Sapphire's colours.
+|Display |Sapphire's scale, and the resolution of the display.
+|===
+
+[[cpanel-theme]]
+==== Choosing the colours
+
+indexterm:[Sapphire,theme]
+The _theme_ is the set of colours that every Sapphire program draws with: the desktop, the windows, their title
+bars, the text. DOS64 comes with eleven: `Default`, in purples and pinks, `ViewMAX`, with the colours of DR DOS 6's
+ViewMAX, `FreeGEM`, `Monochrome`, `Color`, `LCD/Plasma`, `Bright`, `Pastel`, `Pasture`, `Trad` and `Sunset`.
+
+To choose a theme:
+
+. In the Control Panel, open `Theme`.
+. In the `Preset` tab, select a theme.
++
+.The Theme category
+image::cpanel-theme.png[]
+. Choose `OK`.
++
+Every open program changes its colours at once, and Sapphire uses them from then on.
+
+The other three tabs hold each colour of the theme as six hexadecimal digits, two each for its red, its green and
+its blue, such as `FF0000` for red. Change any of them to make a theme of your own.
+
+[[cpanel-display]]
+==== Choosing the scale and the resolution
+
+Sapphire chooses how many of the display's pixels to use for each of its own, so that text is neither tiny on a
+display with many pixels nor huge on one with few. To choose that scale yourself, open `Display` in the Control
+Panel and, in its `Scale` tab, choose from 1 to 4 display pixels, or `Automatic`. The change takes effect the next
+time Sapphire starts.
+
+The `Resolution` tab chooses the graphics mode DOS64 starts in, for the command prompt as well as for Sapphire. It
+takes effect when the computer starts again.
+
+CAUTION: A resolution your display cannot show leaves the screen black. If that happens, start the computer from
+another disk and take the `resolution=` line out of `\EFI\DOS64\LOADER.INI`.
+
+[[sapphire-leaving]]
+=== Leaving Sapphire
+
+Sapphire ends when the last of its programs does, and gives you back the command prompt with the screen as it was.
+
+To leave Sapphire:
+
+. End the other programs you started: choose `Exit` from the File menu of each, or close its window.
+. In MAXVIEW, choose `Exit to DOS` from the File menu.
+
+If you leave MAXVIEW while another program still runs, that program stays on the screen, on an empty desktop, and
+Sapphire ends when you end it too.
