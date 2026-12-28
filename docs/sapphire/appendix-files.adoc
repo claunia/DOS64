@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's appendix on Sapphire's files: where they are, SAPPHIRE.INI and MAXVIEW.INI.
+
+[appendix]
+[[sapphire-files]]
+== Sapphire's Files
+
+You do not need to know these files to use Sapphire: the Control Panel and MAXVIEW write them for you. This appendix
+is for when you want to copy your settings to another computer, or to change one with a text editor.
+
+=== Where the Files Are
+
+[cols="1,3",options="header"]
+|===
+|File |What it is
+
+|`\DOS64\SAPPHIRE.EXE` |Sapphire itself: the SAPPHIRE command.
+|`\DOS64\MAXVIEW.EXE` |The MAXVIEW command, which starts Sapphire.
+|`\DOS64\SAPPHIRE.INI` |Sapphire's settings.
+|`\DOS64\SAPPHIRE\MAXVIEW.APP` |MAXVIEW, the desktop.
+|`\DOS64\SAPPHIRE\MAXVIEW.INI` |MAXVIEW's settings and program groups.
+|`\DOS64\SAPPHIRE\CPANEL.APP` |The Control Panel.
+|`\DOS64\SAPPHIRE\CALC.ACC` |The Calculator.
+|`\DOS64\SAPPHIRE\CLOCK.ACC` |The Clock.
+|===
+
+Sapphire offers every `.ACC` file it finds in `\DOS64\SAPPHIRE` when it starts, in the menu at the right end of the
+menu bar.
+
+=== SAPPHIRE.INI
+
+`SAPPHIRE.INI` is a text file with a setting on each line, its name, an equal sign and its value. Sapphire reads it
+when it starts.
+
+[cols="1,3",options="header"]
+|===
+|Setting |What it gives
+
+|`Directory` |The directory Sapphire's programs and accessories are in. As DOS64 comes: `C:\DOS64\SAPPHIRE`.
+|`Scale` |How many display pixels Sapphire uses for each of its own, from 1 to 4, or 0 to have Sapphire choose.
+|`Theme` |The theme's name, as the Control Panel lists it, or `Custom`.
+|`Theme.` and a colour's name |With `Custom`, each colour of the theme, as six hexadecimal digits.
+|===
+
+For example:
+
+----
+Directory=C:\DOS64\SAPPHIRE
+Scale=2
+Theme=ViewMAX
+----
+
+=== MAXVIEW.INI
+
+MAXVIEW writes `MAXVIEW.INI` when it saves its settings and when a program group changes. It has a section for the
+preferences, one for each open window, one for the programs you configured, and one for each group.
+
+A group's section gives the group's name and its shortcuts, each with its label and its command separated by a
+vertical bar:
+
+----
+[Group1]
+Name=Main
+Shortcut1=Control Panel|C:\DOS64\SAPPHIRE\CPANEL.APP
+----
+
+To carry your groups to another computer, copy the file there. To start afresh, delete it: MAXVIEW makes a new one.

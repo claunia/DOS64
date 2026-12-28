@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on MAXVIEW's desktop: its screen, the drives and folders, the tree, how a
+// window shows files, and its help.
+
+[[desktop]]
+== Looking at Your Drives and Folders
+
+((MAXVIEW)) is Sapphire's desktop: the program you see when Sapphire starts, and the one from which you reach
+everything else. It shows what your drives hold in windows, a _folder_ window for each directory you look into.
+
+NOTE: MAXVIEW calls a directory a _folder_, because that is what its icon shows. The two words mean the same.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Know the parts of the MAXVIEW screen |<<desktop-screen>>
+|See what a drive or a folder holds |<<desktop-opening>>
+|Open more windows |<<desktop-windows>>
+|Find a folder in the drive's tree |<<desktop-tree>>
+|Select the icons to work on |<<desktop-selecting>>
+|List the files by name, with their sizes and dates |<<desktop-view>>
+|Sort the files |<<desktop-sort>>
+|Show only some of the files |<<desktop-wildcards>>
+|See the keys MAXVIEW takes |<<desktop-help>>
+|===
+
+[[desktop-screen]]
+=== The MAXVIEW Screen
+
+indexterm:[MAXVIEW,screen]
+.The MAXVIEW screen, its windows side by side
+image::maxview-screen.png[]
+
+The MAXVIEW screen has these parts:
+
+Menu bar::
+The menus File, Options, View, Groups and Help, and at the right end the MAXVIEW menu.
+
+Desktop icons::
+`Computer`, at the left edge, opens a new window at the drives. Below it is an icon for each program group whose
+window is closed.
+
+Folder windows::
+A folder window shows what a folder holds. Its title is the folder's path and the files it shows, such as
+`C:\DOS64\*.*`. It may have the drive's _tree_ of folders at its left.
+
+Drives window::
+Titled `Disk Drives:`. It shows an icon for each drive, with the drive's letter on it and its kind under it:
+DISKETTE, HARD DISK, CD-ROM, NETWORK or RAM DISK.
+
+Group windows::
+A window for each program group, with the group's name as its title. <<programs-groups>> describes them.
+
+Information line::
+The line under the title bar of a folder window. It tells how many folders and files the window shows, how many bytes
+the files hold and, when the window is wide enough, in what order they are sorted.
+
+When MAXVIEW starts, it opens the drives window, a folder window at the current drive, and the windows of the groups,
+one over the other. Move and size them as you like, as <<basics-windows>> tells.
+
+[[desktop-opening]]
+=== Opening Drives and Folders
+
+To see what a drive or a folder holds:
+
+. Find the drive's icon in the drives window, or the folder's icon in a folder window.
+. Double-click the icon.
++
+The window now shows what the drive or the folder holds: its folders first, then its files.
+
+With the keyboard, move the dotted _selection frame_ to the icon with the arrow keys and press kbd:[Enter].
+
+To go back up a level, press kbd:[Backspace], or choose `Close` from the View menu. From a drive's root folder, the
+window goes back to showing the drives.
+
+If another program may have changed the folder since the window read it, press kbd:[F5], or choose `Refresh` from
+the View menu, to read it again.
+
+.A folder window, filling the desktop
+image::folder.png[]
+
+Each kind of file has its icon: folders, programs, batch programs, text files and the others. A program that brings
+an icon of its own, as DOS64's programs do, is shown with it.
+
+Names with characters your code page does not have are shown by their short names, as DIR shows them. The files keep
+their long names whatever you do with them here.
+
+[[desktop-windows]]
+=== Opening More Windows
+
+MAXVIEW can have up to 32 windows open at once, so that you can see several folders together and copy from one to
+another.
+
+[cols="1,3",options="header"]
+|===
+|To |Do this
+
+|Open a window that shows what the active one shows |Choose `New Window` from the File menu, or press kbd:[Ctrl+N].
+|Open a window at the drives |Double-click `Computer` on the desktop.
+|Go from window to window |Click the window, or press kbd:[Tab] and kbd:[Shift+Tab].
+|Close a window |Click its close box, or press kbd:[Alt+F4].
+|===
+
+You may close every window: `Computer` is always there to open one again.
+
+[[desktop-tree]]
+=== Using the Tree
+
+indexterm:[MAXVIEW,tree]
+The tree, at the left of a folder window, shows the folders of the drive, each under the folder that holds it. The
+folder whose contents are on the right is highlighted.
+
+A folder with others inside it has `[+]` before its name, or `[-]` when they are shown.
+
+To show the tree in a window that has none:: Choose `Show tree` from the View menu. A window opened from `Computer`
+starts without it.
+
+To hide the tree:: Choose `Hide tree` from the View menu. The folder's contents take the whole window.
+
+To see a folder's contents:: Click the folder in the tree.
+
+To show or hide the folders inside a folder:: Click its `[+]` or its `[-]`.
+
+To give the tree more room, or less:: Drag the line between the tree and the folder's contents. The pointer turns
+into two joined arrows when it is over the line.
+
+With the keyboard, press kbd:[Tab] until the selection frame is in the tree, then use these keys:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Up] or kbd:[Down] |Moves the selection frame.
+|kbd:[Enter] or kbd:[Space] |Shows the folder's contents on the right.
+|kbd:[+] |Shows the folders one level below.
+|kbd:[Alt++] |Shows every level below.
+|kbd:[-] |Hides the folders below.
+|kbd:[PgUp] or kbd:[PgDn] |Goes up or down a page.
+|kbd:[Home] or kbd:[End] |Goes to the first folder or the last.
+|kbd:[Left] or kbd:[Right] |Scrolls the tree sideways.
+|===
+
+[[desktop-selecting]]
+=== Selecting Icons
+
+indexterm:[MAXVIEW,selecting]
+The commands of the File menu work on the icons you have _selected_. A selected icon is shown in reverse colours.
+
+[cols="1,3",options="header"]
+|===
+|To |Do this
+
+|Select one icon |Click it.
+|Select several icons |Hold down kbd:[Shift] while you click each of them.
+|Select the icons in an area |Drag a rectangle around them, starting from an empty part of the window.
+|Select nothing |Click an empty part of the window, or press kbd:[Esc].
+|===
+
+With the keyboard, move the selection frame to an icon with the arrow keys and press kbd:[Space] to select it, or to
+take its selection away. Do the same on other icons to select several.
+
+[[desktop-view]]
+=== Showing Files as Text or as Icons
+
+indexterm:[MAXVIEW,View menu]
+A folder window shows its files as icons unless you say otherwise.
+
+To list the files by name:
+
+. Make the window active.
+. From the View menu, choose `Show as text`.
++
+Each folder and file takes a line, with its name, its size, the date and time it was last changed and, when the
+window is wide enough, its attributes: `a` for archive, `d` for a folder and `r` for read-only.
+
+.A folder shown as text
+image::text.png[]
+
+To go back to icons, choose `Show as icons` from the View menu.
+
+[[desktop-sort]]
+=== Sorting the Files
+
+To change the order of what a window shows, choose one of these from the View menu:
+
+[cols="1,3",options="header"]
+|===
+|Command |Order
+
+|`Name order` |By name, from A to Z. This is the order MAXVIEW starts with.
+|`Type order` |By extension, so that the files of a kind are together.
+|`Size order` |By size.
+|`Date order` |By the date and time they were last changed.
+|===
+
+Folders always come before files. The information line tells the order when it has room.
+
+[[desktop-wildcards]]
+=== Showing Only Some Files
+
+To see only the files whose names fit a pattern:
+
+. From the View menu, choose `Wildcards`.
++
+The Display by Wildcard dialog appears, with `*.*`, which shows every file.
+. Type the pattern, such as `*.TXT` for the files whose names end in `.TXT`.
+. Choose `OK`.
++
+The window shows the folders as before and, of the files, only those that fit. Its title shows the pattern.
+
+In a pattern, `?` stands for any one character and `*` for any number of them, in any alphabet. As on DOS, a `?` at
+the end of a name or before its dot also stands for none, so `????.TXT` shows `ABC.TXT` too, and `README.*` shows
+`README`, a name without an extension. Capital and small letters match each other.
+
+To see every file again, choose `Wildcards` and type `*.*`.
+
+[[desktop-help]]
+=== Getting Help in MAXVIEW
+
+indexterm:[MAXVIEW,help]
+The Help menu lists the keys MAXVIEW takes, in four topics.
+
+. Press kbd:[F1], or click `Help` in the menu bar.
+. Choose `Menus`, `Dialogs`, `Windows` or `Trees`.
++
+A dialog lists the keys that work there, with what each does.
+. Press kbd:[Enter] to close it.
+
+To see which version of MAXVIEW and of DOS64 you have, choose `Information` from the MAXVIEW menu.

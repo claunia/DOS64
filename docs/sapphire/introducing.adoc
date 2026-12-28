@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's first chapter: what Sapphire is, what comes with it, starting it, now and at each
+// start, and leaving it.
+
+[[introducing]]
+== Introducing Sapphire
+
+((Sapphire)) is the graphical environment of DOS64. Where the command prompt has you type the name of a command,
+Sapphire shows your drives, files and programs as small pictures, _icons_, in _windows_ on the screen, and has you
+point at them with the mouse or the keyboard. Its commands are in _menus_, so that you need not remember them.
+
+This chapter tells what Sapphire is made of and how to start and leave it.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Learn what comes with Sapphire |<<introducing-what>>
+|Know what Sapphire needs |<<introducing-needs>>
+|Start Sapphire |<<introducing-starting>>
+|Start Sapphire each time DOS64 starts |<<introducing-autostart>>
+|Start Sapphire with a program |<<introducing-program>>
+|Go back to the command prompt |<<introducing-leaving>>
+|===
+
+[[introducing-what]]
+=== What Comes with Sapphire
+
+Sapphire comes with DOS64: you do not install it apart. With it you get four programs:
+
+MAXVIEW::
+The desktop, which you see when Sapphire starts. It shows your drives, folders and files, copies, deletes, renames
+and finds them, protects them with passwords, and runs your programs. Part 2 of this book describes it.
+
+The Control Panel::
+The settings of DOS64 and of Sapphire, a category for each kind: your country and keyboard, the clock, the network,
+the hardware's drivers, Sapphire's colours and many more. Chapter 8 describes it.
+
+The Calculator and the Clock::
+Two _accessories_: small programs you can call up at any time, from any Sapphire program. Chapter 7 describes them.
+
+Sapphire runs several of its programs at once, each in windows of its own, and you go from one to another with a
+click.
+
+The programs you already have, DOS64's own commands and your DOS programs, are not left out: MAXVIEW runs them too.
+They take the whole screen in text mode while they run, as they do at the command prompt, and Sapphire comes back
+when they end.
+
+[[introducing-needs]]
+=== What Sapphire Needs
+
+Sapphire works on any computer that DOS64 starts on. It uses the whole of your display, at the resolution DOS64
+started in and in all its colours, and chooses the size of what it draws from the size of the display.
+
+A mouse helps, and this book assumes you have one, but every task can be done with the keyboard: each procedure
+gives the keys, and Appendix A lists them all.
+
+[[introducing-starting]]
+=== Starting Sapphire
+
+indexterm:[Sapphire,starting]
+To start Sapphire:
+
+. At the command prompt, type:
++
+----
+C:\>SAPPHIRE
+----
++
+The screen changes to graphics and MAXVIEW, the desktop, appears.
+
+.Sapphire, as it starts
+image::start.png[]
+
+`MAXVIEW` at the command prompt does the same.
+
+[[introducing-autostart]]
+=== Starting Sapphire Each Time DOS64 Starts
+
+You can have DOS64 show Sapphire as soon as it has started, instead of the command prompt.
+
+To start Sapphire each time DOS64 starts:
+
+. In MAXVIEW, open `Control Panel` in the Main group.
+. Open `Start-up`.
+. Click the `Sapphire` tab.
+. Choose `Yes: SAPPHIRE at the end of AUTOEXEC.BAT`.
+. Choose `OK`.
+
+The Control Panel adds a line with `SAPPHIRE` at the end of your `AUTOEXEC.BAT` file. The line has to be the last:
+the commands after it would run only once you leave Sapphire. If you add it yourself with a text editor, put it at
+the end too.
+
+At the command prompt, CONFIGURE offers the same setting in its `Start-up` category.
+
+To go back to starting at the command prompt, choose `No: the command prompt` in the same tab.
+
+[[introducing-program]]
+=== Starting Sapphire with a Program
+
+Sapphire's programs are files whose names end in `.APP`, and its accessories files whose names end in `.ACC`. They
+run only in Sapphire: COMMAND.COM does not run them when you type their names.
+
+To start Sapphire with one of them, type the program's name, with its path, after SAPPHIRE. For example, to open the
+Control Panel from the command prompt:
+
+----
+C:\>SAPPHIRE C:\DOS64\SAPPHIRE\CPANEL.APP
+----
+
+The program opens in a window of its own, with MAXVIEW's desktop behind it. You may use the same line in a batch
+program.
+
+[[introducing-leaving]]
+=== Leaving Sapphire
+
+indexterm:[Sapphire,leaving]
+Sapphire ends when the last of its programs does, and gives you back the command prompt with the screen as it was
+before.
+
+To leave Sapphire:
+
+. End the other programs you started: choose `Exit` from the File menu of each, or close its window.
+. Click one of MAXVIEW's windows.
+. From the File menu, choose `Exit to DOS`.
+
+If you leave MAXVIEW while another Sapphire program still runs, that program stays on the screen, on an empty
+desktop. Sapphire ends when you end it too.
+
+NOTE: To type a few commands without leaving Sapphire, choose `Enter DOS commands` from MAXVIEW's Options menu
+instead. <<programs-dos>> tells how.
+
+Before you switch the computer off, leave Sapphire, so that MAXVIEW can save its settings if you asked it to, and
+wait for the command prompt.

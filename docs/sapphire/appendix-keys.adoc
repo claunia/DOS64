@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's appendix of keys: those of every program, of the menus, of the dialogs, and of
+// MAXVIEW's windows and trees.
+
+[appendix]
+[[keys]]
+== The Keys
+
+Everything in Sapphire can be done from the keyboard. This appendix lists the keys by where they work.
+
+=== In Every Program
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[F11] |Opens the Clock.
+|kbd:[F12] |Opens the Calculator.
+|kbd:[F1] |Drops down the Help menu.
+|kbd:[F10] |Drops down the menu with the program's name.
+|kbd:[Alt] with a letter |Drops down the menu that has that letter underlined.
+|kbd:[Alt] with an arrow key |Moves the active window a pixel.
+|kbd:[Alt+Shift] with an arrow key |Makes the active window wider, narrower, taller or shorter.
+|kbd:[Alt+F5] |Makes the active window fill the desktop, or gives it back its own size.
+|kbd:[Alt+F4] |Closes the active window.
+|===
+
+=== In a Menu
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|A letter |Chooses the command that has that letter underlined.
+|kbd:[Up] or kbd:[Down] |Highlights the command above or below.
+|kbd:[Left] or kbd:[Right] |Drops down the menu beside this one.
+|kbd:[Enter] |Chooses the highlighted command.
+|kbd:[Esc] |Puts the menu away.
+|===
+
+=== In a Dialog
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Tab] or kbd:[Down] |Goes to the next item.
+|kbd:[Shift+Tab] or kbd:[Up] |Goes to the item before.
+|kbd:[Left] or kbd:[Right] |Goes to the item before, or to the next one.
+|kbd:[Space] |Checks a box or clears it, chooses a round button, or presses the button you are on.
+|kbd:[Alt] with a letter |Goes to the item that has that letter underlined.
+|kbd:[Backspace] |Deletes the character before the cursor.
+|kbd:[Ctrl+Backspace] |Empties a field.
+|kbd:[Enter] |Presses the button with the thicker border.
+|kbd:[Esc] |Leaves the dialog and changes nothing.
+|kbd:[F1] |Shows the dialog's help.
+|===
+
+=== In MAXVIEW's Windows
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Tab] or kbd:[Shift+Tab] |Goes to the next window, or the one before. In a window with a tree, goes from the
+tree to the folder's contents first.
+|Arrow keys |Move the selection frame from icon to icon.
+|kbd:[Space] |Selects the icon in the frame, or takes its selection away.
+|kbd:[Esc] |Takes away every selection.
+|kbd:[Enter] |Opens the folder, the drive, the file or the shortcut in the frame.
+|kbd:[Backspace] |Goes back up a level.
+|kbd:[PgUp] or kbd:[PgDn] |Goes up or down a page.
+|kbd:[Home] or kbd:[End] |Goes to the first icon or the last.
+|kbd:[F5] |Reads the folder again.
+|kbd:[Ctrl+N] |Opens a new window.
+|kbd:[Del] |In a group's window, removes the shortcut in the frame.
+|===
+
+=== In a Tree
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Up] or kbd:[Down] |Moves the selection frame.
+|kbd:[Enter] or kbd:[Space] |Shows the folder's contents.
+|kbd:[+] |Shows the folders one level below.
+|kbd:[Alt++] |Shows every level below.
+|kbd:[-] |Hides the folders below.
+|kbd:[PgUp] or kbd:[PgDn] |Goes up or down a page.
+|kbd:[Home] or kbd:[End] |Goes to the first folder or the last.
+|kbd:[Left] or kbd:[Right] |Scrolls the tree sideways.
+|===
+
+=== While Looking at a File
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|Arrow keys, kbd:[PgUp] and kbd:[PgDn] |Move through the file.
+|kbd:[Ctrl+T] |Switches between text and hexadecimal.
+|kbd:[Esc] |Closes the window.
+|===
+
+=== In the Clock
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Left] or kbd:[Right] |Goes to the hour, the minutes, am or pm, the day, the month or the year.
+|kbd:[Up] or kbd:[Down] |Changes it.
+|kbd:[Enter] |Shows the alarm's time, or the time of day again.
+|kbd:[Space] |Turns the alarm on or off.
+|===

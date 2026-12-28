@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's appendix of messages: those of SAPPHIRE at the command prompt, of MAXVIEW and of the
+// Control Panel, each with what it means and what to do.
+
+[appendix]
+[[messages]]
+== Messages
+
+This appendix lists the messages of Sapphire, MAXVIEW and the Control Panel in alphabetical order, with what each
+means and what to do. Where a message names a file, a program or a group, the name is shown here in italics.
+
+=== Messages at the Command Prompt
+
+SAPPHIRE: cannot run _name_.::
+Sapphire cannot find the program, or the file is not a Sapphire program. Type the program's whole path after
+SAPPHIRE.
+
+SAPPHIRE: cannot run _name_, the desktop; continuing without it.::
+Sapphire started the program you named, but not MAXVIEW. The files of `\DOS64\SAPPHIRE` may be missing.
+
+SAPPHIRE: no graphics mode is available.::
+DOS64 gives Sapphire no screen to draw on. See <<trouble-start>>.
+
+SAPPHIRE: the graphics mode cannot be set again.::
+A program run from MAXVIEW changed the screen in a way Sapphire cannot undo. Sapphire ends; start it again.
+
+MAXVIEW: cannot start SAPPHIRE (error _number_).::
+`SAPPHIRE.EXE` is not in `C:\DOS64`, or cannot be run. Install DOS64's own package again.
+
+=== MAXVIEW's Messages
+
+A folder cannot be copied into itself.::
+The folder you are copying to is the folder you are copying, or is inside it. Copy to another place.
+
+A group named _name_ is there already.::
+Two groups cannot have the same name. Type another.
+
+Click a group's window first.::
+The command you chose in the Groups menu works on a group, and the active window is a folder's or the drives'.
+Click the group's window, then choose the command again.
+
+It cannot be renamed: a folder or file of that name may be there.::
+Choose another name. The disk may also be full or protected from writing.
+
+MAXVIEW cannot configure more applications.::
+MAXVIEW has no room for more. Remove one you no longer use: select it, choose `Configure application`, then `Remove`.
+
+MAXVIEW cannot find _program_, which opens _document_, in this folder or on the search path.::
+The program configured for this kind of document is not where MAXVIEW looks. See <<trouble-program>>.
+
+MAXVIEW cannot keep more groups.::
+Remove a group you no longer use.
+
+MAXVIEW cannot open more windows.::
+32 windows are open. Close one.
+
+MAXVIEW cannot run _name_. Error _number_.::
+DOS64 refused the program. See <<trouble-program>>.
+
+MAXVIEW cannot save its preferences in MAXVIEW.INI.::
+The drive is full or cannot be written. See <<trouble-settings>>.
+
+MAXVIEW's dialog resource is missing or corrupt. / MAXVIEW's menu resource is missing or corrupt.::
+`MAXVIEW.APP` is damaged. Install DOS64's own package again.
+
+_name_ cannot be copied.::
+The file could not be read, or the place you copy to is full or protected from writing. Choose `Go on` to copy the
+rest, or `Stop`.
+
+_name_ is read-only. Change it to Read/Write with Info/Rename to delete it.::
+See <<files-rename>>.
+
+No application is configured for this document. Select its application and configure it.::
+You chose `Configure application` with a document selected that no program opens yet. Select the program instead.
+
+No file matches.::
+Find found no file of that name on the drive. Check the name and the drive's letter.
+
+Open the folder to copy to in the other window first.::
+`Copy` in the File menu copies to another folder window, and none is open at a folder. Open one, or drag the icons
+instead. See <<files-copy>>.
+
+Remove the group _name_ and its shortcuts? / Remove the shortcut _name_?::
+Choose `Yes` to remove it. The programs stay on the disk.
+
+Select the application to configure, or one of its documents.::
+`Configure application` works on the selected icon. Select a program first.
+
+Select the icon of the diskette drive to format. MAXVIEW formats only diskettes.::
+Select a diskette drive in the drives window, then choose `Format diskette` again.
+
+The folder cannot be made: a file or folder of that name may be there.::
+Choose another name. The disk may also be full or protected from writing.
+
+The password cannot be changed here: the disk may not take passwords.::
+Not every kind of disk can keep passwords: a CD cannot, and neither can some network drives.
+
+The shortcut needs a label and a command.::
+Fill in both fields of the New Shortcut dialog.
+
+This group cannot hold more shortcuts.::
+Make another group for the rest.
+
+This group has no shortcuts.::
+You chose `Remove shortcut` in an empty group.
+
+Type a password of letters, digits and signs, without blanks or any of ; . , \ / : * ? " < > | {plus} = [ ]::
+The password you typed has a character a password cannot have, or is empty.
+
+Wrong Password::
+The password is not the one the file or folder has. Type it again; capital and small letters are the same.
+
+=== The Control Panel's Messages
+
+The Control Panel checks what you type when you choose `OK`. When a value cannot be right, a message tells what the
+field takes, such as `The IRQ must be a number from 0 to 15, or nothing for none.` Correct the field and choose `OK`
+again. These are its other messages:
+
+LOADER.INI could not be written. / SAPPHIRE.INI could not be written. / The settings could not be saved.::
+The drive is full or cannot be written. Nothing was changed.
+
+That is not the Master Key. / The Master Key was not right; security is as it was.::
+Disk security's changes need the Master Key you have now. Type it in the `Master key` tab.
+
+The theme changed, but SAPPHIRE.INI could not be written.::
+The colours are in use now, but will not be the next time Sapphire starts. Free some space on the drive and choose
+the theme again.
+
+This computer cannot sleep: leave the time to sleep empty.::
+The Energy category cannot put this computer to sleep. Use the other three times.

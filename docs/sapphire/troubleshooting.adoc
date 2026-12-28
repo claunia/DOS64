@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on troubleshooting: Sapphire does not start, the screen, the mouse, windows
+// that cannot be found, programs that do not run, and settings that are not kept.
+
+[[troubleshooting]]
+== Troubleshooting
+
+This chapter tells what to do when Sapphire does not behave as this book says. Find what you see in the list, and
+try the remedies in their order. Appendix B explains each message.
+
+[cols="1,1",options="header"]
+|===
+|If |See
+
+|Sapphire does not start |<<trouble-start>>
+|Everything on the screen is too small or too large |<<trouble-size>>
+|The screen stays black after you changed the resolution |<<trouble-black>>
+|The pointer does not move, or moves badly |<<trouble-mouse>>
+|A window has gone and you cannot find it |<<trouble-window>>
+|A program does not run |<<trouble-program>>
+|Your settings are gone the next time |<<trouble-settings>>
+|You want everything back as DOS64 came |<<trouble-reset>>
+|===
+
+[[trouble-start]]
+=== Sapphire Does Not Start
+
+COMMAND.COM does not know the command::
+It cannot find SAPPHIRE. Type `C:\DOS64\SAPPHIRE` instead, and make sure `C:\DOS64` is in the `PATH` line of your
+`AUTOEXEC.BAT` file.
+
+`SAPPHIRE: cannot run` and a name::
+Sapphire cannot find the program you named, or the file is not a Sapphire program. Type the program's whole path,
+such as `C:\DOS64\SAPPHIRE\CPANEL.APP`. If the name is that of MAXVIEW, the files of `\DOS64\SAPPHIRE` are missing or
+damaged: install DOS64's own package again, as the DOS64 User's Guide tells.
+
+`SAPPHIRE: no graphics mode is available.`::
+DOS64 gives Sapphire no screen to draw on. Start the computer again; if the message comes back, start DOS64 with the
+firmware's own mode, by taking the `resolution=` line out of `LOADER.INI`.
+
+`Cannot run` with `Invalid format`::
+You typed the name of a `.APP` or `.ACC` file at the command prompt. Type `SAPPHIRE` before it.
+
+[[trouble-size]]
+=== Everything Is Too Small or Too Large
+
+Sapphire chooses the size of what it draws from what your display tells about itself, and some displays tell
+nothing. Choose the scale yourself, as <<cpanel-display>> tells: a larger number makes everything larger.
+
+If Sapphire is too small to read at all, set the scale from the command prompt: start CONFIGURE, go to its
+`Sapphire` category and choose the scale there.
+
+[[trouble-black]]
+=== The Screen Stays Black
+
+If the screen is black from the moment the computer starts, after you chose another resolution, your display cannot
+show that mode.
+
+. Start the computer from the disk you installed DOS64 from, and choose its live demonstration.
+. With EDIT, open the file `\EFI\DOS64\LOADER.INI` on the partition your computer starts from.
+. Delete the line that begins with `resolution=`.
+. Save the file and start the computer again.
+
+If the screen turns black after some minutes without use, that is the Energy category's doing: press a key.
+
+[[trouble-mouse]]
+=== The Pointer Does Not Move, or Moves Badly
+
+No pointer at all::
+DOS64 found no mouse. Check its cable, and start the computer again with the mouse plugged in. Meanwhile, use the
+keyboard: Appendix A lists every key.
+
+The pointer is too fast or too slow::
+Change the speed in the Control Panel's Mouse category, as <<cpanel-mouse>> tells.
+
+Double clicks only select::
+You are clicking too slowly for MAXVIEW's setting. Choose a slower `Double Click Speed` in its preferences, as
+<<preferences-setting>> tells. Until then, select the icon and press kbd:[Enter].
+
+[[trouble-window]]
+=== A Window Cannot Be Found
+
+It is behind another window::
+Minimize or move the windows in front. In MAXVIEW, kbd:[Tab] brings each of its windows to the front in turn.
+
+It is minimized::
+Look for its icon in the bottom right corner of the desktop, and click it.
+
+A group's window is closed::
+Double-click the group's icon at the left of the desktop.
+
+Its title bar is under the menu bar, or off the screen::
+Make it the active window with a click on any part you can see, and press kbd:[Alt+F5]: it fills the desktop. Press
+kbd:[Alt+F5] again, then move it with kbd:[Alt] and the arrow keys.
+
+MAXVIEW has no window left::
+Double-click `Computer`, or press kbd:[Ctrl+N].
+
+[[trouble-program]]
+=== A Program Does Not Run
+
+`MAXVIEW cannot run` and a name::
+The file is not a program DOS64 can run, or something it needs is missing. Run it from the command prompt to
+see what DOS64 says: choose `Enter DOS commands` from the Options menu.
+
+`MAXVIEW cannot find` a program that opens a document::
+The program that opens this kind of document is neither in the document's folder nor in the PATH. Add the program's
+directory to the `PATH` line of `AUTOEXEC.BAT`, or configure another program for the document, as
+<<programs-configure>> tells.
+
+A shortcut does nothing::
+Its command names a file that is no longer there. Remove the shortcut and add it again from the program's folder.
+
+A DOS program runs badly::
+The virtual DOS machine's settings may not suit it. See <<cpanel-vdm>>, and the chapter on running DOS programs in
+the DOS64 User's Guide.
+
+[[trouble-settings]]
+=== Your Settings Are Gone the Next Time
+
+MAXVIEW's windows and preferences are as before::
+MAXVIEW saves them only when you choose `Save preferences`, unless `Save configuration on exit` is checked. See
+<<preferences-saving>>.
+
+`MAXVIEW cannot save its preferences`::
+The drive DOS64 is on is full or cannot be written, as a CD cannot. Free some space, or install DOS64 on a hard disk
+if you started it from its live medium.
+
+A setting of the Control Panel did nothing::
+Most are read when DOS64 starts: start the computer again. If it still does nothing, another line later in
+`CONFIG.SYS` or `AUTOEXEC.BAT` may set the same thing otherwise.
+
+[[trouble-reset]]
+=== Going Back to How DOS64 Came
+
+To have MAXVIEW as it came::
+Leave Sapphire and delete `MAXVIEW.INI` in `\DOS64\SAPPHIRE`. MAXVIEW starts with its first windows, preferences and
+groups. The groups and shortcuts you made are lost.
+
+To have Sapphire's colours and scale as they came::
+Choose the `Default` theme and the `Automatic` scale in the Control Panel.
+
+To undo what the Control Panel last saved::
+Each file it writes has its copy from before, ending in `.BAK`, beside it. At the command prompt, copy the copy over
+the file, such as `COPY C:\CONFIG.BAK C:\CONFIG.SYS`.

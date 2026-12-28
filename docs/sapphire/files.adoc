@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on working with files and folders in MAXVIEW: making folders, copying, deleting,
+// undeleting, renaming, information, looking at a file, finding files, passwords and formatting diskettes.
+
+[[files]]
+== Working with Files and Folders
+
+This chapter tells how to do in MAXVIEW what COPY, DEL, REN, MD, ATTRIB, TYPE, PASSWORD and FORMAT do at the command
+prompt. The commands are in the File menu, and work on the icons you have selected, as <<desktop-selecting>> tells.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Make a folder |<<files-folder>>
+|Copy files and folders |<<files-copy>>
+|Delete files and folders |<<files-delete>>
+|Get back a file deleted by mistake |<<files-undelete>>
+|Rename a file or a folder, or make a file read-only |<<files-rename>>
+|See how much a folder or a disk holds |<<files-info>>
+|Read a file without opening it in a program |<<files-show>>
+|Find a file on a drive |<<files-find>>
+|Protect files and folders with passwords |<<files-passwords>>
+|Format a diskette |<<files-format>>
+|===
+
+[[files-folder]]
+=== Making a Folder
+
+indexterm:[folders,making]
+Every folder window shows a `New Folder` icon before what the folder holds.
+
+To make a folder:
+
+. Open the folder in which you want the new one.
+. Open the `New Folder` icon: double-click it, or select it and press kbd:[Enter].
++
+The New Folder dialog appears.
+. Type the new folder's name.
+. Choose `OK`.
++
+The folder appears in the window.
+
+If a file or a folder of that name is there already, MAXVIEW says so and makes nothing.
+
+[[files-copy]]
+=== Copying Files and Folders
+
+indexterm:[files,copying]
+MAXVIEW copies from one folder window to another, or onto any folder or drive you can see.
+
+To copy by dragging:
+
+. Open a window at the folder that holds what you want to copy, and another where you can see the folder, the drive
+or the window you want to copy to.
+. Select the files and folders to copy.
+. Drag one of the selected icons onto the folder, the drive or the other window.
++
+The Copy Folders / Files dialog tells how many folders and files will be copied.
+. Choose `OK`.
++
+MAXVIEW copies them, with everything the folders hold. The originals stay where they were.
+
+To copy with the keyboard:
+
+. Go to a folder window and open the folder you want to copy to.
+. Go to another folder window, open the folder that holds what you want to copy, and select the files and folders.
+. From the File menu, choose `Copy`.
++
+The files are copied to the folder window you were in just before this one.
+. Choose `OK` in the Copy Folders / Files dialog.
+
+==== When a file of the same name is there
+
+If the folder you copy to already has a file or a folder of the same name, the Name Conflict During Copy dialog shows
+the name:
+
+[cols="1,3",options="header"]
+|===
+|To |Do this
+
+|Write over the one that is there |Leave the name as it is and choose `OK`.
+|Keep both |Type another name for the copy and choose `OK`.
+|Leave this one out and go on with the rest |Choose `Cancel`.
+|Stop copying |Choose `Stop`.
+|===
+
+NOTE: MAXVIEW asks before it copies and before it writes over a file because its preferences say so. <<preferences>>
+tells how to change that.
+
+A folder cannot be copied into itself or into a folder inside it: MAXVIEW tells you so.
+
+[[files-delete]]
+=== Deleting Files and Folders
+
+indexterm:[files,deleting]
+To delete files or folders:
+
+. Select them.
+. From the File menu, choose `Delete`.
++
+The Delete Folders / Files dialog tells how many folders and files will be deleted.
+. Choose `OK`.
++
+MAXVIEW deletes them. A folder is deleted with everything it holds.
+
+CAUTION: Deleting a folder deletes every file and folder inside it. Look into it first.
+
+A read-only file is not deleted. MAXVIEW names it and tells you to make it Read/Write first, as <<files-rename>>
+tells.
+
+[[files-undelete]]
+=== Getting Back a Deleted File
+
+indexterm:[files,undeleting]
+If you delete a file by mistake:
+
+. Leave the window at the folder the file was in, and do nothing else on that drive.
+. From the File menu, choose `Undelete`.
++
+UNDELETE runs on the text screen, in that folder, and lists the files it can bring back.
+. Answer its questions, then press a key to go back to MAXVIEW.
+
+The sooner you do it the better: what is written on the drive afterwards may use the space the file had. The
+Control Panel can have DOS64 keep deleted files for some days, so that they can always be brought back; see
+<<cpanel-disks>>.
+
+[[files-rename]]
+=== Renaming a File or a Folder
+
+indexterm:[files,renaming]
+To rename a file or a folder:
+
+. Select it.
+. From the File menu, choose `Info/Rename`.
++
+The File Information / Rename dialog appears, or Folder Information / Rename for a folder, with the name in its
+field.
+. Type the new name in the field.
+. Choose `OK`.
+
+.The File Information / Rename dialog
+image::info.png[]
+
+For a file, the dialog also shows its size and when it was last changed, and lets you choose its attribute:
+
+`Read/Write`::
+The file can be changed and deleted.
+
+`Read-Only`::
+The file can be read and copied, but neither changed nor deleted, until you choose `Read/Write` again.
+
+A name with characters your code page does not have is in the field by its short name. Leave it as it is and the
+file keeps its long name.
+
+[[files-info]]
+=== Looking at a Folder's or a Disk's Information
+
+`Info/Rename` also tells how much a folder or a drive holds.
+
+. Select a folder, or a drive's icon in the drives window.
+. From the File menu, choose `Info/Rename`.
+
+For a folder, the dialog shows when it was made and how many folders, files and bytes it holds, with those of the
+folders inside it. For a drive, the Disk Information dialog shows its letter, its label, how many folders and files
+it holds, and the bytes used and available.
+
+[[files-show]]
+=== Looking at What a File Holds
+
+indexterm:[files,showing]
+To read a file without opening it in a program:
+
+. Select the file.
+. From the File menu, choose `Show contents`.
++
+A window opens over the others and shows the file. Its information line tells how many lines and bytes it has. A file
+that is not text is shown in hexadecimal: its bytes as numbers on the left, and as characters on the right.
+. Use the arrow keys, kbd:[PgUp] and kbd:[PgDn], or the scroll bars, to move through it. kbd:[Ctrl+T] switches
+between text and hexadecimal.
+. Press kbd:[Esc] to close the window.
+
+.Looking at a file
+image::show.png[]
+
+[[files-find]]
+=== Finding a File
+
+indexterm:[files,finding]
+To find a file when you do not know which folder it is in:
+
+. From the File menu, choose `Find`.
++
+The Find File dialog appears.
+. In the first field, type the name of the file. You may use `?` and `*`, such as `*.BAT` for every batch program.
+. In the second field, type the letter of the drive to search.
+. Choose `Find`.
++
+MAXVIEW searches every folder of the drive and lists the files it finds, each with its path.
+. To see one of them in its folder, select it in the list and choose `Go To`. Otherwise choose `Cancel`.
+
+.Finding a file
+image::maxview-find.png[]
+
+[[files-passwords]]
+=== Protecting Files and Folders with Passwords
+
+indexterm:[passwords]
+A password keeps others from deleting, changing or even reading a file, or from getting into a folder. MAXVIEW's
+passwords are those of the PASSWORD command: one given here is asked for at the command prompt as well.
+
+A password has up to eight letters, digits and signs. It cannot have blanks or any of
+`; . , \ / : * ? " < > | {plus} = [ ]`.
+
+CAUTION: Do not forget a password. Nothing in DOS64 tells you what it was, and without it the file cannot be read.
+
+==== Giving a password
+
+. Select the file or the folder.
+. From the File menu, choose `Password`.
++
+The Assign / Remove File Password dialog appears, or the Assign / Remove Folder Password dialog for a folder.
+. Type the password.
+. For a file, choose what the password protects:
++
+--
+`Delete`:: The file cannot be deleted or renamed without the password.
+`Delete/Write`:: Nor changed.
+`Delete/Write/Read`:: Nor read at all.
+--
++
+A folder's password protects the way into the folder, and so everything in it.
+. Choose `Assign`.
+
+.Giving a file a password
+image::password.png[]
+
+==== Taking a password away
+
+. Select the file or the folder.
+. From the File menu, choose `Password`.
+. Type its password.
+. Choose `Remove`.
+
+==== Working with protected files
+
+When you open, copy, delete or rename something that has a password, the Password Protected dialog asks for it. Type
+it and choose `OK`. If it is not the right one, MAXVIEW says `Wrong Password` and asks again.
+
+MAXVIEW remembers each password you type until you leave it, so that it asks only once.
+
+If you use one password for many files and folders, give it once as the _global password_:
+
+. From the Options menu, choose `Global password`.
+. Type the password and choose `Assign`.
+
+MAXVIEW then tries it for everything that has a password, and asks only when it does not fit. The global password
+lasts until you choose `Remove` in the same dialog, or until DOS64 starts again.
+
+[[files-format]]
+=== Formatting a Diskette
+
+indexterm:[diskettes,formatting]
+A new diskette has to be formatted before it can hold files.
+
+CAUTION: Formatting erases everything the diskette holds.
+
+To format a diskette:
+
+. Put the diskette in its drive.
+. In the drives window, select the diskette drive's icon.
+. From the File menu, choose `Format diskette`.
++
+FORMAT runs on the text screen and asks you to confirm.
+. Answer its questions, then press a key to go back to MAXVIEW.
+
+MAXVIEW formats only diskettes. To format a hard disk, use FORMAT at the command prompt, as the DOS64 User's Guide
+tells.

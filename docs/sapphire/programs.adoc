@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on running programs from MAXVIEW: programs and documents, configuring an
+// application, the program groups and their shortcuts, and DOS commands.
+
+[[programs]]
+== Running Programs
+
+MAXVIEW runs every program DOS64 can: Sapphire's own, DOS64's commands and the DOS programs you already have. You
+start one from its file in a folder window, from a document it works on, or from a shortcut in a program group.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Run a program from its file |<<programs-running>>
+|Open a document with its program |<<programs-documents>>
+|Tell MAXVIEW which program opens a kind of document |<<programs-configure>>
+|Keep the programs you use in groups |<<programs-groups>>
+|Type commands at the command prompt |<<programs-dos>>
+|===
+
+[[programs-running]]
+=== Running a Program
+
+indexterm:[programs,running]
+A program is a file whose name ends in `.EXE`, `.COM`, `.BAT`, `.BTM`, `.APP` or `.ACC`.
+
+To run a program:
+
+. Open the folder the program is in.
+. Double-click the program's icon, or select it and choose `Open/Run` from the File menu.
+
+What happens next depends on the kind of program.
+
+==== Sapphire programs
+
+A file whose name ends in `.APP` is a Sapphire program, and one whose name ends in `.ACC` a Sapphire accessory. It
+starts at once, in a window of its own beside MAXVIEW's. Both go on working: <<basics-programs>> tells how to go from
+one to the other.
+
+==== DOS64 and DOS programs
+
+Any other program does not run in a window.
+
+. The Open Application dialog names the program and waits for its parameters.
+. Type what you would type after the program's name at the command prompt, such as the name of a file, or nothing.
+. Choose `OK`.
++
+The screen changes to text and the program runs. When it ends, DOS64 shows:
++
+----
+Press any key to return to MAXVIEW
+----
++
+so that you have time to read what the program wrote.
+. Press a key.
++
+Sapphire comes back as you left it.
+
+The program starts in the folder its file is in.
+
+If MAXVIEW cannot run the program, it names it with the number of the error. See <<messages>>.
+
+[[programs-documents]]
+=== Opening a Document
+
+indexterm:[documents]
+A _document_ is a file that a program works on, such as a text file. When MAXVIEW knows which program opens a kind
+of document, you need only open the document.
+
+To open a document:
+
+. Double-click the document's icon, or select it and press kbd:[Enter].
++
+MAXVIEW starts the document's program and gives it the document.
+
+MAXVIEW comes knowing these kinds:
+
+[cols="1,2",options="header"]
+|===
+|Documents whose names end in |Are opened by
+
+|`.TXT`, `.INI` and `.LOG` |EDIT, the text editor.
+|`.REX` |REXX, which runs them.
+|===
+
+MAXVIEW looks for the program in the document's folder first, then in the directories of the PATH.
+
+When MAXVIEW does not know the document's kind, the Open a File dialog asks which program to open it with. Type the
+program's name, such as `EDIT`, and choose `OK`.
+
+[[programs-configure]]
+=== Telling MAXVIEW Which Program Opens a Document
+
+indexterm:[programs,configuring]
+To have MAXVIEW open a kind of document with a program of yours:
+
+. Select the program's icon in a folder window.
+. From the Options menu, choose `Configure application`.
++
+The Configure Application dialog appears, with the program's name at the top.
++
+.The Configure Application dialog
+image::maxview-configure.png[]
+. In the fields at the right, type the extensions of the documents the program opens, such as `DOC`, one in each
+field, up to eight.
+. Check `Takes parameters` if MAXVIEW is to ask for parameters each time it starts the program, or clear it if the
+program is to start at once.
+. In the list, choose the pair of icons that will show the program and its documents.
+. Choose `Install`.
+
+From then on the program and its documents have the icons you chose, and opening one of the documents starts the
+program.
+
+To make MAXVIEW forget what you configured, select the program, choose `Configure application` and choose `Remove`.
+
+NOTE: What you configure is kept only when MAXVIEW saves its settings. Choose `Save preferences` from the Options
+menu, as <<preferences-saving>> tells.
+
+[[programs-groups]]
+=== Keeping Programs in Groups
+
+indexterm:[program groups]
+indexterm:[shortcuts]
+A _program group_ is a window that holds _shortcuts_ to the programs you use, whatever folders they are in, so that
+you need not look for them. A shortcut is an icon with a label that runs a command.
+
+MAXVIEW comes with two groups: `Main`, which holds the Control Panel, and `Accessories`, which holds the Calculator
+and the Clock.
+
+.A program group
+image::group.png[]
+
+==== Running a program from its shortcut
+
+Double-click the shortcut, or select it and press kbd:[Enter]. The program starts at once, with the parameters its
+shortcut gives it, and MAXVIEW comes back as soon as it ends.
+
+==== Making a group
+
+. From the Groups menu, choose `New group`.
+. Type the group's name and choose `OK`.
++
+An empty window opens for the group.
+
+==== Adding a shortcut
+
+To add a shortcut by dragging:
+
+. Open a folder window at the program's folder.
+. Drag the program's icon onto the group's window.
++
+The shortcut takes the file's name as its label. You may drag several files at once, and documents as well as
+programs.
+
+To add a shortcut by typing its command:
+
+. Click the group's window.
+. From the Groups menu, choose `New shortcut`.
++
+The New Shortcut dialog appears.
+. In `Label`, type the name to show under the icon.
+. In `Command`, type the program's name with its path, followed by its parameters if it needs any, such as
+`C:\DOS64\EDIT.EXE C:\AUTOEXEC.BAT`.
+. Choose `OK`.
+
+.Adding a shortcut
+image::shortcut.png[]
+
+==== Renaming and removing
+
+Click the group's window first. Then, from the Groups menu:
+
+[cols="1,3",options="header"]
+|===
+|Choose |To
+
+|`Rename group` |Give the group another name.
+|`Remove shortcut` |Take the selected shortcut out of the group, after you confirm it. The kbd:[Del] key does the
+same.
+|`Remove group` |Take the group away with its shortcuts, after you confirm it.
+|===
+
+Removing a shortcut or a group never deletes a program: the files stay on the disk.
+
+==== Closing a group's window
+
+When you close a group's window, the group becomes an icon at the left of the desktop, below `Computer`.
+Double-click the icon to open the window again. When MAXVIEW starts, every group's window is open.
+
+MAXVIEW saves the groups as soon as you change them: you need not save them yourself.
+
+[[programs-dos]]
+=== Typing DOS Commands
+
+indexterm:[command prompt]
+To type commands at the command prompt without leaving Sapphire:
+
+. From the Options menu, choose `Enter DOS commands`.
++
+The screen changes to text and COMMAND.COM shows its prompt, in the folder of the active window.
+. Type your commands.
+. Type `EXIT` to go back to MAXVIEW.
+
+Sapphire and its programs wait while you are at the prompt, and come back as you left them.

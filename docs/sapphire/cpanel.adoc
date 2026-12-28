@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on the Control Panel: opening it, changing a setting, and each of its sixteen
+// categories.
+
+[[cpanel]]
+== Using the Control Panel
+
+The ((Control Panel)) holds the settings of DOS64 and of Sapphire. It writes for you the lines you would otherwise
+type into `CONFIG.SYS`, `AUTOEXEC.BAT` and DOS64's other start-up files, and explains each setting as you go. At the
+command prompt, CONFIGURE offers the same settings.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Open the Control Panel and change a setting |<<cpanel-using>>
+|Set your country, code page and keyboard |<<cpanel-regional>>
+|Set the time zone, the date and the time |<<cpanel-time>>
+|Choose how many lines the command prompt shows |<<cpanel-screen>>
+|Change CONFIG.SYS's settings |<<cpanel-system>>
+|Change the mouse's speed |<<cpanel-mouse>>
+|Save energy when the computer is not used |<<cpanel-energy>>
+|Change how DOS64 starts |<<cpanel-loader>>
+|Choose the drivers of your hardware |<<cpanel-hardware>>
+|Set up the network |<<cpanel-network>>
+|Set up the serial ports |<<cpanel-serial>>
+|Protect your disks and deleted files |<<cpanel-disks>>
+|Set up the virtual DOS machine |<<cpanel-vdm>>
+|Change the prompt and COMMAND.COM's settings |<<cpanel-command>>
+|Choose what runs when DOS64 starts |<<cpanel-startup>>
+|Change Sapphire's colours |<<cpanel-theme>>
+|Change the size of what Sapphire draws, and the resolution |<<cpanel-display>>
+|===
+
+[[cpanel-using]]
+=== Changing a Setting
+
+indexterm:[Control Panel,opening]
+To open the Control Panel:
+
+. In MAXVIEW, open `Control Panel` in the Main group, or choose `Open control panel` from the Options menu.
++
+The Control Panel's window shows an icon for each category of settings.
+
+.The Control Panel
+image::cpanel-screen.png[]
+
+To change a setting:
+
+. Double-click the category's icon. With the keyboard, go to it with the arrow keys and press kbd:[Enter].
++
+The category's dialog appears. Most have several pages, with a tab for each at the top.
+. Click the tab of the page you want.
++
+Each page starts with a few lines that tell what its setting does.
+. Change the setting.
+. Go to the other pages of the category, if you want to change more.
+. Choose `OK` to save every change you made in the category, or `Cancel` to leave everything as it was.
+
+The `?` button, or kbd:[F1], tells which files the category saves its settings in, and when they take effect.
+
+To close the Control Panel, choose `Exit` from its File menu, or close its window.
+
+==== What the Control Panel does to your files
+
+The Control Panel changes only the lines of the settings you changed, and leaves the rest of each file as you wrote
+it. A setting you put back to its default has its line taken out. Before it writes a file, it keeps the file as it
+was under the same name ending in `.BAK`: `CONFIG.BAK`, `AUTOEXEC.BAK`, and so on.
+
+If a value you typed cannot be right, such as a letter where a number belongs, the Control Panel tells you what it
+expects and saves nothing until you correct it.
+
+Most settings are read when DOS64 starts, so they take effect the next time you start the computer. This chapter
+says so where a setting takes effect at once.
+
+[[cpanel-regional]]
+=== Regional Settings
+
+indexterm:[country]
+indexterm:[keyboard layout]
+indexterm:[code page]
+Regional settings adapt DOS64 to your country and your language.
+
+.Regional settings
+image::cpanel-regional.png[]
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Country` |How dates, times, numbers and money are written, and how names are sorted. Choosing a country also
+chooses its usual code page.
+|`Code page` |The set of characters that text and the screen use. The list has the code pages of the country you
+chose; the country's own is marked.
+|`Keyboard` |Which character each key gives. Choose your keyboard's layout, or `(none: the US layout)`.
+|===
+
+The country and the code page are saved as a `COUNTRY=` line in `CONFIG.SYS`, and the keyboard as a `KEYB` command in
+`AUTOEXEC.BAT`.
+
+TIP: With a keyboard layout loaded, kbd:[Ctrl+Alt+F1] goes to the US layout and kbd:[Ctrl+Alt+F2] back to yours.
+
+[[cpanel-time]]
+=== Time
+
+indexterm:[time zone]
+indexterm:[date and time]
+.Time
+image::cpanel-time.png[]
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Area` and `Zone` |The time zone, first by the part of the world and then by a city in it. With a zone, DOS64 shows
+your local time and moves it forward and back for summer time by itself. `Other`, among the areas, has the zones
+that belong to none, such as UTC.
+|`Clock` |Whether the computer's own clock, which keeps the time while the computer is off, holds local time, as DOS
+and Windows keep it, or UTC, as Linux and macOS do. Choose UTC if the computer also starts one of those.
+|`Server` |Whether DOS64 sets its clock from a time server on the network when it starts, and whether it keeps it in
+step afterwards. It needs a network card whose driver is loaded.
+|`Date/time` |The date and the time now. Type the day, month, year, hour, minute or second you want to change.
+|===
+
+The date and the time are set as soon as you choose `OK`. The zone and the clock are saved in `CONFIG.SYS` and the
+time server in `AUTOEXEC.BAT`, and take effect when DOS64 starts again.
+
+[[cpanel-screen]]
+=== Screen
+
+The Screen category is about the text screen of the command prompt, not about Sapphire.
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Screen` |Whether the command prompt starts with 25, 43 or 50 lines of 80 columns. More lines show more of a listing
+at once, in smaller letters.
+|`ANSI.SYS` |Whether DOS64 loads ANSI.SYS, which some programs need to colour what they write and to move the cursor.
+|===
+
+[[cpanel-system]]
+=== System
+
+The System category has a page for each of these settings of `CONFIG.SYS`:
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Ctrl+C` |How often DOS64 checks whether you pressed kbd:[Ctrl+C] to stop a program: only while the program reads
+the keyboard or writes to the screen, or each time it asks DOS64 for anything.
+|`Disk cache` |How many buffers hold what was lately read from the disks. Leave it empty for DOS64's own size.
+|`Open files` |How many files can be open at once in all programs together. Leave it empty for 128.
+|`Computer name` |The name of the computer on networks, of letters, digits and hyphens. Leave it empty for `DOS64`.
+|`Last drive` |The last letter DOS64 gives to a drive.
+|`Num Lock` |Whether Num Lock is on or off when DOS64 starts, or as the computer left it.
+|`Shell` |The command interpreter DOS64 runs, with its switches. Leave it empty for `C:\COMMAND.COM /P`.
+|`Switches` |How DOS64 starts: without its two seconds' wait, or without its `Starting DOS64...` message and the
+kbd:[F5] and kbd:[F8] keys.
+|`Ignored` |Offers to take out the `DOS=` and `STACKS=` lines that MS-DOS needed and DOS64 ignores, when your
+`CONFIG.SYS` has them.
+|===
+
+CAUTION: A `Shell` line that names a program that is not there keeps DOS64 from showing a prompt. Leave the field
+empty unless you know what to put in it.
+
+[[cpanel-mouse]]
+=== Mouse
+
+indexterm:[mouse,speed]
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Speed` |How far the pointer goes as the mouse moves, across and down, from 1 to 100. 50 is the mouse's own speed,
+100 twice as far and 25 half. The third field is how fast the mouse has to move for the pointer to go at double
+speed.
+|`Acceleration` |Whether the pointer goes further the faster you move the mouse: `Normal` adds nothing, and
+`Moderate`, `Fast` and `Fastest` add more and more, so that a quick flick crosses the screen and a slow move stays
+precise.
+|===
+
+[[cpanel-energy]]
+=== Energy
+
+indexterm:[power management]
+The Energy category gives the minutes without use, from 1 to 1440, after which DOS64:
+
+* Stops the disks.
+* Turns the monitor off.
+* Puts the computer to sleep.
+* Switches the computer off.
+
+Leave a field empty for never. A key or a move of the mouse brings the disks and the monitor back. A computer that
+cannot sleep does not take a time to sleep.
+
+[[cpanel-loader]]
+=== Loader
+
+The _loader_ is the small program that starts DOS64. Its settings are for when starting goes wrong, or when you want
+another picture on the screen meanwhile.
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Log` |Where the record of each step of starting goes: to the serial port COM1, to the screen, to both, or nowhere.
+|`Logo` |The picture shown while DOS64 starts: DOS64's own, none, or another one.
+|`Picture` |The other picture: the whole path of a BMP file on drive C:.
+|`Runtime` |Whether DOS64 uses the firmware's services for the clock and for switching off. Leave them alone only if
+your computer does not start otherwise.
+|`EDID` |Whether the loader writes down, at each start, how the display describes itself.
+|`USB quirks` |The special treatment a USB disk needs when it does not follow the standards, as the disk's maker or
+the DOS64 User's Guide gives it.
+|===
+
+The loader's settings are saved in `LOADER.INI`, on the partition the computer starts from.
+
+[[cpanel-hardware]]
+=== Hardware
+
+indexterm:[drivers]
+A _driver_ makes DOS64 work with a piece of hardware: a network card, a sound card, and so on.
+
+.Hardware
+image::cpanel-hardware.png[]
+
+The `Drivers` tab lists the drivers DOS64 has, each with a mark, `[X]`, when it is loaded at start-up. DOS64 marks
+by itself those that fit the hardware it finds in your computer.
+
+To load a driver, or to stop loading it:
+
+. Select the driver in the list.
+. Choose `Check / clear`.
+
+You may mark the driver of a USB device before you plug the device in.
+
+The other tabs are for the cards that need to be told more. Each is used only while its driver is marked:
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`NE2000` |The I/O port and the IRQ of an NE2000 network card in an ISA slot, which DOS64 cannot find by itself. Take
+them from the card's switches or its manual.
+|`WD8003` |The I/O port and the shared memory of a WD8003 network card.
+|`TG3` |How Broadcom's BCM5700 to BCM5704 network cards interrupt. Choose the card's interrupt line if the network
+stalls.
+|===
+
+[[cpanel-network]]
+=== Network
+
+indexterm:[network]
+The Network category has a tab for each network card whose driver is loaded, up to four, and three more.
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Card 1` to `Card 4` |The card's address. Most networks lend one by themselves: leave `DHCP` chosen. For a fixed
+address, choose it and type the IP address, the subnet mask, the router and up to three DNS servers, as the person
+who runs your network gives them.
+|`Wi-Fi` |The wireless networks DOS64 joins by itself, in the order it tries them. To add one, type its name and its
+passphrase and choose `Add`. `Remove` takes the selected one out, and `Up` and `Down` change its place.
+|`Client` |Whether DOS64 loads the network client, which lets you use the shared folders of other computers as
+drives.
+|`Server` |Whether DOS64 starts its file server, which shares your folders with other computers.
+|===
+
+NOTE: The passphrase of a wireless network shows as you type it, and is kept in a file on your disk. Make sure
+nobody is reading over your shoulder.
+
+[[cpanel-serial]]
+=== Serial Ports
+
+The Serial ports category has a tab for each serial port your computer has, `COM1` to `COM4`, with the port's speed,
+parity, data bits, stop bits, flow control and timeout. Set them as the device on the port expects: its manual tells.
+
+COM1 has no tab while the record of starting goes to it; send it elsewhere in the Loader category first.
+
+The `Agent` tab is for DOS64 running in a QEMU virtual machine: it chooses whether, and on which port, DOS64 answers
+the host's requests.
+
+[[cpanel-disks]]
+=== Disks
+
+indexterm:[deleted files,protecting]
+indexterm:[disk security]
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`File systems` |The kinds of disks DOS64 reads besides the one it starts from. Mark those you use with
+`Check / clear`.
+|`Protect` |How deleted files are kept for UNDELETE: not at all; with the Delete Sentry, which keeps the files
+themselves hidden for a number of days, up to a share of the drive; or with the Delete Tracker, which only remembers
+where they were. Type the drives to protect.
+|`Mirror` |Whether DOS64 saves a copy of each drive's system area at start-up, so that a disk formatted by mistake
+can be put back, and for which drives.
+|`XDF` |Whether DOS64 reads XDF diskettes. It shows only when the computer has a diskette drive.
+|`Security`, `Master key` and `Keys` |Disk security, which locks the disk DOS64 starts from: nobody starts the
+computer without the User Key. `Security` turns it on or off, or changes its keys; `Master key` asks for the Master
+Key you have now, which every change needs; `Keys` takes the new Master Key and User Key, each typed twice.
+|===
+
+Disk security is set as soon as you choose `OK`, before anything else is saved.
+
+CAUTION: Write the Master Key down and keep it away from the computer. Without it, disk security cannot be turned
+off. The keys show as you type them.
+
+[[cpanel-vdm]]
+=== VDM
+
+indexterm:[DOS programs,settings]
+The _VDM_, the virtual DOS machine, is the PC that DOS64 imitates to run your DOS programs. Its settings say what
+that PC is like: its processor's speed, its memory, its sound card, and many more.
+
+.The VDM's settings
+image::cpanel-vdm.png[]
+
+To change one of them:
+
+. Select the setting in the list. Those you have changed already are marked `*`.
+. Choose `Change`.
++
+A dialog shows the setting's choices as a list, or a field when any value may be typed.
+. Choose `What it does` to read about the setting and the choice you selected.
+. Select a choice or type the value, and choose `OK`. `Default` puts the setting back as DOS64 comes.
+. Choose `OK` in the category's dialog to save.
+
+The changes take effect the next time you run a DOS program.
+
+[[cpanel-command]]
+=== COMMAND.COM
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Prompt` |What COMMAND.COM shows before each command. Type the text you want, with codes for what changes: `$P` for
+the drive and directory, `$G` for `>`, `$D` for the date, `$T` for the time. The list has every code: select one and
+choose `Add code` to put it at the end. The preview shows the prompt you are making; `Refresh` brings it up to date.
+Leave the field empty for the usual prompt.
+|`COMMAND.INI` |The settings every command interpreter reads as it starts. Select one and choose `Change`, as for
+the VDM's settings; `What it does`, in its dialog, explains it.
+|===
+
+These changes take effect the next time a command interpreter starts: the next time you choose `Enter DOS
+commands`, for example.
+
+[[cpanel-startup]]
+=== Start-up
+
+The Start-up category chooses what DOS64 runs by itself each time it starts.
+
+.Start-up
+image::cpanel-startup.png[]
+
+[cols="1,3",options="header"]
+|===
+|Tab |What it sets
+
+|`Sound volumes` |Whether the volumes you saved in MIXER are set again at each start. It needs a sound card whose
+driver is loaded.
+|`Joystick` |Whether the joystick's saved calibrations are set again at each start.
+|`Sapphire` |Whether DOS64 starts Sapphire instead of showing the command prompt. See <<introducing-autostart>>.
+|===
+
+[[cpanel-theme]]
+=== Theme
+
+indexterm:[theme]
+indexterm:[colours]
+The _theme_ is the set of colours every Sapphire program draws with: the desktop, the windows, their title bars, the
+text. It is one for all of Sapphire.
+
+.Theme
+image::cpanel-theme.png[]
+
+==== Choosing a theme
+
+. In the Control Panel, open `Theme`.
+. In the `Preset` tab, select one of the themes:
++
+[cols="1,3",options="header"]
+|===
+|Theme |What it looks like
+
+|`Default` |Purples and pinks, easy on the eyes. The theme DOS64 comes with.
+|`ViewMAX` |The blues of DR DOS 6's ViewMAX.
+|`FreeGEM`, `Monochrome`, `Color`, `LCD/Plasma`, `Bright`, `Pastel`, `Pasture`, `Trad` and `Sunset` |Nine more
+colour schemes, from those of GEM and of ViewMAX. Try them: `Cancel`, or choosing `Default` again, brings you back.
+|===
+. Choose `OK`.
+
+Every open program changes its colours at once, and Sapphire starts with them from then on.
+
+==== Making your own theme
+
+The three other tabs hold the theme's seventeen colours, each as six hexadecimal digits: two for its red, two for
+its green and two for its blue, from `00` for none to `FF` for all of it. `FF0000` is red, `FFFFFF` white and
+`000000` black.
+
+[cols="1,3",options="header"]
+|===
+|Tab |The colours of
+
+|`Text and edges` |The text, the paper it is written on, the underlined letters of the menus, and the light and
+dark edges that make buttons stand out.
+|`Desktop, face, title` |The desktop; the face of dialogs and buttons; the title bar of the active window. Each has
+a foreground and a background, which make its pattern.
+|`Inactive, info, track` |The title bars of the other windows; the information lines; the tracks of the scroll bars.
+|===
+
+. Choose the preset nearest to what you want, in the `Preset` tab.
+. Click another tab and type the colours you want to change.
+. Choose `OK`.
+
+To go back, choose a preset again.
+
+[[cpanel-display]]
+=== Display
+
+indexterm:[scale]
+indexterm:[resolution]
+==== Choosing the scale
+
+Displays differ in how many pixels they have. So that text is neither tiny on a display with many nor huge on one
+with few, Sapphire draws each of its own pixels with one, two, three or four of the display's across and down. That
+number is the _scale_, and Sapphire chooses it from the size of your display.
+
+To choose the scale yourself:
+
+. In the Control Panel, open `Display`.
+. In the `Scale` tab, choose `Automatic`, or from 1 to 4 display pixels.
++
+A smaller scale shows more on the screen, in smaller letters.
+. Choose `OK`.
+. Leave Sapphire and start it again.
+
+.Display
+image::cpanel-display.png[]
+
+==== Choosing the resolution
+
+The `Resolution` tab chooses the graphics mode DOS64 starts in, for the command prompt as well as for Sapphire. The
+page tells the mode you have now.
+
+. Click the `Resolution` tab.
+. Select a mode in the list, or `Keep the firmware's mode`, which is the display's usual one.
+. Choose `OK`.
+. Leave Sapphire and start the computer again.
+
+CAUTION: A mode your display cannot show leaves the screen black. If that happens, start the computer from another
+disk, such as the one you installed DOS64 from, and take the `resolution=` line out of the file
+`\EFI\DOS64\LOADER.INI` on the partition the computer starts from.

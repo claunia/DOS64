@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on setting MAXVIEW up: its preferences, saving them, and where the colours are.
+
+[[preferences]]
+== Setting Up MAXVIEW
+
+This chapter tells how to change the way MAXVIEW works and how to keep your changes for the next time.
+
+[[preferences-setting]]
+=== Setting the Preferences
+
+indexterm:[MAXVIEW,preferences]
+To change how MAXVIEW works:
+
+. From the Options menu, choose `Preferences`.
++
+The Set Preferences dialog appears.
++
+.The Set Preferences dialog
+image::maxview-preferences.png[]
+. Check or clear the settings described below.
+. Choose `OK`.
+
+[cols="1,3",options="header"]
+|===
+|Setting |When it is checked
+
+|`Confirm deletes` |MAXVIEW shows how many files and folders it is about to delete, and waits for `OK`.
+|`Confirm copies` |MAXVIEW shows how many files and folders it is about to copy, and waits for `OK`.
+|`Confirm overwrites` |MAXVIEW asks before a copy writes over a file of the same name.
+|`Save configuration on exit` |MAXVIEW saves its settings each time you leave it.
+|`Sound effects` |MAXVIEW beeps when it refuses something.
+|`Click to drop down menus` |Kept from ViewMAX, whose menus dropped down when the pointer passed over their names.
+Sapphire's menus drop down when you click their names, whether the box is checked or not.
+|===
+
+`Double Click Speed` says how quickly you have to click twice for a double click, from `Slow`, which gives you the
+most time, to `Fast`.
+
+TIP: Leave the three confirmations checked until you know MAXVIEW well. They cost a key, and save files.
+
+[[preferences-saving]]
+=== Saving Your Settings
+
+MAXVIEW starts each time as it was when its settings were last saved.
+
+To save the settings now:
+
+. From the Options menu, choose `Save preferences`.
+
+MAXVIEW saves:
+
+* The preferences.
+* Every open folder window: the folder it shows, as icons or as text, in which order, with which wildcards, whether
+it has a tree and how wide, and whether it fills the desktop.
+* The programs you configured and their documents.
+
+To have MAXVIEW save them by itself each time you leave it, check `Save configuration on exit` in the preferences.
+
+The program groups are not part of this: MAXVIEW saves them whenever they change.
+
+[[preferences-colours]]
+=== Changing the Colours
+
+The colours are not MAXVIEW's own. Every Sapphire program draws with the same _theme_, and the Control Panel chooses
+it: see <<cpanel-theme>>.

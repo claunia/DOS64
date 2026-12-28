@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's chapter on the accessories: opening them, the Calculator, and the Clock with its alarm.
+
+[[accessories]]
+== Using the Accessories
+
+The ((accessories)) are small programs you can call up from any Sapphire program, without leaving what you are
+doing. DOS64 comes with two: the Calculator and the Clock.
+
+.The Calculator and the Clock
+image::sapphire-accessories.png[]
+
+[[accessories-opening]]
+=== Opening and Closing an Accessory
+
+[cols="1,1,3",options="header"]
+|===
+|Accessory |Key |Other ways to open it
+
+|Calculator |kbd:[F12] |Open `Calculator` in MAXVIEW's Accessories group, or choose `CALC.ACC` from the menu at the
+right end of the menu bar.
+|Clock |kbd:[F11] |Open `Clock` in MAXVIEW's Accessories group, or choose `CLOCK.ACC` from the same menu.
+|===
+
+An accessory opens in a window of its own, in front of the others. You can move it, minimize it and go back to your
+program with a click, as with any window.
+
+To close an accessory, press kbd:[Alt+F4], click its close box, or choose `Exit` from its File menu.
+
+[[accessories-calculator]]
+=== Using the Calculator
+
+indexterm:[Calculator]
+The Calculator adds, subtracts, multiplies and divides, and has a memory.
+
+To make a calculation:
+
+. Press kbd:[F12].
+. Type the first number.
+. Type the sign: `+`, `-`, `*` to multiply or `/` to divide.
+. Type the second number.
+. Press kbd:[Enter], or `=`.
++
+The result is in the Calculator's display. You may go on from it with another sign and another number.
+
+With the mouse, click the Calculator's keys instead.
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|`C` |Clears the whole calculation.
+|`EC` |Clears the number you are typing, so that you can type it again.
+|`+\-` |Changes the sign of the number in the display.
+|`%` |Takes the number in the display as a percentage.
+|`M+` |Adds the number in the display to the memory.
+|`M-` |Subtracts it from the memory.
+|`MR` |Brings the memory back to the display.
+|`MC` |Clears the memory.
+|===
+
+[[accessories-clock]]
+=== Using the Clock
+
+indexterm:[Clock]
+The Clock shows the time and, under it, the date. It also sets them, and has an alarm.
+
+==== Setting the date and the time
+
+. Press kbd:[F11].
+. Press kbd:[Left] or kbd:[Right] to go to what you want to change: the hour, the minutes, am or pm, the day, the
+month or the year. With the mouse, click it.
+. Press kbd:[Up] or kbd:[Down] to change it, or type its digits.
++
+The computer's date and time change at once, for every program.
+
+The Control Panel also sets the date and time, with the time zone: see <<cpanel-time>>.
+
+==== Setting an alarm
+
+indexterm:[Clock,alarm]
+. In the Clock, press kbd:[Enter], or click the `C` at the left.
++
+The `C` turns to `A`, and the Clock shows the alarm's time instead of the time of day.
+. Set the alarm's hour and minutes as you set the clock's.
+. Press kbd:[Space], or click the note at the right, to turn the alarm on.
++
+The note is no longer dimmed.
+. Press kbd:[Enter], or click the `A`, to show the time of day again.
+
+The alarm sounds at its time as long as the Clock is open. You may minimize the Clock meanwhile; if you close it, the
+alarm is forgotten.
+
+To turn the alarm off, show the alarm's time and press kbd:[Space] again: the note is dimmed.

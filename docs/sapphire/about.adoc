@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire User's Guide's preface: what the book covers, how it is organized, its conventions and the other
+// documentation.
+
+[preface]
+== About This Book
+
+This book tells how to use Sapphire, the graphical environment of DOS64: how to start it, how to work with its
+windows, menus and dialogs, how to manage your files and run your programs from MAXVIEW, its desktop, and how to set
+up DOS64 from the Control Panel. It is a book of tasks: each section says what a task is for, then takes you through
+it in numbered steps, with the screens you see on the way.
+
+It is written for everyone who uses DOS64. You do not need to know DOS's commands to use Sapphire, though the book
+names the command that does the same at the command prompt where there is one. If you have used DR DOS 6's ViewMAX,
+GEM or Windows 3, much of what you see will be familiar.
+
+=== How This Book Is Organized
+
+The book has three parts, a chapter on troubleshooting, three appendices and an index.
+
+Part 1, Learning Sapphire, tells what Sapphire is and how to start and leave it, then teaches what every Sapphire
+program has in common: the mouse, the windows, the menus and the dialogs.
+
+Part 2, Using MAXVIEW, covers the desktop: looking at your drives and folders, working with files and folders,
+running programs and keeping them in groups, and setting MAXVIEW up as you like it.
+
+Part 3, Using the Accessories and the Control Panel, covers the Calculator and the Clock, and every category of
+settings the Control Panel has.
+
+The last chapter tells what to do when something goes wrong. Appendix A lists the keys, Appendix B the messages
+Sapphire and MAXVIEW show, with what to do about each, and Appendix C the files Sapphire keeps its settings in.
+
+=== Conventions
+
+This book uses these conventions:
+
+* What you type is shown in Courier, such as `SAPPHIRE`. You may type commands in capital or small letters: DOS64 does
+not tell them apart. Press kbd:[Enter] after a command to run it.
+* Keys are shown as they are marked on the keyboard, such as kbd:[Enter], kbd:[Esc] or kbd:[F1]. Two keys joined by a
+plus sign, such as kbd:[Alt+F4], are pressed together: hold down the first and press the second.
+* The names of menus, commands, buttons and icons are shown in Courier as the screen shows them, such as `Exit to DOS`.
+* "Choose" a command means to pick it from its menu; "select" an icon means to mark it, so that the next command works
+on it; "open" an icon means to double-click it, or to select it and press kbd:[Enter].
+* The prompt in the examples is `C:\>`, though yours may show another drive or directory.
+
+The screens in this book were taken with the theme DOS64 comes with, on a display of 1280 by 800 pixels. Yours may
+have other colours and show more or less, as Chapter 8 tells.
+
+=== Other DOS64 Documentation
+
+The DOS64 User's Guide tells how to install DOS64 and how to use it at the command prompt: its files, disks and
+commands, its configuration, the network and the DOS programs you already have. This book refers to it where a
+setting of the Control Panel needs more than a page to explain.
+
+DOS64 also has HELP: at the command prompt, type `HELP SAPPHIRE`, `HELP MAXVIEW` or `HELP CPANEL`.
