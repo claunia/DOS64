@@ -3176,12 +3176,15 @@ into.
       not-present page at 0x1015cf010 — a wild destination pointer; load base 0x101400000. The caller is
       not identified (no stack trace, no line info); needs the kernel's exception dump with a stack
       trace to name the close path that memcpy's with a bad destination.
-- [ ] A scrollbar cannot be dragged
+- [x] A scrollbar cannot be dragged
       Details: sap_window_part_at (lib/sapphire/src/window.c) returns SAP_PART_VSLIDER/HSLIDER only
       within the slider thumb's span on the track; before/after the thumb it returns PAGE_UP/PAGE_DOWN/
       PAGE_LEFT/PAGE_RIGHT. Drag continuation in window_event (host.c) converts movement via
       sap_window_slider_first. Failure points to check: the thumb hit span, the press edge detection
       (win_was_down) and the movement-to-position conversion.
+      Fixed: the release told the program the first line was 0, so the bar went back to the top as the button
+      was let go. It gives the line the drag ended at, the program hears of each line once, and a queue that
+      never empties no longer drops events.
 - [ ] Launching a .EXE/.COM does not bring the application full-screen
       Details: not yet traced. Known pieces: the launch path is host_exec_dos (referenced in
       apps/sapphire/input.c), which leaves keyboard key-event mode while the DOS program runs, and

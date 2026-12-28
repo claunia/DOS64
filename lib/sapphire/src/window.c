@@ -1079,6 +1079,14 @@ void sap_event_queue_double_click(sap_event_queue *q, unsigned milliseconds)
 /** Pushes an event onto the queue, if there is room. */
 static void queue_push(sap_event_queue *q, sap_event e)
 {
+    /* The events already given out leave their places, so only the waiting ones fill the queue. */
+    if(q->count >= SAP_EVENT_QUEUE_SIZE && q->next > 0)
+    {
+        q->count -= q->next;
+        memmove(q->events, q->events + q->next, (size_t)q->count * sizeof(sap_event));
+        q->next = 0;
+    }
+
     if(q->count >= SAP_EVENT_QUEUE_SIZE) return;
 
     q->events[q->count++] = e;

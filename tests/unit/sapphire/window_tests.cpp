@@ -210,6 +210,30 @@ TEST(SapphireEventQueue, QueueFullDropsEvents)
     sap_event_queue_free(q);
 }
 
+TEST(SapphireEventQueue, EventsGivenOutLeaveRoom)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    ASSERT_NE(q, nullptr);
+
+    /* A program that always has an event waiting never empties its queue: each it takes makes room for one. */
+    sap_event e;
+
+    sap_event_queue_key(q, 0, 0, 0, 0);
+
+    for(int i = 1; i < 100; i++)
+    {
+        sap_event_queue_key(q, (uint16_t)i, 0, 0, 0);
+        sap_event_queue_next(q, &e);
+        EXPECT_EQ(e.key, i - 1);
+    }
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.key, 99);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
 TEST(SapphireEventQueue, ThirdPressStartsAnotherPair)
 {
     sap_event_queue *q = sap_event_queue_new();

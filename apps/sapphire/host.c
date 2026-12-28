@@ -126,6 +126,7 @@ struct host_program
     int          drag_start_x, drag_start_y;  ///< Where the drag started, in desktop coordinates.
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
     int          drag_orig_w, drag_orig_h;    ///< The window's original size.
+    int          drag_first;      ///< The first line a scroll bar's drag last moved the bar to.
     void        *drag_save;       ///< The underneath saved under the dragged window (D414).
     sap_rect     drag_save_rect;  ///< The footprint the save covers, in Sapphire pixels (D414).
 
@@ -2495,14 +2496,20 @@ static bool window_event(host_program *p, const sap_event *e)
                 int new_start = p->drag_orig_x + pos;
                 int new_first = sap_window_slider_first(track, sc, new_start);
 
-                if(vertical)
-                    sap_window_set_vscroll_pos(p->drag_window, new_first);
-                else
-                    sap_window_set_hscroll_pos(p->drag_window, new_first);
+                /* The program hears of each new line once, and not of the movement inside a line. */
+                if(new_first != p->drag_first)
+                {
+                    p->drag_first = new_first;
 
-                draw_desktop(p);
-                queue_window_event(p, SAP_EVENT_SCROLLED, p->drag_window,
-                                   (sap_rect){p->drag_part, new_first, 0, 0});
+                    if(vertical)
+                        sap_window_set_vscroll_pos(p->drag_window, new_first);
+                    else
+                        sap_window_set_hscroll_pos(p->drag_window, new_first);
+
+                    draw_desktop(p);
+                    queue_window_event(p, SAP_EVENT_SCROLLED, p->drag_window,
+                                       (sap_rect){p->drag_part, new_first, 0, 0});
+                }
             }
         }
 
@@ -2536,7 +2543,15 @@ static bool window_event(host_program *p, const sap_event *e)
         else if(part == SAP_PART_SIZE)
             queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
         else if(part == SAP_PART_VSLIDER || part == SAP_PART_HSLIDER)
-            queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, 0, 0, 0});
+        {
+            /* The line the drag left the bar at, for a program that answered a move with an older one. */
+            if(part == SAP_PART_VSLIDER)
+                sap_window_set_vscroll_pos(w, p->drag_first);
+            else
+                sap_window_set_hscroll_pos(w, p->drag_first);
+
+            queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, p->drag_first, 0, 0});
+        }
 
         return true;
     }
@@ -2673,9 +2688,13 @@ static bool window_event(host_program *p, const sap_event *e)
                 int slider_start, slider_len;
                 sap_window_slider(track, sc, &slider_start, &slider_len);
                 p->drag_orig_x = slider_start;
+                p->drag_first  = sc.first;
             }
             else
+            {
                 p->drag_orig_x = 0;
+                p->drag_first  = 0;
+            }
 
             return true;
         }
