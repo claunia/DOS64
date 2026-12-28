@@ -979,6 +979,9 @@ void host_draw_invert(host_program *p, int x, int y, int w, int h)
     sap_draw_invert(canvas(p), to_rect(x, y, w, h));
 }
 
+/** The most windows over the one drawn in that a flush looks at: MAXVIEW's 32, and as many programs'. */
+#define FLUSH_WINDOWS 64
+
 void host_draw_flush(host_program *p, int x, int y, int w, int h)
 {
     /* A program draws clipped to its own window's content area, which the windows above it in the
@@ -989,12 +992,12 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
 
     if(p->draw_window && w > 0 && h > 0)
     {
-        zorder_window windows[16];
-        sap_window   *ptrs[16];
+        zorder_window windows[FLUSH_WINDOWS];
+        sap_window   *ptrs[FLUSH_WINDOWS];
         int           count = 0;
         bool          found = false;
 
-        for(sap_window *q = sap_window_first(); q && count < 16; q = sap_window_next(q))
+        for(sap_window *q = sap_window_first(); q && count < FLUSH_WINDOWS; q = sap_window_next(q))
         {
             if(q == p->draw_window)
             {
@@ -1006,7 +1009,7 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             sap_rect c  = sap_window_content(q);
 
             ptrs[count]           = q;
-            windows[count].rect    = qr;
+            windows[count].rect    = window_reach(q);
             windows[count].content = (sap_rect){qr.x + c.x, qr.y + c.y, c.w, c.h};
             windows[count].visible = sap_window_is_visible(q) && q != drag_image.w;
             windows[count].owned   = sap_window_owner(q) != NULL;
@@ -1015,10 +1018,10 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
 
         if(found && count > 0)
         {
-            int  hits[16];
-            bool content_hit[16];
+            int  hits[FLUSH_WINDOWS];
+            bool content_hit[FLUSH_WINDOWS];
             sap_rect flushed = {x, y, w, h};
-            int n = zorder_cascade(windows, count, count, flushed, hits, content_hit, 16);
+            int n = zorder_cascade(windows, count, count, flushed, hits, content_hit, FLUSH_WINDOWS);
 
             /* The active window is the top one as the user sees it (D407). */
             sap_window *active = top_window();
@@ -1027,9 +1030,11 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             {
                 sap_rect saved = p->screen.clip;
 
-                sap_surface_unclip(&p->screen);
+                /* The lowest first, and only where the program drew: a frame drawn whole would cover the windows
+                 * over it elsewhere. */
+                sap_surface_clip(&p->screen, flushed);
 
-                for(int i = 0; i < n; i++)
+                for(int i = n - 1; i >= 0; i--)
                 {
                     sap_window *q = ptrs[hits[i]];
 
