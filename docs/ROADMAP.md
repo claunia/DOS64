@@ -2788,7 +2788,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             selection, and the text tool with the Typeface and Typestyle menus
       - [x] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
             and the Edit Pattern dialog
-      - [ ] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
+      - [x] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
       - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
