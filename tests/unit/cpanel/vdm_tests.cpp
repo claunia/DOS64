@@ -182,7 +182,7 @@ protected:
         memset(&cat, 0, sizeof(cat));
         cat.tab_count = 1;
         cat.w         = 480;
-        cat.h         = 380;
+        cat.h         = 344;
 
         cp_strings[CP_STR_VDM_LINE1]          = "line";
         cp_strings[CP_STR_VDM_LINE2]          = "line";

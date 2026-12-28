@@ -438,7 +438,7 @@ int cp_command_build(sap_handle *h, const cpanel_category *cat, int tab, sap_obj
 
         *p = 0;
 
-        cpanel_set_object(&objs[12], SAP_OBJ_LIST, 90, y + 160, 280, 130, state->codes_text,
+        cpanel_set_object(&objs[12], SAP_OBJ_LIST, 90, y + 160, 280, 94, state->codes_text,
                           (uintptr_t)&state->codes_list, SAP_OBJ_FLAG_SELECTABLE);
         /* "Add code" needs more than the standard width, and "Refresh" under it takes the same (D437). */
         cpanel_set_object(&objs[13], SAP_OBJ_BUTTON, 380, y + 160, CP_BUTTON_FIT(8), CP_BUTTON_H,

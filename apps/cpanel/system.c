@@ -213,7 +213,7 @@ static int build_lastdrive(cp_system_state *state, sap_object *objs, int y)
 
     state->list.selected = selected;
     state->list.top      = selected > 5 ? selected - 5 : 0;
-    cpanel_set_object(&objs[4], SAP_OBJ_LIST, 0, y + 88, 440, 180, state->lastdrive_items, (uintptr_t)&state->list,
+    cpanel_set_object(&objs[4], SAP_OBJ_LIST, 0, y + 88, 440, 144, state->lastdrive_items, (uintptr_t)&state->list,
                       SAP_OBJ_FLAG_SELECTABLE);
     return 5;
 }

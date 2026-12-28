@@ -141,7 +141,7 @@ protected:
         cat.tab_count = 9;
         cat.tab_rows  = 3;
         cat.w         = 480;
-        cat.h         = 380;
+        cat.h         = 344;
 
         cp_strings[CP_STR_SYSTEM_LASTDRIVE_DEFAULT] = "Z:  every letter (the default)";
         cp_strings[CP_STR_SYSTEM_NUMBER_INVALID] = "%s must be a number from %lu to %lu,\nor nothing for DOS64's own.";
