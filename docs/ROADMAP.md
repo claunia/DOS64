@@ -2775,7 +2775,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       decompilation read only to learn what it does, as the clean room rule has the MS-DOS sources read (AGENTS.md),
       its code never translated or copied; the interface as similar as possible, full compatibility with its
       binaries (the .IMG pictures and .PAT patterns) and the same image processing algorithms as observed; its own
-      HELP topic, and what the recreation needed written down for the next ones, GEM Write recreated the same way as
+      User's Guide, and what the recreation needed written down for the next ones, GEM Write recreated the same way as
       64 Write:
       - [x] The interface (D462): the window, the menu bar as GEM Paint 2.01 shows it with the items the original
             greys out greyed out, and the panels — the tool palette with the selected tool inverted, the sixteen
@@ -2789,7 +2789,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
             and the Edit Pattern dialog
       - [x] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
-      - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
+      - [x] Its own User's Guide, `PAINT.pdf` in `\APPS\PAINT` beside the program, in the style of the other
+            manuals (D471), and what the recreation needed written down for the next ones
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
