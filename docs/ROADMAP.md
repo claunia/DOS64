@@ -3191,12 +3191,15 @@ into.
       Fixed: the release told the program the first line was 0, so the bar went back to the top as the button
       was let go. It gives the line the drag ended at, the program hears of each line once, and a queue that
       never empties no longer drops events.
-- [ ] Launching a .EXE/.COM does not bring the application full-screen
+- [x] Launching a .EXE/.COM does not bring the application full-screen
       Details: not yet traced. Known pieces: the launch path is host_exec_dos (referenced in
       apps/sapphire/input.c), which leaves keyboard key-event mode while the DOS program runs, and
       apps/sapphire/main.c wraps the session with dos64_video_save_restore. What should happen — save
       the Sapphire framebuffer, give the video to the program, restore on exit — and where it breaks is
       unknown.
+      Fixed: the host gives the program the text screen SAPPHIRE was started from, and sets and maps the
+      graphics mode again when it ends (D448). It never left the graphics mode, and a program that did took
+      the display's memory away from Sapphire. Enter DOS commands, which faulted, starts COMMAND.COM.
 - [ ] It is impossible to close all the windows in MAXVIEW
       Details: by design (D253), not a defect: view_window_event's SAP_EVENT_CLOSED (apps/maxview/
       view.c) deliberately sends the last window up a level instead, "so the desktop is never empty" — a

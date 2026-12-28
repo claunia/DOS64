@@ -306,10 +306,16 @@ extern "C"
      *  directory. Returns 0 when it ran, -1 when not started. */
     int host_exec_wait(host_program *p, const char *path);
 
-    /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
-     *  event mode while it runs, so the program reads the type-ahead buffer and its Ctrl+C works as ever,
-     *  and takes the mode back after. Returns the program's exit code or a negated DOS64_E_* error. */
-    int64_t host_exec_dos(const char *path, const char *command_line);
+    /** Remembers the text screen SAPPHIRE was started from, @p state, a dos64_video_state that has to last as long
+     *  as the session: what the DOS programs run from Sapphire are given (D448). */
+    void host_set_text_screen(void *state);
+
+    /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): it has the whole display, in
+     *  text mode (D448), and the keyboard leaves key event mode while it runs, so it reads the type-ahead buffer
+     *  and its Ctrl+C works as ever. When it ends, @p prompt, unless it is NULL, is shown until a key is pressed;
+     *  then Sapphire takes the display back and every program is asked to redraw its own. Returns the program's
+     *  exit code or a negated DOS64_E_* error. */
+    int64_t host_exec_dos(host_program *p, const char *path, const char *command_line, const char *prompt);
 
     /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run at
      *  the command line does: the background and the window frames, the menu bar strip back, and every

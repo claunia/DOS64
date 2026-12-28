@@ -526,11 +526,9 @@ static int api_exec_wait(void *ctx, const char *path)
     return host_exec_wait((host_program *)ctx, path);
 }
 
-static int64_t api_exec_dos(void *ctx, const char *path, const char *command_line)
+static int64_t api_exec_dos(void *ctx, const char *path, const char *command_line, const char *prompt)
 {
-    (void)ctx;
-
-    return host_exec_dos(path, command_line);
+    return host_exec_dos((host_program *)ctx, path, command_line, prompt);
 }
 
 static void api_desktop_redraw(void *ctx)

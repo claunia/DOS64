@@ -159,6 +159,7 @@ enum
     MV_STR_GROUP_EMPTY        = 114,
     MV_STR_MENU_HIDE_TREE     = 115,
     MV_STR_MENU_SHOW_TREE     = 116,
+    MV_STR_PRESS_ANY_KEY      = 117,
 
     MV_STR_COUNT /**< The number of slots of mv_strings. */
 };

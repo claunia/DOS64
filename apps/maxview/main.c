@@ -225,7 +225,10 @@ static void information(void)
  *  A .APP or .ACC file is a Sapphire program (D343): SAPPHIRE.EXE runs it. Anything else goes to COMMAND.COM. */
 static void run(const char *folder, const char *command, bool wait)
 {
-    (void)wait;
+    /* COMMAND.COM itself, for the user to type at. */
+    bool prompt = !command;
+
+    if(prompt) command = "";
 
     /* Extracts the program path from the command: the first token, quoted when it has spaces. */
     char program[1024];
@@ -260,7 +263,7 @@ static void run(const char *folder, const char *command, bool wait)
     /* The full path: the program itself when it has a drive or is absolute, in @p folder otherwise. */
     char full[2048];
 
-    if((program[0] && program[1] == ':') || program[0] == '\\')
+    if((program[0] && program[1] == ':') || program[0] == '\\' || !folder)
         snprintf(full, sizeof(full), "%s", program);
     else
         snprintf(full, sizeof(full), "%s\\%s", folder, program);
@@ -278,10 +281,18 @@ static void run(const char *folder, const char *command, bool wait)
     {
         char cmd[2048 + 8];
 
-        snprintf(cmd, sizeof(cmd), "/C %s", command);
-        /* The host leaves key event mode while the DOS program runs, so it reads the type-ahead buffer and
-         * its keys and its Ctrl+C work as ever (D411). */
-        result = sap_exec_dos(the_sap, "C:\\COMMAND.COM", cmd);
+        snprintf(cmd, sizeof(cmd), "%s%s", prompt ? "" : "/C ", command);
+
+        /* The program starts in its folder. */
+        if(folder && folder[0] && folder[1] == ':')
+        {
+            dos64_set_drive((unsigned)(toupper((unsigned char)folder[0]) - 'A'));
+            dos64_chdir(folder);
+        }
+
+        /* The host gives the program the whole display, in text mode, and the keyboard as the prompt has it, and
+         * takes them back after, repainting everything (D411, D448). */
+        result = sap_exec_dos(the_sap, "C:\\COMMAND.COM", cmd, wait ? MV_STR(MV_STR_PRESS_ANY_KEY) : NULL);
     }
 
     if(result < 0)
@@ -292,14 +303,8 @@ static void run(const char *folder, const char *command, bool wait)
         sap_dialog_alert(the_sap, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_OK), 0);
     }
 
-    /* A DOS program drew over the screen or changed the video mode: the host repaints the whole desktop
-     *  and asks every program to redraw its own, and the folders are read again. A Sapphire program draws
-     *  its own windows, and the host repaints what it covered when it ends. */
-    if(!sap)
-    {
-        sap_desktop_redraw(the_sap);
-        view_refresh_all(&desktop);
-    }
+    /* A DOS program may have changed the folders: they are read again. */
+    if(!sap) view_refresh_all(&desktop);
 }
 
 /** Gives the input the double click speed @p speed, 1 slow to 5 fast. */

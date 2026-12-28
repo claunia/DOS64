@@ -4557,18 +4557,103 @@ int host_exec_wait(host_program *p, const char *path)
     return 0;
 }
 
-/** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the keyboard leaves key
- *  event mode while it runs, so the program reads the type-ahead buffer and its keys and its Ctrl+C work as
- *  ever, and takes the mode back after, emptying what the program left typed ahead. The session's fibers
- *  are cooperative (D084), so none polls the input while this one is inside the exec. Returns the program's
- *  exit code or a negated DOS64_E_* error. */
-int64_t host_exec_dos(const char *path, const char *command_line)
+/** The text screen SAPPHIRE was started from, a dos64_video_state, which DOS programs get back; NULL when unknown. */
+static dos64_video_state *text_screen;
+
+void host_set_text_screen(void *state) { text_screen = state; }
+
+/** Gives the display to a DOS program: the text screen SAPPHIRE was started from, cleared (D448). */
+static void screen_to_text(void)
 {
+    if(!text_screen || dos64_video_save_restore(text_screen, 0) < 0)
+        dos64_video_set_mode(DOS64_VIDEO_TEXT_80X25, 0);
+
+    const dos64_rect all = {0, 0, 0xFFFF, 0xFFFF};
+
+    dos64_video_scroll(&all, 0, (unsigned)dos64_console_attribute(-1));
+    dos64_video_set_page(0);
+    dos64_video_set_cursor(0, 0, 0);
+}
+
+/** Takes the display back after a DOS program (D448). Leaving the graphics mode took the screen's memory out of
+ *  the address space, so it is mapped again, maybe elsewhere, and every program's screen follows it. False when
+ *  the mode cannot be set again. */
+static bool screen_to_graphics(void)
+{
+    dos64_video_map map;
+
+    if(!programs) return true;
+
+    bool rgba = programs->format == SAP_PIXEL_RGBA;
+
+    if(dos64_video_set_mode(rgba ? DOS64_VIDEO_NATIVE : DOS64_VIDEO_VESA_640X480, 0) < 0 ||
+       dos64_video_map_screen(&map) < 0 || map.width != programs->screen_width ||
+       map.height != programs->screen_height || map.bits_per_pixel != (rgba ? 32 : 8))
+        return false;
+
+    for(host_program *q = programs; q; q = q->next)
+    {
+        q->screen_pixels = map.address;
+        q->screen_pitch  = (int)map.pitch;
+        q->screen.pixels = map.address;
+        q->screen.pitch  = (int)map.pitch;
+    }
+
+    return true;
+}
+
+/** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): the program has the whole
+ *  display, in text mode, and the mouse as it finds it at the prompt (D448), and the keyboard leaves key event
+ *  mode while it runs, so the program reads the type-ahead buffer and its keys and its Ctrl+C work as ever. When
+ *  it ends, @p prompt, unless it is NULL, is shown until a key is pressed, and Sapphire takes all of it back,
+ *  emptying what the program left typed ahead. The session's fibers are cooperative (D084), so none draws or
+ *  polls the input while this one is inside the exec. Returns the program's exit code or a negated DOS64_E_*
+ *  error. */
+int64_t host_exec_dos(host_program *p, const char *path, const char *command_line, const char *prompt)
+{
+    int64_t size  = dos64_mouse_state_size();
+    void   *mouse = size > 0 ? malloc((size_t)size) : NULL;
+
+    if(mouse && dos64_mouse_save(mouse) < 0)
+    {
+        free(mouse);
+        mouse = NULL;
+    }
+
+    dos64_mouse_hide();
+    pointer.drawn = false;  /* It goes with the picture. */
+
+    screen_to_text();
     dos64_keyboard_raw(DOS64_KEYBOARD_MODE_NORMAL);
 
     int64_t result = dos64_exec(path, command_line, NULL, 0);
 
+    if(result >= 0 && prompt)
+    {
+        printf("\n%s", prompt);
+        fflush(stdout);
+
+        /* An extended key is two reads, the first of them 0. */
+        if(!(dos64_console_read(0) & 0xFF)) dos64_console_read(0);
+    }
+
+    if(!screen_to_graphics())
+    {
+        screen_to_text();
+        fprintf(stderr, "SAPPHIRE: the graphics mode cannot be set again.\n");
+        exit(1);
+    }
+
+    /* After the mode, which the mouse's ranges follow: the program may have reset or hidden the mouse. */
+    if(!mouse || dos64_mouse_restore(mouse) < 0)
+    {
+        dos64_mouse_soft_reset();
+        dos64_mouse_show();
+    }
+
+    free(mouse);
     host_input_keys();
+    draw_desktop(p);
 
     return result;
 }

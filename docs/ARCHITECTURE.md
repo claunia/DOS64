@@ -14057,3 +14057,15 @@ of the pointer. The ink's colour says nothing about who wrote it, so the guess i
 takes the screen through one function, which takes the pointer off when it lies inside the clip, and showing
 what was drawn puts it back over the new picture. A poll of the mouse no longer draws the pointer again when
 nothing moved it.
+
+### D448: A DOS program started from Sapphire gets the text screen, and Sapphire maps the display again after it
+
+2026-12-28. A program run through sap_exec_dos() inherited the graphics mode: a program that only prints wrote its
+text over the desktop, and one that sets a text mode, as EDIT, took the display's memory out of the address
+space, since the kernel unmaps it when a graphics mode ends, and Sapphire faulted drawing on it afterwards. The
+host now gives the program the text screen SAPPHIRE was started from, with its rows and colours, cleared, and
+the mouse hidden, as at the prompt. When the program ends the host sets the graphics mode, maps the display
+again, moves every program's screen to the new address, restores the mouse's state after the mode, whose ranges it
+follows, and repaints everything. sap_exec_dos() takes a prompt to show before that until a key is pressed, as
+what the program wrote would be gone at once otherwise: MAXVIEW gives "Press any key to return to MAXVIEW", as
+it did before it was a Sapphire program.

@@ -234,6 +234,9 @@ int main(int argc, char **argv)
     /* Ctrl+C reaches the programs as a key instead of ending the session (D411). */
     host_input_keys();
 
+    /* The DOS programs run from Sapphire get the text screen back (D448). */
+    host_set_text_screen(&saved);
+
     host_display display = {pixels, width, height, pitch, format, red_shift, green_shift, blue_shift};
 
     /* The desktop is the screen below the menu bar strip, in Sapphire pixels (D402): the background a

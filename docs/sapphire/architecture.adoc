@@ -82,7 +82,9 @@ Ctrl+C reaches the program as a key, not the end of the session: the host keeps 
 (D252), where what keys give is queued as key events instead of the type-ahead buffer, so the kernel's break
 check never sees a Ctrl+C — no ^C echo on the screen, no end of the session — and the poll loop routes each
 event like a typed key, with the event's own shift state. A DOS program run at the command line reads the
-type-ahead buffer, so the host leaves the mode while it runs (sap_exec_dos) and takes it back after.
+type-ahead buffer, so the host leaves the mode while it runs (sap_exec_dos) and takes it back after. The program has the whole
+display too: the host gives it the text screen SAPPHIRE was started from, cleared, and when it ends sets the
+graphics mode again, maps the screen into the programs' memory again and repaints everything.
 
 ==== Who draws what
 

@@ -145,6 +145,7 @@ BEGIN
 114 "This group has no shortcuts." ; MV_STR_GROUP_EMPTY
 115 "&Hide tree" ; MV_STR_MENU_HIDE_TREE
 116 "S&how tree" ; MV_STR_MENU_SHOW_TREE
+117 "Press any key to return to MAXVIEW" ; MV_STR_PRESS_ANY_KEY
 END
 
 MENU 1
