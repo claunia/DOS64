@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The introduction to the reference of the Sapphire bindings, with the headers, the types and the constants the
+// entries name. Each function's entry is a section with the role "function", as docs/style/STYLE.adoc writes it;
+// pending.txt lists the functions that have none yet, and the sapphire_reference test checks both against the
+// headers.
+
+[[reference]]
+== Headers, Types and Constants
+
+The chapters that follow describe each function of the bindings, in an entry of its own. An entry gives, as each
+applies:
+
+Synopsis:: The header to include and the function's prototype.
+
+Description:: What it does, and its arguments, named in Courier.
+
+Returns:: What it gives back.
+
+See Also:: The functions near it.
+
+Example:: A part of a program that uses it.
+
+Systems:: Where it runs.
+
+The first argument of nearly every function, `h`, is the handle `sap_init()` gave. A function given a `NULL` handle
+does nothing, and returns 0, `NULL` or false if it returns anything.
+
+=== Headers
+
+[cols="1,3",options="header"]
+|===
+|Header |What it declares
+
+|`<sapphire/sapphire.h>` |The types, the events, and the functions that start and end a program. It includes the
+four that follow.
+|`<sapphire/draw.h>` |The drawing and text functions.
+|`<sapphire/window.h>` |The window and event functions.
+|`<sapphire/control.h>` |The objects of menus and dialogs, and the functions that run them.
+|`<sapphire/resource.h>` |The resource functions.
+|`<sapphire/theme.h>` |The theme functions. Included by the program that uses them.
+|`<sapphire/clipboard.h>` |The clipboard functions. Included by the program that uses them.
+|`<sapphire/selector.h>` |The file selector. Included by the program that uses it.
+|===
+
+=== Types
+
+[cols="1,3",options="header"]
+|===
+|Type |What it is
+
+|`sap_handle` |The connection to the host.
+|`sap_colour` |A colour: `r`, `g`, `b` and `a`, each from 0 to 255.
+|`sap_rect` |A rectangle: `x`, `y`, `w`, `h`.
+|`sap_point` |A point: `x`, `y`.
+|`sap_scroll` |What a scroll bar shows: `total`, `visible`, `first`.
+|`sap_pattern` |A pattern eight pixels square: `rows`, a byte a row, bit 7 its left pixel.
+|`sap_1bit_bitmap` |A picture of one colour: `width`, `height`, `mask` and `image`.
+|`sap_event` |An event: see below.
+|`sap_text_attr` |The attributes of text: `effects`, `rotation`, `alignment`, `box_width`, `encoding`, `codepage`.
+|`sap_theme` |The theme's colours and patterns.
+|`sap_object` |A control of a menu or a dialog.
+|`sap_field` |What a field edits: `text`, `length`, `cursor`, `max`.
+|`sap_list` |What a list shows: `top`, `selected`, `line_h`, `paint`, `paint_data`.
+|`sap_window`, `sap_surface`, `sap_bitmap`, `sap_font`, `sap_save` |The host's own: a program holds pointers to
+them and passes them back.
+|===
+
+=== The Event
+
+[source,c]
+----
+typedef struct
+{
+    sap_event_kind kind;       /* What happened. */
+    sap_window    *window;     /* The window it happened to. */
+    int            x, y;       /* The pointer, on the screen. */
+    uint8_t        buttons;    /* The mouse buttons that are down. */
+    uint16_t       key;        /* The key: scan code and character. */
+    uint8_t        modifiers;  /* Shift, Ctrl and Alt. */
+    sap_rect       rect;       /* The window's rectangle, or the scroll. */
+    int            command;    /* The menu item's command. */
+    int            timer_id;   /* The timer. */
+    void          *data;       /* A message's bytes. */
+    int            data_size;  /* How many. */
+} sap_event;
+----
+
+The kinds are `SAP_EVENT_NONE`, `SAP_EVENT_KEY`, `SAP_EVENT_MOUSE`, `SAP_EVENT_ENTER`, `SAP_EVENT_LEAVE`,
+`SAP_EVENT_TIMER`, `SAP_EVENT_REDRAW`, `SAP_EVENT_TOPPED`, `SAP_EVENT_CLOSED`, `SAP_EVENT_MOVED`, `SAP_EVENT_SIZED`,
+`SAP_EVENT_SCROLLED`, `SAP_EVENT_MENU` and `SAP_EVENT_MESSAGE`. <<structure>> tells when each comes and which
+members it fills.
+
+=== Constants
+
+[cols="2,3",options="header"]
+|===
+|Constants |What they are
+
+|`SAP_MOD_SHIFT`, `SAP_MOD_CTRL`, `SAP_MOD_ALT` |The keys held with a key or a mouse button, in an event's
+`modifiers`.
+|`SAP_MOUSE_LEFT`, `SAP_MOUSE_RIGHT`, `SAP_MOUSE_MIDDLE` |The mouse buttons, in an event's `buttons`.
+|`SAP_PART_UP`, `SAP_PART_DOWN`, `SAP_PART_PAGE_UP`, `SAP_PART_PAGE_DOWN`, `SAP_PART_VSLIDER` |The parts of a
+vertical scroll bar, in the `rect.x` of `SAP_EVENT_SCROLLED`.
+|`SAP_PART_LEFT`, `SAP_PART_RIGHT`, `SAP_PART_PAGE_LEFT`, `SAP_PART_PAGE_RIGHT`, `SAP_PART_HSLIDER` |Those of a
+horizontal one.
+|`SAP_BLACK`, `SAP_BLUE`, `SAP_GREEN`, `SAP_CYAN`, `SAP_RED`, `SAP_MAGENTA`, `SAP_BROWN`, `SAP_LIGHT_GRAY`,
+`SAP_DARK_GRAY`, `SAP_LIGHT_BLUE`, `SAP_LIGHT_GREEN`, `SAP_LIGHT_CYAN`, `SAP_LIGHT_RED`, `SAP_LIGHT_MAGENTA`,
+`SAP_YELLOW`, `SAP_WHITE` |Sixteen colours.
+|`SAP_PATTERN_SOLID`, `SAP_PATTERN_HALF` |Two patterns: every pixel, and every other.
+|`SAP_TEXT_BOLD`, `SAP_TEXT_LIGHT`, `SAP_TEXT_ITALIC`, `SAP_TEXT_UNDERLINED`, `SAP_TEXT_OUTLINED` |The effects of
+text.
+|`SAP_TEXT_ROTATE_0`, `SAP_TEXT_ROTATE_90`, `SAP_TEXT_ROTATE_180`, `SAP_TEXT_ROTATE_270` |Its rotations.
+|`SAP_TEXT_ALIGN_LEFT`, `SAP_TEXT_ALIGN_CENTER`, `SAP_TEXT_ALIGN_RIGHT`, `SAP_TEXT_JUSTIFY` |Its alignments.
+|`SAP_TEXT_ENCODING_DEFAULT`, `SAP_TEXT_ENCODING_CODEPAGE`, `SAP_TEXT_ENCODING_UTF8` |Its encodings.
+|`SAP_OBJ_BOX`, `SAP_OBJ_TEXT`, `SAP_OBJ_FIELD`, `SAP_OBJ_BUTTON`, `SAP_OBJ_CHECK`, `SAP_OBJ_RADIO`,
+`SAP_OBJ_LIST`, `SAP_OBJ_FRAME` |The kinds of object.
+|`SAP_OBJ_FLAG_SELECTABLE`, `SAP_OBJ_FLAG_DEFAULT`, `SAP_OBJ_FLAG_EXIT`, `SAP_OBJ_FLAG_EDITABLE`,
+`SAP_OBJ_FLAG_RADIO_GROUP`, `SAP_OBJ_FLAG_HIDDEN`, `SAP_OBJ_FLAG_FOCUS_FIRST`, `SAP_OBJ_FLAG_SEPARATOR`,
+`SAP_OBJ_FLAG_SECRET`, `SAP_OBJ_FLAG_HELP`, `SAP_OBJ_FLAG_TAB`, `SAP_OBJ_APP_MENU` |An object's flags.
+|`SAP_OBJ_STATE_SELECTED`, `SAP_OBJ_STATE_CHECKED`, `SAP_OBJ_STATE_DISABLED`, `SAP_OBJ_STATE_FOCUSED` |Its states.
+|`SAP_BUTTON_MIN_W`, `SAP_BUTTON_MIN_H`, `SAP_BUTTON_PAD`, `SAP_BUTTON_GAP`, `SAP_BUTTON_MARGIN`,
+`SAP_DIALOG_RIGHT(w)`, `SAP_DIALOG_BOTTOM(h)` |The sizes of push buttons and where a dialog's row of them ends.
+|`SAP_ICON_NOTE`, `SAP_ICON_READ`, `SAP_ICON_STOP` |An alert's icons.
+|`SAP_RESTYPE_TREE`, `SAP_RESTYPE_MENU`, `SAP_RESTYPE_STRING`, `SAP_RESTYPE_IMAGE`, `SAP_RESTYPE_CURSOR`,
+`SAP_RESTYPE_FONT`, `SAP_RESTYPE_DATA` |The types of resource.
+|`SAP_POINTER_ARROW`, `SAP_POINTER_HAND`, `SAP_POINTER_FORBIDDEN`, `SAP_POINTER_STOP`, `SAP_POINTER_SIZE_H` |The
+pointer's shapes.
+|`SAP_THEME_PRESET_DEFAULT` to `SAP_THEME_PRESET_SUNSET`, `SAP_THEME_PRESET_COUNT` |The themes Sapphire comes with,
+and how many.
+|===

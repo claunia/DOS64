@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on menus: the menu bar's tree, loading it from the resources, the
+// program's own menu, the commands, and changing items.
+
+[[menus]]
+== Menus
+
+A program has one menu bar, which the host shows at the top of the screen while one of the program's windows is the
+active one. The program describes the bar and gives it to the host; the host draws it, drops the menus down, follows
+the mouse and the keyboard, and tells the program which command was chosen.
+
+=== The Menu Bar from the Resources
+
+The simplest way to make a menu bar is to write it in the program's resource script:
+
+[source]
+----
+MENU 1
+BEGIN
+"&File"
+    "&Open...",1
+    "&Save",2
+    SEPARATOR
+    "E&xit",3
+"&Notes"
+    "&About...",4
+END
+----
+
+A line at the margin is a menu's title, and the indented lines under it are its items, each with its command, a
+number of the program's choosing. An `&` comes before the letter that is underlined, which chooses the title with
+kbd:[Alt] and the item by itself.
+
+`sap_resource_menu()` makes the bar from it, in objects the program provides, and `sap_menu_bar_set()` gives it to
+the host:
+
+[source,c]
+----
+static sap_object objects[32];
+
+sap_object *bar = sap_resource_menu(sap, SAPP_MENU_1, objects, 32);
+
+if(bar)
+{
+    bar->w = sap_desktop_rect(sap).w;
+    bar->h = 18;
+    sap_menu_bar_set(sap, bar);
+}
+----
+
+The objects have to stay where they are for as long as the bar is in use, so they are static, or allocated and
+kept. Count one for the bar, two for each title and one for each item and separator.
+
+=== The Program's Own Menu
+
+By Sapphire's convention, the last title of the bar is the program's name, and stands at the right end of the bar,
+apart from the others. It holds what is about the program itself, such as `About`, and the host adds the
+accessories to it. The program marks that title:
+
+[source,c]
+----
+for(sap_object *title = bar->child; title; title = title->next)
+    if(!title->next) title->flags |= SAP_OBJ_APP_MENU;
+----
+
+Give every program this menu, even with one item: without it the user has no way to the accessories from the
+program's menus.
+
+=== The Commands
+
+When the user chooses an item, the program gets `SAP_EVENT_MENU` with the item's command:
+
+[source,c]
+----
+case SAP_EVENT_MENU:
+    switch(e.command)
+    {
+        case 1: open_file(); break;
+        case 2: save_file(); break;
+        case 3: running = false; break;
+        case 4: about(); break;
+    }
+
+    break;
+----
+
+Name the commands in the program, with an `enum` whose values are those of the script.
+
+=== The Tree Behind the Bar
+
+A menu bar is a tree of `sap_object`, the structure of every control in Sapphire, which <<dialogs>> describes. The
+bar is a box. Its children are the titles: selectable boxes with the title's text. Each title has one child, the
+box of its menu, whose children are the items: selectable texts whose `value` is the command, and separators,
+which are boxes with `SAP_OBJ_FLAG_SEPARATOR`.
+
+A program that knows this can change its menus as it runs, since the host reads the tree each time it draws:
+
+[source,c]
+----
+/* The item of a command, in a menu bar. */
+static sap_object *menu_item(sap_object *bar, int command)
+{
+    for(sap_object *title = bar->child; title; title = title->next)
+    {
+        sap_object *menu = title->child;
+
+        for(sap_object *item = menu ? menu->child : NULL; item; item = item->next)
+            if(item->kind == SAP_OBJ_TEXT && (int)item->value == command)
+                return item;
+    }
+
+    return NULL;
+}
+
+...
+sap_object *save = menu_item(bar, 2);
+
+if(save) save->state |= SAP_OBJ_STATE_DISABLED;  /* Nothing to save yet. */
+----
+
+A disabled item is shown dimmed and cannot be chosen. Changing an item's `text` renames it, as from `Hide tree` to
+`Show tree`.
+
+A program may also build the whole tree itself, without a resource, by filling in the objects and linking them with
+`child`, `last` and `next`.
+
+=== What the User Sees
+
+The user drops a menu down by pointing at its title or by clicking it, as the desktop's preferences say, or with
+kbd:[Alt] and its letter; kbd:[F10] drops down the program's own menu and kbd:[F1] the menu whose underlined letter is `H`, which is `Help`. A program
+has none of this to do.

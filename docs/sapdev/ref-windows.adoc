@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the window functions: creating, showing, moving, sizing and destroying windows, and their parts.
+
+== Window Functions
+
+These functions make a program's windows and change them. The host draws a window's frame and works it; the program
+draws its content, with the drawing functions.
+
+[.function]
+=== sap_window_create
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_window *sap_window_create(sap_handle *h, sap_rect r, const char *title);
+----
+
+Description::
+The `sap_window_create` function makes a window whose frame is the rectangle `r` of the screen, in Sapphire's
+pixels, with `title` in its title bar. The window has a close box, a maximize box, a minimize box and a size box,
+and is not shown until `sap_window_show`.
+
+Returns::
+The window, or `NULL` when there is no memory for it.
+
+See Also::
+`sap_window_show`, `sap_window_destroy`, `sap_desktop_rect`
+
+Example::
++
+[source,c]
+----
+sap_rect    place  = {60, 50, 320, 200};
+sap_window *window = sap_window_create(sap, place, "Notes");
+
+if(window) sap_window_show(sap, window, true);
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_destroy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_destroy(sap_handle *h, sap_window *w);
+----
+
+Description::
+The `sap_window_destroy` function takes the window `w` off the screen and frees it. The host draws back what was
+under it. The program uses the window no more.
+
+See Also::
+`sap_window_create`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_show
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_show(sap_handle *h, sap_window *w, bool show);
+----
+
+Description::
+The `sap_window_show` function puts the window `w` on the screen when `show` is true, in front of the others, and
+takes it off when it is false, without destroying it.
+
+See Also::
+`sap_window_create`, `sap_window_top`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_top, sap_window_lower
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_top(sap_handle *h, sap_window *w);
+void sap_window_lower(sap_handle *h, sap_window *w);
+----
+
+Description::
++
+--
+The `sap_window_top` function brings the window `w` in front of every other, which makes it the active one. The
+`sap_window_lower` function puts it behind every other.
+
+The user tops a window by clicking it, without the program's doing; a program tops one to bring it to the user's
+notice.
+--
+
+See Also::
+`sap_window_show`, `sap_window_set_plain`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_set_plain
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_set_plain(sap_handle *h, sap_window *w, bool plain);
+----
+
+Description::
++
+--
+The `sap_window_set_plain` function says whether the window `w` is plain. A plain window has no frame, no title bar
+and no scroll bars: its content is its whole rectangle. The host never brings it to the front, and passes the mouse
+presses on it to its program.
+
+A desktop lowers a plain window as large as the desktop under all the others, to draw its icons on.
+--
+
+See Also::
+`sap_window_lower`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_move, sap_window_size
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_move(sap_handle *h, sap_window *w, int x, int y);
+void sap_window_size(sap_handle *h, sap_window *w, int width, int height);
+----
+
+Description::
++
+--
+The `sap_window_move` function moves the window `w` so that its top left corner is at `x`, `y` on the screen. The
+`sap_window_size` function gives it the width and height `width` and `height`, frame included.
+
+The user moves and sizes windows without the program's doing; these are for a program that arranges its own.
+--
+
+See Also::
+`sap_window_zoom`, `sap_window_content`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_zoom
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_zoom(sap_handle *h, sap_window *w);
+----
+
+Description::
+The `sap_window_zoom` function makes the window `w` fill the desktop, or, when it already does, gives it back the
+place and the size it had, as the maximize box does. The program then gets `SAP_EVENT_SIZED` with the window's new
+rectangle.
+
+See Also::
+`sap_window_size`, `sap_desktop_rect`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_set_title
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_set_title(sap_handle *h, sap_window *w, const char *title);
+----
+
+Description::
+The `sap_window_set_title` function changes the text in the title bar of the window `w` to `title`.
+
+See Also::
+`sap_window_set_info`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_set_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_set_info(sap_handle *h, sap_window *w, const char *info);
+----
+
+Description::
+The `sap_window_set_info` function gives the window `w` an information line, under its title bar, with the text
+`info`. `NULL` or an empty text takes the line away. The line takes its room from the window's content, so the
+program asks for the content's rectangle again after adding or removing it.
+
+See Also::
+`sap_window_content`, `sap_window_set_title`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_set_vscroll, sap_window_set_hscroll
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_window_set_vscroll(sap_handle *h, sap_window *w,
+                            sap_scroll scroll);
+void sap_window_set_hscroll(sap_handle *h, sap_window *w,
+                            sap_scroll scroll);
+----
+
+Description::
++
+--
+The `sap_window_set_vscroll` function says what the vertical scroll bar of the window `w` shows, and
+`sap_window_set_hscroll` the horizontal one: of `scroll.total` lines, `scroll.visible` are shown, from
+`scroll.first`. The unit is the program's own. A total of 0 takes the bar away.
+
+The host draws the bar and works it. When the user moves it, the program gets `SAP_EVENT_SCROLLED`, with the part of
+the bar that was used in the event's `rect.x`, a `sap_window_part`, and the new first line in `rect.y`.
+
+A bar takes its room from the window's content.
+--
+
+See Also::
+`sap_window_content`
+
+Example::
++
+[source,c]
+----
+sap_window_set_vscroll(sap, window, (sap_scroll){lines, rows, first});
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_window_content
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_rect sap_window_content(sap_handle *h, sap_window *w);
+----
+
+Description::
+The `sap_window_content` function gives the part of the window `w` that the program draws: what is inside the frame,
+the title bar, the information line and the scroll bars. The rectangle is relative to the window's top left corner;
+the program adds the window's place on the screen to draw there.
+
+Returns::
+The content's rectangle.
+
+See Also::
+`sap_draw_set_window`
+
+Example::
++
+[source,c]
+----
+sap_rect inside = sap_window_content(sap, window);
+sap_rect area   = {place.x + inside.x, place.y + inside.y,
+                   inside.w, inside.h};
+----
+
+Systems::
+DOS64

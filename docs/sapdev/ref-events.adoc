@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the event functions: waiting for an event, timers, and messages between programs.
+
+== Event Functions
+
+These functions are a program's loop: waiting for the next event, asking for timer events, and sending a message to
+another program. The chapter on the structure of a program describes each kind of event.
+
+[.function]
+=== sap_event_wait
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_event_wait(sap_handle *h, sap_event *e, unsigned milliseconds);
+----
+
+Description::
++
+--
+The `sap_event_wait` function waits for the program's next event and describes it in `e`. It waits `milliseconds` at
+most; when no event came in that time, the event's `kind` is `SAP_EVENT_NONE`.
+
+While a program waits, the other programs run. A program calls this function again and again for as long as it runs,
+and does nothing long between two calls.
+--
+
+See Also::
+`sap_event_timer`, `sap_send_message`
+
+Example::
++
+[source,c]
+----
+sap_event e;
+
+sap_event_wait(sap, &e, 250);
+
+if(e.kind == SAP_EVENT_CLOSED) running = false;
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_event_timer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_event_timer(sap_handle *h, int timer_id, unsigned milliseconds);
+----
+
+Description::
++
+--
+The `sap_event_timer` function sets the timer the program numbers `timer_id`: the program then gets
+`SAP_EVENT_TIMER`, with that number in the event's `timer_id`, every `milliseconds`. With 0 milliseconds the timer
+stops.
+
+A program may have several timers, each with its number.
+--
+
+See Also::
+`sap_event_wait`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_send_message
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_send_message(sap_handle *h, sap_window *target, const void *data,
+                      int size);
+----
+
+Description::
+The `sap_send_message` function sends the `size` bytes at `data` to the program that owns the window `target`. That
+program gets `SAP_EVENT_MESSAGE`, with the bytes in the event's `data` and their count in `data_size`, when it next
+waits for an event. What the bytes mean is agreed between the two programs.
+
+See Also::
+`sap_event_wait`
+
+Systems::
+DOS64

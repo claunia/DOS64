@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the text functions: drawing and measuring text, with and without attributes, and fonts.
+
+== Text Functions
+
+These functions draw and measure text. `font` is a font the program loaded, or `NULL` for the host's own, the one of
+the menus and the dialogs. A text's length is given in bytes.
+
+[.function]
+=== sap_draw_text
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_draw_text(sap_handle *h, sap_surface *s, sap_font *font, int x,
+                  int y, const char *text, size_t length,
+                  sap_colour foreground, sap_colour background);
+----
+
+Description::
+The `sap_draw_text` function draws the `length` bytes of UTF-8 text at `text`, in `font`, with the top left corner
+of the first character at `x`, `y`. The characters are drawn in `foreground` on `background`.
+
+Returns::
+The position across just after the last character, where text that follows would start.
+
+See Also::
+`sap_draw_text_measure`, `sap_draw_text_ex`
+
+Example::
++
+[source,c]
+----
+const sap_theme *theme = sap_theme_get(sap);
+
+sap_draw_text(sap, screen, NULL, x, y, "Ready", 5, theme->text,
+              theme->paper);
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_text_measure
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_text_measure(sap_handle *h, sap_font *font, const char *text,
+                           size_t length, int *w, int *height);
+----
+
+Description::
+The `sap_draw_text_measure` function gives, in `*w` and `*height`, the width and the height in pixels that the
+`length` bytes of UTF-8 text at `text` take in `font`. It draws nothing.
+
+See Also::
+`sap_draw_text`, `sap_draw_text_measure_ex`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_text_ex
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_draw_text_ex(sap_handle *h, sap_surface *s, sap_font *font, int x,
+                     int y, const char *text, size_t length,
+                     sap_colour foreground, sap_colour background,
+                     const sap_text_attr *attr);
+----
+
+Description::
+The `sap_draw_text_ex` function draws text as `sap_draw_text` does, with the attributes of `attr`: its effects
+(`SAP_TEXT_BOLD`, `SAP_TEXT_LIGHT`, `SAP_TEXT_ITALIC`, `SAP_TEXT_UNDERLINED`, `SAP_TEXT_OUTLINED`), its rotation by
+quarter turns, its alignment within a box `box_width` pixels wide, and its encoding, UTF-8 or a code page. With
+`NULL` for `attr` it is `sap_draw_text`.
+
+Returns::
+The position across just after the text or, when the text is rotated, just past the right edge of what was drawn.
+
+See Also::
+`sap_draw_text`, `sap_draw_text_measure_ex`
+
+Example::
++
+[source,c]
+----
+sap_text_attr centred = {.effects   = SAP_TEXT_BOLD,
+                         .alignment = SAP_TEXT_ALIGN_CENTER,
+                         .box_width = area.w};
+
+sap_draw_text_ex(sap, screen, NULL, area.x, area.y, title, strlen(title),
+                 theme->text, theme->paper, &centred);
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_text_measure_ex
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_text_measure_ex(sap_handle *h, sap_font *font,
+                              const char *text, size_t length, int *w,
+                              int *height, const sap_text_attr *attr);
+----
+
+Description::
+The `sap_draw_text_measure_ex` function measures text as `sap_draw_text_measure` does, with the attributes of
+`attr`. For text in a box it gives the box's width; for rotated text, the width and height of what is drawn.
+
+See Also::
+`sap_draw_text_ex`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_font_upload, sap_font_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs);
+void sap_font_free(sap_handle *h, sap_font *f);
+----
+
+Description::
+The `sap_font_upload` function gives the host a font of the program's own drawing: 256 characters, each eight pixels
+wide and `height` high, at `glyphs`, `height` bytes for each character, a row a byte with its left pixel in bit 7.
+The host copies them. The `sap_font_free` function frees the font.
+
+Returns::
+`sap_font_upload` returns the font, or `NULL`.
+
+See Also::
+`sap_resource_font`, `sap_draw_text`
+
+Systems::
+DOS64

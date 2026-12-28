@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter of guidelines: how a Sapphire program should look and behave to be like
+// the others.
+
+[[guidelines]]
+== Guidelines
+
+Sapphire draws the windows and the controls, so programs look alike without trying. The rest is up to the program.
+These rules are those DOS64's own programs follow.
+
+=== Menus
+
+* Have a `File` menu first, with `Exit` as its last item, after a separator.
+* Have the program's own menu last, titled with the program's name, with `About` in it.
+* Call a menu that explains the program `Help`, with its `H` underlined: kbd:[F1] opens the menu of that letter.
+* End with three dots the name of every item that asks for more in a dialog: `Open...`, but `Save`.
+* Give every title and every item an underlined letter, different within its menu. Prefer the first letter; `x`
+is `Exit`.
+* Dim an item that cannot be chosen now, instead of taking it away or answering with a message.
+
+=== Dialogs
+
+* Put the push buttons in one row at the bottom right, `Cancel` before `OK`, the last one ending at
+`SAP_DIALOG_RIGHT(w)` and the row at `SAP_DIALOG_BOTTOM(h)`.
+* Make `OK`, or the button that does what the dialog is for, the default one. Where that is dangerous, as in asking
+whether to delete, make the safe button the default.
+* Name a button for what it does when that is clearer than `OK`: `Find`, `Install`, `Assign`.
+* A button that does something else than end the dialog, such as `Remove`, stands at the bottom left, apart.
+* Give every field a line of text above it, or before it, that says what it is for, with 16 pixels from the dialog's
+left edge and 8 between a label and the next control down.
+* Put a frame around the controls that belong together, with a label.
+* Start the dialog on the first control the user is likely to change, with `FOCUS_FIRST`.
+* Give a dialog that needs explaining a `?` button with `SAP_OBJ_FLAG_HELP`, before `Cancel`, that shows an alert
+with `SAP_ICON_READ`.
+* Keep the dialog within 480 by 344 pixels, so that it fits every display.
+
+=== Messages
+
+* Say what happened and what the user can do, in sentences, without codes: "The file cannot be saved. The disk is
+full."
+* Use `SAP_ICON_STOP` only when something failed.
+* Ask before anything that cannot be undone, and say what will be lost.
+
+=== Windows
+
+* Open a window at a size that suits what it shows, within the desktop, and let the user change it.
+* Lay the content out again when the size changes. Give the window scroll bars when the content does not fit.
+* Draw with the theme's colours. Do not assume the paper is white or the text black.
+* Measure text before placing it.
+* Close when asked to, after offering to save what would be lost.
+
+=== The Keyboard
+
+* Let everything be done from the keyboard: the arrow keys to move among what the window shows, kbd:[Enter] to
+open, kbd:[Space] to select, kbd:[Esc] to give up.
+* Do not use for the program's own the keys that are Sapphire's: kbd:[Alt] with a letter, kbd:[F1], kbd:[F10],
+kbd:[F11], kbd:[F12], kbd:[Alt+F4], kbd:[Alt+F5], and kbd:[Alt] with the arrow keys.
+
+=== Being a Good Neighbour
+
+* Wait for events. Never loop on the time or on the keyboard.
+* Do long work in pieces, and show how far it is.
+* Draw only in your windows, and only when something changed.
+* Leave the theme, the pointer's shape and the menus' behaviour as you found them.
+
+=== The Icon
+
+* Give the program an icon, number 1, as an SVG 32 pixels square.
+* Draw it in full colour, with shading, as DOS64's own are: not flat, not of one colour.

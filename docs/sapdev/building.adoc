@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on building: the CMake functions, building on another computer and on
+// DOS64, resources, accessories, C++, and installing a program.
+
+[[building]]
+== Building a Sapphire Program
+
+A Sapphire program is built with the DOS64 SDK, as any program for DOS64, on another computer or on DOS64 itself.
+This chapter tells what its CMake project adds.
+
+=== The CMake Project
+
+The SDK gives CMake two functions for Sapphire. A project that uses them needs nothing else:
+
+[source,cmake]
+----
+cmake_minimum_required(VERSION 3.25)
+project(hello LANGUAGES C)
+
+add_executable(hello hello.c)
+dos64_sapphire_app(hello)
+sapphire_add_resources(hello "${CMAKE_CURRENT_SOURCE_DIR}/hello.srs")
+set_target_properties(hello PROPERTIES OUTPUT_NAME HELLO C_STANDARD 17)
+----
+
+==== dos64_sapphire_app
+
+[source,cmake]
+----
+dos64_sapphire_app(<target> [ACC])
+----
+
+Makes the executable `<target>` a Sapphire program:
+
+* Its file is named with the suffix `.APP`, or `.ACC` with the `ACC` argument, for an accessory.
+* It is marked as a Sapphire program, which COMMAND.COM does not run and the loader gives only to the host.
+* It starts at Sapphire's own start-up code, which calls the program's `app_main()`, instead of at the C library's,
+which calls `main()`.
+* It links the bindings, `libsapphire.a`.
+
+The start-up code is in the bindings' library, so a program written in C is a project of C alone.
+
+==== sapphire_add_resources
+
+[source,cmake]
+----
+sapphire_add_resources(<target> <script.srs>)
+----
+
+Compiles the resource script `<script.srs>` with SRSC and links what it makes into `<target>`: the program's
+strings, menus, dialogs, images and icons. It also puts the header SRSC writes, `<target>_res.h`, with the
+numbers of the resources, where the program's sources include it:
+
+[source,c]
+----
+#include "hello_res.h"
+----
+
+The files the script names, its icons and its images, are looked for beside the script. The program is built again
+when the script changes.
+
+<<resources>> tells what resources are, and <<srs>> describes the script's language.
+
+=== Building on Another Computer
+
+Configure the project with the SDK's toolchain file and build it:
+
+----
+cmake -S hello -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build build
+----
+
+`HELLO.APP` is then in `build`. Copy it to DOS64 and run it there.
+
+=== Building on DOS64
+
+With the SDK package installed, run `\DEV\DEVVARS` once, then configure and build in the project's directory:
+
+----
+C:\WORK\HELLO>CMAKE -G Ninja -B BUILD
+C:\WORK\HELLO>NINJA -C BUILD
+----
+
+CMake finds clang and SRSC by themselves. `HELLO.APP` is then in `BUILD`:
+
+----
+C:\WORK\HELLO>SAPPHIRE C:\WORK\HELLO\BUILD\HELLO.APP
+----
+
+The sample in `\DEV\SAMPLES\SAPHELLO` is built this way.
+
+=== Programs in C{pp}
+
+A Sapphire program may be written in C{pp}: name `CXX` among the project's languages. The header declares its
+functions for C, and `app_main()` is defined as a C function:
+
+[source,cpp]
+----
+#include <sapphire/sapphire.h>
+
+extern "C" int app_main(const sap_host_api *api)
+{
+    ...
+}
+----
+
+The start-up code runs the constructors of the program's static objects before `app_main()`, and their destructors
+after it returns.
+
+=== Accessories
+
+An accessory is built as a program, with `ACC`:
+
+[source,cmake]
+----
+add_executable(notes notes.c)
+dos64_sapphire_app(notes ACC)
+----
+
+Sapphire offers the accessories it finds in its own directory, `\DOS64\SAPPHIRE` unless `SAPPHIRE.INI` names another,
+when it starts: each `.ACC` file there becomes an item of every program's own menu, by its file name. An accessory
+is otherwise a program like the others, with its window, and runs beside the program it was called from.
+
+An accessory should be small and start fast, and has no menu bar of its own to rely on: the user calls it up in the
+middle of something else.
+
+=== Installing a Program
+
+A Sapphire program is one file. It runs from any directory:
+
+* From MAXVIEW, by opening its icon in a folder window, or a shortcut to it in a program group.
+* At the command prompt, and in a batch program, with `SAPPHIRE` and the program's whole path.
+* From another Sapphire program, with `sap_exec()`.
+
+MAXVIEW shows the program with icon number 1 of its resources, so give every program one: see <<resources-icons>>.
+
+A program finds the files that go with it as any DOS64 program does. Do not put them in `\DOS64\SAPPHIRE`, which is
+DOS64's own: only accessories that the user wants in every menu belong there.

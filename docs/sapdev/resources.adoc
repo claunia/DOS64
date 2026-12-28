@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on resources: what they are, the script, the header of numbers, reading
+// them, languages, and icons.
+
+[[resources]]
+== Resources
+
+A program's _resources_ are what it shows that is not code: its strings, its menus, its dialogs, its pictures and
+its icons. They are kept inside the program's file, apart from its code, so that they can be changed, or translated,
+without touching the code, and so that MAXVIEW can show a program's icon without running it.
+
+=== The Script
+
+Resources are written in a _resource script_, a text file whose name ends in `.SRS`:
+
+[source]
+----
+include::../../tests/sdk/sapsample/sapsample.srs[tag=script]
+----
+
+Each resource has a kind and a number: string table 1, menu 1, dialog 100, icon 1. `sapphire_add_resources()`, in
+the program's CMake project, compiles the script with SRSC and links the result into the program. <<srs>>
+describes every statement.
+
+=== The Header of Numbers
+
+SRSC also writes a header with a name for each number, which the program includes instead of writing the numbers
+again:
+
+[source,c]
+----
+#define SAPP_STR_1 1
+#define SAPP_STR_1_1 1
+#define SAPP_STR_1_2 2
+#define SAPP_MENU_1 1
+#define SAPP_DLG_100 100
+#define SAPP_ICON_1 1
+----
+
+`SAPP_STR_1` is string table 1 and `SAPP_STR_1_2` its string 2. The other prefixes are `SAPP_MENU`, `SAPP_DLG`,
+`SAPP_ICON`, `SAPP_IMG` and `SAPP_DATA`.
+
+=== Reading Resources
+
+[cols="2,3",options="header"]
+|===
+|Function |What it gives
+
+|`sap_resource_string` |A string of a string table.
+|`sap_resource_menu` |A menu bar's tree, from a `MENU`.
+|`sap_resource_dialog` |A dialog's tree, from a `DIALOG`.
+|`sap_resource_image` |An `IMAGE`, as a bitmap to draw.
+|`sap_resource_icon` |An `ICON`, as a bitmap of the size asked for.
+|`sap_resource_font` |A font.
+|`sap_resource_data` |The bytes of any resource, and how many.
+|===
+
+A string or the bytes of a resource are read where they are in the program's file as it was loaded: the pointer is
+good for as long as the program runs, and there is nothing to free. A bitmap or a font is made for the program,
+which frees it when it has done with it.
+
+Each returns `NULL` when the resource is not there. A program should still run then, with a text of its own:
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=string]
+----
+
+=== Keeping Text in the String Table
+
+Put in the string table every text the program shows that is not already in a menu or a dialog: its messages, its
+window titles, the labels of its alerts' buttons. A program whose text is all in its resources is translated by
+translating its script.
+
+A string may hold `printf()` conversions, which the program fills in:
+
+[source,c]
+----
+const char *format = sap_resource_string(sap, SAPP_STR_1, SAPP_STR_1_2);
+
+if(format) snprintf(text, sizeof(text), format, name);
+----
+
+=== Languages
+
+A `LANGUAGE` statement gives the language of the resources that follow it, as a number: `0x0409` for the English of
+the United States, `0x0C0A` for Spanish, `0` for no language in particular. A script may hold the same resource
+several times, once for each language:
+
+[source]
+----
+LANGUAGE 0x0409
+STRINGTABLE 1
+BEGIN
+    1 "Notes"
+END
+
+LANGUAGE 0x0C0A
+STRINGTABLE 1
+BEGIN
+    1 "Notas"
+END
+----
+
+The program asks for string table 1 and gets the one of the user's language, which the host takes from the country
+DOS64 is set up for. When there is none for it, the host gives one of the same language in another country, then
+the one without a language, then the English one, then whichever there is.
+
+[[resources-icons]]
+=== Icons
+
+An `ICON` statement names a picture file, SVG or PNG:
+
+[source]
+----
+ICON 1 "notes.svg"
+----
+
+Icon 1 is the program's own: MAXVIEW shows it for the program's file and for its shortcuts. A program may hold
+others, for its documents or to draw itself.
+
+Draw icons as SVG, 32 by 32, in full colour. An SVG is drawn at whatever size is asked for, so one file serves
+every scale; a PNG is scaled from the size it has.
+
+=== Other Data
+
+`IMAGE` puts a PNG picture in the resources and `DATA` any file at all: a second SVG to draw with `sap_draw_svg()`,
+a table, a text. `sap_resource_data()` gives the bytes:
+
+[source,c]
+----
+size_t      size;
+const void *logo = sap_resource_data(sap, SAP_RESTYPE_DATA, SAPP_DATA_1,
+                                     &size);
+----

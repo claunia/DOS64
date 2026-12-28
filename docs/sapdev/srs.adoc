@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on the .SRS resource script language: its syntax and each statement.
+
+[[srs]]
+== The Resource Script Language
+
+A resource script is a text file, named with the extension `.SRS`, that describes a program's resources. SRSC
+compiles it.
+
+=== Syntax
+
+A script is read line by line, a statement or a part of one on each. A semicolon starts a comment, which runs to
+the end of the line, and empty lines are passed over. Numbers are decimal, or hexadecimal with `0x` before them.
+Text is between double quotes, in UTF-8; within it, `\n` is a new line, `\t` a tab, `\\` a backslash and `\"` a
+double quote.
+
+The statements that hold several lines keep them between `BEGIN` and `END`.
+
+A resource's number is from 1 to 65535. Two resources of one kind and one language do not share a number.
+
+=== LANGUAGE
+
+[source]
+----
+LANGUAGE <id>
+----
+
+Gives the language of the resources that follow, until the next `LANGUAGE`. `<id>` is a language identifier as
+Windows numbers them, such as `0x0409` for the English of the United States, or `0` for no language. Without the
+statement the language is 0.
+
+=== STRINGTABLE
+
+[source]
+----
+STRINGTABLE <number>
+BEGIN
+    <id> "<text>"
+    ...
+END
+----
+
+A table of strings. Each line gives a string its number within the table and its text. The numbers need not be in
+order nor without gaps.
+
+=== MENU
+
+[source]
+----
+MENU <number>
+BEGIN
+"<title>"
+    "<item>",<command>
+    SEPARATOR
+    "<item>",<command>
+"<title>"
+    "<item>",<command>
+END
+----
+
+A menu bar. A line that starts at the margin is the title of a menu; an indented line is an item of the menu of
+the title before it, with the command the program gets when it is chosen; `SEPARATOR` is a line across the menu.
+In a title or an item, `&` comes before the underlined letter.
+
+=== DIALOG
+
+[source]
+----
+DIALOG <number>
+BEGIN
+    BOX <x>,<y>,<w>,<h>[,"<title>"]
+    TEXT <x>,<y>,<w>,<h>,"<text>"[,<value>]
+    FIELD <x>,<y>,<w>,<h>,<max>[,"<label>"][,<flags>]
+    BUTTON <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
+    LIST <x>,<y>,<w>,<h>[,<flags>]
+    FRAME <x>,<y>,<w>,<h>,"<label>"
+END
+----
+
+A dialog: its box first, then its controls, one on each line. Places and sizes are in Sapphire's pixels, and the
+controls' places are counted from the box's top left corner.
+
+[cols="1,4",options="header"]
+|===
+|Statement |What it makes
+
+|`BOX` |The dialog itself: the room, `<w>` by `<h>`, its controls are laid out in, and its title. It is the first
+statement, at 0,0.
+|`TEXT` |A line of text. A width of 0 is as wide as the text. The optional `<value>` is a number by which the
+program finds the text again, to change it.
+|`FIELD` |A field to type in, of `<max>` characters at most. The optional `<label>` is not shown: it names the
+field for the program, which finds it by it when a dialog has several. Put a `TEXT` above the field for the user.
+|`BUTTON` |A push button, with the command the dialog returns when it is chosen.
+|`CHECK` |A check box. Its command names it for the program.
+|`RADIO` |A round button. The first of a group has `RADIO_GROUP`.
+|`LIST` |A list. The program gives it its lines.
+|`FRAME` |A frame with a label, drawn around the controls whose places are inside it.
+|===
+
+`<flags>` is one or more of these names, joined with `|`:
+
+[cols="1,4",options="header"]
+|===
+|Flag |What it says
+
+|`SELECTABLE` |The user can go to the control and choose it.
+|`DEFAULT` |The button kbd:[Enter] presses.
+|`EXIT` |Choosing it ends the dialog.
+|`EDITABLE` |Its text can be typed.
+|`RADIO_GROUP` |The first round button of a group.
+|`HIDDEN` |Not shown.
+|`FOCUS_FIRST` |The control the dialog starts on.
+|===
+
+Without flags, a `FIELD` is `SELECTABLE|EDITABLE`, and a `BUTTON`, a `CHECK`, a `RADIO` and a `LIST` are
+`SELECTABLE`. Flags that are given replace these, so a button that ends the dialog is written
+`SELECTABLE|EXIT`.
+
+The flags the script has no name for, such as the one that makes a button a tab, are set by the program on the
+tree, after loading it.
+
+=== ICON
+
+[source]
+----
+ICON <number> "<file>"
+----
+
+An icon, from an SVG or a PNG file. Icon 1 is the program's own.
+
+=== IMAGE
+
+[source]
+----
+IMAGE <number> "<file>"
+----
+
+A picture, from a PNG file.
+
+=== DATA
+
+[source]
+----
+DATA <number> "<file>"
+----
+
+The bytes of any file, as they are.
+
+The files of `ICON`, `IMAGE` and `DATA` are looked for from the directory SRSC is run in, which
+`sapphire_add_resources()` makes the script's own.

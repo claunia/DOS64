@@ -1,0 +1,663 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the drawing functions: the surface, the draw target, shapes, patterns, bitmaps, pictures, saving the screen, rectangles and the pointer.
+
+== Drawing Functions
+
+These functions draw on the screen. Positions are in Sapphire's pixels, from the screen's top left corner, and a
+colour is a `sap_colour` of red, green, blue and alpha. `s` is the surface `sap_draw_screen` gives.
+
+[.function]
+=== sap_draw_screen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_surface *sap_draw_screen(sap_handle *h);
+----
+
+Description::
+The `sap_draw_screen` function gives the screen's surface, which the drawing functions take.
+
+Returns::
+The surface.
+
+See Also::
+`sap_draw_set_window`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_set_window, sap_draw_clear_window
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_set_window(sap_handle *h, sap_window *w);
+void sap_draw_clear_window(sap_handle *h);
+----
+
+Description::
++
+--
+The `sap_draw_set_window` function makes the window `w` the target of what the program draws next: everything is
+kept inside the window's content, whatever the program draws and wherever. The program still gives positions on the
+screen. The `sap_draw_clear_window` function ends that.
+
+A program draws a window's content between the two, and calls `sap_draw_flush` before the second.
+--
+
+See Also::
+`sap_draw_flush`, `sap_window_content`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_flush
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_flush(sap_handle *h, sap_rect r);
+----
+
+Description::
++
+--
+The `sap_draw_flush` function tells the host that the program has finished drawing the rectangle `r` of the screen.
+The host shows it, and draws back what the windows in front of the target window cover: their frames itself, and
+their contents by sending their programs `SAP_EVENT_REDRAW`.
+
+Nothing a program draws is sure to be seen before it calls this function.
+--
+
+See Also::
+`sap_draw_set_window`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_clip, sap_draw_unclip
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_clip(sap_handle *h, sap_surface *s, sap_rect r);
+void sap_draw_unclip(sap_handle *h, sap_surface *s);
+----
+
+Description::
+The `sap_draw_clip` function keeps what is drawn on the surface `s` inside the rectangle `r`, until
+`sap_draw_unclip`, which gives the whole surface back.
+
+See Also::
+`sap_draw_set_window`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_pixel, sap_draw_get_pixel
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_pixel(sap_handle *h, sap_surface *s, int x, int y,
+                    sap_colour colour);
+sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y);
+----
+
+Description::
+The `sap_draw_pixel` function draws the pixel at `x`, `y` in `colour`. The `sap_draw_get_pixel` function gives the
+colour of the pixel there.
+
+Returns::
+`sap_draw_get_pixel` returns the pixel's colour.
+
+See Also::
+`sap_draw_fill`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_fill
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_fill(sap_handle *h, sap_surface *s, sap_rect r,
+                   sap_colour colour);
+----
+
+Description::
+The `sap_draw_fill` function fills the rectangle `r` with `colour`. A colour whose alpha is less than 255 lets what
+was there show through.
+
+See Also::
+`sap_draw_pattern_fill`, `sap_draw_frame`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_hline, sap_draw_vline, sap_draw_dotted_hline
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_hline(sap_handle *h, sap_surface *s, int x, int y, int w,
+                    sap_colour colour);
+void sap_draw_vline(sap_handle *h, sap_surface *s, int x, int y, int height,
+                    sap_colour colour);
+void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y,
+                           int w, sap_colour colour);
+----
+
+Description::
+The `sap_draw_hline` function draws a line `w` pixels long across from `x`, `y`, and `sap_draw_vline` one `height`
+pixels long down from there. The `sap_draw_dotted_hline` function draws every other pixel of a line across, as menus
+separate their items.
+
+See Also::
+`sap_draw_line`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_line
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1,
+                   int y1, sap_colour colour);
+----
+
+Description::
+The `sap_draw_line` function draws a line from `x0`, `y0` to `x1`, `y1`.
+
+See Also::
+`sap_draw_polyline`, `sap_draw_hline`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_frame
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_frame(sap_handle *h, sap_surface *s, sap_rect r,
+                    int thickness, sap_colour colour);
+----
+
+Description::
+The `sap_draw_frame` function draws the outline of the rectangle `r`, `thickness` pixels thick, inside it.
+
+See Also::
+`sap_draw_fill`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_round_box
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r,
+                        int radius, sap_colour colour);
+----
+
+Description::
+The `sap_draw_round_box` function fills the rectangle `r` with `colour`, its corners rounded with the radius
+`radius`.
+
+See Also::
+`sap_draw_fill`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_circle, sap_draw_disc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_circle(sap_handle *h, sap_surface *s, int cx, int cy, int r,
+                     sap_colour colour);
+void sap_draw_disc(sap_handle *h, sap_surface *s, int cx, int cy, int r,
+                   sap_colour colour);
+----
+
+Description::
+The `sap_draw_circle` function draws a circle of radius `r` around `cx`, `cy`, and `sap_draw_disc` a filled one.
+
+See Also::
+`sap_draw_ellipse`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_ellipse
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_ellipse(sap_handle *h, sap_surface *s, sap_rect r,
+                      sap_colour colour);
+----
+
+Description::
+The `sap_draw_ellipse` function draws the ellipse that fits in the rectangle `r`.
+
+See Also::
+`sap_draw_circle`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_polygon, sap_draw_polyline
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_polygon(sap_handle *h, sap_surface *s,
+                      const sap_point *points, int count,
+                      sap_colour colour);
+void sap_draw_polyline(sap_handle *h, sap_surface *s,
+                       const sap_point *points, int count,
+                       sap_colour colour);
+----
+
+Description::
+The `sap_draw_polygon` function fills the polygon whose corners are the `count` points at `points`. The
+`sap_draw_polyline` function draws lines from each of the points to the next.
+
+See Also::
+`sap_draw_line`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_invert
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_invert(sap_handle *h, sap_surface *s, sap_rect r);
+----
+
+Description::
+The `sap_draw_invert` function inverts the colours of the rectangle `r`. Doing it twice gives them back, which makes
+it a way to mark something for a moment.
+
+See Also::
+`sap_draw_save`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_pattern_fill, sap_draw_pattern_fill_over
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r,
+                           const sap_pattern *pattern,
+                           sap_colour foreground, sap_colour background);
+void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r,
+                                const sap_pattern *pattern,
+                                sap_colour foreground);
+----
+
+Description::
++
+--
+The `sap_draw_pattern_fill` function fills the rectangle `r` with `pattern`, eight pixels square and repeated: its
+set pixels in `foreground` and the others in `background`. The `sap_draw_pattern_fill_over` function draws only the
+set pixels, in `foreground`, and leaves the others as they were.
+
+A pattern is lined up with the surface, not with the rectangle, so that two fills that touch meet without a seam.
+--
+
+See Also::
+`sap_draw_fill`, `sap_theme_get`
+
+Example::
++
+[source,c]
+----
+const sap_theme *theme = sap_theme_get(sap);
+
+sap_draw_pattern_fill(sap, screen, r, &theme->face_pattern, theme->face_fg,
+                      theme->face_bg);
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_copy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y,
+                   sap_surface *from, sap_rect r);
+----
+
+Description::
+The `sap_draw_copy` function copies the rectangle `r` of the surface `from` to `x`, `y` of the surface `to`. The two
+may be the same surface and the rectangles may overlap, which scrolls a part of the screen.
+
+See Also::
+`sap_draw_save`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_save, sap_draw_restore, sap_draw_save_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r);
+void sap_draw_restore(sap_handle *h, sap_surface *s, sap_save *save,
+                      sap_rect r);
+void sap_draw_save_free(sap_handle *h, sap_save *save);
+----
+
+Description::
++
+--
+The `sap_draw_save` function keeps the pixels of the rectangle `r` of the surface. The `sap_draw_restore` function
+puts them back at `r`, and `sap_draw_save_free` frees what was kept.
+
+They are for what a program draws over its content for a moment and takes away again.
+--
+
+Returns::
+`sap_draw_save` returns what it kept, or `NULL` when there is no memory.
+
+See Also::
+`sap_draw_copy`, `sap_draw_invert`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_bitmap_new, sap_draw_bitmap_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height);
+void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b);
+----
+
+Description::
+The `sap_draw_bitmap_new` function makes a bitmap of `w` by `height` pixels that is not on the screen. The
+`sap_draw_bitmap_free` function frees a bitmap: one made by this function, by `sap_draw_bitmap_upload`, or by
+`sap_resource_image` or `sap_resource_icon`.
+
+Returns::
+`sap_draw_bitmap_new` returns the bitmap, or `NULL` when there is no memory.
+
+See Also::
+`sap_draw_bitmap_upload`, `sap_resource_image`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_bitmap_upload, sap_draw_bitmap_draw
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b);
+void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b,
+                          int x, int y, sap_colour foreground,
+                          sap_colour background);
+----
+
+Description::
++
+--
+The `sap_draw_bitmap_upload` function gives the host the picture of one colour `b`: `width` by `height` pixels, a
+bit a pixel, a row starting at a byte and its left pixel in bit 7, with `mask` saying which pixels are drawn at all
+and `image` which of those take the foreground. The host copies it.
+
+The `sap_draw_bitmap_draw` function draws a bitmap with its top left corner at `x`, `y`. For one uploaded this way,
+the pixels of the image are drawn in `foreground` and the others of the mask in `background`; a bitmap in colour,
+from the resources, is drawn in its own colours.
+--
+
+Returns::
+`sap_draw_bitmap_upload` returns the bitmap, or `NULL`.
+
+See Also::
+`sap_draw_bitmap_free`, `sap_resource_icon`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_svg
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data,
+                 int svg_size, int x, int y, int width, int height);
+----
+
+Description::
+The `sap_draw_svg` function draws the SVG picture in the `svg_size` bytes at `svg_data`, with its top left corner at
+`x`, `y`, scaled to `width` by `height` pixels. The picture is drawn anew at that size, so it is as sharp large as
+small.
+
+Returns::
+0 when the picture was drawn, and -1 when it is not an SVG the host can draw.
+
+See Also::
+`sap_draw_png`, `sap_resource_data`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_png
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_draw_png(sap_handle *h, sap_surface *s,
+                 const unsigned char *png_data, int png_size, int x, int y,
+                 int width, int height);
+----
+
+Description::
+The `sap_draw_png` function draws the PNG picture in the `png_size` bytes at `png_data`, with its top left corner at
+`x`, `y`, scaled to `width` by `height` pixels.
+
+Returns::
+0 when the picture was drawn, and -1 when it is not a PNG the host can read.
+
+See Also::
+`sap_draw_svg`, `sap_resource_image`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_rect_intersect, sap_rect_contains
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_rect sap_rect_intersect(sap_rect a, sap_rect b);
+bool sap_rect_contains(sap_rect r, int x, int y);
+----
+
+Description::
++
+--
+The `sap_rect_intersect` function gives the part that the rectangles `a` and `b` have in common. The
+`sap_rect_contains` function tells whether the point `x`, `y` is in the rectangle `r`.
+
+Neither needs the host: they take no handle.
+--
+
+Returns::
+`sap_rect_intersect` returns the common rectangle, whose width or height is 0 when the two do not meet.
+`sap_rect_contains` returns true when the point is inside.
+
+See Also::
+`sap_window_content`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_pointer_shape
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_pointer_shape(sap_handle *h, int shape);
+----
+
+Description::
+The `sap_pointer_shape` function changes the mouse pointer to one of Sapphire's shapes: `SAP_POINTER_ARROW`,
+`SAP_POINTER_HAND`, `SAP_POINTER_FORBIDDEN`, `SAP_POINTER_STOP` or `SAP_POINTER_SIZE_H`. The change shows at once
+and lasts until the next call, or until the program ends, when the arrow comes back.
+
+See Also::
+`sap_pointer_custom`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_pointer_custom
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_pointer_custom(sap_handle *h, int hot_x, int hot_y,
+                        const uint16_t masks[32]);
+----
+
+Description::
+The `sap_pointer_custom` function changes the mouse pointer to one of the program's own, sixteen pixels square.
+`masks` is 32 words: sixteen rows of the screen mask, then sixteen of the cursor mask, as a DOS mouse driver takes
+them. `hot_x`, `hot_y`, each from 0 to 15, is the pixel of the pointer that points. The host copies the masks.
+
+See Also::
+`sap_pointer_shape`
+
+Systems::
+DOS64

@@ -14,7 +14,8 @@ project(sapsample LANGUAGES C)
 
 add_executable(sapsample sapsample.c)
 dos64_sapphire_app(sapsample)
-sapphire_add_resources(sapsample "${CMAKE_CURRENT_SOURCE_DIR}/sapsample.srs")
+sapphire_add_resources(sapsample
+                       "${CMAKE_CURRENT_SOURCE_DIR}/sapsample.srs")
 target_compile_options(sapsample PRIVATE -Wall -Wextra)
 set_target_properties(sapsample PROPERTIES OUTPUT_NAME SAPSAMPL C_STANDARD 17)
 # end::build[]

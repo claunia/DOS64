@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the functions that start and end a Sapphire program, start others, and tell about the desktop.
+
+== Program Functions
+
+These functions connect a program to Sapphire, start other programs, and tell about the desktop the programs share.
+
+[.function]
+=== sap_init
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_handle *sap_init(const sap_host_api *api);
+----
+
+Description::
++
+--
+The `sap_init` function connects the program to the host. `api` is the table of functions the host passed to the
+program's `app_main()`. The handle it returns is the first argument of every other function of the bindings.
+
+A program calls it once, first of all.
+--
+
+Returns::
+The handle, or `NULL` when `api` is `NULL`, which is the case only when the program was not started by Sapphire.
+
+See Also::
+`sap_exit`
+
+Example::
++
+[source,c]
+----
+int app_main(const sap_host_api *api)
+{
+    sap_handle *sap = sap_init(api);
+
+    if(!sap) return 1;
+
+    sap_dialog_alert(sap, SAP_ICON_NOTE, "Hello, World!", "&OK", 0);
+    sap_exit(sap);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_exit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_exit(sap_handle *h);
+----
+
+Description::
+The `sap_exit` function gives the handle `h` back. The program calls it last, after destroying its windows, and uses
+the handle no more.
+
+See Also::
+`sap_init`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_exec
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_exec(sap_handle *h, const char *path);
+----
+
+Description::
+The `sap_exec` function starts the Sapphire program in the file `path`, a `.APP` or a `.ACC`. A path without a drive
+or a directory is looked for in Sapphire's own directory. The program started runs beside the caller, in windows of
+its own, and the caller goes on at once: nothing waits for the other to end.
+
+Returns::
+0 when the program was started, and -1 when its file could not be loaded.
+
+See Also::
+`sap_exec_wait`, `sap_exec_dos`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_exec_wait
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_exec_wait(sap_handle *h, const char *path);
+----
+
+Description::
+The `sap_exec_wait` function starts the Sapphire program in the file `path`, as `sap_exec` does, and returns when
+that program has ended. Meanwhile the caller gets no events; the keys and the mouse go to the program started.
+
+Returns::
+0 when the program ran, and -1 when its file could not be loaded.
+
+See Also::
+`sap_exec`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_exec_dos
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int64_t sap_exec_dos(sap_handle *h, const char *path,
+                     const char *command_line, const char *prompt);
+----
+
+Description::
++
+--
+The `sap_exec_dos` function runs a program that is not Sapphire's, one of DOS64's commands or a DOS program, and
+returns when it has ended. `path` is the program's file and `command_line` what follows its name on the command
+line. To run a command of COMMAND.COM or a batch program, `path` is COMMAND.COM and `command_line` starts with `/C`.
+
+The program has the whole display, in text mode, and the keyboard as the command prompt has it. When it ends,
+`prompt` is written and a key waited for, so that what the program wrote can be read; with `NULL`, nothing is
+written or waited for. Sapphire's screen then comes back, and every program gets `SAP_EVENT_REDRAW`.
+
+No Sapphire program runs while the program does.
+--
+
+Returns::
+The program's exit code, or a negated `DOS64_E_` error when it could not be run; -1 when `path` is `NULL`.
+
+See Also::
+`sap_exec`, `sap_desktop_redraw`
+
+Example::
++
+[source,c]
+----
+sap_exec_dos(sap, "C:\\COMMAND.COM", "/C DIR /P",
+             "Press any key to go back");
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_desktop_rect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_rect sap_desktop_rect(sap_handle *h);
+----
+
+Description::
+The `sap_desktop_rect` function gives the desktop's rectangle, in Sapphire's pixels: the screen below the menu bar,
+which is where windows belong and what a maximized window fills. Its width is the screen's.
+
+Returns::
+The rectangle.
+
+See Also::
+`sap_window_create`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_desktop_redraw
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_desktop_redraw(sap_handle *h);
+----
+
+Description::
+The `sap_desktop_redraw` function has the host draw everything again: the desktop, the menu bar and the windows'
+frames, with `SAP_EVENT_REDRAW` to every program for the contents. It is for a program that knows the screen was
+drawn over from outside Sapphire. `sap_exec_dos` does it by itself.
+
+See Also::
+`sap_exec_dos`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_menu_set_hover
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_menu_set_hover(sap_handle *h, bool on);
+----
+
+Description::
++
+--
+The `sap_menu_set_hover` function says how the menus of every program drop down: with `on`, as the pointer passes
+over a title; without, only when a title is clicked, which is how they are until the function is called. The setting
+is one for all of Sapphire and lasts until the next call.
+
+It is for the desktop, which sets it from the user's preferences. Other programs leave it alone.
+--
+
+See Also::
+`sap_menu_bar_set`
+
+Systems::
+DOS64

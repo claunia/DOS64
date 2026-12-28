@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide and Reference, made into SAPDEV.pdf: the programmer's guide to Sapphire, DOS64's
+// library for graphical programs, a sample program built step by step, the .SRS resource script language and its
+// tools, and the reference of the bindings of <sapphire/sapphire.h>, each function in an entry of its own.
+
+= DOS64 Sapphire Developer's Guide and Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:partnums:
+:part-signifier: Part
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+:imagesdir: images
+
+[preface]
+== Preface
+
+This book describes how programs are written for Sapphire, the graphical environment of DOS64: what a Sapphire
+program is, how it is built with the DOS64 SDK and CMake, on another computer or on DOS64 itself, how it opens
+windows and draws in them, how it gives itself menus and dialogs, and how it keeps them in resources. Its first
+part is the programmer's guide. The second builds a sample program step by step. The third describes the resource
+script language and the tools that go with it, and the fourth is the reference: each function of
+`<sapphire/sapphire.h>` and the headers beside it, in an entry of its own.
+
+It is written for programmers who know C and have the DOS64 SDK installed. It does not teach C, nor the SDK: the
+DOS64 SDK Reference tells how the SDK is installed and how any program for DOS64 is built, and this book says only
+what a Sapphire program adds. The DOS64 Sapphire User's Guide tells how Sapphire is used, which a programmer should
+know before writing for it.
+
+Names that a program or a user types are written in Courier: `sap_window_create()`, `SAPPHIRE.EXE`, `SRSC`. In the
+synopsis of a command or of a statement, what is in brackets may be left out, and what is in angle brackets or in
+italics is replaced by the program's own name or value.
+
+= Programmer's Guide
+
+include::introduction.adoc[]
+
+include::building.adoc[]
+
+include::structure.adoc[]
+
+include::windows.adoc[]
+
+include::drawing.adoc[]
+
+include::menus.adoc[]
+
+include::dialogs.adoc[]
+
+include::resources.adoc[]
+
+include::services.adoc[]
+
+include::guidelines.adoc[]
+
+= A Sample Program
+
+include::sample.adoc[]
+
+= Resource Scripts and Tools
+
+include::srs.adoc[]
+
+include::srsc.adoc[]
+
+include::rsc2srs.adoc[]
+
+include::formats.adoc[]
+
+= Library Reference
+
+include::reference.adoc[]
+
+include::ref-program.adoc[]
+
+include::ref-events.adoc[]
+
+include::ref-windows.adoc[]
+
+include::ref-drawing.adoc[]
+
+include::ref-text.adoc[]
+
+include::ref-controls.adoc[]
+
+include::ref-resources.adoc[]
+
+include::ref-services.adoc[]

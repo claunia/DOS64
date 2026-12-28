@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on a program's structure: the handle, the event loop, each kind of event,
+// keys, the mouse, timers, and ending.
+
+[[structure]]
+== The Structure of a Program
+
+Every Sapphire program has the same shape: it connects to the host, sets itself up, then waits for events and
+answers them until it is told to end.
+
+=== Starting and Ending
+
+`app_main()` is where the program starts. Its argument is the host's table of functions, which the program hands to
+`sap_init()` and never uses itself:
+
+[source,c]
+----
+int app_main(const sap_host_api *api)
+{
+    sap_handle *sap = sap_init(api);
+
+    if(!sap) return 1;
+
+    /* Set up: the menu bar, the windows. */
+    /* The event loop. */
+
+    sap_exit(sap);
+    return 0;
+}
+----
+
+`sap_init()` returns `NULL` only when the table is missing, which a program started by Sapphire never sees. The
+handle it returns is the first argument of every other function of the bindings.
+
+When `app_main()` returns, the program has ended. The host takes away what it left on the screen and frees what it
+held for it; a tidy program destroys its windows and calls `sap_exit()` first. The value returned is the program's
+exit code.
+
+=== The Event Loop
+
+`sap_event_wait()` waits for the next event and describes it in a `sap_event`. It is also where the other programs
+get their turn: a program that does not call it stops them all.
+
+[source,c]
+----
+bool running = true;
+
+while(running)
+{
+    sap_event e;
+
+    sap_event_wait(sap, &e, 250);
+
+    switch(e.kind)
+    {
+        case SAP_EVENT_KEY:    /* A key was pressed. */          break;
+        case SAP_EVENT_MENU:   /* A menu's command was chosen. */ break;
+        case SAP_EVENT_REDRAW: /* A window is to be drawn. */     break;
+        case SAP_EVENT_CLOSED: running = false;                   break;
+        default:                                                  break;
+    }
+}
+----
+
+The last argument is how long to wait, in milliseconds. When nothing happens in that time, the event's kind is
+`SAP_EVENT_NONE`: a program with nothing to do then simply waits again.
+
+Work that takes long is done in pieces, one each time around the loop, so that the program still answers its
+events and the others still run.
+
+=== The Events
+
+The `kind` of a `sap_event` says what happened, and which of its other members mean something:
+
+[cols="2,3,3",options="header"]
+|===
+|Kind |When |What the event holds
+
+|`SAP_EVENT_NONE` |Nothing happened in the time given. |Nothing.
+|`SAP_EVENT_KEY` |A key was pressed while a window of the program was the active one. |`key`, `modifiers`.
+|`SAP_EVENT_MOUSE` |The mouse moved, or a button went down or up, over a window of the program. |`window`, `x`,
+`y`, `buttons`, `modifiers`.
+|`SAP_EVENT_ENTER` |The pointer came over a window of the program. |`window`, `x`, `y`.
+|`SAP_EVENT_LEAVE` |The pointer left it. |`window`, `x`, `y`.
+|`SAP_EVENT_TIMER` |A timer the program set went off. |`timer_id`.
+|`SAP_EVENT_REDRAW` |What the program's windows show has to be drawn again. |Nothing: draw every window.
+|`SAP_EVENT_TOPPED` |A window became the active one. |`window`, `rect`.
+|`SAP_EVENT_CLOSED` |The user asked for a window to be closed. |`window`, `rect`.
+|`SAP_EVENT_MOVED` |A window was moved. |`window`, `rect`.
+|`SAP_EVENT_SIZED` |A window's size changed. |`window`, `rect`.
+|`SAP_EVENT_SCROLLED` |A window's scroll bar was used. |`window`; `rect.x` the part of the bar, `rect.y` the new
+first line.
+|`SAP_EVENT_MENU` |A command of the program's menu bar was chosen. |`command`.
+|`SAP_EVENT_MESSAGE` |Another program sent a message. |`window`, `data`, `data_size`.
+|===
+
+In the events of a window, `rect` is the window's rectangle on the desktop after the event. A program keeps it, as
+it needs it to draw: see <<windows>>.
+
+The host has done its part before the event arrives. The window has moved, the frame is drawn, the scroll bar's
+slider is where the user left it; the program only does what is its own.
+
+`SAP_EVENT_CLOSED` is a request. The window stays until the program destroys it, so a program may first ask whether
+to save what it holds.
+
+=== Keys
+
+`key` holds the key as the PC's BIOS gives it: the key's scan code in its high byte and its character in the low
+one, which is 0 for a key that has none.
+
+[source,c]
+----
+case SAP_EVENT_KEY:
+    if((e.key & 0xFF) == 'q')
+        running = false;      /* The letter q. */
+    else if(e.key == 0x4800)
+        line_up();            /* The Up arrow. */
+    else if(e.key == 0x3F00)
+        refresh();            /* F5. */
+
+    break;
+----
+
+`modifiers` has `SAP_MOD_SHIFT`, `SAP_MOD_CTRL` and `SAP_MOD_ALT` for the keys held down with it.
+
+Some keys never reach a program, because they are the host's: kbd:[Alt] with a letter of the menu bar, kbd:[F1] and
+kbd:[F10], which open the menus; kbd:[F11] and kbd:[F12], which open the Clock and the Calculator; and kbd:[Alt+F4],
+kbd:[Alt+F5] and kbd:[Alt] with the arrow keys, which work on the active window and come to the program as the
+window's events.
+
+=== The Mouse
+
+In `SAP_EVENT_MOUSE`, `x` and `y` are where the pointer is on the desktop, in Sapphire's pixels, and `buttons` which
+buttons are down: `SAP_MOUSE_LEFT`, `SAP_MOUSE_RIGHT`, `SAP_MOUSE_MIDDLE`. `window` is the window under the
+pointer.
+
+The host sends the state, not the change. A program that wants presses and releases keeps the buttons of the event
+before and compares:
+
+[source,c]
+----
+case SAP_EVENT_MOUSE:
+{
+    bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+    if(down && !was_down && e.window == window) pressed(e.x, e.y);
+
+    was_down = down;
+    break;
+}
+----
+
+A double click is two presses close in time and in place. The program measures the time with `dos64_ticks()`, of
+`<dos64.h>`.
+
+The presses on a window's frame, its title bar, its boxes and its scroll bars are the host's. A program sees only
+those in its windows' contents.
+
+=== Timers
+
+`sap_event_timer()` sets a timer that sends `SAP_EVENT_TIMER` again and again, at the interval given in
+milliseconds. A program names its timers with numbers of its own, and stops one by setting it to 0:
+
+[source,c]
+----
+sap_event_timer(sap, 1, 1000);  /* Timer 1, each second. */
+...
+case SAP_EVENT_TIMER:
+    if(e.timer_id == 1) draw_clock();
+
+    break;
+...
+sap_event_timer(sap, 1, 0);     /* No more. */
+----
+
+A timer is no more exact than the loop: its event waits its turn among the others.
+
+=== Messages Between Programs
+
+`sap_send_message()` sends bytes to the program that owns a window, which gets them as `SAP_EVENT_MESSAGE` the next
+time it waits. What the bytes mean is between the two programs.

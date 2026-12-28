@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the resource functions: strings, data, menus, dialogs, images, icons and fonts from the program's resources.
+
+== Resource Functions
+
+These functions read the program's own resources, by the numbers its resource script gave them. Each gives the
+resource in the user's language when the program has it in several.
+
+[.function]
+=== sap_resource_string
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+const char *sap_resource_string(sap_handle *h, int table_id, int string_id);
+----
+
+Description::
+The `sap_resource_string` function gives string `string_id` of string table `table_id`. The pointer is into the
+program as it was loaded: it is good for as long as the program runs, and is not freed.
+
+Returns::
+The string, or `NULL` when the table or the string is not there.
+
+See Also::
+`sap_resource_data`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_data
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+const void *sap_resource_data(sap_handle *h, sap_resource_type type,
+                              int number, size_t *size);
+----
+
+Description::
+The `sap_resource_data` function gives the bytes of the resource of type `type` and number `number`, and their count
+in `*size`. `type` is `SAP_RESTYPE_DATA` for a `DATA` statement of the script, and one of the other `SAP_RESTYPE_`
+values for the bytes of a resource of another kind. The pointer is good for as long as the program runs, and is not
+freed.
+
+Returns::
+The bytes, or `NULL` when the resource is not there.
+
+See Also::
+`sap_resource_string`, `sap_draw_svg`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_menu
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_object *sap_resource_menu(sap_handle *h, int menu_id,
+                              sap_object *objects, size_t capacity);
+----
+
+Description::
++
+--
+The `sap_resource_menu` function builds the menu bar of `MENU` resource `menu_id` in the `capacity` objects at
+`objects`. The tree has one box for the bar; under it a selectable box for each title; under each title a box for
+its menu; and in that a selectable text for each item, with the item's command as its `value`, and a box with
+`SAP_OBJ_FLAG_SEPARATOR` for each separator.
+
+The objects have to stay where they are while the bar is in use.
+--
+
+Returns::
+The bar, to give to `sap_menu_bar_set`, or `NULL` when the resource is not there, is damaged, or needs more objects.
+
+See Also::
+`sap_menu_bar_set`, `sap_resource_dialog`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_dialog
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_object *sap_resource_dialog(sap_handle *h, int dialog_id,
+                                sap_object *objects, size_t capacity);
+----
+
+Description::
++
+--
+The `sap_resource_dialog` function builds the dialog of `DIALOG` resource `dialog_id` in the `capacity` objects at
+`objects`: the box first, as the root, then one object for each control, as the root's children, in the script's
+order.
+
+The `value` of a field is the longest text the script allows it; the program replaces it with a pointer to its
+`sap_field` before running the dialog, and points each list at its `sap_list`.
+--
+
+Returns::
+The root, to give to `sap_dialog_run`, or `NULL` when the resource is not there, is damaged, or needs more objects.
+
+See Also::
+`sap_dialog_run`, `sap_resource_menu`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_menu_parse, sap_resource_dialog_parse
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_object *sap_resource_menu_parse(const void *data, size_t size,
+                                    sap_object *objects, size_t capacity);
+sap_object *sap_resource_dialog_parse(const void *data, size_t size,
+                                      sap_object *objects, size_t capacity);
+----
+
+Description::
+The `sap_resource_menu_parse` and `sap_resource_dialog_parse` functions build a menu bar or a dialog, as
+`sap_resource_menu` and `sap_resource_dialog` do, from the `size` bytes at `data`: a resource's data that the
+program already holds, without its header. They need no handle.
+
+Returns::
+The root of the tree, or `NULL` when the data is damaged or needs more objects.
+
+See Also::
+`sap_resource_data`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_image
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_bitmap *sap_resource_image(sap_handle *h, int resource_id);
+----
+
+Description::
+The `sap_resource_image` function loads `IMAGE` resource `resource_id` as a bitmap in colour, which
+`sap_draw_bitmap_draw` draws and `sap_draw_bitmap_free` frees.
+
+Returns::
+The bitmap, or `NULL` when the resource is not there or is not a picture the host can read.
+
+See Also::
+`sap_draw_bitmap_draw`, `sap_resource_icon`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_icon
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_bitmap *sap_resource_icon(sap_handle *h, int icon_id, int width,
+                              int height);
+----
+
+Description::
+The `sap_resource_icon` function loads icon `icon_id` of the program as a bitmap in colour of `width` by `height`
+pixels, which `sap_draw_bitmap_draw` draws and `sap_draw_bitmap_free` frees. An SVG icon is drawn at that size; a
+PNG one is scaled to it.
+
+Returns::
+The bitmap, or `NULL` when the program has no such icon.
+
+See Also::
+`sap_draw_bitmap_draw`, `sap_resource_image`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_resource_font, sap_resource_font_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+sap_font *sap_resource_font(sap_handle *h, int resource_id);
+void sap_resource_font_free(sap_handle *h, sap_font *f);
+----
+
+Description::
+The `sap_resource_font` function loads the TrueType font in resource `resource_id`, at the height of the host's own
+font, for the text functions. The `sap_resource_font_free` function frees it.
+
+Returns::
+`sap_resource_font` returns the font, or `NULL` when the resource is not there or is not a font the host can use.
+
+See Also::
+`sap_draw_text`, `sap_font_upload`
+
+Systems::
+DOS64

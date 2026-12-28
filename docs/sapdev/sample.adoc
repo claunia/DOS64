@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's sample chapter: SAPSAMPL.APP built step by step, from its resource script to its
+// event loop, with its whole source at the end.
+
+[[sample]]
+== Building a Sample Program
+
+This chapter builds a whole program: SAPSAMPL, a window that greets someone and, when asked, shows the time. It is
+small, but it has what every Sapphire program has: an icon, a menu bar and a dialog from its resources, a window it
+draws when it is told to, and a loop of events. Its listings are the program's own files, which are built and run
+with DOS64 itself.
+
+.SAPSAMPL
+image::sample-window.png[]
+
+=== The Project
+
+The program is three files, and a fourth for CMake:
+
+[cols="1,3",options="header"]
+|===
+|File |What it holds
+
+|`sapsample.c` |The program.
+|`sapsample.srs` |Its resources.
+|`sapsample.svg` |Its icon.
+|`CMakeLists.txt` |How it is built.
+|===
+
+[source,cmake]
+----
+include::../../tests/sdk/sapsample/CMakeLists.txt[tag=build]
+----
+
+`dos64_sapphire_app()` makes the executable `SAPSAMPL.APP`, and `sapphire_add_resources()` compiles the script and
+gives the program `sapsample_res.h`. <<building>> tells how to configure and build it, on another computer or on
+DOS64.
+
+=== The Resources
+
+[source]
+----
+include::../../tests/sdk/sapsample/sapsample.srs[tag=script]
+----
+
+The string table has the texts the program shows. The menu bar has two menus: File, and the program's own, Sample.
+The dialog asks for a name in a field, labelled by the text above it, and has a check box; its two buttons end the
+dialog, with 0 for `Cancel` and 1 for `OK`. The icon is a drawing of a window with a gem in it.
+
+The numbers after the items and the controls, 1, 2, 3 and 10, are their commands, which the program names.
+
+=== The Program's Data
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=includes]
+
+include::../../tests/sdk/sapsample/sapsample.c[tag=data]
+----
+
+`<sapphire/sapphire.h>` declares nearly everything; `<sapphire/theme.h>` is for the theme's colours. The program
+keeps its handle, its window and the window's place in variables every function reaches, as most Sapphire programs
+do.
+
+=== Starting
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=main]
+----
+
+`app_main()` connects to Sapphire, sets up the menu bar and opens a window a third of the desktop in size, in its
+middle. `string()` reads the string table, and gives a text of the program's own if the resource is not there:
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=string]
+----
+
+=== The Menu Bar
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=menu]
+----
+
+`sap_resource_menu()` builds the bar's tree from the script into the sixteen objects, which are static because
+Sapphire reads them for as long as the program runs. The last title is marked as the program's own menu, and the
+bar is handed over.
+
+=== The Loop
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=loop]
+----
+
+The loop draws the window when `redraw` says so, then waits for an event:
+
+* A command of the menu opens the dialog, shows the alert about the program, or ends the loop.
+* When the window is moved, sized or topped, the program keeps its new rectangle and draws it again.
+* `SAP_EVENT_REDRAW` asks for the window to be drawn again, as when another window moved away from over it.
+* The timer, which runs only while the clock shows, has the clock drawn again each second.
+* The close box ends the loop.
+
+The program draws in one place only, at the top of the loop, whatever the reason.
+
+=== Drawing
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=draw]
+----
+
+The content's rectangle is asked for each time and moved to the window's place on the desktop. Between
+`sap_draw_set_window()` and `sap_draw_clear_window()`, everything is kept inside the window: the paper, the
+greeting, which is measured to be centred, a disc whose colour lets the paper show through, and the time.
+`sap_draw_flush()` shows it.
+
+The colours are the theme's, so the window follows the user's choice.
+
+.The clock shown
+image::sample-clock.png[]
+
+=== The Dialog
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=dialog]
+----
+
+`sap_resource_dialog()` builds the tree. The program then walks the controls: the field is pointed at a `sap_field`
+that starts with the name greeted now, and the check box is checked if the clock shows. `sap_dialog_run()` returns
+1 for `OK`; anything else changes nothing. Afterwards the field's text and the check box's state are the user's
+answer, and the timer is set to match.
+
+.The dialog
+image::sample-dialog.png[]
+
+=== Ending
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tag=end]
+----
+
+The window is destroyed and the connection given back before `app_main()` returns.
+
+=== Running It
+
+Build the project, copy `SAPSAMPL.APP` to DOS64 and start it:
+
+----
+C:\>SAPPHIRE C:\WORK\SAPSAMPL.APP
+----
+
+Or open its icon in MAXVIEW, where it shows the icon of its resources. Try it: move the window partly off the
+screen and back, put another window over it, make it small; choose `Greeting` and check the clock; change the
+theme in the Control Panel while it runs. The program redraws itself rightly each time with nothing written for
+any of those cases in particular.
+
+=== The Whole Program
+
+[source,c]
+----
+include::../../tests/sdk/sapsample/sapsample.c[tags=**]
+----

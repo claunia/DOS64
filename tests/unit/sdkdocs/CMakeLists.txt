@@ -51,3 +51,12 @@ set(tui_headers "${PROJECT_SOURCE_DIR}/lib/tui/include/tui")
 target_compile_definitions(tui_reference_tests PRIVATE
     "DOS64_TUI_HEADERS=\"${tui_headers}/tui.h\", \"${tui_headers}/dos64.h\""
     "DOS64_TUI_DOCS=\"${PROJECT_SOURCE_DIR}/docs/tui\"")
+
+# The Sapphire Developer's Guide's reference against <sapphire/sapphire.h> and the headers beside it: every function of
+# the bindings has its entry in docs/sapdev or is listed as pending, and no entry names a function they do not have
+# (D273).
+dos64_add_unit_test(sapphire_reference_tests SOURCES sapphire_reference_tests.cpp)
+set(sapphire_headers "${PROJECT_SOURCE_DIR}/sdk/sapphire/include/sapphire")
+target_compile_definitions(sapphire_reference_tests PRIVATE
+    "DOS64_SAPPHIRE_HEADERS=\"${sapphire_headers}/sapphire.h\", \"${sapphire_headers}/draw.h\", \"${sapphire_headers}/window.h\", \"${sapphire_headers}/control.h\", \"${sapphire_headers}/resource.h\", \"${sapphire_headers}/theme.h\", \"${sapphire_headers}/clipboard.h\", \"${sapphire_headers}/selector.h\""
+    "DOS64_SAPDEV_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sapdev\"")

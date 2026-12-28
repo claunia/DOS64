@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the menu and dialog functions: the menu bar, running a dialog, alerts and the file selector.
+
+== Menu and Dialog Functions
+
+These functions give the host a tree of `sap_object` to show and work: the program's menu bar, or a dialog. The
+chapters on menus and on dialogs describe the trees.
+
+[.function]
+=== sap_menu_bar_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_menu_bar_set(sap_handle *h, const sap_object *tree);
+----
+
+Description::
++
+--
+The `sap_menu_bar_set` function makes the tree whose root is `tree` the program's menu bar. The host shows it at the
+top of the screen while one of the program's windows is the active one, drops its menus down, and sends
+`SAP_EVENT_MENU` with the chosen item's `value` in the event's `command`.
+
+The host reads the tree where it is, each time it draws, until the program sets another or ends: the objects have to
+stay there, and the program may change them, to dim an item for instance.
+--
+
+See Also::
+`sap_resource_menu`, `sap_menu_set_hover`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_dialog_run
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_dialog_run(sap_handle *h, sap_object *tree);
+----
+
+Description::
++
+--
+The `sap_dialog_run` function shows the dialog whose root is `tree` and works it until the user chooses an object
+that has `SAP_OBJ_FLAG_EXIT`, or presses kbd:[Esc]. The root's `w` and `h` are the room its children are laid out in
+and its `text` the title; the host frames it and centres it on the screen.
+
+While the dialog runs, the host edits the `sap_field` of each field and the `sap_list` of each list, and changes the
+`state` of the check boxes and round buttons. The program reads them when the function returns.
+--
+
+Returns::
+The `value` of the object that ended the dialog, or -1 for kbd:[Esc].
+
+See Also::
+`sap_resource_dialog`, `sap_dialog_alert`
+
+Example::
++
+[source,c]
+----
+if(sap_dialog_run(sap, root) == 1) apply(&field);
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_dialog_alert
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_dialog_alert(sap_handle *h, int icon, const char *text,
+                     const char *buttons, int default_button);
+----
+
+Description::
+The `sap_dialog_alert` function shows a message and waits for the user to choose one of its buttons. `icon` is
+`SAP_ICON_NOTE`, `SAP_ICON_READ` or `SAP_ICON_STOP`. `text` is the message, its lines separated by `\n`. `buttons`
+is the labels of the buttons, separated by `|`, each with `&` before its underlined letter. `default_button` is the
+number of the button, from 0, that kbd:[Enter] chooses.
+
+Returns::
+The number of the button chosen, from 0, or -1 for kbd:[Esc].
+
+See Also::
+`sap_dialog_run`
+
+Example::
++
+[source,c]
+----
+int answer = sap_dialog_alert(sap, SAP_ICON_NOTE, "Delete the note?",
+                              "&Cancel|&Delete", 0);
+
+if(answer == 1) delete_note();
+----
+
+Systems::
+DOS64
+
+[.function]
+=== sap_file_selector
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/selector.h>
+int sap_file_selector(sap_handle *h, const char *title, const char *dir,
+                      const char *pattern, char *out_path, int out_size);
+----
+
+Description::
++
+--
+The `sap_file_selector` function shows the host's dialog for choosing a file, titled `title`. It starts in the
+directory `dir`, or in the root of the current drive when `dir` is `NULL`, and lists its directories and those of
+its files that fit `pattern`, a name with wildcards such as `*.TXT`; with `NULL` or an empty pattern it lists every
+file. The user goes into directories, or types a path.
+
+The path of the file chosen is copied to `out_path`, which holds `out_size` bytes.
+--
+
+Returns::
+1 when a file was chosen, and 0 when the user cancelled.
+
+See Also::
+`sap_dialog_run`
+
+Systems::
+DOS64

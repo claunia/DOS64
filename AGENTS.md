@@ -244,6 +244,7 @@ The manuals in `docs/` describe what DOS64 is now, so they change with it, in th
 | Debugging in DOS64             | `docs/debug/`  | DEBUG, the SDK's debugging options or the debug files change       |
 | User's Guide                   | `docs/guide/`  | a program, a setting, a screen or a message it describes changes   |
 | Sapphire User's Guide          | `docs/sapphire/` | Sapphire, MAXVIEW, the accessories or the Control Panel change   |
+| Sapphire Developer's Guide and Reference | `docs/sapdev/` | the Sapphire bindings, the `.SRS` language, SRSC, RSC2SRS or the SDK's CMake functions for Sapphire change |
 
 - A new function in a public header gets its entry in the reference, or a line in the manual's `pending.txt` until it
   has one. The reference tests in `tests/unit/sdkdocs/` fail when a function has neither, or when an entry names one
@@ -255,7 +256,7 @@ The manuals in `docs/` describe what DOS64 is now, so they change with it, in th
 - They follow [docs/style/STYLE.adoc](docs/style/STYLE.adoc), and never cite decision numbers, repository files or
   patches.
 - The manual's target (`manual_sdk`, `manual_clib`, `manual_cpplib`, `manual_ddk`, `manual_tui`, `manual_debug`,
-  `manual_guide` or `manual_sapphire`) builds without warnings.
+  `manual_guide`, `manual_sapphire` or `manual_sapdev`) builds without warnings.
 
 ## Commit Guidelines
 

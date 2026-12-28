@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on the formats: a Sapphire program's image, its resources' section and
+// its icons' section, for those who write tools.
+
+[[formats]]
+== The Formats
+
+A program does not need this chapter: SRSC writes the resources and the bindings read them. It is for those who
+write tools that read or make them.
+
+=== The Program
+
+A `.APP` or `.ACC` file is a PE32+ image for the x86-64, as DOS64's other programs are, whose subsystem is 5341h.
+Its entry point takes the host's table of functions. Its resources are in its `.rsrc` section and its icons in a
+section named `.icon`.
+
+=== The Resources
+
+The `.rsrc` section holds a resource directory as PE defines it, of three levels: the resource's type, its number
+and its language. The types are named:
+
+[cols="1,3",options="header"]
+|===
+|Type |What it holds
+
+|`SAPPTREE` |A tree of objects: a dialog.
+|`SAPPMENU` |A menu bar and its menus.
+|`SAPPSTR` |A table of strings.
+|`SAPPIMG` |A picture, as a PNG file.
+|`SAPPCURS` |A mouse pointer.
+|`SAPPFONT` |A font, as a TrueType file.
+|`SAPPDATA` |Bytes the program reads itself.
+|===
+
+Each resource's data starts with a header of 16 bytes: the four characters `SRES`; the version of the format, 1,
+in 16 bits; the type, as a number, in 16 bits; the size of the data that follows, in 32 bits; and 32 bits kept at
+0. Numbers are little-endian. Text is UTF-8, kept together at the end of the resource, and named by its offset from
+the start of the resource's data, with FFFFFFFFh for no text.
+
+Whoever reads a resource checks every offset, count and size against the resource's size before using it, as the
+host does: a damaged resource is refused, never followed.
+
+=== The Icons
+
+The `.icon` section starts with the four characters `ICON`, the version, 1, in 16 bits, and the number of entries
+in 16 bits. The entries follow, 16 bytes each: the icon's number in 16 bits; the kind of its picture in 16 bits, 1
+for SVG and 2 for PNG; its width and its height in pixels, 16 bits each; then the offset of the picture from the
+start of the section and its size, 32 bits each. The pictures follow the entries, as the files they came from.
+
+Icon 1 is the program's own. Any program may have an `.icon` section, one that is not Sapphire's too: MAXVIEW reads
+it from the file without loading the program.

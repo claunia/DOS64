@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on windows: creating one, its rectangle and its content, drawing in it,
+// its events, scroll bars, the information line, and plain windows.
+
+[[windows]]
+== Windows
+
+A window is a rectangle of the desktop that belongs to a program. The host draws its frame, its title bar with the
+close, maximize, minimize and size boxes, and its scroll bars, and lets the user move, size, minimize and top it.
+The program draws what is inside.
+
+=== Coordinates
+
+Everything in Sapphire is measured in _Sapphire pixels_. On a display with many pixels the host draws each of them
+with several of the display's, by the scale the user chose or the host worked out, so that a program lays itself out
+once and is the same size to the eye on every display. A program never needs the scale.
+
+Positions on the screen count from its top left corner. The _desktop_ is the screen below the menu bar:
+`sap_desktop_rect()` gives its rectangle, which is where windows belong and what a maximized window fills.
+
+=== Creating a Window
+
+[source,c]
+----
+sap_rect desktop = sap_desktop_rect(sap);
+sap_rect place   = {desktop.x + 40, desktop.y + 30, 320, 200};
+
+sap_window *window = sap_window_create(sap, place, "Notes");
+
+if(!window) return 1;
+
+sap_window_show(sap, window, true);
+----
+
+`sap_window_create()` makes a window with its frame at the rectangle given, the title included, and
+`sap_window_show()` puts it on the screen, in front of the others. A program may have several windows.
+
+The program keeps the window's rectangle, as it needs it to draw. The events that change it bring the new one:
+
+[source,c]
+----
+case SAP_EVENT_MOVED:
+case SAP_EVENT_SIZED:
+case SAP_EVENT_TOPPED:
+    if(e.window == window && e.rect.w > 0 && e.rect.h > 0) place = e.rect;
+
+    redraw = true;
+    break;
+----
+
+=== The Content
+
+`sap_window_content()` gives the part of the window that is the program's, inside the frame, the title bar, the
+information line and the scroll bars. It is relative to the window, so the program adds the window's place to draw
+on the desktop:
+
+[source,c]
+----
+sap_rect inside = sap_window_content(sap, window);
+sap_rect area   = {place.x + inside.x, place.y + inside.y,
+                   inside.w, inside.h};
+----
+
+Ask for it each time: it changes when the window is sized, and when the information line or a scroll bar comes or
+goes.
+
+=== Drawing in a Window
+
+A program draws a window in four steps:
+
+[source,c]
+----
+sap_surface *screen = sap_draw_screen(sap);
+
+sap_draw_set_window(sap, window);      /* 1. Draw in this window. */
+sap_draw_fill(sap, screen, area, sap_theme_get(sap)->paper);
+/* 2. Draw the content, in the desktop's coordinates. */
+sap_draw_flush(sap, area);             /* 3. It is done. */
+sap_draw_clear_window(sap);            /* 4. No window any more. */
+----
+
+`sap_draw_set_window()` keeps the drawing inside the window's content, whatever the program draws. Windows in front
+may cover part of it: the program draws as if they were not there, and `sap_draw_flush()` has the host show what
+was drawn and put back what the windows in front cover.
+
+A program draws a window:
+
+* When it first shows it.
+* When `SAP_EVENT_REDRAW` arrives, or the window is moved, sized or topped.
+* When what it shows changes.
+
+It is simplest to keep a flag that says a window needs drawing, set it in each of those cases, and draw at the top
+of the loop, as the sample in this book does.
+
+=== Closing a Window
+
+The close box and kbd:[Alt+F4] send `SAP_EVENT_CLOSED`. The program destroys the window when it is ready to:
+
+[source,c]
+----
+case SAP_EVENT_CLOSED:
+    if(e.window == window && may_close())
+    {
+        sap_window_destroy(sap, window);
+        running = false;
+    }
+
+    break;
+----
+
+A program whose only window is closed ends.
+
+=== Sizes the User Chooses
+
+The user makes a window any size, down to a small one, and maximizes it over the whole desktop. A program does not
+put its window back to a size it likes better: it lays its content out in the room it has, and gives the window
+scroll bars for the rest. `sap_window_zoom()` maximizes a window, or gives it back its own size, as the maximize box
+does.
+
+=== Scroll Bars
+
+A window has a scroll bar when the program says how much there is to scroll:
+
+[source,c]
+----
+sap_scroll lines = {total, visible, first};
+
+sap_window_set_vscroll(sap, window, lines);
+----
+
+`total` is how many lines there are in all, `visible` how many the window shows, and `first` the first one shown.
+The unit is the program's: lines of text, rows of icons, pixels. `sap_window_set_hscroll()` does the same across. A
+`total` of 0 takes the bar away.
+
+The host draws the bar and moves its slider when the user clicks its arrows or its track, or drags the slider, then
+sends `SAP_EVENT_SCROLLED`. In it, `rect.x` is the part of the bar that was used, a `sap_window_part`, which tells
+the vertical bar from the horizontal one, and `rect.y` the new first line:
+
+[source,c]
+----
+case SAP_EVENT_SCROLLED:
+    if(e.rect.x == SAP_PART_UP || e.rect.x == SAP_PART_DOWN ||
+       e.rect.x == SAP_PART_PAGE_UP || e.rect.x == SAP_PART_PAGE_DOWN ||
+       e.rect.x == SAP_PART_VSLIDER)
+        first = e.rect.y;
+
+    redraw = true;
+    break;
+----
+
+Set the bar again whenever the total, the window's size or the first line changes, by the keyboard for instance.
+
+=== The Information Line
+
+`sap_window_set_info()` gives a window a line of text under its title bar, for what a program wants to say about
+what the window shows: how many files, which line. `NULL` or an empty text takes it away.
+
+=== The Title
+
+`sap_window_set_title()` changes the title, when the window comes to show another document.
+
+=== Plain Windows
+
+`sap_window_set_plain()` takes a window's frame, title and bars away: its content is its whole rectangle. With
+`sap_window_lower()`, which puts a window under all the others, a program can draw on the desktop itself, behind
+every window, as MAXVIEW does for its icons. The host never brings a plain window to the front.
+
+Leave the desktop to the desktop: a program that is not one has no use for this.

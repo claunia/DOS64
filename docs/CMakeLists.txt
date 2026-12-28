@@ -21,8 +21,9 @@
 # DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>;
 # RBASIC.pdf the guide and the language reference of Claunia's Rapid BASIC (D334); DEBUG.pdf the book "Debugging in
 # DOS64", on building programs with debugging information and debugging them with DEBUG (D379); SAPPHIRE.pdf the
-# DOS64 Sapphire User's Guide, the book of tasks on Sapphire, MAXVIEW, the accessories and the Control Panel. All but
-# STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
+# DOS64 Sapphire User's Guide, the book of tasks on Sapphire, MAXVIEW, the accessories and the Control Panel; SAPDEV.pdf
+# the DOS64 Sapphire Developer's Guide and Reference, on writing Sapphire programs, with the reference of the bindings.
+# All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -65,5 +66,12 @@ file(GLOB sapphire_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sapph
      "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/images/*.png")
 dos64_add_manual(sapphire SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapphire/SAPPHIRE.adoc" OUTPUT SAPPHIRE.pdf PACKAGE
                  DEPENDS ${sapphire_chapters})
+
+file(GLOB sapdev_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/*.adoc"
+     "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/images/*.png")
+set(sap_sample "${PROJECT_SOURCE_DIR}/tests/sdk/sapsample")
+dos64_add_manual(sapdev SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/SAPDEV.adoc" OUTPUT SAPDEV.pdf PACKAGE
+                 DEPENDS ${sapdev_chapters} "${sap_sample}/sapsample.c" "${sap_sample}/sapsample.srs"
+                         "${sap_sample}/CMakeLists.txt")
 
 dos64_add_manuals_target()

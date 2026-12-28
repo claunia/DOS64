@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the theme and clipboard functions.
+
+== Theme and Clipboard Functions
+
+These functions read and set the theme that every Sapphire program is drawn with, declared in `<sapphire/theme.h>`,
+and work the clipboard, declared in `<sapphire/clipboard.h>`.
+
+[.function]
+=== sap_theme_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/theme.h>
+const sap_theme *sap_theme_get(sap_handle *h);
+----
+
+Description::
+The `sap_theme_get` function gives the theme: the colours and patterns in use. The pointer is good for as long as
+the program runs, and what it points to changes when the theme does, so a program reads it each time it draws.
+
+Returns::
+The theme.
+
+See Also::
+`sap_theme_set`, `sap_draw_pattern_fill`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_theme_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/theme.h>
+const char *sap_theme_name(sap_handle *h);
+----
+
+Description::
+The `sap_theme_name` function gives the name of the theme in use: that of one of the themes Sapphire comes with, or
+`Custom`.
+
+Returns::
+The name.
+
+See Also::
+`sap_theme_preset_name`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_theme_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/theme.h>
+bool sap_theme_set(sap_handle *h, const sap_theme *theme, const char *name);
+----
+
+Description::
++
+--
+The `sap_theme_set` function makes `theme` the theme of every Sapphire program, under the name `name`, which is that
+of one of the themes Sapphire comes with, or `Custom`. Every program is asked to draw itself again, and the theme is
+saved, to be the one Sapphire starts with.
+
+It is for a program of settings. Other programs do not change the user's theme.
+--
+
+Returns::
+True when the theme was saved, and false when it could not be; the theme is in use either way.
+
+See Also::
+`sap_theme_get`, `sap_theme_preset`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_theme_preset_count, sap_theme_preset_name, sap_theme_preset
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/theme.h>
+int sap_theme_preset_count(sap_handle *h);
+const char *sap_theme_preset_name(sap_handle *h, int index);
+bool sap_theme_preset(sap_handle *h, int index, sap_theme *theme);
+----
+
+Description::
+These functions tell about the themes Sapphire comes with. The `sap_theme_preset_count` function gives how many
+there are; `sap_theme_preset_name` the name of the one numbered `index`, from 0; and `sap_theme_preset` copies its
+colours and patterns to `theme`.
+
+Returns::
+`sap_theme_preset_name` returns `NULL`, and `sap_theme_preset` false, when there is no theme of that number.
+
+See Also::
+`sap_theme_set`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_clipboard_clear
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/clipboard.h>
+void sap_clipboard_clear(sap_handle *h);
+----
+
+Description::
+The `sap_clipboard_clear` function empties the clipboard. A program that copies calls it first, then offers what it
+copies in each format it can.
+
+See Also::
+`sap_clipboard_offer`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_clipboard_offer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/clipboard.h>
+bool sap_clipboard_offer(sap_handle *h, const char *name, const void *data,
+                         int size);
+----
+
+Description::
+The `sap_clipboard_offer` function puts the `size` bytes at `data` on the clipboard under the format `name`, named
+as a MIME type is, such as `text/plain`. The host copies the bytes. A format already there under that name is
+replaced; another is added. The clipboard holds eight formats, of 64 KB each at most.
+
+Returns::
+True when the format is on the clipboard, and false when the name or the size is not acceptable, the clipboard is
+full, or there is no memory.
+
+See Also::
+`sap_clipboard_clear`, `sap_clipboard_get`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_clipboard_count, sap_clipboard_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/clipboard.h>
+int sap_clipboard_count(sap_handle *h);
+const char *sap_clipboard_name(sap_handle *h, int index);
+----
+
+Description::
+The `sap_clipboard_count` function gives how many formats the clipboard holds, and `sap_clipboard_name` the name of
+the one numbered `index`, from 0, in the order they were offered.
+
+Returns::
+`sap_clipboard_name` returns `NULL` when there is no format of that number.
+
+See Also::
+`sap_clipboard_get`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_clipboard_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/clipboard.h>
+int sap_clipboard_get(sap_handle *h, const char *name, void *buffer,
+                      int size);
+----
+
+Description::
+The `sap_clipboard_get` function gives the size in bytes of what the clipboard holds in the format `name`, and, when
+`buffer` is not `NULL`, copies up to `size` bytes of it there. Capital and small letters in the name are the same. A
+program calls it once with `NULL` to learn the size, then again with a buffer of that size.
+
+Returns::
+The whole size of the format, or 0 when the clipboard does not hold it.
+
+See Also::
+`sap_clipboard_offer`
+
+Example::
++
+[source,c]
+----
+int size = sap_clipboard_get(sap, "text/plain", NULL, 0);
+
+if(size > 0 && size < (int)sizeof(text))
+{
+    sap_clipboard_get(sap, "text/plain", text, size);
+    text[size] = '\0';
+}
+----
+
+Systems::
+DOS64

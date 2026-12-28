@@ -15,7 +15,7 @@ STRINGTABLE 1
 BEGIN
     1 "Sample"
     2 "Hello, %s!"
-    3 "SAPSAMPL, the sample program of the\nSapphire Developer's Guide and Reference."
+    3 "SAPSAMPL, the sample of the Sapphire\nDeveloper's Guide and Reference."
     4 "&OK"
     5 "World"
 END

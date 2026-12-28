@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on drawing: the surface, colours, shapes, patterns, bitmaps and pictures,
+// text and its attributes and fonts, saving the screen, and the pointer.
+
+[[drawing]]
+== Drawing
+
+A program draws with the `sap_draw_` functions, on the screen's _surface_, which `sap_draw_screen()` gives. Each
+takes the handle, the surface, where to draw and a colour.
+
+=== Colours
+
+A colour is a `sap_colour`: red, green, blue and alpha, each from 0 to 255.
+
+[source,c]
+----
+sap_colour orange = {0xFF, 0x80, 0x00, 0xFF};
+sap_colour shade  = {0x00, 0x00, 0x00, 0x60};  /* Black, see-through. */
+----
+
+An alpha of 255 covers what is under it; less lets it show through, the more the smaller it is. `<sapphire/draw.h>`
+names sixteen colours, `SAP_BLACK`, `SAP_WHITE`, `SAP_RED`, `SAP_LIGHT_BLUE` and the others of the PC's palette.
+
+A program that wants to look like the rest does not choose its own colours for its text and its background. It
+takes them from the theme, which the user chose:
+
+[source,c]
+----
+const sap_theme *theme = sap_theme_get(sap);
+
+sap_draw_fill(sap, screen, area, theme->paper);
+sap_draw_text(sap, screen, NULL, x, y, text, strlen(text), theme->text,
+              theme->paper);
+----
+
+<<services-theme>> describes the theme's members.
+
+=== Shapes
+
+[cols="2,3",options="header"]
+|===
+|Function |What it draws
+
+|`sap_draw_pixel` |One pixel.
+|`sap_draw_hline`, `sap_draw_vline` |A line across, or down.
+|`sap_draw_dotted_hline` |A line across of every other pixel.
+|`sap_draw_line` |A line between two points.
+|`sap_draw_polyline` |Lines through a list of points.
+|`sap_draw_frame` |The outline of a rectangle, of a thickness, inside it.
+|`sap_draw_fill` |A filled rectangle.
+|`sap_draw_round_box` |A filled rectangle with rounded corners.
+|`sap_draw_circle`, `sap_draw_disc` |A circle, and a filled one.
+|`sap_draw_ellipse` |An ellipse inside a rectangle.
+|`sap_draw_polygon` |A filled polygon.
+|`sap_draw_invert` |The colours of a rectangle inverted; twice gives them back.
+|===
+
+Lines and curves are drawn at the display's own pixels, so they stay fine at any scale.
+
+=== Patterns
+
+A `sap_pattern` is eight rows of eight pixels, a byte a row. `sap_draw_pattern_fill()` fills a rectangle with it in
+two colours, and `sap_draw_pattern_fill_over()` draws only its set pixels over what is there. Patterns are lined up
+with the screen, so that two fills side by side meet without a seam. `SAP_PATTERN_SOLID` and `SAP_PATTERN_HALF` are
+ready made, and the theme has those of the desktop, the title bars and the rest.
+
+=== Clipping
+
+`sap_draw_clip()` keeps what is drawn inside a rectangle until `sap_draw_unclip()`. `sap_draw_set_window()` already
+clips to a window's content; a program clips further to keep one part of its content, a column of a table for
+instance, from being drawn over by another.
+
+=== Pictures
+
+`sap_draw_svg()` draws an SVG picture, and `sap_draw_png()` a PNG one, from the bytes of the file, at the size
+asked for. The bytes are most often a resource of the program:
+
+[source,c]
+----
+size_t      size;
+const void *svg = sap_resource_data(sap, SAP_RESTYPE_DATA, 1, &size);
+
+if(svg) sap_draw_svg(sap, screen, svg, (int)size, x, y, 48, 48);
+----
+
+An SVG is drawn anew at each size, so it is sharp at all of them. Prefer it for icons and drawings, and PNG for
+photographs.
+
+`sap_resource_image()` and `sap_resource_icon()` give a picture of the resources as a bitmap, which
+`sap_draw_bitmap_draw()` draws faster, again and again.
+
+=== Bitmaps of One Colour
+
+A `sap_1bit_bitmap` is a picture of one colour with a mask, as a mouse pointer or an old icon is.
+`sap_draw_bitmap_upload()` gives it to the host and returns a `sap_bitmap`; `sap_draw_bitmap_draw()` draws it in
+the colours given; `sap_draw_bitmap_free()` frees it.
+
+=== Text
+
+`sap_draw_text()` draws text from its top left corner, in two colours, and returns where it ended across:
+
+[source,c]
+----
+const char *text = "Ready";
+int         w, h;
+
+sap_draw_text_measure(sap, NULL, text, strlen(text), &w, &h);
+sap_draw_text(sap, screen, NULL, area.x + (area.w - w) / 2, area.y + 4,
+              text, strlen(text), theme->text, theme->paper);
+----
+
+The font is a `sap_font`, or `NULL` for the font of the menus and dialogs, which is the right one for nearly
+everything. Text is UTF-8, and its length is given in bytes.
+
+Always measure text with `sap_draw_text_measure()`. A program that counts on a character's width breaks with
+another font.
+
+==== Attributes
+
+`sap_draw_text_ex()` takes a `sap_text_attr` as well, for what plain text does not have:
+
+[cols="1,3",options="header"]
+|===
+|Member |What it gives
+
+|`effects` |`SAP_TEXT_BOLD`, `SAP_TEXT_LIGHT`, `SAP_TEXT_ITALIC`, `SAP_TEXT_UNDERLINED` and `SAP_TEXT_OUTLINED`,
+joined with `\|`.
+|`rotation` |`SAP_TEXT_ROTATE_90`, `SAP_TEXT_ROTATE_180` or `SAP_TEXT_ROTATE_270`: quarter turns clockwise.
+|`alignment` and `box_width` |`SAP_TEXT_ALIGN_LEFT`, `SAP_TEXT_ALIGN_CENTER`, `SAP_TEXT_ALIGN_RIGHT` or
+`SAP_TEXT_JUSTIFY`, within a box that many pixels wide.
+|`encoding` and `codepage` |`SAP_TEXT_ENCODING_UTF8`, or `SAP_TEXT_ENCODING_CODEPAGE` for text in a DOS code page,
+437 unless another is named.
+|===
+
+[source,c]
+----
+sap_text_attr title = {.effects   = SAP_TEXT_BOLD,
+                       .alignment = SAP_TEXT_ALIGN_CENTER,
+                       .box_width = area.w};
+
+sap_draw_text_ex(sap, screen, NULL, area.x, area.y + 4, text, strlen(text),
+                 theme->text, theme->paper, &title);
+----
+
+`sap_draw_text_measure_ex()` measures with the same attributes.
+
+==== Fonts
+
+A program has three sources of fonts:
+
+* `NULL`, the host's font.
+* A TrueType font of its resources, which `sap_resource_font()` loads and `sap_resource_font_free()` frees.
+* A font of its own drawing, of 256 characters eight pixels wide, which `sap_font_upload()` gives to the host and
+`sap_font_free()` frees.
+
+=== Saving and Restoring the Screen
+
+`sap_draw_save()` keeps the pixels of a rectangle and `sap_draw_restore()` puts them back, for what a program draws
+over its content for a moment, as a rubber band while the mouse drags. `sap_draw_save_free()` frees what was kept.
+`sap_draw_copy()` copies a rectangle of the surface to another place, which scrolls a content faster than drawing
+it again.
+
+=== The Pointer
+
+`sap_pointer_shape()` changes the mouse pointer to one of Sapphire's shapes, so that the user sees what a place
+does before pressing:
+
+[cols="1,3",options="header"]
+|===
+|Shape |For
+
+|`SAP_POINTER_ARROW` |Everything else.
+|`SAP_POINTER_HAND` |What can be followed or dragged.
+|`SAP_POINTER_FORBIDDEN` |A place where what is dragged cannot be dropped.
+|`SAP_POINTER_STOP` |Stopping what is going on.
+|`SAP_POINTER_SIZE_H` |A line that can be dragged sideways.
+|===
+
+`sap_pointer_custom()` gives a pointer of the program's own, sixteen pixels square. Put the arrow back when the
+pointer leaves the place: the shape lasts until the next call.

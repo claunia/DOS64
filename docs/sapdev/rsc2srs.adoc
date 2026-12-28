@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on porting from GEM: RSC2SRS, which converts a GEM resource file to a
+// script, and what the port of a GEM program changes.
+
+[[rsc2srs]]
+== Porting from GEM
+
+Sapphire is modelled on GEM: a program written for GEM's AES and VDI has the shape of a Sapphire program, with its
+event loop, its windows, its object trees and its resource file. It is not GEM, and keeps none of GEM's names: a
+GEM program is ported by changing its calls.
+
+=== What Changes
+
+[cols="1,1",options="header"]
+|===
+|In GEM |In Sapphire
+
+|`appl_init()`, `appl_exit()` |`sap_init()`, `sap_exit()`
+|`evnt_multi()` |`sap_event_wait()`, and `sap_event_timer()` for its timer
+|`wind_create()`, `wind_open()`, `wind_close()`, `wind_delete()` |`sap_window_create()`, `sap_window_show()`,
+`sap_window_destroy()`
+|`wind_get()` for the work area |`sap_window_content()`
+|The rectangle list of a redraw |`sap_draw_set_window()` and `sap_draw_flush()`: the host keeps the drawing
+within what is seen
+|`menu_bar()` |`sap_menu_bar_set()`
+|`form_do()`, `form_alert()` |`sap_dialog_run()`, `sap_dialog_alert()`
+|`fsel_input()` |`sap_file_selector()`
+|`rsrc_load()`, `rsrc_gaddr()` |The resources are in the program; `sap_resource_dialog()` and the others
+|An `OBJECT` tree |A `sap_object` tree
+|The VDI's `v_` functions, with a workstation |The `sap_draw_` functions, with the screen's surface
+|Sixteen colours by index |Any colour, as red, green, blue and alpha
+|Character cells and the screen's own pixels |Sapphire's pixels, the same on every display
+|===
+
+Two things have no counterpart because Sapphire does them itself: a program does not draw in pieces along a list
+of rectangles, and does not move, size or top its windows in answer to messages. The host has done it when the
+event arrives.
+
+=== RSC2SRS
+
+RSC2SRS converts a GEM resource file, `.RSC`, into a resource script, so that a program's menus and dialogs need
+not be written again. It runs on the computer the SDK is on. It reads the resource files of GEM for the PC; those
+of the Atari ST, which order their bytes the other way, are refused.
+
+----
+rsc2srs input.rsc --output output.srs [--base number]
+        [--char-w pixels] [--char-h pixels]
+        [--screen-w pixels] [--screen-h pixels]
+----
+
+[cols="1,3",options="header"]
+|===
+|Option |What it gives
+
+|`--output` _file_ |The script to write. It has to be given.
+|`--base` _number_ |The number of the first resource, 1 unless given. The others follow it.
+|`--char-w`, `--char-h` |The size of GEM's character cell in pixels, 8 by 8 unless given. A GEM resource places
+its objects in cells; the script places them in pixels.
+|`--screen-w`, `--screen-h` |The size of GEM's screen in pixels, 640 by 200 unless given.
+|===
+
+==== What Is Converted
+
+* The free strings become a `STRINGTABLE`, GEM's string _i_ as number _i_ + 1.
+* A tree with menu titles becomes a `MENU`, with the items of each title under it. An item made of dashes becomes
+a `SEPARATOR`, and every other gets as its command the number of its object plus 1.
+* Every other tree becomes a `DIALOG`: its root as the `BOX`, at 0,0, then each object at its place in pixels.
+Boxes become `BOX`, texts `TEXT`, buttons `BUTTON` and editable texts `FIELD`.
+* GEM's pictures of one colour are written as PNG files beside the script and named by `IMAGE` statements, and its
+icons as PNG files named by `ICON` statements, with their masks as transparency.
+* The underscore with which GEM for the PC marks a letter becomes Sapphire's `&`.
+
+The script starts with a comment that tells which file it came from and which GEM object became which resource, so
+that each can be traced back. Objects that have no counterpart, such as those a program drew itself, are listed in
+comments and left to the porter, and so are the flags and states of the objects.
+
+==== After Converting
+
+The script is a start, not the end. GEM's dialogs were laid out for another font and another screen, so:
+
+* Look at each dialog on the screen and adjust it to Sapphire's sizes, as <<guidelines>> gives them: the buttons
+72 by 22, at the bottom right.
+* Give the controls their flags: `EXIT` on the buttons that end a dialog, `DEFAULT` on one of them.
+* Replace the converted icons, which have one colour, with drawings in colour.
+* Give the program's own menu its title.

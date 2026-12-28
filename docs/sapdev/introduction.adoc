@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's first chapter: what Sapphire is to a programmer, the host and the bindings, what a
+// program may and may not do, and what the SDK gives.
+
+[[introduction]]
+== Introduction
+
+Sapphire is DOS64's library for graphical programs. It gives a program what GEM's VDI and AES gave theirs: drawing,
+windows, menus, dialogs, events and resources, in an interface of its own. A program written for it shares the
+screen with the others that run, looks like them, and is worked like them.
+
+=== The Host and the Bindings
+
+Sapphire is not linked into its programs. Its drawing, its windows and its controls are in one program,
+`SAPPHIRE.EXE`, the _host_, which owns the screen, the keyboard and the mouse. A Sapphire program holds only the
+_bindings_: a small library, `libsapphire.a`, whose functions pass each call on to the host through a table of
+functions the host gives the program as it starts.
+
+So a program is small, and gains what the host gains: a new theme, a display of another size or a better font
+reach every program without building it again.
+
+The host and its programs share one address space. The host reads a program's menus and dialogs where the program
+keeps them, and a pointer the host gives, to a string or to the theme, is read by the program as its own memory.
+
+=== What a Sapphire Program Is
+
+A Sapphire program is a file named `NAME.APP`. An _accessory_ is a file named `NAME.ACC`: a program like any other,
+but one that Sapphire finds in its own directory as it starts and offers in every program's menu.
+
+Both are images of the same format as DOS64's other programs, marked for Sapphire: COMMAND.COM does not run them,
+and the loader gives them only to the host. They start at `app_main()` instead of `main()`:
+
+[source,c]
+----
+#include <sapphire/sapphire.h>
+
+int app_main(const sap_host_api *api)
+{
+    sap_handle *sap = sap_init(api);
+
+    if(!sap) return 1;
+
+    sap_dialog_alert(sap, SAP_ICON_NOTE, "Hello, World!", "&OK", 0);
+
+    sap_exit(sap);
+    return 0;
+}
+----
+
+`sap_init()` makes the connection to the host from its table, and every other function takes the handle it gives.
+This program shows a message with one button, and ends when the button is pressed.
+
+A user starts it from MAXVIEW, Sapphire's desktop, or at the command prompt with `SAPPHIRE` and its path:
+
+----
+C:\>SAPPHIRE C:\WORK\HELLO.APP
+----
+
+=== Several Programs at Once
+
+Sapphire runs several programs at once, each with its windows, though DOS64 runs one program at a time: the host
+runs each of them in turn, and a program gives the others their turn each time it waits for an event. This has two
+consequences that shape every Sapphire program:
+
+* A program spends its life in a loop that waits for an event, answers it and waits again. A program that computes
+for long without waiting stops every other, the pointer included.
+* A program draws only when it is told to, or when what it shows has changed, and only inside its own windows. The
+host tells it when a window has to be drawn again, because another moved away from over it.
+
+<<structure>> describes the loop and the events.
+
+=== What a Program May Use
+
+A Sapphire program is a DOS64 program in everything else. It uses the C library, `libdos64` and the other libraries
+of the SDK as any program does: it opens files, uses the network, asks the time. Two things differ:
+
+* It has no console. What it writes to `stdout` is not seen while Sapphire draws the screen, and it must not read the
+keyboard or the mouse itself: they come as events.
+* It takes no arguments. `app_main()` gets the host's table and nothing else.
+
+To run a program that is not Sapphire's, a Sapphire program asks the host with `sap_exec_dos()`, which gives that
+program the text screen and takes it back afterwards.
+
+=== What the SDK Gives
+
+The DOS64 SDK holds everything a Sapphire program needs:
+
+[cols="1,3",options="header"]
+|===
+|File |What it is
+
+|`include/sapphire/sapphire.h` |The header of the bindings. It includes `draw.h`, `window.h`, `control.h` and
+`resource.h`, beside it. `theme.h`, `clipboard.h` and `selector.h` are included by the programs that use them.
+|`lib/libsapphire.a` |The bindings, with the code a Sapphire program starts with.
+|`SRSC` |The resource compiler, which makes a program's resources from a script.
+|`dos64_sapphire_app()` and `sapphire_add_resources()` |The CMake functions that make a target a Sapphire program
+and give it its resources.
+|`SAMPLES\SAPHELLO` |A small sample.
+|===
+
+On DOS64 itself they are in `\DEV`, with the rest of the SDK.
+
+The bindings are licensed under the Apache License 2.0 with LLVM Exceptions, as the rest of the SDK's runtime: a
+program that links them may have any license.

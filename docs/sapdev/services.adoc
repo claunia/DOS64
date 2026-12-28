@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on what the host offers besides windows and controls: the theme, the
+// clipboard, other programs, DOS programs, and the menus' way of dropping down.
+
+[[services]]
+== The Theme, the Clipboard and Other Programs
+
+[[services-theme]]
+=== The Theme
+
+The _theme_ is the set of colours and patterns that everything in Sapphire is drawn with. There is one for all
+programs, which the user chooses in the Control Panel. `sap_theme_get()`, of `<sapphire/theme.h>`, gives it:
+
+[cols="2,3",options="header"]
+|===
+|Member |What is drawn with it
+
+|`text`, `paper` |Text, and what it is written on: the content of windows, fields and lists.
+|`mnemonic` |The line under the letters of menus and buttons.
+|`highlight`, `shadow` |The light and the dark edges that raise a button and sink a field.
+|`desktop_pattern`, `desktop_fg`, `desktop_bg` |The desktop.
+|`face_pattern`, `face_fg`, `face_bg` |The face of dialogs and of buttons.
+|`title_pattern`, `title_fg`, `title_bg` |The title bar of the active window.
+|`inactive_pattern`, `inactive_fg`, `inactive_bg` |The title bars of the others.
+|`info_pattern`, `info_fg`, `info_bg` |The information line of a window.
+|`track_pattern`, `track_fg`, `track_bg` |The track of a scroll bar.
+|===
+
+The pointer is good for as long as the program runs, and what it points to changes when the user chooses another
+theme. So read the colours each time you draw, and do not copy them. When the theme changes, the host asks every
+program to draw its windows again, and a program that reads the theme as it draws has nothing else to do.
+
+A program that draws its own controls uses `face_pattern` with `sap_draw_pattern_fill()` for their face and
+`highlight` and `shadow` for their edges, and looks at home in every theme.
+
+`sap_theme_set()`, `sap_theme_preset()` and the functions beside them choose the theme. They are for a program
+whose business is settings, as the Control Panel is: no other program should change the user's colours.
+
+=== The Clipboard
+
+The clipboard holds what the user last copied, for any program to paste. It can hold the same thing in several
+_formats_ at once, so that each program that pastes takes the richest it understands. Formats are named as MIME
+types are: `text/plain`, `text/html`, `image/png`.
+
+To copy, a program empties the clipboard and offers each format it can make:
+
+[source,c]
+----
+#include <sapphire/clipboard.h>
+
+sap_clipboard_clear(sap);
+sap_clipboard_offer(sap, "text/plain", "DOS64", 5);
+sap_clipboard_offer(sap, "text/html", "<b>DOS64</b>", 12);
+----
+
+To paste, it asks for the formats it understands, the one it likes best first. `sap_clipboard_get()` returns the
+size of a format, and copies it when given a buffer:
+
+[source,c]
+----
+int size = sap_clipboard_get(sap, "text/plain", NULL, 0);
+
+if(size > 0)
+{
+    char *text = malloc((size_t)size + 1);
+
+    if(text)
+    {
+        sap_clipboard_get(sap, "text/plain", text, size);
+        text[size] = '\0';
+        paste(text);
+        free(text);
+    }
+}
+----
+
+The clipboard holds eight formats, of 64 KB each at most. It is the host's, so what a program copied stays after
+the program has ended. Always offer `text/plain` when what is copied can be told in text: every program reads it.
+
+`sap_clipboard_count()` and `sap_clipboard_name()` list the formats there are.
+
+=== Starting Other Programs
+
+A Sapphire program starts another with `sap_exec()` and its path. The other runs beside it, in its own windows,
+and the caller goes on at once:
+
+[source,c]
+----
+if(sap_exec(sap, "C:\\DOS64\\SAPPHIRE\\CPANEL.APP") < 0)
+    sap_dialog_alert(sap, SAP_ICON_STOP,
+                     "The Control Panel cannot be started.", "&OK", 0);
+----
+
+A name without a drive or a directory is looked for in Sapphire's own directory. `sap_exec_wait()` starts a program
+the same way and returns only when it has ended.
+
+=== Running DOS Programs
+
+Programs that are not Sapphire's, DOS64's commands and DOS programs, need the text screen and the keyboard as the
+command prompt has them. `sap_exec_dos()` gives them both, runs the program, and brings Sapphire back when it ends:
+
+[source,c]
+----
+int64_t code = sap_exec_dos(sap, "C:\\COMMAND.COM", "/C DIR C:\\ /P",
+                            "Press any key to go back");
+----
+
+The first argument is the program and the second its command line; to run a command of COMMAND.COM or a batch
+program, run COMMAND.COM with `/C`. The last is a line to show when the program ends, until a key is pressed, so
+that the user can read what it wrote; with `NULL`, Sapphire comes back at once. It returns the program's exit code.
+
+Every Sapphire program waits while the DOS program runs, and is asked to draw its windows again afterwards.
+
+=== How the Menus Drop Down
+
+`sap_menu_set_hover()` says whether menus drop down as the pointer passes over their titles or only when a title
+is clicked. It is one setting for all of Sapphire, which the desktop sets from the user's preferences: a program
+that is not a desktop leaves it alone.

@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on dialogs: the object tree, the kinds of object, their flags and states,
+// fields, lists, tabs, running a dialog, laying one out, alerts, and the file selector.
+
+[[dialogs]]
+== Dialogs and Controls
+
+A _dialog_ asks the user for what a command needs. The program describes it as a tree of objects, runs it with
+`sap_dialog_run()`, and reads the answer from the tree when it returns. The host draws the dialog, edits its
+fields, follows the mouse and the keyboard, and gives the dialog its look.
+
+=== A Dialog from the Resources
+
+A dialog is written in the resource script, a statement for each control, with its place and its size in the
+dialog:
+
+[source]
+----
+DIALOG 100
+BEGIN
+    BOX 0,0,279,133,"Greeting"
+    TEXT 16,8,0,16,"Whom to greet:"
+    FIELD 16,26,228,20,24,"&Name:",SELECTABLE|EDITABLE|FOCUS_FIRST
+    CHECK 16,56,200,16,"Show the &clock",10,SELECTABLE
+    BUTTON 108,96,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 188,96,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+----
+
+.The dialog this script makes
+image::sample-dialog.png[]
+
+`sap_resource_dialog()` makes the tree from it, and `sap_dialog_run()` runs it:
+
+[source,c]
+----
+sap_object  objects[8];
+sap_object *root = sap_resource_dialog(sap, SAPP_DLG_100, objects, 8);
+
+if(root && sap_dialog_run(sap, root) == 1)
+{
+    /* OK was chosen: read the controls. */
+}
+----
+
+`sap_dialog_run()` returns when the user chooses an object with the `EXIT` flag, with that object's command, or
+with -1 when kbd:[Esc] was pressed. Until then the program waits; the other programs go on.
+
+=== The Object
+
+Every control is a `sap_object`:
+
+[cols="1,3",options="header"]
+|===
+|Member |What it holds
+
+|`next`, `child`, `last` |The object's next sibling, and its first and last children: the links of the tree.
+|`kind` |What the object is: one of the kinds below.
+|`flags` |What it does, which the program sets.
+|`state` |How it is now, which the host changes as the user works.
+|`x`, `y`, `w`, `h` |Its place within its parent, and its size, in Sapphire's pixels.
+|`text` |Its label, in UTF-8. An `&` comes before the underlined letter.
+|`value` |What the kind needs: a command, or a pointer to the object's own data.
+|`key`, `modifiers` |A key that chooses it, if any.
+|===
+
+The first object of a dialog is its root, a box. Its `w` and `h` are the room the controls are laid out in, its
+`text` the dialog's title, and its children the controls.
+
+==== Kinds
+
+[cols="1,3",options="header"]
+|===
+|Kind |What it is
+
+|`SAP_OBJ_BOX` |A box. The root of a dialog and of a menu.
+|`SAP_OBJ_TEXT` |A line of text. In a dialog it only labels; in a menu it is an item.
+|`SAP_OBJ_FIELD` |A field the user types in. Its `value` points to a `sap_field`.
+|`SAP_OBJ_BUTTON` |A push button. Its `value` is its command.
+|`SAP_OBJ_CHECK` |A check box, on or off.
+|`SAP_OBJ_RADIO` |A round button, one of a group of which one is chosen.
+|`SAP_OBJ_LIST` |A list of lines, one of which is selected. Its `value` points to a `sap_list`.
+|`SAP_OBJ_FRAME` |A frame around other controls, with its label on its top line.
+|===
+
+`SAP_OBJ_ICON`, `SAP_OBJ_IMAGE` and `SAP_OBJ_USER` are kept for later versions of Sapphire.
+
+==== Flags
+
+[cols="2,3",options="header"]
+|===
+|Flag |What it says
+
+|`SAP_OBJ_FLAG_SELECTABLE` |The user can go to it and choose it.
+|`SAP_OBJ_FLAG_DEFAULT` |The button kbd:[Enter] presses, drawn with a thicker border.
+|`SAP_OBJ_FLAG_EXIT` |Choosing it ends the dialog.
+|`SAP_OBJ_FLAG_EDITABLE` |Its text can be typed.
+|`SAP_OBJ_FLAG_RADIO_GROUP` |The first round button of a group. The group runs to the next one with the flag.
+|`SAP_OBJ_FLAG_HIDDEN` |Not shown.
+|`SAP_OBJ_FLAG_FOCUS_FIRST` |The control the dialog starts on.
+|`SAP_OBJ_FLAG_SECRET` |A field that shows a star for each character typed, for passwords.
+|`SAP_OBJ_FLAG_HELP` |The dialog's help button, which kbd:[F1] presses.
+|`SAP_OBJ_FLAG_TAB` |A button drawn as a tab.
+|`SAP_OBJ_FLAG_SEPARATOR` |In a menu, a separator.
+|`SAP_OBJ_APP_MENU` |In a menu bar, the title of the program's own menu.
+|===
+
+==== States
+
+[cols="2,3",options="header"]
+|===
+|State |What it says
+
+|`SAP_OBJ_STATE_CHECKED` |A check box is checked, a round button is the chosen one, a tab is the open one.
+|`SAP_OBJ_STATE_DISABLED` |Shown dimmed, and cannot be chosen.
+|`SAP_OBJ_STATE_SELECTED`, `SAP_OBJ_STATE_FOCUSED` |The host's own, while the dialog runs.
+|===
+
+A program sets `SAP_OBJ_STATE_CHECKED` before the dialog runs, to show a setting as it is, and reads it afterwards.
+
+=== Setting Up and Reading the Controls
+
+`sap_resource_dialog()` leaves the tree as the script wrote it. Before running it, the program finds the controls
+that need more and gives it to them, walking the root's children:
+
+[source,c]
+----
+sap_field   field = {0};
+sap_object *check = NULL;
+
+for(sap_object *o = root->child; o; o = o->next)
+{
+    if(o->kind == SAP_OBJ_FIELD)
+    {
+        field.max = (int)o->value;      /* The longest text, by the script. */
+        o->value  = (uintptr_t)&field;  /* The field edits this. */
+    }
+    else if(o->kind == SAP_OBJ_CHECK)
+        check = o;
+}
+----
+
+With several controls of a kind, tell them apart by their `value`, which is the command the script gave them, or
+by their `text`.
+
+==== Fields
+
+A field edits a `sap_field` of the program's: its `text`, of 79 characters at most, its `length`, where the
+`cursor` is, and `max`, the longest text it takes. To start a field with a text, put it there and set the length
+and the cursor:
+
+[source,c]
+----
+snprintf(field.text, sizeof(field.text), "%s", name);
+field.length = field.cursor = (int)strlen(field.text);
+----
+
+When the dialog returns, `field.text` is what the user typed.
+
+==== Check Boxes and Round Buttons
+
+Both show `SAP_OBJ_STATE_CHECKED`. The host turns a check box on and off, and among the round buttons of a group
+keeps one chosen. Afterwards the program looks at each:
+
+[source,c]
+----
+show_clock = (check->state & SAP_OBJ_STATE_CHECKED) != 0;
+----
+
+==== Lists
+
+A list shows the lines of its `text`, separated by `\n`, and keeps what it shows in a `sap_list` of the program's,
+to which its `value` points:
+
+[source,c]
+----
+static sap_list list = {.top = 0, .selected = 0};
+
+list_object->text  = "Small\nMedium\nLarge";
+list_object->value = (uintptr_t)&list;
+...
+if(sap_dialog_run(sap, root) == 1) size = list.selected;
+----
+
+`selected` is the selected line, from 0, or -1 for none, and `top` the first line shown. A list longer than its
+box has a scroll bar, which the host works.
+
+A list can draw its lines itself, an icon beside each for instance: `paint` is then a function of the program's
+that the host calls for each line shown, with the line's rectangle on the screen, and `line_h` the height of a
+line.
+
+==== Tabs
+
+A dialog with several pages has a row of buttons with `SAP_OBJ_FLAG_TAB`, of which the open one has
+`SAP_OBJ_STATE_CHECKED`, and under them the controls of the open page. Each tab is a button with `EXIT`: when one
+is chosen the dialog returns, and the program builds the tree again with the other page's controls and runs it
+again. The dialog does not move or flicker between the two.
+
+=== Laying Out a Dialog
+
+The program gives places and sizes; the host gives the look. Around the room of the root's `w` by `h`, the host
+draws the dialog's frame and its title, and centres the whole on the screen. The controls are on a white panel,
+and the row of push buttons at the bottom stands under it, on the dialog's face.
+
+Some sizes are the same in every Sapphire program, and `<sapphire/control.h>` names them:
+
+[cols="2,3",options="header"]
+|===
+|Name |What it is
+
+|`SAP_BUTTON_MIN_W`, `SAP_BUTTON_MIN_H` |The size of a push button, 72 by 22 pixels, at least.
+|`SAP_BUTTON_PAD` |The room a button's label keeps from each side, 8 pixels: a longer label makes a wider button.
+|`SAP_BUTTON_GAP` |The room between two buttons of a row, 8 pixels.
+|`SAP_DIALOG_RIGHT(w)` |Where the last button of the row ends across, in a root `w` wide.
+|`SAP_DIALOG_BOTTOM(h)` |Where the row ends down, in a root `h` high.
+|===
+
+The system's font is 8 pixels wide a character, and a line of text 16 pixels high. A field is 20 pixels high, and a
+check box or a round button 16.
+
+The rules that make a dialog look like the others are in <<guidelines>>.
+
+A dialog has to fit on the smallest desktop, which is 640 pixels wide and 382 high: keep the root within 480 by
+344, and give long choices a list, which scrolls, instead of a taller dialog.
+
+=== Alerts
+
+For a message with a button or two, a program needs no tree. `sap_dialog_alert()` takes the icon, the text and the
+buttons:
+
+[source,c]
+----
+int answer = sap_dialog_alert(sap, SAP_ICON_STOP,
+                              "The file cannot be saved.\nThe disk is full.",
+                              "&Cancel|&Retry", 1);
+
+if(answer == 1) save_again();
+----
+
+The lines of the text are separated by `\n`, and the buttons by `|`. The last argument is the button kbd:[Enter]
+presses. It returns the button chosen, from 0, or -1 for kbd:[Esc].
+
+[cols="1,3",options="header"]
+|===
+|Icon |For
+
+|`SAP_ICON_NOTE` |Something to know, or to confirm.
+|`SAP_ICON_READ` |Help: text to read.
+|`SAP_ICON_STOP` |Something that went wrong.
+|===
+
+=== Asking for a File
+
+`sap_file_selector()`, of `<sapphire/selector.h>`, shows the host's own dialog for choosing a file:
+
+[source,c]
+----
+#include <sapphire/selector.h>
+
+char path[260];
+
+if(sap_file_selector(sap, "Open a Note", "C:\\NOTES", "*.TXT", path,
+                     sizeof(path)))
+    open_note(path);
+----
+
+It shows the directory given, with its directories and the files that fit the pattern, lets the user go from
+directory to directory or type a path, and returns 1 with the path of the file chosen, or 0 when the user
+cancelled.

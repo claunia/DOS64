@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Developer's Guide's chapter on SRSC, the resource compiler: its command line, what it writes, and
+// its errors.
+
+[[srsc]]
+== SRSC, the Resource Compiler
+
+SRSC compiles a resource script into what the linker puts in a program. `sapphire_add_resources()` runs it for a
+CMake project; this chapter is for those who run it themselves, from a makefile or by hand. It comes with the SDK,
+for the computer the SDK is on and for DOS64, where it is `\DEV\BIN\SRSC.EXE`.
+
+=== Synopsis
+
+----
+SRSC script.srs [--coff file.obj] [--header file.h]
+                [--rsrc file.bin] [--icon file.bin]
+----
+
+[cols="1,3",options="header"]
+|===
+|Option |What it writes
+
+|`--coff` _file_ |An object file with the program's resources, to link with the program's other objects.
+|`--header` _file_ |A C header with a name for each resource's number.
+|`--rsrc` _file_ |The resources alone, as the bytes of the program's `.rsrc` section.
+|`--icon` _file_ |The icons alone, as the bytes of its `.icon` section, when the script has any.
+|===
+
+A build needs `--coff` and `--header`. The other two are for tools that put the sections into a file themselves.
+
+=== Building by Hand
+
+On DOS64, in the directory of the script:
+
+----
+SRSC NOTES.SRS --coff NOTES_RES.OBJ --header NOTES_RES.H
+----
+
+The object is then linked with the program as any other. The names of the files are the builder's choice;
+`sapphire_add_resources()` calls them `<target>_res.obj` and `<target>_res.h`.
+
+=== The Header
+
+For each resource the header defines a name made of a prefix and the resource's number, and for each string a name
+with its table's number and its own:
+
+[cols="1,2,2",options="header"]
+|===
+|Statement |Name |Example
+
+|`STRINGTABLE` |`SAPP_STR_`_table_ and `SAPP_STR_`_table_`_`_string_ |`SAPP_STR_1`, `SAPP_STR_1_3`
+|`MENU` |`SAPP_MENU_`_number_ |`SAPP_MENU_1`
+|`DIALOG` |`SAPP_DLG_`_number_ |`SAPP_DLG_100`
+|`ICON` |`SAPP_ICON_`_number_ |`SAPP_ICON_1`
+|`IMAGE` |`SAPP_IMG_`_number_ |`SAPP_IMG_1`
+|`DATA` |`SAPP_DATA_`_number_ |`SAPP_DATA_1`
+|===
+
+=== Errors
+
+SRSC checks every statement: its name, its numbers, its `BEGIN` and `END`, and that the files it names can be read.
+When a script does not pass, SRSC writes what is wrong and on which line, writes no file, and ends with an exit code
+other than 0, which stops the build.

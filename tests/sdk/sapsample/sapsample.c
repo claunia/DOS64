@@ -89,7 +89,8 @@ static void draw(void)
     sap_surface     *screen = sap_draw_screen(sap);
     const sap_theme *theme  = sap_theme_get(sap);
     sap_rect         inside = sap_window_content(sap, window);
-    sap_rect         area   = {place.x + inside.x, place.y + inside.y, inside.w, inside.h};
+    sap_rect         area   = {place.x + inside.x, place.y + inside.y,
+                               inside.w, inside.h};
 
     if(!screen || !theme || area.w <= 0 || area.h <= 0) return;
 
@@ -102,8 +103,9 @@ static void draw(void)
 
     snprintf(text, sizeof(text), string(SAPP_STR_1_2, "Hello, %s!"), name);
     sap_draw_text_measure(sap, NULL, text, strlen(text), &w, &h);
-    sap_draw_text(sap, screen, NULL, area.x + (area.w - w) / 2, area.y + area.h / 2 - h, text, strlen(text),
-                  theme->text, theme->paper);
+    sap_draw_text(sap, screen, NULL, area.x + (area.w - w) / 2,
+                  area.y + area.h / 2 - h, text, strlen(text), theme->text,
+                  theme->paper);
 
     /* A blue disc with a white ring, half see-through over the paper. */
     sap_colour blue = {0x2F, 0x7F, 0xE8, 0x80};
@@ -118,10 +120,12 @@ static void draw(void)
 
         if(local)
         {
-            snprintf(text, sizeof(text), "%02d:%02d:%02d", local->tm_hour, local->tm_min, local->tm_sec);
+            snprintf(text, sizeof(text), "%02d:%02d:%02d", local->tm_hour,
+                     local->tm_min, local->tm_sec);
             sap_draw_text_measure(sap, NULL, text, strlen(text), &w, &h);
-            sap_draw_text(sap, screen, NULL, area.x + (area.w - w) / 2, area.y + area.h / 2 + 4, text,
-                          strlen(text), theme->text, theme->paper);
+            sap_draw_text(sap, screen, NULL, area.x + (area.w - w) / 2,
+                          area.y + area.h / 2 + 4, text, strlen(text),
+                          theme->text, theme->paper);
         }
     }
 
@@ -149,7 +153,7 @@ static bool ask_greeting(void)
     {
         if(o->kind == SAP_OBJ_FIELD)
         {
-            field.max = (int)o->value; /* The longest text, from the script. */
+            field.max = (int)o->value; /* The longest text, by the script. */
             snprintf(field.text, sizeof(field.text), "%s", name);
             field.length = field.cursor = (int)strlen(field.text);
             o->value                    = (uintptr_t)&field;
@@ -189,7 +193,8 @@ int app_main(const sap_host_api *api)
     /* The window, a third of the desktop, in its middle. */
     sap_rect desktop = sap_desktop_rect(sap);
 
-    place  = (sap_rect){desktop.x + desktop.w / 3, desktop.y + desktop.h / 3, desktop.w / 3, desktop.h / 3};
+    place  = (sap_rect){desktop.x + desktop.w / 3, desktop.y + desktop.h / 3,
+                        desktop.w / 3, desktop.h / 3};
     window = sap_window_create(sap, place, string(SAPP_STR_1_1, "Sample"));
 
     if(!window)
@@ -222,7 +227,8 @@ int app_main(const sap_host_api *api)
                 if(e.command == CMD_GREETING)
                     redraw = ask_greeting();
                 else if(e.command == CMD_ABOUT)
-                    sap_dialog_alert(sap, SAP_ICON_NOTE, string(SAPP_STR_1_3, "SAPSAMPL"),
+                    sap_dialog_alert(sap, SAP_ICON_NOTE,
+                                     string(SAPP_STR_1_3, "SAPSAMPL"),
                                      string(SAPP_STR_1_4, "&OK"), 0);
                 else if(e.command == CMD_EXIT)
                     running = false;
@@ -233,7 +239,8 @@ int app_main(const sap_host_api *api)
             case SAP_EVENT_SIZED:
             case SAP_EVENT_TOPPED:
                 /* The event has the window's new rectangle. */
-                if(e.window == window && e.rect.w > 0 && e.rect.h > 0) place = e.rect;
+                if(e.window == window && e.rect.w > 0 && e.rect.h > 0)
+                    place = e.rect;
 
                 redraw = true;
                 break;
