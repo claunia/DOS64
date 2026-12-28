@@ -62,9 +62,9 @@ static const size_t pattern_offsets[] = {
 
 /** The preset labels' string ids, in the host's preset order. The host's names are used only for persistence. */
 static const int preset_ids[] = {
-    CP_STR_PRESET_DEFAULT,    CP_STR_PRESET_FREEGEM, CP_STR_PRESET_MONOCHROME, CP_STR_PRESET_COLOR,
-    CP_STR_PRESET_LCD_PLASMA, CP_STR_PRESET_BRIGHT,  CP_STR_PRESET_PASTEL,     CP_STR_PRESET_PASTURE,
-    CP_STR_PRESET_TRAD,       CP_STR_PRESET_SUNSET,
+    CP_STR_PRESET_DEFAULT,    CP_STR_PRESET_VIEWMAX, CP_STR_PRESET_FREEGEM, CP_STR_PRESET_MONOCHROME,
+    CP_STR_PRESET_COLOR,      CP_STR_PRESET_LCD_PLASMA, CP_STR_PRESET_BRIGHT,  CP_STR_PRESET_PASTEL,
+    CP_STR_PRESET_PASTURE,    CP_STR_PRESET_TRAD,       CP_STR_PRESET_SUNSET,
 };
 
 cp_theme_state theme_state;

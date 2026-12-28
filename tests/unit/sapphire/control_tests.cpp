@@ -47,9 +47,12 @@ struct TestFont
 
 /* ----- The theme. */
 
-TEST(SapphireTheme, Default)
+TEST(SapphireTheme, ViewMaxPresetKeepsTheClassicColours)
 {
-    sap_theme t = sap_theme_default();
+    /* The classic scheme the default theme was until D454, kept as the ViewMAX preset. */
+    sap_theme t;
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &t));
 
     EXPECT_EQ(t.text.r, SAP_BLACK.r);
     EXPECT_EQ(t.text.g, SAP_BLACK.g);
@@ -1239,6 +1242,9 @@ TEST(SapphireWindowDraw, MaximizeAndMinimizeBoxes)
 
     TestFont  tf;
     sap_theme theme = sap_theme_default();
+    /* The interior assertions name the pattern's background at those pixels, as the old default's half
+     * dither gave; pin the pattern so they hold whatever the default theme's face fill is (D454). */
+    theme.face_pattern = sap_half;
 
     auto at = [&](int x, int y) {
         const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];
@@ -1277,6 +1283,8 @@ TEST(SapphireWindowDraw, MaximizeBoxShowsRestoreGlyphWhenZoomed)
 
     TestFont  tf;
     sap_theme theme = sap_theme_default();
+    /* As in MaximizeAndMinimizeBoxes: pin the face pattern the interior assertion was written against. */
+    theme.face_pattern = sap_half;
 
     auto at = [&](int x, int y) {
         const uint8_t *p = &pixels[(size_t)y * W * 4 + (size_t)x * 4];

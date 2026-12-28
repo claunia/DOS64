@@ -14145,3 +14145,21 @@ own that VIEWMAX.INI does not have. Until it is dragged the tree has the usual w
 The line is one pixel, so two on each side take it too, and the pointer says so: over the line and while it is
 dragged it is two joined arrows, a new standardized shape of Sapphire's, SAP_POINTER_SIZE_H, for any program with
 something to drag sideways (D410).
+
+
+### D454: The default theme is purples and pinks, the old one kept as ViewMAX
+
+2026-12-28. The default theme was ViewMAX's Color scheme, the same scheme as DR DOS 6's Color set. The default
+theme is now a purples-and-pinks scheme easy on the eyes: dark aubergine text on a near-white pink paper, a soft
+lavender dithered desktop, pale pink raised things, light purple title bars the dark text stays readable over
+(the title's text is the theme's text colour), and soft pink info lines. The scheme it was is kept as a preset of
+its own named ViewMAX, between Default and FreeGEM in the list, so a user can ask for the classic look by name.
+
+DR DOS 6's eight sets keep taking their scalar colours from the ViewMAX scheme, as VIEWMAX.INI gives only the
+fills, so their appearance does not change. The Color set and the ViewMAX preset are the same scheme: a theme of
+it matches the first of them, ViewMAX, and is written as ViewMAX unless the name chosen was Color, which the
+save keeps. SAPPHIRE.INI names presets by name, so an existing Theme=Default now means the new scheme and
+Theme=ViewMAX asks for the old one.
+
+The SDK's preset constants are renumbered with the new preset and mirror the host's enum, which the layout
+mirror test guards, and CPANEL's theme list carries the ViewMAX name from its own string table.
