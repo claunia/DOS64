@@ -363,6 +363,7 @@ static int tree_width(const view_window *w)
 // ----- Icons, MAXVIEW's own drawings
 
 static void join_path(char *out, size_t size, const char *path, const char *name);
+static void mark(view *v, int i);
 
 /* ----- Program icons from .icon sections (D344). */
 
@@ -771,28 +772,73 @@ static void draw_window(view *v, int i)
     sap_draw_clear_window(h);
 }
 
-void view_draw(view *v)
+/** Marks window @p i to be drawn by view_flush(). */
+static void mark(view *v, int i)
+{
+    if(i >= 0 && i < v->nwin) v->stale[i] = true;
+}
+
+/** Marks everything to be drawn by view_flush(). */
+static void mark_all(view *v)
+{
+    v->desk_stale = true;
+
+    for(int i = 0; i < v->nwin; i++) mark(v, i);
+}
+
+bool view_stale(const view *v)
+{
+    if(v->desk_stale) return true;
+
+    for(int i = 0; i < v->nwin; i++)
+        if(v->stale[i]) return true;
+
+    return false;
+}
+
+void view_flush(view *v)
 {
     /* The host draws the desktop's pattern and the windows' frames; this draws the desktop's own icons
      * and the panes' contents and syncs what the frames show (D253). All the windows share this program's
-     * surface, so they are drawn bottom to top: where they overlap, what shows must be the top one's
-     * content (D253). */
+     * surface, so they are drawn bottom to top, and a window over one that was drawn is drawn again: where
+     * they overlap, what shows must be the top one's content (D253). */
     const sap_theme *theme = sap_theme_get(v->u->g->h);
 
     if(theme) v->u->theme = ui_theme_from_system(theme);
 
-    draw_desktop_icons(v);
+    sap_rect drawn[VIEW_MAX_WINDOWS + 1];
+    int      count = 0;
+
+    if(v->desk_stale)
+    {
+        draw_desktop_icons(v);
+        drawn[count++] = v->computer_cell;
+    }
+
+    v->desk_stale = false;
 
     for(int k = 0; k < v->nwin; k++)
     {
-        int i = v->zorder[k];
+        int          i     = v->zorder[k];
+        view_window *w     = &v->win[i];
+        bool         stale = v->stale[i];
 
-        if(visible(v, i) && v->win[i].sw)
-        {
-            sync_window(v, i);
-            draw_window(v, i);
-        }
+        for(int d = 0; d < count && !stale; d++) stale = sap_rect_intersect(drawn[d], w->r).w > 0;
+
+        v->stale[i] = false;
+
+        if(!stale || !w->sw || no_content(v, w)) continue;
+
+        sync_window(v, i);
+        draw_window(v, i);
+        drawn[count++] = w->r;
     }
+}
+
+void view_draw(view *v)
+{
+    mark_all(v);
+    view_flush(v);
 }
 
 /** The desktop's window that is @p sw, or -1. */
@@ -891,28 +937,21 @@ static void draw_desktop_icons(view *v)
     sap_draw_clear_window(h);
 }
 
-/** Redraws only the window @p sw names, as the host's flush repair asks (D446): the window's flush then
- *  draws with it as the draw window and can only damage windows above it, so repairs climb the z-order
- *  and end at the top instead of two programs' overlapping windows answering each other forever. Falls
- *  back to the whole surface when the window is not the desktop's own. */
-void view_redraw_window(view *v, sap_window *sw)
+void view_redraw_window(view *v, sap_window *sw, sap_rect r)
 {
     if(sw == v->desk_sw)
     {
-        draw_desktop_icons(v);
+        if(sap_rect_intersect(v->computer_cell, r).w > 0) v->desk_stale = true;
+
         return;
     }
 
     int i = window_index(v, sw);
 
-    if(i < 0)
-    {
-        view_draw(v);
-        return;
-    }
-
-    sync_window(v, i);
-    draw_window(v, i);
+    if(i >= 0)
+        mark(v, i);
+    else
+        mark_all(v);
 }
 
 void view_groups_open(view *v)
@@ -1008,6 +1047,8 @@ static void window_remove(view *v, int i)
 
     /* The z-order list loses the window and the indices above it shift down, as the array does. */
     panes_zorder_remove(v->zorder, &v->nwin, i);
+    memmove(&v->stale[i], &v->stale[i + 1], (size_t)(old - i - 1) * sizeof(v->stale[0]));
+    v->stale[v->nwin] = false;
     memmove(&v->win[i], &v->win[i + 1], (size_t)(old - i - 1) * sizeof(v->win[0]));
     memset(&v->win[v->nwin], 0, sizeof(v->win[0]));
 
@@ -1033,8 +1074,8 @@ void view_window_event(view *v, const sap_event *e)
     switch(e->kind)
     {
         case SAP_EVENT_MOVED:
+            /* The host asks for what its new place shows. */
             w->r = e->rect;
-            view_draw(v);
             break;
 
         case SAP_EVENT_SIZED:
@@ -1043,15 +1084,16 @@ void view_window_event(view *v, const sap_event *e)
             /* Whether the window fills the desktop now, for Save preferences (D253). */
             v->full = panes_full_after(sap_desktop_rect(v->u->g->h), e->rect, v->full, i);
 
-            view_draw(v);
+            mark(v, i);
             break;
 
         case SAP_EVENT_TOPPED:
             /* The topped window takes the selection frame, as a press in it does (D253). */
+            mark(v, v->active);
+            mark(v, i);
             v->active    = i;
             v->tree_side = false;
             panes_zorder_top(v->zorder, v->nwin, i);
-            view_draw(v);
             break;
 
         case SAP_EVENT_CLOSED:
@@ -1068,7 +1110,9 @@ void view_window_event(view *v, const sap_event *e)
             }
             else
                 close_level(w);
-            view_draw(v);
+
+            /* The selection frame's window; the host asks for what the closed one covered. */
+            mark(v, v->active);
             break;
 
         case SAP_EVENT_SCROLLED:
@@ -1088,7 +1132,7 @@ void view_window_event(view *v, const sap_event *e)
             else if(panes_part_vertical(part))
                 w->c.top = first;
 
-            view_draw(v);
+            mark(v, i);
             break;
         }
 
@@ -1452,6 +1496,24 @@ static void resize(view *v, int i)
 
 void view_draw(view *v);
 
+/** Waits for the next event while the button is down. A redraw the host asks for meanwhile is kept for later. */
+static void next_event(view *v, event *e)
+{
+    sap_event se;
+
+    sap_event_wait(v->u->g->h, &se, 1000);
+
+    if(se.kind == SAP_EVENT_REDRAW)
+    {
+        if(se.window)
+            view_redraw_window(v, se.window, se.rect);
+        else
+            mark_all(v);
+    }
+
+    event_translate(&se, e);
+}
+
 /** A rubber rectangle from @p x0, @p y0 while the button is down: the items it touches are selected. */
 static void rubber(view *v, view_window *w, sap_rect area, int x0, int y0, bool add)
 {
@@ -1467,7 +1529,7 @@ static void rubber(view *v, view_window *w, sap_rect area, int x0, int y0, bool 
     {
         event e;
 
-        event_next(v->u->g->h, &e, 1000);
+        next_event(v, &e);
 
         if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
 
@@ -1562,7 +1624,7 @@ static bool drag(view *v, int x0, int y0)
     {
         event e;
 
-        event_next(v->u->g->h, &e, 1000);
+        next_event(v, &e);
 
         if(e.kind == EVENT_RELEASE) return false;
 
@@ -1575,10 +1637,13 @@ static bool drag(view *v, int x0, int y0)
 
     event e;
 
-    do event_next(v->u->g->h, &e, 1000);
+    do next_event(v, &e);
     while(e.kind != EVENT_RELEASE);
 
     sap_pointer_shape(v->u->g->h, SAP_POINTER_ARROW);
+
+    /* What is copied may show in any window. */
+    mark_all(v);
 
     /* Dropped on a group's window, the selected files become its shortcuts, not copies (D402). */
     int gi = drop_group_window(v, e.x, e.y);
@@ -1632,7 +1697,8 @@ static void press_contents(view *v, int i, sap_rect area, const event *e)
     }
 
     // Held and moved, the selected icons are dragged; let go at once, the click chooses the one icon.
-    view_draw(v);
+    view_flush(v);
+    mark(v, i);
 
     if(w->c.items.items[at].kind != ITEM_NEW_FOLDER && drag(v, e->x, e->y)) return;
 
@@ -1712,7 +1778,7 @@ static bool press(view *v, const event *e)
             else
             {
                 v->computer_selected = true;
-                view_draw(v);
+                v->desk_stale        = true;
             }
 
             return true;
@@ -1721,7 +1787,7 @@ static bool press(view *v, const event *e)
         if(v->computer_selected)
         {
             v->computer_selected = false;
-            view_draw(v);
+            v->desk_stale        = true;
         }
 
         return true;
@@ -1743,7 +1809,13 @@ static bool press(view *v, const event *e)
     if(i < 0) return false;
 
     /* A press in a window deselects the desktop's icon. */
+    if(v->computer_selected) v->desk_stale = true;
+
     v->computer_selected = false;
+
+    /* What the press changes: the window that loses the selection frame and the one that takes it. */
+    mark(v, v->active);
+    mark(v, i);
 
     view_window *w = &v->win[i];
     sap_rect     tree, contents;
@@ -1770,7 +1842,12 @@ bool view_event(view *v, const event *e)
     {
         if(!press(v, e)) return false;
 
-        view_draw(v);
+        /* A double click opens something, which may change any window. */
+        if(e->kind == EVENT_DOUBLE)
+            view_draw(v);
+        else
+            view_flush(v);
+
         return true;
     }
 

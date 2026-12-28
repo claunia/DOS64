@@ -89,10 +89,14 @@ graphics mode again, maps the screen into the programs' memory again and repaint
 ==== Who draws what
 
 The host draws the desktop background, the window frames, the menu bar strip and the dialog chrome; each program
-draws only its own windows' contents, in answer to `SAP_EVENT_REDRAW`. A desktop repaint covers every content
-area, so it ends by asking every program for one coalesced redraw of the whole screen — a redraw already waiting
-merges its rectangle, so a repaint storm cannot fill the 16-event queue and drop the events that matter — and by
-putting the menu bar back, the strip being the host's territory.
+draws only its own windows' contents, in answer to `SAP_EVENT_REDRAW`. When a window moves, changes its size, opens or closes, the
+host paints the rectangle that changed and no more, and asks for the contents of the windows that show in it: the
+`SAP_EVENT_REDRAW` names the window and gives the rectangle, and no window is asked whose part of it another covers.
+Raising a window changes its own frame and the title bar of the window that was active, so only its own program is
+asked, and only when something covered it. A repaint of the whole desktop, as a change of theme makes, names no window
+and asks every program for all it shows. A redraw already waiting merges its rectangle, so a repaint storm cannot fill
+the 16-event queue and drop the events that matter. The host puts the menu bar back when it paints there, the strip
+being the host's territory.
 
 A program draws clipped to its own window's content area, which the windows above it cover. When it flushes, the
 host draws back what they covered — their frames at once, their content on a redraw to their owners — so the

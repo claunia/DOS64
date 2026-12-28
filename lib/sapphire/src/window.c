@@ -931,11 +931,14 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
         if(text_y < title.y) text_y = title.y;
 
-        sap_surface_clip(s, (sap_rect){avail_x, title.y, avail_w, title.h});
+        /* Inside the clip there is, which the caller gets back: it may be painting only a part. */
+        sap_rect clip = s->clip;
+
+        sap_surface_clip(s, sap_rect_intersect((sap_rect){avail_x, title.y, avail_w, title.h}, clip));
         sap_draw_fill(s, (sap_rect){box_x, title.y, box_w, title.h}, theme->paper);
         sap_draw_text(s, font, box_x + (box_w - tw) / 2, text_y, w->title, strlen(w->title), theme->text,
                       (sap_colour){0, 0, 0, 0});
-        sap_surface_unclip(s);
+        s->clip = clip;
     }
 
     /* The information line, its text word-wrapped to the window's width (D420): the strip grows to hold

@@ -14069,3 +14069,20 @@ again, moves every program's screen to the new address, restores the mouse's sta
 follows, and repaints everything. sap_exec_dos() takes a prompt to show before that until a key is pressed, as
 what the program wrote would be gone at once otherwise: MAXVIEW gives "Press any key to return to MAXVIEW", as
 it did before it was a Sapphire program.
+
+
+### D449: The host repaints the region that changed, and asks only for the windows that show in it
+
+2026-12-28. Every change to a window, down to a scroll bar's line, painted the whole desktop and asked every
+program for all of its windows (D253), so a click that raised a window blanked and redrew all of them, and
+starting a drag did it again. The host now paints a rectangle: the pattern, the frames that meet it and paper
+for their contents, then a redraw naming each window whose content shows in the rectangle, bottom to top,
+skipping those whose part a window above covers. Moving or sizing gives the rectangle of both places, closing or
+minimizing the one left, a title, an information line or a scroll bar only the frame's strip it is in, unless the
+content's edges move. Raising paints the raised frame and the old active window's title bar, and asks for the
+raised window's content only when something covered it. A press on a title changes nothing until the pointer moves.
+A window no longer wobbles when it is zoomed or restored: each step of it was a repaint of the desktop.
+
+MAXVIEW follows: it marks the windows an event changes, a press's two or a scroll's one, and draws the marked ones
+once no redraw is waiting, bottom to top, with those of its own that overlap one it drew, since they share its
+surface and the host's cascade does not ask a program for its own windows (D446).

@@ -3152,7 +3152,7 @@ into.
       decaying horizontal sine, amplitude 4 px, decaying every other tick (wobble_start/wobble_tick/
       wobble_offset), each present blocking ~40 ms for vsync. Whether the transparency actually shows
       depends on the draw primitives honouring the alpha field; what exactly looks wrong needs a capture.
-- [ ] Clicking on a window makes all the windows below it redraw, and itself: specifically when trying
+- [x] Clicking on a window makes all the windows below it redraw, and itself: specifically when trying
       to start a drag operation, the window becomes totally transparent and makes everything below redraw
       Details: raising a window calls draw_desktop, which repaints the background and every frame and
       broadcasts a full-surface REDRAW to every program (host.c, D253) — by design, but heavy. On drag
@@ -3160,6 +3160,9 @@ into.
       arrives only via the queued redraw, so until the program processes it the window shows its frame
       only ("totally transparent"). Check the drag-start sequence still delivers the content redraw
       promptly after the D446 per-window repair scoping.
+      Fixed: the host paints only the region a change touches and asks only for the contents of the windows
+      that show in it; a press on a title changes nothing until the pointer moves; MAXVIEW draws the windows
+      an event changes instead of all of them (D449).
 - [x] The mouse cursor leaves a ghost whose color depends on the color of the window element behind the
       current window
       Details: pointer_draw (host.c) computes each cursor pixel's ink from the background — the screen

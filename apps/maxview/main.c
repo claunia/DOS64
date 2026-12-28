@@ -534,8 +534,11 @@ int maxview_main(sap_handle *h)
      * SAP_EVENT_MOUSE. */
     for(bool running = true; running;)
     {
+        /* The windows marked are drawn once the events that mark more are taken (D449). */
         sap_event e;
-        sap_event_wait(h, &e, 1000);
+        sap_event_wait(h, &e, view_stale(&desktop) ? 0 : 1000);
+
+        if(e.kind != SAP_EVENT_REDRAW) view_flush(&desktop);
 
         switch(e.kind)
         {
@@ -569,7 +572,7 @@ int maxview_main(sap_handle *h)
                 /* The host asks for a redraw when something drew over the screen: an accessory ran and
                  * ended (D402). A redraw that names a window repairs only it, so repairs climb the
                  * z-order and end at the top (D446). */
-                if(e.window) view_redraw_window(&desktop, e.window);
+                if(e.window) view_redraw_window(&desktop, e.window, e.rect);
                 else view_draw(&desktop);
                 break;
 

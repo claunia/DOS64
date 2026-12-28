@@ -314,7 +314,11 @@ static char      system_theme_name[32] = "Default";
 
 /* Defined below, with the window manager; the theme's live application (D408) repaints through them. */
 static void draw_desktop(host_program *p);
-static void draw_desktop_skip(host_program *p, sap_window *skip);
+static void draw_region(host_program *p, sap_rect area, sap_window *skip);
+static void active_changed(host_program *p, sap_window *old);
+static void draw_bar_strip(host_program *from);
+static sap_window *top_window(void);
+static sap_rect window_reach(const sap_window *w);
 static void drag_render(host_program *p);
 static void forget_min_icon(sap_window *w);
 static void draw_window(host_program *p, sap_window *w, bool active);
@@ -598,7 +602,13 @@ static void app_reap_one(host_program *p)
     p->wobble_window    = NULL;
     p->wobble_amplitude = 0;
 
-    /* Closes the ended program's windows (D253). */
+    /* Closes the ended program's windows, and repaints what they covered (D253, D449). */
+    sap_rect    gone[16];
+    int         gone_count = 0;
+    sap_window *active     = top_window();
+
+    if(active && sap_window_owner(active) == p) active = NULL;
+
     for(sap_window *w = sap_window_first(); w; )
     {
         sap_window *next = sap_window_next(w);
@@ -606,14 +616,29 @@ static void app_reap_one(host_program *p)
         if(sap_window_owner(w) == p)
         {
             forget_min_icon(w);  /* Its icon goes with it (D407). */
+
+            /* More than there is room for go in the last one's rectangle. */
+            if(sap_window_is_visible(w))
+            {
+                if(gone_count < 16)
+                    gone[gone_count++] = window_reach(w);
+                else
+                    gone[15] = sap_rect_union(gone[15], window_reach(w));
+            }
+
             sap_window_destroy(w);
         }
 
         w = next;
     }
 
-    /* Repaints what they covered and asks every remaining program to redraw its own (D253). */
-    if(programs) draw_desktop(p);
+    if(programs)
+    {
+        for(int i = 0; i < gone_count; i++) draw_region(p, gone[i], NULL);
+
+        active_changed(p, active);
+        draw_bar_strip(p);
+    }
 
     host_program_free(p);
     dos64_unload_module((void *)base);
@@ -1583,16 +1608,6 @@ static void menu_pulldown_restore(host_program *p)
     p->menu_save = NULL;
 }
 
-/** Forgets the pull-down's save without restoring it: a desktop repaint already put fresh pixels under
- *  it, which draw_menu saves again (D402). */
-static void menu_pulldown_forget(host_program *p)
-{
-    if(!p->menu_save) return;
-
-    host_draw_save_free(p, p->menu_save);
-    p->menu_save = NULL;
-}
-
 /** Draws the menu bar and any open menu, from the program's tree. */
 static void draw_menu(host_program *p)
 {
@@ -2259,29 +2274,84 @@ static void draw_window(host_program *p, sap_window *w, bool active)
     sap_draw_frame(canvas(p), (sap_rect){r.x + 1, r.y + 1, r.w - 2, 5}, 1, p->theme.text);
 }
 
-/** Draws the desktop: the background pattern, then every visible window from back to front (D402).
- *  Each window's frame or icon is drawn by draw_window; its content is the program's, redrawn on request.
- *  The window being moved is drawn 50% translucent; a wobbling window is offset by its animation (D402).
- *  @p skip is left out entirely (D414): the drag's first render repaints without the dragged window, so the
- *  save drag_render takes afterwards captures the underneath and not the window's own pixels. */
-static void draw_desktop_skip(host_program *p, sap_window *skip)
+/** @p w's rectangle with the shadow it casts on the right and at the bottom (D435). */
+static sap_rect window_reach(const sap_window *w)
 {
+    sap_rect r = sap_window_rect(w);
+
+    if(!sap_window_is_plain(w) && !sap_window_is_iconified(w))
+    {
+        r.w += SAP_SHADOW;
+        r.h += SAP_SHADOW;
+    }
+
+    return r;
+}
+
+/** @p w's title bar with the frame around it, where the active window differs from the others. */
+static sap_rect window_title_area(const sap_window *w)
+{
+    sap_rect r = sap_window_rect(w);
+
+    return (sap_rect){r.x, r.y, r.w, SAP_WIN_BORDER_TL + SAP_WIN_TITLE};
+}
+
+/** @p w's content area in desktop coordinates. */
+static sap_rect window_content_area(const sap_window *w)
+{
+    sap_rect r = sap_window_rect(w), c = sap_window_content(w);
+
+    return (sap_rect){r.x + c.x, r.y + c.y, c.w, c.h};
+}
+
+/** Whether two rectangles meet. */
+static bool rects_meet(sap_rect a, sap_rect b)
+{
+    sap_rect i = sap_rect_intersect(a, b);
+
+    return i.w > 0 && i.h > 0;
+}
+
+/** Whether @p outer holds all of @p inner. */
+static bool rect_holds(sap_rect outer, sap_rect inner)
+{
+    return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w &&
+           inner.y + inner.h <= outer.y + outer.h;
+}
+
+/** Paints @p area of the desktop, in Sapphire pixels, and shows it: the background pattern, then the frame or icon
+ *  of every visible window there, from back to front, with paper where their contents go, and the menu bar's strip
+ *  when it is reached. @p skip is left out (D414). The contents are their programs', which the callers ask. */
+static void repaint(host_program *p, sap_rect area, sap_window *skip)
+{
+    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
+
+    area = sap_rect_intersect(area, (sap_rect){0, 0, p->screen_width / scale, p->screen_height / scale});
+
+    if(area.w <= 0 || area.h <= 0) return;
+
+    /* An open pull-down there gives back what it covered, and is drawn again over the new picture. */
+    host_program *menu = NULL;
+
+    for(host_program *q = programs; q; q = q->next)
+        if(q->menu_save && rects_meet(q->menu_save_rect, area))
+        {
+            menu_pulldown_restore(q);
+            menu = q;
+        }
+
+    sap_rect clip = p->screen.clip;
+    sap_surface_clip(&p->screen, area);
+
     sap_rect desk = sap_window_desktop();
 
-    if(desk.w <= 0 || desk.h <= 0)
-        desk = (sap_rect){0, 0, p->screen_width / (p->screen.scale > 1 ? p->screen.scale : 1),
-                          p->screen_height / (p->screen.scale > 1 ? p->screen.scale : 1)};
+    if(desk.w <= 0 || desk.h <= 0) desk = area;
 
-    /* The desktop background. */
     sap_draw_pattern_fill(canvas(p), desk, &p->theme.desktop_pattern, p->theme.desktop_fg, p->theme.desktop_bg);
 
-    /* The windows, from the bottom of the z-order up, so that the top ones overwrite. */
     int count = 0;
 
     for(sap_window *w = sap_window_first(); w; w = sap_window_next(w)) count++;
-
-    /* The dragged window is drawn last, translucent, so it floats over the others. */
-    sap_window *dragged = (p->drag_window && p->drag_part == SAP_PART_TITLE) ? p->drag_window : NULL;
 
     /* The active window is the top one as the user sees it, skipping hidden and iconified ones (D407). */
     sap_window *active = top_window();
@@ -2293,64 +2363,160 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
 
         for(int j = 0; j < i && w; j++) w = sap_window_next(w);
 
-        if(!w || w == dragged || w == skip) continue;
+        if(!w || w == skip || !sap_window_is_visible(w) || !rects_meet(window_reach(w), area)) continue;
 
-        /* Applies the wobble offset to the wobbling window. */
-        if(w == p->wobble_window && p->wobble_amplitude > 0)
-        {
-            sap_rect wr = sap_window_rect(w);
-            sap_window_move(w, wr.x + wobble_offset(p), wr.y);
-            draw_window(p, w, w == active);
-            sap_window_move(w, wr.x, wr.y);
-        }
-        else
-            draw_window(p, w, w == active);
+        if(!sap_window_is_plain(w)) sap_draw_fill(canvas(p), window_content_area(w), p->theme.paper);
+
+        draw_window(p, w, w == active);
     }
 
-    /* The dragged window, 50% translucent. */
-    if(dragged && dragged != skip)
+    p->screen.clip = clip;
+
+    dos64_rect shown = {(uint16_t)(area.y * scale), (uint16_t)(area.x * scale),
+                        (uint16_t)((area.y + area.h) * scale - 1), (uint16_t)((area.x + area.w) * scale - 1)};
+    present(p, &shown);
+
+    /* The bar's strip is the host's territory: put the bar back. */
+    if(area.y < 18) draw_bar_strip(p);
+
+    if(menu) draw_menu(menu);
+}
+
+/** Repaints @p area of the desktop, in Sapphire pixels, and asks the programs for the contents of the windows that
+ *  show there, and of no others (D449): each window by its name, the bottom one first, and none for a window whose
+ *  part of the area another covers. @p skip is left out, as in repaint(). */
+static void draw_region(host_program *p, sap_rect area, sap_window *skip)
+{
+    repaint(p, area, skip);
+
+    int count = 0;
+
+    for(sap_window *w = sap_window_first(); w; w = sap_window_next(w)) count++;
+
+    for(int i = count - 1; i >= 0; i--)
     {
-        sap_theme trans = translucent_theme(&p->theme);
+        sap_window *w = sap_window_first();
 
-        if(dragged == p->wobble_window && p->wobble_amplitude > 0)
-        {
-            sap_rect wr = sap_window_rect(dragged);
-            sap_window_move(dragged, wr.x + wobble_offset(p), wr.y);
-            sap_draw_shadow(canvas(p), sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
-            sap_window_draw(canvas(p), dragged, &p->default_font, &trans, true);
-            sap_window_move(dragged, wr.x, wr.y);
-        }
-        else
-        {
-            sap_draw_shadow(canvas(p), sap_window_rect(dragged), SAP_SHADOW, SAP_BLACK);
-            sap_window_draw(canvas(p), dragged, &p->default_font, &trans, true);
-        }
+        for(int j = 0; j < i && w; j++) w = sap_window_next(w);
+
+        host_program *owner = w ? (host_program *)sap_window_owner(w) : NULL;
+
+        if(!owner || w == skip || !sap_window_is_visible(w)) continue;
+
+        sap_rect part    = sap_rect_intersect(window_content_area(w), area);
+        bool     covered = part.w <= 0 || part.h <= 0;
+
+        for(sap_window *q = sap_window_first(); q && q != w && !covered; q = sap_window_next(q))
+            covered = q != skip && sap_window_is_visible(q) && !sap_window_is_iconified(q) &&
+                      !sap_window_is_plain(q) && rect_holds(sap_window_rect(q), part);
+
+        if(!covered) sap_event_queue_redraw(owner->program_events, part, w);
     }
+}
 
-    /* Presents the whole screen. */
-    dos64_rect area = {0, 0, (uint16_t)(p->screen_height - 1), (uint16_t)(p->screen_width - 1)};
-    present(p, &area);
+/** Repaints the whole desktop and asks every program for one redraw of all it shows (D253). */
+static void draw_desktop(host_program *p)
+{
+    int      scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    sap_rect all   = {0, 0, p->screen_width / scale, p->screen_height / scale};
 
-    /* The repaint covered every window's content area with the background and the frames, so every program
-     * redraws what is its own (D253): one coalesced redraw a program, the whole screen. */
-    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
-    sap_rect all = {0, 0, p->screen_width / scale, p->screen_height / scale};
+    repaint(p, all, NULL);
 
     for(host_program *q = programs; q; q = q->next)
         sap_event_queue_redraw(q->program_events, all, NULL);
-
-    /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. Any open
-     * pull-down's save is forgotten, not restored: the repaint already put fresh pixels under it, and
-     * draw_menu saves them again. */
-    for(host_program *q = programs; q; q = q->next)
-        menu_pulldown_forget(q);
-
-    draw_bar_strip(p);
 }
 
-static void draw_desktop(host_program *p)
+/** After a change of the windows' order: paints the title bars that change when the active window is no longer
+ *  @p old, which is NULL when it is gone. */
+static void active_changed(host_program *p, sap_window *old)
 {
-    draw_desktop_skip(p, NULL);
+    sap_window *now = top_window();
+
+    if(now == old) return;
+
+    if(old && sap_window_is_visible(old) && !sap_window_is_iconified(old)) draw_region(p, window_title_area(old), NULL);
+    if(now) draw_region(p, window_title_area(now), NULL);
+}
+
+/** Brings @p w to the top (D449): what changes is its frame and the title bar of the window that was active. Its
+ *  program is asked for its contents only when something covered them. */
+static void raise_window(host_program *p, sap_window *w)
+{
+    sap_window *old     = top_window();
+    sap_rect    reach   = window_reach(w);
+    bool        covered = false;
+
+    for(sap_window *q = sap_window_first(); q && q != w; q = sap_window_next(q))
+        if(sap_window_is_visible(q) && rects_meet(window_reach(q), reach)) covered = true;
+
+    sap_window_top(w);
+
+    if(old && old != w) draw_region(p, window_title_area(old), NULL);
+
+    if(!sap_window_is_visible(w)) return;
+
+    int      scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    sap_rect clip  = p->screen.clip;
+
+    sap_surface_unclip(&p->screen);
+    draw_window(p, w, w == top_window());
+    p->screen.clip = clip;
+
+    sap_rect   shown = sap_rect_intersect(reach, (sap_rect){0, 0, p->screen_width / scale, p->screen_height / scale});
+    dos64_rect area  = {(uint16_t)(shown.y * scale), (uint16_t)(shown.x * scale),
+                        (uint16_t)((shown.y + shown.h) * scale - 1), (uint16_t)((shown.x + shown.w) * scale - 1)};
+
+    if(shown.w > 0 && shown.h > 0) present(p, &area);
+    if(reach.y < 18) draw_bar_strip(p);
+
+    host_program *owner = (host_program *)sap_window_owner(w);
+
+    if(covered && owner) sap_event_queue_redraw(owner->program_events, window_content_area(w), w);
+}
+
+/** Repaints what a window's move or change of size shows and covers: @p before, its reach before it, and its reach
+ *  now. */
+static void window_changed(host_program *p, sap_window *w, sap_rect before)
+{
+    if(!sap_window_is_visible(w)) return;
+
+    sap_rect now = window_reach(w);
+
+    if(rects_meet(before, now))
+        draw_region(p, sap_rect_union(before, now), NULL);
+    else
+    {
+        draw_region(p, before, NULL);
+        draw_region(p, now, NULL);
+    }
+}
+
+/** Repaints what a window shows around its content, @p part of its frame, after its text or its scroll bars changed:
+ *  the whole window when the change moved the content's edges, which were at @p before. */
+static void window_frame_changed(host_program *p, sap_window *w, sap_rect before, sap_rect part)
+{
+    if(!sap_window_is_visible(w) || sap_window_is_iconified(w)) return;
+
+    sap_rect now = window_content_area(w);
+
+    if(now.x != before.x || now.y != before.y || now.w != before.w || now.h != before.h) part = sap_window_rect(w);
+
+    draw_region(p, part, NULL);
+}
+
+/** The parts of @p w's frame its scroll bars are in: the right of the content, and what is below it. */
+static sap_rect vbar_area(const sap_window *w)
+{
+    sap_rect r = sap_window_rect(w), c = window_content_area(w);
+
+    return (sap_rect){c.x + c.w, c.y - 1, r.x + r.w - c.x - c.w, r.y + r.h - c.y + 1};
+}
+
+static sap_rect hbar_area(const sap_window *w)
+{
+    sap_rect r = sap_window_rect(w), c = window_content_area(w);
+
+    return (sap_rect){r.x, c.y + c.h, r.w, r.y + r.h - c.y - c.h};
 }
 
 /** Renders one frame of a title drag (D414). A full repaint per move erased the windows underneath, and
@@ -2376,7 +2542,7 @@ static void drag_render(host_program *p)
 
     /* The first render repaints without the window, so the save captures the underneath. */
     if(!p->drag_save)
-        draw_desktop_skip(p, w);
+        draw_region(p, (sap_rect){wr.x, wr.y, wr.w + SAP_SHADOW, wr.h + SAP_SHADOW}, w);
 
     /* Puts back what the previous footprint covered. */
     if(p->drag_save)
@@ -2448,19 +2614,22 @@ static bool window_event(host_program *p, const sap_event *e)
                 return true;
 
             case 0x6C00:  /* Alt+F5: zoom. */
+            {
+                sap_rect before = window_reach(top);
+
                 sap_window_zoom(top);
                 sap_window_rewrap(top, &p->default_font);
-                wobble_start(p, top);
-                draw_desktop(p);
                 queue_window_event(p, SAP_EVENT_SIZED, top, (sap_rect){0, 0, 0, 0});
+                window_changed(p, top, before);
                 return true;
+            }
 
             case 0x9800:  /* Alt+Up: move up. */
             case 0xA000:  /* Alt+Down: move down. */
             case 0x9B00:  /* Alt+Left: move left. */
             case 0x9D00:  /* Alt+Right: move right. */
             {
-                sap_rect r = sap_window_rect(top);
+                sap_rect r = sap_window_rect(top), before = window_reach(top);
                 int step = (e->modifiers & SAP_MOD_SHIFT) ? 16 : 1;
                 int dx = 0, dy = 0;
 
@@ -2477,9 +2646,9 @@ static bool window_event(host_program *p, const sap_event *e)
                 else
                     sap_window_move(top, r.x + dx, r.y + dy);
 
-                draw_desktop(p);
                 queue_window_event(p, (e->modifiers & SAP_MOD_SHIFT) ? SAP_EVENT_SIZED : SAP_EVENT_MOVED,
                                    top, (sap_rect){0, 0, 0, 0});
+                window_changed(p, top, before);
                 return true;
             }
         }
@@ -2507,6 +2676,14 @@ static bool window_event(host_program *p, const sap_event *e)
 
         if(p->drag_part == SAP_PART_TITLE)
         {
+            /* A press alone moves nothing: the drag begins with the first movement (D449). */
+            if(!p->drag_save)
+            {
+                if(!dx && !dy) return true;
+
+                wobble_start(p, p->drag_window);
+            }
+
             sap_window_move(p->drag_window, p->drag_orig_x + dx, p->drag_orig_y + dy);
             drag_render(p);  /* D414: the underneath stays live under the translucent window. */
         }
@@ -2515,9 +2692,15 @@ static bool window_event(host_program *p, const sap_event *e)
             int nw = p->drag_orig_w + dx, nh = p->drag_orig_h + dy;
             if(nw < 64) nw = 64;
             if(nh < 48) nh = 48;
-            sap_window_size(p->drag_window, nw, nh);
-            sap_window_rewrap(p->drag_window, &p->default_font);
-            draw_desktop(p);
+
+            sap_rect before = window_reach(p->drag_window), old = sap_window_rect(p->drag_window);
+
+            if(nw != old.w || nh != old.h)
+            {
+                sap_window_size(p->drag_window, nw, nh);
+                sap_window_rewrap(p->drag_window, &p->default_font);
+                window_changed(p, p->drag_window, before);
+            }
         }
         else if(p->drag_part == SAP_PART_VSLIDER || p->drag_part == SAP_PART_HSLIDER)
         {
@@ -2549,9 +2732,9 @@ static bool window_event(host_program *p, const sap_event *e)
                     else
                         sap_window_set_hscroll_pos(p->drag_window, new_first);
 
-                    draw_desktop(p);
                     queue_window_event(p, SAP_EVENT_SCROLLED, p->drag_window,
                                        (sap_rect){p->drag_part, new_first, 0, 0});
+                    draw_region(p, vertical ? vbar_area(p->drag_window) : hbar_area(p->drag_window), NULL);
                 }
             }
         }
@@ -2567,6 +2750,8 @@ static bool window_event(host_program *p, const sap_event *e)
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
 
+        bool dragged = p->drag_save != NULL;
+
         /* The drag's save is dropped unread: the repaint below covers everything (D414). */
         if(p->drag_save)
         {
@@ -2574,11 +2759,14 @@ static bool window_event(host_program *p, const sap_event *e)
             p->drag_save = NULL;
         }
 
-        /* The window settles with a wobble (D402), except scroll bar drags. */
-        if(part == SAP_PART_TITLE || part == SAP_PART_SIZE)
+        /* A press that never moved leaves the window as it is (D449). */
+        if(part == SAP_PART_TITLE && !dragged) return true;
+
+        if(part == SAP_PART_TITLE)
         {
-            wobble_start(p, w);
-            draw_desktop(p);
+            p->wobble_window    = NULL;
+            p->wobble_amplitude = 0;
+            draw_region(p, sap_rect_union(p->drag_save_rect, window_reach(w)), NULL);
         }
 
         if(part == SAP_PART_TITLE)
@@ -2617,9 +2805,8 @@ static bool window_event(host_program *p, const sap_event *e)
     /* Tops the window. An icon's restore below sends the event with the restored rectangle instead. */
     if(sap_window_first() != w)
     {
-        sap_window_top(w);
         if(!sap_window_is_iconified(w)) queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
-        draw_desktop(p);
+        raise_window(p, w);
     }
 
     sap_window_part part = sap_window_part_at(w, e->x, e->y);
@@ -2632,14 +2819,21 @@ static bool window_event(host_program *p, const sap_event *e)
 
         case SAP_PART_FULL:
             /* The maximize box (D407): what Alt+F5 does — over the whole desktop, and back. */
+        {
+            sap_rect before = window_reach(w);
+
             sap_window_zoom(w);
             sap_window_rewrap(w, &p->default_font);
-            wobble_start(p, w);
-            draw_desktop(p);
             queue_window_event(p, SAP_EVENT_SIZED, w, (sap_rect){0, 0, 0, 0});
+            window_changed(p, w, before);
             return true;
+        }
 
         case SAP_PART_MINIMIZE:
+        {
+            sap_window *active = top_window();
+            sap_rect    before = window_reach(w);
+
             if(sap_window_is_iconified(w))
             {
                 /* A press on the icon brings the window back to its rectangle (D407). Tell the owner after
@@ -2647,8 +2841,6 @@ static bool window_event(host_program *p, const sap_event *e)
                 sap_window_restore(w);
                 queue_window_event(p, SAP_EVENT_TOPPED, w, (sap_rect){0, 0, 0, 0});
                 forget_min_icon(w);
-                wobble_start(p, w);
-                draw_desktop(p);
             }
             else
             {
@@ -2656,10 +2848,12 @@ static bool window_event(host_program *p, const sap_event *e)
                 sap_rect icon = free_min_icon_rect();
                 sap_window_iconify(w, icon);
                 remember_min_icon(w);
-                draw_desktop(p);
             }
 
+            window_changed(p, w, before);
+            active_changed(p, active);
             return true;
+        }
 
         case SAP_PART_TITLE:
         case SAP_PART_SIZE:
@@ -2674,9 +2868,6 @@ static bool window_event(host_program *p, const sap_event *e)
             p->drag_orig_y = wr.y;
             p->drag_orig_w = wr.w;
             p->drag_orig_h = wr.h;
-
-            /* The window wobbles as it is grabbed (D402). */
-            wobble_start(p, w);
             return true;
         }
 
@@ -2704,8 +2895,8 @@ static bool window_event(host_program *p, const sap_event *e)
                 else
                     sap_window_set_hscroll_pos(w, new_first);
 
-                draw_desktop(p);
                 queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, new_first, 0, 0});
+                draw_region(p, vertical ? vbar_area(w) : hbar_area(w), NULL);
             }
 
             return true;
@@ -3415,16 +3606,12 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         /* Delivers queued inter-program messages (D402). */
         if(p->messages) deliver_messages(p);
 
-        /* Advances the wobble animation (D402). A title drag renders through drag_render instead, so the
-         * wobble does not erase the underneath the drag's save holds (D414). */
+        /* Advances the wobble of a window being dragged (D414). */
         if(p->wobble_amplitude > 0)
         {
             wobble_tick(p);
 
-            if(p->drag_window && p->drag_part == SAP_PART_TITLE)
-                drag_render(p);
-            else
-                draw_desktop(p);
+            if(p->drag_window && p->drag_part == SAP_PART_TITLE) drag_render(p);
         }
 
         /* Fires any timers whose time has come (D404). */
@@ -3614,8 +3801,14 @@ void host_window_lower(host_program *p, void *w)
 {
     if(!w) return;
 
+    sap_window *active = top_window();
+
     sap_window_bottom((sap_window *)w);
-    draw_desktop(p);
+
+    if(!sap_window_is_visible((sap_window *)w)) return;
+
+    draw_region(p, window_reach((sap_window *)w), NULL);
+    active_changed(p, active);
 }
 
 void host_window_destroy(host_program *p, void *w)
@@ -3635,52 +3828,62 @@ void host_window_destroy(host_program *p, void *w)
 
     forget_min_icon(w);  /* Its icon goes with it (D407). */
 
+    bool        shown  = sap_window_is_visible((sap_window *)w);
+    sap_rect    before = window_reach((sap_window *)w);
+    sap_window *active = top_window();
+
     sap_window_destroy((sap_window *)w);
 
-    /* Repaints what it covered and asks every program to redraw its own (D253). */
-    draw_desktop(p);
+    if(!shown) return;
+
+    /* Repaints what it covered, and the title bar of the window that is active now (D449). */
+    draw_region(p, before, NULL);
+    active_changed(p, active == w ? NULL : active);
 }
 
 void host_window_show(host_program *p, void *w, bool show)
 {
     if(!w) return;
 
+    if(sap_window_is_visible((sap_window *)w) == show) return;
+
+    sap_window *active = top_window();
+
     sap_window_show((sap_window *)w, show);
 
-    /* Paints the frame, or takes it away, and asks every program to redraw its own (D253). */
-    draw_desktop(p);
+    /* Paints the frame, or what it covered (D449). */
+    draw_region(p, window_reach((sap_window *)w), NULL);
+    active_changed(p, active);
 }
 
 void host_window_top(host_program *p, void *w)
 {
     if(!w || sap_window_first() == (sap_window *)w) return;
 
-    sap_window_top((sap_window *)w);
-
-    /* Paints the frames with the newly top one active, and tells its owner (D253). */
-    draw_desktop(p);
+    /* Tells its owner, and paints the frames with the newly top one active (D253, D449). */
     queue_window_event(p, SAP_EVENT_TOPPED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
+    raise_window(p, (sap_window *)w);
 }
 
 void host_window_move(host_program *p, void *w, int x, int y)
 {
     if(!w) return;
 
-    sap_window_move((sap_window *)w, x, y);
+    sap_rect before = window_reach((sap_window *)w);
 
-    /* Repaints at the new position and asks every program to redraw its own (D253). */
-    draw_desktop(p);
+    sap_window_move((sap_window *)w, x, y);
+    window_changed(p, (sap_window *)w, before);
 }
 
 void host_window_size(host_program *p, void *w, int width, int height)
 {
     if(!w) return;
 
+    sap_rect before = window_reach((sap_window *)w);
+
     sap_window_size((sap_window *)w, width, height);
     sap_window_rewrap((sap_window *)w, &p->default_font);
-
-    /* Repaints at the new size and asks every program to redraw its own (D253). */
-    draw_desktop(p);
+    window_changed(p, (sap_window *)w, before);
 }
 
 void host_window_set_title(host_program *p, void *w, const char *title)
@@ -3693,7 +3896,7 @@ void host_window_set_title(host_program *p, void *w, const char *title)
     if((old == NULL) != (title == NULL) || (old && title && strcmp(old, title) != 0))
     {
         sap_window_set_title((sap_window *)w, title);
-        draw_desktop(p);
+        window_frame_changed(p, w, window_content_area(w), window_title_area(w));
     }
 }
 
@@ -3708,9 +3911,11 @@ void host_window_set_info(host_program *p, void *w, const char *info)
 
     if((old == NULL) != (info == NULL) || (old && info && strcmp(old, info) != 0))
     {
+        sap_rect before = window_content_area(w), r = sap_window_rect(w);
+
         sap_window_set_info((sap_window *)w, info);
         sap_window_rewrap((sap_window *)w, &p->default_font);
-        draw_desktop(p);
+        window_frame_changed(p, w, before, (sap_rect){r.x, r.y, r.w, before.y - r.y});
     }
 }
 
@@ -3727,8 +3932,10 @@ void host_window_set_vscroll(host_program *p, void *w, int total, int visible, i
 
     if(changed)
     {
+        sap_rect before = window_content_area(w);
+
         sap_window_set_vscroll((sap_window *)w, (sap_scroll){total, visible, first});
-        draw_desktop(p);
+        window_frame_changed(p, w, before, vbar_area(w));
     }
 }
 
@@ -3743,8 +3950,10 @@ void host_window_set_hscroll(host_program *p, void *w, int total, int visible, i
 
     if(changed)
     {
+        sap_rect before = window_content_area(w);
+
         sap_window_set_hscroll((sap_window *)w, (sap_scroll){total, visible, first});
-        draw_desktop(p);
+        window_frame_changed(p, w, before, hbar_area(w));
     }
 }
 
@@ -3752,10 +3961,12 @@ void host_window_zoom(host_program *p, void *w)
 {
     if(!w) return;
 
+    sap_rect before = window_reach((sap_window *)w);
+
     sap_window_zoom((sap_window *)w);
     sap_window_rewrap((sap_window *)w, &p->default_font);
-    draw_desktop(p);
     queue_window_event(p, SAP_EVENT_SIZED, (sap_window *)w, (sap_rect){0, 0, 0, 0});
+    window_changed(p, (sap_window *)w, before);
 }
 
 void host_set_desktop(int x, int y, int w, int h)

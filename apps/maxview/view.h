@@ -112,6 +112,10 @@ struct view
     sap_window *desk_sw;           ///< The plain window under all the others that carries it.
     bool        computer_selected; ///< The Computer icon is selected.
     sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
+
+    /* What view_flush() has to draw (D449). */
+    bool        desk_stale;               ///< The desktop's own icon.
+    bool        stale[VIEW_MAX_WINDOWS];  ///< The windows, by index.
 };
 
 /** What Save preferences keeps of a window. */
@@ -147,9 +151,16 @@ void view_window_event(view *v, const sap_event *e);
 
 void view_draw(view *v);
 
-/** Redraws only the window @p sw names, as the host's flush repair asks (D446); the whole surface when
- *  it is not the desktop's own. */
-void view_redraw_window(view *v, sap_window *sw);
+/** Marks the window @p sw names, whose part @p r the host asks for (D446), to be drawn by view_flush(); all of them
+ *  when it is not one of the desktop's own. */
+void view_redraw_window(view *v, sap_window *sw, sap_rect r);
+
+/** Whether view_flush() has something to draw. */
+bool view_stale(const view *v);
+
+/** Draws the windows marked since the last time, each once and the bottom one first, and those of the desktop's own
+ *  that are over one it drew, as they share this program's surface (D449). */
+void view_flush(view *v);
 
 /** Handles a key or the mouse in the windows; false when it was not theirs. */
 bool view_event(view *v, const event *e);

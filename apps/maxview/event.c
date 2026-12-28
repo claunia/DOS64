@@ -113,11 +113,4 @@ void event_translate(const sap_event *se, event *e)
     }
 }
 
-void event_next(sap_handle *h, event *e, unsigned milliseconds)
-{
-    sap_event se;
-    sap_event_wait(h, &se, milliseconds);
-    event_translate(&se, e);
-}
-
 void event_double_click(unsigned milliseconds) { double_click_ms = milliseconds; }

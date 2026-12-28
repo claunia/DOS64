@@ -22,7 +22,7 @@
  *
  * Sapphire delivers sap_event's through sap_event_wait(); MAXVIEW's windows and dialogs work with the simpler
  * event type here, which classes mouse button changes as presses, releases, double clicks and moves, as GEM's
- * evnt_multi() with MU_BUTTON does. Modal loops (dragging a slider, the file viewer) call event_next() directly,
+ * evnt_multi() with MU_BUTTON does. Modal loops (dragging icons, a rubber rectangle) wait for events themselves,
  * as GEM applications call evnt_multi() inside form_do() and graf_dragbox().
  */
 
@@ -66,12 +66,8 @@ extern "C"
     /** Resets the translation state: no button down, no press remembered. */
     void event_init(void);
 
-    /** Waits up to @p milliseconds for a Sapphire event on @p h and translates it into @p e; EVENT_NONE when none
-     *  came. Mouse button changes become EVENT_PRESS, EVENT_DOUBLE, EVENT_RELEASE or EVENT_MOVE. */
-    void event_next(sap_handle *h, event *e, unsigned milliseconds);
-
-    /** Translates an already-waited Sapphire event into @p e, with the same button tracking event_next()
-     *  keeps, so the main loop and the modal loops see one consistent stream of presses, double clicks,
+    /** Translates an already-waited Sapphire event into @p e. Mouse button changes become EVENT_PRESS,
+     *  EVENT_DOUBLE, EVENT_RELEASE or EVENT_MOVE, tracked across calls, so the main loop and the modal loops see one consistent stream of presses, double clicks,
      *  releases and moves. Kinds this translation does not carry (menus, redraws, window events) give
      *  EVENT_NONE. */
     void event_translate(const sap_event *se, event *e);
