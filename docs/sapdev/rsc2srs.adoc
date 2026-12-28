@@ -41,10 +41,12 @@ GEM program is ported by changing its calls.
 within what is seen
 |`menu_bar()` |`sap_menu_bar_set()`
 |`form_do()`, `form_alert()` |`sap_dialog_run()`, `sap_dialog_alert()`
-|`fsel_input()` |`sap_file_selector()`
+|`fsel_input()` |`sap_file_selector()` for a file to open, `sap_file_selector_save()` for the name to save under
 |`rsrc_load()`, `rsrc_gaddr()` |The resources are in the program; `sap_resource_dialog()` and the others
 |An `OBJECT` tree |A `sap_object` tree
 |The VDI's `v_` functions, with a workstation |The `sap_draw_` functions, with the screen's surface
+|A memory form, `MFDB`, and `vro_cpyfm()` |A bitmap off the screen, `sap_draw_bitmap_new()`, its surface and
+`sap_draw_copy()`
 |Sixteen colours by index |Any colour, as red, green, blue and alpha
 |Character cells and the screen's own pixels |Sapphire's pixels, the same on every display
 |===
