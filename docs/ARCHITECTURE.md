@@ -14290,3 +14290,23 @@ to the host's table. This entry takes D463 because the branch porting the painti
 `sap_font_load()`, and none writes the doubling itself, the build makes `SWISS72.SBF` and `DUTCH72.SBF` from the 36
 point files with `gemfonts --double`: each pixel a block of two by two, the widths and the metrics twice. No new
 source font is imported and nothing is drawn anew.
+
+### D462: Sapphire Paint, an additional program recreating GEM Paint 2.01
+
+2026-12-28. GEM Paint's and GEM Write's sources are nowhere to be found, so the GEM program Sapphire proves
+itself with is recreated clean-room from observation, as the MS-DOS sources rule has it (AGENTS.md): watching
+the original run in a VM and reading its file formats, never its code. The first is Sapphire Paint, PAINT.APP
+in `apps/paint`, after GEM Paint 2.01. It is an additional program (D247): it installs in `C:\APPS\PAINT`, not
+in `\DOS64\SAPPHIRE`, it has its own package, PAINT.PKG, offered as Chosen in SETUP.INI so it installs unless
+the user leaves it out, and it is not written about in the User's Guide; it will carry its own HELP topic.
+
+The first increment is the interface, rebuilt from what the original shows at 640x480: the menu bar with File,
+Tools, Selection, Patterns, Typeface, Typestyle and the right-aligned PAINT menu, with the items the original
+greys out greyed out; the tool palette of fifteen tools with the selected one inverted; the sixteen inks in the
+original's own grid order on a black band; the width slider with its scale, its handle, the line's width drawn
+as a vertical stroke and its readout; and the right panel with the pattern preview, its name and the
+twenty-one patterns on a black band, eight solid inks and thirteen half dithers generated procedurally from
+what the original's default set renders as, not from its data file. The panels sit on the one-pixel black and
+white checker of GEM's desktop. The picture canvas, the .IMG files, the tools' drawing and the dialogs come in
+later increments. The program's strings are a STRINGTABLE in paint.srs like CPANEL's (D409), with the host
+test that keeps the script and the header in step.

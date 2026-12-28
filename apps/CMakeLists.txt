@@ -48,6 +48,14 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/cpanel/CPANEL.APP" DESTINATION DOS64/SAPPHIRE/CPANEL.APP
                      DEPENDS sdk-program-cpanel)
 
+    # PAINT, Sapphire Paint: PAINT.APP, a Sapphire program in \APPS\PAINT, an additional program with its own
+    # package (D247), not in the base system. Its resources (paint.srs) are compiled by the host's SRSC, so it
+    # depends on the host tools.
+    dos64_add_sdk_program(paint "${CMAKE_CURRENT_SOURCE_DIR}/paint" PAINT.APP
+                          CMAKE_ARGS "-DDOS64_SRSC=${DOS64_SRSC}" DEPENDS dos64_host_tools)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/paint/PAINT.APP" DESTINATION APPS/PAINT/PAINT.APP
+                     DEPENDS sdk-program-paint)
+
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
     dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)
 

@@ -1,0 +1,86 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; paint.srs: PAINT.APP's resources. Every user-visible text is in STRINGTABLE 1; strings.h names
+; each id and strings.c loads the table once at start-up. Each entry's trailing comment names its
+; PT_STR_* constant, and the host test paint_strings_tests checks the two never drift apart.
+; The menu bar itself is built in code from these strings (main.c's menu tables), as CPANEL's is.
+
+LANGUAGE 0x0409
+
+STRINGTABLE 1
+BEGIN
+1 "PAINT" ; PT_STR_MENU_APP
+2 "untitled" ; PT_STR_UNTITLED
+3 "&File" ; PT_STR_MENU_FILE
+4 "&New" ; PT_STR_MENU_NEW
+5 "&Open..." ; PT_STR_MENU_OPEN
+6 "&Close" ; PT_STR_MENU_CLOSE
+7 "&Save" ; PT_STR_MENU_SAVE
+8 "Save &as..." ; PT_STR_MENU_SAVE_AS
+9 "&Abandon" ; PT_STR_MENU_ABANDON
+10 "To &Output..." ; PT_STR_MENU_TO_OUTPUT
+11 "&Quit" ; PT_STR_MENU_QUIT
+12 "&Tools" ; PT_STR_MENU_TOOLS
+13 "&Undo" ; PT_STR_MENU_UNDO
+14 "&Grid On" ; PT_STR_MENU_GRID_ON
+15 "&Transparent On" ; PT_STR_MENU_TRANSPARENT_ON
+16 "&Brush Shape..." ; PT_STR_MENU_BRUSH_SHAPE
+17 "&View Picture..." ; PT_STR_MENU_VIEW_PICTURE
+18 "&Size Picture..." ; PT_STR_MENU_SIZE_PICTURE
+19 "Se&lection" ; PT_STR_MENU_SELECTION
+20 "&Clear" ; PT_STR_MENU_CLEAR
+21 "&Complement" ; PT_STR_MENU_COMPLEMENT
+22 "Flip &Horizontal" ; PT_STR_MENU_FLIP_H
+23 "Flip &Vertical" ; PT_STR_MENU_FLIP_V
+24 "&Patterns" ; PT_STR_MENU_PATTERNS
+25 "&Hide Patterns" ; PT_STR_MENU_HIDE_PATTERNS
+26 "&Make Pattern" ; PT_STR_MENU_MAKE_PATTERN
+27 "&Edit Pattern..." ; PT_STR_MENU_EDIT_PATTERN
+28 "&Load Patterns..." ; PT_STR_MENU_LOAD_PATTERNS
+29 "Save Pattern&s..." ; PT_STR_MENU_SAVE_PATTERNS
+30 "&Typeface" ; PT_STR_MENU_TYPEFACE
+31 "&System" ; PT_STR_MENU_SYSTEM
+32 "S&wiss" ; PT_STR_MENU_SWISS
+33 "&Dutch" ; PT_STR_MENU_DUTCH
+34 "7 point" ; PT_STR_MENU_7PT
+35 "8 point" ; PT_STR_MENU_8PT
+36 "10 point" ; PT_STR_MENU_10PT
+37 "14 point" ; PT_STR_MENU_14PT
+38 "16 point" ; PT_STR_MENU_16PT
+39 "18 point" ; PT_STR_MENU_18PT
+40 "20 point" ; PT_STR_MENU_20PT
+41 "28 point" ; PT_STR_MENU_28PT
+42 "36 point" ; PT_STR_MENU_36PT
+43 "72 point" ; PT_STR_MENU_72PT
+44 "&Typestyle" ; PT_STR_MENU_TYPESTYLE
+45 "&Normal" ; PT_STR_MENU_NORMAL
+46 "&Bold" ; PT_STR_MENU_BOLD
+47 "&Italic" ; PT_STR_MENU_ITALIC
+48 "&Underline" ; PT_STR_MENU_UNDERLINE
+49 "&Left Justify" ; PT_STR_MENU_LEFT_JUSTIFY
+50 "&Center" ; PT_STR_MENU_CENTER
+51 "&Right Justify" ; PT_STR_MENU_RIGHT_JUSTIFY
+52 "Paint &Info..." ; PT_STR_MENU_PAINT_INFO
+53 "&Snapshot" ; PT_STR_MENU_SNAPSHOT
+54 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01" ; PT_STR_ABOUT
+55 "Not there yet." ; PT_STR_NOT_THERE_YET
+56 "&OK" ; PT_STR_BTN_OK
+57 "NONE" ; PT_STR_PATTERN_NONE
+58 "TEXT" ; PT_STR_TOOL_TEXT
+END
