@@ -14184,3 +14184,25 @@ name: twelve characters. A shortcut's label is not a file's name, and the one MA
 did not fit: the Main group showed "Control Pan~". A group's cells are now at least 136 pixels wide, seventeen
 characters, through `grid_make_icons()`, which every place that lays out, draws, scrolls or hit-tests a group's
 window shares through one helper; a longer label is still cut with a tilde. The folders' windows keep their cells.
+
+### D457: Whether the menus drop down by themselves is Sapphire's setting, which MAXVIEW sets
+
+2026-12-28. MAXVIEW kept ViewMAX's "Click to drop down menus" preference and wrote it as MenuKind, but nothing read
+it: the host opens the menus, and it opened them on a click only. The host now has the setting, one for every
+program's menu bar since they share the strip: with it on, the pointer over a title with no button down opens that
+menu, and moving to another title moves the menu, as GEM's and ViewMAX's did; a click outside or Esc still puts it
+away. Programs reach it through `sap_menu_set_hover()`, a call appended to the host's table. MAXVIEW, the desktop,
+sets it as it starts and when the preferences change: the menus drop down by themselves unless the box is checked,
+which is ViewMAX's default. Without the desktop, a title is clicked.
+
+### D458: The Control Panel's window takes any size
+
+2026-12-28. The Control Panel answered every size event by putting its window back to the size it opens with, so
+its size box and Alt+Shift with the arrows seemed dead. A program does not undo what the host's window manager did:
+the window now keeps the size it is given, its icons flow into the columns that fit, and the host's vertical scroll
+bar reaches the rows that do not, with the arrow keys scrolling the selected icon into view.
+
+The dialogs of three categories, System, VDM and COMMAND.COM, were 380 pixels high in their content, more than the
+382 a display of 400 Sapphire pixels leaves below the menu bar once the title strip and the frame are added, so their
+title covered the menu bar. They are 344 now, as the others at most; their lists, which have scroll bars, are the
+shorter for it.

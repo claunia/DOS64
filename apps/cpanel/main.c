@@ -37,16 +37,20 @@
 #define CP_ICON_SIZE   48
 #define CP_DOUBLE_MS   400
 #define CP_DOUBLE_NEAR 4
-#define CP_MIN_W       (4 * CP_CELL_W + 32)
-#define CP_MIN_H       (4 * CP_CELL_H + 48)
+#define CP_OPEN_W      (4 * CP_CELL_W + 32)  ///< The window's size as it opens: four icons across and four down.
+#define CP_OPEN_H      (4 * CP_CELL_H + 48)
 
 typedef struct
 {
     int columns;
     int rows;
+    int visible;  ///< The rows the content area shows whole, at least one.
     int x;
     int y;
 } cp_grid;
+
+/** The first row shown, when the window is too small for all of them: the vertical scroll bar's place. */
+static int top_row;
 
 static const char *icon_data[CP_CATEGORY_COUNT];
 static int         icon_size[CP_CATEGORY_COUNT];
@@ -68,11 +72,21 @@ static cp_grid grid_for(sap_rect content)
 
     if(grid.columns > CP_CATEGORY_COUNT) grid.columns = CP_CATEGORY_COUNT;
 
-    grid.rows = (CP_CATEGORY_COUNT + grid.columns - 1) / grid.columns;
-    grid.x    = content.x + (content.w - grid.columns * CP_CELL_W) / 2;
-    grid.y    = content.y + (content.h - grid.rows * CP_CELL_H) / 2;
+    grid.rows    = (CP_CATEGORY_COUNT + grid.columns - 1) / grid.columns;
+    grid.visible = content.h / CP_CELL_H;
 
-    if(grid.y < content.y) grid.y = content.y;
+    if(grid.visible < 1) grid.visible = 1;
+
+    /* A window narrower than an icon's cell shows the cell from its left edge. */
+    grid.x = content.x + (content.w - grid.columns * CP_CELL_W) / 2;
+
+    if(grid.x < content.x) grid.x = content.x;
+
+    /* The rows are centred when they all fit, and scrolled from the top row when they do not. */
+    if(grid.rows <= grid.visible)
+        grid.y = content.y + (content.h - grid.rows * CP_CELL_H) / 2;
+    else
+        grid.y = content.y - top_row * CP_CELL_H;
 
     return grid;
 }
@@ -96,6 +110,43 @@ static void load_icons(sap_handle *h)
             icon_size[i] = (int)size;
         }
     }
+}
+
+/** Gives the window its vertical scroll bar for the size it has now, keeping the top row within the rows: the bar
+ *  shows when the icons' rows do not all fit, as when the window is made smaller than it opens. The bar takes its
+ *  room from the content, which may leave fewer icons across, so the grid is worked out again after it. */
+static void settle_scroll(sap_handle *h, sap_window *win, sap_rect wr)
+{
+    for(int pass = 0; pass < 2; pass++)
+    {
+        cp_grid grid = grid_for(content_rect(h, win, wr));
+        int     last = grid.rows > grid.visible ? grid.rows - grid.visible : 0;
+
+        if(top_row > last) top_row = last;
+        if(top_row < 0) top_row = 0;
+
+        /* No bar while every row shows: the window opens without one. */
+        sap_window_set_vscroll(h, win, last ? (sap_scroll){grid.rows, grid.visible, top_row} : (sap_scroll){0, 0, 0});
+    }
+}
+
+/** Scrolls so that the row of category @p index is among those shown. */
+static void show_category(sap_handle *h, sap_window *win, sap_rect wr, int index)
+{
+    if(index < 0) return;
+
+    cp_grid grid = grid_for(content_rect(h, win, wr));
+    int     row  = index / grid.columns;
+
+    if(row < top_row) top_row = row;
+    if(row >= top_row + grid.visible) top_row = row - grid.visible + 1;
+}
+
+/** Whether a SAP_EVENT_SCROLLED part belongs to the vertical bar. */
+static bool part_vertical(int part)
+{
+    return part == SAP_PART_UP || part == SAP_PART_DOWN || part == SAP_PART_PAGE_UP || part == SAP_PART_PAGE_DOWN ||
+           part == SAP_PART_VSLIDER;
 }
 
 /** Draws the window's content in desktop coordinates, clipped to the content area by the host. */
@@ -245,8 +296,8 @@ int app_main(const sap_host_api *api)
 
     if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
 
-    int w   = CP_MIN_W;
-    int hgt = CP_MIN_H;
+    int w   = CP_OPEN_W;
+    int hgt = CP_OPEN_H;
 
     if(w > desktop.w) w = desktop.w;
 
@@ -275,6 +326,7 @@ int app_main(const sap_host_api *api)
     {
         if(redraw)
         {
+            settle_scroll(h, win, wr);
             draw_content(h, win, wr, selected);
             redraw = false;
         }
@@ -364,27 +416,29 @@ int app_main(const sap_host_api *api)
                 if(next != selected)
                 {
                     selected = next;
-                    redraw   = true;
+                    show_category(h, win, wr, selected);
+                    redraw = true;
                 }
 
                 break;
             }
 
             case SAP_EVENT_SIZED:
-                if(e.window == win && e.rect.w > 0 && e.rect.h > 0)
-                {
-                    wr               = e.rect;
-                    sap_rect desktop = sap_desktop_rect(h);
-
-                    if((wr.w < CP_MIN_W && desktop.w >= CP_MIN_W) || (wr.h < CP_MIN_H && desktop.h >= CP_MIN_H))
-                    {
-                        if(wr.w < CP_MIN_W) wr.w = CP_MIN_W;
-                        if(wr.h < CP_MIN_H) wr.h = CP_MIN_H;
-                        sap_window_size(h, win, wr.w, wr.h);
-                    }
-                }
+                /* The window takes whatever size it is given (D458): the icons flow into the columns that fit,
+                 *  and the scroll bar reaches the rows that do not. */
+                if(e.window == win && e.rect.w > 0 && e.rect.h > 0) wr = e.rect;
 
                 redraw = true;
+                break;
+
+            case SAP_EVENT_SCROLLED:
+                /* The host moved the bar itself and names the part and the new first row. */
+                if(e.window == win && part_vertical(e.rect.x))
+                {
+                    top_row = e.rect.y;
+                    redraw  = true;
+                }
+
                 break;
 
             case SAP_EVENT_MOVED:
