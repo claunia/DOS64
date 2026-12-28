@@ -14599,3 +14599,18 @@ padded to equal width so the pull-down never changes size. Sapphire Paint's item
 check instead; `sync_menu_states()` now points each of the three items at the string-table wording for the
 action its click would take (grid on reads "Grid Off", and so on), and the check mark is gone from these
 three. The Typeface, Typestyle and size menus keep their marks.
+
+### D473: Sapphire Paint's View Picture overlay drags the view's frame to move the view
+
+2026-12-28. GEM Paint's View Picture overlay is not a dismiss-on-click box. Its dialog is one big
+TOUCH|EXIT object, so form_do() returns on the button press, and the program then calls graf_dragbox() with
+the view's frame: FreeGEM's gr_dragbox() tracks the box relative to the mouse (the press point's offset from
+the frame's corner is maintained), confines it to the dialog's inner rectangle, and returns the frame's final
+position on the button release. The new view origin is the frame's position mapped back through the overlay's
+scale, plus an 8-pixel bias that, with the original's 16-pixel-aligned view origins, rounds to the nearest
+alignment instead of truncating — which is also why a press and release without a drag leaves the view exactly
+where it was. Sapphire Paint's overlay now does the same: a press grabs the frame, the drag moves it by the
+mouse's delta confined to the picture, and the release sets the document's scroll origin from the frame's
+top-left, rounded to the nearest picture pixel and clamped to what the picture and the canvas allow, then
+closes the overlay; Escape closes it without moving the view. The original scales the picture with the VDI to
+fill its dialog at a fractional scale; ours keeps an integer scale with the picture centred.

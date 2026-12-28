@@ -36,9 +36,10 @@ circles, are clean dithered outlines of the same shapes where the original's are
 
 === View Picture
 
-GEM Paint's `View Picture` overlay shows rectangles whose exact meaning could not be made out from observation.
-Sapphire Paint's overlay shows the whole picture scaled to fit, with a frame marking the part the canvas shows,
-and a click anywhere dismisses it.
+Sapphire Paint's overlay works as GEM Paint's does: the whole picture scaled to fit, a frame marking the part
+the canvas shows, and the frame dragged with the mouse to move the view. The original scales the picture with
+the VDI to fill its dialog exactly, at a fractional scale; Sapphire Paint uses an integer scale and centres
+the picture, so the frame moves in whole screen pixels rather than the original's fractional ones.
 
 === Size Picture
 

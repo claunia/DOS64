@@ -2678,11 +2678,22 @@ static void cmd_brush_shape(sap_handle *h, pt_doc *d)
     redraw_all_docs(); /* the dialog covered windows; put back what was underneath */
 }
 
+/* Marks the view's frame within the overlay with four inverting lines; drawn twice over the same
+ * pixels it erases itself, which is how the drag moves it. */
+static void view_frame_invert(sap_handle *h, sap_rect r)
+{
+    sap_draw_invert(h, the_screen, (sap_rect){r.x, r.y, r.w, 1});
+    sap_draw_invert(h, the_screen, (sap_rect){r.x, r.y + r.h - 1, r.w, 1});
+    sap_draw_invert(h, the_screen, (sap_rect){r.x, r.y, 1, r.h});
+    sap_draw_invert(h, the_screen, (sap_rect){r.x + r.w - 1, r.y, 1, r.h});
+}
+
 /* Tools > View Picture…: a modal overlay showing the whole picture scaled to fit, with the
- * currently visible view's region marked inside it; a click dismisses it, as the original's
- * overlay does. GEM Paint's exact rectangle semantics could not be decoded from observation
- * (its overlay swallowed every click outside the inner rectangle), so this is a documented
- * approximation: the whole picture, and the view's rectangle within it. */
+ * currently visible view's region marked inside it as a frame. As GEM Paint's overlay does
+ * (D473), the frame is dragged: a press grabs it, the drag moves it by the mouse's delta within
+ * the picture, and the release moves the canvas's view to the frame's new position and closes
+ * the overlay. A press and release without a drag leaves the view where it was; Escape closes
+ * the overlay without moving the view. */
 static void cmd_view_picture(sap_handle *h, pt_doc *d)
 {
     sap_rect dcontent = content_rect(h, d->win, d->wr);
@@ -2699,7 +2710,10 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
 
     sap_window_show(h, win, true);
 
-    bool running = true, redraw = true, down = false;
+    bool    running = true, redraw = true, dragging = false, apply = false;
+    sap_rect frame = {0, 0, 0, 0}; /* the view's frame within the overlay, in screen pixels */
+    int     s = 1, ox = 0, oy = 0; /* the picture's scale and origin within the overlay */
+    int     grab_x = 0, grab_y = 0, frame_x = 0, frame_y = 0;
 
     while(running)
     {
@@ -2713,12 +2727,12 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
             sap_draw_fill(h, the_screen, content, theme->paper);
 
             int W = d->img.width, H = d->img.height;
-            int s = avail.w / W;
+            s = avail.w / W;
             if(avail.h / H < s) s = avail.h / H;
             if(s < 1) s = 1;
 
-            int ox = avail.x + (avail.w - W * s) / 2;
-            int oy = avail.y + (avail.h - H * s) / 2;
+            ox = avail.x + (avail.w - W * s) / 2;
+            oy = avail.y + (avail.h - H * s) / 2;
             if(ox < avail.x) ox = avail.x;
             if(oy < avail.y) oy = avail.y;
 
@@ -2751,21 +2765,21 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
                 }
             }
 
-            /* The view's region within the picture, marked with an inverting frame. */
-            int vx = d->scroll_x, vy = d->scroll_y, vw = dview.w, vh = dview.h;
-            if(vx < 0) { vw += vx; vx = 0; }
-            if(vy < 0) { vh += vy; vy = 0; }
-            if(vx + vw > W) vw = W - vx;
-            if(vy + vh > H) vh = H - vy;
-
-            if(vw > 0 && vh > 0)
+            /* The view's region within the picture, marked with an inverting frame; a drag in
+             * progress keeps the frame where the drag has moved it. */
+            if(!dragging)
             {
-                int rx = ox + vx * s, ry = oy + vy * s, rw = vw * s, rh = vh * s;
-                sap_draw_invert(h, the_screen, (sap_rect){rx, ry, rw, 1});
-                sap_draw_invert(h, the_screen, (sap_rect){rx, ry + rh - 1, rw, 1});
-                sap_draw_invert(h, the_screen, (sap_rect){rx, ry, 1, rh});
-                sap_draw_invert(h, the_screen, (sap_rect){rx + rw - 1, ry, 1, rh});
+                int vx = d->scroll_x, vy = d->scroll_y, vw = dview.w, vh = dview.h;
+                if(vx < 0) { vw += vx; vx = 0; }
+                if(vy < 0) { vh += vy; vy = 0; }
+                if(vx + vw > W) vw = W - vx;
+                if(vy + vh > H) vh = H - vy;
+
+                frame = (vw > 0 && vh > 0) ? (sap_rect){ox + vx * s, oy + vy * s, vw * s, vh * s}
+                                           : (sap_rect){0, 0, 0, 0};
             }
+
+            if(frame.w > 0 && frame.h > 0) view_frame_invert(h, frame);
 
             sap_draw_flush(h, content);
             redraw = false;
@@ -2778,16 +2792,61 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
         {
             case SAP_EVENT_MOUSE:
             {
-                if(e.window != win) break;
+                if(e.window != win && !dragging) break;
 
                 bool pressed = (e.buttons & SAP_MOUSE_LEFT) != 0;
-                if(pressed && !down) running = false; /* a click dismisses the overlay */
-                down = pressed;
+
+                if(pressed && !dragging)
+                {
+                    if(frame.w <= 0 || frame.h <= 0)
+                    {
+                        running = false; /* no frame to drag: a click dismisses the overlay */
+                        break;
+                    }
+
+                    /* A press grabs the frame, as GEM Paint's overlay does with graf_dragbox. */
+                    dragging = true;
+                    grab_x   = e.x;
+                    grab_y   = e.y;
+                    frame_x  = frame.x;
+                    frame_y  = frame.y;
+                }
+                else if(pressed)
+                {
+                    /* The drag moves the frame by the mouse's delta, confined to the picture. */
+                    int nx = frame_x + (e.x - grab_x), ny = frame_y + (e.y - grab_y);
+                    int max_x = ox + d->img.width * s - frame.w, max_y = oy + d->img.height * s - frame.h;
+
+                    if(max_x < ox) max_x = ox;
+                    if(max_y < oy) max_y = oy;
+                    if(nx < ox) nx = ox;
+                    if(ny < oy) ny = oy;
+                    if(nx > max_x) nx = max_x;
+                    if(ny > max_y) ny = max_y;
+
+                    if(nx != frame.x || ny != frame.y)
+                    {
+                        sap_rect content = content_rect(h, win, wr);
+                        sap_draw_set_window(h, win);
+                        view_frame_invert(h, frame);
+                        frame.x = nx;
+                        frame.y = ny;
+                        view_frame_invert(h, frame);
+                        sap_draw_flush(h, content);
+                    }
+                }
+                else if(dragging)
+                {
+                    /* The release moves the view to the frame's position and closes the overlay. */
+                    dragging = false;
+                    apply    = true;
+                    running  = false;
+                }
                 break;
             }
 
             case SAP_EVENT_KEY:
-                if(e.key == 0x011B) running = false;
+                if(e.key == 0x011B) running = false; /* Escape closes without moving the view */
                 break;
 
             case SAP_EVENT_REDRAW:
@@ -2801,6 +2860,15 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
             default:
                 break;
         }
+    }
+
+    if(apply && frame.w > 0 && frame.h > 0)
+    {
+        /* The frame's top-left back in picture pixels, rounded to the nearest pixel. */
+        d->scroll_x = (frame.x - ox + s / 2) / s;
+        d->scroll_y = (frame.y - oy + s / 2) / s;
+        doc_clamp_scroll(h, d);
+        doc_sync_scrollbars(h, d);
     }
 
     sap_window_destroy(h, win);
