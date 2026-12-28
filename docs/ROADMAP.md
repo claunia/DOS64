@@ -3120,7 +3120,7 @@ into.
       as the title bar (D439)
 - [x] Scroll bars' arrows are inverted: the upper arrow points down and the lower arrow points up (window and
       list bars share the arrow drawing, so both are affected)
-- [ ] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
+- [x] Raising a window by clicking its title bar can leave the desktop half-redrawn: seen after clicking the
       Main group's title bar while the control panel's window overlapped it, when windows drew half-overlapped
       with smeared contents (the control panel's icons left behind at the edges, scroll bars floating, the
       raised group's client area empty white, fragments of other windows' text in wrong places) and the
