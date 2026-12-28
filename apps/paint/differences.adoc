@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's last chapter: where the program differs from GEM Paint 2.01, and what is
+// not implemented yet.
+
+[[differences]]
+== Differences from GEM Paint 2.01
+indexterm:[GEM Paint,differences]
+
+Sapphire Paint recreates GEM Paint 2.01's interface and its files, but it is a clean-room recreation, written
+from watching the original run, not from its code. This chapter lists where the two differ, so that nothing
+surprises you who knows the original.
+
+=== The Brush Tips
+
+The `Brush Shape` dialog offers the same thirty-five tips in the same seven shapes and five sizes, but the tips
+are drawn procedurally, not copied from the original's bitmaps, so a tip's exact pixels can differ from GEM
+Paint's.
+
+=== View Picture
+
+GEM Paint's `View Picture` overlay shows rectangles whose exact meaning could not be made out from observation.
+Sapphire Paint's overlay shows the whole picture scaled to fit, with a frame marking the part the canvas shows,
+and a click anywhere dismisses it.
+
+=== Size Picture
+
+GEM Paint's `Size Picture` dialog would not answer to clicks or keys while it was observed, so its buttons'
+exact effects are not known. Sapphire Paint's buttons follow what their icons show: `Full` keeps the whole
+picture, `Half` the top half, `Quarter` the top-left quarter, and `Screen` resizes to the whole screen.
+
+=== Make Pattern
+
+GEM Paint's exact rule for scaling a selection into a 16 by 16 pattern is not known. Sapphire Paint scales the
+selection's content by nearest neighbour; a uniform selection gives a uniform pattern in both.
+
+=== Saving
+
+Sapphire Paint saves the whole picture. GEM Paint's `Save as` was observed writing at the current view's size;
+that behaviour is not copied, since it would cut away the parts of the picture outside the view. Mono pictures
+are converted to four planes on save, as the original does.
+
+=== Not Implemented Yet
+indexterm:[microscope]
+indexterm:[To Output]
+indexterm:[Snapshot]
+
+These parts of the original's interface are not implemented yet:
+
+The microscope::
+The first cell of the tool palette shows the microscope, as the original's does, but the tool does not magnify
+yet.
+
+`To Output...` and `Snapshot`::
+These commands of the `File` and `PAINT` menus answer that they are not there yet.
+
+=== The PAINT Menu
+indexterm:[PAINT menu]
+indexterm:[Paint Info]
+indexterm:[credits]
+
+The `PAINT` menu, at the right end of the menu bar, holds `Paint Info...`, which shows the program's version
+and credits the original — GEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988.
+
+.Paint Info
+image::paint-info.png[]

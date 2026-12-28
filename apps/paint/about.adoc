@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's preface: what the book covers, how it is organized, and its conventions.
+
+[preface]
+== About This Book
+
+This book tells how to use Sapphire Paint, the paint program of DOS64's graphical environment, Sapphire. It is a
+book of tasks: each section says what a task is for, then takes you through it in numbered steps, with the screens
+you see on the way.
+
+Sapphire Paint recreates GEM Paint 2.01, the paint program of the GEM desktop: its menus, its tools, its brush
+tips and fill patterns, and its picture and pattern files. If you have used GEM Paint, or another paint program of
+its time, much of what you see will be familiar. The last chapter lists where Sapphire Paint differs from the
+original.
+
+=== How This Book Is Organized
+
+The book has two parts and an index.
+
+Part 1, Learning Sapphire Paint, tells what the program is, how to install and start it, and teaches its window
+and its drawing tools.
+
+Part 2, Using Sapphire Paint, describes the menus, the fill patterns and their files, the picture files, and the
+ways the program differs from GEM Paint 2.01.
+
+=== Conventions
+
+Names that you type or that the program shows, as menu commands, files and keys, are written in Courier with
+backticks: `Save as...`, `C:\APPS\PAINT\PAINT.APP`. A key is written as kbd:[Esc]. Words given emphasis are in
+italics, with _underscores_; *bold* is kept for labels.
+
+The screens are pictures of DOS64 running, taken on the program itself.

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's first chapter: what the program is, installing it, starting it and leaving it.
+
+[[introducing]]
+== Introducing Sapphire Paint
+
+((Sapphire Paint)) is a paint program for Sapphire, the graphical environment of DOS64. You draw pictures with
+tools chosen from a palette, in inks and fill patterns you pick, and you keep the pictures in files that GEM
+Paint 2.01 reads and writes.
+
+Sapphire Paint is an _additional program_: it does not come with the base system. You install it from its own
+package, `PAINT.PKG`, and it lives in its own directory, `C:\APPS\PAINT`, with this book beside it.
+
+This chapter tells how to install the program, how to start it and how to leave it.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Install Sapphire Paint |<<introducing-installing>>
+|Start Sapphire Paint |<<introducing-starting>>
+|Start it from the command prompt |<<introducing-prompt>>
+|Leave Sapphire Paint |<<introducing-leaving>>
+|===
+
+[[introducing-installing]]
+=== Installing Sapphire Paint
+indexterm:[Sapphire Paint,installing]
+indexterm:[PAINT.PKG]
+indexterm:[packages,optional]
+
+Sapphire Paint comes in the package `PAINT.PKG`, which DOS64's SETUP offers among the optional packages, chosen
+to install by default. Installing it puts two files in `C:\APPS\PAINT`:
+
+`PAINT.APP`::
+The program itself, a Sapphire program that SAPPHIRE loads.
+
+`PAINT.PDF`::
+This book.
+
+The install also puts a shortcut called `Sapphire Paint` in the *Applications* group of MAXVIEW, the desktop, so
+you can start the program from there. Removing the package takes the shortcut out again.
+
+[[introducing-starting]]
+=== Starting Sapphire Paint
+indexterm:[Sapphire Paint,starting]
+indexterm:[Applications group]
+
+To start Sapphire Paint from the desktop:
+
+. Open the *Applications* group in MAXVIEW, if its window is not open already.
+. Double-click the `Sapphire Paint` icon.
+
+Sapphire Paint opens with a new, untitled picture, and its window carries its own tool palette, inks and
+patterns.
+
+.Sapphire Paint, as it starts
+image::window.png[]
+
+[[introducing-prompt]]
+=== Starting Sapphire Paint from the Command Prompt
+indexterm:[Sapphire Paint,command prompt]
+indexterm:[SAPPHIRE command]
+
+At the command prompt, type:
++
+----
+C:\>SAPPHIRE APPS\PAINT\PAINT.APP
+----
++
+SAPPHIRE starts if it is not running, and loads the program. The path is relative to the current drive, so from
+another drive type `SAPPHIRE C:\APPS\PAINT\PAINT.APP`.
+
+[[introducing-leaving]]
+=== Leaving Sapphire Paint
+indexterm:[Sapphire Paint,quitting]
+indexterm:[unsaved changes]
+
+To leave Sapphire Paint, choose `Quit` from the `File` menu, or click the close box at the window's top left.
+
+NOTE: Sapphire Paint does not ask about unsaved changes when you leave or close a picture. Choose `Save` first
+if you want to keep what you have drawn.
+
+You can keep several pictures open at once, each in its window, up to eight. The menu bar acts on the window in
+front, the _active_ window; click a window to bring it to the front.

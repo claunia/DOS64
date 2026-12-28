@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's fourth chapter: the File and Tools menus and their dialogs.
+
+[[menus]]
+== The File and Tools Menus
+
+The menu bar at the window's top holds `File`, `Tools`, `Selection`, `Patterns`, `Typeface`, `Typestyle`, and
+`PAINT` at its right end. The `Selection`, `Patterns`, `Typeface` and `Typestyle` menus are described with the
+tools and the patterns in their chapters; this chapter takes `File` and `Tools`.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Start a new picture |<<menus-new>>
+|Open a picture file |<<menus-open>>
+|Save a picture |<<menus-save>>
+|Go back to the saved picture |<<menus-abandon>>
+|Take back an action |<<menus-undo>>
+|Choose the brush's tip |<<menus-brushshape>>
+|See the whole picture |<<menus-view>>
+|Change the picture's size |<<menus-size>>
+|===
+
+[[menus-new]]
+=== Starting a New Picture
+indexterm:[File menu]
+indexterm:[pictures,new]
+
+`New` in the `File` menu opens a new window with a white picture of 380 by 285 pixels, anchored at the canvas's
+top left with the desktop's hatch around it. A fresh picture has no changes yet, so `Save` and `Abandon` are
+greyed out on it.
+
+[[menus-open]]
+=== Opening a Picture File
+indexterm:[pictures,opening]
+indexterm:[IMG files,opening]
+
+To open a picture:
+
+. Choose `Open...` from the `File` menu.
+. In the file selector, choose a `.IMG` file and confirm.
+
+The picture opens in a window of its own. Sapphire Paint reads the `.IMG` files of GEM Paint 2.01, both the
+mono and the four-plane ones; chapter 6 tells about the files.
+
+[[menus-save]]
+=== Saving a Picture
+indexterm:[pictures,saving]
+indexterm:[Save as]
+
+`Save` writes the picture to its own file; it is greyed out until the picture has changes. `Save as...` asks
+for the file's name in a dialog of its own, prefilled with the picture's path or with a new name in the last
+directory, and writes there.
+
+To save a picture under a new name:
+
+. Choose `Save as...` from the `File` menu.
+. Type the full path in the field, as `C:\APPS\PAINT\PICTURE.IMG`.
+. Choose `OK`.
+
+[[menus-abandon]]
+=== Going Back to the Saved Picture
+indexterm:[Abandon command]
+indexterm:[Close command]
+
+`Abandon` reloads the picture from its file, discarding the changes made since the last save. It is greyed out
+while the picture has no file or no changes.
+
+[[menus-undo]]
+=== Taking Back an Action
+indexterm:[Tools menu]
+indexterm:[Undo]
+
+`Undo` in the `Tools` menu, or kbd:[Esc], puts back the picture as it was before the last action. One action is
+kept; choosing `Undo` again takes back the undo itself.
+
+[[menus-brushshape]]
+=== Choosing the Brush's Tip
+indexterm:[Brush Shape dialog]
+
+`Brush Shape...` in the `Tools` menu opens the dialog that chooses the tip the brush and the eraser stamp.
+
+.The Brush Shape dialog
+image::brush-shape.png[]
+
+The dialog shows thirty-five tips: seven shapes — vertical and horizontal bars, the two diagonals, diamonds,
+circles and squares — in five sizes each, growing to the right. The two smallest sizes of each shape are
+dotted. The tip in use is shown inverted; as the program opens, it is the largest square.
+
+To choose a tip:
+
+. Choose `Brush Shape...` from the `Tools` menu.
+. Click the tip you want.
+
+The dialog closes, and the brush and the eraser stamp the new tip at once; the pointer shows its outline over
+the canvas.
+
+[[menus-view]]
+=== Seeing the Whole Picture
+indexterm:[View Picture]
+
+`View Picture...` in the `Tools` menu shows an overlay with the whole picture, scaled to fit, however large it
+is. A frame marked inside it shows the part the canvas is showing now.
+
+.View Picture, with the view's frame
+image::view-picture.png[]
+
+Click anywhere to dismiss the overlay.
+
+[[menus-size]]
+=== Changing the Picture's Size
+indexterm:[Size Picture]
+indexterm:[pictures,resizing]
+
+`Size Picture...` in the `Tools` menu opens the dialog that resizes the picture.
+
+.The Picture Size dialog
+image::picture-size.png[]
+
+Its four buttons resize the picture, keeping its top left corner:
+
+`Full`::
+Keeps the whole picture, as it is.
+
+`Half`::
+Keeps the top half.
+
+`Quarter`::
+Keeps the top-left quarter.
+
+`Screen`::
+Resizes the picture to the whole screen, padding with white where the picture was smaller.
+
+To resize the picture:
+
+. Choose `Size Picture...` from the `Tools` menu.
+. Click the button of the size you want.
+
+The dialog closes and the picture takes its new size; `Undo` takes the change back. kbd:[Esc] leaves the dialog
+without changing anything.
+
+=== The Other Commands
+indexterm:[Grid On]
+indexterm:[Transparent On]
+indexterm:[Quit command]
+
+`Grid On` in the `Tools` menu marks a grid of dots over the canvas, every eight pixels, to help you place
+things; the command marks itself while the grid shows. `Close` in the `File` menu closes the active picture's
+window, and `Quit` leaves the program.

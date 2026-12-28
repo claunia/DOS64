@@ -14559,3 +14559,19 @@ Applications (Sapphire Paint), byte-identical after a second install. The host t
 manifest's [Groups] round trip, the definition parser's (a missing header once let the lines land in
 [Package] and pass over unnoticed), the merge's cases — append, create, dedupe, idempotence, line
 endings, remove, empty-group removal, overflow — and install/upgrade/remove end to end on a fake drive.
+### D471: Sapphire Paint's User's Guide is a PDF book in the style of the other manuals, staged with its package
+
+2026-12-28. A graphical application of this size does not want a HELP topic of short answers; it wants the
+book the other components have. Sapphire Paint's guide is therefore `PAINT.pdf`, an AsciiDoc book built with
+asciidoctor-pdf through the same `dos64_add_manual` and the same theme as the User's Guides, with the book's
+sources next to the program's code in `apps/paint/` (PAINT.adoc and its chapters, and the screen captures in
+`apps/paint/images/`, PNGs of DOS64 running in the VM, inserted with a titled `image::` as the style has).
+The book has no HELP topic and no `/?`: the guide replaces them.
+
+An additional program's book does not belong in `\DOS64\DOCS` with the system's, so `dos64_add_manual`
+gains a `DESTINATION` option: the PDF is staged to that directory instead of the default `DOS64/DOCS`, and
+PAINT's declaration stages `PAINT.pdf` to `APPS/PAINT`, inside the `[Paths]` root PAINT.PKG already owns, so
+mkpkg packs the guide into PAINT.PKG beside PAINT.APP and PKG installs both. The book carries index terms
+(`indexterm:[...]` after each section heading, as the other books do) so its Index is real, and a chapter
+that lists where the recreation differs from GEM Paint 2.01, which is also the record of what the next
+recreation needs written down.
