@@ -2784,7 +2784,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             on a black band — on the one-pixel checker of GEM's desktop, with their selections working
       - [x] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
             four-plane, through the file selector, each picture in its own document window as the original has
-      - [ ] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
+      - [x] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
             selection, and the text tool with the Typeface and Typestyle menus
       - [ ] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
             and the Edit Pattern dialog
