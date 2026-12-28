@@ -25,7 +25,8 @@
  * its window changes (moved, sized, topped), in a bitmap off the screen that it then copies to the window
  * (D460), with an uploaded bitmap of one colour in its corner. Pressing S asks for the name of a file to save
  * with the host's selector for saving (D461), and shows it. Two fonts are loaded from Sapphire's files, a text is
- * put down pixel by pixel from its ink, and lines are drawn with styles and widths (D463). Only the top window's program gets the keys. Pressing N starts
+ * put down pixel by pixel from its ink, and lines are drawn with styles and widths (D463). Its menu has an item
+ * that is ticked and unticked as it is chosen (D468). Only the top window's program gets the keys. Pressing N starts
  * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
  * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
  *
@@ -38,6 +39,7 @@
 
 #include <sapphire/sapphire.h>
 #include <sapphire/window.h>
+#include <sapphire/control.h>
 #include <sapphire/draw.h>
 #include <sapphire/theme.h>
 #include <sapphire/clipboard.h>
@@ -45,6 +47,10 @@
 
 /** The most instances that get their own cascade position; further ones stack on the last slots. */
 #define WINDEMO_SLOTS 5
+
+/** The commands of the menu's items. */
+#define WINDEMO_TICKED 1
+#define WINDEMO_CLOSE  2
 
 /** A diamond of 16 by 16 pixels, of one colour: the mask is the diamond, the image its outline. */
 static const uint8_t diamond_mask[32] = {0x01, 0x80, 0x03, 0xC0, 0x07, 0xE0, 0x0F, 0xF0, 0x1F, 0xF8, 0x3F,
@@ -213,6 +219,27 @@ int app_main(const sap_host_api *api)
 
     sap_window_show(h, win, true);
 
+    /* The menu bar, built here without a resource: an item that is ticked and unticked as it is chosen, one
+     * ticked and dimmed, and one to close (D468). */
+    sap_object bar    = {.kind = SAP_OBJ_BOX};
+    sap_object demo   = {.kind = SAP_OBJ_BOX, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "&Demo"};
+    sap_object menu   = {.kind = SAP_OBJ_BOX};
+    sap_object ticked = {.kind  = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "&Ticked",
+                         .state = SAP_OBJ_STATE_CHECKED, .value = WINDEMO_TICKED};
+    sap_object dimmed = {.kind  = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "Ticked and &dimmed",
+                         .state = SAP_OBJ_STATE_CHECKED | SAP_OBJ_STATE_DISABLED};
+    sap_object close  = {.kind = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "&Close",
+                         .value = WINDEMO_CLOSE};
+
+    bar.child = bar.last = &demo;
+    demo.child = demo.last = &menu;
+    menu.child  = &ticked;
+    ticked.next = &dimmed;
+    dimmed.next = &close;
+    menu.last   = &close;
+
+    sap_menu_bar_set(h, &bar);
+
     swiss   = sap_font_load(h, "SWISS18.SBF", 0);
     arimo   = sap_font_load(h, "ARIMOB.TTF", 20);
     diamond = sap_draw_bitmap_upload(h, &(sap_1bit_bitmap){16, 16, diamond_mask, diamond_image});
@@ -254,6 +281,12 @@ int app_main(const sap_host_api *api)
                 }
 
                 redraw = true;
+                break;
+
+            case SAP_EVENT_MENU:
+                /* The host only draws the tick: the program turns it on and off (D468). */
+                if(e.command == WINDEMO_TICKED) ticked.state ^= SAP_OBJ_STATE_CHECKED;
+                if(e.command == WINDEMO_CLOSE) running = false;
                 break;
 
             case SAP_EVENT_MOVED:
