@@ -24,7 +24,8 @@
  * the window frames; the program draws only its window's content, when the host asks (SAP_EVENT_REDRAW) or
  * its window changes (moved, sized, topped), in a bitmap off the screen that it then copies to the window
  * (D460), with an uploaded bitmap of one colour in its corner. Pressing S asks for the name of a file to save
- * with the host's selector for saving (D461), and shows it. Only the top window's program gets the keys. Pressing N starts
+ * with the host's selector for saving (D461), and shows it. Two fonts are loaded from Sapphire's files, a text is
+ * put down pixel by pixel from its ink, and lines are drawn with styles and widths (D463). Only the top window's program gets the keys. Pressing N starts
  * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
  * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
  *
@@ -59,6 +60,31 @@ static int         page_w, page_h;
 
 /** The diamond, uploaded once (D402). */
 static sap_bitmap *diamond;
+
+/** Two of Sapphire's fonts, loaded once from their files (D463): a bitmap font and a TrueType one. NULL when
+ *  a file is missing, which draws in the host's font. */
+static sap_font *swiss, *arimo;
+
+/** Draws @p text at @p x, @p y of @p paper pixel by pixel from its ink, as a program does that puts text in a
+ *  picture of its own (D463): rasterized into memory, each pixel with half its ink or more is plotted. */
+static void draw_ink(sap_handle *h, sap_surface *paper, sap_font *font, int x, int y, const char *text,
+                     sap_colour colour)
+{
+    static uint8_t ink[160 * 40];
+    sap_text_attr  attr = {.effects = SAP_TEXT_ITALIC | SAP_TEXT_UNDERLINED};
+    int            w = 0, height = 0;
+
+    sap_draw_text_measure_ex(h, font, text, strlen(text), &w, &height, &attr);
+
+    if(w > 160) w = 160;
+    if(height > 40) height = 40;
+
+    if(w < 1 || height < 1 || !sap_font_render(h, font, text, strlen(text), &attr, ink, w, height)) return;
+
+    for(int py = 0; py < height; py++)
+        for(int px = 0; px < w; px++)
+            if(ink[py * w + px] >= 128) sap_draw_pixel(h, paper, x + px, y + py, colour);
+}
 
 /** Draws the window's content: the host has painted the desktop and the frame, this is the program's part.
  *  It is drawn in a bitmap off the screen, in the bitmap's own coordinates, and copied to the window in one go
@@ -118,6 +144,24 @@ static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instan
         sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
     }
 
+    y += 20;
+
+    /* The fonts loaded from files, text put down from its ink, and lines with a style and a width (D463). */
+    snprintf(line, sizeof(line), "Swiss 18 from SWISS18.SBF");
+    sap_draw_text(h, paper, swiss, 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 26;
+
+    snprintf(line, sizeof(line), "Arimo Bold from ARIMOB.TTF");
+    sap_draw_text(h, paper, arimo, 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 28;
+
+    draw_ink(h, paper, swiss, 10, y, "Ink in memory", SAP_BLUE);
+    y += 30;
+
+    sap_draw_line_styled(h, paper, 10, y, 150, y, SAP_RED, SAP_LINE_SOLID, 5);
+    sap_draw_line_styled(h, paper, 10, y + 10, 150, y + 10, SAP_BLUE, SAP_LINE_DASHED, 3);
+    sap_draw_line_styled(h, paper, 160, y - 4, 200, y + 14, SAP_GREEN, SAP_LINE_DASHDOT, 2);
+
     /* The diamond in two colours, and again with no background, in the bottom right corner. */
     sap_draw_bitmap_draw(h, paper, diamond, c.w - 48, c.h - 24, SAP_RED, SAP_YELLOW);
     sap_draw_bitmap_draw(h, paper, diamond, c.w - 24, c.h - 24, SAP_BLUE, (sap_colour){0, 0, 0, 0});
@@ -157,7 +201,7 @@ int app_main(const sap_host_api *api)
     char title[32];
     snprintf(title, sizeof(title), "Windemo %d", instance);
 
-    sap_rect wr = {60 + 48 * slot, 50 + 36 * slot, 300, 180};
+    sap_rect wr = {60 + 48 * slot, 50 + 36 * slot, 320, 300};
 
     sap_window *win = sap_window_create(h, wr, title);
 
@@ -169,6 +213,8 @@ int app_main(const sap_host_api *api)
 
     sap_window_show(h, win, true);
 
+    swiss   = sap_font_load(h, "SWISS18.SBF", 0);
+    arimo   = sap_font_load(h, "ARIMOB.TTF", 20);
     diamond = sap_draw_bitmap_upload(h, &(sap_1bit_bitmap){16, 16, diamond_mask, diamond_image});
 
     int      keys      = 0;
@@ -235,6 +281,8 @@ int app_main(const sap_host_api *api)
 
     sap_draw_bitmap_free(h, page);
     sap_draw_bitmap_free(h, diamond);
+    sap_font_free(h, swiss);
+    sap_font_free(h, arimo);
     sap_window_destroy(h, win);
     sap_exit(h);
     return 0;
