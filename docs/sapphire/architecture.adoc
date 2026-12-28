@@ -103,8 +103,11 @@ host draws back what they covered — their frames at once, their content on a r
 z-order holds whatever order the coroutines draw in. A program drawing to the whole screen, with no draw target,
 takes the screen over.
 
-Windows are moved and sized by dragging their title or size box: the dragged window is drawn half translucent
-and settles with a decaying wobble; moving dialogs stay opaque and only wobble. The close box sends
+Windows are moved and sized by dragging their title or size box. A window moved by its title is lifted off the
+desktop as a picture: it is drawn half translucent over what is under it, its title bar follows the pointer and the
+rest hangs from it on a spring, so it wobbles as it goes and settles when it is let go. No program is asked for
+anything while the window moves. What the others draw meanwhile shows through it, and what its own program draws in it
+is asked for again when it settles. The close box sends
 `SAP_EVENT_CLOSED`; Alt+F4 closes, Alt+F5 zooms, Alt+arrows move and Alt+Shift+arrows size the top window.
 
 The title bar also carries a maximize and a minimize box beside the close box, packed left to right while the

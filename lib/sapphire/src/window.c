@@ -1129,6 +1129,16 @@ void sap_event_queue_redraw(sap_event_queue *q, sap_rect r, sap_window *w)
     queue_push(q, (sap_event){.kind = SAP_EVENT_REDRAW, .window = w, .rect = r});
 }
 
+bool sap_event_queue_redraw_waits(const sap_event_queue *q, const sap_window *w)
+{
+    if(!q) return false;
+
+    for(int i = q->next; i < q->count; i++)
+        if(q->events[i].kind == SAP_EVENT_REDRAW && (!q->events[i].window || q->events[i].window == w)) return true;
+
+    return false;
+}
+
 void sap_event_queue_press(sap_event_queue *q, int x, int y, uint8_t buttons, uint8_t modifiers, int64_t now)
 {
     if(!q) return;

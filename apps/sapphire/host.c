@@ -48,6 +48,7 @@
 #include "accessories.h"
 #include "selector.h"
 #include "route.h"
+#include "wobble.h"
 #include "zorder.h"
 
 #include "host.h"
@@ -127,13 +128,8 @@ struct host_program
     int          drag_orig_x, drag_orig_y;    ///< The window's original position.
     int          drag_orig_w, drag_orig_h;    ///< The window's original size.
     int          drag_first;      ///< The first line a scroll bar's drag last moved the bar to.
-    void        *drag_save;       ///< The underneath saved under the dragged window (D414).
-    sap_rect     drag_save_rect;  ///< The footprint the save covers, in Sapphire pixels (D414).
-
-    /* Wobble animation (D402): a decaying oscillation when a window is grabbed or released. */
-    sap_window  *wobble_window;
-    int          wobble_amplitude;  ///< The current offset in Sapphire pixels; 0 when not wobbling.
-    int          wobble_phase;      ///< The oscillation's phase, advancing each tick.
+    bool redraw_given;  ///< The last event the program was given asked for a redraw.
+    bool redraw_owed;   ///< It may not have drawn what it was asked for yet (D450).
 
     /* Draw target (D402): when set, drawing is clipped to this window's content area. */
     sap_window  *draw_window;
@@ -237,9 +233,12 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
     return (sap_rect){r.x * scale, r.y * scale, r.w * scale, r.h * scale};
 }
 
-/* The pointer's side of drawing, defined with the pointer below (D447). */
+/* The pointer's and the dragged window's side of drawing, defined with the pointer below (D447, D450). */
 static sap_surface *canvas(host_program *p);
-static void         pointer_erase(host_program *p);
+static void         uncover(host_program *p);
+static bool         drag_discards(const host_program *p);
+static void         drag_settle(void);
+static void         drag_drop(void);
 static void         present(host_program *p, const dos64_rect *area);
 
 /* ----- Lifecycle. */
@@ -314,12 +313,32 @@ static char      system_theme_name[32] = "Default";
 
 /* Defined below, with the window manager; the theme's live application (D408) repaints through them. */
 static void draw_desktop(host_program *p);
-static void draw_region(host_program *p, sap_rect area, sap_window *skip);
+static void draw_region(host_program *p, sap_rect area);
 static void active_changed(host_program *p, sap_window *old);
 static void draw_bar_strip(host_program *from);
 static sap_window *top_window(void);
 static sap_rect window_reach(const sap_window *w);
-static void drag_render(host_program *p);
+/** The window being dragged by its title, drawn half translucent and wobbling over everything (D450). Its picture is
+ *  kept in memory, as is the screen without it, so a movement asks no program for anything and shows no step of the
+ *  drawing. The coordinates are the display's pixels. */
+static struct
+{
+    host_program *p;         ///< The window's program, which runs the drag; NULL when nothing is dragged.
+    sap_window   *w;
+    sap_surface  *shot;      ///< The window's picture, its frame included.
+    uint8_t      *under;     ///< The screen without the picture, row after row with no padding.
+    uint8_t      *line;      ///< A row being composed.
+    int          *rows;      ///< Which row of the picture each row from the window's top shows, -1 for none.
+    int           row_count;
+    bool          laid;      ///< The picture is on the screen.
+    bool          held;      ///< The button is down; when it is not, the window is settling.
+    bool          missed;    ///< The window's content has to be asked for when it settles.
+    sap_rect      foot;      ///< What the picture covers on the screen.
+    sap_rect      stale;     ///< Where the screen was drawn on since it was read into under.
+    wobble        across, down;
+    int64_t       stepped;   ///< When the wobble's last frame was.
+} drag_image;
+
 static void forget_min_icon(sap_window *w);
 static void draw_window(host_program *p, sap_window *w, bool active);
 
@@ -595,12 +614,11 @@ static void app_reap_one(host_program *p)
     const void *base = p->image_base;
 
     /* Forgets the windows the ended program tracked; they are destroyed next (D253). */
-    p->mouse_window     = NULL;
-    p->drag_window      = NULL;
-    p->drag_save        = NULL;  /* The save itself is freed with p->saves in host_program_free. */
-    p->draw_window      = NULL;
-    p->wobble_window    = NULL;
-    p->wobble_amplitude = 0;
+    p->mouse_window = NULL;
+    p->drag_window = NULL;
+    p->draw_window = NULL;
+
+    if(drag_image.p == p) drag_drop();
 
     /* Closes the ended program's windows, and repaints what they covered (D253, D449). */
     sap_rect    gone[16];
@@ -634,7 +652,7 @@ static void app_reap_one(host_program *p)
 
     if(programs)
     {
-        for(int i = 0; i < gone_count; i++) draw_region(p, gone[i], NULL);
+        for(int i = 0; i < gone_count; i++) draw_region(p, gone[i]);
 
         active_changed(p, active);
         draw_bar_strip(p);
@@ -886,12 +904,12 @@ void *host_draw_screen(host_program *p)
 
 void host_draw_clip(host_program *p, int x, int y, int w, int h)
 {
-    sap_surface_clip(&p->screen, to_rect(x, y, w, h));
+    sap_surface_clip(&p->screen, drag_discards(p) ? (sap_rect){0, 0, 0, 0} : to_rect(x, y, w, h));
 }
 
 void host_draw_unclip(host_program *p)
 {
-    sap_surface_unclip(&p->screen);
+    if(!drag_discards(p)) sap_surface_unclip(&p->screen);
 }
 
 void host_draw_pixel(host_program *p, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
@@ -967,6 +985,8 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
      * z-order cover. What they covered is drawn back here, so the z-order holds whatever order the
      * coroutines draw in: the hit windows' frames at once, their content on a redraw to their owners
      * (D253). A program drawing to the whole screen, with no draw window, takes the screen over. */
+    if(drag_discards(p)) return;
+
     if(p->draw_window && w > 0 && h > 0)
     {
         zorder_window windows[16];
@@ -988,7 +1008,7 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             ptrs[count]           = q;
             windows[count].rect    = qr;
             windows[count].content = (sap_rect){qr.x + c.x, qr.y + c.y, c.w, c.h};
-            windows[count].visible = sap_window_is_visible(q);
+            windows[count].visible = sap_window_is_visible(q) && q != drag_image.w;
             windows[count].owned   = sap_window_owner(q) != NULL;
             count++;
         }
@@ -1061,7 +1081,7 @@ void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, 
 
     if(dx < 0 || dx >= p->screen_width || dy < 0 || dy >= p->screen_height) return;
 
-    pointer_erase(p);
+    uncover(p);
 
     uint8_t *row = (uint8_t *)p->screen_pixels + dy * p->screen_pitch;
 
@@ -1193,7 +1213,7 @@ void host_draw_bitmap_free(host_program *p, void *b)
 
 void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh)
 {
-    pointer_erase(p);
+    uncover(p);
     sap_draw_copy(&p->screen, to_rect(rx, ry, rw, rh), x, y);
 }
 
@@ -1297,19 +1317,71 @@ static void pointer_erase(host_program *p)
     pointer.drawn = false;
 }
 
-/** The screen of @p p to draw on, its clip set already: the pointer is taken off it first when it is inside the
- *  clip, and present() puts it back (D447). */
+/** Whether two rectangles meet. */
+static bool rects_meet(sap_rect a, sap_rect b)
+{
+    sap_rect i = sap_rect_intersect(a, b);
+
+    return i.w > 0 && i.h > 0;
+}
+
+/** Bytes a pixel of the display takes. */
+static int pixel_bytes(const host_program *p) { return p->screen.format == SAP_PIXEL_RGBA ? 4 : 1; }
+
+/** Whether @p p is drawing in the window being dragged: it is drawn when it settles, from its program, and what is
+ *  drawn until then would land under its picture (D450). */
+static bool drag_discards(const host_program *p) { return drag_image.p && p->draw_window == drag_image.w; }
+
+/** Copies @p r between the screen and drag_image's copy of it, to the screen when @p show. */
+static void drag_copy(host_program *p, sap_rect r, bool show)
+{
+    int    bytes = pixel_bytes(p);
+    size_t pitch = (size_t)p->screen_width * bytes;
+
+    for(int y = r.y; y < r.y + r.h; y++)
+    {
+        uint8_t *screen = (uint8_t *)p->screen.pixels + (size_t)y * p->screen.pitch + (size_t)r.x * bytes;
+        uint8_t *under  = drag_image.under + (size_t)y * pitch + (size_t)r.x * bytes;
+
+        if(show)
+            memcpy(screen, under, (size_t)r.w * bytes);
+        else
+            memcpy(under, screen, (size_t)r.w * bytes);
+    }
+}
+
+/** Gets @p r, in display pixels, ready to be drawn on or read: the pointer is taken off the screen when it is there,
+ *  and the picture of the window being dragged when it is. present() puts them back (D447, D450). */
+static void uncover_area(host_program *p, sap_rect r)
+{
+    r = sap_rect_intersect(r, (sap_rect){0, 0, p->screen_width, p->screen_height});
+
+    if(r.w <= 0 || r.h <= 0) return;
+
+    if(drag_image.p)
+    {
+        drag_image.stale = drag_image.stale.w > 0 ? sap_rect_union(drag_image.stale, r) : r;
+        r                = drag_image.stale;
+    }
+
+    int side = POINTER_ROWS * pointer.scale;
+
+    if(pointer.drawn && (rects_meet(r, (sap_rect){pointer.x, pointer.y, side, side}) || drag_image.p)) pointer_erase(p);
+
+    if(drag_image.laid && rects_meet(r, drag_image.foot))
+    {
+        drag_copy(p, drag_image.foot, true);
+        drag_image.laid = false;
+    }
+}
+
+/** uncover_area() for the whole screen. */
+static void uncover(host_program *p) { uncover_area(p, (sap_rect){0, 0, p->screen_width, p->screen_height}); }
+
+/** The screen of @p p to draw on, its clip set already, with nothing over it inside the clip (D447). */
 static sap_surface *canvas(host_program *p)
 {
-    if(pointer.drawn)
-    {
-        int      side = POINTER_ROWS * pointer.scale;
-        sap_rect clip = to_display_rect(p, p->screen.clip);
-
-        if(pointer.x < clip.x + clip.w && clip.x < pointer.x + side && pointer.y < clip.y + clip.h &&
-           clip.y < pointer.y + side)
-            pointer_erase(p);
-    }
+    if(pointer.drawn || drag_image.p) uncover_area(p, to_display_rect(p, p->screen.clip));
 
     return &p->screen;
 }
@@ -1422,9 +1494,121 @@ static void pointer_draw(host_program *p)
     pointer.drawn = true;
 }
 
-/** Shows @p area of what was drawn, in display pixels, with the pointer over it again when drawing took it off. */
+/** Lays the picture of the window being dragged where the window is now, half translucent over the copy of the screen
+ *  and with its shadow, each row where the wobble has it, and takes it away from where it was (D450). A row is
+ *  composed in memory and written once, so nothing flickers. Gives what changed, in display pixels. */
+static sap_rect drag_lay(void)
+{
+    host_program *p      = drag_image.p;
+    int           scale  = p->screen.scale > 1 ? p->screen.scale : 1;
+    int           bytes  = pixel_bytes(p);
+    int           width  = drag_image.shot->width, height = drag_image.shot->height;
+    int           shadow = SAP_SHADOW * scale;
+    sap_rect      at     = to_display_rect(p, sap_window_rect(drag_image.w));
+    float         across = drag_image.across.lag * (float)scale, down = drag_image.down.lag * (float)scale;
+
+    pointer_erase(p);
+
+    /* What was drawn on the screen since goes to its copy. The picture is off the screen there. */
+    if(drag_image.stale.w > 0) drag_copy(p, drag_image.stale, false);
+
+    drag_image.stale = (sap_rect){0, 0, 0, 0};
+
+    /* The rows: a stretched window repeats some and a squeezed one leaves some out, never a third of its height. */
+    if(down > (float)(height / 4)) down = (float)(height / 4);
+    if(down < -(float)(height / 4)) down = -(float)(height / 4);
+
+    for(int i = 0; i < drag_image.row_count; i++) drag_image.rows[i] = -1;
+
+    int last = height;
+
+    for(int s = 0; s < height; s++)
+    {
+        int from = s + wobble_at(down, s, height);
+        int to   = s + 1 < height ? s + 1 + wobble_at(down, s + 1, height) : from + 1;
+
+        for(int d = from; d < to || d == from; d++)
+            if(d >= 0 && d < drag_image.row_count) drag_image.rows[d] = s;
+
+        last = from + 1;
+    }
+
+    /* The bar's strip stays over the window, as the host's own. */
+    int      lag  = wobble_at(across, height - 1, height);
+    sap_rect foot = {at.x + (lag < 0 ? lag : 0), at.y, width + (lag < 0 ? -lag : lag) + shadow, last + shadow};
+
+    foot = sap_rect_intersect(foot, (sap_rect){0, 18 * scale, p->screen_width, p->screen_height - 18 * scale});
+
+    sap_rect dirty = foot;
+
+    if(drag_image.laid)
+        dirty = foot.w > 0 && foot.h > 0 ? sap_rect_union(foot, drag_image.foot) : drag_image.foot;
+
+    size_t pitch = (size_t)p->screen_width * bytes;
+
+    for(int y = dirty.y; y < dirty.y + dirty.h && dirty.w > 0; y++)
+    {
+        memcpy(drag_image.line, drag_image.under + (size_t)y * pitch + (size_t)dirty.x * bytes, (size_t)dirty.w * bytes);
+
+        /* The shadow first, the picture's outline as far away as the shadow falls, then the picture. */
+        for(int pass = 0; pass < 2; pass++)
+        {
+            int d = y - at.y - (pass ? 0 : shadow);
+            int s = d >= 0 && d < drag_image.row_count ? drag_image.rows[d] : -1;
+
+            if(s < 0) continue;
+
+            int x0   = at.x + wobble_at(across, s, height) + (pass ? 0 : shadow);
+            int from = x0 > dirty.x ? x0 : dirty.x;
+            int to   = x0 + width < dirty.x + dirty.w ? x0 + width : dirty.x + dirty.w;
+
+            if(!pass)
+            {
+                uint8_t row = sap_half.rows[(y / scale) & 7];
+
+                for(int x = from; x < to; x++)
+                    if(row & (0x80 >> ((x / scale) & 7)))
+                        memset(drag_image.line + (size_t)(x - dirty.x) * bytes, 0, (size_t)bytes);
+
+                continue;
+            }
+
+            const uint8_t *shot = (const uint8_t *)drag_image.shot->pixels + (size_t)s * drag_image.shot->pitch;
+
+            if(bytes == 4)
+                for(int x = from; x < to; x++)
+                {
+                    uint32_t *out = (uint32_t *)drag_image.line + (x - dirty.x);
+                    uint32_t  a, b;
+
+                    /* Under the window its shadow does not show: the screen's copy does. */
+                    memcpy(&a, drag_image.under + (size_t)y * pitch + (size_t)x * 4, 4);
+                    memcpy(&b, shot + (size_t)(x - x0) * 4, 4);
+                    *out = (a & b) + (((a ^ b) & 0xFEFEFEFEU) >> 1);
+                }
+            else
+                /* No colours to mix: every other pixel is the window's. */
+                for(int x = from; x < to; x++)
+                    drag_image.line[x - dirty.x] =
+                        (x / scale + y / scale) & 1 ? shot[x - x0] : drag_image.under[(size_t)y * pitch + (size_t)x];
+        }
+
+        memcpy((uint8_t *)p->screen.pixels + (size_t)y * p->screen.pitch + (size_t)dirty.x * bytes, drag_image.line,
+               (size_t)dirty.w * bytes);
+    }
+
+    drag_image.foot = foot;
+    drag_image.laid = foot.w > 0 && foot.h > 0;
+
+    return dirty;
+}
+
+/** Shows @p area of what was drawn, in display pixels, with the window being dragged and the pointer over it again
+ *  when drawing took them off. */
 static void present(host_program *p, const dos64_rect *area)
 {
+    if(drag_image.p && drag_image.stale.w > 0) drag_lay();
+
     if(pointer.placed && !pointer.drawn) pointer_draw(p);
 
     dos64_video_present(area);
@@ -1514,6 +1698,7 @@ void *host_draw_save(host_program *p, int x, int y, int w, int h)
     s->h = display.h;
     s->bytes_per_pixel = bpp;
 
+    uncover(p);
     sap_draw_save(&p->screen, display, s->pixels, bpp);
 
     s->next = p->saves;
@@ -1528,7 +1713,7 @@ void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h)
 
     if(!s) return;
 
-    pointer_erase(p);
+    uncover(p);
     sap_draw_restore(&p->screen, to_display_rect(p, to_rect(x, y, w, h)), s->pixels, s->bytes_per_pixel);
 }
 
@@ -2066,61 +2251,6 @@ static bool menu_event(host_program *p, const sap_event *e)
 
 /* ----- Window events and desktop compositing (D402). */
 
-/** Starts the wobble animation on a window: a small decaying oscillation, as a modern desktop gives when a
- *  window is grabbed or released (D402). */
-static void wobble_start(host_program *p, sap_window *w)
-{
-    p->wobble_window = w;
-    p->wobble_amplitude = 4;
-    p->wobble_phase = 0;
-}
-
-/** Advances the wobble animation one tick, decaying the amplitude; called from the event loop (D402). */
-static void wobble_tick(host_program *p)
-{
-    if(p->wobble_amplitude <= 0) return;
-
-    p->wobble_phase += 1;
-
-    /* Decays every other tick, so the wobble lasts about a dozen frames. */
-    if(p->wobble_phase % 2 == 0) p->wobble_amplitude--;
-
-    if(p->wobble_amplitude <= 0)
-    {
-        p->wobble_amplitude = 0;
-        p->wobble_window = NULL;
-    }
-}
-
-/** The wobble's current horizontal offset, a decaying sine (D402). */
-static int wobble_offset(const host_program *p)
-{
-    if(p->wobble_amplitude <= 0) return 0;
-
-    /* A small integer sine: alternates +, 0, -, 0 with decaying amplitude. */
-    static const int sine[] = {0, 1, 0, -1};
-    return p->wobble_amplitude * sine[p->wobble_phase & 3];
-}
-
-/** A 50%-translucent copy of the theme, for the window being moved (D402). */
-static sap_theme translucent_theme(const sap_theme *t)
-{
-    sap_theme out = *t;
-
-    /* Halves the alpha of every colour. */
-    sap_colour *colours[] = {
-        &out.text, &out.paper, &out.mnemonic, &out.highlight, &out.shadow,
-        &out.desktop_fg, &out.desktop_bg, &out.face_fg, &out.face_bg,
-        &out.title_fg, &out.title_bg, &out.inactive_fg, &out.inactive_bg,
-        &out.info_fg, &out.info_bg, &out.track_fg, &out.track_bg
-    };
-
-    for(size_t i = 0; i < sizeof(colours) / sizeof(colours[0]); i++)
-        colours[i]->a = 128;
-
-    return out;
-}
-
 /** Queues a window event for the program (D402). */
 static void queue_window_event(host_program *p, sap_event_kind kind, sap_window *w, sap_rect rect)
 {
@@ -2304,14 +2434,6 @@ static sap_rect window_content_area(const sap_window *w)
     return (sap_rect){r.x + c.x, r.y + c.y, c.w, c.h};
 }
 
-/** Whether two rectangles meet. */
-static bool rects_meet(sap_rect a, sap_rect b)
-{
-    sap_rect i = sap_rect_intersect(a, b);
-
-    return i.w > 0 && i.h > 0;
-}
-
 /** Whether @p outer holds all of @p inner. */
 static bool rect_holds(sap_rect outer, sap_rect inner)
 {
@@ -2321,8 +2443,9 @@ static bool rect_holds(sap_rect outer, sap_rect inner)
 
 /** Paints @p area of the desktop, in Sapphire pixels, and shows it: the background pattern, then the frame or icon
  *  of every visible window there, from back to front, with paper where their contents go, and the menu bar's strip
- *  when it is reached. @p skip is left out (D414). The contents are their programs', which the callers ask. */
-static void repaint(host_program *p, sap_rect area, sap_window *skip)
+ *  when it is reached. The window being dragged is left out (D450). The contents are their programs', which the
+ *  callers ask. */
+static void repaint(host_program *p, sap_rect area)
 {
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
 
@@ -2363,7 +2486,7 @@ static void repaint(host_program *p, sap_rect area, sap_window *skip)
 
         for(int j = 0; j < i && w; j++) w = sap_window_next(w);
 
-        if(!w || w == skip || !sap_window_is_visible(w) || !rects_meet(window_reach(w), area)) continue;
+        if(!w || w == drag_image.w || !sap_window_is_visible(w) || !rects_meet(window_reach(w), area)) continue;
 
         if(!sap_window_is_plain(w)) sap_draw_fill(canvas(p), window_content_area(w), p->theme.paper);
 
@@ -2384,10 +2507,10 @@ static void repaint(host_program *p, sap_rect area, sap_window *skip)
 
 /** Repaints @p area of the desktop, in Sapphire pixels, and asks the programs for the contents of the windows that
  *  show there, and of no others (D449): each window by its name, the bottom one first, and none for a window whose
- *  part of the area another covers. @p skip is left out, as in repaint(). */
-static void draw_region(host_program *p, sap_rect area, sap_window *skip)
+ *  part of the area another covers. */
+static void draw_region(host_program *p, sap_rect area)
 {
-    repaint(p, area, skip);
+    repaint(p, area);
 
     int count = 0;
 
@@ -2401,13 +2524,13 @@ static void draw_region(host_program *p, sap_rect area, sap_window *skip)
 
         host_program *owner = w ? (host_program *)sap_window_owner(w) : NULL;
 
-        if(!owner || w == skip || !sap_window_is_visible(w)) continue;
+        if(!owner || w == drag_image.w || !sap_window_is_visible(w)) continue;
 
         sap_rect part    = sap_rect_intersect(window_content_area(w), area);
         bool     covered = part.w <= 0 || part.h <= 0;
 
         for(sap_window *q = sap_window_first(); q && q != w && !covered; q = sap_window_next(q))
-            covered = q != skip && sap_window_is_visible(q) && !sap_window_is_iconified(q) &&
+            covered = q != drag_image.w && sap_window_is_visible(q) && !sap_window_is_iconified(q) &&
                       !sap_window_is_plain(q) && rect_holds(sap_window_rect(q), part);
 
         if(!covered) sap_event_queue_redraw(owner->program_events, part, w);
@@ -2420,7 +2543,7 @@ static void draw_desktop(host_program *p)
     int      scale = p->screen.scale > 1 ? p->screen.scale : 1;
     sap_rect all   = {0, 0, p->screen_width / scale, p->screen_height / scale};
 
-    repaint(p, all, NULL);
+    repaint(p, all);
 
     for(host_program *q = programs; q; q = q->next)
         sap_event_queue_redraw(q->program_events, all, NULL);
@@ -2434,8 +2557,8 @@ static void active_changed(host_program *p, sap_window *old)
 
     if(now == old) return;
 
-    if(old && sap_window_is_visible(old) && !sap_window_is_iconified(old)) draw_region(p, window_title_area(old), NULL);
-    if(now) draw_region(p, window_title_area(now), NULL);
+    if(old && sap_window_is_visible(old) && !sap_window_is_iconified(old)) draw_region(p, window_title_area(old));
+    if(now) draw_region(p, window_title_area(now));
 }
 
 /** Brings @p w to the top (D449): what changes is its frame and the title bar of the window that was active. Its
@@ -2451,7 +2574,7 @@ static void raise_window(host_program *p, sap_window *w)
 
     sap_window_top(w);
 
-    if(old && old != w) draw_region(p, window_title_area(old), NULL);
+    if(old && old != w) draw_region(p, window_title_area(old));
 
     if(!sap_window_is_visible(w)) return;
 
@@ -2483,11 +2606,11 @@ static void window_changed(host_program *p, sap_window *w, sap_rect before)
     sap_rect now = window_reach(w);
 
     if(rects_meet(before, now))
-        draw_region(p, sap_rect_union(before, now), NULL);
+        draw_region(p, sap_rect_union(before, now));
     else
     {
-        draw_region(p, before, NULL);
-        draw_region(p, now, NULL);
+        draw_region(p, before);
+        draw_region(p, now);
     }
 }
 
@@ -2501,7 +2624,7 @@ static void window_frame_changed(host_program *p, sap_window *w, sap_rect before
 
     if(now.x != before.x || now.y != before.y || now.w != before.w || now.h != before.h) part = sap_window_rect(w);
 
-    draw_region(p, part, NULL);
+    draw_region(p, part);
 }
 
 /** The parts of @p w's frame its scroll bars are in: the right of the content, and what is below it. */
@@ -2519,79 +2642,195 @@ static sap_rect hbar_area(const sap_window *w)
     return (sap_rect){r.x, c.y + c.h, r.w, r.y + r.h - c.y - c.h};
 }
 
-/** Renders one frame of a title drag (D414). A full repaint per move erased the windows underneath, and
- *  their content came back only when their programs processed the redraw the repaint broadcast — which,
- *  the dragging coroutine never yielding while the mouse moves, happened only when the drag ended, leaving
- *  stale pixels under the translucent window. Instead: puts back what the previous footprint covered, saves
- *  the underneath under the new footprint, and draws the window over it, 50% translucent, so the underneath
- *  keeps its live pixels under the window and needs no redraw during the drag. The first render since the
- *  grab repaints without the window first, so the save captures the underneath and not the window's own
- *  pixels. The window's content is its program's: it is asked to redraw, clipped to the window. */
-static void drag_render(host_program *p)
+/** Forgets the picture of the window being dragged, taking it off the screen; the window is then drawn as any other,
+ *  by the caller. */
+static void drag_drop(void)
 {
-    sap_window *w = p->drag_window;
+    if(!drag_image.p) return;
 
-    if(!w) return;
-
-    /* The footprint: the window's rectangle with the wobble's offset, as draw_desktop renders it, grown by
-     * the shadow's reach on the right and bottom so the save and the restore cover the shadow too (D435). */
-    sap_rect wr    = sap_window_rect(w);
-    int      off   = (w == p->wobble_window) ? wobble_offset(p) : 0;
-    sap_rect foot  = {wr.x + off, wr.y, wr.w + SAP_SHADOW, wr.h + SAP_SHADOW};
-    sap_rect dirty = foot;
-
-    /* The first render repaints without the window, so the save captures the underneath. */
-    if(!p->drag_save)
-        draw_region(p, (sap_rect){wr.x, wr.y, wr.w + SAP_SHADOW, wr.h + SAP_SHADOW}, w);
-
-    /* Puts back what the previous footprint covered. */
-    if(p->drag_save)
+    if(drag_image.laid)
     {
-        dirty = sap_rect_union(dirty, p->drag_save_rect);
-        host_draw_restore(p, p->drag_save, p->drag_save_rect.x, p->drag_save_rect.y,
-                          p->drag_save_rect.w, p->drag_save_rect.h);
-        host_draw_save_free(p, p->drag_save);
-        p->drag_save = NULL;
+        pointer_erase(drag_image.p);
+        drag_copy(drag_image.p, drag_image.foot, true);
     }
 
-    /* Saves the underneath under the new footprint and draws the window over it, translucent. */
-    sap_rect clip = p->screen.clip;
-    sap_surface_unclip(&p->screen);
+    sap_surface_free(drag_image.shot);
+    free(drag_image.under);
+    free(drag_image.line);
+    free(drag_image.rows);
+    memset(&drag_image, 0, sizeof(drag_image));
+}
 
-    p->drag_save_rect = foot;
-    p->drag_save      = host_draw_save(p, foot.x, foot.y, foot.w, foot.h);
+/** Whether @p p still has to draw the content of @p w: its redraw waits, or was only just given to it (D450). */
+static bool drag_must_wait(const host_program *p, const sap_window *w)
+{
+    return p->redraw_owed || sap_event_queue_redraw_waits(p->program_events, w);
+}
 
-    sap_theme trans = translucent_theme(&p->theme);
+/** Starts dragging the picture of @p w, @p p's top window (D450): takes the picture from the screen and has what is
+ *  under the window painted. False when it cannot be done yet, as the window's content is still to be drawn, or
+ *  there is no memory for it: the window is then moved as it is. */
+static bool drag_lift(host_program *p, sap_window *w)
+{
+    if(drag_must_wait(p, w)) return false;
 
-    sap_window_move(w, foot.x, foot.y);
-    sap_draw_shadow(canvas(p), sap_window_rect(w), SAP_SHADOW, SAP_BLACK);
-    sap_window_draw(canvas(p), w, &p->default_font, &trans, true);
+    int      scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int      bytes = pixel_bytes(p);
+    sap_rect wr    = sap_window_rect(w), at = to_display_rect(p, wr);
+
+    drag_drop();
+
+    drag_image.shot      = sap_surface_new(at.w, at.h, p->screen.format);
+    drag_image.under     = malloc((size_t)p->screen_width * p->screen_height * bytes);
+    drag_image.line      = malloc((size_t)p->screen_width * bytes);
+    drag_image.row_count = at.h + at.h / 4 + 1;
+    drag_image.rows      = malloc((size_t)drag_image.row_count * sizeof(int));
+
+    if(!drag_image.shot || !drag_image.under || !drag_image.line || !drag_image.rows)
+    {
+        if(drag_image.shot) sap_surface_free(drag_image.shot);
+        free(drag_image.under);
+        free(drag_image.line);
+        free(drag_image.rows);
+        memset(&drag_image, 0, sizeof(drag_image));
+        return false;
+    }
+
+    sap_surface *shot = drag_image.shot;
+
+    shot->palette     = p->screen.palette;
+    shot->red_shift   = p->screen.red_shift;
+    shot->green_shift = p->screen.green_shift;
+    shot->blue_shift  = p->screen.blue_shift;
+    sap_surface_set_scale(shot, scale);
+
+    /* The whole window, for what of it is off the screen, and over that what the screen shows of it. */
+    sap_draw_fill(shot, (sap_rect){0, 0, wr.w, wr.h}, p->theme.paper);
+    sap_window_move(w, 0, 0);
+    sap_window_draw(shot, w, &p->default_font, &p->theme, true);
     sap_window_move(w, wr.x, wr.y);
 
+    sap_rect seen = sap_rect_intersect(at, (sap_rect){0, 18 * scale, p->screen_width, p->screen_height - 18 * scale});
+
+    pointer_erase(p);
+
+    for(int y = seen.y; y < seen.y + seen.h && seen.w > 0; y++)
+        memcpy((uint8_t *)shot->pixels + (size_t)(y - at.y) * shot->pitch + (size_t)(seen.x - at.x) * bytes,
+               (const uint8_t *)p->screen.pixels + (size_t)y * p->screen.pitch + (size_t)seen.x * bytes,
+               (size_t)seen.w * bytes);
+
+    drag_image.missed  = seen.w != at.w || seen.h != at.h;
+    drag_image.w       = w;
+    drag_image.stepped = dos64_ticks();
+    drag_image.held    = true;
+    drag_image.stale   = (sap_rect){0, 0, p->screen_width, p->screen_height};
+    drag_image.p       = p;
+
+    /* What is under it, without it from now on. */
+    draw_region(p, window_reach(w));
+
+    return true;
+}
+
+/** Shows the window being dragged where it is now. */
+static void drag_show(void)
+{
+    host_program *p     = drag_image.p;
+    sap_rect      dirty = drag_lay();
+
+    if(dirty.w <= 0 || dirty.h <= 0) return;
+
+    dos64_rect area = {(uint16_t)dirty.y, (uint16_t)dirty.x, (uint16_t)(dirty.y + dirty.h - 1),
+                       (uint16_t)(dirty.x + dirty.w - 1)};
+    present(p, &area);
+}
+
+/** Puts the window that was dragged down where it is: its frame, and its content from the picture, so that its
+ *  program is asked for it only when it drew in the meantime or when a part was off the screen (D450). */
+static void drag_settle(void)
+{
+    if(!drag_image.p) return;
+
+    host_program *p      = drag_image.p;
+    sap_window   *w      = drag_image.w;
+    sap_surface  *shot   = drag_image.shot;
+    bool          missed = drag_image.missed;
+
+    /* The picture outlives the drag for a moment. */
+    drag_image.shot = NULL;
+    drag_drop();
+
+    int      scale = p->screen.scale > 1 ? p->screen.scale : 1;
+    int      bytes = pixel_bytes(p);
+    sap_rect at    = to_display_rect(p, sap_window_rect(w));
+    sap_rect c     = to_display_rect(p, window_content_area(w));
+    sap_rect clip  = p->screen.clip;
+
+    sap_surface_unclip(&p->screen);
+    draw_window(p, w, w == top_window());
+
+    /* The content is the picture's only as long as the window has the size it had. */
+    if(at.w != shot->width || at.h != shot->height) missed = true;
+
+    sap_rect seen = sap_rect_intersect(c, (sap_rect){0, 18 * scale, p->screen_width, p->screen_height - 18 * scale});
+
+    seen = sap_rect_intersect(seen, (sap_rect){at.x, at.y, shot->width, shot->height});
+
+    if(seen.w > 0 && seen.h > 0) uncover_area(p, seen);
+
+    for(int y = seen.y; y < seen.y + seen.h && seen.w > 0; y++)
+        memcpy((uint8_t *)p->screen.pixels + (size_t)y * p->screen.pitch + (size_t)seen.x * bytes,
+               (const uint8_t *)shot->pixels + (size_t)(y - at.y) * shot->pitch + (size_t)(seen.x - at.x) * bytes,
+               (size_t)seen.w * bytes);
+
+    sap_surface_free(shot);
+
+    /* A window that came over it meanwhile is drawn again over it, as after any drawing in it (D253). */
+    sap_rect    reach = window_reach(w);
+    sap_window *drawn = p->draw_window;
+
+    p->draw_window = w;
+    host_draw_flush(p, reach.x, reach.y, reach.w, reach.h);
+    p->draw_window = drawn;
     p->screen.clip = clip;
 
-    /* Presents what changed, clamped to the screen, as host_draw_flush presents (D269). */
-    int scale = p->screen.scale > 1 ? p->screen.scale : 1;
-    int dx = dirty.x * scale, dy = dirty.y * scale, dw = dirty.w * scale, dh = dirty.h * scale;
+    if(reach.y < 18) draw_bar_strip(p);
 
-    if(dx < 0) { dw += dx; dx = 0; }
-    if(dy < 0) { dh += dy; dy = 0; }
-    if(dx + dw > p->screen_width)  dw = p->screen_width - dx;
-    if(dy + dh > p->screen_height) dh = p->screen_height - dy;
+    if(missed) sap_event_queue_redraw(p->program_events, window_content_area(w), w);
+}
 
-    if(dw > 0 && dh > 0)
+/** Advances the wobble of the window @p p drags, and puts it down when the button is up and it has settled. */
+static void drag_tick(host_program *p)
+{
+    if(drag_image.p != p) return;
+
+    int64_t now   = dos64_ticks();
+    bool    moves = false;
+
+    if(now - drag_image.stepped < WOBBLE_FRAME_MS) return;
+
+    /* Frames missed for more than a moment are not made up for. */
+    if(now - drag_image.stepped > 8 * WOBBLE_FRAME_MS) drag_image.stepped = now - WOBBLE_FRAME_MS;
+
+    bool still = drag_image.across.lag == 0.0F && drag_image.across.speed == 0.0F && drag_image.down.lag == 0.0F &&
+                 drag_image.down.speed == 0.0F;
+
+    for(; now - drag_image.stepped >= WOBBLE_FRAME_MS; drag_image.stepped += WOBBLE_FRAME_MS)
     {
-        dos64_rect area = {(uint16_t)dy, (uint16_t)dx, (uint16_t)(dy + dh - 1), (uint16_t)(dx + dw - 1)};
-        present(p, &area);
+        moves = wobble_step(&drag_image.across);
+        moves = wobble_step(&drag_image.down) || moves;
     }
 
-    /* The bar strip is the host's territory: put it back when the drag reached it. */
-    if(dirty.y < 18)
-        draw_bar_strip(p);
+    if(!moves && !drag_image.held)
+        drag_settle();
+    else if(!still)
+        drag_show();
+}
 
-    /* The window's content is its program's: asks it to redraw, clipped to the window's content area. */
-    sap_rect c = sap_window_content(w);
-    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h}, w);
+/** Before @p w is changed by anything but its drag: puts it down first. */
+static void drag_end(const sap_window *w)
+{
+    if(drag_image.p && drag_image.w == w) drag_settle();
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and
@@ -2606,6 +2845,8 @@ static bool window_event(host_program *p, const sap_event *e)
         /* Only the window's own program may close, zoom or move it from the keyboard: a key routed past
          * a blocked program to the accessory it waits for must not act on the blocked one's window (D253). */
         if(!top || sap_window_owner(top) != p) return false;
+
+        drag_end(top);
 
         switch(e->key)
         {
@@ -2666,6 +2907,9 @@ static bool window_event(host_program *p, const sap_event *e)
 
     p->win_was_down = now_down;
 
+    /* A window still settling is put down before anything else is pressed. */
+    if(is_press && drag_image.p == p) drag_settle();
+
     /* An open menu takes the mouse: the window under it is not pressed (D404). */
     if(p->open_menu >= 0) return false;
 
@@ -2676,16 +2920,27 @@ static bool window_event(host_program *p, const sap_event *e)
 
         if(p->drag_part == SAP_PART_TITLE)
         {
+            sap_rect before = window_reach(p->drag_window), old = sap_window_rect(p->drag_window);
+            int      nx = p->drag_orig_x + dx, ny = p->drag_orig_y + dy;
+
             /* A press alone moves nothing: the drag begins with the first movement (D449). */
-            if(!p->drag_save)
+            if(nx == old.x && ny == old.y) return true;
+
+            bool lifted = drag_image.p == p || drag_lift(p, p->drag_window);
+
+            /* The program has to draw the window's content first. */
+            if(!lifted && drag_must_wait(p, p->drag_window)) return true;
+
+            sap_window_move(p->drag_window, nx, ny);
+
+            if(lifted)
             {
-                if(!dx && !dy) return true;
-
-                wobble_start(p, p->drag_window);
+                wobble_pull(&drag_image.across, nx - old.x);
+                wobble_pull(&drag_image.down, ny - old.y);
+                drag_show();
             }
-
-            sap_window_move(p->drag_window, p->drag_orig_x + dx, p->drag_orig_y + dy);
-            drag_render(p);  /* D414: the underneath stays live under the translucent window. */
+            else
+                window_changed(p, p->drag_window, before);
         }
         else if(p->drag_part == SAP_PART_SIZE)
         {
@@ -2734,7 +2989,7 @@ static bool window_event(host_program *p, const sap_event *e)
 
                     queue_window_event(p, SAP_EVENT_SCROLLED, p->drag_window,
                                        (sap_rect){p->drag_part, new_first, 0, 0});
-                    draw_region(p, vertical ? vbar_area(p->drag_window) : hbar_area(p->drag_window), NULL);
+                    draw_region(p, vertical ? vbar_area(p->drag_window) : hbar_area(p->drag_window));
                 }
             }
         }
@@ -2750,23 +3005,23 @@ static bool window_event(host_program *p, const sap_event *e)
         p->drag_window = NULL;
         p->drag_part = SAP_PART_NONE;
 
-        bool dragged = p->drag_save != NULL;
-
-        /* The drag's save is dropped unread: the repaint below covers everything (D414). */
-        if(p->drag_save)
-        {
-            host_draw_save_free(p, p->drag_save);
-            p->drag_save = NULL;
-        }
+        sap_rect now = sap_window_rect(w);
 
         /* A press that never moved leaves the window as it is (D449). */
-        if(part == SAP_PART_TITLE && !dragged) return true;
+        if(part == SAP_PART_TITLE && now.x == p->drag_orig_x && now.y == p->drag_orig_y && !drag_image.p &&
+           e->x == p->drag_start_x && e->y == p->drag_start_y)
+            return true;
 
-        if(part == SAP_PART_TITLE)
+        /* The window goes on wobbling, and is put down when it has settled. */
+        if(drag_image.p == p) drag_image.held = false;
+
+        /* Let go before it could be lifted, it goes to where the pointer went. */
+        if(part == SAP_PART_TITLE && !drag_image.p)
         {
-            p->wobble_window    = NULL;
-            p->wobble_amplitude = 0;
-            draw_region(p, sap_rect_union(p->drag_save_rect, window_reach(w)), NULL);
+            sap_rect before = window_reach(w);
+
+            sap_window_move(w, p->drag_orig_x + e->x - p->drag_start_x, p->drag_orig_y + e->y - p->drag_start_y);
+            window_changed(p, w, before);
         }
 
         if(part == SAP_PART_TITLE)
@@ -2896,7 +3151,7 @@ static bool window_event(host_program *p, const sap_event *e)
                     sap_window_set_hscroll_pos(w, new_first);
 
                 queue_window_event(p, SAP_EVENT_SCROLLED, w, (sap_rect){part, new_first, 0, 0});
-                draw_region(p, vertical ? vbar_area(w) : hbar_area(w), NULL);
+                draw_region(p, vertical ? vbar_area(w) : hbar_area(w));
             }
 
             return true;
@@ -3319,6 +3574,9 @@ static int dialog_run(host_program *p, sap_object *tree)
     /* A modal dialog captures every event while it runs (D253). */
     p->modal_depth++;
 
+    /* It opens over the windows as they are, not over one still settling (D450). */
+    drag_settle();
+
     /* Saves what the dialog covers once, before the first draw, into the scratch buffer grown to the
      * dialog's size, so closing puts back what was under it whatever the dialog's size (D402). */
     sap_rect outer         = dialog_rect(p, tree);
@@ -3328,8 +3586,6 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     if(display_outer.w > 0 && display_outer.h > 0)
     {
-        pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
-
         size_t need = sap_draw_save_size(display_outer, bpp);
 
         if(need > p->saved_capacity)
@@ -3345,6 +3601,7 @@ static int dialog_run(host_program *p, sap_object *tree)
 
         if(need <= p->saved_capacity)
         {
+            uncover(p);
             sap_draw_save(&p->screen, display_outer, p->saved, bpp);
             saved = true;
         }
@@ -3573,7 +3830,7 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     if(saved)
     {
-        pointer_erase(p);
+        uncover(p);
         sap_draw_restore(&p->screen, display_outer, p->saved, bpp);
     }
 
@@ -3597,8 +3854,16 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
     int64_t deadline = dos64_ticks() + milliseconds;
 
-    for(;;)
+    /* What a redraw asked for is drawn once the program waits again after another event, or waits on: one that
+     * draws only when no more redraws come takes them first with a wait of no length (D449). */
+    if(!p->redraw_given) p->redraw_owed = false;
+
+    p->redraw_given = false;
+
+    for(bool first = true;; first = false)
     {
+        if(!first) p->redraw_owed = false;
+
         /* Resets the draw clip: the program sets its own after this returns (D402). */
         if(p->draw_window) host_draw_clear_window(p);
         else sap_surface_unclip(&p->screen);
@@ -3606,13 +3871,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         /* Delivers queued inter-program messages (D402). */
         if(p->messages) deliver_messages(p);
 
-        /* Advances the wobble of a window being dragged (D414). */
-        if(p->wobble_amplitude > 0)
-        {
-            wobble_tick(p);
-
-            if(p->drag_window && p->drag_part == SAP_PART_TITLE) drag_render(p);
-        }
+        /* Advances the wobble of a window being dragged (D450). */
+        drag_tick(p);
 
         /* Fires any timers whose time has come (D404). */
         {
@@ -3708,6 +3968,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
 
                 e.window = (over && sap_window_owner(over) == p) ? over : NULL;
             }
+
+            if(e.kind == SAP_EVENT_REDRAW) p->redraw_given = p->redraw_owed = true;
 
             *kind      = e.kind;
             *window    = e.window;
@@ -3807,7 +4069,7 @@ void host_window_lower(host_program *p, void *w)
 
     if(!sap_window_is_visible((sap_window *)w)) return;
 
-    draw_region(p, window_reach((sap_window *)w), NULL);
+    draw_region(p, window_reach((sap_window *)w));
     active_changed(p, active);
 }
 
@@ -3820,11 +4082,7 @@ void host_window_destroy(host_program *p, void *w)
     if(p->drag_window == w)  p->drag_window = NULL;
     if(p->draw_window == w)  p->draw_window = NULL;
 
-    if(p->wobble_window == w)
-    {
-        p->wobble_window    = NULL;
-        p->wobble_amplitude = 0;
-    }
+    drag_end(w);
 
     forget_min_icon(w);  /* Its icon goes with it (D407). */
 
@@ -3837,7 +4095,7 @@ void host_window_destroy(host_program *p, void *w)
     if(!shown) return;
 
     /* Repaints what it covered, and the title bar of the window that is active now (D449). */
-    draw_region(p, before, NULL);
+    draw_region(p, before);
     active_changed(p, active == w ? NULL : active);
 }
 
@@ -3847,12 +4105,14 @@ void host_window_show(host_program *p, void *w, bool show)
 
     if(sap_window_is_visible((sap_window *)w) == show) return;
 
+    drag_end(w);
+
     sap_window *active = top_window();
 
     sap_window_show((sap_window *)w, show);
 
     /* Paints the frame, or what it covered (D449). */
-    draw_region(p, window_reach((sap_window *)w), NULL);
+    draw_region(p, window_reach((sap_window *)w));
     active_changed(p, active);
 }
 
@@ -3869,6 +4129,8 @@ void host_window_move(host_program *p, void *w, int x, int y)
 {
     if(!w) return;
 
+    drag_end(w);
+
     sap_rect before = window_reach((sap_window *)w);
 
     sap_window_move((sap_window *)w, x, y);
@@ -3878,6 +4140,8 @@ void host_window_move(host_program *p, void *w, int x, int y)
 void host_window_size(host_program *p, void *w, int width, int height)
 {
     if(!w) return;
+
+    drag_end(w);
 
     sap_rect before = window_reach((sap_window *)w);
 
@@ -3961,6 +4225,8 @@ void host_window_zoom(host_program *p, void *w)
 {
     if(!w) return;
 
+    drag_end(w);
+
     sap_rect before = window_reach((sap_window *)w);
 
     sap_window_zoom((sap_window *)w);
@@ -4002,7 +4268,12 @@ void host_draw_set_window(host_program *p, void *w)
 {
     p->draw_window = (sap_window *)w;
 
-    if(w)
+    if(drag_discards(p))
+    {
+        drag_image.missed = true;
+        sap_surface_clip(&p->screen, (sap_rect){0, 0, 0, 0});
+    }
+    else if(w)
     {
         /* Clips drawing to the window's content area, in desktop coordinates (D402). */
         sap_rect wr = sap_window_rect((sap_window *)w);
@@ -4825,6 +5096,8 @@ static bool screen_to_graphics(void)
  *  error. */
 int64_t host_exec_dos(host_program *p, const char *path, const char *command_line, const char *prompt)
 {
+    drag_settle();
+
     int64_t size  = dos64_mouse_state_size();
     void   *mouse = size > 0 ? malloc((size_t)size) : NULL;
 

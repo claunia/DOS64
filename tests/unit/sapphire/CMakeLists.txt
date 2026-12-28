@@ -74,6 +74,10 @@ dos64_add_unit_test(zorder_tests SOURCES zorder_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/zorder.c"
                     LIBRARIES dos64_sapphire)
 
+# The wobble of a dragged window: wobble.h's spring.
+dos64_add_unit_test(wobble_tests SOURCES wobble_tests.cpp)
+target_include_directories(wobble_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")
+
 # The SDK's resource loaders: resource.c's MENU and DIALOG parsers against hand-built payloads, corrupt data
 # refused, and the wrappers against a recording sap_resource_data stub (sapphire.c is not linked, so the test
 # provides the only definition).

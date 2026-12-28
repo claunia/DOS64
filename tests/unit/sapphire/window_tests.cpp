@@ -981,6 +981,27 @@ TEST(SapphireEventQueue, RedrawAfterConsumedStartsFresh)
     sap_event_queue_free(q);
 }
 
+TEST(SapphireEventQueue, RedrawWaitsForItsWindowOrForAll)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    sap_event        e;
+    sap_window      *w1 = (sap_window *)0x1000, *w2 = (sap_window *)0x2000;
+
+    EXPECT_FALSE(sap_event_queue_redraw_waits(q, w1));
+
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, w1);
+    EXPECT_TRUE(sap_event_queue_redraw_waits(q, w1));
+    EXPECT_FALSE(sap_event_queue_redraw_waits(q, w2));
+
+    sap_event_queue_next(q, &e);
+    EXPECT_FALSE(sap_event_queue_redraw_waits(q, w1));
+
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, NULL);
+    EXPECT_TRUE(sap_event_queue_redraw_waits(q, w2));
+
+    sap_event_queue_free(q);
+}
+
 TEST(SapphireEventQueue, RedrawNamingAWindowCoalescesOnlyWithTheSameWindow)
 {
     sap_event_queue *q = sap_event_queue_new();

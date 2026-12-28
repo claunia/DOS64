@@ -3145,13 +3145,15 @@ into.
       into the Sapphire desktop and click a menu title once. Why is it lost — the guest pointer
       driver not ready yet, the host dropping the first button transition, or the event queue not
       draining yet?
-- [ ] Dragging a window should make it transparent and wobble; that is far from what it is doing
+- [x] Dragging a window should make it transparent and wobble; that is far from what it is doing
       Details: drag_render (apps/sapphire/host.c, D414) already does both: its first render repaints the
       desktop without the window (draw_desktop_skip), saves the footprint (host_draw_save) and draws the
       window with translucent_theme() (every colour alpha 128) over the saved underneath; the wobble is a
       decaying horizontal sine, amplitude 4 px, decaying every other tick (wobble_start/wobble_tick/
       wobble_offset), each present blocking ~40 ms for vsync. Whether the transparency actually shows
       depends on the draw primitives honouring the alpha field; what exactly looks wrong needs a capture.
+      Fixed: the host moves a picture of the window, half translucent over what is under it, its title bar at
+      the pointer and the rest hanging from it on a spring that settles after it is let go (D450).
 - [x] Clicking on a window makes all the windows below it redraw, and itself: specifically when trying
       to start a drag operation, the window becomes totally transparent and makes everything below redraw
       Details: raising a window calls draw_desktop, which repaints the background and every frame and

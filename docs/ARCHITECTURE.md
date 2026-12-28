@@ -14086,3 +14086,24 @@ A window no longer wobbles when it is zoomed or restored: each step of it was a 
 MAXVIEW follows: it marks the windows an event changes, a press's two or a scroll's one, and draws the marked ones
 once no redraw is waiting, bottom to top, with those of its own that overlap one it drew, since they share its
 surface and the host's cascade does not ask a program for its own windows (D446).
+
+
+### D450: A dragged window is a picture the host moves, translucent and hanging from its title on a spring
+
+2026-12-28. The drag of D414 repainted the desktop, drew the window's frame with a translucent theme and asked its
+program for the content on every movement, so the window was an empty frame until the drag ended, the wobble was
+the whole window jumping four pixels, and the redraws made it slower the more windows there were. The host now
+lifts the window as a picture, its pixels from the screen, when the pointer first moves, and keeps a copy of the
+screen without it. Each movement composes the rows that change in memory, the copy below, the shadow and the
+picture at half its weight, and writes each once, so nothing flickers and no program is asked for anything. In 256
+colours, where there is nothing to mix, every other pixel is the window's.
+
+The wobble is a spring for each axis: the title bar follows the pointer, the bottom edge lags behind it and swings
+back, and the rows between lag with the square of their distance from the title. Released, the window goes on until
+the spring settles, and its frame and the picture's content are put in place.
+
+Drawing goes on meanwhile. Whatever draws on the screen gets it through canvas(), as with the pointer (D447), which
+takes the picture off where it is in the way and notes the rectangle; showing what was drawn reads that rectangle
+into the copy and lays the picture again. What a program draws in the window being dragged is dropped, and asked for
+when it settles. A drag waits for a content redraw the window still owes, as after a press that raised it, or
+the picture would miss it. This replaces D414 and the wobble of D402.

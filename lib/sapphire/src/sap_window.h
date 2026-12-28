@@ -310,6 +310,9 @@ extern "C"
      *  window coalesces only with one that names the same window (D446). */
     void sap_event_queue_redraw(sap_event_queue *q, sap_rect r, sap_window *w);
 
+    /** Whether a redraw of @p w waits: one that names it, or one of the program's whole surface (D450). */
+    bool sap_event_queue_redraw_waits(const sap_event_queue *q, const sap_window *w);
+
 #ifdef __cplusplus
 }
 #endif
