@@ -22,7 +22,8 @@
  *
  * Each instance is its own coroutine of SAPPHIRE with a window of its own. The host draws the desktop and
  * the window frames; the program draws only its window's content, when the host asks (SAP_EVENT_REDRAW) or
- * its window changes (moved, sized, topped). Only the top window's program gets the keys. Pressing N starts
+ * its window changes (moved, sized, topped), in a bitmap off the screen that it then copies to the window
+ * (D460), with an uploaded bitmap of one colour in its corner. Only the top window's program gets the keys. Pressing N starts
  * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
  * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
  *
@@ -42,8 +43,24 @@
 /** The most instances that get their own cascade position; further ones stack on the last slots. */
 #define WINDEMO_SLOTS 5
 
+/** A diamond of 16 by 16 pixels, of one colour: the mask is the diamond, the image its outline. */
+static const uint8_t diamond_mask[32] = {0x01, 0x80, 0x03, 0xC0, 0x07, 0xE0, 0x0F, 0xF0, 0x1F, 0xF8, 0x3F,
+                                         0xFC, 0x7F, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 0xFE, 0x3F, 0xFC,
+                                         0x1F, 0xF8, 0x0F, 0xF0, 0x07, 0xE0, 0x03, 0xC0, 0x01, 0x80};
+static const uint8_t diamond_image[32] = {0x01, 0x80, 0x02, 0x40, 0x04, 0x20, 0x08, 0x10, 0x10, 0x08, 0x20,
+                                          0x04, 0x40, 0x02, 0x80, 0x01, 0x80, 0x01, 0x40, 0x02, 0x20, 0x04,
+                                          0x10, 0x08, 0x08, 0x10, 0x04, 0x20, 0x02, 0x40, 0x01, 0x80};
+
+/** The content, drawn off the screen (D460): a bitmap of the content's size, made again when that changes. */
+static sap_bitmap *page;
+static int         page_w, page_h;
+
+/** The diamond, uploaded once (D402). */
+static sap_bitmap *diamond;
+
 /** Draws the window's content: the host has painted the desktop and the frame, this is the program's part.
- *  Drawing goes in desktop coordinates, clipped to the content area by sap_draw_set_window (D402). */
+ *  It is drawn in a bitmap off the screen, in the bitmap's own coordinates, and copied to the window in one go
+ *  (D460); the copy goes in desktop coordinates, clipped to the content area by sap_draw_set_window (D402). */
 static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instance, int keys, uint16_t last_key)
 {
     sap_surface   *s     = sap_draw_screen(h);
@@ -52,33 +69,49 @@ static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instan
 
     if(!s || !theme || c.w <= 0 || c.h <= 0) return;
 
-    sap_rect content = {wr.x + c.x, wr.y + c.y, c.w, c.h};
+    if(!page || page_w != c.w || page_h != c.h)
+    {
+        sap_draw_bitmap_free(h, page);
+        page   = sap_draw_bitmap_new(h, c.w, c.h);
+        page_w = c.w;
+        page_h = c.h;
+    }
 
-    sap_draw_set_window(h, win);
+    sap_surface *paper = sap_draw_bitmap_surface(h, page);
 
-    sap_draw_fill(h, s, content, theme->paper);
+    if(!paper) return;
+
+    sap_draw_fill(h, paper, (sap_rect){0, 0, c.w, c.h}, theme->paper);
 
     char line[64];
-    int  y = content.y + 10;
+    int  y = 10;
 
     snprintf(line, sizeof(line), "Instance %d of WINDEMO", instance);
-    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+    sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
     y += 20;
 
     snprintf(line, sizeof(line), "Keys pressed here: %d", keys);
-    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+    sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
     y += 20;
 
     if(last_key)
     {
         snprintf(line, sizeof(line), "Last key: %04Xh", last_key);
-        sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+        sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
         y += 20;
     }
 
     snprintf(line, sizeof(line), "Press N for a new instance");
-    sap_draw_text(h, s, NULL, content.x + 10, y, line, strlen(line), theme->text, theme->paper);
+    sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
 
+    /* The diamond in two colours, and again with no background, in the bottom right corner. */
+    sap_draw_bitmap_draw(h, paper, diamond, c.w - 48, c.h - 24, SAP_RED, SAP_YELLOW);
+    sap_draw_bitmap_draw(h, paper, diamond, c.w - 24, c.h - 24, SAP_BLUE, (sap_colour){0, 0, 0, 0});
+
+    sap_rect content = {wr.x + c.x, wr.y + c.y, c.w, c.h};
+
+    sap_draw_set_window(h, win);
+    sap_draw_copy(h, s, content.x, content.y, paper, (sap_rect){0, 0, c.w, c.h});
     sap_draw_flush(h, content);
     sap_draw_clear_window(h);
 }
@@ -121,6 +154,8 @@ int app_main(const sap_host_api *api)
     }
 
     sap_window_show(h, win, true);
+
+    diamond = sap_draw_bitmap_upload(h, &(sap_1bit_bitmap){16, 16, diamond_mask, diamond_image});
 
     int      keys      = 0;
     uint16_t last_key  = 0;
@@ -175,6 +210,8 @@ int app_main(const sap_host_api *api)
         }
     }
 
+    sap_draw_bitmap_free(h, page);
+    sap_draw_bitmap_free(h, diamond);
     sap_window_destroy(h, win);
     sap_exit(h);
     return 0;
