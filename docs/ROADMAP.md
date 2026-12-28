@@ -2782,7 +2782,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             inks in the original's grid order on a black band, the width slider with its scale, handle, width
             stroke and readout, and the right panel with the pattern preview, its name and the twenty-one patterns
             on a black band — on the one-pixel checker of GEM's desktop, with their selections working
-      - [ ] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
+      - [x] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
             four-plane, through the file selector, each picture in its own document window as the original has
       - [ ] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
             selection, and the text tool with the Typeface and Typestyle menus
