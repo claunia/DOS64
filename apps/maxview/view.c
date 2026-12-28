@@ -902,6 +902,30 @@ static void draw_desktop_icons(view *v)
     sap_draw_clear_window(h);
 }
 
+/** Redraws only the window @p sw names, as the host's flush repair asks (D446): the window's flush then
+ *  draws with it as the draw window and can only damage windows above it, so repairs climb the z-order
+ *  and end at the top instead of two programs' overlapping windows answering each other forever. Falls
+ *  back to the whole surface when the window is not the desktop's own. */
+void view_redraw_window(view *v, sap_window *sw)
+{
+    if(sw == v->desk_sw)
+    {
+        draw_desktop_icons(v);
+        return;
+    }
+
+    int i = window_index(v, sw);
+
+    if(i < 0)
+    {
+        view_draw(v);
+        return;
+    }
+
+    sync_window(v, i);
+    draw_window(v, i);
+}
+
 void view_groups_open(view *v)
 {
     sap_rect desk = sap_desktop_rect(v->u->g->h);

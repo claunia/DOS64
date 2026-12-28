@@ -562,8 +562,10 @@ int maxview_main(sap_handle *h)
 
             case SAP_EVENT_REDRAW:
                 /* The host asks for a redraw when something drew over the screen: an accessory ran and
-                 * ended (D402). */
-                view_draw(&desktop);
+                 * ended (D402). A redraw that names a window repairs only it, so repairs climb the
+                 * z-order and end at the top (D446). */
+                if(e.window) view_redraw_window(&desktop, e.window);
+                else view_draw(&desktop);
                 break;
 
             default:

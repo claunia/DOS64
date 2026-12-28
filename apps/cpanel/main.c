@@ -22,7 +22,8 @@
  *
  * The host draws the desktop and the window frame; the program draws the category grid on redraw events.
  * A press selects a category and a double-click opens its dialog. The host reports button transitions, so
- * double-clicks are detected here from their time and position, as MAXVIEW does.
+ * double-clicks are detected here from their time and position, as MAXVIEW does. The arrows and Tab move
+ * the selection between the icons and Enter opens the selected category's dialog (D445).
  */
 
 #include "cpanel.h"
@@ -314,6 +315,58 @@ int app_main(const sap_host_api *api)
                 }
 
                 mouse_down = down;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+            {
+                /* Keyboard navigation of the icon grid (D445): the arrows move the selection from icon to
+                 * icon, Tab and Shift+Tab cycle through them, Enter opens the selected category's dialog
+                 * as a double-click does, and Escape clears the selection. Key events carry no window
+                 * (D402): the host routes them to this program while its window is the top one, and to
+                 * the open dialog's own loop while one runs. */
+                int count   = CP_CATEGORY_COUNT;
+                int columns = grid_for(content_rect(h, win, wr)).columns;
+                int next    = selected;
+
+                if(e.key == 0x011B)  /* Escape: clear the selection. */
+                    next = -1;
+                else if(e.key == 0x1C0D || e.key == 0xE00D)  /* Enter: open the selected category. */
+                {
+                    if(selected >= 0)
+                    {
+                        cpanel_run_category(h, &cpanel_categories[selected]);
+                        redraw = true;
+                    }
+
+                    break;
+                }
+                else if(selected < 0)
+                {
+                    /* No selection yet: the forward keys select the first icon, the backward ones the
+                     * last. */
+                    if(e.key == 0x4D00 || e.key == 0x5000 || e.key == 0x0F09) next = 0;
+                    else if(e.key == 0x4B00 || e.key == 0x4800 || e.key == 0x0F00) next = count - 1;
+                }
+                else if(e.key == 0x4D00)  /* Right. */
+                    next = selected + 1 < count ? selected + 1 : selected;
+                else if(e.key == 0x4B00)  /* Left. */
+                    next = selected > 0 ? selected - 1 : selected;
+                else if(e.key == 0x5000)  /* Down. */
+                    next = selected + columns < count ? selected + columns : selected;
+                else if(e.key == 0x4800)  /* Up. */
+                    next = selected - columns >= 0 ? selected - columns : selected;
+                else if(e.key == 0x0F09)  /* Tab: cycle forwards. */
+                    next = (selected + 1) % count;
+                else if(e.key == 0x0F00)  /* Shift+Tab: cycle backwards. */
+                    next = (selected + count - 1) % count;
+
+                if(next != selected)
+                {
+                    selected = next;
+                    redraw   = true;
+                }
+
                 break;
             }
 

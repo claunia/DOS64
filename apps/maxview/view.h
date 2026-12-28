@@ -147,6 +147,10 @@ void view_window_event(view *v, const sap_event *e);
 
 void view_draw(view *v);
 
+/** Redraws only the window @p sw names, as the host's flush repair asks (D446); the whole surface when
+ *  it is not the desktop's own. */
+void view_redraw_window(view *v, sap_window *sw);
+
 /** Handles a key or the mouse in the windows; false when it was not theirs. */
 bool view_event(view *v, const event *e);
 

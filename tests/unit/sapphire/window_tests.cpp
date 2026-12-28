@@ -904,7 +904,7 @@ TEST(SapphireEventQueue, RedrawCoalescesIntoOne)
 
     /* Many redraws wait as one, its rectangle the union of all (D253). */
     for(int i = 0; i < 40; i++)
-        sap_event_queue_redraw(q, (sap_rect){i * 10, i * 10, 20, 20});
+        sap_event_queue_redraw(q, (sap_rect){i * 10, i * 10, 20, 20}, NULL);
 
     sap_event_queue_next(q, &e);
     EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
@@ -926,7 +926,7 @@ TEST(SapphireEventQueue, RedrawDoesNotDropOtherEvents)
     sap_event_queue_key(q, 0x41, 0, 0, 0);
 
     for(int i = 0; i < 40; i++)
-        sap_event_queue_redraw(q, (sap_rect){0, 0, 100, 100});
+        sap_event_queue_redraw(q, (sap_rect){0, 0, 100, 100}, NULL);
 
     sap_event_queue_next(q, &e);
     EXPECT_EQ(e.kind, SAP_EVENT_KEY);
@@ -943,15 +943,45 @@ TEST(SapphireEventQueue, RedrawAfterConsumedStartsFresh)
     sap_event_queue *q = sap_event_queue_new();
     sap_event        e;
 
-    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50});
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, NULL);
     sap_event_queue_next(q, &e);
     EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
 
     /* Once consumed, the next redraw is a new event, not a merge into the taken one. */
-    sap_event_queue_redraw(q, (sap_rect){100, 100, 50, 50});
+    sap_event_queue_redraw(q, (sap_rect){100, 100, 50, 50}, NULL);
     sap_event_queue_next(q, &e);
     EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
     EXPECT_EQ(e.rect.x, 100);
+    EXPECT_TRUE(sap_event_queue_empty(q));
+
+    sap_event_queue_free(q);
+}
+
+TEST(SapphireEventQueue, RedrawNamingAWindowCoalescesOnlyWithTheSameWindow)
+{
+    sap_event_queue *q = sap_event_queue_new();
+    sap_event        e;
+    sap_window      *w1 = (sap_window *)0x1000, *w2 = (sap_window *)0x2000;
+
+    /* Repairs name the damaged window; two repairs of different windows wait as two events (D446). */
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, w1);
+    sap_event_queue_redraw(q, (sap_rect){10, 10, 50, 50}, w1);
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, w2);
+    sap_event_queue_redraw(q, (sap_rect){0, 0, 50, 50}, NULL);
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_EQ(e.window, w1);
+    EXPECT_EQ(e.rect.x, 0);
+    EXPECT_EQ(e.rect.w, 60);
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_EQ(e.window, w2);
+
+    sap_event_queue_next(q, &e);
+    EXPECT_EQ(e.kind, SAP_EVENT_REDRAW);
+    EXPECT_EQ(e.window, nullptr);
     EXPECT_TRUE(sap_event_queue_empty(q));
 
     sap_event_queue_free(q);

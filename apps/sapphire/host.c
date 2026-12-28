@@ -238,21 +238,26 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 
 /* ----- Lifecycle. */
 
-/** The default TrueType font's file name, in the Sapphire directory (D269). */
+/** The default TrueType font's file name, in the Sapphire directory's FONTS subdirectory (D269, D444). */
 #define DEFAULT_FONT_FILE "ATASCIIC.TTF"
+
+/** The subdirectory of the Sapphire directory every font lives in (D444): a font whose path is not
+ *  given — a bare file name — is loaded from there. */
+#define FONTS_SUBDIR "FONTS"
 
 /** The default TrueType font's em size in pixels (D269): 8, Atascii Basic's native design size —
  *  the size the default render has always used, so MAXVIEW's layout is unchanged. */
 #define DEFAULT_FONT_EM 8.0f
 
-/** Loads the default TrueType font from @p dir/DEFAULT_FONT_FILE, rasterizing glyphs at a
- *  DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the
+/** Loads the default TrueType font from @p dir/FONTS_SUBDIR/DEFAULT_FONT_FILE — a font whose path is
+ *  not given is loaded from the Sapphire directory's FONTS subdirectory (D444) — rasterizing glyphs at
+ *  a DEFAULT_FONT_EM-pixel em. Returns the font and keeps the file's bytes in @p data_out, which the
  *  caller frees after sap_ttf_free(); returns NULL, with @p data_out NULL, when the file is missing,
  *  unreadable or not a font, and the caller falls back to the BIOS bitmap font. */
 static sap_ttf_font *load_default_font(const char *dir, uint8_t **data_out)
 {
     char path[512];
-    snprintf(path, sizeof(path), "%s\\%s", dir, DEFAULT_FONT_FILE);
+    snprintf(path, sizeof(path), "%s\\%s\\%s", dir, FONTS_SUBDIR, DEFAULT_FONT_FILE);
 
     *data_out = NULL;
 
@@ -414,8 +419,9 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     if(country > 0)
         sap_resource_set_language(sap_resource_country_langid((uint16_t)country));
 
-    /* The default TrueType font, read from the Sapphire directory at run time, never built into the host
-     * (D269). Falls back to the BIOS bitmap font above when the file is missing or not a font. */
+    /* The default TrueType font, read from the Sapphire directory's FONTS subdirectory at run time,
+     * never built into the host (D269, D444). Falls back to the BIOS bitmap font above when the file
+     * is missing or not a font. */
     p->ttf_font = load_default_font(p->sapphire_dir, &p->ttf_data);
 
     p->default_font_em = DEFAULT_FONT_EM;
@@ -985,8 +991,12 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
 
                         /* The owner redraws what this program's surface cannot show. When the owner is
                          * this program itself, its surface already carries its own windows' content,
-                         * drawn in z-order, and asking it to redraw would answer this very flush (D253). */
-                        if(owner && owner != p) sap_event_queue_redraw(owner->program_events, chit);
+                         * drawn in z-order, and asking it to redraw would answer this very flush (D253).
+                         * The redraw names the damaged window, so the owner redraws only it: its flush
+                         * then draws with that window as the draw window and can only damage windows
+                         * above it, so repairs climb the z-order and end at the top instead of two
+                         * programs' overlapping windows answering each other forever (D446). */
+                        if(owner && owner != p) sap_event_queue_redraw(owner->program_events, chit, q);
                     }
                 }
 
@@ -2315,7 +2325,7 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
     sap_rect all = {0, 0, p->screen_width / scale, p->screen_height / scale};
 
     for(host_program *q = programs; q; q = q->next)
-        sap_event_queue_redraw(q->program_events, all);
+        sap_event_queue_redraw(q->program_events, all, NULL);
 
     /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. Any open
      * pull-down's save is forgotten, not restored: the repaint already put fresh pixels under it, and
@@ -2403,7 +2413,7 @@ static void drag_render(host_program *p)
 
     /* The window's content is its program's: asks it to redraw, clipped to the window's content area. */
     sap_rect c = sap_window_content(w);
-    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h});
+    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h}, w);
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and

@@ -14010,3 +14010,39 @@ face under it. A dialog too high for the screen gives them up in this order, onl
 between the strip and the panel down to 2 pixels, the face over the strip down to 1, the panel's shadow, and
 half the face under the buttons; CPANEL's highest categories, 380 pixels of layout on a screen of 400, then
 fill the screen exactly.
+
+### D444: Every font lives in the Sapphire directory's FONTS subdirectory
+
+2026-12-27. D269 put the default TrueType font, ATASCIIC.TTF, directly in the Sapphire directory, and the
+build staged every other font — the Arimo and Tinos outline fonts and the GEM bitmap .SBF fonts — beside
+it. They now all live in its FONTS subdirectory, C:\DOS64\SAPPHIRE\FONTS: the build stages all 30 font
+files there, and the host loads the default font from dir\FONTS\ATASCIIC.TTF. The rule from now on is
+that a font whose path is not given — a bare file name — is loaded from that subdirectory, so no font
+lands in the Sapphire directory's root again. The accessories (.ACC) stay in the root: they are programs,
+not fonts.
+
+
+### D445: The control panel's icon window is navigable from the keyboard
+
+2026-12-27. The icon window reached its categories only with the mouse. The arrows now move the selection
+from icon to icon — Left and Right to the previous and next icon, Up and Down a row up and down in the
+grid — Tab and Shift+Tab cycle through all of them, wrapping at the ends, Enter opens the selected
+category's dialog as a double-click does, and Escape clears the selection. With no selection yet, the
+forward keys select the first icon and the backward ones the last. Key events carry no window (D402): the
+host routes them to the program that owns the top window, and to its own modal loop while a category
+dialog runs, which already gives Tab, Enter and Escape their dialog meanings, so a dialog opened from the
+keyboard is left from the keyboard too.
+
+
+### D446: A flush repair names the damaged window, so repairs climb the z-order and end
+
+2026-12-27. A program draws clipped to its own window's content area, which does not subtract the windows
+above it, so its flush can paint over an above window; the host repairs the damage by redrawing the hit
+windows' frames at once and asking their owners to redraw their content (D253). The repair redraw used to
+carry only a rectangle, and the owners answered it by redrawing their whole surface, whose flushes damaged
+the first program's above windows in turn: two programs with overlapping windows answered each other
+forever, the picture changing with no input and half redrawn between screenshots. The repair redraw now
+names the damaged window, and MAXVIEW answers it by redrawing only that window. The owner's flush then
+draws with the damaged window as the draw window and can only damage windows above it, so every repair
+climbs the z-order and the chain ends at the top window, whose flush damages nothing. Redraws that name no
+window still ask for the whole surface, and a redraw coalesces only with one naming the same window.
