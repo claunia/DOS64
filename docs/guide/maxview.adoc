@@ -454,7 +454,6 @@ image::maxview-preferences.png[]
 a file.
 * `Save configuration on exit`: MAXVIEW saves its settings each time you leave it.
 * `Sound effects`: MAXVIEW beeps when it refuses something.
-* `Click to drop down menus`: the menus drop down only when you click them, not when the pointer passes over them.
 * `Double Click Speed`: how fast you must click twice for a double click, from `Slow` to `Fast`.
 --
 . Choose `OK`.

@@ -61,6 +61,10 @@ This book does not list every switch of every command. For those, DOS64 has HELP
 command, such as `HELP COPY`, or type the command with `/?`, such as `COPY /?`, for a summary of its syntax. Chapter 2
 tells how to use HELP.
 
+Sapphire, DOS64's graphical environment, has a book of its own, the DOS64 Sapphire User's Guide, which describes
+MAXVIEW, the accessories and the Control Panel in full. The chapters Using Sapphire and Using MAXVIEW of this book
+give the essentials.
+
 Programmers have their own books: the DOS64 SDK Reference, the DOS64 C Library Reference, the DOS64 C{pp} Library
 Reference, the DOS64 Text-Mode User Interface Guide, Debugging in DOS64, and the DOS64 DDK Reference for those who
 write drivers.
