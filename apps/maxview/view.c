@@ -397,17 +397,14 @@ static view_icon_cache_entry *icon_cache_find(view *v, const char *path)
 /** Draws a program's icon from its .icon section, or returns false when it has none (D344).
  *  Selects the best icon for the cell size: a PNG of the exact size, then an SVG,
  *  then the nearest PNG scaled. */
-static bool draw_pe_icon(view *v, const item *it, int x, int y)
+static bool draw_pe_icon(view *v, const contents *c, const item *it, int x, int y)
 {
     /* Only for applications, and only when showing a folder (not the drives). */
-    if(it->kind != ITEM_APPLICATION) return false;
-
-    view_window *w = &v->win[v->active];
-    if(w->c.drives) return false;
+    if(it->kind != ITEM_APPLICATION || c->drives) return false;
 
     /* Builds the full path. */
     char path[VIEW_PATH];
-    join_path(path, sizeof(path), w->c.path, it->name);
+    join_path(path, sizeof(path), c->path, it->name);
 
     view_icon_cache_entry *e = icon_cache_find(v, path);
     if(!e) return false;
@@ -473,7 +470,7 @@ static void draw_shortcut_icon(view *v, const char *command, int x, int y)
     icons_draw(v->u->g, ICONS_GENERIC, false, x, y, false);
 }
 
-static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
+static void draw_item_icon(view *v, const contents *c, const item *it, int x, int y, bool inverted)
 {
     surface *g = v->u->g;
 
@@ -485,7 +482,7 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
             break;
         case ITEM_APPLICATION:
             // A program's own icon from its .icon section, or MAXVIEW's (D344).
-            if(!draw_pe_icon(v, it, x, y))
+            if(!draw_pe_icon(v, c, it, x, y))
                 icons_draw(g, view_icon_set(v, it), false, x, y, inverted);
             break;
         case ITEM_DOCUMENT:
@@ -573,7 +570,7 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
         {
             int x = cell.x + (cell.w - 32) / 2, y = cell.y + 3;
 
-            draw_item_icon(v, it, x, y, it->selected);
+            draw_item_icon(v, c, it, x, y, it->selected);
 
             const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->shown;
             size_t      n    = items_cut(name, (size_t)(cell.w / 8), label);
