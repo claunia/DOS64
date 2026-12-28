@@ -1089,7 +1089,7 @@ void view_groups_open(view *v)
         window_slot_init(v, i);
 
         view_window *w    = &v->win[i];
-        sap_rect     base = i ? v->win[i - 1].r : desk;
+        sap_rect     base = i ? v->win[v->zorder[i - 1]].r : desk; /* the top window's */
 
         w->group = g;
         w->r     = cascade_rect(desk, base);
