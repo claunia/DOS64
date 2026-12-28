@@ -3210,11 +3210,13 @@ into.
       view.c) deliberately sends the last window up a level instead, "so the desktop is never empty" — a
       group window that is the last becomes the drives' window. Changing it is a design decision.
       Fixed: the last window closes as the others do; Computer, New Window or Ctrl+N opens another (D451).
-- [ ] Groups do not appear on the desktop as they should when they are closed
+- [x] Groups do not appear on the desktop as they should when they are closed
       Details: groups are MAXVIEW windows; closing one runs the same SAP_EVENT_CLOSED path
       (window_remove, or the last group window becomes the drives' window). No minimized-group-icon-on-
       desktop representation exists in the code — the desktop draws only its own icons
       (draw_desktop_icons). Needs a design for what a closed group leaves on the desktop.
+      Fixed: a group whose window is closed is an icon on the desktop, below Computer; a double-click opens
+      its window again (D452).
 - [x] In the global password dialog the Cancel button is rendered as a diamond: a problem with the
       compilation of the binary resources
       Details: root cause known — tools/srsc/srsc.c's build_dialog_data holds the pointer

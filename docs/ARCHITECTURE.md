@@ -14118,3 +14118,17 @@ one goes. The code that looks at the active window finds, with none open, a slot
 nothing, so the commands that need a folder, an item or a group do what they do when there is none. A MAXVIEW.INI
 saved with no window gives the first start's windows at the next one. New Window works from a group's window too,
 where it opens the drives.
+
+
+### D452: A closed group is an icon on the desktop
+
+2026-12-28. A program group whose window was closed left nothing on the screen, and only the next start showed it
+again. As Windows 3's Program Manager keeps a group's icon, the desktop now shows one, a small window with its
+programs, for each group with no window: a click selects it and a double-click opens the window. They go in the
+column of Computer, which is as wide as eleven characters, and on to the next column when it is full. Each group has
+its own place there, kept free while its window is open, so an icon is not moved by another group's window. A
+minimized group is not closed: it has the icon at the bottom right that every minimized window has. Every group's
+window still opens when MAXVIEW starts.
+
+MAXVIEW draws the desktop's icons only when they change or the host asks for them, each over the theme's background,
+so that the place of one that goes is cleaned.

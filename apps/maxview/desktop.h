@@ -18,7 +18,7 @@
  */
 /**
  * @file desktop.h
- * @brief The desktop's own layout under MAXVIEW's windows (D402): the Computer icon's cell, and the
+ * @brief The desktop's own layout under MAXVIEW's windows (D402): the cells of its icons, and the
  *        rectangle its windows float at over the background.
  */
 
@@ -36,6 +36,7 @@ extern "C"
 
 #define DESKTOP_ICON_SIZE   32  ///< The desktop icons' size, as the file icons'.
 #define DESKTOP_ICON_MARGIN 8  ///< The icon cell's distance from the desktop's top left corner.
+#define DESKTOP_LABEL_CHARS 11 ///< The characters the icons' column has room for under each icon.
 
     /** The Computer icon's cell on the desktop: the icon at the top left, its label centered under it. */
     static inline sap_rect desktop_icon_cell(sap_rect desk, int label_w, int line_h)
@@ -46,7 +47,22 @@ extern "C"
                           DESKTOP_ICON_SIZE + 4 + line_h};
     }
 
-        /** Whether the point @p x, @p y falls in the Computer icon's cell. */
+    /** The cell of the desktop's icon number @p slot (D452): Computer is 0, and the others go down below it, then in
+     *  the next column. Every cell is as wide as @p label_w asks for. */
+    static inline sap_rect desktop_icon_slot(sap_rect desk, int label_w, int line_h, int slot)
+    {
+        sap_rect c    = desktop_icon_cell(desk, label_w, line_h);
+        int      rows = (desk.h - DESKTOP_ICON_MARGIN) / (c.h + DESKTOP_ICON_MARGIN);
+
+        if(rows < 1) rows = 1;
+
+        c.x += slot / rows * (c.w + DESKTOP_ICON_MARGIN);
+        c.y += slot % rows * (c.h + DESKTOP_ICON_MARGIN);
+
+        return c;
+    }
+
+    /** Whether the point @p x, @p y falls in the Computer icon's cell. */
     static inline bool desktop_icon_hit(sap_rect desk, int label_w, int line_h, int x, int y)
     {
         sap_rect c = desktop_icon_cell(desk, label_w, line_h);

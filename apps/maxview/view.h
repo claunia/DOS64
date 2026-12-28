@@ -108,13 +108,14 @@ struct view
     bool (*save_settings)(view *v);
     view_icon_cache_entry icon_cache[VIEW_ICON_CACHE];  ///< Program icons loaded from .icon sections (D344).
 
-    /* The desktop's own icon, under the windows (D402). */
-    sap_window *desk_sw;           ///< The plain window under all the others that carries it.
-    bool        computer_selected; ///< The Computer icon is selected.
-    sap_rect    computer_cell;     ///< The Computer icon's cell, as last drawn.
+    /* The desktop's own icons, under the windows (D402): Computer is number 0, and group g, when its window is closed,
+     * number 1 + g (D452). */
+    sap_window *desk_sw;        ///< The plain window under all the others that carries them.
+    int         desk_selected;  ///< The icon selected, or -1.
+    uint32_t    desk_shown;     ///< The icons drawn last, a bit each.
 
     /* What view_flush() has to draw (D449). */
-    bool        desk_stale;               ///< The desktop's own icon.
+    bool        desk_stale;               ///< The desktop's own icons.
     bool        stale[VIEW_MAX_WINDOWS];  ///< The windows, by index.
 };
 

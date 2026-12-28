@@ -103,8 +103,10 @@ static const int drive_res[] = {
 
 #define FOLDER_RES   SAPP_DATA_65
 #define COMPUTER_RES SAPP_DATA_77 /* the desktop's Computer icon */
+#define GROUP_RES    SAPP_DATA_79 /* a closed program group's icon on the desktop */
 
-static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon;
+static icon_pair app_icons[ICONS_SETS], doc_icons[ICONS_SETS], folder_icon, drive_icons[5], computer_icon,
+    group_icon;
 
 const char *icons_name(int set)
 {
@@ -144,6 +146,7 @@ void icons_load(sap_handle *h)
     for(int k = 0; k < 5; k++) load_pair(h, &drive_icons[k], drive_res[k]);
 
     load_pair(h, &computer_icon, COMPUTER_RES);
+    load_pair(h, &group_icon, GROUP_RES);
 }
 
 /** Draws one icon: its SVG at @p x, @p y, or a plain frame when the resource is missing. */
@@ -177,6 +180,11 @@ void icons_draw_folder(surface *g, int x, int y, bool inverted)
 void icons_draw_computer(surface *g, int x, int y, bool inverted)
 {
     draw_pair(g, &computer_icon, x, y, inverted);
+}
+
+void icons_draw_group(surface *g, int x, int y, bool inverted)
+{
+    draw_pair(g, &group_icon, x, y, inverted);
 }
 
 void icons_draw_drive(surface *g, drive_kind kind, const char *name, int x, int y, bool inverted)

@@ -681,3 +681,5 @@ DATA 75 "icons/drive_ram.svg" ; ram drive
 DATA 76 "icons/drive_ram_inv.svg" ; ram drive (selected)
 DATA 77 "icons/computer.svg" ; computer icon
 DATA 78 "icons/computer_inv.svg" ; computer icon (selected)
+DATA 79 "icons/group.svg" ; group icon
+DATA 80 "icons/group_inv.svg" ; group icon (selected)

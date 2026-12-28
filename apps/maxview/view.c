@@ -181,6 +181,8 @@ static sap_rect cascade_rect(sap_rect desk, sap_rect base)
     return r;
 }
 
+static int desk_label_width(view *v);
+
 /** Where the first window goes: over the background, clear of the desktop's own icons. */
 static sap_rect first_rect(view *v)
 {
@@ -191,12 +193,7 @@ static sap_rect first_rect(view *v)
         desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
 
     /* The desktop's left column stays free for its own icons, Computer at its top (D402). */
-    int         label_w = 0;
-    const char *label   = MV_STR(MV_STR_COMPUTER);
-
-    sap_draw_text_measure(h, NULL, label, strlen(label), &label_w, NULL);
-
-    return desktop_float_rect(desk, desktop_icon_column(label_w));
+    return desktop_float_rect(desk, desktop_icon_column(desk_label_width(v)));
 }
 
 /** Where a new window goes: cascaded on the active one, or where the first one does. */
@@ -210,6 +207,7 @@ void view_init(view *v, ui *u)
     memset(v, 0, sizeof(*v));
     v->u     = u;
     v->full  = -1;
+    v->desk_selected = -1;
     v->prefs = (view_prefs){true, true, true, false, true, 3};
 
     /* The windows float over the desktop's background, which the host draws the whole screen below the
@@ -255,7 +253,8 @@ static bool visible(const view *v, int i) { (void)v; (void)i; return true; }
 static grid contents_grid(sap_rect area, const contents *c);
 static int  tree_width(const view_window *w);
 static void close_level(view_window *w);
-static void draw_desktop_icons(view *v);
+static int  draw_desktop_icons(view *v, sap_rect *drawn);
+static bool group_window_open(view *v, int g);
 static void remove_shortcut_at(view *v, int i);
 static int  drop_group_window(view *v, int x, int y);
 static void drag_add_shortcuts(view *v, int i);
@@ -833,14 +832,10 @@ void view_flush(view *v)
 
     if(theme) v->u->theme = ui_theme_from_system(theme);
 
-    sap_rect drawn[VIEW_MAX_WINDOWS + 1];
+    sap_rect drawn[VIEW_MAX_WINDOWS + GROUPS_MAX + 1];
     int      count = 0;
 
-    if(v->desk_stale)
-    {
-        draw_desktop_icons(v);
-        drawn[count++] = v->computer_cell;
-    }
+    if(v->desk_stale) count = draw_desktop_icons(v, drawn);
 
     v->desk_stale = false;
 
@@ -865,6 +860,14 @@ void view_flush(view *v)
 void view_draw(view *v)
 {
     mark_all(v);
+    view_flush(v);
+}
+
+/** Draws the windows, and the desktop's icons only when they changed. */
+static void draw_windows(view *v)
+{
+    for(int i = 0; i < v->nwin; i++) mark(v, i);
+
     view_flush(v);
 }
 
@@ -923,17 +926,95 @@ void view_desktop_open(view *v)
     view_draw(v);
 }
 
-/** Draws one of the desktop's own icons and its label through the plain desktop window (D402). */
-static void draw_desktop_icon(view *v, sap_rect cell, const char *label, int label_w, bool selected,
-                              void (*draw_icon)(surface *, int, int, bool))
+/** The width the labels under the desktop's icons have: Computer's, or DESKTOP_LABEL_CHARS characters. */
+static int desk_label_width(view *v)
 {
-    sap_handle *h  = v->u->g->h;
-    surface    *g  = v->u->g;
-    int         ix = cell.x + (cell.w - DESKTOP_ICON_SIZE) / 2;
-    int         lx = cell.x + (cell.w - label_w) / 2;
-    int         ly = cell.y + DESKTOP_ICON_SIZE + 4;
+    static const char digits[] = "00000000000";
+    const char       *label    = MV_STR(MV_STR_COMPUTER);
+    int               computer = 0, wide = 0;
 
-    draw_icon(g, ix, cell.y, selected);
+    _Static_assert(sizeof(digits) == DESKTOP_LABEL_CHARS + 1, "a digit for each character of a label");
+
+    sap_draw_text_measure(v->u->g->h, NULL, label, strlen(label), &computer, NULL);
+    sap_draw_text_measure(v->u->g->h, NULL, digits, sizeof(digits) - 1, &wide, NULL);
+
+    return wide > computer ? wide : computer;
+}
+
+/** The cell of the desktop's icon @p k. */
+static sap_rect desk_cell(view *v, int k)
+{
+    return desktop_icon_slot(sap_desktop_rect(v->u->g->h), desk_label_width(v), ui_line_h, k);
+}
+
+/** The window showing the group at @p g, or -1 when it is closed. */
+static int group_window(const view *v, int g)
+{
+    for(int i = 0; i < v->nwin; i++)
+        if(v->win[i].group == g) return i;
+
+    return -1;
+}
+
+/** The icons the desktop shows, a bit each: Computer, and the groups with no window (D452). A group keeps its place
+ *  whether the others are open or not. */
+static uint32_t desk_icons(const view *v)
+{
+    uint32_t shown = 1;
+
+    for(int g = 0; g < v->groups.count; g++)
+        if(v->groups.list[g].name[0] && group_window(v, g) < 0) shown |= 1U << (1 + g);
+
+    return shown;
+}
+
+/** The desktop's icon at @p x, @p y, or -1. */
+static int desk_icon_at(view *v, int x, int y)
+{
+    uint32_t shown = desk_icons(v);
+
+    for(int k = 0; k <= GROUPS_MAX; k++)
+        if((shown >> k & 1) && sap_rect_contains(desk_cell(v, k), x, y)) return k;
+
+    return -1;
+}
+
+/** Selects the desktop's icon @p k, or none with -1. */
+static void desk_select(view *v, int k)
+{
+    if(v->desk_selected == k) return;
+
+    v->desk_selected = k;
+    v->desk_stale    = true;
+}
+
+/** Draws the desktop's icon @p k and its label in @p cell, through the plain desktop window (D402). */
+static void draw_desktop_icon(view *v, sap_rect cell, int k)
+{
+    sap_handle *h        = v->u->g->h;
+    surface    *g        = v->u->g;
+    bool        selected = k == v->desk_selected;
+    const char *name     = k ? v->groups.list[k - 1].name : MV_STR(MV_STR_COMPUTER);
+    char        label[GROUP_NAME + 1];
+    int         label_w = 0;
+
+    snprintf(label, sizeof(label), "%s", name);
+    sap_draw_text_measure(h, NULL, label, strlen(label), &label_w, NULL);
+
+    for(size_t chars = GROUP_NAME - 1; label_w > cell.w && chars; chars--)
+    {
+        items_cut(name, chars, label);
+        sap_draw_text_measure(h, NULL, label, strlen(label), &label_w, NULL);
+    }
+
+    int ix = cell.x + (cell.w - DESKTOP_ICON_SIZE) / 2;
+    int lx = cell.x + (cell.w - label_w) / 2;
+    int ly = cell.y + DESKTOP_ICON_SIZE + 4;
+
+    if(k)
+        icons_draw_group(g, ix, cell.y, selected);
+    else
+        icons_draw_computer(g, ix, cell.y, selected);
 
     if(selected) sap_draw_fill(h, g->screen, (sap_rect){lx - 1, ly - 1, label_w + 2, ui_line_h + 2}, v->u->theme.text);
 
@@ -941,34 +1022,48 @@ static void draw_desktop_icon(view *v, sap_rect cell, const char *label, int lab
                   TRANS);
 }
 
-/** Draws Computer in its cell at the desktop's top left, so the flush cascade redraws whatever window
- *  covers it (D402). */
-static void draw_desktop_icons(view *v)
+/** Draws the desktop's icons, and its background where one was and is no longer. Adds the places drawn to @p drawn,
+ *  of GROUPS_MAX + 1 at least, and returns how many. */
+static int draw_desktop_icons(view *v, sap_rect *drawn)
 {
-    if(!v->desk_sw) return;
+    if(!v->desk_sw) return 0;
 
-    sap_handle *h  = v->u->g->h;
-    sap_rect    desk = sap_desktop_rect(h);
-    const char *computer_label = MV_STR(MV_STR_COMPUTER);
-    int         computer_w = 0;
+    sap_handle    *h     = v->u->g->h;
+    const ui_fill *back  = &v->u->theme.desktop;
+    uint32_t       shown = desk_icons(v);
+    int            count = 0;
 
-    sap_draw_text_measure(h, NULL, computer_label, strlen(computer_label), &computer_w, NULL);
+    for(int k = 0; k <= GROUPS_MAX; k++)
+    {
+        if(!((shown | v->desk_shown) >> k & 1)) continue;
 
-    v->computer_cell = desktop_icon_cell(desk, computer_w, ui_line_h);
+        /* A selected icon's label is a pixel larger than its cell all around. */
+        sap_rect cell = desk_cell(v, k);
+        sap_rect area = {cell.x - 1, cell.y - 1, cell.w + 2, cell.h + 2};
 
-    sap_draw_set_window(h, v->desk_sw);
+        sap_draw_set_window(h, v->desk_sw);
+        sap_draw_pattern_fill(h, v->u->g->screen, area, &back->pattern, back->foreground, back->background);
 
-    draw_desktop_icon(v, v->computer_cell, computer_label, computer_w, v->computer_selected, icons_draw_computer);
+        if(shown >> k & 1) draw_desktop_icon(v, cell, k);
 
-    sap_draw_flush(h, v->computer_cell);
+        sap_draw_flush(h, area);
+        drawn[count++] = area;
+    }
+
     sap_draw_clear_window(h);
+    v->desk_shown = shown;
+
+    return count;
 }
 
 void view_redraw_window(view *v, sap_window *sw, sap_rect r)
 {
     if(sw == v->desk_sw)
     {
-        if(sap_rect_intersect(v->computer_cell, r).w > 0) v->desk_stale = true;
+        uint32_t shown = desk_icons(v);
+
+        for(int k = 0; k <= GROUPS_MAX; k++)
+            if((shown >> k & 1) && sap_rect_intersect(desk_cell(v, k), r).w > 0) v->desk_stale = true;
 
         return;
     }
@@ -1070,6 +1165,9 @@ static void window_remove(view *v, int i)
     int          old = v->nwin;
 
     if(w->sw) sap_window_destroy(h, w->sw);
+
+    /* A group whose window closes goes to the desktop as an icon (D452). */
+    if(w->group >= 0) v->desk_stale = true;
 
     items_free(&w->c.items);
     tree_free(&w->tree);
@@ -1785,31 +1883,18 @@ static bool press(view *v, const event *e)
 {
     int i = -1;
 
-    /* A press on the desktop's own window: Computer. A click selects it, a double-click opens its drives
-     *  window (D402). */
+    /* A press on the desktop's own window. A click selects the icon there, or none; a double-click on Computer opens
+     * a window with the drives (D402), and on a group, the group's window (D452). */
     if(e->window && e->window == v->desk_sw)
     {
-        if(sap_rect_contains(v->computer_cell, e->x, e->y))
-        {
-            if(e->kind == EVENT_DOUBLE)
-            {
-                v->computer_selected = false;
-                window_new(v, true);
-            }
-            else
-            {
-                v->computer_selected = true;
-                v->desk_stale        = true;
-            }
+        int k = desk_icon_at(v, e->x, e->y);
 
-            return true;
-        }
+        desk_select(v, e->kind == EVENT_DOUBLE ? -1 : k);
 
-        if(v->computer_selected)
-        {
-            v->computer_selected = false;
-            v->desk_stale        = true;
-        }
+        if(e->kind == EVENT_DOUBLE && k == 0)
+            window_new(v, true);
+        else if(e->kind == EVENT_DOUBLE && k > 0)
+            group_window_open(v, k - 1);
 
         return true;
     }
@@ -1830,9 +1915,7 @@ static bool press(view *v, const event *e)
     if(i < 0) return false;
 
     /* A press in a window deselects the desktop's icon. */
-    if(v->computer_selected) v->desk_stale = true;
-
-    v->computer_selected = false;
+    desk_select(v, -1);
 
     /* What the press changes: the window that loses the selection frame and the one that takes it. */
     mark(v, v->active);
@@ -1903,7 +1986,7 @@ bool view_event(view *v, const event *e)
     else
         done = contents_key(v, w, e);
 
-    if(done) view_draw(v);
+    if(done) draw_windows(v);
 
     return done;
 }
@@ -2002,7 +2085,7 @@ void view_command(view *v, int command)
             break;
     }
 
-    view_draw(v);
+    draw_windows(v);
 }
 
 // ----- The Groups menu's commands
@@ -2136,12 +2219,9 @@ static bool group_window_open(view *v, int g)
  *  groups_remove shifts theirs. */
 static void group_window_close(view *v, int g)
 {
-    for(int i = 0; i < v->nwin; i++)
-        if(v->win[i].group == g)
-        {
-            window_remove(v, i);
-            break;
-        }
+    int open = group_window(v, g);
+
+    if(open >= 0) window_remove(v, open);
 
     for(int i = 0; i < v->nwin; i++)
         if(v->win[i].group > g) v->win[i].group--;
@@ -2304,6 +2384,7 @@ void view_group_command(view *v, int command)
 
             group_window_close(v, g);
             groups_remove(&v->groups, g);
+            desk_select(v, -1);
             view_draw(v);
 
             if(v->save_settings) v->save_settings(v);

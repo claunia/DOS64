@@ -346,7 +346,7 @@ TEST(MaxviewIcons, ScriptMatchesIconsC)
     ASSERT_NE(fn, data.end());
     EXPECT_EQ(fn->second.comment, "folder (selected)");
 
-    /* The desktop's Computer and Control Panel pairs. */
+    /* The desktop's Computer pair. */
     size_t computer_at = src.find("COMPUTER_RES");
     ASSERT_NE(computer_at, std::string::npos);
     int  computer_number = atoi(src.c_str() + src.find("SAPP_DATA_", computer_at) + 10);
@@ -357,6 +357,16 @@ TEST(MaxviewIcons, ScriptMatchesIconsC)
     ASSERT_NE(cn, data.end());
     EXPECT_EQ(cn->second.comment, "computer icon (selected)");
 
+    /* A closed group's. */
+    size_t group_at = src.find("GROUP_RES");
+    ASSERT_NE(group_at, std::string::npos);
+    int  group_number = atoi(src.c_str() + src.find("SAPP_DATA_", group_at) + 10);
+    auto gt           = data.find(group_number);
+    ASSERT_NE(gt, data.end());
+    EXPECT_EQ(gt->second.comment, "group icon");
+    auto gn = data.find(group_number + 1);
+    ASSERT_NE(gn, data.end());
+    EXPECT_EQ(gn->second.comment, "group icon (selected)");
 }
 
 /* ----- icons_load() and icons_draw() against the compiled resources. */
@@ -440,7 +450,7 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     want = test_resource_data(SAP_RESTYPE_DATA, folder_number + 1, &size);
     EXPECT_EQ(g_svg_data, (const char *)want);
 
-    /* The desktop's Computer and Control Panel, each normal and selected. */
+    /* The desktop's Computer, each normal and selected. */
     host.reset();
     icons_draw_computer(&g, 7, 8, false);
     want = test_resource_data(SAP_RESTYPE_DATA, computer_number, &size);
@@ -452,6 +462,19 @@ TEST(MaxviewIcons, LoadsAndDrawsEveryIcon)
     icons_draw_computer(&g, 7, 8, true);
     want = test_resource_data(SAP_RESTYPE_DATA, computer_number + 1, &size);
     EXPECT_EQ(g_svg_data, (const char *)want);
+
+    size_t group_at     = src.find("GROUP_RES");
+    int    group_number = atoi(src.c_str() + src.find("SAPP_DATA_", group_at) + 10);
+
+    for(int inverted = 0; inverted < 2; inverted++)
+    {
+        host.reset();
+        icons_draw_group(&g, 9, 10, inverted);
+        want = test_resource_data(SAP_RESTYPE_DATA, group_number + inverted, &size);
+        EXPECT_EQ(g_svg_data, (const char *)want);
+        EXPECT_EQ(g_svg_x, 9);
+        EXPECT_EQ(g_svg_y, 10);
+    }
 
     /* The drives, with their letters on their white plates. */
     const struct { int x, y; } letter_at[] = {{8, 19}, {5, 20}, {3, 20}, {3, 12}, {4, 10}};

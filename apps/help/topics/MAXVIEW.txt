@@ -104,6 +104,10 @@ Icons dragged from a folder's window onto a group's window become
 shortcuts there too: each selected file gives one, named as it is shown,
 that runs it.
 
+A group whose window is closed is an icon on the desktop, below Computer:
+a click selects it and a double-click opens its window again. When
+MAXVIEW starts, every group's window is open.
+
 Every change to the groups writes MAXVIEW.INI at once, as Windows 3's
 Program Manager wrote its own: there is no need to save. The groups are
 kept in [Group1] to [GroupN] sections, each with its Name key and a

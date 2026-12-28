@@ -62,6 +62,40 @@ TEST(MaxviewDesktopIcon, HitTest)
     EXPECT_FALSE(desktop_icon_hit(desk, 24, 16, 300, 300));
 }
 
+TEST(MaxviewDesktopIcon, SlotsGoDownThenToTheNextColumn)
+{
+    sap_rect desk  = {0, 18, 640, 382};
+    sap_rect first = desktop_icon_cell(desk, 88, 16);
+    sap_rect s     = desktop_icon_slot(desk, 88, 16, 0);
+
+    EXPECT_EQ(s.x, first.x);
+    EXPECT_EQ(s.y, first.y);
+
+    sap_rect before = s;
+
+    /* Computer and sixteen groups, all on the desktop and none over another. */
+    for(int k = 1; k <= 16; k++)
+    {
+        s = desktop_icon_slot(desk, 88, 16, k);
+
+        if(s.x == before.x)
+            EXPECT_GE(s.y, before.y + before.h);
+        else
+        {
+            EXPECT_GE(s.x, before.x + before.w);
+            EXPECT_EQ(s.y, first.y);
+        }
+
+        EXPECT_LE(s.y + s.h, desk.y + desk.h);
+        EXPECT_LE(s.x + s.w, desk.x + desk.w);
+        before = s;
+    }
+
+    /* A desktop with no room for one row still gives places. */
+    s = desktop_icon_slot((sap_rect){0, 18, 640, 20}, 88, 16, 2);
+    EXPECT_EQ(s.x, first.x + 2 * (first.w + DESKTOP_ICON_MARGIN));
+}
+
 TEST(MaxviewDesktopIcon, ColumnLeavesTheCellFree)
 {
     /* The windows start right of the cell, with the margins and the gap between. */
