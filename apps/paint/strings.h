@@ -102,6 +102,11 @@ extern "C"
         PT_STR_CANNOT_OPEN        = 60,
         PT_STR_CANNOT_SAVE        = 61,
         PT_STR_TOO_MANY           = 62,
+        PT_STR_EDIT_PATTERN_TITLE = 63,
+        PT_STR_OK                 = 64,
+        PT_STR_CANCEL             = 65,
+        PT_STR_LOAD_PATTERNS_TITLE = 66,
+        PT_STR_SAVE_PATTERNS_TITLE = 67,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };

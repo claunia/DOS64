@@ -43,6 +43,7 @@
 #include "paint.h"
 
 #include "img.h"
+#include "pat.h"
 #include "tools.h"
 
 #include <dos64.h>
@@ -193,6 +194,7 @@ static sap_object *face_items[3];                 /* System, Swiss, Dutch */
 static sap_object *size_items[PT_SIZE_COUNT];      /* the sizes pt_sizes[] offers */
 static sap_object *style_items[4];                /* Normal, Bold, Italic, Underline */
 static sap_object *justify_items[3];              /* Left, Center, Right */
+static sap_object *make_pattern_item, *edit_pattern_item;
 
 /* The Typeface menu's size commands mapped to pt_sizes[] indices; -1 for the two the original
  * greys out. */
@@ -306,6 +308,8 @@ static void build_menu(sap_handle *h)
                     case PT_CMD_STYLE_LEFT: justify_items[0] = o; break;
                     case PT_CMD_STYLE_CENTER: justify_items[1] = o; break;
                     case PT_CMD_STYLE_RIGHT: justify_items[2] = o; break;
+                    case PT_CMD_MAKE_PATTERN: make_pattern_item = o; break;
+                    case PT_CMD_EDIT_PATTERN: edit_pattern_item = o; break;
                     default:
                     {
                         int si = size_command_index(it->command);
@@ -542,6 +546,12 @@ static const uint8_t ink_order[16] = {
     2, 5, 10, 13, /* green, magenta, dark green, dark magenta */
 };
 
+/* The application's pattern set: twenty-one 16x16 tiles, GEM Paint's built-in defaults at
+ * start-up (D467), replaced by Patterns > Load Patterns and changed by Make Pattern and the
+ * Edit Pattern dialog. One set shared by every document, as the original's single palette is;
+ * each window's panel selects among them. */
+static pt_pat_set pat_tiles;
+
 /* ----- Layout. */
 
 static sap_rect content_rect(sap_handle *h, sap_window *win, sap_rect wr)
@@ -626,20 +636,23 @@ static sap_rect swatch_grid(sap_rect content, int line_h)
 {
     sap_rect panel = right_panel(content);
     sap_rect card  = preview_card(content);
-    int      w     = PT_SWATCH_COLS * PT_SWATCH_W - 2;
+    int      w     = PT_SWATCH_COLS * (PT_SWATCH_W + 2) - 2;
     int      y     = card.y + card.h + 6;
 
     (void)line_h;
-    return (sap_rect){panel.x + (panel.w - w) / 2, y, w, PT_SWATCH_ROWS * PT_SWATCH_H - 2};
+    return (sap_rect){panel.x + (panel.w - w) / 2, y, w, PT_SWATCH_ROWS * (PT_SWATCH_H + 2) - 2};
 }
 
+/* A swatch's cell: the full 32x32, so the 16x16 tile shows at two pixels a pixel, with the
+ * two-pixel black gap between cells coming from the pitch. */
 static sap_rect swatch_cell(sap_rect content, int pattern, int line_h)
 {
     sap_rect grid = swatch_grid(content, line_h);
     int      col  = pattern % PT_SWATCH_COLS;
     int      row  = pattern / PT_SWATCH_COLS;
 
-    return (sap_rect){grid.x + col * PT_SWATCH_W, grid.y + row * PT_SWATCH_H, PT_SWATCH_W - 2, PT_SWATCH_H - 2};
+    return (sap_rect){grid.x + col * (PT_SWATCH_W + 2), grid.y + row * (PT_SWATCH_H + 2),
+                      PT_SWATCH_W, PT_SWATCH_H};
 }
 
 static sap_rect canvas_rect(sap_rect content)
@@ -1000,6 +1013,30 @@ static void draw_left_panel(sap_handle *h, pt_doc *d, sap_rect content)
     draw_text_centered(h, readout, number, theme->text);
 }
 
+/* Draws a pattern tile over a rectangle, each tile pixel as a scale-by-scale block, coalescing
+ * horizontal runs of equal indices into one line each, as the canvas does. The tile repeats
+ * across the rectangle from its top left. */
+static void draw_tile(sap_handle *h, sap_rect r, const uint8_t *tile, int scale)
+{
+    for(int y = 0; y < r.h; y++)
+    {
+        const uint8_t *row = tile + ((y / scale) & 15) * 16;
+        int           x   = 0;
+
+        while(x < r.w)
+        {
+            int idx = row[(x / scale) & 15] & 15;
+            int run = scale;
+
+            while(x + run < r.w && (row[((x + run) / scale) & 15] & 15) == idx) run += scale;
+
+            int x1 = x + run > r.w ? r.w : x + run;
+            sap_draw_hline(h, the_screen, r.x + x, r.y + y, x1 - x, gem_palette[idx]);
+            x = x1;
+        }
+    }
+}
+
 static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int line_h)
 {
     const sap_theme *theme = sap_theme_get(h);
@@ -1016,15 +1053,9 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
     sap_rect preview = preview_box(content);
 
     if(d->selected_pattern >= 0)
-    {
-        const pt_swatch_def *sw  = &swatch_defs[d->selected_pattern];
-        const sap_pattern   *pat = sw->kind ? &SAP_PATTERN_HALF : &SAP_PATTERN_SOLID;
-        sap_draw_pattern_fill(h, the_screen, preview, pat, gem_palette[sw->fg], gem_palette[sw->bg]);
-    }
+        draw_tile(h, preview, pat_tiles[d->selected_pattern], 1);
     else
-    {
         sap_draw_fill(h, the_screen, preview, theme->text);
-    }
 
     sap_draw_frame(h, the_screen, preview, 1, theme->text);
 
@@ -1045,10 +1076,8 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
 
     for(int p = 0; p < PT_PATTERN_COUNT; p++)
     {
-        sap_rect             cell = swatch_cell(content, p, line_h);
-        const pt_swatch_def *sw   = &swatch_defs[p];
-        const sap_pattern   *pat  = sw->kind ? &SAP_PATTERN_HALF : &SAP_PATTERN_SOLID;
-        sap_draw_pattern_fill(h, the_screen, cell, pat, gem_palette[sw->fg], gem_palette[sw->bg]);
+        sap_rect cell = swatch_cell(content, p, line_h);
+        draw_tile(h, cell, pat_tiles[p], 2);
 
         if(p == d->selected_pattern) sap_draw_invert(h, the_screen, cell);
     }
@@ -1446,11 +1475,12 @@ static void doc_close(sap_handle *h, pt_doc *d)
 
 /* ----- The tools. */
 
-/* The document's fill pattern, from its selected swatch. */
+/* The document's fill pattern, from its selected swatch: the shared set's tile, with the
+ * swatch's own colours naming it. */
 static pt_pattern doc_pattern(pt_doc *d)
 {
     const pt_swatch_def *sw = &swatch_defs[d->selected_pattern];
-    pt_pattern           pat = {sw->fg, sw->bg, sw->kind};
+    pt_pattern           pat = {sw->fg, sw->bg, sw->kind, pat_tiles[d->selected_pattern]};
     return pat;
 }
 
@@ -2128,8 +2158,334 @@ static void cmd_abandon(sap_handle *h, pt_doc *d)
     d->redraw = true;
 }
 
-/* The menu items whose state depends on the active document, synced after every event: Save and Abandon
- * only for a picture with unsaved changes, the file commands only while a document is open, and Grid
+/* ----- The Patterns menu's commands (D467). The pattern set is the application's, shared by
+ * every document, so each of these marks all the windows for redraw. */
+
+static void redraw_all_docs(void)
+{
+    for(int i = 0; i < PT_MAX_DOCS; i++)
+        if(docs[i].used) docs[i].redraw = true;
+}
+
+/* Patterns > Load Patterns…: replaces the whole set with a .PAT file's, which must be exactly
+ * one set's bytes. */
+static void cmd_load_patterns(sap_handle *h)
+{
+    char path[128];
+
+    if(!sap_file_selector(h, PT_STR(PT_STR_LOAD_PATTERNS_TITLE), last_dir, "*.PAT", path, sizeof(path)))
+        return;
+
+    FILE *f = fopen(path, "rb");
+
+    if(!f)
+    {
+        sap_dialog_alert(h, SAP_ICON_STOP, PT_STR(PT_STR_CANNOT_OPEN), PT_STR(PT_STR_BTN_OK), 0);
+        return;
+    }
+
+    uint8_t data[PT_PAT_BYTES];
+    size_t  n     = fread(data, 1, PT_PAT_BYTES, f);
+    int     extra = fgetc(f);
+
+    fclose(f);
+
+    if(n != PT_PAT_BYTES || extra != EOF || pt_pat_decode(data, n, pat_tiles))
+    {
+        sap_dialog_alert(h, SAP_ICON_STOP, PT_STR(PT_STR_CANNOT_OPEN), PT_STR(PT_STR_BTN_OK), 0);
+        return;
+    }
+
+    note_dir(path);
+    redraw_all_docs();
+}
+
+/* Patterns > Save Patterns…: writes the whole set as a .PAT file. */
+static void cmd_save_patterns(sap_handle *h)
+{
+    char path[128];
+
+    if(!sap_file_selector_save(h, PT_STR(PT_STR_SAVE_PATTERNS_TITLE), last_dir, "*.PAT", path,
+                               sizeof(path)))
+        return;
+
+    uint8_t data[PT_PAT_BYTES];
+    pt_pat_encode(pat_tiles, data);
+
+    FILE *f = fopen(path, "wb");
+
+    if(!f || fwrite(data, 1, PT_PAT_BYTES, f) != PT_PAT_BYTES)
+    {
+        if(f) fclose(f);
+        sap_dialog_alert(h, SAP_ICON_STOP, PT_STR(PT_STR_CANNOT_SAVE), PT_STR(PT_STR_BTN_OK), 0);
+        return;
+    }
+
+    fclose(f);
+    note_dir(path);
+}
+
+/* Patterns > Make Pattern: turns the active document's selection into the selected pattern,
+ * scaling its content to the pattern's 16x16 by nearest neighbour. The original's exact
+ * sampling rule is not known; a uniform selection yields a uniform pattern in it, as here. */
+static void cmd_make_pattern(sap_handle *h)
+{
+    (void)h;
+    pt_doc *d = doc_active();
+
+    if(!d || !d->has_selection || !d->img.pixels) return;
+
+    int sw = d->sel_x1 - d->sel_x0 + 1;
+    int sh = d->sel_y1 - d->sel_y0 + 1;
+
+    if(sw <= 0 || sh <= 0) return;
+
+    for(int y = 0; y < PT_PAT_H; y++)
+        for(int x = 0; x < PT_PAT_W; x++)
+        {
+            int sx = d->sel_x0 + x * sw / PT_PAT_W;
+            int sy = d->sel_y0 + y * sh / PT_PAT_H;
+
+            pat_tiles[d->selected_pattern][y * PT_PAT_W + x] =
+                d->img.pixels[(size_t)sy * d->img.width + sx] & 15;
+        }
+
+    redraw_all_docs();
+}
+
+/* The Edit Pattern dialog's layout, in its window's content coordinates: the tiled preview and
+ * the magnified edit grid side by side, the ink picker with its selected-colour bar below the
+ * grid, and OK and Cancel below the preview, as GEM Paint's dialog shows them. */
+#define PT_EDIT_PREV_X 16
+#define PT_EDIT_PREV_Y 16
+#define PT_EDIT_PREV_W 128
+#define PT_EDIT_PREV_H 128
+#define PT_EDIT_GRID_X 160
+#define PT_EDIT_GRID_Y 16
+#define PT_EDIT_SCALE  8 /* the 16x16 grid at eight pixels a pixel: 128x128 */
+#define PT_EDIT_PICK_X 160
+#define PT_EDIT_PICK_Y 160
+#define PT_EDIT_CELL_W 24
+#define PT_EDIT_CELL_H 12
+#define PT_EDIT_BAR_H  8
+#define PT_EDIT_OK_X   16
+#define PT_EDIT_OK_Y   160
+#define PT_EDIT_BTN_W  72
+#define PT_EDIT_BTN_H  24
+#define PT_EDIT_CAN_Y  192
+
+/* The Edit Pattern dialog's ink picker: the sixteen inks in the panel's order, four by four. */
+static sap_rect edit_pick_cell(sap_rect content, int ink)
+{
+    int col = ink % 4;
+    int row = ink / 4;
+
+    return (sap_rect){content.x + PT_EDIT_PICK_X + col * PT_EDIT_CELL_W,
+                      content.y + PT_EDIT_PICK_Y + PT_EDIT_BAR_H + row * PT_EDIT_CELL_H,
+                      PT_EDIT_CELL_W - 1, PT_EDIT_CELL_H - 1};
+}
+
+/* Draws the Edit Pattern dialog's content: the edit grid, the preview, the picker and the
+ * buttons, from the tile being edited and the picker's current ink. */
+static void draw_edit_dialog(sap_handle *h, sap_rect content, const uint8_t *tile, int ink)
+{
+    const sap_theme *theme = sap_theme_get(h);
+
+    sap_draw_fill(h, the_screen, content, theme->paper);
+
+    /* The edit grid: the tile at eight pixels a pixel, with a frame. */
+    sap_rect grid = {content.x + PT_EDIT_GRID_X, content.y + PT_EDIT_GRID_Y,
+                     PT_PAT_W * PT_EDIT_SCALE, PT_PAT_H * PT_EDIT_SCALE};
+    draw_tile(h, grid, tile, PT_EDIT_SCALE);
+    sap_draw_frame(h, the_screen, grid, 1, theme->text);
+
+    /* The preview: the tile tiled at one pixel a pixel, as a fill would show it. */
+    sap_rect prev = {content.x + PT_EDIT_PREV_X, content.y + PT_EDIT_PREV_Y,
+                     PT_EDIT_PREV_W, PT_EDIT_PREV_H};
+    draw_tile(h, prev, tile, 1);
+    sap_draw_frame(h, the_screen, prev, 1, theme->text);
+
+    /* The picker: the selected-colour bar, then the sixteen inks in the panel's order, the
+     * current one framed. */
+    sap_rect bar = {content.x + PT_EDIT_PICK_X, content.y + PT_EDIT_PICK_Y,
+                    4 * PT_EDIT_CELL_W - 1, PT_EDIT_BAR_H - 1};
+    sap_draw_fill(h, the_screen, bar, gem_palette[ink_order[ink] & 15]);
+    sap_draw_frame(h, the_screen, bar, 1, theme->text);
+
+    for(int i = 0; i < 16; i++)
+    {
+        sap_rect cell = edit_pick_cell(content, i);
+        sap_draw_fill(h, the_screen, cell, gem_palette[ink_order[i] & 15]);
+
+        if(i == ink) sap_draw_frame(h, the_screen, cell, 1, theme->text);
+    }
+
+    /* OK and Cancel. */
+    sap_rect ok = {content.x + PT_EDIT_OK_X, content.y + PT_EDIT_OK_Y, PT_EDIT_BTN_W, PT_EDIT_BTN_H};
+    sap_rect cancel = {content.x + PT_EDIT_OK_X, content.y + PT_EDIT_CAN_Y, PT_EDIT_BTN_W,
+                       PT_EDIT_BTN_H};
+
+    sap_draw_fill(h, the_screen, ok, theme->paper);
+    sap_draw_frame(h, the_screen, ok, 1, theme->text);
+    draw_text_centered(h, ok, PT_STR(PT_STR_OK), theme->text);
+
+    sap_draw_fill(h, the_screen, cancel, theme->paper);
+    sap_draw_frame(h, the_screen, cancel, 1, theme->text);
+    draw_text_centered(h, cancel, PT_STR(PT_STR_CANCEL), theme->text);
+}
+
+/* Patterns > Edit Pattern…: the modal dialog that edits the selected pattern, as GEM Paint's
+ * shows it — a magnified grid to draw pixels on, a tiled preview, an ink picker, and OK and
+ * Cancel. OK applies the edited tile to the selected swatch; Cancel leaves the set as it was.
+ * Clicking the preview fills the whole tile with the picker's ink, as the original's does. */
+static void cmd_edit_pattern(sap_handle *h)
+{
+    pt_doc *d = doc_active();
+
+    if(!d) return;
+
+    int sel = d->selected_pattern;
+
+    if(sel < 0 || sel >= PT_PAT_COUNT) return;
+
+    uint8_t tile[PT_PAT_W * PT_PAT_H];
+    memcpy(tile, pat_tiles[sel], sizeof tile);
+
+    sap_rect desktop = sap_desktop_rect(h);
+    sap_rect wr      = {desktop.x + (desktop.w - 336) / 2, desktop.y + (desktop.h - 288) / 2, 336, 288};
+
+    if(wr.x < desktop.x) wr.x = desktop.x;
+    if(wr.y < desktop.y) wr.y = desktop.y;
+
+    sap_window *win = sap_window_create(h, wr, PT_STR(PT_STR_EDIT_PATTERN_TITLE));
+
+    if(!win) return;
+
+    sap_window_show(h, win, true);
+
+    int  ink     = 4; /* the picker opens on black: ink_order[4] is index 15 */
+    bool running = true, apply = false, redraw = true, down = false;
+
+    while(running)
+    {
+        if(redraw)
+        {
+            sap_rect content = content_rect(h, win, wr);
+            sap_draw_set_window(h, win);
+            draw_edit_dialog(h, content, tile, ink);
+            sap_draw_flush(h, content);
+            redraw = false;
+        }
+
+        sap_event e;
+        sap_event_wait(h, &e, 100);
+
+        switch(e.kind)
+        {
+            case SAP_EVENT_MOUSE:
+            {
+                if(e.window != win) break;
+
+                sap_rect content = content_rect(h, win, wr);
+                bool     pressed = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                if(pressed && !down)
+                {
+                    int lx = e.x - content.x;
+                    int ly = e.y - content.y;
+
+                    /* The edit grid: draws the picker's ink at the clicked pixel, and keeps
+                     * drawing while the button is dragged. */
+                    if(lx >= PT_EDIT_GRID_X && ly >= PT_EDIT_GRID_Y &&
+                       lx < PT_EDIT_GRID_X + PT_PAT_W * PT_EDIT_SCALE &&
+                       ly < PT_EDIT_GRID_Y + PT_PAT_H * PT_EDIT_SCALE)
+                    {
+                        int px = (lx - PT_EDIT_GRID_X) / PT_EDIT_SCALE;
+                        int py = (ly - PT_EDIT_GRID_Y) / PT_EDIT_SCALE;
+
+                        tile[py * PT_PAT_W + px] = (uint8_t)(ink_order[ink] & 15);
+                        redraw = true;
+                    }
+                    /* The preview: fills the whole tile with the picker's ink. */
+                    else if(lx >= PT_EDIT_PREV_X && ly >= PT_EDIT_PREV_Y &&
+                            lx < PT_EDIT_PREV_X + PT_EDIT_PREV_W &&
+                            ly < PT_EDIT_PREV_Y + PT_EDIT_PREV_H)
+                    {
+                        memset(tile, ink_order[ink] & 15, sizeof tile);
+                        redraw = true;
+                    }
+                    else
+                        for(int i = 0; i < 16; i++)
+                            if(sap_rect_contains(edit_pick_cell(content, i), e.x, e.y))
+                            {
+                                ink   = i;
+                                redraw = true;
+                                break;
+                            }
+
+                    sap_rect ok = {content.x + PT_EDIT_OK_X, content.y + PT_EDIT_OK_Y,
+                                   PT_EDIT_BTN_W, PT_EDIT_BTN_H};
+                    sap_rect cancel = {content.x + PT_EDIT_OK_X, content.y + PT_EDIT_CAN_Y,
+                                       PT_EDIT_BTN_W, PT_EDIT_BTN_H};
+
+                    if(sap_rect_contains(ok, e.x, e.y)) { apply = true; running = false; }
+                    else if(sap_rect_contains(cancel, e.x, e.y)) running = false;
+                }
+                else if(pressed && down)
+                {
+                    /* Dragging on the edit grid keeps drawing pixels. */
+                    int lx = e.x - content.x;
+                    int ly = e.y - content.y;
+
+                    if(lx >= PT_EDIT_GRID_X && ly >= PT_EDIT_GRID_Y &&
+                       lx < PT_EDIT_GRID_X + PT_PAT_W * PT_EDIT_SCALE &&
+                       ly < PT_EDIT_GRID_Y + PT_PAT_H * PT_EDIT_SCALE)
+                    {
+                        int px = (lx - PT_EDIT_GRID_X) / PT_EDIT_SCALE;
+                        int py = (ly - PT_EDIT_GRID_Y) / PT_EDIT_SCALE;
+
+                        if(tile[py * PT_PAT_W + px] != (ink_order[ink] & 15))
+                        {
+                            tile[py * PT_PAT_W + px] = (uint8_t)(ink_order[ink] & 15);
+                            redraw = true;
+                        }
+                    }
+                }
+
+                down = pressed;
+                break;
+            }
+
+            case SAP_EVENT_KEY:
+                if(e.key == 0x011B) running = false; /* Escape: cancel */
+                break;
+
+            case SAP_EVENT_REDRAW:
+                redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                if(e.window == win) running = false;
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    sap_window_destroy(h, win);
+
+    if(apply)
+    {
+        memcpy(pat_tiles[sel], tile, sizeof tile);
+        redraw_all_docs();
+    }
+    else
+        redraw_all_docs(); /* the dialog covered windows; put back what was underneath */
+}
+
+/* The menu items whose state depends on the active document, synced after every event: Save and
+ * Abandon only for a picture with unsaved changes, the file commands only while a document is open, and Grid
  * On's check following the active document's grid. */
 static void sync_menu_states(void)
 {
@@ -2152,6 +2508,11 @@ static void sync_menu_states(void)
     if(flip_h_item) flip_h_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
     if(flip_v_item) flip_v_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
     if(undo_item) undo_item->state = (d && d->undo) ? 0 : SAP_OBJ_STATE_DISABLED;
+
+    /* Make Pattern needs a selection to work from; Edit Pattern needs a document whose panel
+     * holds the selected swatch. */
+    if(make_pattern_item) make_pattern_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    if(edit_pattern_item) edit_pattern_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
 
     if(!d) return;
 
@@ -2185,6 +2546,7 @@ int app_main(const sap_host_api *api)
     if(!h) return 1;
 
     pt_strings_load(h);
+    pt_pat_defaults(pat_tiles); /* GEM Paint's built-in pattern set (D467) */
     build_menu(h);
     build_tip_masks();
     sap_menu_bar_set(h, &menu_root);
@@ -2395,6 +2757,22 @@ int app_main(const sap_host_api *api)
 
                     case PT_CMD_ABANDON:
                         cmd_abandon(h, doc_active());
+                        break;
+
+                    case PT_CMD_LOAD_PATTERNS:
+                        cmd_load_patterns(h);
+                        break;
+
+                    case PT_CMD_SAVE_PATTERNS:
+                        cmd_save_patterns(h);
+                        break;
+
+                    case PT_CMD_MAKE_PATTERN:
+                        cmd_make_pattern(h);
+                        break;
+
+                    case PT_CMD_EDIT_PATTERN:
+                        cmd_edit_pattern(h);
                         break;
 
                     case PT_CMD_GRID_ON:

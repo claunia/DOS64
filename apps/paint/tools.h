@@ -41,17 +41,22 @@ extern "C"
 #endif
 
     /* A fill pattern: two palette indices and a kind, 0 solid, 1 a half dither (a one-pixel
-     * checkerboard of the two, the foreground where x+y is even, as GEM Paint's panel shows). */
+     * checkerboard of the two, the foreground where x+y is even, as GEM Paint's panel shows), or
+     * a full 16x16 tile of colour indices from a .PAT file, tiled over the picture from (0, 0).
+     * The tile wins when it is not NULL; fg, bg and kind then only name the pattern. */
     typedef struct
     {
-        uint8_t fg, bg, kind;
+        uint8_t        fg, bg, kind;
+        const uint8_t *tile; /* NULL, or PT_PAT_W * PT_PAT_H colour indices, row by row */
     } pt_pattern;
 
     /* The pattern's color index at the picture pixel (x, y). */
     int pt_pattern_pixel(pt_pattern pat, int x, int y);
 
     /* Plots one pixel of the pattern at (x, y), clipped to the picture. In transparent mode a
-     * dither pattern's background pixels are not plotted, leaving what was underneath. */
+     * dither pattern's background pixels are not plotted, leaving what was underneath; a tiled
+     * pattern's pixels of index 0 are not plotted either, as GEM's transparent fill leaves the
+     * background colour's pixels. */
     void pt_plot(pt_image *img, int x, int y, pt_pattern pat, bool transparent);
 
     /* Stamps a w by h rectangle of the pattern with its top left at (x, y): the brush's tip and

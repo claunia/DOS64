@@ -14432,3 +14432,45 @@ Verified in the DOS64 VM with the current host: pencil, line, rectangle, faucet 
 Selection > Clear, the text session live and committed, the brush's stroke and the ellipse's fill all behave as
 above. (An earlier run crashed the host on the text tool's first font load; the cause was the VM's SAPPHIRE.EXE
 predating D463's font APIs, not the program — redeploying the current host fixed it.)
+### D467: Sapphire Paint's patterns: .PAT files byte-compatible, Make Pattern and the Edit Pattern dialog
+
+2026-12-28. The fourth increment of Sapphire Paint (D462, D465, D466) is the fill patterns. The .PAT
+codec lives in `apps/paint/pat.c`, pure logic with no Sapphire dependency so the host tests
+(`tests/unit/paint/pat_tests.cpp`) exercise it directly. A .PAT file holds twenty-one 16x16 patterns
+of four-bit pixels in 2688 bytes: pattern p at p*128, its four bit planes one after another, plane q
+at q*32, each plane sixteen rows of two bytes with row r at r*2, a row's word big-endian with pixel x
+in bit (0x8000 >> x), and plane q carrying bit q of the GEM VDI colour index. The format was verified
+against GEM Paint 2.01's own COLOR.PAT, dumped from the MS-DOS VM: its eight solids are the indices
+15, 2, 6, 5, 3, 4, 1 and 8, and its thirteen half dithers checkerboard two indices with the second of
+each pair where x+y is even — the opposite phase from the generated dither D466 used, which the tiles
+now carry exactly.
+
+Byte-compatibility is proven against the original itself, as with .IMG: `pt_pat_defaults` generates
+the built-in set procedurally and `pt_pat_encode` writes it byte-identical to GEM Paint's COLOR.PAT,
+and a set saved from Sapphire Paint in the DOS64 VM kept every untouched pattern byte-identical to
+GEM's file. The set is the application's, one shared palette as the original's is: `pat_tiles` in
+main.c, generated at start-up, replaced by Patterns > Load Patterns… (the host's file selector with
+the *.PAT filter, the file required to be exactly one set's bytes) and written by Patterns > Save
+Patterns… (the host's save selector). The swatches and the preview box render the tiles themselves,
+the swatch cells enlarged to the full 32x32 so a 16x16 tile shows at two pixels a pixel, and every
+fill takes its pattern from the selected tile through `pt_pattern`'s new tile field; in transparent
+mode a tile's index-0 pixels are not plotted, as GEM's transparent fill leaves the background colour.
+
+Patterns > Make Pattern, greyed out while no selection exists as the original greys it, turns the
+active document's marquee selection into the selected pattern, replacing it. The original's exact
+sampling rule could not be determined from observation — a uniform selection yields a uniform
+pattern in it, and the content matters — so Sapphire Paint scales the selection's content to 16x16
+by nearest neighbour, recorded here as the approximation. Patterns > Edit Pattern… opens the modal
+dialog the original shows: a tiled one-pixel preview and a magnified sixteen-by-sixteen edit grid
+side by side (the original puts the preview left and the grid right, and so does this), an ink
+picker of the sixteen inks in the panel's order with a selected-colour bar, and OK and Cancel.
+Clicking the grid draws the picker's ink at that pixel and keeps drawing while dragged; clicking
+the preview fills the whole tile with the ink, as the original's does; OK applies the edited tile to
+the selected swatch, Cancel and Escape leave the set as it was. The dialog is a hand-drawn modal
+window rather than a DIALOG resource, because its grid and picker are custom-drawn and hit-tested.
+
+Verified in the DOS64 VM: the default swatches render as GEM's set, a dither fill plots an exact
+half-and-half checkerboard, the Edit Pattern dialog edits and applies, Make Pattern replaces the
+selected swatch with the selection's scaled content, Save Patterns writes a file whose untouched
+patterns are byte-identical to GEM's COLOR.PAT, and Load Patterns replaces the set from a file.
+Patterns > Hide Patterns remains for a later increment.

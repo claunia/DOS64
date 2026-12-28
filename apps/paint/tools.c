@@ -37,6 +37,7 @@
 
 int pt_pattern_pixel(pt_pattern pat, int x, int y)
 {
+    if(pat.tile) return pat.tile[(y & 15) * 16 + (x & 15)] & 15;
     if(pat.kind == 0) return pat.fg;
     return ((x + y) & 1) ? pat.bg : pat.fg;
 }
@@ -51,7 +52,8 @@ void pt_plot(pt_image *img, int x, int y, pt_pattern pat, bool transparent)
 {
     int index = pt_pattern_pixel(pat, x, y);
 
-    if(transparent && pat.kind != 0 && index == pat.bg) return;
+    if(transparent && pat.tile && index == 0) return;
+    if(transparent && !pat.tile && pat.kind != 0 && index == pat.bg) return;
     plot_index(img, x, y, index);
 }
 

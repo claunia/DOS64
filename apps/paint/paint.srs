@@ -88,6 +88,11 @@ BEGIN
 60 "Cannot open the file." ; PT_STR_CANNOT_OPEN
 61 "Cannot save the file." ; PT_STR_CANNOT_SAVE
 62 "Too many pictures open." ; PT_STR_TOO_MANY
+63 "Edit Pattern" ; PT_STR_EDIT_PATTERN_TITLE
+64 "OK" ; PT_STR_OK
+65 "Cancel" ; PT_STR_CANCEL
+66 "Load Patterns" ; PT_STR_LOAD_PATTERNS_TITLE
+67 "Save Patterns" ; PT_STR_SAVE_PATTERNS_TITLE
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it

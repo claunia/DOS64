@@ -444,3 +444,41 @@ TEST(ToolsTests, PlotCoveragePlotsHalfInkOrMore)
 
     free(img.pixels);
 }
+TEST(ToolsTests, TiledPatternReadsTheTileWithWrap)
+{
+    /* A 16x16 tile whose pixel (x, y) is (x + y) & 15, tiled over the picture from (0, 0). */
+    uint8_t    tile[256];
+    pt_pattern pat = {0, 0, 0, tile};
+
+    for(int y = 0; y < 16; y++)
+        for(int x = 0; x < 16; x++)
+            tile[y * 16 + x] = (uint8_t)((x + y) & 15);
+
+    EXPECT_EQ(pt_pattern_pixel(pat, 0, 0), 0);
+    EXPECT_EQ(pt_pattern_pixel(pat, 3, 5), 8);
+    EXPECT_EQ(pt_pattern_pixel(pat, 16, 0), 0);  /* wraps: x = 16 is the tile's x = 0 */
+    EXPECT_EQ(pt_pattern_pixel(pat, 17, 16), 1);
+    EXPECT_EQ(pt_pattern_pixel(pat, -1, 0), 15); /* wraps backwards too */
+}
+
+TEST(ToolsTests, TransparentTileSkipsIndexZero)
+{
+    pt_image img = make_image(4, 4);
+    uint8_t  tile[256];
+
+    memset(img.pixels, 9, 16); /* a non-zero ground, so a skipped plot is observable */
+    memset(tile, 7, sizeof tile);
+    tile[0] = 0; /* the tile's (0, 0) is index 0 */
+
+    pt_pattern pat = {0, 0, 0, tile};
+
+    pt_plot(&img, 0, 0, pat, true);  /* index 0: skipped, the ground stays */
+    pt_plot(&img, 1, 0, pat, true);  /* index 7: plotted */
+    pt_plot(&img, 2, 0, pat, false); /* not transparent: index 7 plotted too */
+
+    EXPECT_EQ(px(img, 0, 0), 9);
+    EXPECT_EQ(px(img, 1, 0), 7);
+    EXPECT_EQ(px(img, 2, 0), 7);
+
+    free(img.pixels);
+}

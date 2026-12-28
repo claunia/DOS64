@@ -27,7 +27,7 @@ project(paint LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(paint main.c img.c tools.c strings.c
+add_executable(paint main.c img.c pat.c tools.c strings.c
                     "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(paint PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
