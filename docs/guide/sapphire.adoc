@@ -49,8 +49,7 @@ describes MAXVIEW.
 Sapphire comes with DOS64: you do not install it apart. `SAPPHIRE.EXE`, in `\DOS64`, is Sapphire itself, and keeps
 its settings in `SAPPHIRE.INI`, beside it. Its programs are files whose names end in `.APP`, and its accessories
 files whose names end in `.ACC`. Those that come with DOS64 are in the `\DOS64\SAPPHIRE` directory: `MAXVIEW.APP`,
-`CPANEL.APP`, which is the Control Panel, `CALC.ACC` and `CLOCK.ACC`, with two small demonstrations for people who
-write Sapphire programs, `WINDEMO.APP` and `CLIPDEMO.ACC`.
+`CPANEL.APP`, which is the Control Panel, `CALC.ACC` and `CLOCK.ACC`.
 
 A Sapphire program runs only in Sapphire. COMMAND.COM does not run it when you type its name at the command prompt:
 start it from MAXVIEW, or with the SAPPHIRE command, as the next section tells.
