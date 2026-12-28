@@ -237,6 +237,10 @@ static sap_rect to_display_rect(const host_program *p, sap_rect r)
 static sap_surface *canvas(host_program *p);
 static void         uncover(host_program *p);
 static bool         drag_discards(const host_program *p);
+
+/** Whether the menus drop down as the pointer passes over their titles (D457): one setting for every program's menu
+ *  bar, which the desktop sets from its preferences. Until it does, a title is clicked. */
+static bool menus_hover;
 static void         drag_settle(void);
 static void         drag_drop(void);
 static void         present(host_program *p, const dos64_rect *area);
@@ -1657,6 +1661,12 @@ void host_pointer_refresh(host_program *p, int mx, int my)
     pointer_draw(p);
 }
 
+void host_menu_hover(host_program *p, bool on)
+{
+    (void)p;
+    menus_hover = on;
+}
+
 void host_pointer_shape(host_program *p, int shape)
 {
     if(shape < 0 || shape >= (int)(sizeof(pointer_shapes) / sizeof(pointer_shapes[0]))) return;
@@ -2212,13 +2222,17 @@ static bool menu_event(host_program *p, const sap_event *e)
         bool is_release = p->menu_was_down && !now_down;
         p->menu_was_down = now_down;
 
+        /* With the menus dropping down by themselves (D457), the pointer over a title with no button down does
+         *  what a press on it does. */
+        bool hover = menus_hover && !now_down && !is_release;
+
         if(p->open_menu < 0)
         {
-            if(is_press && title >= 0)
+            if((is_press || hover) && title >= 0)
             {
                 p->open_menu = title;
                 p->menu_selected = -1;
-                p->menu_pressed = true;
+                p->menu_pressed = is_press;
                 draw_menu(p);
                 return true;
             }
@@ -2233,7 +2247,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
         if(is_press) p->menu_pressed = true;
 
-        if(title >= 0 && title != p->open_menu && is_press)
+        if(title >= 0 && title != p->open_menu && (is_press || hover))
         {
             menu_pulldown_restore(p);
             p->open_menu = title;

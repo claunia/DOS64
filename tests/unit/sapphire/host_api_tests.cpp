@@ -638,6 +638,12 @@ int64_t host_exec_dos(host_program *p, const char *path, const char *command_lin
     return g_return_int;
 }
 
+void host_menu_hover(host_program *p, bool on)
+{
+    record("host_menu_hover", p);
+    g_call.ints = {on ? 1 : 0};
+}
+
 void host_desktop_redraw(host_program *p)
 {
     record("host_desktop_redraw", p);
@@ -1414,6 +1420,17 @@ TEST_F(HostApiTest, ExecDosPassesPathAndCommandLineThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "C:\\COMMAND.COM");
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "/C DIR");
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "Press a key");
+}
+
+TEST_F(HostApiTest, MenuHoverPassesTheSettingThrough)
+{
+    api.menu_hover(api.ctx, 1);
+    EXPECT_EQ(g_call.name, "host_menu_hover");
+    EXPECT_EQ(g_call.ctx, &ctx_sentinel);
+    EXPECT_EQ(g_call.ints[0], 1);
+
+    api.menu_hover(api.ctx, 0);
+    EXPECT_EQ(g_call.ints[0], 0);
 }
 
 TEST_F(HostApiTest, DesktopRedrawPassesThrough)

@@ -419,6 +419,7 @@ static void preferences(view *v)
     v->prefs.save_on_exit       = mv_checked(root, MV_PREF_SAVE_ON_EXIT);
     v->prefs.sound              = mv_checked(root, MV_PREF_SOUND);
     u->click_menus              = mv_checked(root, MV_PREF_CLICK_MENUS);
+    sap_menu_set_hover(the_sap, !u->click_menus);
 
     for(uintptr_t speed = 1; speed <= 5; speed++)
         if(mv_checked(root, MV_PREF_SPEED_BASE + speed)) v->prefs.double_click = (int)speed;
@@ -510,6 +511,10 @@ int maxview_main(sap_handle *h)
     find_settings("C:\\DOS64\\SAPPHIRE\\MAXVIEW.APP");
 
     bool have_groups = load_settings(&u);
+
+    /* The menus drop down as the pointer passes over them, as ViewMAX's, unless the preferences say they are
+     *  clicked (D457). The setting is Sapphire's, so every program's menus follow it. */
+    sap_menu_set_hover(the_sap, !u.click_menus);
 
     desktop.run = run;
 

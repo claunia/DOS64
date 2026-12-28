@@ -537,6 +537,11 @@ static void api_desktop_redraw(void *ctx)
     host_desktop_redraw((host_program *)ctx);
 }
 
+static void api_menu_hover(void *ctx, int on)
+{
+    host_menu_hover((host_program *)ctx, on != 0);
+}
+
 static void api_pointer_shape(void *ctx, int shape)
 {
     host_pointer_shape((host_program *)ctx, shape);
@@ -654,6 +659,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->pointer_shape      = api_pointer_shape;
     api->pointer_custom     = api_pointer_custom;
     api->exec_dos           = api_exec_dos;
+    api->menu_hover         = api_menu_hover;
 }
 
 /* ----- The program's coroutine (D253). */

@@ -95,6 +95,12 @@ void sap_desktop_redraw(sap_handle *h)
     h->api->desktop_redraw(h->api->ctx);
 }
 
+void sap_menu_set_hover(sap_handle *h, bool on)
+{
+    if(!h || !h->api->menu_hover) return;
+    h->api->menu_hover(h->api->ctx, on);
+}
+
 void sap_pointer_shape(sap_handle *h, int shape)
 {
     if(!h || !h->api->pointer_shape) return;

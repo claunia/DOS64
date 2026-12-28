@@ -321,6 +321,10 @@ extern "C"
      *  exit code or a negated DOS64_E_* error. */
     int64_t host_exec_dos(host_program *p, const char *path, const char *command_line, const char *prompt);
 
+    /** Says whether the menus drop down as the pointer passes over their titles or only when clicked (D457):
+     *  one setting for every program's menu bar. */
+    void host_menu_hover(host_program *p, bool on);
+
     /** Repaints the whole desktop after something drew over it outside the host, as a DOS program run at
      *  the command line does: the background and the window frames, the menu bar strip back, and every
      *  program asked to redraw its own (D253). */

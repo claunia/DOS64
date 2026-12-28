@@ -488,6 +488,12 @@ extern "C"
          *  prompt, unless it is NULL, is shown until a key is pressed. Returns the program's exit code, or a
          *  negated DOS64_E_* error. */
         int64_t (*exec_dos)(void *ctx, const char *path, const char *command_line, const char *prompt);
+
+        /* ----- How the menus drop down (D457), appended so older programs' tables keep their layout. */
+
+        /** Says whether the menus drop down as the pointer passes over their titles, @p on, or only when a title
+         *  is clicked. It is one setting for every program's menu bar, kept by the host until another call. */
+        void (*menu_hover)(void *ctx, int on);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.
@@ -512,6 +518,12 @@ extern "C"
      *  back, and every program is asked to redraw its own. Returns the program's exit code or a negated DOS64_E_*
      *  error; a NULL handle, a host without the call, or a NULL path returns -1. */
     int64_t sap_exec_dos(sap_handle *h, const char *path, const char *command_line, const char *prompt);
+
+    /** Says whether the menus drop down as the pointer passes over their titles, as GEM's and ViewMAX's did, or
+     *  only when a title is clicked, as they do until this is called (D457). The setting is the host's: it holds
+     *  for every program's menu bar, until another call or until SAPPHIRE ends. The desktop sets it from its
+     *  preferences. A NULL handle or a host without the call does nothing. */
+    void sap_menu_set_hover(sap_handle *h, bool on);
 
     /** Asks the host to repaint the whole desktop after something drew over it outside the host, as a DOS
      *  program run at the command line does (D253); every program is asked to redraw its own. */
