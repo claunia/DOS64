@@ -115,6 +115,14 @@ extern "C"
     void host_draw_frame(host_program *p, int x, int y, int w, int h, int thickness, uint8_t r, uint8_t g, uint8_t b,
                          uint8_t a);
     void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+
+    /** The widest line host_draw_line_styled() draws, in Sapphire pixels. */
+    #define HOST_LINE_WIDTH_MAX 64
+
+    /** A line in a style, 0 solid, 1 dotted, 2 dashed, 3 dash and dot, as the library's sap_line_style, and
+     *  @p width Sapphire pixels wide, 1 to HOST_LINE_WIDTH_MAX (D463). */
+    void host_draw_line_styled(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b,
+                               uint8_t a, int style, int width);
     void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
                              uint8_t a);
     void host_draw_disc(host_program *p, int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
@@ -220,8 +228,25 @@ extern "C"
 
     /* ----- Fonts. */
 
+    /** Takes a copy of a font of fixed cells: 256 characters 8 pixels wide, @p height bytes each. Returns its
+     *  handle, or NULL. */
     void *host_font_upload(host_program *p, int height, const uint8_t *glyphs);
+
+    /** Loads a font file (D463): a Sapphire bitmap font (.SBF), which has its own size, or a TrueType or
+     *  OpenType font at an em of @p em Sapphire pixels, the default font's for 0 or less. A bare file name is
+     *  looked for in the Sapphire directory's FONTS (D444). Returns its handle, or NULL when the file cannot be
+     *  read or is no font. */
+    void *host_font_load(host_program *p, const char *path, int em);
+
+    /** Frees a font host_font_upload() or host_font_load() gave. */
     void host_font_free(host_program *p, void *f);
+
+    /** Rasterizes a text into the program's buffer (D463): @p width by @p height bytes, a byte a Sapphire
+     *  pixel, 0 for no ink to 255 for all ink, the text's top left at the buffer's. The font is any handle the
+     *  text calls take, NULL the default; the attr is the program's sap_text_attr, or NULL. Returns false
+     *  without memory or for a size that is not one. */
+    bool host_font_render(host_program *p, void *font, const char *text, size_t length, const void *attr,
+                          uint8_t *coverage, int width, int height);
 
     /* ----- Events. */
 

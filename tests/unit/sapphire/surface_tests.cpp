@@ -48,6 +48,12 @@ sap_surface *draw_screen(void *) { return screen; }
 void draw_target(void *, sap_surface *s) { g_log.push_back("target " + name_of(s)); }
 void draw_fill(void *, sap_rect, sap_colour) { g_log.push_back("fill"); }
 void draw_clip(void *, sap_rect) { g_log.push_back("clip"); }
+void draw_line(void *, int, int, int, int, sap_colour) { g_log.push_back("line"); }
+
+void draw_line_styled(void *, int, int, int, int, sap_colour, int style, int width)
+{
+    g_log.push_back("line " + std::to_string(style) + " " + std::to_string(width));
+}
 void draw_copy(void *, int, int, sap_rect) { g_log.push_back("copy"); }
 void draw_flush(void *, sap_rect) { g_log.push_back("flush"); }
 
@@ -96,6 +102,8 @@ class Surfaces : public ::testing::Test
         api.draw_target         = draw_target;
         api.draw_fill           = draw_fill;
         api.draw_clip           = draw_clip;
+        api.draw_line           = draw_line;
+        api.draw_line_styled    = draw_line_styled;
         api.draw_copy           = draw_copy;
         api.draw_copy_between   = draw_copy_between;
         api.draw_flush          = draw_flush;
@@ -145,6 +153,18 @@ TEST_F(Surfaces, TheCallsThatReturnAValueKeepItAndPutTheScreenBack)
     EXPECT_EQ(g_log, (std::vector<std::string>{"target bitmap", "text", "target NULL", "target bitmap", "get_pixel",
                                                "target NULL", "target bitmap", "svg", "target NULL",
                                                "target bitmap", "save", "target NULL"}));
+}
+
+TEST_F(Surfaces, AStyledLineIsAPlainOneOnAHostWithoutThem)
+{
+    sap_draw_line_styled(h, screen, 0, 0, 9, 9, SAP_RED, SAP_LINE_DOTTED, 3);
+    sap_draw_line_styled(h, surface, 0, 0, 9, 9, SAP_RED, SAP_LINE_SOLID, 8);
+
+    api.draw_line_styled = nullptr;
+    sap_draw_line_styled(h, surface, 0, 0, 9, 9, SAP_RED, SAP_LINE_DOTTED, 3);
+
+    EXPECT_EQ(g_log, (std::vector<std::string>{"line 1 3", "target bitmap", "line 0 8", "target NULL",
+                                               "target bitmap", "line", "target NULL"}));
 }
 
 TEST_F(Surfaces, ACopyNamesItsTwoSurfaces)

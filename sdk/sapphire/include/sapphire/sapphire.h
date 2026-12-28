@@ -89,6 +89,15 @@ extern "C"
         const uint8_t *image;
     } sap_1bit_bitmap;
 
+    /** How a line is drawn by sap_draw_line_styled(); a style repeats every 8 pixels. */
+    typedef enum
+    {
+        SAP_LINE_SOLID,   ///< A continuous line.
+        SAP_LINE_DOTTED,  ///< Every other pixel.
+        SAP_LINE_DASHED,  ///< Long dashes.
+        SAP_LINE_DASHDOT  ///< A dash, a gap, a dot, a gap.
+    } sap_line_style;
+
     /** Event kinds (D402). */
     typedef enum
     {
@@ -515,6 +524,21 @@ extern "C"
          *  that names no file yet, in a directory that exists, is chosen too. */
         int (*file_selector_save)(void *ctx, const char *title, const char *dir, const char *pattern,
                                   char *out_path, int out_size);
+
+        /* ----- Font files, text in a buffer and lines with a width (D463), appended likewise. */
+
+        /** Loads a font file: a Sapphire bitmap font (.SBF), or a TrueType or OpenType font at an em of
+         *  @p size pixels. A bare file name is one of Sapphire's own fonts. Returns NULL when it is no font. */
+        sap_font *(*font_load)(void *ctx, const char *path, int size);
+
+        /** Rasterizes @p text in @p font into @p coverage, @p width by @p height bytes, a byte a pixel from 0
+         *  to 255. Returns 1, or 0 without memory. */
+        int (*font_render)(void *ctx, sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
+                           uint8_t *coverage, int width, int height);
+
+        /** A line in a sap_line_style, @p width pixels wide. */
+        void (*draw_line_styled)(void *ctx, int x0, int y0, int x1, int y1, sap_colour colour, int style,
+                                 int width);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

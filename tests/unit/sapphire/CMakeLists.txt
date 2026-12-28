@@ -83,6 +83,15 @@ dos64_add_unit_test(bitmap_tests SOURCES bitmap_tests.cpp
 target_include_directories(bitmap_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
 
+# The host's fonts: fonts.c's fonts of uploaded cells and of font files, and a text rasterized into a buffer.
+dos64_add_unit_test(fonts_tests SOURCES fonts_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/fonts.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(fonts_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+# The TrueType test reads a font of third_party/fonts, wherever ctest runs it from.
+target_compile_definitions(fonts_tests PRIVATE DOS64_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
 # The bindings' surfaces: sapphire.c's drawing calls against a recording host table, on the screen and on a bitmap.
 dos64_add_unit_test(surface_tests SOURCES surface_tests.cpp
                     "${PROJECT_SOURCE_DIR}/sdk/sapphire/sapphire.c")

@@ -628,6 +628,30 @@ int host_clipboard_get(const char *name, void *buffer, int size)
     return g_return_int;
 }
 
+void *host_font_load(host_program *p, const char *path, int em)
+{
+    record("host_font_load", p);
+    g_call.ptrs = {path};
+    g_call.ints = {em};
+    return g_return_pointer;
+}
+
+bool host_font_render(host_program *p, void *font, const char *text, size_t length, const void *attr,
+                      uint8_t *coverage, int width, int height)
+{
+    record("host_font_render", p);
+    g_call.ptrs = {font, text, attr, coverage};
+    g_call.ints = {(int64_t)length, width, height};
+    return g_return_int != 0;
+}
+
+void host_draw_line_styled(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b,
+                           uint8_t a, int style, int width)
+{
+    record("host_draw_line_styled", p);
+    g_call.ints = {x0, y0, x1, y1, r, g, b, a, style, width};
+}
+
 int host_file_selector_save(host_program *p, const char *title, const char *dir, const char *pattern,
                             char *out_path, int out_size)
 {
@@ -1442,6 +1466,38 @@ TEST_F(HostApiTest, FileSelectorPassesTitleDirPatternAndBufferThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.APP");
     EXPECT_EQ(g_call.ptrs[3], (void *)path);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
+}
+
+TEST_F(HostApiTest, FontFilesTextInABufferAndStyledLines)
+{
+    ASSERT_NE(api.font_load, nullptr);
+    ASSERT_NE(api.font_render, nullptr);
+    ASSERT_NE(api.draw_line_styled, nullptr);
+
+    g_return_pointer = (void *)0x888;
+    EXPECT_EQ(api.font_load(api.ctx, "SWISS10.SBF", 14), (sap_font *)0x888);
+    EXPECT_EQ(g_call.name, "host_font_load");
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[0]), "SWISS10.SBF");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{14}));
+
+    sap_text_attr attr = {};
+    uint8_t       ink[6];
+
+    g_return_int = 1;
+    EXPECT_EQ(api.font_render(api.ctx, (sap_font *)0x888, "abc", 3, &attr, ink, 3, 2), 1);
+    EXPECT_EQ(g_call.name, "host_font_render");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0x888);
+    EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[1]), "abc");
+    EXPECT_EQ(g_call.ptrs[2], (void *)&attr);
+    EXPECT_EQ(g_call.ptrs[3], (void *)ink);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{3, 3, 2}));
+
+    g_return_int = 0;
+    EXPECT_EQ(api.font_render(api.ctx, nullptr, "abc", 3, nullptr, ink, 3, 2), 0);
+
+    api.draw_line_styled(api.ctx, 1, 2, 3, 4, {5, 6, 7, 8}, SAP_LINE_DASHED, 4);
+    EXPECT_EQ(g_call.name, "host_draw_line_styled");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{1, 2, 3, 4, 5, 6, 7, 8, SAP_LINE_DASHED, 4}));
 }
 
 TEST_F(HostApiTest, TheFileSelectorForSavingIsItsOwnEntry)

@@ -73,6 +73,8 @@ four that follow.
 |`sap_pattern` |A pattern eight pixels square: `rows`, a byte a row, bit 7 its left pixel.
 |`sap_1bit_bitmap` |A picture of one colour: `width`, `height`, `mask` and `image`.
 |`sap_event` |An event: see below.
+|`sap_line_style` |How a line is drawn: `SAP_LINE_SOLID`, `SAP_LINE_DOTTED`, `SAP_LINE_DASHED` or
+`SAP_LINE_DASHDOT`.
 |`sap_text_attr` |The attributes of text: `effects`, `rotation`, `alignment`, `box_width`, `encoding`, `codepage`.
 |`sap_theme` |The theme's colours and patterns.
 |`sap_object` |A control of a menu or a dialog.

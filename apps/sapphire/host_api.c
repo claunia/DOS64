@@ -532,6 +532,22 @@ static int api_file_selector(void *ctx, const char *title, const char *dir, cons
     return host_file_selector((host_program *)ctx, title, dir, pattern, out_path, out_size);
 }
 
+static sap_font *api_font_load(void *ctx, const char *path, int size)
+{
+    return (sap_font *)host_font_load((host_program *)ctx, path, size);
+}
+
+static int api_font_render(void *ctx, sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
+                           uint8_t *coverage, int width, int height)
+{
+    return host_font_render((host_program *)ctx, font, text, length, attr, coverage, width, height) ? 1 : 0;
+}
+
+static void api_draw_line_styled(void *ctx, int x0, int y0, int x1, int y1, sap_colour colour, int style, int width)
+{
+    host_draw_line_styled((host_program *)ctx, x0, y0, x1, y1, colour.r, colour.g, colour.b, colour.a, style, width);
+}
+
 static int api_file_selector_save(void *ctx, const char *title, const char *dir, const char *pattern,
                                   char *out_path, int out_size)
 {
@@ -621,6 +637,10 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->draw_copy_between   = api_draw_copy_between;
 
     api->file_selector_save = api_file_selector_save;
+
+    api->font_load        = api_font_load;
+    api->font_render      = api_font_render;
+    api->draw_line_styled = api_draw_line_styled;
 
     api->draw_save       = api_draw_save;
     api->draw_restore    = api_draw_restore;

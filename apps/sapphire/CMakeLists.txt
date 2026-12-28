@@ -29,7 +29,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
 add_executable(sapphire main.c host.c host_api.c input.c svg.c theme_ini.c alert.c clipboard.c
-                       accessories.c accessories_scan.c selector.c selector_scan.c route.c zorder.c bitmap.c
+                       accessories.c accessories_scan.c selector.c selector_scan.c route.c zorder.c bitmap.c fonts.c
                        "${lib}/sapphire/src/draw.c"
                        "${lib}/sapphire/src/colours.c"
                        "${lib}/sapphire/src/window.c"
@@ -37,6 +37,7 @@ add_executable(sapphire main.c host.c host_api.c input.c svg.c theme_ini.c alert
                        "${lib}/sapphire/src/theme.c"
                        "${lib}/sapphire/src/resource.c"
                        "${lib}/sapphire/src/font.c"
+                       "${lib}/sapphire/src/bitmap_font.c"
                        "${lib}/sapphire/src/ttf_check.c"
                        "${lib}/sapphire/src/gpos.c"
                        "${lib}/nls/src/nls.c"

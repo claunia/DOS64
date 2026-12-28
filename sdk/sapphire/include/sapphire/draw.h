@@ -67,6 +67,11 @@ extern "C"
     /** A line from @p x0, @p y0 to @p x1, @p y1. */
     void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour);
 
+    /** A line in a style, @p width pixels wide, 1 to 64: the width is added across the line, half to each
+     *  side, so a line more wide than long is a bar. */
+    void sap_draw_line_styled(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour,
+                              sap_line_style style, int width);
+
     /** A filled rectangle with rounded corners of radius @p radius. */
     void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour);
 
@@ -180,8 +185,22 @@ extern "C"
      *  Returns a font handle for sap_draw_text(), or NULL. */
     sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs);
 
-    /** Frees an uploaded font. */
+    /** Loads a font from the file @p path: a Sapphire bitmap font (.SBF), which has the size of its file, or a
+     *  TrueType or OpenType font, drawn at an em of @p size pixels, the default font's when @p size is 0. A
+     *  file name without a directory is one of Sapphire's own fonts. Returns a font handle for the text
+     *  functions, or NULL when the file cannot be read or is no font. */
+    sap_font *sap_font_load(sap_handle *h, const char *path, int size);
+
+    /** Frees a font sap_font_upload() or sap_font_load() gave. */
     void sap_font_free(sap_handle *h, sap_font *f);
+
+    /** Rasterizes @p length bytes of @p text in @p font (NULL: the default) with @p attr's attributes (NULL:
+     *  none) into @p coverage, a buffer of the program's of @p width by @p height bytes: a byte a pixel in rows
+     *  from the top, 0 where there is no ink to 255 where the pixel is all ink, the text's top left corner at
+     *  the buffer's. What does not fit is cut off; sap_draw_text_measure_ex() gives the size that fits. Returns
+     *  false, with the buffer as it was, when there is no memory. */
+    bool sap_font_render(sap_handle *h, sap_font *font, const char *text, size_t length,
+                         const sap_text_attr *attr, uint8_t *coverage, int width, int height);
 
 #ifdef __cplusplus
 }

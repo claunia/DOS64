@@ -81,6 +81,16 @@ two colours, and `sap_draw_pattern_fill_over()` draws only its set pixels over w
 with the screen, so that two fills side by side meet without a seam. `SAP_PATTERN_SOLID` and `SAP_PATTERN_HALF` are
 ready made, and the theme has those of the desktop, the title bars and the rest.
 
+=== Lines With a Style and a Width
+
+`sap_draw_line_styled()` draws a line that is dotted, dashed or made of dashes and dots, and as many pixels wide as
+asked for:
+
+[source,c]
+----
+sap_draw_line_styled(sap, screen, x0, y0, x1, y1, SAP_BLACK, SAP_LINE_DASHED, 3);
+----
+
 === Clipping
 
 `sap_draw_clip()` keeps what is drawn inside a rectangle until `sap_draw_unclip()`. `sap_draw_set_window()` already
@@ -200,12 +210,32 @@ sap_draw_text_ex(sap, screen, NULL, area.x, area.y + 4, text, strlen(text),
 
 ==== Fonts
 
-A program has three sources of fonts:
+A program has four sources of fonts:
 
 * `NULL`, the host's font.
+* A font file, which `sap_font_load()` loads and `sap_font_free()` frees: a TrueType or OpenType font at the size
+asked for, or a Sapphire bitmap font, `.SBF`, at the size it was drawn at.
 * A TrueType font of its resources, which `sap_resource_font()` loads and `sap_resource_font_free()` frees.
 * A font of its own drawing, of 256 characters eight pixels wide, which `sap_font_upload()` gives to the host and
 `sap_font_free()` frees.
+
+Sapphire comes with fonts of both kinds, in the `FONTS` directory beside the host, and a file name alone names one
+of them:
+
+[source,c]
+----
+sap_font *heading = sap_font_load(sap, "ARIMOB.TTF", 24);   /* Arimo Bold, 24 pixels. */
+sap_font *body    = sap_font_load(sap, "SWISS14.SBF", 0);   /* Swiss, 14 points. */
+----
+
+A font may be missing, so a program checks for `NULL` and draws in the host's font then.
+
+==== Text in a Picture
+
+A program that keeps a picture of its own, as a painting program does, wants text in the picture and not on the
+screen. `sap_font_render()` draws text, in any font and with any attributes, into memory the program gives: a byte
+for each pixel that says how much of it is ink, from 0 to 255. The program puts the ink in its picture as it likes,
+in any colour and in any format.
 
 === Saving and Restoring the Screen
 

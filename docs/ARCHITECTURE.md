@@ -14257,3 +14257,28 @@ gives only files that exist, so a program opening one need not check what the us
 not a flag: the first has no argument to carry one, and its entry in the host's table keeps its place, with the new
 one appended. The selector does not ask before a file that exists is written over: the program knows whether it
 replaces the file or adds to it.
+
+### D463: Programs load font files, rasterize text into their own memory, and draw lines with a width
+
+2026-12-28. Porting a painting program showed what the bindings lacked beside the library:
+
+- **Font files.** Sapphire stages GEM's bitmap fonts as `.SBF` files and TrueType fonts in its `FONTS` directory
+  (D269, D444), and the library draws both, but a program could only upload fixed cells eight pixels wide or load a
+  TrueType font of its own resources, at the host's size. `sap_font_load(h, path, size)` loads either kind of file,
+  told apart by its contents and not by its name: a `.SBF` file has its own size, anything else is a TrueType or
+  OpenType font at an em of `size` pixels, 4 to 512, or the default font's for 0. A bare file name is looked for in
+  Sapphire's `FONTS`, as the default font is. One function and not one a kind: a program offering a list of typefaces
+  need not know which kind each is. `sap_font_free()` frees what it gave, as what `sap_font_upload()` gave.
+- **Text in the program's memory.** `sap_font_render()` rasterizes a text, with any font and any `sap_text_attr`,
+  into a buffer of the program's, a byte a pixel from 0 to 255 for how much of it is ink, in Sapphire's pixels at
+  any display scale. A painting program puts text in its picture with it. Exposing the glyph tables was the
+  other way: it would have published the `.SBF` layout and FreeType's glyphs as API and left each program to write
+  the effects, the alignment and the rotation again, which the library already has. Reading back an off-screen
+  bitmap (D460) would not do either: it is in the display's pixels, so at a scale of 2 a TrueType letter read
+  back by Sapphire pixels loses three of its four pixels.
+- **Lines.** `sap_draw_line_styled()` is the library's line with a style and a width, which had no binding.
+- A font of the program's resources was drawn in the host's font: the host looked a font handle up among the
+  uploaded fonts only. It looks among the resources' fonts too.
+
+The fonts' code that touches no file is `apps/sapphire/fonts.c`, unit tested (D154). The three entries are appended
+to the host's table. This entry takes D463 because the branch porting the painting program has D462.

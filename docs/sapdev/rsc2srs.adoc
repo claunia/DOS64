@@ -45,6 +45,8 @@ within what is seen
 |`rsrc_load()`, `rsrc_gaddr()` |The resources are in the program; `sap_resource_dialog()` and the others
 |An `OBJECT` tree |A `sap_object` tree
 |The VDI's `v_` functions, with a workstation |The `sap_draw_` functions, with the screen's surface
+|`vsl_width()`, `vsl_type()` |`sap_draw_line_styled()`
+|`vst_font()`, `vst_point()` |`sap_font_load()`
 |A memory form, `MFDB`, and `vro_cpyfm()` |A bitmap off the screen, `sap_draw_bitmap_new()`, its surface and
 `sap_draw_copy()`
 |Sixteen colours by index |Any colour, as red, green, blue and alpha

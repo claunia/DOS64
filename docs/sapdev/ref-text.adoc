@@ -150,7 +150,7 @@ Systems::
 DOS64
 
 [.function]
-=== sap_font_upload, sap_font_free
+=== sap_font_load, sap_font_upload, sap_font_free
 
 [horizontal.entry,labelwidth=18]
 Synopsis::
@@ -158,20 +158,97 @@ Synopsis::
 [source,c]
 ----
 #include <sapphire/sapphire.h>
+sap_font *sap_font_load(sap_handle *h, const char *path, int size);
 sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs);
 void sap_font_free(sap_handle *h, sap_font *f);
 ----
 
 Description::
++
+--
+The `sap_font_load` function loads a font from the file `path`. The file is one of two kinds, told apart by what is
+in it:
+
+* A Sapphire bitmap font, `.SBF`, whose characters have each their own width. It has the size it was drawn at,
+and `size` is not looked at.
+* A TrueType or OpenType font, which is drawn at an em of `size` pixels, from 4 to 512. With a `size` of 0 it is
+drawn at the size of the host's font.
+
+A `path` that is a file name alone, with no directory and no drive, names one of Sapphire's own fonts, in the
+`FONTS` directory beside the host: `SWISS14.SBF` or `ARIMO.TTF`, for instance.
+
 The `sap_font_upload` function gives the host a font of the program's own drawing: 256 characters, each eight pixels
-wide and `height` high, at `glyphs`, `height` bytes for each character, a row a byte with its left pixel in bit 7.
-The host copies them. The `sap_font_free` function frees the font.
+wide and `height` high, from 1 to 64, at `glyphs`, `height` bytes for each character, a row a byte with its left
+pixel in bit 7. The host copies them.
+
+The `sap_font_free` function frees a font that either gave. The fonts a program has not freed are freed when it
+ends.
+--
 
 Returns::
+`sap_font_load` returns the font, or `NULL` when the file cannot be read, is larger than 32 MB, or is no font.
 `sap_font_upload` returns the font, or `NULL`.
 
 See Also::
-`sap_resource_font`, `sap_draw_text`
+`sap_resource_font`, `sap_draw_text`, `sap_font_render`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_font_render
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+bool sap_font_render(sap_handle *h, sap_font *font, const char *text,
+                     size_t length, const sap_text_attr *attr,
+                     uint8_t *coverage, int width, int height);
+----
+
+Description::
++
+--
+The `sap_font_render` function draws the `length` bytes of `text` in memory of the program's, not on a surface.
+The font is any `sap_font`, or `NULL` for the host's, and `attr` gives the effects, the rotation, the box and the
+encoding as for `sap_draw_text_ex`, or is `NULL`.
+
+`coverage` is `width` times `height` bytes, a byte a pixel, in rows of `width` bytes from the top. Each is set to
+how much of the pixel is ink: 0 for none, 255 for all of it. A bitmap font gives only those two; a TrueType font
+gives the values between at the edges of its letters. The top left corner of the text is that of the buffer, and
+what does not fit in it is left out. `sap_draw_text_measure_ex`, with the same font and attributes, gives the size
+that holds the text whole.
+
+The pixels are Sapphire's, the same on every display.
+--
+
+Returns::
+`true`, or `false` when there is no memory or the size is not from 1 to 16384 each way; `coverage` is then as it
+was.
+
+Example::
++
+[source,c]
+----
+int w, h;
+
+sap_draw_text_measure_ex(sap, font, text, strlen(text), &w, &h, &attr);
+
+uint8_t *ink = malloc((size_t)w * h);
+
+if(ink && sap_font_render(sap, font, text, strlen(text), &attr, ink, w, h))
+    for(int y = 0; y < h; y++)
+        for(int x = 0; x < w; x++)
+            if(ink[y * w + x] >= 128) picture_set(picture, at_x + x, at_y + y);
+
+free(ink);
+----
+
+See Also::
+`sap_draw_text_ex`, `sap_draw_text_measure_ex`, `sap_font_load`
 
 Systems::
 DOS64

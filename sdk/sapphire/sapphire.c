@@ -216,6 +216,20 @@ void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1
     if(off) target_end(h);
 }
 
+void sap_draw_line_styled(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour,
+                          sap_line_style style, int width)
+{
+    if(!h) return;
+
+    bool off = target_begin(h, s);
+
+    /* A host without styled lines draws the line as it can: solid and one pixel wide. */
+    if(h->api->draw_line_styled) h->api->draw_line_styled(h->api->ctx, x0, y0, x1, y1, colour, style, width);
+    else if(h->api->draw_line) h->api->draw_line(h->api->ctx, x0, y0, x1, y1, colour);
+
+    if(off) target_end(h);
+}
+
 void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour)
 {
     if(!h || !h->api->draw_round_box) return;
@@ -447,6 +461,19 @@ sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs)
 {
     if(!h || !h->api->font_upload) return NULL;
     return h->api->font_upload(h->api->ctx, height, glyphs);
+}
+
+sap_font *sap_font_load(sap_handle *h, const char *path, int size)
+{
+    if(!h || !h->api->font_load || !path) return NULL;
+    return h->api->font_load(h->api->ctx, path, size);
+}
+
+bool sap_font_render(sap_handle *h, sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
+                     uint8_t *coverage, int width, int height)
+{
+    if(!h || !h->api->font_render || !coverage) return false;
+    return h->api->font_render(h->api->ctx, font, text, length, attr, coverage, width, height) != 0;
 }
 
 void sap_font_free(sap_handle *h, sap_font *f)

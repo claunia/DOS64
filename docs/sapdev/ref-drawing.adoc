@@ -222,7 +222,47 @@ Description::
 The `sap_draw_line` function draws a line from `x0`, `y0` to `x1`, `y1`.
 
 See Also::
-`sap_draw_polyline`, `sap_draw_hline`
+`sap_draw_line_styled`, `sap_draw_polyline`, `sap_draw_hline`
+
+Systems::
+DOS64
+
+[.function]
+=== sap_draw_line_styled
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+void sap_draw_line_styled(sap_handle *h, sap_surface *s, int x0, int y0,
+                          int x1, int y1, sap_colour colour,
+                          sap_line_style style, int width);
+----
+
+Description::
++
+--
+The `sap_draw_line_styled` function draws a line from `x0`, `y0` to `x1`, `y1` that is `width` pixels wide, from 1
+to 64, in one of four styles:
+
+[cols="1,3",options="header"]
+|===
+|Style |The line
+
+|`SAP_LINE_SOLID` |Is whole.
+|`SAP_LINE_DOTTED` |Has every other pixel.
+|`SAP_LINE_DASHED` |Is made of long dashes.
+|`SAP_LINE_DASHDOT` |Is made of a dash and a dot in turn.
+|===
+
+A style repeats every eight pixels along the line. The width is added across the line, half to each side: above
+and below a line that is more across than down, and left and right of any other. The ends are cut straight.
+--
+
+See Also::
+`sap_draw_line`, `sap_draw_polyline`
 
 Systems::
 DOS64

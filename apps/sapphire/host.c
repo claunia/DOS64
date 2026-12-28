@@ -51,20 +51,12 @@
 #include "wobble.h"
 #include "zorder.h"
 #include "bitmap.h"
+#include "fonts.h"
 
 #include "host.h"
 #include "theme_ini.h"
 #include "input.h"
 #include "svg.h"
-
-/** A font the program uploaded; the handle the program sees is the sap_font's address. */
-struct host_font
-{
-    sap_font        font;    /* The handle: a bitmap-kind sap_font wrapping the bitmap below. */
-    sap_bitmap_font bitmap;
-    uint8_t        *glyphs;
-    struct host_font *next;
-};
 
 /** A saved rectangle's pixels, for pop-up menus and dialogs. */
 struct host_save
@@ -163,8 +155,8 @@ struct host_program
     void (*dialog_decor)(host_program *p, sap_rect origin, void *ctx);
     void *dialog_decor_ctx;
 
-    /* Fonts the program uploaded. */
-    struct host_font *fonts;
+    /* The program's fonts (fonts.h): the cells it uploaded and the font files it had loaded (D463). */
+    host_font *fonts;
 
     /* Save buffers the program created. */
     struct host_save *saves;
@@ -495,10 +487,9 @@ void host_program_free(host_program *p)
 
     while(p->fonts)
     {
-        struct host_font *dead = p->fonts;
+        host_font *dead = p->fonts;
         p->fonts = dead->next;
-        free(dead->glyphs);
-        free(dead);
+        host_font_destroy(dead);
     }
 
     while(p->saves)
@@ -969,6 +960,16 @@ void host_draw_line(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, 
     sap_draw_line(canvas(p), x0, y0, x1, y1, to_colour(r, g, b, a));
 }
 
+void host_draw_line_styled(host_program *p, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
+                           int style, int width)
+{
+    /* A style the library does not know is a solid line; a width is 1 to HOST_LINE_WIDTH_MAX. */
+    if(style < SAP_LINE_SOLID || style > SAP_LINE_DASHDOT) style = SAP_LINE_SOLID;
+    if(width > HOST_LINE_WIDTH_MAX) width = HOST_LINE_WIDTH_MAX;
+
+    sap_draw_line_styled(canvas(p), x0, y0, x1, y1, to_colour(r, g, b, a), (sap_line_style)style, width);
+}
+
 void host_draw_round_box(host_program *p, int x, int y, int w, int h, int radius, uint8_t r, uint8_t g, uint8_t b,
                          uint8_t a)
 {
@@ -1182,12 +1183,16 @@ int host_draw_png(host_program *p, const unsigned char *png_data, int png_size, 
 
 /* ----- Text. */
 
-/** Finds an uploaded font by its handle; the default font when NULL. */
+/** Finds a font of the program by its handle: one it uploaded or had loaded from a file (D463), or one of its
+ *  resources (D344). The default font for NULL and for a handle that is none of the program's. */
 static const sap_font *find_font(host_program *p, void *font)
 {
     if(!font) return &p->default_font;
 
-    for(struct host_font *f = p->fonts; f; f = f->next)
+    for(host_font *f = p->fonts; f; f = f->next)
+        if(&f->font == font) return &f->font;
+
+    for(struct host_rfont *f = p->resource_fonts; f; f = f->next)
         if(&f->font == font) return &f->font;
 
     return &p->default_font;
@@ -1840,46 +1845,86 @@ void host_draw_save_free(host_program *p, void *save)
 
 /* ----- Fonts. */
 
-void *host_font_upload(host_program *p, int height, const uint8_t *glyphs)
+/** Puts @p f in the program's list and returns its handle; NULL for NULL. */
+static void *keep_font(host_program *p, host_font *f)
 {
-    struct host_font *f = calloc(1, sizeof(*f));
-
     if(!f) return NULL;
 
-    size_t bytes = 256 * (size_t)height;
-    f->glyphs = malloc(bytes);
-
-    if(!f->glyphs)
-    {
-        free(f);
-        return NULL;
-    }
-
-    memcpy(f->glyphs, glyphs, bytes);
-    f->bitmap = (sap_bitmap_font){height, f->glyphs};
-    f->font   = (sap_font){SAP_FONT_BITMAP, height, &f->bitmap, NULL};
-    f->next = p->fonts;
+    f->next  = p->fonts;
     p->fonts = f;
 
     return &f->font;
 }
 
+void *host_font_upload(host_program *p, int height, const uint8_t *glyphs)
+{
+    if(!p) return NULL;
+
+    return keep_font(p, host_font_cells(height, glyphs));
+}
+
+/** Reads the whole of the file @p path into memory from malloc(), its size in @p size. Returns NULL when it
+ *  cannot be read, is empty, or is larger than @p most. */
+static uint8_t *read_whole_file(const char *path, size_t most, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+
+    if(!f) return NULL;
+
+    uint8_t *data   = NULL;
+    long     length = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+
+    if(length > 0 && (size_t)length <= most && fseek(f, 0, SEEK_SET) == 0) data = malloc((size_t)length);
+
+    if(data && fread(data, 1, (size_t)length, f) != (size_t)length)
+    {
+        free(data);
+        data = NULL;
+    }
+
+    fclose(f);
+
+    if(data) *size = (size_t)length;
+
+    return data;
+}
+
+void *host_font_load(host_program *p, const char *path, int em)
+{
+    char full[512];
+
+    if(!p || !host_font_path(p->sapphire_dir, path, full, sizeof(full))) return NULL;
+
+    size_t   size = 0;
+    uint8_t *data = read_whole_file(full, HOST_FONT_FILE_MAX, &size);
+
+    if(!data) return NULL;
+
+    return keep_font(p, host_font_from_file(data, size, em, p->default_font_em > 0 ? p->default_font_em
+                                                                                     : DEFAULT_FONT_EM));
+}
+
 void host_font_free(host_program *p, void *font)
 {
-    struct host_font **link = &p->fonts;
+    if(!p || !font) return;
 
-    while(*link)
-    {
+    for(host_font **link = &p->fonts; *link; link = &(*link)->next)
         if(&(*link)->font == font)
         {
-            struct host_font *dead = *link;
+            host_font *dead = *link;
+
             *link = dead->next;
-            free(dead->glyphs);
-            free(dead);
+            host_font_destroy(dead);
             return;
         }
-        link = &(*link)->next;
-    }
+}
+
+bool host_font_render(host_program *p, void *font, const char *text, size_t length, const void *attr,
+                      uint8_t *coverage, int width, int height)
+{
+    if(!p) return false;
+
+    return host_text_render(find_font(p, font), text, length, (const sap_text_attr *)attr, coverage, width, height);
 }
 
 /* ----- Menu support (D404): the host reads the program's menu tree in its own memory (D403). */
