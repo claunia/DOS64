@@ -12,10 +12,11 @@
  * text drawing, measurement, and UTF-8 decoding.
  */
 
-#include <vector>
-#include <fstream>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -32,26 +33,16 @@ constexpr unsigned char kInvalidTtf[] = {0x00, 0x01, 0x00, 0x00, 0x00};
 /** Loads a font from third_party/fonts in the source tree for positive test cases. */
 std::vector<unsigned char> load_font(const char *name)
 {
-    const char *dirs[] = {
-        "../../third_party/fonts/",
-        "../../../third_party/fonts/",
-        "third_party/fonts/",
-    };
+    const std::string path = std::string(DOS64_SOURCE_DIR "/third_party/fonts/") + name;
 
-    for(const char *dir : dirs)
-    {
-        char path[256];
-        snprintf(path, sizeof(path), "%s%s", dir, name);
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if(!f) return {};
 
-        std::ifstream f(path, std::ios::binary | std::ios::ate);
-        if(!f) continue;
+    std::streamsize size = f.tellg();
+    f.seekg(0, std::ios::beg);
 
-        std::streamsize size = f.tellg();
-        f.seekg(0, std::ios::beg);
-
-        std::vector<unsigned char> data(static_cast<size_t>(size));
-        if(f.read(reinterpret_cast<char *>(data.data()), size)) return data;
-    }
+    std::vector<unsigned char> data(static_cast<size_t>(size));
+    if(f.read(reinterpret_cast<char *>(data.data()), size)) return data;
 
     return {};
 }

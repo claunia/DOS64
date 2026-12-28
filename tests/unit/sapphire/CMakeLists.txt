@@ -20,6 +20,8 @@
 
 dos64_add_unit_test(sapphire_tests SOURCES draw_tests.cpp window_tests.cpp control_tests.cpp theme_tests.cpp resource_tests.cpp font_tests.cpp bitmap_font_tests.cpp LIBRARIES dos64_sapphire)
 target_include_directories(sapphire_tests PRIVATE "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+# The font tests read the TrueType fonts of third_party/fonts, wherever ctest runs them from.
+target_compile_definitions(sapphire_tests PRIVATE DOS64_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 # The bindings' argument marshaling: host_api.c against recording host_* stubs, without lib/sapphire.
 # attr_layout_lib.c and attr_layout_sdk.c export the host's and the SDK's sap_text_attr layouts for the
