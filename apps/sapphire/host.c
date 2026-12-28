@@ -50,6 +50,7 @@
 #include "route.h"
 #include "wobble.h"
 #include "zorder.h"
+#include "bitmap.h"
 
 #include "host.h"
 #include "theme_ini.h"
@@ -72,14 +73,6 @@ struct host_save
     int      w, h;
     int      bytes_per_pixel;
     struct host_save *next;
-};
-
-/** A colour bitmap the host decoded for a program (a resource image or icon, D344); the handle is its address. */
-struct host_bitmap
-{
-    int      w, h;
-    uint8_t *rgba;               /* w * h * 4 bytes, R, G, B, A a pixel. */
-    struct host_bitmap *next;
 };
 
 /** A font loaded from a resource (D344); the handle is the sap_font's address. */
@@ -179,8 +172,13 @@ struct host_program
     /* The program's loaded image, whose .rsrc and .icon sections the resource handlers read (D344). */
     const void *image_base;
 
-    /* Colour bitmaps the resource handlers decoded for the program (D344). */
-    struct host_bitmap *bitmaps;
+    /* The program's bitmaps (bitmap.h): those the resource handlers decoded (D344), those of one colour it
+     * uploaded (D402) and those off the screen it made (D460). */
+    host_bitmap *bitmaps;
+
+    /* The bitmap off the screen the drawing call under way draws into (D460), NULL for the screen. The bindings
+     * set it around one call, so the host's own drawing, menus and dialogs, never meets it. */
+    host_bitmap *target;
 
     /* Fonts the resource handlers loaded for the program (D344). */
     struct host_rfont *resource_fonts;
@@ -513,11 +511,12 @@ void host_program_free(host_program *p)
 
     while(p->bitmaps)
     {
-        struct host_bitmap *dead = p->bitmaps;
+        host_bitmap *dead = p->bitmaps;
         p->bitmaps = dead->next;
-        free(dead->rgba);
-        free(dead);
+        host_bitmap_free(dead);
     }
+
+    p->target = NULL;
 
     while(p->resource_fonts)
     {
@@ -919,11 +918,23 @@ void *host_draw_screen(host_program *p)
 
 void host_draw_clip(host_program *p, int x, int y, int w, int h)
 {
+    if(p->target)
+    {
+        sap_surface_clip(p->target->surface, to_rect(x, y, w, h));
+        return;
+    }
+
     sap_surface_clip(&p->screen, drag_discards(p) ? (sap_rect){0, 0, 0, 0} : to_rect(x, y, w, h));
 }
 
 void host_draw_unclip(host_program *p)
 {
+    if(p->target)
+    {
+        sap_surface_unclip(p->target->surface);
+        return;
+    }
+
     if(!drag_discards(p)) sap_surface_unclip(&p->screen);
 }
 
@@ -1095,6 +1106,14 @@ void host_draw_get_pixel(host_program *p, int x, int y, uint8_t *r, uint8_t *g, 
     *r = *g = *b = 0;
     *a = 0xFF;
 
+    if(p->target)
+    {
+        sap_colour c = host_surface_pixel(p->target->surface, x, y);
+
+        *r = c.r; *g = c.g; *b = c.b; *a = c.a;
+        return;
+    }
+
     /* The coordinates are in Sapphire pixels; reads the top-left display pixel of the block (D269). */
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
     int dx = x * scale, dy = y * scale;
@@ -1201,74 +1220,113 @@ void host_draw_text_measure_ex(host_program *p, void *font, const char *text, si
     sap_font_measure_ex(find_font(p, font), text, length, w, height, (const sap_text_attr *)attr);
 }
 
-/* ----- Bitmaps. */
+/* ----- Bitmaps (bitmap.h). */
+
+/** The program's bitmap of the handle @p b, NULL when it has none such: a handle is only ever compared. */
+static host_bitmap *find_bitmap(host_program *p, const void *b)
+{
+    if(!p || !b) return NULL;
+
+    for(host_bitmap *bm = p->bitmaps; bm; bm = bm->next)
+        if(bm == b) return bm;
+
+    return NULL;
+}
+
+/** Puts @p bm in the program's list and returns its handle; NULL for NULL. */
+static void *keep_bitmap(host_program *p, host_bitmap *bm)
+{
+    if(!bm) return NULL;
+
+    bm->next   = p->bitmaps;
+    p->bitmaps = bm;
+
+    return bm;
+}
+
+/** The program's bitmap off the screen whose surface is the handle @p surface; NULL for the screen's, for NULL
+ *  and for a handle that is no surface of the program, which mean the screen as every surface did (D460). */
+static host_bitmap *find_surface(host_program *p, const void *surface)
+{
+    if(!p || !surface || surface == &p->screen) return NULL;
+
+    for(host_bitmap *bm = p->bitmaps; bm; bm = bm->next)
+        if(bm->surface && bm->surface == surface) return bm;
+
+    return NULL;
+}
 
 void *host_draw_bitmap_new(host_program *p, int w, int height)
 {
-    /* TODO(D402): off-screen bitmaps. */
-    (void)p; (void)w; (void)height;
-    return NULL;
+    if(!p) return NULL;
+
+    return keep_bitmap(p, host_bitmap_offscreen(w, height, &p->screen));
 }
 
 void host_draw_bitmap_free(host_program *p, void *b)
 {
     if(!p || !b) return;
 
-    /* Frees a colour bitmap the resource handlers decoded (D344); other handles are not the host's yet (D402). */
-    struct host_bitmap **link = &p->bitmaps;
-
-    while(*link)
-    {
+    for(host_bitmap **link = &p->bitmaps; *link; link = &(*link)->next)
         if(*link == b)
         {
-            struct host_bitmap *dead = *link;
+            host_bitmap *dead = *link;
+
             *link = dead->next;
-            free(dead->rgba);
-            free(dead);
+
+            if(p->target == dead) p->target = NULL;
+
+            host_bitmap_free(dead);
             return;
         }
-        link = &(*link)->next;
-    }
+}
+
+void *host_draw_bitmap_surface(host_program *p, void *b)
+{
+    host_bitmap *bm = find_bitmap(p, b);
+
+    return bm ? bm->surface : NULL;
+}
+
+void host_draw_target(host_program *p, void *surface)
+{
+    if(p) p->target = find_surface(p, surface);
 }
 
 void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh)
 {
-    uncover(p);
-    sap_draw_copy(&p->screen, to_rect(rx, ry, rw, rh), x, y);
+    host_draw_copy_between(p, NULL, x, y, NULL, rx, ry, rw, rh);
+}
+
+void host_draw_copy_between(host_program *p, void *to, int x, int y, void *from, int rx, int ry, int rw, int rh)
+{
+    if(!p) return;
+
+    host_bitmap *to_bitmap = find_surface(p, to), *from_bitmap = find_surface(p, from);
+
+    /* The screen is read and written with nothing of the host's over it (D447); a bitmap has nothing over it. */
+    if(!to_bitmap || !from_bitmap) uncover(p);
+
+    host_surface_copy(to_bitmap ? to_bitmap->surface : &p->screen, x, y,
+                      from_bitmap ? from_bitmap->surface : &p->screen, to_rect(rx, ry, rw, rh));
 }
 
 void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image)
 {
-    /* TODO(D402): uploaded bitmaps. */
-    (void)p; (void)width; (void)height; (void)mask; (void)image;
-    return NULL;
+    if(!p) return NULL;
+
+    return keep_bitmap(p, host_bitmap_mono(width, height, mask, image));
 }
 
 void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
                            uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
-    if(!p || !b) return;
+    host_bitmap *bm = find_bitmap(p, b);
 
-    /* A colour bitmap the resource handlers decoded (D344) is drawn as it is, alpha blended; the foreground and
-     *  background colours apply to uploaded 1-bit bitmaps, which are not the host's yet (D402). */
-    for(struct host_bitmap *bm = p->bitmaps; bm; bm = bm->next)
-    {
-        if(bm != b) continue;
+    /* A bitmap is not drawn into itself. */
+    if(!bm || bm == p->target) return;
 
-        for(int py = 0; py < bm->h; py++)
-            for(int px = 0; px < bm->w; px++)
-            {
-                const uint8_t *px_rgba = &bm->rgba[((size_t)py * bm->w + px) * 4];
-
-                if(px_rgba[3] == 0) continue;
-
-                sap_draw_pixel(canvas(p), x + px, y + py,
-                               (sap_colour){px_rgba[0], px_rgba[1], px_rgba[2], px_rgba[3]});
-            }
-        return;
-    }
-
-    (void)fr; (void)fg; (void)fb; (void)fa; (void)br; (void)bg; (void)bb; (void)ba;
+    host_bitmap_draw(canvas(p), bm, x, y, to_colour(fr, fg, fb, fa), to_colour(br, bg, bb, ba));
 }
 
 /* ----- The mouse pointer (D066). In a native mode the kernel leaves the cursor to the program drawing the
@@ -1398,9 +1456,13 @@ static void uncover_area(host_program *p, sap_rect r)
 /** uncover_area() for the whole screen. */
 static void uncover(host_program *p) { uncover_area(p, (sap_rect){0, 0, p->screen_width, p->screen_height}); }
 
-/** The screen of @p p to draw on, its clip set already, with nothing over it inside the clip (D447). */
+/** What @p p draws on, its clip set already: the bitmap off the screen the call under way names (D460), or the
+ *  screen, with nothing over it inside the clip (D447). */
 static sap_surface *canvas(host_program *p)
 {
+    /* A bitmap off the screen has no pointer and no dragged window over it (D460). */
+    if(p->target) return p->target->surface;
+
     if(pointer.drawn || drag_image.p) uncover_area(p, to_display_rect(p, p->screen.clip));
 
     return &p->screen;
@@ -1711,7 +1773,9 @@ static void pointer_owner_gone(host_program *p)
 
 void *host_draw_save(host_program *p, int x, int y, int w, int h)
 {
-    pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
+    sap_surface *from = p->target ? p->target->surface : &p->screen;
+
+    if(!p->target) pointer_erase(p);  /* The save must not capture the pointer's own pixels. */
 
     struct host_save *s = calloc(1, sizeof(*s));
 
@@ -1734,8 +1798,9 @@ void *host_draw_save(host_program *p, int x, int y, int w, int h)
     s->h = display.h;
     s->bytes_per_pixel = bpp;
 
-    uncover(p);
-    sap_draw_save(&p->screen, display, s->pixels, bpp);
+    if(!p->target) uncover(p);
+
+    sap_draw_save(from, display, s->pixels, bpp);
 
     s->next = p->saves;
     p->saves = s;
@@ -1749,8 +1814,10 @@ void host_draw_restore(host_program *p, void *save, int x, int y, int w, int h)
 
     if(!s) return;
 
-    uncover(p);
-    sap_draw_restore(&p->screen, to_display_rect(p, to_rect(x, y, w, h)), s->pixels, s->bytes_per_pixel);
+    if(!p->target) uncover(p);
+
+    sap_draw_restore(p->target ? p->target->surface : &p->screen, to_display_rect(p, to_rect(x, y, w, h)), s->pixels,
+                     s->bytes_per_pixel);
 }
 
 void host_draw_save_free(host_program *p, void *save)
@@ -4882,26 +4949,6 @@ int host_file_selector(host_program *p, const char *title, const char *dir, cons
 
 /* ----- Resources (D344): the program's .rsrc and .icon sections, read in place from its loaded image. */
 
-/** Creates a colour bitmap handle from an RGBA buffer, which the handle takes over. */
-static void *host_bitmap_new(host_program *p, int w, int h, uint8_t *rgba)
-{
-    struct host_bitmap *bm = calloc(1, sizeof(*bm));
-
-    if(!bm)
-    {
-        free(rgba);
-        return NULL;
-    }
-
-    bm->w = w;
-    bm->h = h;
-    bm->rgba = rgba;
-    bm->next = p->bitmaps;
-    p->bitmaps = bm;
-
-    return bm;
-}
-
 const char *host_resource_string(host_program *p, int table_id, int string_id)
 {
     if(!p || !p->image_base) return NULL;
@@ -4996,7 +5043,7 @@ void *host_resource_image(host_program *p, int resource_id)
 
     if(!sap_png_decode(data, size, 0, 0, &rgba, &w, &h)) return NULL;
 
-    return host_bitmap_new(p, w, h, rgba);
+    return keep_bitmap(p, host_bitmap_colour(w, h, rgba));
 }
 
 /** Decodes an icon of a program's .icon section (D344) into a fresh RGBA buffer the caller frees, at the
@@ -5058,7 +5105,7 @@ void *host_resource_icon(host_program *p, int icon_id, int width, int height)
 
     if(!rgba) return NULL;
 
-    return host_bitmap_new(p, w, h, rgba);
+    return keep_bitmap(p, host_bitmap_colour(w, h, rgba));
 }
 
 /* ----- Accessories (D343). */

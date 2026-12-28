@@ -424,11 +424,17 @@ void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y,
 ----
 
 Description::
-The `sap_draw_copy` function copies the rectangle `r` of the surface `from` to `x`, `y` of the surface `to`. The two
-may be the same surface and the rectangles may overlap, which scrolls a part of the screen.
++
+--
+The `sap_draw_copy` function copies the rectangle `r` of the surface `from` to `x`, `y` of the surface `to`. Each is
+the screen's surface or that of a bitmap made by `sap_draw_bitmap_new`. The two may be the same surface and the
+rectangles may overlap, which scrolls a part of the screen.
+
+Only what the clip of `to` lets through is copied, and only the part of `r` that `from` has.
+--
 
 See Also::
-`sap_draw_save`
+`sap_draw_bitmap_surface`, `sap_draw_save`
 
 Systems::
 DOS64
@@ -467,7 +473,7 @@ Systems::
 DOS64
 
 [.function]
-=== sap_draw_bitmap_new, sap_draw_bitmap_free
+=== sap_draw_bitmap_new, sap_draw_bitmap_surface, sap_draw_bitmap_free
 
 [horizontal.entry,labelwidth=18]
 Synopsis::
@@ -476,19 +482,46 @@ Synopsis::
 ----
 #include <sapphire/sapphire.h>
 sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height);
+sap_surface *sap_draw_bitmap_surface(sap_handle *h, sap_bitmap *b);
 void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b);
 ----
 
 Description::
-The `sap_draw_bitmap_new` function makes a bitmap of `w` by `height` pixels that is not on the screen. The
-`sap_draw_bitmap_free` function frees a bitmap: one made by this function, by `sap_draw_bitmap_upload`, or by
-`sap_resource_image` or `sap_resource_icon`.
++
+--
+The `sap_draw_bitmap_new` function makes a bitmap of `w` by `height` pixels that is not on the screen. It is black,
+and it has the colours of the screen. Neither side may be longer than 16384 pixels.
+
+The `sap_draw_bitmap_surface` function gives the surface of such a bitmap. Every drawing function takes it in the
+place of the screen's, and then draws in the bitmap, whose top left corner is 0, 0. The bitmap has a clip of its
+own, which `sap_draw_clip` and `sap_draw_unclip` set when they are given its surface. `sap_draw_copy` and
+`sap_draw_bitmap_draw` put on the screen what was drawn.
+
+The `sap_draw_bitmap_free` function frees a bitmap: one made by `sap_draw_bitmap_new`, whose surface goes with
+it, by `sap_draw_bitmap_upload`, or by `sap_resource_image` or `sap_resource_icon`. The bitmaps a program has not
+freed are freed when it ends.
+--
 
 Returns::
-`sap_draw_bitmap_new` returns the bitmap, or `NULL` when there is no memory.
+`sap_draw_bitmap_new` returns the bitmap, or `NULL` when there is no memory or the size is not one a bitmap has.
+`sap_draw_bitmap_surface` returns the surface, or `NULL` for a bitmap that `sap_draw_bitmap_new` did not make.
+
+Example::
++
+[source,c]
+----
+sap_bitmap  *picture = sap_draw_bitmap_new(sap, 200, 100);
+sap_surface *paper   = sap_draw_bitmap_surface(sap, picture);
+
+sap_draw_fill(sap, paper, (sap_rect){0, 0, 200, 100}, SAP_WHITE);
+sap_draw_line(sap, paper, 0, 0, 199, 99, SAP_RED);
+
+// In a redraw, with the window's content at x, y:
+sap_draw_copy(sap, screen, x, y, paper, (sap_rect){0, 0, 200, 100});
+----
 
 See Also::
-`sap_draw_bitmap_upload`, `sap_resource_image`
+`sap_draw_bitmap_upload`, `sap_draw_copy`, `sap_resource_image`
 
 Systems::
 DOS64
@@ -513,15 +546,19 @@ Description::
 --
 The `sap_draw_bitmap_upload` function gives the host the picture of one colour `b`: `width` by `height` pixels, a
 bit a pixel, a row starting at a byte and its left pixel in bit 7, with `mask` saying which pixels are drawn at all
-and `image` which of those take the foreground. The host copies it.
+and `image` which of those take the foreground. A `mask` of `NULL` draws every pixel. The host copies it, so the
+program may free or change its own.
 
-The `sap_draw_bitmap_draw` function draws a bitmap with its top left corner at `x`, `y`. For one uploaded this way,
-the pixels of the image are drawn in `foreground` and the others of the mask in `background`; a bitmap in colour,
-from the resources, is drawn in its own colours.
+The `sap_draw_bitmap_draw` function draws a bitmap with its top left corner at `x`, `y` of the surface `s`. For one
+uploaded this way, the pixels of the image are drawn in `foreground` and the others of the mask in `background`,
+or left as they are when the alpha of `background` is 0. A bitmap in colour, from the resources, is drawn in its
+own colours, less where it is transparent, and one made by `sap_draw_bitmap_new` is copied whole. A bitmap is not
+drawn on its own surface.
 --
 
 Returns::
-`sap_draw_bitmap_upload` returns the bitmap, or `NULL`.
+`sap_draw_bitmap_upload` returns the bitmap, or `NULL` when there is no memory, no image, or the size is not one a
+bitmap has.
 
 See Also::
 `sap_draw_bitmap_free`, `sap_resource_icon`

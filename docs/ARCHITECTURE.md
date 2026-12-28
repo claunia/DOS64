@@ -14217,3 +14217,32 @@ it ships. `sapcrt1.cpp` is now a member of `libsapphire.a`: the linker takes it 
 in C is a C project, nothing depends on where the SDK is installed, and `\DEV\SAMPLES\SAPHELLO` configures, builds
 and runs on DOS64 with `CMAKE -G Ninja -B BUILD` and `NINJA -C BUILD`. DOS64's own Sapphire programs, built from
 the tree, still compile the file with their sources.
+
+### D460: A bitmap off the screen is a surface, and the bindings pass surfaces on
+
+2026-12-28. D402 gave programs bitmaps off the screen, to draw into at any time and copy from in a redraw, and every
+drawing function of the bindings has taken a `sap_surface` since. But the host's table carried none: the bindings
+dropped the argument, `sap_draw_bitmap_new` and `sap_draw_bitmap_upload` returned `NULL`, and nothing said what the
+surface of a bitmap was. Now:
+
+- `sap_draw_bitmap_surface()` gives the surface of a bitmap `sap_draw_bitmap_new()` made, and every drawing
+  function draws in the bitmap when given it. It is the one function added; the rest of the API already had the
+  shape.
+- The table's drawing functions still take no surface. The bindings call a new entry, `draw_target`, before a
+  drawing call whose surface is not the screen's, and again with `NULL` after it. Drawing on the screen, nearly all
+  there is, costs the bindings one comparison and the table keeps its layout, with the new entries
+  (`draw_bitmap_surface`, `draw_target`, `draw_copy_between`) appended. The target is set around one call and not
+  left set, because the host draws menus, dialogs and frames on the program's coroutine through the same code: left
+  set, a dialog opened after drawing in a bitmap would be drawn in the bitmap. A surface the host does not know is
+  the screen, as every surface was until now.
+- A bitmap off the screen is a surface in the screen's format, palette and scale, so that outline text, lines and
+  images are as sharp in it as on the screen, and copying it is a copy of display pixels and not a conversion of
+  colours. It is opaque and starts black; a program that wants transparency draws a picture of its resources or an
+  uploaded bitmap, which have a mask or alpha.
+- `sap_draw_copy()` copies between any two of the program's surfaces, clipped to the clip of the destination and to
+  what the source has. The copy within the screen is clipped too, where before it was not, so a program cannot
+  scroll over what is outside its window; and it takes Sapphire's pixels, where before it took the rectangle as
+  display pixels and copied the wrong place at a scale above 1.
+- The three kinds of bitmap a program holds (decoded from its resources in colour, D344; uploaded, of one colour;
+  off the screen) are one `host_bitmap` in `apps/sapphire/bitmap.c`, which is pure and unit tested (D154).
+  `sap_draw_bitmap_draw()` draws all three and `sap_draw_bitmap_free()` frees all three.

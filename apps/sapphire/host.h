@@ -156,17 +156,37 @@ extern "C"
 
     /* ----- Bitmaps. */
 
+    /** Makes a bitmap off the screen of @p w by @p height Sapphire pixels, black, in the screen's format and
+     *  scale (D460). Returns its handle, or NULL without memory or for a size that is not one. */
     void *host_draw_bitmap_new(host_program *p, int w, int height);
 
-    /** Frees a colour bitmap the resource handlers decoded (D344). Other bitmaps are not the host's yet (D402). */
+    /** Frees a bitmap of the program, of any kind: off the screen, uploaded, or decoded from its resources. */
     void host_draw_bitmap_free(host_program *p, void *b);
 
+    /** The surface of a bitmap off the screen, which the drawing calls take (D460); NULL for any other bitmap. */
+    void *host_draw_bitmap_surface(host_program *p, void *b);
+
+    /** Says what the drawing calls that follow draw on (D460): the bitmap off the screen whose surface is
+     *  @p surface, or the screen, for its surface, NULL or any other handle. The bindings set it around one
+     *  drawing call and put the screen back after it, so the host's own drawing never meets it. */
+    void host_draw_target(host_program *p, void *surface);
+
+    /** Copies a rectangle of the screen to another place of it, in Sapphire pixels, clipped to the clip. */
     void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int rh);
+
+    /** Copies a rectangle of the surface @p from to @p x, @p y of the surface @p to, each the screen or a bitmap
+     *  off it as host_draw_target() reads them, in Sapphire pixels, clipped to the clip of @p to (D460). */
+    void host_draw_copy_between(host_program *p, void *to, int x, int y, void *from, int rx, int ry, int rw, int rh);
+
+    /** Takes a copy of a picture of one colour: a bit a pixel, a row starting at a byte, its left pixel in bit 7;
+     *  @p mask says which pixels are drawn, all when it is NULL, and @p image which take the foreground (D402).
+     *  Returns its handle, or NULL. */
     void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image);
 
-    /** Draws a bitmap with its top left at (@p x, @p y). A colour bitmap the resource handlers decoded (D344) is
-     *  drawn as it is, alpha blended, and the colours are ignored; they apply to uploaded 1-bit bitmaps, which are
-     *  not the host's yet (D402). */
+    /** Draws a bitmap with its top left at (@p x, @p y). One decoded from the resources (D344) is blended by its
+     *  alpha and one off the screen (D460) is copied, in their own colours; one uploaded takes the foreground
+     *  where its image is set and the background elsewhere in its mask, or nothing there when the background has
+     *  no alpha (D402). */
     void host_draw_bitmap_draw(host_program *p, void *b, int x, int y, uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
                                uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba);
 

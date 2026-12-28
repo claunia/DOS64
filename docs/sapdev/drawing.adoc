@@ -22,8 +22,8 @@
 [[drawing]]
 == Drawing
 
-A program draws with the `sap_draw_` functions, on the screen's _surface_, which `sap_draw_screen()` gives. Each
-takes the handle, the surface, where to draw and a colour.
+A program draws with the `sap_draw_` functions, on a _surface_: the screen's, which `sap_draw_screen()` gives, or
+that of a bitmap of its own, off the screen. Each takes the handle, the surface, where to draw and a colour.
 
 === Colours
 
@@ -111,6 +111,43 @@ photographs.
 A `sap_1bit_bitmap` is a picture of one colour with a mask, as a mouse pointer or an old icon is.
 `sap_draw_bitmap_upload()` gives it to the host and returns a `sap_bitmap`; `sap_draw_bitmap_draw()` draws it in
 the colours given; `sap_draw_bitmap_free()` frees it.
+
+=== Bitmaps Off the Screen
+
+A content that takes long to draw, a chart or a page of a document, need not be drawn again at every redraw.
+`sap_draw_bitmap_new()` makes a bitmap that is not on the screen, and `sap_draw_bitmap_surface()` gives its
+surface. The program draws on that surface whenever it likes, with the same functions, and in a redraw copies the
+part asked for to the screen:
+
+[source,c]
+----
+static sap_bitmap  *chart;
+static sap_surface *paper;
+
+static void chart_make(sap_handle *sap, int w, int h)
+{
+    chart = sap_draw_bitmap_new(sap, w, h);
+    paper = sap_draw_bitmap_surface(sap, chart);
+
+    sap_draw_fill(sap, paper, (sap_rect){0, 0, w, h}, SAP_WHITE);
+    // ... the rest of the chart, with 0, 0 its top left corner ...
+}
+
+static void redraw(sap_handle *sap, sap_window *window, sap_rect area)
+{
+    sap_surface *screen = sap_draw_screen(sap);
+
+    sap_draw_set_window(sap, window);
+    sap_draw_copy(sap, screen, area.x, area.y, paper, (sap_rect){0, 0, area.w, area.h});
+    sap_draw_flush(sap, area);
+    sap_draw_clear_window(sap);
+}
+----
+
+Here `area` is the window's content, in the desktop's coordinates, as in <<windows>>.
+
+Nothing drawn in a bitmap shows until it is copied, so a bitmap is also how a program draws a moving picture
+without the user seeing it half done. `sap_draw_bitmap_free()` frees the bitmap and its surface.
 
 === Text
 

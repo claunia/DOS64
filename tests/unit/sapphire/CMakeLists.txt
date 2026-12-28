@@ -76,6 +76,18 @@ dos64_add_unit_test(zorder_tests SOURCES zorder_tests.cpp
                     "${PROJECT_SOURCE_DIR}/apps/sapphire/zorder.c"
                     LIBRARIES dos64_sapphire)
 
+# The host's bitmaps: bitmap.c's bitmaps in colour, of one colour and off the screen, and the copy between surfaces.
+dos64_add_unit_test(bitmap_tests SOURCES bitmap_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/bitmap.c"
+                    LIBRARIES dos64_sapphire)
+target_include_directories(bitmap_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
+                           "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+
+# The bindings' surfaces: sapphire.c's drawing calls against a recording host table, on the screen and on a bitmap.
+dos64_add_unit_test(surface_tests SOURCES surface_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/sdk/sapphire/sapphire.c")
+target_include_directories(surface_tests PRIVATE "${PROJECT_SOURCE_DIR}/sdk/sapphire/include")
+
 # The wobble of a dragged window: wobble.h's spring.
 dos64_add_unit_test(wobble_tests SOURCES wobble_tests.cpp)
 target_include_directories(wobble_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")

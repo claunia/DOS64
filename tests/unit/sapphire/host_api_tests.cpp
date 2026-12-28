@@ -306,6 +306,26 @@ void host_draw_copy(host_program *p, int x, int y, int rx, int ry, int rw, int r
     g_call.ints = {x, y, rx, ry, rw, rh};
 }
 
+void host_draw_copy_between(host_program *p, void *to, int x, int y, void *from, int rx, int ry, int rw, int rh)
+{
+    record("host_draw_copy_between", p);
+    g_call.ptrs = {to, from};
+    g_call.ints = {x, y, rx, ry, rw, rh};
+}
+
+void *host_draw_bitmap_surface(host_program *p, void *b)
+{
+    record("host_draw_bitmap_surface", p);
+    g_call.ptrs = {b};
+    return g_return_pointer;
+}
+
+void host_draw_target(host_program *p, void *surface)
+{
+    record("host_draw_target", p);
+    g_call.ptrs = {surface};
+}
+
 void *host_draw_bitmap_upload(host_program *p, int width, int height, const uint8_t *mask, const uint8_t *image)
 {
     record("host_draw_bitmap_upload", p);
@@ -1187,6 +1207,28 @@ TEST_F(HostApiTest, ThemePresetWritesIntoTheProgramsMemory)
     EXPECT_EQ(g_call.name, "host_theme_preset");
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{3}));
     EXPECT_EQ(g_call.ptrs[0], &t);
+}
+
+TEST_F(HostApiTest, ABitmapsSurfaceTheTargetAndTheCopyBetweenSurfaces)
+{
+    ASSERT_NE(api.draw_bitmap_surface, nullptr);
+    ASSERT_NE(api.draw_target, nullptr);
+    ASSERT_NE(api.draw_copy_between, nullptr);
+
+    g_return_pointer = (void *)0x777;
+    EXPECT_EQ(api.draw_bitmap_surface(api.ctx, (sap_bitmap *)0x555), (sap_surface *)0x777);
+    EXPECT_EQ(g_call.name, "host_draw_bitmap_surface");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0x555);
+
+    api.draw_target(api.ctx, (sap_surface *)0x777);
+    EXPECT_EQ(g_call.name, "host_draw_target");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0x777);
+
+    api.draw_copy_between(api.ctx, (sap_surface *)0x111, 1, 2, (sap_surface *)0x777, {3, 4, 5, 6});
+    EXPECT_EQ(g_call.name, "host_draw_copy_between");
+    EXPECT_EQ(g_call.ptrs[0], (void *)0x111);
+    EXPECT_EQ(g_call.ptrs[1], (void *)0x777);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{1, 2, 3, 4, 5, 6}));
 }
 
 TEST_F(HostApiTest, BitmapUploadFlattensTheStruct)

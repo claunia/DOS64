@@ -494,6 +494,20 @@ extern "C"
         /** Says whether the menus drop down as the pointer passes over their titles, @p on, or only when a title
          *  is clicked. It is one setting for every program's menu bar, kept by the host until another call. */
         void (*menu_hover)(void *ctx, int on);
+
+        /* ----- Bitmaps off the screen as surfaces (D460), appended so older programs' tables keep their layout. */
+
+        /** The surface of a bitmap sap_draw_bitmap_new() made, NULL for any other bitmap. */
+        sap_surface *(*draw_bitmap_surface)(void *ctx, sap_bitmap *b);
+
+        /** Says what the drawing calls that follow draw on: the bitmap off the screen whose surface @p s is, or
+         *  the screen, for its surface and for NULL. The bindings call it around a drawing call whose surface is
+         *  not the screen's. */
+        void (*draw_target)(void *ctx, sap_surface *s);
+
+        /** Copies @p r of the surface @p from to @p x, @p y of the surface @p to, each the screen's, NULL for
+         *  it, or a bitmap's. */
+        void (*draw_copy_between)(void *ctx, sap_surface *to, int x, int y, sap_surface *from, sap_rect r);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

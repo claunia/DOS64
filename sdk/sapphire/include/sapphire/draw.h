@@ -86,13 +86,18 @@ extern "C"
     /** Inverts the colours of @p r; twice gives them back. */
     void sap_draw_invert(sap_handle *h, sap_surface *s, sap_rect r);
 
-    /** Creates a bitmap off the screen, @p w by @p height pixels. Returns NULL when there is no memory. */
+    /** Creates a bitmap off the screen, @p w by @p height pixels, black. Returns NULL when there is no memory. */
     sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height);
 
-    /** Frees a bitmap. */
+    /** Frees a bitmap, and with it its surface. */
     void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b);
 
-    /** Copies @p r from @p from to @p x, @p y in @p to, overlapping or not. */
+    /** The surface of a bitmap sap_draw_bitmap_new() made, which every drawing function takes in the place of
+     *  the screen's to draw in the bitmap, in the bitmap's own coordinates. Returns NULL for any other bitmap. */
+    sap_surface *sap_draw_bitmap_surface(sap_handle *h, sap_bitmap *b);
+
+    /** Copies @p r from @p from to @p x, @p y in @p to, overlapping or not, clipped to the clip of @p to. Each
+     *  is the screen's surface or a bitmap's. */
     void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y, sap_surface *from, sap_rect r);
 
     /** Draws @p length bytes of UTF-8 @p text from @p x, @p y, its top, in @p font. Returns the x after it. */
@@ -166,7 +171,8 @@ extern "C"
     /** Uploads a 1-bit bitmap to the host. Returns a handle for sap_draw_bitmap_draw(), or NULL. */
     sap_bitmap *sap_draw_bitmap_upload(sap_handle *h, const sap_1bit_bitmap *b);
 
-    /** Draws an uploaded bitmap with its top left at @p x, @p y. */
+    /** Draws a bitmap with its top left at @p x, @p y: an uploaded one in @p foreground where its image is set
+     *  and @p background elsewhere in its mask, any other in its own colours. */
     void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b, int x, int y, sap_colour foreground,
                               sap_colour background);
 

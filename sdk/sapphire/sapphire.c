@@ -49,8 +49,29 @@ const sap_pattern SAP_PATTERN_HALF  = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA
 
 struct sap_handle
 {
-    const sap_host_api *api;  ///< The host's function table.
+    const sap_host_api *api;     ///< The host's function table.
+    sap_surface        *screen;  ///< The screen's surface, once it was asked for.
 };
+
+/** Before a drawing call on the surface @p s: when it is not the screen's, tells the host to draw on it, and
+ *  returns true, for target_end() after the call. Drawing on the screen, which is nearly all of it, costs a
+ *  comparison. */
+static bool target_begin(sap_handle *h, sap_surface *s)
+{
+    if(!s || !h->api->draw_target) return false;
+
+    if(!h->screen && h->api->draw_screen) h->screen = h->api->draw_screen(h->api->ctx);
+
+    if(s == h->screen) return false;
+
+    h->api->draw_target(h->api->ctx, s);
+
+    return true;
+}
+
+/** After a drawing call for which target_begin() returned true: the host draws on the screen again, as its own
+ *  drawing, menus and dialogs, expects. */
+static void target_end(sap_handle *h) { h->api->draw_target(h->api->ctx, NULL); }
 
 sap_handle *sap_init(const sap_host_api *api)
 {
@@ -134,106 +155,121 @@ bool sap_rect_contains(sap_rect r, int x, int y) { return x >= r.x && y >= r.y &
 void sap_draw_clip(sap_handle *h, sap_surface *s, sap_rect r)
 {
     if(!h || !h->api->draw_clip) return;
+    bool off = target_begin(h, s);
     h->api->draw_clip(h->api->ctx, r);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_unclip(sap_handle *h, sap_surface *s)
 {
     if(!h || !h->api->draw_unclip) return;
+    bool off = target_begin(h, s);
     h->api->draw_unclip(h->api->ctx);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_pixel(sap_handle *h, sap_surface *s, int x, int y, sap_colour colour)
 {
     if(!h || !h->api->draw_pixel) return;
+    bool off = target_begin(h, s);
     h->api->draw_pixel(h->api->ctx, x, y, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_fill(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
 {
     if(!h || !h->api->draw_fill) return;
+    bool off = target_begin(h, s);
     h->api->draw_fill(h->api->ctx, r, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
 {
     if(!h || !h->api->draw_hline) return;
+    bool off = target_begin(h, s);
     h->api->draw_hline(h->api->ctx, x, y, w, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_vline(sap_handle *h, sap_surface *s, int x, int y, int height, sap_colour colour)
 {
     if(!h || !h->api->draw_vline) return;
+    bool off = target_begin(h, s);
     h->api->draw_vline(h->api->ctx, x, y, height, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_frame(sap_handle *h, sap_surface *s, sap_rect r, int thickness, sap_colour colour)
 {
     if(!h || !h->api->draw_frame) return;
+    bool off = target_begin(h, s);
     h->api->draw_frame(h->api->ctx, r, thickness, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_line(sap_handle *h, sap_surface *s, int x0, int y0, int x1, int y1, sap_colour colour)
 {
     if(!h || !h->api->draw_line) return;
+    bool off = target_begin(h, s);
     h->api->draw_line(h->api->ctx, x0, y0, x1, y1, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_round_box(sap_handle *h, sap_surface *s, sap_rect r, int radius, sap_colour colour)
 {
     if(!h || !h->api->draw_round_box) return;
+    bool off = target_begin(h, s);
     h->api->draw_round_box(h->api->ctx, r, radius, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_disc(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
 {
     if(!h || !h->api->draw_disc) return;
+    bool off = target_begin(h, s);
     h->api->draw_disc(h->api->ctx, cx, cy, r, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_circle(sap_handle *h, sap_surface *s, int cx, int cy, int r, sap_colour colour)
 {
     if(!h || !h->api->draw_circle) return;
+    bool off = target_begin(h, s);
     h->api->draw_circle(h->api->ctx, cx, cy, r, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_ellipse(sap_handle *h, sap_surface *s, sap_rect r, sap_colour colour)
 {
     if(!h || !h->api->draw_ellipse) return;
+    bool off = target_begin(h, s);
     h->api->draw_ellipse(h->api->ctx, r, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_polygon(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
 {
     if(!h || !h->api->draw_polygon) return;
+    bool off = target_begin(h, s);
     h->api->draw_polygon(h->api->ctx, points, count, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_polyline(sap_handle *h, sap_surface *s, const sap_point *points, int count, sap_colour colour)
 {
     if(!h || !h->api->draw_polyline) return;
+    bool off = target_begin(h, s);
     h->api->draw_polyline(h->api->ctx, points, count, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_invert(sap_handle *h, sap_surface *s, sap_rect r)
 {
     if(!h || !h->api->draw_invert) return;
+    bool off = target_begin(h, s);
     h->api->draw_invert(h->api->ctx, r);
-    (void)s;
+    if(off) target_end(h);
 }
 
 sap_bitmap *sap_draw_bitmap_new(sap_handle *h, int w, int height)
@@ -248,19 +284,28 @@ void sap_draw_bitmap_free(sap_handle *h, sap_bitmap *b)
     h->api->draw_bitmap_free(h->api->ctx, b);
 }
 
+sap_surface *sap_draw_bitmap_surface(sap_handle *h, sap_bitmap *b)
+{
+    if(!h || !h->api->draw_bitmap_surface) return NULL;
+    return h->api->draw_bitmap_surface(h->api->ctx, b);
+}
+
 void sap_draw_copy(sap_handle *h, sap_surface *to, int x, int y, sap_surface *from, sap_rect r)
 {
-    if(!h || !h->api->draw_copy) return;
-    h->api->draw_copy(h->api->ctx, x, y, r);
-    (void)to; (void)from;
+    if(!h) return;
+
+    /* A host without the copy between surfaces has no surface but the screen's. */
+    if(h->api->draw_copy_between) h->api->draw_copy_between(h->api->ctx, to, x, y, from, r);
+    else if(h->api->draw_copy) h->api->draw_copy(h->api->ctx, x, y, r);
 }
 
 int sap_draw_text(sap_handle *h, sap_surface *s, sap_font *font, int x, int y, const char *text, size_t length,
                   sap_colour foreground, sap_colour background)
 {
     if(!h || !h->api->draw_text) return x;
+    bool off = target_begin(h, s);
     int result = h->api->draw_text(h->api->ctx, font, x, y, text, length, foreground, background);
-    (void)s;
+    if(off) target_end(h);
     return result;
 }
 
@@ -279,8 +324,9 @@ int sap_draw_text_ex(sap_handle *h, sap_surface *s, sap_font *font, int x, int y
                      size_t length, sap_colour foreground, sap_colour background, const sap_text_attr *attr)
 {
     if(!h || !h->api->draw_text_ex) return x;
+    bool off = target_begin(h, s);
     int result = h->api->draw_text_ex(h->api->ctx, font, x, y, text, length, foreground, background, attr);
-    (void)s;
+    if(off) target_end(h);
     return result;
 }
 
@@ -307,8 +353,9 @@ void sap_draw_flush(sap_handle *h, sap_rect r)
 sap_colour sap_draw_get_pixel(sap_handle *h, sap_surface *s, int x, int y)
 {
     if(!h || !h->api->draw_get_pixel) return (sap_colour){0, 0, 0, 0xFF};
+    bool off = target_begin(h, s);
     sap_colour c = h->api->draw_get_pixel(h->api->ctx, x, y);
-    (void)s;
+    if(off) target_end(h);
     return c;
 }
 
@@ -316,54 +363,63 @@ void sap_draw_pattern_fill(sap_handle *h, sap_surface *s, sap_rect r, const sap_
                            sap_colour foreground, sap_colour background)
 {
     if(!h || !h->api->draw_pattern_fill) return;
+    bool off = target_begin(h, s);
     h->api->draw_pattern_fill(h->api->ctx, r, pattern, foreground, background);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_pattern_fill_over(sap_handle *h, sap_surface *s, sap_rect r, const sap_pattern *pattern,
                                 sap_colour foreground)
 {
     if(!h || !h->api->draw_pattern_fill_over) return;
+    bool off = target_begin(h, s);
     h->api->draw_pattern_fill_over(h->api->ctx, r, pattern, foreground);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_dotted_hline(sap_handle *h, sap_surface *s, int x, int y, int w, sap_colour colour)
 {
     if(!h || !h->api->draw_dotted_hline) return;
+    bool off = target_begin(h, s);
     h->api->draw_dotted_hline(h->api->ctx, x, y, w, colour);
-    (void)s;
+    if(off) target_end(h);
 }
 
 int sap_draw_svg(sap_handle *h, sap_surface *s, const char *svg_data, int svg_size,
                  int x, int y, int width, int height)
 {
     if(!h || !h->api->draw_svg) return -1;
-    (void)s;
-    return h->api->draw_svg(h->api->ctx, svg_data, svg_size, x, y, width, height);
+    bool off = target_begin(h, s);
+    int result = h->api->draw_svg(h->api->ctx, svg_data, svg_size, x, y, width, height);
+    if(off) target_end(h);
+    return result;
 }
 
 int sap_draw_png(sap_handle *h, sap_surface *s, const unsigned char *png_data, int png_size,
                  int x, int y, int width, int height)
 {
     if(!h || !h->api->draw_png) return -1;
-    (void)s;
-    return h->api->draw_png(h->api->ctx, png_data, png_size, x, y, width, height);
+    bool off = target_begin(h, s);
+    int result = h->api->draw_png(h->api->ctx, png_data, png_size, x, y, width, height);
+    if(off) target_end(h);
+    return result;
 }
 
 sap_save *sap_draw_save(sap_handle *h, sap_surface *s, sap_rect r)
 {
     if(!h || !h->api->draw_save) return NULL;
+    bool off = target_begin(h, s);
     sap_save *result = h->api->draw_save(h->api->ctx, r);
-    (void)s;
+    if(off) target_end(h);
     return result;
 }
 
 void sap_draw_restore(sap_handle *h, sap_surface *s, sap_save *save, sap_rect r)
 {
     if(!h || !h->api->draw_restore) return;
+    bool off = target_begin(h, s);
     h->api->draw_restore(h->api->ctx, save, r);
-    (void)s;
+    if(off) target_end(h);
 }
 
 void sap_draw_save_free(sap_handle *h, sap_save *save)
@@ -382,8 +438,9 @@ void sap_draw_bitmap_draw(sap_handle *h, sap_surface *s, sap_bitmap *b, int x, i
                           sap_colour background)
 {
     if(!h || !h->api->draw_bitmap_draw) return;
+    bool off = target_begin(h, s);
     h->api->draw_bitmap_draw(h->api->ctx, b, x, y, foreground, background);
-    (void)s;
+    if(off) target_end(h);
 }
 
 sap_font *sap_font_upload(sap_handle *h, int height, const uint8_t *glyphs)

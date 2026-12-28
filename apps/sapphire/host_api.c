@@ -223,6 +223,21 @@ static void api_draw_copy(void *ctx, int x, int y, sap_rect r)
     host_draw_copy((host_program *)ctx, x, y, r.x, r.y, r.w, r.h);
 }
 
+static void api_draw_copy_between(void *ctx, sap_surface *to, int x, int y, sap_surface *from, sap_rect r)
+{
+    host_draw_copy_between((host_program *)ctx, to, x, y, from, r.x, r.y, r.w, r.h);
+}
+
+static sap_surface *api_draw_bitmap_surface(void *ctx, sap_bitmap *b)
+{
+    return (sap_surface *)host_draw_bitmap_surface((host_program *)ctx, b);
+}
+
+static void api_draw_target(void *ctx, sap_surface *s)
+{
+    host_draw_target((host_program *)ctx, s);
+}
+
 static sap_bitmap *api_draw_bitmap_upload(void *ctx, const sap_1bit_bitmap *b)
 {
     return (sap_bitmap *)host_draw_bitmap_upload((host_program *)ctx, b->width, b->height, b->mask, b->image);
@@ -594,6 +609,10 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->draw_copy          = api_draw_copy;
     api->draw_bitmap_upload = api_draw_bitmap_upload;
     api->draw_bitmap_draw   = api_draw_bitmap_draw;
+
+    api->draw_bitmap_surface = api_draw_bitmap_surface;
+    api->draw_target         = api_draw_target;
+    api->draw_copy_between   = api_draw_copy_between;
 
     api->draw_save       = api_draw_save;
     api->draw_restore    = api_draw_restore;
