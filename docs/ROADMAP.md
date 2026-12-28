@@ -3145,6 +3145,21 @@ into.
       into the Sapphire desktop and click a menu title once. Why is it lost — the guest pointer
       driver not ready yet, the host dropping the first button transition, or the event queue not
       draining yet?
+- [ ] Dragging a window should make it transparent and wobble; that is far from what it is doing
+- [ ] Clicking on a window makes all the windows below it redraw, and itself: specifically when trying
+      to start a drag operation, the window becomes totally transparent and makes everything below redraw
+- [ ] The mouse cursor leaves a ghost whose color depends on the color of the window element behind the
+      current window
+- [ ] Closing the calculator has given an exception: page fault at 10115f2cf (error 6, address
+      1015cf010) in MAXVIEW.APP, offset 1e2cf
+- [ ] A scrollbar cannot be dragged
+- [ ] Launching a .EXE/.COM does not bring the application full-screen
+- [ ] It is impossible to close all the windows in MAXVIEW
+- [ ] Groups do not appear on the desktop as they should when they are closed
+- [ ] In the global password dialog the Cancel button is rendered as a diamond: a problem with the
+      compilation of the binary resources
+- [ ] MAXVIEW's Information is not showing the about dialog
+- [ ] File -> Exit to DOS is doing nothing
 
 ## Backlog
 
