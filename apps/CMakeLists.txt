@@ -236,6 +236,22 @@ if(DOS64_BUILD_SDK)
         dos64_stage_file(FILE "${gem_sbf}" DESTINATION DOS64/SAPPHIRE/FONTS/${gem_dst} DEPENDS dos64_host_tools)
     endforeach()
 
+    # 72 points, which GEM has no file for, are the 36 point fonts at twice their size, as GEM's VDI doubled a
+    # font for a size it lacked (D464).
+    foreach(gem_font "AA0360GV.VGA:SWISS72.SBF" "AI0360GV.VGA:DUTCH72.SBF")
+        string(REPLACE ":" ";" gem_pair "${gem_font}")
+        list(GET gem_pair 0 gem_src)
+        list(GET gem_pair 1 gem_dst)
+        set(gem_sbf "${CMAKE_CURRENT_BINARY_DIR}/gem-fonts/${gem_dst}")
+        add_custom_command(OUTPUT "${gem_sbf}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gem-fonts"
+            COMMAND "${DOS64_GEMFONTS}" --double "${gem_fonts_dir}/${gem_src}" "${gem_sbf}"
+            DEPENDS dos64_host_tools "${gem_fonts_dir}/${gem_src}"
+            COMMENT "Doubling GEM's ${gem_src} to ${gem_dst}"
+            VERBATIM)
+        dos64_stage_file(FILE "${gem_sbf}" DESTINATION DOS64/SAPPHIRE/FONTS/${gem_dst} DEPENDS dos64_host_tools)
+    endforeach()
+
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)

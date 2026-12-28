@@ -228,6 +228,10 @@ sap_font *heading = sap_font_load(sap, "ARIMOB.TTF", 24);   /* Arimo Bold, 24 pi
 sap_font *body    = sap_font_load(sap, "SWISS14.SBF", 0);   /* Swiss, 14 points. */
 ----
 
+The bitmap fonts are GEM's: Swiss, without serifs, in `SWISS07.SBF` to `SWISS72.SBF`, and Dutch, with them, in
+`DUTCH07.SBF` to `DUTCH72.SBF`, each at 7, 10, 14, 18, 20, 28, 36, 48 and 72 points. The 72 point fonts are the
+36 point ones at twice their size, each pixel four.
+
 A font may be missing, so a program checks for `NULL` and draws in the host's font then.
 
 ==== Text in a Picture

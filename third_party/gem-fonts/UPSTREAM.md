@@ -56,6 +56,8 @@ The release ships two naming variants of several sizes (`AA0100GV.VGA` and `AA10
 etc.): identical headers and tables, rasters differing by scattered single pixels. Both are
 imported as released; the converter treats them alike. Sizes 7 and 18 pt exist only in the
 `GVP` variant, 20, 28 and 48 pt only in the `GV` variant, so together they cover 7-48 pt.
+DOS64 also ships 72 pt, made by its build from the 36 pt files at twice their size
+(`gemfonts --double`); no 72 pt file is imported.
 
 Swiss (font ID 2) is GEM's Helvetica-like sans-serif, Dutch (font ID 14) its Times-like
 serif. The release also carries these fonts for other devices (EGA, CGA, B30, ELQ, EPS, X20,
