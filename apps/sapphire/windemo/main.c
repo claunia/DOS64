@@ -23,7 +23,8 @@
  * Each instance is its own coroutine of SAPPHIRE with a window of its own. The host draws the desktop and
  * the window frames; the program draws only its window's content, when the host asks (SAP_EVENT_REDRAW) or
  * its window changes (moved, sized, topped), in a bitmap off the screen that it then copies to the window
- * (D460), with an uploaded bitmap of one colour in its corner. Only the top window's program gets the keys. Pressing N starts
+ * (D460), with an uploaded bitmap of one colour in its corner. Pressing S asks for the name of a file to save
+ * with the host's selector for saving (D461), and shows it. Only the top window's program gets the keys. Pressing N starts
  * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
  * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
  *
@@ -39,6 +40,7 @@
 #include <sapphire/draw.h>
 #include <sapphire/theme.h>
 #include <sapphire/clipboard.h>
+#include <sapphire/selector.h>
 
 /** The most instances that get their own cascade position; further ones stack on the last slots. */
 #define WINDEMO_SLOTS 5
@@ -61,7 +63,8 @@ static sap_bitmap *diamond;
 /** Draws the window's content: the host has painted the desktop and the frame, this is the program's part.
  *  It is drawn in a bitmap off the screen, in the bitmap's own coordinates, and copied to the window in one go
  *  (D460); the copy goes in desktop coordinates, clipped to the content area by sap_draw_set_window (D402). */
-static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instance, int keys, uint16_t last_key)
+static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instance, int keys, uint16_t last_key,
+                         const char *save_as)
 {
     sap_surface   *s     = sap_draw_screen(h);
     const sap_theme *theme = sap_theme_get(h);
@@ -103,6 +106,17 @@ static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instan
 
     snprintf(line, sizeof(line), "Press N for a new instance");
     sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 20;
+
+    snprintf(line, sizeof(line), "Press S to name a file to save");
+    sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
+    y += 20;
+
+    if(save_as[0])
+    {
+        snprintf(line, sizeof(line), "Save as: %.50s", save_as);
+        sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
+    }
 
     /* The diamond in two colours, and again with no background, in the bottom right corner. */
     sap_draw_bitmap_draw(h, paper, diamond, c.w - 48, c.h - 24, SAP_RED, SAP_YELLOW);
@@ -161,12 +175,13 @@ int app_main(const sap_host_api *api)
     uint16_t last_key  = 0;
     bool     running   = true;
     bool     redraw    = true;
+    char     save_as[260] = "";
 
     while(running)
     {
         if(redraw)
         {
-            draw_content(h, win, wr, instance, keys, last_key);
+            draw_content(h, win, wr, instance, keys, last_key, save_as);
             redraw = false;
         }
 
@@ -183,6 +198,14 @@ int app_main(const sap_host_api *api)
                 if((e.key & 0xFF) == 'N' || (e.key & 0xFF) == 'n')
                     /* Starts another instance as its own coroutine, without waiting for it (D253). */
                     sap_exec(h, "WINDEMO.APP");
+
+                if((e.key & 0xFF) == 'S' || (e.key & 0xFF) == 's')
+                {
+                    /* The selector for saving gives the name of a file that need not exist yet (D461); nothing
+                     * is written, the name is only shown. */
+                    if(!sap_file_selector_save(h, "Save Windemo's Notes", "C:\\", "*.TXT", save_as, sizeof(save_as)))
+                        snprintf(save_as, sizeof(save_as), "(cancelled)");
+                }
 
                 redraw = true;
                 break;
