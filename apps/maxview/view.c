@@ -905,6 +905,13 @@ void view_windows_open(view *v)
         v->win[v->full].r = sap_desktop_rect(h);
     }
 
+    /* The keys are for the window shown as the active one, the top one: a group's, when there are any. */
+    if(v->nwin && v->active != v->zorder[v->nwin - 1])
+    {
+        v->active    = v->zorder[v->nwin - 1];
+        v->tree_side = false;
+    }
+
     view_draw(v);
 }
 
