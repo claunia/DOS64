@@ -14317,3 +14317,35 @@ drawing primitives following that reference; none of the bitmap data is embedded
 pattern-filled shape calls the dither-filled icons need (sap_draw_pattern_polygon, sap_draw_pattern_ellipse,
 sap_draw_pattern_round_box and sap_draw_round_box_outline), composed program-side from the host's
 primitives, so the host's function table is unchanged.
+
+### D465: Sapphire Paint's picture canvas and .IMG pictures, byte-compatible with GEM Paint
+
+2026-12-28. The second increment of Sapphire Paint (D462) is the picture canvas and the .IMG files. The codec
+lives in `apps/paint/img.c`, pure logic with no Sapphire dependency so the host tests exercise it directly:
+`pt_img_decode` reads GEM Paint's .IMG format — the eight big-endian header words (version, header size, planes,
+pattern size, pixel width and height in tenths of a millimetre, which carry the aspect ratio only, image width
+and height) and the per-row records (zero and 0xFF runs of 1 to 127, literal runs, pattern records and repeated
+rows, records never spanning a row, the planes interleaved per pixel line in R, G, B, I order) — and
+`pt_img_encode` writes the same format back. The format is as documented at
+https://www.seasip.info/Gem/ff_img.html and validated against every sample the original ships: each decodes to
+exactly its header's height in lines of exactly ceil(width/8) bytes, ending exactly at the file's end.
+
+Byte-compatibility is proven against the original itself, not only against the documentation: GEM Paint 2.01
+running in the MS-DOS 6.22 VM loaded a picture Sapphire Paint had saved and displayed it pixel-identical to the
+original's bytes, and its own writer, re-saving that file, produced output byte-identical to its re-save of the
+original's bytes. Mono pictures map a set bit to ink (colour index 15) and a clear bit to white, as GEM does.
+
+The program is multi-document as the original is: up to eight pictures, each in its own window with its own
+scroll position and dirty state, the windows cascaded. The canvas draws through the host's primitives,
+coalescing horizontal runs and clipping to the view inside its frame, with the window's scroll bars driving it
+(`sap_window_set_vscroll/hscroll`, `SAP_EVENT_SCROLLED`); the sixteen inks are the GEM VDI palette the original
+renders with, not Sapphire's named colours. File > New opens a white four-plane picture the size of the canvas
+view, not dirty — the original greys Save and Abandon on a fresh untitled picture, and so does Sapphire Paint.
+Open… goes through the host's file selector with the *.IMG filter; Save as… uses the program's own dialog,
+because the host's selector refuses paths that do not exist yet; Abandon reloads the file from disk.
+
+Two of the original's behaviours are recorded here as observations, not copied yet: its Save as writes the
+picture at the current view's size and converts mono pictures to four-plane with both pixel sizes 165, and its
+New picture is about 380x285 with the desktop's hatch around it rather than filling the canvas view — the Size
+Picture dialog increment will settle both. Typed file names are not codepage-converted (the SDK sysroot has no
+NLS conversion calls); ASCII names are identical in CP437 and UTF-8, so this only affects names with accents.

@@ -23,3 +23,7 @@ set(paint "${PROJECT_SOURCE_DIR}/apps/paint")
 # paint.srs's STRINGTABLE 1 against strings.h's PT_STR_* values, named in trailing comments on both sides.
 dos64_add_unit_test(paint_strings_tests SOURCES strings_tests.cpp)
 target_compile_definitions(paint_strings_tests PRIVATE PAINT_DIR="${paint}")
+
+# The .IMG codec's records, errors, golden bytes and round-trips (D465); img.c is pure logic. No
+# include directory: apps/paint's strings.h would shadow the system's string.h.
+dos64_add_unit_test(paint_img_tests SOURCES img_tests.cpp "${paint}/img.c")

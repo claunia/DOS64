@@ -16,9 +16,10 @@
 ; You should have received a copy of the GNU General Public License
 ; along with this program. If not, see <https://www.gnu.org/licenses/>.
 ;
-; paint.srs: PAINT.APP's resources. Every user-visible text is in STRINGTABLE 1; strings.h names
-; each id and strings.c loads the table once at start-up. Each entry's trailing comment names its
-; PT_STR_* constant, and the host test paint_strings_tests checks the two never drift apart.
+; paint.srs: PAINT.APP's resources. Every user-visible text is in STRINGTABLE 1 or in the DIALOG
+; resource below it; strings.h names each string id and strings.c loads the table once at start-up. Each
+; STRINGTABLE entry's trailing comment names its PT_STR_* constant, and the host test
+; paint_strings_tests checks the two never drift apart.
 ; The menu bar itself is built in code from these strings (main.c's menu tables), as CPANEL's is.
 
 LANGUAGE 0x0409
@@ -83,4 +84,22 @@ BEGIN
 56 "&OK" ; PT_STR_BTN_OK
 57 "NONE" ; PT_STR_PATTERN_NONE
 58 "TEXT" ; PT_STR_TOOL_TEXT
+59 "Open" ; PT_STR_OPEN_TITLE
+60 "Cannot open the file." ; PT_STR_CANNOT_OPEN
+61 "Cannot save the file." ; PT_STR_CANNOT_SAVE
+62 "Too many pictures open." ; PT_STR_TOO_MANY
+END
+
+; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it
+; cannot name a new one; this dialog of our own takes the file's full path in its field, which main.c
+; prefills with the picture's own path or a new name in the last directory. The field's maximum length,
+; 79, is the most sap_field's text holds. The buttons follow the project's dialogs: Cancel and OK,
+; right-aligned; a Help button comes with PAINT's own HELP topic.
+DIALOG 100
+BEGIN
+    BOX 0,0,403,101,"Save as"
+    TEXT 16,8,0,16,"File name:"
+    FIELD 16,26,371,20,79,SELECTABLE
+    BUTTON 235,64,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 315,64,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

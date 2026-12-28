@@ -98,6 +98,10 @@ extern "C"
         PT_STR_BTN_OK             = 56,
         PT_STR_PATTERN_NONE       = 57,
         PT_STR_TOOL_TEXT          = 58,
+        PT_STR_OPEN_TITLE         = 59,
+        PT_STR_CANNOT_OPEN        = 60,
+        PT_STR_CANNOT_SAVE        = 61,
+        PT_STR_TOO_MANY           = 62,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };
