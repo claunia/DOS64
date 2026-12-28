@@ -569,6 +569,11 @@ TEST(SapphireMenuBar, AtMiss)
 
 #include <vector>
 
+/** The colour a pattern fill puts at (x, y): the pattern is anchored to the surface, as sap_draw_pattern_fill()
+ *  draws it, so whether a pixel takes the foreground or the background depends on its position. */
+static sap_colour PatternAt(const sap_pattern &pattern, int x, int y, sap_colour foreground, sap_colour background)
+{ return pattern.rows[y & 7] & (0x80 >> (x & 7)) ? foreground : background; }
+
 /** A small RGBA surface for drawing tests. */
 struct DrawSurface
 {
@@ -996,22 +1001,30 @@ TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)
      *  5..21, the close box x 5..21, the size box x 44..60. */
     EXPECT_EQ(d.At(22, 5), d.theme.title_fg); /* The pattern meets the outline at the top. */
 
-    /* The title bar filled with the active title background, clear of the boxes. */
-    EXPECT_EQ(d.At(22, 10), d.theme.title_bg);
-    EXPECT_EQ(d.At(23, 10), d.theme.title_bg); /* Between the close box and the text. */
-    EXPECT_EQ(d.At(30, 21), d.theme.title_bg); /* Below the text, inside the bar. */
+    /* The title bar filled with the active title pattern in its two colours, clear of the boxes; x 22..23
+     *  lie between the close box and the title's paper box. */
+    auto title = [&](int x, int y)
+    { return PatternAt(d.theme.title_pattern, x, y, d.theme.title_fg, d.theme.title_bg); };
+    EXPECT_EQ(d.At(22, 10), title(22, 10));
+    EXPECT_EQ(d.At(23, 10), title(23, 10));
+    EXPECT_FALSE(title(22, 10) == title(23, 10)); /* Both colours of the pattern show. */
+
+    /* The title sits on a paper box as high as the bar (D428, D439): the text's 16 rows are 5..20, and the
+     *  box's paper shows on row 21 under them. */
+    EXPECT_EQ(d.At(30, 21), d.theme.paper);
 
     /* The close box's X and the size box's diagonal, in the text colour. */
     EXPECT_EQ(d.At(13, 13), d.theme.text); /* The X's centre. */
     EXPECT_EQ(d.At(16, 16), d.theme.text); /* One arm of the X. */
     EXPECT_EQ(d.At(57, 18), d.theme.text); /* The size diagonal's first pixel. */
 
-    /* The title text: 'A' is a filled 8x16 block in the test font, drawn in the title
-     *  foreground from x=24, and clipped to the 18 pixels between the boxes. */
-    EXPECT_EQ(d.At(24, 5), d.theme.title_fg);
-    EXPECT_EQ(d.At(41, 5), d.theme.title_fg); /* The last 'A', still inside the clip. */
-    EXPECT_EQ(d.At(42, 5), d.theme.title_bg); /* Clipped away, before the size box. */
-    EXPECT_EQ(d.At(43, 5), d.theme.title_bg); /* Clipped away, before the size box. */
+    /* The title text: 'A' is a filled 8x16 block in the test font, drawn in the theme's text colour, black
+     *  on the paper box whatever the theme (D428), and clipped with its box to the 18 pixels between the
+     *  boxes, x 24..41. */
+    EXPECT_EQ(d.At(24, 5), d.theme.text);
+    EXPECT_EQ(d.At(41, 5), d.theme.text); /* The last 'A', still inside the clip. */
+    EXPECT_EQ(d.At(42, 5), title(42, 5)); /* Clipped away: the bar's pattern, before the size box. */
+    EXPECT_EQ(d.At(43, 5), d.theme.text); /* The size box's outline, on the pixel left of it (D438). */
 
     /* The content area is left for the program. */
     EXPECT_EQ(d.At(30, 30), unset);
@@ -1036,10 +1049,12 @@ TEST(SapphireWindowDraw, InactiveTitleAndInfoLine)
     EXPECT_EQ(d.At(15, 10), d.theme.inactive_bg);
 
     /* The information line under the title bar: rows 25..40, clipped to the frame's interior so it cannot
-     *  paint over the bottom bezel (D435), its text 2 pixels into the strip, in the info colours. */
-    EXPECT_EQ(d.At(21, 30), d.theme.info_bg);
-    EXPECT_EQ(d.At(7, 25), d.theme.info_fg);  /* The 'A' block's first pixel. */
-    EXPECT_EQ(d.At(15, 25), d.theme.info_bg); /* Right of the glyph. */
+     *  paint over the bottom bezel (D435), filled with the info pattern, its text 2 pixels into the strip in
+     *  the theme's text colour. */
+    auto info = [&](int x, int y) { return PatternAt(d.theme.info_pattern, x, y, d.theme.info_fg, d.theme.info_bg); };
+    EXPECT_EQ(d.At(21, 30), info(21, 30));
+    EXPECT_EQ(d.At(7, 25), d.theme.text);  /* The 'A' block's first pixel. */
+    EXPECT_EQ(d.At(15, 25), info(15, 25)); /* Right of the glyph. */
 
     sap_window_destroy(w);
 }
@@ -1201,14 +1216,15 @@ TEST(SapphireWindowDraw, ScrollBarsDrawAtTheWindowsOwnPosition)
      *  The slider stands 2 pixels in from the track's sides, which are lines (D438). */
     EXPECT_EQ(at(78, 51), theme.face_bg);  /* The slider's face. */
     EXPECT_EQ(at(70, 51), theme.text);     /* The track's left line. */
-    EXPECT_EQ(at(71, 51), theme.track_bg); /* The track beside the slider. */
-    EXPECT_EQ(at(72, 51), theme.text);     /* The slider's outline. */
-    EXPECT_EQ(at(78, 56), theme.track_bg); /* The track below the slider. */
+    auto track = [&](int x, int y) { return PatternAt(theme.track_pattern, x, y, theme.track_fg, theme.track_bg); };
+    EXPECT_EQ(at(71, 51), track(71, 51)); /* The track's pattern beside the slider. */
+    EXPECT_EQ(at(72, 51), theme.text);    /* The slider's outline. */
+    EXPECT_EQ(at(78, 56), track(78, 56)); /* The track's pattern below the slider. */
 
     /* The content area is left for the program, and the title bar keeps its background where no bar is. */
     sap_colour unset = {0x55, 0x55, 0x55, 0x55};
     EXPECT_EQ(at(30, 40), unset);
-    EXPECT_EQ(at(70, 11), theme.title_bg);
+    EXPECT_EQ(at(70, 11), PatternAt(theme.title_pattern, 70, 11, theme.title_fg, theme.title_bg));
 
     sap_window_destroy(w);
 }
