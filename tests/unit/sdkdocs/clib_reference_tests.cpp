@@ -49,6 +49,10 @@ std::string read(const std::filesystem::path &path)
     return text.str();
 }
 
+/** The entry points that only the SDK's start-up code calls: no public header declares them, so programs never call
+ *  them and the book has no entry for them. dos64_app_init() fills the program's properties for crt1 and sapcrt1. */
+const std::set<std::string> startup = {"dos64_app_init"};
+
 std::set<std::string> entry_points()
 {
     static const std::regex entry(R"(^\s*libc\.src\.[\w.]*\.(\w+)\s*$)");
@@ -57,7 +61,8 @@ std::set<std::string> entry_points()
     std::smatch             match;
 
     for(std::string line; std::getline(lines, line);)
-        if(std::regex_match(line, match, entry) && match[1].str().rfind("__", 0) != 0) names.insert(match[1]);
+        if(std::regex_match(line, match, entry) && match[1].str().rfind("__", 0) != 0 && !startup.count(match[1]))
+            names.insert(match[1]);
 
     return names;
 }
