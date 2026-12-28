@@ -3168,7 +3168,7 @@ into.
       background changed between draw and erase the comparison fails and the inverted pixel is left
       behind: a ghost coloured by the background. Masks: arrow_masks, hand_masks, forbidden_masks,
       stop_masks (host.c).
-- [ ] Closing the calculator has given an exception: page fault at 10115f2cf (error 6, address
+- [x] Closing the calculator has given an exception: page fault at 10115f2cf (error 6, address
       1015cf010) in MAXVIEW.APP, offset 1e2cf
       Details: verified by objdump on the staged MAXVIEW.APP (PE32+): offset 0x1e2cf lies inside
       llvm-libc's memcpy (symbol at 0x14001e0b0); the faulting instruction is the SSE store
@@ -3176,6 +3176,10 @@ into.
       not-present page at 0x1015cf010 — a wild destination pointer; load base 0x101400000. The caller is
       not identified (no stack trace, no line info); needs the kernel's exception dump with a stack
       trace to name the close path that memcpy's with a bad destination.
+      Fixed: closing it repaints every window, and MAXVIEW drew the labels of a window with no content, a
+      minimized one, cut to 0 characters: the copy's length wrapped and ran over its heap. Minimizing a
+      MAXVIEW window crashed the same way. MAXVIEW draws nothing in a window with no content, and cutting a
+      name to 0 characters gives an empty one.
 - [x] A scrollbar cannot be dragged
       Details: sap_window_part_at (lib/sapphire/src/window.c) returns SAP_PART_VSLIDER/HSLIDER only
       within the slider thumb's span on the track; before/after the thumb it returns PAGE_UP/PAGE_DOWN/

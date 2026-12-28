@@ -297,13 +297,22 @@ static void pane_areas(view *v, int i, sap_rect *tree, sap_rect *contents)
     }
 }
 
+/** Whether @p w has no room for its panes: a minimized window, whose icon the host draws, has none. It gets what
+ *  it shows when it is restored. */
+static bool no_content(const view *v, const view_window *w)
+{
+    sap_rect c = sap_window_content(v->u->g->h, w->sw);
+
+    return c.w <= 0 || c.h <= 0;
+}
+
 /** Gives the host's window of @p i what its panes show: the title, the information line and the scroll
  *  bars of the focused pane. The host repaints only what changed (D253). */
 static void sync_window(view *v, int i)
 {
     view_window *w = &v->win[i];
 
-    if(!w->sw) return;
+    if(!w->sw || no_content(v, w)) return;
 
     sap_handle *h = v->u->g->h;
     char        title[VIEW_PATH + 32], info[128];
@@ -496,23 +505,6 @@ static const char *drive_label(drive_kind k)
     return MV_STR(ids[k]);
 }
 
-/** A name cut to @p chars characters, its end marked with ~ when cut. */
-static size_t cut(const char *name, size_t chars, char *out)
-{
-    size_t n = strlen(name);
-
-    if(n <= chars)
-    {
-        memcpy(out, name, n + 1);
-        return n;
-    }
-
-    memcpy(out, name, chars - 1);
-    out[chars - 1] = '~';
-    out[chars]     = '\0';
-    return chars;
-}
-
 static void format_date(uint32_t when, char *out, size_t size)
 {
     static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -556,7 +548,7 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
 
             if(name_w < 8) name_w = 8;
 
-            cut(it->shown, (size_t)name_w, label);
+            items_cut(it->shown, (size_t)name_w, label);
 
             if(it->kind == ITEM_FOLDER || it->kind == ITEM_NEW_FOLDER || it->kind == ITEM_DRIVE)
                 snprintf(size, sizeof(size), "%s", it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : "");
@@ -584,7 +576,7 @@ static void draw_contents(view *v, sap_rect area, view_window *w, bool frame)
             draw_item_icon(v, it, x, y, it->selected);
 
             const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->shown;
-            size_t      n    = cut(name, (size_t)(cell.w / 8), label);
+            size_t      n    = items_cut(name, (size_t)(cell.w / 8), label);
             int         label_w = 0;
             sap_draw_text_measure(sh, NULL, label, n, &label_w, NULL);
             int         lx   = cell.x + (cell.w - label_w) / 2;
@@ -638,7 +630,7 @@ static void draw_group_contents(view *v, sap_rect area, view_window *w, bool fra
         draw_shortcut_icon(v, g->shortcut[i].command, x, y);
 
         char   label[SHORTCUT_LABEL];
-        size_t n = cut(g->shortcut[i].label, (size_t)(cell.w / 8), label);
+        size_t n = items_cut(g->shortcut[i].label, (size_t)(cell.w / 8), label);
         int    label_w = 0;
 
         sap_draw_text_measure(sh, NULL, label, n, &label_w, NULL);
@@ -754,7 +746,7 @@ static void draw_window(view *v, int i)
     sap_handle  *h = v->u->g->h;
     sap_rect     tree, contents;
 
-    if(!w->sw) return;
+    if(!w->sw || no_content(v, w)) return;
 
     /* The host draws the desktop and the frame; the program draws only the panes' contents, clipped to
      * the window's content area (D253). */

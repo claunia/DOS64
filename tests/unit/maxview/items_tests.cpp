@@ -52,6 +52,24 @@ TEST(MaxviewItems, ProgramsAreApplications)
     EXPECT_EQ(items_kind_of("Calc.Acc", 0x20), ITEM_APPLICATION);
 }
 
+TEST(MaxviewItems, CutNames)
+{
+    char out[16];
+
+    EXPECT_EQ(items_cut("README", 6, out), 6u);
+    EXPECT_STREQ(out, "README");
+    EXPECT_EQ(items_cut("README", 4, out), 4u);
+    EXPECT_STREQ(out, "REA~");
+    EXPECT_EQ(items_cut("README", 1, out), 1u);
+    EXPECT_STREQ(out, "~");
+
+    // A window with no content, as a minimized one, has cells with no room.
+    out[1] = 'x';
+    EXPECT_EQ(items_cut("README", 0, out), 0u);
+    EXPECT_STREQ(out, "");
+    EXPECT_EQ(out[1], 'x');
+}
+
 TEST(MaxviewItems, DocumentsAndFolders)
 {
     EXPECT_EQ(items_kind_of("CONFIG.SYS", 0x20), ITEM_DOCUMENT);

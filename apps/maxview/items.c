@@ -68,6 +68,26 @@ const char *items_type(const char *name)
     return dot && dot != name ? dot + 1 : "";
 }
 
+size_t items_cut(const char *name, size_t chars, char *out)
+{
+    size_t n = strlen(name);
+
+    if(n <= chars)
+    {
+        memcpy(out, name, n + 1);
+        return n;
+    }
+
+    if(chars)
+    {
+        memcpy(out, name, chars - 1);
+        out[chars - 1] = '~';
+    }
+
+    out[chars] = '\0';
+    return chars;
+}
+
 static int compare_ci(const char *a, const char *b)
 {
     for(;; a++, b++)

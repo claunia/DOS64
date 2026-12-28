@@ -91,6 +91,10 @@ extern "C"
     /** The type of a name: what follows its last dot, or "". */
     const char *items_type(const char *name);
 
+    /** Writes @p name to @p out, of @p chars + 1 bytes at least, cut to @p chars characters with ~ at its end when it
+     *  is longer. Returns its length; with no room, 0 characters, it is empty. */
+    size_t items_cut(const char *name, size_t chars, char *out);
+
     /** Whether @p name is a Sapphire program: a .APP or .ACC file, which SAPPHIRE runs as its own coroutine,
      *  beside the caller, instead of COMMAND.COM running it (D343). */
     bool items_sapphire_program(const char *name);
