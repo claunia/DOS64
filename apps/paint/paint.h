@@ -98,15 +98,15 @@ extern "C"
     /* The tools of the palette, in their grid order, as GEM Paint 2.01 shows them. */
     enum
     {
-        PT_TOOL_SPRAY,     /* the spray gun on its stand */
-        PT_TOOL_MARQUEE,   /* the dashed rectangle: select an area */
+        PT_TOOL_MICROSCOPE, /* the microscope: magnify */
+        PT_TOOL_MARQUEE,   /* the dotted rectangle: select an area */
         PT_TOOL_TEXT,
-        PT_TOOL_PENCIL,    /* the pencil, point down */
-        PT_TOOL_PEN,       /* the brush, bristles down */
-        PT_TOOL_LINE,
-        PT_TOOL_FILL,      /* the paint bucket, tipping */
-        PT_TOOL_SPRAYCAN,  /* the airbrush */
-        PT_TOOL_ROLLER,    /* the paint roller and its tray */
+        PT_TOOL_PENCIL,    /* the pencil */
+        PT_TOOL_ERASER,    /* the gum on the back of a pencil */
+        PT_TOOL_LINE,      /* the slash line */
+        PT_TOOL_BRUSH,     /* the brush pressed against a surface */
+        PT_TOOL_AIRBRUSH,  /* the airbrush */
+        PT_TOOL_FAUCET,    /* the faucet, open, water running: fill */
         PT_TOOL_RECT,      /* the dither-filled rectangle */
         PT_TOOL_ROUND_RECT,
         PT_TOOL_POLYGON,   /* the right triangle */

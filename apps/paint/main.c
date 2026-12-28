@@ -229,7 +229,7 @@ static void build_menu(sap_handle *h)
 /* ----- The panels' state. */
 
 static sap_surface *the_screen;
-static int          selected_tool    = PT_TOOL_FILL; /* GEM Paint opens with the bucket selected */
+static int          selected_tool    = PT_TOOL_BRUSH; /* GEM Paint opens with the brush selected */
 static int          selected_ink     = 15;           /* black */
 static int          selected_pattern = -1;           /* none: a black preview and the name NONE */
 static int          line_width       = 1;
@@ -471,20 +471,22 @@ static void draw_tool_glyph(sap_handle *h, int tool, sap_rect cell)
 
     switch(tool)
     {
-        case PT_TOOL_SPRAY: /* the spray gun on its stand */
-            sap_draw_hline(h, the_screen, gx + 5, gy + 1, 7, ink);  /* the T handle */
-            sap_draw_vline(h, the_screen, gx + 8, gy + 2, 2, ink);
-            sap_draw_fill(h, the_screen, (sap_rect){gx + 6, gy + 4, 5, 7}, ink);  /* the body */
-            sap_draw_hline(h, the_screen, gx + 11, gy + 4, 5, ink); /* the arm */
-            sap_draw_line(h, the_screen, gx + 16, gy + 5, gx + 18, gy + 8, ink);
-            sap_draw_line(h, the_screen, gx + 17, gy + 5, gx + 19, gy + 8, ink);
-            sap_draw_vline(h, the_screen, gx + 18, gy + 8, 4, ink); /* the nozzle */
-            sap_draw_vline(h, the_screen, gx + 19, gy + 8, 4, ink);
-            sap_draw_hline(h, the_screen, gx + 3, gy + 11, 11, ink); /* the shelf */
-            sap_draw_hline(h, the_screen, gx + 2, gy + 15, 20, ink); /* the base */
-            sap_draw_hline(h, the_screen, gx + 1, gy + 16, 4, ink);  /* its feet */
-            sap_draw_hline(h, the_screen, gx + 19, gy + 16, 4, ink);
-            sap_draw_pixel(h, the_screen, gx + 17, gy + 13, ink);    /* the spray */
+        case PT_TOOL_MICROSCOPE: /* the microscope: eyepiece, tube, arm, stage, base */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 8, gy + 1, 6, 2}, ink);  /* the eyepiece */
+            sap_draw_vline(h, the_screen, gx + 9, gy + 3, 7, ink);                /* the tube, hollow */
+            sap_draw_vline(h, the_screen, gx + 12, gy + 3, 7, ink);
+            sap_draw_hline(h, the_screen, gx + 8, gy + 5, 6, ink);                /* its lens ring */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 10, gy + 10, 2, 2}, ink); /* the objective */
+            sap_draw_hline(h, the_screen, gx + 13, gy + 3, 4, ink);                /* the arm */
+            sap_draw_line(h, the_screen, gx + 17, gy + 4, gx + 19, gy + 8, ink);
+            sap_draw_line(h, the_screen, gx + 19, gy + 8, gx + 20, gy + 15, ink);
+            sap_draw_line(h, the_screen, gx + 18, gy + 4, gx + 20, gy + 8, ink);
+            sap_draw_line(h, the_screen, gx + 20, gy + 8, gx + 21, gy + 15, ink);
+            sap_draw_hline(h, the_screen, gx + 4, gy + 12, 16, ink);               /* the stage */
+            sap_draw_hline(h, the_screen, gx + 4, gy + 13, 16, ink);
+            sap_draw_hline(h, the_screen, gx + 3, gy + 15, 18, ink);               /* the base */
+            sap_draw_hline(h, the_screen, gx + 1, gy + 16, 5, ink);                /* its feet */
+            sap_draw_hline(h, the_screen, gx + 18, gy + 16, 5, ink);
             break;
 
         case PT_TOOL_MARQUEE: /* the dashed selection rectangle */
@@ -508,23 +510,32 @@ static void draw_tool_glyph(sap_handle *h, int tool, sap_rect cell)
             }
             break;
 
-        case PT_TOOL_PEN: /* the brush, bristles down */
-            sap_draw_pattern_fill(h, the_screen, (sap_rect){gx + 8, gy + 1, 6, 5}, &SAP_PATTERN_HALF, ink,
+        case PT_TOOL_ERASER: /* the gum on the back of a pencil, the pencil pointing down */
+            /* the rubber, checkered */
+            sap_draw_pattern_fill(h, the_screen, (sap_rect){gx + 8, gy + 1, 6, 4}, &SAP_PATTERN_HALF, ink,
                                   theme->paper);
-            sap_draw_frame(h, the_screen, (sap_rect){gx + 8, gy + 1, 6, 5}, 1, ink);
-            sap_draw_frame(h, the_screen, (sap_rect){gx + 6, gy + 6, 12, 5}, 1, ink); /* the ferrule */
-            sap_draw_pixel(h, the_screen, gx + 9, gy + 8, ink);                       /* its rivets */
-            sap_draw_pixel(h, the_screen, gx + 12, gy + 8, ink);
-            sap_draw_pixel(h, the_screen, gx + 15, gy + 8, ink);
+            sap_draw_frame(h, the_screen, (sap_rect){gx + 8, gy + 1, 6, 4}, 1, ink);
+            /* the ferrule: solid bands with crimp ticks between */
+            sap_draw_hline(h, the_screen, gx + 7, gy + 5, 9, ink);
+            sap_draw_hline(h, the_screen, gx + 7, gy + 8, 9, ink);
+            sap_draw_vline(h, the_screen, gx + 7, gy + 6, 2, ink);
+            sap_draw_vline(h, the_screen, gx + 15, gy + 6, 2, ink);
+            sap_draw_vline(h, the_screen, gx + 10, gy + 6, 2, ink); /* the crimps */
+            sap_draw_vline(h, the_screen, gx + 12, gy + 6, 2, ink);
+            sap_draw_vline(h, the_screen, gx + 14, gy + 6, 2, ink);
+            /* the body, checkered, tapering to the tip */
             {
-                sap_point bristles[5] = {{gx + 7, gy + 11},
-                                         {gx + 17, gy + 11},
-                                         {gx + 16, gy + 17},
-                                         {gx + 8, gy + 17},
-                                         {gx + 7, gy + 11}};
-                sap_draw_pattern_polygon(h, the_screen, bristles, 4, &SAP_PATTERN_HALF, ink, theme->paper);
-                sap_draw_polyline(h, the_screen, bristles, 5, ink);
+                sap_point body[6] = {{gx + 8, gy + 9},
+                                     {gx + 15, gy + 9},
+                                     {gx + 15, gy + 13},
+                                     {gx + 13, gy + 16},
+                                     {gx + 11, gy + 17},
+                                     {gx + 8, gy + 9}};
+                sap_draw_pattern_polygon(h, the_screen, body, 5, &SAP_PATTERN_HALF, ink, theme->paper);
+                sap_draw_polyline(h, the_screen, body, 6, ink);
             }
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 11, gy + 17, 2, 2}, ink); /* the tip */
+            sap_draw_vline(h, the_screen, gx + 17, gy + 1, 4, ink);                 /* the dark edge */
             break;
 
         case PT_TOOL_LINE: /* the line, three pixels thick */
@@ -533,54 +544,74 @@ static void draw_tool_glyph(sap_handle *h, int tool, sap_rect cell)
             sap_draw_line(h, the_screen, gx + 5, gy + 17, gx + 20, gy + 2, ink);
             break;
 
-        case PT_TOOL_FILL: /* the bucket, tipped, pouring to the right */
+        case PT_TOOL_BRUSH: /* the brush pressed against a surface */
+            /* the handle, with the bar beside it */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 5, gy + 1, 7, 5}, ink);
+            sap_draw_pixel(h, the_screen, gx + 12, gy + 1, theme->paper); /* its notch */
+            sap_draw_pixel(h, the_screen, gx + 12, gy + 2, theme->paper);
+            sap_draw_vline(h, the_screen, gx + 14, gy + 1, 4, ink);
+            /* the ferrule */
+            sap_draw_vline(h, the_screen, gx + 6, gy + 6, 3, ink);
+            sap_draw_vline(h, the_screen, gx + 13, gy + 6, 3, ink);
+            sap_draw_hline(h, the_screen, gx + 6, gy + 9, 8, ink);
+            /* the bristles, checkered, descending to the right */
             {
-                sap_point body[4]   = {{gx + 4, gy + 2}, {gx + 11, gy + 1}, {gx + 13, gy + 5}, {gx + 6, gy + 7}};
-                sap_point handle[4] = {{gx + 5, gy + 2}, {gx + 6, gy + 0}, {gx + 10, gy + 0}, {gx + 11, gy + 1}};
-                sap_point bottom[4] = {{gx + 6, gy + 7}, {gx + 8, gy + 9}, {gx + 11, gy + 9}, {gx + 13, gy + 5}};
-
-                sap_draw_polygon(h, the_screen, body, 4, ink);
-                sap_draw_polyline(h, the_screen, handle, 4, ink);
-                sap_draw_polyline(h, the_screen, bottom, 4, ink);
+                sap_point bristles[5] = {{gx + 7, gy + 10},
+                                         {gx + 13, gy + 10},
+                                         {gx + 15, gy + 16},
+                                         {gx + 9, gy + 16},
+                                         {gx + 7, gy + 10}};
+                sap_draw_pattern_polygon(h, the_screen, bristles, 4, &SAP_PATTERN_HALF, ink, theme->paper);
+                sap_draw_polyline(h, the_screen, bristles, 5, ink);
             }
-            sap_draw_line(h, the_screen, gx + 13, gy + 5, gx + 14, gy + 9, ink);   /* the pour */
-            sap_draw_line(h, the_screen, gx + 15, gy + 10, gx + 16, gy + 14, ink);
-            sap_draw_pixel(h, the_screen, gx + 14, gy + 12, ink);
-            sap_draw_hline(h, the_screen, gx + 10, gy + 16, 12, ink);              /* the splash */
-            sap_draw_pixel(h, the_screen, gx + 18, gy + 15, ink);
+            /* the surface, with a blob of paint on it */
+            sap_draw_hline(h, the_screen, gx + 11, gy + 17, 12, ink);
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 21, gy + 16, 2, 2}, ink);
             break;
 
-        case PT_TOOL_SPRAYCAN: /* the airbrush */
-            sap_draw_pixel(h, the_screen, gx + 1, gy + 4, ink); /* the spray */
+        case PT_TOOL_AIRBRUSH: /* the airbrush, spraying to the left */
+            /* the spray from the nozzle */
+            sap_draw_pixel(h, the_screen, gx + 1, gy + 3, ink);
             sap_draw_pixel(h, the_screen, gx + 3, gy + 2, ink);
-            sap_draw_pixel(h, the_screen, gx + 2, gy + 6, ink);
-            sap_draw_pixel(h, the_screen, gx + 4, gy + 5, ink);
-            sap_draw_fill(h, the_screen, (sap_rect){gx + 5, gy + 4, 9, 2}, ink);  /* the arm */
-            sap_draw_hline(h, the_screen, gx + 5, gy + 7, 7, ink);
-            sap_draw_vline(h, the_screen, gx + 5, gy + 3, 1, ink);                /* the nozzle */
-            sap_draw_vline(h, the_screen, gx + 11, gy + 1, 3, ink);               /* the handle */
-            sap_draw_hline(h, the_screen, gx + 9, gy + 1, 5, ink);
-            sap_draw_round_box_outline(h, the_screen, (sap_rect){gx + 5, gy + 9, 10, 7}, 2, ink); /* the can */
-            sap_draw_hline(h, the_screen, gx + 5, gy + 12, 10, ink);                            /* its label */
-            sap_draw_hline(h, the_screen, gx + 4, gy + 17, 14, ink);                            /* the base */
+            sap_draw_pixel(h, the_screen, gx + 2, gy + 5, ink);
+            sap_draw_pixel(h, the_screen, gx + 4, gy + 4, ink);
+            sap_draw_pixel(h, the_screen, gx + 0, gy + 6, ink);
+            /* the body, horizontal, its nozzle at the left */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 6, gy + 4, 13, 2}, ink);
+            sap_draw_pixel(h, the_screen, gx + 5, gy + 5, ink);                 /* the nozzle tip */
+            /* the trigger button on top */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 14, gy + 2, 3, 2}, ink);
+            /* the paint cup below the body, its label checkered */
+            sap_draw_round_box_outline(h, the_screen, (sap_rect){gx + 6, gy + 8, 11, 9}, 3, ink);
+            sap_draw_pattern_fill(h, the_screen, (sap_rect){gx + 8, gy + 11, 7, 4}, &SAP_PATTERN_HALF, ink,
+                                  theme->paper);
+            /* the air hose, curving down at the right */
+            sap_draw_line(h, the_screen, gx + 19, gy + 6, gx + 21, gy + 9, ink);
+            sap_draw_line(h, the_screen, gx + 21, gy + 9, gx + 21, gy + 14, ink);
+            sap_draw_line(h, the_screen, gx + 21, gy + 14, gx + 19, gy + 17, ink);
+            /* the base */
+            sap_draw_hline(h, the_screen, gx + 6, gy + 18, 17, ink);
             break;
 
-        case PT_TOOL_ROLLER: /* the roller and its tray */
-            sap_draw_hline(h, the_screen, gx + 9, gy + 1, 6, ink);  /* the T handle */
-            sap_draw_vline(h, the_screen, gx + 11, gy + 2, 2, ink);
-            sap_draw_fill(h, the_screen, (sap_rect){gx + 4, gy + 4, 17, 2}, ink);  /* the roller */
-            sap_draw_vline(h, the_screen, gx + 4, gy + 6, 6, ink);                 /* the frame */
-            sap_draw_line(h, the_screen, gx + 4, gy + 12, gx + 2, gy + 14, ink);
+        case PT_TOOL_FAUCET: /* the faucet, side view, open, water running */
+            /* the lever handle */
+            sap_draw_hline(h, the_screen, gx + 12, gy + 2, 8, ink);
+            sap_draw_line(h, the_screen, gx + 12, gy + 2, gx + 11, gy + 3, ink);
+            sap_draw_line(h, the_screen, gx + 19, gy + 2, gx + 20, gy + 3, ink);
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 15, gy + 3, 2, 1}, ink); /* the stem */
+            /* the body, with its mounting flange */
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 14, gy + 4, 4, 10}, ink);
+            sap_draw_fill(h, the_screen, (sap_rect){gx + 12, gy + 14, 8, 2}, ink);
+            /* the spout: a pipe from the body, curving down at its end */
             {
-                sap_point tray[5] = {{gx + 2, gy + 15},
-                                     {gx + 19, gy + 15},
-                                     {gx + 21, gy + 18},
-                                     {gx + 0, gy + 18},
-                                     {gx + 2, gy + 15}};
-                sap_draw_polyline(h, the_screen, tray, 5, ink);
+                sap_point spout[8] = {{gx + 14, gy + 6}, {gx + 6, gy + 6}, {gx + 3, gy + 9}, {gx + 3, gy + 12},
+                                      {gx + 5, gy + 12}, {gx + 5, gy + 10}, {gx + 7, gy + 8}, {gx + 14, gy + 8}};
+                sap_draw_polygon(h, the_screen, spout, 8, ink);
             }
-            for(int i = 0; i < 6; i++) /* the paint in the tray */
-                sap_draw_pixel(h, the_screen, gx + 4 + i * 3, gy + 16 + (i & 1), ink);
+            /* the water running from the spout */
+            sap_draw_vline(h, the_screen, gx + 4, gy + 13, 3, ink);
+            sap_draw_pixel(h, the_screen, gx + 4, gy + 17, ink);
+            sap_draw_pixel(h, the_screen, gx + 5, gy + 19, ink);
             break;
 
         case PT_TOOL_RECT:
