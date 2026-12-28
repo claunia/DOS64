@@ -1962,36 +1962,7 @@ static bool menu_event(host_program *p, const sap_event *e)
         sap_object *pulldown = sap_menu_bar_pulldown(tree, p->open_menu);
         if(!pulldown) return true;
 
-        int item_index = -1;
-        int idx = 0;
-        int iy = p->default_font.height + 1 + 2;
-
-        sap_rect title_r = sap_menu_title_rect(&p->default_font, tree, p->open_menu, sap_w);
-        int px = title_r.x;
-
-        int pw = 0;
-        for(sap_object *item = pulldown->child; item; item = item->next)
-        {
-            int iw = item->text ? sap_label_width(&p->default_font, item->text) + 24 : 0;
-            if(iw > pw) pw = iw;
-        }
-        if(pw < 64) pw = 64;
-        if(px + pw > sap_w) px = sap_w - pw;
-
-        for(sap_object *item = pulldown->child; item; item = item->next, idx++)
-        {
-            int ih = item->h > 0 ? item->h : p->default_font.height;
-
-            if(e->x >= px + 1 && e->x < px + pw - 1 && e->y >= iy && e->y < iy + ih)
-            {
-                if(!(item->flags & SAP_OBJ_FLAG_SEPARATOR) &&
-                   !(item->state & SAP_OBJ_STATE_DISABLED) && item->text)
-                    item_index = idx;
-                break;
-            }
-
-            iy += ih;
-        }
+        int item_index = sap_menu_pulldown_at(&p->default_font, tree, p->open_menu, sap_w, e->x, e->y);
 
         if(is_press) p->menu_pressed = true;
 

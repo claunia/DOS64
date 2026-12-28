@@ -154,6 +154,10 @@ extern "C"
     /** The rectangle an open pull-down menu covers, in Sapphire pixels; empty when the title has none. */
     sap_rect sap_menu_pulldown_rect(const sap_font *font, sap_object *bar, int index, int width);
 
+    /** The item of the @p index th title's open pull-down menu that is drawn at @p x, @p y, or -1: outside the
+     *  menu, and on separators and disabled items, which cannot be chosen. */
+    int sap_menu_pulldown_at(const sap_font *font, sap_object *bar, int index, int width, int x, int y);
+
     /** Draws a window's frame: title bar, close and size boxes, borders, scroll bars and information line.
      *  @p active says whether the window is the top one (its title is highlighted). The content area is left
      *  for the program to draw (D402). Declared here, beside the theme, which it needs. */

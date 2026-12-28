@@ -811,6 +811,30 @@ sap_rect sap_menu_pulldown_rect(const sap_font *font, sap_object *bar, int index
     return (sap_rect){x, menu_height(font) - 1, w, h};
 }
 
+int sap_menu_pulldown_at(const sap_font *font, sap_object *bar, int index, int width, int x, int y)
+{
+    sap_rect    r        = sap_menu_pulldown_rect(font, bar, index, width);
+    sap_object *pulldown = sap_menu_bar_pulldown(bar, index);
+
+    if(!pulldown || x < r.x + 1 || x >= r.x + r.w - 1) return -1;
+
+    int iy = r.y + 2, i = 0;
+
+    for(sap_object *item = pulldown->child; item; item = item->next, i++)
+    {
+        int ih = menu_item_height(font, item);
+
+        if(y >= iy && y < iy + ih)
+            return item->text && !(item->flags & SAP_OBJ_FLAG_SEPARATOR) && !(item->state & SAP_OBJ_STATE_DISABLED)
+                       ? i
+                       : -1;
+
+        iy += ih;
+    }
+
+    return -1;
+}
+
 void sap_menu_pulldown_draw(sap_surface *s, const sap_font *font, const sap_theme *theme,
                             sap_object *bar, int index, int width, int selected)
 {

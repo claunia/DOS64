@@ -927,6 +927,44 @@ TEST(SapphireMenuPulldownRect, DefaultItemHeightKeepsRoomForTheUnderline)
     EXPECT_EQ(r.h, 4 + 16 + 2); /* The box's padding plus one default-height item. */
 }
 
+TEST(SapphireMenuPulldownAt, FindsTheItemsWhereTheyAreDrawn)
+{
+    DrawSurface t;
+    TestMenuBar m;
+    sap_object  items[4] = {};
+
+    /* An item, a separator, a disabled item and another item, all of the default height. */
+    for(int i = 0; i < 4; i++)
+    {
+        items[i].kind = SAP_OBJ_TEXT;
+        items[i].text = i == 1 ? nullptr : "Item";
+        items[i].next = i < 3 ? &items[i + 1] : nullptr;
+    }
+
+    items[1].flags = SAP_OBJ_FLAG_SEPARATOR;
+    items[2].state = SAP_OBJ_STATE_DISABLED;
+    m.pull1.child  = &items[0];
+    m.pull1.last   = &items[3];
+
+    const sap_font *f = &t.tf.font;
+    sap_rect        r = sap_menu_pulldown_rect(f, &m.root, 0, 640);
+    const int       h = f->height + 2, x = r.x + r.w / 2;
+
+    ASSERT_EQ(r.h, 4 + 4 * h);
+
+    const int expected[4] = {0, -1, -1, 3};
+
+    for(int i = 0; i < 4; i++)
+        for(int y = r.y + 2 + i * h; y < r.y + 2 + (i + 1) * h; y++)
+            EXPECT_EQ(sap_menu_pulldown_at(f, &m.root, 0, 640, x, y), expected[i]) << "row " << y;
+
+    /* Outside the items: the border and its padding, and beside the menu. */
+    EXPECT_EQ(sap_menu_pulldown_at(f, &m.root, 0, 640, x, r.y + 1), -1);
+    EXPECT_EQ(sap_menu_pulldown_at(f, &m.root, 0, 640, x, r.y + r.h - 2), -1);
+    EXPECT_EQ(sap_menu_pulldown_at(f, &m.root, 0, 640, r.x, r.y + 4), -1);
+    EXPECT_EQ(sap_menu_pulldown_at(f, &m.root, 0, 640, r.x + r.w - 1, r.y + 4), -1);
+}
+
 /* ----- Window frame drawing (D402). */
 
 TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)

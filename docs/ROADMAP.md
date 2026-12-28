@@ -3208,7 +3208,7 @@ into.
       text buf_put. build_menu_data and the stringtable writer already recompute payload.data and are
       safe.
       Fixed: SRSC finds the record again after adding its text, which may move the payload.
-- [ ] Mouse clicks on pull-down menu items hit the wrong item, a separator or nothing: the host's
+- [x] Mouse clicks on pull-down menu items hit the wrong item, a separator or nothing: the host's
       hit-test geometry does not match the draw
       Details: root cause found — commit bd15d9dc (D427, the mnemonic underline row) grew the draw-side
       metrics in lib/sapphire/src/control.c (menu bar line height +2 -> +5, pull-down item height
@@ -3222,7 +3222,9 @@ into.
       testing never showed it. Fix: make the hit-test use the same geometry as the draw
       (sap_menu_pulldown_rect and menu_item_height). Symptoms recorded separately below: MAXVIEW's
       Information and File -> Exit to DOS.
-- [ ] MAXVIEW's Information is not showing the about dialog
+      Fixed: sap_menu_pulldown_at, beside the drawing code, finds the item with the geometry that draws it,
+      and the host uses it.
+- [x] MAXVIEW's Information is not showing the about dialog
       Details: symptom of the pull-down hit-test drift above. Information is item index 0 of the MAXVIEW
       menu: drawn at rows 14-23, hit-tested at rows 11-18 (default font height 8); the bottom half of the
       drawn item, including its centre, falls in the separator's hit span (rows 19-26), so those clicks
@@ -3230,7 +3232,8 @@ into.
       fine (value 31 = CMD_INFORMATION; dispatch_command's case calls information(), which loads DIALOG
       105). Once the pick fires, also check the dialog itself: srsc's build_dialog_data corruption (the
       diamond Cancel entry) can corrupt any dialog's records depending on the build.
-- [ ] File -> Exit to DOS is doing nothing
+      Fixed: with the pull-down menus' hit test and SRSC's dialog texts.
+- [x] File -> Exit to DOS is doing nothing
       Details: symptom of the pull-down hit-test drift above. Exit is item index 12 of the File
       pull-down: drawn at rows 134-143, hit-tested at rows 107-114 (default font height 8) — every click
       on the drawn item lands beyond the last hit span, item_index stays -1, the press closes the menu
@@ -3239,6 +3242,7 @@ into.
       build_menu_data stores it; sap_resource_menu_parse sets item->value from it; host menu_pick queues
       item->value; main.c dispatches SAP_EVENT_MENU to dispatch_command, whose CMD_EXIT case returns
       false and ends the loop. The failure is purely that the pick never fires.
+      Fixed: with the pull-down menus' hit test.
 
 ## Backlog
 
