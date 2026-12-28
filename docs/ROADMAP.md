@@ -2770,11 +2770,26 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       at first start
 - [x] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
-- [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
-      needed written down for the next ones. If GEM Paint's and GEM Write's sources are not found, they are recreated
-      instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
-      learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
-      translated or copied; their own HELP topics, and the same proof of Sapphire
+- [ ] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
+      nowhere to be found, so it is recreated from watching the original run in the MS-DOS 6.22 VM and from its
+      decompilation read only to learn what it does, as the clean room rule has the MS-DOS sources read (AGENTS.md),
+      its code never translated or copied; the interface as similar as possible, full compatibility with its
+      binaries (the .IMG pictures and .PAT patterns) and the same image processing algorithms as observed; its own
+      HELP topic, and what the recreation needed written down for the next ones, GEM Write recreated the same way as
+      64 Write:
+      - [x] The interface (D462): the window, the menu bar as GEM Paint 2.01 shows it with the items the original
+            greys out greyed out, and the panels — the tool palette with the selected tool inverted, the sixteen
+            inks in the original's grid order on a black band, the width slider with its scale, handle, width
+            stroke and readout, and the right panel with the pattern preview, its name and the twenty-one patterns
+            on a black band — on the one-pixel checker of GEM's desktop, with their selections working
+      - [x] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
+            four-plane, through the file selector, each picture in its own document window as the original has
+      - [ ] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
+            selection, and the text tool with the Typeface and Typestyle menus
+      - [ ] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
+            and the Edit Pattern dialog
+      - [ ] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
+      - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
@@ -2784,7 +2799,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and is
 an `.APP` that runs in SAPPHIRE, started from MAXVIEW and with `SAPPHIRE NAME.APP`, and that the loader refuses when
 anything else starts it; two programs and an accessory share the screen, each redrawing its windows as they are moved
-over each other; the ported GEM program runs and does what it did on GEM.
+over each other; the recreated GEM program (Sapphire Paint) runs and does what it did on GEM.
 
 ---
 
@@ -3327,13 +3342,15 @@ Wanted someday, not scheduled in any milestone.
 - [ ] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
       controller's drives, 1.86M on a 3.5" high density diskette and 1.52M on a 5.25" one, with its HELP topic's
       page and `/?`
-- [ ] GEM's applications on Sapphire: GEM Publisher 2.0, GEM Paint 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word
-      Plus 2.0. First where their sources are: OpenGEM SDK Release 3 (`https://github.com/shanecoughlan/OpenGEM`, under
-      `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE CODE") may hold only some of them, or none, and
-      others may be elsewhere, in Caldera's and Lineo's releases of GEM or other archives. Then whether the license of
-      each, thought to be the GPL, allows porting and distributing it, from the files themselves; and, for those it
-      does, each really ported to Sapphire (D251) and DOS64's API, as additional applications with their packages
-      (D247), HELP topics and `/?`; after Sapphire's milestone
+- [ ] GEM's other applications on Sapphire: GEM Publisher 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word Plus 2.0
+      (GEM Paint is recreated as Sapphire Paint in M34). First where their sources are: OpenGEM SDK Release 3
+      (`https://github.com/shanecoughlan/OpenGEM`, under `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE
+      CODE") may hold only some of them, or none, and others may be elsewhere, in Caldera's and Lineo's releases of GEM
+      or other archives. Then whether the license of each, thought to be the GPL, allows porting and distributing it,
+      from the files themselves; for those it does, each really ported to Sapphire (D251) and DOS64's API; those whose
+      sources are not found recreated clean-room as Sapphire Paint is, from watching them run and from decompilation
+      read only to learn what they do; as additional applications with their packages (D247), HELP topics and `/?`;
+      after Sapphire's milestone
 - [ ] A PDF reader on Sapphire: pages shown at any size, scrolled, turned and searched, their text selected and copied,
       the outline and the links followed, and printed; on a PDF library whose licence allows it, chosen then, as an
       additional application with its package (D247); after Sapphire's milestone. It reads DOCS.PKG's documentation
