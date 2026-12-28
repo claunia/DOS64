@@ -305,8 +305,10 @@ extern "C"
     void sap_event_queue_push(sap_event_queue *q, const sap_event *e);
 
     /** Asks for a redraw of @p r, coalescing with a redraw already waiting: one pending redraw a queue,
-     *  its rectangle the union of all, so repaints cannot fill the queue and drop other events (D253). */
-    void sap_event_queue_redraw(sap_event_queue *q, sap_rect r);
+     *  its rectangle the union of all, so repaints cannot fill the queue and drop other events (D253).
+     *  @p w names the window to redraw, or NULL for the program's whole surface: a redraw that names a
+     *  window coalesces only with one that names the same window (D446). */
+    void sap_event_queue_redraw(sap_event_queue *q, sap_rect r, sap_window *w);
 
 #ifdef __cplusplus
 }

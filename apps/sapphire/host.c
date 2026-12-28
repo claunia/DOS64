@@ -991,8 +991,12 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
 
                         /* The owner redraws what this program's surface cannot show. When the owner is
                          * this program itself, its surface already carries its own windows' content,
-                         * drawn in z-order, and asking it to redraw would answer this very flush (D253). */
-                        if(owner && owner != p) sap_event_queue_redraw(owner->program_events, chit);
+                         * drawn in z-order, and asking it to redraw would answer this very flush (D253).
+                         * The redraw names the damaged window, so the owner redraws only it: its flush
+                         * then draws with that window as the draw window and can only damage windows
+                         * above it, so repairs climb the z-order and end at the top instead of two
+                         * programs' overlapping windows answering each other forever (D446). */
+                        if(owner && owner != p) sap_event_queue_redraw(owner->program_events, chit, q);
                     }
                 }
 
@@ -2321,7 +2325,7 @@ static void draw_desktop_skip(host_program *p, sap_window *skip)
     sap_rect all = {0, 0, p->screen_width / scale, p->screen_height / scale};
 
     for(host_program *q = programs; q; q = q->next)
-        sap_event_queue_redraw(q->program_events, all);
+        sap_event_queue_redraw(q->program_events, all, NULL);
 
     /* The repaint also covered the menu bar strip, which is the host's territory: put the bar back. Any open
      * pull-down's save is forgotten, not restored: the repaint already put fresh pixels under it, and
@@ -2409,7 +2413,7 @@ static void drag_render(host_program *p)
 
     /* The window's content is its program's: asks it to redraw, clipped to the window's content area. */
     sap_rect c = sap_window_content(w);
-    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h});
+    sap_event_queue_redraw(p->program_events, (sap_rect){wr.x + c.x, wr.y + c.y, c.w, c.h}, w);
 }
 
 /** Handles a mouse event for the window manager: hit-tests the window parts, starts drags, queues close and

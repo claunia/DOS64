@@ -14032,3 +14032,17 @@ forward keys select the first icon and the backward ones the last. Key events ca
 host routes them to the program that owns the top window, and to its own modal loop while a category
 dialog runs, which already gives Tab, Enter and Escape their dialog meanings, so a dialog opened from the
 keyboard is left from the keyboard too.
+
+
+### D446: A flush repair names the damaged window, so repairs climb the z-order and end
+
+2026-12-27. A program draws clipped to its own window's content area, which does not subtract the windows
+above it, so its flush can paint over an above window; the host repairs the damage by redrawing the hit
+windows' frames at once and asking their owners to redraw their content (D253). The repair redraw used to
+carry only a rectangle, and the owners answered it by redrawing their whole surface, whose flushes damaged
+the first program's above windows in turn: two programs with overlapping windows answered each other
+forever, the picture changing with no input and half redrawn between screenshots. The repair redraw now
+names the damaged window, and MAXVIEW answers it by redrawing only that window. The owner's flush then
+draws with the damaged window as the draw window and can only damage windows above it, so every repair
+climbs the z-order and the chain ends at the top window, whose flush damages nothing. Redraws that name no
+window still ask for the whole surface, and a redraw coalesces only with one naming the same window.
