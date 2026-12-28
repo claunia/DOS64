@@ -249,9 +249,10 @@ int main(int argc, char **argv)
 
     if(!app_start(app_path, sapphire_dir, scale, &display))
     {
-        fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
+        /* The message goes on the text screen, once it is back: written before, it was lost with the graphics. */
         dos64_mouse_hide();
         dos64_video_save_restore(&saved, 0);
+        fprintf(stderr, "SAPPHIRE: cannot run %s.\n", app_path);
         return 1;
     }
 
