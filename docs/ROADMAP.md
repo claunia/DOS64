@@ -2776,7 +2776,20 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       its code never translated or copied; the interface as similar as possible, full compatibility with its
       binaries (the .IMG pictures and .PAT patterns) and the same image processing algorithms as observed; its own
       HELP topic, and what the recreation needed written down for the next ones, GEM Write recreated the same way as
-      64 Write
+      64 Write:
+      - [x] The interface (D462): the window, the menu bar as GEM Paint 2.01 shows it with the items the original
+            greys out greyed out, and the panels — the tool palette with the selected tool inverted, the sixteen
+            inks in the original's grid order on a black band, the width slider with its scale, handle, width
+            stroke and readout, and the right panel with the pattern preview, its name and the twenty-one patterns
+            on a black band — on the one-pixel checker of GEM's desktop, with their selections working
+      - [ ] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
+            four-plane, through the file selector, each picture in its own document window as the original has
+      - [ ] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
+            selection, and the text tool with the Typeface and Typestyle menus
+      - [ ] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
+            and the Edit Pattern dialog
+      - [ ] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
+      - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
