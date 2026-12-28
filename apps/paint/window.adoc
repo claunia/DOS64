@@ -80,4 +80,4 @@ number below. Under it, a black band holds twenty-one pattern cells in three col
 that pattern, and the cell in use is shown inverted. Chapter 5 describes the patterns and their menu.
 
 The panel can be hidden: `Hide Patterns` in the `Patterns` menu takes it away and gives its width to the canvas,
-and the same command, marked while the panel is hidden, brings it back.
+and the same command, reading `Show Patterns` while the panel is hidden, brings it back.

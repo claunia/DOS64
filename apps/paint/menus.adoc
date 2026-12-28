@@ -162,6 +162,6 @@ indexterm:[Grid On]
 indexterm:[Transparent On]
 indexterm:[Quit command]
 
-`Grid On` in the `Tools` menu marks a grid of dots over the canvas, every eight pixels, to help you place
-things; the command marks itself while the grid shows. `Close` in the `File` menu closes the active picture's
-window, and `Quit` leaves the program.
+`Grid On` in the `Tools` menu shows a grid of dots over the canvas, every eight pixels, to help you place
+things; while the grid shows the command reads `Grid Off`, and choosing it hides the grid again. `Close` in
+the `File` menu closes the active picture's window, and `Quit` leaves the program.

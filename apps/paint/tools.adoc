@@ -172,5 +172,6 @@ indexterm:[transparent mode]
 indexterm:[Grid]
 
 The brush, the airbrush, the faucet and the shapes draw in the fill pattern chosen in the right panel, not in
-the ink. With `Transparent On` in the `Tools` menu marked, a pattern's background pixels are not plotted, so
-what was underneath shows through; with it unmarked, the pattern covers what was there.
+the ink. With transparent mode on, the `Tools` menu reads `Transparent Off`, and a pattern's background pixels
+are not plotted, so what was underneath shows through; with it off, the menu reads `Transparent On` and the
+pattern covers what was there.

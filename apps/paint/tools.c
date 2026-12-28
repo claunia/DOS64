@@ -391,19 +391,24 @@ void pt_plot_coverage(pt_image *img, int x, int y, const uint8_t *coverage, int 
                 plot_index(img, x + dx, y + dy, ink);
 }
 
-/* ----- The brush's tips (D469). */
+/* ----- The brush's tips (D472). */
 
 /* The families' sizes, width then height, increasing with the size index; all within PT_TIP_MAX.
- * The largest square is the 14 by 12 solid rectangle the original's dialog opens with selected. */
+ * They reproduce the tips of the original's high-resolution resource variant pixel for pixel, and
+ * the largest square is the 14 by 12 solid rectangle its dialog opens with selected. */
 static const uint8_t tip_dims[PT_TIP_FAMILY_COUNT][PT_TIP_SIZES][2] = {
-    {{1, 4}, {1, 6}, {2, 8}, {2, 12}, {3, 16}},   /* PT_TIP_VBAR */
-    {{4, 1}, {6, 1}, {8, 2}, {12, 2}, {16, 3}},   /* PT_TIP_HBAR */
-    {{4, 4}, {6, 6}, {8, 8}, {12, 12}, {16, 16}}, /* PT_TIP_DIAG_UP */
-    {{4, 4}, {6, 6}, {8, 8}, {12, 12}, {16, 16}}, /* PT_TIP_DIAG_DOWN */
-    {{3, 3}, {5, 5}, {7, 7}, {11, 11}, {15, 15}}, /* PT_TIP_DIAMOND */
-    {{3, 3}, {5, 5}, {7, 7}, {11, 11}, {15, 15}}, /* PT_TIP_CIRCLE */
-    {{2, 2}, {4, 4}, {6, 6}, {10, 10}, {14, 12}}, /* PT_TIP_SQUARE */
+    {{1, 11}, {1, 5}, {2, 5}, {2, 8}, {2, 12}},      /* PT_TIP_VBAR */
+    {{13, 1}, {7, 1}, {6, 1}, {10, 1}, {14, 1}},     /* PT_TIP_HBAR */
+    {{5, 9}, {3, 5}, {6, 5}, {9, 8}, {13, 12}},      /* PT_TIP_DIAG_UP */
+    {{5, 9}, {3, 5}, {6, 5}, {9, 8}, {13, 12}},      /* PT_TIP_DIAG_DOWN */
+    {{8, 6}, {6, 4}, {7, 7}, {11, 11}, {13, 13}},    /* PT_TIP_DIAMOND */
+    {{15, 11}, {11, 7}, {7, 6}, {12, 11}, {14, 14}}, /* PT_TIP_CIRCLE */
+    {{2, 1}, {4, 3}, {6, 6}, {10, 8}, {14, 12}},     /* PT_TIP_SQUARE */
 };
+
+/* The solid circles' semi-axes in quarter pixels, per size; the two smallest sizes are dotted
+ * outlines and take no axes. */
+static const uint8_t circle_axes[PT_TIP_SIZES][2] = {{0, 0}, {0, 0}, {14, 11}, {24, 22}, {27, 27}};
 
 void pt_tip_make(pt_tip *tip, int family, int size)
 {
@@ -421,9 +426,43 @@ void pt_tip_make(pt_tip *tip, int family, int size)
     tip->w = w;
     tip->h = h;
 
-    /* The diagonals' thickness grows with the size; the round families' radius is half their side. */
-    int thick = size < 2 ? 0 : size < 4 ? 1 : 2;
-    int radius = (w - 1) / 2;
+    /* The two smallest sizes of the round families are dotted outlines rather than solid shapes:
+     * the boundary of the shape that fills the tip's box, keeping every other pixel. */
+    if((family == PT_TIP_DIAMOND || family == PT_TIP_CIRCLE) && size < 2)
+    {
+        bool filled[PT_TIP_MAX * PT_TIP_MAX];
+
+        for(int y = 0; y < h; y++)
+            for(int x = 0; x < w; x++)
+            {
+                if(family == PT_TIP_DIAMOND)
+                {
+                    /* The largest diamond inside the box, the one touching all four of its edges. */
+                    int rx = (w - 1) + (w % 2 == 0), ry = (h - 1) + (h % 2 == 0);
+                    filled[y * PT_TIP_MAX + x] =
+                        abs(2 * x - (w - 1)) + abs(2 * y - (h - 1)) <= (rx > ry ? rx : ry);
+                }
+                else
+                {
+                    /* The ellipse inscribed in the box. */
+                    int a4 = 2 * w, b4 = 2 * h;
+                    int u = 4 * x - 2 * (w - 1), v = 4 * y - 2 * (h - 1);
+                    filled[y * PT_TIP_MAX + x] =
+                        (u * b4) * (u * b4) + (v * a4) * (v * a4) < (a4 * b4) * (a4 * b4);
+                }
+            }
+
+        for(int y = 0; y < h; y++)
+            for(int x = 0; x < w; x++)
+            {
+                if(!filled[y * PT_TIP_MAX + x] || (x + y) % 2 != 0) continue;
+                if(x == 0 || y == 0 || x == w - 1 || y == h - 1 || !filled[y * PT_TIP_MAX + x - 1] ||
+                   !filled[y * PT_TIP_MAX + x + 1] || !filled[(y - 1) * PT_TIP_MAX + x] ||
+                   !filled[(y + 1) * PT_TIP_MAX + x])
+                    tip->rows[y] |= (uint16_t)(0x8000 >> x);
+            }
+        return;
+    }
 
     for(int y = 0; y < h; y++)
         for(int x = 0; x < w; x++)
@@ -432,26 +471,36 @@ void pt_tip_make(pt_tip *tip, int family, int size)
 
             switch(family)
             {
-                case PT_TIP_DIAG_UP:   on = abs(x + y - (w - 1)) <= thick; break;
-                case PT_TIP_DIAG_DOWN: on = abs(x - y) <= thick; break;
+                case PT_TIP_VBAR:
+                    /* The two smallest sizes are dotted, every other row. */
+                    on = size < 2 ? y % 2 == 0 : true;
+                    break;
+                case PT_TIP_HBAR:
+                    /* The two smallest sizes are dotted, every third column. */
+                    on = size < 2 ? x % 3 == 0 : true;
+                    break;
+                case PT_TIP_DIAG_UP:
+                    /* The two smallest sizes are one-pixel lines; the rest are solid bands whose
+                     * thickness grows with the size. */
+                    on = size < 2 ? y == (h - 1) - 2 * x
+                                  : abs(y * (w - 1) - (h - 1) * (w - 1 - x)) < (w - 1);
+                    break;
+                case PT_TIP_DIAG_DOWN:
+                    on = size < 2 ? y == 2 * x : abs(y * (w - 1) - (h - 1) * x) < (w - 1);
+                    break;
                 case PT_TIP_DIAMOND:
-                    on = abs(x - (w - 1) / 2) + abs(y - (h - 1) / 2) <= radius;
+                    on = abs(2 * x - (w - 1)) + abs(2 * y - (h - 1)) <= (w - 1);
                     break;
                 case PT_TIP_CIRCLE:
                 {
-                    int dx = x - (w - 1) / 2, dy = y - (h - 1) / 2;
-                    on = dx * dx + dy * dy <= radius * radius + radius / 2;
+                    /* An ellipse around the box's centre, its semi-axes per size. */
+                    int a4 = circle_axes[size][0], b4 = circle_axes[size][1];
+                    int u = 4 * x - 2 * (w - 1), v = 4 * y - 2 * (h - 1);
+                    on = (u * b4) * (u * b4) + (v * a4) * (v * a4) < (a4 * b4) * (a4 * b4);
                     break;
                 }
-                default: on = true; break; /* the bars and the square: the whole rectangle */
+                default: on = true; break; /* the square: the whole rectangle */
             }
-
-            /* The smallest two sizes of each family are dotted, a half dither. The diagonals
-             * dither along x: a checkerboard would keep or erase a one-pixel diagonal whole,
-             * depending on its parity. */
-            if(on && size < 2)
-                on = (family == PT_TIP_DIAG_UP || family == PT_TIP_DIAG_DOWN) ? (x & 1) == 0
-                                                                              : ((x + y) & 1) == 0;
 
             if(on) tip->rows[y] |= (uint16_t)(0x8000 >> x);
         }

@@ -497,30 +497,76 @@ TEST(ToolsTests, TipLargestSquareIsTheSolidDefault)
             EXPECT_TRUE(pt_tip_pixel(&tip, x, y)) << x << "," << y;
 }
 
-TEST(ToolsTests, TipSmallestTwoSizesAreDotted)
+TEST(ToolsTests, TipSmallestSizesFollowTheOriginalDottedOrSolid)
 {
-    for(int family = 0; family < PT_TIP_FAMILY_COUNT; family++)
-        for(int size = 0; size < 2; size++)
-        {
-            pt_tip tip;
-            pt_tip_make(&tip, family, size);
+    /* The original's smallest sizes are not all dotted: the bars are dotted, the diagonals are
+     * one-pixel solid lines, the squares are solid rectangles, and only the round families are
+     * dotted outlines (D472). */
+    for(int size = 0; size < 2; size++)
+    {
+        pt_tip vbar, hbar, up, down, square, diamond, circle;
+        pt_tip_make(&vbar, PT_TIP_VBAR, size);
+        pt_tip_make(&hbar, PT_TIP_HBAR, size);
+        pt_tip_make(&up, PT_TIP_DIAG_UP, size);
+        pt_tip_make(&down, PT_TIP_DIAG_DOWN, size);
+        pt_tip_make(&square, PT_TIP_SQUARE, size);
+        pt_tip_make(&diamond, PT_TIP_DIAMOND, size);
+        pt_tip_make(&circle, PT_TIP_CIRCLE, size);
 
-            int count = 0;
+        int vcount = 0, hcount = 0, ucount = 0, dcount = 0, scount = 0, kcount = 0, ccount = 0;
 
-            for(int y = 0; y < tip.h; y++)
-                for(int x = 0; x < tip.w; x++)
-                    if(pt_tip_pixel(&tip, x, y))
-                    {
-                        /* Every pixel the shape keeps sits on the dither's even squares; the
-                         * diagonals dither along x, a checkerboard would erase them whole. */
-                        int parity = (family == PT_TIP_DIAG_UP || family == PT_TIP_DIAG_DOWN) ? (x & 1)
-                                                                                              : ((x + y) & 1);
-                        EXPECT_EQ(parity, 0) << "family " << family << " size " << size << " at " << x << "," << y;
-                        count++;
-                    }
+        for(int y = 0; y < vbar.h; y++)
+            for(int x = 0; x < vbar.w; x++)
+                if(pt_tip_pixel(&vbar, x, y))
+                {
+                    EXPECT_EQ(y % 2, 0) << "vbar size " << size << " at " << x << "," << y;
+                    vcount++;
+                }
 
-            EXPECT_GT(count, 0) << "family " << family << " size " << size;
-        }
+        for(int y = 0; y < hbar.h; y++)
+            for(int x = 0; x < hbar.w; x++)
+                if(pt_tip_pixel(&hbar, x, y))
+                {
+                    EXPECT_EQ(x % 3, 0) << "hbar size " << size << " at " << x << "," << y;
+                    hcount++;
+                }
+
+        for(int y = 0; y < up.h; y++)
+            for(int x = 0; x < up.w; x++)
+                if(pt_tip_pixel(&up, x, y)) ucount++;
+
+        for(int y = 0; y < down.h; y++)
+            for(int x = 0; x < down.w; x++)
+                if(pt_tip_pixel(&down, x, y)) dcount++;
+
+        for(int y = 0; y < square.h; y++)
+            for(int x = 0; x < square.w; x++)
+                if(pt_tip_pixel(&square, x, y)) scount++;
+
+        for(int y = 0; y < diamond.h; y++)
+            for(int x = 0; x < diamond.w; x++)
+                if(pt_tip_pixel(&diamond, x, y))
+                {
+                    EXPECT_EQ((x + y) % 2, 0) << "diamond size " << size << " at " << x << "," << y;
+                    kcount++;
+                }
+
+        for(int y = 0; y < circle.h; y++)
+            for(int x = 0; x < circle.w; x++)
+                if(pt_tip_pixel(&circle, x, y))
+                {
+                    EXPECT_EQ((x + y) % 2, 0) << "circle size " << size << " at " << x << "," << y;
+                    ccount++;
+                }
+
+        EXPECT_EQ(vcount, (vbar.h + 1) / 2) << "vbar size " << size;
+        EXPECT_EQ(hcount, (hbar.w + 2) / 3) << "hbar size " << size;
+        EXPECT_EQ(ucount, up.w) << "diag up size " << size << " is a one-pixel line";
+        EXPECT_EQ(dcount, down.w) << "diag down size " << size << " is a one-pixel line";
+        EXPECT_EQ(scount, square.w * square.h) << "square size " << size << " is solid";
+        EXPECT_GT(kcount, 0) << "diamond size " << size;
+        EXPECT_GT(ccount, 0) << "circle size " << size;
+    }
 }
 
 TEST(ToolsTests, TipCircleExcludesItsCorners)
@@ -566,10 +612,10 @@ TEST(ToolsTests, TipBarsAreSolidRectanglesOfTheirDimensions)
     pt_tip_make(&vbar, PT_TIP_VBAR, PT_TIP_SIZES - 1);
     pt_tip_make(&hbar, PT_TIP_HBAR, PT_TIP_SIZES - 1);
 
-    EXPECT_EQ(vbar.w, 3);
-    EXPECT_EQ(vbar.h, 16);
-    EXPECT_EQ(hbar.w, 16);
-    EXPECT_EQ(hbar.h, 3);
+    EXPECT_EQ(vbar.w, 2);
+    EXPECT_EQ(vbar.h, 12);
+    EXPECT_EQ(hbar.w, 14);
+    EXPECT_EQ(hbar.h, 1);
 
     for(int y = 0; y < vbar.h; y++)
         for(int x = 0; x < vbar.w; x++)

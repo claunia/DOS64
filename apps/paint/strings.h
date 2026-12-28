@@ -114,6 +114,9 @@ extern "C"
         PT_STR_SIZE_HALF           = 72,
         PT_STR_SIZE_QUARTER        = 73,
         PT_STR_SIZE_SCREEN         = 74,
+        PT_STR_MENU_GRID_OFF       = 75,
+        PT_STR_MENU_TRANSPARENT_OFF = 76,
+        PT_STR_MENU_SHOW_PATTERNS  = 77,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };

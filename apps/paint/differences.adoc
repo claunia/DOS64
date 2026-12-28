@@ -29,9 +29,10 @@ surprises you who knows the original.
 
 === The Brush Tips
 
-The `Brush Shape` dialog offers the same thirty-five tips in the same seven shapes and five sizes, but the tips
-are drawn procedurally, not copied from the original's bitmaps, so a tip's exact pixels can differ from GEM
-Paint's.
+The `Brush Shape` dialog offers the same thirty-five tips in the same seven shapes and five sizes, drawn
+procedurally rather than copied from the original's bitmaps. Thirty-one of them reproduce GEM Paint's
+high-resolution tips pixel for pixel; the four smallest dotted outlines, the two smallest diamonds and
+circles, are clean dithered outlines of the same shapes where the original's are hand-jittered.
 
 === View Picture
 

@@ -39,8 +39,8 @@ BEGIN
 11 "&Quit" ; PT_STR_MENU_QUIT
 12 "&Tools" ; PT_STR_MENU_TOOLS
 13 "&Undo" ; PT_STR_MENU_UNDO
-14 "&Grid On" ; PT_STR_MENU_GRID_ON
-15 "&Transparent On" ; PT_STR_MENU_TRANSPARENT_ON
+14 "&Grid On " ; PT_STR_MENU_GRID_ON
+15 "&Transparent On " ; PT_STR_MENU_TRANSPARENT_ON
 16 "&Brush Shape..." ; PT_STR_MENU_BRUSH_SHAPE
 17 "&View Picture..." ; PT_STR_MENU_VIEW_PICTURE
 18 "&Size Picture..." ; PT_STR_MENU_SIZE_PICTURE
@@ -100,6 +100,9 @@ BEGIN
 72 "Half" ; PT_STR_SIZE_HALF
 73 "Quarter" ; PT_STR_SIZE_QUARTER
 74 "Screen" ; PT_STR_SIZE_SCREEN
+75 "&Grid Off" ; PT_STR_MENU_GRID_OFF
+76 "&Transparent Off" ; PT_STR_MENU_TRANSPARENT_OFF
+77 "&Show Patterns" ; PT_STR_MENU_SHOW_PATTERNS
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it

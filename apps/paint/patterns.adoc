@@ -44,8 +44,8 @@ The right panel holds twenty-one patterns: eight solid inks and thirteen half di
 Paint's own panel shows them. Click a cell to fill with that pattern; the cell in use is inverted, and the
 preview card above the cells shows the pattern tiled, with its number below.
 
-A dither pattern is a one-pixel checkerboard of its two inks. With `Transparent On` marked in the `Tools` menu,
-the dither's background pixels are not plotted.
+A dither pattern is a one-pixel checkerboard of its two inks. With transparent mode on, the `Tools` menu reads
+`Transparent Off`, and the dither's background pixels are not plotted.
 
 [[patterns-make]]
 === Making a Pattern from a Selection
@@ -103,4 +103,4 @@ To load a set:
 The panel's cells take the file's patterns at once, in every open window.
 
 `Hide Patterns`, the first command of the `Patterns` menu, takes the right panel away and gives its width to
-the canvas; chosen again, it brings the panel back.
+the canvas; while the panel is hidden the command reads `Show Patterns`, and choosing it brings the panel back.

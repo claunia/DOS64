@@ -2558,7 +2558,7 @@ static void draw_tip_bitmap(sap_handle *h, int x, int y, const pt_tip *tip, sap_
 }
 
 /* The Brush Shape dialog's grid: seven families (rows) in five sizes (columns), as GEM Paint's
- * dialog shows them; the smallest two sizes of each family come out dotted from pt_tip_make(). */
+ * dialog shows them; the tips come out of pt_tip_make() with the original's exact geometry. */
 #define PT_BRUSH_CELL_W 40
 #define PT_BRUSH_CELL_H 32
 #define PT_BRUSH_COLS   PT_TIP_SIZES
@@ -2995,8 +2995,10 @@ static void cmd_size_picture(sap_handle *h, pt_doc *d)
 }
 
 /* The menu items whose state depends on the active document, synced after every event: Save and
- * Abandon only for a picture with unsaved changes, the file commands only while a document is open, and Grid
- * On's check following the active document's grid. */
+ * Abandon only for a picture with unsaved changes, the file commands only while a document is open, and
+ * Grid On's text following the active document's grid. Grid, Transparent and Hide Patterns name the
+ * action a click will take, as the original's menus do: their texts swap between the On and Off
+ * wordings rather than taking a check mark (D472). */
 static void sync_menu_states(void)
 {
     pt_doc *d     = doc_active();
@@ -3007,7 +3009,8 @@ static void sync_menu_states(void)
     if(close_item) close_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
     if(save_as_item) save_as_item->state = (d && d->img.pixels) ? 0 : SAP_OBJ_STATE_DISABLED;
 
-    if(grid_item && d) grid_item->state = d->grid_on ? SAP_OBJ_STATE_CHECKED : 0;
+    if(grid_item && d)
+        grid_item->text = PT_STR(d->grid_on ? PT_STR_MENU_GRID_OFF : PT_STR_MENU_GRID_ON);
 
     /* The Selection menu's items follow the active document's selection, and Undo its snapshot,
      * as GEM Paint greys them out without one. */
@@ -3024,10 +3027,14 @@ static void sync_menu_states(void)
     if(make_pattern_item) make_pattern_item->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
     if(edit_pattern_item) edit_pattern_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
 
-    /* Hide Patterns marks itself while the panel is hidden; the Tools dialogs need a picture. */
+    /* Hide Patterns names the action a click will take; the Tools dialogs need a picture. */
     if(hide_patterns_item)
-        hide_patterns_item->state = !d ? SAP_OBJ_STATE_DISABLED
-                                     : d->patterns_hidden ? SAP_OBJ_STATE_CHECKED : 0;
+    {
+        hide_patterns_item->state = !d ? SAP_OBJ_STATE_DISABLED : 0;
+        if(d)
+            hide_patterns_item->text = PT_STR(d->patterns_hidden ? PT_STR_MENU_SHOW_PATTERNS
+                                                                 : PT_STR_MENU_HIDE_PATTERNS);
+    }
 
     bool pic = d && d->img.pixels;
     if(brush_shape_item) brush_shape_item->state = d ? 0 : SAP_OBJ_STATE_DISABLED;
@@ -3036,7 +3043,9 @@ static void sync_menu_states(void)
 
     if(!d) return;
 
-    if(transparent_item) transparent_item->state = d->transparent ? SAP_OBJ_STATE_CHECKED : 0;
+    if(transparent_item)
+        transparent_item->text = PT_STR(d->transparent ? PT_STR_MENU_TRANSPARENT_OFF
+                                                       : PT_STR_MENU_TRANSPARENT_ON);
 
     /* The Typeface and Typestyle menus mark the active document's current choices with their
      * triangles; the sizes grey out for the System face, as the original's menu does. */
