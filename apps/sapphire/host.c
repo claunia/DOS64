@@ -2557,8 +2557,9 @@ static void active_changed(host_program *p, sap_window *old)
 
     if(now == old) return;
 
-    if(old && sap_window_is_visible(old) && !sap_window_is_iconified(old)) draw_region(p, window_title_area(old));
-    if(now) draw_region(p, window_title_area(now));
+    if(old && !sap_window_is_plain(old) && sap_window_is_visible(old) && !sap_window_is_iconified(old))
+        draw_region(p, window_title_area(old));
+    if(now && !sap_window_is_plain(now)) draw_region(p, window_title_area(now));
 }
 
 /** Brings @p w to the top (D449): what changes is its frame and the title bar of the window that was active. Its
@@ -2574,7 +2575,7 @@ static void raise_window(host_program *p, sap_window *w)
 
     sap_window_top(w);
 
-    if(old && old != w) draw_region(p, window_title_area(old));
+    if(old && old != w && !sap_window_is_plain(old)) draw_region(p, window_title_area(old));
 
     if(!sap_window_is_visible(w)) return;
 
@@ -2844,7 +2845,7 @@ static bool window_event(host_program *p, const sap_event *e)
 
         /* Only the window's own program may close, zoom or move it from the keyboard: a key routed past
          * a blocked program to the accessory it waits for must not act on the blocked one's window (D253). */
-        if(!top || sap_window_owner(top) != p) return false;
+        if(!top || sap_window_is_plain(top) || sap_window_owner(top) != p) return false;
 
         drag_end(top);
 

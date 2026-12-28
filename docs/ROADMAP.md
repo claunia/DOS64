@@ -3205,10 +3205,11 @@ into.
       Fixed: the host gives the program the text screen SAPPHIRE was started from, and sets and maps the
       graphics mode again when it ends (D448). It never left the graphics mode, and a program that did took
       the display's memory away from Sapphire. Enter DOS commands, which faulted, starts COMMAND.COM.
-- [ ] It is impossible to close all the windows in MAXVIEW
+- [x] It is impossible to close all the windows in MAXVIEW
       Details: by design (D253), not a defect: view_window_event's SAP_EVENT_CLOSED (apps/maxview/
       view.c) deliberately sends the last window up a level instead, "so the desktop is never empty" — a
       group window that is the last becomes the drives' window. Changing it is a design decision.
+      Fixed: the last window closes as the others do; Computer, New Window or Ctrl+N opens another (D451).
 - [ ] Groups do not appear on the desktop as they should when they are closed
       Details: groups are MAXVIEW windows; closing one runs the same SAP_EVENT_CLOSED path
       (window_remove, or the last group window becomes the drives' window). No minimized-group-icon-on-

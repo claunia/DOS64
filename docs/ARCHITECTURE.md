@@ -14107,3 +14107,14 @@ takes the picture off where it is in the way and notes the rectangle; showing wh
 into the copy and lays the picture again. What a program draws in the window being dragged is dropped, and asked for
 when it settles. A drag waits for a content redraw the window still owes, as after a press that raised it, or
 the picture would miss it. This replaces D414 and the wobble of D402.
+
+
+### D451: All of MAXVIEW's windows can be closed
+
+2026-12-28. The last window's close box went up a level instead of closing it, so that the desktop was never empty
+(D253). That was from when the windows tiled the desktop. They float over it now, and the desktop has icons of its
+own (D402): the last window closes like the others, and Computer, New Window or Ctrl+N opens another where the first
+one goes. The code that looks at the active window finds, with none open, a slot that shows the drives and holds
+nothing, so the commands that need a folder, an item or a group do what they do when there is none. A MAXVIEW.INI
+saved with no window gives the first start's windows at the next one. New Window works from a group's window too,
+where it opens the drives.

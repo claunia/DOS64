@@ -101,7 +101,9 @@ These keys work in a window:
 |kbd:[PgUp] or kbd:[PgDn] |Goes up or down a page.
 |kbd:[Home] or kbd:[End] |Goes to the first icon or the last.
 |kbd:[F5] |Reads the window's folder again.
-|kbd:[Alt+F4] |Goes back to the folder the window showed before.
+|kbd:[Backspace] |Goes back up a level.
+|kbd:[Ctrl+N] |Opens a new window.
+|kbd:[Alt+F4] |Closes the window.
 |kbd:[Alt+F5] |Makes the window fill the screen, or gives it back its own size.
 |===
 
@@ -143,8 +145,11 @@ To see what a drive or a folder holds:
 The window shows what the drive or the folder holds. In the top window, the tree on the left shows where the folder
 is.
 
-To go back up a level, choose View, then `Close`, or click the window's close box. From a drive's root folder, the
-window goes back to showing the drives.
+To go back up a level, press kbd:[Backspace], or choose View, then `Close`. From a drive's root folder, the window goes
+back to showing the drives.
+
+To put a window away, click its close box, or press kbd:[Alt+F4]. You can close all of them: to open a window again,
+double-click `Computer` on the desktop, or choose `New Window` from the File menu.
 
 ==== Using the tree
 

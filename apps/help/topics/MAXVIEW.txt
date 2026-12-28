@@ -26,9 +26,9 @@ fill the desktop or gives it its own size back, and Alt+F4 or the close
 box destroys it. Each title bar also carries a maximize and a minimize
 box beside the close box: maximize does what Alt+F5 does, and minimize
 hides the window into its icon at the desktop's bottom-right corner, a
-press on the icon bringing it back. The last window goes up a level
-instead, so the desktop is never empty; Backspace and View's Close go up
-a level in any window.
+press on the icon bringing it back. All of them can be closed: Computer,
+New Window or Ctrl+N opens another. Backspace and View's Close go up a
+level.
 Up to 32 windows are open at once; File's New Window, or Ctrl+N, opens
 one showing what the active window shows, cascaded on top of it. A
 double-click or Enter on a folder or drive opens it in the same window.

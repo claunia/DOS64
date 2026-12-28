@@ -157,6 +157,17 @@ static void window_slot_init(view *v, int i)
     w->tree.show = fs_shown_folder;
 }
 
+/** No window is open: win[0] stands for the active one, showing the drives and nothing in it, so that what looks at
+ *  the active window finds no folder, no item and no group (D451). */
+static void no_windows(view *v)
+{
+    window_slot_init(v, 0);
+    v->win[0].c.drives = true;
+    v->active          = 0;
+    v->tree_side       = false;
+    v->full            = -1;
+}
+
 /** The rectangle of a window cascaded a step down and right of @p base, kept inside @p desk (D253). */
 static sap_rect cascade_rect(sap_rect desk, sap_rect base)
 {
@@ -168,6 +179,30 @@ static sap_rect cascade_rect(sap_rect desk, sap_rect base)
     if(r.y < desk.y) r.y = desk.y;
 
     return r;
+}
+
+/** Where the first window goes: over the background, clear of the desktop's own icons. */
+static sap_rect first_rect(view *v)
+{
+    sap_handle *h    = v->u->g->h;
+    sap_rect    desk = sap_desktop_rect(h);
+
+    if(desk.w <= 0 || desk.h <= 0)
+        desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
+
+    /* The desktop's left column stays free for its own icons, Computer at its top (D402). */
+    int         label_w = 0;
+    const char *label   = MV_STR(MV_STR_COMPUTER);
+
+    sap_draw_text_measure(h, NULL, label, strlen(label), &label_w, NULL);
+
+    return desktop_float_rect(desk, desktop_icon_column(label_w));
+}
+
+/** Where a new window goes: cascaded on the active one, or where the first one does. */
+static sap_rect new_rect(view *v)
+{
+    return v->nwin ? cascade_rect(sap_desktop_rect(v->u->g->h), v->win[v->active].r) : first_rect(v);
 }
 
 void view_init(view *v, ui *u)
@@ -184,21 +219,13 @@ void view_init(view *v, ui *u)
     if(desk.w <= 0 || desk.h <= 0)
         desk = (sap_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT};
 
-    /* The desktop's left column stays free for its own icon, Computer at its top (D402). */
-    int         label_w = 0;
-    const char *label   = MV_STR(MV_STR_COMPUTER);
-
-    sap_draw_text_measure(u->g->h, NULL, label, strlen(label), &label_w, NULL);
-
-    int left = desktop_icon_column(label_w);
-
     v->nwin = 2;
 
     for(int i = 0; i < v->nwin; i++) window_slot_init(v, i);
 
     /* The drives' window at the top left of the free area, the folder's cascaded over it, so the
      * background shows around them both. */
-    sap_rect base = desktop_float_rect(desk, left);
+    sap_rect base = first_rect(v);
 
     v->win[1].r = base;
     v->win[0].r = cascade_rect(desk, base);
@@ -994,11 +1021,13 @@ static void window_new(view *v, bool drives)
     view_window *w = &v->win[i];
     view_window *a = &v->win[v->active];
 
-    /* From a group window there is no folder to copy: the new window shows the drives. */
-    if(a->group >= 0) drives = true;
+    /* From a group window, or none, there is no folder to copy: the new window shows the drives. */
+    if(a->group >= 0 || !v->nwin) drives = true;
+
+    sap_rect r = new_rect(v);
 
     window_slot_init(v, i);
-    w->r = cascade_rect(sap_desktop_rect(h), a->r);
+    w->r = r;
 
     w->sw = sap_window_create(h, w->r, "");
 
@@ -1033,7 +1062,7 @@ static void window_new(view *v, bool drives)
 }
 
 /** Destroys the window @p i: the host's window, its items and tree, and its place in the list; the top
- *  remaining window takes the selection frame (D253). */
+ *  remaining window takes the selection frame, when one remains (D253, D451). */
 static void window_remove(view *v, int i)
 {
     sap_handle  *h = v->u->g->h;
@@ -1055,7 +1084,9 @@ static void window_remove(view *v, int i)
     v->active = panes_index_after_remove(v->active, i);
     v->full   = panes_index_after_remove(v->full, i);
 
-    if(v->active < 0)
+    if(!v->nwin)
+        no_windows(v);
+    else if(v->active < 0)
     {
         /* The active window closed: the top remaining one takes the frame. */
         v->active    = v->zorder[v->nwin - 1];
@@ -1097,19 +1128,9 @@ void view_window_event(view *v, const sap_event *e)
             break;
 
         case SAP_EVENT_CLOSED:
-            /* The close box and Alt+F4 destroy the window; the last one goes up a level instead, so the
-             * desktop is never empty (D253). View's Close goes up a level in any window. A group window
-             * that is the last one becomes the drives' window. */
-            if(v->nwin > 1)
-                window_remove(v, i);
-            else if(w->group >= 0)
-            {
-                w->group = -1;
-                show_drives(w);
-                sync_window(v, i);
-            }
-            else
-                close_level(w);
+            /* The close box and Alt+F4 destroy the window, the last one too: the desktop's own icons open
+             * others (D451). View's Close goes up a level in any window. */
+            window_remove(v, i);
 
             /* The selection frame's window; the host asks for what the closed one covered. */
             mark(v, v->active);
@@ -1853,6 +1874,12 @@ bool view_event(view *v, const event *e)
 
     if(e->kind != EVENT_KEY) return false;
 
+    bool new_window = e->key == KEY_CTRL_N ||
+                      ((e->shift & INPUT_CTRL) && ((e->key & 0xFF) == 'n' || (e->key & 0xFF) == 'N'));
+
+    /* With no window open there is nothing else for a key to work on (D451). */
+    if(!v->nwin && !new_window) return false;
+
     bool done = true;
 
     if(e->key == KEY_TAB && !(e->shift & INPUT_SHIFT))
@@ -1864,8 +1891,7 @@ bool view_event(view *v, const event *e)
     else if(e->key == KEY_BACKSPACE)
         /* Backspace goes up a level, as View's Close does (D253). */
         close_level(w);
-    else if(e->key == KEY_CTRL_N ||
-            ((e->shift & INPUT_CTRL) && ((e->key & 0xFF) == 'n' || (e->key & 0xFF) == 'N')))
+    else if(new_window)
         /* Ctrl+N opens a window, as File's New Window does (D253). */
         window_new(v, false);
     /* Alt+F4 and Alt+F5 are the host's: they close and zoom the top window and arrive as SAP_EVENT_CLOSED
@@ -1929,8 +1955,9 @@ void view_command(view *v, int command)
 {
     view_window *w = &v->win[v->active];
 
-    /* The View menu's commands act on a folder window; a group window has none of their settings yet. */
-    if(w->group >= 0) return;
+    /* The View menu's commands act on a folder window; a group window has none of their settings yet. A new window
+     * can always be opened. */
+    if(command != CMD_NEWWINDOW && (w->group >= 0 || !v->nwin)) return;
 
     switch(command)
     {
@@ -2082,10 +2109,12 @@ static bool group_window_open(view *v, int g)
     int          i = v->nwin;
     view_window *w = &v->win[i];
 
+    sap_rect r = new_rect(v);
+
     window_slot_init(v, i);
 
     w->group = g;
-    w->r     = cascade_rect(sap_desktop_rect(h), v->win[v->active].r);
+    w->r     = r;
 
     w->sw = sap_window_create(h, w->r, "");
 
@@ -2104,21 +2133,13 @@ static bool group_window_open(view *v, int g)
 }
 
 /** Closes the window showing the group at @p g and shifts the windows of the groups after it down, as
- *  groups_remove shifts theirs; the last window becomes the drives', so the desktop is never empty (D253). */
+ *  groups_remove shifts theirs. */
 static void group_window_close(view *v, int g)
 {
     for(int i = 0; i < v->nwin; i++)
         if(v->win[i].group == g)
         {
-            if(v->nwin > 1)
-                window_remove(v, i);
-            else
-            {
-                v->win[i].group = -1;
-                show_drives(&v->win[i]);
-                sync_window(v, i);
-            }
-
+            window_remove(v, i);
             break;
         }
 
@@ -2373,6 +2394,9 @@ const char *view_other_folder(view *v)
 
 void view_go_to(view *v, const char *folder, const char *name)
 {
+    if(!v->nwin) window_new(v, true);
+    if(!v->nwin) return;
+
     view_window *w = &v->win[v->active];
 
     show_folder(w, folder);
