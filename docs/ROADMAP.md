@@ -2777,7 +2777,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       translated or copied; their own HELP topics, and the same proof of Sapphire
 - [ ] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
-- [ ] Every control panel category has a help topic of its own: the categories that today answer with "No help
+- [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
       is available for this category." get real help text, as the Regional settings category has
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
