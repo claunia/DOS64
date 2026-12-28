@@ -3505,8 +3505,29 @@ static sap_rect dialog_rect(host_program *p, sap_object *tree)
     return dialog_lay_out(p, tree).outer;
 }
 
+/** Brings every list's first shown line within its lines: a program that set it from the selection alone left the
+ *  lines above out of a list that showed them all, with no scroll bar to reach them. */
+static void dialog_settle_lists(host_program *p, sap_object *obj)
+{
+    if(obj->kind == SAP_OBJ_LIST && obj->value)
+    {
+        sap_list *l       = (sap_list *)obj->value;
+        int       line_h  = sap_list_line_h(l, p->default_font.height);
+        int       lines   = sap_list_line_count(obj->text);
+        int       visible = sap_list_visible(obj->h, line_h);
+        int       last    = lines > visible ? lines - visible : 0;
+
+        if(l->top > last) l->top = last;
+        if(l->top < 0) l->top = 0;
+    }
+
+    for(sap_object *c = obj->child; c; c = c->next) dialog_settle_lists(p, c);
+}
+
 static sap_rect dialog_draw(host_program *p, sap_object *tree)
 {
+    dialog_settle_lists(p, tree);
+
     dialog_layout l             = dialog_lay_out(p, tree);
     sap_rect      outer         = l.outer;
     sap_rect      display_outer = to_display_rect(p, outer);
