@@ -136,8 +136,7 @@ The window's top left corner stays where it is.
 With the keyboard, hold down kbd:[Alt+Shift] and press the arrow keys: kbd:[Right] and kbd:[Left] make the active
 window wider and narrower, kbd:[Down] and kbd:[Up] taller and shorter, sixteen pixels a press.
 
-A window is never made smaller than its boxes need. Some windows, such as the Control Panel's, keep the size they
-have.
+A window is never made smaller than its boxes need.
 
 ==== Making a window fill the desktop
 
@@ -190,9 +189,10 @@ image::menu.png[]
 
 To choose a command with the mouse:
 
-. Click the menu's name in the menu bar.
+. Point to the menu's name in the menu bar.
 +
-The menu drops down.
+The menu drops down, and the menus beside it as you move the pointer along the bar. If you would rather have menus
+drop down only when you click their names, say so in MAXVIEW's preferences, as <<preferences>> tells.
 . Click the command.
 
 To put the menu away without choosing anything, click anywhere outside it.

@@ -47,8 +47,8 @@ image::maxview-preferences.png[]
 |`Confirm overwrites` |MAXVIEW asks before a copy writes over a file of the same name.
 |`Save configuration on exit` |MAXVIEW saves its settings each time you leave it.
 |`Sound effects` |MAXVIEW beeps when it refuses something.
-|`Click to drop down menus` |Kept from ViewMAX, whose menus dropped down when the pointer passed over their names.
-Sapphire's menus drop down when you click their names, whether the box is checked or not.
+|`Click to drop down menus` |The menus drop down only when you click their names, not when the pointer passes over
+them. This one holds for every Sapphire program, not only for MAXVIEW.
 |===
 
 `Double Click Speed` says how quickly you have to click twice for a double click, from `Slow`, which gives you the

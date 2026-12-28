@@ -221,7 +221,7 @@ To see only the files whose names fit a pattern:
 . From the View menu, choose `Wildcards`.
 +
 The Display by Wildcard dialog appears, with `*.*`, which shows every file.
-. Type the pattern, such as `*.TXT` for the files whose names end in `.TXT`.
+. In `Files to show`, type the pattern, such as `*.TXT` for the files whose names end in `.TXT`.
 . Choose `OK`.
 +
 The window shows the folders as before and, of the files, only those that fit. Its title shows the pattern.

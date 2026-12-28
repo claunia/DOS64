@@ -60,7 +60,8 @@ one to the other.
 Any other program does not run in a window.
 
 . The Open Application dialog names the program and waits for its parameters.
-. Type what you would type after the program's name at the command prompt, such as the name of a file, or nothing.
+. In `Parameters`, type what you would type after the program's name at the command prompt, such as the name of a
+file, or nothing.
 . Choose `OK`.
 +
 The screen changes to text and the program runs. When it ends, DOS64 shows:
@@ -119,7 +120,7 @@ The Configure Application dialog appears, with the program's name at the top.
 +
 .The Configure Application dialog
 image::maxview-configure.png[]
-. In the fields at the right, type the extensions of the documents the program opens, such as `DOC`, one in each
+. In the `Documents` fields, type the extensions of the documents the program opens, such as `DOC`, one in each
 field, up to eight.
 . Check `Takes parameters` if MAXVIEW is to ask for parameters each time it starts the program, or clear it if the
 program is to start at once.

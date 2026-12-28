@@ -97,7 +97,7 @@ the name:
 |To |Do this
 
 |Write over the one that is there |Leave the name as it is and choose `OK`.
-|Keep both |Type another name for the copy and choose `OK`.
+|Keep both |Type another name in `Name of the copy` and choose `OK`.
 |Leave this one out and go on with the rest |Choose `Cancel`.
 |Stop copying |Choose `Stop`.
 |===
@@ -153,7 +153,7 @@ To rename a file or a folder:
 +
 The File Information / Rename dialog appears, or Folder Information / Rename for a folder, with the name in its
 field.
-. Type the new name in the field.
+. Type the new name in `Name`.
 . Choose `OK`.
 
 .The File Information / Rename dialog
@@ -209,8 +209,8 @@ To find a file when you do not know which folder it is in:
 . From the File menu, choose `Find`.
 +
 The Find File dialog appears.
-. In the first field, type the name of the file. You may use `?` and `*`, such as `*.BAT` for every batch program.
-. In the second field, type the letter of the drive to search.
+. In `File to find`, type the name of the file. You may use `?` and `*`, such as `*.BAT` for every batch program.
+. In `Drive to search`, type the letter of the drive.
 . Choose `Find`.
 +
 MAXVIEW searches every folder of the drive and lists the files it finds, each with its path.

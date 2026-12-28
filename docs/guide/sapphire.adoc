@@ -167,8 +167,8 @@ A window is never made smaller than its boxes need, with the mouse or with the k
 
 indexterm:[Sapphire,menus]
 indexterm:[Sapphire,dialogs]
-To choose a command with the mouse, click its menu's name in the menu bar, and click the command when the menu drops
-down. A command whose name ends in three dots asks for more in a dialog first.
+To choose a command with the mouse, point to its menu's name in the menu bar, and click the command when the menu
+drops down. A command whose name ends in three dots asks for more in a dialog first.
 
 In a dialog, click a field to type in it, a box or a round button to choose it, a line of a list to select it, and a
 button to press it. Some dialogs have several pages, with a row of tabs at the top: click a tab to see its page.

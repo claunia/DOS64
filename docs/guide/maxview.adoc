@@ -281,8 +281,8 @@ To find a file on a drive:
 . From the File menu, choose `Find`.
 +
 The Find File dialog appears.
-. In the first field, type the name of the file. You may use `?` and `*`, such as `*.BAT`.
-. In the second field, type the letter of the drive to search.
+. In `File to find`, type the name of the file. You may use `?` and `*`, such as `*.BAT`.
+. In `Drive to search`, type the drive's letter.
 . Choose `Find`.
 +
 The files found are listed in the dialog.
@@ -337,7 +337,7 @@ The Configure Application dialog appears.
 
 .The Configure Application dialog
 image::maxview-configure.png[]
-. In the fields at the right, type the extensions of the documents it opens, such as `DOC`.
+. In the `Documents` fields, type the extensions of the documents it opens, such as `DOC`.
 . Check `Takes parameters` if MAXVIEW is to ask for parameters each time it starts the program.
 . Choose the icons that show the program and its documents.
 . Choose `Install`.
@@ -454,6 +454,8 @@ image::maxview-preferences.png[]
 a file.
 * `Save configuration on exit`: MAXVIEW saves its settings each time you leave it.
 * `Sound effects`: MAXVIEW beeps when it refuses something.
+* `Click to drop down menus`: the menus of every Sapphire program drop down only when you click them, not when the
+pointer passes over them.
 * `Double Click Speed`: how fast you must click twice for a double click, from `Slow` to `Fast`.
 --
 . Choose `OK`.

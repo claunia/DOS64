@@ -76,6 +76,9 @@ Each page starts with a few lines that tell what its setting does.
 
 The `?` button, or kbd:[F1], tells which files the category saves its settings in, and when they take effect.
 
+The Control Panel's window can be made any size. Its icons take the columns that fit, and a scroll bar reaches
+those that do not.
+
 To close the Control Panel, choose `Exit` from its File menu, or close its window.
 
 ==== What the Control Panel does to your files
