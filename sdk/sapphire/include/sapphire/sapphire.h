@@ -204,17 +204,18 @@ extern "C"
     /* ----- The system theme (D269), mirroring the host's own sap_theme field for field. */
 
     /** The built-in theme presets, in the order the Color Schemes dialog lists them. */
-    #define SAP_THEME_PRESET_DEFAULT    0 ///< The default theme; the same scheme as DR DOS 6's Color set.
-    #define SAP_THEME_PRESET_FREEGEM    1 ///< FreeGEM/OpenGEM's classic look.
-    #define SAP_THEME_PRESET_MONOCHROME 2 ///< DR DOS 6's eight colour sets.
-    #define SAP_THEME_PRESET_COLOR      3
-    #define SAP_THEME_PRESET_LCD_PLASMA 4
-    #define SAP_THEME_PRESET_BRIGHT     5
-    #define SAP_THEME_PRESET_PASTEL     6
-    #define SAP_THEME_PRESET_PASTURE    7
-    #define SAP_THEME_PRESET_TRAD       8
-    #define SAP_THEME_PRESET_SUNSET     9
-    #define SAP_THEME_PRESET_COUNT      10
+    #define SAP_THEME_PRESET_DEFAULT    0 ///< The default theme, the purples-and-pinks scheme (D454).
+    #define SAP_THEME_PRESET_VIEWMAX    1 ///< The classic ViewMAX Color scheme the default theme was (D454).
+    #define SAP_THEME_PRESET_FREEGEM    2 ///< FreeGEM/OpenGEM's classic look.
+    #define SAP_THEME_PRESET_MONOCHROME 3 ///< DR DOS 6's eight colour sets.
+    #define SAP_THEME_PRESET_COLOR      4
+    #define SAP_THEME_PRESET_LCD_PLASMA 5
+    #define SAP_THEME_PRESET_BRIGHT     6
+    #define SAP_THEME_PRESET_PASTEL     7
+    #define SAP_THEME_PRESET_PASTURE    8
+    #define SAP_THEME_PRESET_TRAD       9
+    #define SAP_THEME_PRESET_SUNSET     10
+    #define SAP_THEME_PRESET_COUNT      11
 
     /** The colours and patterns things are drawn with, which the themes change (D269). One theme is chosen
      *  for the whole of DOS64 and used by every program. The host reads this struct in the program's memory

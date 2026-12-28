@@ -2775,9 +2775,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
       learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
       translated or copied; their own HELP topics, and the same proof of Sapphire
-- [ ] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
+- [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
-- [ ] Every control panel category has a help topic of its own: the categories that today answer with "No help
+- [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
       is available for this category." get real help text, as the Regional settings category has
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
@@ -3268,7 +3268,7 @@ into.
 
 Wanted someday, not scheduled in any milestone.
 
-- [ ] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
+- [x] `EDIT`: a syntax definition (`.SYN`) for Sapphire's resource scripts (`.SRS`), so the resource format gets
       the syntax coloring the other languages have
 
 - [ ] VDMEDIT: a full-screen program on `lib/tui` that edits the VDM settings of one of the DOS programs in the

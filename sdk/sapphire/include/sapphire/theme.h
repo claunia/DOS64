@@ -48,7 +48,8 @@ extern "C"
     const char *sap_theme_preset_name(sap_handle *h, int index);
 
     /** Gives @p theme preset @p index's colours and patterns, read from the host; false when out of range.
-     *  The presets are the default, FreeGEM's classic look, and DR DOS 6's eight colour sets. */
+     *  The presets are the default, the classic ViewMAX scheme, FreeGEM's classic look, and DR DOS 6's eight
+     *  colour sets. */
     bool sap_theme_preset(sap_handle *h, int index, sap_theme *theme);
 
 #ifdef __cplusplus

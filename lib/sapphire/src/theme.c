@@ -14,6 +14,8 @@
  * fills and frames — converted from GEM's VDI terms (a foreground and a background colour, an interior and a
  * style) to true-colour sap_theme's, so a theme may give any colour, not only GEM's sixteen. FreeGEM's classic
  * look was measured from OpenGEM Release 7 RC3 running on VGA, its GEM.CFG decoded through GEM's VDI colours.
+ * The default theme is a purples-and-pinks scheme (D454); the ViewMAX Color scheme it was until then is kept
+ * as the ViewMAX preset, and DR DOS 6's sets keep taking their scalar colours from it.
  */
 
 #include <stdio.h>
@@ -119,8 +121,53 @@ sap_theme sap_theme_default(void)
 {
     sap_theme t = {0};
 
-    /* ViewMAX's Color scheme, as MAXVIEW's ui_default_theme() gave it (D269): black on white, a light blue and
-     * light grey desktop, cyan and grey raised things, light blue titles on light cyan. */
+    /* Purples and pinks easy on the eyes (D454): a dark aubergine text on a near-white pink paper, a soft
+     * lavender dithered desktop, pale pink raised things, light purple title bars the dark text stays
+     * readable over (the title's text is the theme's text colour), and soft pink info lines. Every colour is
+     * a low-saturation pastel but the text and the mnemonic, so nothing large-area shouts. */
+    t.text      = (sap_colour){0x3A, 0x2A, 0x4A, 0xFF}; /* dark aubergine */
+    t.paper     = (sap_colour){0xFF, 0xF6, 0xFA, 0xFF}; /* white with a pink whisper */
+    t.mnemonic  = (sap_colour){0xB0, 0x3A, 0x7A, 0xFF}; /* raspberry */
+    t.highlight = SAP_WHITE;
+    t.shadow    = (sap_colour){0x7A, 0x64, 0x88, 0xFF}; /* muted purple-grey */
+
+    t.desktop_pattern = sap_half;
+    t.desktop_fg      = (sap_colour){0xC9, 0xB6, 0xDC, 0xFF}; /* lavender */
+    t.desktop_bg      = (sap_colour){0xE7, 0xDD, 0xF1, 0xFF}; /* lighter lavender */
+
+    t.face_pattern = sap_solid;
+    t.face_fg      = (sap_colour){0xF7, 0xE8, 0xF1, 0xFF}; /* pale pink */
+    t.face_bg      = (sap_colour){0xEB, 0xD9, 0xE7, 0xFF};
+
+    t.title_pattern = (sap_pattern){{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}};
+    t.title_fg      = (sap_colour){0xB7, 0x9B, 0xD4, 0xFF}; /* medium-light purple */
+    t.title_bg      = (sap_colour){0xDC, 0xCD, 0xEE, 0xFF}; /* light purple */
+
+    t.inactive_pattern = sap_half;
+    t.inactive_fg      = (sap_colour){0xCF, 0xC2, 0xDE, 0xFF};
+    t.inactive_bg      = (sap_colour){0xEF, 0xE8, 0xF5, 0xFF};
+
+    t.info_pattern = sap_half;
+    t.info_fg      = (sap_colour){0xF2, 0xD7, 0xE6, 0xFF}; /* soft pink */
+    t.info_bg      = (sap_colour){0xFB, 0xF0, 0xF6, 0xFF};
+
+    t.track_pattern = (sap_pattern){{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}};
+    t.track_fg      = (sap_colour){0xD6, 0xC8, 0xE4, 0xFF};
+    t.track_bg      = (sap_colour){0xF3, 0xED, 0xF8, 0xFF};
+
+    return t;
+}
+
+/* ----- The classic ViewMAX scheme, kept as the ViewMAX preset (D454). */
+
+/** ViewMAX's Color scheme, as MAXVIEW's ui_default_theme() gave it (D269) and the default theme was until
+ *  D454: black on white, a light blue and light grey desktop, cyan and grey raised things, light blue titles
+ *  on light cyan. DR DOS 6's eight sets take their scalar colours from it, as VIEWMAX.INI gives only the
+ *  fills. */
+static sap_theme viewmax_theme(void)
+{
+    sap_theme t = {0};
+
     t.text      = SAP_BLACK;
     t.paper     = SAP_WHITE;
     t.mnemonic  = SAP_LIGHT_RED;
@@ -202,7 +249,7 @@ static void gem_fill_convert(gem_fill f, sap_pattern *pattern, sap_colour *fg, s
         *pattern = *sap_theme_gem_pattern(f.style);
 }
 
-/** Gives @p t the colour set's six fills; the scalar colours stay the default theme's, as VIEWMAX.INI gives
+/** Gives @p t the colour set's six fills; the scalar colours stay the ViewMAX scheme's, as VIEWMAX.INI gives
  *  only the fills. */
 static void gem_set_apply(const gem_set *s, sap_theme *t)
 {
@@ -269,6 +316,7 @@ const char *sap_theme_preset_name(int index)
 {
     if(index < 0 || index >= SAP_THEME_PRESET_COUNT) return NULL;
     if(index == SAP_THEME_PRESET_DEFAULT) return "Default";
+    if(index == SAP_THEME_PRESET_VIEWMAX) return "ViewMAX";
     if(index == SAP_THEME_PRESET_FREEGEM) return "FreeGEM";
 
     return drdos_sets[index - SAP_THEME_PRESET_MONOCHROME].name;
@@ -281,10 +329,11 @@ bool sap_theme_preset(int index, sap_theme *theme)
     switch(index)
     {
     case SAP_THEME_PRESET_DEFAULT: *theme = sap_theme_default(); break;
+    case SAP_THEME_PRESET_VIEWMAX: *theme = viewmax_theme(); break;
     case SAP_THEME_PRESET_FREEGEM: *theme = freegem_theme(); break;
     default:
-        /* The DR DOS 6 sets keep the default theme's scalar colours; VIEWMAX.INI gives only the fills. */
-        *theme = sap_theme_default();
+        /* The DR DOS 6 sets keep the ViewMAX scheme's scalar colours; VIEWMAX.INI gives only the fills. */
+        *theme = viewmax_theme();
         gem_set_apply(&drdos_sets[index - SAP_THEME_PRESET_MONOCHROME], theme);
         break;
     }

@@ -173,7 +173,7 @@ TEST(ThemeIniLoad, CustomKeyAndFields)
     theme_ini_load(ini.path, &t, name, sizeof(name));
     EXPECT_STREQ(name, "Custom");
     EXPECT_EQ(t.text, (sap_colour{0x12, 0x34, 0x56, 0xFF}));
-    EXPECT_EQ(t.paper, SAP_WHITE); /* the rest stays the default's */
+    EXPECT_EQ(t.paper, sap_theme_default().paper); /* the rest stays the default's */
 }
 
 TEST(ThemeIniLoad, FieldOverPresetMakesItCustom)
@@ -215,9 +215,11 @@ TEST(ThemeIniSave, CreatesTheFileWithOneLineForAPreset)
 
 TEST(ThemeIniSave, KeepsTheChosenNameForTheSameScheme)
 {
-    /* DR DOS's Color and the default are the same scheme; the name chosen is the one written. */
+    /* DR DOS's Color and the ViewMAX scheme are the same scheme; the name chosen is the one written. */
     TempIni   ini;
-    sap_theme t = sap_theme_default();
+    sap_theme t;
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &t));
 
     EXPECT_TRUE(theme_ini_save(ini.path, &t, "Color"));
     EXPECT_EQ(ini.read(), "Theme=Color\r\n");

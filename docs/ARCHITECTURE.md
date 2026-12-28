@@ -14145,3 +14145,34 @@ own that VIEWMAX.INI does not have. Until it is dragged the tree has the usual w
 The line is one pixel, so two on each side take it too, and the pointer says so: over the line and while it is
 dragged it is two joined arrows, a new standardized shape of Sapphire's, SAP_POINTER_SIZE_H, for any program with
 something to drag sideways (D410).
+
+
+### D454: The default theme is purples and pinks, the old one kept as ViewMAX
+
+2026-12-28. The default theme was ViewMAX's Color scheme, the same scheme as DR DOS 6's Color set. The default
+theme is now a purples-and-pinks scheme easy on the eyes: dark aubergine text on a near-white pink paper, a soft
+lavender dithered desktop, pale pink raised things, light purple title bars the dark text stays readable over
+(the title's text is the theme's text colour), and soft pink info lines. The scheme it was is kept as a preset of
+its own named ViewMAX, between Default and FreeGEM in the list, so a user can ask for the classic look by name.
+
+DR DOS 6's eight sets keep taking their scalar colours from the ViewMAX scheme, as VIEWMAX.INI gives only the
+fills, so their appearance does not change. The Color set and the ViewMAX preset are the same scheme: a theme of
+it matches the first of them, ViewMAX, and is written as ViewMAX unless the name chosen was Color, which the
+save keeps. SAPPHIRE.INI names presets by name, so an existing Theme=Default now means the new scheme and
+Theme=ViewMAX asks for the old one.
+
+The SDK's preset constants are renumbered with the new preset and mirror the host's enum, which the layout
+mirror test guards, and CPANEL's theme list carries the ViewMAX name from its own string table.
+
+
+### D455: EDIT colours Sapphire's resource scripts
+
+2026-12-28. EDIT highlights languages from definition files in the SYNTAX directory beside it, and none knew
+Sapphire's resource scripts, so an .SRS opened as plain text. SRS.SYN now colours them: the block headers
+(LANGUAGE, STRINGTABLE, DIALOG, MENU, ICON, IMAGE, DATA), BEGIN and END, the menu SEPARATOR and the object
+flags (SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN, FOCUS_FIRST) as keywords, the dialog object
+kinds (BOX, TEXT, FIELD, BUTTON, CHECK, RADIO, LIST, FRAME) as types, ';' comments to the end of the line,
+numbers, and strings with their '\' escapes. srsc reads its keywords in upper case only, so the definition is
+case-sensitive and a lower-case word shows as a name, which is what srsc would do with it. The build stages
+every .SYN in apps/edit/syntax to C:\DOS64\SYNTAX by glob, so the file needs no build change, and
+EditorSyntax.SrsResourceScripts pins the colouring of the format's lines.

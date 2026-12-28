@@ -693,6 +693,7 @@ BEGIN
 667 "&Control Panel" ; CP_STR_MENU_APP
 668 "&Information..." ; CP_STR_MENU_INFO
 669 "DOS64 Control Panel: Sapphire's settings, category by category." ; CP_STR_ABOUT
+670 "ViewMAX" ; CP_STR_PRESET_VIEWMAX
 END
 
 DATA  1 "../icons/nlsfunc.svg" ; Regional settings: country and code page

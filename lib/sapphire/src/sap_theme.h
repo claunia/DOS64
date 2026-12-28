@@ -12,8 +12,9 @@
  *
  * One theme is chosen for the whole of DOS64 and used by every program: the host reads it at start-up and gives
  * it to each program, and MAXVIEW's Color Schemes dialog and CONFIGURE's page set it. A theme may give any
- * colour, not only GEM's sixteen. The presets are the default (DR DOS 6's Color set), FreeGEM's classic look,
- * and DR DOS 6's eight colour sets, converted from GEM's VDI terms to true colour.
+ * colour, not only GEM's sixteen. The presets are the default (a purples-and-pinks scheme, D454), the classic
+ * ViewMAX Color scheme it replaces, FreeGEM's classic look, and DR DOS 6's eight colour sets, converted from
+ * GEM's VDI terms to true colour.
  */
 
 #ifndef DOS64_SAPPHIRE_THEME_H
@@ -49,7 +50,7 @@ extern "C"
         sap_colour  track_fg, track_bg;
     } sap_theme;
 
-    /** The default theme, ViewMAX's Color scheme: blue desktop, cyan and grey raised things, black on white. */
+    /** The default theme, a purples-and-pinks scheme easy on the eyes (D454). */
     sap_theme sap_theme_default(void);
 
     /* ----- The built-in presets. */
@@ -57,7 +58,8 @@ extern "C"
     /** The built-in theme presets, in the order MAXVIEW's Color Schemes dialog lists them. */
     typedef enum
     {
-        SAP_THEME_PRESET_DEFAULT = 0, ///< The default theme; the same scheme as DR DOS 6's Color set.
+        SAP_THEME_PRESET_DEFAULT = 0, ///< The default theme, the purples-and-pinks scheme (D454).
+        SAP_THEME_PRESET_VIEWMAX,     ///< The classic ViewMAX Color scheme the default theme was (D454).
         SAP_THEME_PRESET_FREEGEM,     ///< FreeGEM/OpenGEM's classic look, measured from OpenGEM on VGA.
         SAP_THEME_PRESET_MONOCHROME,  ///< DR DOS 6's eight colour sets, from VIEWMAX.INI.
         SAP_THEME_PRESET_COLOR,

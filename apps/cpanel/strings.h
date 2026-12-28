@@ -712,6 +712,7 @@ extern "C"
         CP_STR_MENU_APP                      = 667,
         CP_STR_MENU_INFO                     = 668,
         CP_STR_ABOUT                         = 669,
+        CP_STR_PRESET_VIEWMAX               = 670, /**< The ViewMAX preset's name in the theme list (D454). */
 
         CP_STR_COUNT /**< The number of slots of cp_strings. */
     };

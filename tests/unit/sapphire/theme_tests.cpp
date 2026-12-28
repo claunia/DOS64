@@ -74,10 +74,10 @@ static void expect_same_theme(const sap_theme &a, const sap_theme &b)
 
 /* ----- The presets. */
 
-TEST(SapphireThemePresets, CountIsTen)
+TEST(SapphireThemePresets, CountIsEleven)
 {
     EXPECT_EQ(sap_theme_preset_count(), SAP_THEME_PRESET_COUNT);
-    EXPECT_EQ(sap_theme_preset_count(), 10);
+    EXPECT_EQ(sap_theme_preset_count(), 11);
 }
 
 TEST(SapphireThemePresets, NamesArePresentAndDistinct)
@@ -95,6 +95,7 @@ TEST(SapphireThemePresets, NamesArePresentAndDistinct)
     }
 
     EXPECT_STREQ(sap_theme_preset_name(SAP_THEME_PRESET_DEFAULT), "Default");
+    EXPECT_STREQ(sap_theme_preset_name(SAP_THEME_PRESET_VIEWMAX), "ViewMAX");
     EXPECT_STREQ(sap_theme_preset_name(SAP_THEME_PRESET_FREEGEM), "FreeGEM");
     EXPECT_STREQ(sap_theme_preset_name(SAP_THEME_PRESET_MONOCHROME), "Monochrome");
     EXPECT_STREQ(sap_theme_preset_name(SAP_THEME_PRESET_COLOR), "Color");
@@ -120,6 +121,7 @@ TEST(SapphireThemePresets, OutOfRangeIsRefused)
 TEST(SapphireThemePresets, FindByName)
 {
     EXPECT_EQ(sap_theme_preset_find("Default"), SAP_THEME_PRESET_DEFAULT);
+    EXPECT_EQ(sap_theme_preset_find("viewmax"), SAP_THEME_PRESET_VIEWMAX);
     EXPECT_EQ(sap_theme_preset_find("freegem"), SAP_THEME_PRESET_FREEGEM);
     EXPECT_EQ(sap_theme_preset_find("LCD/PLASMA"), SAP_THEME_PRESET_LCD_PLASMA);
     EXPECT_EQ(sap_theme_preset_find("Sunset"), SAP_THEME_PRESET_SUNSET);
@@ -151,13 +153,45 @@ TEST(SapphireThemePresets, DefaultPresetIsTheDefaultTheme)
     expect_same_theme(t, sap_theme_default());
 }
 
-TEST(SapphireThemePresets, DrDosColorSetIsTheDefaultTheme)
+TEST(SapphireThemePresets, ViewMaxPresetKeepsTheClassicScheme)
 {
-    /* DR DOS 6's Color set is the scheme the default theme has always been (D269). */
+    /* The ViewMAX preset is the scheme the default theme was until D454. */
     sap_theme t;
 
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &t));
+    EXPECT_EQ(t.text, SAP_BLACK);
+    EXPECT_EQ(t.paper, SAP_WHITE);
+    EXPECT_EQ(t.mnemonic, SAP_LIGHT_RED);
+    EXPECT_EQ(t.desktop_fg, SAP_LIGHT_BLUE);
+    EXPECT_EQ(t.desktop_bg, SAP_LIGHT_GRAY);
+    EXPECT_EQ(t.face_fg, SAP_LIGHT_CYAN);
+    EXPECT_EQ(t.title_fg, SAP_LIGHT_BLUE);
+    EXPECT_EQ(t.title_bg, SAP_LIGHT_CYAN);
+    EXPECT_EQ(t.track_fg, SAP_LIGHT_CYAN);
+}
+
+TEST(SapphireThemePresets, DefaultThemeIsThePurplesAndPinksScheme)
+{
+    /* D454's default: dark aubergine on near-white pink, a lavender desktop, pale pink raised things. */
+    sap_theme t = sap_theme_default(), v;
+
+    EXPECT_EQ(t.text, (sap_colour{0x3A, 0x2A, 0x4A, 0xFF}));
+    EXPECT_EQ(t.paper, (sap_colour{0xFF, 0xF6, 0xFA, 0xFF}));
+    EXPECT_EQ(t.desktop_fg, (sap_colour{0xC9, 0xB6, 0xDC, 0xFF}));
+    EXPECT_EQ(t.face_fg, (sap_colour{0xF7, 0xE8, 0xF1, 0xFF}));
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &v));
+    EXPECT_FALSE(sap_theme_equal(&t, &v));
+}
+
+TEST(SapphireThemePresets, DrDosColorSetIsTheViewMAXScheme)
+{
+    /* DR DOS 6's Color set is the classic ViewMAX scheme the default theme was until D454. */
+    sap_theme t, v;
+
     ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_COLOR, &t));
-    expect_same_theme(t, sap_theme_default());
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &v));
+    expect_same_theme(t, v);
 }
 
 TEST(SapphireThemePresets, EveryPresetIsOpaque)
@@ -234,20 +268,22 @@ TEST(SapphireThemePresets, FreeGemTextAndEdges)
 
 /* ----- DR DOS 6's sets, converted from GEM's VDI terms. */
 
-TEST(SapphireThemePresets, DrDosSetsKeepTheDefaultScalars)
+TEST(SapphireThemePresets, DrDosSetsKeepTheViewMAXScalars)
 {
-    /* VIEWMAX.INI gives only the six fills; the scalar colours stay the default theme's. */
-    const sap_theme def = sap_theme_default();
+    /* VIEWMAX.INI gives only the six fills; the scalar colours stay the ViewMAX scheme's. */
+    sap_theme v;
+
+    ASSERT_TRUE(sap_theme_preset(SAP_THEME_PRESET_VIEWMAX, &v));
 
     for(int i = SAP_THEME_PRESET_MONOCHROME; i < SAP_THEME_PRESET_COUNT; i++)
     {
         sap_theme t;
         ASSERT_TRUE(sap_theme_preset(i, &t)) << "index " << i;
-        EXPECT_EQ(t.text, def.text) << "index " << i;
-        EXPECT_EQ(t.paper, def.paper) << "index " << i;
-        EXPECT_EQ(t.mnemonic, def.mnemonic) << "index " << i;
-        EXPECT_EQ(t.highlight, def.highlight) << "index " << i;
-        EXPECT_EQ(t.shadow, def.shadow) << "index " << i;
+        EXPECT_EQ(t.text, v.text) << "index " << i;
+        EXPECT_EQ(t.paper, v.paper) << "index " << i;
+        EXPECT_EQ(t.mnemonic, v.mnemonic) << "index " << i;
+        EXPECT_EQ(t.highlight, v.highlight) << "index " << i;
+        EXPECT_EQ(t.shadow, v.shadow) << "index " << i;
     }
 }
 
@@ -472,8 +508,8 @@ TEST(SapphireThemeIni, PresetMatch)
         sap_theme t;
 
         ASSERT_TRUE(sap_theme_preset(i, &t));
-        /* Default and DR DOS's Color are the same scheme, so either matches the first, Default. */
-        int want = i == SAP_THEME_PRESET_COLOR ? SAP_THEME_PRESET_DEFAULT : i;
+        /* ViewMAX and DR DOS's Color are the same scheme, so either matches the first, ViewMAX. */
+        int want = i == SAP_THEME_PRESET_COLOR ? SAP_THEME_PRESET_VIEWMAX : i;
         EXPECT_EQ(sap_theme_preset_match(&t), want) << "index " << i;
     }
 
@@ -492,8 +528,8 @@ TEST(SapphireThemeIni, FormatPresetIsOneLine)
         char      want[64];
 
         ASSERT_TRUE(sap_theme_preset(i, &t));
-        /* Default and DR DOS's Color are the same scheme, so both are written as Default. */
-        const char *name = i == SAP_THEME_PRESET_COLOR ? "Default" : sap_theme_preset_name(i);
+        /* ViewMAX and DR DOS's Color are the same scheme, so both are written as ViewMAX. */
+        const char *name = i == SAP_THEME_PRESET_COLOR ? "ViewMAX" : sap_theme_preset_name(i);
         snprintf(want, sizeof(want), "Theme=%s\r\n", name);
         size_t n = sap_theme_ini_format(&t, buf, sizeof(buf));
         EXPECT_STREQ(buf, want) << "index " << i;
