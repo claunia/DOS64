@@ -3146,20 +3146,98 @@ into.
       driver not ready yet, the host dropping the first button transition, or the event queue not
       draining yet?
 - [ ] Dragging a window should make it transparent and wobble; that is far from what it is doing
+      Details: drag_render (apps/sapphire/host.c, D414) already does both: its first render repaints the
+      desktop without the window (draw_desktop_skip), saves the footprint (host_draw_save) and draws the
+      window with translucent_theme() (every colour alpha 128) over the saved underneath; the wobble is a
+      decaying horizontal sine, amplitude 4 px, decaying every other tick (wobble_start/wobble_tick/
+      wobble_offset), each present blocking ~40 ms for vsync. Whether the transparency actually shows
+      depends on the draw primitives honouring the alpha field; what exactly looks wrong needs a capture.
 - [ ] Clicking on a window makes all the windows below it redraw, and itself: specifically when trying
       to start a drag operation, the window becomes totally transparent and makes everything below redraw
+      Details: raising a window calls draw_desktop, which repaints the background and every frame and
+      broadcasts a full-surface REDRAW to every program (host.c, D253) — by design, but heavy. On drag
+      start drag_render's first render repaints the desktop without the window and the window's content
+      arrives only via the queued redraw, so until the program processes it the window shows its frame
+      only ("totally transparent"). Check the drag-start sequence still delivers the content redraw
+      promptly after the D446 per-window repair scoping.
 - [ ] The mouse cursor leaves a ghost whose color depends on the color of the window element behind the
       current window
+      Details: pointer_draw (host.c) computes each cursor pixel's ink from the background — the screen
+      mask clears to black and the cursor mask inverts the pixel — so the outline colour follows what is
+      behind. pointer_erase restores the saved pixel only where pointer_read() == pointer.ink[i]; if the
+      background changed between draw and erase the comparison fails and the inverted pixel is left
+      behind: a ghost coloured by the background. Masks: arrow_masks, hand_masks, forbidden_masks,
+      stop_masks (host.c).
 - [ ] Closing the calculator has given an exception: page fault at 10115f2cf (error 6, address
       1015cf010) in MAXVIEW.APP, offset 1e2cf
+      Details: verified by objdump on the staged MAXVIEW.APP (PE32+): offset 0x1e2cf lies inside
+      llvm-libc's memcpy (symbol at 0x14001e0b0); the faulting instruction is the SSE store
+      movaps %xmm1,0xb0(%rbx,%rdi,1) in memcpy's copy loop; error 6 is a user-mode write to a
+      not-present page at 0x1015cf010 — a wild destination pointer; load base 0x101400000. The caller is
+      not identified (no stack trace, no line info); needs the kernel's exception dump with a stack
+      trace to name the close path that memcpy's with a bad destination.
 - [ ] A scrollbar cannot be dragged
+      Details: sap_window_part_at (lib/sapphire/src/window.c) returns SAP_PART_VSLIDER/HSLIDER only
+      within the slider thumb's span on the track; before/after the thumb it returns PAGE_UP/PAGE_DOWN/
+      PAGE_LEFT/PAGE_RIGHT. Drag continuation in window_event (host.c) converts movement via
+      sap_window_slider_first. Failure points to check: the thumb hit span, the press edge detection
+      (win_was_down) and the movement-to-position conversion.
 - [ ] Launching a .EXE/.COM does not bring the application full-screen
+      Details: not yet traced. Known pieces: the launch path is host_exec_dos (referenced in
+      apps/sapphire/input.c), which leaves keyboard key-event mode while the DOS program runs, and
+      apps/sapphire/main.c wraps the session with dos64_video_save_restore. What should happen — save
+      the Sapphire framebuffer, give the video to the program, restore on exit — and where it breaks is
+      unknown.
 - [ ] It is impossible to close all the windows in MAXVIEW
+      Details: by design (D253), not a defect: view_window_event's SAP_EVENT_CLOSED (apps/maxview/
+      view.c) deliberately sends the last window up a level instead, "so the desktop is never empty" — a
+      group window that is the last becomes the drives' window. Changing it is a design decision.
 - [ ] Groups do not appear on the desktop as they should when they are closed
+      Details: groups are MAXVIEW windows; closing one runs the same SAP_EVENT_CLOSED path
+      (window_remove, or the last group window becomes the drives' window). No minimized-group-icon-on-
+      desktop representation exists in the code — the desktop draws only its own icons
+      (draw_desktop_icons). Needs a design for what a closed group leaves on the desktop.
 - [ ] In the global password dialog the Cancel button is rendered as a diamond: a problem with the
       compilation of the binary resources
+      Details: root cause known — tools/srsc/srsc.c's build_dialog_data holds the pointer
+      obj = payload.data + objects_off + i*RSRC_OBJ_SIZE across the text buf_put, which can realloc; the
+      text-offset write then lands in freed memory, the record keeps text offset 0, and the string read
+      at payload byte 0 (the object count) renders as an ATASCII diamond. Verified earlier: 4 corrupted
+      records in maxview.srs (D107/D114/D116 root titles, D117 Cancel button); the corrupted set can vary
+      between builds since it depends on realloc behaviour. The fix is one line: recompute obj after the
+      text buf_put. build_menu_data and the stringtable writer already recompute payload.data and are
+      safe.
+- [ ] Mouse clicks on pull-down menu items hit the wrong item, a separator or nothing: the host's
+      hit-test geometry does not match the draw
+      Details: root cause found — commit bd15d9dc (D427, the mnemonic underline row) grew the draw-side
+      metrics in lib/sapphire/src/control.c (menu bar line height +2 -> +5, pull-down item height
+      font->height -> font->height + 2, items starting at font->height + 6) but did not update
+      apps/sapphire/host.c's menu_event mouse hit-test, which still uses the pre-D427 geometry (items
+      starting at font->height + 3, each font->height tall — exactly matching the old draw). The hit
+      rectangles drift 3 + 2*i pixels above the drawn item i. With the default font (height 8): drawn
+      item i spans rows 14+10i..23+10i, hit-tested at rows 11+8i..18+8i. Clicks land on the item below,
+      on a separator (swallowed), or beyond the last item's hit span (no pick at all; the press just
+      closes the menu). Keyboard selection is index-based and unaffected, which is why keyboard-driven
+      testing never showed it. Fix: make the hit-test use the same geometry as the draw
+      (sap_menu_pulldown_rect and menu_item_height). Symptoms recorded separately below: MAXVIEW's
+      Information and File -> Exit to DOS.
 - [ ] MAXVIEW's Information is not showing the about dialog
+      Details: symptom of the pull-down hit-test drift above. Information is item index 0 of the MAXVIEW
+      menu: drawn at rows 14-23, hit-tested at rows 11-18 (default font height 8); the bottom half of the
+      drawn item, including its centre, falls in the separator's hit span (rows 19-26), so those clicks
+      are swallowed and the menu just closes — only the top rows pick it. The command wiring itself is
+      fine (value 31 = CMD_INFORMATION; dispatch_command's case calls information(), which loads DIALOG
+      105). Once the pick fires, also check the dialog itself: srsc's build_dialog_data corruption (the
+      diamond Cancel entry) can corrupt any dialog's records depending on the build.
 - [ ] File -> Exit to DOS is doing nothing
+      Details: symptom of the pull-down hit-test drift above. Exit is item index 12 of the File
+      pull-down: drawn at rows 134-143, hit-tested at rows 107-114 (default font height 8) — every click
+      on the drawn item lands beyond the last hit span, item_index stays -1, the press closes the menu
+      and no SAP_EVENT_MENU is queued. The command wiring is verified correct end to end: maxview.srs's
+      value 10 = commands.h's CMD_EXIT = 10; srsc parses the command for depth-1 items and
+      build_menu_data stores it; sap_resource_menu_parse sets item->value from it; host menu_pick queues
+      item->value; main.c dispatches SAP_EVENT_MENU to dispatch_command, whose CMD_EXIT case returns
+      false and ends the loop. The failure is purely that the pick never fires.
 
 ## Backlog
 
