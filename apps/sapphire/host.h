@@ -310,6 +310,9 @@ extern "C"
      *  as the session: what the DOS programs run from Sapphire are given (D448). */
     void host_set_text_screen(void *state);
 
+    /** Shows that text screen again when Sapphire ends, with what it held, whatever DOS programs left on it. */
+    void host_restore_text_screen(void);
+
     /** Runs a DOS program at the command line, as MAXVIEW's DOS commands do (D411): it has the whole display, in
      *  text mode (D448), and the keyboard leaves key event mode while it runs, so it reads the type-ahead buffer
      *  and its Ctrl+C works as ever. When it ends, @p prompt, unless it is NULL, is shown until a key is pressed;

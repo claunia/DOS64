@@ -259,7 +259,7 @@ int main(int argc, char **argv)
     int result = app_wait_all();
 
     dos64_mouse_hide();
-    dos64_video_save_restore(&saved, 0);
+    host_restore_text_screen();
 
     return result;
 }

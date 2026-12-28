@@ -5051,13 +5051,45 @@ int host_exec_wait(host_program *p, const char *path)
 /** The text screen SAPPHIRE was started from, a dos64_video_state, which DOS programs get back; NULL when unknown. */
 static dos64_video_state *text_screen;
 
+/** What that screen held, read before the first DOS program clears it, with its size; NULL until then. */
+static uint16_t *text_cells;
+static size_t    text_cell_count;
+
 void host_set_text_screen(void *state) { text_screen = state; }
+
+void host_restore_text_screen(void)
+{
+    if(!text_screen) return;
+
+    dos64_video_save_restore(text_screen, 0);
+
+    if(text_cells) dos64_video_write_cells(0, 0, text_cells, text_cell_count);
+
+    free(text_cells);
+    text_cells = NULL;
+}
 
 /** Gives the display to a DOS program: the text screen SAPPHIRE was started from, cleared (D448). */
 static void screen_to_text(void)
 {
     if(!text_screen || dos64_video_save_restore(text_screen, 0) < 0)
         dos64_video_set_mode(DOS64_VIDEO_TEXT_80X25, 0);
+    else if(!text_cells)
+    {
+        dos64_video_mode mode;
+
+        if(dos64_video_get_mode(&mode) >= 0)
+        {
+            text_cell_count = (size_t)mode.columns * mode.rows;
+            text_cells      = malloc(text_cell_count * sizeof(*text_cells));
+        }
+
+        if(text_cells && dos64_video_read_cells(0, 0, text_cells, text_cell_count) < 0)
+        {
+            free(text_cells);
+            text_cells = NULL;
+        }
+    }
 
     const dos64_rect all = {0, 0, 0xFFFF, 0xFFFF};
 
