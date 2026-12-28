@@ -73,6 +73,7 @@ typedef struct
     int       tree_focus;  ///< The folder in the selection frame.
     int       tree_bar;    ///< The folder the right shows: the selection bar.
     int       tree_top, tree_left;
+    int       tree_w;      ///< The tree's width as the split was dragged, or 0 for the usual one (D453).
     bool      bars_tree;   ///< The scroll bars the host shows drive the tree, not the contents (D253).
     contents  c;
 } view_window;
@@ -114,6 +115,8 @@ struct view
     int         desk_selected;  ///< The icon selected, or -1.
     uint32_t    desk_shown;     ///< The icons drawn last, a bit each.
 
+    bool split_pointer;  ///< The pointer is the two arrows, over the line between a window's panes (D453).
+
     /* What view_flush() has to draw (D449). */
     bool        desk_stale;               ///< The desktop's own icons.
     bool        stale[VIEW_MAX_WINDOWS];  ///< The windows, by index.
@@ -129,6 +132,7 @@ typedef struct
     item_order order;
     char       path[VIEW_PATH];
     char       wildcard[64];  ///< UTF-8: the 12 characters Display by Wildcard takes, of up to four bytes each.
+    int        tree_w;        ///< The tree's width, or 0 for the usual one (D453).
 } view_state;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
@@ -173,6 +177,9 @@ void view_command(view *v, int command);
  *  shortcut): the dialogs, the group windows they open and close, and the save of MAXVIEW.INI every
  *  change makes at once through view's save_settings (D402). */
 void view_group_command(view *v, int command);
+
+/** Gives the pointer its arrow again: it left the windows, or something else takes the mouse (D453). */
+void view_pointer_left(view *v);
 
 /** Reads the open windows' folders again, as after something changed them. */
 void view_refresh_all(view *v);

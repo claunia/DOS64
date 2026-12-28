@@ -14132,3 +14132,16 @@ window still opens when MAXVIEW starts.
 
 MAXVIEW draws the desktop's icons only when they change or the host asks for them, each over the theme's background,
 so that the place of one that goes is cleaned.
+
+
+### D453: The line between a window's tree and its contents can be dragged
+
+2026-12-28. The tree of a split window was 226 pixels wide whatever the window's size. The line at its right can now
+be dragged: both panes follow it as it moves, drawn once the movements that wait have been taken. The tree keeps at
+least 64 pixels and the contents a column of icons, 100; a window too narrow for the tree's width gives it less until
+it is wide enough again. Each window has its own width, which Save preferences writes as TreeWidth, a key of MAXVIEW's
+own that VIEWMAX.INI does not have. Until it is dragged the tree has the usual width.
+
+The line is one pixel, so two on each side take it too, and the pointer says so: over the line and while it is
+dragged it is two joined arrows, a new standardized shape of Sapphire's, SAP_POINTER_SIZE_H, for any program with
+something to drag sideways (D410).

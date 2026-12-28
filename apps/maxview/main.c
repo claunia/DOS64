@@ -429,6 +429,8 @@ static void preferences(view *v)
 /** Dispatches a menu command (D404: arrives as SAP_EVENT_MENU's e.command). */
 static bool dispatch_command(ui *u, int command)
 {
+    view_pointer_left(&desktop);
+
     switch(command)
     {
         case CMD_EXIT:
@@ -566,6 +568,10 @@ int maxview_main(sap_handle *h)
                 /* The host's window manager moved, sized, topped, closed or scrolled one of the desktop's
                  * windows (D253). */
                 view_window_event(&desktop, &e);
+                break;
+
+            case SAP_EVENT_LEAVE:
+                view_pointer_left(&desktop);
                 break;
 
             case SAP_EVENT_REDRAW:

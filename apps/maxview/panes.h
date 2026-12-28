@@ -43,6 +43,31 @@ extern "C"
         return split && active && tree_side;
     }
 
+#define PANES_TREE_W       226  ///< A tree's width until its split is dragged.
+#define PANES_TREE_MIN     64   ///< The least a drag leaves to the tree.
+#define PANES_CONTENTS_MIN 100  ///< The least the tree leaves to the contents: a column of icons.
+#define PANES_GRIP         2    ///< How far from the line between the panes a press still takes it, on each side.
+
+    /** The width of the tree in a split window whose content is @p width wide, when @p wanted was asked for, 0 for the
+     *  usual width: both panes keep their least, the contents giving way when there is no room for both (D453). */
+    static inline int panes_tree_width(int wanted, int width)
+    {
+        if(wanted <= 0) wanted = PANES_TREE_W;
+        if(wanted > width - 1 - PANES_CONTENTS_MIN) wanted = width - 1 - PANES_CONTENTS_MIN;
+        if(wanted < PANES_TREE_MIN) wanted = PANES_TREE_MIN;
+        if(wanted > width - 1) wanted = width - 1;
+
+        return wanted > 0 ? wanted : 0;
+    }
+
+    /** Whether @p x, @p y is on the line at the left of the pane @p contents of a split window (D453). */
+    static inline bool panes_on_split(sap_rect contents, int x, int y)
+    {
+        int line = contents.x - 1;
+
+        return x >= line - PANES_GRIP && x <= line + PANES_GRIP && y >= contents.y && y < contents.y + contents.h;
+    }
+
     /** Whether a SAP_EVENT_SCROLLED part is a vertical one (D253). */
     static inline bool panes_part_vertical(int part)
     {

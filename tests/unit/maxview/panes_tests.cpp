@@ -128,6 +128,33 @@ TEST(MaxviewPanes, ClosingRemovesTheWindowAndShiftsTheIndicesAboveIt)
     EXPECT_EQ(zorder[0], 0);
 }
 
+TEST(MaxviewPanes, TreeWidthLeavesRoomForBothPanes)
+{
+    EXPECT_EQ(panes_tree_width(0, 600), PANES_TREE_W);  // never dragged
+    EXPECT_EQ(panes_tree_width(300, 600), 300);
+    EXPECT_EQ(panes_tree_width(1, 600), PANES_TREE_MIN);
+    EXPECT_EQ(panes_tree_width(900, 600), 600 - 1 - PANES_CONTENTS_MIN);
+
+    /* A narrow window gives the tree less, and a tiny one what there is. */
+    EXPECT_EQ(panes_tree_width(0, 300), 300 - 1 - PANES_CONTENTS_MIN);
+    EXPECT_EQ(panes_tree_width(300, 120), PANES_TREE_MIN);
+    EXPECT_EQ(panes_tree_width(300, 40), 39);
+    EXPECT_EQ(panes_tree_width(300, 0), 0);
+}
+
+TEST(MaxviewPanes, TheSplitIsTakenAroundItsLine)
+{
+    sap_rect contents = {227, 50, 300, 200};  // the line is at 226
+
+    EXPECT_TRUE(panes_on_split(contents, 226, 50));
+    EXPECT_TRUE(panes_on_split(contents, 226 - PANES_GRIP, 249));
+    EXPECT_TRUE(panes_on_split(contents, 226 + PANES_GRIP, 100));
+    EXPECT_FALSE(panes_on_split(contents, 226 - PANES_GRIP - 1, 100));
+    EXPECT_FALSE(panes_on_split(contents, 226 + PANES_GRIP + 1, 100));
+    EXPECT_FALSE(panes_on_split(contents, 226, 49));
+    EXPECT_FALSE(panes_on_split(contents, 226, 250));
+}
+
 TEST(MaxviewPanes, IndicesAfterARemoval)
 {
     EXPECT_EQ(panes_index_after_remove(1, 1), -1);  // the removed window itself

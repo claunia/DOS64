@@ -50,7 +50,6 @@
 #include "schemes.h"
 #include "view.h"
 
-#define TREE_W    226  ///< The left of a split window.
 #define TREE_STEP 24  ///< Pixels a level of the tree is indented.
 #define LINE      ui_line_h  ///< A tree row's height: the system font's line height (D269).
 
@@ -313,8 +312,10 @@ static void pane_areas(view *v, int i, sap_rect *tree, sap_rect *contents)
 
     if(w->split)
     {
-        *tree     = (sap_rect){area.x, area.y, TREE_W, area.h};
-        *contents = (sap_rect){area.x + TREE_W + 1, area.y, area.w - TREE_W - 1, area.h};
+        int width = panes_tree_width(w->tree_w, area.w);
+
+        *tree     = (sap_rect){area.x, area.y, width, area.h};
+        *contents = (sap_rect){area.x + width + 1, area.y, area.w - width - 1, area.h};
     }
     else
     {
@@ -1147,7 +1148,8 @@ static void window_new(view *v, bool drives)
             show_drives(w);
         else
         {
-            w->split = a->split;
+            w->split  = a->split;
+            w->tree_w = a->tree_w;
             show_folder(w, a->c.path);
         }
     }
@@ -1199,6 +1201,31 @@ static void window_remove(view *v, int i)
     }
 }
 
+/** Brings what window @p i shows back into view after its panes changed size, so that none is left scrolled past its
+ *  end. */
+static void fit_scroll(view *v, int i)
+{
+    view_window *w = &v->win[i];
+    sap_rect     tree, contents;
+
+    if(!w->sw || no_content(v, w)) return;
+
+    pane_areas(v, i, &tree, &contents);
+
+    grid g    = w->group >= 0 ? grid_make(contents, false) : contents_grid(contents, &w->c);
+    int  last = grid_total_rows(&g, window_count(v, w)) - g.rows;
+
+    if(w->c.top > last) w->c.top = last;
+    if(w->c.top < 0) w->c.top = 0;
+
+    if(!w->split) return;
+
+    last = tree_width(w) - tree.w / 8;
+
+    if(w->tree_left > last) w->tree_left = last;
+    if(w->tree_left < 0) w->tree_left = 0;
+}
+
 void view_window_event(view *v, const sap_event *e)
 {
     int i = window_index(v, e->window);
@@ -1220,6 +1247,7 @@ void view_window_event(view *v, const sap_event *e)
             /* Whether the window fills the desktop now, for Save preferences (D253). */
             v->full = panes_full_after(sap_desktop_rect(v->u->g->h), e->rect, v->full, i);
 
+            fit_scroll(v, i);
             mark(v, i);
             break;
 
@@ -1622,12 +1650,13 @@ static void resize(view *v, int i)
 
 void view_draw(view *v);
 
-/** Waits for the next event while the button is down. A redraw the host asks for meanwhile is kept for later. */
-static void next_event(view *v, event *e)
+/** Waits for the next event while the button is down, for at most @p milliseconds; false when none came. A redraw the
+ *  host asks for meanwhile is kept for later. */
+static bool next_event_in(view *v, event *e, unsigned milliseconds)
 {
     sap_event se;
 
-    sap_event_wait(v->u->g->h, &se, 1000);
+    sap_event_wait(v->u->g->h, &se, milliseconds);
 
     if(se.kind == SAP_EVENT_REDRAW)
     {
@@ -1638,6 +1667,70 @@ static void next_event(view *v, event *e)
     }
 
     event_translate(&se, e);
+
+    return se.kind != SAP_EVENT_NONE;
+}
+
+/** Waits for the next event while the button is down. */
+static void next_event(view *v, event *e) { next_event_in(v, e, 1000); }
+
+/** Shows the two joined arrows as the pointer, over the line between two panes, or the arrow again. */
+static void split_pointer(view *v, bool shown)
+{
+    if(v->split_pointer == shown) return;
+
+    v->split_pointer = shown;
+    sap_pointer_shape(v->u->g->h, shown ? SAP_POINTER_SIZE_H : SAP_POINTER_ARROW);
+}
+
+void view_pointer_left(view *v) { split_pointer(v, false); }
+
+/** Whether @p x, @p y is on the line between the panes of window @p i. */
+static bool on_split(view *v, int i, int x, int y)
+{
+    view_window *w = &v->win[i];
+    sap_rect     tree, contents;
+
+    if(w->group >= 0 || !w->split || no_content(v, w)) return false;
+
+    pane_areas(v, i, &tree, &contents);
+
+    return panes_on_split(contents, x, y);
+}
+
+/** After a press at @p x0 on the line between the panes of window @p i: the line follows the pointer until the button
+ *  comes up, and both panes with it (D453). They are drawn once the movements that wait are taken. */
+static void drag_split(view *v, int i, int x0)
+{
+    view_window *w = &v->win[i];
+    sap_rect     tree, contents;
+    event        e;
+
+    pane_areas(v, i, &tree, &contents);
+
+    int width = tree.w + 1 + contents.w, from = tree.w;
+
+    split_pointer(v, true);
+
+    do
+    {
+        if(!next_event_in(v, &e, view_stale(v) ? 0 : 1000)) view_flush(v);
+
+        if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
+
+        /* At least 1: 0 would be the usual width. */
+        int wanted = from + e.x - x0;
+        int now    = panes_tree_width(wanted > 0 ? wanted : 1, width);
+
+        if(now == tree.w) continue;
+
+        tree.w = w->tree_w = now;
+        fit_scroll(v, i);
+        mark(v, i);
+    }
+    while(e.kind != EVENT_RELEASE);
+
+    split_pointer(v, on_split(v, i, e.x, e.y));
 }
 
 /** A rubber rectangle from @p x0, @p y0 while the button is down: the items it touches are selected. */
@@ -1928,6 +2021,16 @@ static bool press(view *v, const event *e)
     mark(v, v->active);
     mark(v, i);
 
+    if(on_split(v, i, e->x, e->y))
+    {
+        /* The pane with the selection frame keeps it when the window was the active one. */
+        if(v->active != i) v->tree_side = false;
+
+        v->active = i;
+        drag_split(v, i, e->x);
+        return true;
+    }
+
     view_window *w = &v->win[i];
     sap_rect     tree, contents;
 
@@ -1962,7 +2065,18 @@ bool view_event(view *v, const event *e)
         return true;
     }
 
+    /* Over the line between two panes the pointer shows that it can be dragged (D453). */
+    if(e->kind == EVENT_MOVE)
+    {
+        int i = e->window ? window_index(v, e->window) : -1;
+
+        split_pointer(v, i >= 0 && on_split(v, i, e->x, e->y));
+        return true;
+    }
+
     if(e->kind != EVENT_KEY) return false;
+
+    view_pointer_left(v);
 
     bool new_window = e->key == KEY_CTRL_N ||
                       ((e->shift & INPUT_CTRL) && ((e->key & 0xFF) == 'n' || (e->key & 0xFF) == 'N'));
@@ -2526,7 +2640,8 @@ int view_save_state(const view *v, view_state *out, int max)
         if(w->group >= 0) continue;
 
         out[n] = (view_state){
-            .drives = w->c.drives, .split = w->split, .text = w->c.text, .full = v->full == i, .order = w->c.order};
+            .drives = w->c.drives, .split = w->split, .text = w->c.text, .full = v->full == i, .order = w->c.order,
+            .tree_w = w->tree_w};
         snprintf(out[n].path, sizeof(out[n].path), "%s", w->c.path);
         snprintf(out[n].wildcard, sizeof(out[n].wildcard), "%s", w->c.wildcard);
         n++;
@@ -2569,6 +2684,7 @@ void view_load_state(view *v, const view_state *in, int count)
 
         w->c.text  = in[i].text;
         w->c.order = in[i].order;
+        w->tree_w  = in[i].tree_w;
 
         if(in[i].wildcard[0]) snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", in[i].wildcard);
 

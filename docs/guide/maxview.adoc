@@ -162,6 +162,9 @@ In the top window, the tree shows the drive's folders. A folder with others insi
 To show the folders one level below, press kbd:[+]; to show every level below, press kbd:[Alt++]. To hide them, press
 kbd:[-].
 
+To give the tree more room, or less, drag the line between it and the folder's contents. The pointer turns into two
+joined arrows when it is over the line. `Save preferences` in the Options menu keeps the tree's width with the window.
+
 To hide the tree and use the whole window for the folder's contents, choose View, then `Hide tree`. `Show tree` gives
 it back.
 

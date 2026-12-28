@@ -136,6 +136,8 @@ TEST(MaxviewSettingsWindows, WritesEveryWindowAndReadsItBack)
     s.windows[1]    = {true, false, true, true, ORDER_TYPE, "", "*.*"};
     s.windows[2]    = {false, false, false, false, ORDER_NAME, "D:\\WORK", "*.*"};
 
+    s.windows[0].tree_w = 180;
+
     static char text[65536];
     size_t      length = settings_write(&s, text, sizeof(text));
 
@@ -165,6 +167,7 @@ TEST(MaxviewSettingsWindows, WritesEveryWindowAndReadsItBack)
         EXPECT_EQ(r.windows[i].order, s.windows[i].order) << i;
         EXPECT_STREQ(r.windows[i].path, s.windows[i].path) << i;
         EXPECT_STREQ(r.windows[i].wildcard, s.windows[i].wildcard) << i;
+        EXPECT_EQ(r.windows[i].tree_w, s.windows[i].tree_w) << i;
     }
 }
 

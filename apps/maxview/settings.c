@@ -59,6 +59,8 @@ static void read_window(view_state *w, const char *key, const char *value)
 
     if(same(key, "Tree"))
         w->split = n != 0;
+    else if(same(key, "TreeWidth"))
+        w->tree_w = n > 0 ? n : 0;
     else if(same(key, "View"))
         w->text = n == 1;
     else if(same(key, "Sort"))
@@ -255,6 +257,8 @@ size_t settings_write(const settings *s, char *out, size_t size)
 
         put(&w, "\r\n[Window%d]\r\nTree=%d\r\nView=%d\r\nSort=%d\r\nFull=%d\r\n", i + 1, v->split, v->text ? 1 : 2,
             sort, v->full);
+
+        if(v->tree_w > 0) put(&w, "TreeWidth=%d\r\n", v->tree_w);
 
         if(v->drives)
             put(&w, "Path=~\r\n");
