@@ -182,6 +182,7 @@ extern "C"
 #define POINTER_SHAPE_HAND      1 ///< The hand with the index finger pointing up: a hyperlink, a drag.
 #define POINTER_SHAPE_FORBIDDEN 2 ///< The forbidden signal: a movement that cannot be done.
 #define POINTER_SHAPE_STOP      3 ///< The palm stop signal: stopping an action in progress.
+#define POINTER_SHAPE_SIZE_H    4 ///< Two joined arrows, left and right: something to be dragged sideways.
 
     /** Draws the pointer at the mouse's display position @p mx, @p my, putting back what its last position
      *  covered. Called on every input poll, so the pointer follows the mouse and survives repaints. */

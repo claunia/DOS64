@@ -49,6 +49,7 @@ _Static_assert(SAP_POINTER_ARROW == POINTER_SHAPE_ARROW, "pointer shape ids must
 _Static_assert(SAP_POINTER_HAND == POINTER_SHAPE_HAND, "pointer shape ids must match the SDK's SAP_POINTER_*");
 _Static_assert(SAP_POINTER_FORBIDDEN == POINTER_SHAPE_FORBIDDEN, "pointer shape ids must match the SDK's SAP_POINTER_*");
 _Static_assert(SAP_POINTER_STOP == POINTER_SHAPE_STOP, "pointer shape ids must match the SDK's SAP_POINTER_*");
+_Static_assert(SAP_POINTER_SIZE_H == POINTER_SHAPE_SIZE_H, "pointer shape ids must match the SDK's SAP_POINTER_*");
 
 /* ----- Screen. */
 

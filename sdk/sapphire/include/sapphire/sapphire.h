@@ -517,12 +517,14 @@ extern "C"
     void sap_desktop_redraw(sap_handle *h);
 
     /** The pointer's standardized shapes for sap_pointer_shape() (D410): the arrow, the hand with the index
-     *  finger pointing up (a hyperlink, a drag), the forbidden signal (a movement that cannot be done), and
-     *  the palm stop signal (stopping an action in progress). */
+     *  finger pointing up (a hyperlink, a drag), the forbidden signal (a movement that cannot be done), the
+     *  palm stop signal (stopping an action in progress), and two joined arrows pointing left and right (a line
+     *  between two panes, or anything else to be dragged sideways). */
 #define SAP_POINTER_ARROW     0
 #define SAP_POINTER_HAND      1
 #define SAP_POINTER_FORBIDDEN 2
 #define SAP_POINTER_STOP      3
+#define SAP_POINTER_SIZE_H    4
 
     /** Chooses one of the pointer's standardized shapes, a SAP_POINTER_* id (D410). The host owns the shapes
      *  and draws the pointer itself in a native mode (D066); the change shows at once and lasts until another

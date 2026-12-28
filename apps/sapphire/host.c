@@ -1438,8 +1438,17 @@ static const uint16_t stop_masks[POINTER_ROWS * 2] = {
     0x2002, 0x2002, 0xE002, 0x9002, 0x9002, 0x5002, 0x4004, 0x7FFC
 };
 
+/** The masks of the two arrows joined by a line, pointing left and right, drawn for Sapphire in the same style: what
+ *  is under the pointer can be dragged sideways, as the line between two panes. */
+static const uint16_t size_h_masks[POINTER_ROWS * 2] = {
+    0xFFFF, 0xFFFF, 0xFFFF, 0xE38F, 0xC387, 0x8383, 0x0001, 0x0001,
+    0x0001, 0x8383, 0xC387, 0xE38F, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+    0x0000, 0x0000, 0x0000, 0x1C70, 0x3458, 0x644C, 0xC7C6, 0x8002,
+    0xC7C6, 0x644C, 0x3458, 0x1C70, 0x0000, 0x0000, 0x0000, 0x0000
+};
+
 /** The pointer's standardized shapes, each with its hot spot in mask pixels: the arrow's at its top left
- *  corner, the hand's at its fingertip, the forbidden signal's and the palm's at their centres. The shapes are
+ *  corner, the hand's at its fingertip, the others' at their centres. The shapes are
  *  Sapphire's own: in a native mode the host draws the pointer itself (D066), and programs choose one through
  *  host_pointer_shape() or send their own through host_pointer_custom() (D410). */
 static const struct
@@ -1451,6 +1460,7 @@ static const struct
     {hand_masks, 4, 0},
     {forbidden_masks, 7, 7},
     {stop_masks, 7, 9},
+    {size_h_masks, 7, 7},
 };
 
 /** Draws the pointer at the last refreshed mouse position, with the chosen cursor — a standardized shape or the

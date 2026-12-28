@@ -124,8 +124,9 @@ The mouse pointer is the host's too: in a native mode the kernel leaves the curs
 display, so the host draws the pointer itself over everything, black with a white outline, and puts back what it
 covered when it moves. A program chooses among the standardized cursors with `sap_pointer_shape()`: the arrow
 (`SAP_POINTER_ARROW`), the hand with the index finger pointing up (`SAP_POINTER_HAND`, a hyperlink or a drag),
-the forbidden signal (`SAP_POINTER_FORBIDDEN`, a movement that cannot be done) and the palm stop signal
-(`SAP_POINTER_STOP`, stopping an action in progress); or it sends its own cursor with `sap_pointer_custom()` —
+the forbidden signal (`SAP_POINTER_FORBIDDEN`, a movement that cannot be done), the palm stop signal
+(`SAP_POINTER_STOP`, stopping an action in progress) and two joined arrows pointing left and right
+(`SAP_POINTER_SIZE_H`, a line between two panes to be dragged sideways); or it sends its own cursor with `sap_pointer_custom()` —
 16 screen-mask rows then 16 cursor-mask rows and a hot spot, which the host copies. The change shows at once and
 lasts until another pointer call or until the program ends, when the arrow comes back, so a cursor never outlives
 its program.
