@@ -2786,7 +2786,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             four-plane, through the file selector, each picture in its own document window as the original has
       - [x] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
             selection, and the text tool with the Typeface and Typestyle menus
-      - [ ] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
+      - [x] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
             and the Edit Pattern dialog
       - [ ] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
       - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
