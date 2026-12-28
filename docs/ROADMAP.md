@@ -2775,7 +2775,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
       learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
       translated or copied; their own HELP topics, and the same proof of Sapphire
-- [ ] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
+- [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
       is available for this category." get real help text, as the Regional settings category has
