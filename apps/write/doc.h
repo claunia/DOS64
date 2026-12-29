@@ -158,6 +158,14 @@ extern "C"
     /** De-select (Escape, a plain click, typing). */
     void wt_doc_sel_clear(wt_doc *d);
 
+    /** The Font menu's attribute commands: set the attribute on the selection, or remove it when the
+     *  selection uniformly has it — the original's tutorial has choosing an active attribute remove
+     *  it. The text outside the selection keeps its state. The selection survives, fixed. */
+    void wt_doc_attr_toggle(wt_doc *d, unsigned bit);
+
+    /** The Font menu's Normal command: strip every attribute from the selection. */
+    void wt_doc_attr_normal(wt_doc *d);
+
 
 #ifdef __cplusplus
 }

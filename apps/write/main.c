@@ -42,6 +42,10 @@
  * Bold, italic and underline render from the toggle symbols inline: the attribute state is the
  * toggles' running XOR, resetting at each 0x14 paragraph end (the original's own files prove the
  * reset), and each cell draws with its effects.
+ *
+ * The Font menu and Shift+F7, Shift+F10 and Shift+F9 apply the attributes to the selection, with
+ * the semantics the original's own tutorial (TUTOR3.DOC) documents: attributes combine, choosing an
+ * active attribute removes it, Normal strips them all, and the selection survives the command.
  */
 
 #include "write.h"
@@ -194,6 +198,7 @@ static int         menu_used;
 static sap_object  menu_root;
 static sap_object *graphics_item, *autoreformat_item, *insert_mode_item, *ruler_item;
 static sap_object *move_item, *copy_item, *delete_item;
+static sap_object *normal_item, *bold_item, *italic_item, *underline_item;
 
 static sap_object *new_object(void)
 {
@@ -263,6 +268,10 @@ static void build_menu(sap_handle *h)
                     case WT_CMD_MOVE:          move_item          = o; break;
                     case WT_CMD_COPY:          copy_item          = o; break;
                     case WT_CMD_DELETE:        delete_item        = o; break;
+                    case WT_CMD_NORMAL:        normal_item        = o; break;
+                    case WT_CMD_BOLD:          bold_item          = o; break;
+                    case WT_CMD_ITALIC:        italic_item        = o; break;
+                    case WT_CMD_UNDERLINE:     underline_item     = o; break;
                     default: break;
                 }
             }
@@ -657,13 +666,13 @@ static void sync_toggle_texts(void)
     if(ruler_item) ruler_item->text = WT_STR(ruler_on ? WT_STR_MENU_HIDE_RULER : WT_STR_MENU_SHOW_RULER);
 }
 
-/** Edit's Move, Copy and Delete act on a selection, so the original dims them without one (its
- *  tutorial says so); they light up when there is one. */
+/** The Font menu's commands and Edit's Move, Copy and Delete act on a selection, so the original
+ *  dims them without one (its tutorial says so); they light up when there is one. */
 static void sync_menu_states(void)
 {
     size_t s, e;
     bool   sel = wt_doc_selection(&doc, &s, &e);
-    sap_object *items[] = {move_item, copy_item, delete_item};
+    sap_object *items[] = {move_item, copy_item, delete_item, normal_item, bold_item, italic_item, underline_item};
 
     for(unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
         if(items[i]) items[i]->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
@@ -739,6 +748,30 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_RULER:
             ruler_on = !ruler_on;
             sync_toggle_texts();
+            break;
+
+        case WT_CMD_NORMAL:
+            wt_doc_attr_normal(&doc);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
+        case WT_CMD_BOLD:
+            wt_doc_attr_toggle(&doc, WT_ATTR_BOLD);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
+        case WT_CMD_ITALIC:
+            wt_doc_attr_toggle(&doc, WT_ATTR_ITALIC);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
+        case WT_CMD_UNDERLINE:
+            wt_doc_attr_toggle(&doc, WT_ATTR_UNDERLINE);
+            mark_full();
+            sync_scrollbar(h);
             break;
 
         default: break; /* the commands of the next increments answer here */

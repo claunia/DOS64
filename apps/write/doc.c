@@ -652,3 +652,187 @@ void wt_doc_sel_clear(wt_doc *d)
     d->sel_anchor = WT_SEL_NONE;
     d->sel_fixed  = false;
 }
+/* ----- Applying attributes to the selection. ----- */
+
+/** The toggle byte of an attribute bit. */
+static uint8_t wt_attr_byte(unsigned bit)
+{
+    switch(bit)
+    {
+        case WT_ATTR_BOLD:      return 0x12;
+        case WT_ATTR_ITALIC:    return 0x1D;
+        case WT_ATTR_UNDERLINE: return 0x1F;
+        default:                return 0;
+    }
+}
+
+/** Appends a byte to the replacement buffer, growing it. */
+static bool wt_append(uint8_t **out, size_t *n, size_t *cap, uint8_t b)
+{
+    if(*n >= *cap)
+    {
+        uint8_t *nb = realloc(*out, *cap * 2);
+        if(!nb) return false;
+        *out = nb;
+        *cap *= 2;
+    }
+
+    (*out)[(*n)++] = b;
+    return true;
+}
+
+/** True when the byte is a toggle of a checked bit. */
+static bool wt_is_checked_toggle(uint8_t b, unsigned check_mask)
+{
+    return (b == 0x12 && (check_mask & WT_ATTR_BOLD)) || (b == 0x1D && (check_mask & WT_ATTR_ITALIC)) ||
+           (b == 0x1F && (check_mask & WT_ATTR_UNDERLINE));
+}
+
+/** Rewrites the selection [s, e) so every cell in it carries the wanted state of the checked bits,
+ *  restoring the state governing the first cell after it. Interior toggles of the checked bits are
+ *  dropped (redundant under a uniform wanted state) and only the transitions emit new ones, so
+ *  applying and removing an attribute round-trips to the exact original bytes. Checked toggles
+ *  sitting at e are absorbed into the replaced region, their effect reproduced by the emitted
+ *  restores. The selection is left fixed over the formatted text, the cursor at its end. */
+static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, unsigned want_inside)
+{
+    size_t   cap = (e - s) + 16, n = 0, restore = 0;
+    uint8_t *out = malloc(cap);
+    unsigned emitted, target;
+    size_t   p, q;
+
+    if(!out) return;
+
+    /* Absorb the checked toggles sitting at e into the replaced region. */
+    while(e < d->len && wt_is_checked_toggle(d->buf[e], check_mask)) e++;
+
+    emitted = wt_attr_state_at(d, s) & check_mask;
+    p       = s;
+
+    while(p < e)
+    {
+        uint8_t b = d->buf[p];
+
+        if(wt_is_checked_toggle(b, check_mask))
+        {
+            p++; /* dropped: redundant under the uniform wanted state */
+            continue;
+        }
+
+        if(!wt_byte_is_cell(b))
+        {
+            /* Copied zero-width byte: breaks and other controls; the paragraph end resets. */
+            if(!wt_append(&out, &n, &cap, b)) { free(out); return; }
+            if(b == 0x14) emitted = 0;
+            p++;
+            continue;
+        }
+
+        /* The cell: emit the toggles that bring its state to the wanted one, then copy it. */
+        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+        {
+            if(!(check_mask & bit)) continue;
+            if((emitted & bit) == (want_inside & bit)) continue;
+            if(!wt_append(&out, &n, &cap, wt_attr_byte(bit))) { free(out); return; }
+            emitted ^= bit;
+        }
+
+        if(!wt_append(&out, &n, &cap, b)) { free(out); return; }
+        p++;
+    }
+
+    /* Restore the state governing the first cell after the region, unless it runs to the end. */
+    if(e < d->len)
+    {
+        target = wt_attr_state_at(d, e) & check_mask;
+        q      = e;
+
+        while(q < d->len && !wt_byte_is_cell(d->buf[q]))
+        {
+            uint8_t b = d->buf[q];
+
+            switch(b)
+            {
+                case 0x12: target ^= WT_ATTR_BOLD & check_mask; break;
+                case 0x1D: target ^= WT_ATTR_ITALIC & check_mask; break;
+                case 0x1F: target ^= WT_ATTR_UNDERLINE & check_mask; break;
+                case 0x14: target = 0; break;
+                default: break;
+            }
+
+            q++;
+        }
+
+        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+        {
+            if(!(check_mask & bit)) continue;
+            if((emitted & bit) == (target & bit)) continue;
+            if(!wt_append(&out, &n, &cap, wt_attr_byte(bit))) { free(out); return; }
+            emitted ^= bit;
+            restore++;
+        }
+    }
+
+    /* Splice: replace [s, e) with the replacement. */
+    if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
+
+    memmove(d->buf + s + n, d->buf + e, d->len - e);
+    memcpy(d->buf + s, out, n);
+    d->len = d->len - (e - s) + n;
+    free(out);
+
+    /* The selection stays over the formatted text, fixed; the cursor at its end. */
+    d->sel_start  = s;
+    d->sel_end    = s + n - restore;
+    d->sel_fixed  = true;
+    d->sel_anchor = s;
+    d->cursor     = d->sel_end;
+    wt_normalize(d);
+}
+
+void wt_doc_attr_toggle(wt_doc *d, unsigned bit)
+{
+    size_t   s, e, p;
+    unsigned cur;
+    bool     all_on = true;
+
+    if(!wt_doc_selection(d, &s, &e)) return;
+    if(!(bit & WT_ATTR_ALL)) return;
+
+    /* Uniform? Walk the cells, tracking the bit through the toggles and the paragraph resets. */
+    cur = wt_attr_state_at(d, s);
+    p   = s;
+
+    while(p < e)
+    {
+        while(p < e && !wt_byte_is_cell(d->buf[p]))
+        {
+            uint8_t b = d->buf[p++];
+
+            switch(b)
+            {
+                case 0x12: cur ^= WT_ATTR_BOLD; break;
+                case 0x1D: cur ^= WT_ATTR_ITALIC; break;
+                case 0x1F: cur ^= WT_ATTR_UNDERLINE; break;
+                case 0x14: cur = 0; break;
+                default: break;
+            }
+        }
+
+        if(p >= e) break;
+        if(!(cur & bit)) all_on = false;
+        p++; /* the cell */
+    }
+
+    /* Choosing an active attribute removes it, as the original's tutorial has it. */
+    wt_attr_rewrite(d, s, e, bit, all_on ? 0 : bit);
+}
+
+void wt_doc_attr_normal(wt_doc *d)
+{
+    size_t s, e;
+
+    if(!wt_doc_selection(d, &s, &e)) return;
+
+    wt_attr_rewrite(d, s, e, WT_ATTR_ALL, 0);
+}
