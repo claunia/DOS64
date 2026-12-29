@@ -166,7 +166,9 @@ Inverts each pixel's colour index.
 `Flip Horizontal` and `Flip Vertical`::
 Mirror the area's content within it.
 
-A new drag with the marquee replaces the selection.
+A click without a drag selects a 16 by 16 square at the click. Pressing inside the selection and
+dragging moves its content — what it leaves behind shows white — and the dashed rectangle follows
+it. A new drag outside the selection replaces the selection.
 
 [[tools-text]]
 === Writing Text
@@ -180,8 +182,9 @@ To write text:
 
 . Click the `TEXT` cell.
 . Click on the canvas where the text starts; a caret appears there.
-. Type. The text shows as you type, in the ink. kbd:[Enter] starts a new line, and kbd:[Backspace] deletes the
-  last character.
+. Type. The text shows as you type, in the ink. kbd:[Enter] starts a new line, kbd:[Backspace] deletes
+  before the caret and kbd:[Delete] at it, and the arrow keys move the caret within the text, so
+  typing inserts wherever the caret is.
 . Press anywhere else on the canvas, or take another tool: the text plots into the picture.
 
 The `Typeface` menu chooses the face — `System`, `Swiss` or `Dutch` — and the size, from 7 to 72 point; the

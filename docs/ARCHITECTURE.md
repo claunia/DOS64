@@ -14821,3 +14821,19 @@ holds two, Sapphire Paint eight. The departure is kept and recorded rather than 
 more memory than the machine GEM Paint ran on, so eight open pictures cost it little. The User's Guide
 states the eight and the reason, in introducing.adoc's tour and in differences.adoc's own chapter, and
 the roadmap item is ticked. No code changes.
+
+### D493: The marquee moves selections, clicks select 16x16, View Picture scales fractionally, text edits in place
+
+2026-12-29. The last four open gaps against GEM Paint 2.01 are closed in apps/paint/main.c. A marquee
+press inside an existing selection lifts its content into a buffer and a drag stamps it at the pointer's
+delta, a second buffer keeping what the block covers so overlapping positions restore correctly — three
+separate phases (restore, save, stamp), after VM testing caught row-interleaved corruption leaving
+fragments along the drag path; the release drops the block, the selection follows it, and the vacated
+area shows the paper white. A marquee click forces a 16x16 selection at the press, as GEM Paint's
+mouse-up handler does (seen in its disassembly: width and height at most 1 become 16), kept inside the
+picture. View Picture scales by GEM Paint's percent — round(100 * picture / area), the larger axis
+winning — instead of an integer factor, so the whole picture fits at a fractional scale, and the frame
+and the view recomputation use the same percent. The text session gains a caret index: typing inserts
+there, Backspace and Delete remove beside it, Enter splits the line, and the arrow keys move the caret
+within the typed text, Up and Down keeping the column. The 16x16 click was verified in the DOS64 VM;
+the rest build clean and pass the unit tests, with tools.adoc updated and the roadmap items ticked.

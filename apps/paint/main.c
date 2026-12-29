@@ -384,6 +384,15 @@ typedef struct
     /* The marquee's selection, in picture coordinates; it persists until a new drag. */
     bool has_selection;
     int  sel_x0, sel_y0, sel_x1, sel_y1;
+    /* Moving a selection (D493): a press inside it lifts its content into move_buf, the drag
+     * stamps the block at the pointer's delta from the press — move_ox/move_oy being the
+     * selection's origin at the press — with under_buf keeping what the block covers, and the
+     * release drops it there. The vacated area shows the paper white. */
+    bool     move_drag;
+    uint8_t *move_buf, *under_buf;
+    int      move_w, move_h;
+    int      move_x, move_y;
+    int      move_ox, move_oy;
     /* The triangle tools' clicked points, in picture coordinates (D480): the polygon and the
      * arched triangle take three clicks, and shape_n counts how many are in. */
     int  shape_n;
@@ -395,6 +404,7 @@ typedef struct
     int  caret_x, caret_y;    /* the caret now */
     char text_buf[512];
     int  text_len;
+    int  text_pos;            /* the caret's index in text_buf (D493): edits happen here */
     /* The text's face, size and style, per window as the panels are. */
     int      face;            /* PT_FACE_* */
     int      size_idx;        /* index into pt_sizes[] */
@@ -1187,17 +1197,15 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
 }
 
 /* The text session's live overlay, drawn by draw_canvas() and defined below with the tools: the
- * context carries the canvas's view and the caret's position, which each line leaves at its end. */
+ * context carries the canvas's view the lines are clipped to. */
 typedef struct
 {
     sap_rect view;
-    int      caret_x, caret_y; /* in picture coordinates */
-    bool     have_caret;
 } pt_overlay_ctx;
 
 static void text_lines(sap_handle *h, pt_doc *d,
                        void (*fn)(sap_handle *, pt_doc *, const char *, int, int, int, void *),
-                       void *ctx);
+                       void *ctx, int *caret_x, int *caret_y);
 static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx);
 static sap_font *doc_font(sap_handle *h, pt_doc *d);
 static void doc_dmg_pic(sap_handle *h, pt_doc *d, int x0, int y0, int x1, int y1);
@@ -1402,7 +1410,8 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
                 }
 
                 case PT_TOOL_MARQUEE:
-                    view_dashed_rect(h, view, ax, ay, cx, cy);
+                    /* A move drag shows the selection's own dashes at the block's new place. */
+                    if(!d->move_drag) view_dashed_rect(h, view, ax, ay, cx, cy);
                     break;
 
                 case PT_TOOL_FREEFORM:
@@ -1446,18 +1455,16 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
         if(d->text_active)
         {
             pt_overlay_ctx ctx;
-            ctx.view       = view;
-            ctx.have_caret = false;
+            int            cx = d->text_x, cy = d->text_y;
 
-            text_lines(h, d, overlay_line, &ctx);
+            ctx.view = view;
 
-            if(ctx.have_caret)
-            {
-                int lh = 8;
-                sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &lh);
-                view_line(h, view, ox + ctx.caret_x, oy + ctx.caret_y, ox + ctx.caret_x,
-                          oy + ctx.caret_y + lh - 1, gem_palette[d->selected_ink & 15]);
-            }
+            text_lines(h, d, overlay_line, &ctx, &cx, &cy);
+
+            int lh = 8;
+            sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &lh);
+            view_line(h, view, ox + cx, oy + cy, ox + cx, oy + cy + lh - 1,
+                      gem_palette[d->selected_ink & 15]);
         }
     }
 
@@ -1688,6 +1695,8 @@ static void doc_close(sap_handle *h, pt_doc *d)
     sap_window_destroy(h, d->win);
     pt_img_free(&d->img);
     free(d->undo);
+    free(d->move_buf);
+    free(d->under_buf);
     memset(d, 0, sizeof(*d));
 
     /* A TOPPED event names the next active window when there is one. */
@@ -1797,7 +1806,7 @@ static int text_line_width(sap_handle *h, pt_doc *d, const char *line, int len)
  * coordinates, the x already justified within the block's widest line. */
 static void text_lines(sap_handle *h, pt_doc *d,
                        void (*fn)(sap_handle *, pt_doc *, const char *, int, int, int, void *),
-                       void *ctx)
+                       void *ctx, int *caret_x, int *caret_y)
 {
     int widths[64], lines = 0;
     int start = 0, max_w = 0;
@@ -1827,6 +1836,14 @@ static void text_lines(sap_handle *h, pt_doc *d,
 
             if(d->justify == 1) x += (max_w - widths[line]) / 2;
             else if(d->justify == 2) x += max_w - widths[line];
+
+            /* The caret (D493): the line holding text_pos draws it at that character, so editing
+             * within the typed text shows where the next keystroke lands. */
+            if(caret_x && d->text_pos >= start && d->text_pos <= i)
+            {
+                *caret_x = x + text_line_width(h, d, d->text_buf + start, d->text_pos - start);
+                *caret_y = y;
+            }
 
             fn(h, d, d->text_buf + start, len, x, y, ctx);
             y += line_h;
@@ -1867,6 +1884,7 @@ static void commit_text(sap_handle *h, pt_doc *d)
     if(d->text_len == 0) /* an untouched caret plots nothing */
     {
         d->text_active = false;
+        d->text_pos    = 0;
         return;
     }
 
@@ -1875,24 +1893,20 @@ static void commit_text(sap_handle *h, pt_doc *d)
     d->text_active = false;
 
     snapshot_undo(d);
-    text_lines(h, d, plot_line, NULL);
+    text_lines(h, d, plot_line, NULL, NULL, NULL);
 
     if(bbox.w > 0) doc_dmg_pic(h, d, bbox.x, bbox.y, bbox.x + bbox.w - 1, bbox.y + bbox.h - 1);
 
     d->text_len = 0;
+    d->text_pos = 0;
     d->dirty    = true;
 }
 
 /* Draws one line of the live session over the canvas, in the ink, as the original re-renders its
- * text when the ink changes; leaves the caret at the line's end. */
+ * text when the ink changes. The caret is text_lines' own doing (D493). */
 static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx)
 {
     pt_overlay_ctx *o = ctx;
-    int             w = len > 0 ? text_line_width(h, d, text, len) : 0;
-
-    o->caret_x    = x + w;
-    o->caret_y    = y;
-    o->have_caret = true;
 
     if(len <= 0) return;
 
@@ -1984,7 +1998,7 @@ static sap_rect text_bbox(sap_handle *h, pt_doc *d)
     if(!d->text_active) return (sap_rect){0, 0, 0, 0};
 
     sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &b.lh);
-    text_lines(h, d, text_bbox_line, &b);
+    text_lines(h, d, text_bbox_line, &b, NULL, NULL);
 
     if(!b.any) return (sap_rect){0, 0, 0, 0};
 
@@ -2034,8 +2048,12 @@ static sap_rect overlay_bbox(sap_handle *h, pt_doc *d, sap_rect content)
             case PT_TOOL_RECT:
             case PT_TOOL_ROUND_RECT:
             case PT_TOOL_ELLIPSE:
-            case PT_TOOL_MARQUEE:
                 ovl_union(&box, ox, oy, d->anchor_x, d->anchor_y, d->cur_x, d->cur_y);
+                break;
+
+            case PT_TOOL_MARQUEE:
+                /* A move drag's overlay is the selection's dashes, unioned below. */
+                if(!d->move_drag) ovl_union(&box, ox, oy, d->anchor_x, d->anchor_y, d->cur_x, d->cur_y);
                 break;
 
             case PT_TOOL_FREEFORM:
@@ -2155,12 +2173,46 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
             d->text_x = d->caret_x = x;
             d->text_y = d->caret_y = y;
             d->text_len = 0;
+            d->text_pos = 0;
             d->dragging   = false;
             break;
 
         case PT_TOOL_MARQUEE:
-            /* A press outside the selection starts a new one; the old one goes at the release. */
+        {
+            /* A press inside the selection lifts its content for a move (D493); a press outside
+             * starts a new marquee, and the old selection goes at the release. */
+            if(d->has_selection && x >= d->sel_x0 && x <= d->sel_x1 && y >= d->sel_y0 && y <= d->sel_y1)
+            {
+                int     w = d->sel_x1 - d->sel_x0 + 1, hgt = d->sel_y1 - d->sel_y0 + 1;
+                uint8_t *block = malloc((size_t)w * hgt), *under = malloc((size_t)w * hgt);
+
+                if(block && under)
+                {
+                    snapshot_undo(d);
+
+                    for(int yy = 0; yy < hgt; yy++)
+                        memcpy(block + (size_t)yy * w,
+                               d->img.pixels + (size_t)(d->sel_y0 + yy) * d->img.width + d->sel_x0,
+                               (size_t)w);
+
+                    memset(under, 0, (size_t)w * hgt); /* what the block covers: the paper white */
+
+                    d->move_buf = block;
+                    d->under_buf = under;
+                    d->move_w   = w;
+                    d->move_h   = hgt;
+                    d->move_x   = d->move_ox = d->sel_x0;
+                    d->move_y   = d->move_oy = d->sel_y0;
+                    d->move_drag = true;
+                }
+                else
+                {
+                    free(block);
+                    free(under);
+                }
+            }
             break;
+        }
 
         case PT_TOOL_MICROSCOPE:
         {
@@ -2317,6 +2369,59 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
             }
             break;
 
+        case PT_TOOL_MARQUEE:
+            if(d->move_drag)
+            {
+                /* The block follows the pointer's delta from the press, kept whole inside the
+                 * picture (D493). Restoring what it covered first leaves the picture block-free,
+                 * so saving what it will cover and stamping it is right even when the old and
+                 * new places overlap. */
+                int nx = d->move_ox + (x - d->anchor_x), ny = d->move_oy + (y - d->anchor_y);
+                int max_x = d->img.width - d->move_w, max_y = d->img.height - d->move_h;
+
+                if(max_x < 0) max_x = 0;
+                if(max_y < 0) max_y = 0;
+                if(nx < 0) nx = 0;
+                if(ny < 0) ny = 0;
+                if(nx > max_x) nx = max_x;
+                if(ny > max_y) ny = max_y;
+
+                if(nx != d->move_x || ny != d->move_y)
+                {
+                    int W = d->img.width;
+
+                    /* Three separate phases: restoring the old place first leaves the picture
+                     * block-free everywhere, so saving the new place then captures its true
+                     * content even when the two overlap (D493). */
+                    for(int yy = 0; yy < d->move_h; yy++)
+                        memcpy(d->img.pixels + (size_t)(d->move_y + yy) * W + d->move_x,
+                               d->under_buf + (size_t)yy * d->move_w, (size_t)d->move_w);
+
+                    for(int yy = 0; yy < d->move_h; yy++)
+                        memcpy(d->under_buf + (size_t)yy * d->move_w,
+                               d->img.pixels + (size_t)(ny + yy) * W + nx, (size_t)d->move_w);
+
+                    for(int yy = 0; yy < d->move_h; yy++)
+                        memcpy(d->img.pixels + (size_t)(ny + yy) * W + nx,
+                               d->move_buf + (size_t)yy * d->move_w, (size_t)d->move_w);
+
+                    doc_dmg_pic(h, d, d->move_x, d->move_y, d->move_x + d->move_w - 1,
+                                d->move_y + d->move_h - 1);
+
+                    d->move_x = nx;
+                    d->move_y = ny;
+                    d->sel_x0 = nx;
+                    d->sel_y0 = ny;
+                    d->sel_x1 = nx + d->move_w - 1;
+                    d->sel_y1 = ny + d->move_h - 1;
+
+                    doc_dmg_pic(h, d, nx, ny, nx + d->move_w - 1, ny + d->move_h - 1);
+
+                    d->dirty = true;
+                }
+            }
+            break;
+
         default: /* the rubber-band tools only move the current point */
             break;
     }
@@ -2390,6 +2495,19 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
 
         case PT_TOOL_MARQUEE:
         {
+            if(d->move_drag)
+            {
+                /* The drop (D493): the block stays where the drag left it, the selection with
+                 * it; a press and release without a drag changed nothing. */
+                d->move_drag = false;
+                free(d->move_buf);
+                d->move_buf = NULL;
+                free(d->under_buf);
+                d->under_buf = NULL;
+                d->dirty     = true;
+                break;
+            }
+
             int sx0 = d->anchor_x < x ? d->anchor_x : x;
             int sx1 = d->anchor_x < x ? x : d->anchor_x;
             int sy0 = d->anchor_y < y ? d->anchor_y : y;
@@ -2400,7 +2518,26 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
             if(sx1 >= d->img.width) sx1 = d->img.width - 1;
             if(sy1 >= d->img.height) sy1 = d->img.height - 1;
 
-            if(sx1 - sx0 >= 1 && sy1 - sy0 >= 1)
+            if(sx1 - sx0 <= 1 && sy1 - sy0 <= 1)
+            {
+                /* A click forces a 16x16 selection at the press, as GEM Paint's marquee does
+                 * (D493, seen in its mouse-up handler), kept inside the picture. */
+                int bw = d->img.width < 16 ? d->img.width : 16;
+                int bh = d->img.height < 16 ? d->img.height : 16;
+                int bx = d->anchor_x, by = d->anchor_y;
+
+                if(bx < 0) bx = 0;
+                if(by < 0) by = 0;
+                if(bx > d->img.width - bw) bx = d->img.width - bw;
+                if(by > d->img.height - bh) by = d->img.height - bh;
+
+                d->has_selection = true;
+                d->sel_x0 = bx;
+                d->sel_y0 = by;
+                d->sel_x1 = bx + bw - 1;
+                d->sel_y1 = by + bh - 1;
+            }
+            else if(sx1 - sx0 >= 1 && sy1 - sy0 >= 1)
             {
                 d->has_selection = true;
                 d->sel_x0 = sx0; d->sel_y0 = sy0;
@@ -3405,7 +3542,7 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
 
     bool    running = true, redraw = true, dragging = false, apply = false;
     sap_rect frame = {0, 0, 0, 0}; /* the view's frame within the overlay, in screen pixels */
-    int     s = 1, ox = 0, oy = 0; /* the picture's scale and origin within the overlay */
+    int     percent = 100, ox = 0, oy = 0; /* the picture's scale, as GEM Paint's percent (D493) */
     int     grab_x = 0, grab_y = 0, frame_x = 0, frame_y = 0;
 
     while(running)
@@ -3420,21 +3557,31 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
             sap_draw_fill(h, the_screen, content, theme->paper);
 
             int W = d->img.width, H = d->img.height;
-            s = avail.w / W;
-            if(avail.h / H < s) s = avail.h / H;
-            if(s < 1) s = 1;
+            /* GEM Paint scales by a percent, round(100 * picture / area) with the larger axis
+             * winning (D493, from its View Picture handler), so the whole picture fits at a
+             * fractional scale instead of an integer one. */
+            int px = (100 * W + avail.w / 2) / avail.w;
+            int py = (100 * H + avail.h / 2) / avail.h;
 
-            ox = avail.x + (avail.w - W * s) / 2;
-            oy = avail.y + (avail.h - H * s) / 2;
+            percent = px > py ? px : py;
+            if(percent < 1) percent = 1;
+
+            int dw = (W * 100 + percent / 2) / percent, dh = (H * 100 + percent / 2) / percent;
+
+            ox = avail.x + (avail.w - dw) / 2;
+            oy = avail.y + (avail.h - dh) / 2;
             if(ox < avail.x) ox = avail.x;
             if(oy < avail.y) oy = avail.y;
 
-            /* The picture, run-coalesced, each pixel an s by s block, clipped to the avail box. */
+            /* The picture, run-coalesced, each run mapped through the percent, clipped to the
+             * avail box. */
             for(int y = 0; y < H; y++)
             {
-                int sy = oy + y * s;
-                if(sy >= avail.y + avail.h) break;
-                if(sy + s <= avail.y) continue;
+                int sy0 = oy + (y * 100 + percent / 2) / percent;
+                int sy1 = oy + ((y + 1) * 100 + percent / 2) / percent;
+
+                if(sy0 >= avail.y + avail.h) break;
+                if(sy1 <= avail.y || sy1 <= sy0) continue;
 
                 const uint8_t *row = d->img.pixels + (size_t)y * W;
                 int            x   = 0;
@@ -3445,13 +3592,18 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
                     int run = 1;
                     while(x + run < W && (row[x + run] & 15) == idx) run++;
 
-                    int x0 = ox + x * s;
-                    int x1 = ox + (x + run) * s;
-                    if(x1 > avail.x && x0 < avail.x + avail.w)
+                    int x0 = ox + (x * 100 + percent / 2) / percent;
+                    int x1 = ox + ((x + run) * 100 + percent / 2) / percent;
+                    if(x1 > x0 && x1 > avail.x && x0 < avail.x + avail.w)
                     {
                         if(x0 < avail.x) x0 = avail.x;
                         if(x1 > avail.x + avail.w) x1 = avail.x + avail.w;
-                        sap_draw_fill(h, the_screen, (sap_rect){x0, sy, x1 - x0, s}, gem_palette[idx]);
+
+                        int yy0 = sy0 < avail.y ? avail.y : sy0;
+                        int yy1 = sy1 > avail.y + avail.h ? avail.y + avail.h : sy1;
+
+                        sap_draw_fill(h, the_screen, (sap_rect){x0, yy0, x1 - x0, yy1 - yy0},
+                                      gem_palette[idx]);
                     }
 
                     x += run;
@@ -3468,8 +3620,12 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
                 if(vx + vw > W) vw = W - vx;
                 if(vy + vh > H) vh = H - vy;
 
-                frame = (vw > 0 && vh > 0) ? (sap_rect){ox + vx * s, oy + vy * s, vw * s, vh * s}
-                                           : (sap_rect){0, 0, 0, 0};
+                frame = (vw > 0 && vh > 0)
+                            ? (sap_rect){ox + (vx * 100 + percent / 2) / percent,
+                                         oy + (vy * 100 + percent / 2) / percent,
+                                         (vw * 100 + percent / 2) / percent,
+                                         (vh * 100 + percent / 2) / percent}
+                            : (sap_rect){0, 0, 0, 0};
             }
 
             if(frame.w > 0 && frame.h > 0) view_frame_invert(h, frame);
@@ -3508,7 +3664,9 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
                 {
                     /* The drag moves the frame by the mouse's delta, confined to the picture. */
                     int nx = frame_x + (e.x - grab_x), ny = frame_y + (e.y - grab_y);
-                    int max_x = ox + d->img.width * s - frame.w, max_y = oy + d->img.height * s - frame.h;
+                    int pw = (d->img.width * 100 + percent / 2) / percent;
+                    int ph = (d->img.height * 100 + percent / 2) / percent;
+                    int max_x = ox + pw - frame.w, max_y = oy + ph - frame.h;
 
                     if(max_x < ox) max_x = ox;
                     if(max_y < oy) max_y = oy;
@@ -3557,9 +3715,10 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
 
     if(apply && frame.w > 0 && frame.h > 0)
     {
-        /* The frame's top-left back in picture pixels, rounded to the nearest pixel. */
-        d->scroll_x = (frame.x - ox + s / 2) / s;
-        d->scroll_y = (frame.y - oy + s / 2) / s;
+        /* The frame's top-left back in picture pixels: the dialog delta times the percent, as
+         * GEM Paint's handler recomputes it (D493). */
+        d->scroll_x = ((frame.x - ox) * percent + 50) / 100;
+        d->scroll_y = ((frame.y - oy) * percent + 50) / 100;
         doc_clamp_scroll(h, d);
         doc_sync_scrollbars(h, d);
     }
@@ -4055,8 +4214,9 @@ int app_main(const sap_host_api *api)
 
             case SAP_EVENT_KEY:
             {
-                /* The text session's typing, when one is live: characters append, Backspace
-                 * deletes the last, Enter starts a new line. */
+                /* The text session's typing, when one is live (D493): characters insert at the
+                 * caret, Backspace deletes before it and Delete at it, Enter splits the line,
+                 * and the arrow keys move the caret within the typed text. */
                 pt_doc *d = doc_by_window(e.window);
 
                 if(!d) d = doc_active();
@@ -4067,18 +4227,86 @@ int app_main(const sap_host_api *api)
 
                 int  scan = e.key >> 8;
                 char ch   = (char)(e.key & 0xFF);
+                int  cap  = (int)sizeof(d->text_buf) - 1;
 
-                if(scan == 0x0E) /* Backspace */
+                if(scan == 0x0E) /* Backspace: delete before the caret */
                 {
-                    if(d->text_len > 0) d->text_len--;
+                    if(d->text_pos > 0)
+                    {
+                        memmove(d->text_buf + d->text_pos - 1, d->text_buf + d->text_pos,
+                                (size_t)(d->text_len - d->text_pos));
+                        d->text_len--;
+                        d->text_pos--;
+                    }
                 }
-                else if(scan == 0x1C) /* Enter */
+                else if(scan == 0x53) /* Delete: remove at the caret */
                 {
-                    if(d->text_len < (int)sizeof(d->text_buf) - 1) d->text_buf[d->text_len++] = '\n';
+                    if(d->text_pos < d->text_len)
+                    {
+                        memmove(d->text_buf + d->text_pos, d->text_buf + d->text_pos + 1,
+                                (size_t)(d->text_len - d->text_pos - 1));
+                        d->text_len--;
+                    }
                 }
-                else if(ch >= 32 && ch < 127)
+                else if(scan == 0x1C) /* Enter: split the line at the caret */
                 {
-                    if(d->text_len < (int)sizeof(d->text_buf) - 1) d->text_buf[d->text_len++] = ch;
+                    if(d->text_len < cap)
+                    {
+                        memmove(d->text_buf + d->text_pos + 1, d->text_buf + d->text_pos,
+                                (size_t)(d->text_len - d->text_pos));
+                        d->text_buf[d->text_pos] = '\n';
+                        d->text_len++;
+                        d->text_pos++;
+                    }
+                }
+                else if(scan == 0x4B) /* Left */
+                {
+                    if(d->text_pos > 0) d->text_pos--;
+                }
+                else if(scan == 0x4D) /* Right */
+                {
+                    if(d->text_pos < d->text_len) d->text_pos++;
+                }
+                else if(scan == 0x48 || scan == 0x50) /* Up and Down, keeping the column */
+                {
+                    int lstart = d->text_pos;
+                    while(lstart > 0 && d->text_buf[lstart - 1] != '\n') lstart--;
+
+                    int col = d->text_pos - lstart;
+
+                    if(scan == 0x48 && lstart > 0) /* Up: the previous line */
+                    {
+                        int pstart = lstart - 1;
+                        while(pstart > 0 && d->text_buf[pstart - 1] != '\n') pstart--;
+
+                        int plen = lstart - 1 - pstart;
+                        d->text_pos = pstart + (col < plen ? col : plen);
+                    }
+                    else if(scan == 0x50) /* Down: the next line, when there is one */
+                    {
+                        int lend = d->text_pos;
+                        while(lend < d->text_len && d->text_buf[lend] != '\n') lend++;
+
+                        if(lend < d->text_len)
+                        {
+                            int nstart = lend + 1, nend = nstart;
+                            while(nend < d->text_len && d->text_buf[nend] != '\n') nend++;
+
+                            int nlen = nend - nstart;
+                            d->text_pos = nstart + (col < nlen ? col : nlen);
+                        }
+                    }
+                }
+                else if(ch >= 32 && ch < 127) /* a printable character inserts at the caret */
+                {
+                    if(d->text_len < cap)
+                    {
+                        memmove(d->text_buf + d->text_pos + 1, d->text_buf + d->text_pos,
+                                (size_t)(d->text_len - d->text_pos));
+                        d->text_buf[d->text_pos] = ch;
+                        d->text_len++;
+                        d->text_pos++;
+                    }
                 }
 
                 doc_dmg(d, old_ov, false, false, true);
