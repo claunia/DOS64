@@ -165,3 +165,91 @@ TEST(PatTests, DefaultsEncodeToTheFormatsOwnBytes)
         for(int i = 0; i < 32; i++)
             EXPECT_EQ(data[8 * 128 + q * 32 + i], 0x00);
 }
+
+TEST(PatTests, GrabCopiesTheBlockAtTheCornerVerbatim)
+{
+    /* A 32x24 picture whose pixel (x,y) is (x + y*32) & 15; the grab at (5,3) must copy the
+     * 16x16 block there pixel for pixel. */
+    uint8_t pic[32 * 24];
+    uint8_t tile[PT_PAT_W * PT_PAT_H];
+
+    for(int y = 0; y < 24; y++)
+        for(int x = 0; x < 32; x++)
+            pic[y * 32 + x] = (uint8_t)((x + y * 32) & 15);
+
+    memset(tile, 0xAA, sizeof tile);
+    pt_pat_grab(tile, pic, 32, 24, 5, 3);
+
+    for(int y = 0; y < PT_PAT_H; y++)
+        for(int x = 0; x < PT_PAT_W; x++)
+            EXPECT_EQ(tile[y * PT_PAT_W + x], pic[(3 + y) * 32 + (5 + x)] & 15) << "at " << x << "," << y;
+}
+
+TEST(PatTests, GrabDoesNotScale)
+{
+    /* A 32x32 picture grabbed at (0,0) yields its pixels 0..15 directly, not every second one,
+     * which is what scaling a 32-pixel selection down to 16 would produce. */
+    uint8_t pic[32 * 32];
+    uint8_t tile[PT_PAT_W * PT_PAT_H];
+
+    for(int y = 0; y < 32; y++)
+        for(int x = 0; x < 32; x++)
+            pic[y * 32 + x] = (uint8_t)((x * 3 + y * 5) & 15);
+
+    pt_pat_grab(tile, pic, 32, 32, 0, 0);
+
+    for(int y = 0; y < PT_PAT_H; y++)
+        for(int x = 0; x < PT_PAT_W; x++)
+            EXPECT_EQ(tile[y * PT_PAT_W + x], (x * 3 + y * 5) & 15) << "at " << x << "," << y;
+}
+
+TEST(PatTests, GrabClipsAtThePictureEdges)
+{
+    /* At the last pixel only the tile's first pixel is written; the rest keep their old content,
+     * as the VDI's clipped blit leaves the destination's uncovered parts alone. */
+    uint8_t pic[20 * 20];
+    uint8_t tile[PT_PAT_W * PT_PAT_H];
+
+    memset(pic, 7, sizeof pic);
+    memset(tile, 0xAA, sizeof tile);
+    pt_pat_grab(tile, pic, 20, 20, 19, 19);
+
+    EXPECT_EQ(tile[0], 7);
+
+    for(int i = 1; i < PT_PAT_W * PT_PAT_H; i++)
+        EXPECT_EQ(tile[i], 0xAA) << "pixel " << i;
+
+    /* A negative origin clips the same way, at the corresponding tile offset. */
+    memset(tile, 0xAA, sizeof tile);
+    pt_pat_grab(tile, pic, 20, 20, -5, -5);
+
+    for(int y = 0; y < PT_PAT_H; y++)
+        for(int x = 0; x < PT_PAT_W; x++)
+        {
+            bool inside = (x >= 5) && (y >= 5);
+
+            EXPECT_EQ(tile[y * PT_PAT_W + x], inside ? 7 : 0xAA) << "at " << x << "," << y;
+        }
+}
+
+TEST(PatTests, GrabMasksToFourBits)
+{
+    /* The pattern holds four-bit indices: a pixel's high bits are dropped. */
+    uint8_t pic[PT_PAT_W * PT_PAT_H];
+    uint8_t tile[PT_PAT_W * PT_PAT_H];
+
+    memset(pic, 0xAB, sizeof pic);
+    pt_pat_grab(tile, pic, PT_PAT_W, PT_PAT_H, 0, 0);
+
+    for(int i = 0; i < PT_PAT_W * PT_PAT_H; i++)
+        EXPECT_EQ(tile[i], 0x0B) << "pixel " << i;
+
+    /* Null and empty inputs are ignored. */
+    memset(tile, 0xAA, sizeof tile);
+    pt_pat_grab(nullptr, pic, PT_PAT_W, PT_PAT_H, 0, 0);
+    pt_pat_grab(tile, nullptr, PT_PAT_W, PT_PAT_H, 0, 0);
+    pt_pat_grab(tile, pic, 0, PT_PAT_H, 0, 0);
+
+    for(int i = 0; i < PT_PAT_W * PT_PAT_H; i++)
+        EXPECT_EQ(tile[i], 0xAA) << "pixel " << i;
+}

@@ -14664,3 +14664,24 @@ Snapshot item the first increment (D462) had put in the PAINT menu is dropped as
 holds it — PAINT.RSC's and PAINTH.RSC's menu trees name no Snapshot, and the Desk menu's handler (PAINT.APP
 1000:7f1e) answers only its item 0xc, Paint Info. The menu tables, the PT_CMD_* enum, the STRINGTABLE
 (renumbered to stay contiguous) and the differences chapter follow; the strings test passes.
+
+### D477: Sapphire Paint's Make Pattern grabs a fixed 16x16 at the selection's corner
+
+2026-12-29. GEM Paint 2.01's Make Pattern, from PAINT.APP's disassembly: the Patterns menu's handler
+(1000:8c31, case 0x30 at 1000:8da3) flushes the view (1000:93f1) and calls 1000:724f with argument 1.
+724f builds a 16x16 MFDB on the selected pattern slot (0x16fe + doc+0x8a*128, fd_wdwidth 1, fd_nplanes
+[0xe62]) and makes one vro_cpyfm (wrapper 1000:a29a -> 1000:f435, opcode 109, contrl[7..8] the source
+MFDB, contrl[9..10] the destination, contrl[11] the mode; the source/destination order is proven by
+1000:4645's mode-0 clear, whose destination is the growth area) from the drawing-surface MFDB 0xe3a at
+the rect {[0x1162], [0x1164], 16, 16} — the marquee selection's top-left corner, a fixed 16x16 — to the
+slot at {0,0,16,16}, mode 3 (replace). The selection's width and height ([0x1166]/[0x1168]) are never
+read: there is no scaling. 0xe3a is the surface the tools draw on (1000:4dfe's pattern tiling and
+1000:bcaf's blits target it; 1000:93f1 syncs it back into the picture MFDB doc+0x2c at the canvas rect
+doc+0x24 before menu actions, clearing the dirty flag [0xfae]; it is never re-sized per document, so it
+is the fixed screen surface). After the grab 724f calls 1000:f1d4 (opcode 112, vsf_udpat) with the
+slot's address and [0xe62]*16 ints, installing the new pattern as the fill pattern at once. Ours:
+pt_pat_grab() (pat.c) copies the same fixed 16x16 from the picture at the selection's corner into the
+selected tile — our slot is already the pattern in use, so the fill tools pick it up as vsf_udpat did —
+clipped to the picture's edges as the VDI clips the blit, where the original would read the screen
+pixels beyond its canvas. Unit-tested in pat_tests.cpp; the guide and the differences chapter are
+updated.

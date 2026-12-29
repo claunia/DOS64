@@ -52,8 +52,9 @@ A dither pattern is a one-pixel checkerboard of its two inks. With transparent m
 indexterm:[Make Pattern]
 indexterm:[patterns,making]
 
-`Make Pattern` in the `Patterns` menu turns the selected area into the pattern in use: it scales the area's
-content to the pattern's 16 by 16 pixels and replaces the selected cell with it. The command is greyed out
+`Make Pattern` in the `Patterns` menu turns the selection into the pattern in use, as GEM Paint does: it
+copies the 16 by 16 pixel block at the selection's top-left corner into the selected cell, pixel for pixel
+as it lies in the picture — whatever the selection's size, nothing is scaled. The command is greyed out
 while no area is selected; select one with the marquee first (chapter 3).
 
 To make a pattern from a selection:

@@ -67,6 +67,13 @@ extern "C"
      *  half dithers of its COLOR.PAT, byte for byte. */
     void pt_pat_defaults(pt_pat_set out);
 
+    /** Copies the 16x16 block at (@p x, @p y) of a picture into one pattern tile, as GEM Paint
+     *  2.01's Make Pattern does (D477): a fixed 16x16 grab at the selection's top-left corner with
+     *  no scaling — the selection's size is never read — and the parts of the block outside the
+     *  picture clipped, as the VDI clips the blit, so those pixels of the tile keep their old
+     *  content. @p pixels holds @p width * @p height colour indices, row by row. */
+    void pt_pat_grab(uint8_t *tile, const uint8_t *pixels, int width, int height, int x, int y);
+
 #ifdef __cplusplus
 }
 #endif

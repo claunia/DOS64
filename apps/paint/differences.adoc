@@ -59,8 +59,11 @@ made, beyond the sizes GEM Paint allowed.
 
 === Make Pattern
 
-GEM Paint's exact rule for scaling a selection into a 16 by 16 pattern is not known. Sapphire Paint scales the
-selection's content by nearest neighbour; a uniform selection gives a uniform pattern in both.
+GEM Paint's `Make Pattern` copies the 16 by 16 pixel block at the selection's top-left corner into the
+pattern in use — no scaling, the selection's size is not read — and makes it the fill pattern at once.
+Sapphire Paint does the same. Where the block would run past the picture's edge, GEM Paint's blit reads
+whatever lies on its screen beyond the canvas; Sapphire Paint clips the block to the picture, so those
+pixels of the pattern keep their old content.
 
 === Saving
 

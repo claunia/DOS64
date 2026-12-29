@@ -84,3 +84,24 @@ void pt_pat_defaults(pt_pat_set out)
             for(int x = 0; x < PT_PAT_W; x++)
                 out[8 + p][y * PT_PAT_W + x] = ((x + y) & 1) ? dithers[p][1] : dithers[p][0];
 }
+
+void pt_pat_grab(uint8_t *tile, const uint8_t *pixels, int width, int height, int x, int y)
+{
+    if(!tile || !pixels || width <= 0 || height <= 0) return;
+
+    for(int dy = 0; dy < PT_PAT_H; dy++)
+    {
+        int sy = y + dy;
+
+        if(sy < 0 || sy >= height) continue;
+
+        for(int dx = 0; dx < PT_PAT_W; dx++)
+        {
+            int sx = x + dx;
+
+            if(sx < 0 || sx >= width) continue;
+
+            tile[dy * PT_PAT_W + dx] = pixels[(size_t)sy * (size_t)width + (size_t)sx] & 15;
+        }
+    }
+}

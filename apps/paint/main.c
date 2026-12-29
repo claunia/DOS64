@@ -2386,9 +2386,12 @@ static void cmd_save_patterns(sap_handle *h)
     note_dir(path);
 }
 
-/* Patterns > Make Pattern: turns the active document's selection into the selected pattern,
- * scaling its content to the pattern's 16x16 by nearest neighbour. The original's exact
- * sampling rule is not known; a uniform selection yields a uniform pattern in it, as here. */
+/* Patterns > Make Pattern: copies the 16x16 block at the selection's top-left corner into the
+ * selected pattern, as GEM Paint 2.01 does (D477): its Make Pattern blits a fixed 16x16 from the
+ * drawing surface at the selection's corner into the pattern slot, mode replace, reading neither
+ * the selection's size nor any scaling; the block's parts outside the picture are clipped, as the
+ * VDI clips the blit. The slot is the pattern in use, so the fill tools pick the new pattern up at
+ * once, as the original's vsf_udpat does. */
 static void cmd_make_pattern(sap_handle *h)
 {
     (void)h;
@@ -2396,20 +2399,8 @@ static void cmd_make_pattern(sap_handle *h)
 
     if(!d || !d->has_selection || !d->img.pixels) return;
 
-    int sw = d->sel_x1 - d->sel_x0 + 1;
-    int sh = d->sel_y1 - d->sel_y0 + 1;
-
-    if(sw <= 0 || sh <= 0) return;
-
-    for(int y = 0; y < PT_PAT_H; y++)
-        for(int x = 0; x < PT_PAT_W; x++)
-        {
-            int sx = d->sel_x0 + x * sw / PT_PAT_W;
-            int sy = d->sel_y0 + y * sh / PT_PAT_H;
-
-            pat_tiles[d->selected_pattern][y * PT_PAT_W + x] =
-                d->img.pixels[(size_t)sy * d->img.width + sx] & 15;
-        }
+    pt_pat_grab(pat_tiles[d->selected_pattern], d->img.pixels, d->img.width, d->img.height, d->sel_x0,
+                d->sel_y0);
 
     redraw_all_docs();
 }
