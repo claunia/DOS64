@@ -38,6 +38,7 @@ void pkg_manifest_free(pkg_manifest *manifest)
     free(manifest->conflicts);
     free(manifest->sources);
     free(manifest->files);
+    free(manifest->shortcuts);
     pkg_manifest_init(manifest);
 }
 
@@ -359,6 +360,7 @@ typedef enum
     SECTION_NONE,
     SECTION_PACKAGE,
     SECTION_SOURCES,
+    SECTION_GROUPS,
     SECTION_FILES,
     SECTION_OTHER  ///< One a later version may add, passed over.
 } section;
@@ -465,6 +467,36 @@ static bool file_line(pkg_manifest *m, const char *line, size_t length)
     return pkg_manifest_add_file(m, text + consumed, size, digest, flags[0] == 'c');
 }
 
+/** A line of [Groups]: Shortcut=<group>|<label>|<command>, the shortcut a package adds to one of MAXVIEW's program
+ *  groups (D470). No field may hold '|' itself, which the separators and MAXVIEW.INI's own format use. */
+static bool add_shortcut(pkg_manifest *m, const char *value, size_t length)
+{
+    const char *first = memchr(value, '|', length);
+
+    if(!first) return false;
+
+    const char *second = memchr(first + 1, '|', length - (size_t)(first + 1 - value));
+
+    if(!second || memchr(second + 1, '|', length - (size_t)(second + 1 - value))) return false;
+
+    pkg_group_shortcut *bigger = realloc(m->shortcuts, (m->shortcut_count + 1) * sizeof(pkg_group_shortcut));
+
+    if(!bigger) return false;
+
+    m->shortcuts = bigger;
+
+    pkg_group_shortcut *s = &m->shortcuts[m->shortcut_count];
+
+    bool ok = copy_trimmed(s->group, sizeof(s->group), value, (size_t)(first - value)) &&
+              copy_trimmed(s->label, sizeof(s->label), first + 1, (size_t)(second - first - 1)) &&
+              copy_trimmed(s->command, sizeof(s->command), second + 1, length - (size_t)(second + 1 - value)) &&
+              s->group[0] && s->label[0] && s->command[0];
+
+    if(ok) m->shortcut_count++;
+
+    return ok;
+}
+
 bool pkg_manifest_parse(const char *text, pkg_manifest *manifest, char *error, size_t error_size)
 {
     section  in   = SECTION_NONE;
@@ -503,6 +535,7 @@ bool pkg_manifest_parse(const char *text, pkg_manifest *manifest, char *error, s
 
             in = n == 7 && !strncmp(p + 1, "Package", 7)   ? SECTION_PACKAGE
                  : n == 7 && !strncmp(p + 1, "Sources", 7) ? SECTION_SOURCES
+                 : n == 6 && !strncmp(p + 1, "Groups", 6)  ? SECTION_GROUPS
                  : n == 5 && !strncmp(p + 1, "Files", 5)   ? SECTION_FILES
                                                            : SECTION_OTHER;
             continue;
@@ -536,6 +569,15 @@ bool pkg_manifest_parse(const char *text, pkg_manifest *manifest, char *error, s
 
         if(in == SECTION_SOURCES && !add_source(manifest, p, key_length, value, vlength))
             return fail(error, error_size, line, "a source is too long");
+
+        if(in == SECTION_GROUPS)
+        {
+            if(key_length != 8 || strncmp(p, "Shortcut", 8))
+                return fail(error, error_size, line, "a group line is not Shortcut=<group>|<label>|<command>");
+
+            if(!add_shortcut(manifest, value, vlength))
+                return fail(error, error_size, line, "a shortcut is not <group>|<label>|<command>, or a field is too long");
+        }
     }
 
     if(!pkg_name_valid(manifest->name))
@@ -615,6 +657,14 @@ char *pkg_manifest_format(const pkg_manifest *m)
         add(&b, "\r\n[Sources]\r\n");
 
         for(uint32_t i = 0; i < m->source_count; i++) add(&b, "%s=%s\r\n", m->sources[i].path, m->sources[i].commit);
+    }
+
+    if(m->shortcut_count)
+    {
+        add(&b, "\r\n[Groups]\r\n");
+
+        for(uint32_t i = 0; i < m->shortcut_count; i++)
+            add(&b, "Shortcut=%s|%s|%s\r\n", m->shortcuts[i].group, m->shortcuts[i].label, m->shortcuts[i].command);
     }
 
     add(&b, "\r\n[Files]\r\n");

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's fifth chapter: the fill patterns, their panel, their menu and their files.
+
+[[patterns]]
+== The Fill Patterns
+
+The tools that fill — the brush, the airbrush, the faucet and the shapes — draw in the _fill pattern_ chosen in
+the right panel. This chapter tells about the patterns, how to make and edit them, and the files they are kept
+in.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Pick a pattern |<<patterns-picking>>
+|Make a pattern from a selection |<<patterns-make>>
+|Edit a pattern |<<patterns-edit>>
+|Load and save pattern sets |<<patterns-files>>
+|===
+
+[[patterns-picking]]
+=== Picking a Pattern
+indexterm:[patterns,picking]
+indexterm:[Patterns menu]
+
+The right panel holds twenty-one patterns: eight solid inks and thirteen half dithers of two inks each, as GEM
+Paint's own panel shows them. Click a cell to fill with that pattern. The cells always show their true
+patterns; the one in use shows in the preview card above them, tiled, with its number below, as GEM Paint's
+panel does.
+
+A dither pattern is a one-pixel checkerboard of its two inks. With transparent mode on, the `Tools` menu reads
+`Transparent Off`, and the dither's background pixels are not plotted.
+
+[[patterns-make]]
+=== Making a Pattern from a Selection
+indexterm:[Make Pattern]
+indexterm:[patterns,making]
+
+`Make Pattern` in the `Patterns` menu turns the selection into the pattern in use, as GEM Paint does: it
+copies the 16 by 16 pixel block at the selection's top-left corner into the selected cell, pixel for pixel
+as it lies in the picture — whatever the selection's size, nothing is scaled. The command is greyed out
+while no area is selected; select one with the marquee first (chapter 3).
+
+To make a pattern from a selection:
+
+. Select the area with the marquee.
+. Click the pattern cell you want to replace.
+. Choose `Make Pattern` from the `Patterns` menu.
+
+[[patterns-edit]]
+=== Editing a Pattern
+indexterm:[Edit Pattern]
+indexterm:[patterns,editing]
+
+`Edit Pattern...` in the `Patterns` menu opens the dialog that edits the pattern in use, pixel by pixel.
+
+.The Edit Pattern dialog, with a dither pattern
+image::edit-pattern.png[]
+
+The dialog shows the pattern tiled in a preview at the left, the same pattern magnified eight times in an edit
+grid at the right, and an ink picker under the grid: the sixteen inks, with a bar above them showing the ink in
+use. `OK` and `Cancel` sit under the preview.
+
+To edit a pattern:
+
+. Click the pattern's cell in the panel.
+. Choose `Edit Pattern...` from the `Patterns` menu.
+. Click an ink in the picker to draw with it.
+. Click pixels in the edit grid to paint them; drag to paint several. Clicking the preview fills the whole
+  pattern with the ink in use.
+. Choose `OK` to apply the edited pattern to its cell, or `Cancel`, or kbd:[Esc], to leave it as it was.
+
+[[patterns-files]]
+=== Loading and Saving Pattern Sets
+indexterm:[PAT files]
+indexterm:[patterns,loading]
+indexterm:[patterns,saving]
+
+The twenty-one patterns are one _set_. `Load Patterns...` and `Save Patterns...` in the `Patterns` menu read and
+write the whole set in a `.PAT` file, through the file selector. The `.PAT` files are the ones GEM Paint 2.01
+reads and writes: a set is 2688 bytes, and the sets that ship with GEM Paint load as they are.
+
+To load a set:
+
+. Choose `Load Patterns...` from the `Patterns` menu.
+. Choose a `.PAT` file and confirm.
+
+The panel's cells take the file's patterns at once, in every open window.
+
+`Hide Patterns`, the first command of the `Patterns` menu, takes the right panel away and gives its width to
+the canvas; while the panel is hidden the command reads `Show Patterns`, and choosing it brings the panel back.

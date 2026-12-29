@@ -20,10 +20,10 @@
 # docs/style, in the look of Open Watcom's documentation (D273). Without asciidoctor-pdf on the host, the manuals are
 # left out and the build says so.
 #
-#   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [PACKAGE] [DEPENDS <files>...])
+#   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [PACKAGE] [DESTINATION <dir>] [DEPENDS <files>...])
 #       makes the PDF in the build's docs directory, at every build that changes its sources or the style; DEPENDS
-#       names the files the book includes, as its chapters and pictures; PACKAGE stages it in \DOS64\DOCS, in capitals,
-#       the DOCS package
+#       names the files the book includes, as its chapters and pictures; PACKAGE stages it in <dir> — DOS64/DOCS
+#       when DESTINATION is not given — in capitals, in the package whose [Paths] hold that directory
 #
 #   dos64_add_manuals_target()
 #       adds the manuals target, which makes them all; call once, after the last dos64_add_manual()
@@ -35,7 +35,7 @@ if(NOT DOS64_ASCIIDOCTOR_PDF)
 endif()
 
 function(dos64_add_manual name)
-    cmake_parse_arguments(MANUAL "PACKAGE" "SOURCE;OUTPUT" "DEPENDS" ${ARGN})
+    cmake_parse_arguments(MANUAL "PACKAGE" "SOURCE;OUTPUT;DESTINATION" "DEPENDS" ${ARGN})
 
     if(NOT DOS64_ASCIIDOCTOR_PDF)
         return()
@@ -63,7 +63,12 @@ function(dos64_add_manual name)
 
     if(MANUAL_PACKAGE)
         string(TOUPPER "${MANUAL_OUTPUT}" staged)
-        dos64_stage_file(FILE "${output}" DESTINATION DOS64/DOCS/${staged} DEPENDS manual_${name})
+
+        if(NOT MANUAL_DESTINATION)
+            set(MANUAL_DESTINATION "DOS64/DOCS")
+        endif()
+
+        dos64_stage_file(FILE "${output}" DESTINATION "${MANUAL_DESTINATION}/${staged}" DEPENDS manual_${name})
     endif()
 endfunction()
 

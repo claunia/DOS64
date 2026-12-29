@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's sixth chapter: the picture files, and seeing and resizing pictures.
+
+[[pictures]]
+== The Picture Files
+
+Sapphire Paint keeps its pictures in `.IMG` files, the format of GEM Paint 2.01, and in Windows bitmaps
+(`.BMP`). This chapter tells about the files and about seeing and resizing the pictures.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Open and save pictures |<<pictures-files>>
+|See the whole picture |<<pictures-view>>
+|Resize a picture |<<pictures-size>>
+|===
+
+[[pictures-files]]
+=== The .IMG and .BMP Files
+indexterm:[IMG files]
+indexterm:[BMP files]
+indexterm:[pictures,files]
+indexterm:[GEM Paint,files]
+
+A `.IMG` file holds one picture, in one plane (mono, black and white) or in four planes (sixteen colours), with
+the picture's width and height in pixels and the pixel's aspect. Sapphire Paint reads both kinds and writes
+them so that GEM Paint 2.01 reads them back unchanged: a picture saved in Sapphire Paint and opened in GEM
+Paint shows the same pixels.
+
+When you save a mono picture, Sapphire Paint converts it to four planes as GEM Paint does, and the picture in
+the window goes on being the same black and white.
+
+A Windows bitmap (`.BMP`) holds one picture too, in the colours Windows uses. Sapphire Paint reads the
+uncompressed ones, of one, four, eight, twenty-four and thirty-two bits per pixel, and maps their colours
+to its sixteen inks; it writes twenty-four-bit bitmaps. The `Save as...` dialog's `Format` drop-down
+chooses between the two formats, and `Open...` tells them apart by each file's own contents, not by its
+name.
+
+`Open...`, `Save`, `Save as...` and `Abandon` in the `File` menu work on these files; chapter 4 tells the
+commands. A new picture from `New` has the width and height its dialog asks for, four planes, white.
+
+[[pictures-view]]
+=== Seeing the Whole Picture
+indexterm:[View Picture]
+
+When a picture is larger than the canvas, the scroll bars move it, and `View Picture...` in the `Tools` menu
+shows all of it at once, scaled to fit, with a frame marking the part the canvas shows. Chapter 4 describes the
+overlay; click anywhere to dismiss it.
+
+[[pictures-size]]
+=== Resizing a Picture
+indexterm:[pictures,resizing]
+indexterm:[Size Picture]
+
+`Size Picture...` in the `Tools` menu resizes the picture with its four buttons — `Full`, `Half`,
+`Quarter` and `Screen` — keeping the top left corner and padding new area with white. The sizes form a
+ladder and a click walks the picture along it to the button pressed, one step at a time, so one click
+can apply several steps; the button of the current size shows selected. Chapter 4 shows the dialog and
+the steps; `Undo` takes a resize back.

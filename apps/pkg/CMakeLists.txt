@@ -51,6 +51,7 @@ add_executable(pkg
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c"
     "${lib}/part/src/security.c"
+    "${lib}/pkg/src/groups.c"
     "${lib}/pkg/src/index.c"
     "${lib}/pkg/src/install.c"
     "${lib}/pkg/src/manifest.c"

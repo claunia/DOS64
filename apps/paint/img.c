@@ -357,3 +357,217 @@ void pt_img_free(pt_image *img)
     free(img->pixels);
     img->pixels = NULL;
 }
+
+/* ----- Windows bitmaps (.BMP, D484). */
+
+/* Little-endian reads and writes, as the format's fields are. */
+static unsigned bmp_u16(const uint8_t *d)
+{
+    return (unsigned)d[0] | ((unsigned)d[1] << 8);
+}
+
+static uint32_t bmp_u32(const uint8_t *d)
+{
+    return (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
+}
+
+static void bmp_put16(uint8_t *d, unsigned v)
+{
+    d[0] = (uint8_t)(v & 0xFF);
+    d[1] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+static void bmp_put32(uint8_t *d, uint32_t v)
+{
+    d[0] = (uint8_t)(v & 0xFF);
+    d[1] = (uint8_t)((v >> 8) & 0xFF);
+    d[2] = (uint8_t)((v >> 16) & 0xFF);
+    d[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+
+/* The palette index whose colour is nearest to (r, g, b), by squared distance in RGB. */
+static int bmp_nearest(const pt_rgb palette[16], unsigned r, unsigned g, unsigned b)
+{
+    int  best  = 0;
+    long bestd = 0x7FFFFFFFL;
+
+    for(int i = 0; i < 16; i++)
+    {
+        long dr = (long)r - palette[i][0];
+        long dg = (long)g - palette[i][1];
+        long db = (long)b - palette[i][2];
+        long d  = dr * dr + dg * dg + db * db;
+
+        if(d < bestd)
+        {
+            bestd = d;
+            best  = i;
+        }
+    }
+
+    return best;
+}
+
+int pt_bmp_decode(const uint8_t *data, size_t size, pt_image *out, const pt_rgb palette[16])
+{
+    memset(out, 0, sizeof(*out));
+
+    if(!data || !palette || size < 54) return -1;
+    if(data[0] != 'B' || data[1] != 'M') return -1;
+
+    uint32_t data_off = bmp_u32(data + 10);
+    uint32_t hdr      = bmp_u32(data + 14);
+
+    if(hdr < 40 || (uint64_t)hdr + 14 > size) return -1;
+
+    int64_t w = (int32_t)bmp_u32(data + 18);
+    int64_t h = (int32_t)bmp_u32(data + 22);
+
+    unsigned planes = bmp_u16(data + 26);
+    unsigned bpp    = bmp_u16(data + 28);
+    uint32_t comp   = bmp_u32(data + 30);
+    uint32_t colors = bmp_u32(data + 46);
+
+    if(planes != 1 || comp != 0) return -1; /* uncompressed only */
+    if(bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32) return -1;
+    if(w <= 0 || h == 0) return -1;
+
+    int      top_down = h < 0;
+    uint64_t height   = top_down ? (uint64_t)(-h) : (uint64_t)h;
+
+    if((uint64_t)w > PT_IMG_MAX_SIDE || height > PT_IMG_MAX_SIDE) return -1;
+    if((uint64_t)w * height > PT_IMG_MAX_PIXELS) return -1;
+
+    /* The file's own palette for the indexed depths: B, G, R, 0 quads after the info header. */
+    pt_rgb file_pal[256];
+    int    pal_n = 0;
+
+    if(bpp <= 8)
+    {
+        pal_n = colors ? (int)colors : (1 << bpp);
+        if(pal_n > (1 << bpp)) pal_n = 1 << bpp;
+        if(pal_n <= 0) return -1;
+
+        uint64_t pal_off = (uint64_t)hdr + 14;
+
+        if(pal_off + (uint64_t)pal_n * 4 > size) return -1;
+
+        for(int i = 0; i < pal_n; i++)
+        {
+            file_pal[i][0] = data[pal_off + (size_t)i * 4 + 2]; /* R */
+            file_pal[i][1] = data[pal_off + (size_t)i * 4 + 1]; /* G */
+            file_pal[i][2] = data[pal_off + (size_t)i * 4 + 0]; /* B */
+        }
+    }
+
+    uint64_t row_bytes = ((uint64_t)w * bpp + 7) / 8;
+    uint64_t stride    = (row_bytes + 3) & ~(uint64_t)3;
+
+    if(data_off > size || stride * height > size - data_off) return -1;
+
+    out->width   = (int)w;
+    out->height  = (int)height;
+    out->planes  = 4; /* a bitmap has no plane count; the picture carries four-plane indices */
+    out->pixel_w = 165; /* square pixels, as the .IMG writer's (D469) */
+    out->pixel_h = 165;
+    out->pixels  = malloc((size_t)w * (size_t)height);
+
+    if(!out->pixels)
+    {
+        memset(out, 0, sizeof(*out));
+        return -1;
+    }
+
+    for(uint64_t y = 0; y < height; y++)
+    {
+        uint64_t src_y = top_down ? y : height - 1 - y;
+        const uint8_t *row = data + data_off + (size_t)(src_y * stride);
+
+        for(int64_t x = 0; x < w; x++)
+        {
+            unsigned r = 0, g = 0, b = 0;
+
+            if(bpp == 24 || bpp == 32)
+            {
+                const uint8_t *p = row + (size_t)x * (bpp / 8);
+
+                b = p[0];
+                g = p[1];
+                r = p[2];
+            }
+            else
+            {
+                unsigned v;
+
+                if(bpp == 8) v = row[x];
+                else if(bpp == 4) v = (x & 1) ? (row[x >> 1] & 0x0F) : (row[x >> 1] >> 4);
+                else v = (row[x >> 3] >> (7 - (x & 7))) & 1;
+
+                if((int)v >= pal_n) goto fail;
+
+                r = file_pal[v][0];
+                g = file_pal[v][1];
+                b = file_pal[v][2];
+            }
+
+            out->pixels[(size_t)y * (size_t)w + (size_t)x] = (uint8_t)bmp_nearest(palette, r, g, b);
+        }
+    }
+
+    return 0;
+
+fail:
+    pt_img_free(out);
+    return -1;
+}
+
+int pt_bmp_encode(const pt_image *img, uint8_t **out, size_t *out_size, const pt_rgb palette[16])
+{
+    if(!img || !img->pixels || !out || !out_size || !palette) return -1;
+    if(img->width <= 0 || img->height <= 0 || img->width > PT_IMG_MAX_SIDE || img->height > PT_IMG_MAX_SIDE)
+        return -1;
+    if((size_t)img->width * img->height > PT_IMG_MAX_PIXELS) return -1;
+
+    size_t row_bytes = (size_t)img->width * 3;
+    size_t stride    = (row_bytes + 3) & ~(size_t)3;
+    size_t data_size = stride * (size_t)img->height;
+    size_t total     = 14 + 40 + data_size;
+    uint8_t *buf     = calloc(1, total); /* calloc zeroes each row's padding */
+
+    if(!buf) return -1;
+
+    /* The file header, then the info header. */
+    buf[0] = 'B';
+    buf[1] = 'M';
+    bmp_put32(buf + 2, (uint32_t)total);
+    bmp_put32(buf + 10, 54);
+    bmp_put32(buf + 14, 40);
+    bmp_put32(buf + 18, (uint32_t)img->width);
+    bmp_put32(buf + 22, (uint32_t)img->height); /* positive: bottom-up */
+    bmp_put16(buf + 26, 1);
+    bmp_put16(buf + 28, 24);
+    bmp_put32(buf + 30, 0); /* BI_RGB */
+    bmp_put32(buf + 34, (uint32_t)data_size);
+    bmp_put32(buf + 38, 2835); /* 72 dots per inch */
+    bmp_put32(buf + 42, 2835);
+
+    /* The pixels, bottom-up, each as its palette colour in B, G, R order. */
+    for(int y = 0; y < img->height; y++)
+    {
+        int      src_y = img->height - 1 - y;
+        uint8_t *row   = buf + 54 + (size_t)y * stride;
+
+        for(int x = 0; x < img->width; x++)
+        {
+            int idx = img->pixels[(size_t)src_y * img->width + x] & 15;
+
+            row[x * 3 + 0] = palette[idx][2];
+            row[x * 3 + 1] = palette[idx][1];
+            row[x * 3 + 2] = palette[idx][0];
+        }
+    }
+
+    *out      = buf;
+    *out_size = total;
+    return 0;
+}

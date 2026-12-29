@@ -14380,3 +14380,436 @@ and Down choose a line and a letter goes to the next line that starts with it. T
 list's geometry are pure code in `lib/sapphire`, unit tested; the host only runs the list's loop. No call was
 added to the host's table. SRSC has a `COMBO` statement, whose lines the program gives as it gives a `LIST`'s;
 RSC2SRS makes none, GEM having no such object. WINDEMO's Text dialog shows both forms.
+
+### D466: Sapphire Paint's tools' drawing, observed from GEM Paint 2.01 running in the VM
+
+2026-12-28. The third increment of Sapphire Paint (D462, D465) is the tools' drawing. The drawing itself lives in
+`apps/paint/tools.c`, pure functions on the picture's pixel buffer with no Sapphire dependency, so the host tests
+(`tests/unit/paint/tools_tests.cpp`, 24 cases) exercise every tool directly; `apps/paint/main.c` wires them to the
+panel, the canvas's overlays and the menus.
+
+Which tool draws in the ink and which in the pattern was settled by observation, not guessed: GEM Paint 2.01
+running in the MS-DOS 6.22 VM with a red ink and a green pattern selected draws its line, pencil and text in the
+RED ink and its brush, shapes, faucet fill and airbrush in the GREEN pattern. The eraser paints white with the
+brush's tip shape, top-left anchored at the pointer and independent of the width setting. The width slider runs
+from 1 to 41 (the original's readout was seen at 1, 13, 21, 35, 39 and 41, clamping at 41) and thickens only the
+line and the pencil, as a square brush of the width's side centred on the path; the brush stamps its default tip,
+a solid 14x12 rectangle anchored at its top left, along the drag so a fast drag leaves no gaps. The faucet flood
+fills the contiguous region of the seed pixel's own index with the pattern; the airbrush sprays pattern dots
+around the pointer while the button is held, along the drag. The shapes — rectangle, rounded rectangle, triangle,
+pie, ellipse and the freeform polygon — show a one-pixel rubber band while the drag lasts and commit a pure
+pattern fill, a half dither plotting as a one-pixel checkerboard of the pattern's own two colours, with no ink
+outline. A dither's background pixels are skipped in the transparent mode, leaving what was underneath.
+
+The marquee drags a dashed rectangle that persists after the operation, inverting its dashes so they show on any
+picture as the original's marching ants do; the Selection menu's four items are greyed out while no selection
+exists and enabled with one, as the original shows. Clear paints the selection white (verified twice in the VM).
+Complement and Flip are implemented as the index invert (15 minus the index) and the mirror within the
+selection's rectangle; the original's exact semantics for these two could not be verified in the VM and are
+recorded here as approximations. Tools > Undo keeps one snapshot of the picture's pixels before each operation
+and swaps it back, so a second Undo redoes the operation.
+
+The text tool opens a live session at the clicked point: typing renders over the canvas in the current ink, face,
+size and style, re-rendering when any of them changes while the session lasts, as the original does; Enter starts
+a new line, Backspace deletes the last character, and a click elsewhere on the canvas plots the text into the
+picture as pixels and opens a new caret, while panel clicks and tool switches leave the session alone. The
+Typeface menu's faces map to the fonts staged in `C:\DOS64\SAPPHIRE\FONTS` — System to `STANDARD.SBF`, Swiss and
+Dutch to `SWISSnn.SBF` and `DUTCHnn.SBF` at the menu's sizes (7, 10, 14, 18, 20, 28, 36 and 72 point; 8 and 16
+stay greyed out as the original greys them) — loaded once per name through `sap_font_load` and plotted through
+`sap_font_render`'s coverage at half ink or more. The Typestyle menu's Normal, Bold, Italic and Underline map to
+the `SAP_TEXT_*` effect bits and its justification items offset each line within the block's widest line. Both
+menus mark the active document's current choices, and the sizes grey out for the System face, as the original's
+menu does. Editing is append-only at the caret: moving within already typed text is not implemented.
+
+Each drawing tool gets its own pointer over the canvas through `sap_pointer_custom`: an inverting crosshair for
+the line, pencil, shapes, marquee and text, a ring of inverting dots for the airbrush, and the brush tip's
+outline for the brush and the eraser. The microscope tool is not implemented: selecting it draws nothing, and
+the original's magnified view is left for a later increment. Dragging the content inside an existing selection
+to move it, which the original does, is likewise not implemented. The rubber bands of the shapes other than the
+ellipse are their bounding rectangle's outline; the ellipse's is plotted parametrically.
+
+Verified in the DOS64 VM with the current host: pencil, line, rectangle, faucet fill, Undo, marquee with
+Selection > Clear, the text session live and committed, the brush's stroke and the ellipse's fill all behave as
+above. (An earlier run crashed the host on the text tool's first font load; the cause was the VM's SAPPHIRE.EXE
+predating D463's font APIs, not the program — redeploying the current host fixed it.)
+### D467: Sapphire Paint's patterns: .PAT files byte-compatible, Make Pattern and the Edit Pattern dialog
+
+2026-12-28. The fourth increment of Sapphire Paint (D462, D465, D466) is the fill patterns. The .PAT
+codec lives in `apps/paint/pat.c`, pure logic with no Sapphire dependency so the host tests
+(`tests/unit/paint/pat_tests.cpp`) exercise it directly. A .PAT file holds twenty-one 16x16 patterns
+of four-bit pixels in 2688 bytes: pattern p at p*128, its four bit planes one after another, plane q
+at q*32, each plane sixteen rows of two bytes with row r at r*2, a row's word big-endian with pixel x
+in bit (0x8000 >> x), and plane q carrying bit q of the GEM VDI colour index. The format was verified
+against GEM Paint 2.01's own COLOR.PAT, dumped from the MS-DOS VM: its eight solids are the indices
+15, 2, 6, 5, 3, 4, 1 and 8, and its thirteen half dithers checkerboard two indices with the second of
+each pair where x+y is even — the opposite phase from the generated dither D466 used, which the tiles
+now carry exactly.
+
+Byte-compatibility is proven against the original itself, as with .IMG: `pt_pat_defaults` generates
+the built-in set procedurally and `pt_pat_encode` writes it byte-identical to GEM Paint's COLOR.PAT,
+and a set saved from Sapphire Paint in the DOS64 VM kept every untouched pattern byte-identical to
+GEM's file. The set is the application's, one shared palette as the original's is: `pat_tiles` in
+main.c, generated at start-up, replaced by Patterns > Load Patterns… (the host's file selector with
+the *.PAT filter, the file required to be exactly one set's bytes) and written by Patterns > Save
+Patterns… (the host's save selector). The swatches and the preview box render the tiles themselves,
+the swatch cells enlarged to the full 32x32 so a 16x16 tile shows at two pixels a pixel, and every
+fill takes its pattern from the selected tile through `pt_pattern`'s new tile field; in transparent
+mode a tile's index-0 pixels are not plotted, as GEM's transparent fill leaves the background colour.
+
+Patterns > Make Pattern, greyed out while no selection exists as the original greys it, turns the
+active document's marquee selection into the selected pattern, replacing it. The original's exact
+sampling rule could not be determined from observation — a uniform selection yields a uniform
+pattern in it, and the content matters — so Sapphire Paint scales the selection's content to 16x16
+by nearest neighbour, recorded here as the approximation. Patterns > Edit Pattern… opens the modal
+dialog the original shows: a tiled one-pixel preview and a magnified sixteen-by-sixteen edit grid
+side by side (the original puts the preview left and the grid right, and so does this), an ink
+picker of the sixteen inks in the panel's order with a selected-colour bar, and OK and Cancel.
+Clicking the grid draws the picker's ink at that pixel and keeps drawing while dragged; clicking
+the preview fills the whole tile with the ink, as the original's does; OK applies the edited tile to
+the selected swatch, Cancel and Escape leave the set as it was. The dialog is a hand-drawn modal
+window rather than a DIALOG resource, because its grid and picker are custom-drawn and hit-tested.
+
+Verified in the DOS64 VM: the default swatches render as GEM's set, a dither fill plots an exact
+half-and-half checkerboard, the Edit Pattern dialog edits and applies, Make Pattern replaces the
+selected swatch with the selection's scaled content, Save Patterns writes a file whose untouched
+patterns are byte-identical to GEM's COLOR.PAT, and Load Patterns replaces the set from a file.
+Patterns > Hide Patterns remains for a later increment.
+### D469: Sapphire Paint's dialogs: Brush Shape, View Picture, Size Picture, Paint Info, and New's hatch
+
+2026-12-28. The fifth increment of Sapphire Paint (D462, D465, D466, D467) is the dialogs, observed
+from GEM Paint 2.01 running in the MS-DOS VM wherever the original answered to input.
+
+Tools > Brush Shape… opens the modal dialog the original shows: a grid of thirty-five tips, seven
+shape families (vertical and horizontal bars, both diagonals, diamonds, circles, squares) in five
+increasing sizes, the smallest two of each family dotted. The tips are generated procedurally in
+`apps/paint/tools.c` (`pt_tip_make`, pure logic, host-tested), not copied from the original's
+bitmaps; the largest square, a solid 14x12 rectangle, is the default, as the original's dialog opens
+with it selected. Clicking a tip selects it and closes the dialog, as the original's does; the brush
+and the eraser then stamp the tip's bitmap (`pt_stamp_tip`, `pt_stamp_line_tip`) instead of the fixed
+rectangle of D466, and the pointer shows the tip's outline, rebuilt whenever the active document's
+tip changes. Each document keeps its own tip, as it keeps its own panels.
+
+Tools > View Picture… shows a modal overlay with the whole picture scaled to fit and the currently
+visible view's region marked inside it with an inverting frame; a click dismisses it. The original's
+overlay was observed but its exact rectangle semantics could not be decoded (it swallowed every
+click outside its inner rectangle, and a click inside both dismissed it and drew on the canvas), so
+this is a documented approximation. Tools > Size Picture… shows the original's four icon buttons,
+Full, Half, Quarter and Screen, with their labels below; the original's dialog would not answer to
+clicks or keys in the observation VM, so the effects follow the icons' semantics, also recorded as
+an approximation: Full keeps the whole picture, Half keeps its top half, Quarter its top-left
+quarter, and Screen resizes it to the desktop's size, cropping or padding white at the bottom right
+(`pt_crop`, pure logic, host-tested), with an undo snapshot. PAINT > Paint Info… shows the version
+and credits the original: GEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988.
+
+Two behaviors deferred from D465 are settled here. File > New opens a white 380x285 four-plane
+picture anchored at the canvas view's top left with the desktop's half-dither hatch filling what the
+picture does not cover, as the original shows, instead of filling the view. Save converts a mono
+picture to four-plane with both pixel sizes 165, as the original's does; the mono indices 0 and 15
+are valid four-plane indices, so the pixels carry over unchanged. The original's Save-as writing at
+the current view's size is recorded but NOT copied: Sapphire Paint's documents scroll, and cropping
+the saved file to the visible region would destroy data; the whole picture is written.
+
+Patterns > Hide Patterns, deferred from D467, toggles the right panel: the canvas takes its width,
+the scroll bars re-sync, and the menu item marks itself while hidden. One host gap surfaced during
+verification: `sap_menu_pulldown_draw` (lib/sapphire/src/control.c) never draws an item's
+SAP_OBJ_STATE_CHECKED mark, so the checked states PAINT sets (Grid On, Transparent On, Hide
+Patterns, the Typeface and Typestyle marks) are invisible in the pull-downs; the host has since
+drawn the mark (its D468 above), so the checks PAINT sets show.
+
+Verified in the DOS64 VM: the New picture is 380x285 with the hatch around it; the Brush Shape
+dialog renders the thirty-five tips and clicking the largest circle closes it, changes the pointer
+to the circle's outline and stamps a filled circle; View Picture shows the whole picture with the
+view's frame and dismisses on click; Size Picture's Quarter crops the picture to 190x142 with the
+scroll bars disappearing; Hide Patterns widens the canvas and toggles back; Paint Info shows the
+four lines; and saving the mono DANCER.IMG after a mark writes a four-plane file with both pixel
+sizes 165 that decodes back pixel-identical (the same black pixel count as the original). The host
+tests pass: 38 tools cases (12 new for the tips and the crop), 12 img, 6 pat, 2 strings.
+### D470: Packages declare their MAXVIEW program groups, and installing merges them into MAXVIEW.INI
+
+2026-12-28. An additional program installed in its own directory, as Sapphire Paint is in \APPS\PAINT,
+must be able to put its shortcut into MAXVIEW's program groups without MAXVIEW being run first. The
+package format now carries the groups: a definition's [Groups] section names the shortcuts as
+`Shortcut=<group>|<label>|<command>`, mkpkg passes the section into the package's manifest (PACKAGE.INI
+gains the same [Groups] section, read and written by lib/pkg's pkg_manifest_parse/format), and
+pkg_install() merges the shortcuts into \DOS64\SAPPHIRE\MAXVIEW.INI when the package is installed,
+pkg_remove() taking them out when it is removed. PKG and SETUP get the behavior from lib/pkg alone, and
+so does the host's mkpkg install that fills the images.
+
+The merge (lib/pkg/src/groups.c, pure text logic, host-tested) works line by line and keeps everything
+it does not touch byte for byte, so a hand-edited MAXVIEW.INI survives. A shortcut is appended to the
+[GroupN] section whose Name names its group, letter case aside — an existing group, Main or a user's
+own, takes it; a group with that name is created at the end, after the highest number, when there is
+none. A shortcut whose command the group already holds is left alone, so installing twice changes
+nothing. New lines use the file's own line ending, CRLF when it has none, as MAXVIEW writes. Removing
+takes a shortcut out by its command and drops a group left without shortcuts, with its section; a
+remove that empties the file takes the file away. An upgrade removes only the shortcuts the new version
+does not declare and merges the rest, so groups are neither moved nor renumbered. When MAXVIEW's
+directory does not exist (no MAXVIEW installed), the merge does nothing.
+
+packages/DOS64.INI declares the first-start groups — Main with the Control Panel, Accessories with the
+calculator and the clock, MAXVIEW's own defaults — so installing the system writes MAXVIEW.INI with them
+before MAXVIEW first runs, which would otherwise replace its built-in defaults with whatever groups the
+file holds. packages/PAINT.INI declares `Shortcut=Applications|Sapphire Paint|C:\APPS\PAINT\PAINT.APP`.
+The names and labels are literal texts: a localized MAXVIEW would have written its own language's at
+first run, and a package's are fixed.
+
+Verified with the real build: mkpkg build puts [Groups] into DOS64.PKG and PAINT.PKG, and mkpkg install
+of the repository into a scratch root writes \DOS64\SAPPHIRE\MAXVIEW.INI with Main, Accessories and
+Applications (Sapphire Paint), byte-identical after a second install. The host tests cover the
+manifest's [Groups] round trip, the definition parser's (a missing header once let the lines land in
+[Package] and pass over unnoticed), the merge's cases — append, create, dedupe, idempotence, line
+endings, remove, empty-group removal, overflow — and install/upgrade/remove end to end on a fake drive.
+### D471: Sapphire Paint's User's Guide is a PDF book in the style of the other manuals, staged with its package
+
+2026-12-28. A graphical application of this size does not want a HELP topic of short answers; it wants the
+book the other components have. Sapphire Paint's guide is therefore `PAINT.pdf`, an AsciiDoc book built with
+asciidoctor-pdf through the same `dos64_add_manual` and the same theme as the User's Guides, with the book's
+sources next to the program's code in `apps/paint/` (PAINT.adoc and its chapters, and the screen captures in
+`apps/paint/images/`, PNGs of DOS64 running in the VM, inserted with a titled `image::` as the style has).
+The book has no HELP topic and no `/?`: the guide replaces them.
+
+An additional program's book does not belong in `\DOS64\DOCS` with the system's, so `dos64_add_manual`
+gains a `DESTINATION` option: the PDF is staged to that directory instead of the default `DOS64/DOCS`, and
+PAINT's declaration stages `PAINT.pdf` to `APPS/PAINT`, inside the `[Paths]` root PAINT.PKG already owns, so
+mkpkg packs the guide into PAINT.PKG beside PAINT.APP and PKG installs both. The book carries index terms
+(`indexterm:[...]` after each section heading, as the other books do) so its Index is real, and a chapter
+that lists where the recreation differs from GEM Paint 2.01, which is also the record of what the next
+recreation needs written down.
+
+### D472: Sapphire Paint's brush tips reproduce GEM Paint's exactly, and its toggle menus name the action
+
+2026-12-28. Two approximations of the recreation are replaced by what GEM Paint 2.01 itself does, learned by
+reverse-engineering its resources and code (read to learn what it does, never translated or copied) and checked
+against the original running in the VM.
+
+The brush tips. The Brush Shape dialog's thirty-five tips are generated by rules in `tools.c`'s `pt_tip_make()`
+rather than stored as bitmaps, the clean-room rule having the recreation draw its own. The rules now reproduce
+the tips of the original's high-resolution resource variant, the one its 640x400 and 640x480 modes display,
+pixel for pixel in thirty-one of the thirty-five: each family's five sizes take the original's exact bounding
+boxes, the bars' two smallest sizes are dotted (every other row, every third column), the diagonals are
+one-pixel lines at their two smallest sizes and solid bands of the original's thickness beyond, the diamonds
+are exact Manhattan diamonds, and the circles are ellipses about the box's centre whose semi-axes are
+tabulated per size in quarter pixels, all in integer arithmetic. The four remaining tips, the two smallest
+diamonds and circles, are dotted outlines in the original too but hand-jittered, with no rule to find; ours
+are the clean outline of the same shape in the same box, every other boundary pixel kept.
+
+The toggle menus. GEM Paint's Grid, Transparent and Hide Patterns items carry no check mark: the item's text
+names the action a click will take, swapping between the On and Off wordings as the state changes, the pairs
+padded to equal width so the pull-down never changes size. Sapphire Paint's items marked the state with a
+check instead; `sync_menu_states()` now points each of the three items at the string-table wording for the
+action its click would take (grid on reads "Grid Off", and so on), and the check mark is gone from these
+three. The Typeface, Typestyle and size menus keep their marks.
+
+### D473: Sapphire Paint's View Picture overlay drags the view's frame to move the view
+
+2026-12-28. GEM Paint's View Picture overlay is not a dismiss-on-click box. Its dialog is one big
+TOUCH|EXIT object, so form_do() returns on the button press, and the program then calls graf_dragbox() with
+the view's frame: FreeGEM's gr_dragbox() tracks the box relative to the mouse (the press point's offset from
+the frame's corner is maintained), confines it to the dialog's inner rectangle, and returns the frame's final
+position on the button release. The new view origin is the frame's position mapped back through the overlay's
+scale, plus an 8-pixel bias that, with the original's 16-pixel-aligned view origins, rounds to the nearest
+alignment instead of truncating — which is also why a press and release without a drag leaves the view exactly
+where it was. Sapphire Paint's overlay now does the same: a press grabs the frame, the drag moves it by the
+mouse's delta confined to the picture, and the release sets the document's scroll origin from the frame's
+top-left, rounded to the nearest picture pixel and clamped to what the picture and the canvas allow, then
+closes the overlay; Escape closes it without moving the view. The original scales the picture with the VDI to
+fill its dialog at a fractional scale; ours keeps an integer scale with the picture centred.
+
+### D474: Sapphire Paint's Size Picture walks GEM Paint's size ladder
+
+2026-12-28. GEM Paint 2.01's Size Picture semantics, from PAINT.APP's disassembly (dialog handler
+1000:3c54, rung functions 4013/42b8/456a/4645/4764/482f, mode setter 1000:ab38, startup
+1000:0fac-1000:1042, helper 1000:0295 = round(arg2*arg3/arg1) with first-push-last-parameter
+convention). The dialog's options are radio buttons at object indices 8-11 — Full, Half, Quarter,
+Screen — and the document's size mode (doc+0x8c) doubles as the radio's object index. Clicking an
+option walks the mode along the ladder Quarter(10) < Half(9) < Full(8) < Screen(11) to the clicked
+one, re-checking the mode after each rung, so one click applies several rungs (Quarter to Full
+doubles the width and then the height). The rungs: Quarter<->Half double/halve the width
+(482f/4764), Half<->Full the height (4645/456a), Full->Screen takes the desktop's size (42b8) and
+Screen->Full the Full page's (4013: 480 wide, full height). Content is copied top-left anchored
+(per-plane copies of min(old,new) size, backward for in-place growth, forward for shrink, or
+vro_cpyfm when the stride changes); the copies do not write the new area, and what the original
+leaves there depends on its buffer history and could not be confirmed, so ours pads white. After a
+change the view origin resets to (0,0), the scrollbars update, and the dialog closes; clicking the
+current mode changes nothing. The mode dimensions derive from the VDI workstation's pixel size
+(work_out[3]/[4], microns): full height = round(600 * pixel_w / pixel_h) & ~31 (576 for square
+pixels), half height = that >> 1 (288), widths 480/480/240, Screen = the desktop (the original caps
+it to what fits one 64 KiB segment, which does not bind at 640x480). Opened pictures get their mode
+from their dimensions (wider than 480 -> Screen; physically taller than 288 rows, the file's pixel
+aspect against the square screen -> Full; wider than 240 -> Half; else Quarter) and keep their file
+dimensions — the VM's open-and-save round trips preserve them, and mode heights are always
+multiples of 16, so a 450-row file can never be a normalized mode size. New pictures are Full-mode
+(File > New calls the mode setter with request 4 and nothing overwrites the dimensions); our New
+keeps the D469 380x285 dimensions meanwhile. Each document carries its mode (pt_doc.size_mode);
+pt_size_dims() simulates the cascade and pt_mode_for_dims() the open rule, both unit-tested.
+
+### D475: Sapphire Paint's New asks for the picture's size
+
+2026-12-28. User decision, deliberately departing from GEM Paint (whose File > New made a Full-size
+picture without asking, D474): File > New opens a dialog — paint.srs DIALOG 101, SRSC-generated
+SAPP_DLG_101 — with Width and Height fields (five digits each, the most the .IMG header's 16-bit
+dimension words hold) prefilled with the last size a picture was made at, the first prefill being
+the D469 380x285; Cancel and OK right-aligned as the project's dialogs (D402 pattern, same as the
+Save as dialog). Any size 1..65535 per side is accepted, beyond GEM Paint's fixed modes; entries
+that are not two numbers in range alert (PT_STR_NEW_BAD_SIZE) and re-open the dialog, and an
+allocation failure alerts separately (PT_STR_NEW_NO_MEMORY). The new document's size mode follows
+pt_mode_for_dims() on the asked dimensions, as an opened picture's does (D474), so arbitrarily
+sized pictures sit off-ladder and Size Picture moves them relatively.
+
+### D476: Sapphire Paint drops To Output and Snapshot
+
+2026-12-29. User decision. GEM Paint 2.01's File menu ends with To Output... (PAINT.RSC tree 0, object 29),
+which sends the picture to the printer; Sapphire Paint omits it, DOS64 having no printers to send one to. The
+Snapshot item the first increment (D462) had put in the PAINT menu is dropped as well: no GEM Paint 2.01 menu
+holds it — PAINT.RSC's and PAINTH.RSC's menu trees name no Snapshot, and the Desk menu's handler (PAINT.APP
+1000:7f1e) answers only its item 0xc, Paint Info. The menu tables, the PT_CMD_* enum, the STRINGTABLE
+(renumbered to stay contiguous) and the differences chapter follow; the strings test passes.
+
+### D477: Sapphire Paint's Make Pattern grabs a fixed 16x16 at the selection's corner
+
+2026-12-29. GEM Paint 2.01's Make Pattern, from PAINT.APP's disassembly: the Patterns menu's handler
+(1000:8c31, case 0x30 at 1000:8da3) flushes the view (1000:93f1) and calls 1000:724f with argument 1.
+724f builds a 16x16 MFDB on the selected pattern slot (0x16fe + doc+0x8a*128, fd_wdwidth 1, fd_nplanes
+[0xe62]) and makes one vro_cpyfm (wrapper 1000:a29a -> 1000:f435, opcode 109, contrl[7..8] the source
+MFDB, contrl[9..10] the destination, contrl[11] the mode; the source/destination order is proven by
+1000:4645's mode-0 clear, whose destination is the growth area) from the drawing-surface MFDB 0xe3a at
+the rect {[0x1162], [0x1164], 16, 16} — the marquee selection's top-left corner, a fixed 16x16 — to the
+slot at {0,0,16,16}, mode 3 (replace). The selection's width and height ([0x1166]/[0x1168]) are never
+read: there is no scaling. 0xe3a is the surface the tools draw on (1000:4dfe's pattern tiling and
+1000:bcaf's blits target it; 1000:93f1 syncs it back into the picture MFDB doc+0x2c at the canvas rect
+doc+0x24 before menu actions, clearing the dirty flag [0xfae]; it is never re-sized per document, so it
+is the fixed screen surface). After the grab 724f calls 1000:f1d4 (opcode 112, vsf_udpat) with the
+slot's address and [0xe62]*16 ints, installing the new pattern as the fill pattern at once. Ours:
+pt_pat_grab() (pat.c) copies the same fixed 16x16 from the picture at the selection's corner into the
+selected tile — our slot is already the pattern in use, so the fill tools pick it up as vsf_udpat did —
+clipped to the picture's edges as the VDI clips the blit, where the original would read the screen
+pixels beyond its canvas. Unit-tested in pat_tests.cpp; the guide and the differences chapter are
+updated.
+
+### D478: Sapphire Paint's Paint Info shows the quarter-page memory
+
+2026-12-29. GEM Paint 2.01's Paint Info dialog (PAINTH.RSC tree 3) shows, under the version and the
+authors, three numbered rows: "quarter pages used in window 1", "quarter pages used in window 2" and
+"quarter pages available". The unit, from PAINT.APP's start-up (1000:100f-1000:10e0): a quarter page is
+[0x11ba] = (240>>3) * 0x11be * [0xe62] bytes — 30 * 288 * 4 = 34560 bytes at the 640x480 square-pixel
+screen, exactly one Quarter-mode (240x288) four-plane picture, so a Full page is four quarter pages;
+[0xfaa], the available quarter pages, is the largest free memory block (GEMDOS Malloc(-1), helper
+1000:eb04) less a 2048-byte reserve, divided by the quarter page; each document carries its used
+quarter pages at doc+0x8e. Ours: pt_picture_bytes() (tools.c) charges a picture the bytes GEM Paint's
+model charges it — ceil(w/16) words a row, two bytes each, four planes — and pt_quarter_pages() rounds
+that up to quarter pages; cmd_paint_info() (main.c) appends to the about alert one "N quarter pages used
+in window M" row per open document (M the document slot + 1; we have eight slots against the original's
+two windows) and a "N quarter pages available" row from dos64_query(NULL), the memory free for programs,
+less the same 2048-byte reserve. Two new strings (ids 77/78, contiguous); unit-tested in
+tools_tests.cpp; the differences chapter is updated. The guide's paint-info.png screenshot predates the
+memory rows and is due for a retake.
+
+### D479: The host's dialog geometry limits, and the New Picture dialog inside them
+
+2026-12-29. Bug fix to D475's New Picture dialog, from the host's layout code (apps/sapphire/host.c,
+dialog_lay_out, D441) and sdk/sapphire/include/sapphire/control.h: a dialog's children draw from
+the root box's origin + 8 across and + 4 down and must end at SAP_DIALOG_RIGHT(w) = w - 19 and
+SAP_DIALOG_BOTTOM(h) = h - 15 at most, in the children's own coordinates; the host's own file
+selector and MAXVIEW's resource dialogs follow it exactly (their button rows end at w - 19 and
+h - 15). D475's DIALOG 101 did not: in its 403-wide box the height field ended at 216 + 180 = 396 >
+384, drawing to box x 404, past the window's right edge, and the box was cramped besides. DIALOG 101
+is now 460x118: the height field ends at 416, the OK button at 441 = 460 - 19, the button row at
+103 = 118 - 15, with the Cancel-OK gap the standard 8. DIALOG 100 (Save as) still ends its field
+and buttons at 387, 3px past 384 — inside the window, within the margin; noted, not changed.
+
+### D480: Sapphire Paint's microscope, width slider, brush picker and three-click shapes
+
+2026-12-29. Six tool fixes to D466's Paint, from the user's reports. (1) The microscope now works as the
+original's was observed to run (D466's increment notes): pressing on the canvas enters a zoom mode — the canvas draws the
+picture at PT_ZOOM = 8x centred on the press point, the scroll bars pan it (doc_clamp_scroll/doc_sync_scrollbars
+are zoom-aware), and the left panel switches to the zoom box reading "8x" (new string 79), the pattern
+preview and the sixteen ink bars; clicking the zoom box or the preview, or picking another tool, exits.
+(2) The width slider now sets the mark's size in pixels for every tool that has one, not only the straight
+line: the pencil's stroke thickness (pt_thick_line already took line_width), the brush's and eraser's tip —
+new pt_stamp_tip_sized/pt_stamp_line_tip_sized scale the tip by centre sampling so its bounding box is
+line_width x line_width pixels, top-left anchored at the pointer — and the airbrush's ring diameter
+(spray_at radius = line_width/2). The slider also updates on drag now (width_drag in pt_doc), where before
+only a click moved it — the likely cause of the "slider does nothing" report. Default line_width stays 1, so
+the brush stamps 1x1 until the slider is raised. (3) Clicking the brush's cell opens the Brush Shape dialog
+(cmd_brush_shape), where before only the menu entry did. (4) pt_fill_round_rect's inset loop never executed
+(the first check compared d2 alone against r2 and was always false), so the radius was always 0 and the
+rounded rectangle drew square; the inset is now computed as radius - floor(sqrt(r2 - d2)). (5)(6) The right
+triangle (POLYGON tool) and the quarter disc (PIE tool) take three clicks instead of a drag box: the first
+two clicks collect corners, the third fills — pt_fill_polygon for the triangle, new pt_fill_arched_triangle
+for the quarter disc, whose sides bow outward (each side a quadratic arc with control point
+M = P0 + P1 - P2, sampled into 24 segments per side and filled as a polygon). The user chose these
+semantics over the original's drag boxes; documented in apps/paint/differences.adoc.
+
+### D481: Sapphire Paint's about box, truthful pattern swatches, and damage-tracked redraws
+
+2026-12-29. Three fixes from the user's testing. (1) The Paint Info text (paint.srs string 52) gains
+"Copyright (c) 2026 Natalia Portillo" and splits the original's credit with a 33-dash separator line
+immediately before "Gregg Morris and Jim Rogers, 1988", as the user asked. (2) The pattern panel no longer
+inverts the selected swatch: sap_draw_invert negated the tile's colours, so the selected cell showed the
+opposite of the pattern a fill would lay down (solid black selected displayed as white). The selection now
+shows only in the preview card, which is how GEM Paint 2.01's own panel marks it (observed in D466's
+increment: "selection shown only in preview box, no swatch marker"). (3) Drawing no longer blinks the whole
+window: every mouse event used to set d->redraw, and draw_doc repainted paper, both panels and the whole
+canvas per event. Now pt_doc carries a pending damage rectangle in desktop coordinates plus flags naming the
+parts it touches (dmg_valid/dmg/dmg_left/dmg_right/dmg_canvas); doc_dmg unions rects, doc_dmg_pic maps a
+picture rect through the canvas view (1:1 only — drawing never happens in the zoomed view), and the tools
+record exactly what they plot (stroke segments expanded by the width, tip stamps by the tip's box, the
+airbrush by its ring, the faucet by the whole picture, the arched triangle by its corners plus its sides'
+control points). overlay_bbox mirrors draw_canvas's overlays (rubber band, triangle bands, selection
+dashes, live text via text_bbox) so the event loop can union the old and new overlay boxes around each
+dispatch and erase moved bands; panel clicks damage only what changes (tool cells, the ink grid band, the
+preview card, the slider box), and snapshot_undo no longer forces a full redraw. The main loop services the
+damage with draw_doc_partial: sap_draw_set_window, sap_draw_clip to the damage intersected with the content
+(the host's clip replaces the content clip, so the intersection is mandatory), the named parts, flush, and
+unclip. Full redraws remain for expose, move, size, scroll, zoom entry/exit and menu commands.
+
+### D482: Sapphire Paint's about text revised verbatim by the user
+
+2026-12-29. The user dictated the Paint Info text (paint.srs string 52): "Sapphire Paint / Version 0.1 / A
+clean-room recreation of GEM Paint / Copyright (c) Natalia Portillo", then a 44-dash separator line, then
+"GEM Paint by Scott Raney, Gregg Morris / and Jim Rogers, 1988". Against D481's text this drops the "2.01"
+version numbers and the copyright year, moves the separator before the whole credits block, and breaks the
+credits after Gregg Morris. differences.adoc's Paint Info paragraph follows.
+
+### D483: Sapphire Paint's own icon
+
+2026-12-29. PAINT.APP carries an .icon section (D344) so MAXVIEW shows the program's own icon in its file
+manager and groups instead of the generic program icon: apps/icons/paint.svg, a 32x32 SVG in the style of
+the other DOS64 icons — a metal bucket of blue paint with its wire handle, drips down the front, a brush
+with a wooden handle, metal ferrule and paint-loaded bristles standing outside it, and the paint spilled
+in a puddle on the ground. paint.srs declares it as ICON 1 (SRSC puts ICON statements in the .icon
+section, linked into the .APP through the resources COFF object), and apps/paint/CMakeLists.txt depends on
+the SVG. The host's svg_tests rasterize every apps/icons icon, paint.svg included.
+
+### D484: Windows bitmaps in Sapphire Paint
+
+2026-12-29. PAINT.APP opens and saves Windows Bitmap (.BMP) files besides GEM Paint's own .IMG. The codec
+lives in apps/paint/img.c beside the IMG one: pt_bmp_decode reads uncompressed BI_RGB bitmaps of 1, 4, 8,
+24 and 32 bits per pixel, bottom-up and top-down, with indexed palettes read as B, G, R, 0 quads after the
+info header; every pixel is mapped to the nearest of the sixteen inks by squared RGB distance, so any
+bitmap opens as a sixteen-colour picture. pt_bmp_encode writes 24-bit BI_RGB bottom-up bitmaps (14+40 byte
+headers, rows padded to four bytes, B, G, R byte order, 72 DPI). img_load_file dispatches on the "BM"
+magic, so opening is by content, not by name; img_save_file chooses the encoder by the file name's
+extension (.bmp, case-insensitive, wins over .IMG), which is the interim format picker until the SDK
+grows a real drop-down control for the Save-as dialog (the SDK has no combo box today; building one from
+SAP_OBJ_LIST was rejected). main.c keeps the sixteen inks as RGB triples (bmp_palette, filled from
+gem_palette at start-up) for both directions. Limits mirror the IMG codec's: 4096 per side, 4M pixels.
+Unit tests in tests/unit/paint/img_tests.cpp cover a 24-bit round trip, golden encoder bytes, 8/1/4-bit
+palette decoding, top-down rows, nearest-ink mapping and rejection of truncated, bad-magic, 16-bit and
+RLE-compressed files.
+
+### D491: The Save as dialog's format drop-down
+
+2026-12-29. The SDK grew the combo box control (D490), and the Save as dialog (paint.srs's DIALOG 100) uses
+it to choose the save format, replacing D484's interim extension-only picker. The dialog is enlarged to
+460x134 and gains a "Format:" label and a COMBO object under the file name field; the geometry also fixes
+the 3px overflow D479 had documented (the old 403-wide box let the field end at 387 > SAP_DIALOG_RIGHT(403)
+= 384): every child now ends at SAP_DIALOG_RIGHT(460) = 441 or SAP_DIALOG_BOTTOM(134) = 119. The combo is
+not editable: its two lines, "GEM Paint picture (.IMG)" and "Windows bitmap (.BMP)", are STRINGTABLE 1
+entries 80 and 81 that main.c joins with a newline into the object's text, and its state is a static
+sap_combo (save_format) the dialog's value points at, preselected to the prefilled name's own format on
+each opening. When OK ends the dialog, main.c's new set_ext puts the chosen format's extension on the
+name, replacing any the user typed, so the name never fights the format; the extension still chooses the
+encoder in img_save_file and the mono-to-four-plane conversion's guard in cmd_save, which D484 wired by
+extension, so File > Save on an existing picture keeps working unchanged. The user's guide (menus.adoc,
+pictures.adoc, differences.adoc) documents the drop-down and the bitmap support.

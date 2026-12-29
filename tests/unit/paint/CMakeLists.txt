@@ -27,3 +27,8 @@ target_compile_definitions(paint_strings_tests PRIVATE PAINT_DIR="${paint}")
 # The .IMG codec's records, errors, golden bytes and round-trips (D465); img.c is pure logic. No
 # include directory: apps/paint's strings.h would shadow the system's string.h.
 dos64_add_unit_test(paint_img_tests SOURCES img_tests.cpp "${paint}/img.c")
+# The drawing tools' patterns, stamp, lines, fill, shapes, Selection operations and text plot
+# (D466); tools.c is pure logic. No include directory, as for img.c.
+dos64_add_unit_test(paint_tools_tests SOURCES tools_tests.cpp "${paint}/tools.c" "${paint}/img.c")
+# The .PAT codec's plane and bit layout, default set and round-trips (D467); pat.c is pure logic.
+dos64_add_unit_test(paint_pat_tests SOURCES pat_tests.cpp "${paint}/pat.c")

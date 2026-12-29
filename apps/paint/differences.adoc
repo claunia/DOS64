@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's last chapter: where the program differs from GEM Paint 2.01, and what is
+// not implemented yet.
+
+[[differences]]
+== Differences from GEM Paint 2.01
+indexterm:[GEM Paint,differences]
+
+Sapphire Paint recreates GEM Paint 2.01's interface and its files, but it is a clean-room recreation, written
+from watching the original run, not from its code. This chapter lists where the two differ, so that nothing
+surprises you who knows the original.
+
+=== The Brush Tips
+
+The `Brush Shape` dialog offers the same thirty-five tips in the same seven shapes and five sizes, drawn
+procedurally rather than copied from the original's bitmaps. Thirty-one of them reproduce GEM Paint's
+high-resolution tips pixel for pixel; the four smallest dotted outlines, the two smallest diamonds and
+circles, are clean dithered outlines of the same shapes where the original's are hand-jittered.
+
+=== The Width Slider
+
+indexterm:[width slider]
+
+GEM Paint's width slider was observed to change only the straight line's and the pencil's thickness.
+Sapphire Paint's slider sets the mark's size in pixels for every tool that has one: the pencil's stroke
+thickness, the straight line's, the brush's and the eraser's tip — scaled so its bounding box is as many
+pixels wide and tall as the slider reads — and the airbrush's ring diameter. Clicking the brush's cell opens
+the `Brush Shape...` dialog, where the original required the menu's `Brush Shape...` entry.
+
+=== The Microscope
+
+indexterm:[microscope]
+
+The microscope magnifies as the original's was observed to: pressing on the canvas switches the view to the
+picture at eight times its size centred on the press point, the scroll bars pan it, and the left panel
+simplifies to the zoom box, the pattern preview and the sixteen ink bars; clicking the zoom box or the
+preview leaves the magnified view. The original's magnification factor was not measured; eight times is
+Sapphire Paint's choice.
+
+=== The Triangle and the Quarter Disc
+
+GEM Paint's shape tools are drags: press, drag the bounding band, release. Sapphire Paint keeps that for the
+rectangle, the rounded rectangle, the ellipse and the freeform, but the right triangle and the quarter disc
+take three clicks instead — the three corners — with the triangle's sides straight and the quarter disc's
+sides bowing outward between the clicks. This follows no observed behaviour of the original's; it is a
+deliberate simplification of drawing the two shapes.
+
+=== View Picture
+
+Sapphire Paint's overlay works as GEM Paint's does: the whole picture scaled to fit, a frame marking the part
+the canvas shows, and the frame dragged with the mouse to move the view. The original scales the picture with
+the VDI to fill its dialog exactly, at a fractional scale; Sapphire Paint uses an integer scale and centres
+the picture, so the frame moves in whole screen pixels rather than the original's fractional ones.
+
+=== Size Picture
+
+Sapphire Paint's `Size Picture` follows GEM Paint's: the sizes form a ladder — `Quarter`, `Half`,
+`Full`, `Screen` — and clicking a button walks the picture along the ladder to the one clicked, one
+step at a time, so one click can apply several steps. `Full` is 480 pixels wide and 576 tall on
+square-pixel displays, `Half` 480 by 288, `Quarter` 240 by 288, and `Screen` the whole desktop; the
+steps between `Quarter`, `Half` and `Full` double or halve the width or the height, and a picture
+whose size is none of these moves relative to its own. New area is padded with white; what GEM
+Paint itself leaves in the new area could not be confirmed.
+
+=== New Picture
+
+GEM Paint's `New` made a picture of its Full size without asking. Sapphire Paint's `New` opens a dialog
+that asks for the width and the height instead, and any size from 1 to 65535 pixels per side can be
+made, beyond the sizes GEM Paint allowed.
+
+=== Make Pattern
+
+GEM Paint's `Make Pattern` copies the 16 by 16 pixel block at the selection's top-left corner into the
+pattern in use — no scaling, the selection's size is not read — and makes it the fill pattern at once.
+Sapphire Paint does the same. Where the block would run past the picture's edge, GEM Paint's blit reads
+whatever lies on its screen beyond the canvas; Sapphire Paint clips the block to the picture, so those
+pixels of the pattern keep their old content.
+
+=== Saving
+
+Sapphire Paint saves the whole picture. GEM Paint's `Save as` was observed writing at the current view's size;
+that behaviour is not copied, since it would cut away the parts of the picture outside the view. Mono pictures
+are converted to four planes on save, as the original does.
+
+GEM Paint saves only `.IMG` files. Sapphire Paint also reads and writes Windows bitmaps (`.BMP`), chosen in
+the `Save as...` dialog's `Format` drop-down; a bitmap's colours are mapped to the sixteen inks, so a picture
+round-tripped through a bitmap can lose colours the `.IMG` format would have kept.
+
+=== To Output
+
+indexterm:[To Output]
+
+GEM Paint's `File` menu ends with `To Output...`, which sends the picture to the printer. Sapphire Paint omits
+it: DOS64 has no printers to send a picture to.
+
+=== The PAINT Menu
+indexterm:[PAINT menu]
+indexterm:[Paint Info]
+indexterm:[credits]
+
+The `PAINT` menu, at the right end of the menu bar, holds `Paint Info...`, which shows the program's version,
+its own copyright, and — below a separator line — credits the original, GEM Paint by Scott Raney, Gregg
+Morris and Jim Rogers, 1988 — and, as GEM Paint's dialog does, the memory the pictures take: the quarter
+pages used in each open window and the quarter pages available. A quarter page is the memory of a 240 by 288
+picture in four bit planes, and a Full page is four of them.
+
+.Paint Info
+image::paint-info.png[]

@@ -244,3 +244,61 @@ TEST(PkgManifest, Sha256)
     EXPECT_EQ(std::memcmp(digest, again, 32), 0);
     EXPECT_FALSE(pkg_unhex("zz7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", again));
 }
+TEST(PkgManifest, Groups)
+{
+    pkg_manifest m;
+    char         error[128];
+
+    const char text[] = "[Package]\r\n"
+                        "Name=PAINT\r\n"
+                        "Version=0.01\r\n"
+                        "\r\n"
+                        "[Groups]\r\n"
+                        "Shortcut=Main|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\r\n"
+                        "Shortcut=Accessories|Clock|C:\\DOS64\\SAPPHIRE\\CLOCK.ACC\r\n"
+                        "\r\n"
+                        "[Files]\r\n";
+
+    ASSERT_TRUE(pkg_manifest_parse(text, &m, error, sizeof(error))) << error;
+    ASSERT_EQ(m.shortcut_count, 2u);
+    EXPECT_STREQ(m.shortcuts[0].group, "Main");
+    EXPECT_STREQ(m.shortcuts[0].label, "Sapphire Paint");
+    EXPECT_STREQ(m.shortcuts[0].command, "C:\\APPS\\PAINT\\PAINT.APP");
+    EXPECT_STREQ(m.shortcuts[1].group, "Accessories");
+    EXPECT_STREQ(m.shortcuts[1].command, "C:\\DOS64\\SAPPHIRE\\CLOCK.ACC");
+
+    // The format reads back with its groups.
+    char *formatted = pkg_manifest_format(&m);
+
+    ASSERT_NE(formatted, nullptr);
+    EXPECT_NE(std::strstr(formatted, "[Groups]"), nullptr);
+
+    pkg_manifest again;
+
+    ASSERT_TRUE(pkg_manifest_parse(formatted, &again, error, sizeof(error))) << error;
+    ASSERT_EQ(again.shortcut_count, 2u);
+    EXPECT_STREQ(again.shortcuts[0].group, "Main");
+    EXPECT_STREQ(again.shortcuts[0].label, "Sapphire Paint");
+    EXPECT_STREQ(again.shortcuts[0].command, m.shortcuts[0].command);
+    EXPECT_STREQ(again.shortcuts[1].command, m.shortcuts[1].command);
+
+    std::free(formatted);
+    pkg_manifest_free(&again);
+    pkg_manifest_free(&m);
+
+    // Wrong group lines are refused.
+    EXPECT_FALSE(pkg_manifest_parse("[Package]\nName=A\nVersion=1\n[Groups]\nShortcut=Main|Only two\n", &m, error,
+                                     sizeof(error)));
+    pkg_manifest_free(&m);
+
+    EXPECT_FALSE(pkg_manifest_parse("[Package]\nName=A\nVersion=1\n[Groups]\nOther=x\n", &m, error, sizeof(error)));
+    pkg_manifest_free(&m);
+
+    EXPECT_FALSE(pkg_manifest_parse("[Package]\nName=A\nVersion=1\n[Groups]\nShortcut=A|B|C|D\n", &m, error,
+                                     sizeof(error)));
+    pkg_manifest_free(&m);
+
+    EXPECT_FALSE(pkg_manifest_parse("[Package]\nName=A\nVersion=1\n[Groups]\nShortcut=|B|C\n", &m, error,
+                                     sizeof(error)));
+    pkg_manifest_free(&m);
+}

@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's third chapter: drawing with the tools, selecting, and writing text.
+
+[[tools]]
+== Drawing with the Tools
+
+The tool palette's fifteen cells hold the tools, in five rows of three. This chapter takes them in their rows.
+Every stroke you draw can be taken back once: kbd:[Esc], or `Undo` in the `Tools` menu, puts back the picture as
+it was before your last action.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Draw freehand |<<tools-pencil>>
+|Draw a straight line |<<tools-line>>
+|Draw with the brush |<<tools-brush>>
+|Erase |<<tools-eraser>>
+|Spray paint |<<tools-airbrush>>
+|Fill an area |<<tools-faucet>>
+|Draw shapes |<<tools-shapes>>
+|Select an area |<<tools-marquee>>
+|Write text |<<tools-text>>
+|Magnify the picture |<<tools-microscope>>
+|===
+
+[[tools-microscope]]
+=== The Microscope
+indexterm:[microscope]
+indexterm:[zoom]
+
+The microscope, in the first row's first cell, magnifies the picture. Press on the canvas and the view
+switches to the picture at eight times its size, centred on where you pressed; the scroll bars pan the
+magnified picture, and the left panel shows a zoom box reading `8x`, the fill pattern's preview, and the
+sixteen inks as bars you can still pick from.
+
+To leave the magnified view, click the zoom box or the pattern preview in the left panel, or click another
+tool's cell.
+
+[[tools-pencil]]
+=== The Pencil
+indexterm:[pencil]
+
+The pencil, in the second row's first cell, draws freehand in the ink, as thick as the width slider sets.
+
+To draw with the pencil:
+
+. Click the pencil's cell.
+. Press on the canvas and drag; the line follows the pointer.
+. Release when the stroke is done.
+
+[[tools-line]]
+=== The Line
+indexterm:[line tool]
+
+The line tool, in the second row's last cell, draws a straight line in the ink, as thick as the width slider
+sets. While you drag, a thin band shows the line's path; the width applies when you release.
+
+To draw a line:
+
+. Click the line's cell.
+. Press where the line starts and drag to where it ends.
+. Release.
+
+[[tools-brush]]
+=== The Brush
+indexterm:[brush]
+indexterm:[brush tips]
+
+The brush, in the third row's first cell, stamps its _tip_ in the fill pattern, along everything you drag
+through. The tip's shape comes from the `Brush Shape...` dialog (chapter 4), which clicking the brush's cell
+opens; as the program opens, the tip is the largest square. The tip's top left sits at the pointer, and its
+size is the width slider's: the tip is scaled so its bounding box is as many pixels wide and tall as the
+slider reads.
+
+To draw with the brush:
+
+. Click the brush's cell; the `Brush Shape...` dialog opens — pick a tip and close it.
+. Set the width slider to the mark's size in pixels.
+. Press on the canvas and drag; the tip stamps the pattern at every point of the way.
+. Release when the stroke is done.
+
+[[tools-eraser]]
+=== The Eraser
+indexterm:[eraser]
+
+The eraser, the gum in the second row's middle cell, stamps the same tip in white, which erases what is under
+it, at the width slider's size like the brush.
+
+[[tools-airbrush]]
+=== The Airbrush
+indexterm:[airbrush]
+
+The airbrush, in the third row's middle cell, sprays dots of the fill pattern around the pointer while you
+drag, scattered within a ring whose diameter is the width slider's reading.
+
+[[tools-faucet]]
+=== The Faucet
+indexterm:[faucet]
+
+The faucet, in the third row's last cell, fills: one click floods the contiguous area of pixels that share the
+clicked pixel's colour with the fill pattern. It works in one shot, not as a drag.
+
+To fill an area:
+
+. Click the faucet's cell.
+. Click inside the area to fill.
+
+[[tools-shapes]]
+=== The Shapes
+indexterm:[shapes]
+indexterm:[rectangles]
+indexterm:[ellipses]
+
+The last two rows hold six shape tools: the rectangle, the rounded rectangle and the right triangle in the
+fourth row, and the quarter disc, the ellipse and the freeform blob in the fifth. The rectangle, the rounded
+rectangle and the ellipse work as drags: press, drag the band that bounds the shape, and release; the shape
+fills with the pattern. The freeform collects the points you drag through and fills the polygon they make.
+
+The right triangle and the quarter disc take three clicks instead. Click the first corner, the second, and
+the third: the triangle fills with straight sides between your three points, and the quarter disc — the
+arched triangle — fills with each side bowing outward, away from the third point, so the shape arches out
+between your clicks. A thin band follows the pointer between clicks so you can see where the next corner
+goes.
+
+[[tools-marquee]]
+=== Selecting an Area
+indexterm:[marquee]
+indexterm:[selection]
+indexterm:[Selection menu]
+
+The dotted rectangle, in the first row's middle cell, is the marquee: it selects an area of the picture for the
+`Selection` menu to work on.
+
+To select an area:
+
+. Click the marquee's cell.
+. Press at one corner of the area and drag to the opposite corner; a dashed rectangle follows the pointer.
+. Release. The dashed rectangle stays as the selection.
+
+The `Selection` menu then works on the selected area, and its commands are greyed out while there is none:
+
+`Clear`::
+Paints the area white.
+
+`Complement`::
+Inverts each pixel's colour index.
+
+`Flip Horizontal` and `Flip Vertical`::
+Mirror the area's content within it.
+
+A new drag with the marquee replaces the selection.
+
+[[tools-text]]
+=== Writing Text
+indexterm:[text tool]
+indexterm:[typefaces]
+indexterm:[typestyles]
+
+The `TEXT` cell, in the first row's last cell, writes text into the picture.
+
+To write text:
+
+. Click the `TEXT` cell.
+. Click on the canvas where the text starts; a caret appears there.
+. Type. The text shows as you type, in the ink. kbd:[Enter] starts a new line, and kbd:[Backspace] deletes the
+  last character.
+. Press anywhere else on the canvas, or take another tool: the text plots into the picture.
+
+The `Typeface` menu chooses the face — `System`, `Swiss` or `Dutch` — and the size, from 7 to 72 point; the
+`System` face keeps the system's own font whatever the size, and two sizes are greyed out for the built-in
+faces, as in the original. The `Typestyle` menu chooses `Normal`, `Bold`, `Italic` or `Underline`, and the
+justification, `Left Justify`, `Center` or `Right Justify`. The menus mark the current choices.
+
+=== Drawing in the Pattern, and Transparent Mode
+indexterm:[transparent mode]
+indexterm:[Grid]
+
+The brush, the airbrush, the faucet and the shapes draw in the fill pattern chosen in the right panel, not in
+the ink. With transparent mode on, the `Tools` menu reads `Transparent Off`, and a pattern's background pixels
+are not plotted, so what was underneath shows through; with it off, the menu reads `Transparent On` and the
+pattern covers what was there.

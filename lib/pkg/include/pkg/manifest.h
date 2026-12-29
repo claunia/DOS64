@@ -38,11 +38,18 @@
  *     [Sources]
  *     third_party/llvm-project=0123456789abcdef0123456789abcdef01234567
  *
+ *     [Groups]
+ *     Shortcut=Main|Sapphire Paint|C:\APPS\PAINT\PAINT.APP
+ *
  *     [Files]
  *     <SHA-256 in hexadecimal> <size> <flags> <path>
  *
  * A file's flags are "-", or "c" for a configuration file, which an upgrade does not write over when the user has
  * changed it. Paths are from the drive's root, with backslashes. Lines starting with ';' are comments.
+ *
+ * [Groups] names the shortcuts the package adds to MAXVIEW's program groups when it is installed (D470): the
+ * group's name, the shortcut's label and its command, separated by '|'. The shortcut is appended to the group
+ * when it exists and the group is created when it does not; removing the package takes them out again.
  */
 
 #ifndef DOS64_PKG_MANIFEST_H
@@ -101,6 +108,16 @@ extern "C"
         bool     config;  ///< Kept when the user changed it.
     } pkg_file;
 
+    /** A shortcut the package adds to one of MAXVIEW's program groups (D470): the group's name, the shortcut's
+     *  label and the command it runs. The sizes are MAXVIEW's own (apps/maxview/groups.h), so what a package
+     *  declares is what MAXVIEW can hold. */
+    typedef struct
+    {
+        char group[64];
+        char label[64];
+        char command[PKG_PATH_MAX];
+    } pkg_group_shortcut;
+
     typedef struct
     {
         char name[PKG_NAME_MAX];
@@ -118,6 +135,9 @@ extern "C"
         uint32_t        source_count;
         pkg_file       *files;
         uint32_t        file_count, file_capacity;
+
+        pkg_group_shortcut *shortcuts;
+        uint32_t            shortcut_count;
     } pkg_manifest;
 
     /** Empties @p manifest. */

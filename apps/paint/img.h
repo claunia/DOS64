@@ -34,6 +34,10 @@
  * set bit is black ink; in a four-plane picture the planes are red, green, blue and intensity, plane p
  * giving bit p of the GEM VDI colour index.
  *
+ * The same file also holds the Windows bitmap (.BMP) codec (D484): uncompressed 1, 4, 8, 24 and 32
+ * bits per pixel read, 24-bit written, every colour mapped to the nearest of the picture's sixteen
+ * inks, so Paint opens and saves the format Windows uses besides GEM Paint's own.
+ *
  * This file is pure logic: no Sapphire calls, so the host's unit tests exercise it directly.
  */
 
@@ -66,6 +70,22 @@ extern "C"
      *  Returns 0 on success, -1 on error. The writer emits runs and literals only, which every
      *  reader of the format understands. */
     int pt_img_encode(const pt_image *img, uint8_t **out, size_t *out_size);
+
+    /** One RGB colour of the sixteen a picture's indices mean, for the Windows bitmap mapping:
+     *  red, green and blue of the GEM VDI colour index. */
+    typedef uint8_t pt_rgb[3];
+
+    /** Decodes a Windows bitmap (.BMP) file's bytes into @p out, which comes with pixels malloc'd
+     *  (pt_img_free() releases them). Uncompressed 1, 4, 8, 24 and 32 bits per pixel are read,
+     *  bottom-up and top-down, and every pixel's colour is mapped to the nearest of the sixteen
+     *  @p palette colours, so any bitmap opens as the picture's own sixteen inks. Returns 0 on
+     *  success, -1 on any format error. */
+    int pt_bmp_decode(const uint8_t *data, size_t size, pt_image *out, const pt_rgb palette[16]);
+
+    /** Encodes @p img as a 24-bit uncompressed Windows bitmap, bottom-up, each pixel written as its
+     *  @p palette colour, malloc'd into @p out with its size in @p out_size. Returns 0 on success,
+     *  -1 on error. */
+    int pt_bmp_encode(const pt_image *img, uint8_t **out, size_t *out_size, const pt_rgb palette[16]);
 
     /** Releases a picture's pixels. */
     void pt_img_free(pt_image *img);

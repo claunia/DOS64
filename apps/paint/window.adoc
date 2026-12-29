@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Paint User's Guide's second chapter: the parts of the program's window.
+
+[[window]]
+== The Window
+
+Sapphire Paint works in one window per picture. This chapter names the window's parts; the next chapters tell
+what you do with each.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Pick a tool |<<window-tools>>
+|Pick an ink |<<window-inks>>
+|Set the line's width |<<window-width>>
+|Draw on the picture |<<window-canvas>>
+|Pick a fill pattern |<<window-patterns>>
+|===
+
+[[window-tools]]
+=== The Tool Palette
+indexterm:[tool palette]
+indexterm:[tools,palette]
+
+The left panel holds fifteen tools in a grid of three columns, each in a cell with its picture. Click a cell to
+take that tool; the cell of the tool in use is shown inverted. Chapter 3 describes what each tool does.
+
+[[window-inks]]
+=== The Inks
+indexterm:[inks]
+
+Under the tools, a black band holds sixteen ink cells in four rows, each row pairing a light ink with its dark
+variant. Click a cell to draw with that ink; the ink in use is framed in white. The pencil, the line and the
+text draw in the ink; the other tools draw in the fill pattern.
+
+[[window-width]]
+=== The Width Slider
+indexterm:[width slider]
+indexterm:[line width]
+
+Under the inks, a white box holds the width slider: a track with its thumb, a scale of ticks beside it, a stroke
+showing the width, and a readout box with the number. Click on the track to set the width, from 1 to 41. The
+width thickens the line and the pencil; the other tools keep their own size.
+
+[[window-canvas]]
+=== The Canvas
+indexterm:[canvas]
+indexterm:[scroll bars]
+
+The middle of the window is the canvas, where the picture shows at one screen pixel per picture pixel. A new
+picture is anchored at the canvas's top left; the desktop's hatch fills what the picture does
+not cover. When the picture is larger than the canvas, scroll bars appear at the window's edges and move it.
+
+[[window-patterns]]
+=== The Pattern Panel
+indexterm:[pattern panel]
+indexterm:[patterns,panel]
+indexterm:[Hide Patterns]
+
+The right panel holds the fill patterns. At its top, a white card shows the pattern in use, tiled, with its
+number below. Under it, a black band holds twenty-one pattern cells in three columns; click a cell to fill with
+that pattern, and the cell in use is shown inverted. Chapter 5 describes the patterns and their menu.
+
+The panel can be hidden: `Hide Patterns` in the `Patterns` menu takes it away and gives its width to the canvas,
+and the same command, reading `Show Patterns` while the panel is hidden, brings it back.

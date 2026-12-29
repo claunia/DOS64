@@ -121,7 +121,7 @@ TEST(MkpkgDefinition, Errors)
                      "line 6: a license is not \"component = SPDX identifier : file\""});
     cases.push_back({"[Package]\nName=A\n[Paths]\nA\n[Licenses]\nA/B = MIT : LICENSE\n",
                      "line 6: a license's component, identifier or file is missing or wrong"});
-    cases.push_back({"Name=A\n", "line 1: a line is outside [Package], [Paths] and [Licenses]"});
+    cases.push_back({"Name=A\n", "line 1: a line is outside [Package], [Paths], [Groups] and [Licenses]"});
 
     for(auto &c : cases)
     {
@@ -182,4 +182,46 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
 
         mkpkg_definition_free(&d);
     }
+}
+TEST(MkpkgDefinition, Groups)
+{
+    const char paint[] = "[Package]\n"
+                         "Name=PAINT\n"
+                         "Title=Sapphire Paint\n"
+                         "[Paths]\n"
+                         "APPS\\PAINT\n"
+                         "\n"
+                         "[Groups]\n"
+                         "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP\n"
+                         "Shortcut=Main|Paint 2|C:\\APPS\\PAINT\\PAINT2.APP\n"
+                         "\n"
+                         "[Licenses]\n"
+                         "Sapphire Paint = GPL-3.0-or-later : LICENSE\n";
+
+    Definitions d{paint};
+    const auto &p = d.list[0];
+
+    // The shortcuts reach the manifest, in their own section, not passed over as [Package] keys.
+    ASSERT_EQ(p.manifest.shortcut_count, 2u);
+    EXPECT_STREQ(p.manifest.shortcuts[0].group, "Applications");
+    EXPECT_STREQ(p.manifest.shortcuts[0].label, "Sapphire Paint");
+    EXPECT_STREQ(p.manifest.shortcuts[0].command, "C:\\APPS\\PAINT\\PAINT.APP");
+    EXPECT_STREQ(p.manifest.shortcuts[1].group, "Main");
+
+    // And the manifest's format carries them back.
+    char *text = pkg_manifest_format(&p.manifest);
+
+    ASSERT_NE(text, nullptr);
+    EXPECT_NE(std::strstr(text, "[Groups]"), nullptr);
+    EXPECT_NE(std::strstr(text, "Shortcut=Applications|Sapphire Paint|C:\\APPS\\PAINT\\PAINT.APP"), nullptr);
+
+    pkg_manifest again;
+    char         error[256];
+
+    ASSERT_TRUE(pkg_manifest_parse(text, &again, error, sizeof(error))) << error;
+    ASSERT_EQ(again.shortcut_count, 2u);
+    EXPECT_STREQ(again.shortcuts[1].command, "C:\\APPS\\PAINT\\PAINT2.APP");
+
+    std::free(text);
+    pkg_manifest_free(&again);
 }

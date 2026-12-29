@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <pkg/groups.h>
 #include <pkg/install.h>
 
 #define PIECE (64u * 1024u)
@@ -596,6 +597,91 @@ static bool find_conflicts(const pkg_target *t, const pkg_db *db, const pkg_reco
     return true;
 }
 
+// ----- MAXVIEW's program groups (D470)
+
+/** Merges a package's group shortcuts into MAXVIEW.INI on the target: into the file when @p remove is
+ *  false, out of it when it is true. A package without shortcuts changes nothing, and removing from a
+ *  file that is not there is nothing to do. The file is rewritten only when the merge changes it. */
+static pkg_status merge_groups(const pkg_target *t, const pkg_manifest *manifest, bool remove,
+                               pkg_report *report)
+{
+    if(!manifest->shortcut_count) return PKG_OK;
+
+    /* No MAXVIEW's directory, no settings file to merge into: a system without MAXVIEW installed. */
+    char    dir[PKG_PATH_MAX];
+    bool    directory;
+    snprintf(dir, sizeof(dir), "%s", PKG_MAXVIEW_INI);
+
+    char *slash = strrchr(dir, '\\');
+
+    if(slash) *slash = '\0';
+
+    if(!t->exists(t->context, dir, &directory) || !directory) return PKG_OK;
+
+    bool exists = t->exists(t->context, PKG_MAXVIEW_INI, &directory) && !directory;
+
+    if(remove && !exists) return PKG_OK;
+
+    /* MAXVIEW reads and writes its settings in 64 KiB buffers; twice that holds any file it wrote plus
+     * what a package adds. Static, as the guest's stack is small. */
+    static char text[128 * 1024];
+
+    size_t length = 0;
+
+    if(exists)
+    {
+        void *f = t->open(t->context, PKG_MAXVIEW_INI);
+
+        if(!f) return fail(report, PKG_MAXVIEW_INI, PKG_IO_ERROR);
+
+        for(;;)
+        {
+            size_t done = 0;
+
+            if(length == sizeof(text))
+            {
+                t->close(f);
+                return fail(report, PKG_MAXVIEW_INI, PKG_NO_MEMORY);
+            }
+
+            if(!t->read(f, text + length, sizeof(text) - length, &done))
+            {
+                t->close(f);
+                return fail(report, PKG_MAXVIEW_INI, PKG_IO_ERROR);
+            }
+
+            length += done;
+
+            if(!done) break;
+        }
+
+        t->close(f);
+    }
+
+    size_t merged = 0;
+
+    if(!pkg_groups_merge(text, length, manifest, remove, text, sizeof(text), &merged))
+        return fail(report, PKG_MAXVIEW_INI, PKG_NO_MEMORY);
+
+    /* The merge only ever inserts or deletes whole lines, so an equal length means an equal file. */
+    if(merged == length) return PKG_OK;
+
+    /* A remove that emptied the file takes the file away; an install never empties one. */
+    if(merged == 0)
+    {
+        t->remove(t->context, PKG_MAXVIEW_INI);
+        return PKG_OK;
+    }
+
+    void *f = t->create(t->context, PKG_MAXVIEW_INI);
+
+    if(!f) return fail(report, PKG_MAXVIEW_INI, PKG_IO_ERROR);
+
+    if(!t->write(f, text, merged) || !t->finish(f)) return fail(report, PKG_MAXVIEW_INI, PKG_IO_ERROR);
+
+    return PKG_OK;
+}
+
 pkg_status pkg_install(const pkg_target *t, pkg_db *db, const pkg_zip *zip, pkg_kind kind, const char *name,
                        const pkg_options *options, pkg_report *report)
 {
@@ -685,6 +771,46 @@ pkg_status pkg_install(const pkg_target *t, pkg_db *db, const pkg_zip *zip, pkg_
         else if(!paths_add(&report->kept, f->path))
             status = PKG_NO_MEMORY;
     }
+
+    // The old version's group shortcuts the new one does not have, out; the new one's in (D470). The
+    // shortcuts both have are left where they are, so an upgrade does not move or renumber groups.
+    if(status == PKG_OK && old && old->manifest.shortcut_count)
+    {
+        pkg_manifest gone;
+        pkg_manifest_init(&gone);
+
+        gone.shortcuts = malloc(old->manifest.shortcut_count * sizeof(pkg_group_shortcut));
+
+        if(!gone.shortcuts)
+            status = PKG_NO_MEMORY;
+        else
+        {
+            for(uint32_t i = 0; i < old->manifest.shortcut_count; i++)
+            {
+                const pkg_group_shortcut *s    = &old->manifest.shortcuts[i];
+                bool                      kept = false;
+
+                for(uint32_t k = 0; k < record.manifest.shortcut_count; k++)
+                {
+                    const pkg_group_shortcut *n = &record.manifest.shortcuts[k];
+
+                    if(!pkg_name_compare(s->group, n->group) && !pkg_name_compare(s->command, n->command))
+                    {
+                        kept = true;
+                        break;
+                    }
+                }
+
+                if(!kept) gone.shortcuts[gone.shortcut_count++] = *s;
+            }
+
+            status = merge_groups(t, &gone, true, report);
+
+            free(gone.shortcuts);
+        }
+    }
+
+    if(status == PKG_OK) status = merge_groups(t, &record.manifest, false, report);
 
     if(status == PKG_OK)
     {
@@ -795,6 +921,11 @@ pkg_status pkg_remove(const pkg_target *t, pkg_db *db, const char *name, const p
             t->remove_directory(t->context, directories.paths[i]);
 
     paths_free(&directories);
+
+    /* The group shortcuts it added, out of MAXVIEW.INI (D470). */
+    pkg_status groups_status = merge_groups(t, &r->manifest, true, report);
+
+    if(groups_status != PKG_OK) return groups_status;
 
     char path[PKG_PATH_MAX];
     bool directory;

@@ -2773,10 +2773,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [ ] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
       nowhere to be found, so it is recreated from watching the original run in the MS-DOS 6.22 VM and from its
       decompilation read only to learn what it does, as the clean room rule has the MS-DOS sources read (AGENTS.md),
-      its code never translated or copied; the interface as similar as possible, full compatibility with its
-      binaries (the .IMG pictures and .PAT patterns) and the same image processing algorithms as observed; its own
-      HELP topic, and what the recreation needed written down for the next ones, GEM Write recreated the same way as
-      64 Write:
+      its code never translated or copied:
       - [x] The interface (D462): the window, the menu bar as GEM Paint 2.01 shows it with the items the original
             greys out greyed out, and the panels — the tool palette with the selected tool inverted, the sixteen
             inks in the original's grid order on a black band, the width slider with its scale, handle, width
@@ -2784,12 +2781,41 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             on a black band — on the one-pixel checker of GEM's desktop, with their selections working
       - [x] The picture canvas and the .IMG pictures: loading and saving byte-compatible with GEM Paint's, mono and
             four-plane, through the file selector, each picture in its own document window as the original has
-      - [ ] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
+      - [x] The tools' drawing: pencil, line, shapes, fill and marquee, with the Selection menu's items enabled by a
             selection, and the text tool with the Typeface and Typestyle menus
-      - [ ] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
+      - [x] The patterns: .PAT loading and saving byte-compatible, the swatches applying their fill, Make Pattern
             and the Edit Pattern dialog
-      - [ ] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
-      - [ ] Its own HELP topic and `/?`, and what the recreation needed written down for the next ones
+      - [x] The dialogs: Brush Shape, View Picture, Size Picture, Paint Info and the Save and Save as dialogs
+      - [x] Its own User's Guide, `PAINT.pdf` in `\APPS\PAINT` beside the program, in the style of the other
+            manuals (D471), and what the recreation needed written down for the next ones
+      - [x] The refinements observed from the original running in the VM: the brush tips retuned to its exact
+            geometry and the toggle menus' texts swapped to name the action (D472), View Picture's overlay dragged
+            to move the view (D473), Size Picture walking its size ladder (D474), Make Pattern grabbing a fixed
+            16x16 block at the selection's corner (D477), Paint Info showing the quarter-page memory (D478), and
+            the New Picture dialog laid out inside the host's dialog geometry limits (D479)
+      - [x] New Picture asking the picture's width and height, any size allowed, beyond GEM Paint's full-size only
+            (D475), and To Output and Snapshot deliberately omitted, DOS64 having no printers to send a picture to
+            (D476)
+      - [x] The microscope's 8x zoom mode, the width slider thickening every drawing tool, the brush shape picker,
+            the rounded rectangle's corners and the three-click triangle and arched triangle (D480)
+      - [x] The about box with its copyright text (D482), damage-tracked partial redraws so clicking the canvas no
+            longer blinks the whole window, and pattern swatches showing their true colours (D481)
+      - [x] PAINT.APP's own icon, shown by MAXVIEW in its file manager and groups (D483)
+      - [x] Windows bitmaps (.BMP) opened and saved beside the .IMG pictures, the Save as dialog's format drop-down
+            choosing between them and putting the chosen format's extension on the name (D484, D491)
+      - [ ] The marquee dragged inside a selection moving the selection's content, as GEM Paint does
+      - [ ] A marquee click forcing a 16x16 selection, as GEM Paint's does, instead of the 1x1 it makes today
+      - [ ] View Picture's scale fractional as GEM Paint's is, not integer-only
+      - [ ] The text tool editing within already typed text, not append-only at the caret
+      - [ ] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight; either match
+            the original or record the departure in the User's Guide
+- [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
+      GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
+      6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS
+      sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, full
+      compatibility with its binaries and the same editing algorithms as observed; its own User's Guide, as an
+      additional application in `C:\\APPS\\WRITE` with its own package (D247), and what the recreation needed
+      written down for the next ones
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

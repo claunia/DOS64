@@ -1,0 +1,50 @@
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see https://www.gnu.org/licenses/.
+
+PAINT's icon: a bucket of paint with a brush leaning on it and paint spilled on the ground.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbfcfd"/><stop offset="0.5" stop-color="#c5cbd4"/><stop offset="1" stop-color="#9099a6"/></linearGradient>
+<linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8fc1ff"/><stop offset="0.5" stop-color="#3f84e5"/><stop offset="1" stop-color="#1c4fa8"/></linearGradient>
+<linearGradient id="g3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#fbe3b8"/><stop offset="1" stop-color="#d9a968"/></linearGradient>
+<linearGradient id="g4" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#8d95a3"/></linearGradient>
+<linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#4a5261"/><stop offset="1" stop-color="#2b2f36"/></linearGradient>
+</defs>
+<ellipse cx="16.5" cy="28.6" rx="11.5" ry="2.4" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.6"/>
+<circle cx="29.5" cy="24.5" r="0.9" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.4"/>
+<circle cx="4.5" cy="27.8" r="0.9" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.4"/>
+<path d="M5.5 11.8 Q12 3.8 18.5 11.8" fill="none" stroke="#6b7686" stroke-width="1.2" stroke-linecap="round"/>
+<circle cx="5.5" cy="11.8" r="0.8" fill="#4a5261"/><circle cx="18.5" cy="11.8" r="0.8" fill="#4a5261"/>
+<path d="M5 12 L6.4 26.2 Q6.6 27.6 8.1 27.6 L15.9 27.6 Q17.4 27.6 17.6 26.2 L19 12 Z" fill="url(#g1)" stroke="#4a5261" stroke-width="0.9" stroke-linejoin="round"/>
+<rect x="7.4" y="14.5" width="1.5" height="10" rx="0.75" fill="#ffffff" opacity="0.4"/>
+<path d="M6.1 18.5 H18.9 M6.5 23 H18.5" fill="none" stroke="#8d95a3" stroke-width="0.5"/>
+<path d="M13.5 13.8 Q14.3 16.5 13.5 18 Q12.7 16.5 13.5 13.8 Z" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.4"/>
+<path d="M9.5 14 Q10 15.8 9.5 17 Q9 15.8 9.5 14 Z" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.4"/>
+<ellipse cx="12" cy="12" rx="7" ry="2.2" fill="url(#g1)" stroke="#39414d" stroke-width="0.8"/>
+<ellipse cx="12" cy="12.5" rx="5.5" ry="1.4" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.5"/>
+<path d="M5 12 Q12 15.5 19 12" fill="none" stroke="#39414d" stroke-width="0.9"/>
+<g transform="translate(24 11) rotate(-10)">
+<rect x="-1.5" y="0" width="3" height="7" rx="1.3" fill="url(#g3)" stroke="#7a4a00" stroke-width="0.6"/>
+<rect x="-0.8" y="1" width="0.6" height="5" rx="0.3" fill="#ffffff" opacity="0.45"/>
+<rect x="-2" y="7" width="4" height="3.2" fill="url(#g4)" stroke="#434b58" stroke-width="0.5"/>
+<path d="M-2 10.2 L2 10.2 L1.5 16.5 L-1.5 16.5 Z" fill="url(#g5)" stroke="#1a1d22" stroke-width="0.5" stroke-linejoin="round"/>
+<path d="M-1.87 11.8 L1.87 11.8 L1.5 16.5 L-1.5 16.5 Z" fill="url(#g2)" stroke="#1c4fa8" stroke-width="0.4" stroke-linejoin="round"/>
+</g>
+</svg>

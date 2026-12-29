@@ -23,7 +23,9 @@
 # DOS64", on building programs with debugging information and debugging them with DEBUG (D379); SAPPHIRE.pdf the
 # DOS64 Sapphire User's Guide, the book of tasks on Sapphire, MAXVIEW, the accessories and the Control Panel; SAPDEV.pdf
 # the DOS64 Sapphire Developer's Guide and Reference, on writing Sapphire programs, with the reference of the bindings.
-# All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
+# All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package. PAINT.pdf is the Sapphire Paint User's Guide, the book
+# of the additional paint program: its sources live beside the program's in apps/paint, and it goes in \APPS\PAINT
+# with the PAINT package, not in the base system's.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -73,5 +75,11 @@ set(sap_sample "${PROJECT_SOURCE_DIR}/sdk/samples/sapsampl")
 dos64_add_manual(sapdev SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sapdev/SAPDEV.adoc" OUTPUT SAPDEV.pdf PACKAGE
                  DEPENDS ${sapdev_chapters} "${sap_sample}/sapsampl.c" "${sap_sample}/sapsampl.srs"
                          "${sap_sample}/CMakeLists.txt")
+
+# Sapphire Paint's book, whose sources live beside the program's (D471).
+file(GLOB paint_chapters CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/apps/paint/*.adoc"
+     "${PROJECT_SOURCE_DIR}/apps/paint/images/*.png")
+dos64_add_manual(paint SOURCE "${PROJECT_SOURCE_DIR}/apps/paint/PAINT.adoc" OUTPUT PAINT.pdf PACKAGE
+                 DESTINATION APPS/PAINT DEPENDS ${paint_chapters})
 
 dos64_add_manuals_target()
