@@ -226,6 +226,9 @@ size_object->value = (uintptr_t)&size;
 if(sap_dialog_run(sap, root) == 1) chosen = size.selected;
 ----
 
+.A combo box with its list dropped, and one that is typed in under it
+image::combo.png[]
+
 `selected` is the chosen line, from 0, or -1 for none. `rows` is the most lines the dropped list shows at once,
 eight when it is 0; a list with more has a scroll bar. Give the box the height of a field: the dropped list is
 the host's, and needs no room in the dialog.

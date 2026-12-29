@@ -110,6 +110,23 @@ The kinds are `SAP_EVENT_NONE`, `SAP_EVENT_KEY`, `SAP_EVENT_MOUSE`, `SAP_EVENT_E
 `SAP_EVENT_SCROLLED`, `SAP_EVENT_MENU` and `SAP_EVENT_MESSAGE`. <<structure>> tells when each comes and which
 members it fills.
 
+=== The Combo Box
+
+[source,c]
+----
+typedef struct
+{
+    int       selected;  /* The chosen line, from 0, or -1 for none. */
+    int       rows;      /* The most lines its list shows, or 0 for eight. */
+    sap_field field;     /* The text of one that is typed in. */
+} sap_combo;
+----
+
+The `value` of a `SAP_OBJ_COMBO` object points to one, and the object's `text` holds the lines to choose from,
+separated by `\n`. The host changes `selected` as the user chooses. In an object with `SAP_OBJ_FLAG_EDITABLE` it
+also edits `field`, to which it copies a chosen line, and `selected` is then the line the text is, or -1 while it
+is none: such a program reads `field.text`. Without the flag `field` is not used. <<dialogs>> shows both.
+
 === Constants
 
 [cols="2,3",options="header"]

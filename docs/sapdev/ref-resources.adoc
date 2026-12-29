@@ -130,7 +130,8 @@ The `sap_resource_dialog` function builds the dialog of `DIALOG` resource `dialo
 order.
 
 The `value` of a field is the longest text the script allows it; the program replaces it with a pointer to its
-`sap_field` before running the dialog, and points each list at its `sap_list`.
+`sap_field` before running the dialog, points each list at its `sap_list` and each combo box at its `sap_combo`,
+and gives the lists and the combo boxes their lines.
 --
 
 Returns::

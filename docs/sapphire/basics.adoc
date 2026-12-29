@@ -234,10 +234,8 @@ kbd:[Ctrl+Backspace] empties the field.
 |Round button |One of several choices of which only one can be taken. Click the one you want: the one chosen before
 is given up.
 |List |Lines to choose from. Click a line to select it. A list too long to show whole has a scroll bar.
-|Combo box |A box that shows one choice, with a button with an arrow at its right. Click it to drop the list of the
-other choices, then click the one you want; click elsewhere to close the list and keep the choice you had. In some
-combo boxes you can also type a choice that is not in the list, as in a field: click the button with the arrow to
-drop their list.
+|Combo box |A box that shows one choice, with a button with an arrow at its right, which drops the list of the
+others. See <<basics-combo>>.
 |Tab |Some dialogs have several pages, with a row of tabs at the top. Click a tab to see its page.
 |Button |Does something at once. Most dialogs have `OK`, which takes what you set and closes the dialog, and
 `Cancel`, which closes it and changes nothing. A `?` button shows the dialog's help.
@@ -255,8 +253,7 @@ These keys work in a dialog:
 |kbd:[Up] or kbd:[Down] in a list or a combo box |Goes from line to line instead. kbd:[Left] and kbd:[Right] in a
 field move the cursor instead.
 |kbd:[Space] |Checks a box or clears it, chooses a round button, shows a tab's page, or presses the button you are on.
-|kbd:[F4] or kbd:[Alt+Down] |Drops the list of the combo box you are on. kbd:[Up] and kbd:[Down] then go from line to
-line, kbd:[Enter] takes the line you are on, and kbd:[Esc] closes the list.
+|kbd:[F4] or kbd:[Alt+Down] |Drops the list of the combo box you are on.
 |kbd:[Alt] with a letter |Goes to the item that has that letter underlined, and presses it if it is a button.
 |kbd:[Enter] |Presses the button that has the thicker border, most often `OK`.
 |kbd:[Esc] |Leaves the dialog and changes nothing.
@@ -264,6 +261,44 @@ line, kbd:[Enter] takes the line you are on, and kbd:[Esc] closes the list.
 |===
 
 A dotted frame shows the item you are on.
+
+[[basics-combo]]
+==== Choosing from a combo box
+
+indexterm:[combo boxes]
+indexterm:[dialogs,combo boxes]
+A _combo box_ offers many choices in the room of one line. It shows the choice taken now, and at its right a button
+with an arrow. Its other choices are in a list that stays out of sight until you ask for it.
+
+.A combo box with its list dropped
+image::combo.png[]
+
+To take another choice:
+
+. Click the combo box. Its list drops under it, with the choice taken now marked.
+. If the list has more lines than it shows, click the arrows of its scroll bar to see the others.
+. Click the line you want. The list goes away, and the box shows your choice.
+
+To close the list and keep the choice you had, click anywhere outside it.
+
+In some combo boxes you can also type a choice that is not in the list, as in a field. Click such a box to type in
+it, and click its button with the arrow to drop its list. A line you take from the list replaces what you typed.
+
+These keys work in a combo box:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+
+|kbd:[F4] or kbd:[Alt+Down] |Drops the list. kbd:[Space] does too, in a box you cannot type in.
+|kbd:[Up] or kbd:[Down] |With the list dropped, marks the line before or the next one. Without it, takes that line
+at once.
+|kbd:[Page Up] or kbd:[Page Down] |With the list dropped, marks a line further up or down.
+|kbd:[Home] or kbd:[End] |With the list dropped, marks the first line or the last.
+|A letter |In a box you cannot type in, takes the next line that starts with that letter.
+|kbd:[Enter] |With the list dropped, takes the marked line and closes the list.
+|kbd:[Esc] |With the list dropped, closes it and keeps the choice you had.
+|===
 
 ==== Answering a message
 
