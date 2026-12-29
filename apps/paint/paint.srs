@@ -35,76 +35,73 @@ BEGIN
 7 "&Save" ; PT_STR_MENU_SAVE
 8 "Save &as..." ; PT_STR_MENU_SAVE_AS
 9 "&Abandon" ; PT_STR_MENU_ABANDON
-10 "To &Output..." ; PT_STR_MENU_TO_OUTPUT
-11 "&Quit" ; PT_STR_MENU_QUIT
-12 "&Tools" ; PT_STR_MENU_TOOLS
-13 "&Undo" ; PT_STR_MENU_UNDO
-14 "&Grid On " ; PT_STR_MENU_GRID_ON
-15 "&Transparent On " ; PT_STR_MENU_TRANSPARENT_ON
-16 "&Brush Shape..." ; PT_STR_MENU_BRUSH_SHAPE
-17 "&View Picture..." ; PT_STR_MENU_VIEW_PICTURE
-18 "&Size Picture..." ; PT_STR_MENU_SIZE_PICTURE
-19 "Se&lection" ; PT_STR_MENU_SELECTION
-20 "&Clear" ; PT_STR_MENU_CLEAR
-21 "&Complement" ; PT_STR_MENU_COMPLEMENT
-22 "Flip &Horizontal" ; PT_STR_MENU_FLIP_H
-23 "Flip &Vertical" ; PT_STR_MENU_FLIP_V
-24 "&Patterns" ; PT_STR_MENU_PATTERNS
-25 "&Hide Patterns" ; PT_STR_MENU_HIDE_PATTERNS
-26 "&Make Pattern" ; PT_STR_MENU_MAKE_PATTERN
-27 "&Edit Pattern..." ; PT_STR_MENU_EDIT_PATTERN
-28 "&Load Patterns..." ; PT_STR_MENU_LOAD_PATTERNS
-29 "Save Pattern&s..." ; PT_STR_MENU_SAVE_PATTERNS
-30 "&Typeface" ; PT_STR_MENU_TYPEFACE
-31 "&System" ; PT_STR_MENU_SYSTEM
-32 "S&wiss" ; PT_STR_MENU_SWISS
-33 "&Dutch" ; PT_STR_MENU_DUTCH
-34 "7 point" ; PT_STR_MENU_7PT
-35 "8 point" ; PT_STR_MENU_8PT
-36 "10 point" ; PT_STR_MENU_10PT
-37 "14 point" ; PT_STR_MENU_14PT
-38 "16 point" ; PT_STR_MENU_16PT
-39 "18 point" ; PT_STR_MENU_18PT
-40 "20 point" ; PT_STR_MENU_20PT
-41 "28 point" ; PT_STR_MENU_28PT
-42 "36 point" ; PT_STR_MENU_36PT
-43 "72 point" ; PT_STR_MENU_72PT
-44 "&Typestyle" ; PT_STR_MENU_TYPESTYLE
-45 "&Normal" ; PT_STR_MENU_NORMAL
-46 "&Bold" ; PT_STR_MENU_BOLD
-47 "&Italic" ; PT_STR_MENU_ITALIC
-48 "&Underline" ; PT_STR_MENU_UNDERLINE
-49 "&Left Justify" ; PT_STR_MENU_LEFT_JUSTIFY
-50 "&Center" ; PT_STR_MENU_CENTER
-51 "&Right Justify" ; PT_STR_MENU_RIGHT_JUSTIFY
-52 "Paint &Info..." ; PT_STR_MENU_PAINT_INFO
-53 "&Snapshot" ; PT_STR_MENU_SNAPSHOT
-54 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01\nGEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988" ; PT_STR_ABOUT
-55 "Not there yet." ; PT_STR_NOT_THERE_YET
-56 "&OK" ; PT_STR_BTN_OK
-57 "NONE" ; PT_STR_PATTERN_NONE
-58 "TEXT" ; PT_STR_TOOL_TEXT
-59 "Open" ; PT_STR_OPEN_TITLE
-60 "Cannot open the file." ; PT_STR_CANNOT_OPEN
-61 "Cannot save the file." ; PT_STR_CANNOT_SAVE
-62 "Too many pictures open." ; PT_STR_TOO_MANY
-63 "Edit Pattern" ; PT_STR_EDIT_PATTERN_TITLE
-64 "OK" ; PT_STR_OK
-65 "Cancel" ; PT_STR_CANCEL
-66 "Load Patterns" ; PT_STR_LOAD_PATTERNS_TITLE
-67 "Save Patterns" ; PT_STR_SAVE_PATTERNS_TITLE
-68 "Brush Shape" ; PT_STR_BRUSH_SHAPE_TITLE
-69 "View Picture" ; PT_STR_VIEW_PICTURE_TITLE
-70 "Picture Size" ; PT_STR_SIZE_PICTURE_TITLE
-71 "Full" ; PT_STR_SIZE_FULL
-72 "Half" ; PT_STR_SIZE_HALF
-73 "Quarter" ; PT_STR_SIZE_QUARTER
-74 "Screen" ; PT_STR_SIZE_SCREEN
-75 "&Grid Off" ; PT_STR_MENU_GRID_OFF
-76 "&Transparent Off" ; PT_STR_MENU_TRANSPARENT_OFF
-77 "&Show Patterns" ; PT_STR_MENU_SHOW_PATTERNS
-78 "Enter a width and a height from 1 to 65535 pixels." ; PT_STR_NEW_BAD_SIZE
-79 "Not enough memory for a picture that size." ; PT_STR_NEW_NO_MEMORY
+10 "&Quit" ; PT_STR_MENU_QUIT
+11 "&Tools" ; PT_STR_MENU_TOOLS
+12 "&Undo" ; PT_STR_MENU_UNDO
+13 "&Grid On " ; PT_STR_MENU_GRID_ON
+14 "&Transparent On " ; PT_STR_MENU_TRANSPARENT_ON
+15 "&Brush Shape..." ; PT_STR_MENU_BRUSH_SHAPE
+16 "&View Picture..." ; PT_STR_MENU_VIEW_PICTURE
+17 "&Size Picture..." ; PT_STR_MENU_SIZE_PICTURE
+18 "Se&lection" ; PT_STR_MENU_SELECTION
+19 "&Clear" ; PT_STR_MENU_CLEAR
+20 "&Complement" ; PT_STR_MENU_COMPLEMENT
+21 "Flip &Horizontal" ; PT_STR_MENU_FLIP_H
+22 "Flip &Vertical" ; PT_STR_MENU_FLIP_V
+23 "&Patterns" ; PT_STR_MENU_PATTERNS
+24 "&Hide Patterns" ; PT_STR_MENU_HIDE_PATTERNS
+25 "&Make Pattern" ; PT_STR_MENU_MAKE_PATTERN
+26 "&Edit Pattern..." ; PT_STR_MENU_EDIT_PATTERN
+27 "&Load Patterns..." ; PT_STR_MENU_LOAD_PATTERNS
+28 "Save Pattern&s..." ; PT_STR_MENU_SAVE_PATTERNS
+29 "&Typeface" ; PT_STR_MENU_TYPEFACE
+30 "&System" ; PT_STR_MENU_SYSTEM
+31 "S&wiss" ; PT_STR_MENU_SWISS
+32 "&Dutch" ; PT_STR_MENU_DUTCH
+33 "7 point" ; PT_STR_MENU_7PT
+34 "8 point" ; PT_STR_MENU_8PT
+35 "10 point" ; PT_STR_MENU_10PT
+36 "14 point" ; PT_STR_MENU_14PT
+37 "16 point" ; PT_STR_MENU_16PT
+38 "18 point" ; PT_STR_MENU_18PT
+39 "20 point" ; PT_STR_MENU_20PT
+40 "28 point" ; PT_STR_MENU_28PT
+41 "36 point" ; PT_STR_MENU_36PT
+42 "72 point" ; PT_STR_MENU_72PT
+43 "&Typestyle" ; PT_STR_MENU_TYPESTYLE
+44 "&Normal" ; PT_STR_MENU_NORMAL
+45 "&Bold" ; PT_STR_MENU_BOLD
+46 "&Italic" ; PT_STR_MENU_ITALIC
+47 "&Underline" ; PT_STR_MENU_UNDERLINE
+48 "&Left Justify" ; PT_STR_MENU_LEFT_JUSTIFY
+49 "&Center" ; PT_STR_MENU_CENTER
+50 "&Right Justify" ; PT_STR_MENU_RIGHT_JUSTIFY
+51 "Paint &Info..." ; PT_STR_MENU_PAINT_INFO
+52 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01\nGEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988" ; PT_STR_ABOUT
+53 "&OK" ; PT_STR_BTN_OK
+54 "NONE" ; PT_STR_PATTERN_NONE
+55 "TEXT" ; PT_STR_TOOL_TEXT
+56 "Open" ; PT_STR_OPEN_TITLE
+57 "Cannot open the file." ; PT_STR_CANNOT_OPEN
+58 "Cannot save the file." ; PT_STR_CANNOT_SAVE
+59 "Too many pictures open." ; PT_STR_TOO_MANY
+60 "Edit Pattern" ; PT_STR_EDIT_PATTERN_TITLE
+61 "OK" ; PT_STR_OK
+62 "Cancel" ; PT_STR_CANCEL
+63 "Load Patterns" ; PT_STR_LOAD_PATTERNS_TITLE
+64 "Save Patterns" ; PT_STR_SAVE_PATTERNS_TITLE
+65 "Brush Shape" ; PT_STR_BRUSH_SHAPE_TITLE
+66 "View Picture" ; PT_STR_VIEW_PICTURE_TITLE
+67 "Picture Size" ; PT_STR_SIZE_PICTURE_TITLE
+68 "Full" ; PT_STR_SIZE_FULL
+69 "Half" ; PT_STR_SIZE_HALF
+70 "Quarter" ; PT_STR_SIZE_QUARTER
+71 "Screen" ; PT_STR_SIZE_SCREEN
+72 "&Grid Off" ; PT_STR_MENU_GRID_OFF
+73 "&Transparent Off" ; PT_STR_MENU_TRANSPARENT_OFF
+74 "&Show Patterns" ; PT_STR_MENU_SHOW_PATTERNS
+75 "Enter a width and a height from 1 to 65535 pixels." ; PT_STR_NEW_BAD_SIZE
+76 "Not enough memory for a picture that size." ; PT_STR_NEW_NO_MEMORY
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it

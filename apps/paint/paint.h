@@ -56,7 +56,6 @@ extern "C"
         PT_CMD_SAVE,
         PT_CMD_SAVE_AS,
         PT_CMD_ABANDON,
-        PT_CMD_TO_OUTPUT,
         PT_CMD_UNDO,
         PT_CMD_GRID_ON,
         PT_CMD_TRANSPARENT_ON,
@@ -91,8 +90,7 @@ extern "C"
         PT_CMD_STYLE_UNDERLINE,
         PT_CMD_STYLE_LEFT,
         PT_CMD_STYLE_CENTER,
-        PT_CMD_STYLE_RIGHT,
-        PT_CMD_SNAPSHOT
+        PT_CMD_STYLE_RIGHT
     };
 
     /* The tools of the palette, in their grid order, as GEM Paint 2.01 shows them. */

@@ -104,7 +104,6 @@ static const pt_item_def file_items[] = {
     {PT_STR_MENU_SAVE_AS, PT_CMD_SAVE_AS, 0, 0},
     {PT_STR_MENU_ABANDON, PT_CMD_ABANDON, SAP_OBJ_STATE_DISABLED, 0},
     {0, 0, 0, 0},
-    {PT_STR_MENU_TO_OUTPUT, PT_CMD_TO_OUTPUT, 0, 0},
     {PT_STR_MENU_QUIT, PT_CMD_QUIT, 0, 0},
 };
 
@@ -168,8 +167,6 @@ static const pt_item_def typestyle_items[] = {
 
 static const pt_item_def app_items[] = {
     {PT_STR_MENU_PAINT_INFO, PT_CMD_INFO, 0, 0},
-    {0, 0, 0, 0},
-    {PT_STR_MENU_SNAPSHOT, PT_CMD_SNAPSHOT, 0, 0},
 };
 
 static const pt_menu_def menu_defs[] = {
@@ -3658,11 +3655,6 @@ int app_main(const sap_host_api *api)
                         }
                         break;
                     }
-
-                    default:
-                        sap_dialog_alert(h, SAP_ICON_NOTE, PT_STR(PT_STR_NOT_THERE_YET), PT_STR(PT_STR_BTN_OK),
-                                         0);
-                        break;
                 }
 
                 break;

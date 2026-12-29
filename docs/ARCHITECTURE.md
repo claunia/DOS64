@@ -14655,3 +14655,12 @@ that are not two numbers in range alert (PT_STR_NEW_BAD_SIZE) and re-open the di
 allocation failure alerts separately (PT_STR_NEW_NO_MEMORY). The new document's size mode follows
 pt_mode_for_dims() on the asked dimensions, as an opened picture's does (D474), so arbitrarily
 sized pictures sit off-ladder and Size Picture moves them relatively.
+
+### D476: Sapphire Paint drops To Output and Snapshot
+
+2026-12-29. User decision. GEM Paint 2.01's File menu ends with To Output... (PAINT.RSC tree 0, object 29),
+which sends the picture to the printer; Sapphire Paint omits it, DOS64 having no printers to send one to. The
+Snapshot item the first increment (D462) had put in the PAINT menu is dropped as well: no GEM Paint 2.01 menu
+holds it — PAINT.RSC's and PAINTH.RSC's menu trees name no Snapshot, and the Desk menu's handler (PAINT.APP
+1000:7f1e) answers only its item 0xc, Paint Info. The menu tables, the PT_CMD_* enum, the STRINGTABLE
+(renumbered to stay contiguous) and the differences chapter follow; the strings test passes.

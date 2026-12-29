@@ -68,19 +68,21 @@ Sapphire Paint saves the whole picture. GEM Paint's `Save as` was observed writi
 that behaviour is not copied, since it would cut away the parts of the picture outside the view. Mono pictures
 are converted to four planes on save, as the original does.
 
+=== To Output
+
+indexterm:[To Output]
+
+GEM Paint's `File` menu ends with `To Output...`, which sends the picture to the printer. Sapphire Paint omits
+it: DOS64 has no printers to send a picture to.
+
 === Not Implemented Yet
 indexterm:[microscope]
-indexterm:[To Output]
-indexterm:[Snapshot]
 
 These parts of the original's interface are not implemented yet:
 
 The microscope::
 The first cell of the tool palette shows the microscope, as the original's does, but the tool does not magnify
 yet.
-
-`To Output...` and `Snapshot`::
-These commands of the `File` and `PAINT` menus answer that they are not there yet.
 
 === The PAINT Menu
 indexterm:[PAINT menu]
