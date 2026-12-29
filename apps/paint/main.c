@@ -357,6 +357,11 @@ typedef struct
     bool       mouse_down;
     bool       width_drag;     /* the slider's thumb is held (D480) */
     bool       redraw;
+    /* A partial redraw's pending damage, in desktop coordinates, and the parts it touches (D481):
+     * a tool's stroke repaints only what it changed, so drawing no longer blinks the whole window. */
+    bool     dmg_valid;
+    sap_rect dmg;
+    bool     dmg_left, dmg_right, dmg_canvas;
     /* The panels' state, per window. */
     int  selected_tool;
     int  selected_ink;
@@ -1164,8 +1169,9 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
     draw_text_centered(h, (sap_rect){card.x, preview.y + preview.h + 2, card.w, card.h - (preview.y - card.y) - preview.h - 2},
                        name, theme->text);
 
-    /* The patterns: a black band holding the twenty-one cells, two pixels apart, the selected one
-     * inverted. */
+    /* The patterns: a black band holding the twenty-one cells, two pixels apart. The selected one
+     * shows only in the preview card above, as GEM Paint's panel does — marking the cell itself
+     * would distort the pattern it shows (D481). */
     sap_rect grid = swatch_grid(content, line_h);
     sap_draw_fill(h, the_screen, (sap_rect){grid.x - 2, grid.y - 2, grid.w + 4, grid.h + 4}, SAP_BLACK);
 
@@ -1173,8 +1179,6 @@ static void draw_right_panel(sap_handle *h, pt_doc *d, sap_rect content, int lin
     {
         sap_rect cell = swatch_cell(content, p, line_h);
         draw_tile(h, cell, pat_tiles[p], 2);
-
-        if(p == d->selected_pattern) sap_draw_invert(h, the_screen, cell);
     }
 }
 
@@ -1192,6 +1196,8 @@ static void text_lines(sap_handle *h, pt_doc *d,
                        void *ctx);
 static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx);
 static sap_font *doc_font(sap_handle *h, pt_doc *d);
+static void doc_dmg_pic(sap_handle *h, pt_doc *d, int x0, int y0, int x1, int y1);
+static sap_rect text_bbox(sap_handle *h, pt_doc *d);
 
 /* A pixel of an overlay, only inside the canvas's view, so a drag that leaves the canvas (the
  * host captures the mouse) never paints over the panels. */
@@ -1472,6 +1478,29 @@ static void draw_doc(sap_handle *h, pt_doc *d)
     sap_draw_flush(h, content);
 }
 
+/* Redraws only the pending damage (D481): the parts it names, clipped to it and clipped to the
+ * window's content, so a tool's stroke repaints its own pixels instead of blinking the whole
+ * window. The damage never leaves the content, so replacing the content clip with it is safe. */
+static void draw_doc_partial(sap_handle *h, pt_doc *d)
+{
+    sap_rect content = content_rect(h, d->win, d->wr);
+    sap_rect dmg     = sap_rect_intersect(d->dmg, content);
+    int      line_h  = 16;
+
+    if(dmg.w <= 0 || dmg.h <= 0) return;
+
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
+    sap_draw_set_window(h, d->win);
+    sap_draw_clip(h, the_screen, dmg);
+
+    if(d->dmg_left) draw_left_panel(h, d, content);
+    if(d->dmg_right && !d->patterns_hidden) draw_right_panel(h, d, content, line_h);
+    if(d->dmg_canvas) draw_canvas(h, d, content);
+
+    sap_draw_flush(h, dmg);
+    sap_draw_unclip(h, the_screen);
+}
+
 /* ----- Hit testing, in desktop coordinates. Returns a tool index, 100 + an ink index, 200 + a pattern
  * index, 300 for the width track, or -1. */
 static int panel_hit(sap_handle *h, pt_doc *d, int x, int y, int line_h)
@@ -1687,7 +1716,6 @@ static void snapshot_undo(pt_doc *d)
     d->undo    = copy;
     d->undo_w  = d->img.width;
     d->undo_h  = d->img.height;
-    d->redraw  = true;
 }
 
 /* Puts the snapshot back, keeping it so a second Undo redoes the operation. */
@@ -1832,15 +1860,23 @@ static void commit_text(sap_handle *h, pt_doc *d)
 {
     if(!d->text_active) return;
 
-    d->text_active = false;
+    if(d->text_len == 0) /* an untouched caret plots nothing */
+    {
+        d->text_active = false;
+        return;
+    }
 
-    if(d->text_len == 0) return; /* an untouched caret plots nothing */
+    sap_rect bbox = text_bbox(h, d); /* while the session is still live */
+
+    d->text_active = false;
 
     snapshot_undo(d);
     text_lines(h, d, plot_line, NULL);
+
+    if(bbox.w > 0) doc_dmg_pic(h, d, bbox.x, bbox.y, bbox.x + bbox.w - 1, bbox.y + bbox.h - 1);
+
     d->text_len = 0;
     d->dirty    = true;
-    d->redraw   = true;
 }
 
 /* Draws one line of the live session over the canvas, in the ink, as the original re-renders its
@@ -1865,6 +1901,168 @@ static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, in
     doc_text_attr(d, &attr);
     sap_draw_text_ex(h, the_screen, doc_font(h, d), sx, sy, text, (size_t)len,
                      gem_palette[d->selected_ink & 15], (sap_colour){0, 0, 0, 0}, &attr);
+}
+
+/* ----- Partial redraws (D481). */
+
+/* Unions a desktop rectangle into the document's pending partial redraw, naming the parts it
+ * touches: the left panel, the right panel, the canvas. */
+static void doc_dmg(pt_doc *d, sap_rect r, bool left, bool right, bool canvas)
+{
+    if(r.w <= 0 || r.h <= 0) return;
+
+    if(!d->dmg_valid)
+    {
+        d->dmg        = r;
+        d->dmg_valid  = true;
+        d->dmg_left   = left;
+        d->dmg_right  = right;
+        d->dmg_canvas = canvas;
+        return;
+    }
+
+    int x0 = d->dmg.x < r.x ? d->dmg.x : r.x;
+    int y0 = d->dmg.y < r.y ? d->dmg.y : r.y;
+    int x1 = d->dmg.x + d->dmg.w > r.x + r.w ? d->dmg.x + d->dmg.w : r.x + r.w;
+    int y1 = d->dmg.y + d->dmg.h > r.y + r.h ? d->dmg.y + d->dmg.h : r.y + r.h;
+
+    d->dmg        = (sap_rect){x0, y0, x1 - x0, y1 - y0};
+    d->dmg_left   = d->dmg_left || left;
+    d->dmg_right  = d->dmg_right || right;
+    d->dmg_canvas = d->dmg_canvas || canvas;
+}
+
+/* Damages a picture rectangle, inclusive coordinates, the way the canvas view shows it. Drawing
+ * never happens in the microscope's zoomed view (another tool ends it), so the 1:1 mapping is the
+ * only one needed. */
+static void doc_dmg_pic(sap_handle *h, pt_doc *d, int x0, int y0, int x1, int y1)
+{
+    if(x1 < x0 || y1 < y0 || !d->img.pixels) return;
+
+    sap_rect content = content_rect(h, d->win, d->wr);
+    sap_rect view    = canvas_view(content, d->patterns_hidden);
+    sap_rect r       = {view.x + x0 - d->scroll_x, view.y + y0 - d->scroll_y, x1 - x0 + 1, y1 - y0 + 1};
+
+    doc_dmg(d, sap_rect_intersect(r, view), false, false, true);
+}
+
+/* Accumulates a live text session's bounding box, in picture coordinates, caret column included. */
+typedef struct
+{
+    int  x0, y0, x1, y1;
+    bool any;
+    int  lh;
+} pt_text_bbox;
+
+static void text_bbox_line(sap_handle *h, pt_doc *d, const char *text, int len, int x, int y, void *ctx)
+{
+    pt_text_bbox *b = ctx;
+    int           w = len > 0 ? text_line_width(h, d, text, len) : 0;
+    int           x1 = x + w, y1 = y + b->lh - 1;
+
+    if(!b->any)
+    {
+        b->x0 = x; b->y0 = y; b->x1 = x1; b->y1 = y1; b->any = true;
+        return;
+    }
+
+    if(x < b->x0) b->x0 = x;
+    if(y < b->y0) b->y0 = y;
+    if(x1 > b->x1) b->x1 = x1;
+    if(y1 > b->y1) b->y1 = y1;
+}
+
+/* The session's bounding box in picture coordinates; empty when no session is live. */
+static sap_rect text_bbox(sap_handle *h, pt_doc *d)
+{
+    pt_text_bbox b = {0, 0, 0, 0, false, 8};
+
+    if(!d->text_active) return (sap_rect){0, 0, 0, 0};
+
+    sap_draw_text_measure(h, doc_font(h, d), "", 0, NULL, &b.lh);
+    text_lines(h, d, text_bbox_line, &b);
+
+    if(!b.any) return (sap_rect){0, 0, 0, 0};
+
+    return (sap_rect){b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1};
+}
+
+/* Unions a picture rectangle, inclusive coordinates, into an overlay box in desktop coordinates. */
+static void ovl_union(sap_rect *box, int ox, int oy, int x0, int y0, int x1, int y1)
+{
+    if(x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if(y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+
+    sap_rect r = {ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1};
+
+    if(box->w == 0)
+    {
+        *box = r;
+        return;
+    }
+
+    int rx0 = box->x < r.x ? box->x : r.x;
+    int ry0 = box->y < r.y ? box->y : r.y;
+    int rx1 = box->x + box->w > r.x + r.w ? box->x + box->w : r.x + r.w;
+    int ry1 = box->y + box->h > r.y + r.h ? box->y + box->h : r.y + r.h;
+
+    *box = (sap_rect){rx0, ry0, rx1 - rx0, ry1 - ry0};
+}
+
+/* The bounding box, in desktop coordinates, of everything draw_canvas draws over the picture: the
+ * rubber band, the triangle's bands, the selection's dashes and the live text with its caret.
+ * Empty when no overlay is up. Clipped to the canvas's view. */
+static sap_rect overlay_bbox(sap_handle *h, pt_doc *d, sap_rect content)
+{
+    sap_rect view = canvas_view(content, d->patterns_hidden);
+    sap_rect box  = {0, 0, 0, 0};
+
+    if(!d->img.pixels || d->zoom_on) return box;
+
+    int ox = view.x - d->scroll_x;
+    int oy = view.y - d->scroll_y;
+
+    if(d->dragging)
+    {
+        switch(d->selected_tool)
+        {
+            case PT_TOOL_LINE:
+            case PT_TOOL_RECT:
+            case PT_TOOL_ROUND_RECT:
+            case PT_TOOL_ELLIPSE:
+            case PT_TOOL_MARQUEE:
+                ovl_union(&box, ox, oy, d->anchor_x, d->anchor_y, d->cur_x, d->cur_y);
+                break;
+
+            case PT_TOOL_FREEFORM:
+                for(int i = 0; i < d->ff_n; i++)
+                    ovl_union(&box, ox, oy, d->ff_x[i], d->ff_y[i], d->ff_x[i], d->ff_y[i]);
+                if(d->ff_n > 0)
+                    ovl_union(&box, ox, oy, d->ff_x[d->ff_n - 1], d->ff_y[d->ff_n - 1], d->cur_x, d->cur_y);
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    if(d->shape_n > 0)
+    {
+        for(int i = 0; i < d->shape_n; i++)
+            ovl_union(&box, ox, oy, d->shape_x[i], d->shape_y[i], d->shape_x[i], d->shape_y[i]);
+        ovl_union(&box, ox, oy, d->shape_x[0], d->shape_y[0], d->cur_x, d->cur_y);
+        if(d->shape_n > 1) ovl_union(&box, ox, oy, d->shape_x[1], d->shape_y[1], d->cur_x, d->cur_y);
+    }
+
+    if(d->has_selection) ovl_union(&box, ox, oy, d->sel_x0, d->sel_y0, d->sel_x1, d->sel_y1);
+
+    if(d->text_active)
+    {
+        sap_rect t = text_bbox(h, d);
+        if(t.w > 0) ovl_union(&box, ox, oy, t.x, t.y, t.x + t.w - 1, t.y + t.h - 1);
+    }
+
+    return sap_rect_intersect(box, view);
 }
 
 /* The airbrush's spray at one point: dots of the pattern scattered around it, in a circle whose
@@ -1907,6 +2105,7 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_PENCIL:
             snapshot_undo(d);
             pt_thick_line(&d->img, x, y, x, y, d->line_width, (uint8_t)d->selected_ink);
+            doc_dmg_pic(h, d, x - d->line_width, y - d->line_width, x + d->line_width, y + d->line_width);
             d->dirty = true;
             break;
 
@@ -1915,6 +2114,7 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
             snapshot_undo(d);
             pt_pattern white = {0, 0, 0};
             pt_stamp_tip_sized(&d->img, x, y, &d->tip, d->line_width, white, false);
+            doc_dmg_pic(h, d, x, y, x + d->line_width - 1, y + d->line_width - 1);
             d->dirty = true;
             break;
         }
@@ -1922,18 +2122,25 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_BRUSH:
             snapshot_undo(d);
             pt_stamp_tip_sized(&d->img, x, y, &d->tip, d->line_width, doc_pattern(d), d->transparent);
+            doc_dmg_pic(h, d, x, y, x + d->line_width - 1, y + d->line_width - 1);
             d->dirty = true;
             break;
 
         case PT_TOOL_AIRBRUSH:
+        {
             snapshot_undo(d);
             spray_at(d, x, y);
+            int r = d->line_width / 2;
+            if(r < 1) r = 1;
+            doc_dmg_pic(h, d, x - r, y - r, x + r, y + r);
             d->dirty = true;
             break;
+        }
 
         case PT_TOOL_FAUCET:
             snapshot_undo(d);
             pt_flood_fill(&d->img, x, y, doc_pattern(d), d->transparent);
+            doc_dmg_pic(h, d, 0, 0, d->img.width - 1, d->img.height - 1);
             d->dirty    = true;
             d->dragging = false; /* one shot, not a drag */
             break;
@@ -1998,6 +2205,33 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
                                             d->shape_y[1], d->shape_x[2], d->shape_y[2], pat,
                                             d->transparent);
 
+                /* The fill's bounding box: the three corners, and for the arched triangle its
+                 * sides' control points, which bow out beyond them (D480). */
+                int bx0 = d->shape_x[0], bx1 = d->shape_x[0], by0 = d->shape_y[0], by1 = d->shape_y[0];
+
+                for(int i = 1; i < 3; i++)
+                {
+                    if(d->shape_x[i] < bx0) bx0 = d->shape_x[i];
+                    if(d->shape_x[i] > bx1) bx1 = d->shape_x[i];
+                    if(d->shape_y[i] < by0) by0 = d->shape_y[i];
+                    if(d->shape_y[i] > by1) by1 = d->shape_y[i];
+                }
+
+                if(d->selected_tool == PT_TOOL_PIE)
+                    for(int i = 0; i < 3; i++)
+                    {
+                        int j = (i + 1) % 3, k = (i + 2) % 3;
+                        int mx = d->shape_x[i] + d->shape_x[j] - d->shape_x[k];
+                        int my = d->shape_y[i] + d->shape_y[j] - d->shape_y[k];
+
+                        if(mx < bx0) bx0 = mx;
+                        if(mx > bx1) bx1 = mx;
+                        if(my < by0) by0 = my;
+                        if(my > by1) by1 = my;
+                    }
+
+                doc_dmg_pic(h, d, bx0, by0, bx1, by1);
+
                 d->dirty   = true;
                 d->shape_n = 0;
             }
@@ -2007,21 +2241,24 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
         default: /* the line and the shapes: rubber bands until the release */
             break;
     }
-
-    d->redraw = true;
 }
 
 static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
 {
-    (void)h;
     d->cur_x = x;
     d->cur_y = y;
+
+    int lx = d->last_x, ly = d->last_y;
+    int x0 = lx < x ? lx : x, x1 = lx < x ? x : lx;
+    int y0 = ly < y ? ly : y, y1 = ly < y ? y : ly;
 
     switch(d->selected_tool)
     {
         case PT_TOOL_PENCIL:
             pt_thick_line(&d->img, d->last_x, d->last_y, x, y, d->line_width,
                           (uint8_t)d->selected_ink);
+            doc_dmg_pic(h, d, x0 - d->line_width, y0 - d->line_width, x1 + d->line_width,
+                        y1 + d->line_width);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -2032,6 +2269,7 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
             pt_pattern white = {0, 0, 0};
             pt_stamp_line_tip_sized(&d->img, d->last_x, d->last_y, x, y, &d->tip, d->line_width,
                                     white, false);
+            doc_dmg_pic(h, d, x0, y0, x1 + d->line_width - 1, y1 + d->line_width - 1);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -2041,6 +2279,7 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_BRUSH:
             pt_stamp_line_tip_sized(&d->img, d->last_x, d->last_y, x, y, &d->tip, d->line_width,
                                     doc_pattern(d), d->transparent);
+            doc_dmg_pic(h, d, x0, y0, x1 + d->line_width - 1, y1 + d->line_width - 1);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -2054,6 +2293,9 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
             for(int i = 1; i <= steps; i += 4)
                 spray_at(d, d->last_x + (x - d->last_x) * i / steps,
                          d->last_y + (y - d->last_y) * i / steps);
+            int r = d->line_width / 2;
+            if(r < 1) r = 1;
+            doc_dmg_pic(h, d, x0 - r, y0 - r, x1 + r, y1 + r);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -2074,28 +2316,31 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         default: /* the rubber-band tools only move the current point */
             break;
     }
-
-    d->redraw = true;
 }
 
 static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
 {
-    (void)h;
     pt_pattern pat = doc_pattern(d);
 
     d->cur_x = x;
     d->cur_y = y;
+
+    int x0 = d->anchor_x < x ? d->anchor_x : x, x1 = d->anchor_x < x ? x : d->anchor_x;
+    int y0 = d->anchor_y < y ? d->anchor_y : y, y1 = d->anchor_y < y ? y : d->anchor_y;
 
     switch(d->selected_tool)
     {
         case PT_TOOL_LINE:
             pt_thick_line(&d->img, d->anchor_x, d->anchor_y, x, y, d->line_width,
                           (uint8_t)d->selected_ink);
+            doc_dmg_pic(h, d, x0 - d->line_width, y0 - d->line_width, x1 + d->line_width,
+                        y1 + d->line_width);
             d->dirty = true;
             break;
 
         case PT_TOOL_RECT:
             pt_fill_rect(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
             break;
 
@@ -2104,12 +2349,14 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
             int w = abs(x - d->anchor_x), hgt = abs(y - d->anchor_y);
             int radius = (w < hgt ? w : hgt) / 4;
             pt_fill_round_rect(&d->img, d->anchor_x, d->anchor_y, x, y, radius, pat, d->transparent);
+            doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
             break;
         }
 
         case PT_TOOL_ELLIPSE:
             pt_fill_ellipse(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
+            doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
             break;
 
@@ -2120,6 +2367,18 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
                 d->ff_y[d->ff_n] = y;
                 d->ff_n++;
                 pt_fill_polygon(&d->img, d->ff_x, d->ff_y, d->ff_n, pat, d->transparent);
+
+                int bx0 = d->ff_x[0], bx1 = d->ff_x[0], by0 = d->ff_y[0], by1 = d->ff_y[0];
+
+                for(int i = 1; i < d->ff_n; i++)
+                {
+                    if(d->ff_x[i] < bx0) bx0 = d->ff_x[i];
+                    if(d->ff_x[i] > bx1) bx1 = d->ff_x[i];
+                    if(d->ff_y[i] < by0) by0 = d->ff_y[i];
+                    if(d->ff_y[i] > by1) by1 = d->ff_y[i];
+                }
+
+                doc_dmg_pic(h, d, bx0, by0, bx1, by1);
                 d->dirty = true;
             }
             d->ff_n = 0;
@@ -2127,21 +2386,21 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
 
         case PT_TOOL_MARQUEE:
         {
-            int x0 = d->anchor_x < x ? d->anchor_x : x;
-            int x1 = d->anchor_x < x ? x : d->anchor_x;
-            int y0 = d->anchor_y < y ? d->anchor_y : y;
-            int y1 = d->anchor_y < y ? y : d->anchor_y;
+            int sx0 = d->anchor_x < x ? d->anchor_x : x;
+            int sx1 = d->anchor_x < x ? x : d->anchor_x;
+            int sy0 = d->anchor_y < y ? d->anchor_y : y;
+            int sy1 = d->anchor_y < y ? y : d->anchor_y;
 
-            if(x0 < 0) x0 = 0;
-            if(y0 < 0) y0 = 0;
-            if(x1 >= d->img.width) x1 = d->img.width - 1;
-            if(y1 >= d->img.height) y1 = d->img.height - 1;
+            if(sx0 < 0) sx0 = 0;
+            if(sy0 < 0) sy0 = 0;
+            if(sx1 >= d->img.width) sx1 = d->img.width - 1;
+            if(sy1 >= d->img.height) sy1 = d->img.height - 1;
 
-            if(x1 - x0 >= 1 && y1 - y0 >= 1)
+            if(sx1 - sx0 >= 1 && sy1 - sy0 >= 1)
             {
                 d->has_selection = true;
-                d->sel_x0 = x0; d->sel_y0 = y0;
-                d->sel_x1 = x1; d->sel_y1 = y1;
+                d->sel_x0 = sx0; d->sel_y0 = sy0;
+                d->sel_x1 = sx1; d->sel_y1 = sy1;
             }
             else
                 d->has_selection = false;
@@ -2153,7 +2412,6 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
     }
 
     d->dragging = false;
-    d->redraw   = true;
 }
 
 /* ----- The pictures' files. */
@@ -3537,7 +3795,13 @@ int app_main(const sap_host_api *api)
             if(docs[i].used && docs[i].redraw)
             {
                 draw_doc(h, &docs[i]);
-                docs[i].redraw = false;
+                docs[i].redraw    = false;
+                docs[i].dmg_valid = false;
+            }
+            else if(docs[i].used && docs[i].dmg_valid)
+            {
+                draw_doc_partial(h, &docs[i]);
+                docs[i].dmg_valid = false;
             }
 
         sync_menu_states();
@@ -3575,6 +3839,10 @@ int app_main(const sap_host_api *api)
                     py = d->scroll_y + (e.y - view.y) / PT_ZOOM;
                 }
 
+                /* The overlays' bounding box before the event, for the partial redraw (D481). */
+                sap_rect old_ov        = overlay_bbox(h, d, content);
+                bool     overlay_dirty = false;
+
                 if(down && !d->mouse_down)
                 {
                     active = (int)(d - docs);
@@ -3586,6 +3854,8 @@ int app_main(const sap_host_api *api)
                         /* A tool change ends a triangle sequence in progress; another tool ends
                          * the microscope's zoomed view; the brush's cell also opens the Brush
                          * Shape dialog (D480). */
+                        int old_tool = d->selected_tool;
+
                         if(hit != d->selected_tool) d->shape_n = 0;
                         d->selected_tool = hit;
 
@@ -3593,11 +3863,36 @@ int app_main(const sap_host_api *api)
                         {
                             d->zoom_on = false;
                             doc_sync_scrollbars(h, d);
+                            d->redraw = true; /* the whole panel layout changes */
+                        }
+                        else
+                        {
+                            doc_dmg(d, tool_cell(content, old_tool), true, false, false);
+                            doc_dmg(d, tool_cell(content, hit), true, false, false);
                         }
                         if(hit == PT_TOOL_BRUSH) cmd_brush_shape(h, d);
                     }
-                    else if(hit >= 100 && hit < 200) d->selected_ink = hit - 100;
-                    else if(hit >= 200 && hit < 300) d->selected_pattern = hit - 200;
+                    else if(hit >= 100 && hit < 200)
+                    {
+                        d->selected_ink = hit - 100;
+
+                        if(d->zoom_on)
+                            doc_dmg(d, (sap_rect){content.x, content.y, PT_PANEL_L_W, content.h}, true,
+                                    false, false);
+                        else
+                        {
+                            sap_rect grid = ink_grid(content);
+                            doc_dmg(d, (sap_rect){grid.x - 2, grid.y - 2, grid.w + 4, grid.h + 4}, true,
+                                    false, false);
+                        }
+                    }
+                    else if(hit >= 200 && hit < 300)
+                    {
+                        /* The swatches themselves never change (D481): the selection shows only
+                         * in the preview card, as GEM Paint's panel does. */
+                        d->selected_pattern = hit - 200;
+                        doc_dmg(d, preview_card(content), false, true, false);
+                    }
                     else if(hit == 300)
                     {
                         sap_rect track = width_track(content);
@@ -3608,17 +3903,22 @@ int app_main(const sap_host_api *api)
 
                         d->line_width = PT_WIDTH_MIN + pos * (PT_WIDTH_MAX - PT_WIDTH_MIN) / (track.h - 1);
                         d->width_drag = true; /* the thumb follows the held pointer (D480) */
+                        doc_dmg(d, slider_box(content), true, false, false);
                     }
                     else if(hit == 400)
                     {
                         /* The zoom box or the pattern preview: leave the zoomed view (D480). */
                         d->zoom_on = false;
                         doc_sync_scrollbars(h, d);
+                        d->redraw = true; /* the whole panel layout changes */
                     }
                     else if(in_canvas)
                         tool_press(h, d, px, py);
 
-                    if(hit >= 0 || in_canvas) d->redraw = true;
+                    /* Tool and ink clicks can move or restyle an overlay (a triangle sequence
+                     * ends, a live text re-renders in the new ink); pattern and width clicks
+                     * cannot, and the zoom exit repaints everything anyway (D481). */
+                    if(hit < 200 || in_canvas) overlay_dirty = true;
                 }
                 else if(down && d->width_drag)
                 {
@@ -3630,28 +3930,40 @@ int app_main(const sap_host_api *api)
                     if(pos > track.h - 1) pos = track.h - 1;
 
                     d->line_width = PT_WIDTH_MIN + pos * (PT_WIDTH_MAX - PT_WIDTH_MIN) / (track.h - 1);
-                    d->redraw     = true;
+                    doc_dmg(d, slider_box(content), true, false, false);
                 }
                 else if(down && d->dragging)
+                {
                     tool_drag(h, d, px, py);
+                    overlay_dirty = true;
+                }
                 else if(down && d->shape_n > 0)
                 {
                     /* Positioning a triangle point with the button held (D480). */
                     d->cur_x = px;
                     d->cur_y = py;
-                    d->redraw = true;
+                    overlay_dirty = true;
                 }
                 else if(!down && d->mouse_down)
                 {
                     if(d->dragging) tool_release(h, d, px, py);
                     d->width_drag = false;
+                    overlay_dirty = true;
                 }
                 else if(!down && d->shape_n > 0)
                 {
                     /* The triangle's band follows the pointer between clicks (D480). */
                     d->cur_x = px;
                     d->cur_y = py;
-                    d->redraw = true;
+                    overlay_dirty = true;
+                }
+
+                /* The overlays the event moved or restyled, so their old pixels get repainted
+                 * (D481). Plain pointer moves touch nothing. */
+                if(overlay_dirty)
+                {
+                    doc_dmg(d, old_ov, false, false, true);
+                    doc_dmg(d, overlay_bbox(h, d, content), false, false, true);
                 }
 
                 d->mouse_down = down;
@@ -3666,6 +3978,9 @@ int app_main(const sap_host_api *api)
 
                 if(!d) d = doc_active();
                 if(!d || !d->text_active) break;
+
+                sap_rect content = content_rect(h, d->win, d->wr);
+                sap_rect old_ov  = overlay_bbox(h, d, content);
 
                 int  scan = e.key >> 8;
                 char ch   = (char)(e.key & 0xFF);
@@ -3683,7 +3998,8 @@ int app_main(const sap_host_api *api)
                     if(d->text_len < (int)sizeof(d->text_buf) - 1) d->text_buf[d->text_len++] = ch;
                 }
 
-                d->redraw = true;
+                doc_dmg(d, old_ov, false, false, true);
+                doc_dmg(d, overlay_bbox(h, d, content), false, false, true);
                 break;
             }
 

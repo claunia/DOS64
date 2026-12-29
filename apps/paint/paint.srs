@@ -77,7 +77,7 @@ BEGIN
 49 "&Center" ; PT_STR_MENU_CENTER
 50 "&Right Justify" ; PT_STR_MENU_RIGHT_JUSTIFY
 51 "Paint &Info..." ; PT_STR_MENU_PAINT_INFO
-52 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01\nGEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988" ; PT_STR_ABOUT
+52 "Sapphire Paint\nVersion 0.1\nA clean-room recreation of GEM Paint 2.01\nCopyright (c) 2026 Natalia Portillo\nGEM Paint 2.01 by Scott Raney,\n---------------------------------\nGregg Morris and Jim Rogers, 1988" ; PT_STR_ABOUT
 53 "&OK" ; PT_STR_BTN_OK
 54 "NONE" ; PT_STR_PATTERN_NONE
 55 "TEXT" ; PT_STR_TOOL_TEXT

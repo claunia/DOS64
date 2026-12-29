@@ -41,8 +41,9 @@ indexterm:[patterns,picking]
 indexterm:[Patterns menu]
 
 The right panel holds twenty-one patterns: eight solid inks and thirteen half dithers of two inks each, as GEM
-Paint's own panel shows them. Click a cell to fill with that pattern; the cell in use is inverted, and the
-preview card above the cells shows the pattern tiled, with its number below.
+Paint's own panel shows them. Click a cell to fill with that pattern. The cells always show their true
+patterns; the one in use shows in the preview card above them, tiled, with its number below, as GEM Paint's
+panel does.
 
 A dither pattern is a one-pixel checkerboard of its two inks. With transparent mode on, the `Tools` menu reads
 `Transparent Off`, and the dither's background pixels are not plotted.

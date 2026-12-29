@@ -14739,3 +14739,26 @@ two clicks collect corners, the third fills — pt_fill_polygon for the triangle
 for the quarter disc, whose sides bow outward (each side a quadratic arc with control point
 M = P0 + P1 - P2, sampled into 24 segments per side and filled as a polygon). The user chose these
 semantics over the original's drag boxes; documented in apps/paint/differences.adoc.
+
+### D481: Sapphire Paint's about box, truthful pattern swatches, and damage-tracked redraws
+
+2026-12-29. Three fixes from the user's testing. (1) The Paint Info text (paint.srs string 52) gains
+"Copyright (c) 2026 Natalia Portillo" and splits the original's credit with a 33-dash separator line
+immediately before "Gregg Morris and Jim Rogers, 1988", as the user asked. (2) The pattern panel no longer
+inverts the selected swatch: sap_draw_invert negated the tile's colours, so the selected cell showed the
+opposite of the pattern a fill would lay down (solid black selected displayed as white). The selection now
+shows only in the preview card, which is how GEM Paint 2.01's own panel marks it (observed in D466's
+increment: "selection shown only in preview box, no swatch marker"). (3) Drawing no longer blinks the whole
+window: every mouse event used to set d->redraw, and draw_doc repainted paper, both panels and the whole
+canvas per event. Now pt_doc carries a pending damage rectangle in desktop coordinates plus flags naming the
+parts it touches (dmg_valid/dmg/dmg_left/dmg_right/dmg_canvas); doc_dmg unions rects, doc_dmg_pic maps a
+picture rect through the canvas view (1:1 only — drawing never happens in the zoomed view), and the tools
+record exactly what they plot (stroke segments expanded by the width, tip stamps by the tip's box, the
+airbrush by its ring, the faucet by the whole picture, the arched triangle by its corners plus its sides'
+control points). overlay_bbox mirrors draw_canvas's overlays (rubber band, triangle bands, selection
+dashes, live text via text_bbox) so the event loop can union the old and new overlay boxes around each
+dispatch and erase moved bands; panel clicks damage only what changes (tool cells, the ink grid band, the
+preview card, the slider box), and snapshot_undo no longer forces a full redraw. The main loop services the
+damage with draw_doc_partial: sap_draw_set_window, sap_draw_clip to the damage intersected with the content
+(the host's clip replaces the content clip, so the intersection is mandatory), the named parts, flush, and
+unclip. Full redraws remain for expose, move, size, scroll, zoom entry/exit and menu commands.
