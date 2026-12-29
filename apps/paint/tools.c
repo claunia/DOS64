@@ -184,11 +184,13 @@ void pt_fill_round_rect(pt_image *img, int x0, int y0, int x1, int y1, int radiu
         int inset = 0;
         if(dy > 0)
         {
-            /* The corner arc: the horizontal inset where the circle of the radius passes. */
+            /* The corner arc: the row starts radius - sqrt(radius^2 - dy^2) pixels in from the
+             * side, the horizontal inset where the circle of the radius passes. */
             int r2 = radius * radius, d2 = dy * dy;
-            inset = radius;
-            while(inset > 0 && (radius - inset) * (radius - inset) + d2 > r2) inset--;
-            inset = radius - inset;
+            int root = 0;
+
+            while((root + 1) * (root + 1) <= r2 - d2) root++;
+            inset = radius - root;
         }
 
         for(int x = x0 + inset; x <= x1 - inset; x++)
@@ -536,6 +538,82 @@ void pt_stamp_line_tip(pt_image *img, int x0, int y0, int x1, int y1, const pt_t
         if(e2 > -dy) { err -= dy; x0 += sx; }
         if(e2 < dx)  { err += dx; y0 += sy; }
     }
+}
+
+/* Stamps the tip scaled so its bounding box is size by size pixels, with its top left at (x, y):
+ * the width slider's mark size for the brush and the eraser (D480). Each destination pixel
+ * samples the tip at its own centre, so a size of 1 still plots the tip's middle pixel. */
+void pt_stamp_tip_sized(pt_image *img, int x, int y, const pt_tip *tip, int size, pt_pattern pat,
+                        bool transparent)
+{
+    if(size < 1 || tip->w < 1 || tip->h < 1) return;
+
+    for(int dy = 0; dy < size; dy++)
+        for(int dx = 0; dx < size; dx++)
+        {
+            int sx = (2 * dx + 1) * tip->w / (2 * size);
+            int sy = (2 * dy + 1) * tip->h / (2 * size);
+
+            if(sx >= tip->w) sx = tip->w - 1;
+            if(sy >= tip->h) sy = tip->h - 1;
+
+            if(pt_tip_pixel(tip, sx, sy)) pt_plot(img, x + dx, y + dy, pat, transparent);
+        }
+}
+
+/* Stamps the sized tip at every point of the line from (x0, y0) to (x1, y1), so a fast drag
+ * leaves no gaps between the mouse's events. */
+void pt_stamp_line_tip_sized(pt_image *img, int x0, int y0, int x1, int y1, const pt_tip *tip,
+                             int size, pt_pattern pat, bool transparent)
+{
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+
+    for(;;)
+    {
+        pt_stamp_tip_sized(img, x0, y0, tip, size, pat, transparent);
+
+        if(x0 == x1 && y0 == y1) break;
+
+        int e2 = 2 * err;
+        if(e2 > -dy) { err -= dy; x0 += sx; }
+        if(e2 < dx)  { err += dx; y0 += sy; }
+    }
+}
+
+/* The filled arched triangle through three points (D480): each side is a quadratic curve from
+ * one point to the next whose control point lies beyond the side's midpoint, away from the
+ * third point, so every side bulges outward by half the triangle's height at that side. The
+ * boundary is sampled into a polygon and filled with it. */
+void pt_fill_arched_triangle(pt_image *img, int ax, int ay, int bx, int by, int cx, int cy,
+                             pt_pattern pat, bool transparent)
+{
+    enum { SEG = 24 };
+    int xs[3 * SEG], ys[3 * SEG];
+    int px[3] = {ax, bx, cx}, py[3] = {ay, by, cy};
+    int n = 0;
+
+    for(int s = 0; s < 3; s++)
+    {
+        int x0 = px[s], y0 = py[s];
+        int x1 = px[(s + 1) % 3], y1 = py[(s + 1) % 3];
+        int x2 = px[(s + 2) % 3], y2 = py[(s + 2) % 3];
+
+        /* The control point: the side's midpoint pushed away from the third point by the same
+         * again, so the curve's middle bulges outward by half that distance. */
+        int mx = (x0 + x1) - x2, my = (y0 + y1) - y2;
+
+        for(int i = 0; i < SEG; i++)
+        {
+            double t = (double)i / SEG, u = 1.0 - t;
+
+            xs[n]   = (int)(u * u * x0 + 2 * u * t * mx + t * t * x1 + 0.5);
+            ys[n++] = (int)(u * u * y0 + 2 * u * t * my + t * t * y1 + 0.5);
+        }
+    }
+
+    pt_fill_polygon(img, xs, ys, n, pat, transparent);
 }
 
 int pt_crop(pt_image *img, int w, int h)

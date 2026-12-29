@@ -353,7 +353,9 @@ typedef struct
     char       path[128];     /* the file it was loaded from or saved to; "" while untitled */
     bool       dirty;         /* unsaved changes: Save and Abandon stay enabled */
     int        scroll_x, scroll_y; /* the canvas's origin within the picture, in pixels */
+    bool       zoom_on;        /* the microscope's magnified view (D480) */
     bool       mouse_down;
+    bool       width_drag;     /* the slider's thumb is held (D480) */
     bool       redraw;
     /* The panels' state, per window. */
     int  selected_tool;
@@ -377,6 +379,10 @@ typedef struct
     /* The marquee's selection, in picture coordinates; it persists until a new drag. */
     bool has_selection;
     int  sel_x0, sel_y0, sel_x1, sel_y1;
+    /* The triangle tools' clicked points, in picture coordinates (D480): the polygon and the
+     * arched triangle take three clicks, and shape_n counts how many are in. */
+    int  shape_n;
+    int  shape_x[3], shape_y[3];
     /* The text session: the caret's line starts and the typed text, newlines between lines. The
      * text is drawn live over the canvas and plots into the picture when the session ends. */
     bool text_active;
@@ -639,6 +645,27 @@ static sap_rect width_readout(sap_rect content)
     sap_rect box = slider_box(content);
 
     return (sap_rect){box.x + 56, box.y + 55, 23, 19};
+}
+
+/* The microscope's zoomed view panel (D480): the zoom box that exits the zoom when clicked, the
+ * pattern preview below it (also exits), and the sixteen ink bars under those. */
+static sap_rect zoom_box(sap_rect content)
+{
+    return (sap_rect){content.x + 8, content.y + 8, PT_PANEL_L_W - 16, 24};
+}
+
+static sap_rect zoom_preview(sap_rect content)
+{
+    sap_rect box = zoom_box(content);
+
+    return (sap_rect){box.x, box.y + box.h + 8, box.w, 64};
+}
+
+static sap_rect zoom_ink_bar(sap_rect content, int place)
+{
+    sap_rect prev = zoom_preview(content);
+
+    return (sap_rect){prev.x, prev.y + prev.h + 8 + place * 10, prev.w, 8};
 }
 
 static sap_rect right_panel(sap_rect content)
@@ -968,6 +995,35 @@ static void draw_tool_glyph(sap_handle *h, int tool, sap_rect cell)
     }
 }
 
+/* The microscope's zoomed view panel (D480): the zoom box that exits the zoom when clicked, the
+ * pattern preview below it (which also exits, as the original's does), and the sixteen inks as
+ * bars, the selected one framed. */
+static void draw_tile(sap_handle *h, sap_rect r, const uint8_t *tile, int scale);
+
+static void draw_zoom_panel(sap_handle *h, pt_doc *d, sap_rect content)
+{
+    const sap_theme *theme = sap_theme_get(h);
+    sap_rect         box   = zoom_box(content);
+
+    sap_draw_fill(h, the_screen, box, theme->paper);
+    sap_draw_frame(h, the_screen, box, 1, theme->text);
+    draw_text_centered(h, box, PT_STR(PT_STR_ZOOM), theme->text);
+
+    sap_rect preview = zoom_preview(content);
+
+    sap_draw_fill(h, the_screen, preview, theme->paper);
+    if(d->selected_pattern >= 0) draw_tile(h, preview, pat_tiles[d->selected_pattern], 1);
+    sap_draw_frame(h, the_screen, preview, 1, theme->text);
+
+    for(int i = 0; i < 16; i++)
+    {
+        sap_rect bar = zoom_ink_bar(content, i);
+
+        sap_draw_fill(h, the_screen, bar, gem_palette[ink_order[i]]);
+        if(ink_order[i] == d->selected_ink) sap_draw_frame(h, the_screen, bar, 1, SAP_WHITE);
+    }
+}
+
 static void draw_left_panel(sap_handle *h, pt_doc *d, sap_rect content)
 {
     const sap_theme *theme = sap_theme_get(h);
@@ -976,6 +1032,12 @@ static void draw_left_panel(sap_handle *h, pt_doc *d, sap_rect content)
     /* GEM Paint's panels sit on its desktop's half dither, a one-pixel black and white checker. */
     sap_draw_pattern_fill(h, the_screen, panel, &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
     sap_draw_vline(h, the_screen, panel.x + panel.w - 1, panel.y, panel.h, theme->text);
+
+    if(d->zoom_on)
+    {
+        draw_zoom_panel(h, d, content);
+        return;
+    }
 
     for(int t = 0; t < PT_TOOL_COUNT; t++)
     {
@@ -1212,7 +1274,45 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
      * the view's top left and the hatch fills what it does not cover (D469). */
     sap_draw_pattern_fill(h, the_screen, view, &SAP_PATTERN_HALF, SAP_BLACK, SAP_WHITE);
 
-    if(d->img.pixels)
+    if(d->img.pixels && d->zoom_on)
+    {
+        /* The microscope's magnified view (D480): each picture pixel is a PT_ZOOM by PT_ZOOM
+         * block, the view showing the picture from the scroll origin, runs of equal indices
+         * coalesced into one fill each, as the 1:1 canvas does. */
+        int W = d->img.width, H = d->img.height;
+        int px0 = d->scroll_x, py0 = d->scroll_y;
+        int pw = view.w / PT_ZOOM + 1, ph = view.h / PT_ZOOM + 1;
+
+        for(int y = py0; y < H && y < py0 + ph; y++)
+        {
+            if(y < 0) continue;
+
+            const uint8_t *row = d->img.pixels + (size_t)y * W;
+            int           sy   = view.y + (y - py0) * PT_ZOOM;
+            int           y1   = sy + PT_ZOOM > view.y + view.h ? view.y + view.h : sy + PT_ZOOM;
+            int           x    = px0 < 0 ? 0 : px0;
+
+            if(sy >= view.y + view.h) break;
+
+            while(x < W && x < px0 + pw)
+            {
+                int idx = row[x] & 15;
+                int run = 1;
+
+                while(x + run < W && x + run < px0 + pw && (row[x + run] & 15) == idx) run++;
+
+                int sx = view.x + (x - px0) * PT_ZOOM;
+                int x0 = sx < view.x ? view.x : sx;
+                int x1 = sx + run * PT_ZOOM > view.x + view.w ? view.x + view.w : sx + run * PT_ZOOM;
+
+                if(x1 > x0 && y1 > sy)
+                    sap_draw_fill(h, the_screen, (sap_rect){x0, sy, x1 - x0, y1 - sy}, gem_palette[idx]);
+
+                x += run;
+            }
+        }
+    }
+    else if(d->img.pixels)
     {
         int W  = d->img.width;
         int H  = d->img.height;
@@ -1246,14 +1346,15 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
         }
     }
 
-    if(d->grid_on)
+    if(d->grid_on && !d->zoom_on)
         for(int x = canvas.x + 8; x < canvas.x + canvas.w - 1; x += 8)
             for(int y = canvas.y + 8; y < canvas.y + canvas.h - 1; y += 8)
                 sap_draw_pixel(h, the_screen, x, y, theme->text);
 
     /* The tools' overlays, clipped to the canvas's view: the rubber band while a drag lasts, the
-     * selection's dashes while one exists, and the text session's live text with its caret. */
-    if(d->img.pixels)
+     * selection's dashes while one exists, and the text session's live text with its caret. The
+     * microscope's zoomed view draws no overlays. */
+    if(d->img.pixels && !d->zoom_on)
     {
         int ox = view.x - d->scroll_x;
         int oy = view.y - d->scroll_y;
@@ -1273,8 +1374,6 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
 
                 case PT_TOOL_RECT:
                 case PT_TOOL_ROUND_RECT:
-                case PT_TOOL_POLYGON:
-                case PT_TOOL_PIE:
                     view_rect(h, view, ax, ay, cx, cy, ink);
                     break;
 
@@ -1307,6 +1406,26 @@ static void draw_canvas(sap_handle *h, pt_doc *d, sap_rect content)
 
                 default:
                     break;
+            }
+        }
+
+        /* The triangle tools' click sequence (D480): after the first click a band runs to the
+         * pointer, after the second the two sides and the closing side show. */
+        if(d->shape_n > 0)
+        {
+            sap_colour ink = gem_palette[d->selected_ink & 15];
+            int         x0 = ox + d->shape_x[0], y0 = oy + d->shape_y[0];
+            int         cx = ox + d->cur_x, cy = oy + d->cur_y;
+
+            if(d->shape_n == 1)
+                view_line(h, view, x0, y0, cx, cy, ink);
+            else
+            {
+                int x1 = ox + d->shape_x[1], y1 = oy + d->shape_y[1];
+
+                view_line(h, view, x0, y0, x1, y1, ink);
+                view_line(h, view, x1, y1, cx, cy, ink);
+                view_line(h, view, cx, cy, x0, y0, ink);
             }
         }
 
@@ -1358,6 +1477,19 @@ static void draw_doc(sap_handle *h, pt_doc *d)
 static int panel_hit(sap_handle *h, pt_doc *d, int x, int y, int line_h)
 {
     sap_rect content = content_rect(h, d->win, d->wr);
+
+    /* In the microscope's zoomed view the panel is the simplified one (D480): the zoom box and
+     * the preview both exit the zoom (400), the ink bars select an ink, and nothing else hits. */
+    if(d->zoom_on)
+    {
+        if(sap_rect_contains(zoom_box(content), x, y)) return 400;
+        if(sap_rect_contains(zoom_preview(content), x, y)) return 400;
+
+        for(int i = 0; i < 16; i++)
+            if(sap_rect_contains(zoom_ink_bar(content, i), x, y)) return 100 + ink_order[i];
+
+        return -1;
+    }
 
     for(int t = 0; t < PT_TOOL_COUNT; t++)
         if(sap_rect_contains(tool_cell(content, t), x, y)) return t;
@@ -1420,13 +1552,27 @@ static sap_rect doc_window_rect(sap_handle *h)
     return (sap_rect){x, y, w, hgt};
 }
 
+/* The picture pixels the canvas view shows: the whole view at 1:1, an eighth of it in the
+ * microscope's zoomed view (D480). */
+static int view_pic_w(pt_doc *d, sap_rect view)
+{
+    int w = d->zoom_on ? view.w / PT_ZOOM : view.w;
+    return w > 0 ? w : 1;
+}
+
+static int view_pic_h(pt_doc *d, sap_rect view)
+{
+    int h = d->zoom_on ? view.h / PT_ZOOM : view.h;
+    return h > 0 ? h : 1;
+}
+
 /* Keeps the scroll offsets inside what the picture and the canvas allow. */
 static void doc_clamp_scroll(sap_handle *h, pt_doc *d)
 {
     sap_rect content = content_rect(h, d->win, d->wr);
     sap_rect view    = canvas_view(content, d->patterns_hidden);
-    int      max_x   = d->img.pixels ? d->img.width - view.w : 0;
-    int      max_y   = d->img.pixels ? d->img.height - view.h : 0;
+    int      max_x   = d->img.pixels ? d->img.width - view_pic_w(d, view) : 0;
+    int      max_y   = d->img.pixels ? d->img.height - view_pic_h(d, view) : 0;
 
     if(max_x < 0) max_x = 0;
     if(max_y < 0) max_y = 0;
@@ -1442,14 +1588,15 @@ static void doc_sync_scrollbars(sap_handle *h, pt_doc *d)
 {
     sap_rect content = content_rect(h, d->win, d->wr);
     sap_rect view    = canvas_view(content, d->patterns_hidden);
+    int      vw      = view_pic_w(d, view), vh = view_pic_h(d, view);
 
-    if(d->img.pixels && d->img.height > view.h)
-        sap_window_set_vscroll(h, d->win, (sap_scroll){d->img.height, view.h, d->scroll_y});
+    if(d->img.pixels && d->img.height > vh)
+        sap_window_set_vscroll(h, d->win, (sap_scroll){d->img.height, vh, d->scroll_y});
     else
         sap_window_set_vscroll(h, d->win, (sap_scroll){0, 0, 0});
 
-    if(d->img.pixels && d->img.width > view.w)
-        sap_window_set_hscroll(h, d->win, (sap_scroll){d->img.width, view.w, d->scroll_x});
+    if(d->img.pixels && d->img.width > vw)
+        sap_window_set_hscroll(h, d->win, (sap_scroll){d->img.width, vw, d->scroll_x});
     else
         sap_window_set_hscroll(h, d->win, (sap_scroll){0, 0, 0});
 
@@ -1720,17 +1867,25 @@ static void overlay_line(sap_handle *h, pt_doc *d, const char *text, int len, in
                      gem_palette[d->selected_ink & 15], (sap_colour){0, 0, 0, 0}, &attr);
 }
 
-/* The airbrush's spray at one point: dots of the pattern scattered around it. */
+/* The airbrush's spray at one point: dots of the pattern scattered around it, in a circle whose
+ * diameter is the width slider's mark size (D480). */
 static void spray_at(pt_doc *d, int x, int y)
 {
     pt_pattern pat = doc_pattern(d);
+    int        r   = d->line_width / 2;
+    int        n;
 
-    for(int i = 0; i < 24; i++)
+    if(r < 1) r = 1;
+
+    n = 4 + r * r / 2;
+    if(n > 256) n = 256;
+
+    for(int i = 0; i < n; i++)
     {
-        int dx = rand() % 17 - 8;
-        int dy = rand() % 17 - 8;
+        int dx = rand() % (2 * r + 1) - r;
+        int dy = rand() % (2 * r + 1) - r;
 
-        if(dx * dx + dy * dy > 64) continue;
+        if(dx * dx + dy * dy > r * r) continue;
         pt_plot(&d->img, x + dx, y + dy, pat, d->transparent);
     }
 }
@@ -1759,14 +1914,14 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
         {
             snapshot_undo(d);
             pt_pattern white = {0, 0, 0};
-            pt_stamp_tip(&d->img, x, y, &d->tip, white, false);
+            pt_stamp_tip_sized(&d->img, x, y, &d->tip, d->line_width, white, false);
             d->dirty = true;
             break;
         }
 
         case PT_TOOL_BRUSH:
             snapshot_undo(d);
-            pt_stamp_tip(&d->img, x, y, &d->tip, doc_pattern(d), d->transparent);
+            pt_stamp_tip_sized(&d->img, x, y, &d->tip, d->line_width, doc_pattern(d), d->transparent);
             d->dirty = true;
             break;
 
@@ -1796,6 +1951,59 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
             /* A press outside the selection starts a new one; the old one goes at the release. */
             break;
 
+        case PT_TOOL_MICROSCOPE:
+        {
+            /* Enter the magnified view centred on the press, or recentre it (D480). The picture
+             * does not change, so there is no undo snapshot. */
+            sap_rect content = content_rect(h, d->win, d->wr);
+            sap_rect view    = canvas_view(content, d->patterns_hidden);
+            int      vw = view.w / PT_ZOOM, vh = view.h / PT_ZOOM;
+
+            if(vw < 1) vw = 1;
+            if(vh < 1) vh = 1;
+
+            d->zoom_on  = true;
+            d->scroll_x = x - vw / 2;
+            d->scroll_y = y - vh / 2;
+            doc_sync_scrollbars(h, d);
+            d->dragging = false;
+            d->redraw   = true;
+            break;
+        }
+
+        case PT_TOOL_POLYGON:
+        case PT_TOOL_PIE:
+            /* Three clicked points (D480): the first two are collected, the third fills the
+             * triangle — straight sides for the polygon, outward arcs for the arched one. */
+            if(d->shape_n < 2)
+            {
+                d->shape_x[d->shape_n] = x;
+                d->shape_y[d->shape_n] = y;
+                d->shape_n++;
+                d->cur_x = x;
+                d->cur_y = y;
+            }
+            else
+            {
+                pt_pattern pat = doc_pattern(d);
+
+                d->shape_x[2] = x;
+                d->shape_y[2] = y;
+                snapshot_undo(d);
+
+                if(d->selected_tool == PT_TOOL_POLYGON)
+                    pt_fill_polygon(&d->img, d->shape_x, d->shape_y, 3, pat, d->transparent);
+                else
+                    pt_fill_arched_triangle(&d->img, d->shape_x[0], d->shape_y[0], d->shape_x[1],
+                                            d->shape_y[1], d->shape_x[2], d->shape_y[2], pat,
+                                            d->transparent);
+
+                d->dirty   = true;
+                d->shape_n = 0;
+            }
+            d->dragging = false;
+            break;
+
         default: /* the line and the shapes: rubber bands until the release */
             break;
     }
@@ -1822,7 +2030,8 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_ERASER:
         {
             pt_pattern white = {0, 0, 0};
-            pt_stamp_line_tip(&d->img, d->last_x, d->last_y, x, y, &d->tip, white, false);
+            pt_stamp_line_tip_sized(&d->img, d->last_x, d->last_y, x, y, &d->tip, d->line_width,
+                                    white, false);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -1830,8 +2039,8 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
         }
 
         case PT_TOOL_BRUSH:
-            pt_stamp_line_tip(&d->img, d->last_x, d->last_y, x, y, &d->tip, doc_pattern(d),
-                              d->transparent);
+            pt_stamp_line_tip_sized(&d->img, d->last_x, d->last_y, x, y, &d->tip, d->line_width,
+                                    doc_pattern(d), d->transparent);
             d->last_x = x;
             d->last_y = y;
             d->dirty  = true;
@@ -1898,16 +2107,6 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
             d->dirty = true;
             break;
         }
-
-        case PT_TOOL_POLYGON:
-            pt_fill_triangle(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
-            d->dirty = true;
-            break;
-
-        case PT_TOOL_PIE:
-            pt_fill_pie(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
-            d->dirty = true;
-            break;
 
         case PT_TOOL_ELLIPSE:
             pt_fill_ellipse(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
@@ -3365,9 +3564,16 @@ int app_main(const sap_host_api *api)
 
                 update_pointer(h, d, in_canvas);
 
-                /* The event's point in picture coordinates. */
+                /* The event's point in picture coordinates. In the microscope's zoomed view each
+                 * picture pixel covers PT_ZOOM screen pixels (D480). */
                 int px = e.x - view.x + d->scroll_x;
                 int py = e.y - view.y + d->scroll_y;
+
+                if(d->zoom_on)
+                {
+                    px = d->scroll_x + (e.x - view.x) / PT_ZOOM;
+                    py = d->scroll_y + (e.y - view.y) / PT_ZOOM;
+                }
 
                 if(down && !d->mouse_down)
                 {
@@ -3375,7 +3581,21 @@ int app_main(const sap_host_api *api)
 
                     int hit = panel_hit(h, d, e.x, e.y, line_h);
 
-                    if(hit >= 0 && hit < 100) d->selected_tool = hit;
+                    if(hit >= 0 && hit < 100)
+                    {
+                        /* A tool change ends a triangle sequence in progress; another tool ends
+                         * the microscope's zoomed view; the brush's cell also opens the Brush
+                         * Shape dialog (D480). */
+                        if(hit != d->selected_tool) d->shape_n = 0;
+                        d->selected_tool = hit;
+
+                        if(d->zoom_on && hit != PT_TOOL_MICROSCOPE)
+                        {
+                            d->zoom_on = false;
+                            doc_sync_scrollbars(h, d);
+                        }
+                        if(hit == PT_TOOL_BRUSH) cmd_brush_shape(h, d);
+                    }
                     else if(hit >= 100 && hit < 200) d->selected_ink = hit - 100;
                     else if(hit >= 200 && hit < 300) d->selected_pattern = hit - 200;
                     else if(hit == 300)
@@ -3387,16 +3607,52 @@ int app_main(const sap_host_api *api)
                         if(pos > track.h - 1) pos = track.h - 1;
 
                         d->line_width = PT_WIDTH_MIN + pos * (PT_WIDTH_MAX - PT_WIDTH_MIN) / (track.h - 1);
+                        d->width_drag = true; /* the thumb follows the held pointer (D480) */
+                    }
+                    else if(hit == 400)
+                    {
+                        /* The zoom box or the pattern preview: leave the zoomed view (D480). */
+                        d->zoom_on = false;
+                        doc_sync_scrollbars(h, d);
                     }
                     else if(in_canvas)
                         tool_press(h, d, px, py);
 
                     if(hit >= 0 || in_canvas) d->redraw = true;
                 }
+                else if(down && d->width_drag)
+                {
+                    /* The slider's thumb follows the held pointer (D480). */
+                    sap_rect track = width_track(content);
+                    int      pos   = e.y - track.y;
+
+                    if(pos < 0) pos = 0;
+                    if(pos > track.h - 1) pos = track.h - 1;
+
+                    d->line_width = PT_WIDTH_MIN + pos * (PT_WIDTH_MAX - PT_WIDTH_MIN) / (track.h - 1);
+                    d->redraw     = true;
+                }
                 else if(down && d->dragging)
                     tool_drag(h, d, px, py);
-                else if(!down && d->mouse_down && d->dragging)
-                    tool_release(h, d, px, py);
+                else if(down && d->shape_n > 0)
+                {
+                    /* Positioning a triangle point with the button held (D480). */
+                    d->cur_x = px;
+                    d->cur_y = py;
+                    d->redraw = true;
+                }
+                else if(!down && d->mouse_down)
+                {
+                    if(d->dragging) tool_release(h, d, px, py);
+                    d->width_drag = false;
+                }
+                else if(!down && d->shape_n > 0)
+                {
+                    /* The triangle's band follows the pointer between clicks (D480). */
+                    d->cur_x = px;
+                    d->cur_y = py;
+                    d->redraw = true;
+                }
 
                 d->mouse_down = down;
                 break;

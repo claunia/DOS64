@@ -104,6 +104,7 @@ BEGIN
 76 "Not enough memory for a picture that size." ; PT_STR_NEW_NO_MEMORY
 77 "%u quarter pages used in window %u" ; PT_STR_INFO_QP_USED
 78 "%u quarter pages available" ; PT_STR_INFO_QP_FREE
+79 "8x" ; PT_STR_ZOOM
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it

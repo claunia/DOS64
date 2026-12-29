@@ -14716,3 +14716,26 @@ h - 15). D475's DIALOG 101 did not: in its 403-wide box the height field ended a
 is now 460x118: the height field ends at 416, the OK button at 441 = 460 - 19, the button row at
 103 = 118 - 15, with the Cancel-OK gap the standard 8. DIALOG 100 (Save as) still ends its field
 and buttons at 387, 3px past 384 — inside the window, within the margin; noted, not changed.
+
+### D480: Sapphire Paint's microscope, width slider, brush picker and three-click shapes
+
+2026-12-29. Six tool fixes to D466's Paint, from the user's reports. (1) The microscope now works as the
+original's was observed to run (D466's increment notes): pressing on the canvas enters a zoom mode — the canvas draws the
+picture at PT_ZOOM = 8x centred on the press point, the scroll bars pan it (doc_clamp_scroll/doc_sync_scrollbars
+are zoom-aware), and the left panel switches to the zoom box reading "8x" (new string 79), the pattern
+preview and the sixteen ink bars; clicking the zoom box or the preview, or picking another tool, exits.
+(2) The width slider now sets the mark's size in pixels for every tool that has one, not only the straight
+line: the pencil's stroke thickness (pt_thick_line already took line_width), the brush's and eraser's tip —
+new pt_stamp_tip_sized/pt_stamp_line_tip_sized scale the tip by centre sampling so its bounding box is
+line_width x line_width pixels, top-left anchored at the pointer — and the airbrush's ring diameter
+(spray_at radius = line_width/2). The slider also updates on drag now (width_drag in pt_doc), where before
+only a click moved it — the likely cause of the "slider does nothing" report. Default line_width stays 1, so
+the brush stamps 1x1 until the slider is raised. (3) Clicking the brush's cell opens the Brush Shape dialog
+(cmd_brush_shape), where before only the menu entry did. (4) pt_fill_round_rect's inset loop never executed
+(the first check compared d2 alone against r2 and was always false), so the radius was always 0 and the
+rounded rectangle drew square; the inset is now computed as radius - floor(sqrt(r2 - d2)). (5)(6) The right
+triangle (POLYGON tool) and the quarter disc (PIE tool) take three clicks instead of a drag box: the first
+two clicks collect corners, the third fills — pt_fill_polygon for the triangle, new pt_fill_arched_triangle
+for the quarter disc, whose sides bow outward (each side a quadratic arc with control point
+M = P0 + P1 - P2, sampled into 24 segments per side and filled as a polygon). The user chose these
+semantics over the original's drag boxes; documented in apps/paint/differences.adoc.

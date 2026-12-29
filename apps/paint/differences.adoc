@@ -34,6 +34,34 @@ procedurally rather than copied from the original's bitmaps. Thirty-one of them 
 high-resolution tips pixel for pixel; the four smallest dotted outlines, the two smallest diamonds and
 circles, are clean dithered outlines of the same shapes where the original's are hand-jittered.
 
+=== The Width Slider
+
+indexterm:[width slider]
+
+GEM Paint's width slider was observed to change only the straight line's and the pencil's thickness.
+Sapphire Paint's slider sets the mark's size in pixels for every tool that has one: the pencil's stroke
+thickness, the straight line's, the brush's and the eraser's tip — scaled so its bounding box is as many
+pixels wide and tall as the slider reads — and the airbrush's ring diameter. Clicking the brush's cell opens
+the `Brush Shape...` dialog, where the original required the menu's `Brush Shape...` entry.
+
+=== The Microscope
+
+indexterm:[microscope]
+
+The microscope magnifies as the original's was observed to: pressing on the canvas switches the view to the
+picture at eight times its size centred on the press point, the scroll bars pan it, and the left panel
+simplifies to the zoom box, the pattern preview and the sixteen ink bars; clicking the zoom box or the
+preview leaves the magnified view. The original's magnification factor was not measured; eight times is
+Sapphire Paint's choice.
+
+=== The Triangle and the Quarter Disc
+
+GEM Paint's shape tools are drags: press, drag the bounding band, release. Sapphire Paint keeps that for the
+rectangle, the rounded rectangle, the ellipse and the freeform, but the right triangle and the quarter disc
+take three clicks instead — the three corners — with the triangle's sides straight and the quarter disc's
+sides bowing outward between the clicks. This follows no observed behaviour of the original's; it is a
+deliberate simplification of drawing the two shapes.
+
 === View Picture
 
 Sapphire Paint's overlay works as GEM Paint's does: the whole picture scaled to fit, a frame marking the part
@@ -77,15 +105,6 @@ indexterm:[To Output]
 
 GEM Paint's `File` menu ends with `To Output...`, which sends the picture to the printer. Sapphire Paint omits
 it: DOS64 has no printers to send a picture to.
-
-=== Not Implemented Yet
-indexterm:[microscope]
-
-These parts of the original's interface are not implemented yet:
-
-The microscope::
-The first cell of the tool palette shows the microscope, as the original's does, but the tool does not magnify
-yet.
 
 === The PAINT Menu
 indexterm:[PAINT menu]

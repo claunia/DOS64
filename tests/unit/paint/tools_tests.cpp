@@ -848,3 +848,91 @@ TEST(ToolsTests, QuarterPagesRoundUp)
     EXPECT_EQ(pt_quarter_pages(1, 1), 1u);
     EXPECT_EQ(pt_quarter_pages(0, 0), 0u);
 }
+
+TEST(ToolsTests, RoundRectRoundsTheCorners)
+{
+    /* A 20x20 box with radius 5 (D480): the corner pixels are cut, the top row starts the radius
+     * in from the side, and the middle rows span the full width. Radius 0 is the plain rectangle. */
+    pt_image   img = make_image(24, 24);
+    pt_pattern pat = {7, 0, 0};
+
+    pt_fill_round_rect(&img, 2, 2, 21, 21, 5, pat, false);
+
+    EXPECT_EQ(px(img, 2, 2), 0);  /* the corner itself is cut */
+    EXPECT_EQ(px(img, 6, 2), 0);
+    EXPECT_EQ(px(img, 7, 2), 7); /* the top row starts the radius in */
+    EXPECT_EQ(px(img, 2, 12), 7); /* the middle rows span the full width */
+    EXPECT_EQ(px(img, 21, 21), 0); /* the far corner is cut too */
+    EXPECT_EQ(px(img, 16, 21), 7);
+
+    pt_image sq = make_image(24, 24);
+    pt_fill_round_rect(&sq, 2, 2, 21, 21, 0, pat, false);
+    EXPECT_EQ(px(sq, 2, 2), 7); /* radius 0 is the plain rectangle */
+    EXPECT_EQ(px(sq, 21, 21), 7);
+}
+
+TEST(ToolsTests, SizedTipStampScalesTheTip)
+{
+    /* The slider's mark size for the brush and the eraser (D480): the tip's bounding box becomes
+     * size by size, top left anchored. */
+    pt_tip     tip;
+    pt_pattern pat = {7, 0, 0};
+
+    pt_tip_make(&tip, PT_TIP_SQUARE, PT_TIP_SIZES - 1); /* the solid 14x12 square */
+
+    pt_image img = make_image(20, 20);
+    pt_stamp_tip_sized(&img, 3, 3, &tip, 4, pat, false);
+    for(int y = 3; y < 7; y++)
+        for(int x = 3; x < 7; x++)
+            EXPECT_EQ(px(img, x, y), 7) << "at " << x << "," << y;
+    EXPECT_EQ(px(img, 2, 3), 0);
+    EXPECT_EQ(px(img, 7, 3), 0);
+    EXPECT_EQ(px(img, 3, 7), 0);
+
+    /* Size 1 still plots the tip's middle pixel. */
+    pt_image one = make_image(20, 20);
+    pt_stamp_tip_sized(&one, 5, 5, &tip, 1, pat, false);
+    EXPECT_EQ(px(one, 5, 5), 7);
+    EXPECT_EQ(px(one, 4, 5), 0);
+    EXPECT_EQ(px(one, 5, 4), 0);
+
+    /* Size 28 upscales the 14x12 tip to a 28x28 block. */
+    pt_image big = make_image(40, 40);
+    pt_stamp_tip_sized(&big, 2, 2, &tip, 28, pat, false);
+    EXPECT_EQ(px(big, 2, 2), 7);
+    EXPECT_EQ(px(big, 29, 29), 7);
+    EXPECT_EQ(px(big, 30, 2), 0);
+    EXPECT_EQ(px(big, 2, 30), 0);
+}
+
+TEST(ToolsTests, ArchedTriangleBulgesOutward)
+{
+    /* The arched triangle through (10,10), (50,10), (30,40) (D480): the top side bulges up, away
+     * from the third point, so points above the straight edge are inside the shape. */
+    pt_image   img = make_image(64, 64);
+    pt_pattern pat = {7, 0, 0};
+
+    pt_fill_arched_triangle(&img, 10, 10, 50, 10, 30, 40, pat, false);
+
+    EXPECT_EQ(px(img, 30, 20), 7); /* the middle is filled */
+    EXPECT_EQ(px(img, 30, 10), 7); /* on the straight top edge's line */
+    EXPECT_EQ(px(img, 30, 8), 7);  /* above the straight edge, inside the bulge */
+    EXPECT_EQ(px(img, 30, 2), 7);  /* well into the bulge */
+    EXPECT_EQ(px(img, 5, 5), 0);   /* outside, left of the first point */
+    EXPECT_EQ(px(img, 30, 45), 0); /* below the bottom point */
+    EXPECT_EQ(px(img, 60, 20), 0); /* outside, right of the bulged side (which reaches x ~ 55) */
+}
+
+TEST(ToolsTests, ThickLineScalesWithWidth)
+{
+    /* The pencil's stroke thickness is the slider's mark size (D480). */
+    pt_image img = make_image(30, 30);
+
+    pt_thick_line(&img, 5, 15, 25, 15, 5, 9);
+
+    for(int y = 13; y <= 17; y++)
+        EXPECT_EQ(px(img, 15, y), 9) << "row " << y;
+    EXPECT_EQ(px(img, 15, 12), 0);
+    EXPECT_EQ(px(img, 15, 18), 0);
+    EXPECT_EQ(px(img, 2, 15), 0); /* the square brush's left edge is at x = 5 - 2 */
+}

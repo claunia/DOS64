@@ -118,6 +118,7 @@ extern "C"
         PT_STR_NEW_NO_MEMORY       = 76,
         PT_STR_INFO_QP_USED        = 77,
         PT_STR_INFO_QP_FREE        = 78,
+        PT_STR_ZOOM                = 79,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };

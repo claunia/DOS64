@@ -38,7 +38,21 @@ it was before your last action.
 |Draw shapes |<<tools-shapes>>
 |Select an area |<<tools-marquee>>
 |Write text |<<tools-text>>
+|Magnify the picture |<<tools-microscope>>
 |===
+
+[[tools-microscope]]
+=== The Microscope
+indexterm:[microscope]
+indexterm:[zoom]
+
+The microscope, in the first row's first cell, magnifies the picture. Press on the canvas and the view
+switches to the picture at eight times its size, centred on where you pressed; the scroll bars pan the
+magnified picture, and the left panel shows a zoom box reading `8x`, the fill pattern's preview, and the
+sixteen inks as bars you can still pick from.
+
+To leave the magnified view, click the zoom box or the pattern preview in the left panel, or click another
+tool's cell.
 
 [[tools-pencil]]
 === The Pencil
@@ -71,12 +85,15 @@ indexterm:[brush]
 indexterm:[brush tips]
 
 The brush, in the third row's first cell, stamps its _tip_ in the fill pattern, along everything you drag
-through. The tip's shape comes from the `Brush Shape...` dialog (chapter 4); as the program opens, it is the
-largest square. The tip's top left sits at the pointer.
+through. The tip's shape comes from the `Brush Shape...` dialog (chapter 4), which clicking the brush's cell
+opens; as the program opens, the tip is the largest square. The tip's top left sits at the pointer, and its
+size is the width slider's: the tip is scaled so its bounding box is as many pixels wide and tall as the
+slider reads.
 
 To draw with the brush:
 
-. Click the brush's cell.
+. Click the brush's cell; the `Brush Shape...` dialog opens — pick a tip and close it.
+. Set the width slider to the mark's size in pixels.
 . Press on the canvas and drag; the tip stamps the pattern at every point of the way.
 . Release when the stroke is done.
 
@@ -85,14 +102,14 @@ To draw with the brush:
 indexterm:[eraser]
 
 The eraser, the gum in the second row's middle cell, stamps the same tip in white, which erases what is under
-it.
+it, at the width slider's size like the brush.
 
 [[tools-airbrush]]
 === The Airbrush
 indexterm:[airbrush]
 
 The airbrush, in the third row's middle cell, sprays dots of the fill pattern around the pointer while you
-drag, scattered within a small ring.
+drag, scattered within a ring whose diameter is the width slider's reading.
 
 [[tools-faucet]]
 === The Faucet
@@ -113,10 +130,15 @@ indexterm:[rectangles]
 indexterm:[ellipses]
 
 The last two rows hold six shape tools: the rectangle, the rounded rectangle and the right triangle in the
-fourth row, and the quarter disc, the ellipse and the freeform blob in the fifth. They all work the same way:
-press, drag the band that bounds the shape, and release; the shape fills with the pattern. The triangle keeps
-its right angle at the corner where you pressed, and the quarter disc opens from that corner towards where you
-release. The freeform collects the points you drag through and fills the polygon they make.
+fourth row, and the quarter disc, the ellipse and the freeform blob in the fifth. The rectangle, the rounded
+rectangle and the ellipse work as drags: press, drag the band that bounds the shape, and release; the shape
+fills with the pattern. The freeform collects the points you drag through and fills the polygon they make.
+
+The right triangle and the quarter disc take three clicks instead. Click the first corner, the second, and
+the third: the triangle fills with straight sides between your three points, and the quarter disc — the
+arched triangle — fills with each side bowing outward, away from the third point, so the shape arches out
+between your clicks. A thin band follows the pointer between clicks so you can see where the next corner
+goes.
 
 [[tools-marquee]]
 === Selecting an Area

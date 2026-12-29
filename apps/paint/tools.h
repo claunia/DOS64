@@ -91,6 +91,12 @@ extern "C"
     void pt_fill_polygon(pt_image *img, const int *xs, const int *ys, int n, pt_pattern pat,
                          bool transparent);
 
+    /* The filled arched triangle through three points (D480): each side bulges outward, away
+     * from the third point, by half the triangle's height at that side. The arched-triangle
+     * tool's three clicked points. */
+    void pt_fill_arched_triangle(pt_image *img, int ax, int ay, int bx, int by, int cx, int cy,
+                                 pt_pattern pat, bool transparent);
+
     /* The Selection menu's operations on the rectangle (x0, y0)-(x1, y1), clipped to the picture:
      * Clear paints it white, Complement inverts each pixel's palette index, Flip mirrors the
      * content within the rectangle. */
@@ -148,6 +154,15 @@ extern "C"
      * no gaps between the mouse's events. */
     void pt_stamp_line_tip(pt_image *img, int x0, int y0, int x1, int y1, const pt_tip *tip,
                            pt_pattern pat, bool transparent);
+
+    /* Stamps the tip scaled so its bounding box is size by size pixels, top left at (x, y): the
+     * width slider's mark size for the brush and the eraser (D480). */
+    void pt_stamp_tip_sized(pt_image *img, int x, int y, const pt_tip *tip, int size,
+                            pt_pattern pat, bool transparent);
+
+    /* The sized tip stamped at every point of the line from (x0, y0) to (x1, y1). */
+    void pt_stamp_line_tip_sized(pt_image *img, int x0, int y0, int x1, int y1, const pt_tip *tip,
+                                 int size, pt_pattern pat, bool transparent);
 
     /* Resizes the picture to w by h keeping its top left, padding new pixels with white (index 0);
      * the Size Picture dialog's resizes use it. Returns 0 on success, -1 when the allocation
