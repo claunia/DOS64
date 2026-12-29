@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file doc.c
+ * @brief WRITE.APP's document model; see doc.h.
+ */
+
+#include "doc.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define WT_DOC_GROW 4096
+
+void wt_doc_init(wt_doc *d)
+{
+    memset(d, 0, sizeof(*d));
+}
+
+void wt_doc_free(wt_doc *d)
+{
+    free(d->buf);
+    wt_doc_init(d);
+}
+
+static bool wt_doc_reserve(wt_doc *d, size_t need)
+{
+    if(need <= d->cap) return true;
+
+    size_t  cap = d->cap ? d->cap : WT_DOC_GROW;
+    uint8_t *nb;
+
+    while(cap < need) cap += WT_DOC_GROW;
+
+    nb = realloc(d->buf, cap);
+
+    if(!nb) return false;
+
+    d->buf = nb;
+    d->cap = cap;
+    return true;
+}
+
+bool wt_doc_load(wt_doc *d, const char *path)
+{
+    FILE  *f = fopen(path, "rb");
+    long   size;
+    uint8_t *data;
+
+    if(!f) return false;
+
+    if(fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET) != 0)
+    {
+        fclose(f);
+        return false;
+    }
+
+    data = malloc(size ? (size_t)size : 1);
+
+    if(!data)
+    {
+        fclose(f);
+        return false;
+    }
+
+    if(size && fread(data, 1, (size_t)size, f) != (size_t)size)
+    {
+        free(data);
+        fclose(f);
+        return false;
+    }
+
+    fclose(f);
+
+    /* The .DOC padding: 0x1A to a multiple of 128 bytes. The first 0x1A ends the document, as the
+     * original's CP/M heritage has it. */
+    size_t len = 0;
+
+    while(len < (size_t)size && data[len] != 0x1A) len++;
+
+    free(d->buf);
+    d->buf = data;
+    d->len = len;
+    d->cap = (size_t)size ? (size_t)size : 1;
+
+    snprintf(d->path, sizeof(d->path), "%s", path);
+
+    d->cursor = 0;
+    d->top    = 0;
+    return true;
+}
+
+void wt_doc_clear(wt_doc *d)
+{
+    d->len    = 0;
+    d->cursor = 0;
+    d->top    = 0;
+    d->path[0] = '\0';
+}
+
+/* ----- Display lines. A break is CR-LF, or a lone CR or LF. */
+
+static bool wt_is_break(const wt_doc *d, size_t p)
+{
+    return p < d->len && (d->buf[p] == '\r' || d->buf[p] == '\n');
+}
+
+/** The break at p: its length in bytes (2 for CR-LF, 1 otherwise), 0 when p is not a break. */
+static size_t wt_break_len(const wt_doc *d, size_t p)
+{
+    if(!wt_is_break(d, p)) return 0;
+
+    if(d->buf[p] == '\r' && p + 1 < d->len && d->buf[p + 1] == '\n') return 2;
+
+    return 1;
+}
+
+int wt_doc_line_count(const wt_doc *d)
+{
+    int    n = 1;
+    size_t p = 0;
+
+    while(p < d->len)
+    {
+        size_t bl = wt_break_len(d, p);
+
+        if(bl)
+        {
+            n++;
+            p += bl;
+        }
+        else p++;
+    }
+
+    return n;
+}
+
+bool wt_doc_line_at(const wt_doc *d, int idx, wt_line *out)
+{
+    int    n = 0;
+    size_t start = 0, p = 0;
+
+    if(idx < 0) return false;
+
+    while(p < d->len)
+    {
+        size_t bl = wt_break_len(d, p);
+
+        if(bl)
+        {
+            if(n == idx)
+            {
+                *out = (wt_line){start, p};
+                return true;
+            }
+
+            n++;
+            p += bl;
+            start = p;
+        }
+        else p++;
+    }
+
+    if(n == idx)
+    {
+        *out = (wt_line){start, d->len};
+        return true;
+    }
+
+    return false;
+}
+
+int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out)
+{
+    int    n = 0;
+    size_t start = 0, p = 0;
+
+    if(off > d->len) off = d->len;
+
+    while(p < d->len)
+    {
+        size_t bl = wt_break_len(d, p);
+
+        if(bl)
+        {
+            if(off <= p)
+            {
+                *out = (wt_line){start, p};
+                return n;
+            }
+
+            n++;
+            p += bl;
+            start = p;
+        }
+        else p++;
+    }
+
+    *out = (wt_line){start, d->len};
+    return n;
+}
+
+bool wt_byte_is_cell(uint8_t b)
+{
+    return b == 0x00 || b >= 0x20;
+}
+
+int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
+{
+    int col = 0;
+
+    if(off > ln->end) off = ln->end;
+
+    for(size_t p = ln->start; p < off; p++)
+        if(wt_byte_is_cell(d->buf[p])) col++;
+
+    return col;
+}
+
+size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
+{
+    int    c = 0;
+    size_t p = ln->start;
+
+    if(col < 0) col = 0;
+
+    while(p < ln->end)
+    {
+        if(wt_byte_is_cell(d->buf[p]))
+        {
+            if(c == col)
+            {
+                /* The cluster's start, before any zero-width run its cell carries, so the cursor
+                 * never lands on an attribute symbol. */
+                size_t q = p;
+
+                while(q > ln->start && !wt_byte_is_cell(d->buf[q - 1])) q--;
+
+                return q;
+            }
+
+            c++;
+        }
+
+        p++;
+    }
+
+    return ln->end;
+}
+
+/* ----- The cursor. A slot is a cluster boundary or a line end; a cluster is a zero-width run plus
+ * its cell byte (a trailing zero-width run with no cell is a cluster of its own). */
+
+/** The slot before p within the line, or ln->start when p is the line's start. */
+static size_t wt_slot_before(const wt_doc *d, const wt_line *ln, size_t p)
+{
+    size_t q;
+
+    if(p <= ln->start) return ln->start;
+
+    q = p - 1;
+
+    /* Walk back over the zero-width run that precedes the cluster's cell byte (or that forms a
+     * trailing bare run). */
+    while(q > ln->start && !wt_byte_is_cell(d->buf[q - 1])) q--;
+
+    return q;
+}
+
+/** The slot after p within the line, or ln->end when p is the line's end. */
+static size_t wt_slot_after(const wt_doc *d, const wt_line *ln, size_t p)
+{
+    size_t q = p;
+
+    if(p >= ln->end) return ln->end;
+
+    while(q < ln->end && !wt_byte_is_cell(d->buf[q])) q++; /* the zero-width run */
+
+    if(q < ln->end) q++;                                   /* the cell byte */
+
+    return q;
+}
+
+size_t wt_doc_left(wt_doc *d)
+{
+    wt_line ln;
+    int     idx = wt_doc_line_of(d, d->cursor, &ln);
+
+    if(d->cursor > ln.start)
+        d->cursor = wt_slot_before(d, &ln, d->cursor);
+    else if(idx > 0)
+    {
+        wt_doc_line_at(d, idx - 1, &ln);
+        d->cursor = ln.end;
+    }
+
+    return d->cursor;
+}
+
+size_t wt_doc_right(wt_doc *d)
+{
+    wt_line ln;
+    int     idx = wt_doc_line_of(d, d->cursor, &ln);
+
+    if(d->cursor < ln.end)
+        d->cursor = wt_slot_after(d, &ln, d->cursor);
+    else if(idx + 1 < wt_doc_line_count(d))
+    {
+        wt_doc_line_at(d, idx + 1, &ln);
+        d->cursor = ln.start;
+    }
+
+    return d->cursor;
+}
+
+/** Moves the cursor to the line idx keeping the cell column, clamped to that line's end. */
+static void wt_doc_goto_line(wt_doc *d, int idx)
+{
+    wt_line cur, tgt;
+    int     col;
+
+    wt_doc_line_of(d, d->cursor, &cur);
+    col = wt_doc_col_of(d, &cur, d->cursor);
+
+    if(!wt_doc_line_at(d, idx, &tgt)) return;
+
+    d->cursor = wt_doc_offset_of(d, &tgt, col);
+}
+
+size_t wt_doc_up(wt_doc *d)
+{
+    wt_line ln;
+    int     idx = wt_doc_line_of(d, d->cursor, &ln);
+
+    if(idx > 0) wt_doc_goto_line(d, idx - 1);
+
+    return d->cursor;
+}
+
+size_t wt_doc_down(wt_doc *d)
+{
+    wt_line ln;
+    int     idx = wt_doc_line_of(d, d->cursor, &ln);
+
+    if(idx + 1 < wt_doc_line_count(d)) wt_doc_goto_line(d, idx + 1);
+
+    return d->cursor;
+}
+
+size_t wt_doc_line_start(wt_doc *d)
+{
+    wt_line ln;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+    d->cursor = ln.start;
+    return d->cursor;
+}
+
+size_t wt_doc_line_end(wt_doc *d)
+{
+    wt_line ln;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+    d->cursor = ln.end;
+    return d->cursor;
+}
+
+void wt_doc_click(wt_doc *d, int line, int col)
+{
+    wt_line ln;
+
+    if(!wt_doc_line_at(d, line, &ln))
+    {
+        /* Below the last line: the document's end. */
+        d->cursor = d->len;
+        return;
+    }
+
+    d->cursor = wt_doc_offset_of(d, &ln, col);
+}
+
+/* ----- Editing. */
+
+bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n)
+{
+    if(!wt_doc_reserve(d, d->len + n)) return false;
+
+    memmove(d->buf + d->cursor + n, d->buf + d->cursor, d->len - d->cursor);
+    memcpy(d->buf + d->cursor, bytes, n);
+    d->len += n;
+    d->cursor += n;
+    return true;
+}
+
+/** Deletes the bytes [from, to), moving the cursor to from when it was inside. */
+static void wt_doc_remove(wt_doc *d, size_t from, size_t to)
+{
+    if(from >= to || to > d->len) return;
+
+    memmove(d->buf + from, d->buf + to, d->len - to);
+    d->len -= to - from;
+
+    if(d->cursor >= to) d->cursor -= to - from;
+    else if(d->cursor > from) d->cursor = from;
+}
+
+void wt_doc_backspace(wt_doc *d)
+{
+    wt_line ln;
+    int     idx;
+
+    if(d->cursor == 0) return;
+
+    idx = wt_doc_line_of(d, d->cursor, &ln);
+
+    if(d->cursor == ln.start && idx > 0)
+    {
+        /* At a line's start: drop the break before the line, and the previous line's 0x14
+         * paragraph-end symbol with it, joining the lines as one paragraph. */
+        wt_line prev;
+        size_t  from;
+
+        wt_doc_line_at(d, idx - 1, &prev);
+        from = prev.end;
+
+        if(prev.end > prev.start && d->buf[prev.end - 1] == 0x14) from = prev.end - 1;
+
+        wt_doc_remove(d, from, ln.start);
+        d->cursor = from;
+        return;
+    }
+
+    /* Elsewhere: delete the previous cluster, its zero-width run with its cell. */
+    size_t q = wt_slot_before(d, &ln, d->cursor);
+
+    wt_doc_remove(d, q, d->cursor);
+    d->cursor = q;
+}
+
+void wt_doc_delete(wt_doc *d)
+{
+    wt_line ln;
+
+    if(d->cursor >= d->len) return;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+
+    if(d->cursor == ln.end)
+    {
+        /* At a line's end: drop the break after the line, joining the next line up. */
+        size_t bl = wt_break_len(d, ln.end);
+
+        if(bl) wt_doc_remove(d, ln.end, ln.end + bl);
+        return;
+    }
+
+    /* Elsewhere: delete the cluster at the cursor. */
+    size_t q = wt_slot_after(d, &ln, d->cursor);
+
+    wt_doc_remove(d, d->cursor, q);
+}

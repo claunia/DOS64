@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file doc.h
+ * @brief WRITE.APP's document model: GEM Write's .DOC bytes in memory, as the original keeps them.
+ *
+ * The document is the byte stream of GEM Write's .DOC file, held in memory byte for byte (the
+ * original's own master buffer was verified to be byte-identical to the file): plain ASCII
+ * pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
+ * paragraph's last CR-LF, the 0x00 blank character, and the attribute symbols 0x12, 0x1D and 0x1F
+ * as single-byte toggles. Bytes 0x01-0x1F are zero-width: they take no cell on the display, so the
+ * cursor moves over cells and never lands on them, as the original's cursor does.
+ *
+ * A display line is the bytes between two line breaks. A cell is one 0x00 or printable byte; the
+ * zero-width bytes before it attach to it, and a cluster — a zero-width run plus its cell — is what
+ * the cursor moves over. The cursor rests at cluster boundaries and at line ends, never inside a
+ * zero-width run.
+ */
+
+#ifndef WRITE_DOC_H
+#define WRITE_DOC_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** A display line: its content bytes are buf[start..end), end at the line break or the buffer's
+     *  end. */
+    typedef struct
+    {
+        size_t start, end;
+    } wt_line;
+
+    typedef struct
+    {
+        uint8_t *buf;     /* the document's bytes, as the .DOC file holds them */
+        size_t   len;
+        size_t   cap;
+        size_t   cursor;  /* byte offset, always at a cluster boundary or a line end */
+        char     path[128]; /* the file it was loaded from; "" while untitled */
+        int      top;     /* the first visible display line */
+    } wt_doc;
+
+    void wt_doc_init(wt_doc *d);
+    void wt_doc_free(wt_doc *d);
+
+    /** Replaces the document with the file's bytes, cut at the first 0x1A (the .DOC padding is 0x1A
+     *  to a multiple of 128 bytes). Returns false when the file cannot be read. */
+    bool wt_doc_load(wt_doc *d, const char *path);
+
+    /** Empties the document, as File > New does. */
+    void wt_doc_clear(wt_doc *d);
+
+    /** The number of display lines; the trailing remainder always counts, even empty. */
+    int wt_doc_line_count(const wt_doc *d);
+
+    /** The idx-th display line, 0-based. Returns false when idx is past the last. */
+    bool wt_doc_line_at(const wt_doc *d, int idx, wt_line *out);
+
+    /** The display line holding the byte offset off (off at a line's end belongs to that line), and
+     *  its 0-based index. */
+    int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out);
+
+    /** True when the byte takes a cell on the display: 0x00 (the blank character) or printable.
+     *  Bytes 0x01-0x1F are zero-width. */
+    bool wt_byte_is_cell(uint8_t b);
+
+    /** The cell column of a byte offset within its line: the cell bytes before it. */
+    int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off);
+
+    /** The byte offset of a line's cell column, clamped to the line's end. */
+    size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col);
+
+    /* Cursor movement, each returning the new cursor offset. Left and Right cross line ends; Up and
+     * Down keep the cell column, clamped to the target line's end. */
+    size_t wt_doc_left(wt_doc *d);
+    size_t wt_doc_right(wt_doc *d);
+    size_t wt_doc_up(wt_doc *d);
+    size_t wt_doc_down(wt_doc *d);
+    size_t wt_doc_line_start(wt_doc *d);
+    size_t wt_doc_line_end(wt_doc *d);
+
+    /** Places the cursor at a line and cell column, as a mouse click does. */
+    void wt_doc_click(wt_doc *d, int line, int col);
+
+    /** Inserts bytes at the cursor, which moves past them. Returns false when out of memory. */
+    bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n);
+
+    /** Backspace: at a line's start, joins the line to the previous one, dropping the previous
+     *  line's 0x14 paragraph-end symbol with the break; elsewhere deletes the previous cluster. */
+    void wt_doc_backspace(wt_doc *d);
+
+    /** Delete: at a line's end, joins the next line up by dropping the break; elsewhere deletes the
+     *  cluster at the cursor. */
+    void wt_doc_delete(wt_doc *d);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

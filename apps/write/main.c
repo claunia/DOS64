@@ -22,13 +22,19 @@
  *
  * The menu bar, the document window and the status line follow what GEM Write 1.0 shows, observed
  * running in the MS-DOS 6.22 VM; the decompilation was read only to learn what the original does,
- * as the clean room rule has it, and none of its code is translated or copied. This first increment
- * lays out the interface: the menu bar with the original's items, shortcuts and greyed-out states,
- * and the one document window with its full-path title, its vertical scroll bar and the
- * "Page N Line M" status line. The document, its text and the commands come in the next increments.
+ * as the clean room rule has it, and none of its code is translated or copied.
+ *
+ * The document model (doc.c) holds GEM Write's .DOC bytes in memory, and this commit displays
+ * the document on the default font's monospaced cell grid, as the original's is over its own
+ * font's (the TrueType proportional type comes with its own increment), with the blinking cursor
+ * moving over the text's cells by the arrow keys, Home, End, Page Up, Page Down and a mouse click,
+ * never landing on the zero-width attribute symbols, as the original's cursor does. Typing and
+ * File > Open come next.
  */
 
 #include "write.h"
+
+#include "doc.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -249,16 +255,24 @@ static void build_menu(sap_handle *h)
     }
 }
 
-/* ----- The document window. GEM Write holds one document at a time in one window, titled with the
- * document's full path, with a vertical scroll bar always shown and the "Page N Line M" status line
- * at the bottom; this increment's document is the empty untitled one. */
+/* ----- The document window and its text. GEM Write holds one document at a time in one window,
+ * titled with the document's full path, with a vertical scroll bar always shown and the
+ * "Page N Line M" status line at the bottom. */
 
+static wt_doc      doc;
 static sap_window *doc_win;
 static sap_rect    doc_wr;
 static sap_surface *the_screen;
-static int         scroll_first; /* the first visible line */
-static int         page = 1, line = 1;
-static bool        doc_redraw;
+static int         cell_w = 8, line_h = 16; /* the default font's cell, measured at start-up */
+
+/* The damage: a full redraw, or the display lines touched since the last draw. */
+static bool full_dirty = true;
+static int  dirty_lo = -1, dirty_hi = -1;
+
+static bool cursor_on = true;  /* the blinking cursor, toggled by the timer */
+static bool mouse_down;
+
+#define WT_TIMER_BLINK 1
 
 /* The Page menu's toggle states, whose items name the opposite state. */
 static bool graphics_on     = true;
@@ -276,50 +290,260 @@ static sap_rect content_rect(sap_handle *h)
 /* The status line's strip at the bottom of the content, as tall as a text line plus its padding. */
 static int status_height(sap_handle *h)
 {
-    int line_h = 16;
-    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
-    return line_h + 6;
+    int hgt = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &hgt);
+    return hgt + 6;
 }
 
-static void doc_sync_scrollbar(sap_handle *h)
+/** The text area: the content above the status strip, with a small inset. */
+static sap_rect text_area(sap_handle *h)
 {
     sap_rect content = content_rect(h);
-    int      line_h  = 16;
-    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
+    sap_rect area    = {content.x + 8, content.y + 4, content.w - 16, content.h - status_height(h) - 4};
+    return area;
+}
 
-    int rows = (content.h - status_height(h)) / line_h;
+static int visible_rows(sap_handle *h)
+{
+    sap_rect area = text_area(h);
+    int      rows = area.h / line_h;
 
     if(rows < 1) rows = 1;
 
-    /* One line at least, so the bar stays shown as GEM Write's does even when the text fits. */
-    sap_window_set_vscroll(h, doc_win, (sap_scroll){1, rows, scroll_first});
+    return rows;
+}
+
+static void mark_line(int idx)
+{
+    if(idx < 0) return;
+
+    if(dirty_lo < 0)
+        dirty_lo = dirty_hi = idx;
+    else
+    {
+        if(idx < dirty_lo) dirty_lo = idx;
+        if(idx > dirty_hi) dirty_hi = idx;
+    }
+}
+
+static void mark_full(void)
+{
+    full_dirty = true;
+}
+
+/* ----- Drawing. */
+
+/** CP437's high half, as Unicode code points, for drawing the .DOC file's high bytes on Sapphire's
+ *  UTF-8 text path. */
+static const uint16_t cp437_high[128] = {
+    0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+    0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+    0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+    0x00FF, 0x00D6, 0x00DC, 0x00A2, 0x00A3, 0x00A5, 0x20A7, 0x0192,
+    0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+    0x00BF, 0x2310, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+    0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+    0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+    0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+    0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+    0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+    0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+    0x03B1, 0x00DF, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x00B5, 0x03C4,
+    0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+    0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
+    0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x00A0,
+};
+
+/** Writes a .DOC byte as UTF-8, returning its length. */
+static size_t cp437_to_utf8(uint8_t b, char out[4])
+{
+    unsigned cp = b < 0x80 ? b : cp437_high[b - 0x80];
+
+    if(cp < 0x80)
+    {
+        out[0] = (char)cp;
+        return 1;
+    }
+
+    if(cp < 0x800)
+    {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+
+    out[0] = (char)(0xE0 | (cp >> 12));
+    out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+    out[2] = (char)(0x80 | (cp & 0x3F));
+    return 3;
+}
+
+/** The display line idx and the cursor's line, 0-based. */
+static int cursor_line(void)
+{
+    wt_line ln;
+    return wt_doc_line_of(&doc, doc.cursor, &ln);
+}
+
+/** Draws one display line: its cells on the monospaced grid, the zero-width bytes invisible (the
+ *  symbols themselves come with the attributes increment), and the cursor when it rests here. */
+static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
+{
+    wt_line ln;
+    sap_rect area = text_area(h);
+
+    if(!wt_doc_line_at(&doc, idx, &ln)) return;
+
+    int y = area.y + (idx - doc.top) * line_h;
+
+    sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, y, area.w + 8, line_h}, theme->paper);
+
+    int col = 0;
+
+    for(size_t p = ln.start; p < ln.end; p++)
+    {
+        uint8_t b = doc.buf[p];
+
+        if(!wt_byte_is_cell(b)) continue; /* zero-width: no cell, not drawn */
+
+        if(b != 0x00) /* the blank character takes its cell but draws nothing */
+        {
+            char   utf8[4];
+            size_t n = cp437_to_utf8(b, utf8);
+
+            sap_draw_text(h, the_screen, NULL, area.x + col * cell_w, y, utf8, n, theme->text,
+                          (sap_colour){0, 0, 0, 0});
+        }
+
+        col++;
+    }
+
+    if(cursor_on && idx == cursor_line())
+    {
+        int ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
+
+        sap_draw_fill(h, the_screen, (sap_rect){area.x + ccol * cell_w, y, 2, line_h}, theme->text);
+    }
+}
+
+/** The status line: "Page N Line M", the line being the cursor's. Pagination comes with its own
+ *  increment, so the page stays 1. */
+static void draw_status(sap_handle *h, const sap_theme *theme)
+{
+    sap_rect content = content_rect(h);
+    int      sh      = status_height(h);
+    sap_rect status  = {content.x, content.y + content.h - sh, content.w, sh};
+    char     text[64];
+
+    sap_draw_fill(h, the_screen, status, theme->paper);
+    sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
+
+    snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), 1, cursor_line() + 1);
+    sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text, strlen(text), theme->text,
+                  (sap_colour){0, 0, 0, 0});
 }
 
 static void draw_doc(sap_handle *h)
 {
     const sap_theme *theme   = sap_theme_get(h);
     sap_rect         content = content_rect(h);
-    int              sh      = status_height(h);
-    sap_rect         text    = {content.x, content.y, content.w, content.h - sh};
-    sap_rect         status  = {content.x, content.y + content.h - sh, content.w, sh};
+
+    if(!doc_win) return;
 
     sap_draw_set_window(h, doc_win);
 
-    sap_draw_fill(h, the_screen, text, theme->paper);
-    sap_draw_fill(h, the_screen, status, theme->paper);
+    if(full_dirty)
+    {
+        int rows = visible_rows(h);
 
-    /* The status line's separator and its text, "Page N Line M" as the original's reads. */
-    sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
+        sap_draw_fill(h, the_screen, content, theme->paper);
 
-    char text_buf[64];
-    snprintf(text_buf, sizeof(text_buf), WT_STR(WT_STR_STATUS), page, line);
-    sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text_buf, strlen(text_buf), theme->text,
-                  (sap_colour){0, 0, 0, 0});
+        for(int i = 0; i < rows; i++) draw_text_line(h, doc.top + i, theme);
 
-    sap_draw_flush(h, content);
+        draw_status(h, theme);
+        sap_draw_flush(h, content);
+
+        full_dirty   = false;
+        dirty_lo     = -1;
+        dirty_hi     = -1;
+        return;
+    }
+
+    if(dirty_lo >= 0)
+    {
+        /* The damaged lines through the status strip, as one rectangle: the lines in between keep
+         * their pixels, the flush only presents them. */
+        sap_rect area = text_area(h);
+        int      rows = visible_rows(h);
+        int      lo   = dirty_lo < doc.top ? doc.top : dirty_lo;
+        int      hi   = dirty_hi >= doc.top + rows ? doc.top + rows - 1 : dirty_hi;
+        int      y    = area.y;
+
+        if(lo <= hi && hi >= doc.top && lo < doc.top + rows)
+            y = area.y + (lo - doc.top) * line_h;
+
+        sap_rect dmg = {content.x, y, content.w, content.y + content.h - y};
+
+        sap_draw_clip(h, the_screen, dmg);
+
+        if(lo <= hi && hi >= doc.top && lo < doc.top + rows)
+            for(int i = lo; i <= hi; i++) draw_text_line(h, i, theme);
+
+        draw_status(h, theme);
+        sap_draw_flush(h, dmg);
+        sap_draw_unclip(h, the_screen);
+
+        dirty_lo = -1;
+        dirty_hi = -1;
+    }
 }
 
-static void doc_open(sap_handle *h)
+/* ----- The scroll bar and the cursor's visibility. */
+
+static void sync_scrollbar(sap_handle *h)
+{
+    int rows  = visible_rows(h);
+    int total = wt_doc_line_count(&doc);
+
+    if(doc.top > total - rows) doc.top = total - rows;
+    if(doc.top < 0) doc.top = 0;
+
+    /* One line at least, so the bar stays shown as GEM Write's does even when the text fits. */
+    if(total < 1) total = 1;
+
+    sap_window_set_vscroll(h, doc_win, (sap_scroll){total, rows, doc.top});
+}
+
+/** Scrolls so the cursor's line is visible. */
+static void ensure_visible(sap_handle *h)
+{
+    int idx  = cursor_line();
+    int rows = visible_rows(h);
+
+    if(idx < doc.top)
+    {
+        doc.top = idx;
+        mark_full();
+    }
+    else if(idx >= doc.top + rows)
+    {
+        doc.top = idx - rows + 1;
+        mark_full();
+    }
+}
+
+/** After the cursor moved or the text changed: keep it visible, repair the lines touched. */
+static void cursor_moved(sap_handle *h, int old_line)
+{
+    ensure_visible(h);
+    mark_line(old_line);
+    mark_line(cursor_line());
+    sync_scrollbar(h);
+}
+
+/* ----- The window. */
+
+static void doc_open_window(sap_handle *h)
 {
     sap_rect desktop = sap_desktop_rect(h);
 
@@ -339,12 +563,12 @@ static void doc_open(sap_handle *h)
     if(!doc_win) return;
 
     sap_window_show(h, doc_win, true);
-    doc_sync_scrollbar(h);
-    doc_redraw = true;
+    sync_scrollbar(h);
+    mark_full();
 }
 
-/* ----- The commands. This increment wires Quit and Info; the rest answer when their own increments
- * come, and the Page menu's toggles swap their texts now, as the interface shows them. */
+/* ----- The commands. Quit and Info answer; the rest answer when their own increments come,
+ * and the Page menu's toggles swap their texts now, as the interface shows them. */
 
 static void sync_toggle_texts(void)
 {
@@ -423,6 +647,45 @@ static int key_command(uint16_t key)
     }
 }
 
+/* ----- The keyboard. */
+
+/** Handles a key; returns false when the program must end. The navigation keys move the cursor
+ *  over the cells, and the original's shortcut keys choose their commands. Typing comes next. */
+static bool handle_key(sap_handle *h, const sap_event *e)
+{
+    int command = key_command(e->key);
+
+    if(command) return dispatch_command(h, command);
+
+    int old_line = cursor_line();
+
+    switch(e->key)
+    {
+        case 0x4B00: case 0x4BE0: wt_doc_left(&doc); break;  /* Left, and the grey Left */
+        case 0x4D00: case 0x4DE0: wt_doc_right(&doc); break;
+        case 0x4800: case 0x48E0: wt_doc_up(&doc); break;
+        case 0x5000: case 0x50E0: wt_doc_down(&doc); break;
+        case 0x4700: case 0x47E0: wt_doc_line_start(&doc); break; /* Home */
+        case 0x4F00: case 0x4FE0: wt_doc_line_end(&doc); break;   /* End */
+
+        case 0x4900: case 0x49E0: /* Page Up */
+        case 0x5100: case 0x51E0: /* Page Down */
+        {
+            int rows = visible_rows(h);
+            int n    = (e->key == 0x4900 || e->key == 0x49E0) ? rows : -rows;
+
+            while(n > 0) { wt_doc_up(&doc); n--; }
+            while(n < 0) { wt_doc_down(&doc); n++; }
+            break;
+        }
+
+        default: return true;
+    }
+
+    cursor_moved(h, old_line);
+    return true;
+}
+
 int app_main(const sap_host_api *api)
 {
     sap_handle *h = sap_init(api);
@@ -436,17 +699,24 @@ int app_main(const sap_host_api *api)
 
     the_screen = sap_draw_screen(h);
 
-    doc_open(h);
+    /* The default font's cell: the document displays monospaced over it, as GEM Write does over its
+     * own font (the proportional TrueType type comes with its own increment). */
+    sap_draw_text_measure(h, NULL, "0", 1, &cell_w, NULL);
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
+
+    if(cell_w <= 0) cell_w = 8;
+    if(line_h <= 0) line_h = 16;
+
+    wt_doc_init(&doc);
+    doc_open_window(h);
+
+    sap_event_timer(h, WT_TIMER_BLINK, 500);
 
     bool running = true;
 
     while(running)
     {
-        if(doc_win && doc_redraw)
-        {
-            draw_doc(h);
-            doc_redraw = false;
-        }
+        draw_doc(h);
 
         sap_event e;
         sap_event_wait(h, &e, 100);
@@ -455,11 +725,38 @@ int app_main(const sap_host_api *api)
         {
             case SAP_EVENT_MENU: running = dispatch_command(h, e.command); break;
 
-            case SAP_EVENT_KEY:
-            {
-                int command = key_command(e.key);
+            case SAP_EVENT_KEY: running = handle_key(h, &e); break;
 
-                if(command) running = dispatch_command(h, command);
+            case SAP_EVENT_TIMER:
+                if(e.timer_id == WT_TIMER_BLINK)
+                {
+                    cursor_on = !cursor_on;
+                    mark_line(cursor_line());
+                }
+                break;
+
+            case SAP_EVENT_MOUSE:
+            {
+                bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                if(down && !mouse_down && e.window == doc_win)
+                {
+                    sap_rect area = text_area(h);
+
+                    if(e.x >= area.x - cell_w && e.y >= area.y && e.y < area.y + visible_rows(h) * line_h)
+                    {
+                        int old_line = cursor_line();
+                        int idx      = doc.top + (e.y - area.y) / line_h;
+                        int col      = (e.x - area.x) / cell_w;
+
+                        if(col < 0) col = 0;
+
+                        wt_doc_click(&doc, idx, col);
+                        cursor_moved(h, old_line);
+                    }
+                }
+
+                mouse_down = down;
                 break;
             }
 
@@ -469,8 +766,9 @@ int app_main(const sap_host_api *api)
                    (e.rect.x == SAP_PART_UP || e.rect.x == SAP_PART_DOWN || e.rect.x == SAP_PART_PAGE_UP ||
                     e.rect.x == SAP_PART_PAGE_DOWN || e.rect.x == SAP_PART_VSLIDER))
                 {
-                    scroll_first = e.rect.y;
-                    doc_redraw   = true;
+                    doc.top = e.rect.y;
+                    mark_full();
+                    sync_scrollbar(h);
                 }
                 break;
 
@@ -478,14 +776,15 @@ int app_main(const sap_host_api *api)
             case SAP_EVENT_MOVED:
                 if(e.window == doc_win && e.rect.w > 0 && e.rect.h > 0)
                 {
-                    doc_wr      = e.rect;
-                    doc_redraw  = true;
-                    doc_sync_scrollbar(h);
+                    doc_wr = e.rect;
+                    mark_full();
+                    sync_scrollbar(h);
                 }
                 break;
 
             case SAP_EVENT_REDRAW:
-                if(!e.window || e.window == doc_win) doc_redraw = true;
+            case SAP_EVENT_TOPPED:
+                if(!e.window || e.window == doc_win) mark_full();
                 break;
 
             case SAP_EVENT_CLOSED:
@@ -497,5 +796,7 @@ int app_main(const sap_host_api *api)
         }
     }
 
+    sap_event_timer(h, WT_TIMER_BLINK, 0);
+    wt_doc_free(&doc);
     return 0;
 }
