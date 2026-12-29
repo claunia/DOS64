@@ -26,7 +26,8 @@
  * (D460), with an uploaded bitmap of one colour in its corner. Pressing S asks for the name of a file to save
  * with the host's selector for saving (D461), and shows it. Two fonts are loaded from Sapphire's files, a text is
  * put down pixel by pixel from its ink, and lines are drawn with styles and widths (D463). Its menu has an item
- * that is ticked and unticked as it is chosen (D468). Only the top window's program gets the keys. Pressing N starts
+ * that is ticked and unticked as it is chosen (D468), and one
+ * for a dialog with two combo boxes (D490). Only the top window's program gets the keys. Pressing N starts
  * another instance through sap_exec(), which the host runs as a new coroutine without waiting for it; the
  * close box ends the instance, and the host reaps it and asks the rest to redraw what it covered.
  *
@@ -51,6 +52,67 @@
 /** The commands of the menu's items. */
 #define WINDEMO_TICKED 1
 #define WINDEMO_CLOSE  2
+#define WINDEMO_TEXT   3
+
+/** The lines of the two combo boxes of the Text dialog (D490). */
+static const char text_sizes[] = "7\n8\n9\n10\n12\n14\n18\n20\n24\n28\n36\n72";
+static const char text_faces[] = "Swiss\nDutch\nSystem";
+
+/** What the Text dialog was left with, shown in the window. */
+static char text_choice[96];
+
+/**
+ * Runs the Text dialog (D490): a combo box that only chooses, with more lines than its list shows at once, and
+ * one that is also typed in. Both keep what they had the time before.
+ */
+static void text_dialog(sap_handle *h)
+{
+    static sap_combo size = {.selected = 6};
+    static sap_combo face = {.selected = 0, .field = {.text = "Swiss", .length = 5, .cursor = 5, .max = 20}};
+
+    sap_object root       = {.kind = SAP_OBJ_BOX, .w = 260, .h = 120, .text = "Text"};
+    sap_object size_label = {.kind = SAP_OBJ_TEXT, .x = 10, .y = 10, .w = 60, .h = 20, .text = "Size:"};
+    sap_object size_combo = {.kind = SAP_OBJ_COMBO, .flags = SAP_OBJ_FLAG_SELECTABLE, .x = 90, .y = 10, .w = 70,
+                             .h = 20, .text = text_sizes, .value = (uintptr_t)&size};
+    sap_object face_label = {.kind = SAP_OBJ_TEXT, .x = 10, .y = 40, .w = 76, .h = 20, .text = "Typeface:"};
+    sap_object face_combo = {.kind  = SAP_OBJ_COMBO, .flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE,
+                             .x = 90, .y = 40, .w = 140, .h = 20, .text = text_faces, .value = (uintptr_t)&face};
+    sap_object ok         = {.kind  = SAP_OBJ_BUTTON,
+                             .flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_DEFAULT | SAP_OBJ_FLAG_EXIT,
+                             .x = SAP_DIALOG_RIGHT(260) - 2 * SAP_BUTTON_MIN_W - SAP_BUTTON_GAP,
+                             .y = SAP_DIALOG_BOTTOM(120) - SAP_BUTTON_MIN_H, .w = SAP_BUTTON_MIN_W,
+                             .h = SAP_BUTTON_MIN_H, .text = "&OK", .value = 1};
+    sap_object cancel     = {.kind = SAP_OBJ_BUTTON, .flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EXIT,
+                             .x = SAP_DIALOG_RIGHT(260) - SAP_BUTTON_MIN_W,
+                             .y = SAP_DIALOG_BOTTOM(120) - SAP_BUTTON_MIN_H, .w = SAP_BUTTON_MIN_W,
+                             .h = SAP_BUTTON_MIN_H, .text = "&Cancel", .value = 0};
+
+    root.child      = &size_label;
+    size_label.next = &size_combo;
+    size_combo.next = &face_label;
+    face_label.next = &face_combo;
+    face_combo.next = &ok;
+    ok.next         = &cancel;
+    root.last       = &cancel;
+
+    sap_combo size_before = size, face_before = face;
+
+    if(sap_dialog_run(h, &root) != 1)
+    {
+        size = size_before;
+        face = face_before;
+        return;
+    }
+
+    /* The size is one of the lines; the typeface is the text, and a line only when it is one of them. */
+    const char *line = text_sizes;
+
+    for(int i = 0; i < size.selected && *line; line++)
+        if(*line == '\n') i++;
+
+    snprintf(text_choice, sizeof(text_choice), "Text: %s at %.*s points (line %d)", face.field.text,
+             (int)strcspn(line, "\n"), line, face.selected);
+}
 
 /** A diamond of 16 by 16 pixels, of one colour: the mask is the diamond, the image its outline. */
 static const uint8_t diamond_mask[32] = {0x01, 0x80, 0x03, 0xC0, 0x07, 0xE0, 0x0F, 0xF0, 0x1F, 0xF8, 0x3F,
@@ -148,7 +210,10 @@ static void draw_content(sap_handle *h, sap_window *win, sap_rect wr, int instan
     {
         snprintf(line, sizeof(line), "Save as: %.50s", save_as);
         sap_draw_text(h, paper, NULL, 10, y, line, strlen(line), theme->text, theme->paper);
+        y += 20;
     }
+
+    if(text_choice[0]) sap_draw_text(h, paper, NULL, 10, y, text_choice, strlen(text_choice), theme->text, theme->paper);
 
     y += 20;
 
@@ -228,6 +293,8 @@ int app_main(const sap_host_api *api)
                          .state = SAP_OBJ_STATE_CHECKED, .value = WINDEMO_TICKED};
     sap_object dimmed = {.kind  = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "Ticked and &dimmed",
                          .state = SAP_OBJ_STATE_CHECKED | SAP_OBJ_STATE_DISABLED};
+    sap_object text   = {.kind = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "Te&xt...",
+                         .value = WINDEMO_TEXT};
     sap_object close  = {.kind = SAP_OBJ_TEXT, .flags = SAP_OBJ_FLAG_SELECTABLE, .text = "&Close",
                          .value = WINDEMO_CLOSE};
 
@@ -235,7 +302,8 @@ int app_main(const sap_host_api *api)
     demo.child = demo.last = &menu;
     menu.child  = &ticked;
     ticked.next = &dimmed;
-    dimmed.next = &close;
+    dimmed.next = &text;
+    text.next   = &close;
     menu.last   = &close;
 
     sap_menu_bar_set(h, &bar);
@@ -287,6 +355,12 @@ int app_main(const sap_host_api *api)
                 /* The host only draws the tick: the program turns it on and off (D468). */
                 if(e.command == WINDEMO_TICKED) ticked.state ^= SAP_OBJ_STATE_CHECKED;
                 if(e.command == WINDEMO_CLOSE) running = false;
+
+                if(e.command == WINDEMO_TEXT)
+                {
+                    text_dialog(h);
+                    redraw = true;
+                }
                 break;
 
             case SAP_EVENT_MOVED:
