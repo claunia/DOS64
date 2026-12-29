@@ -231,6 +231,8 @@ int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 
     if(off > ln->end) off = ln->end;
 
+    if(d->symbols) return (int)(off - ln->start); /* symbols mode: every byte is a cell */
+
     for(size_t p = ln->start; p < off; p++)
         if(wt_byte_is_cell(d->buf[p])) col++;
 
@@ -243,6 +245,12 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
     size_t p = ln->start;
 
     if(col < 0) col = 0;
+
+    if(d->symbols)
+    {
+        size_t off = ln->start + (size_t)col;
+        return off > ln->end ? ln->end : off;
+    }
 
     while(p < ln->end)
     {
@@ -278,6 +286,8 @@ static size_t wt_slot_before(const wt_doc *d, const wt_line *ln, size_t p)
 
     if(p <= ln->start) return ln->start;
 
+    if(d->symbols) return p - 1; /* symbols mode: every byte boundary is a slot */
+
     q = p - 1;
 
     /* Walk back over the zero-width run that precedes the cluster's cell byte (or that forms a
@@ -294,6 +304,8 @@ static size_t wt_slot_after(const wt_doc *d, const wt_line *ln, size_t p)
 
     if(p >= ln->end) return ln->end;
 
+    if(d->symbols) return p + 1;
+
     while(q < ln->end && !wt_byte_is_cell(d->buf[q])) q++; /* the zero-width run */
 
     if(q < ln->end) q++;                                   /* the cell byte */
@@ -303,10 +315,12 @@ static size_t wt_slot_after(const wt_doc *d, const wt_line *ln, size_t p)
 
 /** The original's cursor never rests after a trailing zero-width run at a line's end — its
  *  backward scan steps back over attribute symbols and the paragraph-end marker. Normalizes the
- *  cursor back over such a run. */
+ *  cursor back over such a run; in symbols mode every byte is a slot and nothing moves. */
 static void wt_normalize(wt_doc *d)
 {
     wt_line ln;
+
+    if(d->symbols) return;
 
     wt_doc_line_of(d, d->cursor, &ln);
 
@@ -342,7 +356,7 @@ size_t wt_doc_right(wt_doc *d)
 
         /* A bare trailing zero-width run leaves the cursor at the line's end, where it may not
          * rest: cross the break to the next line instead. */
-        if(d->cursor == ln.end && ln.end > ln.start &&
+        if(!d->symbols && d->cursor == ln.end && ln.end > ln.start &&
            !wt_byte_is_cell(d->buf[ln.end - 1]) && idx + 1 < wt_doc_line_count(d))
         {
             wt_doc_line_at(d, idx + 1, &ln);
@@ -652,6 +666,7 @@ void wt_doc_sel_clear(wt_doc *d)
     d->sel_anchor = WT_SEL_NONE;
     d->sel_fixed  = false;
 }
+
 /* ----- Applying attributes to the selection. ----- */
 
 /** The toggle byte of an attribute bit. */

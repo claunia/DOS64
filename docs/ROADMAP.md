@@ -2841,7 +2841,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             paragraph's last CR-LF, the 0x00 blank character, and 0x1A padding to a multiple of 128 bytes —
             typing, Enter inserting the paragraph-end symbol, and the cursor moving over the text without landing
             on the attribute symbols, as the original's does
-      - [ ] The text attributes: bold, italic and underline as the original's inline toggle symbols (0x12, 0x1D
+      - [x] The text attributes: bold, italic and underline as the original's inline toggle symbols (0x12, 0x1D
             and 0x1F) applied to a selection, dragged or marked with F5 and F6, from the Font menu or Shift+F7,
             Shift+F10 and Shift+F9, rendered in the document, and Ctrl+F3 showing the symbols themselves as the
             original's marker glyphs

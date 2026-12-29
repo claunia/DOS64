@@ -82,7 +82,8 @@ extern "C"
         WT_CMD_TABS_MARGINS,
         WT_CMD_FORMAT,
         WT_CMD_SHORTCUTS = 600,
-        WT_CMD_PREFERENCES
+        WT_CMD_PREFERENCES,
+        WT_CMD_SYMBOLS = 700 /* Ctrl+F3: show/hide the attribute symbols */
     };
 
 #ifdef __cplusplus

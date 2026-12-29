@@ -32,20 +32,15 @@
  * over the default font's cells, as the original's is over its own font's; the TrueType proportional
  * type comes with its own increment.
  *
- * This commit adds the selection: F5 begins it at the cursor and F6 fixes it, including the
- * character at the end cursor as the original's does; a drag from a plain click selects, a
- * Shift+Click begins or ends it, and the far-left column selects whole lines, as the original's
- * Short Cuts have it. A plain click, Escape or typing de-selects — the original's F10 belongs to
- * the host's application menu (D418), so Escape takes its place. Edit's Move, Copy and Delete light
- * up only with a selection, as the original's tutorial documents.
- *
- * Bold, italic and underline render from the toggle symbols inline: the attribute state is the
- * toggles' running XOR, resetting at each 0x14 paragraph end (the original's own files prove the
- * reset), and each cell draws with its effects.
- *
- * The Font menu and Shift+F7, Shift+F10 and Shift+F9 apply the attributes to the selection, with
- * the semantics the original's own tutorial (TUTOR3.DOC) documents: attributes combine, choosing an
- * active attribute removes it, Normal strips them all, and the selection survives the command.
+ * The third increment adds the text attributes: bold, italic and underline as the original's inline
+ * toggle symbols (0x12, 0x1D, 0x1F), applied to a selection — dragged, marked with F5 and F6, or
+ * taken whole lines from the far-left column — from the Font menu or Shift+F7, Shift+F10 and
+ * Shift+F9, with the semantics the original's own tutorial (TUTOR3.DOC) documents: attributes
+ * combine, choosing an active attribute removes it, Normal strips them all, the commands are dim
+ * without a selection, and the selection survives the command. The attribute state resets at each
+ * 0x14 paragraph end (the original's own files prove it). Ctrl+F3 shows the symbols themselves as
+ * marker glyphs, with selection disabled, as the original's status note has it. The original's F10
+ * (de-select) belongs to the host's application menu (D418); Escape takes its place.
  */
 
 #include "write.h"
@@ -435,8 +430,118 @@ static void draw_cell_char(sap_handle *h, uint8_t b, unsigned state, int x, int 
                      attr.effects ? &attr : NULL);
 }
 
+/* ----- The attribute symbols' marker glyphs, drawn as fills on the cell grid (Ctrl+F3 mode). The
+ * original's captures give the bowties and the down-triangle exactly; the italic marker's arrow and
+ * the pilcrow are close approximations at this cell size. */
+
+static void glyph_tri_right(sap_handle *h, int x, int y, int w, int hgt, sap_colour c)
+{
+    for(int r = 0; r < hgt; r++)
+    {
+        int t    = r < hgt / 2 ? r : hgt - 1 - r;
+        int span = (t + 1) * w / (hgt / 2 + 1);
+
+        if(span > 0) sap_draw_fill(h, the_screen, (sap_rect){x, y + r, span, 1}, c);
+    }
+}
+
+static void glyph_tri_left(sap_handle *h, int x, int y, int w, int hgt, sap_colour c)
+{
+    for(int r = 0; r < hgt; r++)
+    {
+        int t    = r < hgt / 2 ? r : hgt - 1 - r;
+        int span = (t + 1) * w / (hgt / 2 + 1);
+
+        if(span > 0) sap_draw_fill(h, the_screen, (sap_rect){x + w - span, y + r, span, 1}, c);
+    }
+}
+
+static void glyph_tri_down(sap_handle *h, int x, int y, int w, int hgt, sap_colour c)
+{
+    for(int r = 0; r < hgt; r++)
+    {
+        int span = (r + 1) * w / hgt;
+
+        sap_draw_fill(h, the_screen, (sap_rect){x + (w - span) / 2, y + r, span, 1}, c);
+    }
+}
+
+/** The bold marker: an asymmetric bowtie when it turns bold on, a symmetric one when it turns it
+ *  off, as the original's captures show. */
+static void glyph_bowtie(sap_handle *h, int x, int y, int w, int hgt, sap_colour c, bool on)
+{
+    int lw = on ? (w * 3) / 5 : w / 2;
+
+    glyph_tri_right(h, x, y, lw, hgt, c);
+    glyph_tri_left(h, x + lw, y, w - lw, hgt, c);
+}
+
+/** The italic marker: a diagonal arrow (approximation of the original's flag-like glyph). */
+static void glyph_arrow(sap_handle *h, int x, int y, int w, int hgt, sap_colour c)
+{
+    for(int i = 0; i < w && i < hgt; i++)
+    {
+        int yy = y + hgt - 1 - i * (hgt - 1) / (w > 1 ? w - 1 : 1);
+        sap_draw_fill(h, the_screen, (sap_rect){x + i, yy, 1, 1}, c);
+    }
+
+    sap_draw_fill(h, the_screen, (sap_rect){x + w - 3, y, 3, 1}, c);
+    sap_draw_fill(h, the_screen, (sap_rect){x + w - 1, y, 1, 3}, c);
+}
+
+/** The paragraph-end marker: a pilcrow (approximation). */
+static void glyph_pilcrow(sap_handle *h, int x, int y, int w, int hgt, sap_colour c)
+{
+    int top = hgt / 2;
+
+    for(int r = 0; r < top; r++)
+    {
+        int inset = (r == 0 || r == top - 1) ? 1 : 0;
+        sap_draw_fill(h, the_screen, (sap_rect){x + 1 + inset, y + r, w - 2 - 2 * inset, 1}, c);
+    }
+
+    sap_draw_fill(h, the_screen, (sap_rect){x + 2, y + top, 1, hgt - top}, c);
+    sap_draw_fill(h, the_screen, (sap_rect){x + w - 3, y + top, 1, hgt - top}, c);
+}
+
+/** One cell of the symbols mode: marker glyphs for the attribute bytes, characters for the rest.
+ *  Tracks the attribute state through the toggles and the paragraph-end reset. */
+static void draw_symbols_cell(sap_handle *h, uint8_t b, unsigned *state, int x, int y, const sap_theme *theme)
+{
+    sap_colour ink = theme->text;
+
+    switch(b)
+    {
+        case 0x12:
+            glyph_bowtie(h, x, y, cell_w, line_h, ink, !(*state & WT_ATTR_BOLD));
+            *state ^= WT_ATTR_BOLD;
+            return;
+        case 0x1D:
+            glyph_arrow(h, x, y, cell_w, line_h, ink);
+            *state ^= WT_ATTR_ITALIC;
+            return;
+        case 0x1F:
+            glyph_tri_down(h, x, y, cell_w, line_h, ink);
+            *state ^= WT_ATTR_UNDERLINE;
+            return;
+        case 0x14:
+            glyph_pilcrow(h, x, y, cell_w, line_h, ink);
+            *state = 0;
+            return;
+        default:
+            if(!wt_byte_is_cell(b))
+            {
+                sap_draw_fill(h, the_screen, (sap_rect){x + cell_w / 2 - 1, y + line_h / 2 - 1, 2, 2}, ink);
+                return;
+            }
+            if(b == 0x00) return; /* the blank character */
+            draw_cell_char(h, b, *state, x, y, theme);
+            return;
+    }
+}
+
 /** Draws one display line: its cells on the monospaced grid with their attribute effects, the
- *  selection inverted over its cells, and the cursor when it rests here. */
+ *  selection inverted, the marker glyphs in symbols mode, and the cursor when it rests here. */
 static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 {
     wt_line ln;
@@ -454,6 +559,13 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     for(size_t p = ln.start; p < ln.end; p++)
     {
         uint8_t b = doc.buf[p];
+
+        if(doc.symbols)
+        {
+            draw_symbols_cell(h, b, &state, area.x + col * cell_w, y, theme);
+            col++;
+            continue;
+        }
 
         switch(b)
         {
@@ -473,6 +585,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     }
 
     /* The selection, inverted over its cells. */
+    if(!doc.symbols)
     {
         size_t ss, se;
 
@@ -501,8 +614,8 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     }
 }
 
-/** The status line: "Page N Line M", the line being the cursor's. Pagination comes with its own
- *  increment, so the page stays 1. */
+/** The status line: "Page N Line M", the line being the cursor's; in symbols mode the original's
+ *  note instead. Pagination comes with its own increment, so the page stays 1. */
 static void draw_status(sap_handle *h, const sap_theme *theme)
 {
     sap_rect content = content_rect(h);
@@ -513,7 +626,11 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
     sap_draw_fill(h, the_screen, status, theme->paper);
     sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
 
-    snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), 1, cursor_line() + 1);
+    if(doc.symbols)
+        snprintf(text, sizeof(text), "%s", WT_STR(WT_STR_SYMBOLS_NOTE));
+    else
+        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), 1, cursor_line() + 1);
+
     sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text, strlen(text), theme->text,
                   (sap_colour){0, 0, 0, 0});
 }
@@ -667,11 +784,12 @@ static void sync_toggle_texts(void)
 }
 
 /** The Font menu's commands and Edit's Move, Copy and Delete act on a selection, so the original
- *  dims them without one (its tutorial says so); they light up when there is one. */
+ *  dims them without one (its tutorial says so); they light up when there is one. Selection is
+ *  disabled while the symbols show, as the original's status note has it. */
 static void sync_menu_states(void)
 {
     size_t s, e;
-    bool   sel = wt_doc_selection(&doc, &s, &e);
+    bool   sel = !doc.symbols && wt_doc_selection(&doc, &s, &e);
     sap_object *items[] = {move_item, copy_item, delete_item, normal_item, bold_item, italic_item, underline_item};
 
     for(unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
@@ -774,6 +892,13 @@ static bool dispatch_command(sap_handle *h, int command)
             sync_scrollbar(h);
             break;
 
+        case WT_CMD_SYMBOLS:
+            doc.symbols = !doc.symbols;
+            if(doc.symbols) wt_doc_sel_clear(&doc); /* selection is disabled while symbols show */
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
         default: break; /* the commands of the next increments answer here */
     }
 
@@ -806,8 +931,8 @@ static int key_command(uint16_t key)
         case WT_KEY_F9:      return WT_CMD_TABS_MARGINS;
         case WT_KEY_CTRL_F1: return WT_CMD_FORMAT;
         case WT_KEY_F1:      return WT_CMD_SHORTCUTS;
-        /* F8 (reformat the paragraph) and Ctrl+F3 (show/hide the symbols) come with the word wrap and
-         * the attributes increments. */
+        case WT_KEY_CTRL_F3: return WT_CMD_SYMBOLS;
+        /* F8 (reformat the paragraph) comes with the word wrap increment. */
         default:             return 0;
     }
 }
@@ -984,7 +1109,7 @@ int app_main(const sap_host_api *api)
                 bool in_text = in_window && in_rows && e.x >= area.x - cell_w;
                 bool in_strip = in_window && in_rows && e.x >= content.x && e.x < area.x;
 
-                if(down && !mouse_down)
+                if(down && !mouse_down && !doc.symbols)
                 {
                     if(in_strip)
                     {
@@ -1026,7 +1151,7 @@ int app_main(const sap_host_api *api)
                         mark_full();
                     }
                 }
-                else if(down && mouse_down)
+                else if(down && mouse_down && !doc.symbols)
                 {
                     if(drag_lines && in_window && in_rows)
                     {
@@ -1055,6 +1180,17 @@ int app_main(const sap_host_api *api)
 
                     drag_sel   = false;
                     drag_lines = false;
+                    mark_full();
+                }
+                else if(down && !mouse_down && doc.symbols && in_text)
+                {
+                    /* Symbols mode: the cursor moves, selection stays disabled. */
+                    int idx = doc.top + (e.y - area.y) / line_h;
+                    int col = (e.x - area.x) / cell_w;
+
+                    if(col < 0) col = 0;
+
+                    wt_doc_click(&doc, idx, col);
                     mark_full();
                 }
 

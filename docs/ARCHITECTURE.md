@@ -14949,3 +14949,26 @@ selector (pattern *.DOC, starting in C:\\DOCUMENT) so the reading can be tried; 
 set comes with its own increment. The display is monospaced over the default font's measured cell, as
 the original's is over its own font's; the proportional TrueType type comes with its own increment.
 The status line's line number follows the cursor.
+
+### D497: Sapphire Write's attributes follow the original's tutorial semantics, and its state resets at each paragraph end
+
+2026-12-29. The third increment. The semantics come from the original's own tutorial file
+(TUTOR3.DOC, read as data): attributes combine (bold then italic leaves both), choosing an attribute
+the selection uniformly has REMOVES it (bold+underlined text, choose Underline, only the underline
+goes), Normal strips every attribute, the Font menu's commands are dim without a selection, and the
+selection survives the command. The attribute state is the toggle bytes' running XOR and RESETS at
+each 0x14 paragraph-end symbol while persisting across bare line breaks — proven from the original's
+own files, which leave headings' attributes unclosed at their paragraph ends (35 of 116 in TUTOR1)
+yet render sanely, which only the reset explains. Applying an attribute rewrites the selection by
+dropping the checked bits' interior toggles and emitting new ones only at the transitions, absorbing
+checked toggles sitting at the selection's end and reproducing their effect in the emitted restores,
+so applying and removing round-trips to the exact original bytes instead of accumulating cancelling
+pairs. The selection: dragged with the mouse, marked with F5 (begin, live) and F6 (fix, including
+the character at the end cursor, as the original's does), begun or ended with Shift+Click, whole
+lines from the far-left column, de-selected by a plain click or Escape — the original's F10 belongs
+to the host's application menu (D418), a recorded departure. Typing de-selects first (the
+observation did not record the original's choice). Rendering uses sap_draw_text_ex's effects (bold,
+italic, underlined) per cell; Ctrl+F3 shows the symbols as marker glyphs on a 1:1 byte grid with
+selection disabled and the original's status note — the bowties (asymmetric on, symmetric off) and
+the down-triangle follow the original's captures, the italic arrow and the pilcrow are
+approximations at this cell size.

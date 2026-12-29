@@ -60,6 +60,7 @@ extern "C"
         size_t   cursor;  /* byte offset, always at a cluster boundary or a line end */
         char     path[128]; /* the file it was loaded from; "" while untitled */
         int      top;     /* the first visible display line */
+        bool     symbols; /* Ctrl+F3: the attribute symbols show as glyphs and every byte is a cell */
         size_t   sel_anchor; /* WT_SEL_NONE when there is no selection */
         bool     sel_fixed;  /* the selection no longer follows the cursor */
         size_t   sel_start, sel_end; /* the fixed selection's range */
@@ -165,7 +166,6 @@ extern "C"
 
     /** The Font menu's Normal command: strip every attribute from the selection. */
     void wt_doc_attr_normal(wt_doc *d);
-
 
 #ifdef __cplusplus
 }

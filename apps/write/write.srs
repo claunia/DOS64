@@ -80,4 +80,5 @@ BEGIN
 47 "&OK" ; WT_STR_BTN_OK
 48 "Open" ; WT_STR_OPEN_TITLE
 49 "Cannot open the file." ; WT_STR_CANNOT_OPEN
+50 "* Embedded characters showing & text selection disabled" ; WT_STR_SYMBOLS_NOTE
 END

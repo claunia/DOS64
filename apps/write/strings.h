@@ -88,6 +88,7 @@ extern "C"
         WT_STR_BTN_OK = 47,
         WT_STR_OPEN_TITLE = 48,
         WT_STR_CANNOT_OPEN = 49,
+        WT_STR_SYMBOLS_NOTE = 50,
         WT_STR_COUNT
     };
 
