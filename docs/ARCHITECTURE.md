@@ -14762,3 +14762,11 @@ preview card, the slider box), and snapshot_undo no longer forces a full redraw.
 damage with draw_doc_partial: sap_draw_set_window, sap_draw_clip to the damage intersected with the content
 (the host's clip replaces the content clip, so the intersection is mandatory), the named parts, flush, and
 unclip. Full redraws remain for expose, move, size, scroll, zoom entry/exit and menu commands.
+
+### D482: Sapphire Paint's about text revised verbatim by the user
+
+2026-12-29. The user dictated the Paint Info text (paint.srs string 52): "Sapphire Paint / Version 0.1 / A
+clean-room recreation of GEM Paint / Copyright (c) Natalia Portillo", then a 44-dash separator line, then
+"GEM Paint by Scott Raney, Gregg Morris / and Jim Rogers, 1988". Against D481's text this drops the "2.01"
+version numbers and the copyright year, moves the separator before the whole credits block, and breaks the
+credits after Gregg Morris. differences.adoc's Paint Info paragraph follows.
