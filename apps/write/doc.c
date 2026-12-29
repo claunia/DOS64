@@ -298,6 +298,19 @@ static size_t wt_slot_after(const wt_doc *d, const wt_line *ln, size_t p)
     return q;
 }
 
+/** The original's cursor never rests after a trailing zero-width run at a line's end — its
+ *  backward scan steps back over attribute symbols and the paragraph-end marker. Normalizes the
+ *  cursor back over such a run. */
+static void wt_normalize(wt_doc *d)
+{
+    wt_line ln;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+
+    if(d->cursor == ln.end)
+        while(d->cursor > ln.start && !wt_byte_is_cell(d->buf[d->cursor - 1])) d->cursor--;
+}
+
 size_t wt_doc_left(wt_doc *d)
 {
     wt_line ln;
@@ -311,6 +324,7 @@ size_t wt_doc_left(wt_doc *d)
         d->cursor = ln.end;
     }
 
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -320,13 +334,25 @@ size_t wt_doc_right(wt_doc *d)
     int     idx = wt_doc_line_of(d, d->cursor, &ln);
 
     if(d->cursor < ln.end)
+    {
         d->cursor = wt_slot_after(d, &ln, d->cursor);
+
+        /* A bare trailing zero-width run leaves the cursor at the line's end, where it may not
+         * rest: cross the break to the next line instead. */
+        if(d->cursor == ln.end && ln.end > ln.start &&
+           !wt_byte_is_cell(d->buf[ln.end - 1]) && idx + 1 < wt_doc_line_count(d))
+        {
+            wt_doc_line_at(d, idx + 1, &ln);
+            d->cursor = ln.start;
+        }
+    }
     else if(idx + 1 < wt_doc_line_count(d))
     {
         wt_doc_line_at(d, idx + 1, &ln);
         d->cursor = ln.start;
     }
 
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -351,6 +377,7 @@ size_t wt_doc_up(wt_doc *d)
 
     if(idx > 0) wt_doc_goto_line(d, idx - 1);
 
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -361,6 +388,7 @@ size_t wt_doc_down(wt_doc *d)
 
     if(idx + 1 < wt_doc_line_count(d)) wt_doc_goto_line(d, idx + 1);
 
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -379,6 +407,7 @@ size_t wt_doc_line_end(wt_doc *d)
 
     wt_doc_line_of(d, d->cursor, &ln);
     d->cursor = ln.end;
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -390,10 +419,12 @@ void wt_doc_click(wt_doc *d, int line, int col)
     {
         /* Below the last line: the document's end. */
         d->cursor = d->len;
+        wt_normalize(d);
         return;
     }
 
     d->cursor = wt_doc_offset_of(d, &ln, col);
+    wt_normalize(d);
 }
 
 /* ----- Editing. */
@@ -444,6 +475,7 @@ void wt_doc_backspace(wt_doc *d)
 
         wt_doc_remove(d, from, ln.start);
         d->cursor = from;
+        wt_normalize(d);
         return;
     }
 
@@ -452,6 +484,7 @@ void wt_doc_backspace(wt_doc *d)
 
     wt_doc_remove(d, q, d->cursor);
     d->cursor = q;
+    wt_normalize(d);
 }
 
 void wt_doc_delete(wt_doc *d)
@@ -468,6 +501,7 @@ void wt_doc_delete(wt_doc *d)
         size_t bl = wt_break_len(d, ln.end);
 
         if(bl) wt_doc_remove(d, ln.end, ln.end + bl);
+        wt_normalize(d);
         return;
     }
 
@@ -475,4 +509,5 @@ void wt_doc_delete(wt_doc *d)
     size_t q = wt_slot_after(d, &ln, d->cursor);
 
     wt_doc_remove(d, d->cursor, q);
+    wt_normalize(d);
 }

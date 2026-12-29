@@ -694,18 +694,12 @@ static int key_command(uint16_t key)
 
 /* ----- The keyboard. */
 
-/** Enter: the paragraph-end symbol 0x14 with its CR-LF, as the original inserts at Enter. At a
- *  line's end the cursor first steps back over a trailing zero-width run — a paragraph-end 0x14
- *  among them — so a new empty paragraph opens below instead of doubling the marker. */
+/** Enter: the paragraph-end symbol 0x14 with its CR-LF, as the original inserts at Enter. The
+ *  cursor never rests after a trailing zero-width run (doc.c normalizes it back over one), so
+ *  inserting here opens a new empty paragraph below rather than doubling the marker. */
 static void wt_enter(void)
 {
     static const uint8_t para_end[] = {0x14, '\r', '\n'};
-    wt_line ln;
-
-    wt_doc_line_of(&doc, doc.cursor, &ln);
-
-    if(doc.cursor == ln.end)
-        while(doc.cursor > ln.start && !wt_byte_is_cell(doc.buf[doc.cursor - 1])) doc.cursor--;
 
     wt_doc_insert(&doc, para_end, sizeof(para_end));
 }
