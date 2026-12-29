@@ -393,6 +393,25 @@ TEST(ResourceLoadDialog, FlatTreeFromSrscLinks)
     EXPECT_EQ(root->last, cancel);
 }
 
+TEST(ResourceLoadDialog, TakesEveryKindOfObject)
+{
+    /* The last kind as much as the first: a combo box, which SRSC writes with COMBO. */
+    for(int kind = SAP_OBJ_BOX; kind <= SAP_OBJ_COMBO; kind++)
+    {
+        std::vector<uint8_t> payload = dialog_payload(
+            {{NONE, NONE, NONE, SAP_OBJ_BOX, 0, 0, 0, 0, 100, 100, nullptr, 0},
+             {NONE, NONE, NONE, (uint16_t)kind, SAP_OBJ_FLAG_SELECTABLE, 0, 10, 10, 80, 20, "A\nB", 0}});
+
+        sap_object  objects[4];
+        sap_object *root = sap_resource_dialog_parse(payload.data(), payload.size(), objects, 4);
+
+        ASSERT_NE(root, nullptr) << "kind " << kind;
+        ASSERT_NE(root->child, nullptr);
+        EXPECT_EQ(root->child->kind, kind);
+        EXPECT_STREQ(root->child->text, "A\nB");
+    }
+}
+
 TEST(ResourceLoadDialog, HonoursIndexedLinks)
 {
     /* A root whose child is object 2, with object 1 and 2 chained as siblings. */
@@ -431,7 +450,8 @@ TEST(ResourceLoadDialog, RefusesCorruptData)
     EXPECT_EQ(sap_resource_dialog_parse(bad_count.data(), bad_count.size(), objects, 8), nullptr);
 
     /* A kind beyond the last. */
-    std::vector<uint8_t> bad_kind = dialog_payload({{NONE, NONE, NONE, 11, 0, 0, 0, 0, 10, 10, nullptr, 0}});
+    std::vector<uint8_t> bad_kind = dialog_payload(
+        {{NONE, NONE, NONE, SAP_OBJ_COMBO + 1, 0, 0, 0, 0, 10, 10, nullptr, 0}});
     EXPECT_EQ(sap_resource_dialog_parse(bad_kind.data(), bad_kind.size(), objects, 8), nullptr);
 
     /* A text offset outside the payload. */

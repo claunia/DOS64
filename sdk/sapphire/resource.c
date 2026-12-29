@@ -233,7 +233,7 @@ sap_object *sap_resource_dialog_parse(const void *data, size_t size, sap_object 
         bool           ok = true;
         const char    *text = text_at(p, size, get32(o + 20), &ok);
 
-        if(!ok || kind > SAP_OBJ_USER) return NULL;
+        if(!ok || kind > SAP_OBJ_COMBO) return NULL; /* the last kind */
 
         objects[i].kind  = kind;
         objects[i].flags = get16(o + 8);
