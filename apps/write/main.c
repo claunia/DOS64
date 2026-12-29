@@ -24,13 +24,20 @@
  * running in the MS-DOS 6.22 VM; the decompilation was read only to learn what the original does,
  * as the clean room rule has it, and none of its code is translated or copied.
  *
- * The second increment adds the document itself (doc.c): GEM Write's .DOC bytes in memory, read
+ * The second increment added the document itself (doc.c): GEM Write's .DOC bytes in memory, read
  * byte-compatible through File > Open (the host's file selector, wired early so reading can be
  * tried; the full file-command set comes with its own increment), typing, Enter inserting the
  * 0x14 paragraph-end symbol with its CR-LF, and the cursor moving over the text's cells without
  * landing on the zero-width attribute symbols, as the original's does. The display is monospaced
  * over the default font's cells, as the original's is over its own font's; the TrueType proportional
  * type comes with its own increment.
+ *
+ * This commit adds the selection: F5 begins it at the cursor and F6 fixes it, including the
+ * character at the end cursor as the original's does; a drag from a plain click selects, a
+ * Shift+Click begins or ends it, and the far-left column selects whole lines, as the original's
+ * Short Cuts have it. A plain click, Escape or typing de-selects — the original's F10 belongs to
+ * the host's application menu (D418), so Escape takes its place. Edit's Move, Copy and Delete light
+ * up only with a selection, as the original's tutorial documents.
  */
 
 #include "write.h"
@@ -70,9 +77,12 @@ typedef struct
 /* The original's shortcut keys, as the BIOS key words DOS64 gives them. */
 #define WT_KEY_F1        0x3B00
 #define WT_KEY_F2        0x3C00
+#define WT_KEY_F5        0x3F00
+#define WT_KEY_F6        0x4000
 #define WT_KEY_F7        0x4100
 #define WT_KEY_F8        0x4200
 #define WT_KEY_F9        0x4300
+#define WT_KEY_ESC       0x011B
 #define WT_KEY_SHIFT_F7  0x5A00
 #define WT_KEY_SHIFT_F9  0x5C00
 #define WT_KEY_SHIFT_F10 0x5D00
@@ -179,6 +189,7 @@ static sap_object  menu_objects[WT_MENU_OBJECTS];
 static int         menu_used;
 static sap_object  menu_root;
 static sap_object *graphics_item, *autoreformat_item, *insert_mode_item, *ruler_item;
+static sap_object *move_item, *copy_item, *delete_item;
 
 static sap_object *new_object(void)
 {
@@ -245,6 +256,9 @@ static void build_menu(sap_handle *h)
                     case WT_CMD_AUTORREFORMAT: autoreformat_item = o; break;
                     case WT_CMD_INSERT_MODE:   insert_mode_item   = o; break;
                     case WT_CMD_RULER:         ruler_item         = o; break;
+                    case WT_CMD_MOVE:          move_item          = o; break;
+                    case WT_CMD_COPY:          copy_item          = o; break;
+                    case WT_CMD_DELETE:        delete_item        = o; break;
                     default: break;
                 }
             }
@@ -273,6 +287,10 @@ static int  dirty_lo = -1, dirty_hi = -1;
 
 static bool cursor_on = true;  /* the blinking cursor, toggled by the timer */
 static bool mouse_down;
+static bool drag_sel;          /* a drag selection is in progress */
+static size_t drag_anchor;     /* where the drag pressed */
+static bool drag_lines;        /* a far-left-column line selection is in progress */
+static int  drag_line0;        /* the line it pressed on */
 
 #define WT_TIMER_BLINK 1
 
@@ -387,8 +405,9 @@ static int cursor_line(void)
     return wt_doc_line_of(&doc, doc.cursor, &ln);
 }
 
-/** Draws one display line: its cells on the monospaced grid, the zero-width bytes invisible (the
- *  symbols themselves come with the attributes increment), and the cursor when it rests here. */
+/** Draws one cell's character with its attribute effects. */
+/** Draws one display line: its cells on the monospaced grid, the zero-width bytes invisible, the
+ *  selection inverted over its cells, and the cursor when it rests here. */
 static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 {
     wt_line ln;
@@ -418,6 +437,27 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
         }
 
         col++;
+    }
+
+    /* The selection, inverted over its cells. */
+    {
+        size_t ss, se;
+
+        if(wt_doc_selection(&doc, &ss, &se))
+        {
+            size_t a = ss > ln.start ? ss : ln.start;
+            size_t b = se < ln.end ? se : ln.end;
+
+            if(a < b)
+            {
+                int c0 = wt_doc_col_of(&doc, &ln, a);
+                int c1 = wt_doc_col_of(&doc, &ln, b);
+
+                if(c1 > c0)
+                    sap_draw_invert(h, the_screen,
+                                    (sap_rect){area.x + c0 * cell_w, y, (c1 - c0) * cell_w, line_h});
+            }
+        }
     }
 
     if(cursor_on && idx == cursor_line())
@@ -534,12 +574,23 @@ static void ensure_visible(sap_handle *h)
     }
 }
 
-/** After the cursor moved or the text changed: keep it visible, repair the lines touched. */
+/** After the cursor moved or the text changed: keep it visible, repair the lines touched. A live
+ *  selection follows the cursor and a fixed one can span many lines, so either way the whole text
+ *  is repaired when there is one. */
 static void cursor_moved(sap_handle *h, int old_line)
 {
+    size_t s, e;
+
     ensure_visible(h);
-    mark_line(old_line);
-    mark_line(cursor_line());
+
+    if(wt_doc_selection(&doc, &s, &e))
+        mark_full();
+    else
+    {
+        mark_line(old_line);
+        mark_line(cursor_line());
+    }
+
     sync_scrollbar(h);
 }
 
@@ -580,6 +631,18 @@ static void sync_toggle_texts(void)
     if(insert_mode_item)
         insert_mode_item->text = WT_STR(insert_mode_on ? WT_STR_MENU_INSERT_MODE_OFF : WT_STR_MENU_INSERT_MODE_ON);
     if(ruler_item) ruler_item->text = WT_STR(ruler_on ? WT_STR_MENU_HIDE_RULER : WT_STR_MENU_SHOW_RULER);
+}
+
+/** Edit's Move, Copy and Delete act on a selection, so the original dims them without one (its
+ *  tutorial says so); they light up when there is one. */
+static void sync_menu_states(void)
+{
+    size_t s, e;
+    bool   sel = wt_doc_selection(&doc, &s, &e);
+    sap_object *items[] = {move_item, copy_item, delete_item};
+
+    for(unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
+        if(items[i]) items[i]->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
 }
 
 /** Remembers the directory of a chosen path, as the selector's next starting point. */
@@ -719,6 +782,27 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
     switch(e->key)
     {
+        case WT_KEY_F5: /* begin the selection at the cursor; it follows until F6 */
+            wt_doc_sel_begin(&doc);
+            mark_full();
+            break;
+
+        case WT_KEY_F6: /* fix the selection, including the character at the cursor */
+            wt_doc_sel_end(&doc);
+            mark_full();
+            break;
+
+        case WT_KEY_ESC:
+            /* De-select. The original's F10 belongs to the host's application menu (D418), so
+             * Escape takes its place; a plain click de-selects too, as the original's tutorial
+             * has it. */
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+            break;
+
         case 0x4B00: case 0x4BE0: wt_doc_left(&doc); break;  /* Left, and the grey Left */
         case 0x4D00: case 0x4DE0: wt_doc_right(&doc); break;
         case 0x4800: case 0x48E0: wt_doc_up(&doc); break;
@@ -737,19 +821,35 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             break;
         }
 
-        case 0x0E08: wt_doc_backspace(&doc); break; /* Backspace */
-        case 0x5300: case 0x53E0: wt_doc_delete(&doc); break; /* Delete, and the grey Delete */
-        case 0x1C0D: case 0xE00D: wt_enter(); break; /* Enter, and the keypad Enter */
+        case 0x0E08: /* Backspace */
+        case 0x5300: case 0x53E0: /* Delete, and the grey Delete */
+        case 0x1C0D: case 0xE00D: /* Enter, and the keypad Enter */
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+            if(e->key == 0x0E08) wt_doc_backspace(&doc);
+            else if(e->key == 0x1C0D || e->key == 0xE00D) wt_enter();
+            else wt_doc_delete(&doc);
+            break;
 
         default:
         {
             unsigned low = e->key & 0xFF;
 
             /* A typing key: its ASCII (or CP437) byte. The grey keys carry 0xE0 in the low byte and
-             * Ctrl+Backspace 0x7F; neither types. */
+             * Ctrl+Backspace 0x7F; neither types. Typing de-selects first. */
             if(low >= 0x20 && low != 0x7F && low != 0xE0)
             {
                 uint8_t b = (uint8_t)low;
+
+                if(doc.sel_anchor != WT_SEL_NONE)
+                {
+                    wt_doc_sel_clear(&doc);
+                    mark_full();
+                }
+
                 wt_doc_insert(&doc, &b, 1);
             }
             else handled = false;
@@ -776,6 +876,7 @@ int app_main(const sap_host_api *api)
     build_menu(h);
     sap_menu_bar_set(h, &menu_root);
     sync_toggle_texts();
+    sync_menu_states();
 
     the_screen = sap_draw_screen(h);
 
@@ -818,22 +919,86 @@ int app_main(const sap_host_api *api)
             case SAP_EVENT_MOUSE:
             {
                 bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                sap_rect area = text_area(h);
+                sap_rect content = content_rect(h);
+                int rows = visible_rows(h);
+                bool in_window = e.window == doc_win;
+                bool in_rows = e.y >= area.y && e.y < area.y + rows * line_h;
+                bool in_text = in_window && in_rows && e.x >= area.x - cell_w;
+                bool in_strip = in_window && in_rows && e.x >= content.x && e.x < area.x;
 
-                if(down && !mouse_down && e.window == doc_win)
+                if(down && !mouse_down)
                 {
-                    sap_rect area = text_area(h);
-
-                    if(e.x >= area.x - cell_w && e.y >= area.y && e.y < area.y + visible_rows(h) * line_h)
+                    if(in_strip)
                     {
-                        int old_line = cursor_line();
-                        int idx      = doc.top + (e.y - area.y) / line_h;
-                        int col      = (e.x - area.x) / cell_w;
+                        /* The far-left column selects whole lines, as the original's Short Cuts
+                         * have it. */
+                        drag_lines = true;
+                        drag_line0 = doc.top + (e.y - area.y) / line_h;
+                        wt_doc_sel_lines(&doc, drag_line0, drag_line0);
+                        mark_full();
+                    }
+                    else if(in_text)
+                    {
+                        int idx = doc.top + (e.y - area.y) / line_h;
+                        int col = (e.x - area.x) / cell_w;
 
                         if(col < 0) col = 0;
 
-                        wt_doc_click(&doc, idx, col);
-                        cursor_moved(h, old_line);
+                        if(e.modifiers & SAP_MOD_SHIFT)
+                        {
+                            /* Shift+click begins or ends the selection, as the original's Short
+                             * Cuts have it. */
+                            size_t s, e2;
+
+                            wt_doc_click(&doc, idx, col);
+
+                            if(wt_doc_selection(&doc, &s, &e2)) wt_doc_sel_fix(&doc);
+                            else wt_doc_sel_begin(&doc);
+                        }
+                        else
+                        {
+                            /* A plain click de-selects and moves the cursor; dragging from it
+                             * selects. */
+                            wt_doc_sel_clear(&doc);
+                            wt_doc_click(&doc, idx, col);
+                            drag_sel   = true;
+                            drag_anchor = doc.cursor;
+                        }
+
+                        mark_full();
                     }
+                }
+                else if(down && mouse_down)
+                {
+                    if(drag_lines && in_window && in_rows)
+                    {
+                        int idx = doc.top + (e.y - area.y) / line_h;
+                        wt_doc_sel_lines(&doc, drag_line0, idx);
+                        mark_full();
+                    }
+                    else if(drag_sel && in_window)
+                    {
+                        int idx = doc.top + (e.y - area.y) / line_h;
+                        int col = (e.x - area.x) / cell_w;
+
+                        if(idx < 0) idx = 0;
+                        if(col < 0) col = 0;
+
+                        wt_doc_click(&doc, idx, col);
+
+                        if(doc.cursor != drag_anchor) wt_doc_sel_begin_at(&doc, drag_anchor);
+
+                        mark_full();
+                    }
+                }
+                else if(!down && mouse_down)
+                {
+                    if(drag_sel && doc.cursor != drag_anchor) wt_doc_sel_fix(&doc);
+
+                    drag_sel   = false;
+                    drag_lines = false;
+                    mark_full();
                 }
 
                 mouse_down = down;
@@ -874,6 +1039,8 @@ int app_main(const sap_host_api *api)
 
             default: break;
         }
+
+        sync_menu_states();
     }
 
     sap_event_timer(h, WT_TIMER_BLINK, 0);

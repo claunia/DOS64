@@ -60,7 +60,12 @@ extern "C"
         size_t   cursor;  /* byte offset, always at a cluster boundary or a line end */
         char     path[128]; /* the file it was loaded from; "" while untitled */
         int      top;     /* the first visible display line */
+        size_t   sel_anchor; /* WT_SEL_NONE when there is no selection */
+        bool     sel_fixed;  /* the selection no longer follows the cursor */
+        size_t   sel_start, sel_end; /* the fixed selection's range */
     } wt_doc;
+
+    #define WT_SEL_NONE ((size_t)-1)
 
     void wt_doc_init(wt_doc *d);
     void wt_doc_free(wt_doc *d);
@@ -114,6 +119,31 @@ extern "C"
     /** Delete: at a line's end, joins the next line up by dropping the break; elsewhere deletes the
      *  cluster at the cursor. */
     void wt_doc_delete(wt_doc *d);
+
+    /* ----- The selection. Live, it is the range between the anchor and the cursor; fixed, it is
+     *  sel_start..sel_end and no longer follows the cursor. */
+
+    /** The selection's half-open range; false when there is none or it is empty. */
+    bool wt_doc_selection(const wt_doc *d, size_t *start, size_t *end);
+
+    /** F5: begin the selection at the cursor; it follows the cursor until fixed. */
+    void wt_doc_sel_begin(wt_doc *d);
+
+    /** Begin the selection at an explicit offset (a drag's start). */
+    void wt_doc_sel_begin_at(wt_doc *d, size_t off);
+
+    /** F6: fix the selection, including the character at the end cursor, as the original's does. */
+    void wt_doc_sel_end(wt_doc *d);
+
+    /** Fix the live range as it is (a drag's release, a shift+click). */
+    void wt_doc_sel_fix(wt_doc *d);
+
+    /** Select whole lines, from the first line's start to the last line's end (the far-left column). */
+    void wt_doc_sel_lines(wt_doc *d, int first_line, int last_line);
+
+    /** De-select (Escape, a plain click, typing). */
+    void wt_doc_sel_clear(wt_doc *d);
+
 
 #ifdef __cplusplus
 }

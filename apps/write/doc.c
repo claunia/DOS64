@@ -32,6 +32,7 @@
 void wt_doc_init(wt_doc *d)
 {
     memset(d, 0, sizeof(*d));
+    d->sel_anchor = WT_SEL_NONE;
 }
 
 void wt_doc_free(wt_doc *d)
@@ -104,6 +105,7 @@ bool wt_doc_load(wt_doc *d, const char *path)
 
     d->cursor = 0;
     d->top    = 0;
+    wt_doc_sel_clear(d);
     return true;
 }
 
@@ -113,6 +115,7 @@ void wt_doc_clear(wt_doc *d)
     d->cursor = 0;
     d->top    = 0;
     d->path[0] = '\0';
+    wt_doc_sel_clear(d);
 }
 
 /* ----- Display lines. A break is CR-LF, or a lone CR or LF. */
@@ -510,4 +513,119 @@ void wt_doc_delete(wt_doc *d)
 
     wt_doc_remove(d, d->cursor, q);
     wt_normalize(d);
+}
+/* ----- The selection. ----- */
+
+bool wt_doc_selection(const wt_doc *d, size_t *start, size_t *end)
+{
+    size_t s, e;
+
+    if(d->sel_anchor == WT_SEL_NONE) return false;
+
+    if(d->sel_fixed)
+    {
+        s = d->sel_start;
+        e = d->sel_end;
+    }
+    else if(d->sel_anchor < d->cursor)
+    {
+        s = d->sel_anchor;
+        e = d->cursor;
+    }
+    else
+    {
+        s = d->cursor;
+        e = d->sel_anchor;
+    }
+
+    if(s > d->len) s = d->len;
+    if(e > d->len) e = d->len;
+    if(s >= e) return false;
+
+    *start = s;
+    *end   = e;
+    return true;
+}
+
+void wt_doc_sel_begin(wt_doc *d)
+{
+    d->sel_anchor = d->cursor;
+    d->sel_fixed  = false;
+}
+
+void wt_doc_sel_begin_at(wt_doc *d, size_t off)
+{
+    d->sel_anchor = off > d->len ? d->len : off;
+    d->sel_fixed  = false;
+}
+
+void wt_doc_sel_end(wt_doc *d)
+{
+    size_t s, e;
+
+    if(d->sel_anchor == WT_SEL_NONE || d->sel_fixed) return;
+
+    /* The live range, then — when the cursor is its far end — the character at the cursor, which
+     * the original's F6 includes. */
+    if(!wt_doc_selection(d, &s, &e))
+    {
+        s = d->sel_anchor < d->cursor ? d->sel_anchor : d->cursor;
+        e = d->sel_anchor < d->cursor ? d->cursor : d->sel_anchor;
+    }
+
+    if(d->cursor > d->sel_anchor)
+    {
+        wt_line ln;
+        size_t  after;
+
+        wt_doc_line_of(d, d->cursor, &ln);
+        after = wt_slot_after(d, &ln, d->cursor);
+        if(after > e) e = after;
+    }
+
+    d->sel_start = s;
+    d->sel_end   = e;
+    d->sel_fixed = true;
+}
+
+void wt_doc_sel_fix(wt_doc *d)
+{
+    size_t s, e;
+
+    if(d->sel_anchor == WT_SEL_NONE || d->sel_fixed) return;
+
+    if(!wt_doc_selection(d, &s, &e))
+    {
+        wt_doc_sel_clear(d); /* an empty range is a click, not a selection */
+        return;
+    }
+
+    d->sel_start = s;
+    d->sel_end   = e;
+    d->sel_fixed = true;
+}
+
+void wt_doc_sel_lines(wt_doc *d, int first_line, int last_line)
+{
+    wt_line a, b;
+
+    if(first_line > last_line)
+    {
+        int t = first_line;
+        first_line = last_line;
+        last_line  = t;
+    }
+
+    if(!wt_doc_line_at(d, first_line, &a) || !wt_doc_line_at(d, last_line, &b)) return;
+
+    d->sel_start  = a.start;
+    d->sel_end    = b.end;
+    d->sel_fixed  = true;
+    d->sel_anchor = d->sel_start;
+}
+
+void wt_doc_sel_clear(wt_doc *d)
+{
+    d->sel_anchor = WT_SEL_NONE;
+    d->sel_fixed  = false;
 }
