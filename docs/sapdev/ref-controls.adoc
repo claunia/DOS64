@@ -71,8 +71,8 @@ The `sap_dialog_run` function shows the dialog whose root is `tree` and works it
 that has `SAP_OBJ_FLAG_EXIT`, or presses kbd:[Esc]. The root's `w` and `h` are the room its children are laid out in
 and its `text` the title; the host frames it and centres it on the screen.
 
-While the dialog runs, the host edits the `sap_field` of each field and the `sap_list` of each list, and changes the
-`state` of the check boxes and round buttons. The program reads them when the function returns.
+While the dialog runs, the host edits the `sap_field` of each field, the `sap_list` of each list and the `sap_combo`
+of each combo box, and changes the `state` of the check boxes and round buttons. The program reads them when the function returns.
 --
 
 Returns::

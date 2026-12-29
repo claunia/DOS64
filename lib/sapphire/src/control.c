@@ -189,6 +189,224 @@ bool sap_field_key(sap_field *f, uint16_t key, unsigned shift)
     return false;
 }
 
+/* ----- Combo boxes (D490). */
+
+const char *sap_combo_line(const char *text, int index, size_t *length)
+{
+    if(length) *length = 0;
+
+    if(!text || index < 0) return NULL;
+
+    const char *p = text;
+
+    for(int line = 0;; line++)
+    {
+        const char *nl = p;
+
+        while(*nl && *nl != '\n') nl++;
+
+        if(line == index)
+        {
+            if(length) *length = (size_t)(nl - p);
+            return p;
+        }
+
+        if(!*nl) return NULL;
+
+        p = nl + 1;
+    }
+}
+
+int sap_combo_find(const char *text, const char *line)
+{
+    if(!text || !line) return -1;
+
+    size_t      want = strlen(line), n;
+    const char *p;
+
+    for(int i = 0; (p = sap_combo_line(text, i, &n)) != NULL; i++)
+        if(n == want && memcmp(p, line, n) == 0) return i;
+
+    return -1;
+}
+
+bool sap_combo_select(sap_combo *c, const char *text, int index, bool editable)
+{
+    size_t      n;
+    const char *line = sap_combo_line(text, index, &n);
+
+    if(!c || !line) return false;
+
+    bool changed = c->selected != index;
+
+    c->selected = index;
+
+    if(editable)
+    {
+        /* The field takes what fits of the line, as sap_field_set() does. */
+        int max = c->field.max > 0 && c->field.max < (int)sizeof(c->field.text) ? c->field.max
+                                                                                : (int)sizeof(c->field.text) - 1;
+
+        if(n > (size_t)max) n = (size_t)max;
+
+        if((size_t)c->field.length != n || memcmp(c->field.text, line, n) != 0) changed = true;
+
+        memcpy(c->field.text, line, n);
+        c->field.text[n] = 0;
+        c->field.max     = max;
+        c->field.length  = (int)n;
+        c->field.cursor  = (int)n;
+    }
+
+    return changed;
+}
+
+/* A letter without its case, for the letters of ASCII. */
+static unsigned combo_fold(unsigned ch) { return ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch; }
+
+bool sap_combo_key(sap_combo *c, const char *text, bool editable, uint16_t key, unsigned shift)
+{
+    if(!c) return false;
+
+    int lines = sap_list_line_count(text);
+
+    switch(key)
+    {
+        case 0x4800: /* Up. */
+            if(c->selected > 0) sap_combo_select(c, text, c->selected - 1, editable);
+            return true;
+
+        case 0x5000: /* Down: from no line, the first. */
+            if(c->selected < lines - 1) sap_combo_select(c, text, c->selected < 0 ? 0 : c->selected + 1, editable);
+            return true;
+    }
+
+    if(editable)
+    {
+        /* The field has the rest, Home and End among them; the chosen line is the one its text is. */
+        if(c->field.max <= 0 || c->field.max >= (int)sizeof(c->field.text))
+            c->field.max = (int)sizeof(c->field.text) - 1;
+
+        if(!sap_field_key(&c->field, key, shift)) return false;
+
+        c->selected = sap_combo_find(text, c->field.text);
+        return true;
+    }
+
+    switch(key)
+    {
+        case 0x4700: /* Home. */
+            if(lines > 0) sap_combo_select(c, text, 0, false);
+            return true;
+
+        case 0x4F00: /* End. */
+            if(lines > 0) sap_combo_select(c, text, lines - 1, false);
+            return true;
+    }
+
+    /* A letter goes to the next line that starts with it, round from the chosen one. */
+    unsigned ch = key & 0xFF;
+
+    if(ch > 32 && ch < 127 && lines > 0)
+    {
+        for(int i = 1; i <= lines; i++)
+        {
+            int         at = ((c->selected < 0 ? -1 : c->selected) + i) % lines;
+            size_t      n;
+            const char *line = sap_combo_line(text, at, &n);
+
+            if(line && n > 0 && combo_fold((unsigned char)line[0]) == combo_fold(ch))
+            {
+                sap_combo_select(c, text, at, false);
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+int sap_combo_visible(const sap_combo *c, int lines)
+{
+    int rows = c && c->rows > 0 ? c->rows : SAP_COMBO_ROWS;
+
+    if(lines < rows) rows = lines;
+
+    return rows < 1 ? 1 : rows;
+}
+
+sap_rect sap_combo_drop_rect(sap_rect control, int visible, int line_h, int screen_h)
+{
+    int h = visible * (line_h > 0 ? line_h : 1) + 4;
+
+    /* Under the control, their outlines one over the other; above it when the screen ends first and
+     * there is the room. */
+    int y = control.y + control.h - 1;
+
+    if(y + h > screen_h && control.y + 1 - h >= 0) y = control.y + 1 - h;
+
+    return (sap_rect){control.x, y, control.w, h};
+}
+
+sap_rect sap_combo_drop_bar(sap_rect r, int lines, int line_h)
+{
+    int visible = (r.h - 4) / (line_h > 0 ? line_h : 1);
+
+    if(lines <= visible) return (sap_rect){0, 0, 0, 0};
+
+    return (sap_rect){r.x + r.w - 1 - SAP_LIST_SCROLL_W, r.y + 1, SAP_LIST_SCROLL_W, r.h - 2};
+}
+
+void sap_combo_drop_draw(sap_surface *s, const sap_font *font, const sap_theme *theme, sap_rect r,
+                         const char *text, int top, int highlighted)
+{
+    int      line_h  = font->height > 0 ? font->height : 1;
+    int      lines   = sap_list_line_count(text);
+    int      visible = (r.h - 4) / line_h;
+    sap_rect bar     = sap_combo_drop_bar(r, lines, line_h);
+    int      text_w  = r.w - 4 - bar.w;
+
+    sap_draw_fill(s, r, theme->paper);
+    sap_draw_frame(s, r, 1, theme->text);
+
+    if(highlighted >= top && highlighted < top + visible)
+        sap_draw_pattern_fill(s, (sap_rect){r.x + 2, r.y + 2 + (highlighted - top) * line_h, text_w, line_h},
+                              &theme->title_pattern, theme->title_fg, theme->title_bg);
+
+    sap_rect save = s->clip;
+
+    sap_surface_clip(s, sap_rect_intersect((sap_rect){r.x + 2, r.y + 2, text_w, r.h - 4}, save));
+
+    for(int i = 0; i < visible; i++)
+    {
+        size_t      n;
+        const char *line = sap_combo_line(text, top + i, &n);
+
+        if(!line) break;
+
+        sap_draw_text(s, font, r.x + 4, r.y + 2 + i * line_h, line, n, theme->text, (sap_colour){0, 0, 0, 0});
+    }
+
+    s->clip = save;
+
+    if(bar.w > 0) sap_draw_vscrollbar(s, bar, theme, (sap_scroll){lines, visible, top});
+}
+
+int sap_combo_drop_at(sap_rect r, int lines, int top, int line_h, int x, int y)
+{
+    if(line_h <= 0) line_h = 1;
+
+    sap_rect bar = sap_combo_drop_bar(r, lines, line_h);
+
+    if(x < r.x + 1 || x >= r.x + r.w - 1 - bar.w || y < r.y + 2 || y >= r.y + r.h - 2) return -1;
+
+    int line = top + (y - r.y - 2) / line_h;
+
+    return line < lines ? line : -1;
+}
+
 /* ----- Tree walking: draw. */
 
 /** A dotted rectangle, as ViewMAX 2 draws around the focused control's label (D424). */
@@ -568,6 +786,69 @@ static void object_draw(sap_surface *s, const sap_font *font, const sap_theme *t
 
                 sap_draw_vscrollbar(s, bar, theme, (sap_scroll){lines, visible, top});
             }
+            break;
+        }
+
+        case SAP_OBJ_COMBO:
+        {
+            /* A combo box (D490): a well with the chosen line, or the text typed in an editable one, and at
+             * its right a button with an arrow that drops the list. The well and the button share the
+             * column of outline between them. */
+            int      bw   = obj->w > SAP_COMBO_BUTTON_W * 2 ? SAP_COMBO_BUTTON_W : obj->w / 2;
+            sap_rect well = {ax, ay, obj->w - bw + 1, obj->h};
+            sap_rect btn  = {ax + obj->w - bw, ay, bw, obj->h};
+
+            bool       dimmed = (obj->state & SAP_OBJ_STATE_DISABLED) != 0;
+            sap_colour ink    = dimmed ? theme->shadow : theme->text;
+
+            sap_draw_box3d(s, well, theme, 1, SAP_BOX_SUNKEN | SAP_BOX_PAPER);
+            sap_draw_box3d(s, btn, theme, 1, 0);
+
+            /* The arrow: four rows, seven pixels to one, pointing down. */
+            for(int i = 0; i < 4; i++)
+                sap_draw_hline(s, btn.x + (btn.w - 7) / 2 + i, btn.y + (btn.h - 4) / 2 + i, 7 - 2 * i, ink);
+
+            if(obj->value)
+            {
+                const sap_combo *c = (const sap_combo *)obj->value;
+
+                const char *shown;
+                size_t      n;
+
+                if(obj->flags & SAP_OBJ_FLAG_EDITABLE)
+                {
+                    shown = c->field.text;
+                    n     = (size_t)c->field.length;
+                }
+                else
+                    shown = sap_combo_line(obj->text, c->selected, &n);
+
+                int cy = ay + (obj->h - font->height) / 2;
+                if(cy < ay + 1) cy = ay + 1;
+
+                sap_rect save = s->clip;
+
+                sap_surface_clip(s, sap_rect_intersect((sap_rect){well.x + 2, well.y + 2, well.w - 4, well.h - 4},
+                                                       save));
+
+                if(shown) sap_draw_text(s, font, ax + 3, cy, shown, n, ink, (sap_colour){0, 0, 0, 0});
+
+                /* The focus: an editable one's cursor, as a field's; another's dotted ring, as a check
+                 * box's label has (D424). */
+                if((obj->state & SAP_OBJ_STATE_FOCUSED) && (obj->flags & SAP_OBJ_FLAG_EDITABLE))
+                {
+                    int cx     = 0;
+                    int cursor = c->field.cursor < (int)n ? c->field.cursor : (int)n;
+
+                    sap_font_measure(font, shown, (size_t)cursor, &cx, NULL);
+                    sap_draw_vline(s, ax + 3 + cx, cy, font->height, theme->text);
+                }
+
+                s->clip = save;
+            }
+
+            if((obj->state & SAP_OBJ_STATE_FOCUSED) && !(obj->flags & SAP_OBJ_FLAG_EDITABLE))
+                focus_rect(s, well.x + 2, well.y + 2, well.w - 4, well.h - 4, theme->text);
             break;
         }
 

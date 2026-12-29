@@ -234,6 +234,10 @@ kbd:[Ctrl+Backspace] empties the field.
 |Round button |One of several choices of which only one can be taken. Click the one you want: the one chosen before
 is given up.
 |List |Lines to choose from. Click a line to select it. A list too long to show whole has a scroll bar.
+|Combo box |A box that shows one choice, with a button with an arrow at its right. Click it to drop the list of the
+other choices, then click the one you want; click elsewhere to close the list and keep the choice you had. In some
+combo boxes you can also type a choice that is not in the list, as in a field: click the button with the arrow to
+drop their list.
 |Tab |Some dialogs have several pages, with a row of tabs at the top. Click a tab to see its page.
 |Button |Does something at once. Most dialogs have `OK`, which takes what you set and closes the dialog, and
 `Cancel`, which closes it and changes nothing. A `?` button shows the dialog's help.
@@ -249,6 +253,8 @@ These keys work in a dialog:
 |kbd:[Shift+Tab] or kbd:[Up] |Goes to the item before.
 |kbd:[Left] or kbd:[Right] |Goes to the item before, or to the next one.
 |kbd:[Space] |Checks a box or clears it, chooses a round button, shows a tab's page, or presses the button you are on.
+|kbd:[F4] or kbd:[Alt+Down] |Drops the list of the combo box you are on. kbd:[Up] and kbd:[Down] then go from line to
+line, kbd:[Enter] takes the line you are on, and kbd:[Esc] closes the list.
 |kbd:[Alt] with a letter |Goes to the item that has that letter underlined, and presses it if it is a button.
 |kbd:[Enter] |Presses the button that has the thicker border, most often `OK`.
 |kbd:[Esc] |Leaves the dialog and changes nothing.

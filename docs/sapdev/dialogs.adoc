@@ -97,6 +97,8 @@ The first object of a dialog is its root, a box. Its `w` and `h` are the room th
 |`SAP_OBJ_CHECK` |A check box, on or off.
 |`SAP_OBJ_RADIO` |A round button, one of a group of which one is chosen.
 |`SAP_OBJ_LIST` |A list of lines, one of which is selected. Its `value` points to a `sap_list`.
+|`SAP_OBJ_COMBO` |A combo box: one line shown, and a button that drops the list of the others. Its `value` points
+to a `sap_combo`.
 |`SAP_OBJ_FRAME` |A frame around other controls, with its label on its top line.
 |===
 
@@ -111,7 +113,7 @@ The first object of a dialog is its root, a box. Its `w` and `h` are the room th
 |`SAP_OBJ_FLAG_SELECTABLE` |The user can go to it and choose it.
 |`SAP_OBJ_FLAG_DEFAULT` |The button kbd:[Enter] presses, drawn with a thicker border.
 |`SAP_OBJ_FLAG_EXIT` |Choosing it ends the dialog.
-|`SAP_OBJ_FLAG_EDITABLE` |Its text can be typed.
+|`SAP_OBJ_FLAG_EDITABLE` |Its text can be typed. A combo box with it takes a text that is none of its lines.
 |`SAP_OBJ_FLAG_RADIO_GROUP` |The first round button of a group. The group runs to the next one with the flag.
 |`SAP_OBJ_FLAG_HIDDEN` |Not shown.
 |`SAP_OBJ_FLAG_FOCUS_FIRST` |The control the dialog starts on.
@@ -206,6 +208,49 @@ box has a scroll bar, which the host works.
 A list can draw its lines itself, an icon beside each for instance: `paint` is then a function of the program's
 that the host calls for each line shown, with the line's rectangle on the screen, and `line_h` the height of a
 line.
+
+==== Combo Boxes
+
+A combo box takes the room of a field and offers as many lines as a list. It shows the chosen line, with a button
+at its right; the button drops the list of its lines under the box, over the dialog and whatever is around it, and
+the list goes away when a line is chosen. Its lines are its `text`, separated by `\n`, and it keeps what is chosen
+in a `sap_combo` of the program's, to which its `value` points:
+
+[source,c]
+----
+static sap_combo size = {.selected = 1};
+
+size_object->text  = "Small\nMedium\nLarge";
+size_object->value = (uintptr_t)&size;
+...
+if(sap_dialog_run(sap, root) == 1) chosen = size.selected;
+----
+
+`selected` is the chosen line, from 0, or -1 for none. `rows` is the most lines the dropped list shows at once,
+eight when it is 0; a list with more has a scroll bar. Give the box the height of a field: the dropped list is
+the host's, and needs no room in the dialog.
+
+With `SAP_OBJ_FLAG_EDITABLE` the user may also type a text that is none of the lines, as in a field. The text is
+in the `sap_combo`'s `field`, a `sap_field`, to which a chosen line is copied; `selected` is the line the text is,
+and -1 while it is none. To start the box with a text, put it in the field as for a field, and set `max` to the
+longest text it takes:
+
+[source,c]
+----
+static sap_combo face = {.selected = -1, .field = {.max = 31}};
+
+snprintf(face.field.text, sizeof(face.field.text), "%s", name);
+face.field.length = face.field.cursor = (int)strlen(face.field.text);
+...
+if(sap_dialog_run(sap, root) == 1) use_typeface(face.field.text);
+----
+
+The user drops the list by clicking the box, or its button when the box is typed in, or with kbd:[F4] or
+kbd:[Alt+Down], and kbd:[Space] when it is not typed in. In the dropped list, the pointer marks the line it is
+over and a click chooses it; kbd:[Up], kbd:[Down], kbd:[Page Up], kbd:[Page Down], kbd:[Home] and kbd:[End] move
+the mark, kbd:[Enter] chooses the marked line, and kbd:[Esc] or a click elsewhere closes the list with nothing
+changed. Without dropping it, kbd:[Up] and kbd:[Down] choose the line before and the next one, and in a box that
+is not typed in a letter goes to the next line that starts with it.
 
 ==== Tabs
 

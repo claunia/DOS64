@@ -45,7 +45,8 @@ extern "C"
         SAP_OBJ_ICON,    ///< An icon from the .icon section; value is its number.
         SAP_OBJ_IMAGE,   ///< An image from the .rsrc section; value is its number.
         SAP_OBJ_FRAME,   ///< A frame round other objects, its text on its top line.
-        SAP_OBJ_USER     ///< The program's own drawing; the host sends SAP_EVENT_USER_DRAW.
+        SAP_OBJ_USER,    ///< The program's own drawing; the host sends SAP_EVENT_USER_DRAW.
+        SAP_OBJ_COMBO    ///< A combo box; text is its strings, separated by \n; value points to a sap_combo (D490).
     } sap_obj_kind;
 
     /** Object flags (D344). */
@@ -248,6 +249,58 @@ extern "C"
     {
         return lines > visible ? SAP_LIST_SCROLL_W : 0;
     }
+
+    /* ----- Combo boxes (host-side) (D490). */
+
+    /** A combo box's state. The object's text holds the lines to choose from, separated by \n. With
+     *  SAP_OBJ_FLAG_EDITABLE the user may also type a text that is none of them, in @p field. */
+    typedef struct
+    {
+        int       selected;  ///< The chosen line, or -1 for none: an editable one's text is no line.
+        int       rows;      ///< The most lines the dropped list shows at once, or 0 for SAP_COMBO_ROWS.
+        sap_field field;     ///< An editable combo box's text; the chosen line is copied here.
+    } sap_combo;
+
+    /** The width of a combo box's button, as a scroll bar's (D490). */
+#define SAP_COMBO_BUTTON_W 17
+
+    /** The lines a dropped list shows at once when the combo box does not say. */
+#define SAP_COMBO_ROWS 8
+
+    /** The @p index th line of @p text, its strings separated by \n, and its length in @p length; NULL
+     *  when there is none. */
+    const char *sap_combo_line(const char *text, int index, size_t *length);
+
+    /** The line of @p text that is @p line exactly, or -1. */
+    int sap_combo_find(const char *text, const char *line);
+
+    /** Chooses the @p index th line of @p text, and copies it to the field of an @p editable combo box.
+     *  Says whether anything changed. */
+    bool sap_combo_select(sap_combo *c, const char *text, int index, bool editable);
+
+    /** Gives a key to a closed combo box: Up, Down, Home and End choose a line; an @p editable one edits
+     *  its field with the rest, and the chosen line follows its text; another goes to the next line that
+     *  starts with the letter typed. Says whether the key was taken. */
+    bool sap_combo_key(sap_combo *c, const char *text, bool editable, uint16_t key, unsigned shift);
+
+    /** The lines a dropped list shows of @p lines: at most the combo box's rows, and one at least. */
+    int sap_combo_visible(const sap_combo *c, int lines);
+
+    /** Where the list of the combo box at @p control drops, in Sapphire pixels: under it and as wide,
+     *  @p visible lines of @p line_h high, or above it when the screen, @p screen_h high, ends first. */
+    sap_rect sap_combo_drop_rect(sap_rect control, int visible, int line_h, int screen_h);
+
+    /** Draws a dropped list in @p r: the lines of @p text from @p top, the @p highlighted one marked,
+     *  and a scroll bar when there are more than fit. */
+    void sap_combo_drop_draw(sap_surface *s, const sap_font *font, const sap_theme *theme, sap_rect r,
+                             const char *text, int top, int highlighted);
+
+    /** The line of a dropped list at @p x, @p y, or -1: outside it, on its scroll bar, or below its last
+     *  line. */
+    int sap_combo_drop_at(sap_rect r, int lines, int top, int line_h, int x, int y);
+
+    /** A dropped list's scroll bar, empty when its @p lines fit in @p r. */
+    sap_rect sap_combo_drop_bar(sap_rect r, int lines, int line_h);
 
     /* ----- Alert icons. */
 

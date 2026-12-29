@@ -92,6 +92,7 @@ BEGIN
     CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
     RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
     LIST <x>,<y>,<w>,<h>[,<flags>]
+    COMBO <x>,<y>,<w>,<h>[,<flags>]
     FRAME <x>,<y>,<w>,<h>,"<label>"
 END
 ----
@@ -113,6 +114,8 @@ field for the program, which finds it by it when a dialog has several. Put a `TE
 |`CHECK` |A check box. Its command names it for the program.
 |`RADIO` |A round button. The first of a group has `RADIO_GROUP`.
 |`LIST` |A list. The program gives it its lines.
+|`COMBO` |A combo box, as high as a field. The program gives it its lines. With `SELECTABLE\|EDITABLE` it can
+also be typed in.
 |`FRAME` |A frame with a label, drawn around the controls whose places are inside it.
 |===
 
@@ -131,8 +134,8 @@ field for the program, which finds it by it when a dialog has several. Put a `TE
 |`FOCUS_FIRST` |The control the dialog starts on.
 |===
 
-Without flags, a `FIELD` is `SELECTABLE|EDITABLE`, and a `BUTTON`, a `CHECK`, a `RADIO` and a `LIST` are
-`SELECTABLE`. Flags that are given replace these, so a button that ends the dialog is written
+Without flags, a `FIELD` is `SELECTABLE|EDITABLE`, and a `BUTTON`, a `CHECK`, a `RADIO`, a `LIST` and a `COMBO`
+are `SELECTABLE`. Flags that are given replace these, so a button that ends the dialog is written
 `SELECTABLE|EXIT`.
 
 The flags the script has no name for, such as the one that makes a button a tab, are set by the program on the

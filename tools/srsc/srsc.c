@@ -45,13 +45,15 @@
  *       CHECK <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       RADIO <x>,<y>,<w>,<h>,"<label>",<command>[,<flags>]
  *       LIST <x>,<y>,<w>,<h>[,<flags>]
+ *       COMBO <x>,<y>,<w>,<h>[,<flags>]
  *       FRAME <x>,<y>,<w>,<h>,"<label>"
  *   END
  *
  * <flags> is a '|'-separated list of SELECTABLE, DEFAULT, EXIT, EDITABLE, RADIO_GROUP, HIDDEN and
  * FOCUS_FIRST; without it the statement's default flags apply (FIELD: SELECTABLE|EDITABLE, the
- * buttons: SELECTABLE, LIST: SELECTABLE). TEXT's optional <value> identifies the object when the program
- * patches it. A LIST's lines and its sap_list are patched in by the program, as a FIELD's sap_field is.
+ * buttons: SELECTABLE, LIST and COMBO: SELECTABLE). TEXT's optional <value> identifies the object when the
+ * program patches it. A LIST's lines and its sap_list are patched in by the program, as a FIELD's sap_field is,
+ * and so are a COMBO's lines and its sap_combo; a COMBO with EDITABLE can be typed in (D490).
  * A FIELD's optional <label> is not drawn by the host; it identifies the field when the program looks
  * it up (several fields in one dialog are told apart by their labels).
  *
@@ -112,6 +114,7 @@ static const char *const restype_names[] = {
 #define OBJ_RADIO  5
 #define OBJ_LIST   6
 #define OBJ_FRAME  9
+#define OBJ_COMBO  11
 
 #define OBJ_FLAG_SELECTABLE   0x01
 #define OBJ_FLAG_DEFAULT      0x02
@@ -535,6 +538,14 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
         {
             p += 4;
             obj.kind = OBJ_LIST;
+            obj.flags = OBJ_FLAG_SELECTABLE;
+            ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h);
+        }
+        else if(strncmp(p, "COMBO", 5) == 0)
+        {
+            /* A combo box: its lines and its sap_combo are the program's to give, as a LIST's (D490). */
+            p += 5;
+            obj.kind = OBJ_COMBO;
             obj.flags = OBJ_FLAG_SELECTABLE;
             ok = parse_uint(&p, &x) && parse_uint(&p, &y) && parse_uint(&p, &w) && parse_uint(&p, &h);
         }

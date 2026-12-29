@@ -44,7 +44,8 @@ extern "C"
         SAP_OBJ_ICON,    ///< An icon from the .icon section; value is its number.
         SAP_OBJ_IMAGE,   ///< An image from the .rsrc section; value is its number.
         SAP_OBJ_FRAME,   ///< A frame round other objects, its text on its top line.
-        SAP_OBJ_USER     ///< The program's own drawing; the host sends SAP_EVENT_USER_DRAW.
+        SAP_OBJ_USER,    ///< The program's own drawing; the host sends SAP_EVENT_USER_DRAW.
+        SAP_OBJ_COMBO    ///< A combo box; text is its strings, separated by \n; value points to a sap_combo (D490).
     } sap_obj_kind;
 
     /** Object flags (D344). */
@@ -128,6 +129,20 @@ extern "C"
         void (*paint)(int x, int y, int w, int h, int line, void *data);
         void *paint_data;  ///< Passed to paint as its last argument.
     } sap_list;
+
+    /** A combo box's state, for SAP_OBJ_COMBO objects (D490). The program allocates one of these, initializes it,
+     *  and sets the object's value to point to it. The object's text holds the lines to choose from, separated by
+     *  \n. The host shows the chosen line with a button beside it, drops the list of the lines when the button is
+     *  pressed, and updates this in the program's memory (D403).
+     *
+     *  With SAP_OBJ_FLAG_EDITABLE the user may also type a text that is none of the lines: the text is then in
+     *  @p field, to which a chosen line is copied, and @p selected is -1 while it is no line. */
+    typedef struct
+    {
+        int       selected;  ///< The chosen line, from 0, or -1 for none.
+        int       rows;      ///< The most lines the dropped list shows at once, or 0 for eight.
+        sap_field field;     ///< An editable combo box's text; unused otherwise.
+    } sap_combo;
 
     /** Registers the program's menu bar with the host (D404). @p tree is the root of the program's menu tree, which
      *  the host reads in the program's memory and keeps until replaced or the program ends. The host draws the bar

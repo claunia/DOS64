@@ -3751,6 +3751,175 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     return from;
 }
 
+/** Where @p obj is in the dialog, in Sapphire pixels, as dialog_draw draws it: found from @p at, an object
+ *  whose parent's origin is @p ox, @p oy. */
+static bool dialog_object_origin(sap_object *at, const sap_object *obj, int ox, int oy, int *x, int *y)
+{
+    if(at == obj)
+    {
+        *x = ox + at->x;
+        *y = oy + at->y;
+        return true;
+    }
+
+    for(sap_object *c = at->child; c; c = c->next)
+        if(dialog_object_origin(c, obj, ox + at->x, oy + at->y, x, y)) return true;
+
+    return false;
+}
+
+/** The rectangle of @p obj, a control of the dialog @p tree, in Sapphire pixels; empty when it is not in it. */
+static sap_rect dialog_object_rect(host_program *p, sap_object *tree, const sap_object *obj)
+{
+    dialog_layout lay = dialog_lay_out(p, tree);
+    int           x, y;
+
+    for(sap_object *c = tree->child; c; c = c->next)
+        if(dialog_object_origin(c, obj, lay.ox, lay.oy + (dialog_in_row(&lay, c) ? lay.row_dy : 0), &x, &y))
+            return (sap_rect){x, y, obj->w, obj->h};
+
+    return (sap_rect){0, 0, 0, 0};
+}
+
+/** Whether a key drops a combo box's list (D490): F4, Alt+Down, and Space when the box is not typed in. */
+static bool combo_drop_key(const sap_object *obj, const sap_event *e)
+{
+    if(e->key == 0x3E00) return true;
+    if((e->modifiers & SAP_MOD_ALT) && (e->key == 0xA000 || e->key == 0x5000)) return true;
+
+    return e->key == 0x3920 && !(obj->flags & SAP_OBJ_FLAG_EDITABLE);
+}
+
+/** Drops the list of the combo box @p obj, at @p control on the screen, and works it until a line is chosen
+ *  or it is closed (D490). The list is the host's, over the dialog and whatever is around it: what it covers
+ *  is saved and put back, as under a pull-down menu. The pointer marks the line it is over and chooses it
+ *  when the button comes up there, so a press on the box, a drag and a release choose as two clicks do; a
+ *  press outside the list closes it and is not the dialog's. Up, Down, Page Up, Page Down, Home and End move
+ *  the mark, Enter chooses the marked line, and Esc, Tab, F4 and Alt+Up close the list with nothing chosen. */
+static void dialog_combo_drop(host_program *p, sap_object *obj, sap_rect control)
+{
+    sap_combo *c = (sap_combo *)obj->value;
+
+    if(!c || !obj->text || control.w <= 0) return;
+
+    bool editable = (obj->flags & SAP_OBJ_FLAG_EDITABLE) != 0;
+    int  scale    = p->screen.scale > 1 ? p->screen.scale : 1;
+    int  line_h   = p->default_font.height > 0 ? p->default_font.height : 1;
+    int  lines    = sap_list_line_count(obj->text);
+    int  visible  = sap_combo_visible(c, lines);
+    int  last     = lines > visible ? lines - visible : 0;
+
+    sap_rect r   = sap_combo_drop_rect(control, visible, line_h, p->screen_height / scale);
+    sap_rect bar = sap_combo_drop_bar(r, lines, line_h);
+
+    /* Opens with the chosen line marked and in sight. */
+    int mark = c->selected >= 0 && c->selected < lines ? c->selected : -1;
+    int top  = mark >= visible ? mark - visible + 1 : 0;
+
+    void *save = host_draw_save(p, r.x, r.y, r.w, r.h);
+
+    sap_rect   display = to_display_rect(p, r);
+    dos64_rect area    = {(uint16_t)display.y, (uint16_t)display.x, (uint16_t)(display.y + display.h - 1),
+                          (uint16_t)(display.x + display.w - 1)};
+
+    bool open     = true;
+    bool redraw   = true;
+    bool was_down = p->win_was_down;
+
+    while(open)
+    {
+        if(redraw)
+        {
+            sap_combo_drop_draw(canvas(p), &p->default_font, &p->theme, r, obj->text, top, mark);
+            present(p, &area);
+            redraw = false;
+        }
+
+        host_input_poll(p, 100);
+
+        sap_event e;
+
+        while(open && !sap_event_queue_empty(p->hw_events))
+        {
+            sap_event_queue_next(p->hw_events, &e);
+
+            if(e.kind == SAP_EVENT_KEY)
+            {
+                int to = mark;
+
+                if(e.key == 0x1C0D || e.key == 0xE00D)  /* Enter chooses the marked line. */
+                {
+                    if(mark >= 0) sap_combo_select(c, obj->text, mark, editable);
+                    open = false;
+                }
+                else if(e.key == 0x011B || e.key == 0x0F09 || e.key == 0x0F00 || e.key == 0x3E00 ||
+                        ((e.modifiers & SAP_MOD_ALT) && (e.key == 0x9800 || e.key == 0x4800)))
+                    open = false;  /* Esc, Tab, Shift+Tab, F4, Alt+Up. */
+                else if(e.key == 0x4800) to = mark > 0 ? mark - 1 : 0;                   /* Up. */
+                else if(e.key == 0x5000) to = mark < lines - 1 ? mark + 1 : lines - 1;   /* Down. */
+                else if(e.key == 0x4900) to = mark > visible ? mark - visible : 0;       /* Page Up. */
+                else if(e.key == 0x5100)                                                 /* Page Down. */
+                    to = mark + visible < lines ? (mark < 0 ? 0 : mark) + visible : lines - 1;
+                else if(e.key == 0x4700) to = 0;                                         /* Home. */
+                else if(e.key == 0x4F00) to = lines - 1;                                 /* End. */
+
+                if(open && to != mark)
+                {
+                    mark = to;
+                    if(mark < top) top = mark;
+                    if(mark >= top + visible) top = mark - visible + 1;
+                    redraw = true;
+                }
+            }
+            else if(e.kind == SAP_EVENT_MOUSE)
+            {
+                /* The hardware gives display pixels; the list is in Sapphire pixels (D269). */
+                int  x = e.x / scale, y = e.y / scale;
+                bool now_down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+                bool press    = !was_down && now_down;
+                bool release  = was_down && !now_down;
+
+                was_down        = now_down;
+                p->win_was_down = now_down;
+
+                int line = sap_combo_drop_at(r, lines, top, line_h, x, y);
+
+                if(line >= 0 && line != mark)
+                {
+                    mark   = line;
+                    redraw = true;
+                }
+
+                if(release && line >= 0)
+                {
+                    sap_combo_select(c, obj->text, line, editable);
+                    open = false;
+                }
+                else if(press && bar.w > 0 && sap_rect_contains(bar, x, y))
+                {
+                    /* The scroll bar: the arrows step and the track pages, as a list's bar does (D430). */
+                    sap_scroll scroll = {lines, visible, top};
+
+                    top = sap_scroll_step(scroll, sap_vscrollbar_part_at(bar, scroll, y));
+                    if(top > last) top = last;
+                    if(top < 0) top = 0;
+                    redraw = true;
+                }
+                else if(press && !sap_rect_contains(r, x, y))
+                    open = false;
+            }
+        }
+    }
+
+    if(save)
+    {
+        host_draw_restore(p, save, r.x, r.y, r.w, r.h);
+        host_draw_save_free(p, save);
+    }
+
+    present(p, &area);
+}
+
 static int dialog_run(host_program *p, sap_object *tree)
 {
     /* A modal dialog captures every event while it runs (D253). */
@@ -3904,6 +4073,20 @@ static int dialog_run(host_program *p, sap_object *tree)
                         if(result == -2) dialog_draw(p, tree);
                     }
                 }
+                else if(focus && focus->kind == SAP_OBJ_COMBO && focus->value)
+                {
+                    /* A combo box (D490): its keys drop the list, which the host works until it closes;
+                     * the others choose a line or edit its text. */
+                    if(combo_drop_key(focus, &e))
+                    {
+                        dialog_combo_drop(p, focus, dialog_object_rect(p, tree, focus));
+                        was_down = p->win_was_down;
+                        dialog_draw(p, tree);
+                    }
+                    else if(sap_combo_key((sap_combo *)focus->value, focus->text,
+                                          (focus->flags & SAP_OBJ_FLAG_EDITABLE) != 0, e.key, e.modifiers))
+                        dialog_draw(p, tree);
+                }
                 else if(focus && focus->kind == SAP_OBJ_FIELD && focus->value)
                 {
                     sap_field *f = (sap_field *)focus->value;
@@ -3967,6 +4150,20 @@ static int dialog_run(host_program *p, sap_object *tree)
                             sap_object *parent = find_parent(tree, hit);
                             if(parent) clear_radio_group(parent, hit);
                             hit->state |= SAP_OBJ_STATE_CHECKED;
+                        }
+                        else if(hit->kind == SAP_OBJ_COMBO && hit->value)
+                        {
+                            /* A press on a combo box drops its list: anywhere on one that only chooses,
+                             * on the button of one that is typed in, whose well takes the focus (D490). */
+                            sap_rect control = dialog_object_rect(p, tree, hit);
+
+                            if(!(hit->flags & SAP_OBJ_FLAG_EDITABLE) ||
+                               e.x >= control.x + control.w - SAP_COMBO_BUTTON_W)
+                            {
+                                dialog_draw(p, tree);
+                                dialog_combo_drop(p, hit, control);
+                                was_down = p->win_was_down;
+                            }
                         }
                         else if(hit->kind == SAP_OBJ_LIST && hit->value)
                         {

@@ -80,6 +80,7 @@ four that follow.
 |`sap_object` |A control of a menu or a dialog.
 |`sap_field` |What a field edits: `text`, `length`, `cursor`, `max`.
 |`sap_list` |What a list shows: `top`, `selected`, `line_h`, `paint`, `paint_data`.
+|`sap_combo` |What a combo box holds: `selected`, `rows`, `field`.
 |`sap_window`, `sap_surface`, `sap_bitmap`, `sap_font`, `sap_save` |The host's own: a program holds pointers to
 them and passes them back.
 |===
@@ -132,7 +133,7 @@ text.
 |`SAP_TEXT_ALIGN_LEFT`, `SAP_TEXT_ALIGN_CENTER`, `SAP_TEXT_ALIGN_RIGHT`, `SAP_TEXT_JUSTIFY` |Its alignments.
 |`SAP_TEXT_ENCODING_DEFAULT`, `SAP_TEXT_ENCODING_CODEPAGE`, `SAP_TEXT_ENCODING_UTF8` |Its encodings.
 |`SAP_OBJ_BOX`, `SAP_OBJ_TEXT`, `SAP_OBJ_FIELD`, `SAP_OBJ_BUTTON`, `SAP_OBJ_CHECK`, `SAP_OBJ_RADIO`,
-`SAP_OBJ_LIST`, `SAP_OBJ_FRAME` |The kinds of object.
+`SAP_OBJ_LIST`, `SAP_OBJ_COMBO`, `SAP_OBJ_FRAME` |The kinds of object.
 |`SAP_OBJ_FLAG_SELECTABLE`, `SAP_OBJ_FLAG_DEFAULT`, `SAP_OBJ_FLAG_EXIT`, `SAP_OBJ_FLAG_EDITABLE`,
 `SAP_OBJ_FLAG_RADIO_GROUP`, `SAP_OBJ_FLAG_HIDDEN`, `SAP_OBJ_FLAG_FOCUS_FIRST`, `SAP_OBJ_FLAG_SEPARATOR`,
 `SAP_OBJ_FLAG_SECRET`, `SAP_OBJ_FLAG_HELP`, `SAP_OBJ_FLAG_TAB`, `SAP_OBJ_APP_MENU` |An object's flags.

@@ -1621,3 +1621,295 @@ TEST(SapphireControl, ScrollBarArrowsPointTheRightWay)
 } // namespace
 
 
+
+
+/* ----- Combo boxes (D490). */
+
+TEST(SapphireCombo, FindsItsLines)
+{
+    const char *text = "Small\nMedium\n\nLarge";
+    size_t      n    = 99;
+
+    EXPECT_EQ(std::string(sap_combo_line(text, 0, &n), n), "Small");
+    EXPECT_EQ(std::string(sap_combo_line(text, 1, &n), n), "Medium");
+    EXPECT_EQ(std::string(sap_combo_line(text, 2, &n), n), "");
+    EXPECT_EQ(std::string(sap_combo_line(text, 3, &n), n), "Large");
+    EXPECT_EQ(sap_combo_line(text, 4, &n), nullptr);
+    EXPECT_EQ(n, 0u);
+    EXPECT_EQ(sap_combo_line(text, -1, &n), nullptr);
+    EXPECT_EQ(sap_combo_line(nullptr, 0, &n), nullptr);
+
+    EXPECT_EQ(sap_combo_find(text, "Medium"), 1);
+    EXPECT_EQ(sap_combo_find(text, "Large"), 3);
+    EXPECT_EQ(sap_combo_find(text, "Med"), -1);
+    EXPECT_EQ(sap_combo_find(text, "medium"), -1);
+    EXPECT_EQ(sap_combo_find(nullptr, "Medium"), -1);
+}
+
+TEST(SapphireCombo, ArrowsChooseALine)
+{
+    const char *text = "Small\nMedium\nLarge";
+    sap_combo   c    = {};
+
+    c.selected = -1;
+
+    EXPECT_TRUE(sap_combo_key(&c, text, false, 0x5000, 0)); /* Down: from none, the first. */
+    EXPECT_EQ(c.selected, 0);
+    EXPECT_TRUE(sap_combo_key(&c, text, false, 0x4800, 0)); /* Up stops at the first. */
+    EXPECT_EQ(c.selected, 0);
+    sap_combo_key(&c, text, false, 0x5000, 0);
+    sap_combo_key(&c, text, false, 0x5000, 0);
+    sap_combo_key(&c, text, false, 0x5000, 0);              /* Down stops at the last. */
+    EXPECT_EQ(c.selected, 2);
+    EXPECT_TRUE(sap_combo_key(&c, text, false, 0x4700, 0)); /* Home. */
+    EXPECT_EQ(c.selected, 0);
+    EXPECT_TRUE(sap_combo_key(&c, text, false, 0x4F00, 0)); /* End. */
+    EXPECT_EQ(c.selected, 2);
+    EXPECT_FALSE(sap_combo_key(&c, text, false, 0x3B00, 0)); /* F1 is not its key. */
+}
+
+TEST(SapphireCombo, ALetterGoesToTheNextLineThatStartsWithIt)
+{
+    const char *text = "Mono\nSmall\nMedium\nLarge\nmini";
+    sap_combo   c    = {};
+
+    c.selected = -1;
+
+    sap_combo_key(&c, text, false, 0x326D, 0); /* m */
+    EXPECT_EQ(c.selected, 0);
+    sap_combo_key(&c, text, false, 0x324D, 0); /* M */
+    EXPECT_EQ(c.selected, 2);
+    sap_combo_key(&c, text, false, 0x326D, 0);
+    EXPECT_EQ(c.selected, 4);
+    sap_combo_key(&c, text, false, 0x326D, 0); /* Round to the first again. */
+    EXPECT_EQ(c.selected, 0);
+    EXPECT_TRUE(sap_combo_key(&c, text, false, 0x2C7A, 0)); /* z: no line, nothing moves. */
+    EXPECT_EQ(c.selected, 0);
+}
+
+TEST(SapphireCombo, AnEditableOneTakesTextAndFollowsIt)
+{
+    const char *text = "Ab\nAbc";
+    sap_combo   c    = {};
+
+    c.selected = -1;
+    sap_field_set(&c.field, "", 10);
+
+    sap_combo_key(&c, text, true, 0x1E41, 0); /* A */
+    EXPECT_EQ(c.selected, -1);
+    sap_combo_key(&c, text, true, 0x3062, 0); /* b */
+    EXPECT_STREQ(c.field.text, "Ab");
+    EXPECT_EQ(c.selected, 0);                 /* The text is the first line now. */
+    sap_combo_key(&c, text, true, 0x2E63, 0); /* c */
+    EXPECT_EQ(c.selected, 1);
+    sap_combo_key(&c, text, true, 0x2D78, 0); /* x */
+    EXPECT_STREQ(c.field.text, "Abcx");
+    EXPECT_EQ(c.selected, -1);
+
+    /* Down chooses the first line and puts it in the field, the cursor at its end. */
+    EXPECT_TRUE(sap_combo_key(&c, text, true, 0x5000, 0));
+    EXPECT_EQ(c.selected, 0);
+    EXPECT_STREQ(c.field.text, "Ab");
+    EXPECT_EQ(c.field.length, 2);
+    EXPECT_EQ(c.field.cursor, 2);
+
+    /* Home is the field's: it moves the cursor, not the choice. */
+    EXPECT_TRUE(sap_combo_key(&c, text, true, 0x4700, 0));
+    EXPECT_EQ(c.field.cursor, 0);
+    EXPECT_EQ(c.selected, 0);
+}
+
+TEST(SapphireCombo, ChoosingALineCutsItToTheFieldsLength)
+{
+    sap_combo c = {};
+
+    sap_field_set(&c.field, "", 3);
+
+    EXPECT_TRUE(sap_combo_select(&c, "Medium\nLarge", 0, true));
+    EXPECT_STREQ(c.field.text, "Med");
+    EXPECT_EQ(c.selected, 0);
+    EXPECT_FALSE(sap_combo_select(&c, "Medium\nLarge", 0, true)); /* Nothing changes the second time. */
+    EXPECT_FALSE(sap_combo_select(&c, "Medium\nLarge", 2, true)); /* No such line. */
+    EXPECT_EQ(c.selected, 0);
+
+    /* A field never set takes the longest text a field holds. */
+    sap_combo d = {};
+
+    EXPECT_TRUE(sap_combo_select(&d, "Medium\nLarge", 1, true));
+    EXPECT_STREQ(d.field.text, "Large");
+    EXPECT_EQ(d.field.max, 79);
+}
+
+TEST(SapphireCombo, TheListDropsUnderItOrAboveWhenTheScreenEnds)
+{
+    sap_combo c = {};
+
+    EXPECT_EQ(sap_combo_visible(&c, 3), 3);
+    EXPECT_EQ(sap_combo_visible(&c, 20), SAP_COMBO_ROWS);
+    EXPECT_EQ(sap_combo_visible(&c, 0), 1);
+    c.rows = 4;
+    EXPECT_EQ(sap_combo_visible(&c, 20), 4);
+
+    sap_rect control = {100, 50, 120, 20};
+    sap_rect under   = sap_combo_drop_rect(control, 3, 16, 400);
+
+    EXPECT_EQ(under.x, 100);
+    EXPECT_EQ(under.y, 69); /* Its top outline on the control's bottom one. */
+    EXPECT_EQ(under.w, 120);
+    EXPECT_EQ(under.h, 3 * 16 + 4);
+
+    sap_rect low   = {100, 370, 120, 20};
+    sap_rect above = sap_combo_drop_rect(low, 3, 16, 400);
+
+    EXPECT_EQ(above.y + above.h - 1, 370); /* Its bottom outline on the control's top one. */
+
+    /* With no room above either, it stays under. */
+    sap_rect tight = {0, 10, 120, 20};
+
+    EXPECT_EQ(sap_combo_drop_rect(tight, 8, 16, 100).y, 29);
+}
+
+TEST(SapphireCombo, FindsTheLineUnderThePointer)
+{
+    sap_rect r = {10, 20, 100, 3 * 16 + 4};
+
+    /* Three lines that fit: no scroll bar, the whole width chooses. */
+    EXPECT_EQ(sap_combo_drop_bar(r, 3, 16).w, 0);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 11, 22), 0);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 108, 22 + 16), 1);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 50, 22 + 47), 2);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 10, 30), -1);  /* The outline. */
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 109, 30), -1);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 50, 21), -1);
+    EXPECT_EQ(sap_combo_drop_at(r, 3, 0, 16, 50, 70), -1);
+    EXPECT_EQ(sap_combo_drop_at(r, 2, 0, 16, 50, 22 + 40), -1); /* Below the last line. */
+
+    /* Ten lines scrolled to the fourth: a bar at the right, which chooses nothing. */
+    sap_rect bar = sap_combo_drop_bar(r, 10, 16);
+
+    EXPECT_EQ(bar.w, SAP_LIST_SCROLL_W);
+    EXPECT_EQ(bar.x + bar.w, r.x + r.w - 1);
+    EXPECT_EQ(bar.y, r.y + 1);
+    EXPECT_EQ(bar.h, r.h - 2);
+    EXPECT_EQ(sap_combo_drop_at(r, 10, 3, 16, 50, 22), 3);
+    EXPECT_EQ(sap_combo_drop_at(r, 10, 3, 16, bar.x - 1, 22 + 16), 4);
+    EXPECT_EQ(sap_combo_drop_at(r, 10, 3, 16, bar.x, 22 + 16), -1);
+}
+
+TEST(SapphireTreeDraw, ComboShowsItsChosenLineAndItsButton)
+{
+    /* A combo box 60 wide and 20 high at 2,2 with the 8x16 test font, whose only glyph is 'A', a block:
+     * the well ends at x = 45, the column it shares with the button, which is 17 wide to x = 61. */
+    DrawSurface t;
+    sap_combo   c = {};
+
+    c.selected = 1;
+
+    sap_object obj = {};
+    obj.kind  = SAP_OBJ_COMBO;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE;
+    obj.x = 2; obj.y = 2; obj.w = 60; obj.h = 20;
+    obj.text  = "b\nA\nc";
+    obj.value = (uintptr_t)&c;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &obj, 0, 0);
+
+    EXPECT_EQ(t.At(2, 2), t.theme.text);          /* The well's outline. */
+    EXPECT_EQ(t.At(45, 10), t.theme.text);        /* The column between the well and the button. */
+    EXPECT_EQ(t.At(61, 21), t.theme.text);        /* The button's outline. */
+    EXPECT_EQ(t.At(46, 3), t.theme.highlight);    /* The button's light edge: it is raised. */
+    EXPECT_EQ(t.At(5, 4), t.theme.text);          /* The chosen line, "A", from x = 5, y = 4. */
+    EXPECT_EQ(t.At(12, 19), t.theme.text);
+    EXPECT_EQ(t.At(13, 10), t.theme.paper);       /* And nothing after it. */
+
+    /* The arrow: seven pixels at its top row, one at its fourth, in the middle of the button. */
+    int ax = 45 + (17 - 7) / 2, ay = 2 + (20 - 4) / 2;
+
+    EXPECT_EQ(t.At(ax, ay), t.theme.text);
+    EXPECT_EQ(t.At(ax + 6, ay), t.theme.text);
+    EXPECT_EQ(t.At(ax + 3, ay + 3), t.theme.text);
+    EXPECT_FALSE(t.At(ax + 2, ay + 3) == t.theme.text);
+    EXPECT_FALSE(t.At(ax - 1, ay) == t.theme.text);
+
+    /* With another line chosen the well is empty. */
+    DrawSurface u;
+
+    c.selected = 0;
+    sap_tree_draw(&u.s, &u.tf.font, &u.theme, &obj, 0, 0);
+    EXPECT_EQ(u.At(5, 4), u.theme.paper);
+}
+
+TEST(SapphireTreeDraw, AnEditableComboShowsItsTextAndCursor)
+{
+    DrawSurface t;
+    sap_combo   c = {};
+
+    c.selected = -1;
+    sap_field_set(&c.field, "A", 10);
+
+    sap_object obj = {};
+    obj.kind  = SAP_OBJ_COMBO;
+    obj.flags = SAP_OBJ_FLAG_SELECTABLE | SAP_OBJ_FLAG_EDITABLE;
+    obj.state = SAP_OBJ_STATE_FOCUSED;
+    obj.x = 2; obj.y = 2; obj.w = 60; obj.h = 20;
+    obj.text  = "b\nc";
+    obj.value = (uintptr_t)&c;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &obj, 0, 0);
+
+    EXPECT_EQ(t.At(5, 4), t.theme.text);    /* The text typed, which is none of the lines. */
+    EXPECT_EQ(t.At(13, 4), t.theme.text);   /* The cursor, after its one character. */
+    EXPECT_EQ(t.At(14, 4), t.theme.paper);
+}
+
+TEST(SapphireTreeDraw, ADisabledComboIsDimmed)
+{
+    DrawSurface t;
+    sap_combo   c = {};
+
+    sap_object obj = {};
+    obj.kind  = SAP_OBJ_COMBO;
+    obj.state = SAP_OBJ_STATE_DISABLED;
+    obj.x = 2; obj.y = 2; obj.w = 60; obj.h = 20;
+    obj.text  = "A";
+    obj.value = (uintptr_t)&c;
+
+    sap_tree_draw(&t.s, &t.tf.font, &t.theme, &obj, 0, 0);
+
+    EXPECT_EQ(t.At(5, 4), t.theme.shadow);                              /* Its line. */
+    EXPECT_EQ(t.At(45 + (17 - 7) / 2, 2 + (20 - 4) / 2), t.theme.shadow); /* Its arrow. */
+}
+
+TEST(SapphireComboDrop, DrawsItsLinesAndMarksOne)
+{
+    /* Two lines of the 8x16 test font in a list 60 wide at 2,2: the second is the marked one. */
+    DrawSurface t;
+    sap_rect    r = {2, 2, 60, 2 * 16 + 4};
+
+    sap_combo_drop_draw(&t.s, &t.tf.font, &t.theme, r, "A\nA", 0, 1);
+
+    EXPECT_EQ(t.At(2, 2), t.theme.text);                 /* The outline. */
+    EXPECT_EQ(t.At(61, 2 + r.h - 1), t.theme.text);
+    EXPECT_EQ(t.At(3, 3), t.theme.paper);                /* Paper inside it. */
+    EXPECT_EQ(t.At(6, 4), t.theme.text);                 /* The first line's "A", from x = 6, y = 4. */
+    EXPECT_EQ(t.At(6, 4 + 16), t.theme.text);            /* The second's. */
+    EXPECT_EQ(t.At(20, 6), t.theme.paper);               /* The first line is not marked. */
+
+    /* The marked line is filled with the title's pattern, in one of its two colours. */
+    sap_colour mark = t.At(40, 4 + 16);
+
+    EXPECT_TRUE(mark == t.theme.title_fg || mark == t.theme.title_bg);
+}
+
+TEST(SapphireComboDrop, HasAScrollBarWhenItsLinesDoNotFit)
+{
+    DrawSurface t;
+    sap_rect    r = {2, 2, 60, 2 * 16 + 4};
+
+    sap_combo_drop_draw(&t.s, &t.tf.font, &t.theme, r, "a\nb\nc\nd\ne", 1, -1);
+
+    sap_rect bar = sap_combo_drop_bar(r, 5, 16);
+
+    EXPECT_EQ(t.At(bar.x, bar.y), t.theme.text);            /* The up arrow box's outline. */
+    EXPECT_EQ(t.At(bar.x + 1, bar.y + 1), t.theme.highlight);
+}

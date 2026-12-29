@@ -14360,3 +14360,23 @@ so that it dims with a disabled item and inverts with the selected one. The marg
 changes its width. The state is the object's own, as for the disabled state: the host only draws it, and the program
 sets and clears it when the item is chosen, with no new call in the host's table. WINDEMO has a menu that shows
 it.
+
+### D490: A combo box control, its list dropped by the host
+
+2026-12-29. A dialog had fields to type in and lists to choose from, and nothing that offers many choices in the
+room of one line. `SAP_OBJ_COMBO` is that control, the eleventh kind, after `SAP_OBJ_USER` so that the kinds
+compiled into resources keep their numbers. Its lines are its text, separated by `\n` as a list's, and its state
+is a `sap_combo` in the program's memory (D403): the chosen line, the most rows its list shows, and a `sap_field`.
+One control does both jobs the name covers: without `SAP_OBJ_FLAG_EDITABLE` it only chooses among its lines, and
+with it the text is typed as in a field, a chosen line is copied to the field, and `selected` is the line the text
+is or -1.
+
+The dropped list is the host's, not an object of the tree: it goes under the box, or above it when the screen ends
+first, over the dialog and whatever is around it, so a dialog leaves it no room; what it covers is saved and put
+back as under a pull-down menu, and while it is open it has every event. A line is chosen when the button comes up
+over it, so a press on the box, a drag and a release work as two clicks do, and a press outside closes it and is
+not passed to the dialog. F4, Alt+Down and, in a box that is not typed in, Space drop it; without dropping it Up
+and Down choose a line and a letter goes to the next line that starts with it. The drawing, the keys and the
+list's geometry are pure code in `lib/sapphire`, unit tested; the host only runs the list's loop. No call was
+added to the host's table. SRSC has a `COMBO` statement, whose lines the program gives as it gives a `LIST`'s;
+RSC2SRS makes none, GEM having no such object. WINDEMO's Text dialog shows both forms.

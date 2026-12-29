@@ -504,6 +504,40 @@ static int find_sres(const std::vector<uint8_t> &d, uint16_t type)
     return -1;
 }
 
+TEST(Srsc, DialogCombo)
+{
+    /* A COMBO is a selectable object of kind 11, and with EDITABLE one that is typed in (D490). */
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = R"(
+DIALOG 100
+BEGIN
+    BOX 0,0,220,120,"Combo"
+    COMBO 16,14,120,20
+    COMBO 16,40,120,20,SELECTABLE|EDITABLE
+END
+)";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    int rc = run_srsc(d.file("test.srs") + " --rsrc " + d.file("out.bin"));
+    ASSERT_EQ(rc, 0);
+
+    auto data = read_binary(d.file("out.bin"));
+    int  sres = find_sres(data, 1 /* RESTYPE_TREE */);
+    ASSERT_GE(sres, 0);
+
+    size_t payload = (size_t)sres + 16;
+    ASSERT_EQ(rd32(data, payload), 3u);
+
+    size_t first = payload + 4 + 40, second = first + 40;
+
+    EXPECT_EQ(rd16(data, first + 6), 11u);
+    EXPECT_EQ(rd16(data, first + 8), 0x01u);
+    EXPECT_EQ(rd16(data, second + 6), 11u);
+    EXPECT_EQ(rd16(data, second + 8), 0x01u | 0x08u);
+}
+
 TEST(Srsc, DialogFrameAndFlags)
 {
     TempDir d;
