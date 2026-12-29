@@ -558,3 +558,67 @@ int pt_crop(pt_image *img, int w, int h)
     img->height = h;
     return 0;
 }
+
+void pt_size_dims(int mode, int target, int w, int h, int desk_w, int desk_h, int *out_w, int *out_h)
+{
+    while(mode != target)
+    {
+        switch(mode)
+        {
+            case PT_MODE_QUARTER: /* Quarter -> Half: the width doubles */
+                w *= 2;
+                mode = PT_MODE_HALF;
+                break;
+
+            case PT_MODE_HALF:
+                if(target == PT_MODE_QUARTER) /* Half -> Quarter: the width halves */
+                {
+                    w /= 2;
+                    mode = PT_MODE_QUARTER;
+                }
+                else /* Half -> Full: the height doubles */
+                {
+                    h *= 2;
+                    mode = PT_MODE_FULL;
+                }
+                break;
+
+            case PT_MODE_FULL:
+                if(target == PT_MODE_SCREEN) /* Full -> Screen: the desktop's size */
+                {
+                    w    = desk_w;
+                    h    = desk_h;
+                    mode = PT_MODE_SCREEN;
+                }
+                else /* Full -> Half: the height halves */
+                {
+                    h /= 2;
+                    mode = PT_MODE_HALF;
+                }
+                break;
+
+            default: /* Screen -> Full: the Full page's size */
+                w    = PT_FULL_W;
+                h    = PT_FULL_H;
+                mode = PT_MODE_FULL;
+                break;
+        }
+    }
+
+    *out_w = w;
+    *out_h = h;
+}
+
+int pt_mode_for_dims(int w, int h, int pixel_w, int pixel_h)
+{
+    if(w > PT_FULL_W) return PT_MODE_SCREEN;
+
+    /* The file's physical height in the square screen's rows: round(h * pixel_h / pixel_w). */
+    if(pixel_w > 0 && pixel_h > 0)
+        h = (int)(((int64_t)h * pixel_h + pixel_w / 2) / pixel_w);
+
+    if(h > PT_HALF_H) return PT_MODE_FULL;
+    if(w > PT_QUARTER_W) return PT_MODE_HALF;
+
+    return PT_MODE_QUARTER;
+}

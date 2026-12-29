@@ -351,6 +351,7 @@ typedef struct
     sap_window *win;
     sap_rect   wr;            /* the window's rectangle, in desktop coordinates */
     pt_image   img;           /* the picture; pixels NULL until one is loaded or made */
+    int        size_mode;     /* PT_MODE_*: the picture's rung on GEM Paint's size ladder (D474) */
     char       path[128];     /* the file it was loaded from or saved to; "" while untitled */
     bool       dirty;         /* unsaved changes: Save and Abandon stay enabled */
     int        scroll_x, scroll_y; /* the canvas's origin within the picture, in pixels */
@@ -2061,6 +2062,10 @@ static void cmd_new(sap_handle *h)
     d->img   = (pt_image){PT_NEW_W, PT_NEW_H, 4, PT_NEW_PIXEL_W, PT_NEW_PIXEL_H, pixels};
     d->dirty = false; /* a fresh picture has no changes yet: GEM Paint greys Save and Abandon on it */
 
+    /* GEM Paint's New pictures are Full-mode ones (its File > New sets the mode to Full); the
+     * dimensions here are still the D469 ones. */
+    d->size_mode = PT_MODE_FULL;
+
     doc_sync_scrollbars(h, d);
     d->redraw = true;
 }
@@ -2079,12 +2084,18 @@ static void cmd_open(sap_handle *h)
         return;
     }
 
-    if(!doc_create(h, &img, path))
+    /* The size mode GEM Paint gives an opened picture follows its dimensions (D474). */
+    int mode = pt_mode_for_dims(img.width, img.height, img.pixel_w, img.pixel_h);
+    pt_doc *d = doc_create(h, &img, path);
+
+    if(!d)
     {
         pt_img_free(&img);
         sap_dialog_alert(h, SAP_ICON_STOP, PT_STR(PT_STR_TOO_MANY), PT_STR(PT_STR_BTN_OK), 0);
         return;
     }
+
+    d->size_mode = mode;
 
     note_dir(path);
 }
@@ -2201,6 +2212,7 @@ static void cmd_abandon(sap_handle *h, pt_doc *d)
     d->dirty     = false;
     d->scroll_x  = 0;
     d->scroll_y  = 0;
+    d->size_mode = pt_mode_for_dims(img.width, img.height, img.pixel_w, img.pixel_h);
 
     doc_sync_scrollbars(h, d);
     d->redraw = true;
@@ -2900,9 +2912,7 @@ static sap_rect size_cell(sap_rect content, int opt)
 
 /* Draws one option's icon: a white box whose shading shows what the option keeps — Full all
  * white, Half its bottom half shaded, Quarter all but its top-left quarter shaded, Screen a
- * screen framed inside it. GEM Paint's dialog would not answer to clicks or keys in the
- * observation VM, so the effects follow the icons' semantics; this is a documented
- * approximation. */
+ * screen framed inside it, as GEM Paint's dialog draws them (D474). */
 static void draw_size_icon(sap_handle *h, sap_rect box, int opt)
 {
     const sap_theme *theme = sap_theme_get(h);
@@ -2939,10 +2949,12 @@ static void draw_size_icon(sap_handle *h, sap_rect box, int opt)
 }
 
 /* Tools > Size Picture…: the modal dialog that resizes the picture, as GEM Paint's shows it —
- * four icon buttons in a row, Full, Half, Quarter and Screen, their labels below. Clicking one
- * applies it and closes the dialog: Full keeps the whole picture, Half keeps its top half,
- * Quarter its top-left quarter, and Screen resizes it to the desktop's size, cropping or padding
- * with white at the bottom right (pt_crop). */
+ * four icon buttons in a row, Full, Half, Quarter and Screen, their labels below, the picture's
+ * current size's label shown selected. Clicking one walks the picture's size mode along GEM
+ * Paint's ladder — Quarter < Half < Full < Screen — to the clicked one (D474): Quarter and Half
+ * double or halve the width, Half and Full double or halve the height, Screen takes the desktop's
+ * size, and Full reached from Screen the Full page's (480x576 on a square-pixel display). The
+ * picture keeps its top left, new pixels are white, and the dialog closes after the click. */
 static void cmd_size_picture(sap_handle *h, pt_doc *d)
 {
     sap_rect desktop = sap_desktop_rect(h);
@@ -2975,10 +2987,18 @@ static void cmd_size_picture(sap_handle *h, pt_doc *d)
                 sap_rect cell = size_cell(content, opt);
                 sap_rect icon = {cell.x + (cell.w - PT_SIZE_ICON_W) / 2, cell.y + 4,
                                  PT_SIZE_ICON_W, PT_SIZE_ICON_H};
+                sap_rect label = {cell.x, cell.y + 44, cell.w, 16};
 
                 draw_size_icon(h, icon, opt);
-                draw_text_centered(h, (sap_rect){cell.x, cell.y + 44, cell.w, 16},
-                                   PT_STR(PT_STR_SIZE_FULL + opt), theme->text);
+
+                /* The picture's current size shows selected, as the dialog's radio button does. */
+                if(PT_MODE_FULL + opt == d->size_mode)
+                {
+                    sap_draw_fill(h, the_screen, label, theme->text);
+                    draw_text_centered(h, label, PT_STR(PT_STR_SIZE_FULL + opt), theme->paper);
+                }
+                else
+                    draw_text_centered(h, label, PT_STR(PT_STR_SIZE_FULL + opt), theme->text);
             }
 
             sap_draw_flush(h, content);
@@ -3034,28 +3054,34 @@ static void cmd_size_picture(sap_handle *h, pt_doc *d)
 
     if(apply >= 0 && d->img.pixels)
     {
-        int w = d->img.width, hgt = d->img.height;
+        int target = PT_MODE_FULL + apply;
 
-        switch(apply)
+        if(target != d->size_mode)
         {
-            case PT_SIZE_OPT_HALF: hgt = hgt / 2; break;
-            case PT_SIZE_OPT_QUARTER: w = w / 2; hgt = hgt / 2; break;
-            case PT_SIZE_OPT_SCREEN: w = desktop.w; hgt = desktop.h; break;
-            default: break; /* Full: the whole picture stays */
-        }
+            int w, hgt;
 
-        if(w < 1) w = 1;
-        if(hgt < 1) hgt = 1;
+            pt_size_dims(d->size_mode, target, d->img.width, d->img.height, desktop.w, desktop.h,
+                         &w, &hgt);
 
-        if(w != d->img.width || hgt != d->img.height)
-        {
-            snapshot_undo(d);
+            if(w < 1) w = 1;
+            if(hgt < 1) hgt = 1;
 
-            if(pt_crop(&d->img, w, hgt) == 0)
+            if(w != d->img.width || hgt != d->img.height)
             {
-                d->dirty = true;
-                doc_sync_scrollbars(h, d);
+                snapshot_undo(d);
+
+                if(pt_crop(&d->img, w, hgt) == 0)
+                {
+                    d->dirty         = true;
+                    d->size_mode     = target;
+                    d->scroll_x      = 0; /* GEM Paint re-anchors the view at the top left (D474) */
+                    d->scroll_y      = 0;
+                    d->has_selection = false; /* the selection may lie outside the new size */
+                    doc_sync_scrollbars(h, d);
+                }
             }
+            else
+                d->size_mode = target;
         }
     }
 

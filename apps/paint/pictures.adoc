@@ -63,6 +63,8 @@ overlay; click anywhere to dismiss it.
 indexterm:[pictures,resizing]
 indexterm:[Size Picture]
 
-`Size Picture...` in the `Tools` menu resizes the picture with its four buttons — `Full`, `Half`, `Quarter` and
-`Screen` — keeping the top left corner and padding with white where the new size is larger. Chapter 4 shows the
-dialog and the steps; `Undo` takes a resize back.
+`Size Picture...` in the `Tools` menu resizes the picture with its four buttons — `Full`, `Half`,
+`Quarter` and `Screen` — keeping the top left corner and padding new area with white. The sizes form a
+ladder and a click walks the picture along it to the button pressed, one step at a time, so one click
+can apply several steps; the button of the current size shows selected. Chapter 4 shows the dialog and
+the steps; `Undo` takes a resize back.

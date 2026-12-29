@@ -137,19 +137,26 @@ indexterm:[pictures,resizing]
 .The Picture Size dialog
 image::picture-size.png[]
 
-Its four buttons resize the picture, keeping its top left corner:
+Its four buttons resize the picture, keeping its top left corner and padding new area with white; the
+button of the picture's current size shows selected. The sizes form a ladder — `Quarter`, `Half`, `Full`,
+`Screen` — and a click walks the picture along the ladder to the button clicked, one step at a time, so
+one click can apply several steps:
 
 `Full`::
-Keeps the whole picture, as it is.
+480 pixels wide and 576 tall.
 
 `Half`::
-Keeps the top half.
+480 by 288: `Full`'s width, half its height.
 
 `Quarter`::
-Keeps the top-left quarter.
+240 by 288: half `Full`'s width, `Half`'s height.
 
 `Screen`::
-Resizes the picture to the whole screen, padding with white where the picture was smaller.
+The whole desktop.
+
+Between `Quarter`, `Half` and `Full` each step doubles or halves the width or the height; the steps to
+and from `Screen` take the desktop's size and the `Full` size outright. A picture whose size is none of
+these moves relative to its own: from a 480 by 450 picture, `Half` gives 480 by 225.
 
 To resize the picture:
 

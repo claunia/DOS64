@@ -43,9 +43,13 @@ the picture, so the frame moves in whole screen pixels rather than the original'
 
 === Size Picture
 
-GEM Paint's `Size Picture` dialog would not answer to clicks or keys while it was observed, so its buttons'
-exact effects are not known. Sapphire Paint's buttons follow what their icons show: `Full` keeps the whole
-picture, `Half` the top half, `Quarter` the top-left quarter, and `Screen` resizes to the whole screen.
+Sapphire Paint's `Size Picture` follows GEM Paint's: the sizes form a ladder — `Quarter`, `Half`,
+`Full`, `Screen` — and clicking a button walks the picture along the ladder to the one clicked, one
+step at a time, so one click can apply several steps. `Full` is 480 pixels wide and 576 tall on
+square-pixel displays, `Half` 480 by 288, `Quarter` 240 by 288, and `Screen` the whole desktop; the
+steps between `Quarter`, `Half` and `Full` double or halve the width or the height, and a picture
+whose size is none of these moves relative to its own. New area is padded with white; what GEM
+Paint itself leaves in the new area could not be confirmed.
 
 === Make Pattern
 

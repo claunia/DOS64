@@ -149,9 +149,41 @@ extern "C"
                            pt_pattern pat, bool transparent);
 
     /* Resizes the picture to w by h keeping its top left, padding new pixels with white (index 0);
-     * the Size Picture dialog's crops and the Screen size use it. Returns 0 on success, -1 when
-     * the allocation fails (the picture is left unchanged then). */
+     * the Size Picture dialog's resizes use it. Returns 0 on success, -1 when the allocation
+     * fails (the picture is left unchanged then). */
     int pt_crop(pt_image *img, int w, int h);
+
+    /* The picture's size mode, as GEM Paint 2.01 numbers them (D474): its Size Picture dialog's
+     * radio buttons are the objects 8 to 11, and the mode value doubles as the radio's object
+     * index. The modes form a ladder, Quarter < Half < Full < Screen. */
+#define PT_MODE_FULL 8
+#define PT_MODE_HALF 9
+#define PT_MODE_QUARTER 10
+#define PT_MODE_SCREEN 11
+
+    /* The modes' dimensions on a square-pixel display (D474). GEM Paint makes a Full page 480
+     * pixels wide and round(600 * pixel width / pixel height) & ~31 tall — 576 for square
+     * pixels — with Half and Quarter half that height and Quarter half the width; Screen is the
+     * desktop's size. */
+#define PT_FULL_W 480
+#define PT_FULL_H 576
+#define PT_HALF_H 288
+#define PT_QUARTER_W 240
+
+    /* Simulates GEM Paint's Size Picture cascade (D474): clicking an option walks the picture's
+     * size mode along the ladder to the clicked one, one rung at a time — Quarter to Half and
+     * back doubles or halves the width, Half to Full and back the height, Full to Screen takes
+     * the desktop's size and Screen to Full the Full page's — and answers the dimensions the
+     * walk ends at. Clicking the mode the picture already has changes nothing. */
+    void pt_size_dims(int mode, int target, int w, int h, int desk_w, int desk_h, int *out_w,
+                      int *out_h);
+
+    /* The size mode GEM Paint gives a picture of these dimensions when it is opened (D474):
+     * wider than the Full page only fits the Screen; physically taller than half a page — the
+     * file's pixel aspect against the square screen — is a Full; wider than the Quarter page is
+     * a Half; anything else is a Quarter. pixel_w and pixel_h are the file's pixel size, any
+     * unit, used only as a ratio; pass 0 for square pixels. */
+    int pt_mode_for_dims(int w, int h, int pixel_w, int pixel_h);
 
 #ifdef __cplusplus
 }

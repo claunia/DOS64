@@ -713,3 +713,113 @@ TEST(ToolsTests, CropRejectsEmptySizes)
 
     free(img.pixels);
 }
+TEST(ToolsTests, SizeDimsWalkTheLadderOneRungAtATime)
+{
+    int w, h;
+
+    /* Half <-> Full moves the height only; Quarter <-> Half the width only. */
+    pt_size_dims(PT_MODE_FULL, PT_MODE_HALF, 480, 576, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 288);
+
+    pt_size_dims(PT_MODE_HALF, PT_MODE_FULL, 480, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 576);
+
+    pt_size_dims(PT_MODE_HALF, PT_MODE_QUARTER, 480, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 240);
+    EXPECT_EQ(h, 288);
+
+    pt_size_dims(PT_MODE_QUARTER, PT_MODE_HALF, 240, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 288);
+}
+
+TEST(ToolsTests, SizeDimsClickingWalksAllTheWayToTheOption)
+{
+    int w, h;
+
+    /* One click on Full from Quarter doubles width and then height (D474). */
+    pt_size_dims(PT_MODE_QUARTER, PT_MODE_FULL, 240, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 576);
+
+    /* One click on Quarter from Full halves height and then width. */
+    pt_size_dims(PT_MODE_FULL, PT_MODE_QUARTER, 480, 576, 640, 480, &w, &h);
+    EXPECT_EQ(w, 240);
+    EXPECT_EQ(h, 288);
+
+    /* Screen is reached through Full, and takes the desktop's size whatever the path. */
+    pt_size_dims(PT_MODE_QUARTER, PT_MODE_SCREEN, 240, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 640);
+    EXPECT_EQ(h, 480);
+
+    pt_size_dims(PT_MODE_HALF, PT_MODE_SCREEN, 480, 288, 640, 480, &w, &h);
+    EXPECT_EQ(w, 640);
+    EXPECT_EQ(h, 480);
+}
+
+TEST(ToolsTests, SizeDimsScreenToFullTakesTheFullPageSize)
+{
+    int w, h;
+
+    /* Screen -> Full is absolute: the Full page's 480x576, not the current dimensions. */
+    pt_size_dims(PT_MODE_SCREEN, PT_MODE_FULL, 640, 480, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 576);
+
+    /* Screen -> Half goes through the absolute Full page and then halves the height. */
+    pt_size_dims(PT_MODE_SCREEN, PT_MODE_HALF, 640, 480, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 288);
+
+    /* Screen -> Quarter walks all the way down. */
+    pt_size_dims(PT_MODE_SCREEN, PT_MODE_QUARTER, 640, 480, 640, 480, &w, &h);
+    EXPECT_EQ(w, 240);
+    EXPECT_EQ(h, 288);
+}
+
+TEST(ToolsTests, SizeDimsOffLadderPicturesMoveRelatively)
+{
+    int w, h;
+
+    /* A picture whose dimensions are not a mode's own still halves and doubles from what it
+     * has, as GEM Paint's rung functions do. */
+    pt_size_dims(PT_MODE_FULL, PT_MODE_HALF, 480, 450, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 225);
+
+    pt_size_dims(PT_MODE_HALF, PT_MODE_FULL, 380, 285, 640, 480, &w, &h);
+    EXPECT_EQ(w, 380);
+    EXPECT_EQ(h, 570);
+}
+
+TEST(ToolsTests, SizeDimsClickingTheCurrentModeChangesNothing)
+{
+    int w, h;
+
+    pt_size_dims(PT_MODE_FULL, PT_MODE_FULL, 480, 576, 640, 480, &w, &h);
+    EXPECT_EQ(w, 480);
+    EXPECT_EQ(h, 576);
+
+    pt_size_dims(PT_MODE_SCREEN, PT_MODE_SCREEN, 640, 480, 640, 480, &w, &h);
+    EXPECT_EQ(w, 640);
+    EXPECT_EQ(h, 480);
+}
+
+TEST(ToolsTests, ModeForDimsFollowsTheOpenedPictureSize)
+{
+    /* Square pixels: the boundaries are the mode dimensions themselves. */
+    EXPECT_EQ(pt_mode_for_dims(640, 480, 0, 0), PT_MODE_SCREEN);  /* wider than the Full page */
+    EXPECT_EQ(pt_mode_for_dims(480, 576, 0, 0), PT_MODE_FULL);   /* taller than half a page */
+    EXPECT_EQ(pt_mode_for_dims(480, 450, 0, 0), PT_MODE_FULL);
+    EXPECT_EQ(pt_mode_for_dims(480, 288, 0, 0), PT_MODE_HALF);   /* half a page is not over it */
+    EXPECT_EQ(pt_mode_for_dims(480, 200, 0, 0), PT_MODE_HALF);   /* wider than the Quarter page */
+    EXPECT_EQ(pt_mode_for_dims(240, 288, 0, 0), PT_MODE_QUARTER);
+    EXPECT_EQ(pt_mode_for_dims(200, 100, 0, 0), PT_MODE_QUARTER);
+
+    /* The file's pixel aspect counts: 450 rows of 165x200 pixels are physically 545 square
+     * rows, over half a page. */
+    EXPECT_EQ(pt_mode_for_dims(480, 450, 165, 200), PT_MODE_FULL);
+    EXPECT_EQ(pt_mode_for_dims(480, 200, 200, 165), PT_MODE_HALF); /* physically 165 rows */
+}

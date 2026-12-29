@@ -14614,3 +14614,31 @@ mouse's delta confined to the picture, and the release sets the document's scrol
 top-left, rounded to the nearest picture pixel and clamped to what the picture and the canvas allow, then
 closes the overlay; Escape closes it without moving the view. The original scales the picture with the VDI to
 fill its dialog at a fractional scale; ours keeps an integer scale with the picture centred.
+
+### D474: Sapphire Paint's Size Picture walks GEM Paint's size ladder
+
+2026-12-28. GEM Paint 2.01's Size Picture semantics, from PAINT.APP's disassembly (dialog handler
+1000:3c54, rung functions 4013/42b8/456a/4645/4764/482f, mode setter 1000:ab38, startup
+1000:0fac-1000:1042, helper 1000:0295 = round(arg2*arg3/arg1) with first-push-last-parameter
+convention). The dialog's options are radio buttons at object indices 8-11 — Full, Half, Quarter,
+Screen — and the document's size mode (doc+0x8c) doubles as the radio's object index. Clicking an
+option walks the mode along the ladder Quarter(10) < Half(9) < Full(8) < Screen(11) to the clicked
+one, re-checking the mode after each rung, so one click applies several rungs (Quarter to Full
+doubles the width and then the height). The rungs: Quarter<->Half double/halve the width
+(482f/4764), Half<->Full the height (4645/456a), Full->Screen takes the desktop's size (42b8) and
+Screen->Full the Full page's (4013: 480 wide, full height). Content is copied top-left anchored
+(per-plane copies of min(old,new) size, backward for in-place growth, forward for shrink, or
+vro_cpyfm when the stride changes); the copies do not write the new area, and what the original
+leaves there depends on its buffer history and could not be confirmed, so ours pads white. After a
+change the view origin resets to (0,0), the scrollbars update, and the dialog closes; clicking the
+current mode changes nothing. The mode dimensions derive from the VDI workstation's pixel size
+(work_out[3]/[4], microns): full height = round(600 * pixel_w / pixel_h) & ~31 (576 for square
+pixels), half height = that >> 1 (288), widths 480/480/240, Screen = the desktop (the original caps
+it to what fits one 64 KiB segment, which does not bind at 640x480). Opened pictures get their mode
+from their dimensions (wider than 480 -> Screen; physically taller than 288 rows, the file's pixel
+aspect against the square screen -> Full; wider than 240 -> Half; else Quarter) and keep their file
+dimensions — the VM's open-and-save round trips preserve them, and mode heights are always
+multiples of 16, so a 450-row file can never be a normalized mode size. New pictures are Full-mode
+(File > New calls the mode setter with request 4 and nothing overwrites the dimensions); our New
+keeps the D469 380x285 dimensions meanwhile. Each document carries its mode (pt_doc.size_mode);
+pt_size_dims() simulates the cascade and pt_mode_for_dims() the open rule, both unit-tested.
