@@ -93,7 +93,10 @@ indexterm:[Paint Info]
 indexterm:[credits]
 
 The `PAINT` menu, at the right end of the menu bar, holds `Paint Info...`, which shows the program's version
-and credits the original — GEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988.
+and credits the original — GEM Paint 2.01 by Scott Raney, Gregg Morris and Jim Rogers, 1988 — and, as GEM
+Paint's dialog does, the memory the pictures take: the quarter pages used in each open window and the
+quarter pages available. A quarter page is the memory of a 240 by 288 picture in four bit planes, and a
+Full page is four of them.
 
 .Paint Info
 image::paint-info.png[]

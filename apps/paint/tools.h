@@ -31,6 +31,7 @@
 #define PT_TOOLS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "img.h"
@@ -184,6 +185,17 @@ extern "C"
      * a Half; anything else is a Quarter. pixel_w and pixel_h are the file's pixel size, any
      * unit, used only as a ratio; pass 0 for square pixels. */
     int pt_mode_for_dims(int w, int h, int pixel_w, int pixel_h);
+
+    /* The bytes GEM Paint 2.01's memory model charges a w by h picture (D478): four bit planes
+     * packed sixteen pixels to the word, so ceil(w/16) words a row of two bytes each. */
+    size_t pt_picture_bytes(int w, int h);
+
+    /* GEM Paint's quarter page in bytes at its 640x480 square-pixel screen (D478): a 240x288
+     * four-plane picture, (240/8) * 288 * 4; a Full page is four of them. */
+#define PT_QUARTER_PAGE_BYTES 34560
+
+    /* The quarter pages GEM Paint's Paint Info charges a w by h picture (D478), rounded up. */
+    unsigned pt_quarter_pages(int w, int h);
 
 #ifdef __cplusplus
 }

@@ -14685,3 +14685,21 @@ selected tile — our slot is already the pattern in use, so the fill tools pick
 clipped to the picture's edges as the VDI clips the blit, where the original would read the screen
 pixels beyond its canvas. Unit-tested in pat_tests.cpp; the guide and the differences chapter are
 updated.
+
+### D478: Sapphire Paint's Paint Info shows the quarter-page memory
+
+2026-12-29. GEM Paint 2.01's Paint Info dialog (PAINTH.RSC tree 3) shows, under the version and the
+authors, three numbered rows: "quarter pages used in window 1", "quarter pages used in window 2" and
+"quarter pages available". The unit, from PAINT.APP's start-up (1000:100f-1000:10e0): a quarter page is
+[0x11ba] = (240>>3) * 0x11be * [0xe62] bytes — 30 * 288 * 4 = 34560 bytes at the 640x480 square-pixel
+screen, exactly one Quarter-mode (240x288) four-plane picture, so a Full page is four quarter pages;
+[0xfaa], the available quarter pages, is the largest free memory block (GEMDOS Malloc(-1), helper
+1000:eb04) less a 2048-byte reserve, divided by the quarter page; each document carries its used
+quarter pages at doc+0x8e. Ours: pt_picture_bytes() (tools.c) charges a picture the bytes GEM Paint's
+model charges it — ceil(w/16) words a row, two bytes each, four planes — and pt_quarter_pages() rounds
+that up to quarter pages; cmd_paint_info() (main.c) appends to the about alert one "N quarter pages used
+in window M" row per open document (M the document slot + 1; we have eight slots against the original's
+two windows) and a "N quarter pages available" row from dos64_query(NULL), the memory free for programs,
+less the same 2048-byte reserve. Two new strings (ids 77/78, contiguous); unit-tested in
+tools_tests.cpp; the differences chapter is updated. The guide's paint-info.png screenshot predates the
+memory rows and is due for a retake.

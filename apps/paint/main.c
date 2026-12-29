@@ -50,6 +50,7 @@
 
 #include <dos64.h>
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2405,6 +2406,62 @@ static void cmd_make_pattern(sap_handle *h)
     redraw_all_docs();
 }
 
+/* Appends to the Paint Info text, never past its end. */
+static void info_add(char *text, size_t size, size_t *len, const char *fmt, ...)
+{
+    va_list ap;
+    int     n;
+
+    if(*len >= size - 1) return;
+
+    va_start(ap, fmt);
+    n = vsnprintf(text + *len, size - *len, fmt, ap);
+    va_end(ap);
+
+    if(n > 0) *len += (size_t)n;
+
+    if(*len >= size) *len = size - 1;
+}
+
+/* Paint Info: the about text and, as GEM Paint 2.01's dialog shows (D478), the quarter pages each
+ * open window's picture takes and the quarter pages available. A quarter page is the memory of a
+ * 240x288 four-plane picture (PT_QUARTER_PAGE_BYTES); a window's picture is charged the bytes GEM
+ * Paint's model charges it (pt_picture_bytes), and the available quarter pages are the memory free
+ * for programs, less the 2048 bytes the original keeps in reserve, divided by the quarter page. */
+static void cmd_paint_info(sap_handle *h)
+{
+    static char text[1024];
+    size_t      len = 0;
+    int64_t     free_bytes;
+    unsigned    available;
+
+    info_add(text, sizeof text, &len, "%s", PT_STR(PT_STR_ABOUT));
+    info_add(text, sizeof text, &len, "\n");
+
+    for(int i = 0; i < PT_MAX_DOCS; i++)
+    {
+        unsigned qp;
+
+        if(!docs[i].used) continue;
+
+        qp = docs[i].img.pixels ? pt_quarter_pages(docs[i].img.width, docs[i].img.height) : 0;
+
+        info_add(text, sizeof text, &len, "\n");
+        info_add(text, sizeof text, &len, PT_STR(PT_STR_INFO_QP_USED), qp, i + 1);
+    }
+
+    free_bytes = dos64_query(NULL);
+
+    if(DOS64_FAILED(free_bytes) || free_bytes < 2048) free_bytes = 2048;
+
+    available = (unsigned)((free_bytes - 2048) / PT_QUARTER_PAGE_BYTES);
+
+    info_add(text, sizeof text, &len, "\n");
+    info_add(text, sizeof text, &len, PT_STR(PT_STR_INFO_QP_FREE), available);
+
+    sap_dialog_alert(h, SAP_ICON_NOTE, text, PT_STR(PT_STR_BTN_OK), 0);
+}
+
 /* The Edit Pattern dialog's layout, in its window's content coordinates: the tiled preview and
  * the magnified edit grid side by side, the ink picker with its selected-colour bar below the
  * grid, and OK and Cancel below the preview, as GEM Paint's dialog shows them. */
@@ -3443,7 +3500,7 @@ int app_main(const sap_host_api *api)
                         break;
 
                     case PT_CMD_INFO:
-                        sap_dialog_alert(h, SAP_ICON_NOTE, PT_STR(PT_STR_ABOUT), PT_STR(PT_STR_BTN_OK), 0);
+                        cmd_paint_info(h);
                         break;
 
                     case PT_CMD_NEW:

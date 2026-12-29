@@ -823,3 +823,28 @@ TEST(ToolsTests, ModeForDimsFollowsTheOpenedPictureSize)
     EXPECT_EQ(pt_mode_for_dims(480, 450, 165, 200), PT_MODE_FULL);
     EXPECT_EQ(pt_mode_for_dims(480, 200, 200, 165), PT_MODE_HALF); /* physically 165 rows */
 }
+
+TEST(ToolsTests, PictureBytesPackFourPlanesSixteenToTheWord)
+{
+    /* ceil(w/16) words a row, two bytes each, four planes. */
+    EXPECT_EQ(pt_picture_bytes(240, 288), 34560u);  /* the quarter page itself */
+    EXPECT_EQ(pt_picture_bytes(480, 288), 69120u);
+    EXPECT_EQ(pt_picture_bytes(480, 576), 138240u); /* the Full page */
+    EXPECT_EQ(pt_picture_bytes(640, 480), 153600u);
+    EXPECT_EQ(pt_picture_bytes(17, 16), 256u);      /* two words a row, not one */
+    EXPECT_EQ(pt_picture_bytes(1, 1), 8u);
+    EXPECT_EQ(pt_picture_bytes(0, 100), 0u);
+    EXPECT_EQ(pt_picture_bytes(100, 0), 0u);
+}
+
+TEST(ToolsTests, QuarterPagesRoundUp)
+{
+    /* The mode sizes are whole quarter pages; anything between rounds up. */
+    EXPECT_EQ(pt_quarter_pages(240, 288), 1u);
+    EXPECT_EQ(pt_quarter_pages(480, 288), 2u);
+    EXPECT_EQ(pt_quarter_pages(480, 576), 4u);
+    EXPECT_EQ(pt_quarter_pages(640, 480), 5u);  /* 4.44 pages */
+    EXPECT_EQ(pt_quarter_pages(380, 285), 2u);   /* the New dialog's first prefill */
+    EXPECT_EQ(pt_quarter_pages(1, 1), 1u);
+    EXPECT_EQ(pt_quarter_pages(0, 0), 0u);
+}

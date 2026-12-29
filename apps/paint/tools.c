@@ -622,3 +622,17 @@ int pt_mode_for_dims(int w, int h, int pixel_w, int pixel_h)
 
     return PT_MODE_QUARTER;
 }
+
+size_t pt_picture_bytes(int w, int h)
+{
+    if(w <= 0 || h <= 0) return 0;
+
+    return (size_t)((w + 15) / 16) * (size_t)h * 4u * 2u;
+}
+
+unsigned pt_quarter_pages(int w, int h)
+{
+    size_t bytes = pt_picture_bytes(w, h);
+
+    return (unsigned)((bytes + PT_QUARTER_PAGE_BYTES - 1) / PT_QUARTER_PAGE_BYTES);
+}

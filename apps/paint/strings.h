@@ -116,6 +116,8 @@ extern "C"
         PT_STR_MENU_SHOW_PATTERNS  = 74,
         PT_STR_NEW_BAD_SIZE        = 75,
         PT_STR_NEW_NO_MEMORY       = 76,
+        PT_STR_INFO_QP_USED        = 77,
+        PT_STR_INFO_QP_FREE        = 78,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };
