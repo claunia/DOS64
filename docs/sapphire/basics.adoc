@@ -252,6 +252,8 @@ These keys work in a dialog:
 |kbd:[Tab] or kbd:[Down] |Goes to the next item.
 |kbd:[Shift+Tab] or kbd:[Up] |Goes to the item before.
 |kbd:[Left] or kbd:[Right] |Goes to the item before, or to the next one.
+|kbd:[Up] or kbd:[Down] in a list or a combo box |Goes from line to line instead. kbd:[Left] and kbd:[Right] in a
+field move the cursor instead.
 |kbd:[Space] |Checks a box or clears it, chooses a round button, shows a tab's page, or presses the button you are on.
 |kbd:[F4] or kbd:[Alt+Down] |Drops the list of the combo box you are on. kbd:[Up] and kbd:[Down] then go from line to
 line, kbd:[Enter] takes the line you are on, and kbd:[Esc] closes the list.

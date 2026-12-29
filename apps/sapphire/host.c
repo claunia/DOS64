@@ -3751,6 +3751,29 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     return from;
 }
 
+/** Where an arrow key takes the focus from @p focus: 1 to the next control for Down and Right, -1 to the one
+ *  before for Up and Left, and 0 when the key is no arrow or the control has its own use for it: a field and a
+ *  combo box that is typed in move their cursor with Left and Right, a list and a combo box go from line to
+ *  line with Up and Down. */
+static int dialog_arrow_step(const sap_object *focus, uint16_t key)
+{
+    bool across = key == 0x4B00 || key == 0x4D00;
+    bool down   = key == 0x4800 || key == 0x5000;
+
+    if(!across && !down) return 0;
+
+    if(focus && focus->value)
+    {
+        bool typed = focus->kind == SAP_OBJ_FIELD ||
+                     (focus->kind == SAP_OBJ_COMBO && (focus->flags & SAP_OBJ_FLAG_EDITABLE));
+        bool lines = focus->kind == SAP_OBJ_LIST || focus->kind == SAP_OBJ_COMBO;
+
+        if((across && typed) || (down && lines)) return 0;
+    }
+
+    return key == 0x5000 || key == 0x4D00 ? 1 : -1;
+}
+
 /** Where @p obj is in the dialog, in Sapphire pixels, as dialog_draw draws it: found from @p at, an object
  *  whose parent's origin is @p ox, @p oy. */
 static bool dialog_object_origin(sap_object *at, const sap_object *obj, int ox, int oy, int *x, int *y)
@@ -4009,6 +4032,15 @@ static int dialog_run(host_program *p, sap_object *tree)
                 {
                     if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
                     focus = dialog_next_focus(tree, focus, -1);
+                    if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
+                    dialog_draw(p, tree);
+                }
+                else if(dialog_arrow_step(focus, e.key) != 0)  /* An arrow the control has no use for */
+                {
+                    int step = dialog_arrow_step(focus, e.key);
+
+                    if(focus) focus->state &= ~SAP_OBJ_STATE_FOCUSED;
+                    focus = dialog_next_focus(tree, focus, step);
                     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
                     dialog_draw(p, tree);
                 }
