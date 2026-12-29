@@ -2770,7 +2770,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       at first start
 - [x] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
-- [ ] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
+- [x] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
       nowhere to be found, so it is recreated from watching the original run in the MS-DOS 6.22 VM and from its
       decompilation read only to learn what it does, as the clean room rule has the MS-DOS sources read (AGENTS.md),
       its code never translated or copied:
@@ -2803,12 +2803,12 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] PAINT.APP's own icon, shown by MAXVIEW in its file manager and groups (D483)
       - [x] Windows bitmaps (.BMP) opened and saved beside the .IMG pictures, the Save as dialog's format drop-down
             choosing between them and putting the chosen format's extension on the name (D484, D491)
-      - [ ] The marquee dragged inside a selection moving the selection's content, as GEM Paint does
-      - [ ] A marquee click forcing a 16x16 selection, as GEM Paint's does, instead of the 1x1 it makes today
-      - [ ] View Picture's scale fractional as GEM Paint's is, not integer-only
-      - [ ] The text tool editing within already typed text, not append-only at the caret
-      - [ ] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight; either match
-            the original or record the departure in the User's Guide
+      - [x] The marquee dragged inside a selection moving the selection's content, as GEM Paint does (D493)
+      - [x] A marquee click forcing a 16x16 selection, as GEM Paint's does (D493)
+      - [x] View Picture's scale fractional as GEM Paint's is, not integer-only (D493)
+      - [x] The text tool editing within already typed text, not append-only at the caret (D493)
+      - [x] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight, DOS64 having
+            much more memory than the original's machine; the departure recorded in the User's Guide (D492)
 - [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
       6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS

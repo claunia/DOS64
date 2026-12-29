@@ -98,5 +98,6 @@ To leave Sapphire Paint, choose `Quit` from the `File` menu, or click the close 
 NOTE: Sapphire Paint does not ask about unsaved changes when you leave or close a picture. Choose `Save` first
 if you want to keep what you have drawn.
 
-You can keep several pictures open at once, each in its window, up to eight. The menu bar acts on the window in
-front, the _active_ window; click a window to bring it to the front.
+You can keep several pictures open at once, each in its window, up to eight. GEM Paint 2.01 held only two;
+DOS64 has much more memory than the machine it ran on, so Sapphire Paint allows more. The menu bar acts on
+the window in front, the _active_ window; click a window to bring it to the front.
