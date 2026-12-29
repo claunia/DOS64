@@ -544,6 +544,10 @@ static const sap_colour gem_palette[16] = {
     {0x00, 0x00, 0x00, 0xFF}, /* 15 black */
 };
 
+/* The sixteen inks as RGB triples for the Windows bitmap codec (D484), filled from gem_palette at
+ * start-up: a bitmap's colours map to the nearest of these, and a saved bitmap writes these. */
+static pt_rgb bmp_palette[16];
+
 /* The fill patterns of the right panel, in the order GEM Paint 2.01 shows them with its default set: eight
  * solid inks and then thirteen half dithers of two inks each, as its panel renders them. Each names a
  * foreground and a background ink colour and a kind, 0 solid, 1 a half dither. They are generated
@@ -2449,19 +2453,42 @@ static int img_load_file(const char *path, pt_image *out)
 
     fclose(f);
 
-    if(ok == 0) ok = pt_img_decode(data, (size_t)size, out);
+    if(ok == 0)
+    {
+        /* The format follows the file's own magic: a Windows bitmap starts with "BM", anything
+         * else is read as GEM Paint's .IMG (D484). */
+        if(size >= 2 && data[0] == 'B' && data[1] == 'M')
+            ok = pt_bmp_decode(data, (size_t)size, out, bmp_palette);
+        else
+            ok = pt_img_decode(data, (size_t)size, out);
+    }
 
     free(data);
     return ok;
 }
 
 /* Writes a picture as a .IMG file. Returns 0 on success. */
+/* Whether a file name ends in .bmp, case-insensitively. The extension chooses the save format
+ * (D484) until the Save as dialog's format drop-down exists. */
+static bool name_is_bmp(const char *path)
+{
+    const char *dot   = strrchr(path, '.');
+    const char *slash = strrchr(path, '\\');
+
+    if(!dot || (slash && dot < slash) || strlen(dot) != 4) return false;
+
+    return (dot[1] == 'B' || dot[1] == 'b') && (dot[2] == 'M' || dot[2] == 'm') &&
+           (dot[3] == 'P' || dot[3] == 'p');
+}
+
 static int img_save_file(const char *path, const pt_image *img)
 {
     uint8_t *data = NULL;
     size_t   size = 0;
+    int     enc   = name_is_bmp(path) ? pt_bmp_encode(img, &data, &size, bmp_palette)
+                                      : pt_img_encode(img, &data, &size);
 
-    if(pt_img_encode(img, &data, &size)) return -1;
+    if(enc) return -1;
 
     FILE *f  = fopen(path, "wb");
     int   ok = -1;
@@ -2633,7 +2660,9 @@ static void cmd_open(sap_handle *h)
 {
     char path[128];
 
-    if(!sap_file_selector(h, PT_STR(PT_STR_OPEN_TITLE), last_dir, "*.IMG", path, sizeof(path))) return;
+    /* Every file is listed: the selector takes one wildcard only, and both .IMG and .BMP pictures
+     * must be reachable; the format is sniffed from the file's own magic on load (D484). */
+    if(!sap_file_selector(h, PT_STR(PT_STR_OPEN_TITLE), last_dir, "", path, sizeof(path))) return;
 
     pt_image img;
 
@@ -2733,8 +2762,9 @@ static void cmd_save(sap_handle *h, pt_doc *d, bool as)
         snprintf(path, sizeof(path), "%s", d->path);
 
     /* GEM Paint's Save converts a mono picture to four-plane, both pixel sizes 165 (D469); the
-     * mono indices 0 and 15 are valid four-plane indices, so the pixels carry over unchanged. */
-    if(d->img.planes == 1)
+     * mono indices 0 and 15 are valid four-plane indices, so the pixels carry over unchanged. A
+     * Windows bitmap has no plane count, so the conversion is the .IMG writer's alone (D484). */
+    if(!name_is_bmp(path) && d->img.planes == 1)
     {
         d->img.planes  = 4;
         d->img.pixel_w = 165;
@@ -3776,6 +3806,14 @@ int app_main(const sap_host_api *api)
 
     pt_strings_load(h);
     pt_pat_defaults(pat_tiles); /* GEM Paint's built-in pattern set (D467) */
+
+    for(int i = 0; i < 16; i++) /* the inks as RGB triples for the bitmap codec (D484) */
+    {
+        bmp_palette[i][0] = gem_palette[i].r;
+        bmp_palette[i][1] = gem_palette[i].g;
+        bmp_palette[i][2] = gem_palette[i].b;
+    }
+
     build_menu(h);
     sap_menu_bar_set(h, &menu_root);
 

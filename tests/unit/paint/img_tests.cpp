@@ -377,4 +377,284 @@ TEST(ImgRoundTrip, MonoWithRuns)
     free(out);
 }
 
+/* ----- Windows bitmaps (D484). */
+
+/** The sixteen inks as RGB triples, as main.c's gem_palette has them. */
+const pt_rgb test_pal[16] = {
+    {0xFF, 0xFF, 0xFF}, {0xFF, 0x00, 0x00}, {0x00, 0xFF, 0x00}, {0xFF, 0xFF, 0x00},
+    {0x00, 0x00, 0xFF}, {0xFF, 0x00, 0xFF}, {0x00, 0xFF, 0xFF}, {0xA8, 0xA8, 0xA8},
+    {0x57, 0x57, 0x57}, {0xA8, 0x00, 0x00}, {0x00, 0xA8, 0x00}, {0xA8, 0xA8, 0x00},
+    {0x00, 0x00, 0xA8}, {0xA8, 0x00, 0xA8}, {0x00, 0xA8, 0xA8}, {0x00, 0x00, 0x00},
+};
+
+/** Appends a little-endian 16/32-bit word, as the bitmap's fields are. */
+void put16le(std::vector<uint8_t> &v, unsigned w)
+{
+    v.push_back((uint8_t)(w & 0xFF));
+    v.push_back((uint8_t)((w >> 8) & 0xFF));
+}
+
+void put32le(std::vector<uint8_t> &v, uint32_t w)
+{
+    for(int i = 0; i < 4; i++)
+        v.push_back((uint8_t)((w >> (8 * i)) & 0xFF));
+}
+
+/** A bitmap's file and info headers for @p w by @p h (h negative = top-down), the pixel data at
+ *  @p data_off. */
+std::vector<uint8_t> bmp_header(int w, int h, unsigned bpp = 24, uint32_t comp = 0, uint32_t colors = 0,
+                                uint32_t data_off = 54)
+{
+    std::vector<uint8_t> v;
+
+    v.push_back('B');
+    v.push_back('M');
+    put32le(v, 0); /* file size, patched by the caller when it matters */
+    put32le(v, 0); /* reserved */
+    put32le(v, data_off);
+    put32le(v, 40); /* info header size */
+    put32le(v, (uint32_t)w);
+    put32le(v, (uint32_t)h);
+    put16le(v, 1); /* planes */
+    put16le(v, bpp);
+    put32le(v, comp);
+    put32le(v, 0); /* image size */
+    put32le(v, 2835);
+    put32le(v, 2835);
+    put32le(v, colors);
+    put32le(v, 0);
+
+    return v;
+}
+
+/** Appends one palette entry as a B, G, R, 0 quad, as indexed bitmaps hold them. */
+void put_pal(std::vector<uint8_t> &v, unsigned r, unsigned g, unsigned b)
+{
+    v.push_back((uint8_t)b);
+    v.push_back((uint8_t)g);
+    v.push_back((uint8_t)r);
+    v.push_back(0);
+}
+
+TEST(BmpRoundTrip, TwentyFourBit)
+{
+    const int w = 3, h = 2;
+    pt_image  img = {w, h, 4, 165, 165, nullptr};
+    uint8_t   pixels[w * h] = {0, 1, 15, 2, 7, 8};
+
+    img.pixels = pixels;
+
+    uint8_t *out = nullptr;
+    size_t   size = 0;
+
+    ASSERT_EQ(pt_bmp_encode(&img, &out, &size, test_pal), 0);
+    EXPECT_EQ(size, 54 + 12 * 2); /* rows of 9 bytes padded to 12 */
+
+    pt_image back;
+
+    ASSERT_EQ(pt_bmp_decode(out, size, &back, test_pal), 0);
+    EXPECT_EQ(back.width, w);
+    EXPECT_EQ(back.height, h);
+    EXPECT_EQ(back.planes, 4);
+    EXPECT_EQ(back.pixel_w, 165);
+    EXPECT_EQ(memcmp(back.pixels, pixels, sizeof pixels), 0);
+
+    pt_img_free(&back);
+    free(out);
+}
+
+TEST(BmpEncode, GoldenBytes)
+{
+    /* A 2 by 1 picture, red then white: one bottom-up row of 6 bytes padded to 8. */
+    pt_image img = {2, 1, 4, 165, 165, nullptr};
+    uint8_t  pixels[2] = {1, 0};
+
+    img.pixels = pixels;
+
+    uint8_t *out = nullptr;
+    size_t   size = 0;
+
+    ASSERT_EQ(pt_bmp_encode(&img, &out, &size, test_pal), 0);
+    ASSERT_EQ(size, 62u);
+
+    std::vector<uint8_t> want = bmp_header(2, 1);
+
+    /* Patch the file size (bytes 2..5) and the image size (bytes 34..37). */
+    want[2] = 62;
+    want[3] = 0;
+    want[4] = 0;
+    want[5] = 0;
+    want[34] = 8;
+    want[35] = 0;
+    want[36] = 0;
+    want[37] = 0;
+    /* The row: red as B, G, R, then white, then two padding bytes. */
+    want.push_back(0x00);
+    want.push_back(0x00);
+    want.push_back(0xFF);
+    want.push_back(0xFF);
+    want.push_back(0xFF);
+    want.push_back(0xFF);
+    want.push_back(0x00);
+    want.push_back(0x00);
+
+    EXPECT_EQ(memcmp(out, want.data(), want.size()), 0);
+
+    free(out);
+}
+
+TEST(BmpDecode, EightBitPalette)
+{
+    /* A 2 by 1 8-bit bitmap whose palette holds white and red; the pixels are 1, 0. */
+    std::vector<uint8_t> v = bmp_header(2, 1, 8, 0, 2, 62);
+
+    put_pal(v, 0xFF, 0xFF, 0xFF); /* entry 0: white */
+    put_pal(v, 0xFF, 0x00, 0x00); /* entry 1: red */
+    v.push_back(1);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0); /* row padding to 4 bytes */
+
+    pt_image img;
+
+    ASSERT_EQ(pt_bmp_decode(v.data(), v.size(), &img, test_pal), 0);
+    EXPECT_EQ(img.width, 2);
+    EXPECT_EQ(img.height, 1);
+    EXPECT_EQ(img.pixels[0], 1); /* red is ink 1 */
+    EXPECT_EQ(img.pixels[1], 0); /* white is ink 0 */
+
+    pt_img_free(&img);
+}
+
+TEST(BmpDecode, OneBit)
+{
+    /* An 8 by 1 mono bitmap, white and black in its palette, bits 10110100. */
+    std::vector<uint8_t> v = bmp_header(8, 1, 1, 0, 2, 62);
+
+    put_pal(v, 0xFF, 0xFF, 0xFF);
+    put_pal(v, 0x00, 0x00, 0x00);
+    v.push_back(0xB4); /* 10110100 */
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+
+    pt_image img;
+
+    ASSERT_EQ(pt_bmp_decode(v.data(), v.size(), &img, test_pal), 0);
+
+    const uint8_t want[8] = {15, 0, 15, 15, 0, 15, 0, 0}; /* set bit is black, ink 15 */
+
+    EXPECT_EQ(memcmp(img.pixels, want, 8), 0);
+
+    pt_img_free(&img);
+}
+
+TEST(BmpDecode, FourBit)
+{
+    /* A 2 by 1 4-bit bitmap, white and blue in its palette, nibbles 1 then 0. */
+    std::vector<uint8_t> v = bmp_header(2, 1, 4, 0, 2, 62);
+
+    put_pal(v, 0xFF, 0xFF, 0xFF);
+    put_pal(v, 0x00, 0x00, 0xFF);
+    v.push_back(0x10);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+
+    pt_image img;
+
+    ASSERT_EQ(pt_bmp_decode(v.data(), v.size(), &img, test_pal), 0);
+    EXPECT_EQ(img.pixels[0], 4); /* blue is ink 4 */
+    EXPECT_EQ(img.pixels[1], 0);
+
+    pt_img_free(&img);
+}
+
+TEST(BmpDecode, TopDown)
+{
+    /* A 2 by 1 24-bit bitmap with a negative height: the file's first row is the top row. */
+    std::vector<uint8_t> v = bmp_header(2, -1);
+
+    /* Magenta then cyan, each as B, G, R. */
+    v.push_back(0xFF);
+    v.push_back(0x00);
+    v.push_back(0xFF);
+    v.push_back(0xFF);
+    v.push_back(0xFF);
+    v.push_back(0x00);
+    v.push_back(0);
+    v.push_back(0);
+
+    pt_image img;
+
+    ASSERT_EQ(pt_bmp_decode(v.data(), v.size(), &img, test_pal), 0);
+    EXPECT_EQ(img.pixels[0], 5); /* magenta is ink 5 */
+    EXPECT_EQ(img.pixels[1], 6); /* cyan is ink 6 */
+
+    pt_img_free(&img);
+}
+
+TEST(BmpDecode, NearestInk)
+{
+    /* Colours off the sixteen inks map to the nearest one. */
+    std::vector<uint8_t> v = bmp_header(2, 1);
+
+    v.push_back(10);  /* B */
+    v.push_back(10);  /* G */
+    v.push_back(250); /* R: near red */
+    v.push_back(10);
+    v.push_back(250);
+    v.push_back(10); /* near green */
+    v.push_back(0);
+    v.push_back(0);
+
+    pt_image img;
+
+    ASSERT_EQ(pt_bmp_decode(v.data(), v.size(), &img, test_pal), 0);
+    EXPECT_EQ(img.pixels[0], 1);
+    EXPECT_EQ(img.pixels[1], 2);
+
+    pt_img_free(&img);
+}
+
+TEST(BmpDecode, RejectsBadFiles)
+{
+    pt_image img;
+
+    std::vector<uint8_t> v = bmp_header(2, 1);
+
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+    v.push_back(0);
+
+    EXPECT_EQ(pt_bmp_decode(v.data(), 10, &img, test_pal), -1); /* truncated header */
+
+    std::vector<uint8_t> bad = v;
+
+    bad[0] = 'X';
+    EXPECT_EQ(pt_bmp_decode(bad.data(), bad.size(), &img, test_pal), -1); /* bad magic */
+
+    bad = bmp_header(2, 1, 16); /* 16 bits per pixel is not read */
+    bad.resize(54 + 8, 0);
+    EXPECT_EQ(pt_bmp_decode(bad.data(), bad.size(), &img, test_pal), -1);
+
+    bad = bmp_header(2, 1, 8, 1); /* RLE compression is not read */
+    put_pal(bad, 0xFF, 0xFF, 0xFF);
+    bad.resize(62 + 4, 0);
+    EXPECT_EQ(pt_bmp_decode(bad.data(), bad.size(), &img, test_pal), -1);
+
+    bad = bmp_header(0, 1); /* no width */
+    bad.resize(54 + 8, 0);
+    EXPECT_EQ(pt_bmp_decode(bad.data(), bad.size(), &img, test_pal), -1);
+
+    bad = bmp_header(2, 1); /* pixel data past the end of the file */
+    bad.resize(54, 0);
+    EXPECT_EQ(pt_bmp_decode(bad.data(), bad.size(), &img, test_pal), -1);
+}
+
 } // namespace

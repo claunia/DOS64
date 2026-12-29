@@ -14780,3 +14780,20 @@ with a wooden handle, metal ferrule and paint-loaded bristles standing outside i
 in a puddle on the ground. paint.srs declares it as ICON 1 (SRSC puts ICON statements in the .icon
 section, linked into the .APP through the resources COFF object), and apps/paint/CMakeLists.txt depends on
 the SVG. The host's svg_tests rasterize every apps/icons icon, paint.svg included.
+
+### D484: Windows bitmaps in Sapphire Paint
+
+2026-12-29. PAINT.APP opens and saves Windows Bitmap (.BMP) files besides GEM Paint's own .IMG. The codec
+lives in apps/paint/img.c beside the IMG one: pt_bmp_decode reads uncompressed BI_RGB bitmaps of 1, 4, 8,
+24 and 32 bits per pixel, bottom-up and top-down, with indexed palettes read as B, G, R, 0 quads after the
+info header; every pixel is mapped to the nearest of the sixteen inks by squared RGB distance, so any
+bitmap opens as a sixteen-colour picture. pt_bmp_encode writes 24-bit BI_RGB bottom-up bitmaps (14+40 byte
+headers, rows padded to four bytes, B, G, R byte order, 72 DPI). img_load_file dispatches on the "BM"
+magic, so opening is by content, not by name; img_save_file chooses the encoder by the file name's
+extension (.bmp, case-insensitive, wins over .IMG), which is the interim format picker until the SDK
+grows a real drop-down control for the Save-as dialog (the SDK has no combo box today; building one from
+SAP_OBJ_LIST was rejected). main.c keeps the sixteen inks as RGB triples (bmp_palette, filled from
+gem_palette at start-up) for both directions. Limits mirror the IMG codec's: 4096 per side, 4M pixels.
+Unit tests in tests/unit/paint/img_tests.cpp cover a 24-bit round trip, golden encoder bytes, 8/1/4-bit
+palette decoding, top-down rows, nearest-ink mapping and rejection of truncated, bad-magic, 16-bit and
+RLE-compressed files.
