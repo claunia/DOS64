@@ -2825,10 +2825,67 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
       6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS
-      sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, full
-      compatibility with its binaries and the same editing algorithms as observed; its own User's Guide, as an
+      sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, reading
+      GEM Write's documents byte-compatible while its own saved format may be better, and the same editing
+      algorithms as observed; its own User's Guide, as an
       additional application in `C:\\APPS\\WRITE` with its own package (D247), and what the recreation needed
-      written down for the next ones
+      written down for the next ones. The original observed is GEM Write 1.0 (8/12/85, Lifetree Software for
+      Digital Research), which holds one document window at a time:
+      - [ ] The interface: the menu bar as GEM Write 1.0 shows it — Desk, File, Edit, Search, Font, Page and
+            Options with their items, the original's keyboard shortcuts (its Alt, Shift and Ctrl codes) and the
+            items it greys out greyed out — and the document window with its full-path title, vertical scrollbar
+            and "Page N Line M" status bar, on the one-pixel checker of GEM's desktop
+      - [ ] The document and its .DOC files: reading GEM Write's .DOC files byte-compatible — plain ASCII
+            pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
+            paragraph's last CR-LF, the 0x00 blank character, and 0x1A padding to a multiple of 128 bytes —
+            typing, Enter inserting the paragraph-end symbol, and the cursor moving over the text without landing
+            on the attribute symbols, as the original's does
+      - [ ] The text attributes: bold, italic and underline as the original's inline toggle symbols (0x12, 0x1D
+            and 0x1F) applied to a selection, dragged or marked with F5 and F6, from the Font menu or Shift+F7,
+            Shift+F10 and Shift+F9, rendered in the document, and Ctrl+F3 showing the symbols themselves as the
+            original's marker glyphs
+      - [ ] The type: Sapphire's TrueType proportional fonts at variable sizes for the document text, where the
+            original is monospaced only, the display width measured per character as the original's own
+            proportional width table does
+      - [ ] Word wrap and reformat: the display lines pre-wrapped at the margins, Auto-Reformat on and off, F8
+            reformatting the paragraph, and the wrap point chosen at the last space before the right margin, as
+            the original's REFORM module does
+      - [ ] The ruler: shown above the text with the Page menu's Show Ruler and Hide Ruler, graduated in tenths
+            of an inch with a tick at every column, its ">" and "<" margin symbols dragged on the ruler line to
+            set the margins, diamond tab symbols placed and removed by clicking the ruler, and Shift+Tab setting
+            a temporary left margin at the cursor, as the original's does
+      - [ ] The .FMT format files: reading GEM Write's 384-byte companions holding the margins, tabs and page
+            format — the ruler stored as its ASCII line — with the Set Tabs & Margins dialog, a modeless panel
+            while the ruler stays live behind it, and the Page Format dialog (document mode, pagination,
+            justification, line spacing, page length, text begins and ends on, left margin)
+      - [ ] Its own file format for saving (D494): a single file per document instead of the .DOC/.FMT split — logical
+            paragraphs never pre-wrapped, so the text re-wraps at any font, size or margin; explicit inline
+            attribute markers instead of invisible toggle bytes; embedded commands and pictures as structured
+            markers; margins, tabs and page format in font-independent 1/100-inch units inside the same file;
+            UTF-8 text for the TrueType path; chunked, versioned and extensible, GEM Write not needing to read it
+      - [ ] Pagination: the "Page N Line M" status line, the page breaks as the original draws them, and the
+            ..page embedded command
+      - [ ] The embedded commands, stored as plain text with ".." in columns 1 and 2 and interpreted at display
+            time as the original does: ..page, ..HEAD, ..FOOT and comment lines
+      - [ ] Search: Find, Replace with its "Replace all?" option and F10 stop, Find Next and Replace Next, Go To
+            page and line, and the original's "Unable to Find" alert
+      - [ ] The editing commands: Insert Line, Center Line, Delete Line, delete word and rest of line, and Move,
+            Copy and Delete of a selection with the original's click-the-destination model
+      - [ ] Insert Text... and Insert Graphics... embedding the original's .GEM pictures in the text (their
+            format decoded from the original's GEMLOGO.GEM sample)
+      - [ ] The dialogs: Find, Replace, Go To, Set Tabs & Margins, Page Format, Set Preferences and Short Cuts,
+            the first-run personalization (name, floppy drives, hard disk) kept in WRITE.INF, and the about box
+            with the original's credits and its "Licensed to:" name
+      - [ ] The file commands through the item selector: New, Open, Save, Save As, Abandon and Quit, with
+            UNTITLED.DOC as the default name and .BAK backups as the original keeps them
+      - [ ] Its own User's Guide, `WRITE.pdf` in `C:\\APPS\\WRITE` beside the program, in the style of the other
+            manuals, and what the recreation needed written down for the next ones
+      - [ ] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
+            shortcut in a MAXVIEW group as PAINT's does
+      - [ ] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
+            PAINT's were; the original's copy protection (serial number and disk initialization) not recreated;
+            and documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
+            original's machine
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

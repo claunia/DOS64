@@ -14885,3 +14885,26 @@ value, as the others do. The event's documentation is in menus.adoc and structur
 
 Neither change is yet verified in the DOS64 VM: the repaint needs a program's document redrawn under an open menu, and
 the announcement needs a program that updates its items on it.
+
+### D494: Sapphire Write saves its own document format, a single chunked .SWD file
+
+2026-12-29. Sapphire Write saves its own format instead of GEM Write's .DOC/.FMT split, which the
+recreation reads but does not write — the user's call: read compatibility only, GEM Write not needing
+to read our documents. The design, made before any code: one file per document, a chunked stream after
+an 8-byte header (magic "SWD\x1A", version u16 = 1, flags u16), each chunk a 4-byte ASCII tag, a u32
+little-endian length and its payload, unknown tags skipped so later versions extend without breaking
+older readers. The chunks: INFO (title, author, created and modified as DOS datetimes, generator),
+PAGE (the Page Format dialog's fields: document mode, pagination, justification, line spacing, page
+length, text begins and ends on, print left margin), RULR (left and right margins and the tab stops in
+1/100-inch units, font-independent so the ruler maps directly), FONT (default font name and em size in
+pixels), TEXT (the document as logical paragraphs, each a u16 length and its payload, never pre-wrapped
+so the text re-wraps at any font, size or margin through the font's own measuring), and IMGS (embedded
+pictures with format tags). Inside TEXT payloads, inline markers replace GEM Write's invisible toggle
+bytes: 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: bold, italic,
+underline), 02 <b> an embedded command (page break, header, footer, comment), 03 <id> a picture anchor,
+09 a tab; the payload's end is the paragraph end. Text is UTF-8, native to Sapphire's TrueType path.
+The importer maps GEM Write's files onto it: pre-wrapped lines joined into logical paragraphs at the
+0x14 paragraph-end markers, toggle bytes tracked and emitted as explicit markers, 0x00 as U+00A0
+no-break space, ".." command lines as command markers, .FMT columns converted to 1/100 inch
+((column - 1) * 10) and its ASCII ruler parsed for tabs, CP437 mapped to UTF-8. The roadmap item
+carries the increment plan and references this decision; no code yet.
