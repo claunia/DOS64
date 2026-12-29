@@ -14813,3 +14813,11 @@ name, replacing any the user typed, so the name never fights the format; the ext
 encoder in img_save_file and the mono-to-four-plane conversion's guard in cmd_save, which D484 wired by
 extension, so File > Save on an existing picture keeps working unchanged. The user's guide (menus.adoc,
 pictures.adoc, differences.adoc) documents the drop-down and the bitmap support.
+
+### D492: Sapphire Paint holds eight document windows, where GEM Paint 2.01 holds two
+
+2026-12-29. The roadmap kept open how many pictures Sapphire Paint may hold open at once: GEM Paint 2.01
+holds two, Sapphire Paint eight. The departure is kept and recorded rather than matched: DOS64 has much
+more memory than the machine GEM Paint ran on, so eight open pictures cost it little. The User's Guide
+states the eight and the reason, in introducing.adoc's tour and in differences.adoc's own chapter, and
+the roadmap item is ticked. No code changes.

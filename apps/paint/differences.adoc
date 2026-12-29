@@ -27,6 +27,13 @@ Sapphire Paint recreates GEM Paint 2.01's interface and its files, but it is a c
 from watching the original run, not from its code. This chapter lists where the two differ, so that nothing
 surprises you who knows the original.
 
+=== Document Windows
+indexterm:[document windows]
+
+GEM Paint 2.01 holds two pictures open at once, each in its own window. Sapphire Paint holds eight: DOS64
+has much more memory than the machine the original ran on. The menu bar acts on the window in front, as
+the original's does.
+
 === The Brush Tips
 
 The `Brush Shape` dialog offers the same thirty-five tips in the same seven shapes and five sizes, drawn
