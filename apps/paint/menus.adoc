@@ -44,9 +44,16 @@ tools and the patterns in their chapters; this chapter takes `File` and `Tools`.
 indexterm:[File menu]
 indexterm:[pictures,new]
 
-`New` in the `File` menu opens a new window with a white picture of 380 by 285 pixels, anchored at the canvas's
-top left with the desktop's hatch around it. A fresh picture has no changes yet, so `Save` and `Abandon` are
-greyed out on it.
+`New` in the `File` menu opens the New Picture dialog, which asks for the picture's width and height
+in pixels, prefilled with the last size used. Any size from 1 to 65535 pixels per side can be made,
+beyond the sizes GEM Paint allowed. The picture comes out white, four planes, anchored at the
+canvas's top left with the desktop's hatch around it. A fresh picture has no changes yet, so `Save`
+and `Abandon` are greyed out on it.
+
+To start a new picture:
+
+. Choose `New` from the `File` menu.
+. Type the width and the height and choose `OK`; `Cancel` leaves without making a picture.
 
 [[menus-open]]
 === Opening a Picture File

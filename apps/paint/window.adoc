@@ -66,7 +66,7 @@ indexterm:[canvas]
 indexterm:[scroll bars]
 
 The middle of the window is the canvas, where the picture shows at one screen pixel per picture pixel. A new
-picture is 380 by 285 pixels, anchored at the canvas's top left; the desktop's hatch fills what the picture does
+picture is anchored at the canvas's top left; the desktop's hatch fills what the picture does
 not cover. When the picture is larger than the canvas, scroll bars appear at the window's edges and move it.
 
 [[window-patterns]]

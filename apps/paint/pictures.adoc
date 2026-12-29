@@ -48,7 +48,7 @@ When you save a mono picture, Sapphire Paint converts it to four planes as GEM P
 the window goes on being the same black and white.
 
 `Open...`, `Save`, `Save as...` and `Abandon` in the `File` menu work on these files; chapter 4 tells the
-commands. A new picture from `New` is 380 by 285 pixels, four planes, white.
+commands. A new picture from `New` has the width and height its dialog asks for, four planes, white.
 
 [[pictures-view]]
 === Seeing the Whole Picture

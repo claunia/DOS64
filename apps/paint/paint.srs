@@ -103,6 +103,8 @@ BEGIN
 75 "&Grid Off" ; PT_STR_MENU_GRID_OFF
 76 "&Transparent Off" ; PT_STR_MENU_TRANSPARENT_OFF
 77 "&Show Patterns" ; PT_STR_MENU_SHOW_PATTERNS
+78 "Enter a width and a height from 1 to 65535 pixels." ; PT_STR_NEW_BAD_SIZE
+79 "Not enough memory for a picture that size." ; PT_STR_NEW_NO_MEMORY
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it
@@ -115,6 +117,22 @@ BEGIN
     BOX 0,0,403,101,"Save as"
     TEXT 16,8,0,16,"File name:"
     FIELD 16,26,371,20,79,SELECTABLE
+    BUTTON 235,64,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 315,64,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The New picture dialog (File > New). GEM Paint's New made a Full-size picture without asking;
+; Sapphire Paint asks for the width and the height instead, so a picture of any size can be made,
+; beyond what GEM Paint allowed (D475). The fields take five digits each, the most the .IMG
+; header's 16-bit dimension words hold; main.c prefills them with the last size used and validates
+; the range. The buttons follow the project's dialogs: Cancel and OK, right-aligned.
+DIALOG 101
+BEGIN
+    BOX 0,0,403,101,"New Picture"
+    TEXT 16,8,0,16,"Width in pixels:"
+    FIELD 16,26,180,20,5,SELECTABLE
+    TEXT 216,8,0,16,"Height in pixels:"
+    FIELD 216,26,180,20,5,SELECTABLE
     BUTTON 235,64,72,22,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 315,64,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

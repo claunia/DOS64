@@ -51,6 +51,12 @@ steps between `Quarter`, `Half` and `Full` double or halve the width or the heig
 whose size is none of these moves relative to its own. New area is padded with white; what GEM
 Paint itself leaves in the new area could not be confirmed.
 
+=== New Picture
+
+GEM Paint's `New` made a picture of its Full size without asking. Sapphire Paint's `New` opens a dialog
+that asks for the width and the height instead, and any size from 1 to 65535 pixels per side can be
+made, beyond the sizes GEM Paint allowed.
+
 === Make Pattern
 
 GEM Paint's exact rule for scaling a selection into a 16 by 16 pattern is not known. Sapphire Paint scales the

@@ -14642,3 +14642,16 @@ multiples of 16, so a 450-row file can never be a normalized mode size. New pict
 (File > New calls the mode setter with request 4 and nothing overwrites the dimensions); our New
 keeps the D469 380x285 dimensions meanwhile. Each document carries its mode (pt_doc.size_mode);
 pt_size_dims() simulates the cascade and pt_mode_for_dims() the open rule, both unit-tested.
+
+### D475: Sapphire Paint's New asks for the picture's size
+
+2026-12-28. User decision, deliberately departing from GEM Paint (whose File > New made a Full-size
+picture without asking, D474): File > New opens a dialog — paint.srs DIALOG 101, SRSC-generated
+SAPP_DLG_101 — with Width and Height fields (five digits each, the most the .IMG header's 16-bit
+dimension words hold) prefilled with the last size a picture was made at, the first prefill being
+the D469 380x285; Cancel and OK right-aligned as the project's dialogs (D402 pattern, same as the
+Save as dialog). Any size 1..65535 per side is accepted, beyond GEM Paint's fixed modes; entries
+that are not two numbers in range alert (PT_STR_NEW_BAD_SIZE) and re-open the dialog, and an
+allocation failure alerts separately (PT_STR_NEW_NO_MEMORY). The new document's size mode follows
+pt_mode_for_dims() on the asked dimensions, as an opened picture's does (D474), so arbitrarily
+sized pictures sit off-ladder and Size Picture moves them relatively.
