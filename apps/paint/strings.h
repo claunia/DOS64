@@ -119,6 +119,8 @@ extern "C"
         PT_STR_INFO_QP_USED        = 77,
         PT_STR_INFO_QP_FREE        = 78,
         PT_STR_ZOOM                = 79,
+        PT_STR_FORMAT_IMG          = 80,
+        PT_STR_FORMAT_BMP          = 81,
 
         PT_STR_COUNT /**< The number of slots of pt_strings. */
     };

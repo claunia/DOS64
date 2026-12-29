@@ -63,10 +63,11 @@ indexterm:[IMG files,opening]
 To open a picture:
 
 . Choose `Open...` from the `File` menu.
-. In the file selector, choose a `.IMG` file and confirm.
+. In the file selector, choose a `.IMG` or `.BMP` file and confirm.
 
 The picture opens in a window of its own. Sapphire Paint reads the `.IMG` files of GEM Paint 2.01, both the
-mono and the four-plane ones; chapter 6 tells about the files.
+mono and the four-plane ones, and Windows bitmaps (`.BMP`), whose colours it maps to its sixteen inks;
+chapter 6 tells about the files.
 
 [[menus-save]]
 === Saving a Picture
@@ -75,12 +76,14 @@ indexterm:[Save as]
 
 `Save` writes the picture to its own file; it is greyed out until the picture has changes. `Save as...` asks
 for the file's name in a dialog of its own, prefilled with the picture's path or with a new name in the last
-directory, and writes there.
+directory, and writes there. The dialog's `Format` drop-down chooses the file's format, GEM Paint's
+`.IMG` or a Windows bitmap (`.BMP`), and puts that format's extension on the name.
 
 To save a picture under a new name:
 
 . Choose `Save as...` from the `File` menu.
 . Type the full path in the field, as `C:\APPS\PAINT\PICTURE.IMG`.
+. Choose the format in the `Format` drop-down; its extension replaces any you typed.
 . Choose `OK`.
 
 [[menus-abandon]]

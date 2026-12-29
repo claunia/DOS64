@@ -2467,9 +2467,9 @@ static int img_load_file(const char *path, pt_image *out)
     return ok;
 }
 
-/* Writes a picture as a .IMG file. Returns 0 on success. */
-/* Whether a file name ends in .bmp, case-insensitively. The extension chooses the save format
- * (D484) until the Save as dialog's format drop-down exists. */
+/* Whether a file name ends in .bmp, case-insensitively. The extension chooses the save format (D484):
+ * the Save as dialog's format drop-down (D491) puts the chosen format's own extension on the name, and
+ * File > Save on an existing picture keeps the name it has. */
 static bool name_is_bmp(const char *path)
 {
     const char *dot   = strrchr(path, '.');
@@ -2481,6 +2481,23 @@ static bool name_is_bmp(const char *path)
            (dot[3] == 'P' || dot[3] == 'p');
 }
 
+/* Puts @p ext, with its dot, on @p path's name: it replaces the extension the name has, or is appended
+ * when the name has none. The directory part is left alone. */
+static void set_ext(char *path, size_t size, const char *ext)
+{
+    char *dot   = strrchr(path, '.');
+    char *slash = strrchr(path, '\\');
+
+    if(dot && (!slash || dot > slash))
+        *dot = 0;
+    else
+        dot = path + strlen(path);
+
+    snprintf(dot, size - (size_t)(dot - path), "%s", ext);
+}
+
+/* Writes a picture to the file: a Windows bitmap when the name ends in .bmp, a .IMG otherwise.
+ * Returns 0 on success. */
 static int img_save_file(const char *path, const pt_image *img)
 {
     uint8_t *data = NULL;
@@ -2691,6 +2708,11 @@ static void cmd_open(sap_handle *h)
 /* The Save as dialog's objects and field, static as the dialog is modal (D402). */
 static sap_object save_objects[8];
 static sap_field  save_field;
+/* The Save as dialog's format drop-down (D491): line 0 is GEM Paint's .IMG, line 1 a Windows .BMP.
+ * Static as the dialog is modal (D402); ask_save_path preselects the prefilled name's own format. */
+static sap_combo  save_format = {.selected = 0};
+/* The drop-down's two lines, built once from the string table. */
+static char       save_format_lines[96];
 
 static sap_object *find_kind(sap_object *o, int kind)
 {
@@ -2710,7 +2732,9 @@ static sap_object *find_kind(sap_object *o, int kind)
  * picture's own path or a new name in the last directory. Returns 1 with the path in @p out, 0 when
  * cancelled. The host's file selector cannot name a file that does not exist yet, so Save as... has this
  * dialog of its own; the field's text is the code page's, which for the ASCII names GEM Paint era
- * pictures have is the same bytes DOS64's files take. */
+ * pictures have is the same bytes DOS64's files take. The dialog's format drop-down (D491) chooses
+ * between GEM Paint's .IMG and a Windows .BMP, and the chosen format puts its own extension on the
+ * returned name. */
 static int ask_save_path(sap_handle *h, pt_doc *d, char *out, size_t out_size)
 {
     sap_object *root = sap_resource_dialog(h, SAPP_DLG_100, save_objects, 8);
@@ -2742,7 +2766,28 @@ static int ask_save_path(sap_handle *h, pt_doc *d, char *out, size_t out_size)
     save_field.text[save_field.length] = 0;
     save_field.cursor                  = save_field.length;
 
+    /* The format drop-down (D491): its lines from the string table, its state in save_format,
+     * preselected to the prefilled name's own format. */
+    sap_object *combo_obj = find_kind(root, SAP_OBJ_COMBO);
+
+    if(combo_obj)
+    {
+        snprintf(save_format_lines, sizeof(save_format_lines), "%s\n%s", PT_STR(PT_STR_FORMAT_IMG),
+                 PT_STR(PT_STR_FORMAT_BMP));
+        combo_obj->text      = save_format_lines;
+        combo_obj->value     = (uintptr_t)&save_format;
+        save_format.selected = name_is_bmp(save_field.text) ? 1 : 0;
+    }
+
     if(sap_dialog_run(h, root) != 1 || !save_field.length) return 0;
+
+    /* The chosen format puts its own extension on the name, replacing any the user typed (D491). */
+    if(combo_obj)
+    {
+        set_ext(save_field.text, sizeof(save_field.text), save_format.selected == 1 ? ".BMP" : ".IMG");
+        save_field.length = (int)strlen(save_field.text);
+        save_field.cursor = save_field.length;
+    }
 
     snprintf(out, out_size, "%s", save_field.text);
     return 1;

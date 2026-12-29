@@ -21,8 +21,8 @@
 [[pictures]]
 == The Picture Files
 
-Sapphire Paint keeps its pictures in `.IMG` files, the format of GEM Paint 2.01. This chapter tells about the
-files and about seeing and resizing the pictures.
+Sapphire Paint keeps its pictures in `.IMG` files, the format of GEM Paint 2.01, and in Windows bitmaps
+(`.BMP`). This chapter tells about the files and about seeing and resizing the pictures.
 
 [cols="1,1",options="header"]
 |===
@@ -34,8 +34,9 @@ files and about seeing and resizing the pictures.
 |===
 
 [[pictures-files]]
-=== The .IMG Files
+=== The .IMG and .BMP Files
 indexterm:[IMG files]
+indexterm:[BMP files]
 indexterm:[pictures,files]
 indexterm:[GEM Paint,files]
 
@@ -46,6 +47,12 @@ Paint shows the same pixels.
 
 When you save a mono picture, Sapphire Paint converts it to four planes as GEM Paint does, and the picture in
 the window goes on being the same black and white.
+
+A Windows bitmap (`.BMP`) holds one picture too, in the colours Windows uses. Sapphire Paint reads the
+uncompressed ones, of one, four, eight, twenty-four and thirty-two bits per pixel, and maps their colours
+to its sixteen inks; it writes twenty-four-bit bitmaps. The `Save as...` dialog's `Format` drop-down
+chooses between the two formats, and `Open...` tells them apart by each file's own contents, not by its
+name.
 
 `Open...`, `Save`, `Save as...` and `Abandon` in the `File` menu work on these files; chapter 4 tells the
 commands. A new picture from `New` has the width and height its dialog asks for, four planes, white.

@@ -14797,3 +14797,19 @@ gem_palette at start-up) for both directions. Limits mirror the IMG codec's: 409
 Unit tests in tests/unit/paint/img_tests.cpp cover a 24-bit round trip, golden encoder bytes, 8/1/4-bit
 palette decoding, top-down rows, nearest-ink mapping and rejection of truncated, bad-magic, 16-bit and
 RLE-compressed files.
+
+### D491: The Save as dialog's format drop-down
+
+2026-12-29. The SDK grew the combo box control (D490), and the Save as dialog (paint.srs's DIALOG 100) uses
+it to choose the save format, replacing D484's interim extension-only picker. The dialog is enlarged to
+460x134 and gains a "Format:" label and a COMBO object under the file name field; the geometry also fixes
+the 3px overflow D479 had documented (the old 403-wide box let the field end at 387 > SAP_DIALOG_RIGHT(403)
+= 384): every child now ends at SAP_DIALOG_RIGHT(460) = 441 or SAP_DIALOG_BOTTOM(134) = 119. The combo is
+not editable: its two lines, "GEM Paint picture (.IMG)" and "Windows bitmap (.BMP)", are STRINGTABLE 1
+entries 80 and 81 that main.c joins with a newline into the object's text, and its state is a static
+sap_combo (save_format) the dialog's value points at, preselected to the prefilled name's own format on
+each opening. When OK ends the dialog, main.c's new set_ext puts the chosen format's extension on the
+name, replacing any the user typed, so the name never fights the format; the extension still chooses the
+encoder in img_save_file and the mono-to-four-plane conversion's guard in cmd_save, which D484 wired by
+extension, so File > Save on an existing picture keeps working unchanged. The user's guide (menus.adoc,
+pictures.adoc, differences.adoc) documents the drop-down and the bitmap support.

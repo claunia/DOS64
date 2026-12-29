@@ -99,6 +99,10 @@ Sapphire Paint saves the whole picture. GEM Paint's `Save as` was observed writi
 that behaviour is not copied, since it would cut away the parts of the picture outside the view. Mono pictures
 are converted to four planes on save, as the original does.
 
+GEM Paint saves only `.IMG` files. Sapphire Paint also reads and writes Windows bitmaps (`.BMP`), chosen in
+the `Save as...` dialog's `Format` drop-down; a bitmap's colours are mapped to the sixteen inks, so a picture
+round-tripped through a bitmap can lose colours the `.IMG` format would have kept.
+
 === To Output
 
 indexterm:[To Output]

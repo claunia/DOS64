@@ -110,20 +110,29 @@ BEGIN
 77 "%u quarter pages used in window %u" ; PT_STR_INFO_QP_USED
 78 "%u quarter pages available" ; PT_STR_INFO_QP_FREE
 79 "8x" ; PT_STR_ZOOM
+80 "GEM Paint picture (.IMG)" ; PT_STR_FORMAT_IMG
+81 "Windows bitmap (.BMP)" ; PT_STR_FORMAT_BMP
 END
 
 ; The Save as dialog (File > Save as...). The host's file selector only chooses files that exist, so it
 ; cannot name a new one; this dialog of our own takes the file's full path in its field, which main.c
 ; prefills with the picture's own path or a new name in the last directory. The field's maximum length,
-; 79, is the most sap_field's text holds. The buttons follow the project's dialogs: Cancel and OK,
-; right-aligned; a Help button comes with PAINT's own HELP topic.
+; 79, is the most sap_field's text holds. The format drop-down (D491) is the SDK's combo box (D490): its
+; two lines come from STRINGTABLE 1 at run time, and the chosen format puts its own extension on the
+; name, replacing any the user typed, so the name never fights the format. The buttons follow the
+; project's dialogs: Cancel and OK, right-aligned; a Help button comes with PAINT's own HELP topic. The
+; children keep the host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(134) = 119 (the old 403-wide box let the field end at 387 > 384, drawing past the
+; window's right edge).
 DIALOG 100
 BEGIN
-    BOX 0,0,403,101,"Save as"
+    BOX 0,0,460,134,"Save as"
     TEXT 16,8,0,16,"File name:"
-    FIELD 16,26,371,20,79,SELECTABLE
-    BUTTON 235,64,72,22,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 315,64,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    FIELD 16,26,425,20,79,SELECTABLE
+    TEXT 16,54,0,16,"Format:"
+    COMBO 16,72,425,20,SELECTABLE
+    BUTTON 289,97,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,97,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
 
 ; The New picture dialog (File > New). GEM Paint's New made a Full-size picture without asking;
