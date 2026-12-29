@@ -24,11 +24,13 @@
  * running in the MS-DOS 6.22 VM; the decompilation was read only to learn what the original does,
  * as the clean room rule has it, and none of its code is translated or copied.
  *
- * The document model (doc.c) holds GEM Write's .DOC bytes in memory, displayed on the default
- * font's monospaced cell grid, as the original's is over its own font's (the TrueType proportional
- * type comes with its own increment). This commit wires the editing: typing keys insert their byte,
- * Enter inserts the 0x14 paragraph-end symbol with its CR-LF, Backspace and Delete remove clusters,
- * and File > New empties the document. File > Open comes next.
+ * The second increment adds the document itself (doc.c): GEM Write's .DOC bytes in memory, read
+ * byte-compatible through File > Open (the host's file selector, wired early so reading can be
+ * tried; the full file-command set comes with its own increment), typing, Enter inserting the
+ * 0x14 paragraph-end symbol with its CR-LF, and the cursor moving over the text's cells without
+ * landing on the zero-width attribute symbols, as the original's does. The display is monospaced
+ * over the default font's cells, as the original's is over its own font's; the TrueType proportional
+ * type comes with its own increment.
  */
 
 #include "write.h"
@@ -263,6 +265,7 @@ static sap_window *doc_win;
 static sap_rect    doc_wr;
 static sap_surface *the_screen;
 static int         cell_w = 8, line_h = 16; /* the default font's cell, measured at start-up */
+static char        last_dir[128] = "C:\\DOCUMENT"; /* GEM Write's document disk and directory */
 
 /* The damage: a full redraw, or the display lines touched since the last draw. */
 static bool full_dirty = true;
@@ -566,7 +569,7 @@ static void doc_open_window(sap_handle *h)
     mark_full();
 }
 
-/* ----- The commands. Quit, Info and New answer; the rest answer when their own increments
+/* ----- The commands. Quit, Info, New and Open answer; the rest answer when their own increments
  * come, and the Page menu's toggles swap their texts now, as the interface shows them. */
 
 static void sync_toggle_texts(void)
@@ -577,6 +580,21 @@ static void sync_toggle_texts(void)
     if(insert_mode_item)
         insert_mode_item->text = WT_STR(insert_mode_on ? WT_STR_MENU_INSERT_MODE_OFF : WT_STR_MENU_INSERT_MODE_ON);
     if(ruler_item) ruler_item->text = WT_STR(ruler_on ? WT_STR_MENU_HIDE_RULER : WT_STR_MENU_SHOW_RULER);
+}
+
+/** Remembers the directory of a chosen path, as the selector's next starting point. */
+static void note_dir(const char *path)
+{
+    const char *bs = strrchr(path, '\\');
+
+    if(!bs) return;
+
+    size_t n = (size_t)(bs - path);
+
+    if(n >= sizeof(last_dir)) n = sizeof(last_dir) - 1;
+
+    memcpy(last_dir, path, n);
+    last_dir[n] = '\0';
 }
 
 /** Runs a command; returns false when the program must end. */
@@ -594,6 +612,27 @@ static bool dispatch_command(sap_handle *h, int command)
             mark_full();
             sync_scrollbar(h);
             break;
+
+        case WT_CMD_OPEN:
+        {
+            char path[128];
+
+            /* Wired early so the .DOC reading can be tried; the whole file-command set, with Save,
+             * Save As, Abandon and the .BAK backups, comes with its own increment. */
+            if(!sap_file_selector(h, WT_STR(WT_STR_OPEN_TITLE), last_dir, "*.DOC", path, sizeof(path))) break;
+
+            if(!wt_doc_load(&doc, path))
+            {
+                sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+                break;
+            }
+
+            note_dir(path);
+            sap_window_set_title(h, doc_win, doc.path);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+        }
 
         case WT_CMD_GRAPHICS:
             graphics_on = !graphics_on;

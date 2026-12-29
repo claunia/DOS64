@@ -78,4 +78,6 @@ BEGIN
 45 "Sapphire Write\nVersion 0.1\nA clean-room recreation of GEM Write\nCopyright (c) Natalia Portillo\n--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT
 46 "Page %d   Line %d" ; WT_STR_STATUS
 47 "&OK" ; WT_STR_BTN_OK
+48 "Open" ; WT_STR_OPEN_TITLE
+49 "Cannot open the file." ; WT_STR_CANNOT_OPEN
 END

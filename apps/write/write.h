@@ -36,6 +36,7 @@
 #include <sapphire/draw.h>
 #include <sapphire/resource.h>
 #include <sapphire/sapphire.h>
+#include <sapphire/selector.h>
 #include <sapphire/theme.h>
 #include <sapphire/window.h>
 

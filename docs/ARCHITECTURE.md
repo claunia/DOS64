@@ -14927,3 +14927,25 @@ keeps its vertical scroll bar shown even when the text fits (a scroll of one lin
 hiding the bar only for a scroll of nothing), and draws its "Page N Line M" status line itself as a
 strip at the bottom of the content, not through the host's information line, which sits under the title
 bar. The document, its text and the commands follow in the increments the roadmap item lists.
+
+### D496: Sapphire Write's document is GEM Write's .DOC bytes in memory, and the cursor moves over clusters
+
+2026-12-29. The second increment, apps/write/doc.c: the document is the .DOC file's byte stream held
+byte for byte, as the original's master buffer was verified to be. Reading cuts at the first 0x1A (the
+padding to a multiple of 128 bytes); writing it back comes with the file commands. Display lines are
+the bytes between CR-LF breaks (a lone CR or LF also breaks, defensively); bytes 0x01-0x1F are
+zero-width and take no cell, 0x00 is the blank character and takes one, and everything else is a
+printable cell drawn through a CP437-to-UTF-8 mapping on Sapphire's text path. The cursor rests at
+cluster boundaries — a cluster is a zero-width run plus its cell byte — and at line ends, so it never
+lands on an attribute symbol, as the original's backward-scanning cursor does; Left and Right cross
+line ends, Up and Down keep the cell column clamped to the target line. Enter inserts the 0x14
+paragraph-end symbol with its CR-LF; at a line's end the cursor first steps back over a trailing
+zero-width run, so Enter at a paragraph's end opens a new empty paragraph below instead of doubling
+the marker. Backspace at a line's start joins the lines dropping the previous line's 0x14 with the
+break, and elsewhere deletes the previous cluster; Delete mirrors it forward. These editing semantics
+are this increment's own choice where the observation did not record the original's, to be refined
+when the editing commands increment is observed. File > Open is wired early through the host's file
+selector (pattern *.DOC, starting in C:\\DOCUMENT) so the reading can be tried; the whole file-command
+set comes with its own increment. The display is monospaced over the default font's measured cell, as
+the original's is over its own font's; the proportional TrueType type comes with its own increment.
+The status line's line number follows the cursor.

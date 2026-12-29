@@ -2836,7 +2836,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             Sapphire's right-aligned application menu (D418, D495) — the original's keyboard shortcuts (its
             Alt, Shift and Ctrl codes) and the items it greys out greyed out — and the document window with
             its full-path title, vertical scrollbar and "Page N Line M" status bar
-      - [ ] The document and its .DOC files: reading GEM Write's .DOC files byte-compatible — plain ASCII
+      - [x] The document and its .DOC files: reading GEM Write's .DOC files byte-compatible — plain ASCII
             pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
             paragraph's last CR-LF, the 0x00 blank character, and 0x1A padding to a multiple of 128 bytes —
             typing, Enter inserting the paragraph-end symbol, and the cursor moving over the text without landing
