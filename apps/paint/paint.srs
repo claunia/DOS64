@@ -124,14 +124,18 @@ END
 ; Sapphire Paint asks for the width and the height instead, so a picture of any size can be made,
 ; beyond what GEM Paint allowed (D475). The fields take five digits each, the most the .IMG
 ; header's 16-bit dimension words hold; main.c prefills them with the last size used and validates
-; the range. The buttons follow the project's dialogs: Cancel and OK, right-aligned.
+; the range. The buttons follow the project's dialogs: Cancel and OK, right-aligned. The children
+; keep the host's dialog limits (D479): they draw from the box's origin + 8 across and + 4 down and
+; end at SAP_DIALOG_RIGHT(w) = w - 19 and SAP_DIALOG_BOTTOM(h) = h - 15 at most, so the OK button
+; ends at 441 = 460 - 19 and the button row at 103 = 118 - 15, and the height field ends at 416,
+; inside them (the old 403-wide box let it end at 396 > 384, drawing past the window's right edge).
 DIALOG 101
 BEGIN
-    BOX 0,0,403,101,"New Picture"
-    TEXT 16,8,0,16,"Width in pixels:"
-    FIELD 16,26,180,20,5,SELECTABLE
-    TEXT 216,8,0,16,"Height in pixels:"
-    FIELD 216,26,180,20,5,SELECTABLE
-    BUTTON 235,64,72,22,"&Cancel",0,SELECTABLE|EXIT
-    BUTTON 315,64,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BOX 0,0,460,118,"New Picture"
+    TEXT 16,12,0,16,"Width in pixels:"
+    FIELD 16,32,180,20,5,SELECTABLE
+    TEXT 236,12,0,16,"Height in pixels:"
+    FIELD 236,32,180,20,5,SELECTABLE
+    BUTTON 289,81,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,81,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

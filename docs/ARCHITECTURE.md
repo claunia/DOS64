@@ -14703,3 +14703,16 @@ two windows) and a "N quarter pages available" row from dos64_query(NULL), the m
 less the same 2048-byte reserve. Two new strings (ids 77/78, contiguous); unit-tested in
 tools_tests.cpp; the differences chapter is updated. The guide's paint-info.png screenshot predates the
 memory rows and is due for a retake.
+
+### D479: The host's dialog geometry limits, and the New Picture dialog inside them
+
+2026-12-29. Bug fix to D475's New Picture dialog, from the host's layout code (apps/sapphire/host.c,
+dialog_lay_out, D441) and sdk/sapphire/include/sapphire/control.h: a dialog's children draw from
+the root box's origin + 8 across and + 4 down and must end at SAP_DIALOG_RIGHT(w) = w - 19 and
+SAP_DIALOG_BOTTOM(h) = h - 15 at most, in the children's own coordinates; the host's own file
+selector and MAXVIEW's resource dialogs follow it exactly (their button rows end at w - 19 and
+h - 15). D475's DIALOG 101 did not: in its 403-wide box the height field ended at 216 + 180 = 396 >
+384, drawing to box x 404, past the window's right edge, and the box was cramped besides. DIALOG 101
+is now 460x118: the height field ends at 416, the OK button at 441 = 460 - 19, the button row at
+103 = 118 - 15, with the Cancel-OK gap the standard 8. DIALOG 100 (Save as) still ends its field
+and buttons at 387, 3px past 384 — inside the window, within the margin; noted, not changed.
