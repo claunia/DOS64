@@ -2831,10 +2831,11 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       additional application in `C:\\APPS\\WRITE` with its own package (D247), and what the recreation needed
       written down for the next ones. The original observed is GEM Write 1.0 (8/12/85, Lifetree Software for
       Digital Research), which holds one document window at a time:
-      - [ ] The interface: the menu bar as GEM Write 1.0 shows it — Desk, File, Edit, Search, Font, Page and
-            Options with their items, the original's keyboard shortcuts (its Alt, Shift and Ctrl codes) and the
-            items it greys out greyed out — and the document window with its full-path title, vertical scrollbar
-            and "Page N Line M" status bar, on the one-pixel checker of GEM's desktop
+      - [x] The interface: the menu bar as GEM Write 1.0 shows it — File, Edit, Search, Font, Page and
+            Options with their items, GEM Write's Desk menu (its info item and the desk accessories) being
+            Sapphire's right-aligned application menu (D418, D495) — the original's keyboard shortcuts (its
+            Alt, Shift and Ctrl codes) and the items it greys out greyed out — and the document window with
+            its full-path title, vertical scrollbar and "Page N Line M" status bar
       - [ ] The document and its .DOC files: reading GEM Write's .DOC files byte-compatible — plain ASCII
             pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
             paragraph's last CR-LF, the 0x00 blank character, and 0x1A padding to a multiple of 128 bytes —

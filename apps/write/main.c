@@ -22,9 +22,10 @@
  *
  * The menu bar, the document window and the status line follow what GEM Write 1.0 shows, observed
  * running in the MS-DOS 6.22 VM; the decompilation was read only to learn what the original does,
- * as the clean room rule has it, and none of its code is translated or copied. This commit lays out
- * the menu bar with the original's items, shortcuts and greyed-out states; the document window
- * comes next.
+ * as the clean room rule has it, and none of its code is translated or copied. This first increment
+ * lays out the interface: the menu bar with the original's items, shortcuts and greyed-out states,
+ * and the one document window with its full-path title, its vertical scroll bar and the
+ * "Page N Line M" status line. The document, its text and the commands come in the next increments.
  */
 
 #include "write.h"
@@ -252,11 +253,95 @@ static void build_menu(sap_handle *h)
  * document's full path, with a vertical scroll bar always shown and the "Page N Line M" status line
  * at the bottom; this increment's document is the empty untitled one. */
 
+static sap_window *doc_win;
+static sap_rect    doc_wr;
+static sap_surface *the_screen;
+static int         scroll_first; /* the first visible line */
+static int         page = 1, line = 1;
+static bool        doc_redraw;
+
 /* The Page menu's toggle states, whose items name the opposite state. */
 static bool graphics_on     = true;
 static bool autoreformat_on = false;
 static bool insert_mode_on  = false;
 static bool ruler_on        = false;
+
+static sap_rect content_rect(sap_handle *h)
+{
+    sap_rect c       = sap_window_content(h, doc_win);
+    sap_rect content = {doc_wr.x + c.x, doc_wr.y + c.y, c.w, c.h};
+    return content;
+}
+
+/* The status line's strip at the bottom of the content, as tall as a text line plus its padding. */
+static int status_height(sap_handle *h)
+{
+    int line_h = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
+    return line_h + 6;
+}
+
+static void doc_sync_scrollbar(sap_handle *h)
+{
+    sap_rect content = content_rect(h);
+    int      line_h  = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
+
+    int rows = (content.h - status_height(h)) / line_h;
+
+    if(rows < 1) rows = 1;
+
+    /* One line at least, so the bar stays shown as GEM Write's does even when the text fits. */
+    sap_window_set_vscroll(h, doc_win, (sap_scroll){1, rows, scroll_first});
+}
+
+static void draw_doc(sap_handle *h)
+{
+    const sap_theme *theme   = sap_theme_get(h);
+    sap_rect         content = content_rect(h);
+    int              sh      = status_height(h);
+    sap_rect         text    = {content.x, content.y, content.w, content.h - sh};
+    sap_rect         status  = {content.x, content.y + content.h - sh, content.w, sh};
+
+    sap_draw_set_window(h, doc_win);
+
+    sap_draw_fill(h, the_screen, text, theme->paper);
+    sap_draw_fill(h, the_screen, status, theme->paper);
+
+    /* The status line's separator and its text, "Page N Line M" as the original's reads. */
+    sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
+
+    char text_buf[64];
+    snprintf(text_buf, sizeof(text_buf), WT_STR(WT_STR_STATUS), page, line);
+    sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text_buf, strlen(text_buf), theme->text,
+                  (sap_colour){0, 0, 0, 0});
+
+    sap_draw_flush(h, content);
+}
+
+static void doc_open(sap_handle *h)
+{
+    sap_rect desktop = sap_desktop_rect(h);
+
+    if(desktop.w <= 0 || desktop.h <= 0) desktop = (sap_rect){0, 0, 640, 480};
+
+    int w = desktop.w - 48, hgt = desktop.h - 96;
+
+    if(w > desktop.w) w = desktop.w;
+    if(hgt > desktop.h) hgt = desktop.h;
+    if(w < 160) w = 160;
+    if(hgt < 120) hgt = 120;
+
+    doc_wr = (sap_rect){desktop.x + (desktop.w - w) / 2, desktop.y + (desktop.h - hgt) / 2, w, hgt};
+
+    doc_win = sap_window_create(h, doc_wr, WT_STR(WT_STR_UNTITLED_TITLE));
+
+    if(!doc_win) return;
+
+    sap_window_show(h, doc_win, true);
+    doc_sync_scrollbar(h);
+    doc_redraw = true;
+}
 
 /* ----- The commands. This increment wires Quit and Info; the rest answer when their own increments
  * come, and the Page menu's toggles swap their texts now, as the interface shows them. */
@@ -349,10 +434,20 @@ int app_main(const sap_host_api *api)
     sap_menu_bar_set(h, &menu_root);
     sync_toggle_texts();
 
+    the_screen = sap_draw_screen(h);
+
+    doc_open(h);
+
     bool running = true;
 
     while(running)
     {
+        if(doc_win && doc_redraw)
+        {
+            draw_doc(h);
+            doc_redraw = false;
+        }
+
         sap_event e;
         sap_event_wait(h, &e, 100);
 
@@ -367,6 +462,36 @@ int app_main(const sap_host_api *api)
                 if(command) running = dispatch_command(h, command);
                 break;
             }
+
+            case SAP_EVENT_SCROLLED:
+                /* The host moved the bar itself and names the part and the new first line (D253). */
+                if(e.window == doc_win &&
+                   (e.rect.x == SAP_PART_UP || e.rect.x == SAP_PART_DOWN || e.rect.x == SAP_PART_PAGE_UP ||
+                    e.rect.x == SAP_PART_PAGE_DOWN || e.rect.x == SAP_PART_VSLIDER))
+                {
+                    scroll_first = e.rect.y;
+                    doc_redraw   = true;
+                }
+                break;
+
+            case SAP_EVENT_SIZED:
+            case SAP_EVENT_MOVED:
+                if(e.window == doc_win && e.rect.w > 0 && e.rect.h > 0)
+                {
+                    doc_wr      = e.rect;
+                    doc_redraw  = true;
+                    doc_sync_scrollbar(h);
+                }
+                break;
+
+            case SAP_EVENT_REDRAW:
+                if(!e.window || e.window == doc_win) doc_redraw = true;
+                break;
+
+            case SAP_EVENT_CLOSED:
+                /* The one document window closing ends the program, as GEM Write's quitting does. */
+                if(e.window == doc_win) running = false;
+                break;
 
             default: break;
         }

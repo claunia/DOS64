@@ -14908,3 +14908,22 @@ The importer maps GEM Write's files onto it: pre-wrapped lines joined into logic
 no-break space, ".." command lines as command markers, .FMT columns converted to 1/100 inch
 ((column - 1) * 10) and its ASCII ruler parsed for tabs, CP437 mapped to UTF-8. The roadmap item
 carries the increment plan and references this decision; no code yet.
+
+### D495: Sapphire Write recreates GEM Write 1.0's interface increment by increment, starting with the menu bar and the document window
+
+2026-12-29. Sapphire Write begins in apps/write, after Sapphire Paint's pattern: a Sapphire .APP in
+\\APPS\\WRITE with its own package (D247), every user-visible text in write.srs's STRINGTABLE 1, and the
+menu bar built in code from the string table. The first increment is the interface only, observed from
+GEM Write 1.0 running in the MS-DOS 6.22 VM: the File, Edit, Search, Font, Page and Options titles with
+the original's items, its keyboard shortcuts as the BIOS key words lib/kbd gives (Shift+F1 5400h,
+Ctrl+F1 5E00h, Alt+F1 6800h, so the original's Alt, Shift and Ctrl codes map directly), and the items
+it greys out greyed out (Move, Copy, Delete and the Font menu without a selection, Find Next and
+Replace Next before the first search). GEM Write's Desk menu, which holds its info item and the desk
+accessories, is Sapphire's application menu: the host right-aligns it and puts the accessories inside
+it (D418). The Page menu's toggle items name the opposite of the current state and swap their texts
+when picked, as the original's do. Print Draft and To Output are omitted, DOS64 having no printers, one
+of the departures the roadmap records. The one document window is titled with the document's full path,
+keeps its vertical scroll bar shown even when the text fits (a scroll of one line at least, the host
+hiding the bar only for a scroll of nothing), and draws its "Page N Line M" status line itself as a
+strip at the bottom of the content, not through the host's information line, which sits under the title
+bar. The document, its text and the commands follow in the increments the roadmap item lists.
