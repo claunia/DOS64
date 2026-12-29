@@ -1,0 +1,81 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; write.srs: WRITE.APP's resources. Every user-visible text is in STRINGTABLE 1; strings.h names each
+; string id and strings.c loads the table once at start-up. Each STRINGTABLE entry's trailing comment
+; names its WT_STR_* constant. The menu bar itself is built in code from these strings (main.c's menu
+; tables), as PAINT's and CPANEL's are. GEM Write 1.0's own menu texts are reproduced here as observed
+; in the MS-DOS VM; its Print Draft and To Output items are omitted (no printers, among the departures
+; the roadmap records for the recreation).
+
+LANGUAGE 0x0409
+
+; WRITE.APP's own icon: the .icon section MAXVIEW shows for the program in its file manager and
+; groups — a written page with a fountain pen, in the style of the other DOS64 icons under apps/icons/.
+ICON 1 "../icons/write.svg"
+
+STRINGTABLE 1
+BEGIN
+1 "WRITE" ; WT_STR_MENU_APP
+2 "C:\\DOCUMENT\\UNTITLED.DOC" ; WT_STR_UNTITLED_TITLE
+3 "&File" ; WT_STR_MENU_FILE
+4 "&New" ; WT_STR_MENU_NEW
+5 "&Open..." ; WT_STR_MENU_OPEN
+6 "&Insert Text..." ; WT_STR_MENU_INSERT_TEXT
+7 "Insert &Graphics..." ; WT_STR_MENU_INSERT_GRAPHICS
+8 "&Save" ; WT_STR_MENU_SAVE
+9 "Save &as..." ; WT_STR_MENU_SAVE_AS
+10 "&Abandon" ; WT_STR_MENU_ABANDON
+11 "&Quit" ; WT_STR_MENU_QUIT
+12 "&Edit" ; WT_STR_MENU_EDIT
+13 "&Insert Line" ; WT_STR_MENU_INSERT_LINE
+14 "&Center Line" ; WT_STR_MENU_CENTER_LINE
+15 "&Delete Line" ; WT_STR_MENU_DELETE_LINE
+16 "&Move" ; WT_STR_MENU_MOVE
+17 "C&opy" ; WT_STR_MENU_COPY
+18 "D&elete" ; WT_STR_MENU_DELETE
+19 "&Search" ; WT_STR_MENU_SEARCH
+20 "&Find..." ; WT_STR_MENU_FIND
+21 "&Replace..." ; WT_STR_MENU_REPLACE
+22 "Find &Next" ; WT_STR_MENU_FIND_NEXT
+23 "Replace Ne&xt" ; WT_STR_MENU_REPLACE_NEXT
+24 "&Go To..." ; WT_STR_MENU_GOTO
+25 "F&ont" ; WT_STR_MENU_FONT
+26 "&Normal" ; WT_STR_MENU_NORMAL
+27 "&Bold" ; WT_STR_MENU_BOLD
+28 "&Italic" ; WT_STR_MENU_ITALIC
+29 "&Underline" ; WT_STR_MENU_UNDERLINE
+30 "&Page" ; WT_STR_MENU_PAGE
+31 "Turn &Graphics Off " ; WT_STR_MENU_GRAPHICS_OFF
+32 "Turn Graphics &On " ; WT_STR_MENU_GRAPHICS_ON
+33 "Turn &Auto-Reformat On " ; WT_STR_MENU_AUTOREFORMAT_ON
+34 "Turn Auto-Reformat &Off " ; WT_STR_MENU_AUTOREFORMAT_OFF
+35 "Turn &Insert Mode On " ; WT_STR_MENU_INSERT_MODE_ON
+36 "Turn Insert Mode &Off " ; WT_STR_MENU_INSERT_MODE_OFF
+37 "&Show Ruler " ; WT_STR_MENU_SHOW_RULER
+38 "&Hide Ruler " ; WT_STR_MENU_HIDE_RULER
+39 "Set &Tabs && Margins..." ; WT_STR_MENU_TABS_MARGINS
+40 "F&ormat..." ; WT_STR_MENU_FORMAT
+41 "Op&tions" ; WT_STR_MENU_OPTIONS
+42 "&Short Cuts..." ; WT_STR_MENU_SHORTCUTS
+43 "Set &Preferences..." ; WT_STR_MENU_PREFERENCES
+44 "Write &Info..." ; WT_STR_MENU_WRITE_INFO
+45 "Sapphire Write\nVersion 0.1\nA clean-room recreation of GEM Write\nCopyright (c) Natalia Portillo\n--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT
+46 "Page %d   Line %d" ; WT_STR_STATUS
+47 "&OK" ; WT_STR_BTN_OK
+END
