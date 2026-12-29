@@ -2770,7 +2770,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       at first start
 - [x] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from its resources, with its icon, and its HELP topic
-- [ ] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
+- [x] Sapphire Paint, a clean-room recreation of GEM Paint 2.01 as the proof of Sapphire: GEM Paint's sources are
       nowhere to be found, so it is recreated from watching the original run in the MS-DOS 6.22 VM and from its
       decompilation read only to learn what it does, as the clean room rule has the MS-DOS sources read (AGENTS.md),
       its code never translated or copied:
