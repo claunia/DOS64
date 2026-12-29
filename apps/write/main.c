@@ -24,12 +24,11 @@
  * running in the MS-DOS 6.22 VM; the decompilation was read only to learn what the original does,
  * as the clean room rule has it, and none of its code is translated or copied.
  *
- * The document model (doc.c) holds GEM Write's .DOC bytes in memory, and this commit displays
- * the document on the default font's monospaced cell grid, as the original's is over its own
- * font's (the TrueType proportional type comes with its own increment), with the blinking cursor
- * moving over the text's cells by the arrow keys, Home, End, Page Up, Page Down and a mouse click,
- * never landing on the zero-width attribute symbols, as the original's cursor does. Typing and
- * File > Open come next.
+ * The document model (doc.c) holds GEM Write's .DOC bytes in memory, displayed on the default
+ * font's monospaced cell grid, as the original's is over its own font's (the TrueType proportional
+ * type comes with its own increment). This commit wires the editing: typing keys insert their byte,
+ * Enter inserts the 0x14 paragraph-end symbol with its CR-LF, Backspace and Delete remove clusters,
+ * and File > New empties the document. File > Open comes next.
  */
 
 #include "write.h"
@@ -567,8 +566,8 @@ static void doc_open_window(sap_handle *h)
     mark_full();
 }
 
-/* ----- The commands. Quit and Info answer; the rest answer when their own increments come,
- * and the Page menu's toggles swap their texts now, as the interface shows them. */
+/* ----- The commands. Quit, Info and New answer; the rest answer when their own increments
+ * come, and the Page menu's toggles swap their texts now, as the interface shows them. */
 
 static void sync_toggle_texts(void)
 {
@@ -588,6 +587,13 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_QUIT: return false;
 
         case WT_CMD_INFO: sap_dialog_alert(h, SAP_ICON_NOTE, WT_STR(WT_STR_ABOUT), WT_STR(WT_STR_BTN_OK), 0); break;
+
+        case WT_CMD_NEW:
+            wt_doc_clear(&doc);
+            sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
+            mark_full();
+            sync_scrollbar(h);
+            break;
 
         case WT_CMD_GRAPHICS:
             graphics_on = !graphics_on;
@@ -649,15 +655,34 @@ static int key_command(uint16_t key)
 
 /* ----- The keyboard. */
 
-/** Handles a key; returns false when the program must end. The navigation keys move the cursor
- *  over the cells, and the original's shortcut keys choose their commands. Typing comes next. */
+/** Enter: the paragraph-end symbol 0x14 with its CR-LF, as the original inserts at Enter. At a
+ *  line's end the cursor first steps back over a trailing zero-width run — a paragraph-end 0x14
+ *  among them — so a new empty paragraph opens below instead of doubling the marker. */
+static void wt_enter(void)
+{
+    static const uint8_t para_end[] = {0x14, '\r', '\n'};
+    wt_line ln;
+
+    wt_doc_line_of(&doc, doc.cursor, &ln);
+
+    if(doc.cursor == ln.end)
+        while(doc.cursor > ln.start && !wt_byte_is_cell(doc.buf[doc.cursor - 1])) doc.cursor--;
+
+    wt_doc_insert(&doc, para_end, sizeof(para_end));
+}
+
+/** Handles a key; returns false when the program must end. Typing keys insert their byte, the
+ *  navigation keys move the cursor over the cells, and the original's shortcut keys choose their
+ *  commands. */
 static bool handle_key(sap_handle *h, const sap_event *e)
 {
     int command = key_command(e->key);
 
     if(command) return dispatch_command(h, command);
 
-    int old_line = cursor_line();
+    int  old_line = cursor_line();
+    int  before   = wt_doc_line_count(&doc);
+    bool handled  = true;
 
     switch(e->key)
     {
@@ -679,8 +704,30 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             break;
         }
 
-        default: return true;
+        case 0x0E08: wt_doc_backspace(&doc); break; /* Backspace */
+        case 0x5300: case 0x53E0: wt_doc_delete(&doc); break; /* Delete, and the grey Delete */
+        case 0x1C0D: case 0xE00D: wt_enter(); break; /* Enter, and the keypad Enter */
+
+        default:
+        {
+            unsigned low = e->key & 0xFF;
+
+            /* A typing key: its ASCII (or CP437) byte. The grey keys carry 0xE0 in the low byte and
+             * Ctrl+Backspace 0x7F; neither types. */
+            if(low >= 0x20 && low != 0x7F && low != 0xE0)
+            {
+                uint8_t b = (uint8_t)low;
+                wt_doc_insert(&doc, &b, 1);
+            }
+            else handled = false;
+            break;
+        }
     }
+
+    if(!handled) return true;
+
+    /* A changed line count means lines below shifted: repair the whole text. */
+    if(wt_doc_line_count(&doc) != before) mark_full();
 
     cursor_moved(h, old_line);
     return true;
