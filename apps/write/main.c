@@ -38,6 +38,10 @@
  * Short Cuts have it. A plain click, Escape or typing de-selects — the original's F10 belongs to
  * the host's application menu (D418), so Escape takes its place. Edit's Move, Copy and Delete light
  * up only with a selection, as the original's tutorial documents.
+ *
+ * Bold, italic and underline render from the toggle symbols inline: the attribute state is the
+ * toggles' running XOR, resetting at each 0x14 paragraph end (the original's own files prove the
+ * reset), and each cell draws with its effects.
  */
 
 #include "write.h"
@@ -406,7 +410,23 @@ static int cursor_line(void)
 }
 
 /** Draws one cell's character with its attribute effects. */
-/** Draws one display line: its cells on the monospaced grid, the zero-width bytes invisible, the
+static void draw_cell_char(sap_handle *h, uint8_t b, unsigned state, int x, int y, const sap_theme *theme)
+{
+    char          utf8[4];
+    size_t        n = cp437_to_utf8(b, utf8);
+    sap_text_attr attr;
+
+    memset(&attr, 0, sizeof(attr));
+
+    if(state & WT_ATTR_BOLD)      attr.effects |= SAP_TEXT_BOLD;
+    if(state & WT_ATTR_ITALIC)    attr.effects |= SAP_TEXT_ITALIC;
+    if(state & WT_ATTR_UNDERLINE) attr.effects |= SAP_TEXT_UNDERLINED;
+
+    sap_draw_text_ex(h, the_screen, NULL, x, y, utf8, n, theme->text, (sap_colour){0, 0, 0, 0},
+                     attr.effects ? &attr : NULL);
+}
+
+/** Draws one display line: its cells on the monospaced grid with their attribute effects, the
  *  selection inverted over its cells, and the cursor when it rests here. */
 static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 {
@@ -419,22 +439,26 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
     sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, y, area.w + 8, line_h}, theme->paper);
 
-    int col = 0;
+    unsigned state = wt_attr_state_at(&doc, ln.start);
+    int      col   = 0;
 
     for(size_t p = ln.start; p < ln.end; p++)
     {
         uint8_t b = doc.buf[p];
 
-        if(!wt_byte_is_cell(b)) continue; /* zero-width: no cell, not drawn */
+        switch(b)
+        {
+            case 0x14: state = 0; continue; /* zero-width; the state resets at the paragraph end */
+            case 0x12: state ^= WT_ATTR_BOLD; continue;
+            case 0x1D: state ^= WT_ATTR_ITALIC; continue;
+            case 0x1F: state ^= WT_ATTR_UNDERLINE; continue;
+            default: break;
+        }
+
+        if(!wt_byte_is_cell(b)) continue; /* other zero-width bytes: no cell, not drawn */
 
         if(b != 0x00) /* the blank character takes its cell but draws nothing */
-        {
-            char   utf8[4];
-            size_t n = cp437_to_utf8(b, utf8);
-
-            sap_draw_text(h, the_screen, NULL, area.x + col * cell_w, y, utf8, n, theme->text,
-                          (sap_colour){0, 0, 0, 0});
-        }
+            draw_cell_char(h, b, state, area.x + col * cell_w, y, theme);
 
         col++;
     }

@@ -67,6 +67,12 @@ extern "C"
 
     #define WT_SEL_NONE ((size_t)-1)
 
+    /* The attribute bits, as the toggle bytes' meaning: 0x12 bold, 0x1D italic, 0x1F underline. */
+    #define WT_ATTR_BOLD      0x01u
+    #define WT_ATTR_ITALIC    0x02u
+    #define WT_ATTR_UNDERLINE 0x04u
+    #define WT_ATTR_ALL       0x07u
+
     void wt_doc_init(wt_doc *d);
     void wt_doc_free(wt_doc *d);
 
@@ -119,6 +125,14 @@ extern "C"
     /** Delete: at a line's end, joins the next line up by dropping the break; elsewhere deletes the
      *  cluster at the cursor. */
     void wt_doc_delete(wt_doc *d);
+
+    /* ----- The text attributes. The state is the toggle bytes' running XOR, and it RESETS at each
+     *  0x14 paragraph-end symbol while persisting across bare line breaks — the original's own
+     *  tutorials leave headings' attributes unclosed at their paragraph ends and render sanely, which
+     *  only the reset explains. */
+
+    /** The attribute state governing the byte at off, as a WT_ATTR_* bitmask. */
+    unsigned wt_attr_state_at(const wt_doc *d, size_t off);
 
     /* ----- The selection. Live, it is the range between the anchor and the cursor; fixed, it is
      *  sel_start..sel_end and no longer follows the cursor. */

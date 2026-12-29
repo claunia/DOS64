@@ -514,6 +514,29 @@ void wt_doc_delete(wt_doc *d)
     wt_doc_remove(d, d->cursor, q);
     wt_normalize(d);
 }
+/* ----- The text attributes. ----- */
+
+unsigned wt_attr_state_at(const wt_doc *d, size_t off)
+{
+    unsigned state = 0;
+
+    if(off > d->len) off = d->len;
+
+    for(size_t p = 0; p < off; p++)
+    {
+        switch(d->buf[p])
+        {
+            case 0x12: state ^= WT_ATTR_BOLD; break;
+            case 0x1D: state ^= WT_ATTR_ITALIC; break;
+            case 0x1F: state ^= WT_ATTR_UNDERLINE; break;
+            case 0x14: state = 0; break; /* the state resets at each paragraph end */
+            default: break;
+        }
+    }
+
+    return state;
+}
+
 /* ----- The selection. ----- */
 
 bool wt_doc_selection(const wt_doc *d, size_t *start, size_t *end)
