@@ -24,6 +24,11 @@
 
 LANGUAGE 0x0409
 
+; PAINT.APP's own icon (D483): the .icon section MAXVIEW shows for the program in its file manager and
+; groups — a bucket of paint with a brush outside and paint spilled on the ground, in the style of the
+; other DOS64 icons under apps/icons/.
+ICON 1 "../icons/paint.svg"
+
 STRINGTABLE 1
 BEGIN
 1 "PAINT" ; PT_STR_MENU_APP

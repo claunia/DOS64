@@ -52,6 +52,7 @@ add_custom_command(
             --coff "${paint_coff}"
             --header "${paint_header}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/paint.srs" "${DOS64_SRSC}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../icons/paint.svg"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Compiling PAINT's resources"
     VERBATIM)

@@ -14770,3 +14770,13 @@ clean-room recreation of GEM Paint / Copyright (c) Natalia Portillo", then a 44-
 "GEM Paint by Scott Raney, Gregg Morris / and Jim Rogers, 1988". Against D481's text this drops the "2.01"
 version numbers and the copyright year, moves the separator before the whole credits block, and breaks the
 credits after Gregg Morris. differences.adoc's Paint Info paragraph follows.
+
+### D483: Sapphire Paint's own icon
+
+2026-12-29. PAINT.APP carries an .icon section (D344) so MAXVIEW shows the program's own icon in its file
+manager and groups instead of the generic program icon: apps/icons/paint.svg, a 32x32 SVG in the style of
+the other DOS64 icons — a metal bucket of blue paint with its wire handle, drips down the front, a brush
+with a wooden handle, metal ferrule and paint-loaded bristles standing outside it, and the paint spilled
+in a puddle on the ground. paint.srs declares it as ICON 1 (SRSC puts ICON statements in the .icon
+section, linked into the .APP through the resources COFF object), and apps/paint/CMakeLists.txt depends on
+the SVG. The host's svg_tests rasterize every apps/icons icon, paint.svg included.
