@@ -31,6 +31,10 @@
  * zero-width bytes before it attach to it, and a cluster — a zero-width run plus its cell — is what
  * the cursor moves over. The cursor rests at cluster boundaries and at line ends, never inside a
  * zero-width run.
+ *
+ * The display width is measured per character, as the original's own proportional width table does:
+ * the app gives each byte's advance through the advance callback (pixels), and the column functions
+ * below sum them; without a callback they count cells, which the native tests rely on.
  */
 
 #ifndef WRITE_DOC_H
@@ -64,6 +68,10 @@ extern "C"
         size_t   sel_anchor; /* WT_SEL_NONE when there is no selection */
         bool     sel_fixed;  /* the selection no longer follows the cursor */
         size_t   sel_start, sel_end; /* the fixed selection's range */
+        /** A byte's display width, in the app's units (pixels with a per-character measurement,
+         *  cells without). NULL: one unit a cell byte, none a zero-width byte. */
+        int    (*advance)(uint8_t byte, void *ctx);
+        void    *advance_ctx;
     } wt_doc;
 
     #define WT_SEL_NONE ((size_t)-1)
@@ -98,10 +106,12 @@ extern "C"
      *  Bytes 0x01-0x1F are zero-width. */
     bool wt_byte_is_cell(uint8_t b);
 
-    /** The cell column of a byte offset within its line: the cell bytes before it. */
+    /** The display width of the bytes before a byte offset within its line, in the app's units:
+     *  the sum of their advances (pixels with a per-character measurement, cells without). */
     int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off);
 
-    /** The byte offset of a line's cell column, clamped to the line's end. */
+    /** The byte offset of a line's display width position — the cluster whose cell contains it —
+     *  clamped to the line's end. */
     size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col);
 
     /* Cursor movement, each returning the new cursor offset. Left and Right cross line ends; Up and

@@ -286,7 +286,10 @@ static wt_doc      doc;
 static sap_window *doc_win;
 static sap_rect    doc_wr;
 static sap_surface *the_screen;
-static int         cell_w = 8, line_h = 16; /* the default font's cell, measured at start-up */
+static sap_font   *doc_font;           /* the document's typeface; NULL: the default font */
+static int         advance_table[256]; /* each byte's display width in the document's font */
+static int         grid_w = 8;         /* the symbols-mode cell and the far-left strip's width */
+static int         line_h = 16;        /* the document font's line height */
 static char        last_dir[128] = "C:\\DOCUMENT"; /* GEM Write's document disk and directory */
 
 /* The damage: a full redraw, or the display lines touched since the last draw. */
@@ -406,6 +409,47 @@ static size_t cp437_to_utf8(uint8_t b, char out[4])
     return 3;
 }
 
+/** The display width of one document byte, for doc.c's column functions: the byte's own advance in
+ *  the document's font, measured per character as the original's proportional width table does; in
+ *  symbols mode every byte is one grid cell. */
+static int char_advance(uint8_t b, void *ctx)
+{
+    (void)ctx;
+
+    if(doc.symbols) return grid_w;
+
+    return advance_table[b];
+}
+
+/** Measures the document font's per-byte advances, its grid cell and its line height. */
+static void rebuild_advances(sap_handle *h)
+{
+    char utf8[4];
+    int  w = 0, hgt = 0;
+
+    sap_draw_text_measure(h, doc_font, "0", 1, &grid_w, NULL);
+
+    if(grid_w <= 0) grid_w = 8;
+
+    for(int b = 0; b < 256; b++)
+    {
+        advance_table[b] = 0;
+
+        if(!wt_byte_is_cell((uint8_t)b)) continue;
+
+        /* The blank character measures as a space. */
+        size_t n = cp437_to_utf8(b == 0x00 ? (uint8_t)' ' : (uint8_t)b, utf8);
+
+        w = 0;
+        sap_draw_text_measure(h, doc_font, utf8, n, &w, &hgt);
+        advance_table[b] = w > 0 ? w : grid_w;
+    }
+
+    sap_draw_text_measure(h, doc_font, "", 0, NULL, &line_h);
+
+    if(line_h <= 0) line_h = 16;
+}
+
 /** The display line idx and the cursor's line, 0-based. */
 static int cursor_line(void)
 {
@@ -513,25 +557,25 @@ static void draw_symbols_cell(sap_handle *h, uint8_t b, unsigned *state, int x, 
     switch(b)
     {
         case 0x12:
-            glyph_bowtie(h, x, y, cell_w, line_h, ink, !(*state & WT_ATTR_BOLD));
+            glyph_bowtie(h, x, y, grid_w, line_h, ink, !(*state & WT_ATTR_BOLD));
             *state ^= WT_ATTR_BOLD;
             return;
         case 0x1D:
-            glyph_arrow(h, x, y, cell_w, line_h, ink);
+            glyph_arrow(h, x, y, grid_w, line_h, ink);
             *state ^= WT_ATTR_ITALIC;
             return;
         case 0x1F:
-            glyph_tri_down(h, x, y, cell_w, line_h, ink);
+            glyph_tri_down(h, x, y, grid_w, line_h, ink);
             *state ^= WT_ATTR_UNDERLINE;
             return;
         case 0x14:
-            glyph_pilcrow(h, x, y, cell_w, line_h, ink);
+            glyph_pilcrow(h, x, y, grid_w, line_h, ink);
             *state = 0;
             return;
         default:
             if(!wt_byte_is_cell(b))
             {
-                sap_draw_fill(h, the_screen, (sap_rect){x + cell_w / 2 - 1, y + line_h / 2 - 1, 2, 2}, ink);
+                sap_draw_fill(h, the_screen, (sap_rect){x + grid_w / 2 - 1, y + line_h / 2 - 1, 2, 2}, ink);
                 return;
             }
             if(b == 0x00) return; /* the blank character */
@@ -540,8 +584,8 @@ static void draw_symbols_cell(sap_handle *h, uint8_t b, unsigned *state, int x, 
     }
 }
 
-/** Draws one display line: its cells on the monospaced grid with their attribute effects, the
- *  selection inverted, the marker glyphs in symbols mode, and the cursor when it rests here. */
+/** Draws one display line: its cells at their per-character widths with their attribute effects,
+ *  the selection inverted, the marker glyphs in symbols mode, and the cursor when it rests here. */
 static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 {
     wt_line ln;
@@ -554,7 +598,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, y, area.w + 8, line_h}, theme->paper);
 
     unsigned state = wt_attr_state_at(&doc, ln.start);
-    int      col   = 0;
+    int      x     = area.x;
 
     for(size_t p = ln.start; p < ln.end; p++)
     {
@@ -562,8 +606,8 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
         if(doc.symbols)
         {
-            draw_symbols_cell(h, b, &state, area.x + col * cell_w, y, theme);
-            col++;
+            draw_symbols_cell(h, b, &state, x, y, theme);
+            x += grid_w;
             continue;
         }
 
@@ -579,9 +623,9 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
         if(!wt_byte_is_cell(b)) continue; /* other zero-width bytes: no cell, not drawn */
 
         if(b != 0x00) /* the blank character takes its cell but draws nothing */
-            draw_cell_char(h, b, state, area.x + col * cell_w, y, theme);
+            draw_cell_char(h, b, state, x, y, theme);
 
-        col++;
+        x += advance_table[b];
     }
 
     /* The selection, inverted over its cells. */
@@ -596,12 +640,11 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
             if(a < b)
             {
-                int c0 = wt_doc_col_of(&doc, &ln, a);
-                int c1 = wt_doc_col_of(&doc, &ln, b);
+                int x0 = area.x + wt_doc_col_of(&doc, &ln, a);
+                int x1 = area.x + wt_doc_col_of(&doc, &ln, b);
 
-                if(c1 > c0)
-                    sap_draw_invert(h, the_screen,
-                                    (sap_rect){area.x + c0 * cell_w, y, (c1 - c0) * cell_w, line_h});
+                if(x1 > x0)
+                    sap_draw_invert(h, the_screen, (sap_rect){x0, y, x1 - x0, line_h});
             }
         }
     }
@@ -610,7 +653,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     {
         int ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
 
-        sap_draw_fill(h, the_screen, (sap_rect){area.x + ccol * cell_w, y, 2, line_h}, theme->text);
+        sap_draw_fill(h, the_screen, (sap_rect){area.x + ccol, y, 2, line_h}, theme->text);
     }
 }
 
@@ -1062,15 +1105,12 @@ int app_main(const sap_host_api *api)
 
     the_screen = sap_draw_screen(h);
 
-    /* The default font's cell: the document displays monospaced over it, as GEM Write does over its
-     * own font (the proportional TrueType type comes with its own increment). */
-    sap_draw_text_measure(h, NULL, "0", 1, &cell_w, NULL);
-    sap_draw_text_measure(h, NULL, "", 0, NULL, &line_h);
-
-    if(cell_w <= 0) cell_w = 8;
-    if(line_h <= 0) line_h = 16;
+    /* The document's per-character advances over the default font for now (the proportional
+     *  TrueType type comes with its own increment). */
+    rebuild_advances(h);
 
     wt_doc_init(&doc);
+    doc.advance = char_advance;
     doc_open_window(h);
 
     sap_event_timer(h, WT_TIMER_BLINK, 500);
@@ -1106,7 +1146,7 @@ int app_main(const sap_host_api *api)
                 int rows = visible_rows(h);
                 bool in_window = e.window == doc_win;
                 bool in_rows = e.y >= area.y && e.y < area.y + rows * line_h;
-                bool in_text = in_window && in_rows && e.x >= area.x - cell_w;
+                bool in_text = in_window && in_rows && e.x >= area.x - grid_w;
                 bool in_strip = in_window && in_rows && e.x >= content.x && e.x < area.x;
 
                 if(down && !mouse_down && !doc.symbols)
@@ -1123,9 +1163,9 @@ int app_main(const sap_host_api *api)
                     else if(in_text)
                     {
                         int idx = doc.top + (e.y - area.y) / line_h;
-                        int col = (e.x - area.x) / cell_w;
+                        int x   = e.x - area.x;
 
-                        if(col < 0) col = 0;
+                        if(x < 0) x = 0;
 
                         if(e.modifiers & SAP_MOD_SHIFT)
                         {
@@ -1133,7 +1173,7 @@ int app_main(const sap_host_api *api)
                              * Cuts have it. */
                             size_t s, e2;
 
-                            wt_doc_click(&doc, idx, col);
+                            wt_doc_click(&doc, idx, x);
 
                             if(wt_doc_selection(&doc, &s, &e2)) wt_doc_sel_fix(&doc);
                             else wt_doc_sel_begin(&doc);
@@ -1143,7 +1183,7 @@ int app_main(const sap_host_api *api)
                             /* A plain click de-selects and moves the cursor; dragging from it
                              * selects. */
                             wt_doc_sel_clear(&doc);
-                            wt_doc_click(&doc, idx, col);
+                            wt_doc_click(&doc, idx, x);
                             drag_sel   = true;
                             drag_anchor = doc.cursor;
                         }
@@ -1162,12 +1202,12 @@ int app_main(const sap_host_api *api)
                     else if(drag_sel && in_window)
                     {
                         int idx = doc.top + (e.y - area.y) / line_h;
-                        int col = (e.x - area.x) / cell_w;
+                        int x   = e.x - area.x;
 
                         if(idx < 0) idx = 0;
-                        if(col < 0) col = 0;
+                        if(x < 0) x = 0;
 
-                        wt_doc_click(&doc, idx, col);
+                        wt_doc_click(&doc, idx, x);
 
                         if(doc.cursor != drag_anchor) wt_doc_sel_begin_at(&doc, drag_anchor);
 
@@ -1186,11 +1226,11 @@ int app_main(const sap_host_api *api)
                 {
                     /* Symbols mode: the cursor moves, selection stays disabled. */
                     int idx = doc.top + (e.y - area.y) / line_h;
-                    int col = (e.x - area.x) / cell_w;
+                    int x   = e.x - area.x;
 
-                    if(col < 0) col = 0;
+                    if(x < 0) x = 0;
 
-                    wt_doc_click(&doc, idx, col);
+                    wt_doc_click(&doc, idx, x);
                     mark_full();
                 }
 

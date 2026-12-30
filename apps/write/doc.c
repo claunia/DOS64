@@ -225,16 +225,21 @@ bool wt_byte_is_cell(uint8_t b)
     return b == 0x00 || b >= 0x20;
 }
 
+/** One byte's display width: the app's per-character advance, or the cell count without one. */
+static int wt_advance_of(const wt_doc *d, uint8_t b)
+{
+    if(d->advance) return d->advance(b, d->advance_ctx);
+
+    return wt_byte_is_cell(b) ? 1 : 0;
+}
+
 int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 {
     int col = 0;
 
     if(off > ln->end) off = ln->end;
 
-    if(d->symbols) return (int)(off - ln->start); /* symbols mode: every byte is a cell */
-
-    for(size_t p = ln->start; p < off; p++)
-        if(wt_byte_is_cell(d->buf[p])) col++;
+    for(size_t p = ln->start; p < off; p++) col += wt_advance_of(d, d->buf[p]);
 
     return col;
 }
@@ -246,30 +251,23 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 
     if(col < 0) col = 0;
 
-    if(d->symbols)
-    {
-        size_t off = ln->start + (size_t)col;
-        return off > ln->end ? ln->end : off;
-    }
-
     while(p < ln->end)
     {
-        if(wt_byte_is_cell(d->buf[p]))
-        {
-            if(c == col)
-            {
-                /* The cluster's start, before any zero-width run its cell carries, so the cursor
-                 * never lands on an attribute symbol. */
-                size_t q = p;
+        int w = wt_advance_of(d, d->buf[p]);
 
+        if(w > 0 && c + w > col)
+        {
+            /* The cluster's start, before any zero-width run its cell carries, so the cursor
+             * never lands on an attribute symbol (in symbols mode every byte is a slot). */
+            size_t q = p;
+
+            if(!d->symbols)
                 while(q > ln->start && !wt_byte_is_cell(d->buf[q - 1])) q--;
 
-                return q;
-            }
-
-            c++;
+            return q;
         }
 
+        c += w;
         p++;
     }
 
@@ -373,7 +371,7 @@ size_t wt_doc_right(wt_doc *d)
     return d->cursor;
 }
 
-/** Moves the cursor to the line idx keeping the cell column, clamped to that line's end. */
+/** Moves the cursor to the line idx keeping the display width position, clamped to that line's end. */
 static void wt_doc_goto_line(wt_doc *d, int idx)
 {
     wt_line cur, tgt;
