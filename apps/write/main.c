@@ -55,13 +55,16 @@
  * to set the margins (the text indents and wraps between them, F8 to re-wrap after a change, as
  * the original's tutorial documents), diamond tab stops clicked to add or remove, every inch by
  * default, Tab inserting spaces up to the next stop, and Shift+Tab setting a temporary left margin
- * at the cursor. Margins and stops live in memory only until the .FMT increment; opening or
- * creating a document resets the whole ruler state to the new-document defaults (D500).
+ * at the cursor. The .FMT increment reads the document's companion on Open (D501): the ruler
+ * line's marks set the margins and the tab stops, the header's fields the page format, and a
+ * document without a companion — like a new one — starts from the WRITE.FMT template's defaults.
  */
 
 #include "write.h"
 
 #include "doc.h"
+
+#include "fmt.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -356,12 +359,14 @@ static int  left_margin     = 0;  /* the left margin, in pixels from the text ar
 static int  right_margin    = -1; /* the right margin; -1: follow the text area's width */
 static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one */
 
-/* The tab stops, in pixels from the text area's left edge, snapped to the tenth-inch graduation;
- * every inch by default, as the original's every ten columns. The defaults fill the first 64
- * entries (every inch to 6400 pixels, beyond any window); the rest of the array is headroom for
- * the stops clicked in, so adding one never depends on having removed one first. */
-#define WT_MAX_TAB_STOPS     256
-#define WT_DEFAULT_TAB_STOPS 64
+/** The document's page format, from its .FMT companion or the defaults (D501); the Page Format
+ * dialog edits it. */
+static wt_page_format page_format;
+
+/* The tab stops, in pixels from the text area's left edge, snapped to the tenth-inch graduation:
+ * the ones the document's .FMT companion or the defaults give (D501), plus the ones clicked in.
+ * The array's headroom lets adding a stop never depend on having removed one first. */
+#define WT_MAX_TAB_STOPS 256
 static int tab_stops[WT_MAX_TAB_STOPS];
 static int tab_count;
 
@@ -755,7 +760,9 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 }
 
 /** The status line: "Page N Line M", the line being the cursor's; in symbols mode the original's
- *  note instead. Pagination comes with its own increment, so the page stays 1. */
+ *  note instead. The pagination flag comes from the document's .FMT companion (D501) — with
+ *  pagination off the original shows the line alone — and the page number stays 1 until the
+ *  Pagination increment. */
 static void draw_status(sap_handle *h, const sap_theme *theme)
 {
     sap_rect content = content_rect(h);
@@ -768,8 +775,10 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
 
     if(doc.symbols)
         snprintf(text, sizeof(text), "%s", WT_STR(WT_STR_SYMBOLS_NOTE));
-    else
+    else if(page_format.pagination)
         snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), 1, cursor_line() + 1);
+    else
+        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS_LINE), cursor_line() + 1);
 
     sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text, strlen(text), theme->text,
                   (sap_colour){0, 0, 0, 0});
@@ -982,21 +991,37 @@ static void sync_toggle_texts(void)
     if(ruler_item) ruler_item->text = WT_STR(ruler_on ? WT_STR_MENU_HIDE_RULER : WT_STR_MENU_SHOW_RULER);
 }
 
-/** The ruler state belongs to the document — the original keeps it in the document's .FMT
- * companion, and the .FMT increment will do the same here. Until then a document opened or
- * created starts with the new-document defaults: the ruler hidden, no margins and a tab stop
- * every inch (D500). */
-static void reset_ruler(void)
+/** Applies a format to the ruler's pixel state and remembers its page format (D501). The file's
+ * columns are tenths of an inch, the ruler's own graduation, so a column is WT_RULER_TENTH pixels;
+ * the marks' columns are 1-based, the pixels 0-based from the text area's left edge. Opening or
+ * creating a document hides the ruler, as the reset has always done. */
+static void apply_format(const wt_fmt *fmt)
 {
     ruler_on     = false;
-    left_margin  = 0;
-    right_margin = -1;
+    left_margin  = fmt->left_col > 0 ? (fmt->left_col - 1) * WT_RULER_TENTH : 0;
+    right_margin = fmt->right_col > 0 ? (fmt->right_col - 1) * WT_RULER_TENTH : -1;
     drag_margin  = 0;
 
-    for(int i = 0; i < WT_DEFAULT_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
-    tab_count = WT_DEFAULT_TAB_STOPS;
+    tab_count = fmt->tab_count < WT_MAX_TAB_STOPS ? fmt->tab_count : WT_MAX_TAB_STOPS;
+
+    for(int i = 0; i < tab_count; i++) tab_stops[i] = (fmt->tab_cols[i] - 1) * WT_RULER_TENTH;
+
+    page_format = fmt->page;
 
     sync_toggle_texts();
+}
+
+/** Loads the document's format: its .FMT companion when it has one, and the new-document defaults
+ * — WRITE.FMT's content, the template the original falls back to — when it has not (D501). */
+static void load_format(const char *doc_path)
+{
+    wt_fmt fmt;
+    char   path[128];
+
+    if(!doc_path || !wt_fmt_path_for(doc_path, path, sizeof(path)) || !wt_fmt_load(&fmt, path))
+        wt_fmt_defaults(&fmt);
+
+    apply_format(&fmt);
 }
 
 /** The Font menu's commands and Edit's Move, Copy and Delete act on a selection, so the original
@@ -1065,7 +1090,7 @@ static bool dispatch_command(sap_handle *h, int command)
 
         case WT_CMD_NEW:
             wt_doc_clear(&doc);
-            reset_ruler();
+            load_format(NULL);
             sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
             mark_full();
             sync_scrollbar(h);
@@ -1086,7 +1111,7 @@ static bool dispatch_command(sap_handle *h, int command)
             }
 
             note_dir(path);
-            reset_ruler();
+            load_format(path);
             sap_window_set_title(h, doc_win, doc.path);
             mark_full();
             sync_scrollbar(h);
@@ -1403,7 +1428,7 @@ int app_main(const sap_host_api *api)
     wt_doc_init(&doc);
     doc.advance = char_advance;
 
-    reset_ruler();
+    load_format(NULL);
     doc_open_window(h);
 
     sap_event_timer(h, WT_TIMER_BLINK, 500);

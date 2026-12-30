@@ -15021,3 +15021,26 @@ stores them.
 stores them per document, as the original's companion files do; until then, opening or creating a
 document resets the whole ruler state to the new-document defaults — the ruler hidden, no margins,
 a tab stop every inch.
+
+### D501: GEM Write's .FMT companion, reverse-engineered and read on Open
+
+2026-12-30. The .FMT increment, first part. GEM Write keeps each document's format in a 384-byte
+companion of the same name, mapped here from the original's own files (WRITE.FMT, the template;
+TUTOR1.FMT, the tutorial's) and from controlled saves in the MS-DOS VM — every Page Format field
+set to a distinct value, each checkbox toggled alone, the ruler's margin marks dragged — diffing
+the companion after each save. The header at 0x00-0x22 carries the page format: 0x01 the page
+length, 0x03 the line spacing 0-based, 0x07 the printing left margin, 0x0E pagination, 0x13 the
+first text line, 0x14 the last, 0x1B justification, 0x1D document mode inverted, 0x22 the 0xFA
+marker; the two bytes at 0x11C are a per-document id nothing in the format depends on. The ruler
+lives at 0x23-0x11B as an ASCII line, one byte per column — column c at offset 0x22 + c, ten
+columns to the inch — '-' an empty cell, '+' a tab stop, '\\' the left margin, '/' the right one
+('*' instead while document mode is off): the screen margins exist nowhere else, which the
+margin-drag experiment proved. A document without a companion falls back to the WRITE.FMT
+template, as the original does with the tutorial's TUTOR2 and TUTOR3. Sapphire Write reads the
+companion on Open (apps/write/fmt.c): the marks become the margins and tab stops — a column is a
+tenth of an inch, the ruler's own graduation, so ten pixels at 100 DPI — and the header's fields
+the document's page format, whose pagination flag the status line already respects, showing the
+line alone with pagination off as the original does. New and companion-less documents start from
+the template's content, its tab pattern included (columns 5, 15, ... 65 and 81, 91, ... 241, the
+stop at column 75 missing as the original's file has it). The Set Tabs & Margins panel and the
+Page Format dialog come with the next parts of the increment.

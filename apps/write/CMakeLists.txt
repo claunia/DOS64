@@ -27,7 +27,7 @@ project(write LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(write main.c doc.c strings.c
+add_executable(write main.c doc.c fmt.c strings.c
                     "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(write PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
