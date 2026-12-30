@@ -16,10 +16,11 @@
 ; You should have received a copy of the GNU General Public License
 ; along with this program. If not, see <https://www.gnu.org/licenses/>.
 ;
-; write.srs: WRITE.APP's resources. Every user-visible text is in STRINGTABLE 1; strings.h names each
-; string id and strings.c loads the table once at start-up. Each STRINGTABLE entry's trailing comment
-; names its WT_STR_* constant. The menu bar itself is built in code from these strings (main.c's menu
-; tables), as PAINT's and CPANEL's are. GEM Write 1.0's own menu texts are reproduced here as observed
+; write.srs: WRITE.APP's resources. Every user-visible text is in STRINGTABLE 1 or in the DIALOG
+; resource below; strings.h names each string id and strings.c loads the table once at start-up.
+; Each STRINGTABLE entry's trailing comment names its WT_STR_* constant. The menu bar itself is
+; built in code from these strings (main.c's menu tables), as PAINT's and CPANEL's are. GEM Write
+; 1.0's own menu texts are reproduced here as observed
 ; in the MS-DOS VM; its Print Draft and To Output items are omitted (no printers, among the departures
 ; the roadmap records for the recreation).
 
@@ -92,4 +93,42 @@ BEGIN
 59 "Click in column to set or clear a tab." ; WT_STR_TABS_HINT1
 60 "Drag > or < to set Left or Right margin." ; WT_STR_TABS_HINT2
 61 "&Cancel" ; WT_STR_BTN_CANCEL
+62 "Enter a number from 0 to 255." ; WT_STR_BAD_NUMBER
+END
+
+; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
+; pagination and justification as On/Off pairs, the line spacing as 1/2/3, and the page length, the
+; first and last text lines and the printing left margin as fields; main.c prefills them from the
+; document's page format (D501) and reads them back on OK (D503). The radio values 101-109 are the
+; ids main.c finds them by. The children keep the host's dialog limits (D479): they end at
+; SAP_DIALOG_RIGHT(460) = 441 and SAP_DIALOG_BOTTOM(260) = 245, so the OK button ends at 441 and the
+; button row at 244.
+DIALOG 100
+BEGIN
+    BOX 0,0,460,260,"Page Format"
+    TEXT 16,12,0,16,"Document mode:"
+    RADIO 180,12,60,16,"On",101,SELECTABLE|RADIO_GROUP
+    RADIO 250,12,60,16,"Off",102,SELECTABLE
+    TEXT 16,38,0,16,"Pagination:"
+    RADIO 180,38,60,16,"On",103,SELECTABLE|RADIO_GROUP
+    RADIO 250,38,60,16,"Off",104,SELECTABLE
+    TEXT 16,64,0,16,"Justification:"
+    RADIO 180,64,60,16,"On",105,SELECTABLE|RADIO_GROUP
+    RADIO 250,64,60,16,"Off",106,SELECTABLE
+    TEXT 16,90,0,16,"Line spacing:"
+    RADIO 180,90,40,16,"1",107,SELECTABLE|RADIO_GROUP
+    RADIO 230,90,40,16,"2",108,SELECTABLE
+    RADIO 280,90,40,16,"3",109,SELECTABLE
+    TEXT 16,116,0,16,"Page length:"
+    FIELD 180,112,80,20,3,SELECTABLE
+    TEXT 270,116,0,16,"lines"
+    TEXT 16,142,0,16,"Text begins on:"
+    FIELD 180,138,80,20,3,SELECTABLE
+    TEXT 16,168,0,16,"ends on:"
+    FIELD 180,164,80,20,3,SELECTABLE
+    TEXT 16,194,0,16,"Left margin:"
+    FIELD 180,190,80,20,3,SELECTABLE
+    TEXT 270,194,0,16,"characters"
+    BUTTON 289,222,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,222,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

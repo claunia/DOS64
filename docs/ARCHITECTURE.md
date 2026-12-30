@@ -15061,3 +15061,19 @@ whole band stays clickable, and closing the panel (OK, Cancel, Escape, Enter or 
 box) gives the ruler its earlier visibility back, as the original's dialog did. Both buttons close
 the panel: the edits are made live on the ruler, as the original's tutorial documents, so there is
 nothing to confirm or revert.
+
+### D503: Sapphire Write's Page Format dialog edits the .FMT page format
+
+2026-12-30. The .FMT increment, third part. GEM Write's Page Format dialog (Ctrl+F1, Page >
+Format...) offers document mode, pagination and justification as On/Off radio pairs, the line
+spacing as 1/2/3, and the page length, the first and last text lines and the printing left margin
+as fields — the same fields the .FMT header carries (D501) — so it is a DIALOG resource
+(write.srs's DIALOG 100) run with the SDK's modal sap_dialog_run, after PAINT's New Picture
+dialog: the objects static, the fields collected positionally in resource order and attached to
+sap_fields whose maximum length comes from the resource, the radios found by their values (101-109)
+and prefilled by setting SAP_OBJ_STATE_CHECKED, which the host's radio groups keep exclusive. OK
+reads the fields back — each must hold a number from 0 to 255, a byte in the .FMT header; anything
+else is reported with an alert and asked again, the dialog rebuilt on every pass — and applies them
+to the document's page format, whose pagination flag the status line shows at once, the line alone
+with pagination off as the original does. Cancel and Escape leave the format untouched. The values
+live in memory only until the own-format increment saves them inside the document file (D494).

@@ -2856,7 +2856,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             set the margins, diamond tab symbols placed and removed by clicking the ruler, and Shift+Tab setting
             a temporary left margin at the cursor, as the original's does — at 100 DPI in pixels, margins and
             stops in memory only until the .FMT increment (D500)
-      - [ ] The .FMT format files: reading GEM Write's 384-byte companions holding the margins, tabs and page
+      - [x] The .FMT format files: reading GEM Write's 384-byte companions holding the margins, tabs and page
             format — the ruler stored as its ASCII line — with the Set Tabs & Margins dialog, a modeless panel
             while the ruler stays live behind it, and the Page Format dialog (document mode, pagination,
             justification, line spacing, page length, text begins and ends on, left margin)

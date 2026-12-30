@@ -100,6 +100,7 @@ extern "C"
         WT_STR_TABS_HINT1 = 59,
         WT_STR_TABS_HINT2 = 60,
         WT_STR_BTN_CANCEL = 61,
+        WT_STR_BAD_NUMBER = 62,
         WT_STR_COUNT
     };
 
