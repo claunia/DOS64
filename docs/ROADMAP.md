@@ -2865,8 +2865,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             attribute markers instead of invisible toggle bytes; embedded commands and pictures as structured
             markers; margins, tabs and page format in font-independent 1/100-inch units inside the same file;
             UTF-8 text for the TrueType path; chunked, versioned and extensible, GEM Write not needing to read it
-      - [ ] Pagination: the "Page N Line M" status line, the page breaks as the original draws them, and the
-            ..page embedded command
+      - [x] Pagination: the "Page N Line M" status line, the page breaks as the original draws them, and the
+            ..page embedded command (D505)
       - [ ] The embedded commands, stored as plain text with ".." in columns 1 and 2 and interpreted at display
             time as the original does: ..page, ..HEAD, ..FOOT and comment lines
       - [ ] Search: Find, Replace with its "Replace all?" option and F10 stop, Find Next and Replace Next, Go To

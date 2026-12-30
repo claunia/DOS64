@@ -39,6 +39,12 @@
  * the break, as the original's REFORM module does, and re-wrapping live at any font, size or
  * margin — the point of the format. The document's bytes never change on a wrap.
  *
+ * The pagination (D505) is a second cache over the layout, computed by wt_doc_paginate from the
+ * page format's numbers: each display line's page and line within it, its glyph row's y offset,
+ * and the page break rules — with the original's command lines (".." in columns 1 and 2)
+ * displayed as the text they are but not counted in the page length, and "..page" forcing the
+ * next line onto a new page.
+ *
  * The cursor rests at cluster boundaries — a cluster is a marker run plus its UTF-8 character —
  * and at paragraph boundaries (the NUL separators), so it never lands inside a marker or a
  * UTF-8 sequence.
@@ -84,6 +90,15 @@ extern "C"
         int      line_count, lines_cap;
         int      layout_width;
         bool     layout_dirty;
+        /** The pagination cache (D505), computed by wt_doc_paginate: one allocation holding, per
+         *  display line, its glyph row's y offset within the text (pg_y, with one extra entry for
+         *  the text's end), its page (pg_page) and 1-based line within the page (pg_line), and
+         *  whether a page break rule is drawn above it (pg_break); pg_slot is a line's slot. NULL
+         *  when never computed or out of memory. */
+        void *pg_block;
+        int  *pg_y, *pg_page, *pg_line;
+        bool *pg_break;
+        int   pg_cap, pg_slot;
         /** A UTF-8 character's display width in the app's units (pixels with a per-character
          *  measurement, cells without). In symbols mode it is called per byte, with len 1. NULL:
          *  one unit a character, none a marker. */
@@ -139,6 +154,15 @@ extern "C"
     /** The byte offset of a line's display width position — the cluster whose cell contains it —
      *  clamped to the line's end. */
     size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col);
+
+    /** Rebuilds the pagination cache (D505) from the layout and the page format's numbers. @p slot
+     *  is a display line's slot — the line height times the line spacing — @p capacity the page's
+     *  display lines (0: pagination off, no pages and no rules) and @p leading the extra gap a
+     *  page break opens above the new page's first line. A paragraph starting with ".." in columns
+     *  1 and 2 is a command line: displayed as the text it is, but not counted in the page length;
+     *  "..page" forces the next line onto a new page. Returns false when out of memory, keeping
+     *  the previous cache. */
+    bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading);
 
     /* Cursor movement, each returning the new cursor offset. Left and Right cross paragraph ends;
      * Up and Down keep the pixel column, clamped to the target line. */

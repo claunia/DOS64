@@ -40,6 +40,7 @@ void wt_doc_free(wt_doc *d)
 {
     free(d->buf);
     free(d->lines);
+    free(d->pg_block);
     wt_doc_init(d);
 }
 
@@ -433,6 +434,83 @@ void wt_doc_layout(wt_doc *d, int width)
 
     d->layout_width = width;
     d->layout_dirty = false;
+}
+
+/** Grows the pagination block to hold n lines, carving the four arrays out of it; false when out
+ *  of memory, keeping the previous block. */
+static bool pg_grow(wt_doc *d, int n)
+{
+    int    cap;
+    size_t bytes;
+    void  *nb;
+
+    if(n + 1 <= d->pg_cap) return true;
+
+    cap = d->pg_cap ? d->pg_cap : 128;
+    while(cap < n + 1) cap *= 2;
+
+    bytes = ((size_t)cap + 1 + 2 * (size_t)cap) * sizeof(int) + (size_t)cap * sizeof(bool);
+    nb    = realloc(d->pg_block, bytes);
+
+    if(!nb) return false;
+
+    d->pg_block = nb;
+    d->pg_y     = d->pg_block;
+    d->pg_page  = d->pg_y + cap + 1;
+    d->pg_line  = d->pg_page + cap;
+    d->pg_break = (bool *)(d->pg_line + cap);
+    d->pg_cap   = cap;
+    return true;
+}
+
+bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
+{
+    int  n = d->line_count;
+    int  y = 0, page = 1, m = 0, counted = 0;
+    bool force = false;
+
+    if(slot <= 0) slot = 1;
+    if(!pg_grow(d, n)) return false;
+
+    d->pg_slot = slot;
+
+    for(int i = 0; i < n; i++)
+    {
+        wt_line ln = d->lines[i];
+        bool    para_start, dotdot = false, pagecmd = false, brk = false;
+
+        /* A line starts its paragraph where the byte before it is the NUL separator. */
+        para_start = ln.start == 0 || d->buf[ln.start - 1] == 0;
+
+        if(para_start && ln.end - ln.start >= 2 && d->buf[ln.start] == '.' && d->buf[ln.start + 1] == '.')
+        {
+            dotdot = true;
+            if(ln.end - ln.start >= 6 && memcmp(d->buf + ln.start, "..page", 6) == 0) pagecmd = true;
+        }
+
+        if(capacity > 0 && i > 0 && (force || counted >= capacity))
+        {
+            page++;
+            counted = 0;
+            m       = 0;
+            brk     = true;
+        }
+
+        force = pagecmd;
+
+        if(brk) y += leading;
+
+        d->pg_y[i]     = y;
+        d->pg_page[i]  = page;
+        d->pg_line[i]  = ++m;
+        d->pg_break[i] = brk;
+        y             += slot;
+
+        if(!dotdot) counted++;
+    }
+
+    d->pg_y[n] = y;
+    return true;
 }
 
 int wt_doc_line_count(const wt_doc *d)

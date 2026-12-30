@@ -15114,3 +15114,28 @@ Backspace splitting and joining paragraphs, TUTOR1.DOC imported with its bold he
 saved as TUTOR1.SWD and reloaded identically, the Page Format dialog showing the .FMT companion's
 values persisted through the .SWD, Bold applied to a keyboard selection, the F9 panel and the
 ruler with the imported tab stops).
+
+### D505: Sapphire Write paginates as the original does — the Page N Line M status line, the page break rules, ..page
+
+2026-12-30. The pagination increment, with the original's rules observed in the MS-DOS VM running GEM Write and
+confirmed by its own tutorial (TUTOR3.DOC, which documents the Format dialog, pagination and ..page). The status
+line, pixel-measured from the original's screenshots: "Page " plus the page number left-aligned in a five-character
+field plus "Line " plus the line within the page — "Page 3    Line 2" — and with pagination off the ten-character
+page field goes blank and the line is counted from the document's start, keeping its column. A page holds
+ceil((ends on - begins on + 1) / line spacing) display lines — 55 at the defaults (begins 6, ends 60, spacing 1),
+28 at spacing 2, both keyboard-walked in the original — and the line spacing multiplies the display pitch, double
+spacing at 2 in both document modes. The break is drawn as a one-pixel hairline across the whole text width
+immediately below the previous line's glyphs, the gap before the new page's first line grown to a line height plus
+eight pixels when the line spacing leaves no room (at spacing 2 the rule fits in the blank row and adds nothing).
+A paragraph starting with ".." in columns 1 and 2 is a command line: displayed as the text it is but not counted in
+the page length, as the tutorial states, and "..page" forces the next line onto a new page with the rule drawn
+directly below it. The cache lives in the document next to the layout's (doc.c's wt_doc_paginate, rebuilt whenever
+the layout or the page format changes); main.c draws the variable line slots, the rules and the status from it and
+maps the mouse through it. Not implemented, observed in the original: the status while the cursor rests on a ".."
+line showed the page's capacity rather than the row; Document mode showed no screen effect in the observations; the
+pagination-off count includes the ".." lines. Verified natively (capacity, breaks and y offsets at spacing 1 and 2,
+pagination off, a ".." comment not counted, the empty document) and in the DOS64 VM (TUTOR1.DOC crossed to Page 2
+Line 6 after 61 lines at capacity 55 with the rule drawn; a typed ..page drew the rule below it and put the next
+line on Page 2 Line 2; pagination off removed the rule and showed the indented "Line 5"; spacing 2 double-spaced
+the display with the rule in the blank row). The mouse's click-to-line mapping through the variable slots is not
+verified in the VM — its mouse is unreliable — only reviewed.

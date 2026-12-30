@@ -375,6 +375,13 @@ static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one
  * dialog edits it. */
 static wt_page_format page_format;
 
+/* The pagination (D505): the cache itself lives in the document (wt_doc_paginate); here only the
+ * dirty flag that rebuilds it, the glyphs' bottom within the slot for the page rule's row, and
+ * the status font's character width for the line-only status indent. */
+static bool pg_dirty = true;
+static int  glyph_bottom = 13;
+static int  status_adv   = 8;
+
 /* The .SWD INFO creation datetime of the loaded document, kept so a save preserves it; 0 when
  * the document was never saved. */
 static uint32_t doc_created;
@@ -461,14 +468,45 @@ static int ruler_symbols_y(sap_handle *h)
     return area.y - ruler_height(h) + 1 + hgt + 6;
 }
 
+static void ensure_layout(sap_handle *h);
+static int  line_repaint_y(int idx);
+static int  line_from_y(int y_off);
+
+/** The first visible line, clamped to the document's lines for safe cache reads (D505). */
+static int pg_top(void)
+{
+    int n   = wt_doc_line_count(&doc);
+    int top = doc.top;
+
+    if(top < 0) top = 0;
+    if(top > n - 1) top = n - 1;
+    if(top < 0) top = 0;
+
+    return top;
+}
+
+/** The display lines that fit in the text area. With the pagination's variable line slots (D505)
+ *  the count is walked over the cache, not divided; without it (out of memory), the uniform
+ *  mapping of old. */
 static int visible_rows(sap_handle *h)
 {
     sap_rect area = text_area(h);
-    int      rows = area.h / line_h;
+    int      n, top, rows = 0;
 
-    if(rows < 1) rows = 1;
+    ensure_layout(h);
 
-    return rows;
+    if(!doc.pg_y)
+    {
+        rows = area.h / line_h;
+        return rows < 1 ? 1 : rows;
+    }
+
+    n   = wt_doc_line_count(&doc);
+    top = doc.top < 0 ? 0 : doc.top > n ? n : doc.top;
+
+    while(top + rows < n && doc.pg_y[top + rows] + doc.pg_slot - doc.pg_y[top] <= area.h) rows++;
+
+    return rows < 1 ? 1 : rows;
 }
 
 static void mark_line(int idx)
@@ -487,6 +525,7 @@ static void mark_line(int idx)
 static void mark_full(void)
 {
     full_dirty = true;
+    pg_dirty   = true;
 }
 
 /* ----- Drawing. */
@@ -519,6 +558,18 @@ static void rebuild_advances(sap_handle *h)
     sap_draw_text_measure(h, doc_font, " ", 1, &space_w, NULL);
 
     if(space_w <= 0) space_w = grid_w;
+
+    /* The glyphs' bottom within the slot, for the page break rule's row, and the status font's
+     * character width, for the line-only status indent (D505). */
+    sap_draw_text_measure(h, doc_font, "g", 1, NULL, &glyph_bottom);
+
+    if(glyph_bottom <= 0 || glyph_bottom > line_h) glyph_bottom = line_h - 3;
+
+    sap_draw_text_measure(h, NULL, "0", 1, &status_adv, NULL);
+
+    if(status_adv <= 0) status_adv = 8;
+
+    pg_dirty = true;
 }
 
 /** The display line idx and the cursor's line, 0-based. */
@@ -659,9 +710,22 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
     if(!wt_doc_line_at(&doc, idx, &ln)) return;
 
-    int y = area.y + (idx - doc.top) * line_h;
+    if(!doc.pg_y) return; /* out of memory: no pagination cache, nothing drawn */
 
-    sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, y, area.w + 8, line_h}, theme->paper);
+    int y  = area.y + doc.pg_y[idx] - doc.pg_y[pg_top()];
+    int fy = area.y + line_repaint_y(idx);
+
+    /* The line's slot, including the leading gap a page break opens above it (D505). */
+    sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, fy, area.w + 8, y + doc.pg_slot - fy},
+                  theme->paper);
+
+    /* The page break rule above this line: a hairline across the whole text width immediately
+     * below the previous line's glyphs, as the original draws it (D505). */
+    if(doc.pg_break[idx] && idx > doc.top)
+        sap_draw_fill(h, the_screen,
+                      (sap_rect){area.x - 4, area.y + doc.pg_y[idx - 1] - doc.pg_y[pg_top()] + glyph_bottom + 1,
+                                 area.w + 8, 1},
+                      theme->text);
 
     unsigned state = wt_attr_state_at(&doc, ln.start);
     int      x     = area.x + left_margin;
@@ -740,28 +804,36 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     }
 }
 
-/** The status line: "Page N Line M", the line being the cursor's; in symbols mode the original's
- *  note instead. The pagination flag comes from the document's .FMT companion (D501) — with
- *  pagination off the original shows the line alone — and the page number stays 1 until the
- *  Pagination increment. */
+/** The status line: "Page N Line M" with the page and the line within it of the cursor's display
+ *  line (D505); in symbols mode the original's note instead. With pagination off the original
+ *  blanks the page field and counts the lines from the document's start, the line number keeping
+ *  its column. */
 static void draw_status(sap_handle *h, const sap_theme *theme)
 {
     sap_rect content = content_rect(h);
     int      sh      = status_height(h);
     sap_rect status  = {content.x, content.y + content.h - sh, content.w, sh};
     char     text[64];
+    int      x = status.x + 8;
 
     sap_draw_fill(h, the_screen, status, theme->paper);
     sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
 
     if(doc.symbols)
         snprintf(text, sizeof(text), "%s", WT_STR(WT_STR_SYMBOLS_NOTE));
-    else if(page_format.pagination)
-        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), 1, cursor_line() + 1);
-    else
-        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS_LINE), cursor_line() + 1);
+    else if(page_format.pagination && doc.pg_y)
+    {
+        int idx = cursor_line();
 
-    sap_draw_text(h, the_screen, NULL, status.x + 8, status.y + 4, text, strlen(text), theme->text,
+        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), doc.pg_page[idx], doc.pg_line[idx]);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS_LINE), cursor_line() + 1);
+        x += 10 * status_adv;
+    }
+
+    sap_draw_text(h, the_screen, NULL, x, status.y + 4, text, strlen(text), theme->text,
                   (sap_colour){0, 0, 0, 0});
 }
 
@@ -822,11 +894,75 @@ static void draw_ruler(sap_handle *h, const sap_theme *theme)
             draw_diamond(h, area.x + tab_stops[i], symbols_y + hgt / 2, theme->text);
 }
 
-/** Refreshes the display lines at the current width when the document or the width changed; a
- *  no-op while both are clean. */
+/** Refreshes the display lines at the current width when the document or the width changed, and
+ *  the pagination (D505) when the layout or the page format did; a no-op while all are clean. */
 static void ensure_layout(sap_handle *h)
 {
+    bool was_dirty = doc.layout_dirty;
+    int  spacing, capacity = 0, leading = 0;
+
     wt_doc_layout(&doc, wrap_width(h));
+
+    if(!was_dirty && !pg_dirty) return;
+
+    spacing = page_format.line_spacing > 0 ? page_format.line_spacing : 1;
+
+    if(page_format.pagination)
+    {
+        int printer = page_format.ends_on - page_format.begins_on + 1;
+
+        if(printer < 1) printer = 1;
+
+        capacity = (printer + spacing - 1) / spacing;
+        if(capacity < 1) capacity = 1;
+
+        /* The gap a break opens: a line height plus 8 pixels between the pages, when the line
+         * spacing leaves no room (D505). */
+        leading = line_h + 8 - line_h * spacing;
+        if(leading < 0) leading = 0;
+    }
+
+    if(wt_doc_paginate(&doc, line_h * spacing, capacity, leading)) pg_dirty = false;
+}
+
+/** The y offset within the text area where a line's repaint starts: the top of its leading gap,
+ *  so a page break's rule and gap are repainted together with the line (D505). */
+static int line_repaint_y(int idx)
+{
+    int n, top;
+
+    if(!doc.pg_y) return (idx - doc.top) * line_h;
+
+    n = wt_doc_line_count(&doc);
+    if(idx < 0) idx = 0;
+    if(idx > n - 1) idx = n - 1;
+    if(idx < 0) idx = 0;
+
+    top = pg_top();
+
+    if(idx > top) return doc.pg_y[idx - 1] + doc.pg_slot - doc.pg_y[top];
+    return doc.pg_y[idx] - doc.pg_y[top];
+}
+
+/** The display line at a text-area y offset, as the mouse maps it: the line whose slot contains
+ *  the offset, clamped to the document's lines (D505). */
+static int line_from_y(int y_off)
+{
+    int n, target, idx, top;
+
+    if(!doc.pg_y) return doc.top + y_off / line_h;
+
+    n = wt_doc_line_count(&doc);
+    if(n < 1) return 0;
+
+    top    = pg_top();
+    target = doc.pg_y[top] + y_off;
+    idx    = top;
+
+    while(idx > 0 && doc.pg_y[idx - 1] + doc.pg_slot > target) idx--;
+    while(idx + 1 < n && doc.pg_y[idx] + doc.pg_slot <= target) idx++;
+
+    return idx;
 }
 
 static void draw_doc(sap_handle *h)
@@ -869,8 +1005,11 @@ static void draw_doc(sap_handle *h)
         int      hi   = dirty_hi >= doc.top + rows ? doc.top + rows - 1 : dirty_hi;
         int      y    = area.y;
 
+        /* One line above, so a page break's rule and leading gap in its slot are repainted. */
+        if(lo > doc.top) lo--;
+
         if(lo <= hi && hi >= doc.top && lo < doc.top + rows)
-            y = area.y + (lo - doc.top) * line_h;
+            y = area.y + line_repaint_y(lo);
 
         sap_rect dmg = {content.x, y, content.w, content.y + content.h - y};
 
@@ -1951,9 +2090,8 @@ int app_main(const sap_host_api *api)
 
                 sap_rect area = text_area(h);
                 sap_rect content = content_rect(h);
-                int rows = visible_rows(h);
                 bool in_window = e.window == doc_win;
-                bool in_rows = e.y >= area.y && e.y < area.y + rows * line_h;
+                bool in_rows = e.y >= area.y && e.y < area.y + area.h;
                 bool in_text = in_window && in_rows && e.x >= area.x - grid_w;
                 bool in_strip = in_window && in_rows && e.x >= content.x && e.x < area.x;
                 bool in_band = in_window && ruler_on && e.y >= area.y - ruler_height(h) && e.y < area.y;
@@ -2036,13 +2174,13 @@ int app_main(const sap_host_api *api)
                         /* The far-left column selects whole lines, as the original's Short Cuts
                          * have it. */
                         drag_lines = true;
-                        drag_line0 = doc.top + (e.y - area.y) / line_h;
+                        drag_line0 = line_from_y(e.y - area.y);
                         wt_doc_sel_lines(&doc, drag_line0, drag_line0);
                         mark_full();
                     }
                     else if(in_text)
                     {
-                        int idx = doc.top + (e.y - area.y) / line_h;
+                        int idx = line_from_y(e.y - area.y);
                         int x   = e.x - area.x - left_margin;
 
                         if(x < 0) x = 0;
@@ -2075,13 +2213,13 @@ int app_main(const sap_host_api *api)
                 {
                     if(drag_lines && in_window && in_rows)
                     {
-                        int idx = doc.top + (e.y - area.y) / line_h;
+                        int idx = line_from_y(e.y - area.y);
                         wt_doc_sel_lines(&doc, drag_line0, idx);
                         mark_full();
                     }
                     else if(drag_sel && in_window)
                     {
-                        int idx = doc.top + (e.y - area.y) / line_h;
+                        int idx = line_from_y(e.y - area.y);
                         int x   = e.x - area.x - left_margin;
 
                         if(idx < 0) idx = 0;
@@ -2105,7 +2243,7 @@ int app_main(const sap_host_api *api)
                 else if(down && !mouse_down && doc.symbols && in_text)
                 {
                     /* Symbols mode: the cursor moves, selection stays disabled. */
-                    int idx = doc.top + (e.y - area.y) / line_h;
+                    int idx = line_from_y(e.y - area.y);
                     int x   = e.x - area.x - left_margin;
 
                     if(x < 0) x = 0;
