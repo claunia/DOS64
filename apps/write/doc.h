@@ -215,6 +215,22 @@ extern "C"
      *  memory. */
     bool wt_doc_center_line(wt_doc *d, size_t spaces);
 
+    /** Delete Line (Ctrl+F4): the cursor's whole display line removed with its break — a
+     *  mid-paragraph line with the wrap space after it, a paragraph-final line with the wrap
+     *  space before it (the paragraph end stays), the only line with the whole paragraph. The
+     *  cursor stays on the line number. Marks the layout dirty. */
+    void wt_doc_delete_line(wt_doc *d);
+
+    /** Delete word (F4): from the cursor through the end of the current word (the next one on a
+     *  space) plus one trailing space, never crossing the paragraph's end. Marks the layout
+     *  dirty. */
+    void wt_doc_delete_word(wt_doc *d);
+
+    /** Delete rest of line (Alt+F4): from the cursor through the end of the display line's
+     *  content; at the line's start the whole line with its break, as Delete Line. Marks the
+     *  layout dirty. */
+    void wt_doc_delete_rest_of_line(wt_doc *d);
+
     /* ----- The text attributes. The state governing a character is its paragraph's explicit
      *  markers applied from the paragraph's start, where the state is zero. */
 

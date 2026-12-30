@@ -929,6 +929,93 @@ bool wt_doc_center_line(wt_doc *d, size_t spaces)
     return true;
 }
 
+/** Delete Line (Ctrl+F4): the cursor's whole display line removed with its break, as the original
+ *  deletes the line the cursor is on (its tutorial contrasts it with the Delete command, which
+ *  deletes the selected block). A mid-paragraph line goes with the wrap space that broke it off; a
+ *  paragraph-final line with the wrap space before it, the paragraph end staying — the original
+ *  merges the paragraphs over a hard break this model does not have, so they stay separate, the
+ *  visual match recorded in ARCHITECTURE.md; the paragraph's only line takes the whole paragraph.
+ *  The cursor stays on the line number, the next line moved up into it. */
+void wt_doc_delete_line(wt_doc *d)
+{
+    wt_line ln;
+    size_t  ps, pe;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+    para_span(d, d->cursor, &ps, &pe);
+
+    if(ln.start == ps && ln.end == pe)
+    {
+        /* The paragraph's only line: the whole paragraph. */
+        if(pe < d->len) wt_doc_remove(d, ps, pe + 1);
+        else if(ps > 0) wt_doc_remove(d, ps - 1, pe);
+        else wt_doc_remove(d, ps, pe);
+    }
+    else if(ln.end == pe)
+    {
+        /* The paragraph's last display line: its text and the wrap space that broke it off. */
+        size_t from = ln.start;
+
+        if(from > ps && d->buf[from - 1] == 0x20) from--;
+        wt_doc_remove(d, from, pe);
+    }
+    else
+    {
+        /* A mid-paragraph display line: its text and the wrap space that broke it off. */
+        size_t to = ln.end;
+
+        if(to < pe && d->buf[to] == 0x20) to++;
+        wt_doc_remove(d, ln.start, to);
+    }
+
+    d->cursor = ln.start;
+    wt_normalize(d);
+}
+
+/** Delete word (F4): from the cursor through the end of the current word — the next one when the
+ *  cursor rests on a space — plus one trailing space, as the original deletes up to the start of
+ *  the following word (proven at four cursor positions). Never crosses the paragraph's end; the
+ *  markers inside the range go with it, as the original's zero-width symbols do. */
+void wt_doc_delete_word(wt_doc *d)
+{
+    size_t p = d->cursor, start = p;
+
+    if(p >= d->len || d->buf[p] == 0) return;
+
+    if(d->buf[p] == 0x20)
+        while(p < d->len && d->buf[p] == 0x20) p++;
+
+    while(p < d->len && d->buf[p] != 0 && d->buf[p] != 0x20) p++;
+
+    if(p < d->len && d->buf[p] == 0x20) p++;
+
+    wt_doc_remove(d, start, p);
+    d->cursor = start;
+    wt_normalize(d);
+}
+
+/** Delete rest of line (Alt+F4): from the cursor through the end of the display line's content,
+ *  as the original deletes the remainder of the line. At the line's start the whole line goes
+ *  with its break, as the original removes it there — the same as Delete Line. The paragraph
+ *  separator stays: the original's deleted paragraph mark merges the paragraphs over a hard
+ *  break this model does not have, so the paragraphs stay separate — the departure recorded in
+ *  ARCHITECTURE.md. */
+void wt_doc_delete_rest_of_line(wt_doc *d)
+{
+    wt_line ln;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+
+    if(wt_doc_col_of(d, &ln, d->cursor) == 0)
+    {
+        wt_doc_delete_line(d);
+        return;
+    }
+
+    wt_doc_remove(d, d->cursor, ln.end);
+    wt_normalize(d);
+}
+
 /* ----- The attribute state and its rewriting. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)

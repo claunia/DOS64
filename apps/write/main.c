@@ -138,6 +138,7 @@ typedef struct
 /* The original's shortcut keys, as the BIOS key words DOS64 gives them. */
 #define WT_KEY_F1        0x3B00
 #define WT_KEY_F2        0x3C00
+#define WT_KEY_F4        0x3E00
 #define WT_KEY_F5        0x3F00
 #define WT_KEY_F6        0x4000
 #define WT_KEY_F7        0x4100
@@ -153,6 +154,7 @@ typedef struct
 #define WT_KEY_CTRL_F7   0x6400
 #define WT_KEY_ALT_F2    0x6900
 #define WT_KEY_ALT_F3    0x6A00
+#define WT_KEY_ALT_F4    0x6B00
 #define WT_KEY_ALT_F5    0x6C00
 #define WT_KEY_ALT_F6    0x6D00
 #define WT_KEY_ALT_F7    0x6E00
@@ -2159,6 +2161,20 @@ static bool dispatch_command(sap_handle *h, int command)
             break;
         }
 
+        case WT_CMD_DELETE_LINE:
+            ensure_layout(h);
+
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
+            wt_doc_delete_line(&doc);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
         case WT_CMD_INSERT_LINE:
             ensure_layout(h);
 
@@ -2264,6 +2280,34 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
     switch(e->key)
     {
+        case WT_KEY_F4: /* delete word, as the original's Short Cuts list has it */
+            ensure_layout(h);
+
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
+            wt_doc_delete_word(&doc);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
+        case WT_KEY_ALT_F4: /* delete the remainder of the line */
+            ensure_layout(h);
+
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
+            wt_doc_delete_rest_of_line(&doc);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+
         case WT_KEY_F5: /* begin the selection at the cursor; it follows until F6 */
             wt_doc_sel_begin(&doc);
             mark_full();
