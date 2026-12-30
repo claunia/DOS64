@@ -403,6 +403,14 @@ static int  left_margin     = 0;  /* the left margin, in pixels from the text ar
 static int  right_margin    = -1; /* the right margin; -1: follow the text area's width */
 static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one */
 
+/* The Move/Copy click-the-destination state (D512): the selected bytes held for the click that
+ * places them, their source range for a Move, and whether the command was Move. */
+static uint8_t *place_bytes      = NULL;
+static size_t   place_len         = 0;
+static size_t   place_src_start   = 0;
+static size_t   place_src_end     = 0;
+static bool     place_move        = false;
+
 /** The document's page format, from its .FMT companion or the defaults (D501); the Page Format
  * dialog edits it. */
 static wt_page_format page_format;
@@ -521,6 +529,7 @@ static int ruler_symbols_y(sap_handle *h)
 }
 
 static void ensure_layout(sap_handle *h);
+static void sync_scrollbar(sap_handle *h);
 static int  line_repaint_y(int idx);
 static int  line_from_y(int y_off);
 
@@ -856,6 +865,65 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     }
 }
 
+/* ----- The Move/Copy click-the-destination model (D512). ----- */
+
+/** The I-beam pointer for placing a Move/Copy, in the host's mask form (D410): 16 rows of the
+ *  screen mask (a clear bit draws black, a set bit leaves the screen) then 16 of the cursor mask
+ *  (a set bit inverts), so the fill is black and the outline white, as the host's own shapes are.
+ *  The original turns its pointer into an I-beam for Move and Copy; the standardized shapes have
+ *  no I-beam, so this one is the application's own. */
+static const uint16_t ibeam_masks[32] = {
+    0xF81F, 0xF81F, 0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F,
+    0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F, 0xFC3F, 0xF81F, 0xF81F,
+    0x0420, 0x0420, 0x0240, 0x0240, 0x0240, 0x0240, 0x0240, 0x0240,
+    0x0240, 0x0240, 0x0240, 0x0240, 0x0240, 0x0240, 0x0420, 0x0420
+};
+
+/** Shows or hides the placing state's pointer: the I-beam while it lasts, the arrow back after. */
+static void place_pointer(sap_handle *h, bool on)
+{
+    if(on) sap_pointer_custom(h, 7, 8, ibeam_masks);
+    else sap_pointer_shape(h, SAP_POINTER_ARROW);
+}
+
+/** Leaves the placing state without placing: the held bytes freed, the arrow back. */
+static void place_cancel(sap_handle *h)
+{
+    free(place_bytes);
+    place_bytes = NULL;
+    place_len   = 0;
+    place_pointer(h, false);
+    mark_full();
+}
+
+/** Places the held bytes at the cursor, the click that ends a Move/Copy: for a Move the source
+ *  range goes first and the target adjusts past it, a target inside the source clamping to its
+ *  start (an assumption, the original's behavior there unobserved). The selection is consumed. */
+static void place_at_cursor(sap_handle *h)
+{
+    size_t target = doc.cursor;
+
+    if(place_move)
+    {
+        if(target > place_src_end) target -= place_src_end - place_src_start;
+        else if(target > place_src_start) target = place_src_start;
+
+        wt_doc_replace(&doc, place_src_start, place_src_end, (const uint8_t *)"", 0);
+    }
+
+    doc.cursor = target;
+    wt_doc_insert(&doc, place_bytes, place_len);
+
+    free(place_bytes);
+    place_bytes = NULL;
+    place_len   = 0;
+
+    wt_doc_sel_clear(&doc);
+    place_pointer(h, false);
+    mark_full();
+    sync_scrollbar(h);
+}
+
 /** The status line: "Page N Line M" with the page and the line within it of the cursor's display
  *  line (D505); in symbols mode the original's note instead. With pagination off the original
  *  blanks the page field and counts the lines from the document's start, the line number keeping
@@ -872,7 +940,10 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
     sap_draw_fill(h, the_screen, status, theme->paper);
     sap_draw_fill(h, the_screen, (sap_rect){status.x, status.y, status.w, 1}, theme->text);
 
-    if(doc.symbols)
+    if(place_len)
+        /* The placing state's hint, where the original's pointer alone says it (D512). */
+        snprintf(text, sizeof(text), "%s", WT_STR(place_move ? WT_STR_PLACE_MOVE : WT_STR_PLACE_COPY));
+    else if(doc.symbols)
         snprintf(text, sizeof(text), "%s", WT_STR(WT_STR_SYMBOLS_NOTE));
     else if(page_format.pagination && doc.pg_y)
     {
@@ -2212,6 +2283,51 @@ static bool dispatch_command(sap_handle *h, int command)
             break;
         }
 
+        case WT_CMD_DELETE:
+        {
+            size_t s, e;
+
+            /* Delete removes the selected block at once, no destination click, as the original's
+             * tutorial has it (D512). */
+            if(doc.symbols || !wt_doc_selection(&doc, &s, &e)) break;
+
+            wt_doc_replace(&doc, s, e, (const uint8_t *)"", 0);
+            wt_doc_sel_clear(&doc);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+        }
+
+        case WT_CMD_MOVE:
+        case WT_CMD_COPY:
+        {
+            size_t s, e;
+
+            /* Move and Copy hold the selected bytes for the click that places them, the pointer
+             * turning into an I-beam as the original's does (D512). */
+            if(doc.symbols || !wt_doc_selection(&doc, &s, &e)) break;
+
+            if(place_len) place_cancel(h);
+
+            place_len = e - s;
+            place_bytes = malloc(place_len);
+
+            if(!place_bytes)
+            {
+                place_len = 0;
+                break;
+            }
+
+            memcpy(place_bytes, doc.buf + s, place_len);
+            place_src_start = s;
+            place_src_end   = e;
+            place_move      = command == WT_CMD_MOVE;
+
+            place_pointer(h, true);
+            mark_full(); /* the status line's hint */
+            break;
+        }
+
         default: break; /* the commands of the next increments answer here */
     }
 
@@ -2268,6 +2384,16 @@ static void wt_enter(void)
  *  commands. */
 static bool handle_key(sap_handle *h, const sap_event *e)
 {
+    /* A key while a Move/Copy waits for its click leaves the placing state: Escape only cancels,
+     * any other key cancels and then answers as usual (D512). */
+    if(place_len)
+    {
+        bool esc = e->key == WT_KEY_ESC;
+
+        place_cancel(h);
+        if(esc) return true;
+    }
+
     int command = key_command(e->key);
 
     if(command) return dispatch_command(h, command);
@@ -2650,6 +2776,12 @@ int app_main(const sap_host_api *api)
 
                             if(wt_doc_selection(&doc, &s, &e2)) wt_doc_sel_fix(&doc);
                             else wt_doc_sel_begin(&doc);
+                        }
+                        else if(place_len)
+                        {
+                            /* The click that places a Move/Copy's held bytes (D512). */
+                            wt_doc_click(&doc, idx, x);
+                            place_at_cursor(h);
                         }
                         else
                         {

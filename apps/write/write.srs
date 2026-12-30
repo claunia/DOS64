@@ -98,6 +98,8 @@ BEGIN
 64 "Cannot save the file." ; WT_STR_CANNOT_SAVE
 65 "Page %d" ; WT_STR_STATUS_PAGE
 66 "Text not found." ; WT_STR_NOT_FOUND
+67 "Move: click the destination" ; WT_STR_PLACE_MOVE
+68 "Copy: click the destination" ; WT_STR_PLACE_COPY
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
