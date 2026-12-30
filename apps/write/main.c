@@ -357,8 +357,11 @@ static int  right_margin    = -1; /* the right margin; -1: follow the text area'
 static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one */
 
 /* The tab stops, in pixels from the text area's left edge, snapped to the tenth-inch graduation;
- * every inch by default, as the original's every ten columns. */
-#define WT_MAX_TAB_STOPS 64
+ * every inch by default, as the original's every ten columns. The defaults fill the first 64
+ * entries (every inch to 6400 pixels, beyond any window); the rest of the array is headroom for
+ * the stops clicked in, so adding one never depends on having removed one first. */
+#define WT_MAX_TAB_STOPS     256
+#define WT_DEFAULT_TAB_STOPS 64
 static int tab_stops[WT_MAX_TAB_STOPS];
 static int tab_count;
 
@@ -990,8 +993,8 @@ static void reset_ruler(void)
     right_margin = -1;
     drag_margin  = 0;
 
-    for(int i = 0; i < WT_MAX_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
-    tab_count = WT_MAX_TAB_STOPS;
+    for(int i = 0; i < WT_DEFAULT_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
+    tab_count = WT_DEFAULT_TAB_STOPS;
 
     sync_toggle_texts();
 }
