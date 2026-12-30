@@ -104,6 +104,7 @@ extern "C"
         WT_STR_SAVE_TITLE = 63,
         WT_STR_CANNOT_SAVE = 64,
         WT_STR_STATUS_PAGE = 65,
+        WT_STR_NOT_FOUND = 66,
         WT_STR_COUNT
     };
 

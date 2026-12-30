@@ -155,6 +155,15 @@ extern "C"
      *  clamped to the line's end. */
     size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col);
 
+    /** Searches the document's bytes for a term, forward from off, wrapping at the end back to the
+     *  start and stopping after the whole circle (D507): inclusive starts at off itself, exclusive
+     *  at the next byte, so a match beginning exactly at the cursor is found by the Find dialog and
+     *  skipped by Find Next, as the original behaves. The term is plain bytes — the dialog's field
+     *  takes ASCII only, which is the UTF-8 the document holds for those characters — and a match
+     *  never spans a paragraph's NUL separator. Returns true with the match's half-open byte range. */
+    bool wt_doc_find(const wt_doc *d, const uint8_t *term, size_t term_len, size_t off, bool inclusive,
+                     size_t *start, size_t *end);
+
     /** Rebuilds the pagination cache (D505) from the layout and the page format's numbers. @p slot
      *  is a display line's slot — the line height times the line spacing — @p capacity the page's
      *  display lines (0: pagination off, no pages and no rules) and @p leading the extra gap a
@@ -218,6 +227,11 @@ extern "C"
 
     /** Fix the live range as it is (a drag's release, a shift+click). */
     void wt_doc_sel_fix(wt_doc *d);
+
+    /** Sets a fixed selection over start..end with the cursor at its start — a found match, as the
+     *  original leaves it: the text selected, the cursor at its beginning (D507). The cursor is
+     *  snapped to a cluster boundary, never inside a marker or a UTF-8 sequence. */
+    void wt_doc_sel_set(wt_doc *d, size_t start, size_t end);
 
     /** Select whole lines, from the first line's start to the last line's end (the far-left column). */
     void wt_doc_sel_lines(wt_doc *d, int first_line, int last_line);

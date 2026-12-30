@@ -646,6 +646,40 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
     return ln->end;
 }
 
+/* ----- The search (D507). ----- */
+
+bool wt_doc_find(const wt_doc *d, const uint8_t *term, size_t term_len, size_t off, bool inclusive,
+                 size_t *start, size_t *end)
+{
+    size_t len = d->len, s0, k;
+
+    if(!term_len || term_len > len) return false;
+
+    /* The circle's first position: off itself, or the next byte for an exclusive search; past the
+     *  end wraps to the start. */
+    s0 = inclusive ? off : off + 1;
+
+    if(s0 >= len) s0 = 0;
+
+    for(k = 0; k < len; k++)
+    {
+        size_t pos = s0 + k;
+
+        if(pos >= len) pos -= len; /* s0 < len and k < len, so one subtraction wraps */
+
+        if(pos + term_len > len) continue;
+
+        if(memcmp(d->buf + pos, term, term_len) == 0)
+        {
+            *start = pos;
+            *end   = pos + term_len;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /* ----- Cursor movement. ----- */
 
 size_t wt_doc_left(wt_doc *d)
@@ -1189,6 +1223,20 @@ void wt_doc_sel_fix(wt_doc *d)
     d->sel_start = s;
     d->sel_end   = e;
     d->sel_fixed = true;
+}
+
+void wt_doc_sel_set(wt_doc *d, size_t start, size_t end)
+{
+    if(start > d->len) start = d->len;
+    if(end > d->len) end = d->len;
+
+    d->cursor     = start;
+    d->sel_start  = start;
+    d->sel_end    = end;
+    d->sel_fixed  = true;
+    d->sel_anchor = start;
+
+    wt_normalize(d); /* the match can begin inside a marker's parameter bytes */
 }
 
 void wt_doc_sel_lines(wt_doc *d, int first_line, int last_line)

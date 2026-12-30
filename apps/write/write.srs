@@ -97,6 +97,7 @@ BEGIN
 63 "Save as" ; WT_STR_SAVE_TITLE
 64 "Cannot save the file." ; WT_STR_CANNOT_SAVE
 65 "Page %d" ; WT_STR_STATUS_PAGE
+66 "Text not found." ; WT_STR_NOT_FOUND
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
@@ -134,4 +135,17 @@ BEGIN
     TEXT 270,194,0,16,"characters"
     BUTTON 289,222,72,22,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 369,222,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Find dialog (Search > Find..., D507): the term field, empty on each open as the original's
+; is, with OK and Cancel; Enter takes OK. The original's dialog carries no title. The children keep
+; the host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(120) = 105, so the field ends at 440 and the button row at 102.
+DIALOG 101
+BEGIN
+    BOX 0,0,460,120,""
+    TEXT 16,16,0,16,"Find:"
+    FIELD 80,12,360,20,79,SELECTABLE
+    BUTTON 289,80,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,80,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
