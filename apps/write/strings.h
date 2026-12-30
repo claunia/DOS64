@@ -89,6 +89,12 @@ extern "C"
         WT_STR_OPEN_TITLE = 48,
         WT_STR_CANNOT_OPEN = 49,
         WT_STR_SYMBOLS_NOTE = 50,
+        WT_STR_MENU_SIZE_10 = 51,
+        WT_STR_MENU_SIZE_12 = 52,
+        WT_STR_MENU_SIZE_14 = 53,
+        WT_STR_MENU_SIZE_16 = 54,
+        WT_STR_MENU_SIZE_20 = 55,
+        WT_STR_MENU_SIZE_24 = 56,
         WT_STR_COUNT
     };
 

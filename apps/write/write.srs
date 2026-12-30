@@ -81,4 +81,10 @@ BEGIN
 48 "Open" ; WT_STR_OPEN_TITLE
 49 "Cannot open the file." ; WT_STR_CANNOT_OPEN
 50 "* Embedded characters showing & text selection disabled" ; WT_STR_SYMBOLS_NOTE
+51 "Size 10" ; WT_STR_MENU_SIZE_10
+52 "Size 12" ; WT_STR_MENU_SIZE_12
+53 "Size 14" ; WT_STR_MENU_SIZE_14
+54 "Size 16" ; WT_STR_MENU_SIZE_16
+55 "Size 20" ; WT_STR_MENU_SIZE_20
+56 "Size 24" ; WT_STR_MENU_SIZE_24
 END

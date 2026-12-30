@@ -14972,3 +14972,17 @@ italic, underlined) per cell; Ctrl+F3 shows the symbols as marker glyphs on a 1:
 selection disabled and the original's status note — the bowties (asymmetric on, symmetric off) and
 the down-triangle follow the original's captures, the italic arrow and the pilcrow are
 approximations at this cell size.
+
+### D498: Sapphire Write sets its document text in a TrueType proportional font at a chosen size
+
+2026-12-30. The type increment, a recorded departure from the original, which is monospaced only
+(its own proportional width table and mode flag never surface in its interface). The document text
+renders in ARIMO.TTF from C:\\DOS64\\SAPPHIRE\\FONTS at a document-wide size chosen from the Font
+menu's Size items (10, 12, 14, 16, 20 and 24 pixels, 16 at first, the active one ticked), the size
+not yet persisted — WRITE.INF comes with the dialogs increment. The display width is measured per
+character, each byte's own glyph advance summed, as the original's proportional width table does:
+doc.c takes the advances through a callback and its column functions sum them, the cell-count model
+kept as the fallback the native tests rely on, so the cursor, the selection and the click mapping
+work in pixels. The .DOC display lines stay pre-wrapped as the file holds them — they overflow or
+underfill the window at other sizes until the word-wrap increment re-wraps them. Bold, italic and
+underline keep their synthetic sap_draw_text_ex effects rather than separate faces.

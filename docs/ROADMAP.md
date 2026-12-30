@@ -2845,9 +2845,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             and 0x1F) applied to a selection, dragged or marked with F5 and F6, from the Font menu or Shift+F7,
             Shift+F10 and Shift+F9, rendered in the document, and Ctrl+F3 showing the symbols themselves as the
             original's marker glyphs
-      - [ ] The type: Sapphire's TrueType proportional fonts at variable sizes for the document text, where the
+      - [x] The type: Sapphire's TrueType proportional fonts at variable sizes for the document text, where the
             original is monospaced only, the display width measured per character as the original's own
-            proportional width table does
+            proportional width table does — set in ARIMO.TTF at the Font menu's Size items, document-wide (D498)
       - [ ] Word wrap and reformat: the display lines pre-wrapped at the margins, Auto-Reformat on and off, F8
             reformatting the paragraph, and the wrap point chosen at the last space before the right margin, as
             the original's REFORM module does

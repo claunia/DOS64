@@ -31,7 +31,8 @@
  * landing on the zero-width attribute symbols, as the original's does. The display is set in
  * Sapphire's TrueType proportional font (ARIMO.TTF from C:\DOS64\SAPPHIRE\FONTS) at the
  * document's size, its width measured per character as the original's own proportional width table
- * does — a departure from the original, which is monospaced only.
+ * does — a departure from the original, which is monospaced only; the size is chosen from the Font
+ * menu's Size items, document-wide (D498).
  *
  * The third increment adds the text attributes: bold, italic and underline as the original's inline
  * toggle symbols (0x12, 0x1D, 0x1F), applied to a selection — dragged, marked with F5 and F6, or
@@ -142,8 +143,16 @@ static const wt_item_def search_items[] = {
     {WT_STR_MENU_GOTO, WT_CMD_GOTO, 0, WT_KEY_CTRL_F7},
 };
 
-/* The Font menu's items apply an attribute to a selection, so they are greyed without one. */
+/* The Font menu: the document's size first, then the selection's attributes, which are greyed
+ * without one, as the original's. */
 static const wt_item_def font_items[] = {
+    {WT_STR_MENU_SIZE_10, WT_CMD_SIZE_10, 0, 0},
+    {WT_STR_MENU_SIZE_12, WT_CMD_SIZE_12, 0, 0},
+    {WT_STR_MENU_SIZE_14, WT_CMD_SIZE_14, 0, 0},
+    {WT_STR_MENU_SIZE_16, WT_CMD_SIZE_16, 0, 0},
+    {WT_STR_MENU_SIZE_20, WT_CMD_SIZE_20, 0, 0},
+    {WT_STR_MENU_SIZE_24, WT_CMD_SIZE_24, 0, 0},
+    {0, 0, 0, 0},
     {WT_STR_MENU_NORMAL, WT_CMD_NORMAL, SAP_OBJ_STATE_DISABLED, 0},
     {WT_STR_MENU_BOLD, WT_CMD_BOLD, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F7},
     {WT_STR_MENU_ITALIC, WT_CMD_ITALIC, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F10},
@@ -195,6 +204,18 @@ static sap_object  menu_root;
 static sap_object *graphics_item, *autoreformat_item, *insert_mode_item, *ruler_item;
 static sap_object *move_item, *copy_item, *delete_item;
 static sap_object *normal_item, *bold_item, *italic_item, *underline_item;
+
+/* The Font menu's size items: the command each answers, the size it sets and its item, ticked when
+ * it is the document's size. */
+static struct
+{
+    int        command;
+    int        size;
+    sap_object *item;
+} size_defs[] = {
+    {WT_CMD_SIZE_10, 10, NULL}, {WT_CMD_SIZE_12, 12, NULL}, {WT_CMD_SIZE_14, 14, NULL},
+    {WT_CMD_SIZE_16, 16, NULL}, {WT_CMD_SIZE_20, 20, NULL}, {WT_CMD_SIZE_24, 24, NULL},
+};
 
 static sap_object *new_object(void)
 {
@@ -268,6 +289,11 @@ static void build_menu(sap_handle *h)
                     case WT_CMD_BOLD:          bold_item          = o; break;
                     case WT_CMD_ITALIC:        italic_item        = o; break;
                     case WT_CMD_UNDERLINE:     underline_item     = o; break;
+                    case WT_CMD_SIZE_10: case WT_CMD_SIZE_12: case WT_CMD_SIZE_14:
+                    case WT_CMD_SIZE_16: case WT_CMD_SIZE_20: case WT_CMD_SIZE_24:
+                        for(unsigned i = 0; i < WT_ITEMS(size_defs); i++)
+                            if(size_defs[i].command == it->command) size_defs[i].item = o;
+                        break;
                     default: break;
                 }
             }
@@ -841,6 +867,33 @@ static void sync_menu_states(void)
         if(items[i]) items[i]->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
 }
 
+/** Ticks the Font menu's size item the document's size is on. */
+static void sync_size_marks(void)
+{
+    for(unsigned i = 0; i < WT_ITEMS(size_defs); i++)
+        if(size_defs[i].item)
+            size_defs[i].item->state = size_defs[i].size == doc_size ? SAP_OBJ_STATE_CHECKED : 0;
+}
+
+/** Sets the document's type size: reloads the font, remeasures and redraws. */
+static void set_doc_size(sap_handle *h, int size)
+{
+    doc_size = size;
+
+    if(doc_font)
+    {
+        sap_font_free(h, doc_font);
+        doc_font = NULL;
+    }
+
+    doc_font = sap_font_load(h, "ARIMO.TTF", doc_size);
+
+    rebuild_advances(h);
+    mark_full();
+    sync_scrollbar(h);
+    sync_size_marks();
+}
+
 /** Remembers the directory of a chosen path, as the selector's next starting point. */
 static void note_dir(const char *path)
 {
@@ -936,6 +989,13 @@ static bool dispatch_command(sap_handle *h, int command)
             mark_full();
             sync_scrollbar(h);
             break;
+
+        case WT_CMD_SIZE_10: set_doc_size(h, 10); break;
+        case WT_CMD_SIZE_12: set_doc_size(h, 12); break;
+        case WT_CMD_SIZE_14: set_doc_size(h, 14); break;
+        case WT_CMD_SIZE_16: set_doc_size(h, 16); break;
+        case WT_CMD_SIZE_20: set_doc_size(h, 20); break;
+        case WT_CMD_SIZE_24: set_doc_size(h, 24); break;
 
         case WT_CMD_SYMBOLS:
             doc.symbols = !doc.symbols;
@@ -1104,6 +1164,7 @@ int app_main(const sap_host_api *api)
     sap_menu_bar_set(h, &menu_root);
     sync_toggle_texts();
     sync_menu_states();
+    sync_size_marks();
 
     the_screen = sap_draw_screen(h);
 
