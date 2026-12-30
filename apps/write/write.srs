@@ -194,3 +194,27 @@ BEGIN
     BUTTON 289,112,72,22,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 369,112,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Set Preferences dialog (Options > Set Preferences..., D516). GEM Write's own dialog offers
+; Turn Graphics, Turn Auto-Reformat, Create *.BAK files and Delete *.OUT files as On/Off pairs plus
+; a "Defaults for startup" pair of disk fields; ours offers the three pairs that mean something in
+; this program — the graphics and auto-reformat toggles the Page menu also flips, and the .BAK flag
+; the file commands honor — and omits the .OUT pair and the disk fields: a document lives in memory
+; as one .SWD file, so no spill or .OUT files exist, and the selectors already remember the last
+; directory (departures recorded in ARCHITECTURE D516). The radio values 110-115 are the ids main.c
+; finds them by; the children keep the host's dialog limits (D479).
+DIALOG 104
+BEGIN
+    BOX 0,0,460,200,"Set Preferences"
+    TEXT 16,16,0,16,"Turn Graphics:"
+    RADIO 180,16,60,16,"On",110,SELECTABLE|RADIO_GROUP
+    RADIO 250,16,60,16,"Off",111,SELECTABLE
+    TEXT 16,42,0,16,"Turn Auto-Reformat:"
+    RADIO 180,42,60,16,"On",112,SELECTABLE|RADIO_GROUP
+    RADIO 250,42,60,16,"Off",113,SELECTABLE
+    TEXT 16,68,0,16,"Create *.BAK files:"
+    RADIO 180,68,60,16,"On",114,SELECTABLE|RADIO_GROUP
+    RADIO 250,68,60,16,"Off",115,SELECTABLE
+    BUTTON 289,160,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,160,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END

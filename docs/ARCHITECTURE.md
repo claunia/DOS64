@@ -15252,3 +15252,23 @@ VM (TIGER.GEM inserted and rendering the tiger, TIGER.BMP inserted as a second p
 own id, the graphics-off dither with the ..GEM,08,C:\DOCUMENT\TIGER.GEM note, F2 save, New and
 Open reloading the picture from the IMGS chunk, and INS.DOC refused with the alert leaving the
 document untouched).
+
+### D516: Sapphire Write's Set Preferences dialog — the graphics, auto-reformat and .BAK toggles
+
+2026-12-30. Options > Set Preferences... (the menu item existed, its command unanswered until now)
+opens write.srs's DIALOG 104, "Set Preferences". GEM Write's own dialog, watched in the MS-DOS VM,
+offers four On/Off pairs — Turn Graphics, Turn Auto-Reformat, Create *.BAK files, Delete *.OUT
+files, the selected one inverted — plus a "Defaults for startup" pair of one-character disk fields
+and OK/Cancel. Ours keeps the three pairs that mean something in this program as radio pairs (ids
+110-115, the first of each pair RADIO_GROUP so the host enforces exclusivity) and omits the .OUT
+pair and the disk fields as recorded departures: a document lives in memory as one .SWD file, so
+no spill or .OUT files exist, and the file selectors already remember the last directory.
+ask_preferences prefills the radios from graphics_on, autoreformat_on and the new bak_on static
+(true at start, stored here until the file commands' .BAK writer honors it), runs the dialog, and
+on OK applies the toggles: a changed graphics or auto-reformat flag goes through
+sync_toggle_texts() so the Page menu's own toggle texts follow, and mark_full() repaints so the
+pictures draw or the D514 placeholder does; Cancel returns without touching anything. Verified in
+the DOS64 VM: the dialog opens from the Options menu with correct prefills, Tab moves focus, Space
+selects a radio with group exclusivity, Enter takes the default OK — Graphics Off replaced the
+picture with the dither placeholder and its note line, reopening showed Off prefilled, selecting
+On and pressing Cancel left the placeholder untouched, and OK with On brought the picture back.
