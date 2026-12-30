@@ -408,6 +408,13 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
     }
 }
 
+/** True when the paragraph [ps, pe) begins with ".." in columns 1 and 2: an embedded command
+ *  line, which never wraps and is not counted in the page length (D506). */
+static bool is_command_para(const wt_doc *d, size_t ps, size_t pe)
+{
+    return pe - ps >= 2 && d->buf[ps] == '.' && d->buf[ps + 1] == '.';
+}
+
 void wt_doc_layout(wt_doc *d, int width)
 {
     size_t ps;
@@ -425,7 +432,10 @@ void wt_doc_layout(wt_doc *d, int width)
 
         while(pe < d->len && d->buf[pe] != 0) pe++;
 
-        layout_paragraph(d, ps, pe, width);
+        if(is_command_para(d, ps, pe))
+            add_line(d, ps, pe); /* a command line stays on one row, clipped at the edge (D506) */
+        else
+            layout_paragraph(d, ps, pe, width);
 
         if(pe >= d->len) break;
 
@@ -463,10 +473,29 @@ static bool pg_grow(wt_doc *d, int n)
     return true;
 }
 
+/** The "..page" command word at the paragraph's start: ".." then "page" case-insensitively, as a
+ *  prefix — "..pages" still commands a break, "..p" and ".. page" do not (D506). */
+static bool pagecmd_at(const wt_doc *d, size_t ps, size_t pe)
+{
+    static const char word[] = "page";
+
+    if(pe - ps < 6) return false;
+
+    for(int k = 0; k < 4; k++)
+    {
+        uint8_t c = d->buf[ps + 2 + k];
+
+        if(c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if(c != (uint8_t)word[k]) return false;
+    }
+
+    return true;
+}
+
 bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
 {
     int  n = d->line_count;
-    int  y = 0, page = 1, m = 0, counted = 0;
+    int  y = 0, page = 1, counted = 0;
     bool force = false;
 
     if(slot <= 0) slot = 1;
@@ -482,17 +511,16 @@ bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
         /* A line starts its paragraph where the byte before it is the NUL separator. */
         para_start = ln.start == 0 || d->buf[ln.start - 1] == 0;
 
-        if(para_start && ln.end - ln.start >= 2 && d->buf[ln.start] == '.' && d->buf[ln.start + 1] == '.')
+        if(para_start && is_command_para(d, ln.start, ln.end))
         {
-            dotdot = true;
-            if(ln.end - ln.start >= 6 && memcmp(d->buf + ln.start, "..page", 6) == 0) pagecmd = true;
+            dotdot  = true;
+            pagecmd = pagecmd_at(d, ln.start, ln.end);
         }
 
         if(capacity > 0 && i > 0 && (force || counted >= capacity))
         {
             page++;
             counted = 0;
-            m       = 0;
             brk     = true;
         }
 
@@ -502,11 +530,16 @@ bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
 
         d->pg_y[i]     = y;
         d->pg_page[i]  = page;
-        d->pg_line[i]  = ++m;
         d->pg_break[i] = brk;
         y             += slot;
 
-        if(!dotdot) counted++;
+        /* The status line's number (D506): a counted line's position within the page, not
+         * counting the command lines; a command line's blank (0); a ..page command's the page's
+         * capacity, the page being the one the command ends. */
+        if(dotdot)
+            d->pg_line[i] = pagecmd && capacity > 0 ? capacity : 0;
+        else
+            d->pg_line[i] = ++counted;
     }
 
     d->pg_y[n] = y;

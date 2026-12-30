@@ -807,7 +807,8 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 /** The status line: "Page N Line M" with the page and the line within it of the cursor's display
  *  line (D505); in symbols mode the original's note instead. With pagination off the original
  *  blanks the page field and counts the lines from the document's start, the line number keeping
- *  its column. */
+ *  its column. On an embedded command line the original shows the page alone, the line field
+ *  blank, and on a ..page command the page it ends with the page's capacity as the line (D506). */
 static void draw_status(sap_handle *h, const sap_theme *theme)
 {
     sap_rect content = content_rect(h);
@@ -825,7 +826,11 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
     {
         int idx = cursor_line();
 
-        snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), doc.pg_page[idx], doc.pg_line[idx]);
+        if(doc.pg_line[idx] > 0)
+            snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS), doc.pg_page[idx], doc.pg_line[idx]);
+        else
+            /* A command line's status is the page alone, the line field blank (D506). */
+            snprintf(text, sizeof(text), WT_STR(WT_STR_STATUS_PAGE), doc.pg_page[idx]);
     }
     else
     {

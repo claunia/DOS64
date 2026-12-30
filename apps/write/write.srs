@@ -96,6 +96,7 @@ BEGIN
 62 "Enter a number from 0 to 255." ; WT_STR_BAD_NUMBER
 63 "Save as" ; WT_STR_SAVE_TITLE
 64 "Cannot save the file." ; WT_STR_CANNOT_SAVE
+65 "Page %d" ; WT_STR_STATUS_PAGE
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
