@@ -195,6 +195,36 @@ bool wt_swd_save(const char *path, const wt_doc *d, const wt_swd_info *info)
 
     put_chunk(&file, "TEXT", &chunk);
 
+    /* IMGS: the embedded pictures (D514), each with the id its anchors reference, its dimensions,
+     *  its source's name and path for the graphics-off note, and its 1-bit rows. */
+    if(d->pic_count > 0)
+    {
+        chunk.len = 0;
+        buf_u16(&chunk, (unsigned)d->pic_count);
+
+        for(i = 0; i < d->pic_count; i++)
+        {
+            const wt_picture *pic = &d->pics[i];
+            size_t plane = (size_t)((pic->w + 7) / 8) * (size_t)pic->h;
+            size_t nl = strlen(pic->name), sl = strlen(pic->source);
+
+            if(nl > 255) nl = 255;
+            if(sl > 255) sl = 255;
+
+            buf_u16(&chunk, pic->id);
+            buf_u16(&chunk, (unsigned)pic->w);
+            buf_u16(&chunk, (unsigned)pic->h);
+            buf_u8(&chunk, (unsigned)nl);
+            buf_put(&chunk, pic->name, nl);
+            buf_u8(&chunk, (unsigned)sl);
+            buf_put(&chunk, pic->source, sl);
+            buf_u32(&chunk, (uint32_t)plane);
+            buf_put(&chunk, pic->rows, plane);
+        }
+
+        put_chunk(&file, "IMGS", &chunk);
+    }
+
     if(file.failed || chunk.failed) goto done;
 
     f = fopen(path, "wb");
@@ -222,6 +252,63 @@ done:
 
 /* ----- Loading. */
 
+/** Parses an IMGS chunk's payload into @p d's picture store (D514). Each entry: the id its
+ *  anchors reference, the dimensions, the source's name and path, and the 1-bit rows. Returns
+ *  false on any format error. */
+static bool parse_imgs(wt_doc *d, const uint8_t *pay, uint32_t len)
+{
+    size_t   q = 0;
+    unsigned count, e;
+
+    if(len < 2) return false;
+
+    count = rd_u16(pay);
+    q     = 2;
+
+    for(e = 0; e < count; e++)
+    {
+        uint16_t id, w, h;
+        unsigned nl, sl;
+        uint32_t plane;
+        char     name[64], source[128];
+
+        if(q + 6 > len) return false;
+
+        id = (uint16_t)rd_u16(pay + q);
+        w  = (uint16_t)rd_u16(pay + q + 2);
+        h  = (uint16_t)rd_u16(pay + q + 4);
+        q += 6;
+
+        if(q + 1 > len) return false;
+        nl = pay[q]; q += 1;
+        if(nl > sizeof(name) - 1) nl = sizeof(name) - 1;
+        if(q + nl > len) return false;
+        memcpy(name, pay + q, nl);
+        name[nl] = 0;
+        q += nl;
+
+        if(q + 1 > len) return false;
+        sl = pay[q]; q += 1;
+        if(sl > sizeof(source) - 1) sl = sizeof(source) - 1;
+        if(q + sl > len) return false;
+        memcpy(source, pay + q, sl);
+        source[sl] = 0;
+        q += sl;
+
+        if(q + 4 > len) return false;
+        plane = rd_u32(pay + q);
+        q += 4;
+
+        if(!id || !w || !h || plane != (uint32_t)(((w + 7) / 8) * (uint32_t)h)) return false;
+        if(q + plane > len) return false;
+
+        if(wt_doc_picture_add(d, id, w, h, name, source, pay + q)) return false;
+        q += plane;
+    }
+
+    return true;
+}
+
 bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
 {
     FILE    *f = NULL;
@@ -229,9 +316,14 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
     uint8_t *data = NULL;
     wt_buf   stream = {0};
     wt_fmt   fmt;
+    wt_doc   pics;          /* the IMGS pictures, until the text is in (D514) */
+    const uint8_t *imgs = NULL;
+    uint32_t imgs_len = 0;
     size_t   p;
     bool     ok = false;
     int      i;
+
+    wt_doc_init(&pics);
 
     f = fopen(path, "rb");
 
@@ -356,6 +448,12 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
 
             if(tp != len) goto done; /* trailing bytes that form no paragraph */
         }
+        else if(memcmp(tag, "IMGS", 4) == 0)
+        {
+            /* Parsed after the text is in: replacing the document drops its pictures (D514). */
+            imgs     = pay;
+            imgs_len = len;
+        }
         /* Unknown tags are skipped, so later versions extend without breaking this reader. */
 
         p += len;
@@ -369,8 +467,20 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
         if(!stream.buf) goto done;
     }
 
+    if(imgs && !parse_imgs(&pics, imgs, imgs_len)) goto done;
+
     wt_doc_set_bytes(d, stream.buf, stream.len, path);
     stream.buf = NULL; /* ownership moved to the document */
+
+    /* The pictures move over the text's replacement (D514). */
+    d->pics      = pics.pics;
+    d->pic_count = pics.pic_count;
+    d->pics_cap  = pics.pics_cap;
+    pics.pics    = NULL;
+    pics.pic_count = pics.pics_cap = 0;
+    d->pics_gen++;
+    d->layout_dirty = true;
+
     ok = true;
 
 done:
@@ -378,5 +488,6 @@ done:
 
     free(data);
     buf_free(&stream);
+    wt_doc_free(&pics);
     return ok;
 }

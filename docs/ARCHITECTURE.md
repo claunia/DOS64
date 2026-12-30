@@ -15190,3 +15190,35 @@ cursor is left past the inserted bytes (the original's resting place unobserved)
 empty document, empty insertion, markers carried verbatim) and in the DOS64 VM (INS.DOC mid-paragraph:
 "hello world" at column 5 became "helloINSERTED one", "INSERTED two", " world", "second line"; at a
 paragraph end the inserted paragraphs followed whole; INS.SWD inserted through the .SWD reader).
+
+### D514: Sapphire Write's embedded pictures — the anchor marker, the picture store, the IMGS chunk, and the graphics-off placeholder
+
+2026-12-30. The rendering half of the roadmap's Insert Text.../Insert Graphics... item, with the
+original's behavior observed in the MS-DOS VM at the byte level: Insert Graphics... stores a
+`..GEM,<N>,<full path>` text line plus N placeholder paragraphs of `. ` text, N being the
+picture's height in display lines, and references the EXTERNAL file — its tutorial states the
+line "tells GEM Write where to look for it". Sapphire Write deliberately departs: the pixels are
+EMBEDDED in the .SWD (the IMGS chunk) and the text carries a 03 <id> anchor marker instead of
+stored reference text. The marker's id is a single byte, 1 to 255: a wider id would put a zero
+byte — the paragraph separator — inside the marker and split the paragraph (caught by the native
+test). The model (doc.c): the picture store (id, dimensions, source name and path, 1-bit rows —
+GEM Write's world is monochrome and Sapphire's bitmap drawing is 1-bit, so colour sources flatten
+to ink and paper at import), wt_doc_insert_picture splicing the anchor as its own paragraph at
+the cursor (before the paragraph at its start, after it at its end, between head and tail
+mid-paragraph), and the layout expanding an anchor to ceil(h/line_h) display lines — the original
+reserves whole lines for a picture too — with the continuation lines flagged so a damage anywhere
+in the group repaints the picture whole; the line height joins the layout's cache key. main.c
+draws the picture through sap_draw_bitmap_upload/draw (mask NULL: every pixel drawn, set bits
+ink, clear bits paper) at the text's left margin, cached by the document's picture generation;
+with graphics off (the Page menu's toggle, wired since the interface increment and now
+repainting) it draws the original's placeholder: a dither over the anchor's slots with the note
+"..GEM,<N>,<source>" on a paper strip, generated from the picture's record. The IMGS chunk
+(swd.c) saves and loads the store; loading parses it into a temporary document and moves it over
+after the text replaces the old one, since replacing the document drops its pictures. Known
+limitation recorded: Insert Text... of a document with pictures brings their anchors without the
+pictures (the ids dangle and render as single empty lines) — the id remap comes with a later
+increment if wanted. Verified natively (test_pic: the store, the layout expansion and
+continuation flags, mid-paragraph breaks, the splice cases, the line-height cache key, the .SWD
+round trip) and in the DOS64 VM (PIC.SWD with a python-built 32x48 picture: rendered between its
+paragraphs, the graphics-off dither with the note, the toggle back, F2 save and reopen
+persisting the picture).

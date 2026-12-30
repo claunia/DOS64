@@ -767,6 +767,95 @@ static void draw_symbols_cell(sap_handle *h, uint8_t b, unsigned state, int x, i
 
 /** Draws one display line: its cells at their per-character widths with their attribute effects,
  *  the selection inverted, the marker glyphs in symbols mode, and the cursor when it rests here. */
+/** The uploaded bitmap of a picture, cached by the document's picture generation (D514): the
+ *  host copies the rows on upload, so the cache only follows the store's changes. The mask is
+ *  NULL — every pixel is drawn, the image's set bits in the foreground, the clear ones in the
+ *  background. */
+static sap_bitmap *picture_bitmap(sap_handle *h, const wt_picture *pic)
+{
+    static struct
+    {
+        uint16_t    id;
+        sap_bitmap *b;
+    } cache[16];
+    static int      count;
+    static unsigned gen;
+    int             i;
+
+    if(gen != doc.pics_gen)
+    {
+        for(i = 0; i < count; i++) sap_draw_bitmap_free(h, cache[i].b);
+
+        count = 0;
+        gen   = doc.pics_gen;
+    }
+
+    for(i = 0; i < count; i++)
+        if(cache[i].id == pic->id) return cache[i].b;
+
+    if(count >= (int)(sizeof(cache) / sizeof(cache[0]))) return NULL;
+
+    cache[count].b = sap_draw_bitmap_upload(h, &(sap_1bit_bitmap){pic->w, pic->h, NULL, pic->rows});
+
+    if(!cache[count].b) return NULL;
+
+    cache[count].id = pic->id;
+    return cache[count++].b;
+}
+
+/** Draws a picture anchor's group (D514): the picture over its slots at the text's left margin,
+ *  or, with graphics off, the original's placeholder — a dither over the slots with the note the
+ *  original's ..GEM line carries, generated from the picture's record rather than stored text,
+ *  our anchors being markers, not ".." lines (a recorded departure). Called for every line of the
+ *  group, so a damage anywhere in it repaints the picture whole. */
+static void draw_picture(sap_handle *h, int aidx, const sap_theme *theme)
+{
+    wt_line          ln;
+    sap_rect         area = text_area(h);
+    uint16_t         id;
+    const wt_picture *pic;
+    int              y, n;
+
+    if(!wt_doc_line_at(&doc, aidx, &ln) || ln.end - ln.start < 2) return;
+
+    id  = doc.buf[ln.start + 1];
+    pic = wt_doc_picture_find(&doc, id);
+    y   = area.y + doc.pg_y[aidx] - doc.pg_y[pg_top()];
+    n   = wt_doc_picture_lines(&doc, id);
+
+    if(!graphics_on)
+    {
+        static const sap_pattern dither = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}};
+        char note[192];
+
+        sap_draw_pattern_fill(h, the_screen, (sap_rect){area.x, y, area.w, n * doc.pg_slot}, &dither,
+                              theme->text, theme->paper);
+
+        if(pic)
+        {
+            int tw = 0, th = 0;
+
+            snprintf(note, sizeof(note), WT_STR(WT_STR_PIC_NOTE), n, pic->source);
+            sap_draw_text_measure(h, NULL, note, strlen(note), &tw, &th);
+
+            /* The note on a paper strip, as the original's ..GEM line sits on plain paper
+               above its placeholder rather than over the dither. */
+            sap_draw_fill(h, the_screen,
+                          (sap_rect){area.x + left_margin - 2, y, tw + 4, th > 0 ? th : line_h},
+                          theme->paper);
+            sap_draw_text(h, the_screen, NULL, area.x + left_margin, y + 2, note, strlen(note),
+                          theme->text, (sap_colour){0, 0, 0, 0});
+        }
+
+        return;
+    }
+
+    if(!pic) return;
+
+    sap_draw_bitmap_draw(h, the_screen, picture_bitmap(h, pic), area.x + left_margin, y,
+                         theme->text, theme->paper);
+}
+
 static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 {
     wt_line ln;
@@ -790,6 +879,19 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
                       (sap_rect){area.x - 4, area.y + doc.pg_y[idx - 1] - doc.pg_y[pg_top()] + glyph_bottom + 1,
                                  area.w + 8, 1},
                       theme->text);
+
+    /* A picture anchor's line: the slot is filled above, and the picture (or the graphics-off
+       placeholder) is drawn from the group's first line over all its slots (D514). */
+    if(!doc.symbols)
+    {
+        int aidx = wt_doc_anchor_line(&doc, idx);
+
+        if(aidx >= 0)
+        {
+            draw_picture(h, aidx, theme);
+            return;
+        }
+    }
 
     unsigned state = wt_attr_state_at(&doc, ln.start);
     int      x     = area.x + left_margin;
@@ -1031,6 +1133,8 @@ static void ensure_layout(sap_handle *h)
 {
     bool was_dirty = doc.layout_dirty;
     int  spacing, capacity = 0, leading = 0;
+
+    doc.line_h = line_h; /* the anchors' line counts follow the font's height (D514) */
 
     wt_doc_layout(&doc, wrap_width(h));
 
@@ -2160,6 +2264,7 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_GRAPHICS:
             graphics_on = !graphics_on;
             sync_toggle_texts();
+            mark_full(); /* the pictures draw, or the placeholder does (D514) */
             break;
 
         case WT_CMD_AUTORREFORMAT:

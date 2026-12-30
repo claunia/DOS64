@@ -36,8 +36,9 @@
  * never pre-wrapped so the text re-wraps at any font, size or margin). Inside TEXT payloads the
  * text is UTF-8 with inline markers: 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6
  * the attribute: 1 bold, 2 italic, 3 underline), 09 a tab character, 02 an embedded command and
- * 03 a picture anchor (both defined, written by their own increments); the payload's end is the
- * paragraph end.
+ * 03 <id> a picture anchor (both defined, written by their own increments; the id is a single
+ * byte, 1 to 255, so no marker contains the zero byte that separates paragraphs); the payload's
+ * end is the paragraph end.
  */
 
 #ifndef WRITE_SWD_H

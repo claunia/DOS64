@@ -29,7 +29,9 @@
  * A payload's bytes below 0x20 are always markers, never text (UTF-8 text never contains them):
  * 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: 1 bold, 2 italic,
  * 3 underline) instead of GEM Write's invisible toggle bytes, 09 is a tab character, 02 an
- * embedded command and 03 a picture anchor (both defined, written by their own increments). The
+ * embedded command and 03 <id> a picture anchor (both defined, written by their own increments).
+ * A marker never contains a zero byte — the paragraph separator — so the anchor's id is a single
+ * byte, 1 to 255 (D514). The
  * attribute state governing a character is the paragraph's markers applied from its start — the
  * state starts at zero at each paragraph, as the toggle semantics reset at the paragraph end —
  * and explicit set/clear markers make applying an attribute idempotent under editing.
@@ -71,7 +73,22 @@ extern "C"
     typedef struct
     {
         size_t start, end;
+        bool   pic_cont; /* a picture anchor's continuation line (D514): the picture is drawn from
+                            the group's first line, so a damage anywhere in the group repaints it */
     } wt_line;
+
+    /** A picture embedded in the document (D514): the anchor marker 03 <id> in a TEXT payload
+     *  references one of these by its id. The pixels are 1-bit, row by row, ceil(width/8) bytes a
+     *  row, a set bit ink — GEM Write's own world is monochrome and Sapphire's bitmap drawing is
+     *  1-bit, so colour sources are flattened to ink and paper at import (D515). */
+    typedef struct
+    {
+        uint16_t id;
+        int      w, h;
+        char     name[64];    /* the source file's name, for the graphics-off note */
+        char     source[128]; /* the full source path, as the original's ..GEM line carries */
+        uint8_t *rows;        /* ceil(w/8) * h bytes, malloc'd */
+    } wt_picture;
 
     typedef struct
     {
@@ -99,6 +116,12 @@ extern "C"
         int  *pg_y, *pg_page, *pg_line;
         bool *pg_break;
         int   pg_cap, pg_slot;
+        /** The embedded pictures (D514), referenced by the TEXT payloads' 03 <id> anchors. */
+        wt_picture *pics;
+        int         pic_count, pics_cap;
+        unsigned    pics_gen;    /* bumped on any picture-store change, so the app's upload cache follows */
+        int         line_h;      /* the display line's height in pixels, set by the app before layout */
+        int         layout_line_h; /* the line height the layout cache was computed at */
         /** A UTF-8 character's display width in the app's units (pixels with a per-character
          *  measurement, cells without). In symbols mode it is called per byte, with len 1. NULL:
          *  one unit a character, none a marker. */
@@ -172,6 +195,35 @@ extern "C"
      *  "..page" forces the next line onto a new page. Returns false when out of memory, keeping
      *  the previous cache. */
     bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading);
+
+    /* ----- The embedded pictures (D514). ----- */
+
+    /** Adds a picture with the given id (1 to 255: the anchor marker's single byte can hold no
+     *  zero, the paragraph separator), copying its 1-bit rows (ceil(w/8) * h bytes). Returns 0
+     *  on success, -1 on error (bad dimensions, no rows, the id already taken, out of memory).
+     *  Marks the layout dirty: an anchor that referenced the id unknown gains its lines. */
+    int wt_doc_picture_add(wt_doc *d, uint16_t id, int w, int h, const char *name, const char *source,
+                           const uint8_t *rows);
+
+    /** The next free picture id, for Insert Graphics. */
+    uint16_t wt_doc_picture_next_id(const wt_doc *d);
+
+    /** The picture an anchor's id references, or NULL. */
+    const wt_picture *wt_doc_picture_find(const wt_doc *d, uint16_t id);
+
+    /** The display lines a picture's anchor occupies: ceil(h / line_h), at least one, one for an
+     *  unknown id. */
+    int wt_doc_picture_lines(const wt_doc *d, uint16_t id);
+
+    /** The first display line of the picture-anchor group line idx belongs to, or -1 when idx is
+     *  not a picture line (or symbols mode shows the markers as cells instead). */
+    int wt_doc_anchor_line(const wt_doc *d, int idx);
+
+    /** Insert Graphics... (D515): the anchor marker for @p id spliced at the cursor as its own
+     *  paragraph — before the cursor's paragraph at its start, after it at its end, between the
+     *  split head and tail mid-paragraph, verbatim into an empty document. Marks the layout dirty.
+     *  Returns false when out of memory. */
+    bool wt_doc_insert_picture(wt_doc *d, uint16_t id);
 
     /* Cursor movement, each returning the new cursor offset. Left and Right cross paragraph ends;
      * Up and Down keep the pixel column, clamped to the target line. */

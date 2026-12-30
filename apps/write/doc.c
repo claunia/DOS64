@@ -34,10 +34,24 @@ void wt_doc_init(wt_doc *d)
     memset(d, 0, sizeof(*d));
     d->sel_anchor   = WT_SEL_NONE;
     d->layout_dirty = true;
+    d->line_h       = 16;
+}
+
+/** Drops the embedded pictures, bumping the generation so the app's upload cache follows (D514). */
+static void pictures_clear(wt_doc *d)
+{
+    for(int i = 0; i < d->pic_count; i++) free(d->pics[i].rows);
+
+    free(d->pics);
+    d->pics               = NULL;
+    d->pic_count          = 0;
+    d->pics_cap           = 0;
+    d->pics_gen++;
 }
 
 void wt_doc_free(wt_doc *d)
 {
+    pictures_clear(d);
     free(d->buf);
     free(d->lines);
     free(d->pg_block);
@@ -64,6 +78,7 @@ static bool wt_doc_reserve(wt_doc *d, size_t need)
 
 void wt_doc_set_bytes(wt_doc *d, uint8_t *data, size_t len, const char *path)
 {
+    pictures_clear(d);
     free(d->buf);
     d->buf = data;
     d->len = len;
@@ -79,6 +94,7 @@ void wt_doc_set_bytes(wt_doc *d, uint8_t *data, size_t len, const char *path)
 
 void wt_doc_clear(wt_doc *d)
 {
+    pictures_clear(d);
     d->len    = 0;
     d->cursor = 0;
     d->top    = 0;
@@ -171,7 +187,7 @@ size_t wt_marker_len(const uint8_t *p, size_t n)
     switch(b)
     {
         case WT_MARK_ATTR:   return n >= 2 ? 2 : n;
-        case WT_MARK_PICTURE: return n >= 3 ? 3 : n;
+        case WT_MARK_PICTURE: return n >= 2 ? 2 : n;
         case WT_MARK_COMMAND:
         {
             /* 02 <cmd> [z]: the command byte, then the text for the header, footer and comment. */
@@ -340,8 +356,9 @@ static bool add_line(wt_doc *d, size_t start, size_t end)
         d->lines_cap = cap;
     }
 
-    d->lines[d->line_count].start = start;
-    d->lines[d->line_count].end   = end;
+    d->lines[d->line_count].start    = start;
+    d->lines[d->line_count].end      = end;
+    d->lines[d->line_count].pic_cont = false;
     d->line_count++;
     return true;
 }
@@ -366,6 +383,30 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
         int    acc = 0;
         size_t sp = SIZE_MAX, k = i;
 
+        /* A picture anchor at the line's start takes its own lines (D514): as many display lines
+           as its height needs at the current line height, the first holding the marker, the rest
+           its continuations — the original reserves whole lines for a picture too. */
+        if(!d->symbols && i < pe && d->buf[i] == WT_MARK_PICTURE)
+        {
+            size_t  alen = wt_marker_len(d->buf + i, pe - i);
+            uint16_t id  = alen >= 2 ? d->buf[i + 1] : 0;
+            int     n    = wt_doc_picture_lines(d, id);
+
+            add_line(d, i, i + alen);
+
+            for(int j = 1; j < n; j++)
+            {
+                add_line(d, i + alen, i + alen);
+                d->lines[d->line_count - 1].pic_cont = true;
+            }
+
+            i += alen;
+
+            if(i >= pe) break;
+
+            continue;
+        }
+
         while(k < pe)
         {
             uint8_t b = d->buf[k];
@@ -374,6 +415,7 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
 
             if(!d->symbols && b < 0x20)
             {
+                if(b == WT_MARK_PICTURE && k > i) break; /* the anchor starts its own lines */
                 k += wt_marker_len(d->buf + k, pe - k);
                 continue;
             }
@@ -421,7 +463,7 @@ void wt_doc_layout(wt_doc *d, int width)
 
     if(width <= 0) width = 1;
 
-    if(!d->layout_dirty && width == d->layout_width) return;
+    if(!d->layout_dirty && width == d->layout_width && d->line_h == d->layout_line_h) return;
 
     d->line_count = 0;
     ps            = 0;
@@ -442,8 +484,9 @@ void wt_doc_layout(wt_doc *d, int width)
         ps = pe + 1;
     }
 
-    d->layout_width = width;
-    d->layout_dirty = false;
+    d->layout_width   = width;
+    d->layout_line_h  = d->line_h;
+    d->layout_dirty   = false;
 }
 
 /** Grows the pagination block to hold n lines, carving the four arrays out of it; false when out
@@ -583,7 +626,7 @@ int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out)
     else n = 0;
 
     if(d->line_count > 0) *out = d->lines[n];
-    else *out = (wt_line){0, 0};
+    else *out = (wt_line){0, 0, false};
 
     return n;
 }
@@ -811,6 +854,143 @@ bool wt_doc_insert_doc(wt_doc *d, const uint8_t *bytes, size_t n)
     {
         memcpy(x, bytes, n);
         x[n] = 0;
+    }
+
+    ok = wt_doc_insert(d, x, xn);
+
+    free(x);
+
+    return ok;
+}
+
+/* ----- The embedded pictures (D514). ----- */
+
+int wt_doc_picture_add(wt_doc *d, uint16_t id, int w, int h, const char *name, const char *source,
+                       const uint8_t *rows)
+{
+    size_t     plane;
+    wt_picture *p;
+
+    if(!id || id > 255 || w <= 0 || h <= 0 || !rows) return -1;
+    if(wt_doc_picture_find(d, id)) return -1;
+
+    plane = (size_t)((w + 7) / 8) * (size_t)h;
+
+    if(d->pic_count >= d->pics_cap)
+    {
+        int        cap = d->pics_cap ? d->pics_cap * 2 : 8;
+        wt_picture *np = realloc(d->pics, (size_t)cap * sizeof(*np));
+
+        if(!np) return -1;
+
+        d->pics     = np;
+        d->pics_cap = cap;
+    }
+
+    p = &d->pics[d->pic_count];
+    memset(p, 0, sizeof(*p));
+
+    p->id = id;
+    p->w  = w;
+    p->h  = h;
+    snprintf(p->name, sizeof(p->name), "%s", name ? name : "");
+    snprintf(p->source, sizeof(p->source), "%s", source ? source : "");
+
+    if(!(p->rows = malloc(plane))) return -1;
+
+    memcpy(p->rows, rows, plane);
+
+    d->pic_count++;
+    d->pics_gen++;
+    d->layout_dirty = true; /* an anchor that referenced the id unknown gains its lines */
+    return 0;
+}
+
+uint16_t wt_doc_picture_next_id(const wt_doc *d)
+{
+    uint16_t id = 1;
+
+    for(int i = 0; i < d->pic_count; i++)
+        if(d->pics[i].id >= id) id = (uint16_t)(d->pics[i].id + 1);
+
+    return id;
+}
+
+const wt_picture *wt_doc_picture_find(const wt_doc *d, uint16_t id)
+{
+    for(int i = 0; i < d->pic_count; i++)
+        if(d->pics[i].id == id) return &d->pics[i];
+
+    return NULL;
+}
+
+int wt_doc_picture_lines(const wt_doc *d, uint16_t id)
+{
+    const wt_picture *p  = wt_doc_picture_find(d, id);
+    int               lh = d->line_h > 0 ? d->line_h : 16;
+    int               n;
+
+    if(!p) return 1;
+
+    n = (p->h + lh - 1) / lh;
+    return n < 1 ? 1 : n;
+}
+
+int wt_doc_anchor_line(const wt_doc *d, int idx)
+{
+    if(d->symbols || idx < 0 || idx >= d->line_count) return -1;
+
+    while(idx > 0 && d->lines[idx].pic_cont) idx--;
+
+    if(d->lines[idx].start < d->lines[idx].end && d->buf[d->lines[idx].start] == WT_MARK_PICTURE)
+        return idx;
+
+    return -1;
+}
+
+bool wt_doc_insert_picture(wt_doc *d, uint16_t id)
+{
+    uint8_t m[2];
+    size_t  c = d->cursor;
+    bool    at_end, at_start;
+    uint8_t *x;
+    size_t  xn;
+    bool    ok;
+
+    if(!id || id > 255) return false;
+
+    m[0] = WT_MARK_PICTURE;
+    m[1] = (uint8_t)id;
+
+    if(!d->len) return wt_doc_insert(d, m, 2); /* into an empty document, verbatim */
+
+    at_end   = c >= d->len || d->buf[c] == 0;
+    at_start = !at_end && (c == 0 || d->buf[c - 1] == 0);
+
+    /* At the paragraph's start the anchor precedes it, at its end it follows, mid-paragraph it
+       splits head and tail — each case with the separators that keep the anchor its own
+       paragraph. */
+    if(at_start)      xn = 3;
+    else if(at_end)   xn = 3;
+    else              xn = 4;
+
+    if(!(x = malloc(xn))) return false;
+
+    if(at_start)
+    {
+        memcpy(x, m, 2);
+        x[2] = 0;
+    }
+    else if(at_end)
+    {
+        x[0] = 0;
+        memcpy(x + 1, m, 2);
+    }
+    else
+    {
+        x[0] = 0;
+        memcpy(x + 1, m, 2);
+        x[3] = 0;
     }
 
     ok = wt_doc_insert(d, x, xn);
