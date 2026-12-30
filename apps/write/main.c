@@ -361,10 +361,28 @@ static int status_height(sap_handle *h)
 }
 
 /** The text area: the content above the status strip, with a small inset. */
+/* The ruler is graduated in tenths of an inch at 100 DPI: a tick every 10 pixels, a half-inch mark
+ * every 50, a digit every inch. One pixel is one 1/100-inch unit, the own format's unit (D494). */
+#define WT_RULER_TENTH 10
+#define WT_RULER_INCH  100
+
+/** The ruler band's height above the text: a digits row, a tick row and a symbols row between two
+ *  lines; 0 when the ruler is hidden. */
+static int ruler_height(sap_handle *h)
+{
+    if(!ruler_on) return 0;
+
+    int hgt = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &hgt);
+    return 2 * hgt + 8;
+}
+
 static sap_rect text_area(sap_handle *h)
 {
     sap_rect content = content_rect(h);
-    sap_rect area    = {content.x + 8, content.y + 4, content.w - 16, content.h - status_height(h) - 4};
+    int      ruler   = ruler_height(h);
+    sap_rect area    = {content.x + 8, content.y + 4 + ruler, content.w - 16,
+                        content.h - status_height(h) - 4 - ruler};
     return area;
 }
 
@@ -712,6 +730,42 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
                   (sap_colour){0, 0, 0, 0});
 }
 
+/** Draws the ruler band above the text: the graduation between two full-width lines — a tick every
+ *  tenth of an inch, a taller mark at each half inch, a digit at each inch. The symbols row (margin
+ *  marks and tab stops) comes with its own increment. */
+static void draw_ruler(sap_handle *h, const sap_theme *theme)
+{
+    if(!ruler_on) return;
+
+    sap_rect area    = text_area(h);
+    sap_rect content = content_rect(h);
+    int     hgt = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &hgt);
+
+    int top       = area.y - ruler_height(h);
+    int digits_y  = top + 1;
+    int ticks_y   = digits_y + hgt;
+    int symbols_y = ticks_y + 6;
+
+    sap_draw_fill(h, the_screen, (sap_rect){content.x, top, content.w, 1}, theme->text);
+    sap_draw_fill(h, the_screen, (sap_rect){content.x, symbols_y + hgt, content.w, 1}, theme->text);
+
+    for(int x = 0; x <= area.w; x += WT_RULER_TENTH)
+    {
+        int tall = (x % WT_RULER_INCH) == 0 ? 6 : (x % (WT_RULER_INCH / 2)) == 0 ? 4 : 2;
+
+        sap_draw_fill(h, the_screen, (sap_rect){area.x + x, ticks_y + 6 - tall, 1, tall}, theme->text);
+
+        if((x % WT_RULER_INCH) == 0)
+        {
+            char label[8];
+            snprintf(label, sizeof(label), "%d", x / WT_RULER_INCH);
+            sap_draw_text(h, the_screen, NULL, area.x + x + 2, digits_y, label, strlen(label),
+                          theme->text, (sap_colour){0, 0, 0, 0});
+        }
+    }
+}
+
 static void draw_doc(sap_handle *h)
 {
     const sap_theme *theme   = sap_theme_get(h);
@@ -726,6 +780,8 @@ static void draw_doc(sap_handle *h)
         int rows = visible_rows(h);
 
         sap_draw_fill(h, the_screen, content, theme->paper);
+
+        draw_ruler(h, theme);
 
         for(int i = 0; i < rows; i++) draw_text_line(h, doc.top + i, theme);
 
@@ -970,6 +1026,8 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_RULER:
             ruler_on = !ruler_on;
             sync_toggle_texts();
+            mark_full();
+            sync_scrollbar(h);
             break;
 
         case WT_CMD_NORMAL:
