@@ -2159,6 +2159,43 @@ static bool dispatch_command(sap_handle *h, int command)
             break;
         }
 
+        case WT_CMD_INSERT_LINE:
+            ensure_layout(h);
+
+            if(wt_doc_insert_line(&doc))
+            {
+                mark_full();
+                sync_scrollbar(h);
+            }
+            break;
+
+        case WT_CMD_CENTER_LINE:
+        {
+            wt_line ln;
+            int     lw, aw;
+            size_t  spaces = 0;
+
+            /* The original centers the cursor's line between the margins with literal leading
+             *  spaces (D510): count them from the line's measured width against the wrap width,
+             *  in the space's own advance, as the proportional font measures it. */
+            ensure_layout(h);
+            wt_doc_line_of(&doc, doc.cursor, &ln);
+
+            lw = wt_doc_col_of(&doc, &ln, ln.end) - wt_doc_col_of(&doc, &ln, ln.start);
+            aw = wrap_width(h);
+
+            if(lw < aw && space_w > 0) spaces = (size_t)((aw - lw) / 2 / space_w);
+
+            if(wt_doc_center_line(&doc, spaces))
+            {
+                ensure_layout(h);
+                wt_doc_down(&doc); /* the original's cursor steps down after centering */
+                mark_full();
+                sync_scrollbar(h);
+            }
+            break;
+        }
+
         default: break; /* the commands of the next increments answer here */
     }
 

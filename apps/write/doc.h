@@ -202,6 +202,19 @@ extern "C"
      *  inserted bytes. Marks the layout dirty. Returns false when out of memory. */
     bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, size_t n);
 
+    /* ----- The line commands (D510). ----- */
+
+    /** Insert Line (Alt+F3): a blank line above the cursor's display line, as a new empty
+     *  paragraph (this model has no hard display breaks — see ARCHITECTURE.md D510). The cursor
+     *  moves onto the blank line. Marks the layout dirty. Returns false when out of memory. */
+    bool wt_doc_insert_line(wt_doc *d);
+
+    /** Center Line (Alt+F9): the cursor's display line's leading spaces replaced by @p spaces,
+     *  centering it between the margins with literal spaces as the original does. The cursor is
+     *  left on the line's first text cluster. Marks the layout dirty. Returns false when out of
+     *  memory. */
+    bool wt_doc_center_line(wt_doc *d, size_t spaces);
+
     /* ----- The text attributes. The state governing a character is its paragraph's explicit
      *  markers applied from the paragraph's start, where the state is zero. */
 

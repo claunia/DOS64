@@ -849,6 +849,86 @@ bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, s
     return true;
 }
 
+/* ----- The line commands (D510). ----- */
+
+/** The paragraph span holding off: [ps, pe), pe the NUL at the paragraph's end or d->len. */
+static void para_span(const wt_doc *d, size_t off, size_t *ps, size_t *pe)
+{
+    *ps = para_start(d, off);
+    *pe = *ps;
+
+    while(*pe < d->len && d->buf[*pe] != 0) (*pe)++;
+}
+
+/** Insert Line (Alt+F3): a blank line above the cursor's display line, as the original inserts at
+ *  the cursor line (its tutorial: "a blank is inserted at the cursor line"). The original's bytes
+ *  hold display lines joined by hard breaks; this model's paragraphs are logical and never
+ *  pre-wrapped (D494), so the blank line is a new empty paragraph — one NUL at the line's start
+ *  when the cursor is on the paragraph's first line, two when it is mid-paragraph (the first
+ *  closes the lines above, the second the blank one). The cursor moves onto the blank line; the
+ *  original keeps its column on the still-empty line, which a byte-offset cursor cannot
+ *  represent — a departure of the logical-paragraph model, recorded in ARCHITECTURE.md. */
+bool wt_doc_insert_line(wt_doc *d)
+{
+    wt_line  ln;
+    size_t   ps, pe, x, n;
+    uint8_t  nul[2] = {0, 0};
+
+    wt_doc_line_of(d, d->cursor, &ln);
+    para_span(d, d->cursor, &ps, &pe);
+
+    x = ln.start;
+    n = x == ps ? 1 : 2;
+
+    if(!wt_doc_replace(d, x, x, nul, n)) return false;
+
+    d->cursor = n == 1 ? x : x + 1; /* the NUL ending the new blank paragraph */
+    wt_normalize(d);
+    return true;
+}
+
+/** Center Line (Alt+F9): the cursor's display line centered between the margins with literal
+ *  leading spaces, as the original does — the line's leading spaces stripped and @p spaces put in
+ *  their place, the caller having counted them from the line's measured width against the wrap
+ *  width. The cursor is left on the line's first text cluster; the caller moves it down one
+ *  display line once the layout is rebuilt, as the original's cursor steps down after centering.
+ *  A wrapped (non-first) display line's spaces are mid-paragraph text in this model, so the next
+ *  layout re-flows them where the original's stored display lines keep still — the same
+ *  logical-paragraph departure. */
+bool wt_doc_center_line(wt_doc *d, size_t spaces)
+{
+    wt_line ln;
+    size_t  p, left;
+
+    wt_doc_line_of(d, d->cursor, &ln);
+
+    /* Strip the line's leading spaces. */
+    p = ln.start;
+
+    while(p < ln.end && d->buf[p] == 0x20) p++;
+
+    if(p > ln.start) wt_doc_remove(d, ln.start, p);
+
+    /* Put the centering spaces in, in chunks. */
+    left = spaces;
+
+    while(left)
+    {
+        uint8_t buf[32];
+        size_t  n = left < sizeof(buf) ? left : sizeof(buf);
+
+        memset(buf, 0x20, n);
+
+        if(!wt_doc_replace(d, ln.start, ln.start, buf, n)) return false;
+
+        left -= n;
+    }
+
+    d->cursor = ln.start + spaces; /* the line's first text cluster */
+    wt_normalize(d);
+    return true;
+}
+
 /* ----- The attribute state and its rewriting. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)
