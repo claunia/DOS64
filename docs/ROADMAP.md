@@ -2873,8 +2873,11 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             page and line, and the original's "Unable to Find" alert
       - [ ] The editing commands: Insert Line, Center Line, Delete Line, delete word and rest of line, and Move,
             Copy and Delete of a selection with the original's click-the-destination model
-      - [ ] Insert Text... and Insert Graphics... embedding the original's .GEM pictures in the text (their
-            format decoded from the original's GEMLOGO.GEM sample)
+      - [ ] Insert Text... and Insert Graphics... embedding pictures in the text as the format's picture
+            anchors and IMGS chunk entries (D494): the original's .GEM pictures (their format decoded from
+            the original's GEMLOGO.GEM sample), and pictures imported from GEM Paint and Sapphire Paint —
+            GEM Paint's .IMG files and Sapphire Paint's .IMG and .BMP files — so a picture made in either
+            paint program drops into a Write document
       - [ ] The dialogs: Find, Replace, Go To, Set Tabs & Margins, Page Format, Set Preferences and Short Cuts,
             the first-run personalization (name, floppy drives, hard disk) kept in WRITE.INF, and the about box
             with the original's credits and its "Licensed to:" name
