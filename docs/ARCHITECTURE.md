@@ -15077,3 +15077,40 @@ else is reported with an alert and asked again, the dialog rebuilt on every pass
 to the document's page format, whose pagination flag the status line shows at once, the line alone
 with pagination off as the original does. Cancel and Escape leave the format untouched. The values
 live in memory only until the own-format increment saves them inside the document file (D494).
+
+### D504: Sapphire Write's document is the .SWD format natively in memory
+
+2026-12-30. The own-format increment, redirected mid-way: the first implementation kept GEM
+Write's .DOC bytes in memory with a converter around them, and the user redirected it — the .SWD
+model (D494) is the in-memory document, and .DOC/.FMT are import only, converted into the model at
+Open. The document is one buffer of NUL-separated paragraph payloads, each byte-identical to its
+.SWD TEXT entry: UTF-8 text with inline markers — 01 <b> setting an attribute explicitly (bit7
+on/off, bits 0-6 the attribute: bold, italic, underline) instead of the invisible toggle bytes,
+09 a tab character, 02 an embedded command and 03 a picture anchor (both defined, written by their
+own increments). Saving serializes the model as it is and loading reads it in as it is, no
+conversion in either direction; the importer (import.c) does the only conversion, at Open: the
+pre-wrapped display lines joined into logical paragraphs at the 0x14 paragraph-end markers (each
+interior break restored to the space the wrap consumed, as the original's REFORM module joins),
+the toggle bytes tracked and emitted as explicit markers with the state starting at zero at each
+paragraph, the blank character 0x00 as U+00A0 no-break space, CP437 mapped to UTF-8, and the ".."
+command lines kept as plain text, as the roadmap has them stored. The display lines are computed
+by the layout at the current width (doc.c's wt_doc_layout), wrapping at the last space before it
+with the wrap point's space consumed by the break, as the original's REFORM module splits, and
+re-wrapping live at any font, size or margin — the document's bytes never change on a wrap, which
+is the point of storing logical paragraphs. The cursor rests at cluster boundaries (a marker run
+plus its UTF-8 character) and at the NUL paragraph separators; Enter inserts a NUL to split a
+paragraph, Backspace at a paragraph's start drops it to join. The attribute commands rewrite the
+selection's markers — the checked bits' interior markers dropped, only the transitions emitted,
+the state governing the first character after the selection restored — so applying and removing an
+attribute round-trips instead of accumulating marker pairs. The INFO datetimes come from the clock
+through libdos64's dos64_get_time, packed as DOS datetimes, the creation one preserved across
+saves. Recorded departures: F8 and Auto-Reformat have nothing to reformat, the logical paragraphs
+re-wrapping live (the items stay for the interface's fidelity), and Ctrl+F3's symbols mode is a
+byte view of the UTF-8 payloads — the markers as glyphs, the high bytes as blocks — rather than
+the .DOC toggle glyphs. Verified natively (the three tutorials imported, saved and reloaded with
+the buffer byte-identical and the attribute states agreeing; editing, attribute and info
+round-trips; a paragraph past 64KB refused) and in the DOS64 VM (typing with live wrap, Enter and
+Backspace splitting and joining paragraphs, TUTOR1.DOC imported with its bold heading rendering,
+saved as TUTOR1.SWD and reloaded identically, the Page Format dialog showing the .FMT companion's
+values persisted through the .SWD, Bold applied to a keyboard selection, the F9 panel and the
+ruler with the imported tab stops).

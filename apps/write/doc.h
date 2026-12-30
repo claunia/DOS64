@@ -18,23 +18,34 @@
  */
 /**
  * @file doc.h
- * @brief WRITE.APP's document model: GEM Write's .DOC bytes in memory, as the original keeps them.
+ * @brief WRITE.APP's document model: the .SWD format natively in memory (D494).
  *
- * The document is the byte stream of GEM Write's .DOC file, held in memory byte for byte (the
- * original's own master buffer was verified to be byte-identical to the file): plain ASCII
- * pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
- * paragraph's last CR-LF, the 0x00 blank character, and the attribute symbols 0x12, 0x1D and 0x1F
- * as single-byte toggles. Bytes 0x01-0x1F are zero-width: they take no cell on the display, so the
- * cursor moves over cells and never lands on them, as the original's cursor does.
+ * The document is Sapphire Write's own format held directly in memory, not GEM Write's .DOC bytes
+ * with a converter around them: one buffer of NUL-separated paragraph payloads, each payload
+ * byte-identical to its .SWD TEXT entry — UTF-8 text with inline markers — so saving serializes
+ * the model as it is and loading reads it in as it is. GEM Write's .DOC/.FMT files are import
+ * only, converted into this model at Open (import.c).
  *
- * A display line is the bytes between two line breaks. A cell is one 0x00 or printable byte; the
- * zero-width bytes before it attach to it, and a cluster — a zero-width run plus its cell — is what
- * the cursor moves over. The cursor rests at cluster boundaries and at line ends, never inside a
- * zero-width run.
+ * A payload's bytes below 0x20 are always markers, never text (UTF-8 text never contains them):
+ * 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: 1 bold, 2 italic,
+ * 3 underline) instead of GEM Write's invisible toggle bytes, 09 is a tab character, 02 an
+ * embedded command and 03 a picture anchor (both defined, written by their own increments). The
+ * attribute state governing a character is the paragraph's markers applied from its start — the
+ * state starts at zero at each paragraph, as the toggle semantics reset at the paragraph end —
+ * and explicit set/clear markers make applying an attribute idempotent under editing.
  *
- * The display width is measured per character, as the original's own proportional width table does:
- * the app gives each byte's advance through the advance callback (pixels), and the column functions
- * below sum them; without a callback they count cells, which the native tests rely on.
+ * Paragraphs are logical, never pre-wrapped: the display lines are computed by the layout at the
+ * current width (wt_doc_layout), wrapping at the last space before it with the space consumed by
+ * the break, as the original's REFORM module does, and re-wrapping live at any font, size or
+ * margin — the point of the format. The document's bytes never change on a wrap.
+ *
+ * The cursor rests at cluster boundaries — a cluster is a marker run plus its UTF-8 character —
+ * and at paragraph boundaries (the NUL separators), so it never lands inside a marker or a
+ * UTF-8 sequence.
+ *
+ * The display width is measured per UTF-8 character through the advance callback (pixels with the
+ * proportional font, cells without); in symbols mode (Ctrl+F3) every byte is one grid cell and
+ * the markers show as glyphs.
  */
 
 #ifndef WRITE_DOC_H
@@ -49,8 +60,8 @@ extern "C"
 {
 #endif
 
-    /** A display line: its content bytes are buf[start..end), end at the line break or the buffer's
-     *  end. */
+    /** A display line, computed by the layout: its byte range within its paragraph's payload
+     *  (markers included). */
     typedef struct
     {
         size_t start, end;
@@ -58,39 +69,57 @@ extern "C"
 
     typedef struct
     {
-        uint8_t *buf;     /* the document's bytes, as the .DOC file holds them */
+        uint8_t *buf;     /* the paragraph payloads, NUL-separated */
         size_t   len;
         size_t   cap;
-        size_t   cursor;  /* byte offset, always at a cluster boundary or a line end */
+        size_t   cursor;  /* byte offset, always at a cluster or paragraph boundary */
         char     path[128]; /* the file it was loaded from; "" while untitled */
         int      top;     /* the first visible display line */
-        bool     symbols; /* Ctrl+F3: the attribute symbols show as glyphs and every byte is a cell */
+        bool     symbols; /* Ctrl+F3: every byte is a grid cell and the markers show as glyphs */
         size_t   sel_anchor; /* WT_SEL_NONE when there is no selection */
         bool     sel_fixed;  /* the selection no longer follows the cursor */
         size_t   sel_start, sel_end; /* the fixed selection's range */
-        /** A byte's display width, in the app's units (pixels with a per-character measurement,
-         *  cells without). NULL: one unit a cell byte, none a zero-width byte. */
-        int    (*advance)(uint8_t byte, void *ctx);
+        /** The layout cache, computed by wt_doc_layout at the given width. */
+        wt_line *lines;
+        int      line_count, lines_cap;
+        int      layout_width;
+        bool     layout_dirty;
+        /** A UTF-8 character's display width in the app's units (pixels with a per-character
+         *  measurement, cells without). In symbols mode it is called per byte, with len 1. NULL:
+         *  one unit a character, none a marker. */
+        int    (*advance)(const uint8_t *utf8, size_t len, void *ctx);
         void    *advance_ctx;
     } wt_doc;
 
     #define WT_SEL_NONE ((size_t)-1)
 
-    /* The attribute bits, as the toggle bytes' meaning: 0x12 bold, 0x1D italic, 0x1F underline. */
+    /* The attribute bits, as the markers' meaning: 1 bold, 2 italic, 3 underline. */
     #define WT_ATTR_BOLD      0x01u
     #define WT_ATTR_ITALIC    0x02u
     #define WT_ATTR_UNDERLINE 0x04u
     #define WT_ATTR_ALL       0x07u
 
+    /* The marker bytes. */
+    #define WT_MARK_ATTR   0x01u /* 01 <b>: an explicit attribute state */
+    #define WT_MARK_COMMAND 0x02u /* 02 <b> [z]: an embedded command */
+    #define WT_MARK_PICTURE 0x03u /* 03 <id u16>: a picture anchor */
+    #define WT_MARK_TAB    0x09u /* a tab character */
+
     void wt_doc_init(wt_doc *d);
     void wt_doc_free(wt_doc *d);
 
-    /** Replaces the document with the file's bytes, cut at the first 0x1A (the .DOC padding is 0x1A
-     *  to a multiple of 128 bytes). Returns false when the file cannot be read. */
-    bool wt_doc_load(wt_doc *d, const char *path);
+    /** Replaces the document with a byte stream built in memory, taking ownership of @p data — the
+     *  importer's and the .SWD reader's output. Marks the layout dirty. */
+    void wt_doc_set_bytes(wt_doc *d, uint8_t *data, size_t len, const char *path);
 
     /** Empties the document, as File > New does. */
     void wt_doc_clear(wt_doc *d);
+
+    /* ----- The layout: the display lines at the current width. */
+
+    /** Computes the display lines at @p width when the document changed or the width did. Must be
+     *  called before the line functions after any edit. */
+    void wt_doc_layout(wt_doc *d, int width);
 
     /** The number of display lines; the trailing remainder always counts, even empty. */
     int wt_doc_line_count(const wt_doc *d);
@@ -98,24 +127,21 @@ extern "C"
     /** The idx-th display line, 0-based. Returns false when idx is past the last. */
     bool wt_doc_line_at(const wt_doc *d, int idx, wt_line *out);
 
-    /** The display line holding the byte offset off (off at a line's end belongs to that line), and
-     *  its 0-based index. */
+    /** The display line holding the byte offset off, and its 0-based index. An offset at a hard
+     *  break belongs to the line starting there; an offset on a consumed wrap space or a paragraph
+     *  end belongs to the line ending there. */
     int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out);
 
-    /** True when the byte takes a cell on the display: 0x00 (the blank character) or printable.
-     *  Bytes 0x01-0x1F are zero-width. */
-    bool wt_byte_is_cell(uint8_t b);
-
-    /** The display width of the bytes before a byte offset within its line, in the app's units:
-     *  the sum of their advances (pixels with a per-character measurement, cells without). */
+    /** The display width of the line's bytes before a byte offset, in the app's units: the sum of
+     *  the characters' advances, the markers none. */
     int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off);
 
     /** The byte offset of a line's display width position — the cluster whose cell contains it —
      *  clamped to the line's end. */
     size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col);
 
-    /* Cursor movement, each returning the new cursor offset. Left and Right cross line ends; Up and
-     * Down keep the cell column, clamped to the target line's end. */
+    /* Cursor movement, each returning the new cursor offset. Left and Right cross paragraph ends;
+     * Up and Down keep the pixel column, clamped to the target line. */
     size_t wt_doc_left(wt_doc *d);
     size_t wt_doc_right(wt_doc *d);
     size_t wt_doc_up(wt_doc *d);
@@ -123,41 +149,33 @@ extern "C"
     size_t wt_doc_line_start(wt_doc *d);
     size_t wt_doc_line_end(wt_doc *d);
 
-    /** Places the cursor at a line and cell column, as a mouse click does. */
+    /** Places the cursor at a line and pixel column, as a mouse click does. */
     void wt_doc_click(wt_doc *d, int line, int col);
 
-    /** Inserts bytes at the cursor, which moves past them. Returns false when out of memory. */
+    /** Inserts bytes at the cursor, which moves past them — UTF-8 text, marker bytes, or a single
+     *  NUL to split a paragraph (Enter). Marks the layout dirty. Returns false when out of memory. */
     bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n);
 
-    /** Backspace: at a line's start, joins the line to the previous one, dropping the previous
-     *  line's 0x14 paragraph-end symbol with the break; elsewhere deletes the previous cluster. */
+    /** Backspace: at a paragraph's start, joins it to the previous one dropping the NUL; elsewhere
+     *  deletes the previous cluster (its markers and its character). */
     void wt_doc_backspace(wt_doc *d);
 
-    /** Delete: at a line's end, joins the next line up by dropping the break; elsewhere deletes the
+    /** Delete: at a paragraph's end, joins the next one up dropping the NUL; elsewhere deletes the
      *  cluster at the cursor. */
     void wt_doc_delete(wt_doc *d);
 
-    /** Reformats the paragraph at the cursor to the wrap width, as the original's REFORM module
-     *  does: its display lines are joined — each break restored to the space the wrap consumed — and
-     *  re-split greedily at the last space before the width, the wrap point's space consumed by the
-     *  break; a word longer than the width hard-breaks at the width. A break ending the span (the
-     *  doc-end paragraph's terminator) is kept. The width is in the app's units (pixels with a
-     *  per-character advance, cells without). The selection is cleared, its offsets shifted. Returns
-     *  the new cursor offset. */
-    size_t wt_doc_reformat(wt_doc *d, int wrap_width);
+    /* ----- The text attributes. The state governing a character is its paragraph's explicit
+     *  markers applied from the paragraph's start, where the state is zero. */
 
-    /** Splits the cursor's display line when it overflows the wrap width, as typing at the margin
-     *  does in the original: at the last space before the width, the space consumed by the break,
-     *  or hard at the width when no space fits. Returns true when any split happened. */
-    bool wt_doc_wrap_line(wt_doc *d, int wrap_width);
-
-    /* ----- The text attributes. The state is the toggle bytes' running XOR, and it RESETS at each
-     *  0x14 paragraph-end symbol while persisting across bare line breaks — the original's own
-     *  tutorials leave headings' attributes unclosed at their paragraph ends and render sanely, which
-     *  only the reset explains. */
-
-    /** The attribute state governing the byte at off, as a WT_ATTR_* bitmask. */
+    /** The attribute state governing the byte at off, as a WT_ATTR_* bitmask: the markers before
+     *  off applied from the paragraph's start. */
     unsigned wt_attr_state_at(const wt_doc *d, size_t off);
+
+    /** The attribute bit of a marker's attribute number (1-3), 0 when unknown. */
+    unsigned wt_attr_bit(unsigned attr_num);
+
+    /** The marker's attribute number of an attribute bit. */
+    unsigned wt_attr_num(unsigned bit);
 
     /* ----- The selection. Live, it is the range between the anchor and the cursor; fixed, it is
      *  sel_start..sel_end and no longer follows the cursor. */
@@ -190,6 +208,24 @@ extern "C"
 
     /** The Font menu's Normal command: strip every attribute from the selection. */
     void wt_doc_attr_normal(wt_doc *d);
+
+    /* ----- UTF-8 and the markers, shared by the drawing code, the importer and the .SWD file. */
+
+    /** Decodes one UTF-8 code point, returning its byte length; invalid input decodes as '?' with
+     *  length 1. */
+    size_t wt_utf8_decode(const uint8_t *s, size_t n, uint32_t *cp);
+
+    /** Encodes a code point as UTF-8, returning its byte length (1 to 3; above the BMP, '?'). */
+    size_t wt_utf8_encode(uint32_t cp, char out[4]);
+
+    /** The marker's byte length at p (p[0] below 0x20), bounded by n; 0 when p[0] is not a marker
+     *  byte. Never 0 for a marker byte, so walking payloads cannot stall. */
+    size_t wt_marker_len(const uint8_t *p, size_t n);
+
+    /* ----- CP437, GEM Write's character set, for the .DOC importer and the keyboard mapping. */
+
+    /** Writes a CP437 byte as UTF-8, returning its length. */
+    size_t wt_cp437_to_utf8(uint8_t b, char out[4]);
 
 #ifdef __cplusplus
 }

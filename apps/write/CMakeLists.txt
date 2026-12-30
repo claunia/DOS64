@@ -27,9 +27,11 @@ project(write LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(write main.c doc.c fmt.c strings.c
+add_executable(write main.c doc.c fmt.c import.c swd.c strings.c
+                    "${sdk}/libdos64/dos64.c"
                     "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(write PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"
+                                         "${sdk}/libdos64/include"
                                          "${CMAKE_CURRENT_SOURCE_DIR}/../../kernel/include"
                                          "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(write PRIVATE -Wall -Wextra -Wno-missing-field-initializers)

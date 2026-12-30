@@ -2886,8 +2886,10 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             shortcut in a MAXVIEW group as PAINT's does
       - [ ] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
             PAINT's were; the original's copy protection (serial number and disk initialization) not recreated;
-            and documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
-            original's machine
+            documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
+            original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
+            live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
+            than the original's toggle glyphs (D504)
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

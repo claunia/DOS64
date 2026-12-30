@@ -18,7 +18,7 @@
  */
 /**
  * @file doc.c
- * @brief WRITE.APP's document model; see doc.h.
+ * @brief WRITE.APP's document model: the .SWD format natively in memory; see doc.h and D494.
  */
 
 #include "doc.h"
@@ -32,12 +32,14 @@
 void wt_doc_init(wt_doc *d)
 {
     memset(d, 0, sizeof(*d));
-    d->sel_anchor = WT_SEL_NONE;
+    d->sel_anchor   = WT_SEL_NONE;
+    d->layout_dirty = true;
 }
 
 void wt_doc_free(wt_doc *d)
 {
     free(d->buf);
+    free(d->lines);
     wt_doc_init(d);
 }
 
@@ -59,54 +61,19 @@ static bool wt_doc_reserve(wt_doc *d, size_t need)
     return true;
 }
 
-bool wt_doc_load(wt_doc *d, const char *path)
+void wt_doc_set_bytes(wt_doc *d, uint8_t *data, size_t len, const char *path)
 {
-    FILE  *f = fopen(path, "rb");
-    long   size;
-    uint8_t *data;
-
-    if(!f) return false;
-
-    if(fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET) != 0)
-    {
-        fclose(f);
-        return false;
-    }
-
-    data = malloc(size ? (size_t)size : 1);
-
-    if(!data)
-    {
-        fclose(f);
-        return false;
-    }
-
-    if(size && fread(data, 1, (size_t)size, f) != (size_t)size)
-    {
-        free(data);
-        fclose(f);
-        return false;
-    }
-
-    fclose(f);
-
-    /* The .DOC padding: 0x1A to a multiple of 128 bytes. The first 0x1A ends the document, as the
-     * original's CP/M heritage has it. */
-    size_t len = 0;
-
-    while(len < (size_t)size && data[len] != 0x1A) len++;
-
     free(d->buf);
     d->buf = data;
     d->len = len;
-    d->cap = (size_t)size ? (size_t)size : 1;
+    d->cap = len ? len : 1;
 
     snprintf(d->path, sizeof(d->path), "%s", path);
 
     d->cursor = 0;
     d->top    = 0;
     wt_doc_sel_clear(d);
-    return true;
+    d->layout_dirty = true;
 }
 
 void wt_doc_clear(wt_doc *d)
@@ -116,130 +83,424 @@ void wt_doc_clear(wt_doc *d)
     d->top    = 0;
     d->path[0] = '\0';
     wt_doc_sel_clear(d);
+    d->layout_dirty = true;
 }
 
-/* ----- Display lines. A break is CR-LF, or a lone CR or LF. */
+/* ----- UTF-8, the markers and CP437. ----- */
 
-static bool wt_is_break(const wt_doc *d, size_t p)
+size_t wt_utf8_decode(const uint8_t *s, size_t n, uint32_t *cp)
 {
-    return p < d->len && (d->buf[p] == '\r' || d->buf[p] == '\n');
+    uint8_t b;
+
+    if(!n)
+    {
+        *cp = '?';
+        return 0;
+    }
+
+    b = s[0];
+
+    if(b < 0x80)
+    {
+        *cp = b;
+        return 1;
+    }
+
+    if((b & 0xE0) == 0xC0 && n >= 2 && (s[1] & 0xC0) == 0x80)
+    {
+        *cp = ((uint32_t)(b & 0x1F) << 6) | (s[1] & 0x3F);
+        return 2;
+    }
+
+    if((b & 0xF0) == 0xE0 && n >= 3 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80)
+    {
+        *cp = ((uint32_t)(b & 0x0F) << 12) | ((uint32_t)(s[1] & 0x3F) << 6) | (s[2] & 0x3F);
+        return 3;
+    }
+
+    if((b & 0xF8) == 0xF0 && n >= 4 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 &&
+       (s[3] & 0xC0) == 0x80)
+    {
+        *cp = ((uint32_t)(b & 0x07) << 18) | ((uint32_t)(s[1] & 0x3F) << 12) |
+              ((uint32_t)(s[2] & 0x3F) << 6) | (s[3] & 0x3F);
+        return 4;
+    }
+
+    *cp = '?';
+    return 1;
 }
 
-/** The break at p: its length in bytes (2 for CR-LF, 1 otherwise), 0 when p is not a break. */
-static size_t wt_break_len(const wt_doc *d, size_t p)
+size_t wt_utf8_encode(uint32_t cp, char out[4])
 {
-    if(!wt_is_break(d, p)) return 0;
+    if(cp < 0x80)
+    {
+        out[0] = (char)cp;
+        return 1;
+    }
 
-    if(d->buf[p] == '\r' && p + 1 < d->len && d->buf[p + 1] == '\n') return 2;
+    if(cp < 0x800)
+    {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+
+    if(cp < 0x10000)
+    {
+        out[0] = (char)(0xE0 | (cp >> 12));
+        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+
+    out[0] = '?';
+    return 1;
+}
+
+size_t wt_marker_len(const uint8_t *p, size_t n)
+{
+    uint8_t b;
+
+    if(!n) return 0;
+
+    b = p[0];
+
+    if(b >= 0x20) return 0;
+
+    switch(b)
+    {
+        case WT_MARK_ATTR:   return n >= 2 ? 2 : n;
+        case WT_MARK_PICTURE: return n >= 3 ? 3 : n;
+        case WT_MARK_COMMAND:
+        {
+            /* 02 <cmd> [z]: the command byte, then the text for the header, footer and comment. */
+            size_t len = 2;
+
+            if(n < 2) return n;
+
+            if(p[1] >= 2 && p[1] <= 4)
+            {
+                while(len < n && p[len]) len++;
+                if(len < n) len++;
+            }
+
+            return len;
+        }
+        default: return 1; /* the tab and any other control byte */
+    }
+}
+
+unsigned wt_attr_bit(unsigned attr_num)
+{
+    switch(attr_num)
+    {
+        case 1: return WT_ATTR_BOLD;
+        case 2: return WT_ATTR_ITALIC;
+        case 3: return WT_ATTR_UNDERLINE;
+        default: return 0;
+    }
+}
+
+unsigned wt_attr_num(unsigned bit)
+{
+    switch(bit)
+    {
+        case WT_ATTR_BOLD:      return 1;
+        case WT_ATTR_ITALIC:    return 2;
+        case WT_ATTR_UNDERLINE: return 3;
+        default:               return 0;
+    }
+}
+
+/** CP437's high half, as Unicode code points, for the .DOC importer and the keyboard mapping. */
+static const uint16_t cp437_high[128] = {
+    0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+    0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+    0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+    0x00FF, 0x00D6, 0x00DC, 0x00A2, 0x00A3, 0x00A5, 0x20A7, 0x0192,
+    0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+    0x00BF, 0x2310, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+    0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+    0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+    0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+    0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+    0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+    0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+    0x03B1, 0x00DF, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x00B5, 0x03C4,
+    0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+    0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
+    0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x00A0,
+};
+
+size_t wt_cp437_to_utf8(uint8_t b, char out[4])
+{
+    return wt_utf8_encode(b < 0x80 ? b : cp437_high[b - 0x80], out);
+}
+
+/* ----- Paragraphs and the cursor's boundaries. ----- */
+
+/** The start of the paragraph holding off: the offset after the previous NUL, or 0. An offset at
+ *  a NUL belongs to the paragraph it ends. */
+static size_t para_start(const wt_doc *d, size_t off)
+{
+    size_t p = off > d->len ? d->len : off;
+
+    while(p > 0 && d->buf[p - 1] != 0) p--;
+
+    return p;
+}
+
+/** The next cursor boundary at or after p: past a NUL, or past the next cluster (its marker run
+ *  and its UTF-8 character). In symbols mode every byte is a cell, so every position is one. */
+static size_t next_boundary(const wt_doc *d, size_t p)
+{
+    if(p >= d->len) return d->len;
+
+    if(d->symbols) return p + 1;
+
+    if(d->buf[p] == 0) return p + 1;
+
+    while(p < d->len && d->buf[p] != 0 && d->buf[p] < 0x20) p += wt_marker_len(d->buf + p, d->len - p);
+
+    if(p < d->len && d->buf[p] != 0)
+    {
+        uint32_t cp;
+        p += wt_utf8_decode(d->buf + p, d->len - p, &cp);
+    }
+
+    return p;
+}
+
+/** The cursor boundary before off, walking the boundaries from the paragraph's start. */
+static size_t prev_boundary(const wt_doc *d, size_t off)
+{
+    size_t p, prev;
+
+    if(d->symbols) return off > 0 ? off - 1 : 0;
+
+    /* At a paragraph's start, the previous boundary is the NUL itself: the previous paragraph's
+     *  end. */
+    if(off > 0 && d->buf[off - 1] == 0) return off - 1;
+
+    p    = para_start(d, off);
+    prev = p;
+
+    while(p < off)
+    {
+        size_t next = next_boundary(d, p);
+
+        if(next >= off) break;
+
+        prev = next;
+        p    = next;
+    }
+
+    return prev;
+}
+
+/** Snaps the cursor back to a boundary: never inside a UTF-8 sequence or a marker. */
+static void wt_normalize(wt_doc *d)
+{
+    if(d->symbols) return;
+
+    if(d->cursor > d->len) d->cursor = d->len;
+
+    {
+        size_t p = para_start(d, d->cursor), prev = p;
+
+        while(p < d->cursor)
+        {
+            size_t next = next_boundary(d, p);
+
+            if(next > d->cursor)
+            {
+                d->cursor = prev;
+                return;
+            }
+
+            prev = next;
+            p    = next;
+        }
+    }
+}
+
+/* ----- The layout: the display lines at the current width. ----- */
+
+static bool add_line(wt_doc *d, size_t start, size_t end)
+{
+    if(d->line_count >= d->lines_cap)
+    {
+        int      cap = d->lines_cap ? d->lines_cap * 2 : 64;
+        wt_line *nl = realloc(d->lines, (size_t)cap * sizeof(*nl));
+
+        if(!nl) return false;
+
+        d->lines     = nl;
+        d->lines_cap = cap;
+    }
+
+    d->lines[d->line_count].start = start;
+    d->lines[d->line_count].end   = end;
+    d->line_count++;
+    return true;
+}
+
+/** One character's display width: the app's advance, or one unit a character without one. */
+static int char_advance_of(const wt_doc *d, size_t p, size_t len)
+{
+    if(d->advance) return d->advance(d->buf + p, len, d->advance_ctx);
 
     return 1;
 }
 
-int wt_doc_line_count(const wt_doc *d)
+/** Lays out one paragraph's payload [ps, pe) at the width: greedily at the last space before it,
+ *  the wrap point's space consumed by the break, hard at the width when no space fits — as the
+ *  original's REFORM module splits, but computed here instead of rewritten into the bytes. */
+static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
 {
-    int    n = 1;
-    size_t p = 0;
+    size_t i = ps;
 
-    while(p < d->len)
+    for(;;)
     {
-        size_t bl = wt_break_len(d, p);
+        int    acc = 0;
+        size_t sp = SIZE_MAX, k = i;
 
-        if(bl)
+        while(k < pe)
         {
-            n++;
-            p += bl;
+            uint8_t b = d->buf[k];
+            size_t  clen;
+            int     w;
+
+            if(!d->symbols && b < 0x20)
+            {
+                k += wt_marker_len(d->buf + k, pe - k);
+                continue;
+            }
+
+            clen = d->symbols ? 1 : wt_utf8_decode(d->buf + k, pe - k, &(uint32_t){0});
+            w    = char_advance_of(d, k, clen);
+
+            if(!d->symbols && b == 0x20) sp = k; /* a space at the margin still breaks there */
+
+            if(k > i && acc + w > width) break;
+
+            acc += w;
+            k   += clen;
         }
-        else p++;
+
+        if(k >= pe)
+        {
+            add_line(d, i, pe);
+            break;
+        }
+
+        if(sp != SIZE_MAX && sp >= i)
+        {
+            add_line(d, i, sp);
+            i = sp + 1; /* the wrap point's space is consumed by the break */
+        }
+        else
+        {
+            add_line(d, i, k);
+            i = k; /* a hard break */
+        }
+    }
+}
+
+void wt_doc_layout(wt_doc *d, int width)
+{
+    size_t ps;
+
+    if(width <= 0) width = 1;
+
+    if(!d->layout_dirty && width == d->layout_width) return;
+
+    d->line_count = 0;
+    ps            = 0;
+
+    for(;;)
+    {
+        size_t pe = ps;
+
+        while(pe < d->len && d->buf[pe] != 0) pe++;
+
+        layout_paragraph(d, ps, pe, width);
+
+        if(pe >= d->len) break;
+
+        ps = pe + 1;
     }
 
-    return n;
+    d->layout_width = width;
+    d->layout_dirty = false;
+}
+
+int wt_doc_line_count(const wt_doc *d)
+{
+    return d->line_count;
 }
 
 bool wt_doc_line_at(const wt_doc *d, int idx, wt_line *out)
 {
-    int    n = 0;
-    size_t start = 0, p = 0;
+    if(idx < 0 || idx >= d->line_count) return false;
 
-    if(idx < 0) return false;
-
-    while(p < d->len)
-    {
-        size_t bl = wt_break_len(d, p);
-
-        if(bl)
-        {
-            if(n == idx)
-            {
-                *out = (wt_line){start, p};
-                return true;
-            }
-
-            n++;
-            p += bl;
-            start = p;
-        }
-        else p++;
-    }
-
-    if(n == idx)
-    {
-        *out = (wt_line){start, d->len};
-        return true;
-    }
-
-    return false;
+    *out = d->lines[idx];
+    return true;
 }
 
 int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out)
 {
-    int    n = 0;
-    size_t start = 0, p = 0;
+    int n = 0, end_line = -1;
 
     if(off > d->len) off = d->len;
 
-    while(p < d->len)
+    for(n = 0; n < d->line_count; n++)
     {
-        size_t bl = wt_break_len(d, p);
-
-        if(bl)
+        if(off >= d->lines[n].start && off < d->lines[n].end)
         {
-            if(off <= p)
-            {
-                *out = (wt_line){start, p};
-                return n;
-            }
-
-            n++;
-            p += bl;
-            start = p;
+            *out = d->lines[n];
+            return n;
         }
-        else p++;
+
+        if(off == d->lines[n].end) end_line = n;
     }
 
-    *out = (wt_line){start, d->len};
+    /* Past every line's end: the last line ending at off (a consumed wrap space or a paragraph
+     *  end), or the last line. */
+    if(end_line >= 0) n = end_line;
+    else if(d->line_count > 0) n = d->line_count - 1;
+    else n = 0;
+
+    if(d->line_count > 0) *out = d->lines[n];
+    else *out = (wt_line){0, 0};
+
     return n;
-}
-
-bool wt_byte_is_cell(uint8_t b)
-{
-    return b == 0x00 || b >= 0x20;
-}
-
-/** One byte's display width: the app's per-character advance, or the cell count without one. */
-static int wt_advance_of(const wt_doc *d, uint8_t b)
-{
-    if(d->advance) return d->advance(b, d->advance_ctx);
-
-    return wt_byte_is_cell(b) ? 1 : 0;
 }
 
 int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 {
-    int col = 0;
+    int    col = 0;
+    size_t p;
 
     if(off > ln->end) off = ln->end;
 
-    for(size_t p = ln->start; p < off; p++) col += wt_advance_of(d, d->buf[p]);
+    p = ln->start;
+
+    while(p < off)
+    {
+        uint8_t b = d->buf[p];
+        size_t  clen;
+
+        if(!d->symbols && b < 0x20)
+        {
+            p += wt_marker_len(d->buf + p, ln->end - p);
+            continue;
+        }
+
+        clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
+        col += char_advance_of(d, p, clen);
+        p   += clen;
+    }
 
     return col;
 }
@@ -253,91 +514,32 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 
     while(p < ln->end)
     {
-        int w = wt_advance_of(d, d->buf[p]);
+        size_t  run = p, clen;
+        int     w;
 
-        if(w > 0 && c + w > col)
-        {
-            /* The cluster's start, before any zero-width run its cell carries, so the cursor
-             * never lands on an attribute symbol (in symbols mode every byte is a slot). */
-            size_t q = p;
+        /* The cluster: its marker run, then its character. The offset returned is the run's
+         *  start, a cursor boundary. */
+        while(p < ln->end && !d->symbols && d->buf[p] < 0x20) p += wt_marker_len(d->buf + p, ln->end - p);
 
-            if(!d->symbols)
-                while(q > ln->start && !wt_byte_is_cell(d->buf[q - 1])) q--;
+        if(p >= ln->end) break; /* a trailing marker run takes no cell */
 
-            return q;
-        }
+        clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
+        w    = char_advance_of(d, p, clen);
+
+        if(c + w > col) return run;
 
         c += w;
-        p++;
+        p += clen;
     }
 
     return ln->end;
 }
 
-/* ----- The cursor. A slot is a cluster boundary or a line end; a cluster is a zero-width run plus
- * its cell byte (a trailing zero-width run with no cell is a cluster of its own). */
-
-/** The slot before p within the line, or ln->start when p is the line's start. */
-static size_t wt_slot_before(const wt_doc *d, const wt_line *ln, size_t p)
-{
-    size_t q;
-
-    if(p <= ln->start) return ln->start;
-
-    if(d->symbols) return p - 1; /* symbols mode: every byte boundary is a slot */
-
-    q = p - 1;
-
-    /* Walk back over the zero-width run that precedes the cluster's cell byte (or that forms a
-     * trailing bare run). */
-    while(q > ln->start && !wt_byte_is_cell(d->buf[q - 1])) q--;
-
-    return q;
-}
-
-/** The slot after p within the line, or ln->end when p is the line's end. */
-static size_t wt_slot_after(const wt_doc *d, const wt_line *ln, size_t p)
-{
-    size_t q = p;
-
-    if(p >= ln->end) return ln->end;
-
-    if(d->symbols) return p + 1;
-
-    while(q < ln->end && !wt_byte_is_cell(d->buf[q])) q++; /* the zero-width run */
-
-    if(q < ln->end) q++;                                   /* the cell byte */
-
-    return q;
-}
-
-/** The original's cursor never rests after a trailing zero-width run at a line's end — its
- *  backward scan steps back over attribute symbols and the paragraph-end marker. Normalizes the
- *  cursor back over such a run; in symbols mode every byte is a slot and nothing moves. */
-static void wt_normalize(wt_doc *d)
-{
-    wt_line ln;
-
-    if(d->symbols) return;
-
-    wt_doc_line_of(d, d->cursor, &ln);
-
-    if(d->cursor == ln.end)
-        while(d->cursor > ln.start && !wt_byte_is_cell(d->buf[d->cursor - 1])) d->cursor--;
-}
+/* ----- Cursor movement. ----- */
 
 size_t wt_doc_left(wt_doc *d)
 {
-    wt_line ln;
-    int     idx = wt_doc_line_of(d, d->cursor, &ln);
-
-    if(d->cursor > ln.start)
-        d->cursor = wt_slot_before(d, &ln, d->cursor);
-    else if(idx > 0)
-    {
-        wt_doc_line_at(d, idx - 1, &ln);
-        d->cursor = ln.end;
-    }
+    if(d->cursor > 0) d->cursor = prev_boundary(d, d->cursor);
 
     wt_normalize(d);
     return d->cursor;
@@ -345,44 +547,27 @@ size_t wt_doc_left(wt_doc *d)
 
 size_t wt_doc_right(wt_doc *d)
 {
-    wt_line ln;
-    int     idx = wt_doc_line_of(d, d->cursor, &ln);
-
-    if(d->cursor < ln.end)
-    {
-        d->cursor = wt_slot_after(d, &ln, d->cursor);
-
-        /* A bare trailing zero-width run leaves the cursor at the line's end, where it may not
-         * rest: cross the break to the next line instead. */
-        if(!d->symbols && d->cursor == ln.end && ln.end > ln.start &&
-           !wt_byte_is_cell(d->buf[ln.end - 1]) && idx + 1 < wt_doc_line_count(d))
-        {
-            wt_doc_line_at(d, idx + 1, &ln);
-            d->cursor = ln.start;
-        }
-    }
-    else if(idx + 1 < wt_doc_line_count(d))
-    {
-        wt_doc_line_at(d, idx + 1, &ln);
-        d->cursor = ln.start;
-    }
+    if(d->cursor < d->len) d->cursor = next_boundary(d, d->cursor);
 
     wt_normalize(d);
     return d->cursor;
 }
 
-/** Moves the cursor to the line idx keeping the display width position, clamped to that line's end. */
 static void wt_doc_goto_line(wt_doc *d, int idx)
 {
-    wt_line cur, tgt;
+    wt_line ln;
     int     col;
 
-    wt_doc_line_of(d, d->cursor, &cur);
-    col = wt_doc_col_of(d, &cur, d->cursor);
+    if(idx < 0) idx = 0;
+    if(idx >= d->line_count) idx = d->line_count - 1;
+    if(idx < 0) return;
 
-    if(!wt_doc_line_at(d, idx, &tgt)) return;
+    wt_doc_line_of(d, d->cursor, &ln);
+    col = wt_doc_col_of(d, &ln, d->cursor);
 
-    d->cursor = wt_doc_offset_of(d, &tgt, col);
+    wt_doc_line_at(d, idx, &ln);
+    d->cursor = wt_doc_offset_of(d, &ln, col);
+    wt_normalize(d);
 }
 
 size_t wt_doc_up(wt_doc *d)
@@ -392,7 +577,6 @@ size_t wt_doc_up(wt_doc *d)
 
     if(idx > 0) wt_doc_goto_line(d, idx - 1);
 
-    wt_normalize(d);
     return d->cursor;
 }
 
@@ -401,9 +585,8 @@ size_t wt_doc_down(wt_doc *d)
     wt_line ln;
     int     idx = wt_doc_line_of(d, d->cursor, &ln);
 
-    if(idx + 1 < wt_doc_line_count(d)) wt_doc_goto_line(d, idx + 1);
+    if(idx + 1 < d->line_count) wt_doc_goto_line(d, idx + 1);
 
-    wt_normalize(d);
     return d->cursor;
 }
 
@@ -413,6 +596,7 @@ size_t wt_doc_line_start(wt_doc *d)
 
     wt_doc_line_of(d, d->cursor, &ln);
     d->cursor = ln.start;
+    wt_normalize(d);
     return d->cursor;
 }
 
@@ -430,353 +614,383 @@ void wt_doc_click(wt_doc *d, int line, int col)
 {
     wt_line ln;
 
-    if(!wt_doc_line_at(d, line, &ln))
-    {
-        /* Below the last line: the document's end. */
-        d->cursor = d->len;
-        wt_normalize(d);
-        return;
-    }
+    if(!wt_doc_line_at(d, line, &ln)) return;
 
     d->cursor = wt_doc_offset_of(d, &ln, col);
     wt_normalize(d);
 }
 
-/* ----- Editing. */
+/* ----- Editing. ----- */
 
 bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n)
 {
+    if(!n) return true;
+
     if(!wt_doc_reserve(d, d->len + n)) return false;
 
     memmove(d->buf + d->cursor + n, d->buf + d->cursor, d->len - d->cursor);
     memcpy(d->buf + d->cursor, bytes, n);
-    d->len += n;
+    d->len    += n;
     d->cursor += n;
+
+    d->layout_dirty = true;
     return true;
 }
 
-/** Deletes the bytes [from, to), moving the cursor to from when it was inside. */
 static void wt_doc_remove(wt_doc *d, size_t from, size_t to)
 {
-    if(from >= to || to > d->len) return;
+    if(to <= from || from >= d->len) return;
+
+    if(to > d->len) to = d->len;
 
     memmove(d->buf + from, d->buf + to, d->len - to);
     d->len -= to - from;
 
-    if(d->cursor >= to) d->cursor -= to - from;
-    else if(d->cursor > from) d->cursor = from;
+    d->layout_dirty = true;
 }
 
 void wt_doc_backspace(wt_doc *d)
 {
-    wt_line ln;
-    int     idx;
+    size_t p;
 
     if(d->cursor == 0) return;
 
-    idx = wt_doc_line_of(d, d->cursor, &ln);
-
-    if(d->cursor == ln.start && idx > 0)
+    if(d->buf[d->cursor - 1] == 0)
     {
-        /* At a line's start: drop the break before the line, and the previous line's 0x14
-         * paragraph-end symbol with it, joining the lines as one paragraph. */
-        wt_line prev;
-        size_t  from;
-
-        wt_doc_line_at(d, idx - 1, &prev);
-        from = prev.end;
-
-        if(prev.end > prev.start && d->buf[prev.end - 1] == 0x14) from = prev.end - 1;
-
-        wt_doc_remove(d, from, ln.start);
-        d->cursor = from;
-        wt_normalize(d);
+        /* At a paragraph's start: join it to the previous one, dropping the NUL. */
+        wt_doc_remove(d, d->cursor - 1, d->cursor);
+        d->cursor--;
         return;
     }
 
-    /* Elsewhere: delete the previous cluster, its zero-width run with its cell. */
-    size_t q = wt_slot_before(d, &ln, d->cursor);
-
-    wt_doc_remove(d, q, d->cursor);
-    d->cursor = q;
+    p = prev_boundary(d, d->cursor);
+    wt_doc_remove(d, p, d->cursor);
+    d->cursor = p;
     wt_normalize(d);
 }
 
 void wt_doc_delete(wt_doc *d)
 {
-    wt_line ln;
+    size_t p;
 
     if(d->cursor >= d->len) return;
 
-    wt_doc_line_of(d, d->cursor, &ln);
-
-    if(d->cursor == ln.end)
+    if(d->buf[d->cursor] == 0)
     {
-        /* At a line's end: drop the break after the line, joining the next line up. */
-        size_t bl = wt_break_len(d, ln.end);
-
-        if(bl) wt_doc_remove(d, ln.end, ln.end + bl);
-        wt_normalize(d);
+        /* At a paragraph's end: join the next one up, dropping the NUL. */
+        wt_doc_remove(d, d->cursor, d->cursor + 1);
         return;
     }
 
-    /* Elsewhere: delete the cluster at the cursor. */
-    size_t q = wt_slot_after(d, &ln, d->cursor);
-
-    wt_doc_remove(d, d->cursor, q);
+    p = next_boundary(d, d->cursor);
+    wt_doc_remove(d, d->cursor, p);
     wt_normalize(d);
 }
 
-/* ----- Reformat. */
-
-/** The paragraph at the cursor: [start, end) holding its content bytes, end at the 0x14
- *  paragraph-end symbol (excluded) or the document's end. The cursor resting on a paragraph-end
- *  symbol belongs to the paragraph it ends. */
-static void wt_paragraph_at(const wt_doc *d, size_t *start, size_t *end)
-{
-    size_t s = 0, e = d->len;
-
-    for(size_t p = d->cursor; p > 0; p--)
-    {
-        if(d->buf[p - 1] == 0x14)
-        {
-            s = p + wt_break_len(d, p); /* past the 0x14 and its break */
-            break;
-        }
-    }
-
-    for(size_t p = d->cursor; p < d->len; p++)
-        if(d->buf[p] == 0x14)
-        {
-            e = p;
-            break;
-        }
-
-    *start = s;
-    *end   = e;
-}
-
-size_t wt_doc_reformat(wt_doc *d, int wrap_width)
-{
-    size_t start, end;
-
-    if(wrap_width <= 0) return d->cursor;
-
-    wt_paragraph_at(d, &start, &end);
-
-    if(end <= start) return d->cursor;
-
-    /* A break ending the span — the doc-end paragraph's last line terminator — is kept as is. */
-    size_t term_len = 0;
-
-    if(d->buf[end - 1] == '\n')
-        term_len = (end - start >= 2 && d->buf[end - 2] == '\r') ? 2 : 1;
-    else if(d->buf[end - 1] == '\r')
-        term_len = 1;
-
-    size_t body_end = end - term_len;
-
-    if(body_end <= start) return d->cursor;
-
-    /* The joined paragraph: its bytes with each display-line break restored to the space the wrap
-     * consumed, as the original's REFORM module does — reformatting is idempotent because of it. */
-    uint8_t *joined = malloc(body_end - start);
-    uint8_t *out    = malloc(3 * (body_end - start) + term_len + 16);
-
-    if(!joined || !out)
-    {
-        free(joined);
-        free(out);
-        return d->cursor;
-    }
-
-    size_t jlen = 0, jcursor = SIZE_MAX;
-
-    for(size_t p = start; p < body_end; )
-    {
-        if(p == d->cursor) jcursor = jlen;
-
-        size_t bl = wt_break_len(d, p);
-
-        if(bl)
-        {
-            joined[jlen++] = 0x20;
-            p += bl;
-            continue;
-        }
-
-        joined[jlen++] = d->buf[p];
-        p++;
-    }
-
-    if(jcursor == SIZE_MAX) jcursor = jlen; /* the cursor at the body's end */
-
-    /* Re-split greedily at the last space before the width, the wrap point's space consumed by the
-     * break; a word longer than the width hard-breaks at the width. The cursor is mapped through
-     * the rewrite. */
-    size_t olen = 0, ocursor = SIZE_MAX, i = 0;
-
-    while(i < jlen)
-    {
-        int    acc = 0;
-        size_t sp = SIZE_MAX, k = i;
-
-        while(k < jlen)
-        {
-            int w = wt_advance_of(d, joined[k]);
-
-            if(joined[k] == 0x20) sp = k; /* a space at the margin still breaks there */
-
-            if(k > i && acc + w > wrap_width) break;
-
-            acc += w;
-            k++;
-        }
-
-        bool   consumed = k < jlen && sp != SIZE_MAX;
-        size_t brk      = consumed ? sp : k;
-
-        if(jcursor >= i && jcursor < brk) ocursor = olen + (jcursor - i);
-
-        memcpy(out + olen, joined + i, brk - i);
-        olen += brk - i;
-
-        if(k >= jlen) break; /* the last line takes no break */
-
-        if(consumed && jcursor == brk) ocursor = olen + 2; /* the cursor on the consumed space */
-
-        out[olen++] = '\r';
-        out[olen++] = '\n';
-
-        i = consumed ? brk + 1 : brk;
-    }
-
-    size_t body_olen = olen;
-
-    if(term_len)
-    {
-        memcpy(out + olen, d->buf + body_end, term_len);
-        olen += term_len;
-    }
-
-    if(jcursor == jlen) ocursor = body_olen;
-
-    /* Replace the paragraph's bytes, keeping the cursor's logical position. */
-    size_t old = end - start;
-
-    if(!wt_doc_reserve(d, d->len - old + olen))
-    {
-        free(joined);
-        free(out);
-        return d->cursor;
-    }
-
-    memmove(d->buf + start + olen, d->buf + end, d->len - end);
-    memcpy(d->buf + start, out, olen);
-    d->len = d->len - old + olen;
-
-    if(d->cursor >= end) d->cursor = start + olen; /* on the paragraph-end symbol or past the terminator */
-    else                 d->cursor = start + (ocursor == SIZE_MAX ? body_olen : ocursor);
-
-    wt_doc_sel_clear(d);
-    wt_normalize(d);
-
-    free(joined);
-    free(out);
-    return d->cursor;
-}
-
-
-/** Splits the cursor's display line when it overflows the wrap width, as typing at the margin does
- *  in the original: at the last space before the width, the space consumed by the break, or hard at
- *  the width when no space fits. Repeats while the cursor's line still overflows. Returns true when
- *  any split happened. */
-bool wt_doc_wrap_line(wt_doc *d, int wrap_width)
-{
-    bool split = false;
-
-    if(wrap_width <= 0) return false;
-
-    for(int guard = 0; guard < 64; guard++)
-    {
-        wt_line ln;
-        int    acc = 0;
-        size_t sp = SIZE_MAX, k;
-
-        wt_doc_line_of(d, d->cursor, &ln);
-
-        for(k = ln.start; k < ln.end; k++)
-        {
-            int w = wt_advance_of(d, d->buf[k]);
-
-            if(d->buf[k] == 0x20) sp = k;
-
-            if(acc + w > wrap_width) break;
-
-            acc += w;
-        }
-
-        if(k >= ln.end) break; /* the line fits */
-
-        bool   consumed = sp != SIZE_MAX;
-        size_t brk      = consumed ? sp : k;
-
-        if(consumed)
-        {
-            /* The wrap point's space becomes the break. */
-            if(!wt_doc_reserve(d, d->len + 1)) break;
-
-            d->buf[brk] = '\r';
-            memmove(d->buf + brk + 2, d->buf + brk + 1, d->len - brk - 1);
-            d->buf[brk + 1] = '\n';
-            d->len++;
-
-            if(d->cursor > brk) d->cursor++;
-            else if(d->cursor == brk) d->cursor = brk + 2;
-        }
-        else
-        {
-            /* Hard break at the width. */
-            if(!wt_doc_reserve(d, d->len + 2)) break;
-
-            memmove(d->buf + brk + 2, d->buf + brk, d->len - brk);
-            d->buf[brk]     = '\r';
-            d->buf[brk + 1] = '\n';
-            d->len += 2;
-
-            if(d->cursor > brk) d->cursor += 2;
-        }
-
-        wt_doc_sel_clear(d);
-        split = true;
-    }
-
-    if(split) wt_normalize(d);
-
-    return split;
-}
-
-/* ----- The text attributes. ----- */
+/* ----- The attribute state and its rewriting. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)
 {
     unsigned state = 0;
+    size_t   p = para_start(d, off);
 
     if(off > d->len) off = d->len;
 
-    for(size_t p = 0; p < off; p++)
+    while(p < off)
     {
-        switch(d->buf[p])
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
         {
-            case 0x12: state ^= WT_ATTR_BOLD; break;
-            case 0x1D: state ^= WT_ATTR_ITALIC; break;
-            case 0x1F: state ^= WT_ATTR_UNDERLINE; break;
-            case 0x14: state = 0; break; /* the state resets at each paragraph end */
-            default: break;
+            state = 0; /* the state starts at zero at each paragraph */
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_ATTR && p + 1 < off)
+        {
+            unsigned m   = d->buf[p + 1];
+            unsigned bit = wt_attr_bit(m & 0x7F);
+
+            if(bit)
+            {
+                if(m & 0x80) state |= bit;
+                else         state &= ~bit;
+            }
+
+            p += 2;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            p += wt_marker_len(d->buf + p, off - p);
+            continue;
+        }
+
+        {
+            uint32_t cp;
+            p += wt_utf8_decode(d->buf + p, off - p, &cp);
         }
     }
 
     return state;
+}
+
+/** True when the marker at p sets an attribute of the checked bits. */
+static bool is_checked_marker(const wt_doc *d, size_t p, size_t end, unsigned check_mask)
+{
+    return p + 1 < end && d->buf[p] == WT_MARK_ATTR && (wt_attr_bit(d->buf[p + 1] & 0x7F) & check_mask);
+}
+
+/** Appends bytes to the replacement buffer, growing it. */
+static bool wt_append(uint8_t **out, size_t *n, size_t *cap, const void *bytes, size_t count)
+{
+    if(*n + count > *cap)
+    {
+        size_t  ncap = *cap * 2;
+        uint8_t *nb;
+
+        while(ncap < *n + count) ncap *= 2;
+
+        nb = realloc(*out, ncap);
+        if(!nb) return false;
+
+        *out = nb;
+        *cap = ncap;
+    }
+
+    memcpy(*out + *n, bytes, count);
+    *n += count;
+    return true;
+}
+
+static bool wt_append_marker(uint8_t **out, size_t *n, size_t *cap, unsigned bit, bool on)
+{
+    uint8_t m[2] = {WT_MARK_ATTR, (uint8_t)(wt_attr_num(bit) | (on ? 0x80 : 0))};
+
+    return wt_append(out, n, cap, m, 2);
+}
+
+/** Rewrites the selection [s, e) so every character in it carries the wanted state of the checked
+ *  bits, restoring the state governing the first character after it. The checked bits' interior
+ *  markers are dropped (redundant under a uniform wanted state) and only the transitions emit new
+ *  ones, so applying and removing an attribute round-trips instead of accumulating marker pairs.
+ *  Checked markers sitting at e are absorbed into the replaced region, their effect reproduced by
+ *  the emitted restores. The selection is left fixed over the formatted text, the cursor at its
+ *  end. */
+static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, unsigned want_inside)
+{
+    size_t   cap = (e - s) + 16, n = 0, restore = 0;
+    uint8_t *out = malloc(cap);
+    unsigned emitted, target;
+    size_t   p, q;
+
+    if(!out) return;
+
+    /* Absorb the checked markers sitting at e into the replaced region. */
+    while(is_checked_marker(d, e, d->len, check_mask)) e += 2;
+
+    emitted = wt_attr_state_at(d, s) & check_mask;
+    p       = s;
+
+    while(p < e)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            /* The paragraph separator: copied, and the state starts at zero past it. */
+            if(!wt_append(&out, &n, &cap, &b, 1)) { free(out); return; }
+            emitted = 0;
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_ATTR && p + 1 < e)
+        {
+            unsigned bit = wt_attr_bit(d->buf[p + 1] & 0x7F);
+
+            if(bit & check_mask)
+            {
+                p += 2; /* dropped: redundant under the uniform wanted state */
+                continue;
+            }
+
+            /* Another attribute's marker: copied verbatim. */
+            if(!wt_append(&out, &n, &cap, d->buf + p, 2)) { free(out); return; }
+            p += 2;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            size_t ml = wt_marker_len(d->buf + p, e - p);
+
+            if(!wt_append(&out, &n, &cap, d->buf + p, ml)) { free(out); return; }
+            p += ml;
+            continue;
+        }
+
+        /* The character: emit the markers that bring its state to the wanted one, then copy it. */
+        {
+            uint32_t cp;
+            size_t   clen = wt_utf8_decode(d->buf + p, e - p, &cp);
+
+            for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+            {
+                if(!(check_mask & bit)) continue;
+                if((emitted & bit) == (want_inside & bit)) continue;
+
+                if(!wt_append_marker(&out, &n, &cap, bit, (want_inside & bit) != 0)) { free(out); return; }
+
+                emitted = (emitted & ~bit) | (want_inside & bit);
+            }
+
+            if(!wt_append(&out, &n, &cap, d->buf + p, clen)) { free(out); return; }
+            p += clen;
+        }
+    }
+
+    /* Restore the state governing the first character after the region, unless it runs to the
+     *  end: the leak at e, then the markers up to that character, with the state starting at zero
+     *  at each paragraph crossed. */
+    if(e < d->len)
+    {
+        target = wt_attr_state_at(d, e) & check_mask;
+        q      = e;
+
+        while(q < d->len)
+        {
+            uint8_t b = d->buf[q];
+
+            if(b == 0)
+            {
+                target = 0;
+                q++;
+                continue;
+            }
+
+            if(b == WT_MARK_ATTR && q + 1 < d->len)
+            {
+                unsigned m   = d->buf[q + 1];
+                unsigned bit = wt_attr_bit(m & 0x7F);
+
+                if(bit & check_mask)
+                {
+                    if(m & 0x80) target |= bit & check_mask;
+                    else         target &= ~(bit & check_mask);
+                }
+
+                q += 2;
+                continue;
+            }
+
+            if(b < 0x20)
+            {
+                q += wt_marker_len(d->buf + q, d->len - q);
+                continue;
+            }
+
+            break; /* the first character after the region */
+        }
+
+        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+        {
+            if(!(check_mask & bit)) continue;
+            if((emitted & bit) == (target & bit)) continue;
+
+            if(!wt_append_marker(&out, &n, &cap, bit, (target & bit) != 0)) { free(out); return; }
+
+            emitted = (emitted & ~bit) | (target & bit);
+            restore += 2; /* the marker's bytes, kept out of the selection */
+        }
+    }
+
+    /* Splice: replace [s, e) with the replacement. */
+    if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
+
+    memmove(d->buf + s + n, d->buf + e, d->len - e);
+    memcpy(d->buf + s, out, n);
+    d->len = d->len - (e - s) + n;
+    free(out);
+
+    d->layout_dirty = true;
+
+    /* The selection stays over the formatted text, fixed; the cursor at its end. */
+    d->sel_start  = s;
+    d->sel_end    = s + n - restore;
+    d->sel_fixed  = true;
+    d->sel_anchor = s;
+    d->cursor     = d->sel_end;
+    wt_normalize(d);
+}
+
+void wt_doc_attr_toggle(wt_doc *d, unsigned bit)
+{
+    size_t   s, e, p;
+    unsigned cur;
+    bool     all_on = true;
+
+    if(!wt_doc_selection(d, &s, &e)) return;
+    if(!(bit & WT_ATTR_ALL)) return;
+
+    /* Uniform? Walk the characters, tracking the bit through the markers and the paragraph
+     *  resets. */
+    cur = wt_attr_state_at(d, s);
+    p   = s;
+
+    while(p < e)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            cur = 0;
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_ATTR && p + 1 < e)
+        {
+            unsigned m   = d->buf[p + 1];
+            unsigned bbit = wt_attr_bit(m & 0x7F);
+
+            if(bbit)
+            {
+                if(m & 0x80) cur |= bbit;
+                else         cur &= ~bbit;
+            }
+
+            p += 2;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            p += wt_marker_len(d->buf + p, e - p);
+            continue;
+        }
+
+        if(!(cur & bit)) all_on = false;
+
+        {
+            uint32_t cp;
+            p += wt_utf8_decode(d->buf + p, e - p, &cp);
+        }
+    }
+
+    /* Choosing an active attribute removes it, as the original's tutorial has it. */
+    wt_attr_rewrite(d, s, e, bit, all_on ? 0 : bit);
+}
+
+void wt_doc_attr_normal(wt_doc *d)
+{
+    size_t s, e;
+
+    if(!wt_doc_selection(d, &s, &e)) return;
+
+    wt_attr_rewrite(d, s, e, WT_ATTR_ALL, 0);
 }
 
 /* ----- The selection. ----- */
@@ -785,13 +999,12 @@ bool wt_doc_selection(const wt_doc *d, size_t *start, size_t *end)
 {
     size_t s, e;
 
-    if(d->sel_anchor == WT_SEL_NONE) return false;
-
     if(d->sel_fixed)
     {
         s = d->sel_start;
         e = d->sel_end;
     }
+    else if(d->sel_anchor == WT_SEL_NONE) return false;
     else if(d->sel_anchor < d->cursor)
     {
         s = d->sel_anchor;
@@ -840,11 +1053,8 @@ void wt_doc_sel_end(wt_doc *d)
 
     if(d->cursor > d->sel_anchor)
     {
-        wt_line ln;
-        size_t  after;
+        size_t after = next_boundary(d, d->cursor);
 
-        wt_doc_line_of(d, d->cursor, &ln);
-        after = wt_slot_after(d, &ln, d->cursor);
         if(after > e) e = after;
     }
 
@@ -893,189 +1103,4 @@ void wt_doc_sel_clear(wt_doc *d)
 {
     d->sel_anchor = WT_SEL_NONE;
     d->sel_fixed  = false;
-}
-
-/* ----- Applying attributes to the selection. ----- */
-
-/** The toggle byte of an attribute bit. */
-static uint8_t wt_attr_byte(unsigned bit)
-{
-    switch(bit)
-    {
-        case WT_ATTR_BOLD:      return 0x12;
-        case WT_ATTR_ITALIC:    return 0x1D;
-        case WT_ATTR_UNDERLINE: return 0x1F;
-        default:                return 0;
-    }
-}
-
-/** Appends a byte to the replacement buffer, growing it. */
-static bool wt_append(uint8_t **out, size_t *n, size_t *cap, uint8_t b)
-{
-    if(*n >= *cap)
-    {
-        uint8_t *nb = realloc(*out, *cap * 2);
-        if(!nb) return false;
-        *out = nb;
-        *cap *= 2;
-    }
-
-    (*out)[(*n)++] = b;
-    return true;
-}
-
-/** True when the byte is a toggle of a checked bit. */
-static bool wt_is_checked_toggle(uint8_t b, unsigned check_mask)
-{
-    return (b == 0x12 && (check_mask & WT_ATTR_BOLD)) || (b == 0x1D && (check_mask & WT_ATTR_ITALIC)) ||
-           (b == 0x1F && (check_mask & WT_ATTR_UNDERLINE));
-}
-
-/** Rewrites the selection [s, e) so every cell in it carries the wanted state of the checked bits,
- *  restoring the state governing the first cell after it. Interior toggles of the checked bits are
- *  dropped (redundant under a uniform wanted state) and only the transitions emit new ones, so
- *  applying and removing an attribute round-trips to the exact original bytes. Checked toggles
- *  sitting at e are absorbed into the replaced region, their effect reproduced by the emitted
- *  restores. The selection is left fixed over the formatted text, the cursor at its end. */
-static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, unsigned want_inside)
-{
-    size_t   cap = (e - s) + 16, n = 0, restore = 0;
-    uint8_t *out = malloc(cap);
-    unsigned emitted, target;
-    size_t   p, q;
-
-    if(!out) return;
-
-    /* Absorb the checked toggles sitting at e into the replaced region. */
-    while(e < d->len && wt_is_checked_toggle(d->buf[e], check_mask)) e++;
-
-    emitted = wt_attr_state_at(d, s) & check_mask;
-    p       = s;
-
-    while(p < e)
-    {
-        uint8_t b = d->buf[p];
-
-        if(wt_is_checked_toggle(b, check_mask))
-        {
-            p++; /* dropped: redundant under the uniform wanted state */
-            continue;
-        }
-
-        if(!wt_byte_is_cell(b))
-        {
-            /* Copied zero-width byte: breaks and other controls; the paragraph end resets. */
-            if(!wt_append(&out, &n, &cap, b)) { free(out); return; }
-            if(b == 0x14) emitted = 0;
-            p++;
-            continue;
-        }
-
-        /* The cell: emit the toggles that bring its state to the wanted one, then copy it. */
-        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
-        {
-            if(!(check_mask & bit)) continue;
-            if((emitted & bit) == (want_inside & bit)) continue;
-            if(!wt_append(&out, &n, &cap, wt_attr_byte(bit))) { free(out); return; }
-            emitted ^= bit;
-        }
-
-        if(!wt_append(&out, &n, &cap, b)) { free(out); return; }
-        p++;
-    }
-
-    /* Restore the state governing the first cell after the region, unless it runs to the end. */
-    if(e < d->len)
-    {
-        target = wt_attr_state_at(d, e) & check_mask;
-        q      = e;
-
-        while(q < d->len && !wt_byte_is_cell(d->buf[q]))
-        {
-            uint8_t b = d->buf[q];
-
-            switch(b)
-            {
-                case 0x12: target ^= WT_ATTR_BOLD & check_mask; break;
-                case 0x1D: target ^= WT_ATTR_ITALIC & check_mask; break;
-                case 0x1F: target ^= WT_ATTR_UNDERLINE & check_mask; break;
-                case 0x14: target = 0; break;
-                default: break;
-            }
-
-            q++;
-        }
-
-        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
-        {
-            if(!(check_mask & bit)) continue;
-            if((emitted & bit) == (target & bit)) continue;
-            if(!wt_append(&out, &n, &cap, wt_attr_byte(bit))) { free(out); return; }
-            emitted ^= bit;
-            restore++;
-        }
-    }
-
-    /* Splice: replace [s, e) with the replacement. */
-    if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
-
-    memmove(d->buf + s + n, d->buf + e, d->len - e);
-    memcpy(d->buf + s, out, n);
-    d->len = d->len - (e - s) + n;
-    free(out);
-
-    /* The selection stays over the formatted text, fixed; the cursor at its end. */
-    d->sel_start  = s;
-    d->sel_end    = s + n - restore;
-    d->sel_fixed  = true;
-    d->sel_anchor = s;
-    d->cursor     = d->sel_end;
-    wt_normalize(d);
-}
-
-void wt_doc_attr_toggle(wt_doc *d, unsigned bit)
-{
-    size_t   s, e, p;
-    unsigned cur;
-    bool     all_on = true;
-
-    if(!wt_doc_selection(d, &s, &e)) return;
-    if(!(bit & WT_ATTR_ALL)) return;
-
-    /* Uniform? Walk the cells, tracking the bit through the toggles and the paragraph resets. */
-    cur = wt_attr_state_at(d, s);
-    p   = s;
-
-    while(p < e)
-    {
-        while(p < e && !wt_byte_is_cell(d->buf[p]))
-        {
-            uint8_t b = d->buf[p++];
-
-            switch(b)
-            {
-                case 0x12: cur ^= WT_ATTR_BOLD; break;
-                case 0x1D: cur ^= WT_ATTR_ITALIC; break;
-                case 0x1F: cur ^= WT_ATTR_UNDERLINE; break;
-                case 0x14: cur = 0; break;
-                default: break;
-            }
-        }
-
-        if(p >= e) break;
-        if(!(cur & bit)) all_on = false;
-        p++; /* the cell */
-    }
-
-    /* Choosing an active attribute removes it, as the original's tutorial has it. */
-    wt_attr_rewrite(d, s, e, bit, all_on ? 0 : bit);
-}
-
-void wt_doc_attr_normal(wt_doc *d)
-{
-    size_t s, e;
-
-    if(!wt_doc_selection(d, &s, &e)) return;
-
-    wt_attr_rewrite(d, s, e, WT_ATTR_ALL, 0);
 }

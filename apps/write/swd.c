@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file swd.c
+ * @brief WRITE.APP's own document format, a single chunked .SWD file; see swd.h and D494.
+ *
+ * The format is the model (doc.h), so this file only serializes and parses: saving splits the
+ * model's buffer at its NUL separators and writes each paragraph payload verbatim as a TEXT
+ * entry; loading joins the TEXT payloads back with NUL separators. The format's command (02) and
+ * picture (03) markers and the IMGS chunk are defined but not written yet — the embedded commands
+ * stay plain ".." text lines (their own increment) and no picture exists yet (Insert Graphics) —
+ * and unknown chunks are skipped, so later versions extend without breaking this reader.
+ */
+
+#include "swd.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ----- A growable byte buffer with a sticky failure flag. */
+
+typedef struct
+{
+    uint8_t *buf;
+    size_t   len, cap;
+    bool     failed;
+} wt_buf;
+
+static void buf_put(wt_buf *b, const void *data, size_t n)
+{
+    if(b->failed || !n) return;
+
+    if(b->len + n > b->cap)
+    {
+        size_t  cap = b->cap ? b->cap : 256;
+        uint8_t *nb;
+
+        while(cap < b->len + n) cap *= 2;
+
+        nb = realloc(b->buf, cap);
+
+        if(!nb)
+        {
+            b->failed = true;
+            return;
+        }
+
+        b->buf = nb;
+        b->cap = cap;
+    }
+
+    memcpy(b->buf + b->len, data, n);
+    b->len += n;
+}
+
+static void buf_u8(wt_buf *b, unsigned v)
+{
+    uint8_t byte = (uint8_t)v;
+    buf_put(b, &byte, 1);
+}
+
+static void buf_u16(wt_buf *b, unsigned v)
+{
+    uint8_t bytes[2] = {(uint8_t)(v & 0xFF), (uint8_t)(v >> 8)};
+    buf_put(b, bytes, 2);
+}
+
+static void buf_u32(wt_buf *b, uint32_t v)
+{
+    uint8_t bytes[4] = {(uint8_t)(v & 0xFF), (uint8_t)((v >> 8) & 0xFF), (uint8_t)((v >> 16) & 0xFF),
+                        (uint8_t)((v >> 24) & 0xFF)};
+    buf_put(b, bytes, 4);
+}
+
+static void buf_z(wt_buf *b, const char *s)
+{
+    buf_put(b, s, strlen(s) + 1);
+}
+
+static void buf_free(wt_buf *b)
+{
+    free(b->buf);
+    b->buf = NULL;
+    b->len = b->cap = 0;
+}
+
+static unsigned rd_u16(const uint8_t *p)
+{
+    return p[0] | (p[1] << 8);
+}
+
+static uint32_t rd_u32(const uint8_t *p)
+{
+    return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* ----- Saving. */
+
+static void put_chunk(wt_buf *file, const char tag[4], const wt_buf *payload)
+{
+    buf_put(file, tag, 4);
+    buf_u32(file, (uint32_t)payload->len);
+    buf_put(file, payload->buf, payload->len);
+}
+
+bool wt_swd_save(const char *path, const wt_doc *d, const wt_swd_info *info)
+{
+    wt_buf  file = {0}, chunk = {0};
+    FILE   *f = NULL;
+    bool    ok = false;
+    size_t  ps;
+    int     i;
+
+    /* The header: the magic, the version and the flags (bit 0: the text is UTF-8). */
+    buf_put(&file, "SWD\x1A", 4);
+    buf_u16(&file, 1);
+    buf_u16(&file, 1);
+
+    /* INFO: no title or author yet (the WRITE.INF personalization comes with the dialogs
+     *  increment); the datetimes come from the caller, the generator names the program. */
+    buf_z(&chunk, "");
+    buf_z(&chunk, "");
+    buf_u32(&chunk, info->created);
+    buf_u32(&chunk, info->modified);
+    buf_z(&chunk, "Sapphire Write");
+    put_chunk(&file, "INFO", &chunk);
+
+    /* PAGE: the Page Format dialog's fields, the line spacing 1-based as the dialog shows it. */
+    chunk.len = 0;
+    buf_u8(&chunk, info->page.doc_mode ? 1 : 0);
+    buf_u8(&chunk, info->page.pagination ? 1 : 0);
+    buf_u8(&chunk, info->page.justification ? 1 : 0);
+    buf_u8(&chunk, info->page.line_spacing);
+    buf_u16(&chunk, (unsigned)info->page.page_length);
+    buf_u16(&chunk, (unsigned)info->page.begins_on);
+    buf_u16(&chunk, (unsigned)info->page.ends_on);
+    buf_u16(&chunk, (unsigned)info->page.print_margin);
+    put_chunk(&file, "PAGE", &chunk);
+
+    /* RULR: the margins and the tab stops in 1/100-inch units, the ruler's own graduation. */
+    chunk.len = 0;
+    buf_u16(&chunk, (unsigned)info->left);
+    buf_u16(&chunk, (unsigned)info->right);
+    buf_u16(&chunk, (unsigned)info->tab_count);
+    for(i = 0; i < info->tab_count; i++) buf_u16(&chunk, (unsigned)info->tabs[i]);
+    put_chunk(&file, "RULR", &chunk);
+
+    /* FONT: the default font's name and em size in pixels. */
+    chunk.len = 0;
+    buf_z(&chunk, info->font_name);
+    buf_u16(&chunk, (unsigned)info->font_size);
+    put_chunk(&file, "FONT", &chunk);
+
+    /* TEXT: the model's paragraph payloads verbatim, split at the NUL separators — every span,
+     *  the final one even when empty, so the paragraph count survives the round trip. */
+    chunk.len = 0;
+    ps        = 0;
+
+    for(;;)
+    {
+        size_t pe = ps;
+
+        while(pe < d->len && d->buf[pe] != 0) pe++;
+
+        if(pe - ps > 0xFFFF)
+        {
+            chunk.failed = true; /* a paragraph past 64KB does not fit the u16 length */
+            break;
+        }
+
+        buf_u16(&chunk, (unsigned)(pe - ps));
+        buf_put(&chunk, d->buf + ps, pe - ps);
+
+        if(pe >= d->len) break;
+
+        ps = pe + 1;
+    }
+
+    put_chunk(&file, "TEXT", &chunk);
+
+    if(file.failed || chunk.failed) goto done;
+
+    f = fopen(path, "wb");
+
+    if(!f) goto done;
+
+    if(file.len && fwrite(file.buf, 1, file.len, f) != file.len) goto done;
+
+    if(fclose(f) != 0)
+    {
+        f = NULL;
+        goto done;
+    }
+
+    f  = NULL;
+    ok = true;
+
+done:
+    if(f) fclose(f);
+
+    buf_free(&file);
+    buf_free(&chunk);
+    return ok;
+}
+
+/* ----- Loading. */
+
+bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
+{
+    FILE    *f = NULL;
+    long     size;
+    uint8_t *data = NULL;
+    wt_buf   stream = {0};
+    wt_fmt   fmt;
+    size_t   p;
+    bool     ok = false;
+    int      i;
+
+    f = fopen(path, "rb");
+
+    if(!f) return false;
+
+    if(fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET) != 0) goto done;
+
+    data = malloc(size ? (size_t)size : 1);
+
+    if(!data) goto done;
+
+    if(size && fread(data, 1, (size_t)size, f) != (size_t)size) goto done;
+
+    if(size < 8 || memcmp(data, "SWD\x1A", 4) != 0 || rd_u16(data + 4) != 1) goto done;
+
+    /* The defaults for what the file does not carry: the WRITE.FMT template's, as a
+     *  companion-less .DOC gets, with the columns converted to 1/100 inch. */
+    wt_fmt_defaults(&fmt);
+    memset(info, 0, sizeof(*info));
+    info->page = fmt.page;
+    info->left = fmt.left_col > 0 ? (fmt.left_col - 1) * 10 : 0;
+    info->right = fmt.right_col > 0 ? (fmt.right_col - 1) * 10 : 0;
+    info->tab_count = fmt.tab_count < WT_FMT_MAX_STOPS ? fmt.tab_count : WT_FMT_MAX_STOPS;
+
+    for(i = 0; i < info->tab_count; i++) info->tabs[i] = (fmt.tab_cols[i] - 1) * 10;
+
+    snprintf(info->font_name, sizeof(info->font_name), "ARIMO.TTF");
+    info->font_size = 16;
+
+    p = 8;
+
+    while(p + 8 <= (size_t)size)
+    {
+        const uint8_t *tag = data + p;
+        uint32_t       len = rd_u32(data + p + 4);
+        const uint8_t *pay;
+
+        p += 8;
+
+        if(p + len > (size_t)size) goto done; /* a truncated chunk */
+
+        pay = data + p;
+
+        if(memcmp(tag, "INFO", 4) == 0 && len >= 4)
+        {
+            /* title z, author z, created u32, modified u32, generator z: only the datetimes are
+             *  read so far. */
+            size_t q = 0;
+
+            while(q < len && pay[q]) q++;
+            if(q < len) q++;
+            while(q < len && pay[q]) q++;
+            if(q < len) q++;
+
+            if(q + 8 <= len)
+            {
+                info->created  = rd_u32(pay + q);
+                info->modified = rd_u32(pay + q + 4);
+            }
+        }
+        else if(memcmp(tag, "PAGE", 4) == 0 && len >= 12)
+        {
+            info->page.doc_mode      = pay[0] != 0;
+            info->page.pagination    = pay[1] != 0;
+            info->page.justification = pay[2] != 0;
+            info->page.line_spacing  = pay[3];
+            info->page.page_length   = (int)rd_u16(pay + 4);
+            info->page.begins_on     = (int)rd_u16(pay + 6);
+            info->page.ends_on       = (int)rd_u16(pay + 8);
+            info->page.print_margin  = (int)rd_u16(pay + 10);
+        }
+        else if(memcmp(tag, "RULR", 4) == 0 && len >= 6)
+        {
+            unsigned count = rd_u16(pay + 4);
+            unsigned avail = (len - 6) / 2;
+
+            if(count > avail) count = avail;
+            if(count > WT_FMT_MAX_STOPS) count = WT_FMT_MAX_STOPS;
+
+            info->left  = (int)rd_u16(pay);
+            info->right = (int)rd_u16(pay + 2);
+            info->tab_count = (int)count;
+
+            for(i = 0; i < (int)count; i++) info->tabs[i] = (int)rd_u16(pay + 6 + 2 * i);
+        }
+        else if(memcmp(tag, "FONT", 4) == 0)
+        {
+            size_t nl = 0;
+
+            while(nl < len && pay[nl]) nl++;
+
+            if(nl < len)
+            {
+                size_t copy = nl < sizeof(info->font_name) - 1 ? nl : sizeof(info->font_name) - 1;
+
+                memcpy(info->font_name, pay, copy);
+                info->font_name[copy] = '\0';
+
+                if(nl + 3 <= len) info->font_size = (int)rd_u16(pay + nl + 1);
+            }
+        }
+        else if(memcmp(tag, "TEXT", 4) == 0)
+        {
+            size_t tp   = 0;
+            int    para = 0;
+
+            while(tp + 2 <= len)
+            {
+                unsigned plen = rd_u16(pay + tp);
+                tp += 2;
+
+                if(tp + plen > len) goto done; /* a truncated paragraph */
+
+                /* The payloads are joined with the model's NUL separators, one between each
+                 *  pair, so a saved document reads back byte for byte. */
+                if(para > 0) buf_u8(&stream, 0);
+
+                buf_put(&stream, pay + tp, plen);
+                tp += plen;
+                para++;
+            }
+
+            if(tp != len) goto done; /* trailing bytes that form no paragraph */
+        }
+        /* Unknown tags are skipped, so later versions extend without breaking this reader. */
+
+        p += len;
+    }
+
+    if(stream.failed) goto done;
+
+    if(!stream.buf)
+    {
+        stream.buf = malloc(1);
+        if(!stream.buf) goto done;
+    }
+
+    wt_doc_set_bytes(d, stream.buf, stream.len, path);
+    stream.buf = NULL; /* ownership moved to the document */
+    ok = true;
+
+done:
+    if(f) fclose(f);
+
+    free(data);
+    buf_free(&stream);
+    return ok;
+}

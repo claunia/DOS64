@@ -94,6 +94,8 @@ BEGIN
 60 "Drag > or < to set Left or Right margin." ; WT_STR_TABS_HINT2
 61 "&Cancel" ; WT_STR_BTN_CANCEL
 62 "Enter a number from 0 to 255." ; WT_STR_BAD_NUMBER
+63 "Save as" ; WT_STR_SAVE_TITLE
+64 "Cannot save the file." ; WT_STR_CANNOT_SAVE
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
