@@ -20,14 +20,17 @@
 # .APP after PAINT's pattern. The PE subsystem is 5341h ("SA"), which COMMAND.COM does not run:
 # SAPPHIRE.EXE loads it with DOS64_SYS_LOAD_MODULE. The standard crt1.o is left out (-nostartfiles);
 # sapcrt1.cpp calls app_main(api) instead. An additional program, staged in \APPS\WRITE with its own
-# package (D247), not in the base system.
+# package (D247), not in the base system. PAINT's picture codec (apps/paint/img.c, pure logic) is
+# compiled in for Insert Graphics... (D515); picimport.c reaches its header by a relative include, so
+# PAINT's own headers stay off this target's include path.
 
 cmake_minimum_required(VERSION 3.25)
 project(write LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(write main.c doc.c fmt.c import.c swd.c strings.c
+add_executable(write main.c doc.c fmt.c import.c picimport.c swd.c strings.c
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../paint/img.c"
                     "${sdk}/libdos64/dos64.c"
                     "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")
 target_include_directories(write PRIVATE "${sdk}/sapphire" "${sdk}/sapphire/include"

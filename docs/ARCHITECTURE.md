@@ -15222,3 +15222,33 @@ continuation flags, mid-paragraph breaks, the splice cases, the line-height cach
 round trip) and in the DOS64 VM (PIC.SWD with a python-built 32x48 picture: rendered between its
 paragraphs, the graphics-off dither with the note, the toggle back, F2 save and reopen
 persisting the picture).
+
+### D515: Sapphire Write's Insert Graphics... — the file selector and the .IMG, .BMP and .GEM wrapper importers
+
+2026-12-30. The command half of the roadmap's Insert Text.../Insert Graphics... item, which the
+D514 rendering half left unwired. File > Insert Graphics... opens the host's file selector under
+the new "Insert Graphics" title (string id 71) listing every file; the extension decides the
+reader, case-insensitively. The codecs are PAINT's apps/paint/img.c compiled into WRITE.APP — pure
+logic, no Sapphire calls — and the new picimport.c, also pure logic, reaches img.h by a relative
+include so PAINT's own headers (strings.h among them) stay off WRITE's include path. A .IMG decodes
+through pt_img_decode (mono or four-plane), a .BMP through pt_bmp_decode, and a .GEM parses as GEM
+Paint's bitmap wrapper: exactly one drawing record, the bitmap-image escape (command 5, subcommand
+23), whose integers name the accompanying .IMG one character per word; the sibling is resolved in
+the wrapper's own directory and decoded, so a picture saved by GEM Paint drops in as the pair its
+own save wrote. A vector .GEM — another command or subcommand, GEM Write's own tutorial
+GEMLOGO.GEM among them — is refused with the cannot-open alert: vector rendering is out of scope,
+as recorded in D514. Every source flattens to the store's 1-bit rows at import: a mono picture's
+ink is its non-white pixels, a colour one's the pixels whose ink luminance (the sixteen GEM VDI
+inks as RGB, PAINT's measured table repeated as data) falls below the middle. On success the
+selection clears as Insert Text... does, the picture joins the store under the next free id with
+the picked file's path as its source (a wrapper's source is the .GEM, so the graphics-off note
+reads "..GEM,<N>,C:\...\TIGER.GEM" as the original's line does), and wt_doc_insert_picture
+splices the anchor at the cursor. Verified natively (test_picimport: mono and colour .IMG through
+PAINT's own encoder, a .BMP round trip, a built wrapper resolving its sibling, and a vector .GEM,
+an unknown extension, a missing file, a truncated .IMG and a wrapper with a missing sibling all
+refused; plus the real GEM Paint 2.01 sample pictures from the original's distribution disk —
+DANCER, HOUSE, TIGER and SHORTCUT in .IMG and their .GEM wrappers — all loading) and in the DOS64
+VM (TIGER.GEM inserted and rendering the tiger, TIGER.BMP inserted as a second picture under its
+own id, the graphics-off dither with the ..GEM,08,C:\DOCUMENT\TIGER.GEM note, F2 save, New and
+Open reloading the picture from the IMGS chunk, and INS.DOC refused with the alert leaving the
+document untouched).
