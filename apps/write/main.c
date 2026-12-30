@@ -28,9 +28,10 @@
  * byte-compatible through File > Open (the host's file selector, wired early so reading can be
  * tried; the full file-command set comes with its own increment), typing, Enter inserting the
  * 0x14 paragraph-end symbol with its CR-LF, and the cursor moving over the text's cells without
- * landing on the zero-width attribute symbols, as the original's does. The display is monospaced
- * over the default font's cells, as the original's is over its own font's; the TrueType proportional
- * type comes with its own increment.
+ * landing on the zero-width attribute symbols, as the original's does. The display is set in
+ * Sapphire's TrueType proportional font (ARIMO.TTF from C:\DOS64\SAPPHIRE\FONTS) at the
+ * document's size, its width measured per character as the original's own proportional width table
+ * does — a departure from the original, which is monospaced only.
  *
  * The third increment adds the text attributes: bold, italic and underline as the original's inline
  * toggle symbols (0x12, 0x1D, 0x1F), applied to a selection — dragged, marked with F5 and F6, or
@@ -287,6 +288,7 @@ static sap_window *doc_win;
 static sap_rect    doc_wr;
 static sap_surface *the_screen;
 static sap_font   *doc_font;           /* the document's typeface; NULL: the default font */
+static int         doc_size = 16;      /* the document's type size in pixels */
 static int         advance_table[256]; /* each byte's display width in the document's font */
 static int         grid_w = 8;         /* the symbols-mode cell and the far-left strip's width */
 static int         line_h = 16;        /* the document font's line height */
@@ -470,7 +472,7 @@ static void draw_cell_char(sap_handle *h, uint8_t b, unsigned state, int x, int 
     if(state & WT_ATTR_ITALIC)    attr.effects |= SAP_TEXT_ITALIC;
     if(state & WT_ATTR_UNDERLINE) attr.effects |= SAP_TEXT_UNDERLINED;
 
-    sap_draw_text_ex(h, the_screen, NULL, x, y, utf8, n, theme->text, (sap_colour){0, 0, 0, 0},
+    sap_draw_text_ex(h, the_screen, doc_font, x, y, utf8, n, theme->text, (sap_colour){0, 0, 0, 0},
                      attr.effects ? &attr : NULL);
 }
 
@@ -1105,8 +1107,10 @@ int app_main(const sap_host_api *api)
 
     the_screen = sap_draw_screen(h);
 
-    /* The document's per-character advances over the default font for now (the proportional
-     *  TrueType type comes with its own increment). */
+    /* The document's typeface: Sapphire's own TrueType proportional font at the document's size,
+     * the default font when it cannot be loaded. */
+    doc_font = sap_font_load(h, "ARIMO.TTF", doc_size);
+
     rebuild_advances(h);
 
     wt_doc_init(&doc);
