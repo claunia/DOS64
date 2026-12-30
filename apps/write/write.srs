@@ -171,3 +171,21 @@ BEGIN
     BUTTON 289,152,72,22,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 369,152,72,22,"&OK",1,SELECTABLE|EXIT
 END
+
+; The Go To dialog (Search > Go To..., Ctrl+F7, D509): the Go To Page and Go To Line fields, both
+; empty on each open as the original's are, with OK and Cancel — Enter takes OK, as the original's
+; does. Exactly one field is enabled, matching the pagination mode as the original greys the
+; other: main.c disables the other field and its label before running the dialog, which also keeps
+; it out of the focus cycle, so the enabled field takes the initial focus. The children keep the
+; host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(150) = 135, so the fields end at 440 and the button row at 134.
+DIALOG 103
+BEGIN
+    BOX 0,0,460,150,""
+    TEXT 16,16,0,16,"Go To Page:"
+    FIELD 130,12,310,20,4,SELECTABLE
+    TEXT 16,42,0,16,"Go To Line:"
+    FIELD 130,38,310,20,4,SELECTABLE
+    BUTTON 289,112,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,112,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END

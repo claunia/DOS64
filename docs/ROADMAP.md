@@ -2869,8 +2869,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             ..page embedded command (D505)
       - [x] The embedded commands, stored as plain text with ".." in columns 1 and 2 and interpreted at display
             time as the original does: ..page, ..HEAD, ..FOOT and comment lines (D506)
-      - [ ] Search: Find, Replace with its "Replace all?" option and F10 stop, Find Next and Replace Next, Go To
-            page and line, and the original's "Unable to Find" alert
+      - [x] Search: Find, Replace with its "Replace all?" option and F10 stop, Find Next and Replace Next, Go To
+            page and line, and the original's "Unable to Find" alert (D507, D508, D509)
       - [ ] The editing commands: Insert Line, Center Line, Delete Line, delete word and rest of line, and Move,
             Copy and Delete of a selection with the original's click-the-destination model
       - [ ] Insert Text... and Insert Graphics... embedding pictures in the text as the format's picture
