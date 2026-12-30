@@ -344,6 +344,9 @@ static bool graphics_on     = true;
 static bool autoreformat_on = false;
 static bool insert_mode_on  = false;
 static bool ruler_on        = false;
+static int  left_margin     = 0;  /* the left margin, in pixels from the text area's left edge */
+static int  right_margin    = -1; /* the right margin; -1: follow the text area's width */
+static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one */
 
 static sap_rect content_rect(sap_handle *h)
 {
@@ -384,6 +387,31 @@ static sap_rect text_area(sap_handle *h)
     sap_rect area    = {content.x + 8, content.y + 4 + ruler, content.w - 16,
                         content.h - status_height(h) - 4 - ruler};
     return area;
+}
+
+/** The effective right margin: the set one clamped to the text area, or the area's width. */
+static int eff_right_margin(sap_handle *h)
+{
+    sap_rect area = text_area(h);
+    int      r    = right_margin >= 0 ? right_margin : area.w;
+
+    if(r > area.w) r = area.w;
+    return r;
+}
+
+/** The wrap width: between the margins. */
+static int wrap_width(sap_handle *h)
+{
+    return eff_right_margin(h) - left_margin;
+}
+
+/** The y of the ruler's symbols row, where the margin marks and tab stops live. */
+static int ruler_symbols_y(sap_handle *h)
+{
+    sap_rect area = text_area(h);
+    int     hgt = 16;
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &hgt);
+    return area.y - ruler_height(h) + 1 + hgt + 6;
 }
 
 static int visible_rows(sap_handle *h)
@@ -650,7 +678,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, y, area.w + 8, line_h}, theme->paper);
 
     unsigned state = wt_attr_state_at(&doc, ln.start);
-    int      x     = area.x;
+    int      x     = area.x + left_margin;
 
     for(size_t p = ln.start; p < ln.end; p++)
     {
@@ -692,8 +720,8 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
             if(a < b)
             {
-                int x0 = area.x + wt_doc_col_of(&doc, &ln, a);
-                int x1 = area.x + wt_doc_col_of(&doc, &ln, b);
+                int x0 = area.x + left_margin + wt_doc_col_of(&doc, &ln, a);
+                int x1 = area.x + left_margin + wt_doc_col_of(&doc, &ln, b);
 
                 if(x1 > x0)
                     sap_draw_invert(h, the_screen, (sap_rect){x0, y, x1 - x0, line_h});
@@ -705,7 +733,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     {
         int ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
 
-        sap_draw_fill(h, the_screen, (sap_rect){area.x + ccol, y, 2, line_h}, theme->text);
+        sap_draw_fill(h, the_screen, (sap_rect){area.x + left_margin + ccol, y, 2, line_h}, theme->text);
     }
 }
 
@@ -745,7 +773,7 @@ static void draw_ruler(sap_handle *h, const sap_theme *theme)
     int top       = area.y - ruler_height(h);
     int digits_y  = top + 1;
     int ticks_y   = digits_y + hgt;
-    int symbols_y = ticks_y + 6;
+    int symbols_y = ruler_symbols_y(h);
 
     sap_draw_fill(h, the_screen, (sap_rect){content.x, top, content.w, 1}, theme->text);
     sap_draw_fill(h, the_screen, (sap_rect){content.x, symbols_y + hgt, content.w, 1}, theme->text);
@@ -764,6 +792,12 @@ static void draw_ruler(sap_handle *h, const sap_theme *theme)
                           theme->text, (sap_colour){0, 0, 0, 0});
         }
     }
+
+    /* The margin marks: ">" at the left margin, "<" at the right one, dragged on this row. */
+    sap_draw_text(h, the_screen, NULL, area.x + left_margin - 4, symbols_y, ">", 1, theme->text,
+                  (sap_colour){0, 0, 0, 0});
+    sap_draw_text(h, the_screen, NULL, area.x + eff_right_margin(h) - 4, symbols_y, "<", 1,
+                  theme->text, (sap_colour){0, 0, 0, 0});
 }
 
 static void draw_doc(sap_handle *h)
@@ -1058,7 +1092,7 @@ static bool dispatch_command(sap_handle *h, int command)
         {
             int old_line = cursor_line();
 
-            wt_doc_reformat(&doc, text_area(h).w);
+            wt_doc_reformat(&doc, wrap_width(h));
             mark_full();
             cursor_moved(h, old_line);
             break;
@@ -1229,10 +1263,10 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     {
         if(autoreformat_on)
         {
-            wt_doc_reformat(&doc, text_area(h).w);
+            wt_doc_reformat(&doc, wrap_width(h));
             mark_full();
         }
-        else if(wt_doc_wrap_line(&doc, text_area(h).w)) mark_full();
+        else if(wt_doc_wrap_line(&doc, wrap_width(h))) mark_full();
     }
 
     /* A changed line count means lines below shifted: repair the whole text. */
@@ -1302,8 +1336,45 @@ int app_main(const sap_host_api *api)
                 bool in_rows = e.y >= area.y && e.y < area.y + rows * line_h;
                 bool in_text = in_window && in_rows && e.x >= area.x - grid_w;
                 bool in_strip = in_window && in_rows && e.x >= content.x && e.x < area.x;
+                bool in_band = in_window && ruler_on && e.y >= area.y - ruler_height(h) && e.y < area.y;
+                bool in_marks = in_band && e.y >= ruler_symbols_y(h);
 
-                if(down && !mouse_down && !doc.symbols)
+                if(down && !mouse_down && in_marks)
+                {
+                    /* Pressing a margin mark starts its drag. */
+                    int x = e.x - area.x;
+
+                    if(x >= left_margin - 8 && x <= left_margin + 8) drag_margin = 1;
+                    else if(x >= eff_right_margin(h) - 8 && x <= eff_right_margin(h) + 8) drag_margin = 2;
+                }
+                else if(drag_margin && down)
+                {
+                    /* Dragging a margin mark sets the margin; the paragraphs re-wrap on F8, as the
+                     * original's tutorial documents. */
+                    int x = e.x - area.x;
+                    int r = eff_right_margin(h);
+
+                    if(drag_margin == 1)
+                    {
+                        if(x < 0) x = 0;
+                        if(x > r - 20) x = r - 20;
+                        left_margin = x;
+                    }
+                    else
+                    {
+                        if(x < left_margin + 20) x = left_margin + 20;
+                        if(x > area.w) x = area.w;
+                        right_margin = x;
+                    }
+
+                    mark_full();
+                }
+                else if(drag_margin)
+                {
+                    drag_margin = 0;
+                    mark_full();
+                }
+                else if(down && !mouse_down && !doc.symbols)
                 {
                     if(in_strip)
                     {
@@ -1317,7 +1388,7 @@ int app_main(const sap_host_api *api)
                     else if(in_text)
                     {
                         int idx = doc.top + (e.y - area.y) / line_h;
-                        int x   = e.x - area.x;
+                        int x   = e.x - area.x - left_margin;
 
                         if(x < 0) x = 0;
 
@@ -1356,7 +1427,7 @@ int app_main(const sap_host_api *api)
                     else if(drag_sel && in_window)
                     {
                         int idx = doc.top + (e.y - area.y) / line_h;
-                        int x   = e.x - area.x;
+                        int x   = e.x - area.x - left_margin;
 
                         if(idx < 0) idx = 0;
                         if(x < 0) x = 0;
@@ -1380,7 +1451,7 @@ int app_main(const sap_host_api *api)
                 {
                     /* Symbols mode: the cursor moves, selection stays disabled. */
                     int idx = doc.top + (e.y - area.y) / line_h;
-                    int x   = e.x - area.x;
+                    int x   = e.x - area.x - left_margin;
 
                     if(x < 0) x = 0;
 
