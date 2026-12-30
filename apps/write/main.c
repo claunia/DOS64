@@ -990,6 +990,16 @@ static bool dispatch_command(sap_handle *h, int command)
             sync_scrollbar(h);
             break;
 
+        case WT_CMD_REFORMAT:
+        {
+            int old_line = cursor_line();
+
+            wt_doc_reformat(&doc, text_area(h).w);
+            mark_full();
+            cursor_moved(h, old_line);
+            break;
+        }
+
         case WT_CMD_SIZE_10: set_doc_size(h, 10); break;
         case WT_CMD_SIZE_12: set_doc_size(h, 12); break;
         case WT_CMD_SIZE_14: set_doc_size(h, 14); break;
@@ -1037,7 +1047,7 @@ static int key_command(uint16_t key)
         case WT_KEY_CTRL_F1: return WT_CMD_FORMAT;
         case WT_KEY_F1:      return WT_CMD_SHORTCUTS;
         case WT_KEY_CTRL_F3: return WT_CMD_SYMBOLS;
-        /* F8 (reformat the paragraph) comes with the word wrap increment. */
+        case WT_KEY_F8:      return WT_CMD_REFORMAT;
         default:             return 0;
     }
 }
