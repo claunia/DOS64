@@ -15044,3 +15044,20 @@ line alone with pagination off as the original does. New and companion-less docu
 the template's content, its tab pattern included (columns 5, 15, ... 65 and 81, 91, ... 241, the
 stop at column 75 missing as the original's file has it). The Set Tabs & Margins panel and the
 Page Format dialog come with the next parts of the increment.
+
+### D502: Sapphire Write's Set Tabs & Margins panel is a second window of its own
+
+2026-12-30. The .FMT increment, second part. The original's Set Tabs & Margins dialog (F9) is
+modeless — the ruler shows while it is open and stays live behind it, its margin marks dragged and
+its tab stops clicked on the document window — and the SDK has no modeless dialog API
+(sap_dialog_run is modal only), so the panel is a second sap_window of the app's own, drawn and
+hit-tested in main.c: the original's two instruction lines and its OK and Cancel buttons, the
+project's right-aligned 72x22 pair with a focus frame under the pointer. The host draws on one
+screen surface clipped to each window's content area, so the document's own redraws (the cursor's
+blink among them) paint over the panel where they overlap: the panel is redrawn after every
+document draw and on the host's redraw events, and re-tops itself when the document window is
+raised. The frame opens below the ruler band — the band's bottom is the text area's top — so the
+whole band stays clickable, and closing the panel (OK, Cancel, Escape, Enter or the frame's close
+box) gives the ruler its earlier visibility back, as the original's dialog did. Both buttons close
+the panel: the edits are made live on the ruler, as the original's tutorial documents, so there is
+nothing to confirm or revert.

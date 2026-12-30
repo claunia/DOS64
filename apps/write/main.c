@@ -58,6 +58,8 @@
  * at the cursor. The .FMT increment reads the document's companion on Open (D501): the ruler
  * line's marks set the margins and the tab stops, the header's fields the page format, and a
  * document without a companion — like a new one — starts from the WRITE.FMT template's defaults.
+ * The increment's next parts add the Set Tabs & Margins panel on F9, a second window of the app's
+ * own while the SDK has no modeless dialog (D502), and the Page Format dialog on Ctrl+F1.
  */
 
 #include "write.h"
@@ -362,6 +364,15 @@ static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one
 /** The document's page format, from its .FMT companion or the defaults (D501); the Page Format
  * dialog edits it. */
 static wt_page_format page_format;
+
+/* The Set Tabs & Margins panel (F9): the original's modeless dialog, which the SDK has no API
+ * for — sap_dialog_run is modal only — so it is a second window of the app's own, drawn and
+ * hit-tested here (D502). */
+static sap_window *tabs_win;
+static sap_rect    tabs_wr;
+static bool        tabs_ruler_was;                  /* the ruler's visibility before the panel */
+static sap_rect    tabs_ok_btn, tabs_cancel_btn;    /* the buttons, in screen coordinates */
+static int         tabs_hot;                        /* 1: OK under the pointer, 2: Cancel, 0: none */
 
 /* The tab stops, in pixels from the text area's left edge, snapped to the tenth-inch graduation:
  * the ones the document's .FMT companion or the defaults give (D501), plus the ones clicked in.
@@ -1079,6 +1090,179 @@ static void note_dir(const char *path)
     last_dir[n] = '\0';
 }
 
+/* ----- The Set Tabs & Margins panel. The ruler shows while it is open and stays live behind
+ * it — its margin marks dragged and its tab stops clicked on the document window, as the original
+ * works — and closing the panel gives the ruler its earlier visibility back (D502). */
+
+/** The panel's content rectangle, in screen coordinates, as content_rect() is for the document. */
+static sap_rect tabs_content(sap_handle *h)
+{
+    sap_rect c = sap_window_content(h, tabs_win);
+
+    return (sap_rect){tabs_wr.x + c.x, tabs_wr.y + c.y, c.w, c.h};
+}
+
+/** Whether the point is inside the rectangle. */
+static bool point_in(sap_rect r, int x, int y)
+{
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+/** Places the panel's buttons from its content rectangle: the project's pair, Cancel and OK,
+ *  right-aligned, 72x22 each, with an 8-pixel gap and 8 pixels from the bottom. */
+static void tabs_layout(sap_handle *h)
+{
+    sap_rect content = tabs_content(h);
+
+    tabs_ok_btn     = (sap_rect){content.x + content.w - 12 - 72, content.y + content.h - 8 - 22, 72, 22};
+    tabs_cancel_btn = (sap_rect){tabs_ok_btn.x - 8 - 72, tabs_ok_btn.y, 72, 22};
+}
+
+/** One of the panel's push buttons, in the project's 3D look: the face filled, a dark frame, the
+ *  highlight above and left, the shadow below and right, the label centered without its mnemonic
+ *  mark, and a focus frame inside while the pointer is on it. */
+static void draw_panel_button(sap_handle *h, const sap_theme *theme, sap_rect r, const char *label, bool hot)
+{
+    char text[32];
+    int  n = 0;
+
+    for(const char *p = label; *p && n < (int)sizeof(text) - 1; p++)
+    {
+        if(*p == '&' && p[1] == '&') p++; /* && is a literal & */
+        else if(*p == '&') continue;      /* the mnemonic mark itself is not drawn */
+        text[n++] = *p;
+    }
+    text[n] = 0;
+
+    sap_draw_fill(h, the_screen, r, theme->face_bg);
+    sap_draw_frame(h, the_screen, r, 1, theme->text);
+    sap_draw_hline(h, the_screen, r.x + 1, r.y + 1, r.w - 2, theme->highlight);
+    sap_draw_vline(h, the_screen, r.x + 1, r.y + 1, r.h - 2, theme->highlight);
+    sap_draw_hline(h, the_screen, r.x + 1, r.y + r.h - 2, r.w - 2, theme->shadow);
+    sap_draw_vline(h, the_screen, r.x + r.w - 2, r.y + 1, r.h - 2, theme->shadow);
+
+    int w = 0, hgt = 16;
+    sap_draw_text_measure(h, NULL, text, n, &w, &hgt);
+
+    sap_draw_text(h, the_screen, NULL, r.x + (r.w - w) / 2, r.y + (r.h - hgt) / 2, text, n, theme->text,
+                  (sap_colour){0, 0, 0, 0});
+
+    if(hot) sap_draw_frame(h, the_screen, (sap_rect){r.x + 3, r.y + 3, r.w - 6, r.h - 6}, 1, theme->text);
+}
+
+/** Draws the panel: the original's two instruction lines and its buttons. */
+static void draw_tabs_panel(sap_handle *h)
+{
+    if(!tabs_win) return;
+
+    const sap_theme *theme   = sap_theme_get(h);
+    sap_rect         content = tabs_content(h);
+    int              hgt     = 16;
+
+    sap_draw_text_measure(h, NULL, "", 0, NULL, &hgt);
+
+    sap_draw_set_window(h, tabs_win);
+
+    sap_draw_fill(h, the_screen, content, theme->paper);
+
+    sap_draw_text(h, the_screen, NULL, content.x + 12, content.y + 8, WT_STR(WT_STR_TABS_HINT1),
+                  strlen(WT_STR(WT_STR_TABS_HINT1)), theme->text, (sap_colour){0, 0, 0, 0});
+    sap_draw_text(h, the_screen, NULL, content.x + 12, content.y + 8 + hgt + 4, WT_STR(WT_STR_TABS_HINT2),
+                  strlen(WT_STR(WT_STR_TABS_HINT2)), theme->text, (sap_colour){0, 0, 0, 0});
+
+    draw_panel_button(h, theme, tabs_ok_btn, WT_STR(WT_STR_BTN_OK), tabs_hot == 1);
+    draw_panel_button(h, theme, tabs_cancel_btn, WT_STR(WT_STR_BTN_CANCEL), tabs_hot == 2);
+
+    sap_draw_flush(h, content);
+}
+
+/** Opens the panel (F9, Page > Set Tabs & Margins): shows the ruler and puts the panel below the
+ *  ruler band, so the band stays clickable. */
+static void tabs_panel_open(sap_handle *h)
+{
+    if(tabs_win)
+    {
+        sap_window_top(h, tabs_win);
+        return;
+    }
+
+    tabs_ruler_was = ruler_on;
+    ruler_on       = true;
+    sync_toggle_texts();
+    mark_full();
+    sync_scrollbar(h);
+
+    int w1 = 0, w2 = 0, hgt = 16;
+
+    sap_draw_text_measure(h, NULL, WT_STR(WT_STR_TABS_HINT1), strlen(WT_STR(WT_STR_TABS_HINT1)), &w1, &hgt);
+    sap_draw_text_measure(h, NULL, WT_STR(WT_STR_TABS_HINT2), strlen(WT_STR(WT_STR_TABS_HINT2)), &w2, &hgt);
+
+    int cw = (w1 > w2 ? w1 : w2) + 24;
+    int ch = 2 * hgt + 52;
+
+    if(cw < 176) cw = 176; /* the buttons' row: 72 + 8 + 72 and the margins */
+
+    /* Created generous, then fitted: the frame's overhead is what the content rectangle loses.
+     * The frame goes below the ruler band — the band's bottom is the text area's top — so the
+     * whole band stays clickable while the panel is open, centered on the document. */
+    sap_rect dc   = content_rect(h);
+    sap_rect area = text_area(h);
+
+    tabs_wr  = (sap_rect){dc.x, area.y, cw + 48, ch + 48};
+    tabs_win = sap_window_create(h, tabs_wr, WT_STR(WT_STR_TABS_TITLE));
+
+    if(!tabs_win)
+    {
+        ruler_on = tabs_ruler_was;
+        sync_toggle_texts();
+        mark_full();
+        sync_scrollbar(h);
+        return;
+    }
+
+    sap_rect c  = sap_window_content(h, tabs_win);
+    int      ox = tabs_wr.w - c.w, oy = tabs_wr.h - c.h;
+
+    sap_window_size(h, tabs_win, cw + ox, ch + oy);
+    c = sap_window_content(h, tabs_win);
+
+    tabs_wr.w = cw + ox;
+    tabs_wr.h = ch + oy;
+
+    int px = area.x + (area.w - cw) / 2 - c.x;
+    int py = area.y + 6;
+
+    if(px < dc.x) px = dc.x;
+    if(px + tabs_wr.w > dc.x + dc.w) px = dc.x + dc.w - tabs_wr.w;
+    if(py + tabs_wr.h > dc.y + dc.h) py = dc.y + dc.h - tabs_wr.h;
+    if(py < dc.y) py = dc.y;
+
+    tabs_wr.x = px;
+    tabs_wr.y = py;
+    sap_window_move(h, tabs_win, px, py);
+    sap_window_show(h, tabs_win, true);
+    sap_window_top(h, tabs_win);
+
+    tabs_layout(h);
+    tabs_hot = 0;
+    draw_tabs_panel(h);
+}
+
+/** Closes the panel, giving the ruler its earlier visibility back. Both of its buttons close it:
+ *  the edits are made live on the ruler, as the original's tutorial documents, so there is
+ *  nothing to confirm or revert. */
+static void tabs_panel_close(sap_handle *h)
+{
+    if(!tabs_win) return;
+
+    sap_window_destroy(h, tabs_win);
+    tabs_win = NULL;
+    ruler_on = tabs_ruler_was;
+    sync_toggle_texts();
+    mark_full();
+    sync_scrollbar(h);
+}
+
 /** Runs a command; returns false when the program must end. */
 static bool dispatch_command(sap_handle *h, int command)
 {
@@ -1089,6 +1273,7 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_INFO: sap_dialog_alert(h, SAP_ICON_NOTE, WT_STR(WT_STR_ABOUT), WT_STR(WT_STR_BTN_OK), 0); break;
 
         case WT_CMD_NEW:
+            if(tabs_win) tabs_panel_close(h);
             wt_doc_clear(&doc);
             load_format(NULL);
             sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
@@ -1111,6 +1296,7 @@ static bool dispatch_command(sap_handle *h, int command)
             }
 
             note_dir(path);
+            if(tabs_win) tabs_panel_close(h);
             load_format(path);
             sap_window_set_title(h, doc_win, doc.path);
             mark_full();
@@ -1139,6 +1325,8 @@ static bool dispatch_command(sap_handle *h, int command)
             mark_full();
             sync_scrollbar(h);
             break;
+
+        case WT_CMD_TABS_MARGINS: tabs_panel_open(h); break;
 
         case WT_CMD_NORMAL:
             wt_doc_attr_normal(&doc);
@@ -1439,6 +1627,11 @@ int app_main(const sap_host_api *api)
     {
         draw_doc(h);
 
+        /* The host draws on one screen surface, clipped to each window's content area, so the
+         * document's own redraws paint over the panel where they overlap: the panel is drawn
+         * after every document draw, and on the host's redraw events for it (D502). */
+        if(tabs_win) draw_tabs_panel(h);
+
         sap_event e;
         sap_event_wait(h, &e, 100);
 
@@ -1446,7 +1639,14 @@ int app_main(const sap_host_api *api)
         {
             case SAP_EVENT_MENU: running = dispatch_command(h, e.command); break;
 
-            case SAP_EVENT_KEY: running = handle_key(h, &e); break;
+            case SAP_EVENT_KEY:
+                if(tabs_win && (e.key == WT_KEY_ESC || e.key == 0x1C0D || e.key == 0xE00D))
+                {
+                    tabs_panel_close(h);
+                    break;
+                }
+                running = handle_key(h, &e);
+                break;
 
             case SAP_EVENT_TIMER:
                 if(e.timer_id == WT_TIMER_BLINK)
@@ -1459,6 +1659,31 @@ int app_main(const sap_host_api *api)
             case SAP_EVENT_MOUSE:
             {
                 bool down = (e.buttons & SAP_MOUSE_LEFT) != 0;
+
+                /* The panel's own clicks: its buttons close it, and nothing else on it reaches
+                 * the document. */
+                if(tabs_win && e.window == tabs_win)
+                {
+                    int hot = point_in(tabs_ok_btn, e.x, e.y) ? 1 : point_in(tabs_cancel_btn, e.x, e.y) ? 2 : 0;
+
+                    if(hot != tabs_hot)
+                    {
+                        tabs_hot = hot;
+                        draw_tabs_panel(h);
+                    }
+
+                    if(down && !mouse_down && hot) tabs_panel_close(h);
+
+                    mouse_down = down;
+                    break;
+                }
+
+                if(tabs_win && tabs_hot)
+                {
+                    tabs_hot = 0;
+                    draw_tabs_panel(h);
+                }
+
                 sap_rect area = text_area(h);
                 sap_rect content = content_rect(h);
                 int rows = visible_rows(h);
@@ -1648,16 +1873,25 @@ int app_main(const sap_host_api *api)
                     mark_full();
                     sync_scrollbar(h);
                 }
+                else if(e.window == tabs_win && e.rect.w > 0 && e.rect.h > 0)
+                {
+                    tabs_wr = e.rect;
+                    tabs_layout(h);
+                    draw_tabs_panel(h);
+                }
                 break;
 
             case SAP_EVENT_REDRAW:
             case SAP_EVENT_TOPPED:
                 if(!e.window || e.window == doc_win) mark_full();
+                if(e.window == tabs_win) draw_tabs_panel(h);
+                else if(e.window == doc_win && tabs_win) sap_window_top(h, tabs_win);
                 break;
 
             case SAP_EVENT_CLOSED:
                 /* The one document window closing ends the program, as GEM Write's quitting does. */
                 if(e.window == doc_win) running = false;
+                else if(e.window == tabs_win) tabs_panel_close(h);
                 break;
 
             default: break;

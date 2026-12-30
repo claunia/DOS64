@@ -88,4 +88,8 @@ BEGIN
 55 "Size 20" ; WT_STR_MENU_SIZE_20
 56 "Size 24" ; WT_STR_MENU_SIZE_24
 57 "Line %d" ; WT_STR_STATUS_LINE
+58 "Tabs & Margins" ; WT_STR_TABS_TITLE
+59 "Click in column to set or clear a tab." ; WT_STR_TABS_HINT1
+60 "Drag > or < to set Left or Right margin." ; WT_STR_TABS_HINT2
+61 "&Cancel" ; WT_STR_BTN_CANCEL
 END

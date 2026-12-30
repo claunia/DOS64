@@ -96,6 +96,10 @@ extern "C"
         WT_STR_MENU_SIZE_20 = 55,
         WT_STR_MENU_SIZE_24 = 56,
         WT_STR_STATUS_LINE = 57,
+        WT_STR_TABS_TITLE = 58,
+        WT_STR_TABS_HINT1 = 59,
+        WT_STR_TABS_HINT2 = 60,
+        WT_STR_BTN_CANCEL = 61,
         WT_STR_COUNT
     };
 
