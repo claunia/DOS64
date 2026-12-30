@@ -832,6 +832,23 @@ void wt_doc_delete(wt_doc *d)
     wt_normalize(d);
 }
 
+bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, size_t n)
+{
+    if(start > d->len) start = d->len;
+    if(end > d->len) end = d->len;
+    if(end < start) end = start;
+
+    if(!wt_doc_reserve(d, d->len - (end - start) + n)) return false;
+
+    memmove(d->buf + start + n, d->buf + end, d->len - end);
+    memcpy(d->buf + start, bytes, n);
+    d->len    = d->len - (end - start) + n;
+    d->cursor = start + n;
+
+    d->layout_dirty = true;
+    return true;
+}
+
 /* ----- The attribute state and its rewriting. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)

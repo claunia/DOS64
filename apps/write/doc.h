@@ -197,6 +197,11 @@ extern "C"
      *  cluster at the cursor. */
     void wt_doc_delete(wt_doc *d);
 
+    /** Replaces the byte range start..end with the given bytes — a Replace Next or Replace All
+     *  step (D508) — the cursor left past the replacement, as wt_doc_insert leaves it past
+     *  inserted bytes. Marks the layout dirty. Returns false when out of memory. */
+    bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, size_t n);
+
     /* ----- The text attributes. The state governing a character is its paragraph's explicit
      *  markers applied from the paragraph's start, where the state is zero. */
 
