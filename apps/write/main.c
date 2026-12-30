@@ -135,7 +135,10 @@ typedef struct
 
 #define WT_ITEMS(a) (int)(sizeof(a) / sizeof((a)[0]))
 
-/* The original's shortcut keys, as the BIOS key words DOS64 gives them. */
+/* The original's shortcut keys, as the BIOS key words DOS64 gives them. The original's Alt+F4 and
+ * Alt+F5 cannot reach the application: the host's window controls (D402) intercept them, and DOS64's
+ * key words give Alt precedence over Ctrl (lib/kbd's function_key), so a Ctrl+Alt variant is the same
+ * word. They are rebound to Shift+F4 and Shift+F5, which the host does not intercept (D512). */
 #define WT_KEY_F1        0x3B00
 #define WT_KEY_F2        0x3C00
 #define WT_KEY_F4        0x3E00
@@ -145,6 +148,8 @@ typedef struct
 #define WT_KEY_F8        0x4200
 #define WT_KEY_F9        0x4300
 #define WT_KEY_ESC       0x011B
+#define WT_KEY_SHIFT_F4  0x5700
+#define WT_KEY_SHIFT_F5  0x5800
 #define WT_KEY_SHIFT_F7  0x5A00
 #define WT_KEY_SHIFT_F9  0x5C00
 #define WT_KEY_SHIFT_F10 0x5D00
@@ -154,8 +159,6 @@ typedef struct
 #define WT_KEY_CTRL_F7   0x6400
 #define WT_KEY_ALT_F2    0x6900
 #define WT_KEY_ALT_F3    0x6A00
-#define WT_KEY_ALT_F4    0x6B00
-#define WT_KEY_ALT_F5    0x6C00
 #define WT_KEY_ALT_F6    0x6D00
 #define WT_KEY_ALT_F7    0x6E00
 #define WT_KEY_ALT_F8    0x6F00
@@ -184,7 +187,7 @@ static const wt_item_def edit_items[] = {
     {WT_STR_MENU_CENTER_LINE, WT_CMD_CENTER_LINE, 0, WT_KEY_ALT_F9},
     {WT_STR_MENU_DELETE_LINE, WT_CMD_DELETE_LINE, 0, WT_KEY_CTRL_F4},
     {0, 0, 0, 0},
-    {WT_STR_MENU_MOVE, WT_CMD_MOVE, SAP_OBJ_STATE_DISABLED, WT_KEY_ALT_F5},
+    {WT_STR_MENU_MOVE, WT_CMD_MOVE, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F5},
     {WT_STR_MENU_COPY, WT_CMD_COPY, SAP_OBJ_STATE_DISABLED, WT_KEY_ALT_F6},
     {0, 0, 0, 0},
     {WT_STR_MENU_DELETE, WT_CMD_DELETE, SAP_OBJ_STATE_DISABLED, WT_KEY_ALT_F8},
@@ -2348,7 +2351,7 @@ static int key_command(uint16_t key)
         case WT_KEY_ALT_F3:  return WT_CMD_INSERT_LINE;
         case WT_KEY_ALT_F9:  return WT_CMD_CENTER_LINE;
         case WT_KEY_CTRL_F4: return WT_CMD_DELETE_LINE;
-        case WT_KEY_ALT_F5:  return WT_CMD_MOVE;
+        case WT_KEY_SHIFT_F5:  return WT_CMD_MOVE;
         case WT_KEY_ALT_F6:  return WT_CMD_COPY;
         case WT_KEY_ALT_F8:  return WT_CMD_DELETE;
         case WT_KEY_F7:      return WT_CMD_FIND_NEXT;
@@ -2420,7 +2423,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             sync_scrollbar(h);
             break;
 
-        case WT_KEY_ALT_F4: /* delete the remainder of the line */
+        case WT_KEY_SHIFT_F4: /* delete the remainder of the line */
             ensure_layout(h);
 
             if(doc.sel_anchor != WT_SEL_NONE)
