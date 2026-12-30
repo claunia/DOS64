@@ -15003,3 +15003,18 @@ even with Auto-Reformat off, and deletes never re-wrap on their own; what the Au
 changes exactly was not fully observed, so Sapphire Write gives it the natural meaning: on, a typed
 char reformats the whole paragraph; off, typing only splits the current line, with F8 the manual
 reformat either way.
+
+### D500: Sapphire Write's ruler is graduated at 100 DPI, with dragged margins and clicked tab stops
+
+2026-12-30. The ruler increment. The band above the text is graduated in tenths of an inch at 100
+DPI — a tick every 10 pixels, a taller mark every half inch, a digit every inch — so one pixel is
+exactly one 1/100-inch unit, the own format's unit (D494), and the graduation is font-independent
+(the original's ruler is graduated in its 8-pixel screen columns at 80 DPI). The margin marks ">"
+and "<" are dragged on the symbols row to set the left and right margins in pixels; the text
+indents by the left margin and wraps between the margins, and as the original's tutorial documents
+a margin change does not re-wrap by itself — F8 reformats. Tab stops show as diamonds on the
+symbols row, every inch by default as the original's every ten columns, clicked to add (snapped to
+the tenth-inch graduation) or removed (within 8 pixels of a stop); Tab inserts spaces up to the
+next stop, the .DOC format having no tab character; Shift+Tab sets a temporary left margin at the
+cursor, as the original's does. Margins and tab stops live in memory only until the .FMT increment
+stores them.

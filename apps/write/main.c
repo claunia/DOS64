@@ -49,6 +49,13 @@
  * 0x14 paragraph end (the original's own files prove it). Ctrl+F3 shows the symbols themselves as
  * marker glyphs, with selection disabled, as the original's status note has it. The original's F10
  * (de-select) belongs to the host's application menu (D418); Escape takes its place.
+ *
+ * The ruler increment adds the band above the text, graduated in tenths of an inch at 100 DPI so
+ * one pixel is one 1/100-inch unit (D500): the ">" and "<" margin marks dragged on the symbols row
+ * to set the margins (the text indents and wraps between them, F8 to re-wrap after a change, as
+ * the original's tutorial documents), diamond tab stops clicked to add or remove, every inch by
+ * default, Tab inserting spaces up to the next stop, and Shift+Tab setting a temporary left margin
+ * at the cursor. Margins and stops live in memory only until the .FMT increment.
  */
 
 #include "write.h"
@@ -347,6 +354,12 @@ static bool ruler_on        = false;
 static int  left_margin     = 0;  /* the left margin, in pixels from the text area's left edge */
 static int  right_margin    = -1; /* the right margin; -1: follow the text area's width */
 static int  drag_margin     = 0;  /* 1: dragging the left mark, 2: the right one */
+
+/* The tab stops, in pixels from the text area's left edge, snapped to the tenth-inch graduation;
+ * every inch by default, as the original's every ten columns. */
+#define WT_MAX_TAB_STOPS 64
+static int tab_stops[WT_MAX_TAB_STOPS];
+static int tab_count;
 
 static sap_rect content_rect(sap_handle *h)
 {
@@ -758,6 +771,16 @@ static void draw_status(sap_handle *h, const sap_theme *theme)
                   (sap_colour){0, 0, 0, 0});
 }
 
+/** A 7-pixel diamond centered at (cx, cy), the tab stop mark. */
+static void draw_diamond(sap_handle *h, int cx, int cy, sap_colour c)
+{
+    for(int r = 0; r < 7; r++)
+    {
+        int w = r < 3 ? 2 * r + 1 : 2 * (6 - r) + 1;
+        sap_draw_fill(h, the_screen, (sap_rect){cx - w / 2, cy - 3 + r, w, 1}, c);
+    }
+}
+
 /** Draws the ruler band above the text: the graduation between two full-width lines — a tick every
  *  tenth of an inch, a taller mark at each half inch, a digit at each inch. The symbols row (margin
  *  marks and tab stops) comes with its own increment. */
@@ -798,6 +821,11 @@ static void draw_ruler(sap_handle *h, const sap_theme *theme)
                   (sap_colour){0, 0, 0, 0});
     sap_draw_text(h, the_screen, NULL, area.x + eff_right_margin(h) - 4, symbols_y, "<", 1,
                   theme->text, (sap_colour){0, 0, 0, 0});
+
+    /* The tab stops, as diamonds centered on their position. */
+    for(int i = 0; i < tab_count; i++)
+        if(tab_stops[i] <= area.w)
+            draw_diamond(h, area.x + tab_stops[i], symbols_y + hgt / 2, theme->text);
 }
 
 static void draw_doc(sap_handle *h)
@@ -1217,6 +1245,58 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             break;
         }
 
+        case 0x0F09: /* Tab (BIOS word: scan 0x0F, ASCII 9): spaces up to the next tab stop */
+        {
+            wt_line ln;
+            int     space_w = advance_table[' '];
+            int     cur, next = -1;
+
+            if(space_w <= 0) space_w = 1;
+
+            wt_doc_line_of(&doc, doc.cursor, &ln);
+            cur = left_margin + wt_doc_col_of(&doc, &ln, doc.cursor);
+
+            for(int i = 0; i < tab_count; i++)
+                if(tab_stops[i] > cur && tab_stops[i] <= eff_right_margin(h)) { next = tab_stops[i]; break; }
+
+            int n = 1;
+
+            if(next >= 0) n = (next - cur + space_w - 1) / space_w;
+            if(n < 1) n = 1;
+            if(n > 64) n = 64;
+
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
+            {
+                uint8_t spaces[64];
+                memset(spaces, 0x20, (size_t)n);
+                wt_doc_insert(&doc, spaces, (size_t)n);
+            }
+
+            typed = true;
+            break;
+        }
+
+        case 0x0F00: /* Shift+Tab: a temporary left margin at the cursor */
+        {
+            wt_line ln;
+            int     x;
+
+            wt_doc_line_of(&doc, doc.cursor, &ln);
+            x = left_margin + wt_doc_col_of(&doc, &ln, doc.cursor);
+
+            if(x > eff_right_margin(h) - 20) x = eff_right_margin(h) - 20;
+            if(x < 0) x = 0;
+
+            left_margin = x;
+            mark_full();
+            break;
+        }
+
         case 0x0E08: /* Backspace */
         case 0x5300: case 0x53E0: /* Delete, and the grey Delete */
         case 0x1C0D: case 0xE00D: /* Enter, and the keypad Enter */
@@ -1299,6 +1379,9 @@ int app_main(const sap_host_api *api)
 
     wt_doc_init(&doc);
     doc.advance = char_advance;
+
+    for(int i = 0; i < WT_MAX_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
+    tab_count = WT_MAX_TAB_STOPS;
     doc_open_window(h);
 
     sap_event_timer(h, WT_TIMER_BLINK, 500);
@@ -1341,11 +1424,46 @@ int app_main(const sap_host_api *api)
 
                 if(down && !mouse_down && in_marks)
                 {
-                    /* Pressing a margin mark starts its drag. */
                     int x = e.x - area.x;
 
+                    /* Pressing a margin mark starts its drag. */
                     if(x >= left_margin - 8 && x <= left_margin + 8) drag_margin = 1;
                     else if(x >= eff_right_margin(h) - 8 && x <= eff_right_margin(h) + 8) drag_margin = 2;
+                    else
+                    {
+                        /* Anywhere else on the row toggles a tab stop: near a stop removes it,
+                         * else one is added, snapped to the tenth-inch graduation. */
+                        int nearest = -1;
+
+                        for(int i = 0; i < tab_count; i++)
+                            if(tab_stops[i] >= x - 8 && tab_stops[i] <= x + 8) nearest = i;
+
+                        if(nearest >= 0)
+                        {
+                            memmove(&tab_stops[nearest], &tab_stops[nearest + 1],
+                                    (tab_count - nearest - 1) * sizeof(tab_stops[0]));
+                            tab_count--;
+                        }
+                        else if(tab_count < WT_MAX_TAB_STOPS)
+                        {
+                            int stop = (x + 5) / WT_RULER_TENTH * WT_RULER_TENTH;
+                            int i = 0;
+
+                            if(stop < WT_RULER_TENTH) stop = WT_RULER_TENTH;
+                            if(stop > area.w) stop = area.w / WT_RULER_TENTH * WT_RULER_TENTH;
+
+                            while(i < tab_count && tab_stops[i] < stop) i++;
+                            if(i >= tab_count || tab_stops[i] != stop)
+                            {
+                                memmove(&tab_stops[i + 1], &tab_stops[i],
+                                        (tab_count - i) * sizeof(tab_stops[0]));
+                                tab_stops[i] = stop;
+                                tab_count++;
+                            }
+                        }
+
+                        mark_full();
+                    }
                 }
                 else if(drag_margin && down)
                 {
