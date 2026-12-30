@@ -29,7 +29,7 @@ project(write LANGUAGES C CXX)
 
 set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk")
 
-add_executable(write main.c doc.c fmt.c import.c picimport.c swd.c strings.c
+add_executable(write main.c doc.c fmt.c import.c inf.c picimport.c swd.c strings.c
                     "${CMAKE_CURRENT_SOURCE_DIR}/../paint/img.c"
                     "${sdk}/libdos64/dos64.c"
                     "${sdk}/sapphire/sapphire.c" "${sdk}/sapphire/resource.c" "${sdk}/sapphire/sapcrt1.cpp")

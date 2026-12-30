@@ -110,6 +110,8 @@ extern "C"
         WT_STR_INSERT_TITLE = 69,
         WT_STR_PIC_NOTE = 70,
         WT_STR_PIC_TITLE = 71,
+        WT_STR_INF_SAVE_FAIL = 72,
+        WT_STR_ABOUT_CREDITS = 73,
         WT_STR_COUNT
     };
 

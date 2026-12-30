@@ -15291,3 +15291,32 @@ Enter) are not listed, as the original's listed only its non-standard ones. ask_
 the tree into cut_objects[64] (fifty objects) and runs it; OK alone closes it. Verified in the DOS64
 VM: F1 and the Options menu both open the dialog, the columns render aligned and separated,
 "Tabs && Margins..." draws its literal & through sap_label, and Enter takes the default OK.
+
+### D518: Sapphire Write's first-run personalization — WRITE.INF, the welcome dialog and the about box's "Licensed to:"
+
+2026-12-30. The roadmap's dialogs item closes with the personalization GEM Write keeps in its
+binary WRITE.INF beside the program: the user's name and the machine's drives. Ours is our own text
+format, read and written by the new pure-logic inf.c (no Sapphire calls, natively tested by
+test_inf: round trip, missing file, foreign header, absent keys defaulting, unknown keys ignored,
+CRLF stripped, drives clamped, the name truncated to 25 and kept on one line): a header line
+SAPPHIRE WRITE INF 1, then Name=, Floppy= and HardDisk= keys. The path is derived from the
+program's own hardcoded C:\APPS\WRITE\WRITE.APP with its last component replaced, as MAXVIEW
+finds its INI (D402), giving C:\APPS\WRITE\WRITE.INF. At start-up, after the document window
+opens, a missing file or an empty name asks the welcome dialog (write.srs's DIALOG 106) — where GEM
+Write alerts "Unable to Find: write.inf" and exits on a missing INF, ours asks instead, so a first
+run needs no hand-made file (recorded departure). The dialog asks what the original's welcome
+dialog asks, watched in the MS-DOS VM: the name in a 25-character field as the original's, "My
+system has" with the floppy drives (None/1/2 radios) and the hard disk (Yes/No radios), OK only;
+the defaults are one floppy and hard disk yes. OK saves WRITE.INF (a failure alerts the new string
+id 72); cancelling saves nothing, so the next start asks again. The drives' answer chooses the file
+selectors' first directory: the hard disk's C:\DOCUMENT stays, and a machine with no hard disk but
+a floppy starts at A:\ — the floppy branch could not be exercised in the test VM, which has no
+floppy drive. The about box (the WRITE menu's Write Info...) is now show_about, composing the
+split string ids: id 45 keeps our heading, the "Licensed to: <name>" line follows when a name was
+given, and the new id 73 carries the original's credits as its about box lists them, the
+Documentation by line (Lynne Weatherman, Robert Baker) added to the program credits. Verified in
+the DOS64 VM across two boots of one image: the first boot, with no WRITE.INF, showed the welcome
+dialog with the defaults prefilled and the name field focused; typing a name, moving the floppy
+radio to 2 with Tab and Space and taking OK saved the file without the failure alert, and the
+about box showed "Licensed to: Natalia"; the second boot asked nothing and the about box still
+showed the name, read back from the disk, and File > Open started at C:\DOCUMENT.

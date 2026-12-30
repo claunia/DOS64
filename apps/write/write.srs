@@ -76,7 +76,7 @@ BEGIN
 42 "&Short Cuts..." ; WT_STR_MENU_SHORTCUTS
 43 "Set &Preferences..." ; WT_STR_MENU_PREFERENCES
 44 "Write &Info..." ; WT_STR_MENU_WRITE_INFO
-45 "Sapphire Write\nVersion 0.1\nA clean-room recreation of GEM Write\nCopyright (c) Natalia Portillo\n--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT
+45 "Sapphire Write\nVersion 0.1\nA clean-room recreation of GEM Write\nCopyright (c) Natalia Portillo\n" ; WT_STR_ABOUT
 46 "Page %-5dLine %d" ; WT_STR_STATUS
 47 "&OK" ; WT_STR_BTN_OK
 48 "Open" ; WT_STR_OPEN_TITLE
@@ -103,6 +103,8 @@ BEGIN
 69 "Insert Text" ; WT_STR_INSERT_TITLE
 70 "..GEM,%02d,%s" ; WT_STR_PIC_NOTE
 71 "Insert Graphics" ; WT_STR_PIC_TITLE
+72 "Cannot write WRITE.INF." ; WT_STR_INF_SAVE_FAIL
+73 "--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nDocumentation by: Lynne Weatherman, Robert Baker\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT_CREDITS
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
@@ -279,4 +281,30 @@ BEGIN
     TEXT 270,192,0,16,"Shift+F10"
     TEXT 348,192,0,16,"Italic"
     BUTTON 369,216,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The first-run personalization dialog (D518), shown at start-up when WRITE.INF is missing or its
+; name is empty — where GEM Write alerts and exits on a missing WRITE.INF, ours asks instead, so a
+; first run needs no hand-made file (departure recorded in ARCHITECTURE D518). GEM Write's own
+; welcome dialog asks the name, the floppy drives and the hard disk with OK only; ours asks the
+; same, the name in a 25-character field as the original's, the drives as radio groups whose
+; answer chooses the file selectors' first directory (the hard disk's C:\DOCUMENT, a floppy's
+; A:\). The field's label "Name" is not drawn; main.c patches the field in by collecting it. The
+; radio values 120-124 are the ids main.c finds them by.
+DIALOG 106
+BEGIN
+    BOX 0,0,460,240,"Welcome to Sapphire Write!"
+    TEXT 16,16,0,16,"Please enter the following so that Sapphire"
+    TEXT 16,32,0,16,"Write can be personalized for your use:"
+    TEXT 16,60,0,16,"My name is:"
+    FIELD 120,56,300,20,25,"Name",SELECTABLE|EDITABLE
+    TEXT 16,92,0,16,"My system has"
+    TEXT 16,116,0,16,"Floppy Disks:"
+    RADIO 140,116,70,16,"None",120,SELECTABLE|RADIO_GROUP
+    RADIO 215,116,50,16,"1",121,SELECTABLE
+    RADIO 270,116,50,16,"2",122,SELECTABLE
+    TEXT 16,142,0,16,"Hard Disk:"
+    RADIO 140,142,70,16,"Yes",123,SELECTABLE|RADIO_GROUP
+    RADIO 215,142,70,16,"No",124,SELECTABLE
+    BUTTON 369,200,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
