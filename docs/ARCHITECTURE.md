@@ -15272,3 +15272,22 @@ the DOS64 VM: the dialog opens from the Options menu with correct prefills, Tab 
 selects a radio with group exclusivity, Enter takes the default OK — Graphics Off replaced the
 picture with the dither placeholder and its note line, reopening showed Off prefilled, selecting
 On and pressing Cancel left the placeholder untouched, and OK with On brought the picture back.
+
+### D517: Sapphire Write's Short Cuts dialog — the key bindings listed, two columns
+
+2026-12-30. Options > Short Cuts... and F1 (the menu item and key existed, the command unanswered
+until now) open write.srs's DIALOG 105, "Short Cuts". GEM Write's own dialog, watched in the MS-DOS
+VM, is a list of its key commands with OK only, prefaced by its menu marker codes; ours lists this
+program's bindings the same way but documents the keys directly, because our menus draw no shortcut
+markers — the host never draws a menu item's key as text — so there are no marker codes to explain
+(recorded departure). Each row is a key TEXT and an action TEXT at fixed x positions rather than one
+padded string, so the columns align whatever the proportional font does; the right column sits at
+x=270/348 after the first build showed the longest left labels nearly touching it. The list covers
+all 24 bindings main.c answers — the twenty menu commands (Alt+F10 New through F8 Reformat) and the
+direct editing keys F4, Shift+F4, F5/F6 and Esc — with the rebinds named as they are: Shift+F4
+delete rest of line and Shift+F5 Move, the original's Alt+F4/Alt+F5 being the host's own (D402).
+The standard cursor and editing keys (arrows, Home, End, Page Up/Down, Tab, Backspace, Delete,
+Enter) are not listed, as the original's listed only its non-standard ones. ask_shortcuts builds
+the tree into cut_objects[64] (fifty objects) and runs it; OK alone closes it. Verified in the DOS64
+VM: F1 and the Options menu both open the dialog, the columns render aligned and separated,
+"Tabs && Margins..." draws its literal & through sap_label, and Enter takes the default OK.

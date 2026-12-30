@@ -218,3 +218,65 @@ BEGIN
     BUTTON 289,160,72,22,"&Cancel",0,SELECTABLE|EXIT
     BUTTON 369,160,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END
+
+; The Short Cuts dialog (Options > Short Cuts..., F1, D517). GEM Write's own dialog is a list of
+; its key commands with OK only; ours lists this program's bindings the same way, two columns of
+; key and action labels (a key TEXT and an action TEXT per row, so the columns align whatever the
+; proportional font does) — our menus draw no shortcut markers, so the dialog documents the keys
+; directly (departure recorded in ARCHITECTURE D517). Shift+F4 and Shift+F5 are the rebinds of the
+; original's Alt+F4 and Alt+F5, which the host owns (D402). The standard cursor and editing keys
+; (arrows, Home, End, Page Up/Down, Tab, Backspace, Delete, Enter) are not listed, as the
+; original's listed only its own non-standard ones. && renders as a literal & (sap_label).
+DIALOG 105
+BEGIN
+    BOX 0,0,460,260,"Short Cuts"
+    TEXT 16,16,0,16,"Alt+F2"
+    TEXT 95,16,0,16,"Insert Text..."
+    TEXT 16,32,0,16,"F9"
+    TEXT 95,32,0,16,"Tabs && Margins..."
+    TEXT 16,48,0,16,"Ctrl+F3"
+    TEXT 95,48,0,16,"Symbols on/off"
+    TEXT 16,64,0,16,"Shift+F4"
+    TEXT 95,64,0,16,"Delete rest of line"
+    TEXT 16,80,0,16,"F5/F6"
+    TEXT 95,80,0,16,"Begin/end selection"
+    TEXT 16,96,0,16,"Esc"
+    TEXT 95,96,0,16,"Clear selection"
+    TEXT 16,112,0,16,"Shift+F5"
+    TEXT 95,112,0,16,"Move selection"
+    TEXT 16,128,0,16,"Alt+F6"
+    TEXT 95,128,0,16,"Copy selection"
+    TEXT 16,144,0,16,"Alt+F8"
+    TEXT 95,144,0,16,"Delete selection"
+    TEXT 16,160,0,16,"Alt+F7"
+    TEXT 95,160,0,16,"Replace Next"
+    TEXT 16,176,0,16,"Alt+F3"
+    TEXT 95,176,0,16,"Insert Line"
+    TEXT 16,192,0,16,"Alt+F9"
+    TEXT 95,192,0,16,"Center Line"
+    TEXT 270,16,0,16,"F1"
+    TEXT 348,16,0,16,"This list"
+    TEXT 270,32,0,16,"F2"
+    TEXT 348,32,0,16,"Save"
+    TEXT 270,48,0,16,"Alt+F10"
+    TEXT 348,48,0,16,"New"
+    TEXT 270,64,0,16,"Ctrl+F1"
+    TEXT 348,64,0,16,"Format..."
+    TEXT 270,80,0,16,"F8"
+    TEXT 348,80,0,16,"Reformat"
+    TEXT 270,96,0,16,"F4"
+    TEXT 348,96,0,16,"Delete word"
+    TEXT 270,112,0,16,"Ctrl+F4"
+    TEXT 348,112,0,16,"Delete Line"
+    TEXT 270,128,0,16,"F7"
+    TEXT 348,128,0,16,"Find Next"
+    TEXT 270,144,0,16,"Ctrl+F7"
+    TEXT 348,144,0,16,"Go To..."
+    TEXT 270,160,0,16,"Shift+F7"
+    TEXT 348,160,0,16,"Bold"
+    TEXT 270,176,0,16,"Shift+F9"
+    TEXT 348,176,0,16,"Underline"
+    TEXT 270,192,0,16,"Shift+F10"
+    TEXT 348,192,0,16,"Italic"
+    BUTTON 369,216,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
