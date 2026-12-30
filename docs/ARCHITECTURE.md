@@ -15018,3 +15018,6 @@ the tenth-inch graduation) or removed (within 8 pixels of a stop); Tab inserts s
 next stop, the .DOC format having no tab character; Shift+Tab sets a temporary left margin at the
 cursor, as the original's does. Margins and tab stops live in memory only until the .FMT increment
 stores them.
+stores them per document, as the original's companion files do; until then, opening or creating a
+document resets the whole ruler state to the new-document defaults — the ruler hidden, no margins,
+a tab stop every inch.

@@ -55,7 +55,8 @@
  * to set the margins (the text indents and wraps between them, F8 to re-wrap after a change, as
  * the original's tutorial documents), diamond tab stops clicked to add or remove, every inch by
  * default, Tab inserting spaces up to the next stop, and Shift+Tab setting a temporary left margin
- * at the cursor. Margins and stops live in memory only until the .FMT increment.
+ * at the cursor. Margins and stops live in memory only until the .FMT increment; opening or
+ * creating a document resets the whole ruler state to the new-document defaults (D500).
  */
 
 #include "write.h"
@@ -978,6 +979,23 @@ static void sync_toggle_texts(void)
     if(ruler_item) ruler_item->text = WT_STR(ruler_on ? WT_STR_MENU_HIDE_RULER : WT_STR_MENU_SHOW_RULER);
 }
 
+/** The ruler state belongs to the document — the original keeps it in the document's .FMT
+ * companion, and the .FMT increment will do the same here. Until then a document opened or
+ * created starts with the new-document defaults: the ruler hidden, no margins and a tab stop
+ * every inch (D500). */
+static void reset_ruler(void)
+{
+    ruler_on     = false;
+    left_margin  = 0;
+    right_margin = -1;
+    drag_margin  = 0;
+
+    for(int i = 0; i < WT_MAX_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
+    tab_count = WT_MAX_TAB_STOPS;
+
+    sync_toggle_texts();
+}
+
 /** The Font menu's commands and Edit's Move, Copy and Delete act on a selection, so the original
  *  dims them without one (its tutorial says so); they light up when there is one. Selection is
  *  disabled while the symbols show, as the original's status note has it. */
@@ -1044,6 +1062,7 @@ static bool dispatch_command(sap_handle *h, int command)
 
         case WT_CMD_NEW:
             wt_doc_clear(&doc);
+            reset_ruler();
             sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
             mark_full();
             sync_scrollbar(h);
@@ -1064,6 +1083,7 @@ static bool dispatch_command(sap_handle *h, int command)
             }
 
             note_dir(path);
+            reset_ruler();
             sap_window_set_title(h, doc_win, doc.path);
             mark_full();
             sync_scrollbar(h);
@@ -1380,8 +1400,7 @@ int app_main(const sap_host_api *api)
     wt_doc_init(&doc);
     doc.advance = char_advance;
 
-    for(int i = 0; i < WT_MAX_TAB_STOPS; i++) tab_stops[i] = (i + 1) * WT_RULER_INCH;
-    tab_count = WT_MAX_TAB_STOPS;
+    reset_ruler();
     doc_open_window(h);
 
     sap_event_timer(h, WT_TIMER_BLINK, 500);
