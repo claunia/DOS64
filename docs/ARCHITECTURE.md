@@ -14986,3 +14986,20 @@ kept as the fallback the native tests rely on, so the cursor, the selection and 
 work in pixels. The .DOC display lines stay pre-wrapped as the file holds them — they overflow or
 underfill the window at other sizes until the word-wrap increment re-wraps them. Bold, italic and
 underline keep their synthetic sap_draw_text_ex effects rather than separate faces.
+
+### D499: Sapphire Write wraps at the text area's width, as the original's REFORM module does
+
+2026-12-30. The word-wrap increment, with the wrap semantics verified against GEM Write 1.0 running
+in the MS-DOS VM (text typed, saved, and its bytes read back). The original wraps at its right
+margin — 70 columns in its own tutorials — and Sapphire Write wraps at the text area's width in
+pixels, evaluated at each wrap, since its proportional font at variable sizes gives columns no fixed
+width; the ruler increment will pin explicit margins. Typing at the margin splits the line at the
+last space before the width, the wrap point's space consumed by the break, and hard-breaks at the
+width when no space fits — both confirmed from the original's saved bytes. F8 reformats the
+paragraph at the cursor: lines are joined, each break restored to the space the wrap consumed (which
+makes reformatting idempotent, also confirmed), and re-split greedily; hard-broken words survive
+because the restored space lands at the margin and is re-consumed. The original wraps while typing
+even with Auto-Reformat off, and deletes never re-wrap on their own; what the Auto-Reformat toggle
+changes exactly was not fully observed, so Sapphire Write gives it the natural meaning: on, a typed
+char reformats the whole paragraph; off, typing only splits the current line, with F8 the manual
+reformat either way.

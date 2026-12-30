@@ -34,6 +34,12 @@
  * does — a departure from the original, which is monospaced only; the size is chosen from the Font
  * menu's Size items, document-wide (D498).
  *
+ * The word-wrap increment wraps at the text area's width as the original's REFORM module does,
+ * verified against the original's saved bytes: typing at the margin splits the line at the last
+ * space before the width, the space consumed by the break, or hard-breaks at the width; F8
+ * reformats the paragraph, joining lines with their consumed spaces restored and re-splitting
+ * greedily; Auto-Reformat reformats the paragraph on each typed char (D499).
+ *
  * The third increment adds the text attributes: bold, italic and underline as the original's inline
  * toggle symbols (0x12, 0x1D, 0x1F), applied to a selection — dragged, marked with F5 and F6, or
  * taken whole lines from the far-left column — from the Font menu or Shift+F7, Shift+F10 and
@@ -1076,6 +1082,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     int  old_line = cursor_line();
     int  before   = wt_doc_line_count(&doc);
     bool handled  = true;
+    bool typed    = false;
 
     switch(e->key)
     {
@@ -1148,6 +1155,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
                 }
 
                 wt_doc_insert(&doc, &b, 1);
+                typed = true;
             }
             else handled = false;
             break;
@@ -1155,6 +1163,19 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     }
 
     if(!handled) return true;
+
+    /* Typing at the margin wraps, as the original does even with Auto-Reformat off: the line
+     * splits at the last space before the width. With Auto-Reformat on, a typed char reformats the
+     * whole paragraph instead. */
+    if(typed)
+    {
+        if(autoreformat_on)
+        {
+            wt_doc_reformat(&doc, text_area(h).w);
+            mark_full();
+        }
+        else if(wt_doc_wrap_line(&doc, text_area(h).w)) mark_full();
+    }
 
     /* A changed line count means lines below shifted: repair the whole text. */
     if(wt_doc_line_count(&doc) != before) mark_full();

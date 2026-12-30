@@ -146,6 +146,11 @@ extern "C"
      *  the new cursor offset. */
     size_t wt_doc_reformat(wt_doc *d, int wrap_width);
 
+    /** Splits the cursor's display line when it overflows the wrap width, as typing at the margin
+     *  does in the original: at the last space before the width, the space consumed by the break,
+     *  or hard at the width when no space fits. Returns true when any split happened. */
+    bool wt_doc_wrap_line(wt_doc *d, int wrap_width);
+
     /* ----- The text attributes. The state is the toggle bytes' running XOR, and it RESETS at each
      *  0x14 paragraph-end symbol while persisting across bare line breaks — the original's own
      *  tutorials leave headings' attributes unclosed at their paragraph ends and render sanely, which

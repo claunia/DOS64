@@ -2848,9 +2848,9 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The type: Sapphire's TrueType proportional fonts at variable sizes for the document text, where the
             original is monospaced only, the display width measured per character as the original's own
             proportional width table does — set in ARIMO.TTF at the Font menu's Size items, document-wide (D498)
-      - [ ] Word wrap and reformat: the display lines pre-wrapped at the margins, Auto-Reformat on and off, F8
+      - [x] Word wrap and reformat: the display lines pre-wrapped at the margins, Auto-Reformat on and off, F8
             reformatting the paragraph, and the wrap point chosen at the last space before the right margin, as
-            the original's REFORM module does
+            the original's REFORM module does — at the text area's width (D499)
       - [ ] The ruler: shown above the text with the Page menu's Show Ruler and Hide Ruler, graduated in tenths
             of an inch with a tick at every column, its ">" and "<" margin symbols dragged on the ruler line to
             set the margins, diamond tab symbols placed and removed by clicking the ruler, and Shift+Tab setting

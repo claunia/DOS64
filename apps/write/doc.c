@@ -686,6 +686,76 @@ size_t wt_doc_reformat(wt_doc *d, int wrap_width)
     return d->cursor;
 }
 
+
+/** Splits the cursor's display line when it overflows the wrap width, as typing at the margin does
+ *  in the original: at the last space before the width, the space consumed by the break, or hard at
+ *  the width when no space fits. Repeats while the cursor's line still overflows. Returns true when
+ *  any split happened. */
+bool wt_doc_wrap_line(wt_doc *d, int wrap_width)
+{
+    bool split = false;
+
+    if(wrap_width <= 0) return false;
+
+    for(int guard = 0; guard < 64; guard++)
+    {
+        wt_line ln;
+        int    acc = 0;
+        size_t sp = SIZE_MAX, k;
+
+        wt_doc_line_of(d, d->cursor, &ln);
+
+        for(k = ln.start; k < ln.end; k++)
+        {
+            int w = wt_advance_of(d, d->buf[k]);
+
+            if(d->buf[k] == 0x20) sp = k;
+
+            if(acc + w > wrap_width) break;
+
+            acc += w;
+        }
+
+        if(k >= ln.end) break; /* the line fits */
+
+        bool   consumed = sp != SIZE_MAX;
+        size_t brk      = consumed ? sp : k;
+
+        if(consumed)
+        {
+            /* The wrap point's space becomes the break. */
+            if(!wt_doc_reserve(d, d->len + 1)) break;
+
+            d->buf[brk] = '\r';
+            memmove(d->buf + brk + 2, d->buf + brk + 1, d->len - brk - 1);
+            d->buf[brk + 1] = '\n';
+            d->len++;
+
+            if(d->cursor > brk) d->cursor++;
+            else if(d->cursor == brk) d->cursor = brk + 2;
+        }
+        else
+        {
+            /* Hard break at the width. */
+            if(!wt_doc_reserve(d, d->len + 2)) break;
+
+            memmove(d->buf + brk + 2, d->buf + brk, d->len - brk);
+            d->buf[brk]     = '\r';
+            d->buf[brk + 1] = '\n';
+            d->len += 2;
+
+            if(d->cursor > brk) d->cursor += 2;
+        }
+
+        wt_doc_sel_clear(d);
+        split = true;
+    }
+
+    if(split) wt_normalize(d);
+
+    return split;
+}
+
 /* ----- The text attributes. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)
