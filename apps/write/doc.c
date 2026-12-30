@@ -782,6 +782,44 @@ bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n)
     return true;
 }
 
+bool wt_doc_insert_doc(wt_doc *d, const uint8_t *bytes, size_t n)
+{
+    size_t  c      = d->cursor;
+    bool    at_end = c >= d->len || d->buf[c] == 0;
+    uint8_t *x;
+    size_t  xn;
+    bool    ok;
+
+    if(!n) return true; /* an empty document inserts nothing */
+
+    /* Into an empty document the bytes go verbatim. */
+    if(!c && !d->len) return wt_doc_insert(d, bytes, n);
+
+    /* At a paragraph's end a separator comes before the bytes (they follow the paragraph
+     * whole); elsewhere one comes after (the split paragraph's tail starts its own paragraph
+     * past the inserted whole). */
+    xn = n + 1;
+
+    if(!(x = malloc(xn))) return false;
+
+    if(at_end)
+    {
+        x[0] = 0;
+        memcpy(x + 1, bytes, n);
+    }
+    else
+    {
+        memcpy(x, bytes, n);
+        x[n] = 0;
+    }
+
+    ok = wt_doc_insert(d, x, xn);
+
+    free(x);
+
+    return ok;
+}
+
 static void wt_doc_remove(wt_doc *d, size_t from, size_t to)
 {
     if(to <= from || from >= d->len) return;

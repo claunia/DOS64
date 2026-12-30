@@ -2079,6 +2079,53 @@ static bool dispatch_command(sap_handle *h, int command)
             break;
         }
 
+        case WT_CMD_INSERT_TEXT:
+        {
+            char   path[128];
+            wt_doc tmp;
+            bool   ok;
+
+            /* Insert Text... (File menu, Alt+F2): a whole document inserted at the cursor, as
+             * the original's does (D513). The selector lists every file so our own .SWD
+             * documents show next to GEM Write's .DOC ones; the magic decides the reader, as
+             * Open does. Only the text comes across, as the original's takes only the .DOC
+             * bytes. */
+            if(!sap_file_selector(h, WT_STR(WT_STR_INSERT_TITLE), last_dir, "*.*", path, sizeof(path))) break;
+
+            wt_doc_init(&tmp);
+
+            if(is_swd_file(path))
+            {
+                wt_swd_info info;
+
+                ok = wt_swd_load(path, &tmp, &info);
+            }
+            else ok = wt_import_doc(&tmp, path);
+
+            if(!ok)
+            {
+                sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+                wt_doc_free(&tmp);
+                break;
+            }
+
+            note_dir(path);
+
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
+            if(!wt_doc_insert_doc(&doc, tmp.buf, tmp.len))
+                sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+
+            wt_doc_free(&tmp);
+            mark_full();
+            sync_scrollbar(h);
+            break;
+        }
+
         case WT_CMD_SAVE:
         {
             char        path[128];

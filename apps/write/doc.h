@@ -189,6 +189,18 @@ extern "C"
      *  NUL to split a paragraph (Enter). Marks the layout dirty. Returns false when out of memory. */
     bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n);
 
+    /** Insert Text... (File menu, Alt+F2): another document's buffer spliced at the cursor
+     *  (D513). The inserted bytes are whole paragraphs: at a paragraph's end they follow it
+     *  whole, elsewhere they go at the cursor with a paragraph break after them, so the split
+     *  paragraph's tail starts its own paragraph after the inserted whole — the original splices
+     *  the file's bytes at the cursor and its files end with their last paragraph's mark
+     *  (verified: the tutorial .DOCs end 14h 0Dh 0Ah), which this model maps to the break after
+     *  the inserted bytes; mid-paragraph the head joins the inserted first paragraph, as the
+     *  original's byte splice does. An empty document inserts nothing, into an empty document
+     *  the bytes go verbatim. The cursor is left past the inserted bytes. Marks the layout
+     *  dirty. Returns false when out of memory. */
+    bool wt_doc_insert_doc(wt_doc *d, const uint8_t *bytes, size_t n);
+
     /** Backspace: at a paragraph's start, joins it to the previous one dropping the NUL; elsewhere
      *  deletes the previous cluster (its markers and its character). */
     void wt_doc_backspace(wt_doc *d);

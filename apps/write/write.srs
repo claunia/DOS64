@@ -100,6 +100,7 @@ BEGIN
 66 "Text not found." ; WT_STR_NOT_FOUND
 67 "Move: click the destination" ; WT_STR_PLACE_MOVE
 68 "Copy: click the destination" ; WT_STR_PLACE_COPY
+69 "Insert Text" ; WT_STR_INSERT_TITLE
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
