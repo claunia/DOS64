@@ -2860,7 +2860,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             format — the ruler stored as its ASCII line — with the Set Tabs & Margins dialog, a modeless panel
             while the ruler stays live behind it, and the Page Format dialog (document mode, pagination,
             justification, line spacing, page length, text begins and ends on, left margin)
-      - [ ] Its own file format for saving (D494): a single file per document instead of the .DOC/.FMT split — logical
+      - [x] Its own file format for saving (D494): a single file per document instead of the .DOC/.FMT split — logical
             paragraphs never pre-wrapped, so the text re-wraps at any font, size or margin; explicit inline
             attribute markers instead of invisible toggle bytes; embedded commands and pictures as structured
             markers; margins, tabs and page format in font-independent 1/100-inch units inside the same file;
