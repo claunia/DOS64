@@ -20,54 +20,29 @@
  * @file inf.c
  * @brief WRITE.APP's personalization file WRITE.INF, our own text format (D518).
  *
- * The file is three key=value lines under a header line:
+ * The file is a header line and the name's key:
  *
  *     SAPPHIRE WRITE INF 1
  *     Name=Natalia Portillo
- *     Floppy=2
- *     HardDisk=1
  *
- * The header decides whether the file is ours; the keys are read when present and default
- * otherwise (no name, one floppy, hard disk), and unknown keys are ignored, so a hand-edited file
- * degrades instead of breaking. The name is truncated to WT_INF_NAME_MAX and the drives clamped
- * to their ranges.
+ * The header decides whether the file is ours; the name is read when present and defaults to
+ * empty, and unknown keys are ignored, so a hand-edited file degrades instead of breaking. The
+ * name is truncated to WT_INF_NAME_MAX and kept on one line.
  */
 
 #include "inf.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #define WT_INF_HEADER "SAPPHIRE WRITE INF 1"
-
-/* Sets the drives' defaults and clears the name. */
-static void wt_inf_defaults(wt_inf *inf)
-{
-    memset(inf, 0, sizeof(*inf));
-    inf->floppy    = 1;
-    inf->hard_disk = 1;
-}
-
-/* Reads one line's value as an int, clamped to lo..hi; the default when it is not a number. */
-static int wt_inf_int(const char *value, int lo, int hi, int fallback)
-{
-    char *end;
-    long  v = strtol(value, &end, 10);
-
-    if(end == value || *end) return fallback;
-    if(v < lo) v = lo;
-    if(v > hi) v = hi;
-
-    return (int)v;
-}
 
 int wt_inf_load(const char *path, wt_inf *inf)
 {
     char  line[160];
     FILE *f;
 
-    wt_inf_defaults(inf);
+    inf->name[0] = 0;
 
     f = fopen(path, "rb");
     if(!f) return 0;
@@ -92,18 +67,7 @@ int wt_inf_load(const char *path, wt_inf *inf)
         /* The line's ending comes off the value. */
         value[strcspn(value, "\r\n")] = 0;
 
-        if(strcmp(line, "Name") == 0)
-        {
-            snprintf(inf->name, sizeof(inf->name), "%s", value);
-        }
-        else if(strcmp(line, "Floppy") == 0)
-        {
-            inf->floppy = wt_inf_int(value, 0, 2, inf->floppy);
-        }
-        else if(strcmp(line, "HardDisk") == 0)
-        {
-            inf->hard_disk = wt_inf_int(value, 0, 1, inf->hard_disk);
-        }
+        if(strcmp(line, "Name") == 0) snprintf(inf->name, sizeof(inf->name), "%s", value);
     }
 
     fclose(f);
@@ -123,8 +87,7 @@ int wt_inf_save(const char *path, const wt_inf *inf)
     f = fopen(path, "wb");
     if(!f) return 0;
 
-    ok = fprintf(f, "%s\nName=%s\nFloppy=%d\nHardDisk=%d\n", WT_INF_HEADER, name, inf->floppy,
-                 inf->hard_disk) >= 0;
+    ok = fprintf(f, "%s\nName=%s\n", WT_INF_HEADER, name) >= 0;
 
     if(fclose(f) != 0) ok = 0;
 

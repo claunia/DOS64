@@ -15320,3 +15320,25 @@ dialog with the defaults prefilled and the name field focused; typing a name, mo
 radio to 2 with Tab and Space and taking OK saved the file without the failure alert, and the
 about box showed "Licensed to: Natalia"; the second boot asked nothing and the about box still
 showed the name, read back from the disk, and File > Open started at C:\DOCUMENT.
+binary WRITE.INF beside the program: the user's name. Ours is our own text format, read and
+written by the new pure-logic inf.c (no Sapphire calls, natively tested by test_inf: round trip,
+missing file, foreign header, absent key defaulting, unknown keys ignored, CRLF stripped, the name
+truncated to 25 and kept on one line): a header line SAPPHIRE WRITE INF 1 and the Name= key. The
+path is derived from the program's own hardcoded C:\APPS\WRITE\WRITE.APP with its last
+component replaced, as MAXVIEW finds its INI (D402), giving C:\APPS\WRITE\WRITE.INF. At
+start-up, after the document window opens, a missing file or an empty name asks the welcome dialog
+(write.srs's DIALOG 106) — where GEM Write alerts "Unable to Find: write.inf" and exits on a
+missing INF, ours asks instead, so a first run needs no hand-made file (recorded departure). The
+dialog asks the name in a 25-character field as the original's welcome dialog does, with OK only;
+the original also asks the machine's floppy drives and hard disk, which this program does not
+need — its documents live on the hard disk's C:\DOCUMENT whatever the machine's drives — so ours asks
+the name only (a revision of the first D518 build, which asked the drives). OK saves WRITE.INF (a
+failure alerts the new string id 72); cancelling saves nothing, so the next start asks again. The
+about box (the WRITE menu's Write Info...) is show_about, composing the split string ids: id 45
+keeps our heading, the "Licensed to: <name>" line follows when a name was given, and the new id 73
+carries the original's credits as its about box lists them, the Documentation by line (Lynne
+Weatherman, Robert Baker) added to the program credits. Verified in the DOS64 VM across two boots
+of one image: the first boot, with no WRITE.INF, showed the welcome dialog with the name field
+focused; typing a name and taking OK saved the file without the failure alert, and the about box
+showed "Licensed to: Natalia"; the second boot asked nothing and the about box still showed the
+name, read back from the disk, and File > Open started at C:\DOCUMENT.

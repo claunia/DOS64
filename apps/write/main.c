@@ -387,7 +387,7 @@ static int         space_w = 8;       /* a space's width, for the Tab key's spac
 static int         grid_w = 8;         /* the symbols-mode cell and the far-left strip's width */
 static int         line_h = 16;        /* the document font's line height */
 static char        last_dir[128] = "C:\\DOCUMENT"; /* GEM Write's document disk and directory */
-static wt_inf      personalization; /* WRITE.INF's load: the name and the machine's drives (D518) */
+static wt_inf      personalization; /* WRITE.INF's load: the user's name (D518) */
 static char        inf_path[128];   /* WRITE.INF's path, beside the program (D518) */
 
 /* The damage: a full redraw, or the display lines touched since the last draw. */
@@ -1856,19 +1856,10 @@ static void find_inf_path(void)
     snprintf(inf_path, sizeof(inf_path), "%.*sWRITE.INF", n, program);
 }
 
-/** The drives' answer chooses the file selectors' first directory: the hard disk's C:\DOCUMENT
- *  stays, and a machine with no hard disk but a floppy starts at A:\ (D518). */
-static void apply_personalization_drive(void)
-{
-    if(personalization.hard_disk || personalization.floppy <= 0) return;
-
-    snprintf(last_dir, sizeof(last_dir), "A:\\");
-}
-
 /** Asks the first-run personalization with the welcome dialog (write.srs's DIALOG 106, D518): the
- *  name, the floppy drives and the hard disk, as GEM Write's own welcome dialog asks them, with OK
- *  only. OK saves WRITE.INF beside the program; cancelling saves nothing, so the next start asks
- *  again. */
+ *  name, in a 25-character field as GEM Write's own welcome dialog asks it, with OK only — the
+ *  original also asks the machine's drives, which this program does not need. OK saves WRITE.INF
+ *  beside the program; cancelling saves nothing, so the next start asks again. */
 static void ask_personalization(sap_handle *h)
 {
     sap_object *root = sap_resource_dialog(h, SAPP_DLG_106, inf_objects, 16);
@@ -1876,9 +1867,6 @@ static void ask_personalization(sap_handle *h)
     int         rc;
 
     if(!root) return;
-
-    set_checked(root, (uintptr_t)(120 + personalization.floppy));
-    set_checked(root, personalization.hard_disk ? 123 : 124);
 
     if(collect_fields(root, fields, 1) != 1) return;
 
@@ -1899,9 +1887,6 @@ static void ask_personalization(sap_handle *h)
     if(rc != 1) return; /* cancelled: nothing is saved */
 
     snprintf(personalization.name, sizeof(personalization.name), "%s", inf_name_field.text);
-
-    personalization.floppy    = is_checked(root, 122) ? 2 : is_checked(root, 121) ? 1 : 0;
-    personalization.hard_disk = is_checked(root, 123) ? 1 : 0;
 
     if(!wt_inf_save(inf_path, &personalization))
         sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_INF_SAVE_FAIL), WT_STR(WT_STR_BTN_OK), 0);
@@ -2946,13 +2931,10 @@ int app_main(const sap_host_api *api)
 
     /* The personalization (D518): WRITE.INF beside the program. A missing file or an empty name —
      * the first run — asks the welcome dialog; where GEM Write alerts and exits on a missing
-     * WRITE.INF, ours asks instead, so a first run needs no hand-made file. The drives' answer
-     * chooses the file selectors' first directory. */
+     * WRITE.INF, ours asks instead, so a first run needs no hand-made file. */
     find_inf_path();
 
     if(!wt_inf_load(inf_path, &personalization) || !personalization.name[0]) ask_personalization(h);
-
-    apply_personalization_drive();
 
     sap_event_timer(h, WT_TIMER_BLINK, 500);
 

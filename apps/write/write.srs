@@ -286,25 +286,16 @@ END
 ; The first-run personalization dialog (D518), shown at start-up when WRITE.INF is missing or its
 ; name is empty — where GEM Write alerts and exits on a missing WRITE.INF, ours asks instead, so a
 ; first run needs no hand-made file (departure recorded in ARCHITECTURE D518). GEM Write's own
-; welcome dialog asks the name, the floppy drives and the hard disk with OK only; ours asks the
-; same, the name in a 25-character field as the original's, the drives as radio groups whose
-; answer chooses the file selectors' first directory (the hard disk's C:\DOCUMENT, a floppy's
-; A:\). The field's label "Name" is not drawn; main.c patches the field in by collecting it. The
-; radio values 120-124 are the ids main.c finds them by.
+; welcome dialog also asks the floppy drives and the hard disk; ours asks the name only, in a
+; 25-character field as the original's, with OK only — the drives would choose the file selectors'
+; first directory, and the hard disk's C:\DOCUMENT is right for every machine this program runs
+; on. The field's label "Name" is not drawn; main.c patches the field in by collecting it.
 DIALOG 106
 BEGIN
-    BOX 0,0,460,240,"Welcome to Sapphire Write!"
+    BOX 0,0,460,150,"Welcome to Sapphire Write!"
     TEXT 16,16,0,16,"Please enter the following so that Sapphire"
     TEXT 16,32,0,16,"Write can be personalized for your use:"
     TEXT 16,60,0,16,"My name is:"
     FIELD 120,56,300,20,25,"Name",SELECTABLE|EDITABLE
-    TEXT 16,92,0,16,"My system has"
-    TEXT 16,116,0,16,"Floppy Disks:"
-    RADIO 140,116,70,16,"None",120,SELECTABLE|RADIO_GROUP
-    RADIO 215,116,50,16,"1",121,SELECTABLE
-    RADIO 270,116,50,16,"2",122,SELECTABLE
-    TEXT 16,142,0,16,"Hard Disk:"
-    RADIO 140,142,70,16,"Yes",123,SELECTABLE|RADIO_GROUP
-    RADIO 215,142,70,16,"No",124,SELECTABLE
-    BUTTON 369,200,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+    BUTTON 369,110,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

@@ -18,12 +18,13 @@
  */
 /**
  * @file inf.h
- * @brief WRITE.APP's personalization file WRITE.INF: the user's name and machine's drives (D518).
+ * @brief WRITE.APP's personalization file WRITE.INF: the user's name (D518).
  *
  * GEM Write kept its personalization in a binary WRITE.INF beside the program; ours is our own
  * text format, read and written by this pure-logic module (no Sapphire calls, so the host's unit
- * tests exercise it directly). The name feeds the about box's "Licensed to:" line, and the drives
- * choose the file selectors' first directory. GEM Write's binary WRITE.INF is not read.
+ * tests exercise it directly). The name feeds the about box's "Licensed to:" line; the original
+ * also asked the machine's drives, which ours does not need. GEM Write's binary WRITE.INF is not
+ * read.
  */
 
 #ifndef WRITE_INF_H
@@ -40,13 +41,11 @@ extern "C"
     typedef struct
     {
         char name[WT_INF_NAME_MAX + 1]; /**< The user's name, empty when not yet given. */
-        int  floppy;                    /**< The floppy drives, 0 to 2. */
-        int  hard_disk;                 /**< 1 when the machine has a hard disk. */
     } wt_inf;
 
     /**
      * Loads path into inf. Returns 1 on success; 0 when the file is missing, unreadable or not one
-     * of ours, in which case inf is zeroed but for the drives' defaults (one floppy, hard disk).
+     * of ours, in which case inf's name is empty.
      */
     int wt_inf_load(const char *path, wt_inf *inf);
 
