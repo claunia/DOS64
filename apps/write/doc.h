@@ -137,6 +137,15 @@ extern "C"
      *  cluster at the cursor. */
     void wt_doc_delete(wt_doc *d);
 
+    /** Reformats the paragraph at the cursor to the wrap width, as the original's REFORM module
+     *  does: its display lines are joined — each break restored to the space the wrap consumed — and
+     *  re-split greedily at the last space before the width, the wrap point's space consumed by the
+     *  break; a word longer than the width hard-breaks at the width. A break ending the span (the
+     *  doc-end paragraph's terminator) is kept. The width is in the app's units (pixels with a
+     *  per-character advance, cells without). The selection is cleared, its offsets shifted. Returns
+     *  the new cursor offset. */
+    size_t wt_doc_reformat(wt_doc *d, int wrap_width);
+
     /* ----- The text attributes. The state is the toggle bytes' running XOR, and it RESETS at each
      *  0x14 paragraph-end symbol while persisting across bare line breaks — the original's own
      *  tutorials leave headings' attributes unclosed at their paragraph ends and render sanely, which

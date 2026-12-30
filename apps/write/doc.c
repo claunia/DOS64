@@ -526,6 +526,166 @@ void wt_doc_delete(wt_doc *d)
     wt_doc_remove(d, d->cursor, q);
     wt_normalize(d);
 }
+
+/* ----- Reformat. */
+
+/** The paragraph at the cursor: [start, end) holding its content bytes, end at the 0x14
+ *  paragraph-end symbol (excluded) or the document's end. The cursor resting on a paragraph-end
+ *  symbol belongs to the paragraph it ends. */
+static void wt_paragraph_at(const wt_doc *d, size_t *start, size_t *end)
+{
+    size_t s = 0, e = d->len;
+
+    for(size_t p = d->cursor; p > 0; p--)
+    {
+        if(d->buf[p - 1] == 0x14)
+        {
+            s = p + wt_break_len(d, p); /* past the 0x14 and its break */
+            break;
+        }
+    }
+
+    for(size_t p = d->cursor; p < d->len; p++)
+        if(d->buf[p] == 0x14)
+        {
+            e = p;
+            break;
+        }
+
+    *start = s;
+    *end   = e;
+}
+
+size_t wt_doc_reformat(wt_doc *d, int wrap_width)
+{
+    size_t start, end;
+
+    if(wrap_width <= 0) return d->cursor;
+
+    wt_paragraph_at(d, &start, &end);
+
+    if(end <= start) return d->cursor;
+
+    /* A break ending the span — the doc-end paragraph's last line terminator — is kept as is. */
+    size_t term_len = 0;
+
+    if(d->buf[end - 1] == '\n')
+        term_len = (end - start >= 2 && d->buf[end - 2] == '\r') ? 2 : 1;
+    else if(d->buf[end - 1] == '\r')
+        term_len = 1;
+
+    size_t body_end = end - term_len;
+
+    if(body_end <= start) return d->cursor;
+
+    /* The joined paragraph: its bytes with each display-line break restored to the space the wrap
+     * consumed, as the original's REFORM module does — reformatting is idempotent because of it. */
+    uint8_t *joined = malloc(body_end - start);
+    uint8_t *out    = malloc(3 * (body_end - start) + term_len + 16);
+
+    if(!joined || !out)
+    {
+        free(joined);
+        free(out);
+        return d->cursor;
+    }
+
+    size_t jlen = 0, jcursor = SIZE_MAX;
+
+    for(size_t p = start; p < body_end; )
+    {
+        if(p == d->cursor) jcursor = jlen;
+
+        size_t bl = wt_break_len(d, p);
+
+        if(bl)
+        {
+            joined[jlen++] = 0x20;
+            p += bl;
+            continue;
+        }
+
+        joined[jlen++] = d->buf[p];
+        p++;
+    }
+
+    if(jcursor == SIZE_MAX) jcursor = jlen; /* the cursor at the body's end */
+
+    /* Re-split greedily at the last space before the width, the wrap point's space consumed by the
+     * break; a word longer than the width hard-breaks at the width. The cursor is mapped through
+     * the rewrite. */
+    size_t olen = 0, ocursor = SIZE_MAX, i = 0;
+
+    while(i < jlen)
+    {
+        int    acc = 0;
+        size_t sp = SIZE_MAX, k = i;
+
+        while(k < jlen)
+        {
+            int w = wt_advance_of(d, joined[k]);
+
+            if(joined[k] == 0x20) sp = k; /* a space at the margin still breaks there */
+
+            if(k > i && acc + w > wrap_width) break;
+
+            acc += w;
+            k++;
+        }
+
+        bool   consumed = k < jlen && sp != SIZE_MAX;
+        size_t brk      = consumed ? sp : k;
+
+        if(jcursor >= i && jcursor < brk) ocursor = olen + (jcursor - i);
+
+        memcpy(out + olen, joined + i, brk - i);
+        olen += brk - i;
+
+        if(k >= jlen) break; /* the last line takes no break */
+
+        if(consumed && jcursor == brk) ocursor = olen + 2; /* the cursor on the consumed space */
+
+        out[olen++] = '\r';
+        out[olen++] = '\n';
+
+        i = consumed ? brk + 1 : brk;
+    }
+
+    size_t body_olen = olen;
+
+    if(term_len)
+    {
+        memcpy(out + olen, d->buf + body_end, term_len);
+        olen += term_len;
+    }
+
+    if(jcursor == jlen) ocursor = body_olen;
+
+    /* Replace the paragraph's bytes, keeping the cursor's logical position. */
+    size_t old = end - start;
+
+    if(!wt_doc_reserve(d, d->len - old + olen))
+    {
+        free(joined);
+        free(out);
+        return d->cursor;
+    }
+
+    memmove(d->buf + start + olen, d->buf + end, d->len - end);
+    memcpy(d->buf + start, out, olen);
+    d->len = d->len - old + olen;
+
+    if(d->cursor >= end) d->cursor = start + olen; /* on the paragraph-end symbol or past the terminator */
+    else                 d->cursor = start + (ocursor == SIZE_MAX ? body_olen : ocursor);
+
+    wt_doc_sel_clear(d);
+    wt_normalize(d);
+
+    free(joined);
+    free(out);
+    return d->cursor;
+}
+
 /* ----- The text attributes. ----- */
 
 unsigned wt_attr_state_at(const wt_doc *d, size_t off)
