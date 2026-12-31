@@ -2993,7 +2993,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           half a screenful
   - [ ] PAINT
     - [x] The line, rectangle, rounded rectangle, ellipse and freeform tools take no undo snapshot
-    - [ ] A freeform drag of 256 points writes past `ff_x` and `ff_y` on release, overwriting `ff_n`
+    - [x] A freeform drag of 256 points writes past `ff_x` and `ff_y` on release, overwriting `ff_n`
     - [ ] Undo after Size Picture does nothing: `apply_undo()` refuses a snapshot of another size
     - [ ] Closing the top picture leaves no active document, though the next window is drawn active
     - [ ] New Picture and Size Picture > Screen make pictures larger than the encoders take, which can never be saved

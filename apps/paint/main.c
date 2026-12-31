@@ -2477,6 +2477,10 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
             if(d->ff_n >= 2)
             {
                 snapshot_undo(d);
+
+                /* The release's point closes the outline; with the points full it takes the last one's place. */
+                if(d->ff_n == (int)(sizeof(d->ff_x) / sizeof(d->ff_x[0]))) d->ff_n--;
+
                 d->ff_x[d->ff_n] = x;
                 d->ff_y[d->ff_n] = y;
                 d->ff_n++;
