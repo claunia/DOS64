@@ -1463,9 +1463,14 @@ static void draw_doc(sap_handle *h)
 
         sap_draw_fill(h, the_screen, content, theme->paper);
 
-        draw_ruler(h, theme);
-
         for(int i = 0; i < rows; i++) draw_text_line(h, doc.top + i, theme);
+
+        /* A picture whose first lines are scrolled above the top is drawn from above the text area: the inset
+         * above the text and the ruler go over what of it spilled there. */
+        sap_rect area = text_area(h);
+
+        sap_draw_fill(h, the_screen, (sap_rect){content.x, content.y, content.w, area.y - content.y}, theme->paper);
+        draw_ruler(h, theme);
 
         draw_status(h, theme);
         sap_draw_flush(h, content);

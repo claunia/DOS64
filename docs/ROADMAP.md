@@ -2985,7 +2985,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           tutorial describe an overwrite mode
     - [x] Menu commands chosen with the mouse do not cancel a pending Move or Copy, whose click then uses a stale range
     - [x] A drag that returns to its starting character leaves a live selection anchor behind
-    - [ ] A picture scrolled partly above the top is drawn over the ruler
+    - [x] A picture scrolled partly above the top is drawn over the ruler
     - [ ] Text before a picture anchor in the same paragraph is wrapped at its last space even when it fits
     - [ ] Deleted pictures stay in the picture store and are saved into every later `.SWD`
     - [ ] Duplicate mnemonics: Save as and Abandon both A in File; the Page menu's toggles and Format all O
