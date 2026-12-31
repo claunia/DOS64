@@ -706,6 +706,7 @@ if(DOS64_BUILD_LLVM AND DOS64_IMAGE_DEV)
                           CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
                                      -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
                                      "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"
+                                     "-DCMake_DOS64_LIBARCHIVE=${CMAKE_CURRENT_SOURCE_DIR}/libraries/libarchive"
                           TARGETS cmake ctest cpack)
 endif()
 

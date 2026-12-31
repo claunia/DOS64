@@ -4,7 +4,7 @@ This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
 
 CMake's build on DOS64 (D125): curl and nghttp2, its network features, are left out; libarchive is built with DOS64's
-layer (D127), and zstd and liblzma without threads; zlib is its core without the gzip file functions, expat takes its
+sources (D541), and zstd and liblzma without threads; zlib is its core without the gzip file functions, expat takes its
 entropy from RANDOM$, libuv is DOS64's (D120), kwsys has no processes, threads need no library, and the tests, which
 DOS64's copy of the source leaves out, are skipped.
 

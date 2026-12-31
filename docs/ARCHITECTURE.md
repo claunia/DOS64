@@ -2364,6 +2364,8 @@ and default colours of later terminals. Native programs ask whether it is loaded
 
 ### D127: libarchive is ported with a DOS64 layer of its own, as it has for Windows
 
+D541 replaces the layer of POSIX's calls that this decision's first paragraph tells of; the rest stands.
+
 2026-12-18. libarchive, as CMake bundles it, is built for DOS64 with bzip2, zstd and liblzma, so that CMake's `tar`
 and archive commands and CPack work. Its own POSIX code needs `open()`, `stat()` and the like, which the SDK does not
 have (it is ISO C and DOS64's calls). So libarchive gets a DOS64 layer, as it has one for Windows
@@ -15748,3 +15750,24 @@ without the first. Its sources need only ISO C but for `<sys/types.h>`, which DO
 - **A CMake package**, `brotli`, is DOS64's addition, as in D539. A port that brings a `FindBrotli.cmake` of its own, as
   many do, finds the headers and libraries by their names and needs nothing of it.
 - **Its program is not built**, nor its manual pages, which are for `man`, installed.
+
+### D541: libarchive calls DOS64's API, and its layer of POSIX's calls is gone
+
+2026-12-31. D127's `archive_dos64.h` gave libarchive a `struct stat` and POSIX's `open()`, `read()`, `lseek()`,
+`stat()`, `unlink()` and others by their names, which D111 keeps out of ports. Now libarchive's code has DOS64 sections
+beside its Unix and Windows ones, which call DOS64's API.
+
+- **DOS64's sources are in `sdk/libraries/libarchive`**, once, for CMake's copy and for the SDK's (D542), each of which
+  has a patch of its own for the sections in libarchive's files, as they are different versions.
+- **Archives opened by name or by handle** have a file of their own, `archive_open_dos64.c`, in place of the four for
+  POSIX. It does not tell libarchive which file the archive is, by a device and an inode number: DOS files have no inode
+  numbers, and with the layer's zeros libarchive would have taken every file on the drive of the archive it writes for
+  the archive itself, and left it out. CMake never met that, as it writes archives through functions of its own.
+- **Temporary files**, of the writers of 7z and ISO 9660, keep their names until they are closed, and are deleted then:
+  DOS deletes no open file (D261), so the layer's list of deletions held back is not needed. Their names are short,
+  `LA` with six characters and `.TMP`.
+- **Holes are written as zeros** when data goes to a handle, as DOS files have none, so that a hole at a file's end is
+  there too.
+- **No `struct stat`**: `archive_entry_stat()` and `archive_entry_copy_stat()` are left out, and
+  `archive_read_disk_entry_from_file()` takes NULL for it, and asks DOS64.
+- **ISO 9660's dates have their time zone**, which DOS64 did not have when D127 was written.
