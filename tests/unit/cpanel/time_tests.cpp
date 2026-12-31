@@ -74,6 +74,8 @@ void fill_found(dos64_find_data *data, const FakeEntry &entry)
 int        alert_count    = 0;
 int        set_time_count = 0;
 dos64_time set_time_value;
+bool       get_time_ok = false; /* the clock reads, as get_time_value, or fails as without one */
+dos64_time get_time_value;
 }  // namespace
 
 extern "C"
@@ -121,8 +123,10 @@ extern "C"
 
     int64_t dos64_get_time(dos64_time *time)
     {
-        (void)time;
-        return -1;
+        if(!get_time_ok) return -1;
+
+        *time = get_time_value;
+        return 0;
     }
 
     int64_t dos64_set_time(const dos64_time *time)
@@ -232,6 +236,7 @@ protected:
         alert_count    = 0;
         set_time_count = 0;
         memset(&set_time_value, 0, sizeof(set_time_value));
+        get_time_ok = false;
         memset(&cat, 0, sizeof(cat));
         cat.tab_count = 5;
         cat.w         = 480;
@@ -476,6 +481,36 @@ TEST_F(TimeTest, DateTimeEditsSetTheClockAtOnce)
     EXPECT_EQ(set_time_value.second, 0u);
     EXPECT_EQ(set_time_value.hundredths, 0u);
     EXPECT_EQ(time_state.read[CP_TIME_FIELD_HOUR], 11u);
+
+    // A second OK with no new edit does not set the clock again.
+    EXPECT_EQ(cp_time_apply(nullptr, nullptr), 0);
+    EXPECT_EQ(set_time_count, 1);
+}
+
+/* The fields left alone take the clock's time now, not the time the dialog was opened at. */
+TEST_F(TimeTest, AnEditKeepsTheClocksOtherFieldsAsTheyAreNow)
+{
+    files.write(files.config, "REM keep\r\n");
+    files.write(files.autoexec, "@ECHO OFF\r\n");
+    ASSERT_TRUE(files.open());
+    cp_time_set_clock(&time_state, 2026, 12, 26, 10, 30, 0);
+
+    get_time_ok    = true;
+    get_time_value = {};
+    get_time_value.year   = 2026;
+    get_time_value.month  = 12;
+    get_time_value.day    = 26;
+    get_time_value.hour   = 10;
+    get_time_value.minute = 35;
+    get_time_value.second = 20;
+
+    strcpy(time_state.fields[CP_TIME_FIELD_HOUR].text, "11");
+    ASSERT_EQ(cp_time_apply(nullptr, nullptr), 0);
+
+    ASSERT_EQ(set_time_count, 1);
+    EXPECT_EQ(set_time_value.hour, 11u);
+    EXPECT_EQ(set_time_value.minute, 35u);
+    EXPECT_EQ(set_time_value.second, 20u);
 
     // A second OK with no new edit does not set the clock again.
     EXPECT_EQ(cp_time_apply(nullptr, nullptr), 0);

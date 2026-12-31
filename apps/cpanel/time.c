@@ -548,7 +548,7 @@ int cp_time_apply(sap_handle *h, const cpanel_category *cat)
     (void)cat;
 
     cp_time_state *state = &time_state;
-    unsigned       v[CP_TIME_FIELD_COUNT];
+    unsigned       v[CP_TIME_FIELD_COUNT], set[CP_TIME_FIELD_COUNT];
     bool           set_clock = false;
 
     if(state->clock_read)
@@ -563,7 +563,28 @@ int cp_time_apply(sap_handle *h, const cpanel_category *cat)
         for(int i = 0; i < CP_TIME_FIELD_COUNT; i++)
             if(v[i] != state->read[i]) set_clock = true;
 
-        if(set_clock && !valid_clock(v))
+        /* The fields left alone take the clock's values now, not those it had when the dialog opened: changing
+         * the hour must not set the minutes, the seconds and the date back. */
+        dos64_time now;
+
+        memcpy(set, v, sizeof(set));
+
+        if(set_clock && dos64_get_time(&now) >= 0)
+        {
+            unsigned current[CP_TIME_FIELD_COUNT];
+
+            current[CP_TIME_FIELD_DAY]    = now.day;
+            current[CP_TIME_FIELD_MONTH]  = now.month;
+            current[CP_TIME_FIELD_YEAR]   = now.year;
+            current[CP_TIME_FIELD_HOUR]   = now.hour;
+            current[CP_TIME_FIELD_MINUTE] = now.minute;
+            current[CP_TIME_FIELD_SECOND] = now.second;
+
+            for(int i = 0; i < CP_TIME_FIELD_COUNT; i++)
+                if(v[i] == state->read[i]) set[i] = current[i];
+        }
+
+        if(set_clock && !valid_clock(set))
         {
             sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_TIME_DATETIME_INVALID), CP_STR(CP_STR_BTN_OK), 0);
             return 1;
@@ -607,12 +628,12 @@ int cp_time_apply(sap_handle *h, const cpanel_category *cat)
         dos64_time t;
 
         memset(&t, 0, sizeof(t));
-        t.year   = (uint16_t)v[CP_TIME_FIELD_YEAR];
-        t.month  = (uint8_t)v[CP_TIME_FIELD_MONTH];
-        t.day    = (uint8_t)v[CP_TIME_FIELD_DAY];
-        t.hour   = (uint8_t)v[CP_TIME_FIELD_HOUR];
-        t.minute = (uint8_t)v[CP_TIME_FIELD_MINUTE];
-        t.second = (uint8_t)v[CP_TIME_FIELD_SECOND];
+        t.year   = (uint16_t)set[CP_TIME_FIELD_YEAR];
+        t.month  = (uint8_t)set[CP_TIME_FIELD_MONTH];
+        t.day    = (uint8_t)set[CP_TIME_FIELD_DAY];
+        t.hour   = (uint8_t)set[CP_TIME_FIELD_HOUR];
+        t.minute = (uint8_t)set[CP_TIME_FIELD_MINUTE];
+        t.second = (uint8_t)set[CP_TIME_FIELD_SECOND];
 
         if(dos64_set_time(&t) < 0)
         {
