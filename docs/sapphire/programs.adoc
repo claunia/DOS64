@@ -90,7 +90,9 @@ To open a document:
 
 . Double-click the document's icon, or select it and press kbd:[Enter].
 +
-MAXVIEW starts the document's program and gives it the document.
+MAXVIEW starts the document's program and gives it the document. When the program asks for parameters, as those
+MAXVIEW comes knowing do, the Open Application dialog comes first, with the document's name under its parameters:
+choose `OK`.
 
 MAXVIEW comes knowing these kinds:
 

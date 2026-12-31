@@ -45,8 +45,10 @@ over it. Save preferences keeps each window's.
   Options   Configure application gives a program its document types,
             whether it asks for parameters, and its icons; opening a
             document then runs its program, found in the document's folder
-            or on the <PATH>. Preferences, Global password and Save
-            preferences; Enter DOS commands starts <COMMAND>.
+            or on the <PATH>, after asking for its parameters, the
+            document's name given, when it is set to. Preferences, Global
+            password and Save preferences; Enter DOS commands starts
+            <COMMAND>.
   View      Close, Resize, Refresh, Hide tree, Show as text or as icons,
             the Name, Type, Size and Date orders, and Wildcards.
   Groups    New group and New shortcut, Rename group, Remove group and

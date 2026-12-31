@@ -3028,7 +3028,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] HELP MAXVIEW and its Windows help say Tab reaches the accessories; it does not
     - [x] The guide says the attributes column and "sorted by" appear when the window is wide enough; they appear when
           its tree is hidden
-    - [ ] The guide and HELP MAXVIEW say opening a document starts its program; the Open Application dialog comes first
+    - [x] The guide and HELP MAXVIEW say opening a document starts its program; the Open Application dialog comes first
     - [ ] The guide's "Type its password" step for taking a password away does not match MAXVIEW, which ignores it
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
