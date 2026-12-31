@@ -109,6 +109,7 @@ extern "C"
         uint8_t *buf;     /* the paragraph payloads, NUL-separated */
         size_t   len;
         size_t   cap;
+        unsigned long edit_gen; /* incremented when the bytes change, even at the same length */
         size_t   cursor;  /* byte offset, always at a cluster or paragraph boundary */
         char     path[128]; /* the file it was loaded from; "" while untitled */
         int      top;     /* the first visible display line */

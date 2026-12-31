@@ -89,6 +89,7 @@ void wt_doc_set_bytes(wt_doc *d, uint8_t *data, size_t len, const char *path)
     d->cursor = 0;
     d->top    = 0;
     wt_doc_sel_clear(d);
+    d->edit_gen++;
     d->layout_dirty = true;
 }
 
@@ -100,6 +101,7 @@ void wt_doc_clear(wt_doc *d)
     d->top    = 0;
     d->path[0] = '\0';
     wt_doc_sel_clear(d);
+    d->edit_gen++;
     d->layout_dirty = true;
 }
 
@@ -987,6 +989,7 @@ bool wt_doc_insert(wt_doc *d, const uint8_t *bytes, size_t n)
     d->len    += n;
     d->cursor += n;
 
+    d->edit_gen++;
     d->layout_dirty = true;
     return true;
 }
@@ -1175,6 +1178,7 @@ static void wt_doc_remove(wt_doc *d, size_t from, size_t to)
     memmove(d->buf + from, d->buf + to, d->len - to);
     d->len -= to - from;
 
+    d->edit_gen++;
     d->layout_dirty = true;
 }
 
@@ -1218,9 +1222,13 @@ void wt_doc_delete(wt_doc *d)
 
 bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, size_t n)
 {
+    bool changed;
+
     if(start > d->len) start = d->len;
     if(end > d->len) end = d->len;
     if(end < start) end = start;
+
+    changed = n != end - start || (n && memcmp(d->buf + start, bytes, n) != 0);
 
     if(!wt_doc_reserve(d, d->len - (end - start) + n)) return false;
 
@@ -1229,6 +1237,7 @@ bool wt_doc_replace(wt_doc *d, size_t start, size_t end, const uint8_t *bytes, s
     d->len    = d->len - (end - start) + n;
     d->cursor = start + n;
 
+    if(changed) d->edit_gen++;
     d->layout_dirty = true;
     return true;
 }
@@ -1538,20 +1547,27 @@ static bool wt_append_marker(uint8_t **out, size_t *n, size_t *cap, unsigned bit
  *  bits, restoring the state governing the first character after it. The checked bits' interior
  *  markers are dropped (redundant under a uniform wanted state) and only the transitions emit new
  *  ones, so applying and removing an attribute round-trips instead of accumulating marker pairs.
- *  Checked markers sitting at e are absorbed into the replaced region, their effect reproduced by
- *  the emitted restores. The selection is left fixed over the formatted text, the cursor at its
- *  end. */
+ *  Checked markers sitting at e are absorbed into the replaced region; a run needed for restoration
+ *  goes back unchanged and only fields it does not cover get new markers. The selection is left
+ *  fixed over the formatted text, the cursor at its end. */
 static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, unsigned want_inside)
 {
     size_t   cap = (e - s) + 16, n = 0, restore = 0;
     uint8_t *out = malloc(cap);
-    unsigned emitted, target;
-    size_t   p, q;
+    unsigned emitted, target, present = 0;
+    size_t   p, q, marker_start;
+    bool     changed, needed;
 
     if(!out) return;
 
     /* Absorb the checked markers sitting at e into the replaced region. */
-    while(is_checked_marker(d, e, d->len, check_mask)) e += 2;
+    marker_start = e;
+    while(is_checked_marker(d, e, d->len, check_mask))
+    {
+        unsigned bit = wt_attr_bit(d->buf[e + 1] & 0x7F);
+        if(bit & check_mask) present |= bit;
+        e += 2;
+    }
 
     emitted = wt_attr_state_at(d, s) & check_mask;
     p       = s;
@@ -1640,6 +1656,7 @@ static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, 
 
                 if(bit & check_mask)
                 {
+                    present |= bit;
                     if(m & 0x80) target |= bit & check_mask;
                     else         target &= ~(bit & check_mask);
                 }
@@ -1657,9 +1674,10 @@ static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, 
             break; /* the first character after the region */
         }
 
+        needed = (emitted & check_mask) != (target & check_mask);
         for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
         {
-            if(!(check_mask & bit)) continue;
+            if(!(check_mask & bit) || (present & bit)) continue;
             if((emitted & bit) == (target & bit)) continue;
 
             if(!wt_append_marker(&out, &n, &cap, bit, (target & bit) != 0)) { free(out); return; }
@@ -1667,9 +1685,20 @@ static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, 
             emitted = (emitted & ~bit) | (target & bit);
             restore += 2; /* the marker's bytes, kept out of the selection */
         }
+
+        if(needed && e > marker_start)
+        {
+            if(!wt_append(&out, &n, &cap, d->buf + marker_start, e - marker_start))
+            {
+                free(out);
+                return;
+            }
+            restore += e - marker_start;
+        }
     }
 
     /* Splice: replace [s, e) with the replacement. */
+    changed = n != e - s || (n && memcmp(d->buf + s, out, n) != 0);
     if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
 
     memmove(d->buf + s + n, d->buf + e, d->len - e);
@@ -1677,6 +1706,7 @@ static void wt_attr_rewrite(wt_doc *d, size_t s, size_t e, unsigned check_mask, 
     d->len = d->len - (e - s) + n;
     free(out);
 
+    if(changed) d->edit_gen++;
     d->layout_dirty = true;
 
     /* The selection stays over the formatted text, fixed; the cursor at its end. */
@@ -1774,8 +1804,8 @@ static bool wt_append_size(uint8_t **out, size_t *n, size_t *cap, unsigned size)
  *  document's default), restoring the size governing the first character after it. Interior size
  *  markers are dropped (redundant under the uniform wanted size) and only the transitions emit
  *  new ones, so setting and clearing a size round-trips instead of accumulating markers; size
- *  markers sitting at end are absorbed into the replaced region, their effect reproduced by the
- *  emitted restore. The selection is left fixed over the formatted text, the cursor at its end,
+ *  markers sitting at end are absorbed, with a needed run preserved and only an uncovered size
+ *  restore emitted. The selection is left fixed over the formatted text, the cursor at its end,
  *  as the attribute rewrite leaves them. */
 void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
 {
@@ -1783,14 +1813,20 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
     size_t   cap = (e - s) + 16, n = 0, restore = 0;
     uint8_t *out = malloc(cap);
     unsigned emitted, target;
-    size_t   p, q;
+    size_t   p, q, marker_start;
+    bool     changed, needed, present = false;
 
     if(!out) return;
 
     if(size > 254) size = 254; /* 255 is the default's sentinel, not an em size */
 
     /* Absorb the size markers sitting at e into the replaced region. */
-    while(is_size_marker(d, e, d->len)) e += 2;
+    marker_start = e;
+    while(is_size_marker(d, e, d->len))
+    {
+        present = true;
+        e += 2;
+    }
 
     emitted = wt_size_at(d, s);
     p       = s;
@@ -1861,6 +1897,7 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
             if(b == WT_MARK_SIZE && q + 1 < d->len)
             {
                 target = wt_size_decode(d->buf[q + 1]);
+                present = true;
                 q += 2;
                 continue;
             }
@@ -1874,15 +1911,27 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
             break; /* the first character after the region */
         }
 
-        if(emitted != target)
+        needed = emitted != target;
+        if(!present && emitted != target)
         {
             if(!wt_append_size(&out, &n, &cap, target)) { free(out); return; }
             emitted = target;
             restore += 2; /* the marker's bytes, kept out of the selection */
         }
+
+        if(needed && e > marker_start)
+        {
+            if(!wt_append(&out, &n, &cap, d->buf + marker_start, e - marker_start))
+            {
+                free(out);
+                return;
+            }
+            restore += e - marker_start;
+        }
     }
 
     /* Splice: replace [s, e) with the replacement. */
+    changed = n != e - s || (n && memcmp(d->buf + s, out, n) != 0);
     if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
 
     memmove(d->buf + s + n, d->buf + e, d->len - e);
@@ -1890,6 +1939,7 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
     d->len = d->len - (e - s) + n;
     free(out);
 
+    if(changed) d->edit_gen++;
     d->layout_dirty = true;
 
     /* The selection stays over the formatted text, fixed; the cursor at its end. */
@@ -1992,6 +2042,21 @@ static unsigned style_marker_field(uint8_t b)
     return 0;
 }
 
+/** Records the style fields an existing marker restores, so a rewrite does not emit a duplicate. */
+static void style_coverage(const wt_doc *d, size_t p, size_t end, unsigned *present,
+                           unsigned *attr_present)
+{
+    uint8_t b = d->buf[p];
+
+    if(b == WT_MARK_ATTR && p + 1 < end)
+    {
+        unsigned bit = wt_attr_bit(d->buf[p + 1] & 0x7F);
+        if(bit) *attr_present |= bit;
+    }
+    else if(b == WT_MARK_SIZE && p + 1 < end) *present |= WT_STYLE_SIZE;
+    else if(b == WT_MARK_FONT && p + 1 < end) *present |= WT_STYLE_FONT;
+}
+
 /** A marker's file name is printable ASCII, never a control byte or the paragraph's NUL. */
 static bool font_name_valid(const char *name, size_t name_len)
 {
@@ -2048,14 +2113,18 @@ static bool style_transition(uint8_t **out, size_t *n, size_t *cap, unsigned fie
 }
 
 /** Rewrites [s, e) with the checked style fields set to @p want, restoring every field governing
- *  the first character after it. Interior markers of checked fields are dropped; all other bytes
- *  and markers survive. One pass handles Normal without chaining offset-changing rewrites. */
+ *  the first following character in the same paragraph. Interior markers of checked fields are
+ *  dropped; all other bytes and markers survive. Existing following markers cover the fields they
+ *  carry, and a needed absorbed run goes back unchanged, so a semantic no-op stays byte-identical.
+ *  One pass handles Normal without chaining offset-changing rewrites. */
 static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const wt_style_state *want)
 {
     size_t         cap, n = 0, restore = 0;
     uint8_t       *out;
     wt_style_state emitted, target;
-    size_t         p, q;
+    size_t         p, q, marker_start;
+    unsigned       present = 0, attr_present = 0;
+    bool           changed;
 
     s = normalize_offset(d, s);
     e = normalize_offset(d, e);
@@ -2066,8 +2135,12 @@ static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const 
 
     if(!out) return;
 
+    marker_start = e;
     while(style_marker_field(e < d->len ? d->buf[e] : 0) & fields)
+    {
+        style_coverage(d, e, d->len, &present, &attr_present);
         e += wt_marker_len(d->buf + e, d->len - e);
+    }
 
     emitted = style_at(d, s);
     p       = s;
@@ -2113,33 +2186,73 @@ static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const 
 
     if(e < d->len)
     {
+        wt_style_state restore_emitted;
+        size_t         before;
+        bool           follows = false, needed;
+
         target = style_at(d, e);
         q      = e;
 
         /* Restore only for a following character in the same paragraph. At a paragraph end the
-         * separator and the following paragraph's own markers already preserve its style; carrying
-         * that style back before the separator both is redundant and makes repeated Normal edit the
-         * bytes again. */
+         * separator and the following paragraph's own markers already preserve its style. */
         while(q < d->len)
         {
             uint8_t b = d->buf[q];
-            size_t  before;
 
             if(b == 0) break;
 
             if(b < 0x20)
             {
+                style_coverage(d, q, d->len, &present, &attr_present);
                 q += style_marker_apply(d, q, d->len, &target);
                 continue;
             }
 
-            before = n;
-            if(!style_transition(&out, &n, &cap, fields, &emitted, &target)) { free(out); return; }
-            restore = n - before;
+            follows = true;
             break;
+        }
+
+        if(follows)
+        {
+            needed = ((fields & WT_STYLE_ATTR) && emitted.attr != target.attr) ||
+                     ((fields & WT_STYLE_SIZE) && emitted.size != target.size) ||
+                     ((fields & WT_STYLE_FONT) &&
+                      !font_equal(emitted.font, emitted.font_len, target.font, target.font_len));
+
+            /* Existing markers already restore the fields they carry. Emit only the other fields,
+             * then put back an absorbed run that is needed instead of reordering it needlessly. */
+            restore_emitted = emitted;
+            for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+                if(attr_present & bit)
+                    restore_emitted.attr = (restore_emitted.attr & ~bit) | (target.attr & bit);
+            if(present & WT_STYLE_SIZE) restore_emitted.size = target.size;
+            if(present & WT_STYLE_FONT)
+            {
+                restore_emitted.font     = target.font;
+                restore_emitted.font_len = target.font_len;
+            }
+
+            before = n;
+            if(!style_transition(&out, &n, &cap, fields, &restore_emitted, &target))
+            {
+                free(out);
+                return;
+            }
+            restore = n - before;
+
+            if(needed && e > marker_start)
+            {
+                if(!wt_append(&out, &n, &cap, d->buf + marker_start, e - marker_start))
+                {
+                    free(out);
+                    return;
+                }
+                restore += e - marker_start;
+            }
         }
     }
 
+    changed = n != e - s || (n && memcmp(d->buf + s, out, n) != 0);
     if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
 
     memmove(d->buf + s + n, d->buf + e, d->len - e);
@@ -2147,6 +2260,7 @@ static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const 
     d->len = d->len - (e - s) + n;
     free(out);
 
+    if(changed) d->edit_gen++;
     d->layout_dirty = true;
     d->sel_start    = s;
     d->sel_end      = s + n - restore;
