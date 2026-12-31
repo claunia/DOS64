@@ -15345,7 +15345,7 @@ name, read back from the disk, and File > Open started at C:\DOCUMENT.
 
 ### D519: Sapphire Write's file commands — New, Open, Save, Save As, Abandon and Quit, with .BAK backups
 
-The File menu's commands are complete (the new string ids 74-77 in write.srs's STRINGTABLE and
+2026-12-31. The File menu's commands are complete (the new string ids 74-77 in write.srs's STRINGTABLE and
 strings.h). A static doc_modified flag tracks whether the document differs from its last saved
 version: set by every editing command (typing, Backspace/Delete/Enter, delete word and rest of
 line, margin drags and tab-stop changes, Move/Copy/Delete of a selection, Insert Line, Delete Line
@@ -15384,3 +15384,19 @@ TEST1.BAK next to it; Abandon reverted typed-away text to the saved content, and
 document cleared to an empty UNTITLED.SWD; Save As to a new name adopted it, and to an existing one
 alerted, Enter cancelling and a click on OK overwriting and adopting the name; Quit and Alt+F4 both
 alerted, Enter keeping the program running and a click on OK exiting to the MAXVIEW desktop.
+
+### D520: Sapphire Write's own icon, package and Applications group shortcut
+
+2026-12-31. WRITE.APP carries an .icon section (D344) so MAXVIEW shows the program's own icon in its
+file manager and groups instead of the generic program icon, as PAINT's does (D483): apps/icons/write.svg,
+a 32x32 SVG in the style of the other DOS64 icons — a written page with text lines and a fountain pen
+with a gold nib writing on it. write.srs declares it as ICON 1 (SRSC puts ICON statements in the .icon
+section, linked into the .APP through the resources COFF object), and apps/write/CMakeLists.txt depends
+on the SVG. The WRITE package (packages/WRITE.INI, D247) stages APPS\WRITE and declares the program's
+shortcut in MAXVIEW's Applications group through the [Groups] mechanism (D470):
+Shortcut=Applications|Sapphire Write|C:\APPS\WRITE\WRITE.APP, so installing the package appends it to
+the group, creating Applications when no MAXVIEW.INI has it yet, and removing the package takes it out
+again. Both were committed with the program's skeleton, before the Write increments took their own
+D-numbers, and are recorded here as the roadmap item is ticked; no code changes. Verified in the DOS64
+VM: the desktop's Applications group shows Sapphire Paint and Sapphire Write side by side, each with
+its own icon, and double-clicking Sapphire Write's icon starts the program.

@@ -2889,8 +2889,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             manuals, and what the recreation needed written down for the next ones; and, dogfooding the format,
             a tutorial written in SWD itself, with similar contents and the same spirit as GEM Write's included
             tutorial, shipping beside the program as the original's did
-      - [ ] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
-            shortcut in a MAXVIEW group as PAINT's does
+      - [x] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
+            shortcut in a MAXVIEW group as PAINT's does (D520)
       - [ ] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
             PAINT's were; the original's copy protection (serial number and disk initialization) not recreated;
             documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
