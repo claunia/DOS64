@@ -107,8 +107,8 @@ typedef struct
 
 The kinds are `SAP_EVENT_NONE`, `SAP_EVENT_KEY`, `SAP_EVENT_MOUSE`, `SAP_EVENT_ENTER`, `SAP_EVENT_LEAVE`,
 `SAP_EVENT_TIMER`, `SAP_EVENT_REDRAW`, `SAP_EVENT_TOPPED`, `SAP_EVENT_CLOSED`, `SAP_EVENT_MOVED`, `SAP_EVENT_SIZED`,
-`SAP_EVENT_SCROLLED`, `SAP_EVENT_MENU` and `SAP_EVENT_MESSAGE`. <<structure>> tells when each comes and which
-members it fills.
+`SAP_EVENT_SCROLLED`, `SAP_EVENT_MENU`, `SAP_EVENT_MESSAGE` and `SAP_EVENT_MENU_OPEN`. <<structure>> tells when each
+comes and which members it fills.
 
 === The Combo Box
 

@@ -72,6 +72,7 @@ while(running)
     {
         case SAP_EVENT_KEY:    /* A key was pressed. */          break;
         case SAP_EVENT_MENU:   /* A menu's command was chosen. */ break;
+        case SAP_EVENT_MENU_OPEN: /* A pull-down opens: bring its items up to date. */ break;
         case SAP_EVENT_REDRAW: /* A window is to be drawn. */     break;
         case SAP_EVENT_CLOSED: running = false;                   break;
         default:                                                  break;
@@ -109,6 +110,8 @@ The `kind` of a `sap_event` says what happened, and which of its other members m
 first line.
 |`SAP_EVENT_MENU` |A command of the program's menu bar was chosen. |`command`.
 |`SAP_EVENT_MESSAGE` |Another program sent a message. |`window`, `data`, `data_size`.
+|`SAP_EVENT_MENU_OPEN` |A pull-down of the program's menu bar is opening, or its title changes.
+|`command`, the title's index.
 |===
 
 In the events of a window, `rect` is the window's rectangle on the desktop after the event. A program keeps it, as

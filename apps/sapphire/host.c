@@ -99,6 +99,8 @@ struct host_program
 
     /* Menu tracking: which menu is open, which item is selected. */
     int          open_menu;
+    bool         menu_owed;      ///< Drawn at the program's next wait, after its menu opened (D528).
+    bool         menu_announced; ///< Given SAP_EVENT_MENU_OPEN, so it may have synced its items (D528).
     int          menu_selected;
     bool         menu_pressed;
     bool         menu_was_down;
@@ -234,6 +236,7 @@ static bool menus_hover;
 static void         drag_settle(void);
 static void         drag_drop(void);
 static void         present(host_program *p, const dos64_rect *area);
+static void         menu_repaint_covered(sap_rect flushed);
 
 /* ----- Lifecycle. */
 
@@ -1087,6 +1090,9 @@ void host_draw_flush(host_program *p, int x, int y, int w, int h)
             }
         }
     }
+
+    /* What the flush put over an open pull-down is drawn again under it (D527). */
+    menu_repaint_covered((sap_rect){x, y, w, h});
 
     /* The rectangle is in Sapphire pixels; the display's is the display pixels (D269). */
     int scale = p->screen.scale > 1 ? p->screen.scale : 1;
@@ -1954,6 +1960,38 @@ static void draw_menu(host_program *p)
     present(p, &area);
 }
 
+/** Opens a pull-down of @p p's at @p title (D528). The program is told first, with SAP_EVENT_MENU_OPEN and the title
+ *  in its command, so it can bring its items up to date; the pull-down is drawn when it next waits. */
+static void menu_open_announce(host_program *p, int title)
+{
+    sap_event e = {0};
+
+    p->menu_owed = true;
+    e.kind       = SAP_EVENT_MENU_OPEN;
+    e.command    = title;
+    sap_event_queue_push(p->program_events, &e);
+}
+
+/** Draws again the open pull-down of each program that a flush of @p flushed has drawn over: what the flush put on
+ *  the screen under it is saved as the pull-down's new background, and the pull-down is drawn over it (D527). A
+ *  pull-down still waiting to be drawn (D528) has nothing under it to save yet, so it is left alone. */
+static void menu_repaint_covered(sap_rect flushed)
+{
+    for(host_program *q = programs; q; q = q->next)
+    {
+        if(q->open_menu < 0 || q->menu_owed || !q->menu_save || !rects_meet(flushed, q->menu_save_rect)) continue;
+
+        host_draw_save_free(q, q->menu_save);
+        q->menu_save = NULL;
+
+        sap_rect clip = q->screen.clip;
+
+        sap_surface_unclip(&q->screen);
+        draw_menu(q);
+        q->screen.clip = clip;
+    }
+}
+
 /** Queues a menu pick for the program (D404). */
 static void queue_menu_event(host_program *p, int command, int x, int y)
 {
@@ -2199,7 +2237,7 @@ static bool menu_event(host_program *p, const sap_event *e)
 
             p->open_menu     = want;
             p->menu_selected = -1;
-            draw_menu(p);
+            menu_open_announce(p, want);
             return true;
         }
 
@@ -2216,7 +2254,7 @@ static bool menu_event(host_program *p, const sap_event *e)
             menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + bar_count - 1) % bar_count;
             p->menu_selected = -1;
-            draw_menu(p);
+            menu_open_announce(p, p->open_menu);
             return true;
         }
 
@@ -2225,7 +2263,7 @@ static bool menu_event(host_program *p, const sap_event *e)
             menu_pulldown_restore(p);
             p->open_menu = (p->open_menu + 1) % bar_count;
             p->menu_selected = -1;
-            draw_menu(p);
+            menu_open_announce(p, p->open_menu);
             return true;
         }
 
@@ -2324,7 +2362,7 @@ static bool menu_event(host_program *p, const sap_event *e)
                 p->open_menu = title;
                 p->menu_selected = -1;
                 p->menu_pressed = is_press;
-                draw_menu(p);
+                menu_open_announce(p, title);
                 return true;
             }
 
@@ -2343,7 +2381,7 @@ static bool menu_event(host_program *p, const sap_event *e)
             menu_pulldown_restore(p);
             p->open_menu = title;
             p->menu_selected = -1;
-            draw_menu(p);
+            menu_open_announce(p, title);
             return true;
         }
 
@@ -4258,6 +4296,18 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
         if(p->draw_window) host_draw_clear_window(p);
         else sap_surface_unclip(&p->screen);
 
+        /* The pull-down the program was told of is drawn now, from the items it has brought up to date (D528). */
+        if(first && p->menu_announced)
+        {
+            p->menu_announced = false;
+
+            if(p->menu_owed)
+            {
+                p->menu_owed = false;
+                if(p->open_menu >= 0) draw_menu(p);
+            }
+        }
+
         /* Delivers queued inter-program messages (D402). */
         if(p->messages) deliver_messages(p);
 
@@ -4360,6 +4410,7 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
             }
 
             if(e.kind == SAP_EVENT_REDRAW) p->redraw_given = p->redraw_owed = true;
+            if(e.kind == SAP_EVENT_MENU_OPEN) p->menu_announced = true;
 
             *kind      = e.kind;
             *window    = e.window;

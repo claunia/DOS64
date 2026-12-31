@@ -14857,3 +14857,29 @@ scan needs dos64_find_* and so lives in fonts_scan.c, outside the host unit test
 name reading, the filter and the description are unit tested in fonts.c, and the marshaling in host_api_tests.
 
 The file reader moved from host.c into fonts.c so the scan and the font loader share it.
+
+### D527: A program's flush draws the open pull-down over what it covered
+
+2026-12-31. A pull-down is drawn by the host onto the screen, and the program's own drawing lands on the same pixels:
+a repaint of Write's document printed straight over an open menu, which then stayed wrong until the menu closed.
+The host now redraws the pull-down after any flush that meets it, from every program's open pull-down, as
+host_draw_flush() ends. What is saved under a pull-down is what the screen shows when it is drawn, so the flush's
+new pixels become its background: the old save is dropped rather than put back, since putting it back would undo the
+repaint. A pull-down still waiting to be drawn (D528) has nothing saved yet, and is left to its draw.
+
+### D528: The host announces a pull-down before drawing it
+
+2026-12-31. A pull-down was drawn at the instant the host consumed the key or click that opened it, from the program's
+live menu tree. A program whose items change with its state (a tick, a grey item, a title that changed while the menu
+was shut) could not bring them up to date first, so the menu showed the old state for a moment. The host now queues
+SAP_EVENT_MENU_OPEN with the title's index in the program's events when a pull-down opens or the user moves to
+another title, and draws it at the program's next sap_event_wait(), after the program has had the event to sync its
+items. The event follows the redraw's pattern (D449): the wait that returns it marks it announced, and the draw is
+owed to the wait after that. A program that never waits draws nothing, as it draws nothing else; one that ignores the
+event loses nothing but the ordering.
+
+The enum mirror in lib/sapphire (sap_window.h) and the SDK's sapphire.h gain SAP_EVENT_MENU_OPEN last, with the same
+value, as the others do. The event's documentation is in menus.adoc and structure.adoc.
+
+Neither change is yet verified in the DOS64 VM: the repaint needs a program's document redrawn under an open menu, and
+the announcement needs a program that updates its items on it.

@@ -114,7 +114,10 @@ extern "C"
         SAP_EVENT_SIZED,
         SAP_EVENT_SCROLLED,
         SAP_EVENT_MENU,
-        SAP_EVENT_MESSAGE
+        SAP_EVENT_MESSAGE,
+        /** A pull-down menu is opening, or its title changes: its command is the title's index. The host draws
+         *  the pull-down when the program next waits, so the program can bring its items up to date first (D528). */
+        SAP_EVENT_MENU_OPEN
     } sap_event_kind;
 
     /** An event (D402). */

@@ -79,7 +79,8 @@ extern "C"
         SAP_EVENT_SIZED,    ///< The window was sized.
         SAP_EVENT_SCROLLED, ///< A scroll bar was moved.
         SAP_EVENT_MENU,     ///< A menu's item was chosen.
-        SAP_EVENT_MESSAGE   ///< A message from another program.
+        SAP_EVENT_MESSAGE,  ///< A message from another program.
+        SAP_EVENT_MENU_OPEN ///< A pull-down menu is opening: the program may bring its items up to date (D528).
     } sap_event_kind;
 
     /** Key modifiers. */
