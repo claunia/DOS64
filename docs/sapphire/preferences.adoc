@@ -46,7 +46,7 @@ image::maxview-preferences.png[]
 |`Confirm copies` |MAXVIEW shows how many files and folders it is about to copy, and waits for `OK`.
 |`Confirm overwrites` |MAXVIEW asks before a copy writes over a file of the same name.
 |`Save configuration on exit` |MAXVIEW saves its settings each time you leave it.
-|`Sound effects` |MAXVIEW beeps when it refuses something.
+|`Sound effects` |MAXVIEW beeps when it refuses something, and the Clock when it refuses a date or a time.
 |`Click to drop down menus` |The menus drop down only when you click their names, not when the pointer passes over
 them. This one holds for every Sapphire program, not only for MAXVIEW.
 |===

@@ -272,6 +272,39 @@ static void draw_clock(void)
 
 /* ----- Event handling. */
 
+/** Whether MAXVIEW's preferences have sound: its MAXVIEW.INI's Sound key in [Prefs], on unless it says 0 (D234).
+ *  Read at each refusal, so a change in MAXVIEW's Preferences counts at once. */
+static bool sound_on(void)
+{
+    FILE *f = fopen("C:\\DOS64\\SAPPHIRE\\MAXVIEW.INI", "rb");
+
+    if(!f) return true;
+
+    char line[256];
+    bool prefs = false, on = true;
+
+    while(fgets(line, sizeof(line), f))
+    {
+        char *p = line;
+
+        while(*p == ' ' || *p == '\t') p++;
+
+        if(*p == '[')
+            prefs = !strncmp(p, "[Prefs]", 7);
+        else if(prefs && !strncmp(p, "Sound=", 6))
+            on = p[6] != '0';
+    }
+
+    fclose(f);
+    return on;
+}
+
+/** A date or a time that does not exist is refused, with a beep when the preferences have sound (D234). */
+static void refuse(void)
+{
+    if(sound_on()) dos64_beep(880, 100);
+}
+
 /** Going to the alarm's view: a new alarm is set from 12.00 am (D234), but one that is on shows its own time, which
  *  stays what it rings at. */
 static void alarm_view_start(void)
@@ -308,7 +341,7 @@ static void change_field(int delta)
         }
     }
     else
-        dos64_beep(880, 100);
+        refuse();
 
     draw_clock();
 }
@@ -335,7 +368,7 @@ static void type_digit(int digit)
         }
     }
     else
-        dos64_beep(880, 100);
+        refuse();
 
     draw_clock();
 }
