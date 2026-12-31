@@ -892,6 +892,28 @@ TEST(SapphireTtfCheck, RejectsFlagsPastGlyph)
     EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
 }
 
+/* A collection's table offsets count from the start of the file, not from its font's offset table. */
+TEST(SapphireTtfCheck, AcceptsACollection)
+{
+    MinimalTtf           t;
+    std::vector<uint8_t> ttc(16, 0);
+
+    memcpy(ttc.data(), "ttcf", 4);
+    put32be(ttc.data() + 4, 0x00010000);
+    put32be(ttc.data() + 8, 1);   /* numFonts */
+    put32be(ttc.data() + 12, 16); /* the font's offset table follows the header */
+    ttc.insert(ttc.end(), t.data.begin(), t.data.end());
+
+    for(size_t i = 0; i < 7; i++)
+    {
+        uint8_t *rec = ttc.data() + 16 + MinimalTtf::record(i);
+        uint32_t off = (uint32_t)rec[8] << 24 | (uint32_t)rec[9] << 16 | (uint32_t)rec[10] << 8 | rec[11];
+        put32be(rec + 8, off + 16);
+    }
+
+    EXPECT_TRUE(sap_ttf_check(ttc.data(), ttc.size()));
+}
+
 TEST(SapphireTtfCheck, RejectsReservedFlagBits)
 {
     std::vector<uint8_t> g(10 + 2 + 2 + 1, 0);

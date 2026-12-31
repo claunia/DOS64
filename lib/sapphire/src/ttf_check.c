@@ -65,10 +65,10 @@ static ttf_table find_table(const unsigned char *dir, uint16_t num, const char t
 }
 
 /** Reads a found table's data pointer and length into @p out and @p out_len; offsets are relative to
- *  @p sfnt, the start of the font's offset table. */
-static void table_data(const unsigned char *sfnt, ttf_table t, const unsigned char **out, uint32_t *out_len)
+ *  @p data, the start of the file, in a collection's fonts as in a font alone. */
+static void table_data(const unsigned char *data, ttf_table t, const unsigned char **out, uint32_t *out_len)
 {
-    *out     = sfnt + be32(t.rec + 8);
+    *out     = data + be32(t.rec + 8);
     *out_len = be32(t.rec + 12);
 }
 
@@ -390,7 +390,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     uint32_t             len;
 
     /* head: the magic, a sane unitsPerEm and a valid indexToLocFormat. */
-    table_data(sfnt, head, &p, &len);
+    table_data(data, head, &p, &len);
     if(len < 54) return false;
     if(be32(p + 12) != 0x5F0F3CF5) return false;
 
@@ -401,7 +401,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     if(loc_format > 1) return false;
 
     /* maxp: the version's own length and at least one glyph. */
-    table_data(sfnt, maxp, &p, &len);
+    table_data(data, maxp, &p, &len);
     if(len < 6) return false;
 
     uint32_t maxp_version = be32(p);
@@ -411,7 +411,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     if(num_glyphs == 0) return false;
 
     /* hhea: at least one and at most numGlyphs horizontal metrics. */
-    table_data(sfnt, hhea, &p, &len);
+    table_data(data, hhea, &p, &len);
     if(len < 36) return false;
 
     uint16_t num_hmetrics = be16(p + 34);
@@ -419,7 +419,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     if(num_hmetrics == 0 || num_hmetrics > num_glyphs) return false;
 
     /* hmtx: the long metrics plus the left side bearings that follow. */
-    table_data(sfnt, hmtx, &p, &len);
+    table_data(data, hmtx, &p, &len);
     if((uint64_t)len < (uint64_t)num_hmetrics * 4 + (uint64_t)(num_glyphs - num_hmetrics) * 2) return false;
 
     /* loca: one entry more than there are glyphs, monotonic and inside glyf, and every glyph's own
@@ -427,8 +427,8 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
     const unsigned char *loca_p, *glyf_p;
     uint32_t             loca_len, glyf_len;
 
-    table_data(sfnt, loca, &loca_p, &loca_len);
-    table_data(sfnt, glyf, &glyf_p, &glyf_len);
+    table_data(data, loca, &loca_p, &loca_len);
+    table_data(data, glyf, &glyf_p, &glyf_len);
 
     uint32_t entry_size = loc_format ? 4 : 2;
     uint64_t need       = (uint64_t)(num_glyphs + 1) * entry_size;
@@ -452,7 +452,7 @@ static bool check_sfnt(const unsigned char *data, size_t size, size_t base)
      *  Microsoft Unicode (platform 3, encoding 1 or 10) or Unicode-platform (0) record, falling back
      *  to the Microsoft symbol (3, 0) one; only that subtable is ever read, so only it is checked
      *  deeply, and it must be a format the TrueType driver reads. */
-    table_data(sfnt, cmap, &p, &len);
+    table_data(data, cmap, &p, &len);
     if(len < 4) return false;
     if(be16(p) != 0) return false;
 
