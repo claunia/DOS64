@@ -15,6 +15,7 @@ find_dependency(LibLZMA)
 find_dependency(lz4 CONFIG)
 find_dependency(zstd CONFIG)
 find_dependency(MbedTLS CONFIG)
+find_dependency(expat CONFIG)
 
 get_filename_component(LibArchive_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 
@@ -24,7 +25,7 @@ if(NOT TARGET LibArchive::LibArchive)
         IMPORTED_LOCATION "${LibArchive_ROOT_DIR}/lib/libarchive.a"
         INTERFACE_INCLUDE_DIRECTORIES "${LibArchive_ROOT_DIR}/include"
         INTERFACE_LINK_LIBRARIES
-            "ZLIB::ZLIB;BZip2::BZip2;LibLZMA::LibLZMA;lz4::lz4;zstd::libzstd_static;MbedTLS::mbedcrypto")
+            "ZLIB::ZLIB;BZip2::BZip2;LibLZMA::LibLZMA;lz4::lz4;zstd::libzstd_static;MbedTLS::mbedcrypto;expat::expat")
 endif()
 
 set(LibArchive_INCLUDE_DIRS "${LibArchive_ROOT_DIR}/include")

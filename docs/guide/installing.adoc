@@ -298,7 +298,7 @@ Brotli::
 Brotli's libraries, for the compression the web uses, in `\DEV`.
 libarchive::
 A library that reads and writes archives of many formats, such as tar, ZIP and 7z, in `\DEV`. It needs libbz2,
-liblzma and liblz4.
+liblzma, liblz4 and Expat.
 PCRE2::
 PCRE2's libraries, for regular expressions, in `\DEV`.
 Expat::

@@ -138,18 +138,20 @@ dos64_add_sdk_library(LIBLZO "${CMAKE_CURRENT_SOURCE_DIR}/liblzo"
 dos64_add_sdk_library(BROTLI "${CMAKE_CURRENT_SOURCE_DIR}/brotli"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/brotli/LICENSE")
 
-# libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma and liblz4.
+# Expat, for XML.
+dos64_add_sdk_library(EXPAT "${CMAKE_CURRENT_SOURCE_DIR}/expat"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/expat/expat/COPYING")
+
+# libarchive, for archives of many formats, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2, liblzma, liblz4 and
+# Expat.
 dos64_add_sdk_library(LIBARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/libarchive"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libarchive/COPYING" LIBRARIES LIBBZ2 LIBLZMA LIBLZ4)
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/libarchive/COPYING"
+                      LIBRARIES LIBBZ2 LIBLZMA LIBLZ4 EXPAT)
 
 # PCRE2, for regular expressions.
 dos64_add_sdk_library(PCRE2 "${CMAKE_CURRENT_SOURCE_DIR}/pcre2"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/pcre2/LICENCE.md"
                                "${PROJECT_SOURCE_DIR}/third_party/pcre2/deps/sljit/LICENSE")
-
-# Expat, for XML.
-dos64_add_sdk_library(EXPAT "${CMAKE_CURRENT_SOURCE_DIR}/expat"
-                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/expat/expat/COPYING")
 
 # libxml2, for XML and HTML, as a tree.
 dos64_add_sdk_library(LIBXML2 "${CMAKE_CURRENT_SOURCE_DIR}/libxml2"

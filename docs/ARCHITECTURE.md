@@ -15781,7 +15781,7 @@ package.
 - **Built with** zlib and Zstandard, which the SDK has, and `LIBBZ2`, `LIBLZMA` and `LIBLZ4`, which the package needs.
   mbedTLS gives ZIP's encryption, and the checksums of mtree, as it does in minizip-ng (D536).
 - **LZO is left out**: its license, the GPL, would reach every program that links libarchive (D532), for lzop's files
-  alone. **xar is left out** until the SDK has an XML library.
+  alone. **xar was left out** until the SDK had an XML library (D546).
 - **A CMake package** is DOS64's addition: `find_package(LibArchive CONFIG)` gives `LibArchive::LibArchive` with the
   libraries it needs. The module CMake brings for `find_package(LibArchive)` gives a target of the same name with
   libarchive alone, which is right only for a shared library.
@@ -15840,3 +15840,20 @@ programs that want a document as a tree, XPath, schemas or HTML. Expat (D544) st
 - **No catalog by default:** only those that `XML_CATALOG_FILES` names, as DOS64 has no place for the system's.
 - **The seed** of its hash tables comes from `RANDOM$`.
 - **Its own tests are run** on its documents, which the scenario puts on the disk, as they are too many for `TESTS`.
+
+### D546: libarchive has xar archives, with Expat
+
+2026-12-31. The SDK's libarchive (D542) reads and writes xar archives, whose table of contents is XML, with Expat
+(D544): `LIBARCHIVE` needs `EXPAT` too. libxml2 (D545) would do more than this needs, and be several times larger in
+every program that links libarchive.
+
+- **The writer has its own XML.** Expat only reads it, and libarchive writes xar archives only where it has libxml2 or
+  Windows' XmlLite. What the writer asks of them is a dozen small functions, which DOS64's section has on libarchive's
+  own strings. A name with a control character, which XML cannot hold, is refused.
+- **A fault mended in the reader**, which is libarchive's with Expat on every system: it took each piece of an element's
+  text for all of it, and Expat gives one for each entity, each new line and each block of the document. A name with `&`
+  in it was read wrong, and so was any value where a block of a long table of contents ended.
+- **Dates in UTC** have a function in DOS64's section, for xar, ISO 9660 and WARC: libarchive's way without `timegm()`
+  goes through `mktime()`, which moves a time in the hour that summer time skips, and overflows a 32-bit `long` after
+  2038.
+- **CMake's copy** has no XML library, and no xar.

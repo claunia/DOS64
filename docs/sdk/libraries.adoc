@@ -191,24 +191,24 @@ keeps one of its own.
 === libarchive
 
 [horizontal.entry,labelwidth=18]
-Package:: LIBARCHIVE, which needs LIBBZ2, LIBLZMA and LIBLZ4
+Package:: LIBARCHIVE, which needs LIBBZ2, LIBLZMA, LIBLZ4 and EXPAT
 Version:: 3.8.12
 Licence:: BSD-2-Clause, and for some files BSD-3-Clause or CC0-1.0
 Headers:: `<archive.h>` and `<archive_entry.h>`
-Linking:: `-larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto`; in CMake, `find_package(LibArchive CONFIG)` and its
-`LibArchive::LibArchive` target; or pkg-config's `libarchive`. Without `CONFIG`, CMake's own module finds the library
-but does not link the others it needs.
+Linking:: `-larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat`; in CMake, `find_package(LibArchive CONFIG)`
+and its `LibArchive::LibArchive` target; or pkg-config's `libarchive`. Without `CONFIG`, CMake's own module finds the
+library but does not link the others it needs.
 Manual:: https://github.com/libarchive/libarchive/wiki
-On DOS64:: It reads and writes tar, cpio, ZIP, 7z, ISO 9660, ar, shar, WARC and mtree, and reads RAR, CAB and LHA too,
-through gzip, bzip2, xz, LZMA, lzip, LZ4, Zstandard and `compress`. ZIP archives can be encrypted. xar archives and
-lzop's compression are not built in, and no external program can be a filter. +
+On DOS64:: It reads and writes tar, cpio, ZIP, 7z, ISO 9660, xar, ar, shar, WARC and mtree, and reads RAR, CAB and LHA
+too, through gzip, bzip2, xz, LZMA, lzip, LZ4, Zstandard and `compress`. ZIP archives can be encrypted. lzop's
+compression is not built in, and no external program can be a filter. +
 What the library calls a file descriptor is a DOS64 handle. There is no `struct stat`: `archive_entry_stat` and
 `archive_entry_copy_stat` do not exist, and `archive_read_disk_entry_from_file` is given NULL for it. +
 Files are read from disk with DOS's attributes as the file flags `rdonly`, `hidden` and `system`, and with `.COM`,
 `.EXE`, `.BAT` and `.BTM` files as programs. Extracted, a file without write permission is read-only, a hard link is a
 copy of its file, and symbolic links and devices are left out with a warning. Names are UTF-8. The library cannot tell
 that a file is the archive itself, so do not write an archive into the directory it archives. Temporary files, which
-7z and ISO 9660 need, go where `TEMP` or `TMP` says, or else in the current directory.
+7z, ISO 9660 and xar need, go where `TEMP` or `TMP` says, or else in the current directory.
 
 === PCRE2
 

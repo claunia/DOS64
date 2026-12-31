@@ -108,8 +108,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   threads, in `LIBLZMA` (D537): link `lzma`. liblz4 1.12.0, without threads, in `LIBLZ4` (D538): link `lz4`.
   liblzo2 2.10, GPL, in `LIBLZO` (D539): link `lzo2`. Brotli 1.2.1, in `BROTLI` (D540): link
   `brotlienc brotlicommon` to compress, `brotlidec brotlicommon` to expand.
-  libarchive 3.8.12, for archives of many formats, in `LIBARCHIVE`, which needs `LIBBZ2`, `LIBLZMA` and `LIBLZ4`
-  (D542): link `archive z bz2 lzma lz4 zstd mbedcrypto`.
+  libarchive 3.8.12, for archives of many formats, in `LIBARCHIVE`, which needs `LIBBZ2`, `LIBLZMA`, `LIBLZ4`
+  and `EXPAT` (D542, D546): link `archive z bz2 lzma lz4 zstd mbedcrypto expat`.
   PCRE2 10.50, for regular expressions, with its just-in-time compiler and without `regcomp()`, in `PCRE2` (D543):
   link `pcre2-8` or `pcre2-32`.
   Expat 2.11.0, for XML, in `EXPAT` (D544): link `expat`.

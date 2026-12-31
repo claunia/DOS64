@@ -26,16 +26,17 @@ set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 set(BUILD_SHARED_LIBS OFF)
 set(LIBARCHIVE_DOS64 "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# LZO is under the GPL, which would become that of every program that links libarchive. It is built with no XML
-# library yet, so xar archives are left out. mbedTLS gives the encryption of ZIP and the checksums of mtree and 7z.
+# LZO is under the GPL, which would become that of every program that links libarchive. Expat reads
+# the XML of xar archives. mbedTLS gives the encryption of ZIP and the checksums of mtree, 7z and xar.
 set(ENABLE_ZLIB ON)
 set(ENABLE_BZip2 ON)
 set(ENABLE_LZMA ON)
 set(ENABLE_LZ4 ON)
 set(ENABLE_ZSTD ON)
 set(ENABLE_MBEDTLS ON)
+set(ENABLE_EXPAT ON)
 
-foreach(option LZO LIBB2 LIBXML2 BSDXML EXPAT WIN32_XMLLITE PCREPOSIX PCRE2POSIX LIBGCC CNG OPENSSL NETTLE ICONV
+foreach(option LZO LIBB2 LIBXML2 BSDXML WIN32_XMLLITE PCREPOSIX PCRE2POSIX LIBGCC CNG OPENSSL NETTLE ICONV
                XATTR ACL TAR CPIO CAT UNZIP TEST WERROR)
     set(ENABLE_${option} OFF)
 endforeach()

@@ -75,8 +75,8 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 
 |LIBARCHIVE
 |`\DEV`
-|libarchive, the SDK's library that reads and writes tar, ZIP, 7z, ISO 9660 and other archives. It needs LIBBZ2, LIBLZMA
-and LIBLZ4.
+|libarchive, the SDK's library that reads and writes tar, ZIP, 7z, ISO 9660 and other archives. It needs LIBBZ2,
+LIBLZMA, LIBLZ4 and EXPAT.
 
 |PCRE2
 |`\DEV`

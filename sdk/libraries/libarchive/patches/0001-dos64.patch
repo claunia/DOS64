@@ -3,18 +3,21 @@ SPDX-License-Identifier: BSD-2-Clause
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the 2-clause BSD license, as libarchive is; see COPYING.
 
-libarchive on DOS64: DOS64 sections beside the Unix and Windows ones, calling DOS64's API, for what the writers of 7z
-and ISO 9660 archives keep in temporary files, the files an mtree specification names, data written to a handle, times
-taken from a file, archives read from a FILE, and random bytes, from RANDOM$. DOS64's own sources are not in this patch
-but in files, archive_*_dos64.c, which take the place of those for POSIX. DOS64 has no struct stat, so what takes one or
-gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names are UTF-8. Dates in UTC are
-converted without mktime(), which cannot. Modes are libarchive's own octal ones. The xar writer, which needs an XML
-library, is as it was. The library is static, so its pkg-config file names what it needs without being asked for static
-libraries. No manual pages are installed, as DOS64 has no man.
+libarchive on DOS64: DOS64 sections beside the Unix and Windows ones, calling DOS64's API, for what the writers of 7z,
+ISO 9660 and xar archives keep in temporary files, the files an mtree specification names, data written to a handle,
+times taken from a file, archives read from a FILE, and random bytes, from RANDOM$. DOS64's own sources are not in this
+patch but in files, archive_*_dos64.c, which take the place of those for POSIX. DOS64 has no struct stat, so what takes
+one or gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names are UTF-8. Dates in UTC are
+converted without mktime(), which cannot. Modes are libarchive's own octal ones. The xar writer, which upstream needs
+libxml2 for, writes its XML itself, so that Expat, which reads it, is enough. The library is static, so its pkg-config
+file names what it needs without being asked for static libraries. No manual pages are installed, as DOS64 has no man.
 
 Two faults of the ISO 9660 writer are mended, on every system, both with its zisofs option, which compresses files: it
 left the end of a block out when the block's input ended just as its output buffer was full, and it lost what its buffer
 kept of a file longer than the buffer when it went back to write the file's header. The file could not be read then.
+
+One of the xar reader is mended too, with Expat on every system: it took each piece of an element's text that Expat
+gives for all of it, so what had an entity in it, or was where a block of the table of contents ended, was read wrong.
 
 --- a/build/pkgconfig/libarchive.pc.in
 +++ b/build/pkgconfig/libarchive.pc.in
@@ -746,7 +749,19 @@ kept of a file longer than the buffer when it went back to write the file's head
          /* Use platform timegm() if available. */
 --- a/libarchive/archive_read_support_format_xar.c
 +++ b/libarchive/archive_read_support_format_xar.c
-@@ -1146,7 +1146,9 @@
+@@ -436,7 +436,11 @@
+ struct expat_userData {
+ 	int state;
+ 	struct archive_read *archive;
++	struct archive_string text;
+ };
++
++/* Longer than any of a xar archive's, and as much as libxml2 takes. */
++#define	EXPAT_TEXT_MAX	10000000
+ static int	expat_xmlattr_setup(struct archive_read *,
+     struct xmlattr_list *, const XML_Char **);
+ static void	expat_start_cb(void *, const XML_Char *, const XML_Char **);
+@@ -1146,7 +1150,9 @@
  static time_t
  time_from_tm(struct tm *t)
  {
@@ -757,6 +772,88 @@ kept of a file longer than the buffer when it went back to write the file's head
          return _mkgmtime(t);
  #elif HAVE_TIMEGM
          /* Use platform timegm() if available. */
+@@ -3370,6 +3376,19 @@
+ 	return (ARCHIVE_OK);
+ }
+ 
++/*
++ * Expat gives an element's text in pieces: they end at entities, at new lines
++ * and where a block of the document does. What xml_data() gets is all of it.
++ */
++static void
++expat_end_text(struct expat_userData *ud)
++{
++	if (ud->state == ARCHIVE_OK && archive_strlen(&ud->text) > 0)
++		ud->state = xml_data(ud->archive, ud->text.s,
++		    archive_strlen(&ud->text));
++	archive_string_empty(&ud->text);
++}
++
+ static void
+ expat_start_cb(void *userData, const XML_Char *name, const XML_Char **atts)
+ {
+@@ -3378,6 +3397,7 @@
+ 	struct xmlattr_list list;
+ 	int r;
+ 
++	expat_end_text(ud);
+ 	if (ud->state != ARCHIVE_OK)
+ 		return;
+ 
+@@ -3393,6 +3413,7 @@
+ {
+ 	struct expat_userData *ud = (struct expat_userData *)userData;
+ 
++	expat_end_text(ud);
+ 	xml_end(ud->archive, (const char *)name);
+ }
+ 
+@@ -3404,7 +3425,13 @@
+ 	if (ud->state != ARCHIVE_OK)
+ 		return;
+ 
+-	ud->state = xml_data(ud->archive, s, (size_t)len);
++	if (archive_strlen(&ud->text) + (size_t)len > EXPAT_TEXT_MAX) {
++		archive_set_error(&ud->archive->archive,
++		    ARCHIVE_ERRNO_FILE_FORMAT, "Too long text in the TOC");
++		ud->state = ARCHIVE_FATAL;
++		return;
++	}
++	archive_strncat(&ud->text, s, (size_t)len);
+ }
+ 
+ static int
+@@ -3416,6 +3443,7 @@
+ 
+ 	ud.state = ARCHIVE_OK;
+ 	ud.archive = a;
++	archive_string_init(&ud.text);
+ 
+ 	/* Initialize XML Parser library. */
+ 	parser = XML_ParserCreate(NULL);
+@@ -3440,6 +3468,7 @@
+ 		r = rd_contents(a, &d, &outbytes, &used, xar->toc_remaining);
+ 		if (r != ARCHIVE_OK || outbytes > INT_MAX) {
+ 			XML_ParserFree(parser);
++			archive_string_free(&ud.text);
+ 			return (r);
+ 		}
+ 		xar->toc_remaining -= used;
+@@ -3451,12 +3480,14 @@
+ 		__archive_read_consume(a, used);
+ 		if (xr == XML_STATUS_ERROR) {
+ 			XML_ParserFree(parser);
++			archive_string_free(&ud.text);
+ 			archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
+ 			    "XML Parsing failed");
+ 			return (ARCHIVE_FATAL);
+ 		}
+ 	}
+ 	XML_ParserFree(parser);
++	archive_string_free(&ud.text);
+ 	return (ud.state);
+ }
+ 
 --- a/libarchive/archive_string.c
 +++ b/libarchive/archive_string.c
 @@ -458,7 +458,7 @@
@@ -1190,6 +1287,337 @@ kept of a file longer than the buffer when it went back to write the file's head
  		archive_entry_set_mode(pax_attr_entry, mode);
  
  		/* Copy uname/gname. */
+--- a/libarchive/archive_write_set_format_xar.c
++++ b/libarchive/archive_write_set_format_xar.c
+@@ -252,6 +252,9 @@
+ 
+ struct xar {
+ 	int			 temp_fd;
++#if defined(__DOS64__)
++	char			*temp_path;	/* Deleted when it is closed. */
++#endif
+ 	uint64_t		 temp_offset;
+ 
+ 	int			 file_idx;
+@@ -648,7 +651,11 @@
+ 	if (xar->temp_fd == -1) {
+ 		int algsize;
+ 		xar->temp_offset = 0;
++#if defined(__DOS64__)
++		xar->temp_fd = __la_dos64_open_temp(&xar->temp_path);
++#else
+ 		xar->temp_fd = __archive_mktemp(NULL);
++#endif
+ 		if (xar->temp_fd < 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Couldn't create temporary file");
+@@ -656,7 +663,12 @@
+ 		}
+ 		algsize = getalgsize(xar->opt_toc_sumalg);
+ 		if (algsize > 0) {
++#if defined(__DOS64__)
++			if (__la_dos64_result(dos64_seek(xar->temp_fd,
++			    algsize, DOS64_SEEK_SET)) < 0) {
++#else
+ 			if (lseek(xar->temp_fd, algsize, SEEK_SET) < 0) {
++#endif
+ 				archive_set_error(&(a->archive), errno,
+ 				    "lseek failed");
+ 				return (ARCHIVE_FATAL);
+@@ -721,7 +733,11 @@
+ 
+ 	p = (const unsigned char *)buff;
+ 	while (s) {
++#if defined(__DOS64__)
++		ws = __la_dos64_written(dos64_write(xar->temp_fd, p, s), s);
++#else
+ 		ws = write(xar->temp_fd, p, s);
++#endif
+ 		if (ws < 0) {
+ 			archive_set_error(&(a->archive), errno,
+ 			    "write function failed");
+@@ -1875,7 +1891,12 @@
+ 	struct xar *xar = a->format_data;
+ 	int r;
+ 
++#if defined(__DOS64__)
++	if (__la_dos64_result(dos64_seek(xar->temp_fd, (int64_t)offset,
++	    DOS64_SEEK_SET)) < 0) {
++#else
+ 	if (lseek(xar->temp_fd, offset, SEEK_SET) < 0) {
++#endif
+ 		archive_set_error(&(a->archive), errno, "lseek failed");
+ 		return (ARCHIVE_FATAL);
+ 	}
+@@ -1889,7 +1910,12 @@
+ 		else
+ 			rsize = (size_t)length;
+ 		wb = xar->wbuff + (sizeof(xar->wbuff) - xar->wbuff_remaining);
++#if defined(__DOS64__)
++		rs = (ssize_t)__la_dos64_result(dos64_read(xar->temp_fd, wb,
++		    rsize));
++#else
+ 		rs = read(xar->temp_fd, wb, rsize);
++#endif
+ 		if (rs < 0) {
+ 			archive_set_error(&(a->archive), errno,
+ 			    "Can't read temporary file(%jd)",
+@@ -1983,8 +2009,12 @@
+ 	struct xar *xar = a->format_data;
+ 
+ 	/* Close the temporary file. */
++#if defined(__DOS64__)
++	__la_dos64_close_temp(xar->temp_fd, xar->temp_path);
++#else
+ 	if (xar->temp_fd >= 0)
+ 		close(xar->temp_fd);
++#endif
+ 
+ 	archive_string_free(&(xar->cur_dirstr));
+ 	archive_string_free(&(xar->tstr));
+@@ -3792,6 +3822,229 @@
+ 	return (hr);
+ }
+ 
++#elif defined(ARCHIVE_XML_WRITER_DOS64)
++
++/*
++ * DOS64: writes the document in memory, for Expat, which reads xar archives,
++ * does not write XML.
++ */
++struct xml_writer {
++	struct archive_string out;
++	/* The names of the elements that are open, with a slash before each. */
++	struct archive_string open;
++	unsigned int indent;
++	unsigned int depth;
++	enum { XML_IN_TAG, XML_AFTER_TEXT, XML_AFTER_ELEMENT } last;
++};
++
++static int
++xml_writer_create(struct xml_writer **pctx)
++{
++	struct xml_writer *ctx = calloc(1, sizeof(struct xml_writer));
++	if (ctx == NULL)
++		return (-1);
++	archive_string_init(&ctx->out);
++	archive_string_init(&ctx->open);
++	ctx->last = XML_AFTER_ELEMENT;
++	*pctx = ctx;
++	return (0);
++}
++
++static int
++xml_writer_destroy(struct xml_writer *ctx)
++{
++	archive_string_free(&ctx->out);
++	archive_string_free(&ctx->open);
++	free(ctx);
++	return (0);
++}
++
++static int
++xml_writer_start_document(struct xml_writer *ctx)
++{
++	archive_strcpy(&ctx->out,
++	    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
++	return (0);
++}
++
++static int
++xml_writer_set_indent(struct xml_writer *ctx, unsigned int indent)
++{
++	ctx->indent = indent;
++	return (0);
++}
++
++static void
++xml_writer_new_line(struct xml_writer *ctx)
++{
++	unsigned int i;
++
++	archive_strappend_char(&ctx->out, '\n');
++	for (i = 0; i < ctx->indent * ctx->depth; i++)
++		archive_strappend_char(&ctx->out, ' ');
++}
++
++/* What follows is the content of the element that was started last. */
++static void
++xml_writer_end_tag(struct xml_writer *ctx)
++{
++	if (ctx->last == XML_IN_TAG)
++		archive_strappend_char(&ctx->out, '>');
++}
++
++/* Writes text, or an attribute's value, which XML gives back as it is. */
++static int
++xml_writer_escape(struct xml_writer *ctx, const char *p)
++{
++	for (; *p != '\0'; p++) {
++		switch (*p) {
++		case '&': archive_strcat(&ctx->out, "&amp;"); break;
++		case '<': archive_strcat(&ctx->out, "&lt;"); break;
++		case '>': archive_strcat(&ctx->out, "&gt;"); break;
++		case '"': archive_strcat(&ctx->out, "&quot;"); break;
++		case '\t': archive_strcat(&ctx->out, "&#9;"); break;
++		case '\n': archive_strcat(&ctx->out, "&#10;"); break;
++		case '\r': archive_strcat(&ctx->out, "&#13;"); break;
++		default:
++			/* XML 1.0 has no way to write the others. */
++			if ((unsigned char)*p < ' ')
++				return (-1);
++			archive_strappend_char(&ctx->out, *p);
++			break;
++		}
++	}
++	return (0);
++}
++
++static int
++xml_writer_start_element(struct xml_writer *ctx, const char *localName)
++{
++	xml_writer_end_tag(ctx);
++	if (ctx->last != XML_AFTER_TEXT)
++		xml_writer_new_line(ctx);
++	archive_strappend_char(&ctx->out, '<');
++	archive_strcat(&ctx->out, localName);
++	archive_strappend_char(&ctx->open, '/');
++	archive_strcat(&ctx->open, localName);
++	ctx->depth++;
++	ctx->last = XML_IN_TAG;
++	return (0);
++}
++
++static int
++xml_writer_write_attribute(struct xml_writer *ctx,
++    const char *key, const char *value)
++{
++	int r;
++
++	if (ctx->last != XML_IN_TAG)
++		return (-1);
++	archive_strappend_char(&ctx->out, ' ');
++	archive_strcat(&ctx->out, key);
++	archive_strcat(&ctx->out, "=\"");
++	r = xml_writer_escape(ctx, value);
++	archive_strappend_char(&ctx->out, '"');
++	return (r);
++}
++
++static int
++xml_writer_write_attributef(struct xml_writer *ctx,
++    const char *key, const char *format, ...)
++{
++	struct archive_string value;
++	va_list ap;
++	int r;
++
++	archive_string_init(&value);
++	va_start(ap, format);
++	archive_string_vsprintf(&value, format, ap);
++	va_end(ap);
++	r = xml_writer_write_attribute(ctx, key, value.s);
++	archive_string_free(&value);
++	return (r);
++}
++
++static int
++xml_writer_write_string(struct xml_writer *ctx, const char *string)
++{
++	xml_writer_end_tag(ctx);
++	ctx->last = XML_AFTER_TEXT;
++	return (xml_writer_escape(ctx, string));
++}
++
++static int
++xml_writer_write_base64(struct xml_writer* ctx,
++    const char *data, size_t start, size_t len)
++{
++	static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
++	    "abcdefghijklmnopqrstuvwxyz0123456789+/";
++	const unsigned char *p = (const unsigned char *)data + start;
++
++	xml_writer_end_tag(ctx);
++	ctx->last = XML_AFTER_TEXT;
++	while (len > 0) {
++		uint32_t v = (uint32_t)p[0] << 16;
++
++		if (len > 1)
++			v |= (uint32_t)p[1] << 8;
++		if (len > 2)
++			v |= p[2];
++		archive_strappend_char(&ctx->out, digits[v >> 18]);
++		archive_strappend_char(&ctx->out, digits[(v >> 12) & 63]);
++		archive_strappend_char(&ctx->out,
++		    len > 1 ? digits[(v >> 6) & 63] : '=');
++		archive_strappend_char(&ctx->out,
++		    len > 2 ? digits[v & 63] : '=');
++		if (len <= 3)
++			break;
++		p += 3;
++		len -= 3;
++	}
++	return (0);
++}
++
++static int
++xml_writer_end_element(struct xml_writer *ctx)
++{
++	char *name;
++
++	if (ctx->depth == 0)
++		return (-1);
++	name = strrchr(ctx->open.s, '/');
++	ctx->depth--;
++	if (ctx->last == XML_IN_TAG)
++		archive_strcat(&ctx->out, "/>");
++	else {
++		if (ctx->last == XML_AFTER_ELEMENT)
++			xml_writer_new_line(ctx);
++		archive_strappend_char(&ctx->out, '<');
++		archive_strcat(&ctx->out, name);
++		archive_strappend_char(&ctx->out, '>');
++	}
++	*name = '\0';
++	ctx->open.length = (size_t)(name - ctx->open.s);
++	ctx->last = XML_AFTER_ELEMENT;
++	return (0);
++}
++
++static int
++xml_writer_end_document(struct xml_writer *ctx)
++{
++	while (ctx->depth > 0)
++		xml_writer_end_element(ctx);
++	archive_strappend_char(&ctx->out, '\n');
++	return (0);
++}
++
++static int
++xml_writer_get_final_content_and_length(struct xml_writer *ctx,
++    const char **out, size_t *size)
++{
++	*out = ctx->out.s;
++	*size = archive_strlen(&ctx->out);
++	return (0);
++}
++
+ #endif /* ARCHIVE_XML_WRITER_XML2 */
+ 
+ #endif /* Support xar format */
+--- a/libarchive/archive_xml_private.h
++++ b/libarchive/archive_xml_private.h
+@@ -75,6 +75,10 @@
+ #define ARCHIVE_XML_WRITE 1
+ #define ARCHIVE_XML_WRITER_XMLLITE 1
+ #define ARCHIVE_XML_USE_XMLLITE 1
++#elif defined(__DOS64__) && ARCHIVE_XML_READER_EXPAT
++/* Expat only reads XML: the xar writer has the little it needs to write it. */
++#define ARCHIVE_XML_WRITE 1
++#define ARCHIVE_XML_WRITER_DOS64 1
+ #endif
+ 
+ #endif
 --- a/libarchive/CMakeLists.txt
 +++ b/libarchive/CMakeLists.txt
 @@ -224,6 +224,17 @@

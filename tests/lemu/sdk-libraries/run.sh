@@ -106,7 +106,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX' \
     'CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX' \
     'CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX' \
-    'CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto >& AUX' 'AR > AUX' \
+    'CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat >& AUX' 'AR > AUX' \
     'CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX' \
     'CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX' \
     'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
@@ -352,6 +352,31 @@ if command -v 7z >/dev/null; then
         done
 
         rm -rf "$state/$name-out"
+    fi
+
+    # The first bsdtar that was built with an XML library, and xar, which cannot read all of its own compressions.
+    for tar in bsdtar /usr/bin/bsdtar; do
+        "$tar" --format xar -cf /dev/null -T /dev/null 2>/dev/null || continue
+
+        for file in {SRC,BZIP2,XZ,LZMA,STORED}.XAR; do
+            mkdir "$state/$name-out"
+            expect "bsdtar extracts $file" "$tar" -xf "$state/$name-archives/ARCTEST.DIR/$file" -C "$state/$name-out"
+            expect "the same files" diff -r "$state/$name-archives/ARCTEST.DIR/SRC" "$state/$name-out/SRC"
+            chmod -R u+w "$state/$name-out"
+            rm -rf "$state/$name-out"
+        done
+
+        break
+    done
+
+    if command -v xar >/dev/null; then
+        for file in {SRC,BZIP2}.XAR; do
+            mkdir "$state/$name-out"
+            expect "xar extracts $file" env -C "$state/$name-out" xar -xf "$state/$name-archives/ARCTEST.DIR/$file"
+            expect "the same files" diff -r "$state/$name-archives/ARCTEST.DIR/SRC" "$state/$name-out/SRC"
+            chmod -R u+w "$state/$name-out"
+            rm -rf "$state/$name-out"
+        done
     fi
 
     chmod -R u+w "$state/$name-archives"

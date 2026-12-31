@@ -25,11 +25,12 @@ What it expects:
    `\TESTS\BRTEST` says `brtest: ok`: Brotli's data of every quality comes back the same, whole, in pieces, with a large
    window and with a dictionary, a file of Brotli's own tests expands, what is not Brotli's is refused, and
    running out of memory is an error. The host's brotli, when it is there, reads its file too.
-   `\TESTS\ARCTEST` says `arctest: ok`: libarchive archives a directory as tar, cpio, ZIP, 7z and ISO 9660, with every
-   compression it has, encrypted and not, by name, by handle, as a `FILE`, in memory and in parts, and extracts it with
-   its names, data, dates and attributes; an mtree specification reads its files from the disk, a hole is zeros, what is
-   damaged, not there or has another password is refused, and no temporary file stays. The host's 7-Zip and bsdtar, when
-   they are there, read the archives too.
+   `\TESTS\ARCTEST` says `arctest: ok`: libarchive archives a directory as tar, cpio, ZIP, 7z, ISO 9660 and xar, with
+   every compression it has, encrypted and not, by name, by handle, as a `FILE`, in memory and in parts, and extracts it
+   with its names, data, dates and attributes; dates in UTC do not depend on the zone, which is one with summer time, an
+   mtree specification reads its files from the disk, a hole is zeros, a xar archive of 3000 files has names that XML
+   must escape, what is damaged, not there or has another password is refused, and no temporary file stays. The host's
+   7-Zip, bsdtar and xar, when they are there, read the archives too.
    `\TESTS\PCRETEST` says `pcretest: ok`: PCRE2's 8-bit and 32-bit libraries match, replace, convert and refuse as their
    manual says, interpreted and compiled; the compiled code keeps its callers' registers, works on a stack of its own
    and gives its memory back. `\TESTS\PCREJIT`, PCRE2's own test of its compiler, passes its regression tests, and those

@@ -436,6 +436,7 @@ static void check_dates(void)
     } formats[] = {
         {"ISO 9660", ARCHIVE_FORMAT_ISO9660},
         {    "WARC",    ARCHIVE_FORMAT_WARC},
+        {     "xar",     ARCHIVE_FORMAT_XAR},
     };
 
     static const time_t dates[] = {1774751400, 2225859720};
@@ -558,6 +559,128 @@ static void check_match(void)
     dos64_delete("SRC/NEWER");
 }
 
+/** Names and links that XML must escape, and one that it cannot hold, in a xar archive. */
+static void check_xar(void)
+{
+    static const char *const names[] = {"A&B<C>\"D\".TXT", "it's ]]> 100%\tr\xC3\xA9sum\xC3\xA9\n", "\xE2\x82\xAC",
+                                        "ab", "\xD0\x96"};
+    static const char        user[]  = "R&D <dos64>\t\"\xE2\x82\xAC\"";
+    struct archive          *archive = archive_write_new();
+    struct archive_entry    *entry   = archive_entry_new();
+    size_t                   used    = 0;
+    int                      ok      = archive_write_set_format_xar(archive) == ARCHIVE_OK &&
+                                       archive_write_open_memory(archive, memory, sizeof(memory), &used) == ARCHIVE_OK;
+
+    for(size_t i = 0; ok && i < sizeof(names) / sizeof(names[0]); i++)
+    {
+        archive_entry_clear(entry);
+        archive_entry_set_pathname(entry, names[i]);
+        archive_entry_set_filetype(entry, i ? AE_IFREG : AE_IFLNK);
+        archive_entry_set_perm(entry, 0644);
+        archive_entry_set_uname(entry, user);
+
+        if(i)
+            archive_entry_set_size(entry, (int64_t)i);
+        else
+            archive_entry_set_symlink(entry, names[1]);
+
+        ok = archive_write_header(archive, entry) == ARCHIVE_OK &&
+             (!i || archive_write_data(archive, data, i) == (ssize_t)i);
+    }
+
+    ok = ok && archive_write_close(archive) == ARCHIVE_OK;
+
+    if(!ok) printf("arctest: %s\n", archive_error_string(archive) ? archive_error_string(archive) : "");
+
+    check(ok, "writing names", "xar");
+    archive_write_free(archive);
+
+    unsigned found = 0;
+
+    archive = reader(NULL);
+    archive_read_open_memory(archive, memory, used);
+
+    struct archive_entry *read;
+
+    while(archive_read_next_header(archive, &read) == ARCHIVE_OK)
+        for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        {
+            if(!archive_entry_pathname(read) || strcmp(archive_entry_pathname(read), names[i])) continue;
+
+            found |= 1U << i;
+            check(archive_entry_uname(read) && !strcmp(archive_entry_uname(read), user), "a user's name", "xar");
+
+            if(!i)
+                check(archive_entry_symlink(read) && !strcmp(archive_entry_symlink(read), names[1]), "a link", "xar");
+        }
+
+    check(found == 31, "reading names", "xar");
+    archive_read_free(archive);
+
+    // A table of contents of many blocks, so that names, sizes and dates are where one ends.
+    enum
+    {
+        MANY = 3000
+    };
+
+    int next = 0;
+
+    archive = archive_write_new();
+    archive_write_set_format_xar(archive);
+    ok = archive_write_open_memory(archive, memory, sizeof(memory), &used) == ARCHIVE_OK;
+
+    for(int i = 0; ok && i < MANY; i++)
+    {
+        char name[64];
+
+        snprintf(name, sizeof(name), "NUMBER %d & \xC3\xB1.TXT", i);
+        archive_entry_clear(entry);
+        archive_entry_set_pathname(entry, name);
+        archive_entry_set_filetype(entry, AE_IFREG);
+        archive_entry_set_perm(entry, 0644);
+        archive_entry_set_size(entry, 100 + i % 100);
+        archive_entry_set_mtime(entry, 1000000000 + i * 86399, 0);
+        ok = archive_write_header(archive, entry) == ARCHIVE_OK &&
+             archive_write_data(archive, data + i, (size_t)(100 + i % 100)) == 100 + i % 100;
+    }
+
+    check(ok && archive_write_close(archive) == ARCHIVE_OK, "writing many files", "xar");
+    archive_write_free(archive);
+    archive = reader(NULL);
+    ok      = archive_read_open_memory(archive, memory, used) == ARCHIVE_OK;
+
+    while(ok && archive_read_next_header(archive, &read) == ARCHIVE_OK)
+    {
+        char name[64];
+        int  size = 100 + next % 100;
+
+        snprintf(name, sizeof(name), "NUMBER %d & \xC3\xB1.TXT", next);
+        ok = archive_entry_pathname(read) && !strcmp(archive_entry_pathname(read), name) &&
+             archive_entry_size(read) == size && archive_entry_mtime(read) == 1000000000 + next * 86399 &&
+             archive_read_data(archive, back, SIZE) == size && !memcmp(back, data + next, (size_t)size);
+        next++;
+    }
+
+    if(!ok || next != MANY)
+        printf("arctest: file %d: %s\n", next, archive_error_string(archive) ? archive_error_string(archive) : "");
+
+    check(ok && next == MANY, "reading many files", "xar");
+    archive_read_free(archive);
+
+    // XML has no way to hold this one.
+    archive = archive_write_new();
+    archive_write_set_format_xar(archive);
+    archive_write_open_memory(archive, memory, sizeof(memory), &used);
+    archive_entry_clear(entry);
+    archive_entry_set_pathname(entry, "BELL\a");
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_size(entry, 0);
+    archive_write_header(archive, entry);
+    check(archive_write_close(archive) == ARCHIVE_FATAL && archive_error_string(archive), "refusing a name", "xar");
+    archive_write_free(archive);
+    archive_entry_free(entry);
+}
+
 static void check_errors(void)
 {
     struct archive       *archive = reader(NULL);
@@ -645,6 +768,12 @@ int main(int argc, char **argv)
     round_trip("ZISOFS.ISO", ARCHIVE_FORMAT_ISO9660, ARCHIVE_FILTER_NONE, "iso9660:rockridge=strict,zisofs=direct",
                NULL);
 
+    round_trip("SRC.XAR", ARCHIVE_FORMAT_XAR, ARCHIVE_FILTER_NONE, NULL, NULL);
+    round_trip("BZIP2.XAR", ARCHIVE_FORMAT_XAR, ARCHIVE_FILTER_NONE, "xar:compression=bzip2,checksum=md5", NULL);
+    round_trip("XZ.XAR", ARCHIVE_FORMAT_XAR, ARCHIVE_FILTER_NONE, "xar:compression=xz,toc-checksum=sha256", NULL);
+    round_trip("LZMA.XAR", ARCHIVE_FORMAT_XAR, ARCHIVE_FILTER_NONE, "xar:compression=lzma,checksum=sha512", NULL);
+    round_trip("STORED.XAR", ARCHIVE_FORMAT_XAR, ARCHIVE_FILTER_NONE, "xar:!compression,!checksum,!toc-checksum", NULL);
+
     struct archive *archive = archive_write_new();
 
     check(archive_write_set_format_mtree(archive) == ARCHIVE_OK &&
@@ -659,6 +788,7 @@ int main(int argc, char **argv)
     check_dates();
     check_mtree();
     check_match();
+    check_xar();
     check_errors();
 
     dos64_chdir("..");
