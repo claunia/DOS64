@@ -43,6 +43,7 @@
 #include "sap_ttf.h"
 #include "sap_resource.h"
 
+#include "menu_save.h"
 #include "alert.h"
 #include "alert_draw.h"
 #include "accessories.h"
@@ -1981,8 +1982,22 @@ static void menu_repaint_covered(sap_rect flushed)
     {
         if(q->open_menu < 0 || q->menu_owed || !q->menu_save || !rects_meet(flushed, q->menu_save_rect)) continue;
 
-        host_draw_save_free(q, q->menu_save);
-        q->menu_save = NULL;
+        struct host_save *old   = q->menu_save;
+        sap_rect          area  = to_display_rect(q, q->menu_save_rect);
+        sap_rect          drawn = to_display_rect(q, flushed);
+        struct host_save *fresh = host_draw_save(q, q->menu_save_rect.x, q->menu_save_rect.y, q->menu_save_rect.w,
+                                                 q->menu_save_rect.h);
+
+        /* Under the pull-down the screen shows the repaint where it drew and the pull-down's own pixels elsewhere:
+         * only the repaint's are the new background, the rest is the old one (D527). */
+        if(!fresh) continue;
+
+        if(fresh->w == old->w && fresh->h == old->h && fresh->bytes_per_pixel == old->bytes_per_pixel)
+            menu_save_keep_old(fresh->pixels, old->pixels, area.x, area.y, old->w, old->h, old->bytes_per_pixel,
+                               drawn.x, drawn.y, drawn.w, drawn.h);
+
+        host_draw_save_free(q, old);
+        q->menu_save = fresh;
 
         sap_rect clip = q->screen.clip;
 

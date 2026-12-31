@@ -89,6 +89,11 @@ dos64_add_unit_test(fonts_tests SOURCES fonts_tests.cpp
                     LIBRARIES dos64_sapphire)
 target_include_directories(fonts_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire"
                            "${PROJECT_SOURCE_DIR}/lib/sapphire/src")
+# The background a repainted pull-down keeps (D527): pure logic, compiled from the program's directory.
+dos64_add_unit_test(menu_save_tests SOURCES menu_save_tests.cpp
+                    "${PROJECT_SOURCE_DIR}/apps/sapphire/menu_save.c")
+target_include_directories(menu_save_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/sapphire")
+
 # The TrueType test reads a font of third_party/fonts, wherever ctest runs it from.
 target_compile_definitions(fonts_tests PRIVATE DOS64_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 

@@ -14863,9 +14863,11 @@ The file reader moved from host.c into fonts.c so the scan and the font loader s
 2026-12-31. A pull-down is drawn by the host onto the screen, and the program's own drawing lands on the same pixels:
 a repaint of Write's document printed straight over an open menu, which then stayed wrong until the menu closed.
 The host now redraws the pull-down after any flush that meets it, from every program's open pull-down, as
-host_draw_flush() ends. What is saved under a pull-down is what the screen shows when it is drawn, so the flush's
-new pixels become its background: the old save is dropped rather than put back, since putting it back would undo the
-repaint. A pull-down still waiting to be drawn (D528) has nothing saved yet, and is left to its draw.
+host_draw_flush() ends. A flush may cover only part of a pull-down, so the new background is not the whole screen
+under it: where the repaint drew (its rectangle), the screen's pixels are the program's and are kept; everywhere else
+the screen still shows the pull-down's own pixels, which must not become the background, or closing the menu would put
+the menu back. Those pixels are taken from the old background instead, by menu_save_keep_old() in menu_save.c, which
+is unit tested. A pull-down still waiting to be drawn (D528) has nothing saved yet, and is left to its draw.
 
 ### D528: The host announces a pull-down before drawing it
 
