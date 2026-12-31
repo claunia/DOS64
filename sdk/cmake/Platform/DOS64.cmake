@@ -28,6 +28,16 @@ set(CMAKE_FIND_LIBRARY_SUFFIXES ".dll.a" ".a" ".lib")
 set(CMAKE_LINK_LIBRARY_SUFFIX "")
 set(CMAKE_DL_LIBS "")
 
+# find_package(), find_library() and the others look in the SDK for its libraries: on a host in the sysroot, which the
+# toolchain file makes the root they search, and on DOS64 in \DEV, four directories above this file.
+if(CMAKE_SYSROOT)
+    list(APPEND CMAKE_SYSTEM_PREFIX_PATH "/")
+else()
+    get_filename_component(dos64_dev "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+    list(APPEND CMAKE_SYSTEM_PREFIX_PATH "${dos64_dev}")
+    unset(dos64_dev)
+endif()
+
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
 # clang links programs with crt1.o and DLLs with dllcrt1.o, from the C library, and both with the runtime libraries
