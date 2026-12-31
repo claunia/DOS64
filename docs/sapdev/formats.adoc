@@ -52,7 +52,7 @@ and its language. The types are named:
 Each resource's data starts with a header of 16 bytes: the four characters `SRES`; the version of the format, 1,
 in 16 bits; the type, as a number, in 16 bits; the size of the data that follows, in 32 bits; and 32 bits kept at
 0. Numbers are little-endian. Text is UTF-8, kept together at the end of the resource, and named by its offset from
-the start of the resource's data, with FFFFFFFFh for no text.
+the first byte after the header, with FFFFFFFFh for no text.
 
 Whoever reads a resource checks every offset, count and size against the resource's size before using it, as the
 host does: a damaged resource is refused, never followed.

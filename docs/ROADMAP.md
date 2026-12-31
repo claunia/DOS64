@@ -3019,7 +3019,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
   - [ ] Manuals
     - [x] The Developer's Guide prints a decision number in its Menus chapter
-    - [ ] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
+    - [x] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
           header
     - [ ] The reference's rule that a NULL handle returns 0, NULL or false is wrong for about a dozen functions
     - [ ] Font resources are offered as a source of fonts, but SRSC cannot make one (nor a cursor resource)
