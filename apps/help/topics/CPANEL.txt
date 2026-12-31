@@ -95,15 +95,15 @@ old copy as CONFIG.BAK. Cancel leaves the file unchanged. Changes take
 effect when DOS64 starts again.
 
 Network has four card tabs, for the cards whose drivers CONFIG.SYS
-loads; one with no card says so. Each chooses DHCP, the default, or a fixed address
-with its subnet mask, router and DNS servers, saved as Protocol TCPIP
-sections of C:\DOS64\NET.CFG; when any card changes, every card gets a
-section of its own. Wi-Fi lists the networks a Wi-Fi card joins, in the
-order they are tried, with Add, Remove, Up and Down; the passphrase is
-shown as typed, which Sapphire's fields cannot hide, and is cleared as
-soon as the network is added. Client chooses whether CONFIG.SYS loads
-SMB.IFS, the network client, and Server whether AUTOEXEC.BAT starts
-SERVER, the file server.
+loads; one with no card says so. Each chooses DHCP, the default, or a
+fixed address with its subnet mask, router and DNS servers, saved as
+Protocol TCPIP sections of C:\DOS64\NET.CFG; when any card changes,
+every card gets a section of its own. Wi-Fi lists the networks a Wi-Fi
+card joins, in the order they are tried, with Add, Remove, Up and Down;
+the passphrase is shown as typed, which Sapphire's fields cannot hide,
+and is cleared as soon as the network is added. Client chooses whether
+CONFIG.SYS loads SMB.IFS, the network client, and Server whether
+AUTOEXEC.BAT starts SERVER, the file server.
 
 OK saves the changes in NET.CFG, CONFIG.SYS and AUTOEXEC.BAT, keeping
 the old copies as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK. Cancel leaves
@@ -132,11 +132,11 @@ where they were; the choice is saved in UNDELETE.INI and UNDELETE
 /LOAD is started from AUTOEXEC.BAT. Mirror chooses whether
 AUTOEXEC.BAT runs MIRROR, which saves the drives' system areas for
 UNFORMAT, and on which drives. XDF chooses whether AUTOEXEC.BAT runs
-XDF for XDF diskettes; without a floppy drive, the tab says so. Security turns DR-DOS's disk security on or off, Master key
-asks the current Master Key, and Keys changes the Master and User
-Keys, each typed twice. The keys are shown as typed, which
-Sapphire's fields cannot hide, and are cleared as soon as OK passes
-validation.
+XDF for XDF diskettes; without a floppy drive, the tab says so.
+Security turns DR-DOS's disk security on or off, Master key asks the
+current Master Key, and Keys changes the Master and User Keys, each
+typed twice. The keys are shown as typed, which Sapphire's fields
+cannot hide, and are cleared as soon as OK passes validation.
 
 OK sets disk security's keys at once, before any file is written,
 and saves the other changes in CONFIG.SYS, AUTOEXEC.BAT and
