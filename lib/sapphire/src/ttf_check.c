@@ -142,7 +142,7 @@ static bool check_glyph(const unsigned char *glyf, uint32_t glyf_len, const unsi
             {
                 if(p >= end_p) return false;
                 flags = *p++;
-                if(flags & 0xC0) return false;  /* reserved bits */
+                if(flags & 0x80) return false;  /* the reserved bit; 0x40 is OVERLAP_SIMPLE */
                 if(flags & 8)
                 {
                     if(p >= end_p) return false;

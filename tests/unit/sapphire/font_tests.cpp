@@ -897,10 +897,20 @@ TEST(SapphireTtfCheck, RejectsReservedFlagBits)
     std::vector<uint8_t> g(10 + 2 + 2 + 1, 0);
     put16be(g.data() + 0, 1);
     put16be(g.data() + 10, 0);  /* one point */
-    g[14] = 0xC1;               /* reserved bits set */
+    g[14] = 0x81;               /* the reserved bit set */
 
     MinimalTtf t(g);
     EXPECT_FALSE(sap_ttf_check(t.data.data(), t.data.size()));
+}
+
+/* OVERLAP_SIMPLE, bit 6 of a simple glyph's first flag, is a valid flag: fonts cut from variable ones carry it. */
+TEST(SapphireTtfCheck, AcceptsTheOverlapSimpleFlag)
+{
+    std::vector<uint8_t> g = simple_glyph();
+    g[14] = 0x41;
+
+    MinimalTtf t(g);
+    EXPECT_TRUE(sap_ttf_check(t.data.data(), t.data.size()));
 }
 
 TEST(SapphireTtfCheck, RejectsCoordinatesPastGlyph)
