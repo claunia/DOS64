@@ -409,6 +409,50 @@ static void stream_checks(void)
     check("swprintf gives -1 when it does not fit", swprintf(wide, 4, L"%s", "toolong") < 0 && !wcscmp(wide, L"too"));
 }
 
+/** scanf at the end of its input. */
+static void scanf_checks(void)
+{
+    int  number = 7, other = 7, position = 7;
+    char word[8] = "";
+
+    check("sscanf of nothing is EOF", sscanf("", "%d", &number) == EOF && sscanf(" \n", "%d", &number) == EOF &&
+                                          sscanf("", "%c", word) == EOF && sscanf("", "a") == EOF && number == 7);
+    check("sscanf that does not match is 0", sscanf("x", "%d", &number) == 0 && sscanf("-", "%d", &number) == 0);
+    check("sscanf of too few is what there was", sscanf("5", "%d%d", &number, &other) == 1 && number == 5);
+    check("%* and %% are not counted",
+          sscanf("1 2%3", "%*d %d%%%d", &number, &other) == 2 && number == 2 && other == 3);
+    check("%[ takes characters past 127",
+          sscanf("a\xC3\xB1o\nb", "%7[^\n]", word) == 1 && !strcmp(word, "a\xC3\xB1o") &&
+              sscanf("\xC3\xB1o", "%7[\x80-\xFF]", word) == 1 && !strcmp(word, "\xC3\xB1"));
+    check("%n at the end", sscanf("12", "%d%n", &number, &position) == 1 && position == 2);
+
+    FILE *file = fopen("CLIBTEST.TMP", "wb+");
+    int   sum = 0, count = 0;
+
+    if(!file)
+    {
+        check("fscanf's file", 0);
+        return;
+    }
+
+    fputs("1 2\n39", file);
+    rewind(file);
+
+    while(count < 9 && fscanf(file, "%d", &number) != EOF)
+    {
+        sum += number;
+        count++;
+    }
+
+    check("fscanf until EOF", count == 3 && sum == 42);
+    check("fscanf leaves feof set, and nothing to read", feof(file) && !ferror(file) && fgetc(file) == EOF);
+    rewind(file);
+    check("fscanf gives back what it did not take",
+          fscanf(file, "%*d%n", &position) == 0 && position == 1 && fgetc(file) == ' ' && !feof(file));
+    fclose(file);
+    remove("CLIBTEST.TMP");
+}
+
 int main(void)
 {
     char        data[64], line[64];
@@ -504,6 +548,7 @@ int main(void)
     declaration_checks();
     bit_checks();
     stream_checks();
+    scanf_checks();
 
     printf("CLIBTEST: %d failed\n", failures);
     return failures != 0;
