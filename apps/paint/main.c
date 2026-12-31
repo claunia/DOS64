@@ -4117,6 +4117,21 @@ int app_main(const sap_host_api *api)
         sap_event e;
         sap_event_wait(h, &e, 100);
 
+        /* A key the menus give an item, as Escape is Undo's, chooses that item while it is enabled; a live text
+         * session takes its keys itself. */
+        if(e.kind == SAP_EVENT_KEY && !(doc_active() && doc_active()->text_active))
+            for(int i = 0; i < menu_used; i++)
+            {
+                const sap_object *o = &menu_objects[i];
+
+                if(o->key && o->key == e.key && o->value && !(o->state & SAP_OBJ_STATE_DISABLED))
+                {
+                    e.kind    = SAP_EVENT_MENU;
+                    e.command = (int)o->value;
+                    break;
+                }
+            }
+
         switch(e.kind)
         {
             case SAP_EVENT_MOUSE:
