@@ -1,7 +1,8 @@
 # The SDK's optional libraries
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
-the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use ZLIB-NG:
+the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
+ZLIB-NG and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -12,17 +13,20 @@ What it expects:
    read out of order and refused as its documentation says. `\TESTS\BZ2TEST`, built on the host, says `bz2test: ok`:
    data compressed in memory, through a file and through a DOS64 handle comes back the same. `\TESTS\ZNGTEST` says
    `zngtest: ok`: every level of zlib-ng and zlib is read by the other, their checksums are the same, and its gzip files
-   do what zlib's do.
-2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds both
-   packages as installed.
+   do what zlib's do. `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
+   and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and
+   published vectors of its cryptography are right. The host's 7-Zip, when it is there, reads the archives too.
+2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
+   as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
-   Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`.
+   Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries
+   it needs, and `find_package(minizip)`, which finds them.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
    `bzlib.c`.
-5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it. `PKG REMOVE LIBBZ2` removes it with its debug package; the SDK is
-   still as installed and builds HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it
-   back.
-6. `SETUP /DISK:2` installs the SDK and the library, and `SETUP /DISK:3 /WITHOUT:SDK` neither.
+5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it, and so is `PKG REMOVE LIBBZ2`, as MINIZIP needs it.
+   `PKG REMOVE MINIZIP LIBBZ2` removes both, with LIBBZ2's debug package; the SDK is still as installed and builds
+   HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it back.
+6. `SETUP /DISK:2` installs the SDK and the libraries, and `SETUP /DISK:3 /WITHOUT:SDK` neither.
 
 A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is.
 

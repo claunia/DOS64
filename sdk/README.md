@@ -15,15 +15,15 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 | `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
 |                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`), `libdos64tls`, Zstandard
 |                               | (`libzstd`) and zlib (`libz`)
-|                               | The optional libraries: bzip2's (`libbz2`, `<bzlib.h>`) and zlib-ng (`libz-ng`,
-|                               | `<zlib-ng.h>`)
+|                               | The optional libraries: bzip2's (`libbz2`, `<bzlib.h>`), zlib-ng (`libz-ng`,
+|                               | `<zlib-ng.h>`) and minizip-ng (`libminizip`, `minizip/*.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
 The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs built with the SDK may carry any license.
 The third-party libraries are there for the programs that want them, and are linked only when asked for by name. Each
 keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause,
-zlib and zlib-ng the zlib license and libbz2 bzip2's. Their texts are in `sysroot/share/licenses`.
+zlib, zlib-ng and minizip-ng the zlib license and libbz2 bzip2's. Their texts are in `sysroot/share/licenses`.
 
 ## Requirements
 
@@ -97,7 +97,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   DOS64's files (D535): link `zstd` or `z`. DOS64's packages are compressed with Zstandard (D213).
 - **Optional libraries:** each is in a package of its own on DOS64, which puts it in `\DEV` and needs the SDK, which
   needs none of them (D533); this archive has them all. libbz2 1.0.8, in `LIBBZ2`: link `bz2`. zlib-ng
-  2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`.
+  2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`. minizip-ng 4.2.2, for ZIP
+  archives, in `MINIZIP`, which needs `LIBBZ2` (D536): link `minizip bz2 zstd mbedcrypto z`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

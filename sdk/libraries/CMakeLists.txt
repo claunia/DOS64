@@ -122,6 +122,10 @@ dos64_add_sdk_library(LIBBZ2 "${CMAKE_CURRENT_SOURCE_DIR}/libbz2"
 dos64_add_sdk_library(ZLIB-NG "${CMAKE_CURRENT_SOURCE_DIR}/zlib-ng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/zlib-ng/LICENSE.md")
 
+# minizip-ng, for ZIP archives, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2.
+dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2)
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

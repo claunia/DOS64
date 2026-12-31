@@ -57,6 +57,10 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 |`\DEV`
 |zlib-ng, a faster zlib with an API of its own, another of the SDK's libraries.
 
+|MINIZIP
+|`\DEV`
+|minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2.
+
 |DOCS
 |`\DOS64\DOCS`
 |DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's, the guide to

@@ -147,6 +147,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(zngtest "${PROJECT_SOURCE_DIR}/tests/sdk/zngtest" ZNGTEST.EXE LIBRARIES ZLIB-NG)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/zngtest/ZNGTEST.EXE" DESTINATION TESTS/ZNGTEST.EXE
                      DEPENDS sdk-program-zngtest)
+    dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
+                     DEPENDS sdk-program-mztest)
 
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE

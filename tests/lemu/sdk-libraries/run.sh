@@ -19,7 +19,8 @@
 #
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
-# DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG used by programs built the same ways.
+# DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG and MINIZIP, which needs LIBBZ2, used by
+# programs built the same ways.
 #
 # Usage: tests/lemu/sdk-libraries/run.sh
 #
@@ -63,19 +64,24 @@ done
 printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_package(BZip2 REQUIRED)' \
     'add_executable(bz bz2test.c)' 'target_link_libraries(bz BZip2::BZip2)' \
     'find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQUIRED)' 'add_executable(zng zngtest.c)' \
-    'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)' >"$state/$name-cmake.txt"
+    'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)' 'find_package(minizip REQUIRED)' \
+    'add_executable(mz mztest.c)' 'target_link_libraries(mz MINIZIP::minizip)' >"$state/$name-cmake.txt"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
     'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
+    'C:\TESTS\MZTEST KEEP > AUX' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG > AUX' \
+    'PKG VERIFY SDK LIBBZ2 ZLIB-NG MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
-    'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' \
-    'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
+    'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
+    'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -lzstd -lmbedcrypto -lz >& AUX' \
+    'CD MZ' '..\MZ > AUX' 'CD ..' \
+    'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' 'CD MZ' '..\B\MZ > AUX' 'CD ..' \
     'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX' \
     'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX' \
     'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX' \
-    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE LIBBZ2 /Y >& AUX' \
+    'PKG REMOVE LIBBZ2 /Y >& AUX' 'IF EXIST C:\DEV\LIB\LIBBZ2.A ECHO minizip-ng keeps it > AUX' \
+    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE MINIZIP LIBBZ2 /Y >& AUX' \
     'IF NOT EXIST C:\DEV\INCLUDE\BZLIB.H IF NOT EXIST C:\DEV\LIB\LIBBZ2.A ECHO its files are gone > AUX' \
     'IF NOT EXIST C:\DEV\LIB\DEBUG\LIBBZ2.A ECHO its debug package is gone > AUX' \
     'PKG VERIFY SDK > AUX' 'CLANG -o HELLO.EXE C:\DEV\SAMPLES\HELLO\HELLO.C >& AUX' 'HELLO > AUX' \
@@ -91,6 +97,7 @@ mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/zngtest/zngtest.c" ::/BZ/zngtest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/mztest/mztest.c" ::/BZ/mztest.c
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
@@ -120,16 +127,21 @@ check() # <what> <first mark> <last mark> <pattern>
 check "the SDK's own zlib and Zstandard" LIB-HOST LIB-LIST '^ztest: ok'
 check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
 check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
+check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
+check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
 check "zlib is the SDK's" LIB-LIST LIB-CLANG 'LIBZ\.A.*SDK|SDK.*LIBZ\.A'
 check "clang links it" LIB-CLANG LIB-CMAKE '^bz2test: ok'
 check "and zlib-ng" LIB-CLANG LIB-CMAKE '^zngtest: ok'
+check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-DEBUG '^bz2test: ok'
 check "and zlib-ng" LIB-CMAKE LIB-DEBUG '^zngtest: ok'
+check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-DEBUG '^mztest: ok'
 check "DEBUG stops in the library, at its source's line" LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
 check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
+check "and it while minizip-ng is" LIB-NEEDED LIB-REMOVE '^minizip-ng keeps it'
 check "removed, its files are gone" LIB-REMOVE LIB-INSTALL '^its files are gone'
 check "and its debug package's" LIB-REMOVE LIB-INSTALL '^its debug package is gone'
 check "the SDK works without it" LIB-REMOVE LIB-INSTALL '^Hello from DOS64!'
@@ -167,9 +179,24 @@ lacks() { ! has "$@"; }
 expect "SETUP installs the SDK" has with DEV/BIN/CLANG.EXE
 expect "and the library" has with DEV/LIB/libbz2.a
 expect "and zlib-ng" has with DEV/LIB/libz-ng.a
+expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
 expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
 expect "nor the library" lacks without DEV/LIB/libbz2.a
+
+# The archives that \TESTS\MZTEST left, read by the host's 7-Zip, which knows none of its mistakes. Its zstd is only in
+# some builds of it, and is left out.
+if command -v 7z >/dev/null; then
+    rm -rf "$state/$name-zips"
+    mkdir "$state/$name-zips"
+    mcopy -s -n -Q -i "$boot@@1M" ::/BZ/MZTEST.DIR "$state/$name-zips" || true
+
+    for zip in STORE DEFLATE BZIP2 PKCRYPT AES OLD; do
+        expect "7-Zip reads $zip.ZIP" 7z t -pdos "$state/$name-zips/MZTEST.DIR/$zip.ZIP" -bso0 -bse0
+    done
+
+    rm -rf "$state/$name-zips"
+fi
 
 if [ "$failures" -ne 0 ]; then
     echo "FAIL: $failures checks; see $log"

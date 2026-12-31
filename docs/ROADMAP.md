@@ -3698,11 +3698,13 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       debugging information in its debug package, as `LIBBZ2-DBG` (D533)
 - [x] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib left out, in a DOS64 section of
       `gzlib.c` (D535)
-- [ ] minizip-ng (zlib license) for ZIP archives, its file and time functions on DOS64's
+- [x] minizip-ng (zlib license) for ZIP archives, its file and time functions on DOS64's and its encryption on the
+      SDK's mbedTLS (D536)
 - [x] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
 - [x] zlib-ng (zlib license), faster than zlib, as `libz-ng` with its own API, so that it is beside the SDK's zlib, and
       its `gz` functions on DOS64's files (D534)
-- [ ] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data
+- [ ] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data; minizip-ng built with it
+      for its LZMA and XZ methods
 - [ ] LZ4 (BSD-2-Clause) and Brotli (MIT), the fast compressor and the one HTTP and WOFF2 fonts use
 - [ ] libarchive (BSD-2-Clause) in the sysroot, after its backlog task takes CMake's copy off its POSIX layer, built
       with zlib, bzip2, liblzma, LZ4 and Zstandard: tar, cpio, ZIP, 7z, ISO 9660 and the rest for any program

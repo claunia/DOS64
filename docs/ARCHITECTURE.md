@@ -15678,3 +15678,19 @@ DOS64's programs may use (D018).
   zlib documents, and `z_off_t` has 64 bits, as `long`, which it is elsewhere, has 32.
 - **Its build takes a patched copy** of `third_party/zlib`, as the other imported sources, and no longer edits its
   headers by itself. The patch has zlib's license, as D533 asks of the libraries' patches.
+
+### D536: minizip-ng is the SDK's library for ZIP archives
+
+2026-12-31. minizip-ng 4.2.2 is the package `MINIZIP`, the third of the SDK's optional libraries (D533), built with its
+compatibility layer, `<zip.h>` and `<unzip.h>`, which programs written for zlib's minizip use, and named as that build
+is, `libminizip.a`.
+
+- **DOS64's sources are beside its Unix and Windows ones** (D111): `mz_os_dos64.c` and `mz_strm_os_dos64.c` call
+  `libdos64`, and `mz_crypt_mbedtls.c` gives WinZip's AES on the SDK's mbedTLS, as `mz_crypt_openssl.c` does on OpenSSL.
+  mbedTLS is in `SDK.PKG`, so that encryption adds no package.
+- **What it is built with**: the SDK's zlib and Zstandard, and libbz2, whose package it needs. Not zlib-ng, which it
+  would take by itself when it finds it, so that `MINIZIP` does not need `ZLIB-NG`. LZMA and XZ wait for liblzma.
+- **An archive says it was made on DOS**, host system 0, whose attributes DOS64's are; names are UTF-8, and
+  flagged so. Names not flagged are converted from code page 437, the format's own, when the program asks for it.
+- **Deleting never takes wildcards**: `dos64_delete()` does, and an archive's entry may be named `*`.
+- **Random numbers**, the salts of encrypted files' keys, are read from `RANDOM$`.
