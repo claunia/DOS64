@@ -71,7 +71,7 @@ A window for each program group, with the group's name as its title. <<programs-
 
 Information line::
 The line under the title bar of a folder window. It tells how many folders and files the window shows, how many bytes
-the files hold and, when the window is wide enough, in what order they are sorted.
+the files hold and, when the window shows no tree, in what order they are sorted.
 
 When MAXVIEW starts, it opens the drives window, a folder window at the current drive, and the windows of the groups,
 one over the other. Move and size them as you like, as <<basics-windows>> tells.
@@ -189,7 +189,7 @@ To list the files by name:
 . From the View menu, choose `Show as text`.
 +
 Each folder and file takes a line, with its name, its size, the date and time it was last changed and, when the
-window is wide enough, its attributes: `a` for archive, `d` for a folder and `r` for read-only.
+window shows no tree, its attributes: `a` for archive, `d` for a folder and `r` for read-only.
 
 .A folder shown as text
 image::text.png[]
@@ -211,7 +211,7 @@ To change the order of what a window shows, choose one of these from the View me
 |`Date order` |By the date and time they were last changed.
 |===
 
-Folders always come before files. The information line tells the order when it has room.
+Folders always come before files. The information line tells the order when the window shows no tree.
 
 [[desktop-wildcards]]
 === Showing Only Some Files
