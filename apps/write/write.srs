@@ -41,7 +41,7 @@ BEGIN
 7 "Insert &Graphics..." ; WT_STR_MENU_INSERT_GRAPHICS
 8 "&Save" ; WT_STR_MENU_SAVE
 9 "Save &as..." ; WT_STR_MENU_SAVE_AS
-10 "&Abandon" ; WT_STR_MENU_ABANDON
+10 "A&bandon" ; WT_STR_MENU_ABANDON
 11 "&Quit" ; WT_STR_MENU_QUIT
 12 "&Edit" ; WT_STR_MENU_EDIT
 13 "&Insert Line" ; WT_STR_MENU_INSERT_LINE
@@ -63,11 +63,11 @@ BEGIN
 29 "&Underline" ; WT_STR_MENU_UNDERLINE
 30 "&Page" ; WT_STR_MENU_PAGE
 31 "Turn &Graphics Off " ; WT_STR_MENU_GRAPHICS_OFF
-32 "Turn Graphics &On " ; WT_STR_MENU_GRAPHICS_ON
+32 "Turn &Graphics On " ; WT_STR_MENU_GRAPHICS_ON
 33 "Turn &Auto-Reformat On " ; WT_STR_MENU_AUTOREFORMAT_ON
-34 "Turn Auto-Reformat &Off " ; WT_STR_MENU_AUTOREFORMAT_OFF
+34 "Turn &Auto-Reformat Off " ; WT_STR_MENU_AUTOREFORMAT_OFF
 35 "Turn &Insert Mode On " ; WT_STR_MENU_INSERT_MODE_ON
-36 "Turn Insert Mode &Off " ; WT_STR_MENU_INSERT_MODE_OFF
+36 "Turn &Insert Mode Off " ; WT_STR_MENU_INSERT_MODE_OFF
 37 "&Show Ruler " ; WT_STR_MENU_SHOW_RULER
 38 "&Hide Ruler " ; WT_STR_MENU_HIDE_RULER
 39 "Set &Tabs && Margins..." ; WT_STR_MENU_TABS_MARGINS

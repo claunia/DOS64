@@ -2988,7 +2988,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] A picture scrolled partly above the top is drawn over the ruler
     - [x] Text before a picture anchor in the same paragraph is wrapped at its last space even when it fits
     - [x] Deleted pictures stay in the picture store and are saved into every later `.SWD`
-    - [ ] Duplicate mnemonics: Save as and Abandon both A in File; the Page menu's toggles and Format all O
+    - [x] Duplicate mnemonics: Save as and Abandon both A in File; the Page menu's toggles and Format all O
     - [ ] The tutorial says Font > Size without a selection sets the whole document's size, and that PgDn and PgUp move
           half a screenful
   - [ ] PAINT
