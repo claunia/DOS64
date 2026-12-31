@@ -3749,10 +3749,10 @@ static bool handle_key(sap_handle *h, const sap_event *e)
         {
             unsigned low = e->key & 0xFF;
 
-            /* A typing key: its ASCII (or CP437) byte, encoded as the UTF-8 the model holds. The
-             * grey keys carry 0xE0 in the low byte and Ctrl+Backspace 0x7F; neither types. Typing
-             * de-selects first. */
-            if(low >= 0x20 && low != 0x7F && low != 0xE0)
+            /* A typing key: its ASCII (or CP437) byte, encoded as the UTF-8 the model holds. The host
+             * gives the grey keys no character, so E0h is a typed one; Ctrl+Backspace's 0x7F does not
+             * type. Typing de-selects first. */
+            if(low >= 0x20 && low != 0x7F)
             {
                 char   utf8[4];
                 size_t n = wt_cp437_to_utf8((uint8_t)low, utf8);
