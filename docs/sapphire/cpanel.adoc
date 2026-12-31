@@ -273,7 +273,8 @@ stalls.
 === Network
 
 indexterm:[network]
-The Network category has a tab for each network card whose driver is loaded, up to four, and three more.
+The Network category has a tab for each of up to four network cards whose drivers are loaded, and three more. A
+card tab with no card says so.
 
 [cols="1,3",options="header"]
 |===
@@ -295,10 +296,12 @@ nobody is reading over your shoulder.
 [[cpanel-serial]]
 === Serial Ports
 
-The Serial ports category has a tab for each serial port your computer has, `COM1` to `COM4`, with the port's speed,
-parity, data bits, stop bits, flow control and timeout. Set them as the device on the port expects: its manual tells.
+The Serial ports category has a tab for each serial port, `COM1` to `COM4`, with the port's speed, parity, data
+bits, stop bits, flow control and timeout. Set them as the device on the port expects: its manual tells. The tab of
+a port your computer does not have says so.
 
-COM1 has no tab while the record of starting goes to it; send it elsewhere in the Loader category first.
+While the record of starting goes to COM1, its tab says so instead; send the record elsewhere in the Loader
+category first.
 
 The `Agent` tab is for DOS64 running in a QEMU virtual machine: it chooses whether, and on which port, DOS64 answers
 the host's requests.
@@ -319,7 +322,7 @@ themselves hidden for a number of days, up to a share of the drive; or with the 
 where they were. Type the drives to protect.
 |`Mirror` |Whether DOS64 saves a copy of each drive's system area at start-up, so that a disk formatted by mistake
 can be put back, and for which drives.
-|`XDF` |Whether DOS64 reads XDF diskettes. It shows only when the computer has a diskette drive.
+|`XDF` |Whether DOS64 reads XDF diskettes. Without a diskette drive, the tab says so instead.
 |`Security`, `Master key` and `Keys` |Disk security, which locks the disk DOS64 starts from: nobody starts the
 computer without the User Key. `Security` turns it on or off, or changes its keys; `Master key` asks for the Master
 Key you have now, which every change needs; `Keys` takes the new Master Key and User Key, each typed twice.

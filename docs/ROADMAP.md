@@ -3023,7 +3023,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           header
     - [x] The reference's rule that a NULL handle returns 0, NULL or false is wrong for about a dozen functions
     - [x] Font resources are offered as a source of fonts, but SRSC cannot make one (nor a cursor resource)
-    - [ ] The User's Guide and HELP CPANEL say tabs are absent or offered only under conditions (cards, COM ports, XDF,
+    - [x] The User's Guide and HELP CPANEL say tabs are absent or offered only under conditions (cards, COM ports, XDF,
           sound); they are always shown
     - [ ] HELP MAXVIEW and its Windows help say Tab reaches the accessories; it does not
     - [ ] The guide says the attributes column and "sorted by" appear when the window is wide enough; they appear when

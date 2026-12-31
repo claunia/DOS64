@@ -86,16 +86,16 @@ it. The drivers that fit hardware found in the computer are offered
 marked, and a USB device's driver can be marked before the device is
 plugged in. Select a driver and Check / clear marks or unmarks it.
 NE2000 and WD8003 give an ISA network card's I/O port, IRQ and shared
-memory, which nothing can find, and their tabs are shown only while
-their driver is marked. TG3 chooses whether TG3.SYS's cards interrupt
+memory, which nothing can find; while their driver is not marked,
+their tabs say so. TG3 chooses whether TG3.SYS's cards interrupt
 with MSI or with their interrupt line (/NOMSI).
 
 OK saves the marked drivers as DEVICE= lines in CONFIG.SYS, keeping the
 old copy as CONFIG.BAK. Cancel leaves the file unchanged. Changes take
 effect when DOS64 starts again.
 
-Network has a tab per card, up to four, for the cards whose drivers
-CONFIG.SYS loads. Each chooses DHCP, the default, or a fixed address
+Network has four card tabs, for the cards whose drivers CONFIG.SYS
+loads; one with no card says so. Each chooses DHCP, the default, or a fixed address
 with its subnet mask, router and DNS servers, saved as Protocol TCPIP
 sections of C:\DOS64\NET.CFG; when any card changes, every card gets a
 section of its own. Wi-Fi lists the networks a Wi-Fi card joins, in the
@@ -109,11 +109,12 @@ OK saves the changes in NET.CFG, CONFIG.SYS and AUTOEXEC.BAT, keeping
 the old copies as NET.BAK, CONFIG.BAK and AUTOEXEC.BAK. Cancel leaves
 the files unchanged. Changes take effect when DOS64 starts again.
 
-Serial ports has a tab per port the kernel finds, COM1 to COM4, each
+Serial ports has a tab per port, COM1 to COM4, each
 with the port's speed, parity, data bits, stop bits, flow control and
 timeout, saved as a MODE COMn line of AUTOEXEC.BAT; the switches the
-tab does not ask for are kept. COM1's tab is not offered while the
-kernel's log writes to it: Loader's Log tab sends the log elsewhere.
+tab does not ask for are kept. A port the kernel does not find says
+so on its tab, and COM1's tab says so while the kernel's log writes to
+it: Loader's Log tab sends the log elsewhere.
 Agent chooses whether AUTOEXEC.BAT runs QEMUGA, QEMU's guest agent, on
 the virtio console port or on a serial port.
 
@@ -131,8 +132,7 @@ where they were; the choice is saved in UNDELETE.INI and UNDELETE
 /LOAD is started from AUTOEXEC.BAT. Mirror chooses whether
 AUTOEXEC.BAT runs MIRROR, which saves the drives' system areas for
 UNFORMAT, and on which drives. XDF chooses whether AUTOEXEC.BAT runs
-XDF for XDF diskettes, offered only while the kernel finds a floppy
-drive. Security turns DR-DOS's disk security on or off, Master key
+XDF for XDF diskettes; without a floppy drive, the tab says so. Security turns DR-DOS's disk security on or off, Master key
 asks the current Master Key, and Keys changes the Master and User
 Keys, each typed twice. The keys are shown as typed, which
 Sapphire's fields cannot hide, and are cleared as soon as OK passes
@@ -181,8 +181,8 @@ when a shell starts again.
 Start-up has three tabs. Sound volumes chooses whether AUTOEXEC.BAT
 runs MIXER /LOAD, which sets the sound cards' volumes and devices from
 \DOS64\MIXER.INI, where MIXER's F2 saves them; every card starts at a
-volume of 80 without it. The tab is offered only while a sound card's
-driver is loaded, chosen in Hardware. Joystick calibrations chooses
+volume of 80 without it. While no sound card's driver is loaded,
+chosen in Hardware, the tab says so. Joystick calibrations chooses
 whether AUTOEXEC.BAT runs JOYSTICK /LOAD, which sets the saved
 calibrations from \DOS64\JOYSTICK.INI. Sapphire chooses whether
 AUTOEXEC.BAT starts Sapphire, DOS64's graphical environment: SAPPHIRE,
