@@ -172,6 +172,22 @@ On DOS64:: Every algorithm is there, with its C code: LZO has assembly only for 
 sizes, has 64 bits, though `long` has 32. The library works on memory alone, and has no format for files. For data from
 outside the program use the decompressors whose names end in `_safe`, which check it; the others do not.
 
+=== Brotli
+
+[horizontal.entry,labelwidth=18]
+Package:: BROTLI
+Version:: 1.2.1
+Licence:: MIT
+Headers:: `<brotli/encode.h>`, `<brotli/decode.h>` and `<brotli/shared_dictionary.h>`.
+Linking:: `-lbrotlienc -lbrotlicommon` to compress and `-lbrotlidec -lbrotlicommon` to expand; in CMake,
+`find_package(brotli)` and its `brotli::brotlienc` and `brotli::brotlidec` targets, which are the SDK's, as Brotli has
+none; or pkg-config's `libbrotlienc` and `libbrotlidec`.
+Manual:: The headers' comments, and https://www.rfc-editor.org/rfc/rfc7932 for the format.
+On DOS64:: The whole library is there. When there is no memory left the encoder's functions return that they failed, and
+do not end the program as in other builds of Brotli. The largest windows need much of it: one of 30 bits can take 2 GB.
+The format has no checksum, so that damaged data can expand without an error to something else: a program that must know
+keeps one of its own.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]

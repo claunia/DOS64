@@ -15732,3 +15732,19 @@ links it, and the SDK Reference, the package's description and its `[Licenses]` 
   functions. A `config.h` says what the C library has, without which LZO takes DOS64 for a Unix.
 - **A CMake package**, `lzo2`, is DOS64's addition, as LZO has none and the SDK's libraries are all found with
   `find_package()`.
+
+### D540: Brotli's libraries are in one package, with a CMake package of DOS64's
+
+2026-12-31. Brotli 1.2.1's three libraries, `libbrotlicommon`, `libbrotlidec` and `libbrotlienc`, are the package
+`BROTLI`, another of the SDK's optional libraries (D533): they are one project, and neither of the last two works
+without the first. Its sources need only ISO C but for `<sys/types.h>`, which DOS64's patch leaves out.
+
+- **Static linking**: pkg-config's files name `libbrotlicommon` under `Requires`, as no program can link the others
+  without it.
+- **Running out of memory** is an error the encoder returns, by its `BROTLI_ENCODER_CLEANUP_ON_OOM`. By default it calls
+  `exit()`, which would end a program without a word where DOS64, which grants no memory it does not have, refuses some:
+  the largest window can take 2 GB. DOS64's patch mends what that option had wrong: without memory for its input's
+  buffer, the encoder gave an empty stream and no error.
+- **A CMake package**, `brotli`, is DOS64's addition, as in D539. A port that brings a `FindBrotli.cmake` of its own, as
+  many do, finds the headers and libraries by their names and needs nothing of it.
+- **Its program is not built**, nor its manual pages, which are for `man`, installed.

@@ -2,7 +2,7 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO and MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -22,12 +22,16 @@ What it expects:
    order, and damaged data is refused. The host's lz4, when it is there, reads its file too.
    `\TESTS\LZOTEST` says `lzotest: ok`: liblzo2's algorithms make the same data as LZO's own build does on Linux, it
    comes back the same, and data cut short is refused.
+   `\TESTS\BRTEST` says `brtest: ok`: Brotli's data of every quality comes back the same, whole, in pieces, with a large
+   window and with a dictionary, a file of Brotli's own tests expands, what is not Brotli's is refused, and
+   running out of memory is an error. The host's brotli, when it is there, reads its file too.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
    Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries
    it needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`,
-   LZ4TEST, with `-llz4` and `find_package(lz4)`, and LZOTEST, with `-llzo2` and `find_package(lzo2)`.
+   LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`, and
+   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
    `bzlib.c`.
 5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it, and so is `PKG REMOVE LIBBZ2`, as MINIZIP needs it.

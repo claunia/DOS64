@@ -156,6 +156,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(lzotest "${PROJECT_SOURCE_DIR}/tests/sdk/lzotest" LZOTEST.EXE LIBRARIES LIBLZO)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/lzotest/LZOTEST.EXE" DESTINATION TESTS/LZOTEST.EXE
                      DEPENDS sdk-program-lzotest)
+    dos64_add_sdk_program(brtest "${PROJECT_SOURCE_DIR}/tests/sdk/brtest" BRTEST.EXE LIBRARIES BROTLI)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/brtest/BRTEST.EXE" DESTINATION TESTS/BRTEST.EXE
+                     DEPENDS sdk-program-brtest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

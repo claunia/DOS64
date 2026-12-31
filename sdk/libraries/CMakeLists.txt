@@ -134,6 +134,10 @@ dos64_add_sdk_library(LIBLZ4 "${CMAKE_CURRENT_SOURCE_DIR}/liblz4"
 dos64_add_sdk_library(LIBLZO "${CMAKE_CURRENT_SOURCE_DIR}/liblzo"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/lzo/COPYING")
 
+# Brotli's libraries.
+dos64_add_sdk_library(BROTLI "${CMAKE_CURRENT_SOURCE_DIR}/brotli"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/brotli/LICENSE")
+
 # minizip-ng, for ZIP archives, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2 and liblzma.
 dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA)

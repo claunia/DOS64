@@ -71,6 +71,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBLZMA        XZ Utils' library for the SDK, in \DEV.
   LIBLZ4         LZ4's library for the SDK, in \DEV.
   LIBLZO         LZO's library for the SDK, in \DEV.
+  BROTLI         Brotli's libraries for the SDK, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.
                  It needs LIBBZ2 and LIBLZMA.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.
