@@ -3678,7 +3678,9 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
              * progress keeps the frame where the drag has moved it. */
             if(!dragging)
             {
-                int vx = d->scroll_x, vy = d->scroll_y, vw = dview.w, vh = dview.h;
+                /* The picture's pixels the view shows: under the microscope each is PT_ZOOM screen pixels. */
+                int zoom = d->zoom_on ? PT_ZOOM : 1;
+                int vx = d->scroll_x, vy = d->scroll_y, vw = dview.w / zoom, vh = dview.h / zoom;
                 if(vx < 0) { vw += vx; vx = 0; }
                 if(vy < 0) { vh += vy; vy = 0; }
                 if(vx + vw > W) vw = W - vx;
