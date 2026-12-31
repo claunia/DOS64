@@ -2433,11 +2433,14 @@ static void drag_add_shortcuts(view *v, int i)
 
         if(!it->selected || (it->kind != ITEM_APPLICATION && it->kind != ITEM_DOCUMENT)) continue;
 
-        char path[VIEW_PATH];
+        char path[VIEW_PATH], command[VIEW_PATH + 2];
 
         join_path(path, sizeof(path), from->c.path, it->name);
 
-        if(groups_add_shortcut(g, it->shown, path))
+        /* The command's program is its first token: a path with spaces is quoted, as a typed one is. */
+        snprintf(command, sizeof(command), strchr(path, ' ') ? "\"%s\"" : "%s", path);
+
+        if(groups_add_shortcut(g, it->shown, command))
             added++;
         else
         {

@@ -2964,7 +2964,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           blank
     - [x] With a group window active, File > Open does nothing with the file chosen, and Find's Go To closes without
           showing the file
-    - [ ] A shortcut made by dragging a file onto a group window stores its path unquoted, so a path with spaces cannot
+    - [x] A shortcut made by dragging a file onto a group window stores its path unquoted, so a path with spaces cannot
           run
     - [ ] Show contents' own event loop throws away events for MAXVIEW's other windows, which then draw at their old
           places
