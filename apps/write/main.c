@@ -3325,6 +3325,13 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_INSERT_LINE:
             ensure_layout(h);
 
+            /* The text moves under a selection's offsets: it goes, as Delete Line's does. */
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
             if(wt_doc_insert_line(&doc))
             {
                 doc_modified = true;
@@ -3343,6 +3350,14 @@ static bool dispatch_command(sap_handle *h, int command)
              *  spaces (D510): count them from the line's measured width against the wrap width,
              *  in the space's own advance, as the proportional font measures it. */
             ensure_layout(h);
+
+            /* The text moves under a selection's offsets: it goes, as Delete Line's does. */
+            if(doc.sel_anchor != WT_SEL_NONE)
+            {
+                wt_doc_sel_clear(&doc);
+                mark_full();
+            }
+
             wt_doc_line_of(&doc, doc.cursor, &ln);
 
             /* The width from its first text, without the leading spaces the centering replaces. */
