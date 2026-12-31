@@ -141,7 +141,7 @@ static void build_tutorial(void)
     line("Before we do anything else, let us find out how to read the rest of this tutorial. How do you bring more text into view when you have read to the bottom of the screen?");
     para();
 
-    line("Find the cursor movement keys on your keyboard. To move one half screenful down towards the end of the tutorial, press PgDn. To move back up, press PgUp. Try it now.");
+    line("Find the cursor movement keys on your keyboard. To move one screenful down towards the end of the tutorial, press PgDn. To move back up, press PgUp. Try it now.");
     para();
 
     line("To move one line at a time, press the Up and Down arrow keys. To move within a line, press Left and Right. Home and End jump to the line's start and end.");
@@ -214,7 +214,7 @@ static void build_tutorial(void)
     size_mark(20);
     put("larger word");
     size_mark(0);
-    put(" shows, the line growing to hold it and every word sitting on the same baseline. Without a selection it sets the whole document's default, and the text re-wraps at once. This tutorial is set at Size 12, the default.");
+    put(" shows, the line growing to hold it and every word sitting on the same baseline. Without a selection it sets the size of the characters you type next, leaving the text already there as it is. This tutorial is set at Size 12, the default.");
     para();
     para();
 
