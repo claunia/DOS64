@@ -23,6 +23,8 @@
 
 #include <string.h>
 
+#include <dos64.h>
+
 #include "res.h"
 
 sap_object *mv_find(sap_object *root, uintptr_t value)
@@ -72,4 +74,13 @@ bool mv_checked(sap_object *root, uintptr_t value)
     sap_object *o = mv_find(root, value);
 
     return o && (o->state & SAP_OBJ_STATE_CHECKED) != 0;
+}
+
+bool mv_sound = true;
+
+int mv_stop_alert(sap_handle *h, const char *text, const char *buttons, int default_button)
+{
+    if(mv_sound) dos64_beep(880, 100);
+
+    return sap_dialog_alert(h, SAP_ICON_STOP, text, buttons, default_button);
 }

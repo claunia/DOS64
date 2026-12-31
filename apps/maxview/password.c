@@ -132,7 +132,7 @@ static bool ask(const char *path, bool folder, bool wrong, char *out)
 
     if(!root)
     {
-        sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(screen_ui->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return false;
     }
 
@@ -245,7 +245,7 @@ void pw_assign(const char *path, bool folder)
 
     if(!root)
     {
-        sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(screen_ui->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -284,8 +284,7 @@ void pw_assign(const char *path, bool folder)
     {
         if(!field.length || !valid(field.text))
         {
-            sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP,
-                     MV_STR(MV_STR_PASSWORD_RULES),
+            mv_stop_alert(screen_ui->g->h, MV_STR(MV_STR_PASSWORD_RULES),
                      MV_STR(MV_STR_BTN_OK), 0);
             return;
         }
@@ -308,7 +307,7 @@ void pw_assign(const char *path, bool folder)
     if(result < 0)
     {
         if(result != -DOS64_E_INVALID_PASSWORD)
-            sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP, MV_STR(MV_STR_PASSWORD_CANNOT_CHANGE),
+            mv_stop_alert(screen_ui->g->h, MV_STR(MV_STR_PASSWORD_CANNOT_CHANGE),
                      MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
@@ -331,7 +330,7 @@ void pw_global(void)
 
     if(!root)
     {
-        sap_dialog_alert(screen_ui->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(screen_ui->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 

@@ -201,7 +201,7 @@ void configure_application(view *v)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -277,7 +277,7 @@ void configure_application(view *v)
 
         if(!apps_configure(v->apps, &a))
         {
-            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CONFIGURE_TOO_MANY), MV_STR(MV_STR_BTN_OK), 0);
+            mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CONFIGURE_TOO_MANY), MV_STR(MV_STR_BTN_OK), 0);
             return;
         }
     }

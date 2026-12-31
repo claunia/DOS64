@@ -167,7 +167,7 @@ static void help_topic(int command)
 
     if(!root)
     {
-        sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(the_sap, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -191,7 +191,7 @@ static void information(void)
 
     if(!root)
     {
-        sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(the_sap, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -295,7 +295,7 @@ static void run(const char *folder, const char *command, bool wait)
         char text[256];
 
         snprintf(text, sizeof(text), MV_STR(MV_STR_CANNOT_RUN_FMT), program, (int)result);
-        sap_dialog_alert(the_sap, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(the_sap, text, MV_STR(MV_STR_BTN_OK), 0);
     }
 
     /* A DOS program may have changed the folders: they are read again. */
@@ -335,6 +335,7 @@ static bool load_settings(ui *u)
     desktop.prefs  = s.prefs;
     u->click_menus = s.click_menus;
     set_double_click(s.prefs.double_click);
+    mv_sound = s.prefs.sound;
 
     if(s.have_windows) view_load_state(&desktop, s.windows, s.nwindows);
 
@@ -374,7 +375,7 @@ static void preferences(view *v)
 
     if(!root)
     {
-        sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(the_sap, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -413,6 +414,7 @@ static void preferences(view *v)
     v->prefs.confirm_copies     = mv_checked(root, MV_PREF_CONFIRM_COPIES);
     v->prefs.save_on_exit       = mv_checked(root, MV_PREF_SAVE_ON_EXIT);
     v->prefs.sound              = mv_checked(root, MV_PREF_SOUND);
+    mv_sound                    = v->prefs.sound;
     u->click_menus              = mv_checked(root, MV_PREF_CLICK_MENUS);
     sap_menu_set_hover(the_sap, !u->click_menus);
 
@@ -432,13 +434,13 @@ static bool dispatch_command(ui *u, int command)
         case CMD_EXIT:
             /* The result is whether MAXVIEW keeps running: it ends only on Exit, the alert's second button. */
             if(desktop.prefs.save_on_exit && !save_settings(u))
-                return sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CANNOT_SAVE_PREFS),
+                return mv_stop_alert(the_sap, MV_STR(MV_STR_CANNOT_SAVE_PREFS),
                                         MV_STR(MV_STR_BTN_CANCEL_EXIT), 1) != 1;
             return false;
 
         case CMD_SAVE:
             if(!save_settings(u))
-                sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CANNOT_SAVE_PREFS), MV_STR(MV_STR_BTN_OK), 0);
+                mv_stop_alert(the_sap, MV_STR(MV_STR_CANNOT_SAVE_PREFS), MV_STR(MV_STR_BTN_OK), 0);
             break;
 
         case CMD_PREFERENCES:  preferences(&desktop); break;
@@ -527,7 +529,7 @@ int maxview_main(sap_handle *h)
     /* Load the menu bar from its MENU resource and register it with the host (D404). The host draws the bar and
      * its pull-downs and sends SAP_EVENT_MENU when the user picks an item. */
     if(!build_menu_tree(h))
-        sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_MENU), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(h, MV_STR(MV_STR_CORRUPT_MENU), MV_STR(MV_STR_BTN_OK), 0);
 
     menu_sync_tree_item();
     view_draw(&desktop);

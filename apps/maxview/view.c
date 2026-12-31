@@ -1128,7 +1128,7 @@ static void window_new(view *v, bool drives)
 
     if(v->nwin >= VIEW_MAX_WINDOWS)
     {
-        sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(h, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -1338,7 +1338,7 @@ static void new_folder(view *v, view_window *w)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -1361,7 +1361,7 @@ static void new_folder(view *v, view_window *w)
     join_path(path, sizeof(path), w->c.path, typed);
 
     if(dos64_mkdir(path) < 0)
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_FOLDER_CANNOT_MAKE), MV_STR(MV_STR_BTN_OK),
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_FOLDER_CANNOT_MAKE), MV_STR(MV_STR_BTN_OK),
                  0);
 
     refresh(w);
@@ -2171,7 +2171,7 @@ static void wildcards(view *v, view_window *w)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -2280,7 +2280,7 @@ static bool group_name_dialog(view *v, int dlg, const char *initial, char *out, 
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return false;
     }
 
@@ -2315,7 +2315,7 @@ static bool shortcut_dialog(view *v, char *label, size_t label_size, char *comma
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return false;
     }
 
@@ -2352,7 +2352,7 @@ static bool group_window_open(view *v, int g)
 
     if(v->nwin >= VIEW_MAX_WINDOWS)
     {
-        sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(h, MV_STR(MV_STR_TOO_MANY_WINDOWS), MV_STR(MV_STR_BTN_OK), 0);
         return false;
     }
 
@@ -2466,7 +2466,7 @@ static void drag_add_shortcuts(view *v, int i)
             added++;
         else
         {
-            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
+            mv_stop_alert(v->u->g->h, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
             break;
         }
     }
@@ -2496,7 +2496,7 @@ void view_group_command(view *v, int command)
             if(!g)
             {
                 if(v->groups.count >= GROUPS_MAX)
-                    sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_TOO_MANY_GROUPS), MV_STR(MV_STR_BTN_OK), 0);
+                    mv_stop_alert(h, MV_STR(MV_STR_TOO_MANY_GROUPS), MV_STR(MV_STR_BTN_OK), 0);
                 else
                 {
                     char text[128];
@@ -2579,7 +2579,7 @@ void view_group_command(view *v, int command)
 
             if(!groups_add_shortcut(&v->groups.list[g], label, cmd))
             {
-                sap_dialog_alert(h, SAP_ICON_STOP, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
+                mv_stop_alert(h, MV_STR(MV_STR_GROUP_FULL), MV_STR(MV_STR_BTN_OK), 0);
                 return;
             }
 

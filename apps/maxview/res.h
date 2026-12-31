@@ -65,4 +65,12 @@ sap_object *mv_find_label(sap_object *root, const char *label);
 /** Whether the object under @p root with value @p value exists and is checked. */
 bool mv_checked(sap_object *root, uintptr_t value);
 
+/** The Sound effects preference: MAXVIEW beeps when it refuses something. Kept here, where every part of MAXVIEW
+ *  reaches it, and set from the preferences as they are read and changed. */
+extern bool mv_sound;
+
+/** A stop alert, MAXVIEW's refusal of something: a beep first when the preferences have sound, then the alert, as
+ *  sap_dialog_alert() runs it. */
+int mv_stop_alert(sap_handle *h, const char *text, const char *buttons, int default_button);
+
 #endif  // MAXVIEW_RES_H

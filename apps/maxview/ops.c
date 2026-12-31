@@ -142,7 +142,7 @@ static bool confirm_counts(view *v, const char *title, const char *what, totals 
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return false;
     }
 
@@ -188,7 +188,7 @@ static outcome name_conflict(view *v, const char *folder, char *name, size_t siz
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return SKIPPED;
     }
 
@@ -354,7 +354,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
 
             fs_shown_path(from, shown, sizeof(shown));
             snprintf(text, sizeof(text), MV_STR(MV_STR_CANNOT_COPY_FMT), shown);
-            return sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_STOP_GO_ON), 1) == 0 ? STOPPED : SKIPPED;
+            return mv_stop_alert(v->u->g->h, text, MV_STR(MV_STR_BTN_STOP_GO_ON), 1) == 0 ? STOPPED : SKIPPED;
         }
 
         return GO_ON;
@@ -365,7 +365,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
 
     if(!strncmp(target, from, n) && (target[n] == '\\' || !target[n]))
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_COPY_INTO_ITSELF), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_COPY_INTO_ITSELF), MV_STR(MV_STR_BTN_OK), 0);
         return STOPPED;
     }
 
@@ -436,7 +436,7 @@ static bool delete_tree(view *v, const char *path)
             fs_shown_path(path, shown, sizeof(shown));
             snprintf(text, sizeof(text), MV_STR(MV_STR_READONLY_FMT),
                      shown);
-            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_OK), 0);
+            mv_stop_alert(v->u->g->h, text, MV_STR(MV_STR_BTN_OK), 0);
             return false;
         }
 
@@ -527,7 +527,7 @@ static void rename_to(view *v, const char *folder, const char *old, const char *
     join(to, sizeof(to), folder, name);
 
     if(pw_run(from, is_folder(from), rename_item, to) < 0)
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_RENAME_CONFLICT), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_RENAME_CONFLICT), MV_STR(MV_STR_BTN_OK), 0);
 }
 
 static int64_t set_attributes(void *context, const char *path)
@@ -559,7 +559,7 @@ static void file_info(view *v, const char *folder, const item *it)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -633,7 +633,7 @@ static void folder_info(view *v, const char *folder, const item *it)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -693,7 +693,7 @@ static void disk_info(view *v, const item *it)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -818,7 +818,7 @@ static void find(view *v)
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -1227,7 +1227,7 @@ static void open_application(view *v, const char *folder, const char *shown, con
 
     if(!root)
     {
-        sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+        mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
         return;
     }
 
@@ -1349,7 +1349,7 @@ void ops_run_item(view *v, const item *it)
             snprintf(text, sizeof(text),
                      MV_STR(MV_STR_CANNOT_FIND_FMT),
                      application, it->shown);
-            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, text, MV_STR(MV_STR_BTN_OK), 0);
+            mv_stop_alert(v->u->g->h, text, MV_STR(MV_STR_BTN_OK), 0);
             return;
         }
 
@@ -1378,7 +1378,7 @@ void ops_run_item(view *v, const item *it)
 
         if(!root)
         {
-            sap_dialog_alert(v->u->g->h, SAP_ICON_STOP, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
+            mv_stop_alert(v->u->g->h, MV_STR(MV_STR_CORRUPT_DIALOG), MV_STR(MV_STR_BTN_OK), 0);
             return;
         }
 
