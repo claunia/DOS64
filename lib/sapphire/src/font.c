@@ -432,7 +432,10 @@ int sap_ttf_draw_text_ex(sap_ttf_font *font, sap_surface *s, int x, int y, const
                                          (uint8_t)((foreground.a * a + background.a * inv) / 255)};
                     }
 
-                    int ux = px + effect_dx(effects, row, g->h), uy = py;
+                    /* Italic slants the line as a whole: each row shifts by its height in the line, from the
+                     * line's bottom, so every glyph leans alike and the baseline stays where it is. */
+                    int ux = px + effect_dx(effects, font->ascent + g->yoff + row, font->ascent - font->descent),
+                        uy = py;
                     int sx = ux, sy = uy;
 
                     if(rotation) text_map(&xf, ux - x_start, uy - y, &sx, &sy);

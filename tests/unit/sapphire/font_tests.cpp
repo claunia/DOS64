@@ -1417,6 +1417,23 @@ TEST_F(SapphireFontEffects, ItalicShiftsTheUpperRowsRight)
         << "the top row shifts right";
 }
 
+/* Italic slants the line, not each glyph: a hyphen, short and above the baseline, shifts as much as a tall glyph's
+ * rows at its height do, not by its own bitmap's height. */
+TEST_F(SapphireFontEffects, ItalicShiftsAShortGlyphByItsHeightInTheLine)
+{
+    ASSERT_NE(font, nullptr);
+
+    TestSurface   plain, italic;
+    sap_text_attr attr{SAP_TEXT_ITALIC};
+
+    sap_ttf_draw_text(font, &plain.surface, 2, 2, "-", 1, white(), none());
+    sap_ttf_draw_text_ex(font, &italic.surface, 2, 2, "-", 1, white(), none(), &attr);
+
+    int row = topmost_ink_row(plain);
+    ASSERT_GE(row, 0);
+    EXPECT_GT(leftmost_ink_in_row(italic, row), leftmost_ink_in_row(plain, row));
+}
+
 TEST_F(SapphireFontEffects, LightThinsTheInk)
 {
     ASSERT_NE(font, nullptr);

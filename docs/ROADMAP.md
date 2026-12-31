@@ -2941,7 +2941,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] GPOS class kerning (PairPos format 2) ignores the subtable's Coverage and sums every pair subtable of a lookup
     - [x] The font check refuses valid fonts whose simple glyphs carry the OVERLAP_SIMPLE flag
     - [x] TrueType collections never pass the font check: table offsets, already absolute, get the member's offset added
-    - [ ] Synthetic italic of outline fonts shears each glyph by its own bitmap's height, not the line's, so glyphs
+    - [x] Synthetic italic of outline fonts shears each glyph by its own bitmap's height, not the line's, so glyphs
           slant unevenly and the baseline shifts
     - [ ] Bitmap fonts' bold and italic ink shifted into a clip rectangle from its left is not drawn on clipped redraws
     - [ ] `sap_window_part_at()` reports the first three rows of the content and of the vertical scroll bar as the
