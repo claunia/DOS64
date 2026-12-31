@@ -88,3 +88,7 @@
 	path = third_party/libarchive
 	url = https://github.com/libarchive/libarchive.git
 	shallow = true
+[submodule "third_party/pcre2"]
+	path = third_party/pcre2
+	url = https://github.com/PCRE2Project/pcre2.git
+	shallow = true
