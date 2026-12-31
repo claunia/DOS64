@@ -2914,7 +2914,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       is available for this category." get real help text, as the Regional settings category has
 - [ ] Known bugs found in a review of Sapphire, its host, bindings, tools, programs and manuals, each fixed in a commit
       of its own
-  - [ ] SAPPHIRE and its library
+  - [x] SAPPHIRE and its library
     - [x] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
           chosen group's other buttons checked: `clear_radio_group()` never tests the chosen button itself for the
           group's flag (WRITE's Page Format dialog)
@@ -2950,7 +2950,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] `FOCUS_FIRST` is never read: a dialog always starts on its first selectable control
     - [x] `sap_draw_pattern_round_box()` fills one row out of step with `sap_draw_round_box_outline()`, spilling outside
           it at the corners
-  - [ ] Tools
+  - [x] Tools
     - [x] SRSC writes width and height 0 in every icon entry, so the exact-size PNG is never chosen
     - [x] SRSC reports line numbers too low after the first BEGIN ... END block: the block parsers count in a copy
     - [x] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
@@ -2991,7 +2991,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Duplicate mnemonics: Save as and Abandon both A in File; the Page menu's toggles and Format all O
     - [x] The tutorial says Font > Size without a selection sets the whole document's size, and that PgDn and PgUp move
           half a screenful
-  - [ ] PAINT
+  - [x] PAINT
     - [x] The line, rectangle, rounded rectangle, ellipse and freeform tools take no undo snapshot
     - [x] A freeform drag of 256 points writes past `ff_x` and `ff_y` on release, overwriting `ff_n`
     - [x] Undo after Size Picture does nothing: `apply_undo()` refuses a snapshot of another size
@@ -3004,7 +3004,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Duplicate mnemonics: Typeface and Typestyle against Tools, Abandon against Save as, Complement against Clear
     - [x] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
           and the airbrush too
-  - [ ] Control Panel and accessories
+  - [x] Control Panel and accessories
     - [x] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
     - [x] Time: changing one field writes all six, setting the clock back to when the dialog opened
     - [x] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
@@ -3017,7 +3017,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] The Clock's alarm rings only once: the minute it rang is never cleared, so it is silent the next day
     - [x] Clicking a field of the Clock does nothing, though the guide says a click selects it
     - [x] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
-  - [ ] Manuals
+  - [x] Manuals
     - [x] The Developer's Guide prints a decision number in its Menus chapter
     - [x] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
           header
