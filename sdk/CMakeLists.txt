@@ -210,6 +210,12 @@ ExternalProject_Add(sdk-libc
                        "${DOS64_SYSROOT}/lib/dllcrt1.o"
     DEPENDS sdk-llvm-source sdk-headers)
 
+# The license of LLVM's runtimes, and of DOS64's own that extend them (D027).
+ExternalProject_Add_Step(sdk-libc license
+    COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/third_party/llvm-project/LICENSE.TXT"
+            "${DOS64_SYSROOT}/share/licenses/llvm/LICENSE.TXT"
+    DEPENDEES install)
+
 ExternalProject_Add(sdk-builtins
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/builtins-build"
@@ -342,6 +348,10 @@ ExternalProject_Add(sdk-mbedtls
 
 ExternalProject_Add_Step(sdk-mbedtls config
     COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
+    DEPENDEES install)
+
+ExternalProject_Add_Step(sdk-mbedtls license
+    COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_source}/LICENSE" "${DOS64_SYSROOT}/share/licenses/mbedtls/LICENSE"
     DEPENDEES install)
 
 # Zstandard (third_party/zstd, BSD-3-Clause), which packages are compressed with, and zlib (third_party/zlib, zlib),
@@ -612,6 +622,8 @@ add_custom_command(OUTPUT "${archive}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SYSROOT}" "${package}/sysroot"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/bin" "${package}/bin"
     COMMAND "${CMAKE_COMMAND}" -E copy "${host_nasm}" "${package}/bin/nasm"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/third_party/nasm/LICENSE"
+            "${package}/sysroot/share/licenses/nasm/LICENSE"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/lib" "${package}/lib"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/samples" "${package}/samples"
     COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" dos64-sdk
