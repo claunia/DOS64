@@ -3791,6 +3791,21 @@ static sap_object *dialog_next_focus(sap_object *tree, sap_object *from, int ste
     return from;
 }
 
+/** The control a dialog starts on: the first selectable one flagged SAP_OBJ_FLAG_FOCUS_FIRST, else the first
+ *  selectable one. */
+static sap_object *dialog_first_focus(sap_object *tree)
+{
+    sap_object *controls[128];
+    int         count = 0;
+
+    collect_focusable(tree, controls, &count, 128);
+
+    for(int i = 0; i < count; i++)
+        if(controls[i]->flags & SAP_OBJ_FLAG_FOCUS_FIRST) return controls[i];
+
+    return count ? controls[0] : NULL;
+}
+
 /** Where an arrow key takes the focus from @p focus: 1 to the next control for Down and Right, -1 to the one
  *  before for Up and Left, and 0 when the key is no arrow or the control has its own use for it: a field and a
  *  combo box that is typed in move their cursor with Left and Right, a list and a combo box go from line to
@@ -4023,7 +4038,7 @@ static int dialog_run(host_program *p, sap_object *tree)
 
     /* The first focus is set before the first draw, so its indicator (the field's cursor, a control's
      * dotted ring, D424) shows at once and not only after the first event. */
-    sap_object *focus = dialog_next_focus(tree, NULL, 1);
+    sap_object *focus = dialog_first_focus(tree);
 
     if(focus) focus->state |= SAP_OBJ_STATE_FOCUSED;
 

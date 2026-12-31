@@ -2947,7 +2947,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] `sap_window_part_at()` reports the first three rows of the content and of the vertical scroll bar as the
           information line
     - [x] The square where a window's two scroll bars meet is never painted
-    - [ ] `FOCUS_FIRST` is never read: a dialog always starts on its first selectable control
+    - [x] `FOCUS_FIRST` is never read: a dialog always starts on its first selectable control
     - [ ] `sap_draw_pattern_round_box()` fills one row out of step with `sap_draw_round_box_outline()`, spilling outside
           it at the corners
   - [ ] Tools
