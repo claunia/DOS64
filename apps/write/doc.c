@@ -1182,6 +1182,8 @@ static void wt_doc_remove(wt_doc *d, size_t from, size_t to)
     d->layout_dirty = true;
 }
 
+static void wt_doc_remove_styled(wt_doc *d, size_t from, size_t to);
+
 void wt_doc_backspace(wt_doc *d)
 {
     size_t p;
@@ -1197,7 +1199,7 @@ void wt_doc_backspace(wt_doc *d)
     }
 
     p = prev_boundary(d, d->cursor);
-    wt_doc_remove(d, p, d->cursor);
+    wt_doc_remove_styled(d, p, d->cursor);
     d->cursor = p;
     wt_normalize(d);
 }
@@ -1216,7 +1218,7 @@ void wt_doc_delete(wt_doc *d)
     }
 
     p = next_boundary(d, d->cursor);
-    wt_doc_remove(d, d->cursor, p);
+    wt_doc_remove_styled(d, d->cursor, p);
     wt_normalize(d);
 }
 
@@ -1382,7 +1384,7 @@ void wt_doc_delete_word(wt_doc *d)
 
     if(p < d->len && d->buf[p] == 0x20) p++;
 
-    wt_doc_remove(d, start, p);
+    wt_doc_remove_styled(d, start, p);
     d->cursor = start;
     wt_normalize(d);
 }
@@ -2110,6 +2112,44 @@ static bool style_transition(uint8_t **out, size_t *n, size_t *cap, unsigned fie
     }
 
     return true;
+}
+
+/** Removes [from, to), whose clusters take their style markers with them, and puts back before the text that
+ *  follows in the paragraph the style it had: a removed marker may have set or restored it. The cursor stays at
+ *  @p from, before the markers put back, so what is typed there continues the text before it. */
+static void wt_doc_remove_styled(wt_doc *d, size_t from, size_t to)
+{
+    if(to <= from || from >= d->len) return;
+    if(to > d->len) to = d->len;
+
+    /* The style the following text has, its typeface copied: the buffer moves under the removal. */
+    wt_style_state after = style_at(d, to);
+    char           font[WT_FONT_NAME_MAX];
+    bool           follows = to < d->len && d->buf[to] != 0;
+
+    if(after.font_len > sizeof(font)) after.font_len = sizeof(font);
+    if(after.font) memcpy(font, after.font, after.font_len);
+    after.font = after.font ? font : NULL;
+
+    wt_doc_remove(d, from, to);
+
+    if(!follows) return;
+
+    wt_style_state now = style_at(d, from);
+    size_t         cap = 2 * (WT_FONT_NAME_MAX + 16), n = 0;
+    uint8_t       *out = malloc(cap);
+
+    if(!out) return;
+
+    if(style_transition(&out, &n, &cap, WT_STYLE_ALL, &now, &after) && n)
+    {
+        d->cursor = from;
+        wt_doc_insert(d, out, n);
+    }
+
+    d->cursor = from;
+
+    free(out);
 }
 
 /** Rewrites [s, e) with the checked style fields set to @p want, restoring every field governing

@@ -2973,7 +2973,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
     - [ ] The Sound effects preference is read by nothing: MAXVIEW never beeps, and the Clock's beeps ignore it
   - [ ] WRITE
-    - [ ] Delete, Backspace and F4 remove a character's style markers with it, so the rest of the paragraph takes the
+    - [x] Delete, Backspace and F4 remove a character's style markers with it, so the rest of the paragraph takes the
           deleted run's style
     - [ ] Up and Page Up cannot move above a picture taller than one line, and Delete Line on it does nothing
     - [ ] An edit that lowers the number of display lines leaves the old last lines painted below the text
