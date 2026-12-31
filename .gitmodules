@@ -92,3 +92,7 @@
 	path = third_party/pcre2
 	url = https://github.com/PCRE2Project/pcre2.git
 	shallow = true
+[submodule "third_party/expat"]
+	path = third_party/expat
+	url = https://github.com/libexpat/libexpat.git
+	shallow = true
