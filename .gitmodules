@@ -72,3 +72,7 @@
 	path = third_party/minizip-ng
 	url = https://github.com/zlib-ng/minizip-ng.git
 	shallow = true
+[submodule "third_party/xz"]
+	path = third_party/xz
+	url = https://github.com/tukaani-project/xz.git
+	shallow = true
