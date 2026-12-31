@@ -1251,8 +1251,8 @@ void sap_draw_flood_fill(sap_surface *s, int x, int y, sap_colour colour)
 
     int w = sap_width(s), h = sap_height(s);
 
-    /* A scanline flood fill with an explicit stack, to stay off the call stack. */
-    int  stack_size = w * h;
+    /* A scanline flood fill with an explicit stack, to stay off the call stack; it grows as the region needs. */
+    int  stack_size = w + h + 16;
     int *stack = malloc((size_t)stack_size * 2 * sizeof(int));
 
     if(!stack) return;
@@ -1289,15 +1289,44 @@ void sap_draw_flood_fill(sap_surface *s, int x, int y, sap_colour colour)
             right++;
         }
 
-        /* Fills the row and pushes the rows above and below. */
-        for(int fx = left; fx <= right; fx++)
-        {
-            put_pixel_sap(s, fx, py, colour);
+        /* Fills the row. */
+        for(int fx = left; fx <= right; fx++) put_pixel_sap(s, fx, py, colour);
 
-            if(sp + 2 < stack_size)
+        /* Pushes one pixel of each run still to fill in the rows above and below. */
+        for(int ny = py - 1; ny <= py + 1; ny += 2)
+        {
+            if(ny < 0 || ny >= h) continue;
+
+            bool in_run = false;
+
+            for(int fx = left; fx <= right; fx++)
             {
-                if(py > 0)                              { stack[sp * 2] = fx; stack[sp * 2 + 1] = py - 1; sp++; }
-                if(py < h - 1)                          { stack[sp * 2] = fx; stack[sp * 2 + 1] = py + 1; sp++; }
+                sap_colour n    = get_pixel_sap(s, fx, ny);
+                bool       fill = sap_rect_contains(s->clip, fx, ny) && n.r == target.r && n.g == target.g &&
+                            n.b == target.b && n.a == target.a;
+
+                if(fill && !in_run)
+                {
+                    if(sp == stack_size)
+                    {
+                        int *grown = realloc(stack, (size_t)stack_size * 4 * sizeof(int));
+
+                        if(!grown)
+                        {
+                            free(stack);
+                            return;
+                        }
+
+                        stack = grown;
+                        stack_size *= 2;
+                    }
+
+                    stack[sp * 2]     = fx;
+                    stack[sp * 2 + 1] = ny;
+                    sp++;
+                }
+
+                in_run = fill;
             }
         }
     }

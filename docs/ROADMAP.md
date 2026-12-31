@@ -2936,7 +2936,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           086 for Greek, 061 for Arabic
     - [x] `sap_draw_arc()` and `sap_draw_pie_slice()` compute angles wrongly outside the first quadrant, and a 0 to 3600
           sweep collapses to nothing
-    - [ ] `sap_draw_flood_fill()` stops part-way through regions larger than about half the surface: its stack of w*h
+    - [x] `sap_draw_flood_fill()` stops part-way through regions larger than about half the surface: its stack of w*h
           entries takes two pushes per pixel and drops what does not fit
     - [ ] GPOS class kerning (PairPos format 2) ignores the subtable's Coverage and sums every pair subtable of a lookup
     - [ ] The font check refuses valid fonts whose simple glyphs carry the OVERLAP_SIMPLE flag

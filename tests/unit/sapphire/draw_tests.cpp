@@ -620,6 +620,29 @@ TEST(SapphireDraw, LineStyledWidth)
 
 /* ----- Flood fill (D402). */
 
+/* A region as large as the surface is filled to its last row. */
+TEST(SapphireDraw, FloodFillFillsTheWholeSurface)
+{
+    RgbaSurface t;
+
+    sap_draw_flood_fill(&t.s, 0, 0, SAP_RED);
+
+    for(int y = 0; y < RgbaSurface::height; y++)
+        for(int x = 0; x < RgbaSurface::width; x++) ASSERT_EQ(t.At(x, y), SAP_RED) << x << "," << y;
+}
+
+/* A comb's teeth, each a run of its own in the row next to the spine, are all filled. */
+TEST(SapphireDraw, FloodFillReachesEveryTooth)
+{
+    RgbaSurface t;
+
+    for(int x = 1; x < RgbaSurface::width; x += 2) sap_draw_fill(&t.s, {x, 0, 1, 11}, SAP_BLUE);
+
+    sap_draw_flood_fill(&t.s, 0, 11, SAP_RED);
+
+    for(int x = 0; x < RgbaSurface::width; x += 2) EXPECT_EQ(t.At(x, 0), SAP_RED) << x;
+}
+
 TEST(SapphireDraw, FloodFill)
 {
     RgbaSurface t;
