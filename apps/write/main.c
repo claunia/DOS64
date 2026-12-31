@@ -3503,13 +3503,6 @@ static void wt_enter(void)
     wt_doc_insert(&doc, &nul, 1);
 }
 
-/** Marks the lines an edit can have damaged, so a keystroke no longer repaints the whole window:
- *  from the line the cursor was on before the edit through the end of the paragraph it stands in
- *  after it, one line beyond each end. An edit re-wraps its paragraph live, and a delete at a
- *  paragraph's end pulls the next one up into it, so the range follows the paragraph, not the
- *  cursor; when the line count changes every line below shifts, and the damage runs to the bottom
- *  of the text area. The line beyond the end also carries the next line's page-break rule, which
- *  lives in this line's slot. A scroll still repairs whole, through ensure_visible. */
 /** The height of the text's display lines together: an edit that changes it moves every line below. */
 static long text_height(void)
 {
@@ -3521,6 +3514,13 @@ static long text_height(void)
     return total;
 }
 
+/** Marks the lines an edit can have damaged, so a keystroke no longer repaints the whole window:
+ *  from the line the cursor was on before the edit through the end of the paragraph it stands in
+ *  after it, one line beyond each end. An edit re-wraps its paragraph live, and a delete at a
+ *  paragraph's end pulls the next one up into it, so the range follows the paragraph, not the
+ *  cursor; when the line count changes every line below shifts, and the damage runs to the bottom
+ *  of the text area. The line beyond the end also carries the next line's page-break rule, which
+ *  lives in this line's slot. A scroll still repairs whole, through ensure_visible. */
 static void mark_edit_damage(sap_handle *h, int old_line, int lines_before, long height_before)
 {
     wt_line ln;
