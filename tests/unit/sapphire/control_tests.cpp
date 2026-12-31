@@ -102,6 +102,18 @@ TEST(SapphireLabel, DoubleAmpersand)
     EXPECT_EQ(underline, -1);
 }
 
+/* A lone & at the end shows as itself, and the label ends there. */
+TEST(SapphireLabel, TrailingAmpersand)
+{
+    char out[16];
+    int  underline;
+
+    std::memset(out, 'x', sizeof(out));
+    EXPECT_EQ(sap_label("A&", out, sizeof(out), &underline), 2u);
+    EXPECT_STREQ(out, "A&");
+    EXPECT_EQ(underline, -1);
+}
+
 TEST(SapphireLabel, NoAmpersand)
 {
     char  out[128];

@@ -62,7 +62,8 @@ size_t sap_label(const char *label, char *out, size_t size, int *underline)
             continue;
         }
 
-        if(*p == '&') p++;
+        /* && is one &; a lone & at the end marks nothing, so it shows as itself. */
+        if(*p == '&' && p[1] == '&') p++;
 
         out[n++] = *p;
     }
