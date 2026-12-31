@@ -80,3 +80,7 @@
 	path = third_party/lz4
 	url = https://github.com/lz4/lz4.git
 	shallow = true
+[submodule "third_party/brotli"]
+	path = third_party/brotli
+	url = https://github.com/google/brotli.git
+	shallow = true
