@@ -2874,7 +2874,9 @@ static bool drag_lift(host_program *p, sap_window *w)
     int      bytes = pixel_bytes(p);
     sap_rect wr    = sap_window_rect(w), at = to_display_rect(p, wr);
 
-    drag_drop();
+    /* A window still settling, another program's among them, is put down first: dropping its picture would leave
+     * it drawn nowhere. */
+    drag_settle();
 
     drag_image.shot      = sap_surface_new(at.w, at.h, p->screen.format);
     drag_image.under     = malloc((size_t)p->screen_width * p->screen_height * bytes);
@@ -3212,7 +3214,7 @@ static bool window_event(host_program *p, const sap_event *e)
         sap_rect now = sap_window_rect(w);
 
         /* A press that never moved leaves the window as it is (D449). */
-        if(part == SAP_PART_TITLE && now.x == p->drag_orig_x && now.y == p->drag_orig_y && !drag_image.p &&
+        if(part == SAP_PART_TITLE && now.x == p->drag_orig_x && now.y == p->drag_orig_y && drag_image.p != p &&
            e->x == p->drag_start_x && e->y == p->drag_start_y)
             return true;
 
@@ -3220,7 +3222,7 @@ static bool window_event(host_program *p, const sap_event *e)
         if(drag_image.p == p) drag_image.held = false;
 
         /* Let go before it could be lifted, it goes to where the pointer went. */
-        if(part == SAP_PART_TITLE && !drag_image.p)
+        if(part == SAP_PART_TITLE && drag_image.p != p)
         {
             sap_rect before = window_reach(w);
 

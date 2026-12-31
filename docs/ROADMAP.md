@@ -2923,7 +2923,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
           (MAXVIEW's greyed Remove answers Alt+R; the Control Panel's open tab answers its letter)
     - [x] Up in a pull-down opened with nothing highlighted lands on the item before the last instead of the last
-    - [ ] Dragging another program's window while a released one still wobbles drops the first one's picture without
+    - [x] Dragging another program's window while a released one still wobbles drops the first one's picture without
           redrawing it, so it vanishes until something repaints it; the release test takes another program's picture for
           its own
     - [ ] The file selector takes a typed wildcard path that matches something for a chosen name and returns it
