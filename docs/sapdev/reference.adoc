@@ -40,7 +40,10 @@ Example:: A part of a program that uses it.
 Systems:: Where it runs.
 
 The first argument of nearly every function, `h`, is the handle `sap_init()` gave. A function given a `NULL` handle
-does nothing, and returns 0, `NULL` or false if it returns anything.
+does nothing, and returns what it returns when it fails: -1 for the functions that start programs, run dialogs, draw
+SVG and PNG pictures and list fonts; the `x` it was given for the functions that draw text; opaque black for
+`sap_draw_get_pixel()`; an empty rectangle for the functions that give one; and 0, `NULL` or false for the
+others.
 
 === Headers
 
