@@ -371,8 +371,10 @@ static resource_entry *new_entry(script *s, entry_kind kind, uint32_t number)
     return e;
 }
 
-static bool parse_stringtable(script *s, FILE *f, uint32_t number, int lineno)
+static bool parse_stringtable(script *s, FILE *f, uint32_t number, int *script_line)
 {
+    int lineno = *script_line;
+
     resource_entry *e = new_entry(s, ENTRY_STRINGTABLE, number);
     if(!e) return false;
 
@@ -395,7 +397,11 @@ static bool parse_stringtable(script *s, FILE *f, uint32_t number, int lineno)
             fprintf(stderr, "srsc: line %d: expected BEGIN\n", lineno);
             return false;
         }
-        if(strncmp(p, "END", 3) == 0) return true;
+        if(strncmp(p, "END", 3) == 0)
+        {
+            *script_line = lineno;  /* The script goes on after the block's lines. */
+            return true;
+        }
 
         uint32_t id;
         char    *text;
@@ -422,8 +428,10 @@ static bool parse_stringtable(script *s, FILE *f, uint32_t number, int lineno)
     return false;
 }
 
-static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
+static bool parse_dialog(script *s, FILE *f, uint32_t number, int *script_line)
 {
+    int lineno = *script_line;
+
     resource_entry *e = new_entry(s, ENTRY_DIALOG, number);
     if(!e) return false;
 
@@ -446,7 +454,11 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
             fprintf(stderr, "srsc: line %d: expected BEGIN\n", lineno);
             return false;
         }
-        if(strncmp(p, "END", 3) == 0) return true;
+        if(strncmp(p, "END", 3) == 0)
+        {
+            *script_line = lineno;  /* The script goes on after the block's lines. */
+            return true;
+        }
 
         dialog_object obj = {0};
         uint32_t x, y, w, h, v;
@@ -592,8 +604,10 @@ static bool parse_dialog(script *s, FILE *f, uint32_t number, int lineno)
     return false;
 }
 
-static bool parse_menu(script *s, FILE *f, uint32_t number, int lineno)
+static bool parse_menu(script *s, FILE *f, uint32_t number, int *script_line)
 {
+    int lineno = *script_line;
+
     resource_entry *e = new_entry(s, ENTRY_MENU, number);
     if(!e) return false;
 
@@ -617,7 +631,11 @@ static bool parse_menu(script *s, FILE *f, uint32_t number, int lineno)
             fprintf(stderr, "srsc: line %d: expected BEGIN\n", lineno);
             return false;
         }
-        if(strncmp(p, "END", 3) == 0) return true;
+        if(strncmp(p, "END", 3) == 0)
+        {
+            *script_line = lineno;  /* The script goes on after the block's lines. */
+            return true;
+        }
 
         /* Depth from leading whitespace. */
         int depth = (p != raw) ? 1 : 0;
@@ -696,17 +714,17 @@ static bool parse_script(script *s, const char *filename)
         else if(strncmp(p, "STRINGTABLE", 11) == 0)
         {
             p += 11;
-            if(!parse_uint(&p, &number) || !parse_stringtable(s, f, number, lineno)) { ok = false; break; }
+            if(!parse_uint(&p, &number) || !parse_stringtable(s, f, number, &lineno)) { ok = false; break; }
         }
         else if(strncmp(p, "DIALOG", 6) == 0)
         {
             p += 6;
-            if(!parse_uint(&p, &number) || !parse_dialog(s, f, number, lineno)) { ok = false; break; }
+            if(!parse_uint(&p, &number) || !parse_dialog(s, f, number, &lineno)) { ok = false; break; }
         }
         else if(strncmp(p, "MENU", 4) == 0)
         {
             p += 4;
-            if(!parse_uint(&p, &number) || !parse_menu(s, f, number, lineno)) { ok = false; break; }
+            if(!parse_uint(&p, &number) || !parse_menu(s, f, number, &lineno)) { ok = false; break; }
         }
         else if(strncmp(p, "ICON", 4) == 0)
         {

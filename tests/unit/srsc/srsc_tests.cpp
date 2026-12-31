@@ -250,6 +250,28 @@ END
     EXPECT_NE(rc, 0);
 }
 
+/* An error after a block names its own line: the block's lines are counted too. */
+TEST(Srsc, AnErrorAfterABlockNamesItsLine)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    const char *script = "STRINGTABLE 1\n"
+                         "BEGIN\n"
+                         "    1 \"One\"\n"
+                         "    2 \"Two\"\n"
+                         "END\n"
+                         "BOGUS\n";
+    ASSERT_TRUE(write_file(d.file("test.srs"), script));
+
+    std::string cmd = std::string(SRSC_PATH) + " " + d.file("test.srs") + " --rsrc " + d.file("out.bin") + " 2>" +
+                      d.file("err.txt");
+    EXPECT_NE(std::system(cmd.c_str()), 0);
+
+    auto err = read_binary(d.file("err.txt"));
+    EXPECT_NE(std::string(err.begin(), err.end()).find("line 6:"), std::string::npos);
+}
+
 TEST(Srsc, UnknownStatement)
 {
     TempDir d;
