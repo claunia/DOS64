@@ -507,6 +507,27 @@ TEST(Srsc, IconEntriesCarryThePngsSize)
     }
 }
 
+/* FONT makes a SAPPFONT resource: the SRES header with type 7, then the file's bytes. */
+TEST(Srsc, FontStatementMakesAFontResource)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    ASSERT_TRUE(write_file(d.file("f.ttf"), "TTFBYTES"));
+    ASSERT_TRUE(write_file(d.file("test.srs"), "FONT 1 \"" + d.file("f.ttf") + "\"\n"));
+    ASSERT_EQ(run_srsc(d.file("test.srs") + " --rsrc " + d.file("rsrc.bin")), 0);
+
+    auto        rsrc = read_binary(d.file("rsrc.bin"));
+    std::string text(rsrc.begin(), rsrc.end());
+    const char  header[] = {'S', 'R', 'E', 'S', 1, 0, 7, 0, 8, 0, 0, 0, 0, 0, 0, 0};
+
+    EXPECT_NE(text.find(std::string(header, sizeof(header)) + "TTFBYTES"), std::string::npos);
+
+    const char name[] = {'S', 0, 'A', 0, 'P', 0, 'P', 0, 'F', 0, 'O', 0, 'N', 0, 'T', 0};
+
+    EXPECT_NE(text.find(std::string(name, sizeof(name))), std::string::npos);
+}
+
 TEST(Srsc, CoffObjectWithoutIcon)
 {
     TempDir d;

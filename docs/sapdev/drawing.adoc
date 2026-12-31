@@ -220,7 +220,8 @@ A program has four sources of fonts:
 * `NULL`, the host's font.
 * A font file, which `sap_font_load()` loads and `sap_font_free()` frees: a TrueType or OpenType font at the size
 asked for, or a Sapphire bitmap font, `.SBF`, at the size it was drawn at.
-* A TrueType font of its resources, which `sap_resource_font()` loads and `sap_resource_font_free()` frees.
+* A TrueType font of its resources, put there with the `.SRS` statement `FONT`, which `sap_resource_font()` loads
+and `sap_resource_font_free()` frees.
 * A font of its own drawing, of 256 characters eight pixels wide, which `sap_font_upload()` gives to the host and
 `sap_font_free()` frees.
 

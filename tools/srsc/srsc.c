@@ -68,6 +68,7 @@
  *
  *   ICON <number> "<file>"       ; an SVG or PNG icon (.icon section)
  *   IMAGE <number> "<file>"      ; a PNG image (.rsrc, SAPPIMG)
+ *   FONT <number> "<file>"       ; a TrueType font (.rsrc, SAPPFONT)
  *   DATA <number> "<file>"       ; raw bytes (.rsrc, SAPPDATA)
  *
  * Usage:
@@ -95,10 +96,11 @@ static void put32(uint8_t *p, uint32_t v)
 #define RESTYPE_MENU   2
 #define RESTYPE_STRING 3
 #define RESTYPE_IMAGE  4
+#define RESTYPE_FONT   7
 #define RESTYPE_DATA   8
 
 static const char *const restype_names[] = {
-    NULL, "SAPPTREE", "SAPPMENU", "SAPPSTR", "SAPPIMG", NULL, NULL, NULL, "SAPPDATA"
+    NULL, "SAPPTREE", "SAPPMENU", "SAPPSTR", "SAPPIMG", NULL, NULL, "SAPPFONT", "SAPPDATA"
 };
 
 #define SRES_HEADER_SIZE 16
@@ -194,6 +196,7 @@ typedef enum
     ENTRY_MENU,
     ENTRY_ICON,
     ENTRY_IMAGE,
+    ENTRY_FONT,
     ENTRY_DATA
 } entry_kind;
 
@@ -744,6 +747,15 @@ static bool parse_script(script *s, const char *filename)
             if(!e) { ok = false; break; }
             e->u.file.filename = file;
         }
+        else if(strncmp(p, "FONT", 4) == 0)
+        {
+            p += 4;
+            char *file;
+            if(!parse_uint(&p, &number) || !parse_string(&p, &file)) { fprintf(stderr, "srsc: line %d: FONT needs number and file\n", lineno); ok = false; break; }
+            resource_entry *e = new_entry(s, ENTRY_FONT, number);
+            if(!e) { ok = false; break; }
+            e->u.file.filename = file;
+        }
         else if(strncmp(p, "DATA", 4) == 0)
         {
             p += 4;
@@ -1001,6 +1013,7 @@ static bool build_rsrc_section(script *s, buffer *out)
             case ENTRY_DIALOG:      type = RESTYPE_TREE;   ok = build_dialog_data(e, &data); break;
             case ENTRY_MENU:        type = RESTYPE_MENU;   ok = build_menu_data(e, &data); break;
             case ENTRY_IMAGE:       type = RESTYPE_IMAGE;  ok = build_file_data(e, type, &data); break;
+            case ENTRY_FONT:        type = RESTYPE_FONT;   ok = build_file_data(e, type, &data); break;
             case ENTRY_DATA:        type = RESTYPE_DATA;   ok = build_file_data(e, type, &data); break;
             default:                buf_free(&data); continue;
         }
@@ -1343,6 +1356,7 @@ static bool write_header(script *s, const char *filename)
             case ENTRY_MENU:        prefix = "SAPP_MENU"; break;
             case ENTRY_ICON:        prefix = "SAPP_ICON"; break;
             case ENTRY_IMAGE:       prefix = "SAPP_IMG"; break;
+            case ENTRY_FONT:        prefix = "SAPP_FONT"; break;
             case ENTRY_DATA:        prefix = "SAPP_DATA"; break;
         }
 

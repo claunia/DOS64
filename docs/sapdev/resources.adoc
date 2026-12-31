@@ -55,7 +55,7 @@ again:
 ----
 
 `SAPP_STR_1` is string table 1 and `SAPP_STR_1_2` its string 2. The other prefixes are `SAPP_MENU`, `SAPP_DLG`,
-`SAPP_ICON`, `SAPP_IMG` and `SAPP_DATA`.
+`SAPP_ICON`, `SAPP_IMG`, `SAPP_FONT` and `SAPP_DATA`.
 
 === Reading Resources
 
@@ -68,7 +68,7 @@ again:
 |`sap_resource_dialog` |A dialog's tree, from a `DIALOG`.
 |`sap_resource_image` |An `IMAGE`, as a bitmap to draw.
 |`sap_resource_icon` |An `ICON`, as a bitmap of the size asked for.
-|`sap_resource_font` |A font.
+|`sap_resource_font` |A `FONT`, as a font to draw with.
 |`sap_resource_data` |The bytes of any resource, and how many.
 |===
 

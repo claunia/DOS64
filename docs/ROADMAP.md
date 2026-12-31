@@ -3022,7 +3022,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
           header
     - [x] The reference's rule that a NULL handle returns 0, NULL or false is wrong for about a dozen functions
-    - [ ] Font resources are offered as a source of fonts, but SRSC cannot make one (nor a cursor resource)
+    - [x] Font resources are offered as a source of fonts, but SRSC cannot make one (nor a cursor resource)
     - [ ] The User's Guide and HELP CPANEL say tabs are absent or offered only under conditions (cards, COM ports, XDF,
           sound); they are always shown
     - [ ] HELP MAXVIEW and its Windows help say Tab reaches the accessories; it does not

@@ -70,6 +70,7 @@ with its table's number and its own:
 |`DIALOG` |`SAPP_DLG_`_number_ |`SAPP_DLG_100`
 |`ICON` |`SAPP_ICON_`_number_ |`SAPP_ICON_1`
 |`IMAGE` |`SAPP_IMG_`_number_ |`SAPP_IMG_1`
+|`FONT` |`SAPP_FONT_`_number_ |`SAPP_FONT_1`
 |`DATA` |`SAPP_DATA_`_number_ |`SAPP_DATA_1`
 |===
 

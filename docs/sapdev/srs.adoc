@@ -159,6 +159,15 @@ IMAGE <number> "<file>"
 
 A picture, from a PNG file.
 
+=== FONT
+
+[source]
+----
+FONT <number> "<file>"
+----
+
+A TrueType font, from its file, for `sap_resource_font()`.
+
 === DATA
 
 [source]
@@ -168,5 +177,5 @@ DATA <number> "<file>"
 
 The bytes of any file, as they are.
 
-The files of `ICON`, `IMAGE` and `DATA` are looked for from the directory SRSC is run in, which
+The files of `ICON`, `IMAGE`, `FONT` and `DATA` are looked for from the directory SRSC is run in, which
 `sapphire_add_resources()` makes the script's own.
