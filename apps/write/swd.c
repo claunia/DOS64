@@ -216,14 +216,23 @@ bool wt_swd_save(const char *path, const wt_doc *d, const wt_swd_info *info)
 
     /* IMGS: the embedded pictures (D514), each with the id its anchors reference, its dimensions,
      *  its source's name and path for the graphics-off note, and its 1-bit rows. */
-    if(d->pic_count > 0)
+    unsigned used = 0;
+
+    for(i = 0; i < d->pic_count; i++)
+        if(wt_doc_picture_used(d, d->pics[i].id)) used++;
+
+    /* Only the pictures the text's anchors reference: one deleted from the text is not saved. */
+    if(used > 0)
     {
         chunk.len = 0;
-        buf_u16(&chunk, (unsigned)d->pic_count);
+        buf_u16(&chunk, used);
 
         for(i = 0; i < d->pic_count; i++)
         {
             const wt_picture *pic = &d->pics[i];
+
+            if(!wt_doc_picture_used(d, pic->id)) continue;
+
             size_t plane = (size_t)((pic->w + 7) / 8) * (size_t)pic->h;
             size_t nl = strlen(pic->name), sl = strlen(pic->source);
 

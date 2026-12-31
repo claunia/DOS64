@@ -1093,12 +1093,54 @@ int wt_doc_picture_add(wt_doc *d, uint16_t id, int w, int h, const char *name, c
 
 uint16_t wt_doc_picture_next_id(const wt_doc *d)
 {
-    uint16_t id = 1;
+    /* The lowest id no picture has: those of pictures taken out of the text come back once they are pruned. */
+    for(uint16_t id = 1; id <= 255; id++)
+        if(!wt_doc_picture_find(d, id)) return id;
+
+    return 256;
+}
+
+bool wt_doc_picture_used(const wt_doc *d, uint16_t id)
+{
+    size_t p = 0;
+
+    while(p < d->len)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0 || b >= 0x20)
+        {
+            p++;
+            continue;
+        }
+
+        size_t ml = wt_marker_len(d->buf + p, d->len - p);
+
+        if(b == WT_MARK_PICTURE && ml >= 2 && d->buf[p + 1] == id) return true;
+
+        p += ml ? ml : 1;
+    }
+
+    return false;
+}
+
+void wt_doc_pictures_prune(wt_doc *d)
+{
+    int kept = 0;
 
     for(int i = 0; i < d->pic_count; i++)
-        if(d->pics[i].id >= id) id = (uint16_t)(d->pics[i].id + 1);
+    {
+        if(wt_doc_picture_used(d, d->pics[i].id))
+            d->pics[kept++] = d->pics[i];
+        else
+            free(d->pics[i].rows);
+    }
 
-    return id;
+    if(kept != d->pic_count)
+    {
+        d->pic_count = kept;
+        d->pics_gen++;
+    }
 }
 
 const wt_picture *wt_doc_picture_find(const wt_doc *d, uint16_t id)

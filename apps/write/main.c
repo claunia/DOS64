@@ -3056,6 +3056,7 @@ static bool dispatch_command(sap_handle *h, int command)
                 mark_full();
             }
 
+            wt_doc_pictures_prune(&doc); /* the ids of pictures deleted from the text are free again */
             id = wt_doc_picture_next_id(&doc);
 
             if(wt_doc_picture_add(&doc, id, img.width, img.height, img.name, path, img.rows) != 0 ||

@@ -245,8 +245,14 @@ extern "C"
     int wt_doc_picture_add(wt_doc *d, uint16_t id, int w, int h, const char *name, const char *source,
                            const uint8_t *rows);
 
-    /** The next free picture id, for Insert Graphics. */
+    /** The next free picture id, for Insert Graphics: the lowest no picture has, or 256 when none is free. */
     uint16_t wt_doc_picture_next_id(const wt_doc *d);
+
+    /** Whether an anchor in the text references the picture @p id. */
+    bool wt_doc_picture_used(const wt_doc *d, uint16_t id);
+
+    /** Drops the pictures no anchor in the text references any more, as deleted ones. */
+    void wt_doc_pictures_prune(wt_doc *d);
 
     /** The picture an anchor's id references, or NULL. */
     const wt_picture *wt_doc_picture_find(const wt_doc *d, uint16_t id);
