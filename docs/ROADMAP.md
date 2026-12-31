@@ -2951,7 +2951,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] `sap_draw_pattern_round_box()` fills one row out of step with `sap_draw_round_box_outline()`, spilling outside
           it at the corners
   - [ ] Tools
-    - [ ] SRSC writes width and height 0 in every icon entry, so the exact-size PNG is never chosen
+    - [x] SRSC writes width and height 0 in every icon entry, so the exact-size PNG is never chosen
     - [ ] SRSC reports line numbers too low after the first BEGIN ... END block: the block parsers count in a copy
     - [ ] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
           have, so it fails on real files such as `DESKTOP.RSC`

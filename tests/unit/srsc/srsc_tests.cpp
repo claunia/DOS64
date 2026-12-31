@@ -447,6 +447,44 @@ TEST(Srsc, CoffObjectWithIcon)
     EXPECT_EQ(sections[1].data, icon);
 }
 
+/* A PNG icon's entry carries the PNG's size, from its IHDR chunk; an SVG's has none. */
+TEST(Srsc, IconEntriesCarryThePngsSize)
+{
+    TempDir d;
+    ASSERT_TRUE(d.valid());
+
+    /* The signature and the IHDR chunk of a 32 by 48 picture: all the entry needs. */
+    const unsigned char png[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R',
+                                 0,    0,   0,   32,  0,    0,    0,    48,   8, 6, 0, 0,  0,   0,   0,   0, 0};
+    ASSERT_TRUE(write_file(d.file("icon.png"), std::string((const char *)png, sizeof(png))));
+    ASSERT_TRUE(write_file(d.file("icon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n"));
+    ASSERT_TRUE(write_file(d.file("test.srs"), "ICON 1 \"" + d.file("icon.png") + "\"\nICON 1 \"" +
+                                                   d.file("icon.svg") + "\"\n"));
+
+    ASSERT_EQ(run_srsc(d.file("test.srs") + " --rsrc " + d.file("rsrc.bin") + " --icon " + d.file("icon.bin")), 0);
+
+    auto icon = read_binary(d.file("icon.bin"));
+    ASSERT_GE(icon.size(), 8u + 2 * 16u);
+
+    auto at16 = [&](size_t at) { return (unsigned)(icon[at] | icon[at + 1] << 8); };
+
+    /* Each entry by its kind: 2 for the PNG, 1 for the SVG. */
+    for(size_t entry = 8; entry < 8 + 2 * 16; entry += 16)
+    {
+        if(at16(entry + 2) == 2)
+        {
+            EXPECT_EQ(at16(entry + 4), 32u);
+            EXPECT_EQ(at16(entry + 6), 48u);
+        }
+        else
+        {
+            EXPECT_EQ(at16(entry + 2), 1u);
+            EXPECT_EQ(at16(entry + 4), 0u);
+            EXPECT_EQ(at16(entry + 6), 0u);
+        }
+    }
+}
+
 TEST(Srsc, CoffObjectWithoutIcon)
 {
     TempDir d;

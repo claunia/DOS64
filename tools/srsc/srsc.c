@@ -1269,14 +1269,28 @@ static bool build_icon_section(script *s, buffer *out)
         if(ext && (strcmp(ext, ".svg") == 0 || strcmp(ext, ".SVG") == 0))
             kind = 1;
 
+        /* A PNG's size, from its IHDR chunk, which follows the signature: the host chooses the PNG of the size it
+         * draws at. An SVG has none, being drawn at any. */
+        uint16_t width = 0, height = 0;
+
+        if(kind == 2 && file_data.size >= 24 && memcmp(file_data.data + 12, "IHDR", 4) == 0)
+        {
+            const uint8_t *ihdr = file_data.data + 16;
+            uint32_t       w    = (uint32_t)ihdr[0] << 24 | (uint32_t)ihdr[1] << 16 | (uint32_t)ihdr[2] << 8 | ihdr[3];
+            uint32_t       h    = (uint32_t)ihdr[4] << 24 | (uint32_t)ihdr[5] << 16 | (uint32_t)ihdr[6] << 8 | ihdr[7];
+
+            width  = w > 0xFFFF ? 0xFFFF : (uint16_t)w;
+            height = h > 0xFFFF ? 0xFFFF : (uint16_t)h;
+        }
+
         uint32_t offset = (uint32_t)out->size;
         buf_put(out, file_data.data, file_data.size);
 
         uint8_t *entry = out->data + entries_off + idx * 16;
         put16(entry + 0, (uint16_t)e->number);
         put16(entry + 2, kind);
-        put16(entry + 4, 0);
-        put16(entry + 6, 0);
+        put16(entry + 4, width);
+        put16(entry + 6, height);
         put32(entry + 8, offset);
         put32(entry + 12, (uint32_t)file_data.size);
 
