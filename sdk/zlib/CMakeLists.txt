@@ -31,4 +31,18 @@ set_target_properties(z PROPERTIES C_STANDARD 17)
 
 install(TARGETS z ARCHIVE DESTINATION lib)
 install(FILES "${DESTINATION}/zlib.h" "${DESTINATION}/zconf.h" DESTINATION include)
+
+# For the projects that look for zlib with pkg-config, and the libraries whose own files name it. The SDK is used where it
+# is copied to, on DOS64 in \DEV, so that it names it by where the file is.
+function(write_pkgconfig)
+    set(CMAKE_INSTALL_PREFIX "\${pcfiledir}/../..")
+    set(CMAKE_INSTALL_LIBDIR lib)
+    set(CMAKE_INSTALL_INCLUDEDIR include)
+    set(zlib_VERSION 1.3.2)
+    configure_file("${SOURCE}/zlib.pc.cmakein" "${CMAKE_CURRENT_BINARY_DIR}/zlib.pc" @ONLY)
+endfunction()
+
+write_pkgconfig()
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/zlib.pc" DESTINATION lib/pkgconfig)
+
 install(FILES "${SOURCE}/LICENSE" DESTINATION share/licenses/zlib)

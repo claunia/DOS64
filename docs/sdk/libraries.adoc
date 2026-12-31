@@ -65,7 +65,7 @@ versions before 0.8, and without its assembly, its Huffman decoder being C.
 Version:: 1.3.2
 Licence:: zlib
 Headers:: `<zlib.h>` and `<zconf.h>`.
-Linking:: `-lz`.
+Linking:: `-lz`; in CMake, `find_package(ZLIB)` and its `ZLIB::ZLIB` target, or pkg-config's `zlib`.
 Manual:: https://zlib.net/manual.html
 On DOS64:: The whole library is there. The gz functions, `gzopen` and the others, use DOS64's files: `gzdopen` takes a
 handle that `dos64_open` gave, and closing its file closes the handle. Offsets, `z_off_t`, have 64 bits. `x` in the mode
