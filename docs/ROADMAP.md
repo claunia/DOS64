@@ -3018,7 +3018,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Clicking a field of the Clock does nothing, though the guide says a click selects it
     - [x] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
   - [ ] Manuals
-    - [ ] The Developer's Guide prints a decision number in its Menus chapter
+    - [x] The Developer's Guide prints a decision number in its Menus chapter
     - [ ] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
           header
     - [ ] The reference's rule that a NULL handle returns 0, NULL or false is wrong for about a dozen functions

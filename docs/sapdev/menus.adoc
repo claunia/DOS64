@@ -86,7 +86,7 @@ program's menus.
 === The Commands
 
 When a pull-down opens, or the user moves to another title, the program gets `SAP_EVENT_MENU_OPEN` with the title's
-index in `command` (D528). The host draws the pull-down when the program next waits, so the program can bring the
+index in `command`. The host draws the pull-down when the program next waits, so the program can bring the
 items up to date first: a tick, a grey item or a title that changed while the menu was shut is set in the handler,
 and the pull-down shows it. A program that does nothing with the event loses nothing.
 
