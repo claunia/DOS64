@@ -514,16 +514,20 @@ static int shape_clamp_radius(sap_rect r, int radius)
     return radius;
 }
 
-/** How far a rounded corner inset the scanline @p y of a box at @p r with radius @p radius, 0 in the middle. */
+/** How far a rounded corner inset the scanline @p y of a box at @p r with radius @p radius, 0 in the middle: the
+ *  rows of the corners' circles, centred as sap_draw_round_box_outline() centres them, so the fill keeps inside the
+ *  outline. */
 static int shape_round_inset(sap_rect r, int radius, int y)
 {
     int d;
 
-    if(y < r.y + radius) d = r.y + radius - 1 - y;
-    else if(y >= r.y + r.h - radius) d = y - (r.y + r.h - radius);
+    if(y < r.y + radius)
+        d = r.y + radius - y;
+    else if(y > r.y + r.h - 1 - radius)
+        d = y - (r.y + r.h - 1 - radius);
     else return 0;
 
-    if(d < 0 || d >= radius) return radius;
+    if(d < 0 || d > radius) return radius;
 
     return radius - (int)shape_isqrt64((uint64_t)radius * radius - (uint64_t)d * d);
 }

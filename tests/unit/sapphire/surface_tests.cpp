@@ -24,6 +24,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -189,4 +190,69 @@ TEST_F(Surfaces, AHostWithoutSurfacesDrawsOnTheScreenAsBefore)
     sap_draw_copy(h, screen, 0, 0, surface, {0, 0, 4, 4});
 
     EXPECT_EQ(g_log, (std::vector<std::string>{"fill", "copy"}));
+}
+
+namespace
+{
+/** The pixels a round box's outline and its pattern fill took, on a grid of 40 by 30. */
+char g_grid[30][40];
+
+void grid_set(int x, int y, char c)
+{
+    if(x >= 0 && y >= 0 && x < 40 && y < 30 && g_grid[y][x] != 'o') g_grid[y][x] = c;
+}
+
+void grid_pixel(void *, int x, int y, sap_colour) { grid_set(x, y, 'o'); }
+
+void grid_hline(void *, int x, int y, int w, sap_colour)
+{
+    for(int i = 0; i < w; i++) grid_set(x + i, y, 'o');
+}
+
+void grid_vline(void *, int x, int y, int h, sap_colour)
+{
+    for(int i = 0; i < h; i++) grid_set(x, y + i, 'o');
+}
+
+void grid_fill(void *, sap_rect r, const sap_pattern *, sap_colour, sap_colour)
+{
+    for(int y = r.y; y < r.y + r.h; y++)
+        for(int x = r.x; x < r.x + r.w; x++) grid_set(x, y, 'f');
+}
+}  // namespace
+
+/* The pattern fill of a round box keeps inside the outline it is paired with, on every row. */
+TEST_F(Surfaces, ARoundBoxsFillKeepsInsideItsOutline)
+{
+    api.draw_pixel        = grid_pixel;
+    api.draw_hline        = grid_hline;
+    api.draw_vline        = grid_vline;
+    api.draw_pattern_fill = grid_fill;
+
+    sap_pattern pattern = {};
+    sap_rect    r       = {5, 4, 22, 16};
+
+    for(int radius = 1; radius <= 8; radius++)
+    {
+        std::memset(g_grid, '.', sizeof(g_grid));
+
+        sap_draw_round_box_outline(h, screen, r, radius, {0, 0, 0, 255});
+        sap_draw_pattern_round_box(h, screen, r, radius, &pattern, {0, 0, 0, 255}, {255, 255, 255, 255});
+
+        for(int y = 0; y < 30; y++)
+        {
+            int first = -1, last = -1;
+
+            for(int x = 0; x < 40; x++)
+                if(g_grid[y][x] == 'o')
+                {
+                    if(first < 0) first = x;
+                    last = x;
+                }
+
+            for(int x = 0; x < 40; x++)
+                if(g_grid[y][x] == 'f')
+                    EXPECT_TRUE(first >= 0 && x > first && x < last) << "radius " << radius << " at " << x << "," << y;
+        }
+    }
 }
