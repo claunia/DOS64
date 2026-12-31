@@ -2915,7 +2915,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
 - [ ] Known bugs found in a review of Sapphire, its host, bindings, tools, programs and manuals, each fixed in a commit
       of its own
   - [ ] SAPPHIRE and its library
-    - [ ] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
+    - [x] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
           chosen group's other buttons checked: `clear_radio_group()` never tests the chosen button itself for the
           group's flag (WRITE's Page Format dialog)
     - [ ] `sap_send_message()` never reaches the target: the message is queued on the sender and delivered back to it,

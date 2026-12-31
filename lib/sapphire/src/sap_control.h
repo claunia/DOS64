@@ -127,6 +127,10 @@ extern "C"
      *  TODO(D404): the tree needs parent pointers or a walk from the root; for now, trees are walked from the root. */
     void sap_tree_offset(const sap_object *root, const sap_object *obj, int root_x, int root_y, int *x, int *y);
 
+    /** Checks the radio button @p selected, a child of @p parent, and clears the others of its group: the radios
+     *  from the last one flagged SAP_OBJ_FLAG_RADIO_GROUP at or before @p selected up to the next one flagged. */
+    void sap_radio_select(sap_object *parent, sap_object *selected);
+
     /* ----- Menu bar geometry (host-side), from a menu tree. */
 
     /** The menu titles of a menu bar tree: the root's children. */

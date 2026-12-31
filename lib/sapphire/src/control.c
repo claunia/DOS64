@@ -950,6 +950,26 @@ void sap_tree_offset(const sap_object *root, const sap_object *obj, int root_x, 
     }
 }
 
+void sap_radio_select(sap_object *parent, sap_object *selected)
+{
+    sap_object *first = parent->child;
+
+    /* The group starts at the last flagged radio up to the selected one, itself included. */
+    for(sap_object *c = parent->child; c; c = c->next)
+    {
+        if(c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP)) first = c;
+        if(c == selected) break;
+    }
+
+    for(sap_object *c = first; c; c = c->next)
+    {
+        if(c != first && c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP)) break;
+        if(c->kind == SAP_OBJ_RADIO && c != selected) c->state &= ~SAP_OBJ_STATE_CHECKED;
+    }
+
+    selected->state |= SAP_OBJ_STATE_CHECKED;
+}
+
 /* ----- Menu bar: a tree whose root is a box, its children the titles, each title's child its pull-down. */
 
 int sap_menu_bar_count(const sap_object *bar)

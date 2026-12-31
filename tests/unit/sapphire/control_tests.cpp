@@ -1913,3 +1913,71 @@ TEST(SapphireComboDrop, HasAScrollBarWhenItsLinesDoNotFit)
     EXPECT_EQ(t.At(bar.x, bar.y), t.theme.text);            /* The up arrow box's outline. */
     EXPECT_EQ(t.At(bar.x + 1, bar.y + 1), t.theme.highlight);
 }
+
+/* ----- Radio groups. */
+
+namespace
+{
+
+/** A box holding two radio groups of three, as WRITE's Page Format dialog has them, with the first of each checked. */
+struct RadioGroups
+{
+    sap_object box  = {};
+    sap_object r[6] = {};
+
+    RadioGroups()
+    {
+        box.child = &r[0];
+
+        for(int i = 0; i < 6; i++)
+        {
+            r[i].kind  = SAP_OBJ_RADIO;
+            r[i].flags = SAP_OBJ_FLAG_SELECTABLE | (i % 3 == 0 ? SAP_OBJ_FLAG_RADIO_GROUP : 0);
+            r[i].next  = i < 5 ? &r[i + 1] : NULL;
+        }
+
+        box.last   = &r[5];
+        r[0].state = SAP_OBJ_STATE_CHECKED;
+        r[3].state = SAP_OBJ_STATE_CHECKED;
+    }
+
+    bool Checked(int i) const { return r[i].state & SAP_OBJ_STATE_CHECKED; }
+};
+
+}  // namespace
+
+TEST(SapphireRadio, SelectingInTheFirstGroupLeavesTheSecond)
+{
+    RadioGroups g;
+
+    sap_radio_select(&g.box, &g.r[1]);
+
+    EXPECT_FALSE(g.Checked(0));
+    EXPECT_TRUE(g.Checked(1));
+    EXPECT_TRUE(g.Checked(3));
+}
+
+/* The first radio of a later group starts that group: the group before it is left alone. */
+TEST(SapphireRadio, SelectingTheFirstOfALaterGroupLeavesTheGroupBefore)
+{
+    RadioGroups g;
+
+    sap_radio_select(&g.box, &g.r[5]);
+    sap_radio_select(&g.box, &g.r[3]);
+
+    EXPECT_TRUE(g.Checked(0));
+    EXPECT_TRUE(g.Checked(3));
+    EXPECT_FALSE(g.Checked(4));
+    EXPECT_FALSE(g.Checked(5));
+}
+
+TEST(SapphireRadio, SelectingTheLastOfALaterGroupClearsItsFirst)
+{
+    RadioGroups g;
+
+    sap_radio_select(&g.box, &g.r[5]);
+
+    EXPECT_TRUE(g.Checked(0));
+    EXPECT_FALSE(g.Checked(3));
+    EXPECT_TRUE(g.Checked(5));
+}

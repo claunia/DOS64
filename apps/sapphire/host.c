@@ -3429,22 +3429,6 @@ static sap_object *dialog_hit_test(sap_object *obj, int ox, int oy, int x, int y
     return NULL;
 }
 
-static void clear_radio_group(sap_object *parent, sap_object *selected)
-{
-    sap_object *first = selected;
-    for(sap_object *c = parent->child; c && c != selected; c = c->next)
-        if(c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP))
-            first = c;
-
-    bool in_group = false;
-    for(sap_object *c = parent->child; c; c = c->next)
-    {
-        if(c == first) in_group = true;
-        if(in_group && c != first && c->kind == SAP_OBJ_RADIO && (c->flags & SAP_OBJ_FLAG_RADIO_GROUP)) break;
-        if(in_group && c->kind == SAP_OBJ_RADIO && c != selected) c->state &= ~SAP_OBJ_STATE_CHECKED;
-    }
-}
-
 static sap_object *find_parent(sap_object *root, sap_object *obj)
 {
     for(sap_object *c = root->child; c; c = c->next)
@@ -4101,8 +4085,10 @@ static int dialog_run(host_program *p, sap_object *tree)
                     else if(focus->kind == SAP_OBJ_RADIO)
                     {
                         sap_object *parent = find_parent(tree, focus);
-                        if(parent) clear_radio_group(parent, focus);
-                        focus->state |= SAP_OBJ_STATE_CHECKED;
+                        if(parent)
+                            sap_radio_select(parent, focus);
+                        else
+                            focus->state |= SAP_OBJ_STATE_CHECKED;
                     }
 
                     if(result == -2) dialog_draw(p, tree);
@@ -4130,8 +4116,10 @@ static int dialog_run(host_program *p, sap_object *tree)
                         else if(target->kind == SAP_OBJ_RADIO)
                         {
                             sap_object *parent = find_parent(tree, target);
-                            if(parent) clear_radio_group(parent, target);
-                            target->state |= SAP_OBJ_STATE_CHECKED;
+                            if(parent)
+                                sap_radio_select(parent, target);
+                            else
+                                target->state |= SAP_OBJ_STATE_CHECKED;
                         }
 
                         if(result == -2) dialog_draw(p, tree);
@@ -4212,8 +4200,10 @@ static int dialog_run(host_program *p, sap_object *tree)
                         else if(hit->kind == SAP_OBJ_RADIO)
                         {
                             sap_object *parent = find_parent(tree, hit);
-                            if(parent) clear_radio_group(parent, hit);
-                            hit->state |= SAP_OBJ_STATE_CHECKED;
+                            if(parent)
+                                sap_radio_select(parent, hit);
+                            else
+                                hit->state |= SAP_OBJ_STATE_CHECKED;
                         }
                         else if(hit->kind == SAP_OBJ_COMBO && hit->value)
                         {
