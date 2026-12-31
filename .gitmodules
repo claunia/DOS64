@@ -100,3 +100,7 @@
 	path = third_party/libxml2
 	url = https://gitlab.gnome.org/GNOME/libxml2.git
 	shallow = true
+[submodule "third_party/cjson"]
+	path = third_party/cjson
+	url = https://github.com/DaveGamble/cJSON.git
+	shallow = true
