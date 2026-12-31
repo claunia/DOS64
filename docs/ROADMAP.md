@@ -3009,7 +3009,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Time: changing one field writes all six, setting the clock back to when the dialog opened
     - [x] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
     - [x] Regional: `LH KEYB SP` or an indented KEYB line reads the layout as KEYB
-    - [ ] Serial ports: MODE's baud 11 (110) reads as 115200, and 115 is not expanded
+    - [x] Serial ports: MODE's baud 11 (110) reads as 115200, and 115 is not expanded
     - [ ] Display: OK always rewrites LOADER.INI and overwrites LOADER.BAK, and SAPPHIRE.INI, even with nothing changed
     - [ ] System > Ignored says CONFIG.SYS has DOS= or STACKS= and that it has none, at the same time
     - [ ] COMMAND.COM > COMMAND.INI shows ParameterChar's default & as blank: it is taken for a mnemonic marker

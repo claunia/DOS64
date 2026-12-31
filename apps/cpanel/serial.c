@@ -143,13 +143,17 @@ static void from_line(cp_serial_state *state, unsigned n, const char *line)
         }
     }
 
-    // MODE takes 96 for 9600 and the like: the first two digits.
+    // MODE takes 96 for 9600 and the like, the first two digits, and 115 for 115200, as MODE's own table has them.
     static const char *const speeds[] = {"110",  "150",  "300",   "600",   "1200",  "2400",
                                          "4800", "9600", "19200", "38400", "57600", "115200"};
+    static const char *const short_forms[] = {"11", "15", "30", "60", "12", "24", "48", "96", "19", "38", "57", "115"};
 
-    if(strlen(s->baud) == 2)
-        for(size_t i = 0; i < sizeof(speeds) / sizeof(speeds[0]); i++)
-            if(!strncmp(speeds[i], s->baud, 2)) snprintf(s->baud, sizeof(s->baud), "%s", speeds[i]);
+    for(size_t i = 0; i < sizeof(speeds) / sizeof(speeds[0]); i++)
+        if(!strcmp(short_forms[i], s->baud))
+        {
+            snprintf(s->baud, sizeof(s->baud), "%s", speeds[i]);
+            break;
+        }
 }
 
 /** Fills one field from its value; the field takes at most @p max characters, as its value holds. */

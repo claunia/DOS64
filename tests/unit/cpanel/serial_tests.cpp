@@ -309,6 +309,17 @@ TEST_F(SerialTest, OldModeFormAndSpeedExpansion)
     EXPECT_STREQ(serial_state.rest[0], "RETRY=3");
 }
 
+/* 11 is MODE's 110, not the start of 115200, and 115 is 115200's own short form. */
+TEST_F(SerialTest, ShortSpeedsAreMODEs)
+{
+    set_port(0, 9600, 0, 8, 2, 0, 0, 0);
+    set_port(1, 9600, 0, 8, 2, 0, 0, 0);
+    open("MODE COM1 11,N,8,1\r\nMODE COM2 BAUD=115\r\n");
+
+    EXPECT_STREQ(serial_state.ports[0].baud, "110");
+    EXPECT_STREQ(serial_state.ports[1].baud, "115200");
+}
+
 TEST_F(SerialTest, Com1TabFollowsTheLog)
 {
     set_port(0, 9600, 0, 8, 2, 0, 0, 0);
