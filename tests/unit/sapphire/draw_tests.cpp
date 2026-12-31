@@ -1046,6 +1046,27 @@ TEST(SapphireDrawEffects, ItalicShiftsTheUpperRowsRight)
     EXPECT_EQ(t.At(3, 9), unset);
 }
 
+/* Ink that italic or bold moves into the clip from a column left of it is drawn: a clipped redraw matches. */
+TEST(SapphireDrawEffects, InkShiftedIntoTheClipFromItsLeftIsDrawn)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    const uint8_t        rows[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};  /* one ink pixel, top left */
+    sap_font             font = effect_font(glyphs, bitmap, rows);
+    sap_text_attr        italic{SAP_TEXT_ITALIC}, bold{SAP_TEXT_BOLD};
+    RgbaSurface          t, u;
+    sap_colour           none = {0, 0, 0, 0};
+
+    sap_surface_clip(&t.s, {3, 0, 8, 12});
+    sap_draw_text_ex(&t.s, &font, 2, 2, "A", 1, SAP_RED, none, &italic);
+    EXPECT_EQ(t.At(3, 2), SAP_RED) << "row 0's pixel shifts from column 2 to 3";
+
+    sap_surface_clip(&u.s, {3, 0, 8, 12});
+    sap_draw_text_ex(&u.s, &font, 2, 2, "A", 1, SAP_RED, none, &bold);
+    EXPECT_EQ(u.At(3, 2), SAP_RED) << "the bold smear of column 2 lands in column 3";
+    EXPECT_EQ(u.At(2, 2), (sap_colour{0x55, 0x55, 0x55, 0x55})) << "column 2 itself stays outside";
+}
+
 TEST(SapphireDrawEffects, LightPlotsEveryOtherInkPixel)
 {
     std::vector<uint8_t> glyphs;

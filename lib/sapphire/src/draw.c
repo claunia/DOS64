@@ -432,7 +432,9 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
             uint8_t bit = (uint8_t)(0x80 >> (column & 7));
             size_t  at  = (size_t)row * bytes + column / 8;
 
-            if(!xf && (px < s->clip.x || px >= s->clip.x + s->clip.w)) continue;
+            /* A column outside the clip may still shift ink into it, by italic or bold: the ink is clipped where
+             * it lands, the background where its column is. */
+            bool column_in = xf || (px >= s->clip.x && px < s->clip.x + s->clip.w);
 
             if(mask && !(mask[at] & bit)) continue;
 
@@ -462,13 +464,11 @@ static void draw_bits(sap_surface *s, int x, int y, int width, int rows, const u
                 }
                 else
                 {
-                    if(tx < s->clip.x + s->clip.w)
-                        put_pixel_sap(s, tx, py, foreground);
-                    if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
-                        put_pixel_sap(s, tx + 1, py, foreground);
+                    put_pixel_clipped(s, tx, py, foreground);
+                    if(effects & SAP_TEXT_BOLD) put_pixel_clipped(s, tx + 1, py, foreground);
                 }
             }
-            else if(!transparent_bg)
+            else if(!transparent_bg && column_in)
             {
                 if(xf)
                 {
@@ -510,7 +510,9 @@ static void draw_atlas_bits(sap_surface *s, int x, int y, const uint8_t *atlas, 
         {
             int px = x + column;
 
-            if(!xf && (px < s->clip.x || px >= s->clip.x + s->clip.w)) continue;
+            /* A column outside the clip may still shift ink into it, by italic or bold: the ink is clipped where
+             * it lands, the background where its column is. */
+            bool column_in = xf || (px >= s->clip.x && px < s->clip.x + s->clip.w);
 
             if(atlas_bit_at(atlas, stride, col0, width, rows, column, row))
             {
@@ -538,13 +540,11 @@ static void draw_atlas_bits(sap_surface *s, int x, int y, const uint8_t *atlas, 
                 }
                 else
                 {
-                    if(tx < s->clip.x + s->clip.w)
-                        put_pixel_sap(s, tx, py, foreground);
-                    if((effects & SAP_TEXT_BOLD) && tx + 1 < s->clip.x + s->clip.w)
-                        put_pixel_sap(s, tx + 1, py, foreground);
+                    put_pixel_clipped(s, tx, py, foreground);
+                    if(effects & SAP_TEXT_BOLD) put_pixel_clipped(s, tx + 1, py, foreground);
                 }
             }
-            else if(!transparent_bg)
+            else if(!transparent_bg && column_in)
             {
                 if(xf)
                 {

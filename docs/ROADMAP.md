@@ -2943,7 +2943,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] TrueType collections never pass the font check: table offsets, already absolute, get the member's offset added
     - [x] Synthetic italic of outline fonts shears each glyph by its own bitmap's height, not the line's, so glyphs
           slant unevenly and the baseline shifts
-    - [ ] Bitmap fonts' bold and italic ink shifted into a clip rectangle from its left is not drawn on clipped redraws
+    - [x] Bitmap fonts' bold and italic ink shifted into a clip rectangle from its left is not drawn on clipped redraws
     - [ ] `sap_window_part_at()` reports the first three rows of the content and of the vertical scroll bar as the
           information line
     - [ ] The square where a window's two scroll bars meet is never painted
