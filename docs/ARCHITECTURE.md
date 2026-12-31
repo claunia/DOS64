@@ -15667,3 +15667,14 @@ DOS64's programs may use (D018).
   them on DOS64 without `WITH_GZFILEOP`, which it asks for elsewhere. The headers they write name DOS as the system,
   as GZIP.EXE's do.
 - **DOSBox Staging's** screenshots and video capture, which want zlib-ng (D085), are still the backlog's.
+
+### D535: The SDK's zlib has its gz functions, on DOS64's files
+
+2026-12-31. The SDK's zlib left out `gzopen()` and the others, which open files through POSIX (D213). They are in
+`libz.a` now, in DOS64 sections of `gzguts.h` and `gzlib.c`, calling `libdos64` directly (D111).
+
+- **zlib stays in `SDK.PKG`**: it was there before the SDK's optional libraries (D533), and programs of the SDK link it.
+- **A file is a DOS64 handle**: `gzdopen()` takes one that `dos64_open()` gave. DOS64's errors are given in `errno`, as
+  zlib documents, and `z_off_t` has 64 bits, as `long`, which it is elsewhere, has 32.
+- **Its build takes a patched copy** of `third_party/zlib`, as the other imported sources, and no longer edits its
+  headers by itself. The patch has zlib's license, as D533 asks of the libraries' patches.

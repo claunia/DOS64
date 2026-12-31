@@ -93,8 +93,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   A certificate that fails the check can be shown to the user and accepted, for the run or always
   (`dos64_tls_refused()`, `dos64_tls_accept()`, D152). A processor with neither RDSEED nor RDRAND gives no
   entropy, and TLS cannot start on it.
-- **Compression:** Zstandard 1.5.7, without threads, and zlib 1.3.2, without its `gz*` file functions, which need
-  POSIX's files: link `zstd` or `z`. DOS64's packages are compressed with Zstandard (D213).
+- **Compression:** Zstandard 1.5.7, without threads, and zlib 1.3.2, whose `gz*` functions use
+  DOS64's files (D535): link `zstd` or `z`. DOS64's packages are compressed with Zstandard (D213).
 - **Optional libraries:** each is in a package of its own on DOS64, which puts it in `\DEV` and needs the SDK, which
   needs none of them (D533); this archive has them all. libbz2 1.0.8, in `LIBBZ2`: link `bz2`. zlib-ng
   2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`.

@@ -392,7 +392,7 @@ ExternalProject_Add(sdk-zlib
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/zlib"
     BINARY_DIR "${DOS64_SDK_DIR}/zlib-build"
     DOWNLOAD_COMMAND ""
-    CMAKE_ARGS ${sdk_cmake_args} "-DZLIB_SOURCE=${PROJECT_SOURCE_DIR}/third_party/zlib"
+    CMAKE_ARGS ${sdk_cmake_args}
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libz.a"
     DEPENDS sdk-libc sdk-builtins sdk-libdos64)

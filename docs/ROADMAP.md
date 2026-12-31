@@ -3696,8 +3696,9 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] Each library in an optional package of its own, chosen by SETUP unless it is left out: the build installs it
       apart, puts it in the sysroot and `\DEV`, and gives its package the files it installed; and its archive with
       debugging information in its debug package, as `LIBBZ2-DBG` (D533)
-- [ ] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib leaves out, in a DOS64 section of
-      `gzlib.c`; and minizip-ng (zlib) for ZIP archives, its file and time functions on DOS64's
+- [x] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib left out, in a DOS64 section of
+      `gzlib.c` (D535)
+- [ ] minizip-ng (zlib license) for ZIP archives, its file and time functions on DOS64's
 - [x] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
 - [x] zlib-ng (zlib license), faster than zlib, as `libz-ng` with its own API, so that it is beside the SDK's zlib, and
       its `gz` functions on DOS64's files (D534)

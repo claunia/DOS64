@@ -67,10 +67,10 @@ Licence:: zlib
 Headers:: `<zlib.h>` and `<zconf.h>`.
 Linking:: `-lz`.
 Manual:: https://zlib.net/manual.html
-On DOS64:: The port leaves out the gz* functions, `gzopen` and the others, which read and write files through POSIX:
-`<zlib.h>` still declares them, but they are not in the library. A program reads and writes the file itself, with
-`dos64_read` and `dos64_write`, and compresses and expands it with `deflate` and `inflate`, a gzip file's header being
-asked for with `deflateInit2` and `inflateInit2`, as zlib's manual says.
+On DOS64:: The whole library is there. The gz functions, `gzopen` and the others, use DOS64's files: `gzdopen` takes a
+handle that `dos64_open` gave, and closing its file closes the handle. Offsets, `z_off_t`, have 64 bits. `x` in the mode
+refuses a file that exists, and `e` keeps the handle from the programs that the program runs. When a file does not open,
+`errno` says why.
 
 [[optional-libraries]]
 === Optional Libraries

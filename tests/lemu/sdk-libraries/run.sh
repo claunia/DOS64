@@ -65,7 +65,7 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'find_package(zlib-ng REQUIRED)' 'find_package(ZLIB REQUIRED)' 'add_executable(zng zngtest.c)' \
     'target_link_libraries(zng zlib-ng::zlib ZLIB::ZLIB)' >"$state/$name-cmake.txt"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
-    'ECHO LIB-HOST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
+    'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
     'PKG VERIFY SDK LIBBZ2 ZLIB-NG > AUX' \
@@ -117,6 +117,7 @@ check() # <what> <first mark> <last mark> <pattern>
     fi
 }
 
+check "the SDK's own zlib and Zstandard" LIB-HOST LIB-LIST '^ztest: ok'
 check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
 check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
 check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '

@@ -1,0 +1,121 @@
+SPDX-License-Identifier: Zlib
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of zlib's own license, as the library it changes: see its LICENSE.
+
+zlib on DOS64, beside its Unix and Windows code: the gz functions open, read, write, move in and close files with DOS64's
+calls, by its handles, their errors given in errno as those functions document; zconf.h, which wants POSIX's
+sys/types.h only for off_t, does without it; and the headers of gzip files say that they were made on DOS.
+
+--- a/gzguts.h
++++ b/gzguts.h
+@@ -40,7 +40,9 @@
+ #ifndef _POSIX_C_SOURCE
+ #  define _POSIX_C_SOURCE 200112L
+ #endif
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #ifdef _WIN32
+ #  include <stddef.h>
+@@ -136,6 +138,28 @@
+ #  endif
+ #endif
+ 
++/* DOS64's handles, whose calls return a negative error, given here as -1 and
++   errno */
++#ifdef __DOS64__
++#  pragma push_macro("local")
++#  undef local                  /* a member's name in dos64.h */
++#  include <dos64.h>
++#  pragma pop_macro("local")
++#  include <errno.h>
++static inline long long gz_dos64_result(long long result) {
++    if (result >= 0)
++        return result;
++    errno = dos64_to_errno(result);
++    return -1;
++}
++#  define open(path, flags, attributes) \
++          (int)gz_dos64_result(dos64_open(path, flags, attributes))
++#  define read(handle, buf, len) gz_dos64_result(dos64_read(handle, buf, len))
++#  define write(handle, buf, len) \
++          gz_dos64_result(dos64_write(handle, buf, len))
++#  define close(handle) (int)gz_dos64_result(dos64_close(handle))
++#endif
++
+ /* provide prototypes for these when building zlib without LFS */
+ #if !defined(_LARGEFILE64_SOURCE) || _LFS64_LARGEFILE-0 == 0
+     ZEXTERN gzFile ZEXPORT gzopen64(const char *, const char *);
+--- a/gzlib.c
++++ b/gzlib.c
+@@ -5,7 +5,17 @@
+ 
+ #include "gzguts.h"
+ 
+-#if defined(__DJGPP__)
++#if defined(__DOS64__)
++#  define LSEEK(handle, offset, whence) \
++          gz_dos64_result(dos64_seek(handle, offset, whence))
++#  define O_RDONLY  DOS64_OPEN_READ
++#  define O_WRONLY  DOS64_OPEN_WRITE
++#  define O_CREAT   DOS64_OPEN_CREATE
++#  define O_TRUNC   DOS64_OPEN_TRUNCATE
++#  define O_APPEND  DOS64_OPEN_APPEND
++#  define O_EXCL    DOS64_OPEN_EXCLUSIVE
++#  define O_CLOEXEC DOS64_OPEN_NO_INHERIT
++#elif defined(__DJGPP__)
+ #  define LSEEK llseek
+ #elif defined(_WIN32) && !defined(__BORLANDC__) && !defined(UNDER_CE)
+ #  define LSEEK _lseeki64
+@@ -245,7 +255,11 @@
+ 
+     /* open the file with the appropriate flags (or just use fd) */
+     if (fd == -1)
++#ifdef __DOS64__
++        state->fd = open((const char *)path, oflag, 0); /* no attributes */
++#else
+         state->fd = open((const char *)path, oflag, 0666);
++#endif
+ #ifdef WIDECHAR
+     else if (fd == -2)
+         state->fd = _wopen(path, oflag, _S_IREAD | _S_IWRITE);
+@@ -255,7 +269,7 @@
+         if (oflag & O_NONBLOCK)
+             fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+ #endif
+-#ifdef O_CLOEXEC
++#if defined(O_CLOEXEC) && !defined(__DOS64__)
+         if (oflag & O_CLOEXEC)
+             fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | O_CLOEXEC);
+ #endif
+--- a/zconf.h
++++ b/zconf.h
+@@ -453,7 +453,11 @@
+ 
+ #ifdef STDC
+ #  ifndef Z_SOLO
+-#    include <sys/types.h>      /* for off_t */
++#    ifdef __DOS64__
++#      include <stddef.h>
++#    else
++#      include <sys/types.h>    /* for off_t */
++#    endif
+ #  endif
+ #endif
+ 
+--- a/zutil.h
++++ b/zutil.h
+@@ -169,6 +169,10 @@
+ #  define OS_CODE 19
+ #endif
+ 
++#ifdef __DOS64__
++#  define OS_CODE  0    /* DOS */
++#endif
++
+ #if defined(__BORLANDC__) && !defined(MSDOS)
+   #pragma warn -8004
+   #pragma warn -8008

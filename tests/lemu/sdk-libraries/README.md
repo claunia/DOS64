@@ -8,10 +8,11 @@ the SDK. `run.sh` checks by itself the packages and SETUP with the first of them
 It boots a FAT disk with every package installed, `\PACKAGES` and the debug packages' repository, and two blank disks.
 What it expects:
 
-1. `\TESTS\BZ2TEST`, built on the host, says `bz2test: ok`: data compressed in memory, through a file and through a
-   DOS64 handle comes back the same. `\TESTS\ZNGTEST` says `zngtest: ok`: every level of zlib-ng and zlib is read by
-   the other, their checksums are the same, and its gzip files are written, added to, read out of order and refused
-   as its documentation says.
+1. `\TESTS\ZTEST` says `ztest: ok`: the SDK's own Zstandard and zlib work, and zlib's gzip files are written, added to,
+   read out of order and refused as its documentation says. `\TESTS\BZ2TEST`, built on the host, says `bz2test: ok`:
+   data compressed in memory, through a file and through a DOS64 handle comes back the same. `\TESTS\ZNGTEST` says
+   `zngtest: ok`: every level of zlib-ng and zlib is read by the other, their checksums are the same, and its gzip files
+   do what zlib's do.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds both
    packages as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
