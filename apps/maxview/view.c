@@ -1805,6 +1805,27 @@ static void rubber(view *v, view_window *w, sap_rect area, int x0, int y0, bool 
         if(sap_rect_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
 }
 
+/** Whether @p target is one of the items selected in the active window, which are what a drag carries. */
+static bool drop_on_selected(view *v, const char *target)
+{
+    const view_window *w = &v->win[v->active];
+
+    if(w->group >= 0 || w->c.drives) return false;
+
+    for(int k = 0; k < w->c.items.count; k++)
+    {
+        char path[VIEW_PATH];
+
+        if(!w->c.items.items[k].selected) continue;
+
+        join_path(path, sizeof(path), w->c.path, w->c.items.items[k].name);
+
+        if(!strcmp(path, target)) return true;
+    }
+
+    return false;
+}
+
 /** Where icons dropped at @p x, @p y are copied: a folder or drive icon there, else the folder of the window there. */
 static bool drop_target(view *v, int x, int y, char *out, size_t size)
 {
@@ -1896,8 +1917,9 @@ static bool drag(view *v, int x0, int y0)
 
     char target[VIEW_PATH];
 
-    // Dropped back on the folder they are in, they stay.
-    if(drop_target(v, e.x, e.y, target, sizeof(target)) && view_folder(v) && strcmp(target, view_folder(v)))
+    // Dropped back on the folder they are in, or on one of them, they stay.
+    if(drop_target(v, e.x, e.y, target, sizeof(target)) && view_folder(v) && strcmp(target, view_folder(v)) &&
+       !drop_on_selected(v, target))
         ops_copy_to(v, target);
 
     return true;
