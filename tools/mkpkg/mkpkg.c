@@ -140,7 +140,7 @@ static char *read_text(const char *path)
 
 static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-/** Adds the files under @p host, whose path in the tree is @p relative, in name order. */
+/** Adds the files under @p host, whose path in the tree is @p relative, in name order, but the Finder's .DS_Store. */
 static void walk(const char *host, const char *relative)
 {
     DIR *dir = opendir(host);
@@ -163,6 +163,9 @@ static void walk(const char *host, const char *relative)
     qsort(names, count, sizeof(char *), by_name);
 
     for(size_t i = 0; i < count; i++)
+        // The Finder's, which a Mac leaves in each folder it shows, are never DOS64's.
+        if(!strcmp(e->d_name, ".DS_Store")) continue;
+
     {
         char       *path;
         char        inner[PKG_PATH_MAX];
