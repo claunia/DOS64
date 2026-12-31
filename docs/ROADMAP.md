@@ -2992,7 +2992,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] The tutorial says Font > Size without a selection sets the whole document's size, and that PgDn and PgUp move
           half a screenful
   - [ ] PAINT
-    - [ ] The line, rectangle, rounded rectangle, ellipse and freeform tools take no undo snapshot
+    - [x] The line, rectangle, rounded rectangle, ellipse and freeform tools take no undo snapshot
     - [ ] A freeform drag of 256 points writes past `ff_x` and `ff_y` on release, overwriting `ff_n`
     - [ ] Undo after Size Picture does nothing: `apply_undo()` refuses a snapshot of another size
     - [ ] Closing the top picture leaves no active document, though the next window is drawn active

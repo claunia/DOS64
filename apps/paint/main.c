@@ -2440,6 +2440,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
     switch(d->selected_tool)
     {
         case PT_TOOL_LINE:
+            snapshot_undo(d);
             pt_thick_line(&d->img, d->anchor_x, d->anchor_y, x, y, d->line_width,
                           (uint8_t)d->selected_ink);
             doc_dmg_pic(h, d, x0 - d->line_width, y0 - d->line_width, x1 + d->line_width,
@@ -2448,6 +2449,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
             break;
 
         case PT_TOOL_RECT:
+            snapshot_undo(d);
             pt_fill_rect(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
             doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
@@ -2457,6 +2459,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
         {
             int w = abs(x - d->anchor_x), hgt = abs(y - d->anchor_y);
             int radius = (w < hgt ? w : hgt) / 4;
+            snapshot_undo(d);
             pt_fill_round_rect(&d->img, d->anchor_x, d->anchor_y, x, y, radius, pat, d->transparent);
             doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
@@ -2464,6 +2467,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
         }
 
         case PT_TOOL_ELLIPSE:
+            snapshot_undo(d);
             pt_fill_ellipse(&d->img, d->anchor_x, d->anchor_y, x, y, pat, d->transparent);
             doc_dmg_pic(h, d, x0, y0, x1, y1);
             d->dirty = true;
@@ -2472,6 +2476,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
         case PT_TOOL_FREEFORM:
             if(d->ff_n >= 2)
             {
+                snapshot_undo(d);
                 d->ff_x[d->ff_n] = x;
                 d->ff_y[d->ff_n] = y;
                 d->ff_n++;
