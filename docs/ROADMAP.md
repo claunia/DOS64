@@ -2898,13 +2898,13 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
             live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
             than the original's toggle glyphs (D504), the rest recorded in the guide's differences chapter (D521)
-      - [ ] Per-character font sizes: the size becomes a character style like bold, italic and
+      - [x] Per-character font sizes: the size becomes a character style like bold, italic and
             underline — a size marker in the SWD TEXT payloads (the FONT chunk keeps the default
             for text without one), mixed-size line layout with baseline alignment, and the Font
             menu's Size items applied to the selection, without one setting the document's
             default as today. Confirmed by the user after the test pass; moved here from the known
-            bugs. The size marker and the model land first (D523); the mixed-size layout, the
-            drawing and the menu's application to the selection follow
+            bugs. Landed in two steps: the marker and the model (D523), then the mixed-size
+            layout, the drawing and the menu (D524)
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

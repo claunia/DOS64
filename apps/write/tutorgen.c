@@ -18,7 +18,8 @@
 //
 // tutorgen.c: the host-side generator of TUTORIAL.SWD, the tutorial Sapphire Write ships beside
 // itself, dogfooding the .SWD format (D522). It builds the document in the model's own buffer —
-// the logical paragraphs joined by NUL separators, the attribute markers inline, each paragraph
+// the logical paragraphs joined by NUL separators, the attribute and size markers inline, each
+// paragraph
 // never pre-wrapped so the text re-wraps at any width — and writes it with the
 // program's own wt_swd_save, then reads it back with wt_swd_load and checks the round trip. The
 // tutorial's text lives in this file, in the build_tutorial() calls below; the template defaults
@@ -82,6 +83,14 @@ static void put(const char *s)
 static void attr(unsigned num, int on)
 {
     uint8_t m[2] = {0x01, (uint8_t)(num | (on ? 0x80 : 0))};
+
+    put_bytes(m, 2);
+}
+
+/* A size marker: 04 <n>, the em size in pixels, WT_SIZE_DEFAULT the document's default. */
+static void size_mark(unsigned em)
+{
+    uint8_t m[2] = {WT_MARK_SIZE, (uint8_t)(em == 0 ? WT_SIZE_DEFAULT : em)};
 
     put_bytes(m, 2);
 }
@@ -201,7 +210,12 @@ static void build_tutorial(void)
     line("Select a word with F5 and F6, then pick Bold (Shift+F7), Italic (Shift+F10) or Underline (Shift+F9) to toggle the attribute; Normal clears all three. Try it on this sentence.");
     para();
 
-    line("The Font menu also sets the whole document's type size: Size 10, 12, 14, 16, 20 and 24. The text re-wraps at the new size at once. This tutorial is set at Size 12, the default.");
+    put("The Font menu sets the type size too: Size 10, 12, 14, 16, 20 and 24. With a selection it sets the selected text's size, as this ");
+    size_mark(20);
+    put("larger word");
+    size_mark(0);
+    put(" shows, the line growing to hold it and every word sitting on the same baseline. Without a selection it sets the whole document's default, and the text re-wraps at once. This tutorial is set at Size 12, the default.");
+    para();
     para();
 
     centered("The ruler", 1);

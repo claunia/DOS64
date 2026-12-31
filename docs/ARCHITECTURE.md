@@ -15463,3 +15463,27 @@ baseline alignment, the per-size drawing and the Font menu's Size items applied 
 are the following slices, and the roadmap sub-item stays open. Verified on the host: a native
 test covers the marker's length, wt_size_at across paragraph boundaries and the rewrite's exact
 buffer layouts, the other model tests still pass, and the program builds clean.
+
+### D524: Sapphire Write sets per-character type sizes, with mixed-size lines on shared baselines
+
+2026-12-31. The rest of the per-character size feature (the Write milestone's sub-item; the marker
+and the model were D523). The layout measures every character at its own em size — the advance
+callback now carries the size governing the character — and each display line takes the maxima of
+its spans' vertical metrics: its height, its baseline (the largest ascent) and its lowest ink,
+queried through a new size-metrics callback the app answers from a per-size font cache (the
+document's own font for the default size, a cached load for any other size a document carries,
+round-robin eviction past sixteen). The pagination's slot is per line now — the line's height
+times the line spacing, kept in a new pg_h array beside pg_y — so mixed-size pages stack
+correctly, and the drawing baseline-aligns every span (each drawn at the line's baseline minus its
+own ascent), sizes the selection's invert to the line and the cursor bar to the cursor's size, and
+draws the page-break rule below the previous line's own ink. The Font menu's Size items apply to
+the selection as a character style, like the attributes (wt_doc_size_set), and set the document's
+default without one, as today; the menu ticks the selection's size when it is uniform and the
+document's default otherwise. Corrected on the way, before any file was written with it: the size
+marker's parameter for the document's default is 255 (WT_SIZE_DEFAULT), not 0 — a 04 00 pair
+contains the zero byte that separates paragraphs and split every paragraph it touched in the
+layout — so no marker contains a zero byte, as the format always required. The tutorial
+demonstrates a larger word on a shared baseline, and the User's Guide records the behavior and the
+departure from the original's document-wide sizes. Verified on the host (native tests: per-line
+heights and baselines, mixed-size wrapping, per-line pagination slots across a page break, the
+sentinel encoding, the save/load round trip) and in the DOS64 VM.

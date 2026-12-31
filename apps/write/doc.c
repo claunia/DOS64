@@ -344,6 +344,66 @@ static void wt_normalize(wt_doc *d)
 
 /* ----- The layout: the display lines at the current width. ----- */
 
+/** The vertical metrics of an em size, with the uniform fallback when the app gave no callback. */
+static wt_metrics metrics_of(const wt_doc *d, unsigned size)
+{
+    wt_metrics m;
+
+    if(d->size_metrics) return d->size_metrics(size, d->size_metrics_ctx);
+
+    m.line_h     = d->line_h > 0 ? d->line_h : 16;
+    m.ascent     = m.line_h;
+    m.ink_bottom = m.line_h;
+    return m;
+}
+
+/** A display line's vertical metrics: the maxima over its characters' em sizes, so a mixed-size
+ *  line grows to its tallest span and every span sits on the shared baseline. The size state is
+ *  the paragraph's markers applied from its start, as wt_size_at reads it; a line never crosses a
+ *  paragraph end, and in symbols mode every line keeps the default size's metrics. */
+static void line_metrics(const wt_doc *d, size_t start, size_t end, wt_line *ln)
+{
+    wt_metrics m = metrics_of(d, 0);
+    int        max_h = m.line_h, max_asc = m.ascent, max_ink = m.ink_bottom - m.ascent;
+
+    if(!d->symbols && start < end)
+    {
+        unsigned cur = wt_size_at(d, start), last = 0xFFFFFFFFu;
+        size_t   p = start;
+
+        while(p < end)
+        {
+            uint8_t b = d->buf[p];
+
+            if(b == 0) break;
+
+            if(b < 0x20)
+            {
+                if(b == WT_MARK_SIZE && p + 1 < end) cur = wt_size_decode(d->buf[p + 1]);
+                p += wt_marker_len(d->buf + p, end - p);
+                continue;
+            }
+
+            if(cur != last)
+            {
+                m = metrics_of(d, cur);
+
+                if(m.line_h > max_h) max_h = m.line_h;
+                if(m.ascent > max_asc) max_asc = m.ascent;
+                if(m.ink_bottom - m.ascent > max_ink) max_ink = m.ink_bottom - m.ascent;
+
+                last = cur;
+            }
+
+            p += wt_utf8_decode(d->buf + p, end - p, &(uint32_t){0});
+        }
+    }
+
+    ln->height     = max_h;
+    ln->baseline   = max_asc;
+    ln->ink_bottom = max_asc + max_ink;
+}
+
 static bool add_line(wt_doc *d, size_t start, size_t end)
 {
     if(d->line_count >= d->lines_cap)
@@ -360,14 +420,16 @@ static bool add_line(wt_doc *d, size_t start, size_t end)
     d->lines[d->line_count].start    = start;
     d->lines[d->line_count].end      = end;
     d->lines[d->line_count].pic_cont = false;
+    line_metrics(d, start, end, &d->lines[d->line_count]);
     d->line_count++;
     return true;
 }
 
-/** One character's display width: the app's advance, or one unit a character without one. */
-static int char_advance_of(const wt_doc *d, size_t p, size_t len)
+/** One character's display width at the em size governing it: the app's advance, or one unit a
+ *  character without one. */
+static int char_advance_of(const wt_doc *d, size_t p, size_t len, unsigned size)
 {
-    if(d->advance) return d->advance(d->buf + p, len, d->advance_ctx);
+    if(d->advance) return d->advance(d->buf + p, len, size, d->advance_ctx);
 
     return 1;
 }
@@ -381,8 +443,9 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
 
     for(;;)
     {
-        int    acc = 0;
-        size_t sp = SIZE_MAX, k = i;
+        int      acc = 0;
+        size_t   sp = SIZE_MAX, k = i;
+        unsigned cur = d->symbols ? 0 : wt_size_at(d, i);
 
         /* A picture anchor at the line's start takes its own lines (D514): as many display lines
            as its height needs at the current line height, the first holding the marker, the rest
@@ -417,12 +480,13 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
             if(!d->symbols && b < 0x20)
             {
                 if(b == WT_MARK_PICTURE && k > i) break; /* the anchor starts its own lines */
+                if(b == WT_MARK_SIZE && k + 1 < pe) cur = wt_size_decode(d->buf[k + 1]);
                 k += wt_marker_len(d->buf + k, pe - k);
                 continue;
             }
 
             clen = d->symbols ? 1 : wt_utf8_decode(d->buf + k, pe - k, &(uint32_t){0});
-            w    = char_advance_of(d, k, clen);
+            w    = char_advance_of(d, k, clen, cur);
 
             if(!d->symbols && b == 0x20) sp = k; /* a space at the margin still breaks there */
 
@@ -503,14 +567,15 @@ static bool pg_grow(wt_doc *d, int n)
     cap = d->pg_cap ? d->pg_cap : 128;
     while(cap < n + 1) cap *= 2;
 
-    bytes = ((size_t)cap + 1 + 2 * (size_t)cap) * sizeof(int) + (size_t)cap * sizeof(bool);
+    bytes = ((size_t)cap + 1 + 3 * (size_t)cap) * sizeof(int) + (size_t)cap * sizeof(bool);
     nb    = realloc(d->pg_block, bytes);
 
     if(!nb) return false;
 
     d->pg_block = nb;
     d->pg_y     = d->pg_block;
-    d->pg_page  = d->pg_y + cap + 1;
+    d->pg_h     = d->pg_y + cap + 1;
+    d->pg_page  = d->pg_h + cap;
     d->pg_line  = d->pg_page + cap;
     d->pg_break = (bool *)(d->pg_line + cap);
     d->pg_cap   = cap;
@@ -536,20 +601,22 @@ static bool pagecmd_at(const wt_doc *d, size_t ps, size_t pe)
     return true;
 }
 
-bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
+bool wt_doc_paginate(wt_doc *d, int spacing, int capacity, int leading)
 {
     int  n = d->line_count;
     int  y = 0, page = 1, counted = 0;
     bool force = false;
 
-    if(slot <= 0) slot = 1;
+    if(spacing <= 0) spacing = 1;
     if(!pg_grow(d, n)) return false;
 
-    d->pg_slot = slot;
+    d->pg_slot = (d->line_h > 0 ? d->line_h : 16) * spacing;
 
     for(int i = 0; i < n; i++)
     {
         wt_line ln = d->lines[i];
+        int     lh = ln.height > 0 ? ln.height : (d->line_h > 0 ? d->line_h : 16);
+        int     slot = lh * spacing;
         bool    para_start, dotdot = false, pagecmd = false, brk = false;
 
         /* A line starts its paragraph where the byte before it is the NUL separator. */
@@ -573,6 +640,7 @@ bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading)
         if(brk) y += leading;
 
         d->pg_y[i]     = y;
+        d->pg_h[i]     = slot;
         d->pg_page[i]  = page;
         d->pg_break[i] = brk;
         y             += slot;
@@ -627,15 +695,16 @@ int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out)
     else n = 0;
 
     if(d->line_count > 0) *out = d->lines[n];
-    else *out = (wt_line){0, 0, false};
+    else *out = (wt_line){0, 0, false, 0, 0, 0};
 
     return n;
 }
 
 int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 {
-    int    col = 0;
-    size_t p;
+    int      col = 0;
+    size_t   p;
+    unsigned cur = d->symbols ? 0 : wt_size_at(d, ln->start);
 
     if(off > ln->end) off = ln->end;
 
@@ -648,12 +717,13 @@ int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 
         if(!d->symbols && b < 0x20)
         {
+            if(b == WT_MARK_SIZE && p + 1 < ln->end) cur = wt_size_decode(d->buf[p + 1]);
             p += wt_marker_len(d->buf + p, ln->end - p);
             continue;
         }
 
         clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
-        col += char_advance_of(d, p, clen);
+        col += char_advance_of(d, p, clen, cur);
         p   += clen;
     }
 
@@ -662,8 +732,9 @@ int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 
 size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 {
-    int    c = 0;
-    size_t p = ln->start;
+    int      c = 0;
+    size_t   p = ln->start;
+    unsigned cur = d->symbols ? 0 : wt_size_at(d, ln->start);
 
     if(col < 0) col = 0;
 
@@ -674,12 +745,16 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 
         /* The cluster: its marker run, then its character. The offset returned is the run's
          *  start, a cursor boundary. */
-        while(p < ln->end && !d->symbols && d->buf[p] < 0x20) p += wt_marker_len(d->buf + p, ln->end - p);
+        while(p < ln->end && !d->symbols && d->buf[p] < 0x20)
+        {
+            if(d->buf[p] == WT_MARK_SIZE && p + 1 < ln->end) cur = wt_size_decode(d->buf[p + 1]);
+            p += wt_marker_len(d->buf + p, ln->end - p);
+        }
 
         if(p >= ln->end) break; /* a trailing marker run takes no cell */
 
         clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
-        w    = char_advance_of(d, p, clen);
+        w    = char_advance_of(d, p, clen, cur);
 
         if(c + w > col) return run;
 
@@ -1285,6 +1360,13 @@ unsigned wt_attr_state_at(const wt_doc *d, size_t off)
     return state;
 }
 
+/** The em size a size marker's parameter byte encodes: WT_SIZE_DEFAULT reads as 0, the document's
+ *  default; any other byte is the em size itself (a corrupt 0 reads as the default too). */
+unsigned wt_size_decode(uint8_t byte)
+{
+    return byte == WT_SIZE_DEFAULT ? 0u : byte;
+}
+
 /** The em size in pixels governing the byte at off: the size markers before off applied from the
  *  paragraph's start, where the size is the document's default (returned as 0). */
 unsigned wt_size_at(const wt_doc *d, size_t off)
@@ -1307,7 +1389,7 @@ unsigned wt_size_at(const wt_doc *d, size_t off)
 
         if(b == WT_MARK_SIZE && p + 1 < off)
         {
-            size = d->buf[p + 1];
+            size = wt_size_decode(d->buf[p + 1]);
             p += 2;
             continue;
         }
@@ -1589,10 +1671,11 @@ static bool is_size_marker(const wt_doc *d, size_t p, size_t end)
     return p + 1 < end && d->buf[p] == WT_MARK_SIZE;
 }
 
-/** Appends a size marker. */
+/** Appends a size marker: the em size itself, or WT_SIZE_DEFAULT for the document's default, so
+ *  the pair never contains the zero byte that separates paragraphs. */
 static bool wt_append_size(uint8_t **out, size_t *n, size_t *cap, unsigned size)
 {
-    uint8_t m[2] = {WT_MARK_SIZE, (uint8_t)size};
+    uint8_t m[2] = {WT_MARK_SIZE, (uint8_t)(size == 0 ? WT_SIZE_DEFAULT : size)};
 
     return wt_append(out, n, cap, m, 2);
 }
@@ -1614,7 +1697,7 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
 
     if(!out) return;
 
-    if(size > 255) size = 255;
+    if(size > 254) size = 254; /* 255 is the default's sentinel, not an em size */
 
     /* Absorb the size markers sitting at e into the replaced region. */
     while(is_size_marker(d, e, d->len)) e += 2;
@@ -1687,7 +1770,7 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
 
             if(b == WT_MARK_SIZE && q + 1 < d->len)
             {
-                target = d->buf[q + 1];
+                target = wt_size_decode(d->buf[q + 1]);
                 q += 2;
                 continue;
             }

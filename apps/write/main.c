@@ -386,6 +386,7 @@ static int         doc_size = 12;      /* the document's type size: the font's e
 static int         space_w = 8;       /* a space's width, for the Tab key's spaces */
 static int         grid_w = 8;         /* the symbols-mode cell and the far-left strip's width */
 static int         line_h = 16;        /* the document font's line height */
+static int         doc_ascent = 12;    /* the default size's baseline offset from the text's top */
 static char        last_dir[128] = "C:\\DOCUMENT"; /* GEM Write's document disk and directory */
 static wt_inf      personalization; /* WRITE.INF's load: the user's name (D518) */
 static char        inf_path[128];   /* WRITE.INF's path, beside the program (D518) */
@@ -432,6 +433,19 @@ static wt_page_format page_format;
 static bool pg_dirty = true;
 static int  glyph_bottom = 13;
 static int  status_adv   = 8;
+
+/* The per-size font cache (D524): the document's own font serves the default size, and every
+ * other em size a document carries gets its own load, kept here with its metrics so the layout's
+ * and the drawing's per-character queries stay cheap. When the cache is full the oldest entry is
+ * evicted, round-robin. */
+#define WT_FONT_CACHE_MAX 16
+static struct
+{
+    int       size; /* the em in pixels; never 0 or doc_size, those use doc_font */
+    sap_font *font;
+    wt_metrics m;
+} font_cache[WT_FONT_CACHE_MAX];
+static int font_cache_n, font_cache_next;
 
 /* The .SWD INFO creation datetime of the loaded document, kept so a save preserves it; 0 when
  * the document was never saved. */
@@ -577,7 +591,7 @@ static int visible_rows(sap_handle *h)
     n   = wt_doc_line_count(&doc);
     top = doc.top < 0 ? 0 : doc.top > n ? n : doc.top;
 
-    while(top + rows < n && doc.pg_y[top + rows] + doc.pg_slot - doc.pg_y[top] <= area.h) rows++;
+    while(top + rows < n && doc.pg_y[top + rows] + doc.pg_h[top + rows] - doc.pg_y[top] <= area.h) rows++;
 
     return rows < 1 ? 1 : rows;
 }
@@ -603,16 +617,90 @@ static void mark_full(void)
 
 /* ----- Drawing. */
 
-/** The display width of one UTF-8 character, for doc.c's column functions: its own advance in the
- *  document's font, measured per character as the original's proportional width table does; in
- *  symbols mode every byte is one grid cell. The handle comes through the callback's context. */
-static int char_advance(const uint8_t *utf8, size_t len, void *ctx)
+/** The vertical metrics of a font, as font_of_size returns them: the line height, the baseline's
+ *  offset from the text's top (a capital's bottom sits on the baseline) and the glyphs' ink
+ *  bottom (a descender's). A font that failed to load measures as the default font's. */
+static wt_metrics measure_metrics(sap_handle *h, sap_font *f)
 {
-    int w = 0;
+    wt_metrics m = {16, 12, 13};
 
-    if(doc.symbols) return grid_w;
+    sap_draw_text_measure(h, f, "", 0, NULL, &m.line_h);
+    sap_draw_text_measure(h, f, "H", 1, NULL, &m.ascent);
+    sap_draw_text_measure(h, f, "g", 1, NULL, &m.ink_bottom);
 
-    if(ctx) sap_draw_text_measure((sap_handle *)ctx, doc_font, (const char *)utf8, len, &w, NULL);
+    if(m.line_h <= 0) m.line_h = 16;
+    if(m.ascent <= 0 || m.ascent > m.line_h) m.ascent = m.line_h * 3 / 4;
+    if(m.ink_bottom <= 0 || m.ink_bottom > m.line_h) m.ink_bottom = m.line_h - 3;
+
+    return m;
+}
+
+/** The font and vertical metrics of an em size (D524): the document's own for the default (0)
+ *  and the document's size, a cached load for any other size a document carries. The layout's
+ *  metrics query walks every line, so each size a document holds is loaded once, at layout
+ *  time, and the drawing only ever hits the cache. */
+static sap_font *font_of_size(sap_handle *h, unsigned size, wt_metrics *m)
+{
+    int s = size == 0 ? doc_size : (int)size;
+    int i;
+
+    if(s == doc_size)
+    {
+        *m = (wt_metrics){line_h, doc_ascent, glyph_bottom};
+        return doc_font;
+    }
+
+    for(i = 0; i < font_cache_n; i++)
+        if(font_cache[i].size == s)
+        {
+            *m = font_cache[i].m;
+            return font_cache[i].font;
+        }
+
+    /* A new size: the next free slot, or the round-robin eviction when the cache is full. */
+    if(font_cache_n < WT_FONT_CACHE_MAX)
+        i = font_cache_n++;
+    else
+    {
+        i = font_cache_next;
+        font_cache_next = (font_cache_next + 1) % WT_FONT_CACHE_MAX;
+        sap_font_free(h, font_cache[i].font);
+    }
+
+    font_cache[i].size = s;
+    font_cache[i].font = sap_font_load(h, "ARIMO.TTF", s);
+    font_cache[i].m    = measure_metrics(h, font_cache[i].font);
+
+    *m = font_cache[i].m;
+    return font_cache[i].font;
+}
+
+/** The layout's metrics query (D524): the vertical metrics of an em size, through the same cache
+ *  the drawing uses. */
+static wt_metrics size_metrics_cb(unsigned size, void *ctx)
+{
+    wt_metrics m;
+
+    font_of_size((sap_handle *)ctx, size, &m);
+    return m;
+}
+
+/** The display width of one UTF-8 character, for doc.c's column functions: its own advance in
+ *  the font of the em size governing it, measured per character as the original's proportional
+ *  width table does; in symbols mode every byte is one grid cell. The handle comes through the
+ *  callback's context. */
+static int char_advance(const uint8_t *utf8, size_t len, unsigned size, void *ctx)
+{
+    sap_handle *h = (sap_handle *)ctx;
+    wt_metrics  m;
+    sap_font   *f;
+    int         w = 0;
+
+    if(doc.symbols || !h) return grid_w;
+
+    f = font_of_size(h, size, &m);
+
+    if(f) sap_draw_text_measure(h, f, (const char *)utf8, len, &w, NULL);
 
     return w > 0 ? w : grid_w;
 }
@@ -638,6 +726,11 @@ static void rebuild_advances(sap_handle *h)
 
     if(glyph_bottom <= 0 || glyph_bottom > line_h) glyph_bottom = line_h - 3;
 
+    /* The baseline's offset from the text's top: a capital's bottom sits on it. */
+    sap_draw_text_measure(h, doc_font, "H", 1, NULL, &doc_ascent);
+
+    if(doc_ascent <= 0 || doc_ascent > line_h) doc_ascent = line_h * 3 / 4;
+
     sap_draw_text_measure(h, NULL, "0", 1, &status_adv, NULL);
 
     if(status_adv <= 0) status_adv = 8;
@@ -652,9 +745,10 @@ static int cursor_line(void)
     return wt_doc_line_of(&doc, doc.cursor, &ln);
 }
 
-/** Draws one cell's character with its attribute effects. */
-static void draw_cell_char(sap_handle *h, const uint8_t *utf8, size_t len, unsigned state, int x, int y,
-                           const sap_theme *theme)
+/** Draws one cell's character with its attribute effects, in the font of the em size governing
+ *  it. */
+static void draw_cell_char(sap_handle *h, sap_font *font, const uint8_t *utf8, size_t len, unsigned state,
+                           int x, int y, const sap_theme *theme)
 {
     sap_text_attr attr;
 
@@ -664,7 +758,7 @@ static void draw_cell_char(sap_handle *h, const uint8_t *utf8, size_t len, unsig
     if(state & WT_ATTR_ITALIC)    attr.effects |= SAP_TEXT_ITALIC;
     if(state & WT_ATTR_UNDERLINE) attr.effects |= SAP_TEXT_UNDERLINED;
 
-    sap_draw_text_ex(h, the_screen, doc_font, x, y, (const char *)utf8, len, theme->text,
+    sap_draw_text_ex(h, the_screen, font, x, y, (const char *)utf8, len, theme->text,
                      (sap_colour){0, 0, 0, 0}, attr.effects ? &attr : NULL);
 }
 
@@ -771,7 +865,7 @@ static void draw_symbols_cell(sap_handle *h, uint8_t b, unsigned state, int x, i
         return;
     }
 
-    draw_cell_char(h, &b, 1, state, x, y, theme);
+    draw_cell_char(h, doc_font, &b, 1, state, x, y, theme);
 }
 
 /** Draws one display line: its cells at their per-character widths with their attribute effects,
@@ -832,12 +926,17 @@ static void draw_picture(sap_handle *h, int aidx, const sap_theme *theme)
     y   = area.y + doc.pg_y[aidx] - doc.pg_y[pg_top()];
     n   = wt_doc_picture_lines(&doc, id);
 
+    /* The group's height: its lines' own slots (D524). */
+    int gh = 0, gn = wt_doc_line_count(&doc);
+
+    for(int j = 0; j < n && aidx + j < gn; j++) gh += doc.pg_h[aidx + j];
+
     if(!graphics_on)
     {
         static const sap_pattern dither = {{0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}};
         char note[192];
 
-        sap_draw_pattern_fill(h, the_screen, (sap_rect){area.x, y, area.w, n * doc.pg_slot}, &dither,
+        sap_draw_pattern_fill(h, the_screen, (sap_rect){area.x, y, area.w, gh}, &dither,
                               theme->text, theme->paper);
 
         if(pic)
@@ -878,16 +977,23 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     int fy = area.y + line_repaint_y(idx);
 
     /* The line's slot, including the leading gap a page break opens above it (D505). */
-    sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, fy, area.w + 8, y + doc.pg_slot - fy},
+    sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, fy, area.w + 8, y + doc.pg_h[idx] - fy},
                   theme->paper);
 
     /* The page break rule above this line: a hairline across the whole text width immediately
      * below the previous line's glyphs, as the original draws it (D505). */
     if(doc.pg_break[idx] && idx > doc.top)
+    {
+        wt_line pln;
+        int     pbot = glyph_bottom;
+
+        if(wt_doc_line_at(&doc, idx - 1, &pln)) pbot = pln.ink_bottom;
+
         sap_draw_fill(h, the_screen,
-                      (sap_rect){area.x - 4, area.y + doc.pg_y[idx - 1] - doc.pg_y[pg_top()] + glyph_bottom + 1,
+                      (sap_rect){area.x - 4, area.y + doc.pg_y[idx - 1] - doc.pg_y[pg_top()] + pbot + 1,
                                  area.w + 8, 1},
                       theme->text);
+    }
 
     /* A picture anchor's line: the slot is filled above, and the picture (or the graphics-off
        placeholder) is drawn from the group's first line over all its slots (D514). */
@@ -903,6 +1009,7 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
     }
 
     unsigned state = wt_attr_state_at(&doc, ln.start);
+    unsigned cur_size = doc.symbols ? 0 : wt_size_at(&doc, ln.start);
     int      x     = area.x + left_margin;
     size_t   p     = ln.start;
 
@@ -934,6 +1041,13 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
             continue;
         }
 
+        if(b == WT_MARK_SIZE && p + 1 < ln.end)
+        {
+            cur_size = wt_size_decode(doc.buf[p + 1]); /* the em size it sets, 0 the default */
+            p += 2;
+            continue;
+        }
+
         if(b < 0x20)
         {
             p += wt_marker_len(doc.buf + p, ln.end - p); /* another marker: no cell, not drawn */
@@ -941,11 +1055,15 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
         }
 
         {
-            uint32_t cp;
-            size_t   clen = wt_utf8_decode(doc.buf + p, ln.end - p, &cp);
+            uint32_t  cp;
+            size_t    clen = wt_utf8_decode(doc.buf + p, ln.end - p, &cp);
+            wt_metrics m;
+            sap_font *f = font_of_size(h, cur_size, &m);
 
-            draw_cell_char(h, doc.buf + p, clen, state, x, y, theme);
-            x += char_advance(doc.buf + p, clen, doc.advance_ctx);
+            /* Baseline alignment (D524): every span sits on the line's shared baseline, so a
+             * smaller size starts lower than the line's top. */
+            draw_cell_char(h, f, doc.buf + p, clen, state, x, y + ln.baseline - m.ascent, theme);
+            x += char_advance(doc.buf + p, clen, cur_size, doc.advance_ctx);
             p += clen;
         }
     }
@@ -966,16 +1084,23 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
                 int x1 = area.x + left_margin + wt_doc_col_of(&doc, &ln, b);
 
                 if(x1 > x0)
-                    sap_draw_invert(h, the_screen, (sap_rect){x0, y, x1 - x0, line_h});
+                    sap_draw_invert(h, the_screen, (sap_rect){x0, y, x1 - x0, ln.height});
             }
         }
     }
 
     if(cursor_on && idx == cursor_line())
     {
-        int ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
+        int       ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
+        wt_metrics m;
+        unsigned  csz = doc.symbols ? 0 : wt_size_at(&doc, doc.cursor);
 
-        sap_draw_fill(h, the_screen, (sap_rect){area.x + left_margin + ccol, y, 2, line_h}, theme->text);
+        font_of_size(h, csz, &m);
+
+        /* The cursor bar follows the size at its position, baseline-aligned as the text is. */
+        sap_draw_fill(h, the_screen,
+                      (sap_rect){area.x + left_margin + ccol, y + ln.baseline - m.ascent, 2, m.line_h},
+                      theme->text);
     }
 }
 
@@ -1167,7 +1292,7 @@ static void ensure_layout(sap_handle *h)
         if(leading < 0) leading = 0;
     }
 
-    if(wt_doc_paginate(&doc, line_h * spacing, capacity, leading)) pg_dirty = false;
+    if(wt_doc_paginate(&doc, spacing, capacity, leading)) pg_dirty = false;
 }
 
 /** The y offset within the text area where a line's repaint starts: the top of its leading gap,
@@ -1185,7 +1310,7 @@ static int line_repaint_y(int idx)
 
     top = pg_top();
 
-    if(idx > top) return doc.pg_y[idx - 1] + doc.pg_slot - doc.pg_y[top];
+    if(idx > top) return doc.pg_y[idx - 1] + doc.pg_h[idx - 1] - doc.pg_y[top];
     return doc.pg_y[idx] - doc.pg_y[top];
 }
 
@@ -1204,8 +1329,8 @@ static int line_from_y(int y_off)
     target = doc.pg_y[top] + y_off;
     idx    = top;
 
-    while(idx > 0 && doc.pg_y[idx - 1] + doc.pg_slot > target) idx--;
-    while(idx + 1 < n && doc.pg_y[idx] + doc.pg_slot <= target) idx++;
+    while(idx > 0 && doc.pg_y[idx - 1] + doc.pg_h[idx - 1] > target) idx--;
+    while(idx + 1 < n && doc.pg_y[idx] + doc.pg_h[idx] <= target) idx++;
 
     return idx;
 }
@@ -1422,12 +1547,49 @@ static void sync_menu_states(void)
     if(replace_next_item) replace_next_item->state = repl_pair_valid && !doc.symbols ? 0 : SAP_OBJ_STATE_DISABLED;
 }
 
-/** Ticks the Font menu's size item the document's size is on. */
+/** Ticks the Font menu's size item: the selection's size when the selection is uniform in it,
+ *  the document's default when there is no selection, and no item when the selection mixes
+ *  sizes (D524). */
 static void sync_size_marks(void)
 {
+    int    tick = doc_size;
+    size_t s, e;
+
+    if(!doc.symbols && wt_doc_selection(&doc, &s, &e))
+    {
+        /* One walk over the selection: the size state tracked as the drawing tracks it, the
+         * paragraph ends resetting it to the default. */
+        unsigned cur = wt_size_at(&doc, s), first = 0;
+        bool     have_first = false, uniform = true;
+        size_t   p = s;
+
+        while(p < e)
+        {
+            uint8_t b = doc.buf[p];
+
+            if(b == 0) { cur = 0; p++; continue; } /* the paragraph end resets the size */
+
+            if(b == WT_MARK_SIZE && p + 1 < e) { cur = wt_size_decode(doc.buf[p + 1]); p += 2; continue; }
+
+            if(b < 0x20) { p += wt_marker_len(doc.buf + p, e - p); continue; }
+
+            {
+                uint32_t cp;
+                unsigned eff = cur == 0 ? (unsigned)doc_size : cur;
+
+                p += wt_utf8_decode(doc.buf + p, e - p, &cp);
+
+                if(!have_first) { first = eff; have_first = true; }
+                else if(eff != first) { uniform = false; break; }
+            }
+        }
+
+        tick = uniform && have_first ? (int)first : -1;
+    }
+
     for(unsigned i = 0; i < WT_ITEMS(size_defs); i++)
         if(size_defs[i].item)
-            size_defs[i].item->state = size_defs[i].size == doc_size ? SAP_OBJ_STATE_CHECKED : 0;
+            size_defs[i].item->state = size_defs[i].size == tick ? SAP_OBJ_STATE_CHECKED : 0;
 }
 
 /** Sets the document's type size: reloads the font, remeasures and redraws. */
@@ -1444,9 +1606,32 @@ static void set_doc_size(sap_handle *h, int size)
     doc_font = sap_font_load(h, "ARIMO.TTF", doc_size);
 
     rebuild_advances(h);
+    doc.layout_dirty = true; /* the default size's metrics changed, whatever line_h says */
     mark_full();
     sync_scrollbar(h);
     sync_size_marks();
+}
+
+/** A Font menu Size item (D524): with a selection, the size is applied to the selected text as a
+ *  character style like the attributes; without one, it sets the document's default as today. */
+static void apply_size(sap_handle *h, int size)
+{
+    size_t s, e;
+
+    doc_modified = true;
+
+    if(!doc.symbols && wt_doc_selection(&doc, &s, &e))
+    {
+        wt_doc_size_set(&doc, s, e, (unsigned)size);
+
+        /* The line heights change, so every line below the selection shifts: repair whole. */
+        mark_full();
+        sync_scrollbar(h);
+        sync_size_marks();
+        return;
+    }
+
+    set_doc_size(h, size);
 }
 
 /** Remembers the directory of a chosen path, as the selector's next starting point. */
@@ -2622,12 +2807,12 @@ static bool dispatch_command(sap_handle *h, int command)
              *  there is nothing to reformat (D494). The item stays for the interface's fidelity. */
             break;
 
-        case WT_CMD_SIZE_10: set_doc_size(h, 10); doc_modified = true; break;
-        case WT_CMD_SIZE_12: set_doc_size(h, 12); doc_modified = true; break;
-        case WT_CMD_SIZE_14: set_doc_size(h, 14); doc_modified = true; break;
-        case WT_CMD_SIZE_16: set_doc_size(h, 16); doc_modified = true; break;
-        case WT_CMD_SIZE_20: set_doc_size(h, 20); doc_modified = true; break;
-        case WT_CMD_SIZE_24: set_doc_size(h, 24); doc_modified = true; break;
+        case WT_CMD_SIZE_10: apply_size(h, 10); break;
+        case WT_CMD_SIZE_12: apply_size(h, 12); break;
+        case WT_CMD_SIZE_14: apply_size(h, 14); break;
+        case WT_CMD_SIZE_16: apply_size(h, 16); break;
+        case WT_CMD_SIZE_20: apply_size(h, 20); break;
+        case WT_CMD_SIZE_24: apply_size(h, 24); break;
 
         case WT_CMD_SYMBOLS:
             doc.symbols = !doc.symbols;
@@ -3105,8 +3290,10 @@ int app_main(const sap_host_api *api)
     rebuild_advances(h);
 
     wt_doc_init(&doc);
-    doc.advance     = char_advance;
-    doc.advance_ctx = h;
+    doc.advance         = char_advance;
+    doc.advance_ctx     = h;
+    doc.size_metrics    = size_metrics_cb;
+    doc.size_metrics_ctx = h;
 
     load_format(NULL);
     doc_open_window(h);
@@ -3415,6 +3602,7 @@ int app_main(const sap_host_api *api)
         }
 
         sync_menu_states();
+        sync_size_marks();
     }
 
     sap_event_timer(h, WT_TIMER_BLINK, 0);

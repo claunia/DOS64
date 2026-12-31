@@ -101,14 +101,18 @@ indexterm:[Italic]
 indexterm:[Underline]
 indexterm:[type size]
 
-The `Font` menu sets the document's type size — `Size 10`, `Size 12`, `Size 14`, `Size 16`,
-`Size 20` and `Size 24`, in pixels — and the selection's style:
+The `Font` menu sets the type size — `Size 10`, `Size 12`, `Size 14`, `Size 16`, `Size 20` and
+`Size 24`, in pixels — and the selection's style:
 
 `Bold` (kbd:[Shift+F7]), `Italic` (kbd:[Shift+F10]) and `Underline` (kbd:[Shift+F9]) toggle their
 attribute on the selected text; `Normal` clears all three. They are greyed without a selection, and
 toggle: picking `Bold` on text already bold turns it back to normal.
 
-The size commands set the whole document's type, and the text re-wraps at the new size at once.
+The size commands work like the style commands: with a selection they set the selected text's size,
+as a character style of its own, and the lines grow to hold their tallest words with every word
+sitting on the same baseline; without a selection they set the whole document's default size, and
+the text re-wraps at once. The menu ticks the selection's size when it is uniform, and the
+document's default otherwise. Text already carrying its own size keeps it when the default changes.
 
 [[editing-search]]
 === Searching

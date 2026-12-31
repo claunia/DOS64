@@ -28,8 +28,10 @@
  *
  * A payload's bytes below 0x20 are always markers, never text (UTF-8 text never contains them):
  * 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: 1 bold, 2 italic,
- * 3 underline) instead of GEM Write's invisible toggle bytes, 09 is a tab character, 02 an
- * embedded command and 03 <id> a picture anchor (both defined, written by their own increments).
+ * 3 underline) instead of GEM Write's invisible toggle bytes, 04 <n> the em size in pixels
+ * (255: the document's default, so no marker contains the zero byte that separates paragraphs),
+ * 09 is a tab character, 02 an embedded command and 03 <id> a picture
+ * anchor (both defined, written by their own increments).
  * A marker never contains a zero byte — the paragraph separator — so the anchor's id is a single
  * byte, 1 to 255 (D514). The
  * attribute state governing a character is the paragraph's markers applied from its start — the
@@ -69,13 +71,25 @@ extern "C"
 #endif
 
     /** A display line, computed by the layout: its byte range within its paragraph's payload
-     *  (markers included). */
+     *  (markers included), and its vertical metrics — the maxima over its characters' em sizes,
+     *  so a mixed-size line grows to its tallest span and every span sits on the shared baseline. */
     typedef struct
     {
         size_t start, end;
         bool   pic_cont; /* a picture anchor's continuation line (D514): the picture is drawn from
                             the group's first line, so a damage anywhere in the group repaints it */
+        int    height;     /* the line's height in pixels */
+        int    baseline;   /* the baseline's offset from the line's top */
+        int    ink_bottom; /* the lowest glyph ink's offset from the line's top, for the page rule */
     } wt_line;
+
+    /** The vertical metrics of an em size in pixels, queried by the layout for each display
+     *  line's spans: the line height, the baseline's offset from the text's top (where a capital
+     *  sits) and the glyphs' ink bottom (where a descender ends). */
+    typedef struct
+    {
+        int line_h, ascent, ink_bottom;
+    } wt_metrics;
 
     /** A picture embedded in the document (D514): the anchor marker 03 <id> in a TEXT payload
      *  references one of these by its id. The pixels are 1-bit, row by row, ceil(width/8) bytes a
@@ -109,11 +123,11 @@ extern "C"
         bool     layout_dirty;
         /** The pagination cache (D505), computed by wt_doc_paginate: one allocation holding, per
          *  display line, its glyph row's y offset within the text (pg_y, with one extra entry for
-         *  the text's end), its page (pg_page) and 1-based line within the page (pg_line), and
-         *  whether a page break rule is drawn above it (pg_break); pg_slot is a line's slot. NULL
-         *  when never computed or out of memory. */
+         *  the text's end), its own slot's height (pg_h), its page (pg_page) and 1-based line
+         *  within the page (pg_line), and whether a page break rule is drawn above it (pg_break);
+         *  pg_slot is a default-size line's slot. NULL when never computed or out of memory. */
         void *pg_block;
-        int  *pg_y, *pg_page, *pg_line;
+        int  *pg_y, *pg_h, *pg_page, *pg_line;
         bool *pg_break;
         int   pg_cap, pg_slot;
         /** The embedded pictures (D514), referenced by the TEXT payloads' 03 <id> anchors. */
@@ -123,10 +137,15 @@ extern "C"
         int         line_h;      /* the display line's height in pixels, set by the app before layout */
         int         layout_line_h; /* the line height the layout cache was computed at */
         /** A UTF-8 character's display width in the app's units (pixels with a per-character
-         *  measurement, cells without). In symbols mode it is called per byte, with len 1. NULL:
-         *  one unit a character, none a marker. */
-        int    (*advance)(const uint8_t *utf8, size_t len, void *ctx);
+         *  measurement, cells without), at the em size @p size in pixels governing the character
+         *  (0: the document's default). In symbols mode it is called per byte, with len 1 and
+         *  size 0. NULL: one unit a character, none a marker. */
+        int    (*advance)(const uint8_t *utf8, size_t len, unsigned size, void *ctx);
         void    *advance_ctx;
+        /** The vertical metrics of an em size, for the layout's per-line heights and baselines
+         *  (0: the document's default). NULL: the uniform d->line_h, the baseline at its bottom. */
+        wt_metrics (*size_metrics)(unsigned size, void *ctx);
+        void       *size_metrics_ctx;
     } wt_doc;
 
     #define WT_SEL_NONE ((size_t)-1)
@@ -141,8 +160,12 @@ extern "C"
     #define WT_MARK_ATTR   0x01u /* 01 <b>: an explicit attribute state */
     #define WT_MARK_COMMAND 0x02u /* 02 <b> [z]: an embedded command */
     #define WT_MARK_PICTURE 0x03u /* 03 <id u16>: a picture anchor */
-    #define WT_MARK_SIZE   0x04u /* 04 <n>: the em size in pixels, 0: the document's default */
+    #define WT_MARK_SIZE   0x04u /* 04 <n>: the em size in pixels, WT_SIZE_DEFAULT: the default */
     #define WT_MARK_TAB    0x09u /* a tab character */
+
+    /** The size marker's parameter for the document's default: 255, so that no marker contains
+     *  the zero byte that separates paragraphs (a 04 00 pair would read as a paragraph end). */
+    #define WT_SIZE_DEFAULT 0xFFu
 
     void wt_doc_init(wt_doc *d);
     void wt_doc_free(wt_doc *d);
@@ -188,14 +211,14 @@ extern "C"
     bool wt_doc_find(const wt_doc *d, const uint8_t *term, size_t term_len, size_t off, bool inclusive,
                      size_t *start, size_t *end);
 
-    /** Rebuilds the pagination cache (D505) from the layout and the page format's numbers. @p slot
-     *  is a display line's slot — the line height times the line spacing — @p capacity the page's
-     *  display lines (0: pagination off, no pages and no rules) and @p leading the extra gap a
-     *  page break opens above the new page's first line. A paragraph starting with ".." in columns
-     *  1 and 2 is a command line: displayed as the text it is, but not counted in the page length;
-     *  "..page" forces the next line onto a new page. Returns false when out of memory, keeping
-     *  the previous cache. */
-    bool wt_doc_paginate(wt_doc *d, int slot, int capacity, int leading);
+    /** Rebuilds the pagination cache (D505) from the layout and the page format's numbers.
+     *  @p spacing multiplies each display line's own height into its slot — the line height times
+     *  the line spacing — @p capacity the page's display lines (0: pagination off, no pages and no
+     *  rules) and @p leading the extra gap a page break opens above the new page's first line. A
+     *  paragraph starting with ".." in columns 1 and 2 is a command line: displayed as the text it
+     *  is, but not counted in the page length; "..page" forces the next line onto a new page.
+     *  Returns false when out of memory, keeping the previous cache. */
+    bool wt_doc_paginate(wt_doc *d, int spacing, int capacity, int leading);
 
     /* ----- The embedded pictures (D514). ----- */
 
@@ -312,6 +335,10 @@ extern "C"
     /** The em size in pixels governing the byte at off: the size markers before off applied from
      *  the paragraph's start, where the size is the document's default (returned as 0). */
     unsigned wt_size_at(const wt_doc *d, size_t off);
+
+    /** The em size a size marker's parameter byte encodes: WT_SIZE_DEFAULT reads as 0, the
+     *  document's default; any other byte is the em size itself. */
+    unsigned wt_size_decode(uint8_t byte);
 
     /** Rewrites [start, end) so every character carries the em size @p size in pixels (0: the
      *  document's default), restoring the size governing the first character after it, as the
