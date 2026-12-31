@@ -3716,7 +3716,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] Expat (MIT), the small XML parser that reads a document as it comes (D544)
 - [x] libxml2 (MIT), without its HTTP and FTP clients and with its I/O on DOS64's files (D545)
 - [x] libarchive built with Expat for xar archives, whose writer's temporary file is on DOS64's API (D546)
-- [ ] cJSON (MIT) for JSON, and inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings
+- [x] cJSON (MIT) for JSON, with its cJSON_Utils (D547)
+- [ ] inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings
 - [ ] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
       locking through `dos64_lock()` and the sharing modes (D264), so that a database on a network drive is shared
       safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program

@@ -187,6 +187,22 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-xml2suite)
     endforeach()
 
+    dos64_add_sdk_program(cjsontest "${PROJECT_SOURCE_DIR}/tests/sdk/cjsontest" CJSONTEST.EXE LIBRARIES CJSON)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cjsontest/CJSONTEST.EXE" DESTINATION TESTS/CJSONTEST.EXE
+                     DEPENDS sdk-program-cjsontest)
+
+    # cJSON's own tests.
+    set(cjson_suite parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value
+        print_string print_number print_array print_object print_value misc_tests parse_with_opts compare_tests
+        cjson_add readme_examples minify_tests json_patch_tests old_utils_tests misc_utils_tests)
+    list(TRANSFORM cjson_suite APPEND .EXE)
+    dos64_add_sdk_program(cjsonsuite "${PROJECT_SOURCE_DIR}/tests/sdk/cjsonsuite" ${cjson_suite})
+
+    foreach(test IN LISTS cjson_suite)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cjsonsuite/${test}" DESTINATION TESTS/CJSON/${test}
+                         DEPENDS sdk-program-cjsonsuite)
+    endforeach()
+
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

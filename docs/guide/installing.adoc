@@ -303,6 +303,8 @@ PCRE2::
 PCRE2's libraries, for regular expressions, in `\DEV`.
 Expat::
 Expat's library, which reads XML, in `\DEV`.
+cJSON::
+cJSON's libraries, which read and write JSON, in `\DEV`.
 libxml2::
 libxml2's library, which reads and writes XML and HTML, in `\DEV`.
 minizip-ng::

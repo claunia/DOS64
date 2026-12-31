@@ -247,6 +247,20 @@ knows UTF-8, UTF-16, ISO 8859-1 and US-ASCII; for others, code pages among them,
 in `64`, such as `XML_GetCurrentByteIndex64`. Entities that make a small document grow without end are refused, by
 default. The library opens no file: the program reads it, and those it names.
 
+=== cJSON
+
+[horizontal.entry,labelwidth=18]
+Package:: CJSON
+Version:: 1.7.19
+Licence:: MIT
+Headers:: `<cJSON.h>` and `<cJSON_Utils.h>`
+Linking:: `-IC:\DEV\INCLUDE\CJSON -lcjson -lm`, with `-lcjson_utils` before them for cJSON_Utils; in CMake,
+`find_package(cJSON CONFIG)` and its `cjson` and `cjson_utils` targets; or pkg-config's `libcjson` and `libcjson_utils`.
+Manual:: https://github.com/DaveGamble/cJSON
+On DOS64:: It reads a whole JSON document into a tree that the program asks and changes, and writes it as text. Text is
+UTF-8. Numbers are `double`, and `valueint` has 32 bits, held at its limits for larger ones. cJSON_Utils has JSON
+Pointer, JSON Patch and JSON Merge Patch. The library opens no file: the program reads and writes its documents.
+
 === libxml2
 
 [horizontal.entry,labelwidth=18]

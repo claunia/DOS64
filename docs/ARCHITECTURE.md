@@ -15857,3 +15857,16 @@ every program that links libarchive.
   goes through `mktime()`, which moves a time in the hour that summer time skips, and overflows a 32-bit `long` after
   2038.
 - **CMake's copy** has no XML library, and no xar.
+
+### D547: cJSON is in the SDK with cJSON_Utils, built by DOS64's own project
+
+2026-12-31. cJSON 1.7.19's libraries are the package `CJSON`, another of the SDK's optional libraries (D533), for the
+programs that keep or exchange JSON. They are ISO C.
+
+- **Both libraries:** `cjson`, and `cjson_utils`, which has JSON Pointer, Patch and Merge Patch.
+- **Built by a CMake project of DOS64's.** cJSON's own asks for CMake 3.0, which CMake 4 refuses, and writes the
+  directory it installs in into `cJSONConfig.cmake`, where the SDK is used from another. The targets, variables, header
+  directory and pkg-config files have the names that cJSON's own give them.
+- **Its own tests are run**, each a program in `\TESTS\CJSON`, on documents that the scenario puts on the disk.
+- **A fault mended**, which is cJSON_Utils' on every system: the `~0` and `~1` of the last part of a JSON Pointer were
+  decoded wrongly, so that a patch removing a member with a `/` in its name failed.

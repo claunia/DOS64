@@ -2,7 +2,8 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, LIBXML2 and MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, LIBXML2 and
+MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -38,6 +39,9 @@ What it expects:
    `\TESTS\EXPTEST` says `exptest: ok`: Expat reads documents whole and in pieces, their namespaces, entities and
    encodings, stops and goes on, and refuses what is wrong, at its place, and what grows without end; its hash tables'
    salt is from `RANDOM$`. `\TESTS\EXPSUITE`, Expat's own tests, has none that failed.
+   `\TESTS\CJSONTEST` says `cjsontest: ok`: cJSON reads, changes and prints a document, keeps numbers and UTF-8 as they
+   were, writes and reads a file, refuses what is wrong at its place, and points into and patches a document. In
+   `\CJSON`, with cJSON's test documents, each of its own tests, in `\TESTS\CJSON`, passes.
    `\TESTS\XML2TEST` says `xml2test: ok`: libxml2 reads a document by names with drives, either slash and `file:` URLs,
    with its DTD, entity and XInclude in other files, asks it with XPath, changes and writes it in several encodings, and
    does the same for schemas, HTML, catalogs, streams and threads. In `\XML2`, with libxml2's test documents,
@@ -51,7 +55,8 @@ What it expects:
    LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`,
    BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, ARCTEST, with `-larchive` and
    the libraries it needs, and `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and
-   `find_package(PCRE2 CONFIG)`, EXPTEST, with `-lexpat` and `find_package(expat CONFIG)`, and XML2TEST, with
+   `find_package(PCRE2 CONFIG)`, EXPTEST, with `-lexpat` and `find_package(expat CONFIG)`, CJSONTEST, with
+   `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm` and `find_package(cJSON CONFIG)`, and XML2TEST, with
    `-IC:\DEV\INCLUDE\LIBXML2 -lxml2` and `find_package(libxml2 CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.

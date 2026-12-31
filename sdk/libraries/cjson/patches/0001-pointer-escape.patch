@@ -1,0 +1,31 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the file it changes, cJSON's.
+
+cJSON_Utils decoded the "~0" and "~1" of the last part of a JSON Pointer wrongly: the "/" of "~1" was written one byte
+after its place, and what followed an escape was not moved down. A JSON Patch removing or moving a member with a "/"
+in its name failed: the same on every system.
+
+--- a/cJSON_Utils.c
++++ b/cJSON_Utils.c
+@@ -374,7 +374,7 @@
+             }
+             else if (string[1] == '1')
+             {
+-                decoded_string[1] = '/';
++                decoded_string[0] = '/';
+             }
+             else
+             {
+@@ -384,6 +384,10 @@
+ 
+             string++;
+         }
++        else
++        {
++            decoded_string[0] = string[0];
++        }
+     }
+ 
+     decoded_string[0] = '\0';

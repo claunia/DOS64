@@ -76,6 +76,7 @@ PKG does, and records so that PKG can upgrade and remove them:
                  in \DEV. It needs LIBBZ2, LIBLZMA, LIBLZ4 and EXPAT.
   PCRE2          PCRE2's libraries for regular expressions, in \DEV.
   EXPAT          Expat's library for reading XML, in \DEV.
+  CJSON          cJSON's libraries for JSON, in \DEV.
   LIBXML2        libxml2's library for XML and HTML, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.
                  It needs LIBBZ2 and LIBLZMA.
