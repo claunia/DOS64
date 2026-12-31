@@ -2823,7 +2823,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] SAP_EVENT_MENU_OPEN, sent before the pull-down is drawn, which the host draws at the next wait (D528)
       - [x] Verified in the DOS64 VM: Write's repaints leave an open menu intact, and a program's ticks show when its
             menu opens
-- [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
+- [x] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
       6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS
       sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, reading
@@ -2899,7 +2899,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
             live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
             than the original's toggle glyphs (D504), the rest recorded in the guide's differences chapter (D521)
-      - [ ] Per-character typeface, size and attributes: every character carries its own style.
+      - [x] Per-character typeface, size and attributes: every character carries its own style.
             With a selection the Font commands format the selected characters; without one they
             set the caret's style for subsequently typed characters, never the whole document.
             Normal resets typeface, size and all attributes. The FONT chunk keeps the defaults for
