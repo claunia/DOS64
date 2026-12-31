@@ -412,6 +412,23 @@ TEST(SapphireWindow, PlainWindowHasNoFrame)
     EXPECT_FALSE(sap_window_is_plain(w));
 }
 
+/* The information strip ends where the content starts: the content's first rows are content. */
+TEST(SapphireWindow, TheContentsFirstRowsAreContentUnderTheInformationLine)
+{
+    WindowCleanup cleanup;
+
+    sap_window *w = sap_window_create({10, 20, 200, 100}, "Test");
+    ASSERT_NE(w, nullptr);
+
+    sap_window_set_info(w, "3 files");
+
+    sap_rect c = sap_window_content(w);
+
+    EXPECT_EQ(sap_window_part_at(w, 10 + c.x + 5, 20 + c.y), SAP_PART_CONTENT);
+    EXPECT_EQ(sap_window_part_at(w, 10 + c.x + 5, 20 + c.y + 2), SAP_PART_CONTENT);
+    EXPECT_EQ(sap_window_part_at(w, 10 + c.x + 5, 20 + c.y - 1), SAP_PART_INFO);
+}
+
 TEST(SapphireWindow, ShowHide)
 {
     WindowCleanup cleanup;

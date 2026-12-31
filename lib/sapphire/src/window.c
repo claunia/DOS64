@@ -374,7 +374,8 @@ sap_window_part sap_window_part_at(const sap_window *w, int x, int y)
 
     sap_rect c = sap_window_content(w);
 
-    if(w->info && wy < c.y + SAP_WIN_GAP) return SAP_PART_INFO;
+    /* The information strip is everything between the title bar and the content, which starts below it. */
+    if(w->info && wy < c.y) return SAP_PART_INFO;
 
     if(wx >= c.x && wy >= c.y && wx < c.x + c.w && wy < c.y + c.h) return SAP_PART_CONTENT;
 
