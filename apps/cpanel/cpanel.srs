@@ -328,9 +328,9 @@ BEGIN
 302 "/&F  No two seconds' wait after 'Starting DOS64...'" ; CP_STR_SYSTEM_SWITCH_F
 303 "/&N  No 'Starting DOS64...', and F5 and F8 off" ; CP_STR_SYSTEM_SWITCH_N
 304 "/&K  An enhanced keyboard acts as a conventional one" ; CP_STR_SYSTEM_SWITCH_K
-305 "CONFIG.SYS has DOS= or STACKS=, which MS-DOS used to" ; CP_STR_SYSTEM_IGNORED_LINE1
+305 "DOS= and STACKS=, which MS-DOS used in CONFIG.SYS to" ; CP_STR_SYSTEM_IGNORED_LINE1
 306 "load itself into high memory and set aside stacks for" ; CP_STR_SYSTEM_IGNORED_LINE2
-307 "hardware interrupts; DOS64 ignores them. They can stay" ; CP_STR_SYSTEM_IGNORED_LINE3
+307 "hardware interrupts, are ignored by DOS64. They can stay" ; CP_STR_SYSTEM_IGNORED_LINE3
 308 "These lines:" ; CP_STR_SYSTEM_IGNORED_LABEL
 309 "&Take DOS= and STACKS= out of CONFIG.SYS" ; CP_STR_SYSTEM_IGNORED_REMOVE
 310 "CONFIG.SYS has no DOS= or STACKS= line." ; CP_STR_SYSTEM_IGNORED_NONE
