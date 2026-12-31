@@ -382,7 +382,7 @@ static sap_window *doc_win;
 static sap_rect    doc_wr;
 static sap_surface *the_screen;
 static sap_font   *doc_font;           /* the document's typeface; NULL: the default font */
-static int         doc_size = 16;      /* the document's type size in pixels */
+static int         doc_size = 12;      /* the document's type size: the font's em in pixels */
 static int         space_w = 8;       /* a space's width, for the Tab key's spaces */
 static int         grid_w = 8;         /* the symbols-mode cell and the far-left strip's width */
 static int         line_h = 16;        /* the document font's line height */

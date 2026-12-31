@@ -2898,6 +2898,12 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
             live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
             than the original's toggle glyphs (D504), the rest recorded in the guide's differences chapter (D521)
+      - [ ] Per-character font sizes: the size becomes a character style like bold, italic and
+            underline — a size marker in the SWD TEXT payloads (the FONT chunk keeps the default
+            for text without one), mixed-size line layout with baseline alignment, and the Font
+            menu's Size items applied to the selection, without one setting the document's
+            default as today. Confirmed by the user after the test pass; moved here from the known
+            bugs
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
@@ -3177,12 +3183,14 @@ into.
       removing the other lines the reader recognizes leaves several values for one setting, and which one wins
       depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
       remove the duplicates they recognize
-- [ ] Sapphire Write's Font menu sizes are em sizes, not pixel heights: Size N loads the font at an
+- [x] Sapphire Write's Font menu sizes are em sizes, not pixel heights: Size N loads the font at an
       N-pixel em (the host's font_load takes the em in pixels, applied with FT_Set_Char_Size at
       72 DPI), so the visible text is smaller than the number suggests — measured in the VM at the
       default display scale, Size 16 gives a 12-pixel cap height and a 19-pixel line height, Size 12
       a 9-pixel cap and a 14-pixel line. What a Size item should mean (em, cap height, line height,
       points) needs deciding
+      Decision: the sizes stay em sizes, and the default size becomes 12, so a new document opens at
+      the size the user expects
 - [ ] Sapphire's open pull-down menus are cut by the program's own redraws: the host draws the menu
       over the shared canvas only on menu events, never after a program's present, so any redraw the
       program makes while a menu is open paints over it. Seen in Sapphire Write, whose cursor blink
@@ -3198,16 +3206,13 @@ into.
       timer marks the line below the cursor too, whose page-break rule lives in the cursor
       line's slot. Verified in the VM: typing, Enter, Backspace joins and line-count changes
       render without ghosts, and the page-break rule survives blink cycles
-- [ ] Sapphire Write's font size applies to the whole document: the Font menu's Size items set the
-      document's one size (recorded document-wide in the roadmap, D498), while bold, italic and
-      underline are per-character styles saved in the SWD file. Per-character sizes would need a
-      format extension (a size attribute marker), mixed-size line layout, and a Font menu applying
-      sizes to the selection
 - [ ] No list of the available fonts anywhere: Sapphire Write hardcodes ARIMO.TTF (the SWD FONT
       chunk's name is not honored on load either), and Sapphire offers no way to enumerate the
       TrueType fonts installed in C:\DOS64\SAPPHIRE\FONTS. Direction given: Sapphire itself should
       have a TrueType font enumerator — an SDK/host API listing the installed fonts — which
-      programs such as Write's Font menu can then offer
+      programs such as Write's Font menu can then offer. Checked: no such API exists today —
+      the SDK, lib/sapphire and the host offer only per-file font load, free, render and measure,
+      and no outline-font concept; the enumerator remains to be added
 - [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's

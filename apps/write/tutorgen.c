@@ -201,7 +201,7 @@ static void build_tutorial(void)
     line("Select a word with F5 and F6, then pick Bold (Shift+F7), Italic (Shift+F10) or Underline (Shift+F9) to toggle the attribute; Normal clears all three. Try it on this sentence.");
     para();
 
-    line("The Font menu also sets the whole document's type size: Size 10, 12, 14, 16, 20 and 24. The text re-wraps at the new size at once. This tutorial is set at Size 16.");
+    line("The Font menu also sets the whole document's type size: Size 10, 12, 14, 16, 20 and 24. The text re-wraps at the new size at once. This tutorial is set at Size 12, the default.");
     para();
 
     centered("The ruler", 1);
@@ -285,7 +285,7 @@ static void fill_info(wt_swd_info *info)
     for(i = 0; i < info->tab_count; i++) info->tabs[i] = (fmt.tab_cols[i] - 1) * 10;
 
     snprintf(info->font_name, sizeof(info->font_name), "ARIMO.TTF");
-    info->font_size = 16;
+    info->font_size = 12;
 
     /* A fixed DOS datetime for the reproducible build: 2026-12-31 12:00:00. */
     info->created  = ((uint32_t)(2026 - 1980) << 25) | (12u << 21) | (31u << 16) | (12u << 11);
