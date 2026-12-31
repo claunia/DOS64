@@ -317,6 +317,11 @@ ExternalProject_Add(sdk-libcxx
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc++.a" "${DOS64_SYSROOT}/lib/libc++abi.a"
     DEPENDS sdk-libc sdk-builtins sdk-libunwind sdk-libdos64)
 
+# The pkg-config files the libraries install name the build's sysroot. As the SDK is used elsewhere, on DOS64 in \DEV,
+# they are made to name it by where they are, each time they are installed.
+set(sdk_relocate_pkgconfig "${CMAKE_COMMAND}" "-DDIRECTORY=${DOS64_SYSROOT}/lib/pkgconfig" "-DPREFIX=${DOS64_SYSROOT}"
+                           -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RelocatePkgConfig.cmake")
+
 # mbedTLS (third_party/mbedtls, Apache-2.0), for programs' TLS and cryptography: built by its own CMake with DOS64's
 # configuration, its default with mbedtls/dos64_config.h appended, which is also installed as the sysroot's
 # mbedtls_config.h so that programs see what the library was built with (D146).
@@ -341,6 +346,8 @@ ExternalProject_Add(sdk-mbedtls
         -DUSE_SHARED_MBEDTLS_LIBRARY=OFF
         -DUSE_STATIC_MBEDTLS_LIBRARY=ON
         -DINSTALL_MBEDTLS_HEADERS=ON
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install .
+            COMMAND ${sdk_relocate_pkgconfig}
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
                        "${DOS64_SYSROOT}/lib/libmbedcrypto.a"
@@ -370,6 +377,8 @@ ExternalProject_Add(sdk-zstd
         -DZSTD_MULTITHREAD_SUPPORT=OFF
         -DZSTD_LEGACY_SUPPORT=OFF
         -DCMAKE_C_FLAGS=-DZSTD_DISABLE_ASM
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install .
+            COMMAND ${sdk_relocate_pkgconfig}
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libzstd.a"
     DEPENDS sdk-libc sdk-builtins sdk-libdos64)
