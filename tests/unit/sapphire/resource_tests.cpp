@@ -382,7 +382,12 @@ TEST(SapphireResourceLanguage, CountryLangidMapsCountries)
     EXPECT_EQ(sap_resource_country_langid(34), 0x040A);  /* Spain. */
     EXPECT_EQ(sap_resource_country_langid(39), 0x0410);  /* Italy. */
     EXPECT_EQ(sap_resource_country_langid(49), 0x0407);  /* Germany. */
-    EXPECT_EQ(sap_resource_country_langid(93), 0x0411);  /* Japan. */
+    EXPECT_EQ(sap_resource_country_langid(81), 0x0411);  /* Japan. */
+    EXPECT_EQ(sap_resource_country_langid(30), 0x0408);  /* Greece. */
+    EXPECT_EQ(sap_resource_country_langid(86), 0x0804);  /* China. */
+    EXPECT_EQ(sap_resource_country_langid(351), 0x0816); /* Portugal. */
+    EXPECT_EQ(sap_resource_country_langid(358), 0x040B); /* Finland. */
+    EXPECT_EQ(sap_resource_country_langid(972), 0x040D); /* Israel. */
 }
 
 TEST(SapphireResourceLanguage, CountryLangidDefaultsToUsEnglish)
