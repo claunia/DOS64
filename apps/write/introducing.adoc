@@ -50,14 +50,17 @@ indexterm:[WRITE.PKG]
 indexterm:[packages,optional]
 
 Sapphire Write comes in the package `WRITE.PKG`, which DOS64's SETUP offers among the optional
-packages, chosen to install by default. Installing it puts the program and this book in
-`C:\APPS\WRITE`:
+packages, chosen to install by default. Installing it puts three files in `C:\APPS\WRITE`:
 
 `WRITE.APP`::
 The program itself, a Sapphire program that SAPPHIRE loads.
 
 `WRITE.PDF`::
 This book.
+
+`TUTORIAL.SWD`::
+A tutorial document, written in the program's own format. Open it with `File > Open` and read it
+in the program itself, trying each thing it asks on the document.
 
 The install also puts a shortcut called `Sapphire Write` in the *Applications* group of MAXVIEW, the
 desktop, so you can start the program from there. Removing the package takes the shortcut out again.

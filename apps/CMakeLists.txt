@@ -64,6 +64,11 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/write/WRITE.APP" DESTINATION APPS/WRITE/WRITE.APP
                      DEPENDS sdk-program-write)
 
+    # TUTORIAL.SWD, the tutorial the program ships beside itself, dogfooding the .SWD format (D522):
+    # generated on the host by apps/write/tutorgen.c from the program's own format code, committed
+    # beside its generator.
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/write/TUTORIAL.SWD" DESTINATION APPS/WRITE/TUTORIAL.SWD)
+
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
     dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)
 

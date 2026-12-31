@@ -15420,3 +15420,27 @@ chosen departures, the name-only first run, the rebinds — which is also the re
 recreation needs written down, and ticks the roadmap's departures item. Verified on the host: the PDF
 builds clean through asciidoctor-pdf with the six captures embedded, is staged to
 stage-live/APPS/WRITE/WRITE.PDF beside WRITE.APP, and is packed into WRITE.PKG.
+
+### D522: Sapphire Write ships a tutorial written in its own .SWD format
+
+2026-12-31. GEM Write shipped three tutorial documents beside itself; Sapphire Write ships one,
+TUTORIAL.SWD in \APPS\WRITE, dogfooding the format: the tutorial is a real .SWD document, opened
+with File > Open like any other. Its text — welcoming, second person, asking the reader to try
+each thing on the document itself, in the spirit of the original's — covers moving around, typing
+in both modes, deleting, the line commands, selections and their Move, Copy and Delete, the type
+styles (demonstrated live: the tutorial's own words carry bold, italic and underline markers) and
+sizes, the ruler and its tab stops, the page format, searching, the symbols mode, saving and
+opening (including the .DOC import), inserting text and graphics, and leaving; the original's
+printing part has no counterpart, DOS64 having no printers. The document carries the WRITE.FMT
+template's own defaults — the page format, the margins and the 24 tab stops — mapped to the
+ruler's units as main.c's apply_format maps them, and a fixed DOS datetime so the build is
+reproducible. It is generated on the host by apps/write/tutorgen.c, which builds the model's
+buffer (the logical paragraphs joined by NUL separators, the attribute markers inline, each
+paragraph never pre-wrapped) and writes it with the program's own wt_swd_save, then reads it back
+with wt_swd_load and checks the round trip; the generator and the generated file are committed
+beside the program's sources, and apps/CMakeLists.txt stages the file to APPS/WRITE inside
+WRITE.PKG's [Paths] root, so the package installs it beside WRITE.APP and WRITE.PDF. Verified in
+the DOS64 VM: C:\APPS\WRITE lists WRITE.APP, WRITE.PDF and TUTORIAL.SWD, and File > Open on
+TUTORIAL.SWD renders the tutorial with its centered headings, its styled words and its live
+re-wrap. The Tab key inserts spaces up to the next stop rather than a tab character, so the
+tutorial describes that instead of carrying one.

@@ -2888,8 +2888,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] Its own User's Guide, `WRITE.pdf` in `C:\APPS\WRITE` beside the program, in the style of the other
             manuals (D521), and what the recreation needed written down for the next ones, the differences
             chapter being that record
-      - [ ] Dogfooding the format: a tutorial written in SWD itself, with similar contents and the same spirit
-            as GEM Write's included tutorial, shipping beside the program as the original's did
+      - [x] Dogfooding the format: a tutorial written in SWD itself, with similar contents and the same spirit
+            as GEM Write's included tutorial, shipping beside the program as the original's did (D522)
       - [x] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
             shortcut in a MAXVIEW group as PAINT's does (D520)
       - [x] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
