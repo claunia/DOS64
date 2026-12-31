@@ -3000,7 +3000,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] A click inside a selection without moving it marks the picture changed and replaces the undo snapshot
     - [x] Live text is drawn unclipped on a full redraw, over the side panels
     - [x] View Picture's frame is PT_ZOOM times too large while the microscope is on
-    - [ ] A filled ellipse in a box of even width is shifted one pixel right, past the box
+    - [x] A filled ellipse in a box of even width is shifted one pixel right, past the box
     - [ ] Duplicate mnemonics: Typeface and Typestyle against Tools, Abandon against Save as, Complement against Clear
     - [ ] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
           and the airbrush too

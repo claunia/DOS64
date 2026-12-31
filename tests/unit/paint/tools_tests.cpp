@@ -286,6 +286,37 @@ TEST(ToolsTests, FillEllipseFillsTheCenterAndSparesTheBoxCorners)
     free(img.pixels);
 }
 
+/* A box of even width: the ellipse fills it from its first column to its last, and nothing beside it. */
+TEST(ToolsTests, FillEllipseKeepsInsideABoxOfEvenWidth)
+{
+    pt_image img = make_image(12, 8);
+    pt_pattern pat = {15, 15, 0};
+
+    pt_fill_ellipse(&img, 2, 1, 9, 6, pat, false);
+
+    EXPECT_EQ(px(img, 2, 3), 15);  /* its widest rows reach the box's first column */
+    EXPECT_EQ(px(img, 9, 3), 15);  /* and its last */
+    EXPECT_EQ(px(img, 1, 3), 0);
+    EXPECT_EQ(px(img, 10, 3), 0);  /* never past it */
+
+    free(img.pixels);
+}
+
+/* A drag one pixel wide makes a line one pixel wide. */
+TEST(ToolsTests, FillEllipseOfOneColumnIsOneColumnWide)
+{
+    pt_image img = make_image(8, 8);
+    pt_pattern pat = {15, 15, 0};
+
+    pt_fill_ellipse(&img, 4, 1, 4, 6, pat, false);
+
+    EXPECT_EQ(px(img, 4, 3), 15);
+    EXPECT_EQ(px(img, 3, 3), 0);
+    EXPECT_EQ(px(img, 5, 3), 0);
+
+    free(img.pixels);
+}
+
 TEST(ToolsTests, FillTriangleKeepsTheRightAngleAtTheFirstCorner)
 {
     pt_image img = make_image(8, 8);

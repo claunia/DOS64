@@ -214,8 +214,15 @@ void pt_fill_ellipse(pt_image *img, int x0, int y0, int x1, int y1, pt_pattern p
         double s = 1.0 - ny * ny;
         if(s < 0) continue;
 
-        int half = (int)(rx * sqrt(s) + 0.5);
-        for(int x = (int)(cx + 0.5) - half; x <= (int)(cx + 0.5) + half; x++)
+        /* The row's ends round from the centre, which falls between two pixels in a box of even width, and
+         * stay inside the box. */
+        double hw = rx * sqrt(s);
+        int    xa = (int)floor(cx - hw + 0.5), xb = (int)floor(cx + hw + 0.5);
+
+        if(xa < x0) xa = x0;
+        if(xb > x1) xb = x1;
+
+        for(int x = xa; x <= xb; x++)
             pt_plot(img, x, y, pat, transparent);
     }
 }
