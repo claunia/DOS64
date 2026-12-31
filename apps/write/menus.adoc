@@ -88,6 +88,7 @@ indexterm:[Font menu]
 |===
 |Command |Key |What it does
 
+|`Font...` | |Opens the Font dialog to choose the document's typeface from the installed fonts
 |`Size 10` … `Size 24` | |Sets the selection's type size, in pixels; without a selection, the whole document's default
 |`Normal` | |Clears the selection's type attributes
 |`Bold` |kbd:[Shift+F7] |Toggles bold on the selection

@@ -67,11 +67,17 @@ toggle are kept for the interface's fidelity and change nothing.
 
 === The Type Size
 indexterm:[type size]
+indexterm:[typeface]
 
 The original's `Size` commands set the whole document's type. Sapphire Write's set the selected
 text's size when there is a selection — a character style like bold or italic, saved in the
 `.SWD` text as size markers — and only the document's default without one, so a document can mix
 sizes on shared baselines, which the original cannot.
+
+The original writes with one typeface and offers no choice of it. Sapphire Write's `Font...`
+dialog lists the TrueType and OpenType fonts installed in Sapphire's `FONTS` directory and sets
+the document's typeface, whose file name the `.SWD` file's FONT chunk carries, so a document
+opens in its typeface wherever the font is installed.
 
 === The Symbols Mode
 indexterm:[symbols mode]

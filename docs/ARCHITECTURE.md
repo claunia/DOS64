@@ -15487,3 +15487,17 @@ demonstrates a larger word on a shared baseline, and the User's Guide records th
 departure from the original's document-wide sizes. Verified on the host (native tests: per-line
 heights and baselines, mixed-size wrapping, per-line pagination slots across a page break, the
 sentinel encoding, the save/load round trip) and in the DOS64 VM.
+
+### D526: Sapphire Write chooses its typeface from the installed fonts, and the .SWD file carries the name
+
+2026-12-31. The font enumerator's consuming program, closing its roadmap item's open verification
+sub-item. Write's Font menu gains Font..., a dialog (write.srs's DIALOG 107) whose list
+sap_font_enumerate() fills — each line the family and style the font names itself, the current
+typeface's line chosen — and whose OK sets the document's typeface to the chosen line's file. The
+typeface is document state now, not a constant: doc_font_name, saved in the FONT chunk and honored
+on load, with the per-size font cache cleared and refilled from the new family when it changes; a
+name that does not load leaves the host's default font drawing and stays in the file, and an empty
+name is the default ARIMO.TTF. GEM Write offered no typeface choice; the departure is recorded in
+the User's Guide. Verified in the DOS64 VM: the dialog lists the nine installed TrueType fonts
+(the .SBF bitmap fonts excluded), picking Tinos renders the text in it, and a file reopened after
+switching back to Arimo comes back in Tinos from its FONT chunk.

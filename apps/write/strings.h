@@ -116,6 +116,8 @@ extern "C"
         WT_STR_UNSAVED_QUIT = 75,
         WT_STR_EXISTS = 76,
         WT_STR_BTN_OK_CANCEL = 77,
+        WT_STR_MENU_FONT_PICK = 78,
+        WT_STR_FONT_NONE = 79,
         WT_STR_COUNT
     };
 

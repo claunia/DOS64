@@ -81,6 +81,7 @@ extern "C"
         WT_CMD_SIZE_16,
         WT_CMD_SIZE_20,
         WT_CMD_SIZE_24,
+        WT_CMD_FONT_PICK = 416,
         WT_CMD_GRAPHICS = 500,
         WT_CMD_AUTORREFORMAT,
         WT_CMD_INSERT_MODE,

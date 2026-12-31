@@ -100,9 +100,16 @@ indexterm:[Bold]
 indexterm:[Italic]
 indexterm:[Underline]
 indexterm:[type size]
+indexterm:[typeface]
 
-The `Font` menu sets the type size — `Size 10`, `Size 12`, `Size 14`, `Size 16`, `Size 20` and
-`Size 24`, in pixels — and the selection's style:
+The `Font` menu chooses the typeface with `Font...`, sets the type size — `Size 10`, `Size 12`,
+`Size 14`, `Size 16`, `Size 20` and `Size 24`, in pixels — and the selection's style:
+
+`Font...` opens the Font dialog, which lists the TrueType and OpenType fonts installed in
+Sapphire's `\DOS64\SAPPHIRE\FONTS` directory by their family and style — Arimo and Tinos in
+their regular, bold, italic and bold italic faces. Choosing a line and OK sets the document's
+typeface; the text re-wraps in it at once, and the name is saved in the document's file, so the
+document opens in its typeface on another machine that has the font.
 
 `Bold` (kbd:[Shift+F7]), `Italic` (kbd:[Shift+F10]) and `Underline` (kbd:[Shift+F9]) toggle their
 attribute on the selected text; `Normal` clears all three. They are greyed without a selection, and

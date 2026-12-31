@@ -109,6 +109,8 @@ BEGIN
 75 "You are about to leave Sapphire Write\nwithout saving your file." ; WT_STR_UNSAVED_QUIT
 76 "A file by this name already exists!\nIf you proceed, the other file will be destroyed." ; WT_STR_EXISTS
 77 "&OK|&Cancel" ; WT_STR_BTN_OK_CANCEL
+78 "&Font..." ; WT_STR_MENU_FONT_PICK
+79 "No TrueType or OpenType fonts are installed in \\DOS64\\SAPPHIRE\\FONTS." ; WT_STR_FONT_NONE
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
@@ -302,4 +304,17 @@ BEGIN
     TEXT 16,60,0,16,"My name is:"
     FIELD 120,56,300,20,25,"Name",SELECTABLE|EDITABLE
     BUTTON 369,110,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Font dialog (Font > Font..., D526): the installed TrueType and OpenType fonts, listed by
+; sap_font_enumerate() as their family and style, with Cancel and OK; Enter takes OK. The list's
+; lines and its sap_list are patched in by main.c, as the script's own comments describe. The
+; children keep the host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(260) = 245, so the list ends at 440 and the button row at 244.
+DIALOG 107
+BEGIN
+    BOX 0,0,460,260,"Font"
+    LIST 16,16,424,190,SELECTABLE
+    BUTTON 289,222,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,222,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
 END

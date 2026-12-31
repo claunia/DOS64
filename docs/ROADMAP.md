@@ -2809,13 +2809,14 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The text tool editing within already typed text, not append-only at the caret (D493)
       - [x] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight, DOS64 having
             much more memory than the original's machine; the departure recorded in the User's Guide (D492)
-- [ ] A font enumerator: `sap_font_enumerate()` lists the TrueType and OpenType fonts in Sapphire's FONTS directory,
+- [x] A font enumerator: `sap_font_enumerate()` lists the TrueType and OpenType fonts in Sapphire's FONTS directory,
       each with the family, style and file name the font gives itself, so a program offers the fonts that are
       installed (D525)
       - [x] The family and style read from a font's `name` table, host unit tested (D525)
       - [x] The host's enumerator and the SDK's binding, the marshaling and the description unit tested, and the
             SDK reference entry (D525)
-      - [ ] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
+      - [x] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
+            (WRITE's Font dialog lists them and applies a chosen one, D526)
 - [ ] Pull-down menus under the host (D527, D528): a program's flush redraws an open pull-down over what it drew,
       and the program is told of a pull-down before it is drawn, so its items can be brought up to date first
       - [x] The pull-down redrawn after an intersecting flush, from every program's open menu (D527)
@@ -3211,13 +3212,15 @@ into.
       timer marks the line below the cursor too, whose page-break rule lives in the cursor
       line's slot. Verified in the VM: typing, Enter, Backspace joins and line-count changes
       render without ghosts, and the page-break rule survives blink cycles
-- [ ] No list of the available fonts anywhere: Sapphire Write hardcodes ARIMO.TTF (the SWD FONT
+- [x] No list of the available fonts anywhere: Sapphire Write hardcodes ARIMO.TTF (the SWD FONT
       chunk's name is not honored on load either), and Sapphire offers no way to enumerate the
       TrueType fonts installed in C:\DOS64\SAPPHIRE\FONTS. Direction given: Sapphire itself should
       have a TrueType font enumerator — an SDK/host API listing the installed fonts — which
       programs such as Write's Font menu can then offer. Checked: no such API exists today —
       the SDK, lib/sapphire and the host offer only per-file font load, free, render and measure,
-      and no outline-font concept; the enumerator remains to be added
+      and no outline-font concept; the enumerator remains to be added. Fixed (D526): the
+      enumerator arrived on devel and Write's Font > Font... dialog lists the installed fonts by
+      family and style and honors the FONT chunk's name on load, verified in the VM
 - [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
