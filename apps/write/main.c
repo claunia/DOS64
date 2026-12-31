@@ -437,15 +437,16 @@ static bool pg_dirty = true;
 static int  glyph_bottom = 13;
 static int  status_adv   = 8;
 
-/* The per-size font cache (D524): the document's own font serves the default size, and every
- * other em size a document carries gets its own load, kept here with its metrics so the layout's
- * and the drawing's per-character queries stay cheap. When the cache is full the oldest entry is
- * evicted, round-robin. */
+/* The per-style font cache: the document's own font serves its default family and size, and every
+ * other (family, em size) pair a document carries gets its own load, kept here with its metrics so
+ * the layout's and the drawing's per-character queries stay cheap. When the cache is full the
+ * oldest entry is evicted, round-robin. */
 #define WT_FONT_CACHE_MAX 16
 static struct
 {
-    int       size; /* the em in pixels; never 0 or doc_size, those use doc_font */
-    sap_font *font;
+    char       name[256]; /* the file name; the default family is doc_font_name */
+    int        size;      /* the em in pixels, with 0 read as doc_size */
+    sap_font  *font;
     wt_metrics m;
 } font_cache[WT_FONT_CACHE_MAX];
 static int font_cache_n, font_cache_next;
@@ -638,29 +639,39 @@ static wt_metrics measure_metrics(sap_handle *h, sap_font *f)
     return m;
 }
 
-/** The font and vertical metrics of an em size (D524): the document's own for the default (0)
- *  and the document's size, a cached load for any other size a document carries. The layout's
- *  metrics query walks every line, so each size a document holds is loaded once, at layout
- *  time, and the drawing only ever hits the cache. */
-static sap_font *font_of_size(sap_handle *h, unsigned size, wt_metrics *m)
+/** The font and vertical metrics of a complete character style. Only the document's default family
+ *  at its default size aliases doc_font; every other (family, size) pair has its own cache entry.
+ *  font is the marker's bytes and font_len its length, NULL and 0 for the document's default. */
+static sap_font *font_of_style(sap_handle *h, unsigned size, const char *font, size_t font_len,
+                               wt_metrics *m)
 {
-    int s = size == 0 ? doc_size : (int)size;
-    int i;
+    char name[256];
+    int  s = size == 0 ? doc_size : (int)size;
+    int  i;
 
-    if(s == doc_size)
+    if(font && font_len)
+    {
+        if(font_len >= sizeof(name)) font_len = sizeof(name) - 1;
+        memcpy(name, font, font_len);
+        name[font_len] = 0;
+    }
+    else
+        snprintf(name, sizeof(name), "%s", doc_font_name);
+
+    if(!font_len && s == doc_size)
     {
         *m = (wt_metrics){line_h, doc_ascent, glyph_bottom};
         return doc_font;
     }
 
     for(i = 0; i < font_cache_n; i++)
-        if(font_cache[i].size == s)
+        if(font_cache[i].size == s && !dos64_stricmp(font_cache[i].name, name))
         {
             *m = font_cache[i].m;
             return font_cache[i].font;
         }
 
-    /* A new size: the next free slot, or the round-robin eviction when the cache is full. */
+    /* A new style: the next free slot, or the round-robin eviction when the cache is full. */
     if(font_cache_n < WT_FONT_CACHE_MAX)
         i = font_cache_n++;
     else
@@ -671,11 +682,18 @@ static sap_font *font_of_size(sap_handle *h, unsigned size, wt_metrics *m)
     }
 
     font_cache[i].size = s;
-    font_cache[i].font = sap_font_load(h, doc_font_name, s);
+    snprintf(font_cache[i].name, sizeof(font_cache[i].name), "%s", name);
+    font_cache[i].font = sap_font_load(h, name, s);
     font_cache[i].m    = measure_metrics(h, font_cache[i].font);
 
     *m = font_cache[i].m;
     return font_cache[i].font;
+}
+
+/** The size-only form, for the original callbacks and the document's default family. */
+static sap_font *font_of_size(sap_handle *h, unsigned size, wt_metrics *m)
+{
+    return font_of_style(h, size, NULL, 0, m);
 }
 
 /** The layout's metrics query (D524): the vertical metrics of an em size, through the same cache
@@ -688,11 +706,21 @@ static wt_metrics size_metrics_cb(unsigned size, void *ctx)
     return m;
 }
 
+/** The style-aware metrics query: the same cache, keyed by family as well as size. */
+static wt_metrics style_metrics_cb(unsigned size, const char *font, size_t font_len, void *ctx)
+{
+    wt_metrics m;
+
+    font_of_style((sap_handle *)ctx, size, font, font_len, &m);
+    return m;
+}
+
 /** The display width of one UTF-8 character, for doc.c's column functions: its own advance in
  *  the font of the em size governing it, measured per character as the original's proportional
  *  width table does; in symbols mode every byte is one grid cell. The handle comes through the
  *  callback's context. */
-static int char_advance(const uint8_t *utf8, size_t len, unsigned size, void *ctx)
+static int char_advance_style(const uint8_t *utf8, size_t len, unsigned size, const char *font,
+                              size_t font_len, void *ctx)
 {
     sap_handle *h = (sap_handle *)ctx;
     wt_metrics  m;
@@ -701,11 +729,17 @@ static int char_advance(const uint8_t *utf8, size_t len, unsigned size, void *ct
 
     if(doc.symbols || !h) return grid_w;
 
-    f = font_of_size(h, size, &m);
+    f = font_of_style(h, size, font, font_len, &m);
 
     if(f) sap_draw_text_measure(h, f, (const char *)utf8, len, &w, NULL);
 
     return w > 0 ? w : grid_w;
+}
+
+/** The size-only form, for the original callback and the document's default family. */
+static int char_advance(const uint8_t *utf8, size_t len, unsigned size, void *ctx)
+{
+    return char_advance_style(utf8, len, size, NULL, 0, ctx);
 }
 
 /** Measures the document font's grid cell, its line height and a space's width. */
@@ -1011,10 +1045,12 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
         }
     }
 
-    unsigned state = wt_attr_state_at(&doc, ln.start);
-    unsigned cur_size = doc.symbols ? 0 : wt_size_at(&doc, ln.start);
-    int      x     = area.x + left_margin;
-    size_t   p     = ln.start;
+    unsigned    state = wt_attr_state_at(&doc, ln.start);
+    unsigned    cur_size = doc.symbols ? 0 : wt_size_at(&doc, ln.start);
+    const char *cur_font = NULL;
+    size_t      cur_font_len = doc.symbols ? 0 : wt_font_at(&doc, ln.start, &cur_font);
+    int         x = area.x + left_margin;
+    size_t      p = ln.start;
 
     while(p < ln.end)
     {
@@ -1051,6 +1087,13 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
             continue;
         }
 
+        if(b == WT_MARK_FONT && p + 1 < ln.end)
+        {
+            cur_font_len = wt_font_marker(doc.buf + p, ln.end - p, &cur_font);
+            p += wt_marker_len(doc.buf + p, ln.end - p);
+            continue;
+        }
+
         if(b < 0x20)
         {
             p += wt_marker_len(doc.buf + p, ln.end - p); /* another marker: no cell, not drawn */
@@ -1061,12 +1104,12 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
             uint32_t  cp;
             size_t    clen = wt_utf8_decode(doc.buf + p, ln.end - p, &cp);
             wt_metrics m;
-            sap_font *f = font_of_size(h, cur_size, &m);
+            sap_font *f = font_of_style(h, cur_size, cur_font, cur_font_len, &m);
 
             /* Baseline alignment (D524): every span sits on the line's shared baseline, so a
              * smaller size starts lower than the line's top. */
             draw_cell_char(h, f, doc.buf + p, clen, state, x, y + ln.baseline - m.ascent, theme);
-            x += char_advance(doc.buf + p, clen, cur_size, doc.advance_ctx);
+            x += char_advance_style(doc.buf + p, clen, cur_size, cur_font, cur_font_len, doc.advance_style_ctx);
             p += clen;
         }
     }
@@ -1094,11 +1137,13 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
 
     if(cursor_on && idx == cursor_line())
     {
-        int       ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
-        wt_metrics m;
-        unsigned  csz = doc.symbols ? 0 : wt_size_at(&doc, doc.cursor);
+        int         ccol = wt_doc_col_of(&doc, &ln, doc.cursor);
+        wt_metrics  m;
+        unsigned    csz = doc.symbols ? 0 : wt_size_at(&doc, doc.cursor);
+        const char *cfont = NULL;
+        size_t      cfont_len = doc.symbols ? 0 : wt_font_at(&doc, doc.cursor, &cfont);
 
-        font_of_size(h, csz, &m);
+        font_of_style(h, csz, cfont, cfont_len, &m);
 
         /* The cursor bar follows the size at its position, baseline-aligned as the text is. */
         sap_draw_fill(h, the_screen,
@@ -3416,10 +3461,14 @@ int app_main(const sap_host_api *api)
     rebuild_advances(h);
 
     wt_doc_init(&doc);
-    doc.advance         = char_advance;
-    doc.advance_ctx     = h;
-    doc.size_metrics    = size_metrics_cb;
-    doc.size_metrics_ctx = h;
+    doc.advance             = char_advance;
+    doc.advance_ctx         = h;
+    doc.size_metrics        = size_metrics_cb;
+    doc.size_metrics_ctx    = h;
+    doc.advance_style       = char_advance_style;
+    doc.advance_style_ctx   = h;
+    doc.style_metrics       = style_metrics_cb;
+    doc.style_metrics_ctx   = h;
 
     load_format(NULL);
     doc_open_window(h);

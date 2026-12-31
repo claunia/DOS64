@@ -15530,3 +15530,22 @@ restoration, cursor walks across variable-length clusters, marker-aware Find, tr
 SWD v1/v2 round trips and malformed-v2 rejection. All fourteen established and new native tests pass,
 and sdk-program-write builds. Mixed-family metrics and drawing, and the selection/caret command
 paths, remain separate pending items.
+
+### D530: Sapphire Write lays out and draws mixed typefaces per character
+
+2026-12-31. The rendering half of D529's per-character style model. Optional style-aware advance
+and vertical-metrics callbacks sit beside the size-only ones, which remain the fallback for existing
+callers. Line metrics, paragraph wrapping, display columns and mouse offset hit-testing all track
+the current family and size through the same 05 markers, so measurement and drawing cannot disagree
+about a span. Main's font cache is keyed by (file name, em size), case-insensitively; only the
+document's default family at its default size aliases doc_font, and every other pair loads and
+measures independently with round-robin eviction. Drawing resolves each character's family and size
+for its glyph and advance, baseline-aligns it with the line's maxima, and sizes the cursor from the
+style at its position. Symbols mode keeps its uniform byte grid.
+
+Native tests use distinct fake family metrics to prove mixed-family line height, baseline, ink
+bottom, advances, wrapping and column/offset round-trips, plus a combined family-and-size span; all
+fourteen native tests and sdk-program-write pass. A DOS64 VM opened a version-2 FONTMIX.SWD carrying
+Tinos and Arimo adjacent on one line: the Tinos A drew with serifs and the Arimo B without, on the
+same baseline, with no marker payload visible, and twenty Right keys crossed every variable-length
+cluster without a fault. The selection/caret command paths remain the separate pending item.

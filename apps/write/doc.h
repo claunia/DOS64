@@ -434,6 +434,10 @@ extern "C"
      *  byte. Never 0 for a marker byte, so walking payloads cannot stall. */
     size_t wt_marker_len(const uint8_t *p, size_t n);
 
+    /** Reads a typeface marker at p: returns the name's length and sets @p name to its bytes, or
+     *  returns 0 with @p name NULL for the default or a truncated marker. */
+    size_t wt_font_marker(const uint8_t *p, size_t n, const char **name);
+
     /* ----- CP437, GEM Write's character set, for the .DOC importer and the keyboard mapping. */
 
     /** Writes a CP437 byte as UTF-8, returning its length. */

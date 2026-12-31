@@ -213,6 +213,17 @@ size_t wt_marker_len(const uint8_t *p, size_t n)
     }
 }
 
+size_t wt_font_marker(const uint8_t *p, size_t n, const char **name)
+{
+    *name = NULL;
+
+    if(n < 2 || p[0] != WT_MARK_FONT) return 0;
+    if(p[1] == WT_FONT_DEFAULT || !p[1] || n < (size_t)p[1] + 2) return 0;
+
+    *name = (const char *)p + 2;
+    return p[1];
+}
+
 unsigned wt_attr_bit(unsigned attr_num)
 {
     switch(attr_num)
@@ -354,10 +365,11 @@ static void wt_normalize(wt_doc *d)
 /* ----- The layout: the display lines at the current width. ----- */
 
 /** The vertical metrics of an em size, with the uniform fallback when the app gave no callback. */
-static wt_metrics metrics_of(const wt_doc *d, unsigned size)
+static wt_metrics metrics_of(const wt_doc *d, unsigned size, const char *font, size_t font_len)
 {
     wt_metrics m;
 
+    if(d->style_metrics) return d->style_metrics(size, font, font_len, d->style_metrics_ctx);
     if(d->size_metrics) return d->size_metrics(size, d->size_metrics_ctx);
 
     m.line_h     = d->line_h > 0 ? d->line_h : 16;
@@ -366,19 +378,21 @@ static wt_metrics metrics_of(const wt_doc *d, unsigned size)
     return m;
 }
 
-/** A display line's vertical metrics: the maxima over its characters' em sizes, so a mixed-size
- *  line grows to its tallest span and every span sits on the shared baseline. The size state is
- *  the paragraph's markers applied from its start, as wt_size_at reads it; a line never crosses a
- *  paragraph end, and in symbols mode every line keeps the default size's metrics. */
+/** A display line's vertical metrics: the maxima over its characters' complete styles, so mixed
+ *  families and sizes share the tallest line and baseline. The style state is the paragraph's
+ *  markers applied from its start; a line never crosses a paragraph end, and symbols mode keeps
+ *  the default metrics. */
 static void line_metrics(const wt_doc *d, size_t start, size_t end, wt_line *ln)
 {
-    wt_metrics m = metrics_of(d, 0);
-    int        max_h = m.line_h, max_asc = m.ascent, max_ink = m.ink_bottom - m.ascent;
+    wt_metrics  m = metrics_of(d, 0, NULL, 0);
+    int         max_h = m.line_h, max_asc = m.ascent, max_ink = m.ink_bottom - m.ascent;
 
     if(!d->symbols && start < end)
     {
-        unsigned cur = wt_size_at(d, start), last = 0xFFFFFFFFu;
-        size_t   p = start;
+        unsigned    cur_size = wt_size_at(d, start), last_size = 0xFFFFFFFFu;
+        const char *cur_font = NULL, *last_font = NULL;
+        size_t      cur_font_len = wt_font_at(d, start, &cur_font), last_font_len = 0;
+        size_t      p = start;
 
         while(p < end)
         {
@@ -388,20 +402,25 @@ static void line_metrics(const wt_doc *d, size_t start, size_t end, wt_line *ln)
 
             if(b < 0x20)
             {
-                if(b == WT_MARK_SIZE && p + 1 < end) cur = wt_size_decode(d->buf[p + 1]);
+                if(b == WT_MARK_SIZE && p + 1 < end) cur_size = wt_size_decode(d->buf[p + 1]);
+                else if(b == WT_MARK_FONT && p + 1 < end)
+                    cur_font_len = wt_font_marker(d->buf + p, end - p, &cur_font);
                 p += wt_marker_len(d->buf + p, end - p);
                 continue;
             }
 
-            if(cur != last)
+            if(cur_size != last_size || cur_font_len != last_font_len ||
+               (cur_font_len && memcmp(cur_font, last_font, cur_font_len) != 0))
             {
-                m = metrics_of(d, cur);
+                m = metrics_of(d, cur_size, cur_font, cur_font_len);
 
                 if(m.line_h > max_h) max_h = m.line_h;
                 if(m.ascent > max_asc) max_asc = m.ascent;
                 if(m.ink_bottom - m.ascent > max_ink) max_ink = m.ink_bottom - m.ascent;
 
-                last = cur;
+                last_size     = cur_size;
+                last_font     = cur_font;
+                last_font_len = cur_font_len;
             }
 
             p += wt_utf8_decode(d->buf + p, end - p, &(uint32_t){0});
@@ -436,8 +455,10 @@ static bool add_line(wt_doc *d, size_t start, size_t end)
 
 /** One character's display width at the em size governing it: the app's advance, or one unit a
  *  character without one. */
-static int char_advance_of(const wt_doc *d, size_t p, size_t len, unsigned size)
+static int char_advance_of(const wt_doc *d, size_t p, size_t len, unsigned size,
+                           const char *font, size_t font_len)
 {
+    if(d->advance_style) return d->advance_style(d->buf + p, len, size, font, font_len, d->advance_style_ctx);
     if(d->advance) return d->advance(d->buf + p, len, size, d->advance_ctx);
 
     return 1;
@@ -452,9 +473,11 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
 
     for(;;)
     {
-        int      acc = 0;
-        size_t   sp = SIZE_MAX, k = i;
-        unsigned cur = d->symbols ? 0 : wt_size_at(d, i);
+        int         acc = 0;
+        size_t      sp = SIZE_MAX, k = i;
+        unsigned    cur = d->symbols ? 0 : wt_size_at(d, i);
+        const char *cur_font = NULL;
+        size_t      cur_font_len = d->symbols ? 0 : wt_font_at(d, i, &cur_font);
 
         /* A picture anchor at the line's start takes its own lines (D514): as many display lines
            as its height needs at the current line height, the first holding the marker, the rest
@@ -490,12 +513,14 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
             {
                 if(b == WT_MARK_PICTURE && k > i) break; /* the anchor starts its own lines */
                 if(b == WT_MARK_SIZE && k + 1 < pe) cur = wt_size_decode(d->buf[k + 1]);
+                else if(b == WT_MARK_FONT && k + 1 < pe)
+                    cur_font_len = wt_font_marker(d->buf + k, pe - k, &cur_font);
                 k += wt_marker_len(d->buf + k, pe - k);
                 continue;
             }
 
             clen = d->symbols ? 1 : wt_utf8_decode(d->buf + k, pe - k, &(uint32_t){0});
-            w    = char_advance_of(d, k, clen, cur);
+            w    = char_advance_of(d, k, clen, cur, cur_font, cur_font_len);
 
             if(!d->symbols && b == 0x20) sp = k; /* a space at the margin still breaks there */
 
@@ -714,9 +739,11 @@ int wt_doc_line_of(const wt_doc *d, size_t off, wt_line *out)
 
 int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 {
-    int      col = 0;
-    size_t   p;
-    unsigned cur = d->symbols ? 0 : wt_size_at(d, ln->start);
+    int         col = 0;
+    size_t      p;
+    unsigned    cur = d->symbols ? 0 : wt_size_at(d, ln->start);
+    const char *cur_font = NULL;
+    size_t      cur_font_len = d->symbols ? 0 : wt_font_at(d, ln->start, &cur_font);
 
     if(off > ln->end) off = ln->end;
 
@@ -730,12 +757,14 @@ int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
         if(!d->symbols && b < 0x20)
         {
             if(b == WT_MARK_SIZE && p + 1 < ln->end) cur = wt_size_decode(d->buf[p + 1]);
+            else if(b == WT_MARK_FONT && p + 1 < ln->end)
+                cur_font_len = wt_font_marker(d->buf + p, ln->end - p, &cur_font);
             p += wt_marker_len(d->buf + p, ln->end - p);
             continue;
         }
 
         clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
-        col += char_advance_of(d, p, clen, cur);
+        col += char_advance_of(d, p, clen, cur, cur_font, cur_font_len);
         p   += clen;
     }
 
@@ -744,9 +773,11 @@ int wt_doc_col_of(const wt_doc *d, const wt_line *ln, size_t off)
 
 size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 {
-    int      c = 0;
-    size_t   p = ln->start;
-    unsigned cur = d->symbols ? 0 : wt_size_at(d, ln->start);
+    int         c = 0;
+    size_t      p = ln->start;
+    unsigned    cur = d->symbols ? 0 : wt_size_at(d, ln->start);
+    const char *cur_font = NULL;
+    size_t      cur_font_len = d->symbols ? 0 : wt_font_at(d, ln->start, &cur_font);
 
     if(col < 0) col = 0;
 
@@ -760,13 +791,15 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
         while(p < ln->end && !d->symbols && d->buf[p] < 0x20)
         {
             if(d->buf[p] == WT_MARK_SIZE && p + 1 < ln->end) cur = wt_size_decode(d->buf[p + 1]);
+            else if(d->buf[p] == WT_MARK_FONT && p + 1 < ln->end)
+                cur_font_len = wt_font_marker(d->buf + p, ln->end - p, &cur_font);
             p += wt_marker_len(d->buf + p, ln->end - p);
         }
 
         if(p >= ln->end) break; /* a trailing marker run takes no cell */
 
         clen = d->symbols ? 1 : wt_utf8_decode(d->buf + p, ln->end - p, &(uint32_t){0});
-        w    = char_advance_of(d, p, clen, cur);
+        w    = char_advance_of(d, p, clen, cur, cur_font, cur_font_len);
 
         if(c + w > col) return run;
 
@@ -1890,18 +1923,7 @@ static size_t style_marker_apply(const wt_doc *d, size_t p, size_t end, wt_style
     else if(b == WT_MARK_SIZE && p + 1 < end)
         st->size = wt_size_decode(param);
     else if(b == WT_MARK_FONT && p + 1 < end)
-    {
-        if(param == WT_FONT_DEFAULT || !param || ml < (size_t)param + 2)
-        {
-            st->font     = NULL;
-            st->font_len = 0;
-        }
-        else
-        {
-            st->font     = (const char *)d->buf + p + 2;
-            st->font_len = param;
-        }
-    }
+        st->font_len = wt_font_marker(d->buf + p, end - p, &st->font);
 
     return ml;
 }
