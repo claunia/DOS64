@@ -113,6 +113,8 @@ static uint32_t rd_u32(const uint8_t *p)
 
 /* ----- Saving. */
 
+static bool text_markers_valid(const uint8_t *pay, size_t len, bool *has_font);
+
 static void put_chunk(wt_buf *file, const char tag[4], const wt_buf *payload)
 {
     buf_put(file, tag, 4);
@@ -129,10 +131,21 @@ bool wt_swd_save(const char *path, const wt_doc *d, const wt_swd_info *info)
     int      i;
     unsigned version = 1;
 
-    /* A document carrying the new typeface markers is version 2; unmarked documents keep version
-     *  1, so existing files and readers see no change unless the new style is used. */
-    for(ps = 0; ps < d->len; ps++)
-        if(d->buf[ps] == WT_MARK_FONT) { version = 2; break; }
+    /* A document carrying actual typeface markers is version 2; unmarked documents keep version 1.
+     * Parse the markers rather than scanning raw bytes: a size parameter or picture id of 05 is not
+     * a typeface marker. Validate before writing so Save never emits a file its own reader rejects. */
+    ps = 0;
+
+    while(ps < d->len)
+    {
+        size_t pe = ps;
+        bool   has_font = false;
+
+        while(pe < d->len && d->buf[pe] != 0) pe++;
+        if(!text_markers_valid(d->buf + ps, pe - ps, &has_font)) goto done;
+        if(has_font) version = 2;
+        ps = pe < d->len ? pe + 1 : pe;
+    }
 
     /* The header: the magic, the version and the flags (bit 0: the text is UTF-8). */
     buf_put(&file, "SWD\x1A", 4);
@@ -315,11 +328,14 @@ static bool parse_imgs(wt_doc *d, const uint8_t *pay, uint32_t len)
     return true;
 }
 
-/** Validates a version-2 TEXT payload's typeface markers: complete lengths, printable ASCII names
- *  and no paragraph NUL. Other markers keep the model's bounded walking. */
-static bool font_markers_valid(const uint8_t *pay, size_t len)
+/** Validates one TEXT paragraph payload and reports whether it carries a real typeface marker.
+ *  Fixed-size markers must be complete, no marker may contain the paragraph's NUL, and typeface
+ *  names must be complete printable ASCII. Other markers keep the model's bounded walking. */
+static bool text_markers_valid(const uint8_t *pay, size_t len, bool *has_font)
 {
     size_t p = 0;
+
+    *has_font = false;
 
     while(p < len)
     {
@@ -334,12 +350,19 @@ static bool font_markers_valid(const uint8_t *pay, size_t len)
             if(p + 1 >= len) return false;
             nl = pay[p + 1];
 
-            if(nl == WT_FONT_DEFAULT) { p += 2; continue; }
+            if(nl == WT_FONT_DEFAULT)
+            {
+                *has_font = true;
+                p += 2;
+                continue;
+            }
+
             if(!nl || nl > WT_FONT_NAME_MAX || p + 2 + nl > len) return false;
 
             for(i = 0; i < nl; i++)
                 if(pay[p + 2 + i] < 0x20 || pay[p + 2 + i] > 0x7E) return false;
 
+            *has_font = true;
             p += 2 + nl;
             continue;
         }
@@ -347,7 +370,15 @@ static bool font_markers_valid(const uint8_t *pay, size_t len)
         if(b < 0x20)
         {
             size_t ml = wt_marker_len(pay + p, len - p);
+
             if(!ml) return false;
+            if((b == WT_MARK_ATTR || b == WT_MARK_SIZE || b == WT_MARK_PICTURE) && ml != 2)
+                return false;
+            if(b == WT_MARK_COMMAND && ml < 2) return false;
+
+            for(size_t i = 0; i < ml; i++)
+                if(!pay[p + i]) return false;
+
             p += ml;
         }
         else
@@ -488,7 +519,13 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
                 tp += 2;
 
                 if(tp + plen > len) goto done; /* a truncated paragraph */
-                if(version == 2 && !font_markers_valid(pay + tp, plen)) goto done;
+
+                {
+                    bool has_font = false;
+
+                    if(!text_markers_valid(pay + tp, plen, &has_font)) goto done;
+                    if(version == 1 && has_font) goto done; /* typeface markers are version 2 */
+                }
 
                 /* The payloads are joined with the model's NUL separators, one between each
                  *  pair, so a saved document reads back byte for byte. */

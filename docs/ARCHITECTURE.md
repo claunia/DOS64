@@ -15511,8 +15511,10 @@ model and format only, with rendering and the command paths itemized separately 
 TEXT gains marker 05: 05 FF selects the FONT chunk's default typeface, and 05 <length> <bytes> names
 a printable-ASCII font file inline, bounded at 254 bytes and never containing NUL or another
 control. Unmarked documents still save as SWD version 1; a document carrying a typeface marker saves
-as version 2, and the reader accepts both, validating every version-2 marker's length and name.
-The FONT chunk remains the default for unmarked text rather than a command target.
+as version 2, and the reader accepts both, validating every TEXT paragraph on load and save. Version
+detection parses the markers, so a size parameter or picture id of 05 cannot cause a false upgrade;
+version-1 files carrying typeface markers and malformed markers in either version are rejected. The
+FONT chunk remains the default for unmarked text rather than a command target.
 
 A single internal style rewrite now tracks attributes, size and typeface together, normalizes both
 range endpoints to cluster boundaries, drops only the checked fields' interior markers and restores
@@ -15530,9 +15532,11 @@ document text.
 Native tests cover named/default ranges, idempotence, paragraph resets, unified Normal with outer
 style preserved, invalid names, contiguous styled typing and Normal at the caret, following-text
 restoration, cursor walks across variable-length clusters, marker-aware Find, truncated markers,
-SWD v1/v2 round trips and malformed-v2 rejection. All fourteen established and new native tests pass,
-and sdk-program-write builds. Mixed-family metrics and drawing, and the selection/caret command
-paths, remain separate pending items.
+SWD v1/v2 round trips and malformed-file rejection. Independent review reproductions also prove that
+a truncated marker cannot delete a paragraph separator, repeated Normal leaves the bytes unchanged,
+and size/picture parameters of 05 still save as version 1. All fourteen established and new native
+tests pass, and sdk-program-write builds. Mixed-family metrics and drawing, and the selection/caret
+command paths, remain separate pending items.
 
 ### D530: Sapphire Write lays out and draws mixed typefaces per character
 
