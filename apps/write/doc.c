@@ -489,6 +489,7 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
     {
         int         acc = 0;
         size_t      sp = SIZE_MAX, k = i;
+        bool        at_picture = false;
         unsigned    cur = d->symbols ? 0 : wt_size_at(d, i);
         const char *cur_font = NULL;
         size_t      cur_font_len = d->symbols ? 0 : wt_font_at(d, i, &cur_font);
@@ -525,7 +526,11 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
 
             if(!d->symbols && b < 0x20)
             {
-                if(b == WT_MARK_PICTURE && k > i) break; /* the anchor starts its own lines */
+                if(b == WT_MARK_PICTURE && k > i)
+                {
+                    at_picture = true; /* the anchor starts its own lines */
+                    break;
+                }
                 if(b == WT_MARK_SIZE && k + 1 < pe) cur = wt_size_decode(d->buf[k + 1]);
                 else if(b == WT_MARK_FONT && k + 1 < pe)
                     cur_font_len = wt_font_marker(d->buf + k, pe - k, &cur_font);
@@ -548,6 +553,14 @@ static void layout_paragraph(wt_doc *d, size_t ps, size_t pe, int width)
         {
             add_line(d, i, pe);
             break;
+        }
+
+        /* The text before a picture's anchor fits: its line ends at the anchor, not at its last space. */
+        if(at_picture)
+        {
+            add_line(d, i, k);
+            i = k;
+            continue;
         }
 
         if(sp != SIZE_MAX && sp >= i)
