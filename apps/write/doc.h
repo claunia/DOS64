@@ -136,6 +136,7 @@ extern "C"
         unsigned    pics_gen;    /* bumped on any picture-store change, so the app's upload cache follows */
         int         line_h;      /* the display line's height in pixels, set by the app before layout */
         int         layout_line_h; /* the line height the layout cache was computed at */
+        bool        layout_symbols; /* the symbols mode the layout cache was computed in */
         /** A UTF-8 character's display width in the app's units (pixels with a per-character
          *  measurement, cells without), at the em size @p size in pixels governing the character
          *  (0: the document's default). In symbols mode it is called per byte, with len 1 and

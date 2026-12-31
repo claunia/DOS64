@@ -3134,6 +3134,10 @@ into.
       NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
+- [x] WRITE's symbols mode (Ctrl+F3) kept the previous view's line breaks when toggled with a clean layout
+      cache: the cache guard compared the width and the line height but never the mode, so the byte grid
+      drew the character view's lines until the next edit; found while adding per-character sizes, whose
+      per-line metrics also depend on the mode, and fixed by comparing the mode in the guard
 - [x] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
 - [x] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
 - [x] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is

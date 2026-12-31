@@ -528,7 +528,9 @@ void wt_doc_layout(wt_doc *d, int width)
 
     if(width <= 0) width = 1;
 
-    if(!d->layout_dirty && width == d->layout_width && d->line_h == d->layout_line_h) return;
+    if(!d->layout_dirty && width == d->layout_width && d->line_h == d->layout_line_h &&
+       d->symbols == d->layout_symbols)
+        return;
 
     d->line_count = 0;
     ps            = 0;
@@ -551,6 +553,7 @@ void wt_doc_layout(wt_doc *d, int width)
 
     d->layout_width   = width;
     d->layout_line_h  = d->line_h;
+    d->layout_symbols = d->symbols;
     d->layout_dirty   = false;
 }
 
