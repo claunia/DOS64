@@ -58,7 +58,8 @@ indexterm:[line width]
 
 Under the inks, a white box holds the width slider: a track with its thumb, a scale of ticks beside it, a stroke
 showing the width, and a readout box with the number. Click on the track to set the width, from 1 to 41. The
-width thickens the line and the pencil; the other tools keep their own size.
+width sets how thick the line and the pencil draw, how large the brush's and the eraser's marks are, and how wide
+the airbrush's ring is.
 
 [[window-canvas]]
 === The Canvas

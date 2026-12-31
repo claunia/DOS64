@@ -3002,7 +3002,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] View Picture's frame is PT_ZOOM times too large while the microscope is on
     - [x] A filled ellipse in a box of even width is shifted one pixel right, past the box
     - [x] Duplicate mnemonics: Typeface and Typestyle against Tools, Abandon against Save as, Complement against Clear
-    - [ ] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
+    - [x] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
           and the airbrush too
   - [ ] Control Panel and accessories
     - [ ] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
