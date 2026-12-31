@@ -931,6 +931,9 @@ size_t wt_doc_up(wt_doc *d)
     wt_line ln;
     int     idx = wt_doc_line_of(d, d->cursor, &ln);
 
+    /* A picture's lines are one: all of them take the cursor to the same place, so Up goes above the first. */
+    while(idx > 0 && d->lines[idx].pic_cont) idx--;
+
     if(idx > 0) wt_doc_goto_line(d, idx - 1);
 
     return d->cursor;
@@ -1335,8 +1338,12 @@ void wt_doc_delete_line(wt_doc *d)
 {
     wt_line ln;
     size_t  ps, pe;
+    int     idx    = wt_doc_line_of(d, d->cursor, &ln);
+    int     anchor = wt_doc_anchor_line(d, idx);
 
-    wt_doc_line_of(d, d->cursor, &ln);
+    /* A picture's lines are one: its anchor's line is deleted. */
+    if(anchor >= 0) ln = d->lines[anchor];
+
     para_span(d, d->cursor, &ps, &pe);
 
     if(ln.start == ps && ln.end == pe)
