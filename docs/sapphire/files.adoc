@@ -256,8 +256,9 @@ image::password.png[]
 
 . Select the file or the folder.
 . From the File menu, choose `Password`.
-. Type its password.
 . Choose `Remove`.
+. If the Password Protected dialog asks for the password, type it and choose `OK`. It does not ask when you have
+given the password since MAXVIEW started.
 
 ==== Working with protected files
 
