@@ -142,6 +142,11 @@ dos64_add_sdk_library(BROTLI "${CMAKE_CURRENT_SOURCE_DIR}/brotli"
 dos64_add_sdk_library(LIBARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/libarchive"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/libarchive/COPYING" LIBRARIES LIBBZ2 LIBLZMA LIBLZ4)
 
+# PCRE2, for regular expressions.
+dos64_add_sdk_library(PCRE2 "${CMAKE_CURRENT_SOURCE_DIR}/pcre2"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/pcre2/LICENCE.md"
+                               "${PROJECT_SOURCE_DIR}/third_party/pcre2/deps/sljit/LICENSE")
+
 # minizip-ng, for ZIP archives, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2 and liblzma.
 dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA)

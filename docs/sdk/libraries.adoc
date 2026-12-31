@@ -210,6 +210,25 @@ copy of its file, and symbolic links and devices are left out with a warning. Na
 that a file is the archive itself, so do not write an archive into the directory it archives. Temporary files, which
 7z and ISO 9660 need, go where `TEMP` or `TMP` says, or else in the current directory.
 
+=== PCRE2
+
+[horizontal.entry,labelwidth=18]
+Package:: PCRE2
+Version:: 10.50
+Licence:: BSD-3-Clause with PCRE2's exception, and BSD-2-Clause for its just-in-time compiler
+Headers:: `<pcre2.h>`, after `PCRE2_CODE_UNIT_WIDTH` is defined as 8 or 32
+Linking:: `-lpcre2-8` or `-lpcre2-32`; in CMake, `find_package(PCRE2 CONFIG)` and its `PCRE2::8BIT` and `PCRE2::32BIT`
+targets; or pkg-config's `libpcre2-8` and `libpcre2-32`.
+Manual:: https://pcre2project.github.io/pcre2/doc/
+On DOS64:: Perl's regular expressions, with Unicode: the 8-bit library takes UTF-8, and the 32-bit one `wchar_t`
+strings as they are. There is no 16-bit library, and no `<pcre2posix.h>` with POSIX's `regcomp` and `regexec`: programs
+call PCRE2's own functions. +
+A line ends in LF. For DOS's text files, whose lines end in CR and LF, give `PCRE2_NEWLINE_ANYCRLF` to
+`pcre2_set_newline`, or begin the pattern with `(*ANYCRLF)`; else `$` does not match before the CR, and `.` matches
+it. +
+The just-in-time compiler is there: `pcre2_jit_compile` makes a pattern that is matched many times much faster. A stack
+made with `pcre2_jit_stack_create` takes the memory of its largest size at once.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]

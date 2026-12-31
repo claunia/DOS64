@@ -1,0 +1,629 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the files it changes, PCRE2's and, in deps/sljit, sljit's (BSD-2-Clause).
+
+PCRE2 on DOS64. The library itself needs only ISO C; the rest is its just-in-time compiler's, sljit. DOS64 has the x64
+calling convention of Windows and its 32-bit long, which sljit has under _WIN64: SLJIT_X64_MS_ABI is that for both. The
+memory for its code comes from dos64_allocate(), executable. DOS64's threads are cooperative, so there are no locks, and
+a stack for matching is an ordinary block, as DOS64's memory is there from when it is asked for.
+
+The wrapper with POSIX's functions, the pcre2-config script and the manual's pages are not installed.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1069,7 +1069,11 @@
+     # Static POSIX library
+ 
+     add_library(pcre2-posix-static STATIC ${PCRE2POSIX_HEADERS} ${PCRE2POSIX_SOURCES})
+-    list(APPEND EXPORT_INSTALL_TARGETS pcre2-posix-static)
++    if(DOS64) # Which has no POSIX functions.
++      set_target_properties(pcre2-posix-static PROPERTIES EXCLUDE_FROM_ALL ON)
++    else()
++      list(APPEND EXPORT_INSTALL_TARGETS pcre2-posix-static)
++    endif()
+ 
+     target_compile_definitions(pcre2-posix-static PRIVATE ${ALL_COMPILE_DEFINITIONS} PCRE2_CODE_UNIT_WIDTH=8)
+     target_include_directories(
+@@ -1375,7 +1379,9 @@
+     GENERATE OUTPUT "${CONFIG_BINARY_DIR}/libpcre2-posix.pc"
+     INPUT "${PROJECT_BINARY_DIR}/libpcre2-posix.pc.generator"
+   )
+-  list(APPEND pkg_config_files "${CONFIG_BINARY_DIR}/libpcre2-posix.pc")
++  if(NOT DOS64)
++    list(APPEND pkg_config_files "${CONFIG_BINARY_DIR}/libpcre2-posix.pc")
++  endif()
+   configure_file(libpcre2-8.pc.in libpcre2-8.pc.generator @ONLY)
+   file(GENERATE OUTPUT "${CONFIG_BINARY_DIR}/libpcre2-8.pc" INPUT "${PROJECT_BINARY_DIR}/libpcre2-8.pc.generator")
+   list(APPEND pkg_config_files "${CONFIG_BINARY_DIR}/libpcre2-8.pc")
+@@ -1622,12 +1628,18 @@
+ #   2. Always install into a clean directory
+ 
+ install(FILES ${pkg_config_files} DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+-install(
+-  FILES ${CONFIG_BINARY_DIR}/pcre2-config
+-  DESTINATION ${CMAKE_INSTALL_BINDIR}
+-  # Set 0755 permissions
+-  PERMISSIONS OWNER_WRITE OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
+-)
++if(NOT DOS64) # A shell script.
++  install(
++    FILES ${CONFIG_BINARY_DIR}/pcre2-config
++    DESTINATION ${CMAKE_INSTALL_BINDIR}
++    # Set 0755 permissions
++    PERMISSIONS OWNER_WRITE OWNER_READ OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
++  )
++endif()
++
++if(DOS64)
++  set(PCRE2POSIX_HEADERS "")
++endif()
+ 
+ install(FILES ${PCRE2_HEADERS} ${PCRE2POSIX_HEADERS} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+ 
+@@ -1668,15 +1680,17 @@
+ file(GLOB man1 ${PROJECT_SOURCE_DIR}/doc/man/*.1)
+ file(GLOB man3 ${PROJECT_SOURCE_DIR}/doc/man/*.3)
+ 
+-install(FILES ${man1} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+-install(FILES ${man3} DESTINATION ${CMAKE_INSTALL_MANDIR}/man3)
+-install(FILES ${txts} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2)
+-install(FILES ${html} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html)
+-install(FILES ${PROJECT_SOURCE_DIR}/doc/html/css/document.css
+-              ${PROJECT_SOURCE_DIR}/doc/html/css/standalone.css
+-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html/css)
+-install(DIRECTORY ${PROJECT_SOURCE_DIR}/doc/html/images
+-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html)
++if(NOT DOS64) # The manual is on the Web.
++  install(FILES ${man1} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
++  install(FILES ${man3} DESTINATION ${CMAKE_INSTALL_MANDIR}/man3)
++  install(FILES ${txts} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2)
++  install(FILES ${html} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html)
++  install(FILES ${PROJECT_SOURCE_DIR}/doc/html/css/document.css
++                ${PROJECT_SOURCE_DIR}/doc/html/css/standalone.css
++          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html/css)
++  install(DIRECTORY ${PROJECT_SOURCE_DIR}/doc/html/images
++          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html)
++endif()
+ 
+ if(CMAKE_C_LINKER_SUPPORTS_PDB AND INSTALL_MSVC_PDB)
+   install(FILES ${INSTALL_DLL_PDB_FILES} DESTINATION ${CMAKE_INSTALL_BINDIR} CONFIGURATIONS Debug RelWithDebInfo)
+--- /dev/null
++++ b/deps/sljit/sljit_src/allocator_src/sljitExecAllocatorDos64.c
+@@ -0,0 +1,44 @@
++/*
++ *    Stack-less Just-In-Time compiler
++ *
++ *    Copyright Zoltan Herczeg (hzmester@freemail.hu). All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without modification, are
++ * permitted provided that the following conditions are met:
++ *
++ *   1. Redistributions of source code must retain the above copyright notice, this list of
++ *      conditions and the following disclaimer.
++ *
++ *   2. Redistributions in binary form must reproduce the above copyright notice, this list
++ *      of conditions and the following disclaimer in the documentation and/or other materials
++ *      provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER(S) AND CONTRIBUTORS ``AS IS'' AND ANY
++ * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
++ * SHALL THE COPYRIGHT HOLDER(S) OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
++ * TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
++ * BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
++ * ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#include <dos64.h>
++
++#define SLJIT_UPDATE_WX_FLAGS(from, to, enable_exec)
++
++static SLJIT_INLINE void* alloc_chunk(sljit_uw size)
++{
++	void *chunk = dos64_allocate(size, DOS64_MEMORY_EXECUTE);
++
++	return DOS64_FAILED(chunk) ? NULL : chunk;
++}
++
++static SLJIT_INLINE void free_chunk(void *chunk, sljit_uw size)
++{
++	SLJIT_UNUSED_ARG(size);
++	dos64_free(chunk);
++}
++
++#include "sljitExecAllocatorCore.c"
+--- a/deps/sljit/sljit_src/sljitConfigInternal.h
++++ b/deps/sljit/sljit_src/sljitConfigInternal.h
+@@ -27,6 +27,12 @@
+ #ifndef SLJIT_CONFIG_INTERNAL_H_
+ #define SLJIT_CONFIG_INTERNAL_H_
+ 
++/* The x64 calling convention of Windows, and its 32-bit long, which are
++   DOS64's too. */
++#if defined(_WIN64) || defined(__DOS64__)
++#define SLJIT_X64_MS_ABI 1
++#endif
++
+ /*
+    SLJIT defines the following architecture dependent types and macros:
+ 
+@@ -381,7 +387,7 @@
+ #else
+ #define SLJIT_64BIT_ARCHITECTURE 1
+ #define SLJIT_WORD_SHIFT 3
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ #ifdef __GNUC__
+ /* These types do not require windows.h */
+ typedef unsigned long long sljit_uw;
+@@ -462,7 +468,7 @@
+ 
+ /* Defining long constants. */
+ #if (defined SLJIT_64BIT_ARCHITECTURE && SLJIT_64BIT_ARCHITECTURE)
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ #define SLJIT_W(w)	(w##ll)
+ #else /* !windows */
+ #define SLJIT_W(w)	(w##l)
+@@ -601,15 +607,15 @@
+ #define SLJIT_NUMBER_OF_TEMPORARY_REGISTERS 2
+ #define SLJIT_NUMBER_OF_FLOAT_REGISTERS 15
+ #define SLJIT_NUMBER_OF_TEMPORARY_FLOAT_REGISTERS 1
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ #define SLJIT_NUMBER_OF_SAVED_REGISTERS 6
+ #define SLJIT_NUMBER_OF_SAVED_FLOAT_REGISTERS 0
+ #define SLJIT_LOCALS_OFFSET_BASE 0
+-#else /* _WIN64 */
++#else /* SLJIT_X64_MS_ABI */
+ #define SLJIT_NUMBER_OF_SAVED_REGISTERS 8
+ #define SLJIT_NUMBER_OF_SAVED_FLOAT_REGISTERS 10
+ #define SLJIT_LOCALS_OFFSET_BASE (4 * (sljit_s32)sizeof(sljit_sw))
+-#endif /* !_WIN64 */
++#endif /* !SLJIT_X64_MS_ABI */
+ #define SLJIT_TMP_DEST_REG SLJIT_TMP_R0
+ #define SLJIT_TMP_OPT_REG SLJIT_TMP_R1
+ #define SLJIT_TMP_DEST_FREG SLJIT_TMP_FR0
+--- a/deps/sljit/sljit_src/sljitLir.c
++++ b/deps/sljit/sljit_src/sljitLir.c
+@@ -377,7 +377,9 @@
+ 
+ #else /* !SLJIT_PROT_EXECUTABLAE_ALLOCATOR && !SLJIT_WX_EXECUTABLE_ALLOCATOR */
+ 
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++#include "allocator_src/sljitExecAllocatorDos64.c"
++#elif defined(_WIN32)
+ #include "allocator_src/sljitExecAllocatorWindows.c"
+ #elif defined(__APPLE__)
+ #include "allocator_src/sljitExecAllocatorApple.c"
+@@ -1171,15 +1173,15 @@
+ }
+ 
+ #if (defined SLJIT_64BIT_ARCHITECTURE && SLJIT_64BIT_ARCHITECTURE)
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ #ifdef __GNUC__
+ #	define SLJIT_PRINT_D	"ll"
+ #else /* !__GNUC__ */
+ #	define SLJIT_PRINT_D	"I64"
+ #endif  /* __GNUC__ */
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ #	define SLJIT_PRINT_D	"l"
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ #else /* !SLJIT_64BIT_ARCHITECTURE */
+ #	define SLJIT_PRINT_D	""
+ #endif /* SLJIT_64BIT_ARCHITECTURE */
+--- a/deps/sljit/sljit_src/sljitNativeX86_64.c
++++ b/deps/sljit/sljit_src/sljitNativeX86_64.c
+@@ -447,11 +447,11 @@
+ 	return code_ptr;
+ }
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ typedef struct {
+ 	sljit_sw regs[2];
+ } sljit_sse2_reg;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ SLJIT_API_FUNC_ATTRIBUTE sljit_s32 sljit_emit_enter(struct sljit_compiler *compiler,
+ 	sljit_s32 options, sljit_s32 arg_types,
+@@ -461,13 +461,13 @@
+ 	sljit_s32 word_arg_count = 0;
+ 	sljit_s32 saved_arg_count = SLJIT_KEPT_SAVEDS_COUNT(options);
+ 	sljit_s32 saved_regs_size, tmp, i;
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	sljit_s32 fscratches;
+ 	sljit_s32 fsaveds;
+ 	sljit_s32 saved_float_regs_size;
+ 	sljit_s32 saved_float_regs_offset = 0;
+ 	sljit_s32 float_arg_count = 0;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 	sljit_u8 *inst;
+ 
+ 	CHECK_ERROR();
+@@ -475,11 +475,11 @@
+ 	set_emit_enter(compiler, options, arg_types, scratches, saveds, local_size);
+ 
+ 	scratches = ENTER_GET_REGS(scratches);
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	saveds = ENTER_GET_REGS(saveds);
+ 	fscratches = compiler->fscratches;
+ 	fsaveds = compiler->fsaveds;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	if (options & SLJIT_ENTER_REG_ARG)
+ 		arg_types = 0;
+@@ -513,7 +513,7 @@
+ 		PUSH_REG(reg_lmap[i]);
+ 	}
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	local_size += SLJIT_LOCALS_OFFSET;
+ 	saved_float_regs_size = GET_SAVED_FLOAT_REGISTERS_SIZE(fscratches, fsaveds, sse2_reg);
+ 
+@@ -521,16 +521,16 @@
+ 		saved_float_regs_offset = ((local_size + 0xf) & ~0xf);
+ 		local_size = saved_float_regs_offset + saved_float_regs_size;
+ 	}
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ 	SLJIT_ASSERT(SLJIT_LOCALS_OFFSET == 0);
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	arg_types >>= SLJIT_ARG_SHIFT;
+ 
+ 	while (arg_types > 0) {
+ 		if ((arg_types & SLJIT_ARG_MASK) < SLJIT_ARG_TYPE_F64) {
+ 			tmp = 0;
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ 			switch (word_arg_count) {
+ 			case 0:
+ 				tmp = SLJIT_R2;
+@@ -545,7 +545,7 @@
+ 				tmp = SLJIT_R3;
+ 				break;
+ 			}
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ 			switch (word_arg_count + float_arg_count) {
+ 			case 0:
+ 				tmp = SLJIT_R3;
+@@ -560,7 +560,7 @@
+ 				tmp = TMP_REG1;
+ 				break;
+ 			}
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 			if (arg_types & SLJIT_ARG_TYPE_SCRATCH_REG) {
+ 				if (tmp != SLJIT_R0 + word_arg_count)
+ 					EMIT_MOV(compiler, SLJIT_R0 + word_arg_count, 0, tmp, 0);
+@@ -570,13 +570,13 @@
+ 			}
+ 			word_arg_count++;
+ 		} else {
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 			SLJIT_COMPILE_ASSERT(SLJIT_FR0 == 1, float_register_index_start);
+ 			float_arg_count++;
+ 			if (float_arg_count != float_arg_count + word_arg_count)
+ 				FAIL_IF(emit_sse2_load(compiler, (arg_types & SLJIT_ARG_MASK) == SLJIT_ARG_TYPE_F32,
+ 					float_arg_count, float_arg_count + word_arg_count, 0));
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 		}
+ 		arg_types >>= SLJIT_ARG_SHIFT;
+ 	}
+@@ -584,7 +584,7 @@
+ 	local_size = ((local_size + saved_regs_size + 0xf) & ~0xf) - saved_regs_size;
+ 	compiler->local_size = local_size;
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	if (local_size > 0) {
+ 		if (local_size <= 4 * 4096) {
+ 			if (local_size > 4096)
+@@ -613,12 +613,12 @@
+ 		if (local_size > 0)
+ 			EMIT_MOV(compiler, TMP_REG1, 0, SLJIT_MEM1(SLJIT_SP), -local_size);
+ 	}
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	if (local_size > 0)
+ 		BINARY_IMM32(SUB, local_size, SLJIT_SP, 0);
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	if (saved_float_regs_size > 0) {
+ 		compiler->mode32 = 1;
+ 
+@@ -633,7 +633,7 @@
+ 			saved_float_regs_offset += 16;
+ 		}
+ 	}
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	return SLJIT_SUCCESS;
+ }
+@@ -643,11 +643,11 @@
+ 	sljit_s32 scratches, sljit_s32 saveds, sljit_s32 local_size)
+ {
+ 	sljit_s32 saved_regs_size;
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	sljit_s32 fscratches;
+ 	sljit_s32 fsaveds;
+ 	sljit_s32 saved_float_regs_size;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	CHECK_ERROR();
+ 	CHECK(check_sljit_set_context(compiler, options, arg_types, scratches, saveds, local_size));
+@@ -655,7 +655,7 @@
+ 
+ 	scratches = ENTER_GET_REGS(scratches);
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	saveds = ENTER_GET_REGS(saveds);
+ 	fscratches = compiler->fscratches;
+ 	fsaveds = compiler->fsaveds;
+@@ -665,9 +665,9 @@
+ 
+ 	if (saved_float_regs_size > 0)
+ 		local_size = ((local_size + 0xf) & ~0xf) + saved_float_regs_size;
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ 	SLJIT_ASSERT(SLJIT_LOCALS_OFFSET == 0);
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	/* Including the return address saved by the call instruction. */
+ 	saved_regs_size = GET_SAVED_REGISTERS_SIZE(scratches, saveds - SLJIT_KEPT_SAVEDS_COUNT(options), 1);
+@@ -680,13 +680,13 @@
+ 	sljit_uw size;
+ 	sljit_s32 local_size, i, tmp;
+ 	sljit_u8 *inst;
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	sljit_s32 saved_float_regs_offset;
+ 	sljit_s32 fscratches = compiler->fscratches;
+ 	sljit_s32 fsaveds = compiler->fsaveds;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 	saved_float_regs_offset = GET_SAVED_FLOAT_REGISTERS_SIZE(fscratches, fsaveds, sse2_reg);
+ 
+ 	if (saved_float_regs_offset > 0) {
+@@ -706,7 +706,7 @@
+ 
+ 		compiler->mode32 = 0;
+ 	}
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 
+ 	local_size = compiler->local_size;
+ 
+@@ -783,7 +783,7 @@
+ /*  Call / return instructions                                           */
+ /* --------------------------------------------------------------------- */
+ 
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ 
+ static sljit_s32 call_with_args(struct sljit_compiler *compiler, sljit_s32 arg_types, sljit_s32 *src_ptr)
+ {
+--- a/deps/sljit/sljit_src/sljitNativeX86_common.c
++++ b/deps/sljit/sljit_src/sljitNativeX86_common.c
+@@ -88,7 +88,7 @@
+ /* Note: r12 & 0x7 == 0b100, which decoded as SIB byte present
+    Note: avoid to use r12 and r13 for memory addressing
+    therefore r12 is better to be a higher saved register. */
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ /* Args: rdi(=7), rsi(=6), rdx(=2), rcx(=1), r8, r9. Scratches: rax(=0), r10, r11 */
+ static const sljit_u8 reg_map[SLJIT_NUMBER_OF_REGISTERS + 4] = {
+ 	0, 0, 6, 7, 1, 8, 11, 10, 12, 5, 13, 14, 15, 3, 4, 2, 9
+@@ -123,7 +123,7 @@
+ #define REX_B		0x41
+ #define REX		0x40
+ 
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ #define HALFWORD_MAX 0x7fffffffl
+ #define HALFWORD_MIN -0x80000000l
+ #else
+@@ -1439,7 +1439,7 @@
+ 	case SLJIT_DIV_UW:
+ 	case SLJIT_DIV_SW:
+ #if (defined SLJIT_CONFIG_X86_64 && SLJIT_CONFIG_X86_64)
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 		SLJIT_ASSERT(
+ 			reg_map[SLJIT_R0] == 0
+ 			&& reg_map[SLJIT_R1] == 2
+@@ -1456,7 +1456,7 @@
+ 
+ 		op = GET_OPCODE(op);
+ 		if ((op | 0x2) == SLJIT_DIV_UW) {
+-#if (defined SLJIT_CONFIG_X86_32 && SLJIT_CONFIG_X86_32) || defined(_WIN64)
++#if (defined SLJIT_CONFIG_X86_32 && SLJIT_CONFIG_X86_32) || defined(SLJIT_X64_MS_ABI)
+ 			EMIT_MOV(compiler, TMP_REG1, 0, SLJIT_R1, 0);
+ 			inst = emit_x86_instruction(compiler, 1, SLJIT_R1, 0, SLJIT_R1, 0);
+ #else
+@@ -1467,7 +1467,7 @@
+ 		}
+ 
+ 		if ((op | 0x2) == SLJIT_DIV_SW) {
+-#if (defined SLJIT_CONFIG_X86_32 && SLJIT_CONFIG_X86_32) || defined(_WIN64)
++#if (defined SLJIT_CONFIG_X86_32 && SLJIT_CONFIG_X86_32) || defined(SLJIT_X64_MS_ABI)
+ 			EMIT_MOV(compiler, TMP_REG1, 0, SLJIT_R1, 0);
+ #endif
+ 
+@@ -1492,27 +1492,27 @@
+ 		inst[0] = GROUP_F7;
+ 		inst[1] = MOD_REG | ((op >= SLJIT_DIVMOD_UW) ? reg_map[TMP_REG1] : reg_map[SLJIT_R1]);
+ #else /* !SLJIT_CONFIG_X86_32 */
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 		size = (!compiler->mode32 || op >= SLJIT_DIVMOD_UW) ? 3 : 2;
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ 		size = (!compiler->mode32) ? 3 : 2;
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ 		inst = (sljit_u8*)ensure_buf(compiler, 1 + size);
+ 		FAIL_IF(!inst);
+ 		INC_SIZE(size);
+-#ifdef _WIN64
++#ifdef SLJIT_X64_MS_ABI
+ 		if (!compiler->mode32)
+ 			*inst++ = REX_W | ((op >= SLJIT_DIVMOD_UW) ? REX_B : 0);
+ 		else if (op >= SLJIT_DIVMOD_UW)
+ 			*inst++ = REX_B;
+ 		inst[0] = GROUP_F7;
+ 		inst[1] = MOD_REG | ((op >= SLJIT_DIVMOD_UW) ? reg_lmap[TMP_REG1] : reg_lmap[SLJIT_R1]);
+-#else /* !_WIN64 */
++#else /* !SLJIT_X64_MS_ABI */
+ 		if (!compiler->mode32)
+ 			*inst++ = REX_W;
+ 		inst[0] = GROUP_F7;
+ 		inst[1] = MOD_REG | reg_map[SLJIT_R1];
+-#endif /* _WIN64 */
++#endif /* SLJIT_X64_MS_ABI */
+ #endif /* SLJIT_CONFIG_X86_32 */
+ 		switch (op) {
+ 		case SLJIT_LMUL_UW:
+@@ -1530,7 +1530,7 @@
+ 			inst[1] |= IDIV;
+ 			break;
+ 		}
+-#if (defined SLJIT_CONFIG_X86_64 && SLJIT_CONFIG_X86_64) && !defined(_WIN64)
++#if (defined SLJIT_CONFIG_X86_64 && SLJIT_CONFIG_X86_64) && !defined(SLJIT_X64_MS_ABI)
+ 		if (op <= SLJIT_DIVMOD_SW)
+ 			EMIT_MOV(compiler, SLJIT_R1, 0, TMP_REG1, 0);
+ #else
+--- a/deps/sljit/sljit_src/sljitUtils.c
++++ b/deps/sljit/sljit_src/sljitUtils.c
+@@ -71,7 +71,7 @@
+ 	&& !((defined SLJIT_PROT_EXECUTABLE_ALLOCATOR && SLJIT_PROT_EXECUTABLE_ALLOCATOR) \
+ 	|| (defined SLJIT_WX_EXECUTABLE_ALLOCATOR && SLJIT_WX_EXECUTABLE_ALLOCATOR)))
+ 
+-#ifndef _WIN32
++#if !(defined _WIN32) && !(defined __DOS64__)
+ /* Provides mmap function. */
+ #include <sys/types.h>
+ #include <sys/mman.h>
+@@ -123,7 +123,7 @@
+ #endif /* SLJIT_SINGLE_THREADED */
+ #undef SLJIT_CLOEXEC
+ #endif /* !MAP_ANON */
+-#endif /* !_WIN32 */
++#endif /* !_WIN32 && !__DOS64__ */
+ #endif /* open_dev_zero */
+ 
+ #if (defined SLJIT_UTIL_STACK && SLJIT_UTIL_STACK) \
+@@ -141,6 +141,12 @@
+ 	return sljit_page_align;
+ }
+ 
++#elif defined(__DOS64__)
++
++static SLJIT_INLINE sljit_up get_page_alignment(void) {
++	return 4096 - 1;
++}
++
+ #else
+ 
+ #include <unistd.h>
+--- a/src/pcre2_jit_compile.c
++++ b/src/pcre2_jit_compile.c
+@@ -57,6 +57,14 @@
+ #define SLJIT_CONFIG_STATIC 1
+ #define SLJIT_VERBOSE       0
+ 
++/* DOS64's threads are cooperative, and none runs in the middle of the
++allocator. Its memory is there from when it is asked for, not from when it is
++touched, so that a stack is an ordinary block. */
++#if defined __DOS64__
++#define SLJIT_SINGLE_THREADED              1
++#define SLJIT_UTIL_SIMPLE_STACK_ALLOCATION 1
++#endif
++
+ #ifdef PCRE2_DEBUG
+ #define SLJIT_DEBUG 1
+ #else
+--- a/src/pcre2_jit_simd_inc.h
++++ b/src/pcre2_jit_simd_inc.h
+@@ -57,7 +57,7 @@
+    register of its own, which needs more of them than the Win64 ABI leaves as
+    scratch registers, so it is limited to the other x86-64 ABIs, as the
+    character pair scan further down is. */
+-#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64 && !(defined _WIN64)
++#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64 && !(defined SLJIT_X64_MS_ABI)
+ 
+ /* Largest number of ranges a start bitmap may be split into before the
+    vectorized scans give up on it. */
+@@ -119,7 +119,7 @@
+   return (covered <= max_covered) ? count : 0;
+ }
+ 
+-#endif /* SLJIT_CONFIG_X86_64 && !_WIN64 */
++#endif /* SLJIT_CONFIG_X86_64 && !SLJIT_X64_MS_ABI */
+ 
+ #if (defined SLJIT_CONFIG_X86 && SLJIT_CONFIG_X86)
+ static SLJIT_INLINE sljit_s32
+@@ -474,7 +474,7 @@
+ #endif
+ }
+ 
+-#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64 && !(defined _WIN64)
++#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64 && !(defined SLJIT_X64_MS_ABI)
+ 
+ #define JIT_HAS_FAST_FORWARD_START_BITS_SIMD 1
+ 
+@@ -739,7 +739,7 @@
+   return TRUE;
+ }
+ 
+-#endif /* SLJIT_CONFIG_X86_64 && !_WIN64 */
++#endif /* SLJIT_CONFIG_X86_64 && !SLJIT_X64_MS_ABI */
+ 
+ /* The AVX2 code path is currently disabled.
+ #define JIT_HAS_FAST_REQUESTED_CHAR_SIMD (sljit_has_cpu_feature(SLJIT_HAS_SIMD))
+@@ -862,7 +862,7 @@
+   return not_found;
+ }
+ 
+-#ifndef _WIN64
++#ifndef SLJIT_X64_MS_ABI
+ 
+ /* The AVX2 code path is currently disabled.
+ #define JIT_HAS_FAST_FORWARD_CHAR_PAIR_SIMD (sljit_has_cpu_feature(SLJIT_HAS_SIMD))
+@@ -1153,7 +1153,7 @@
+     OP1(SLJIT_MOV, STR_END, 0, TMP3, 0);
+ }
+ 
+-#endif /* !_WIN64 */
++#endif /* !SLJIT_X64_MS_ABI */
+ 
+ #undef SIMD_COMPARE_TYPE_INDEX
+ 

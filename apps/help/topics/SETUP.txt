@@ -74,6 +74,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   BROTLI         Brotli's libraries for the SDK, in \DEV.
   LIBARCHIVE     libarchive, the SDK's library for archives of many formats,
                  in \DEV. It needs LIBBZ2, LIBLZMA and LIBLZ4.
+  PCRE2          PCRE2's libraries for regular expressions, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.
                  It needs LIBBZ2 and LIBLZMA.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.

@@ -299,8 +299,10 @@ Brotli's libraries, for the compression the web uses, in `\DEV`.
 libarchive::
 A library that reads and writes archives of many formats, such as tar, ZIP and 7z, in `\DEV`. It needs libbz2,
 liblzma and liblz4.
+PCRE2::
+PCRE2's libraries, for regular expressions, in `\DEV`.
 minizip-ng::
-Another, which reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
+A library that reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,

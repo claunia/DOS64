@@ -2,7 +2,7 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE and MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2 and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -30,14 +30,19 @@ What it expects:
    its names, data, dates and attributes; an mtree specification reads its files from the disk, a hole is zeros, what is
    damaged, not there or has another password is refused, and no temporary file stays. The host's 7-Zip and bsdtar, when
    they are there, read the archives too.
+   `\TESTS\PCRETEST` says `pcretest: ok`: PCRE2's 8-bit and 32-bit libraries match, replace, convert and refuse as their
+   manual says, interpreted and compiled; the compiled code keeps its callers' registers, works on a stack of its own
+   and gives its memory back. `\TESTS\PCREJIT`, PCRE2's own test of its compiler, passes its regression tests, and those
+   with invalid UTF-8 and UTF-32.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
    Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries
    it needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`,
    LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`,
-   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, and ARCTEST, with `-larchive` and
-   the libraries it needs, and `find_package(LibArchive CONFIG)`.
+   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, ARCTEST, with `-larchive` and
+   the libraries it needs, and `find_package(LibArchive CONFIG)`, and PCRETEST, with `-lpcre2-8 -lpcre2-32` and
+   `find_package(PCRE2 CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of

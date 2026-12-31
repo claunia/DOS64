@@ -15790,3 +15790,21 @@ package.
   and the end of a file longer than the buffer was, when the writer went back for the file's header. CMake's copy, which
   makes no such archives, is left as it is.
 - **Its programs are not built**, bsdtar and the others, nor its manual pages, which are for `man`, installed.
+
+### D543: PCRE2 is in the SDK with its just-in-time compiler, and without `regcomp()`
+
+2026-12-31. PCRE2 10.50 is the package `PCRE2`, another of the SDK's optional libraries (D533): `libpcre2-8`, for UTF-8
+as DOS64's text is, and `libpcre2-32`, for `wchar_t`, which has 32 bits. The 16-bit library is not built: nothing of
+DOS64's has strings of 16 bits. The library needs only ISO C.
+
+- **Its just-in-time compiler**, sljit, is on. Its code has the calling convention it already makes for Windows, which
+  is DOS64's (D002): DOS64's patch gives that a name, where sljit asked for `_WIN64`. Memory for the code is
+  `dos64_allocate()`'s with `DOS64_MEMORY_EXECUTE`, writable too, and goes back to DOS64 when no pattern uses it.
+- **No locks**, as DOS64's threads are cooperative and none runs in the middle of the allocator.
+- **A stack for matching**, `pcre2_jit_stack_create()`'s, takes its largest size at once: DOS64 gives memory when it is
+  asked for, not when it is touched, so there is nothing to grow into.
+- **`libpcre2-posix` is left out**: it is POSIX's `regcomp()` and `regexec()`, which the SDK does not have (D109, D111).
+  A port calls PCRE2's own functions.
+- **A line ends in LF** unless the program or the pattern says otherwise, as in PCRE2's own builds, so that a port's
+  patterns mean the same. A program that matches DOS's text files asks for `PCRE2_NEWLINE_ANYCRLF`.
+- **Its test is run**: `PCREJIT.EXE` is PCRE2's own, which compares the compiler's results with the interpreter's.

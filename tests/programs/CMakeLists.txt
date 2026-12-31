@@ -162,6 +162,12 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(arctest "${PROJECT_SOURCE_DIR}/tests/sdk/arctest" ARCTEST.EXE LIBRARIES LIBARCHIVE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/arctest/ARCTEST.EXE" DESTINATION TESTS/ARCTEST.EXE
                      DEPENDS sdk-program-arctest)
+    dos64_add_sdk_program(pcretest "${PROJECT_SOURCE_DIR}/tests/sdk/pcretest" PCRETEST.EXE PCREJIT.EXE
+                          LIBRARIES PCRE2)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pcretest/PCRETEST.EXE" DESTINATION TESTS/PCRETEST.EXE
+                     DEPENDS sdk-program-pcretest)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pcretest/PCREJIT.EXE" DESTINATION TESTS/PCREJIT.EXE
+                     DEPENDS sdk-program-pcretest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

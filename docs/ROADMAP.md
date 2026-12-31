@@ -3711,8 +3711,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libarchive (BSD-2-Clause) in the sysroot, after its backlog task took CMake's copy off its POSIX layer, built
       with zlib, bzip2, liblzma, LZ4 and Zstandard, and mbedTLS for its encryption and checksums: tar, cpio, ZIP, 7z,
       ISO 9660 and the rest for any program (D542)
-- [ ] PCRE2 (BSD-3-Clause), 8-bit and 32-bit, without its JIT at first: the regular expressions ports need, as DOS64
-      has no `regcomp()`; the JIT after, on executable memory DOS64 gives
+- [x] PCRE2 (BSD-3-Clause), 8-bit and 32-bit, with its just-in-time compiler on the executable memory DOS64 gives: the
+      regular expressions ports need, as DOS64 has no `regcomp()` (D543)
 - [ ] Expat (MIT) and libxml2 (MIT), libxml2 without its HTTP and FTP clients and with its I/O on DOS64's files;
       libarchive built with one of them for xar archives, whose writer's temporary file then goes on DOS64's API
 - [ ] cJSON (MIT) for JSON, and inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings
