@@ -63,7 +63,7 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 
 |MINIZIP
 |`\DEV`
-|minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2.
+|minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.
 
 |DOCS
 |`\DOS64\DOCS`

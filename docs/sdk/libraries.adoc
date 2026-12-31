@@ -146,16 +146,16 @@ a program reads and writes the files itself.
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]
-Package:: MINIZIP, which needs LIBBZ2
+Package:: MINIZIP, which needs LIBBZ2 and LIBLZMA
 Version:: 4.2.2
 Licence:: the zlib licence
 Headers:: `<mz_zip_rw.h>`, `<mz_zip.h>`, `<mz_strm.h>` and the others, and `<zip.h>` and `<unzip.h>`, zlib's old
 minizip API; all are in `INCLUDE\minizip`, which the compiler is told of with `-I`.
-Linking:: `-lminizip -lbz2 -lzstd -lmbedcrypto -lz`; in CMake, `find_package(minizip)` and its `MINIZIP::minizip`
+Linking:: `-lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz`; in CMake, `find_package(minizip)` and its `MINIZIP::minizip`
 target, or pkg-config's `minizip`, which give the headers' directory too.
 Manual:: https://github.com/zlib-ng/minizip-ng/tree/develop/doc
-On DOS64:: It reads and writes ZIP archives, with ZIP64's sizes, stored or compressed by Deflate, bzip2
-and Zstandard, and encrypted with WinZip's AES or PKZIP's old encryption, which is weak. LZMA, XZ and PPMd are not built in, nor
+On DOS64:: It reads and writes ZIP archives, with ZIP64's sizes, stored or compressed by Deflate, bzip2, LZMA,
+XZ and Zstandard, and encrypted with WinZip's AES or PKZIP's old encryption, which is weak. PPMd is not built in, nor
 are symbolic links, which DOS64 does not have. Archives say that they were made on DOS: they keep files' attributes and
 dates as DOS64 has them, and names in UTF-8, with `/` between directories. `mz_zip_reader_set_encoding` converts the
 names of older archives from code page 437, and from no other. Its random numbers come from `RANDOM$`.

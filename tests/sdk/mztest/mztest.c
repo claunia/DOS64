@@ -280,6 +280,7 @@ int main(int argc, char **argv)
     } archives[] = {
         {"STORE", MZ_COMPRESS_METHOD_STORE, NULL, 0},      {"DEFLATE", MZ_COMPRESS_METHOD_DEFLATE, NULL, 0},
         {"BZIP2", MZ_COMPRESS_METHOD_BZIP2, NULL, 0},      {"ZSTD", MZ_COMPRESS_METHOD_ZSTD, NULL, 0},
+        {"LZMA", MZ_COMPRESS_METHOD_LZMA, NULL, 0},        {"XZ", MZ_COMPRESS_METHOD_XZ, NULL, 0},
         {"PKCRYPT", MZ_COMPRESS_METHOD_DEFLATE, "dos", 0}, {"AES", MZ_COMPRESS_METHOD_DEFLATE, "dos", 1},
     };
     unsigned random = 1;

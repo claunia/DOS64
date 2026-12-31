@@ -76,7 +76,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
-    'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -lzstd -lmbedcrypto -lz >& AUX' \
+    'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
     'CD MZ' '..\MZ > AUX' 'CD ..' 'CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
@@ -200,7 +200,7 @@ if command -v 7z >/dev/null; then
     mkdir "$state/$name-zips"
     mcopy -s -n -Q -i "$boot@@1M" ::/BZ/MZTEST.DIR "$state/$name-zips" || true
 
-    for zip in STORE DEFLATE BZIP2 PKCRYPT AES OLD; do
+    for zip in STORE DEFLATE BZIP2 LZMA XZ PKCRYPT AES OLD; do
         expect "7-Zip reads $zip.ZIP" 7z t -pdos "$state/$name-zips/MZTEST.DIR/$zip.ZIP" -bso0 -bse0
     done
 

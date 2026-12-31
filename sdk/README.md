@@ -100,8 +100,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **Optional libraries:** each is in a package of its own on DOS64, which puts it in `\DEV` and needs the SDK, which
   needs none of them (D533); this archive has them all. libbz2 1.0.8, in `LIBBZ2`: link `bz2`. zlib-ng
   2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`. liblzma 5.8.5, without
-  threads, in `LIBLZMA` (D537): link `lzma`. minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2`
-  (D536): link `minizip bz2 zstd mbedcrypto z`.
+  threads, in `LIBLZMA` (D537): link `lzma`. minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and
+  `LIBLZMA` (D536): link `minizip bz2 lzma zstd mbedcrypto z`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly
