@@ -88,16 +88,18 @@ indexterm:[Font menu]
 |===
 |Command |Key |What it does
 
-|`Font...` | |Opens the Font dialog to choose the document's typeface from the installed fonts
-|`Size 10` … `Size 24` | |Sets the selection's type size, in pixels; without a selection, the whole document's default
-|`Normal` | |Clears the selection's type attributes
-|`Bold` |kbd:[Shift+F7] |Toggles bold on the selection
-|`Italic` |kbd:[Shift+F10] |Toggles italic on the selection
-|`Underline` |kbd:[Shift+F9] |Toggles underline on the selection
+|`Font...` | |Chooses the typeface for the selected characters or for characters typed next at the caret
+|`Size 10` … `Size 24` | |Sets the type size, in pixels, on the selection or on subsequent caret typing
+|`Normal` | |Restores the document's default typeface, size and attributes on the selection or at the caret
+|`Bold` |kbd:[Shift+F7] |Toggles bold on the selection or on subsequent caret typing
+|`Italic` |kbd:[Shift+F10] |Toggles italic on the selection or on subsequent caret typing
+|`Underline` |kbd:[Shift+F9] |Toggles underline on the selection or on subsequent caret typing
 |===
 
-The attribute commands are greyed while there is no selection. The size commands tick the
-selection's size when it is uniform, and the document's default size otherwise.
+The commands stay enabled without a selection. A caret choice changes no existing text and does not
+mark the document modified until you type. The size commands tick the selection's size when it is
+uniform, and the caret's pending size otherwise. The Font dialog preselects the caret's family or a
+uniform selection's family, and none when the selection mixes families.
 
 [[menus-page]]
 === The Page Menu

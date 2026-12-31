@@ -30,8 +30,9 @@ program, asking first when there are unsaved changes.
 The window has four parts:
 
 The text area::
-Where your text appears, in the document's typeface and size, wrapped at the current width. The
-cursor — a vertical bar — marks where the next character goes.
+Where your text appears, with each character's own typeface, size and attributes, wrapped at the
+current width. The cursor — a vertical bar — marks where the next character goes and follows the
+pending style's size and baseline.
 
 The ruler::
 A graduated strip above the text area, hidden until you ask for it (`Show Ruler`, `Page` menu). It
@@ -73,8 +74,10 @@ indexterm:[typing]
 indexterm:[overwrite mode]
 indexterm:[insert mode]
 
-Type on the keyboard and the characters appear at the cursor. kbd:[Enter] ends the paragraph and
-starts a new one; kbd:[Tab] moves to the next tab stop.
+Type on the keyboard and the characters appear at the cursor in its current style. The Font menu's
+commands choose that style for subsequent typing when no text is selected; moving the cursor adopts
+the style at its new position. kbd:[Enter] ends the paragraph and starts a new one; kbd:[Tab] moves
+to the next tab stop with spaces in the pending style. See <<editing-type>>.
 
 By default the program is in _overwrite mode_: each character you type replaces the one under the
 cursor, as a typewriter does. `Turn Insert Mode On` in the `Page` menu switches to _insert mode_,

@@ -2907,7 +2907,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
         - [x] The versioned SWD typeface marker, unified style rewrite and styled insertion that
               restores the following text's style, with native tests (D529)
         - [x] Mixed-family metrics, wrapping, baseline layout and drawing, native and VM tested (D530)
-        - [ ] The Font, Size and attribute selection/caret commands, menu state and document reset
+        - [x] The Font, Size and attribute selection/caret commands, menu state and document reset (D531)
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

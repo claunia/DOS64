@@ -90,8 +90,8 @@ on it. They are greyed until there is one.
 . For `Move` and `Copy`, click the spot where the text should go. The status line hints
   `Move: click the destination` or `Copy: click the destination` while you do.
 
-kbd:[Esc] clears the selection without changing anything. The type attribute commands of the next
-section also act on the selection.
+kbd:[Esc] clears the selection without changing anything. The type commands of the next section act
+on the selection, or on subsequent typing when there is none.
 
 [[editing-type]]
 === The Type's Style and Size
@@ -102,24 +102,28 @@ indexterm:[Underline]
 indexterm:[type size]
 indexterm:[typeface]
 
-The `Font` menu chooses the typeface with `Font...`, sets the type size — `Size 10`, `Size 12`,
-`Size 14`, `Size 16`, `Size 20` and `Size 24`, in pixels — and the selection's style:
+The `Font` menu chooses each character's typeface, size and attributes. With a selection, `Font...`,
+the size commands — `Size 10`, `Size 12`, `Size 14`, `Size 16`, `Size 20` and `Size 24`, in pixels —
+and the attribute commands format only the selected characters. Without a selection, the same
+commands choose the style for the characters you type next at the caret; they change no existing
+text and do not mark the document modified until you type.
 
 `Font...` opens the Font dialog, which lists the TrueType and OpenType fonts installed in
 Sapphire's `\DOS64\SAPPHIRE\FONTS` directory by their family and style — Arimo and Tinos in
-their regular, bold, italic and bold italic faces. Choosing a line and OK sets the document's
-typeface; the text re-wraps in it at once, and the name is saved in the document's file, so the
-document opens in its typeface on another machine that has the font.
+their regular, bold, italic and bold italic faces. It preselects the caret's family or a uniform
+selection's family, and none when the selection mixes families. Choosing a line and OK applies that
+family to the selection or to subsequent typing. The text re-wraps at once when a selection changes.
 
 `Bold` (kbd:[Shift+F7]), `Italic` (kbd:[Shift+F10]) and `Underline` (kbd:[Shift+F9]) toggle their
-attribute on the selected text; `Normal` clears all three. They are greyed without a selection, and
-toggle: picking `Bold` on text already bold turns it back to normal.
+attribute on the selection or on subsequent caret typing: picking `Bold` when the current style is
+already bold turns it off. `Normal` restores the document's default typeface, size and all three
+attributes, both on a selection and on subsequent caret typing.
 
-The size commands work like the style commands: with a selection they set the selected text's size,
-as a character style of its own, and the lines grow to hold their tallest words with every word
-sitting on the same baseline; without a selection they set the whole document's default size, and
-the text re-wraps at once. The menu ticks the selection's size when it is uniform, and the
-document's default otherwise. Text already carrying its own size keeps it when the default changes.
+Consecutive typed characters keep the caret's chosen style, and typing in the middle of a paragraph
+does not change the style of the text that follows it. Moving the caret adopts the style at its new
+position instead. The size menu ticks a uniform selection's size or the caret's pending size. Lines
+grow to hold their tallest characters, with every span sitting on the same baseline. kbd:[Enter]
+remains a plain paragraph separator; kbd:[Tab] inserts spaces in the caret's pending style.
 
 [[editing-search]]
 === Searching
@@ -151,8 +155,9 @@ indexterm:[embedded characters]
 `Ctrl+F3` switches the _symbols mode_, which shows the document's embedded characters — the
 attribute markers, the tabs and the picture anchors — as visible symbols in a fixed grid, where the
 proportional type hides them. The status line shows the note `* Embedded characters showing & text
-selection disabled`: while the symbols show, selections and the search commands are off. Press
-kbd:[Ctrl+F3] again to return to the normal view.
+selection disabled`: while the symbols show, selections, the search commands and the Font menu's
+style commands are off, and typing edits the raw bytes. Press kbd:[Ctrl+F3] again to return to the
+normal view.
 
 The symbols mode is a byte view of the document's UTF-8 payloads, not the original's toggle glyphs;
 see <<differences>>.

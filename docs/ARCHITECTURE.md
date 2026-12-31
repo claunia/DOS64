@@ -15556,3 +15556,38 @@ fourteen native tests and sdk-program-write pass. A DOS64 VM opened a version-2 
 Tinos and Arimo adjacent on one line: the Tinos A drew with serifs and the Arimo B without, on the
 same baseline, with no marker payload visible, and twenty Right keys crossed every variable-length
 cluster without a fault. The selection/caret command paths remain the separate pending item.
+
+### D531: Sapphire Write formats the selection or the caret, one character at a time
+
+2026-12-31. `Font...`, the size commands, Bold, Italic and Underline format only the selected
+characters when a selection exists. Without one they stay enabled and set the caret's pending style
+for subsequent ordinary typing and Tab, changing no existing bytes and not marking the document
+modified until typing. Normal resets typeface, size and every attribute to the document defaults in
+either mode. Moving the caret adopts the style at its new position; contiguous typing keeps the
+pending style, and mid-paragraph insertion restores the following text's style. Enter, Insert Text,
+pictures, Move/Copy, Replace and symbols-mode byte editing remain raw insertion paths.
+
+The FONT chunk remains the default for unmarked text, not a target of the Font menu. New and
+imported documents reset to ARIMO.TTF at 12 pixels, a missing FONT chunk defaults to the same size,
+and an empty family takes the ARIMO fallback instead of leaking the previous document's family.
+Open, New and Abandon drop pending caret state; Abandon does so even when only the caret changed.
+The cursor metrics, size ticks and Font dialog preselection use the same caret style or a uniform
+selection family, with no family preselected for a mixed selection.
+
+`wt_doc.edit_gen` advances on every actual text mutation, including same-length rewrites, so the
+caret cache cannot retain a stale style when buffer, length and cursor stay unchanged. Selection
+commands and Replace Next/All set `doc_modified` only when that generation advances. The attribute,
+size and unified rewrites compare their replacement bytes, recognize fields already restored by
+following markers, and put a needed absorbed marker run back unchanged instead of reordering it.
+Restoration is emitted only for a following character in the same paragraph. A semantic no-op thus
+stays byte-identical, while real formatting changes keep their following text's complete style.
+
+Fifteen focused native tests pass, including same-length Size 12 to 14, byte-identical Replace and
+Normal, default A before styled B, and same-size B before size-20 C; three independent review passes
+found no remaining defect in the final restoration paths. `sdk-program-write` and `manual_write`
+build. The final VM proof saved STALE3 with both A and B at size 14, CARET3 with A and B in Tinos 20
+with all three attributes and X at the defaults, and reopened it with the same rendering; SELECT3
+changed only B and C to Tinos 14 bold. Normal on the already-default A before those styled characters
+let New proceed without a prompt, and opening TINOSDEF then EMPTYFONT and choosing File > Save wrote
+ARIMO.TTF 12 in the FONT chunk. The parent Write roadmap item remains unticked for the user's own
+verification.

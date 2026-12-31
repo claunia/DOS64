@@ -434,7 +434,7 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
     for(i = 0; i < info->tab_count; i++) info->tabs[i] = (fmt.tab_cols[i] - 1) * 10;
 
     snprintf(info->font_name, sizeof(info->font_name), "ARIMO.TTF");
-    info->font_size = 16;
+    info->font_size = 12;
 
     p = 8;
 

@@ -208,8 +208,8 @@ static const wt_item_def search_items[] = {
     {WT_STR_MENU_GOTO, WT_CMD_GOTO, 0, WT_KEY_CTRL_F7},
 };
 
-/* The Font menu: the typeface first (D526), then the document's size, then the selection's
- * attributes, which are greyed without one, as the original's. */
+/* The Font menu: the typeface first (D526), then the size, then Normal and the attributes. With a
+ * selection they format its characters; without one they set the caret's style for typing (D531). */
 static const wt_item_def font_items[] = {
     {WT_STR_MENU_FONT_PICK, WT_CMD_FONT_PICK, 0, 0},
     {0, 0, 0, 0},
@@ -220,10 +220,10 @@ static const wt_item_def font_items[] = {
     {WT_STR_MENU_SIZE_20, WT_CMD_SIZE_20, 0, 0},
     {WT_STR_MENU_SIZE_24, WT_CMD_SIZE_24, 0, 0},
     {0, 0, 0, 0},
-    {WT_STR_MENU_NORMAL, WT_CMD_NORMAL, SAP_OBJ_STATE_DISABLED, 0},
-    {WT_STR_MENU_BOLD, WT_CMD_BOLD, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F7},
-    {WT_STR_MENU_ITALIC, WT_CMD_ITALIC, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F10},
-    {WT_STR_MENU_UNDERLINE, WT_CMD_UNDERLINE, SAP_OBJ_STATE_DISABLED, WT_KEY_SHIFT_F9},
+    {WT_STR_MENU_NORMAL, WT_CMD_NORMAL, 0, 0},
+    {WT_STR_MENU_BOLD, WT_CMD_BOLD, 0, WT_KEY_SHIFT_F7},
+    {WT_STR_MENU_ITALIC, WT_CMD_ITALIC, 0, WT_KEY_SHIFT_F10},
+    {WT_STR_MENU_UNDERLINE, WT_CMD_UNDERLINE, 0, WT_KEY_SHIFT_F9},
 };
 
 /* The Page menu's first four items name the opposite of the current state, as the original's do:
@@ -270,7 +270,7 @@ static int         menu_used;
 static sap_object  menu_root;
 static sap_object *graphics_item, *autoreformat_item, *insert_mode_item, *ruler_item;
 static sap_object *move_item, *copy_item, *delete_item;
-static sap_object *normal_item, *bold_item, *italic_item, *underline_item;
+static sap_object *normal_item, *bold_item, *italic_item, *underline_item, *font_pick_item;
 static sap_object *find_next_item, *replace_next_item;
 
 /* The Font menu's size items: the command each answers, the size it sets and its item, ticked when
@@ -357,6 +357,7 @@ static void build_menu(sap_handle *h)
                     case WT_CMD_BOLD:          bold_item          = o; break;
                     case WT_CMD_ITALIC:        italic_item        = o; break;
                     case WT_CMD_UNDERLINE:     underline_item     = o; break;
+                    case WT_CMD_FONT_PICK:     font_pick_item     = o; break;
                     case WT_CMD_FIND_NEXT:     find_next_item     = o; break;
                     case WT_CMD_REPLACE_NEXT:  replace_next_item  = o; break;
                     case WT_CMD_SIZE_10: case WT_CMD_SIZE_12: case WT_CMD_SIZE_14:
@@ -455,6 +456,60 @@ static int font_cache_n, font_cache_next;
  * the document was never saved. */
 static uint32_t doc_created;
 static bool     doc_modified; /* unsaved changes since the last save (D519) */
+
+/* The caret's pending character style (D531). Zero size and font length mean the document's FONT
+ * chunk defaults. An explicit caret command changes none of the document bytes, so the cursor and
+ * edit generation identify when the state must instead be resolved again from the text. */
+static unsigned     caret_attr;
+static unsigned     caret_size;
+static char         caret_font[WT_FONT_NAME_MAX + 1];
+static size_t       caret_font_len;
+static size_t       caret_cursor;
+static const uint8_t *caret_buf;
+static size_t       caret_len;
+static unsigned long caret_gen;
+static bool         caret_valid;
+
+/** Resolves the pending style from the text whenever the caret or document changed. A caret-only
+ *  command leaves all three identifiers unchanged, preserving its explicit override. */
+static void sync_caret_style(void)
+{
+    const char *font = NULL;
+
+    if(caret_valid && caret_cursor == doc.cursor && caret_gen == doc.edit_gen &&
+       caret_buf == doc.buf && caret_len == doc.len) return;
+
+    caret_attr = wt_attr_state_at(&doc, doc.cursor);
+    caret_size = wt_size_at(&doc, doc.cursor);
+    caret_font_len = wt_font_at(&doc, doc.cursor, &font);
+
+    if(caret_font_len > WT_FONT_NAME_MAX) caret_font_len = WT_FONT_NAME_MAX;
+    if(caret_font_len) memcpy(caret_font, font, caret_font_len);
+    caret_font[caret_font_len] = 0;
+
+    caret_cursor = doc.cursor;
+    caret_buf    = doc.buf;
+    caret_len    = doc.len;
+    caret_gen    = doc.edit_gen;
+    caret_valid  = true;
+}
+
+/** Records an explicit caret-only override so the next synchronization does not replace it. */
+static void caret_override_mark(void)
+{
+    caret_cursor = doc.cursor;
+    caret_buf    = doc.buf;
+    caret_len    = doc.len;
+    caret_gen    = doc.edit_gen;
+    caret_valid  = true;
+}
+
+/** Drops a pending override when another document replaces the current one. */
+static void caret_reset(void)
+{
+    caret_valid = false;
+    sync_caret_style();
+}
 
 /* The search (D507): the term the last Find remembered, for Find Next; the Find dialog's field and
  * object pool; and the menu item Find Next greys until a term exists. */
@@ -1143,6 +1198,13 @@ static void draw_text_line(sap_handle *h, int idx, const sap_theme *theme)
         const char *cfont = NULL;
         size_t      cfont_len = doc.symbols ? 0 : wt_font_at(&doc, doc.cursor, &cfont);
 
+        if(!doc.symbols && caret_valid && caret_cursor == doc.cursor)
+        {
+            csz       = caret_size;
+            cfont     = caret_font;
+            cfont_len = caret_font_len;
+        }
+
         font_of_style(h, csz, cfont, cfont_len, &m);
 
         /* The cursor bar follows the size at its position, baseline-aligned as the text is. */
@@ -1390,6 +1452,7 @@ static void draw_doc(sap_handle *h)
 
     if(!doc_win) return;
 
+    sync_caret_style();
     ensure_layout(h);
 
     sap_draw_set_window(h, doc_win);
@@ -1576,17 +1639,21 @@ static void load_format(const char *doc_path)
     apply_format(&fmt);
 }
 
-/** The Font menu's commands and Edit's Move, Copy and Delete act on a selection, so the original
- *  dims them without one (its tutorial says so); they light up when there is one. Selection is
- *  disabled while the symbols show, as the original's status note has it. */
+/** Edit's Move, Copy and Delete act on a selection and dim without one. The Font menu's commands
+ *  stay enabled without a selection because they set the caret's pending style (D531). Selection
+ *  and style commands are disabled while the symbols show, as the original's status note has it. */
 static void sync_menu_states(void)
 {
     size_t s, e;
     bool   sel = !doc.symbols && wt_doc_selection(&doc, &s, &e);
-    sap_object *items[] = {move_item, copy_item, delete_item, normal_item, bold_item, italic_item, underline_item};
+    sap_object *edit_sel_items[] = {move_item, copy_item, delete_item};
+    sap_object *style_items[] = {font_pick_item, normal_item, bold_item, italic_item, underline_item};
 
-    for(unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
-        if(items[i]) items[i]->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+    for(unsigned i = 0; i < sizeof(edit_sel_items) / sizeof(edit_sel_items[0]); i++)
+        if(edit_sel_items[i]) edit_sel_items[i]->state = sel ? 0 : SAP_OBJ_STATE_DISABLED;
+
+    for(unsigned i = 0; i < sizeof(style_items) / sizeof(style_items[0]); i++)
+        if(style_items[i]) style_items[i]->state = doc.symbols ? SAP_OBJ_STATE_DISABLED : 0;
 
     /* Find Next repeats a search not made yet, so the original greys it until a term exists (D507). */
     if(find_next_item) find_next_item->state = find_term_valid && !doc.symbols ? 0 : SAP_OBJ_STATE_DISABLED;
@@ -1596,12 +1663,15 @@ static void sync_menu_states(void)
 }
 
 /** Ticks the Font menu's size item: the selection's size when the selection is uniform in it,
- *  the document's default when there is no selection, and no item when the selection mixes
- *  sizes (D524). */
+ *  the caret's pending size when there is no selection, and no item when the selection mixes
+ *  sizes (D524, D531). */
 static void sync_size_marks(void)
 {
-    int    tick = doc_size;
+    int    tick;
     size_t s, e;
+
+    sync_caret_style();
+    tick = caret_size ? (int)caret_size : doc_size;
 
     if(!doc.symbols && wt_doc_selection(&doc, &s, &e))
     {
@@ -1637,7 +1707,8 @@ static void sync_size_marks(void)
 
     for(unsigned i = 0; i < WT_ITEMS(size_defs); i++)
         if(size_defs[i].item)
-            size_defs[i].item->state = size_defs[i].size == tick ? SAP_OBJ_STATE_CHECKED : 0;
+            size_defs[i].item->state = doc.symbols ? SAP_OBJ_STATE_DISABLED :
+                                       size_defs[i].size == tick ? SAP_OBJ_STATE_CHECKED : 0;
 }
 
 /** Frees the per-size cache's fonts; called when the document's typeface changes (D526). */
@@ -1649,10 +1720,10 @@ static void font_cache_clear(sap_handle *h)
     font_cache_next = 0;
 }
 
-/** Sets the document's typeface (D526): the file name the FONT chunk carries, loaded at the
- *  document's size, with the per-size cache following it. An empty name is the default
- *  ARIMO.TTF; a name that does not load leaves the host's default font drawing, as a missing
- *  ARIMO.TTF does, and stays in the document so a later save keeps it. */
+/** Sets the document's default typeface (D526): the file name the FONT chunk carries, loaded at
+ *  the document's size, with the per-style cache following it. File loading and document reset use
+ *  this; the Font menu's selection/caret command does not (D531). An empty name is ARIMO.TTF; a
+ *  name that does not load leaves the host's default font drawing and stays in the document. */
 static void set_doc_font(sap_handle *h, const char *name)
 {
     snprintf(doc_font_name, sizeof(doc_font_name), "%s", name);
@@ -1675,7 +1746,8 @@ static void set_doc_font(sap_handle *h, const char *name)
     sync_scrollbar(h);
 }
 
-/** Sets the document's type size: reloads the font, remeasures and redraws. */
+/** Sets the FONT chunk's default type size on file load or document reset, reloading the default
+ *  font, remeasuring and redrawing. The Size menu's selection/caret command does not call this. */
 static void set_doc_size(sap_handle *h, int size)
 {
     doc_size = size;
@@ -1695,17 +1767,112 @@ static void set_doc_size(sap_handle *h, int size)
     sync_size_marks();
 }
 
-/** A Font menu Size item (D524): with a selection, the size is applied to the selected text as a
- *  character style like the attributes; without one, it sets the document's default as today. */
+/** Restores the defaults of a new or imported document; a loaded .SWD honors its own FONT chunk. */
+static void reset_doc_defaults(sap_handle *h)
+{
+    set_doc_font(h, "ARIMO.TTF");
+    set_doc_size(h, 12);
+    caret_reset();
+}
+
+/** Copies a marker's family or the document's default family into a NUL-terminated name. */
+static size_t effective_font_name(char out[256], const char *font, size_t font_len)
+{
+    if(font && font_len)
+    {
+        if(font_len > WT_FONT_NAME_MAX) font_len = WT_FONT_NAME_MAX;
+        memcpy(out, font, font_len);
+        out[font_len] = 0;
+        return font_len;
+    }
+
+    snprintf(out, 256, "%s", doc_font_name);
+    return strlen(out);
+}
+
+/** The family to preselect in the Font dialog: the caret's pending family, or the selection's
+ *  family when every character agrees. Zero means a mixed or empty selection, with no preselection. */
+static size_t current_style_font(char out[256])
+{
+    size_t      s, e, p;
+    const char *cur_font = NULL;
+    size_t      cur_font_len;
+    char        first[256];
+    size_t      first_len = 0;
+    bool        have_first = false;
+
+    sync_caret_style();
+
+    if(!wt_doc_selection(&doc, &s, &e))
+        return effective_font_name(out, caret_font_len ? caret_font : NULL, caret_font_len);
+
+    cur_font_len = wt_font_at(&doc, s, &cur_font);
+    p = s;
+
+    while(p < e)
+    {
+        uint8_t b = doc.buf[p];
+
+        if(b == 0)
+        {
+            cur_font     = NULL;
+            cur_font_len = 0;
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_FONT && p + 1 < e)
+        {
+            cur_font_len = wt_font_marker(doc.buf + p, e - p, &cur_font);
+            p += wt_marker_len(doc.buf + p, e - p);
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            p += wt_marker_len(doc.buf + p, e - p);
+            continue;
+        }
+
+        {
+            char     current[256];
+            size_t   len = effective_font_name(current, cur_font, cur_font_len);
+            uint32_t cp;
+
+            if(!have_first)
+            {
+                memcpy(first, current, len + 1);
+                first_len  = len;
+                have_first = true;
+            }
+            else if(len != first_len || dos64_stricmp(current, first)) return 0;
+
+            p += wt_utf8_decode(doc.buf + p, e - p, &cp);
+        }
+    }
+
+    if(!have_first) return 0;
+
+    memcpy(out, first, first_len + 1);
+    return first_len;
+}
+
+/** A Font menu Size item (D531): format the selected characters, or set only the caret's pending
+ *  size. The document's FONT-chunk default changes only when a file is loaded or reset. */
 static void apply_size(sap_handle *h, int size)
 {
     size_t s, e;
 
-    doc_modified = true;
+    if(doc.symbols || size <= 0 || size > 254) return;
 
-    if(!doc.symbols && wt_doc_selection(&doc, &s, &e))
+    sync_caret_style();
+
+    if(wt_doc_selection(&doc, &s, &e))
     {
+        unsigned long gen = doc.edit_gen;
+
         wt_doc_size_set(&doc, s, e, (unsigned)size);
+        if(doc.edit_gen != gen) doc_modified = true;
 
         /* The line heights change, so every line below the selection shifts: repair whole. */
         mark_full();
@@ -1714,7 +1881,80 @@ static void apply_size(sap_handle *h, int size)
         return;
     }
 
-    set_doc_size(h, size);
+    caret_size = (unsigned)size;
+    caret_override_mark();
+    mark_full();
+    sync_size_marks();
+}
+
+/** Applies a chosen typeface to the selection or to the caret's subsequent typing (D531). */
+static void apply_font(sap_handle *h, const char *name)
+{
+    size_t s, e, len, i;
+
+    if(doc.symbols || !name) return;
+
+    len = strlen(name);
+    if(!len || len > WT_FONT_NAME_MAX) return;
+
+    for(i = 0; i < len; i++)
+        if((uint8_t)name[i] < 0x20 || (uint8_t)name[i] > 0x7E) return;
+
+    sync_caret_style();
+
+    if(wt_doc_selection(&doc, &s, &e))
+    {
+        unsigned long gen = doc.edit_gen;
+
+        wt_doc_font_set(&doc, s, e, name, len);
+        if(doc.edit_gen != gen) doc_modified = true;
+        mark_full();
+        sync_scrollbar(h);
+        return;
+    }
+
+    memcpy(caret_font, name, len + 1);
+    caret_font_len = len;
+    caret_override_mark();
+    mark_full();
+}
+
+/** Normal and the attribute toggles, again selection-first and caret-only without one (D531). */
+static void apply_attr(sap_handle *h, int command)
+{
+    size_t   s, e;
+    unsigned bit = command == WT_CMD_BOLD ? WT_ATTR_BOLD :
+                   command == WT_CMD_ITALIC ? WT_ATTR_ITALIC : WT_ATTR_UNDERLINE;
+
+    if(doc.symbols) return;
+
+    sync_caret_style();
+
+    if(wt_doc_selection(&doc, &s, &e))
+    {
+        unsigned long gen = doc.edit_gen;
+
+        if(command == WT_CMD_NORMAL) wt_doc_style_normal(&doc);
+        else wt_doc_attr_toggle(&doc, bit);
+
+        if(doc.edit_gen != gen) doc_modified = true;
+        mark_full();
+        sync_scrollbar(h);
+        return;
+    }
+
+    if(command == WT_CMD_NORMAL)
+    {
+        caret_attr     = 0;
+        caret_size     = 0;
+        caret_font_len = 0;
+        caret_font[0]  = 0;
+    }
+    else caret_attr ^= bit;
+
+    caret_override_mark();
+    mark_full();
+    sync_size_marks();
 }
 
 /** Remembers the directory of a chosen path, as the selector's next starting point. */
@@ -2007,16 +2247,21 @@ static sap_font_info font_infos[256];
 static char          font_lines[256 * 130];
 static sap_list      font_list;
 
-/** The Font dialog (Font > Font..., write.srs's DIALOG 107, D526): the TrueType and OpenType
+/** The Font dialog (Font > Font..., write.srs's DIALOG 107, D526, D531): the TrueType and OpenType
  *  fonts sap_font_enumerate() lists in Sapphire's FONTS directory, each line its family and
- *  style as the font names itself, the current typeface's line chosen. OK sets the document's
- *  typeface to the chosen line's file; Cancel and Escape change nothing. With no fonts
- *  installed, an alert says so instead. */
+ *  style as the font names itself. The caret's or a uniform selection's family is chosen; a mixed
+ *  selection has no preselection. OK formats the selection or sets the caret's pending family;
+ *  Cancel and Escape change nothing. With no fonts installed, an alert says so instead. */
 static void ask_font(sap_handle *h)
 {
     sap_object *root, *list;
-    size_t      off = 0;
+    size_t      off = 0, current_len;
+    char        current[256];
     int         n, i, sel = -1, rc;
+
+    if(doc.symbols) return;
+
+    current_len = current_style_font(current);
 
     n = sap_font_enumerate(h, NULL, 0);
 
@@ -2040,7 +2285,7 @@ static void ask_font(sap_handle *h)
 
         off += (size_t)w;
 
-        if(!dos64_stricmp(font_infos[i].file, doc_font_name)) sel = i;
+        if(current_len && !dos64_stricmp(font_infos[i].file, current)) sel = i;
     }
 
     root = sap_resource_dialog(h, SAPP_DLG_107, font_objects, 8);
@@ -2062,10 +2307,7 @@ static void ask_font(sap_handle *h)
     rc = sap_dialog_run(h, root);
 
     if(rc == 1 && font_list.selected >= 0 && font_list.selected < n)
-    {
-        set_doc_font(h, font_infos[font_list.selected].file);
-        doc_modified = true;
-    }
+        apply_font(h, font_infos[font_list.selected].file);
 }
 
 /** Asks for the page format with the Page Format dialog (write.srs's DIALOG 100), prefilled from
@@ -2365,8 +2607,9 @@ static int ask_replace(sap_handle *h, bool *all)
  *  cursor left past the replacement. No match answers with the "Text not found." alert. */
 static void do_replace_next(sap_handle *h)
 {
-    size_t start, end;
-    int    old_line;
+    size_t       start, end;
+    int          old_line;
+    unsigned long gen;
 
     ensure_layout(h);
     old_line = cursor_line();
@@ -2377,8 +2620,9 @@ static void do_replace_next(sap_handle *h)
         return;
     }
 
+    gen = doc.edit_gen;
     wt_doc_replace(&doc, start, end, (const uint8_t *)repl_term, repl_term_len);
-    doc_modified = true;
+    if(doc.edit_gen != gen) doc_modified = true;
     wt_doc_sel_clear(&doc);
     cursor_moved(h, old_line);
     mark_full(); /* an edit can re-wrap its whole paragraph */
@@ -2401,14 +2645,16 @@ static void do_replace_all(sap_handle *h)
 
     for(;;)
     {
-        size_t    start, end;
-        sap_event e;
+        size_t       start, end;
+        sap_event    e;
+        unsigned long gen;
 
         if(!wt_doc_find(&doc, (const uint8_t *)find_term, find_term_len, pos, true, &start, &end))
             break;
 
+        gen = doc.edit_gen;
         wt_doc_replace(&doc, start, end, (const uint8_t *)repl_term, repl_term_len);
-        doc_modified = true;
+        if(doc.edit_gen != gen) doc_modified = true;
         pos = start + repl_term_len;
 
         sap_event_wait(h, &e, 0);
@@ -2599,8 +2845,8 @@ static void apply_swd_info(sap_handle *h, const wt_swd_info *info)
 
     sync_toggle_texts();
 
-    if(info->font_name[0] && strcmp(info->font_name, doc_font_name))
-        set_doc_font(h, info->font_name);
+    if(strcmp(info->font_name, doc_font_name))
+        set_doc_font(h, info->font_name); /* an empty name takes set_doc_font's ARIMO fallback */
 
     if(info->font_size >= 4 && info->font_size <= 256 && info->font_size != doc_size)
         set_doc_size(h, info->font_size);
@@ -2658,6 +2904,7 @@ static bool dispatch_command(sap_handle *h, int command)
             doc_created  = 0;
             doc_modified = false;
             load_format(NULL);
+            reset_doc_defaults(h);
             sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
             mark_full();
             sync_scrollbar(h);
@@ -2693,8 +2940,13 @@ static bool dispatch_command(sap_handle *h, int command)
                 sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
                 break;
             }
-            else load_format(path);
+            else
+            {
+                load_format(path);
+                reset_doc_defaults(h);
+            }
 
+            caret_reset();
             note_dir(path);
             doc_modified = false;
             if(tabs_win) tabs_panel_close(h);
@@ -2869,7 +3121,13 @@ static bool dispatch_command(sap_handle *h, int command)
              * saved content returns. A document never saved returns to an empty untitled one. */
             wt_swd_info info;
 
-            if(!doc_modified) break;
+            /* A caret-only override is not a document modification, but Abandon still drops it. */
+            if(!doc_modified)
+            {
+                caret_reset();
+                mark_full();
+                break;
+            }
 
             if(!confirm_lose_changes(h, WT_STR_UNSAVED)) break;
 
@@ -2894,14 +3152,17 @@ static bool dispatch_command(sap_handle *h, int command)
                 }
 
                 load_format(doc.path);
+                reset_doc_defaults(h);
             }
             else
             {
                 wt_doc_clear(&doc);
                 doc_created = 0;
                 load_format(NULL);
+                reset_doc_defaults(h);
             }
 
+            caret_reset();
             doc_modified = false;
             sap_window_set_title(h, doc_win, doc.path[0] ? doc.path : WT_STR(WT_STR_UNTITLED_TITLE));
             mark_full();
@@ -2954,22 +3215,8 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_BOLD:
         case WT_CMD_ITALIC:
         case WT_CMD_UNDERLINE:
-        {
-            size_t s, e;
-
-            /* The attribute commands change the text only within a selection; without one they
-             * are no-ops and leave the document unmodified (D519). */
-            if(wt_doc_selection(&doc, &s, &e)) doc_modified = true;
-
-            if(command == WT_CMD_NORMAL) wt_doc_attr_normal(&doc);
-            else if(command == WT_CMD_BOLD) wt_doc_attr_toggle(&doc, WT_ATTR_BOLD);
-            else if(command == WT_CMD_ITALIC) wt_doc_attr_toggle(&doc, WT_ATTR_ITALIC);
-            else wt_doc_attr_toggle(&doc, WT_ATTR_UNDERLINE);
-
-            mark_full();
-            sync_scrollbar(h);
+            apply_attr(h, command);
             break;
-        }
 
         case WT_CMD_REFORMAT:
             /* A recorded departure: the logical paragraphs re-wrap live at the current width, so
@@ -3186,6 +3433,21 @@ static int key_command(uint16_t key)
 
 /* ----- The keyboard. */
 
+/** Ordinary typing carries the caret's pending style (D531). Symbols mode remains a raw byte
+ *  editor; Enter, paste, pictures, Move/Copy and Replace keep their own raw insertion paths. */
+static void insert_typed(const uint8_t *bytes, size_t n)
+{
+    if(doc.symbols)
+    {
+        wt_doc_insert(&doc, bytes, n);
+        return;
+    }
+
+    sync_caret_style();
+    wt_doc_insert_styled(&doc, bytes, n, caret_attr, caret_size,
+                         caret_font_len ? caret_font : NULL, caret_font_len);
+}
+
 /** Enter: the paragraph-end symbol 0x14 with its CR-LF, as the original inserts at Enter. The
  *  cursor never rests after a trailing zero-width run (doc.c normalizes it back over one), so
  *  inserting here opens a new empty paragraph below rather than doubling the marker. */
@@ -3336,17 +3598,28 @@ static bool handle_key(sap_handle *h, const sap_event *e)
         case 0x0F09: /* Tab (BIOS word: scan 0x0F, ASCII 9): spaces up to the next tab stop */
         {
             wt_line ln;
-            int     cur, next = -1;
+            int     cur, next = -1, sw = space_w;
 
             wt_doc_line_of(&doc, doc.cursor, &ln);
             cur = left_margin + wt_doc_col_of(&doc, &ln, doc.cursor);
+
+            if(!doc.symbols)
+            {
+                wt_metrics m;
+                sap_font  *f;
+
+                sync_caret_style();
+                f = font_of_style(h, caret_size, caret_font_len ? caret_font : NULL, caret_font_len, &m);
+                if(f) sap_draw_text_measure(h, f, " ", 1, &sw, NULL);
+                if(sw <= 0) sw = grid_w;
+            }
 
             for(int i = 0; i < tab_count; i++)
                 if(tab_stops[i] > cur && tab_stops[i] <= eff_right_margin(h)) { next = tab_stops[i]; break; }
 
             int n = 1;
 
-            if(next >= 0) n = (next - cur + space_w - 1) / space_w;
+            if(next >= 0) n = (next - cur + sw - 1) / sw;
             if(n < 1) n = 1;
             if(n > 64) n = 64;
 
@@ -3359,7 +3632,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             {
                 uint8_t spaces[64];
                 memset(spaces, 0x20, (size_t)n);
-                wt_doc_insert(&doc, spaces, (size_t)n);
+                insert_typed(spaces, (size_t)n);
             }
 
             typed = true;
@@ -3416,7 +3689,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
                     mark_full();
                 }
 
-                wt_doc_insert(&doc, (const uint8_t *)utf8, n);
+                insert_typed((const uint8_t *)utf8, n);
                 typed = true;
             }
             else handled = false;
@@ -3470,6 +3743,7 @@ int app_main(const sap_host_api *api)
     doc.style_metrics       = style_metrics_cb;
     doc.style_metrics_ctx   = h;
 
+    caret_reset();
     load_format(NULL);
     doc_open_window(h);
 
@@ -3776,6 +4050,7 @@ int app_main(const sap_host_api *api)
             default: break;
         }
 
+        sync_caret_style();
         sync_menu_states();
         sync_size_marks();
     }
