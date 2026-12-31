@@ -3492,6 +3492,23 @@ static void insert_typed(const uint8_t *bytes, size_t n)
                          caret_font_len ? caret_font : NULL, caret_font_len);
 }
 
+/** Overwrite mode, insert mode off: takes away the character under the cursor for the one typed to replace it,
+ *  as a typewriter strikes over it, but not at a paragraph's end, where the typed one is added. The character
+ *  typed keeps the style the cursor had before; the text after it keeps its own. */
+static void overwrite_at_cursor(void)
+{
+    if(doc.symbols || doc.cursor >= doc.len || doc.buf[doc.cursor] == 0) return;
+
+    sync_caret_style();
+    wt_doc_delete(&doc);
+
+    /* The caret's style stays the one taken before the deletion, for the cursor where it is now. */
+    caret_cursor = doc.cursor;
+    caret_buf    = doc.buf;
+    caret_len    = doc.len;
+    caret_gen    = doc.edit_gen;
+}
+
 /** Enter: the paragraph-end symbol 0x14 with its CR-LF, as the original inserts at Enter. The
  *  cursor never rests after a trailing zero-width run (doc.c normalizes it back over one), so
  *  inserting here opens a new empty paragraph below rather than doubling the marker. */
@@ -3745,6 +3762,8 @@ static bool handle_key(sap_handle *h, const sap_event *e)
                     wt_doc_sel_clear(&doc);
                     mark_full();
                 }
+
+                if(!insert_mode_on) overwrite_at_cursor();
 
                 insert_typed((const uint8_t *)utf8, n);
                 typed = true;

@@ -2981,7 +2981,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Center Line measures the line with its leading spaces, so centring a line again moves it off centre
     - [x] Insert Line and Center Line change the text without clearing or shifting the selection
     - [ ] Replace All never ends when the replacement contains the search term: the search wraps into replaced text
-    - [ ] Page > Turn Insert Mode On/Off only changes the menu's text, typing always inserting; the manual and the
+    - [x] Page > Turn Insert Mode On/Off only changes the menu's text, typing always inserting; the manual and the
           tutorial describe an overwrite mode
     - [x] Menu commands chosen with the mouse do not cancel a pending Move or Copy, whose click then uses a stale range
     - [x] A drag that returns to its starting character leaves a live selection anchor behind
