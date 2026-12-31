@@ -68,6 +68,7 @@ PKG does, and records so that PKG can upgrade and remove them:
                  are optional: the SDK does not need them.
   ZLIB-NG        zlib-ng, a faster zlib with an API of its own, another of
                  the SDK's libraries, in \DEV.
+  LIBLZMA        XZ Utils' library for the SDK, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.
                  It needs LIBBZ2.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.

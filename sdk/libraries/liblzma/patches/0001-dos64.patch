@@ -1,0 +1,80 @@
+SPDX-License-Identifier: 0BSD
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of liblzma's own license, 0BSD, as the library it changes: see its COPYING.0BSD.
+
+liblzma on DOS64: lzma_physmem() asks DOS64 for its memory, and a build without threads, as this is, does not need to
+know how the system counts its processors, which only lzma_cputhreads(), left out of it, does.
+mythread.h leaves out the signal mask, which only XZ Utils' programs set.
+
+--- a/cmake/tuklib_physmem.cmake
++++ b/cmake/tuklib_physmem.cmake
+@@ -17,8 +17,8 @@
+ include(CheckIncludeFile)
+ 
+ function(tuklib_physmem_internal_check)
+-    # Shortcut on Windows:
+-    if(WIN32 OR CYGWIN)
++    # Shortcut on Windows and DOS64:
++    if(WIN32 OR CYGWIN OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+         # Nothing to do, the tuklib_physmem.c handles it.
+         set(TUKLIB_PHYSMEM_DEFINITIONS "" CACHE INTERNAL "")
+         return()
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1271,7 +1271,9 @@
+ 
+ # Put the tuklib functions under the lzma_ namespace.
+ target_compile_definitions(liblzma PRIVATE TUKLIB_SYMBOL_PREFIX=lzma_)
+-tuklib_cpucores(liblzma)
++if(XZ_THREADS)
++    tuklib_cpucores(liblzma)
++endif()
+ tuklib_physmem(liblzma)
+ 
+ # While liblzma can be built without tuklib_cpucores or tuklib_physmem
+@@ -1281,7 +1283,7 @@
+ # supported by these tuklib modules, problems with these tuklib modules
+ # are considered a hard error for now. This hopefully helps to catch bugs
+ # in the CMake versions of the tuklib checks.
+-if(NOT TUKLIB_CPUCORES_FOUND OR NOT TUKLIB_PHYSMEM_FOUND)
++if((XZ_THREADS AND NOT TUKLIB_CPUCORES_FOUND) OR NOT TUKLIB_PHYSMEM_FOUND)
+     # Use SEND_ERROR instead of FATAL_ERROR. If someone reports a bug,
+     # seeing the results of the remaining checks can be useful too.
+     message(SEND_ERROR
+--- a/src/common/mythread.h
++++ b/src/common/mythread.h
+@@ -79,7 +79,8 @@
+ 
+ 
+ #if !(defined(_WIN32) && !defined(__CYGWIN__)) \
+-		&& (!defined(__wasm__) || defined(__EMSCRIPTEN__))
++		&& (!defined(__wasm__) || defined(__EMSCRIPTEN__)) \
++		&& !defined(__DOS64__)
+ // Use sigprocmask() to set the signal mask in single-threaded programs.
+ #include <signal.h>
+ 
+--- a/src/common/tuklib_physmem.c
++++ b/src/common/tuklib_physmem.c
+@@ -28,6 +28,9 @@
+ #elif defined(__DJGPP__)
+ #	include <dpmi.h>
+ 
++#elif defined(__DOS64__)
++#	include <dos64.h>
++
+ #elif defined(__VMS)
+ #	include <lib$routines.h>
+ #	include <syidef.h>
+@@ -130,6 +133,11 @@
+ 				!= (unsigned long)-1)
+ 		ret = (uint64_t)meminfo.total_number_of_physical_pages * 4096;
+ 
++#elif defined(__DOS64__)
++	dos64_memory_info meminfo = { .size = sizeof(meminfo) };
++	if (dos64_get_memory_info(&meminfo) >= 0)
++		ret = meminfo.total;
++
+ #elif defined(__VMS)
+ 	int vms_mem;
+ 	int val = SYI$_MEMSIZE;

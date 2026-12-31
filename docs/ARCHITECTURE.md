@@ -15694,3 +15694,14 @@ is, `libminizip.a`.
   flagged so. Names not flagged are converted from code page 437, the format's own, when the program asks for it.
 - **Deleting never takes wildcards**: `dos64_delete()` does, and an archive's entry may be named `*`.
 - **Random numbers**, the salts of encrypted files' keys, are read from `RANDOM$`.
+
+### D537: liblzma is in the SDK without threads
+
+2026-12-31. XZ Utils 5.8.5's liblzma is the package `LIBLZMA`, another of the SDK's optional libraries (D533). Only the
+library is built, which is 0BSD; XZ Utils' programs are not.
+
+- **No threads**: its threaded coders are written on POSIX's threads or Windows's, and DOS64 has no POSIX layer (D111).
+  They write the same format as the others, only faster, so that nothing is unreadable without them.
+- **DOS64's patch** gives `lzma_physmem()` DOS64's memory, and lets the build without threads go on without a way to
+  count processors. The faster CRC code is chosen by the processor when the program runs.
+- **CMake's own copy** (D127), inside `CMAKE.EXE`, stays: a program of the SDK does not need an optional package.

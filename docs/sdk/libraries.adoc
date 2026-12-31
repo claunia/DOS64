@@ -129,6 +129,20 @@ both, but not include both headers in the same source file. The gz functions, `z
 `zng_gzdopen` takes a handle that `dos64_open` gave, and closing its file closes the handle; offsets have 64 bits; `x`
 in the mode refuses a file that exists, and `e` keeps the handle from the programs that the program runs.
 
+=== liblzma
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBLZMA
+Version:: 5.8.5
+Licence:: 0BSD
+Headers:: `<lzma.h>`.
+Linking:: `-llzma`; in CMake, `find_package(LibLZMA)` and its `LibLZMA::LibLZMA` target, or pkg-config's `liblzma`.
+Manual:: https://tukaani.org/xz/liblzma-api/, made from the header's comments.
+On DOS64:: It compresses and expands `.xz` and `.lzma` data, with all its filters and checks, and expands lzip's. It is
+built without threads: `lzma_stream_encoder_mt`, `lzma_stream_decoder_mt` and `lzma_cputhreads`, which `<lzma.h>` still
+declares, are not in the library. `lzma_physmem` gives the memory that DOS64 manages. The library works on memory only:
+a program reads and writes the files itself.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]
@@ -140,8 +154,8 @@ minizip API; all are in `INCLUDE\minizip`, which the compiler is told of with `-
 Linking:: `-lminizip -lbz2 -lzstd -lmbedcrypto -lz`; in CMake, `find_package(minizip)` and its `MINIZIP::minizip`
 target, or pkg-config's `minizip`, which give the headers' directory too.
 Manual:: https://github.com/zlib-ng/minizip-ng/tree/develop/doc
-On DOS64:: It reads and writes ZIP archives, with ZIP64's sizes, stored or compressed by Deflate, bzip2 and Zstandard,
-and encrypted with WinZip's AES or PKZIP's old encryption, which is weak. LZMA, XZ and PPMd are not built in, nor are
-symbolic links, which DOS64 does not have. Archives say that they were made on DOS: they keep files' attributes and
+On DOS64:: It reads and writes ZIP archives, with ZIP64's sizes, stored or compressed by Deflate, bzip2
+and Zstandard, and encrypted with WinZip's AES or PKZIP's old encryption, which is weak. LZMA, XZ and PPMd are not built in, nor
+are symbolic links, which DOS64 does not have. Archives say that they were made on DOS: they keep files' attributes and
 dates as DOS64 has them, and names in UTF-8, with `/` between directories. `mz_zip_reader_set_encoding` converts the
 names of older archives from code page 437, and from no other. Its random numbers come from `RANDOM$`.
