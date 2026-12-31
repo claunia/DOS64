@@ -418,6 +418,16 @@ typedef struct
 static pt_doc docs[PT_MAX_DOCS];
 static int    active = -1; /* the document the menus act on */
 
+/* When each document was last made the active one, for the one a closed active window leaves on top: the host
+ * tops the windows as they are activated, so the latest is the topmost. */
+static unsigned docs_activated[PT_MAX_DOCS], activations;
+
+static void doc_activate(int i)
+{
+    active             = i;
+    docs_activated[i] = ++activations;
+}
+
 /* The Typeface menu's sizes, in the menu's order; 8 and 16 point are greyed out in the original
  * and are not here. */
 static const int pt_sizes[PT_SIZE_COUNT] = {7, 10, 14, 18, 20, 28, 36, 72};
@@ -1684,7 +1694,7 @@ static pt_doc *doc_create(sap_handle *h, pt_image *img, const char *path)
     sap_window_show(h, d->win, true);
     doc_sync_scrollbars(h, d);
 
-    active = i;
+    doc_activate(i);
     return d;
 }
 
@@ -1699,8 +1709,16 @@ static void doc_close(sap_handle *h, pt_doc *d)
     free(d->under_buf);
     memset(d, 0, sizeof(*d));
 
-    /* A TOPPED event names the next active window when there is one. */
-    if(active == i) active = -1;
+    /* The host tops the next window without an event: the one activated last is now on top, and the active one. */
+    if(active == i)
+    {
+        active = -1;
+
+        for(int k = 0; k < PT_MAX_DOCS; k++)
+            if(docs[k].used && (active < 0 || docs_activated[k] > docs_activated[active])) active = k;
+
+        if(active >= 0) docs[active].redraw = true;
+    }
 }
 
 /* ----- The tools. */
@@ -4120,7 +4138,7 @@ int app_main(const sap_host_api *api)
 
                 if(down && !d->mouse_down)
                 {
-                    active = (int)(d - docs);
+                    doc_activate((int)(d - docs));
 
                     int hit = panel_hit(h, d, e.x, e.y, line_h);
 
@@ -4351,7 +4369,7 @@ int app_main(const sap_host_api *api)
             {
                 pt_doc *d = doc_by_window(e.window);
 
-                if(d) active = (int)(d - docs);
+                if(d) doc_activate((int)(d - docs));
                 break;
             }
 
