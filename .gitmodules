@@ -96,3 +96,7 @@
 	path = third_party/expat
 	url = https://github.com/libexpat/libexpat.git
 	shallow = true
+[submodule "third_party/libxml2"]
+	path = third_party/libxml2
+	url = https://gitlab.gnome.org/GNOME/libxml2.git
+	shallow = true
