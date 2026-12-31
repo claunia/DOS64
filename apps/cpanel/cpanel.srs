@@ -403,7 +403,7 @@ BEGIN
 377 "network cards, sound, and other devices, loaded at" ; CP_STR_HW_DRIVERS_LINE2
 378 "start-up with DEVICE=. Marked are those to load." ; CP_STR_HW_DRIVERS_LINE3
 379 "Drivers to load:" ; CP_STR_HW_DRIVERS_LABEL
-380 "&Check / clear" ; CP_STR_HW_TOGGLE
+380 "Chec&k / clear" ; CP_STR_HW_TOGGLE
 381 "[X]" ; CP_STR_HW_MARK_SET
 382 "[ ]" ; CP_STR_HW_MARK_CLEAR
 383 "no such hardware found" ; CP_STR_HW_NO_HARDWARE
@@ -595,7 +595,7 @@ BEGIN
 569 "choices do. A program may override them in its own" ; CP_STR_VDM_LINE4
 570 "NAME.INI or NAME.VDM beside it." ; CP_STR_VDM_LINE5
 571 "Settings:" ; CP_STR_VDM_SETTINGS_LABEL
-572 "&Change" ; CP_STR_BTN_CHANGE
+572 "Cha&nge" ; CP_STR_BTN_CHANGE
 573 "&What it does" ; CP_STR_BTN_WHAT_IT_DOES
 574 "&Default" ; CP_STR_BTN_DEFAULT
 575 "Default: %s" ; CP_STR_DEFAULT_LINE
