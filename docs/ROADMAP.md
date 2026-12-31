@@ -2912,7 +2912,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
       is available for this category." get real help text, as the Regional settings category has
-- [ ] Known bugs found in a review of Sapphire, its host, bindings, tools, programs and manuals, each fixed in a commit
+- [x] Known bugs found in a review of Sapphire, its host, bindings, tools, programs and manuals, each fixed in a commit
       of its own
   - [x] SAPPHIRE and its library
     - [x] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
@@ -2957,7 +2957,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] SRSC reports line numbers too low after the first BEGIN ... END block: the block parsers count in a copy
     - [x] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
           have, so it fails on real files such as `DESKTOP.RSC`
-  - [ ] MAXVIEW
+  - [x] MAXVIEW
     - [x] View > Show as icons is disabled at start-up and never enabled again, so a window shown as text cannot go back
     - [x] Exit with a failed save of the preferences is inverted: Cancel ends MAXVIEW and Exit keeps it running
     - [x] A tree folder that is an ancestor of the folder shown cannot be collapsed: `tree_find()` opens it again
@@ -2974,7 +2974,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
     - [x] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
     - [x] The Sound effects preference is read by nothing: MAXVIEW never beeps, and the Clock's beeps ignore it
-  - [ ] WRITE
+  - [x] WRITE
     - [x] Delete, Backspace and F4 remove a character's style markers with it, so the rest of the paragraph takes the
           deleted run's style
     - [x] Up and Page Up cannot move above a picture taller than one line, and Delete Line on it does nothing
