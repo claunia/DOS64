@@ -2647,16 +2647,17 @@ static void do_replace_next(sap_handle *h)
     mark_full(); /* an edit can re-wrap its whole paragraph */
 }
 
-/** Replace All (D508): every match in the whole document — from the cursor forward and wrapping,
- *  for the original replaced the matches before the cursor too — each replaced and the search
- *  continued past the replacement, until no match remains anywhere. The original's stop key is
- *  F10, which our host keeps for the application menu (D418), so Escape stops the loop here, as
- *  it takes the original's F10 de-select elsewhere; the queue is pumped between steps so it
- *  arrives, anything else waiting for the loop to end as in the original's modal loop, and a
- *  replacement containing the term would otherwise go on for ever. */
+/** Replace All (D508): every match in the whole document, once — from the cursor to the end, then from the start
+ *  back to where the cursor was, for the original replaced the matches before the cursor too — each replaced and
+ *  the search continued past the replacement. Text a replacement put in is never searched again, so a replacement
+ *  that contains the term ends like any other. The original's stop key is F10, which our host keeps for the
+ *  application menu (D418), so Escape stops the loop here; the queue is pumped between steps so it arrives,
+ *  anything else waiting for the loop to end as in the original's modal loop. */
 static void do_replace_all(sap_handle *h)
 {
-    size_t pos = doc.cursor;
+    size_t pos   = doc.cursor;
+    size_t limit = doc.cursor; /* where the cursor was: the end of the second part, moved by its replacements */
+    bool   wrapped = false;
     int    old_line;
 
     ensure_layout(h);
@@ -2671,10 +2672,22 @@ static void do_replace_all(sap_handle *h)
         if(!wt_doc_find(&doc, (const uint8_t *)find_term, find_term_len, pos, true, &start, &end))
             break;
 
+        /* The search came round: the second part, from the start up to where the cursor was. A second time
+         * round, or a match past that point, is text already searched. */
+        if(start < pos)
+        {
+            if(wrapped) break;
+            wrapped = true;
+        }
+
+        if(wrapped && end > limit) break;
+
         gen = doc.edit_gen;
         wt_doc_replace(&doc, start, end, (const uint8_t *)repl_term, repl_term_len);
         if(doc.edit_gen != gen) doc_modified = true;
         pos = start + repl_term_len;
+
+        if(wrapped) limit = limit + repl_term_len - (end - start);
 
         sap_event_wait(h, &e, 0);
         if(e.kind == SAP_EVENT_KEY && e.key == WT_KEY_ESC) break;
