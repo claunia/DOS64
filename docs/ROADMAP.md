@@ -2912,6 +2912,124 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
       is available for this category." get real help text, as the Regional settings category has
+- [ ] Known bugs found in a review of Sapphire, its host, bindings, tools, programs and manuals, each fixed in a commit
+      of its own
+  - [ ] SAPPHIRE and its library
+    - [ ] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
+          chosen group's other buttons checked: `clear_radio_group()` never tests the chosen button itself for the
+          group's flag (WRITE's Page Format dialog)
+    - [ ] `sap_send_message()` never reaches the target: the message is queued on the sender and delivered back to it,
+          its data freed at once, and `SAP_EVENT_MESSAGE` always arrives with no data
+    - [ ] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
+          (MAXVIEW's greyed Remove answers Alt+R; the Control Panel's open tab answers its letter)
+    - [ ] Up in a pull-down opened with nothing highlighted lands on the item before the last instead of the last
+    - [ ] Dragging another program's window while a released one still wobbles drops the first one's picture without
+          redrawing it, so it vanishes until something repaints it; the release test takes another program's picture for
+          its own
+    - [ ] The file selector takes a typed wildcard path that matches something for a chosen name and returns it
+    - [ ] An alert's wrapped line longer than 127 bytes is cut silently, its tail lost
+    - [ ] Alerts and `sap_text_wrap_next()` break a line one word early when the fitting text ends exactly at a space
+    - [ ] The automatic scale without EDID rounds each axis up and takes the larger, giving fewer than 640x400 Sapphire
+          pixels
+    - [ ] A typed character whose code is E0h is taken for a grey key and loses its character, so it cannot be typed
+    - [ ] `sap_resource_country_langid()` uses codes that are not DOS's `COUNTRY=` codes above 49: 081 asks for Hebrew,
+          086 for Greek, 061 for Arabic
+    - [ ] `sap_draw_arc()` and `sap_draw_pie_slice()` compute angles wrongly outside the first quadrant, and a 0 to 3600
+          sweep collapses to nothing
+    - [ ] `sap_draw_flood_fill()` stops part-way through regions larger than about half the surface: its stack of w*h
+          entries takes two pushes per pixel and drops what does not fit
+    - [ ] GPOS class kerning (PairPos format 2) ignores the subtable's Coverage and sums every pair subtable of a lookup
+    - [ ] The font check refuses valid fonts whose simple glyphs carry the OVERLAP_SIMPLE flag
+    - [ ] TrueType collections never pass the font check: table offsets, already absolute, get the member's offset added
+    - [ ] Synthetic italic of outline fonts shears each glyph by its own bitmap's height, not the line's, so glyphs
+          slant unevenly and the baseline shifts
+    - [ ] Bitmap fonts' bold and italic ink shifted into a clip rectangle from its left is not drawn on clipped redraws
+    - [ ] `sap_window_part_at()` reports the first three rows of the content and of the vertical scroll bar as the
+          information line
+    - [ ] The square where a window's two scroll bars meet is never painted
+    - [ ] `FOCUS_FIRST` is never read: a dialog always starts on its first selectable control
+    - [ ] `sap_draw_pattern_round_box()` fills one row out of step with `sap_draw_round_box_outline()`, spilling outside
+          it at the corners
+  - [ ] Tools
+    - [ ] SRSC writes width and height 0 in every icon entry, so the exact-size PNG is never chosen
+    - [ ] SRSC reports line numbers too low after the first BEGIN ... END block: the block parsers count in a copy
+    - [ ] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
+          have, so it fails on real files such as `DESKTOP.RSC`
+  - [ ] MAXVIEW
+    - [ ] View > Show as icons is disabled at start-up and never enabled again, so a window shown as text cannot go back
+    - [ ] Exit with a failed save of the preferences is inverted: Cancel ends MAXVIEW and Exit keeps it running
+    - [ ] A tree folder that is an ancestor of the folder shown cannot be collapsed: `tree_find()` opens it again
+    - [ ] Expanding a tree folder with + leaves the selection bar on another folder
+    - [ ] The scroll position is neither reset nor clamped when a window's contents are read again, leaving the pane
+          blank
+    - [ ] With a group window active, File > Open does nothing with the file chosen, and Find's Go To closes without
+          showing the file
+    - [ ] A shortcut made by dragging a file onto a group window stores its path unquoted, so a path with spaces cannot
+          run
+    - [ ] Show contents' own event loop throws away events for MAXVIEW's other windows, which then draw at their old
+          places
+    - [ ] A short drag that ends on the dragged folder's own icon tries to copy the folder into itself
+    - [ ] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
+    - [ ] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
+    - [ ] The Sound effects preference is read by nothing: MAXVIEW never beeps, and the Clock's beeps ignore it
+  - [ ] WRITE
+    - [ ] Delete, Backspace and F4 remove a character's style markers with it, so the rest of the paragraph takes the
+          deleted run's style
+    - [ ] Up and Page Up cannot move above a picture taller than one line, and Delete Line on it does nothing
+    - [ ] An edit that lowers the number of display lines leaves the old last lines painted below the text
+    - [ ] Typing or deleting that changes a line's height does not repaint the lines below it
+    - [ ] Center Line measures the line with its leading spaces, so centring a line again moves it off centre
+    - [ ] Insert Line and Center Line change the text without clearing or shifting the selection
+    - [ ] Replace All never ends when the replacement contains the search term: the search wraps into replaced text
+    - [ ] Page > Turn Insert Mode On/Off only changes the menu's text, typing always inserting; the manual and the
+          tutorial describe an overwrite mode
+    - [ ] Menu commands chosen with the mouse do not cancel a pending Move or Copy, whose click then uses a stale range
+    - [ ] A drag that returns to its starting character leaves a live selection anchor behind
+    - [ ] A picture scrolled partly above the top is drawn over the ruler
+    - [ ] Text before a picture anchor in the same paragraph is wrapped at its last space even when it fits
+    - [ ] Deleted pictures stay in the picture store and are saved into every later `.SWD`
+    - [ ] Duplicate mnemonics: Save as and Abandon both A in File; the Page menu's toggles and Format all O
+    - [ ] The tutorial says Font > Size without a selection sets the whole document's size, and that PgDn and PgUp move
+          half a screenful
+  - [ ] PAINT
+    - [ ] The line, rectangle, rounded rectangle, ellipse and freeform tools take no undo snapshot
+    - [ ] A freeform drag of 256 points writes past `ff_x` and `ff_y` on release, overwriting `ff_n`
+    - [ ] Undo after Size Picture does nothing: `apply_undo()` refuses a snapshot of another size
+    - [ ] Closing the top picture leaves no active document, though the next window is drawn active
+    - [ ] New Picture and Size Picture > Screen make pictures larger than the encoders take, which can never be saved
+    - [ ] A click inside a selection without moving it marks the picture changed and replaces the undo snapshot
+    - [ ] Live text is drawn unclipped on a full redraw, over the side panels
+    - [ ] View Picture's frame is PT_ZOOM times too large while the microscope is on
+    - [ ] A filled ellipse in a box of even width is shifted one pixel right, past the box
+    - [ ] Duplicate mnemonics: Typeface and Typestyle against Tools, Abandon against Save as, Complement against Clear
+    - [ ] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
+          and the airbrush too
+  - [ ] Control Panel and accessories
+    - [ ] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
+    - [ ] Time: changing one field writes all six, setting the clock back to when the dialog opened
+    - [ ] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
+    - [ ] Regional: `LH KEYB SP` or an indented KEYB line reads the layout as KEYB
+    - [ ] Serial ports: MODE's baud 11 (110) reads as 115200, and 115 is not expanded
+    - [ ] Display: OK always rewrites LOADER.INI and overwrites LOADER.BAK, and SAPPHIRE.INI, even with nothing changed
+    - [ ] System > Ignored says CONFIG.SYS has DOS= or STACKS= and that it has none, at the same time
+    - [ ] COMMAND.COM > COMMAND.INI shows ParameterChar's default & as blank: it is taken for a mnemonic marker
+    - [ ] Alt+C reaches the pages' Change and Check / clear buttons, never Cancel, and digit mnemonics cannot be typed
+    - [ ] The Clock's alarm rings only once: the minute it rang is never cleared, so it is silent the next day
+    - [ ] Clicking a field of the Clock does nothing, though the guide says a click selects it
+    - [ ] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
+  - [ ] Manuals
+    - [ ] The Developer's Guide prints a decision number in its Menus chapter
+    - [ ] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
+          header
+    - [ ] The reference's rule that a NULL handle returns 0, NULL or false is wrong for about a dozen functions
+    - [ ] Font resources are offered as a source of fonts, but SRSC cannot make one (nor a cursor resource)
+    - [ ] The User's Guide and HELP CPANEL say tabs are absent or offered only under conditions (cards, COM ports, XDF,
+          sound); they are always shown
+    - [ ] HELP MAXVIEW and its Windows help say Tab reaches the accessories; it does not
+    - [ ] The guide says the attributes column and "sorted by" appear when the window is wide enough; they appear when
+          its tree is hidden
+    - [ ] The guide and HELP MAXVIEW say opening a document starts its program; the Open Application dialog comes first
+    - [ ] The guide's "Type its password" step for taking a password away does not match MAXVIEW, which ignores it
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
 passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and is
