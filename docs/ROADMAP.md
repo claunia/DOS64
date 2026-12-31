@@ -3012,7 +3012,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Serial ports: MODE's baud 11 (110) reads as 115200, and 115 is not expanded
     - [x] Display: OK always rewrites LOADER.INI and overwrites LOADER.BAK, and SAPPHIRE.INI, even with nothing changed
     - [x] System > Ignored says CONFIG.SYS has DOS= or STACKS= and that it has none, at the same time
-    - [ ] COMMAND.COM > COMMAND.INI shows ParameterChar's default & as blank: it is taken for a mnemonic marker
+    - [x] COMMAND.COM > COMMAND.INI shows ParameterChar's default & as blank: it is taken for a mnemonic marker
     - [ ] Alt+C reaches the pages' Change and Check / clear buttons, never Cancel, and digit mnemonics cannot be typed
     - [ ] The Clock's alarm rings only once: the minute it rang is never cleared, so it is silent the next day
     - [ ] Clicking a field of the Clock does nothing, though the guide says a click selects it

@@ -576,7 +576,19 @@ int cp_command_build_change(cp_command_state *state, sap_object *objs, int cap)
     const char *default_text = d->default_value ? (*d->default_value ? d->default_value : CP_STR(CP_STR_NOTHING))
                                                 : CP_STR(CP_STR_CMD_DEFAULT_THE_TEXT);
 
-    snprintf(state->default_line, sizeof(state->default_line), CP_STR(CP_STR_DEFAULT_LINE), default_text);
+    /* The line is a label, whose & marks a letter: the default's own &, as ParameterChar's, is doubled to show. */
+    char   escaped[128];
+    size_t used = 0;
+
+    for(const char *c = default_text; *c && used + 2 < sizeof(escaped); c++)
+    {
+        if(*c == '&') escaped[used++] = '&';
+        escaped[used++] = *c;
+    }
+
+    escaped[used] = 0;
+
+    snprintf(state->default_line, sizeof(state->default_line), CP_STR(CP_STR_DEFAULT_LINE), escaped);
 
     cpanel_set_object(&objs[0], SAP_OBJ_BOX, 0, 0, 480, 340, d->name, 0, 0);
     cpanel_set_object(&objs[1], SAP_OBJ_TEXT, 0, 8, 460, 18, state->default_line, 0, 0);

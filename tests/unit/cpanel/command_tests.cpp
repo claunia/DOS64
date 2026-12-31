@@ -387,6 +387,22 @@ TEST_F(CommandTest, ReadsDirectivesAndMarksThem)
     EXPECT_NE(strstr(command_state.list_text, "* BeepFreq = 880"), nullptr);
 }
 
+/* The default shown is a label's text: ParameterChar's &, a label's letter mark, is doubled so that it shows. */
+TEST_F(CommandTest, TheDefaultLineShowsAnAmpersand)
+{
+    open_files("", "", "");
+
+    int parameterchar = find_directive("ParameterChar");
+
+    ASSERT_GE(parameterchar, 0);
+
+    sap_object objs[8] = {};
+
+    command_state.editing = (unsigned)parameterchar;
+    ASSERT_GE(cp_command_build_change(&command_state, objs, 8), 0);
+    EXPECT_STREQ(command_state.default_line, "Default: &&");
+}
+
 TEST_F(CommandTest, ApplyWritesThePrompt)
 {
     open_files("SET PROMPT=$T\r\nREM keep\r\n", "", "");
