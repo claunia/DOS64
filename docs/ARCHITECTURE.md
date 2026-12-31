@@ -15808,3 +15808,17 @@ DOS64's has strings of 16 bits. The library needs only ISO C.
 - **A line ends in LF** unless the program or the pattern says otherwise, as in PCRE2's own builds, so that a port's
   patterns mean the same. A program that matches DOS's text files asks for `PCRE2_NEWLINE_ANYCRLF`.
 - **Its test is run**: `PCREJIT.EXE` is PCRE2's own, which compares the compiler's results with the interpreter's.
+
+### D544: Expat is in the SDK, with its salt from `RANDOM$`
+
+2026-12-31. Expat 2.11.0's library is the package `EXPAT`, another of the SDK's optional libraries (D533). It is ISO C
+but for the salt of its hash tables, without which a document could be made to be very slow to read.
+
+- **The salt** comes from the `RANDOM$` device, through a source of DOS64's beside those Expat has for each system, or
+  else from the time.
+- **Text is UTF-8**, Expat's default, as on DOS64. Its build for `wchar_t` needs one of 16 bits, which DOS64's is not.
+- **Positions** keep Expat's own types: `XML_Index` and `XML_Size` are `long`, with 32 bits here as on Windows. Changing
+  them would need a definition in every program that uses the header; the functions whose names end in `64` are whole.
+- **CMake's own copy** (D125), inside `CMAKE.EXE`, stays: a program of the SDK does not need an optional package.
+- **Its own tests are run**, `EXPSUITE.EXE`, built from the same sources and patch.
+- **Neither its program**, `xmlwf`, nor its documents are in the package.

@@ -82,6 +82,10 @@ and LIBLZ4.
 |`\DEV`
 |PCRE2's libraries, others of the SDK's, for programs that match Perl's regular expressions.
 
+|EXPAT
+|`\DEV`
+|Expat's library, another of the SDK's, for programs that read XML.
+
 |MINIZIP
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.

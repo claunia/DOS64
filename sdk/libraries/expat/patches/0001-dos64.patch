@@ -1,0 +1,205 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the files it changes, Expat's.
+
+Expat on DOS64: the salt of its hash tables, which keeps a document from being made to fill one place of them, comes
+from RANDOM$, DOS64's device of random bytes, or else from the time. The rest needs only ISO C.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -467,6 +467,14 @@
+     )
+ endif()
+ 
++if(DOS64)
++    set(_EXPAT_C_SOURCES
++        ${_EXPAT_C_SOURCES}
++        lib/random_dos64.c
++        lib/random_dos64.h
++    )
++endif()
++
+ if(EXPAT_SHARED_LIBS)
+     set(_SHARED SHARED)
+     if(EXPAT_DTD OR EXPAT_GE)
+@@ -958,13 +966,15 @@
+ #
+ # Documentation
+ #
+-configure_file(Changes changelog COPYONLY)
+-expat_install(
+-    FILES
+-        AUTHORS
+-        ${CMAKE_CURRENT_BINARY_DIR}/changelog
+-    DESTINATION
+-        ${CMAKE_INSTALL_DOCDIR})
++if(NOT DOS64) # Whose package has the library alone.
++    configure_file(Changes changelog COPYONLY)
++    expat_install(
++        FILES
++            AUTHORS
++            ${CMAKE_CURRENT_BINARY_DIR}/changelog
++        DESTINATION
++            ${CMAKE_INSTALL_DOCDIR})
++endif()
+ 
+ #
+ # CMake files for find_package(expat [..] CONFIG [..])
+--- /dev/null
++++ b/lib/random_dos64.c
+@@ -0,0 +1,57 @@
++/*
++   Random bytes from DOS64's RANDOM$ device
++
++   This file is part of DOS64.
++   Copyright (c) 2026 Natalia Portillo.
++   Licensed under the MIT license:
++
++   Permission is  hereby granted,  free of charge,  to any  person obtaining
++   a  copy  of  this  software   and  associated  documentation  files  (the
++   "Software"),  to  deal in  the  Software  without restriction,  including
++   without  limitation the  rights  to use,  copy,  modify, merge,  publish,
++   distribute, sublicense, and/or sell copies of the Software, and to permit
++   persons  to whom  the Software  is  furnished to  do so,  subject to  the
++   following conditions:
++
++   The above copyright  notice and this permission notice  shall be included
++   in all copies or substantial portions of the Software.
++
++   THE  SOFTWARE  IS  PROVIDED  "AS  IS",  WITHOUT  WARRANTY  OF  ANY  KIND,
++   EXPRESS  OR IMPLIED,  INCLUDING  BUT  NOT LIMITED  TO  THE WARRANTIES  OF
++   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
++   NO EVENT SHALL THE AUTHORS OR  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
++   DAMAGES OR  OTHER LIABILITY, WHETHER  IN AN  ACTION OF CONTRACT,  TORT OR
++   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
++   USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++   SPDX-License-Identifier: MIT
++*/
++
++#include "random_dos64.h"
++
++#include <dos64.h>
++
++/* Obtain entropy from RANDOM$, DOS64's device of random bytes */
++bool
++writeRandomBytes_dos64(void *target, size_t count) {
++  const int64_t device = dos64_open("RANDOM$", DOS64_OPEN_READ, 0);
++  size_t bytesWrittenTotal = 0;
++
++  if (device < 0) {
++    return false;
++  }
++
++  while (bytesWrittenTotal < count) {
++    const int64_t got = dos64_read(device, (char *)target + bytesWrittenTotal,
++                                   count - bytesWrittenTotal);
++
++    if (got <= 0) {
++      break;
++    }
++
++    bytesWrittenTotal += (size_t)got;
++  }
++
++  dos64_close(device);
++  return bytesWrittenTotal == count;
++}
+--- /dev/null
++++ b/lib/random_dos64.h
+@@ -0,0 +1,38 @@
++/*
++   Random bytes from DOS64's RANDOM$ device
++
++   This file is part of DOS64.
++   Copyright (c) 2026 Natalia Portillo.
++   Licensed under the MIT license:
++
++   Permission is  hereby granted,  free of charge,  to any  person obtaining
++   a  copy  of  this  software   and  associated  documentation  files  (the
++   "Software"),  to  deal in  the  Software  without restriction,  including
++   without  limitation the  rights  to use,  copy,  modify, merge,  publish,
++   distribute, sublicense, and/or sell copies of the Software, and to permit
++   persons  to whom  the Software  is  furnished to  do so,  subject to  the
++   following conditions:
++
++   The above copyright  notice and this permission notice  shall be included
++   in all copies or substantial portions of the Software.
++
++   THE  SOFTWARE  IS  PROVIDED  "AS  IS",  WITHOUT  WARRANTY  OF  ANY  KIND,
++   EXPRESS  OR IMPLIED,  INCLUDING  BUT  NOT LIMITED  TO  THE WARRANTIES  OF
++   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
++   NO EVENT SHALL THE AUTHORS OR  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
++   DAMAGES OR  OTHER LIABILITY, WHETHER  IN AN  ACTION OF CONTRACT,  TORT OR
++   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
++   USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++   SPDX-License-Identifier: MIT
++*/
++
++#if ! defined(RANDOM_DOS64_H)
++#  define RANDOM_DOS64_H 1
++
++#  include <stdbool.h>
++#  include <stddef.h> // for size_t
++
++bool writeRandomBytes_dos64(void *target, size_t count);
++
++#endif // ! defined(RANDOM_DOS64_H)
+--- a/lib/xmlparse.c
++++ b/lib/xmlparse.c
+@@ -115,6 +115,8 @@
+ 
+ #ifdef _WIN32
+ #  define getpid GetCurrentProcessId
++#elif defined(__DOS64__)
++#  include <dos64.h> /* dos64_get_utc(), dos64_microseconds() */
+ #else
+ #  include <sys/time.h>  /* gettimeofday() */
+ #  include <sys/types.h> /* getpid() */
+@@ -156,10 +158,14 @@
+ #  include "random_rand_s.h"
+ #endif /* defined(_WIN32) */
+ 
++#if defined(__DOS64__)
++#  include "random_dos64.h"
++#endif /* defined(__DOS64__) */
++
+ #if ! defined(HAVE_GETRANDOM) && ! defined(HAVE_SYSCALL_GETRANDOM)             \
+     && ! defined(HAVE_ARC4RANDOM_BUF) && ! defined(HAVE_ARC4RANDOM)            \
+     && ! defined(HAVE_GETENTROPY) && ! defined(XML_DEV_URANDOM)                \
+-    && ! defined(_WIN32) && ! defined(XML_POOR_ENTROPY)
++    && ! defined(_WIN32) && ! defined(__DOS64__) && ! defined(XML_POOR_ENTROPY)
+ #  error You do not have support for any sources of high quality entropy \
+     enabled.  For end user security, that is probably not what you want. \
+     \
+@@ -1110,6 +1116,8 @@
+   FILETIME ft;
+   GetSystemTimeAsFileTime(&ft); /* never fails */
+   return ft.dwHighDateTime ^ ft.dwLowDateTime;
++#  elif defined(__DOS64__)
++  return (unsigned long)(dos64_get_utc() ^ dos64_microseconds());
+ #  else
+   struct timeval tv;
+   int gettimeofday_res;
+@@ -1158,6 +1166,10 @@
+   if (writeRandomBytes_rand_s(&entropy, sizeof(entropy))) {
+     return ENTROPY_DEBUG("rand_s", entropy);
+   }
++#  elif defined(__DOS64__)
++  if (writeRandomBytes_dos64(&entropy, sizeof(entropy))) {
++    return ENTROPY_DEBUG("RANDOM$", entropy);
++  }
+ #  elif defined(HAVE_GETENTROPY)
+   if (writeRandomBytes_getentropy(&entropy, sizeof(entropy))) {
+     return ENTROPY_DEBUG("getentropy", entropy);
+@@ -1177,7 +1189,7 @@
+ 
+   entropy.k[0] = 0;
+   entropy.k[1] = gather_time_entropy();
+-#  if ! defined(__wasi__)
++#  if ! defined(__wasi__) && ! defined(__DOS64__)
+   /* Process ID is 0 bits entropy if attacker has local access */
+   entropy.k[1] ^= getpid();
+ #  endif

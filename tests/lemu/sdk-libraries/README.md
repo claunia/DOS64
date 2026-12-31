@@ -2,7 +2,7 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2 and MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -34,6 +34,9 @@ What it expects:
    manual says, interpreted and compiled; the compiled code keeps its callers' registers, works on a stack of its own
    and gives its memory back. `\TESTS\PCREJIT`, PCRE2's own test of its compiler, passes its regression tests, and those
    with invalid UTF-8 and UTF-32.
+   `\TESTS\EXPTEST` says `exptest: ok`: Expat reads documents whole and in pieces, their namespaces, entities and
+   encodings, stops and goes on, and refuses what is wrong, at its place, and what grows without end; its hash tables'
+   salt is from `RANDOM$`. `\TESTS\EXPSUITE`, Expat's own tests, has none that failed.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
@@ -41,8 +44,8 @@ What it expects:
    it needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`,
    LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`,
    BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, ARCTEST, with `-larchive` and
-   the libraries it needs, and `find_package(LibArchive CONFIG)`, and PCRETEST, with `-lpcre2-8 -lpcre2-32` and
-   `find_package(PCRE2 CONFIG)`.
+   the libraries it needs, and `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and
+   `find_package(PCRE2 CONFIG)`, and EXPTEST, with `-lexpat` and `find_package(expat CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of

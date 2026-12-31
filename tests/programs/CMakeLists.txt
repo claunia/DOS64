@@ -168,6 +168,11 @@ if(DOS64_BUILD_SDK)
                      DEPENDS sdk-program-pcretest)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pcretest/PCREJIT.EXE" DESTINATION TESTS/PCREJIT.EXE
                      DEPENDS sdk-program-pcretest)
+    dos64_add_sdk_program(exptest "${PROJECT_SOURCE_DIR}/tests/sdk/exptest" EXPTEST.EXE EXPSUITE.EXE LIBRARIES EXPAT)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/exptest/EXPTEST.EXE" DESTINATION TESTS/EXPTEST.EXE
+                     DEPENDS sdk-program-exptest)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/exptest/EXPSUITE.EXE" DESTINATION TESTS/EXPSUITE.EXE
+                     DEPENDS sdk-program-exptest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

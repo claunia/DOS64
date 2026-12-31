@@ -229,6 +229,24 @@ it. +
 The just-in-time compiler is there: `pcre2_jit_compile` makes a pattern that is matched many times much faster. A stack
 made with `pcre2_jit_stack_create` takes the memory of its largest size at once.
 
+=== Expat
+
+[horizontal.entry,labelwidth=18]
+Package:: EXPAT
+Version:: 2.11.0
+Licence:: MIT
+Headers:: `<expat.h>`
+Linking:: `-lexpat`; in CMake, `find_package(EXPAT)` and its `EXPAT::EXPAT` target, or `find_package(expat CONFIG)` and
+its `expat::expat`; or pkg-config's `expat`.
+Manual:: https://libexpat.github.io/doc/
+On DOS64:: It reads XML, and calls the program's functions for each part of the document as it comes; it does not keep
+the document, nor write one. `XML_Char` is `char`, and names and text are UTF-8 whatever the document's encoding. Expat
+knows UTF-8, UTF-16, ISO 8859-1 and US-ASCII; for others, code pages among them, a program gives a table with
+`XML_SetUnknownEncodingHandler`. +
+`XML_Index` and `XML_Size` have 32 bits, as `long` has: for documents of 2 GB and more use the functions whose names end
+in `64`, such as `XML_GetCurrentByteIndex64`. Entities that make a small document grow without end are refused, by
+default. The library opens no file: the program reads it, and those it names.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]
