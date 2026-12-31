@@ -107,6 +107,10 @@ target_include_directories(maxview_groups_tests PRIVATE "${maxview}" "${sdk}/sap
                                                         "${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(maxview_groups_tests maxview_res_header)
 
+# The tree of folders: finding a folder opens the way to it, looking one up among those shown opens nothing.
+dos64_add_unit_test(maxview_tree_tests SOURCES tree_tests.cpp "${maxview}/tree.c")
+target_include_directories(maxview_tree_tests PRIVATE "${maxview}")
+
 # The programs list defaults: Sapphire programs (.APP/.ACC) take no parameters, so they run at once (D343).
 # apps.c asks items.c about names, which reads its texts from STRINGTABLE 1 (mvstrings.c), so the test
 # generates maxview_res.h like the items tests do.

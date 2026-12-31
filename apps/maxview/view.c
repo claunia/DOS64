@@ -1524,7 +1524,8 @@ static bool tree_key(view *v, view_window *w, const event *e)
     {
         tree_close(&w->tree, w->tree_focus);
 
-        if(w->tree_bar > w->tree_focus) w->tree_bar = tree_find(&w->tree, w->c.path);
+        /* Without opening anything: the folder shown on the right may be hidden in the closed one now. */
+        if(w->tree_bar > w->tree_focus) w->tree_bar = tree_index(&w->tree, w->c.path);
         if(w->tree_bar < 0)
         {
             w->tree_bar = w->tree_focus;
@@ -1975,7 +1976,8 @@ static void press_tree(view *v, int i, sap_rect area, const event *e)
         else
             tree_open(&w->tree, node, e->kind == EVENT_DOUBLE);
 
-        int bar = tree_find(&w->tree, w->c.path);
+        /* Without opening anything, or a closed folder on the way to the one shown would open again. */
+        int bar = tree_index(&w->tree, w->c.path);
 
         w->tree_bar = bar >= 0 ? bar : node;
         return;

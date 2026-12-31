@@ -210,6 +210,20 @@ void tree_open(tree *t, int index, bool all)
         for(int k = n - 1; k >= 0; k--) tree_open(t, index + 1 + k, true);
 }
 
+int tree_index(const tree *t, const char *path)
+{
+    char here[1024];
+
+    for(int i = 0; i < t->count; i++)
+    {
+        tree_path(t, i, here, sizeof(here));
+
+        if(same(here, path, -1)) return i;
+    }
+
+    return -1;
+}
+
 int tree_find(tree *t, const char *path)
 {
     char here[1024];

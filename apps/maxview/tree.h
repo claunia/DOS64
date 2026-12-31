@@ -77,6 +77,9 @@ extern "C"
     /** The node whose path is @p path, or -1: shown, once the folders on the way to it are opened. */
     int tree_find(tree *t, const char *path);
 
+    /** The node whose path is @p path among those shown, or -1 when it is not shown: no folder is opened. */
+    int tree_index(const tree *t, const char *path);
+
 #ifdef __cplusplus
 }
 #endif
