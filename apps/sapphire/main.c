@@ -127,12 +127,14 @@ static int sapphire_scale(int configured, int width, int height)
         if(scale >= 1 && scale <= 4) return scale;
     }
 
-    /* Without EDID: at least 640 Sapphire pixels across, and 400 down. */
-    int scale_x = (width + 639) / 640;
-    int scale_y = (height + 399) / 400;
-    int scale   = scale_x > scale_y ? scale_x : scale_y;
+    /* Without EDID: the largest scale that still leaves at least 640 Sapphire pixels across, and 400 down. */
+    int scale_x = width / 640;
+    int scale_y = height / 400;
+    int scale   = scale_x < scale_y ? scale_x : scale_y;
 
-    return scale >= 1 && scale <= 4 ? scale : 1;
+    if(scale < 1) return 1;
+
+    return scale <= 4 ? scale : 4;
 }
 
 /** Sets up the display and maps it; gives the pixel format and the colour shifts. False when no graphics mode is
