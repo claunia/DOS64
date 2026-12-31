@@ -210,6 +210,21 @@ extern "C"
         uint16_t codepage;   ///< The code page for the encoding; 0: 437, the system's default.
     } sap_text_attr;
 
+    /** The longest family or style name sap_font_info holds, with its terminating zero. */
+    #define SAP_FONT_NAME_SIZE 64
+    /** The longest file name sap_font_info holds, with its terminating zero. */
+    #define SAP_FONT_FILE_SIZE 256
+
+    /** A TrueType or OpenType font installed in Sapphire's FONTS directory, as sap_font_enumerate() reports it
+     *  (D525). The host writes it in the program's memory, so its layout is part of the program's binary
+     *  interface (D403). */
+    typedef struct
+    {
+        char family[SAP_FONT_NAME_SIZE]; ///< The family's name from the font, e.g. "Arimo".
+        char style[SAP_FONT_NAME_SIZE];  ///< The style's name from the font, e.g. "Bold Italic".
+        char file[SAP_FONT_FILE_SIZE];   ///< The file's name, which sap_font_load() takes as a bare name.
+    } sap_font_info;
+
     /* ----- The system theme (D269), mirroring the host's own sap_theme field for field. */
 
     /** The built-in theme presets, in the order the Color Schemes dialog lists them. */

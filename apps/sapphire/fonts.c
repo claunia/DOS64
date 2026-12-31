@@ -163,3 +163,187 @@ bool host_text_render(const sap_font *font, const char *text, size_t length, con
 
     return true;
 }
+
+/* The names a font file gives itself (D525): its 'name' table, read for the family and the style. */
+
+#define NAME_TAG_NAME 0x6E616D65u /* 'name' */
+#define NAME_FAMILY   16u         /* The typographic family, or else the family (1). */
+#define NAME_FAMILY_1 1u
+#define NAME_STYLE    17u /* The typographic subfamily, or else the subfamily (2). */
+#define NAME_STYLE_2  2u
+#define LANGUAGE_US   0x0409u
+#define PLATFORM_MAC  1u
+#define PLATFORM_WIN  3u
+
+static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+
+static uint32_t be32(const uint8_t *p)
+{ return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+/** Writes code point @p cp into @p out at @p length as UTF-8, when all of it fits in @p size with the zero that
+ *  ends the text. Returns the bytes written, 0 when they do not fit. */
+static size_t put_utf8(uint32_t cp, char *out, size_t length, size_t size)
+{
+    char   bytes[4];
+    size_t n;
+
+    if(cp < 0x80)
+    {
+        bytes[0] = (char)cp;
+        n        = 1;
+    }
+    else if(cp < 0x800)
+    {
+        bytes[0] = (char)(0xC0 | cp >> 6);
+        bytes[1] = (char)(0x80 | (cp & 0x3F));
+        n        = 2;
+    }
+    else if(cp < 0x10000)
+    {
+        bytes[0] = (char)(0xE0 | cp >> 12);
+        bytes[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        bytes[2] = (char)(0x80 | (cp & 0x3F));
+        n        = 3;
+    }
+    else
+    {
+        bytes[0] = (char)(0xF0 | cp >> 18);
+        bytes[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        bytes[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        bytes[3] = (char)(0x80 | (cp & 0x3F));
+        n        = 4;
+    }
+
+    if(length + n >= size) return 0;
+
+    for(size_t i = 0; i < n; i++) out[length + i] = bytes[i];
+
+    return n;
+}
+
+/** Copies a name record into @p out, @p size bytes at most with its zero, as UTF-8: UTF-16BE for Windows' records,
+ *  and the bytes as they are, the ones above ASCII shown as '?', for Macintosh's. A name cut short keeps only the
+ *  whole characters that fit. */
+static void copy_name(const uint8_t *text, size_t bytes, bool utf16, char *out, size_t size)
+{
+    size_t length = 0;
+
+    if(!size) return;
+
+    if(utf16)
+    {
+        for(size_t i = 0; i + 1 < bytes; i += 2)
+        {
+            uint32_t cp = be16(text + i);
+
+            if(cp >= 0xD800 && cp < 0xDC00 && i + 3 < bytes && be16(text + i + 2) >= 0xDC00 &&
+               be16(text + i + 2) < 0xE000)
+            {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (be16(text + i + 2) - 0xDC00);
+                i += 2;
+            }
+            else if(cp >= 0xD800 && cp < 0xE000)
+                cp = '?';
+
+            size_t n = put_utf8(cp, out, length, size);
+
+            if(!n) break;
+
+            length += n;
+        }
+    }
+    else
+    {
+        for(size_t i = 0; i < bytes; i++)
+        {
+            uint32_t cp = text[i] < 0x80 ? text[i] : '?';
+            size_t   n  = put_utf8(cp, out, length, size);
+
+            if(!n) break;
+
+            length += n;
+        }
+    }
+
+    out[length] = 0;
+}
+
+/** Finds the best record of name @p id in the 'name' table @p table of @p length bytes: a Windows record in
+ *  US English is best, another Windows record next, a Macintosh one last. Returns false when there is none. */
+static bool find_name(const uint8_t *table, size_t length, uint16_t id, const uint8_t **text, size_t *bytes,
+                      bool *utf16)
+{
+    if(length < 6) return false;
+
+    uint16_t count   = be16(table + 2);
+    uint16_t strings = be16(table + 4);
+
+    if(6 + 12 * (size_t)count > length) return false;
+
+    int best = 0;
+
+    for(uint16_t i = 0; i < count; i++)
+    {
+        const uint8_t *r = table + 6 + 12 * (size_t)i;
+
+        if(be16(r + 6) != id) continue;
+
+        uint16_t platform = be16(r), language = be16(r + 4);
+        size_t   size = be16(r + 8), offset = (size_t)strings + be16(r + 10);
+        int      rank = platform == PLATFORM_WIN ? (language == LANGUAGE_US ? 3 : 2) : platform == PLATFORM_MAC ? 1 : 0;
+
+        if(rank == 0 || rank <= best || offset + size > length) continue;
+
+        best   = rank;
+        *text  = table + offset;
+        *bytes = size;
+        *utf16 = platform == PLATFORM_WIN;
+    }
+
+    return best > 0;
+}
+
+bool host_font_names(const uint8_t *data, size_t size, char *family, size_t family_size, char *style, size_t style_size)
+{
+    if(family_size) family[0] = 0;
+    if(style_size) style[0] = 0;
+
+    if(!data || size < 12) return false;
+
+    uint16_t tables = be16(data + 4);
+
+    if(12 + 16 * (size_t)tables > size) return false;
+
+    for(uint16_t i = 0; i < tables; i++)
+    {
+        const uint8_t *entry = data + 12 + 16 * (size_t)i;
+
+        if(be32(entry) != NAME_TAG_NAME) continue;
+
+        uint32_t offset = be32(entry + 8), length = be32(entry + 12);
+
+        if(offset > size || length > size - offset) return false;
+
+        const uint8_t *text;
+        size_t         bytes;
+        bool           utf16;
+        bool           found = false;
+
+        if(find_name(data + offset, length, NAME_FAMILY, &text, &bytes, &utf16) ||
+           find_name(data + offset, length, NAME_FAMILY_1, &text, &bytes, &utf16))
+        {
+            copy_name(text, bytes, utf16, family, family_size);
+            found = family_size && family[0];
+        }
+
+        if(find_name(data + offset, length, NAME_STYLE, &text, &bytes, &utf16) ||
+           find_name(data + offset, length, NAME_STYLE_2, &text, &bytes, &utf16))
+            copy_name(text, bytes, utf16, style, style_size);
+
+        if(style_size && !style[0]) snprintf(style, style_size, "Regular");
+
+        return found;
+    }
+
+    return false;
+}

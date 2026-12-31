@@ -274,3 +274,48 @@ TEST(HostTextRender, TakesTheAttributesAndCutsWhatDoesNotFit)
 
     host_font_destroy(f);
 }
+
+TEST(HostFontNames, TheFamilyAndStyleAreReadFromTheNameTable)
+{
+    char family[HOST_FONT_NAME_SIZE], style[HOST_FONT_NAME_SIZE];
+
+    std::vector<uint8_t> regular = read_font("Arimo-Regular.ttf");
+    ASSERT_FALSE(regular.empty());
+    ASSERT_TRUE(host_font_names(regular.data(), regular.size(), family, sizeof(family), style, sizeof(style)));
+    EXPECT_STREQ(family, "Arimo");
+    EXPECT_STREQ(style, "Regular");
+
+    std::vector<uint8_t> bold_italic = read_font("Arimo-BoldItalic.ttf");
+    ASSERT_FALSE(bold_italic.empty());
+    ASSERT_TRUE(host_font_names(bold_italic.data(), bold_italic.size(), family, sizeof(family), style, sizeof(style)));
+    EXPECT_STREQ(family, "Arimo");
+    EXPECT_STREQ(style, "Bold Italic");
+}
+
+TEST(HostFontNames, ANameCutShortKeepsWholeCharacters)
+{
+    char family[8], style[8];
+
+    std::vector<uint8_t> regular = read_font("Arimo-Regular.ttf");
+    ASSERT_TRUE(host_font_names(regular.data(), regular.size(), family, 4, style, sizeof(style)));
+    EXPECT_STREQ(family, "Ari");
+    EXPECT_EQ(std::strlen(family), 3u);
+}
+
+TEST(HostFontNames, AFileWithoutANameTableIsNamedByNothing)
+{
+    char family[HOST_FONT_NAME_SIZE], style[HOST_FONT_NAME_SIZE];
+
+    std::vector<uint8_t> file = read_font("Arimo-Regular.ttf");
+
+    /* A table directory that runs past the file, and no 'name' table in it. */
+    std::vector<uint8_t> truncated(file.begin(), file.begin() + 40);
+    EXPECT_FALSE(host_font_names(truncated.data(), truncated.size(), family, sizeof(family), style, sizeof(style)));
+    EXPECT_STREQ(family, "");
+
+    std::vector<uint8_t> noise(4096, 0x5A);
+    EXPECT_FALSE(host_font_names(noise.data(), noise.size(), family, sizeof(family), style, sizeof(style)));
+    EXPECT_STREQ(family, "");
+
+    EXPECT_FALSE(host_font_names(nullptr, 0, family, sizeof(family), style, sizeof(style)));
+}
