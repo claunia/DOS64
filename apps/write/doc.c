@@ -189,6 +189,11 @@ size_t wt_marker_len(const uint8_t *p, size_t n)
         case WT_MARK_ATTR:   return n >= 2 ? 2 : n;
         case WT_MARK_SIZE:   return n >= 2 ? 2 : n;
         case WT_MARK_PICTURE: return n >= 2 ? 2 : n;
+        case WT_MARK_FONT:
+            if(n < 2) return n;
+            if(p[1] == WT_FONT_DEFAULT) return 2;
+            if(!p[1]) return 1; /* a corrupt empty name: the NUL ends the paragraph anyway */
+            return n >= (size_t)p[1] + 2 ? (size_t)p[1] + 2 : n;
         case WT_MARK_COMMAND:
         {
             /* 02 <cmd> [z]: the command byte, then the text for the header, footer and comment. */
@@ -316,30 +321,34 @@ static size_t prev_boundary(const wt_doc *d, size_t off)
     return prev;
 }
 
+/** Snaps an offset back to a cluster boundary: never inside a UTF-8 sequence or a marker. */
+static size_t normalize_offset(const wt_doc *d, size_t off)
+{
+    size_t p, prev;
+
+    if(d->symbols) return off > d->len ? d->len : off;
+    if(off > d->len) off = d->len;
+
+    p    = para_start(d, off);
+    prev = p;
+
+    while(p < off)
+    {
+        size_t next = next_boundary(d, p);
+
+        if(next > off) return prev;
+
+        prev = next;
+        p    = next;
+    }
+
+    return off;
+}
+
 /** Snaps the cursor back to a boundary: never inside a UTF-8 sequence or a marker. */
 static void wt_normalize(wt_doc *d)
 {
-    if(d->symbols) return;
-
-    if(d->cursor > d->len) d->cursor = d->len;
-
-    {
-        size_t p = para_start(d, d->cursor), prev = p;
-
-        while(p < d->cursor)
-        {
-            size_t next = next_boundary(d, p);
-
-            if(next > d->cursor)
-            {
-                d->cursor = prev;
-                return;
-            }
-
-            prev = next;
-            p    = next;
-        }
-    }
+    if(!d->symbols) d->cursor = normalize_offset(d, d->cursor);
 }
 
 /* ----- The layout: the display lines at the current width. ----- */
@@ -773,9 +782,37 @@ size_t wt_doc_offset_of(const wt_doc *d, const wt_line *ln, int col)
 bool wt_doc_find(const wt_doc *d, const uint8_t *term, size_t term_len, size_t off, bool inclusive,
                  size_t *start, size_t *end)
 {
-    size_t len = d->len, s0, k;
+    size_t   len = d->len, s0, k, p;
+    uint8_t *text;
 
     if(!term_len || term_len > len) return false;
+
+    /* A match is text only: never a marker's parameter or payload, and never a paragraph separator.
+     * The map marks every byte of each UTF-8 character, including its continuation bytes. */
+    text = malloc(len ? len : 1);
+    if(!text) return false;
+    memset(text, 0, len);
+
+    for(p = 0; p < len;)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0) { p++; continue; }
+
+        if(b < 0x20)
+        {
+            size_t ml = wt_marker_len(d->buf + p, len - p);
+            p += ml ? ml : 1;
+            continue;
+        }
+
+        {
+            size_t clen = wt_utf8_decode(d->buf + p, len - p, &(uint32_t){0});
+
+            for(size_t j = 0; j < clen && p + j < len; j++) text[p + j] = 1;
+            p += clen;
+        }
+    }
 
     /* The circle's first position: off itself, or the next byte for an exclusive search; past the
      *  end wraps to the start. */
@@ -785,20 +822,25 @@ bool wt_doc_find(const wt_doc *d, const uint8_t *term, size_t term_len, size_t o
 
     for(k = 0; k < len; k++)
     {
-        size_t pos = s0 + k;
+        size_t pos = s0 + k, j;
 
         if(pos >= len) pos -= len; /* s0 < len and k < len, so one subtraction wraps */
 
-        if(pos + term_len > len) continue;
+        if(pos + term_len > len || !text[pos]) continue;
+        if(memcmp(d->buf + pos, term, term_len) != 0) continue;
 
-        if(memcmp(d->buf + pos, term, term_len) == 0)
+        for(j = 0; j < term_len; j++) if(!text[pos + j]) break;
+
+        if(j == term_len)
         {
             *start = pos;
             *end   = pos + term_len;
+            free(text);
             return true;
         }
     }
 
+    free(text);
     return false;
 }
 
@@ -1812,6 +1854,350 @@ void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
     d->sel_anchor = s;
     d->cursor     = d->sel_end;
     wt_normalize(d);
+}
+
+/* ----- The complete character style: attributes, size and typeface. ----- */
+
+#define WT_STYLE_ATTR 0x01u
+#define WT_STYLE_SIZE 0x02u
+#define WT_STYLE_FONT 0x04u
+#define WT_STYLE_ALL  (WT_STYLE_ATTR | WT_STYLE_SIZE | WT_STYLE_FONT)
+
+typedef struct
+{
+    unsigned    attr, size;
+    const char *font;
+    size_t      font_len;
+} wt_style_state;
+
+/** Applies one marker to a style state and returns its byte length. */
+static size_t style_marker_apply(const wt_doc *d, size_t p, size_t end, wt_style_state *st)
+{
+    uint8_t b    = d->buf[p];
+    size_t  ml   = wt_marker_len(d->buf + p, end - p);
+    uint8_t param = p + 1 < end ? d->buf[p + 1] : 0;
+
+    if(b == WT_MARK_ATTR && p + 1 < end)
+    {
+        unsigned bit = wt_attr_bit(param & 0x7F);
+
+        if(bit)
+        {
+            if(param & 0x80) st->attr |= bit;
+            else             st->attr &= ~bit;
+        }
+    }
+    else if(b == WT_MARK_SIZE && p + 1 < end)
+        st->size = wt_size_decode(param);
+    else if(b == WT_MARK_FONT && p + 1 < end)
+    {
+        if(param == WT_FONT_DEFAULT || !param || ml < (size_t)param + 2)
+        {
+            st->font     = NULL;
+            st->font_len = 0;
+        }
+        else
+        {
+            st->font     = (const char *)d->buf + p + 2;
+            st->font_len = param;
+        }
+    }
+
+    return ml;
+}
+
+/** The complete style governing off, scanned once from its paragraph's start. */
+static wt_style_state style_at(const wt_doc *d, size_t off)
+{
+    wt_style_state st = {0, 0, NULL, 0};
+    size_t         p  = para_start(d, off);
+
+    if(off > d->len) off = d->len;
+
+    while(p < off)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            st = (wt_style_state){0, 0, NULL, 0};
+            p++;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            p += style_marker_apply(d, p, off, &st);
+            continue;
+        }
+
+        p += wt_utf8_decode(d->buf + p, off - p, &(uint32_t){0});
+    }
+
+    return st;
+}
+
+size_t wt_font_at(const wt_doc *d, size_t off, const char **name)
+{
+    wt_style_state st = style_at(d, off);
+
+    *name = st.font;
+    return st.font_len;
+}
+
+static bool font_equal(const char *a, size_t alen, const char *b, size_t blen)
+{
+    return alen == blen && (!alen || memcmp(a, b, alen) == 0);
+}
+
+static unsigned style_marker_field(uint8_t b)
+{
+    if(b == WT_MARK_ATTR) return WT_STYLE_ATTR;
+    if(b == WT_MARK_SIZE) return WT_STYLE_SIZE;
+    if(b == WT_MARK_FONT) return WT_STYLE_FONT;
+    return 0;
+}
+
+/** A marker's file name is printable ASCII, never a control byte or the paragraph's NUL. */
+static bool font_name_valid(const char *name, size_t name_len)
+{
+    if(!name || !name_len || name_len > WT_FONT_NAME_MAX) return false;
+
+    for(size_t i = 0; i < name_len; i++)
+        if((uint8_t)name[i] < 0x20 || (uint8_t)name[i] > 0x7E) return false;
+
+    return true;
+}
+
+/** Appends a font marker: 05 FF for the default, or 05 <length> <bytes> for a named face. */
+static bool wt_append_font(uint8_t **out, size_t *n, size_t *cap, const char *name, size_t name_len)
+{
+    uint8_t m[2] = {WT_MARK_FONT, WT_FONT_DEFAULT};
+
+    if(name_len && !font_name_valid(name, name_len)) return false;
+
+    if(name && name_len)
+    {
+        m[1] = (uint8_t)name_len;
+        return wt_append(out, n, cap, m, 2) && wt_append(out, n, cap, name, name_len);
+    }
+
+    return wt_append(out, n, cap, m, 2);
+}
+
+/** Emits the checked transitions from one style to another, updating @p from. */
+static bool style_transition(uint8_t **out, size_t *n, size_t *cap, unsigned fields,
+                             wt_style_state *from, const wt_style_state *to)
+{
+    if(fields & WT_STYLE_ATTR)
+        for(unsigned bit = WT_ATTR_BOLD; bit <= WT_ATTR_UNDERLINE; bit <<= 1)
+        {
+            if((from->attr & bit) == (to->attr & bit)) continue;
+            if(!wt_append_marker(out, n, cap, bit, (to->attr & bit) != 0)) return false;
+            from->attr = (from->attr & ~bit) | (to->attr & bit);
+        }
+
+    if((fields & WT_STYLE_SIZE) && from->size != to->size)
+    {
+        if(!wt_append_size(out, n, cap, to->size)) return false;
+        from->size = to->size;
+    }
+
+    if((fields & WT_STYLE_FONT) && !font_equal(from->font, from->font_len, to->font, to->font_len))
+    {
+        if(!wt_append_font(out, n, cap, to->font, to->font_len)) return false;
+        from->font     = to->font;
+        from->font_len = to->font_len;
+    }
+
+    return true;
+}
+
+/** Rewrites [s, e) with the checked style fields set to @p want, restoring every field governing
+ *  the first character after it. Interior markers of checked fields are dropped; all other bytes
+ *  and markers survive. One pass handles Normal without chaining offset-changing rewrites. */
+static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const wt_style_state *want)
+{
+    size_t         cap, n = 0, restore = 0;
+    uint8_t       *out;
+    wt_style_state emitted, target;
+    size_t         p, q;
+
+    s = normalize_offset(d, s);
+    e = normalize_offset(d, e);
+    if(e < s) e = s;
+
+    cap = (e - s) + 32;
+    out = malloc(cap);
+
+    if(!out) return;
+
+    while(style_marker_field(e < d->len ? d->buf[e] : 0) & fields)
+        e += wt_marker_len(d->buf + e, d->len - e);
+
+    emitted = style_at(d, s);
+    p       = s;
+
+    while(p < e)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            if(!wt_append(&out, &n, &cap, &b, 1)) { free(out); return; }
+            emitted = (wt_style_state){0, 0, NULL, 0};
+            p++;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            size_t  ml    = wt_marker_len(d->buf + p, e - p);
+            unsigned field = style_marker_field(b);
+
+            if(field & fields)
+            {
+                p += ml; /* dropped: the wanted uniform state replaces it */
+                continue;
+            }
+
+            if(!wt_append(&out, &n, &cap, d->buf + p, ml)) { free(out); return; }
+            style_marker_apply(d, p, e, &emitted);
+            p += ml;
+            continue;
+        }
+
+        {
+            uint32_t cp;
+            size_t   clen = wt_utf8_decode(d->buf + p, e - p, &cp);
+
+            if(!style_transition(&out, &n, &cap, fields, &emitted, want)) { free(out); return; }
+            if(!wt_append(&out, &n, &cap, d->buf + p, clen)) { free(out); return; }
+            p += clen;
+        }
+    }
+
+    if(e < d->len)
+    {
+        size_t before;
+
+        target = style_at(d, e);
+        q      = e;
+
+        while(q < d->len)
+        {
+            uint8_t b = d->buf[q];
+
+            if(b == 0)
+            {
+                target = (wt_style_state){0, 0, NULL, 0};
+                q++;
+                continue;
+            }
+
+            if(b < 0x20)
+            {
+                q += style_marker_apply(d, q, d->len, &target);
+                continue;
+            }
+
+            break;
+        }
+
+        before = n;
+        if(!style_transition(&out, &n, &cap, fields, &emitted, &target)) { free(out); return; }
+        restore = n - before;
+    }
+
+    if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
+
+    memmove(d->buf + s + n, d->buf + e, d->len - e);
+    memcpy(d->buf + s, out, n);
+    d->len = d->len - (e - s) + n;
+    free(out);
+
+    d->layout_dirty = true;
+    d->sel_start    = s;
+    d->sel_end      = s + n - restore;
+    d->sel_fixed    = true;
+    d->sel_anchor   = s;
+    d->cursor       = d->sel_end;
+    wt_normalize(d);
+}
+
+void wt_doc_font_set(wt_doc *d, size_t start, size_t end, const char *name, size_t name_len)
+{
+    wt_style_state want = {0, 0, NULL, 0};
+
+    if(name_len && !font_name_valid(name, name_len)) return;
+
+    if(name && name_len)
+    {
+        want.font     = name;
+        want.font_len = name_len;
+    }
+
+    style_rewrite(d, start, end, WT_STYLE_FONT, &want);
+}
+
+void wt_doc_style_normal(wt_doc *d)
+{
+    size_t         s, e;
+    wt_style_state want = {0, 0, NULL, 0};
+
+    if(!wt_doc_selection(d, &s, &e)) return;
+    style_rewrite(d, s, e, WT_STYLE_ALL, &want);
+}
+
+bool wt_doc_insert_styled(wt_doc *d, const uint8_t *bytes, size_t n, unsigned attr, unsigned size,
+                          const char *font, size_t font_len)
+{
+    size_t         cap, used = 0, prefix, start = d->cursor;
+    uint8_t       *out;
+    wt_style_state original, want, from;
+    bool           ok, mid;
+
+    if(!n) return true;
+
+    start     = normalize_offset(d, start);
+    d->cursor = start;
+
+    if(size > 254) size = 254;
+    if(font_len && !font_name_valid(font, font_len)) return false;
+    if(!font) font_len = 0;
+
+    original = style_at(d, start);
+    want     = (wt_style_state){attr & WT_ATTR_ALL, size, font, font_len};
+    from     = original;
+    mid      = start < d->len && d->buf[start] != 0;
+    cap      = n + 2 * (WT_FONT_NAME_MAX + 16);
+    out      = malloc(cap);
+
+    if(!out) return false;
+
+    if(!style_transition(&out, &used, &cap, WT_STYLE_ALL, &from, &want)) { free(out); return false; }
+    prefix = used;
+
+    if(!wt_append(&out, &used, &cap, bytes, n)) { free(out); return false; }
+
+    /* At mid-paragraph, restore the following text's style after the inserted bytes. At a
+     * paragraph end the next paragraph already starts at the defaults, so no restore is needed. */
+    if(mid && !style_transition(&out, &used, &cap, WT_STYLE_ALL, &want, &original))
+    {
+        free(out);
+        return false;
+    }
+
+    ok = wt_doc_insert(d, out, used);
+
+    if(ok)
+    {
+        d->cursor = start + prefix + n; /* before the restore markers, with the wanted style active */
+        wt_normalize(d);
+    }
+
+    free(out);
+    return ok;
 }
 
 /* ----- The selection. ----- */

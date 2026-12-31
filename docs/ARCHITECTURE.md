@@ -15501,3 +15501,32 @@ name is the default ARIMO.TTF. GEM Write offered no typeface choice; the departu
 the User's Guide. Verified in the DOS64 VM: the dialog lists the nine installed TrueType fonts
 (the .SBF bitmap fonts excluded), picking Tinos renders the text in it, and a file reopened after
 switching back to Arimo comes back in Tinos from its FONT chunk.
+
+### D529: Sapphire Write's model carries per-character typefaces and complete caret styles
+
+2026-12-31. The user's correction to D524 and D526: typeface, size and attributes are character
+styles, never document-wide commands. Without a selection the commands will set the style of
+characters typed afterward at the caret; Normal will reset all three fields. This increment is the
+model and format only, with rendering and the command paths itemized separately in the roadmap.
+TEXT gains marker 05: 05 FF selects the FONT chunk's default typeface, and 05 <length> <bytes> names
+a printable-ASCII font file inline, bounded at 254 bytes and never containing NUL or another
+control. Unmarked documents still save as SWD version 1; a document carrying a typeface marker saves
+as version 2, and the reader accepts both, validating every version-2 marker's length and name.
+The FONT chunk remains the default for unmarked text rather than a command target.
+
+A single internal style rewrite now tracks attributes, size and typeface together, normalizes both
+range endpoints to cluster boundaries, drops only the checked fields' interior markers and restores
+the complete style governing the first following character. wt_doc_font_set() applies a family to a
+range and wt_doc_style_normal() resets all three fields in that one pass, avoiding chained rewrites
+whose offsets and restores could disagree. wt_doc_insert_styled() emits transitions to the requested
+caret style, the typed bytes, and a restoration of the following text's original style; the cursor
+stays before that restoration with the requested style active for the next character. Raw Enter,
+paste, picture and Move/Copy insertion stay unstyled. Find now maps marker bytes out of its search
+space, so a font's name cannot be found as document text.
+
+Native tests cover named/default ranges, idempotence, paragraph resets, unified Normal with outer
+style preserved, invalid names, contiguous styled typing and Normal at the caret, following-text
+restoration, cursor walks across variable-length clusters, marker-aware Find, truncated markers,
+SWD v1/v2 round trips and malformed-v2 rejection. All fourteen established and new native tests pass,
+and sdk-program-write builds. Mixed-family metrics and drawing, and the selection/caret command
+paths, remain separate pending items.

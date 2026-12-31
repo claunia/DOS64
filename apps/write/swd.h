@@ -37,10 +37,12 @@
  * text is UTF-8 with inline markers: 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6
  * the attribute: 1 bold, 2 italic, 3 underline), 04 <n> the em size in pixels (255: the
  * document's default, the FONT chunk's — never 0, so no marker contains the zero byte that
- * separates paragraphs), 09 a tab character, 02 an embedded command and
+ * separates paragraphs), 05 <n> <name> a per-character typeface (255: the FONT chunk's default;
+ * otherwise a printable-ASCII file name), 09 a tab character, 02 an embedded command and
  * 03 <id> a picture anchor (both defined, written by their own increments; the id is a single
  * byte, 1 to 255, so no marker contains the zero byte that separates paragraphs); the payload's
- * end is the paragraph end.
+ * end is the paragraph end. Unmarked documents save as version 1, documents carrying typeface
+ * markers as version 2; the reader accepts both.
  */
 
 #ifndef WRITE_SWD_H

@@ -124,13 +124,19 @@ bool wt_swd_save(const char *path, const wt_doc *d, const wt_swd_info *info)
 {
     wt_buf  file = {0}, chunk = {0};
     FILE   *f = NULL;
-    bool    ok = false;
-    size_t  ps;
-    int     i;
+    bool     ok = false;
+    size_t   ps;
+    int      i;
+    unsigned version = 1;
+
+    /* A document carrying the new typeface markers is version 2; unmarked documents keep version
+     *  1, so existing files and readers see no change unless the new style is used. */
+    for(ps = 0; ps < d->len; ps++)
+        if(d->buf[ps] == WT_MARK_FONT) { version = 2; break; }
 
     /* The header: the magic, the version and the flags (bit 0: the text is UTF-8). */
     buf_put(&file, "SWD\x1A", 4);
-    buf_u16(&file, 1);
+    buf_u16(&file, version);
     buf_u16(&file, 1);
 
     /* INFO: no title or author yet (the WRITE.INF personalization comes with the dialogs
@@ -309,6 +315,48 @@ static bool parse_imgs(wt_doc *d, const uint8_t *pay, uint32_t len)
     return true;
 }
 
+/** Validates a version-2 TEXT payload's typeface markers: complete lengths, printable ASCII names
+ *  and no paragraph NUL. Other markers keep the model's bounded walking. */
+static bool font_markers_valid(const uint8_t *pay, size_t len)
+{
+    size_t p = 0;
+
+    while(p < len)
+    {
+        uint8_t b = pay[p];
+
+        if(!b) return false;
+
+        if(b == WT_MARK_FONT)
+        {
+            size_t nl, i;
+
+            if(p + 1 >= len) return false;
+            nl = pay[p + 1];
+
+            if(nl == WT_FONT_DEFAULT) { p += 2; continue; }
+            if(!nl || nl > WT_FONT_NAME_MAX || p + 2 + nl > len) return false;
+
+            for(i = 0; i < nl; i++)
+                if(pay[p + 2 + i] < 0x20 || pay[p + 2 + i] > 0x7E) return false;
+
+            p += 2 + nl;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            size_t ml = wt_marker_len(pay + p, len - p);
+            if(!ml) return false;
+            p += ml;
+        }
+        else
+            p += wt_utf8_decode(pay + p, len - p, &(uint32_t){0});
+    }
+
+    return true;
+}
+
 bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
 {
     FILE    *f = NULL;
@@ -322,6 +370,7 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
     size_t   p;
     bool     ok = false;
     int      i;
+    unsigned version;
 
     wt_doc_init(&pics);
 
@@ -337,7 +386,10 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
 
     if(size && fread(data, 1, (size_t)size, f) != (size_t)size) goto done;
 
-    if(size < 8 || memcmp(data, "SWD\x1A", 4) != 0 || rd_u16(data + 4) != 1) goto done;
+    if(size < 8 || memcmp(data, "SWD\x1A", 4) != 0) goto done;
+
+    version = rd_u16(data + 4);
+    if(version != 1 && version != 2) goto done;
 
     /* The defaults for what the file does not carry: the WRITE.FMT template's, as a
      *  companion-less .DOC gets, with the columns converted to 1/100 inch. */
@@ -436,6 +488,7 @@ bool wt_swd_load(const char *path, wt_doc *d, wt_swd_info *info)
                 tp += 2;
 
                 if(tp + plen > len) goto done; /* a truncated paragraph */
+                if(version == 2 && !font_markers_valid(pay + tp, plen)) goto done;
 
                 /* The payloads are joined with the model's NUL separators, one between each
                  *  pair, so a saved document reads back byte for byte. */

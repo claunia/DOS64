@@ -30,8 +30,8 @@
  * 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: 1 bold, 2 italic,
  * 3 underline) instead of GEM Write's invisible toggle bytes, 04 <n> the em size in pixels
  * (255: the document's default, so no marker contains the zero byte that separates paragraphs),
- * 09 is a tab character, 02 an embedded command and 03 <id> a picture
- * anchor (both defined, written by their own increments).
+ * 05 <n> <name> the typeface's file name (255: the document's default), 09 is a tab character,
+ * 02 an embedded command and 03 <id> a picture anchor (both defined, written by their own increments).
  * A marker never contains a zero byte — the paragraph separator — so the anchor's id is a single
  * byte, 1 to 255 (D514). The
  * attribute state governing a character is the paragraph's markers applied from its start — the
@@ -147,6 +147,14 @@ extern "C"
          *  (0: the document's default). NULL: the uniform d->line_h, the baseline at its bottom. */
         wt_metrics (*size_metrics)(unsigned size, void *ctx);
         void       *size_metrics_ctx;
+        /** Style-aware forms of the callbacks above. font is the marker's file name and font_len
+         *  its length; NULL and 0 mean the document's default typeface. When set, the layout uses
+         *  these in preference to the size-only callbacks, so older callers keep working. */
+        int    (*advance_style)(const uint8_t *utf8, size_t len, unsigned size, const char *font,
+                                size_t font_len, void *ctx);
+        void    *advance_style_ctx;
+        wt_metrics (*style_metrics)(unsigned size, const char *font, size_t font_len, void *ctx);
+        void       *style_metrics_ctx;
     } wt_doc;
 
     #define WT_SEL_NONE ((size_t)-1)
@@ -162,11 +170,17 @@ extern "C"
     #define WT_MARK_COMMAND 0x02u /* 02 <b> [z]: an embedded command */
     #define WT_MARK_PICTURE 0x03u /* 03 <id u16>: a picture anchor */
     #define WT_MARK_SIZE   0x04u /* 04 <n>: the em size in pixels, WT_SIZE_DEFAULT: the default */
+    #define WT_MARK_FONT   0x05u /* 05 <n> <name>: the typeface, WT_FONT_DEFAULT: the default */
     #define WT_MARK_TAB    0x09u /* a tab character */
 
     /** The size marker's parameter for the document's default: 255, so that no marker contains
      *  the zero byte that separates paragraphs (a 04 00 pair would read as a paragraph end). */
     #define WT_SIZE_DEFAULT 0xFFu
+
+    /** The typeface marker's default sentinel and longest file name. A named marker is
+     *  05 <length> <bytes>, the name printable ASCII; the default is the two bytes 05 FF. */
+    #define WT_FONT_DEFAULT  0xFFu
+    #define WT_FONT_NAME_MAX 254u
 
     void wt_doc_init(wt_doc *d);
     void wt_doc_free(wt_doc *d);
@@ -346,6 +360,29 @@ extern "C"
      *  attribute rewrite does for the attribute bits. The selection is left fixed over the
      *  formatted text, the cursor at its end. */
     void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size);
+
+    /** The typeface governing the byte at off. Returns the file name's length and sets @p name to
+     *  its bytes inside the document buffer, or to NULL when the document's default governs. */
+    size_t wt_font_at(const wt_doc *d, size_t off, const char **name);
+
+    /** Rewrites [start, end) so every character uses the typeface file @p name of @p name_len
+     *  bytes (NULL or 0: the document's default), restoring the typeface governing the first
+     *  character after it. The selection is left fixed over the formatted text, the cursor at its
+     *  end, as the size rewrite leaves them. */
+    void wt_doc_font_set(wt_doc *d, size_t start, size_t end, const char *name, size_t name_len);
+
+    /** The Font menu's Normal command: reset the selection's attributes, size and typeface to the
+     *  document's defaults, preserving the styles outside it. */
+    void wt_doc_style_normal(wt_doc *d);
+
+    /** Inserts typed bytes at the cursor with the given character style. When the style differs
+     *  from the text around the insertion, markers before the bytes select it and markers after
+     *  them restore the following text's original style, so caret formatting never leaks into
+     *  unselected text. The cursor stays after the inserted bytes and before the restore markers,
+     *  where the requested style remains active for the next character. Returns false when out of
+     *  memory or the style's file name is invalid. */
+    bool wt_doc_insert_styled(wt_doc *d, const uint8_t *bytes, size_t n, unsigned attr, unsigned size,
+                              const char *font, size_t font_len);
 
     /* ----- The selection. Live, it is the range between the anchor and the cursor; fixed, it is
      *  sel_start..sel_end and no longer follows the cursor. */
