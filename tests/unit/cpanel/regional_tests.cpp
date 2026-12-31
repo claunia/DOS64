@@ -217,6 +217,28 @@ TEST_F(RegionalTest, CountryChangeResetsCodepageAndApplyPreservesOtherLines)
     EXPECT_EQ(files.read(files.autoexec_backup), autoexec);
 }
 
+/* With no KEYB line, looking at the Keyboard tab and pressing OK adds none: the tab keeps the layout none. */
+TEST_F(RegionalTest, TheKeyboardTabKeepsNoLayout)
+{
+    const std::string config   = "COUNTRY=049,850\r\n";
+    const std::string autoexec = "@ECHO OFF\r\nPATH C:\\DOS64\r\n";
+
+    files.write(files.config, config);
+    files.write(files.autoexec, autoexec);
+    ASSERT_TRUE(files.open());
+
+    cpanel_category cat     = {};
+    sap_object      objs[8] = {};
+
+    cat.tab_count = 1;
+    ASSERT_EQ(cp_regional_build(nullptr, &cat, CP_REGIONAL_TAB_KEYBOARD, objs, 8), 5);
+    EXPECT_EQ(regional_state.list.selected, 0);
+
+    select_list(CP_REGIONAL_TAB_KEYBOARD, regional_state.list.selected);
+    ASSERT_EQ(cp_regional_apply(nullptr, nullptr), 0);
+    EXPECT_EQ(files.read(files.autoexec), autoexec);
+}
+
 TEST_F(RegionalTest, NoKeyboardRemovesKeybAndNormalizesEchoOff)
 {
     const std::string config   = "COUNTRY=049,850\r\n";

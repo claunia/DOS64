@@ -410,7 +410,9 @@ static int build_keyboard(cp_regional_state *state, sap_object *objs, int y)
     for(unsigned i = 1; i < state->layout_count; i++)
         append_item(state->layout_items, sizeof(state->layout_items), &used, state->layout_codes[i]);
 
-    if(!state->layout[0])
+    /* With no layout, the country's usual one is offered only for a country chosen here: a layout of none that
+     * was set stays none, or looking at the tab and pressing OK would add a KEYB line. */
+    if(!state->layout[0] && state->country != state->was_country)
         for(size_t i = 0; i < sizeof(usual_layouts) / sizeof(usual_layouts[0]); i++)
             if(usual_layouts[i].country == state->country)
                 for(unsigned k = 1; k < state->layout_count; k++)

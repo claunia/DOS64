@@ -3007,7 +3007,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
   - [ ] Control Panel and accessories
     - [x] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
     - [x] Time: changing one field writes all six, setting the clock back to when the dialog opened
-    - [ ] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
+    - [x] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
     - [x] Regional: `LH KEYB SP` or an indented KEYB line reads the layout as KEYB
     - [ ] Serial ports: MODE's baud 11 (110) reads as 115200, and 115 is not expanded
     - [ ] Display: OK always rewrites LOADER.INI and overwrites LOADER.BAK, and SAPPHIRE.INI, even with nothing changed
