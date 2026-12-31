@@ -2931,7 +2931,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Alerts and `sap_text_wrap_next()` break a line one word early when the fitting text ends exactly at a space
     - [x] The automatic scale without EDID rounds each axis up and takes the larger, giving fewer than 640x400 Sapphire
           pixels
-    - [ ] A typed character whose code is E0h is taken for a grey key and loses its character, so it cannot be typed
+    - [x] A typed character whose code is E0h is taken for a grey key and loses its character, so it cannot be typed
     - [ ] `sap_resource_country_langid()` uses codes that are not DOS's `COUNTRY=` codes above 49: 081 asks for Hebrew,
           086 for Greek, 061 for Arabic
     - [ ] `sap_draw_arc()` and `sap_draw_pie_slice()` compute angles wrongly outside the first quadrant, and a 0 to 3600

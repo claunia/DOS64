@@ -94,8 +94,11 @@ void host_input_poll(host_program *p, unsigned milliseconds)
 
             uint16_t word = e->word;
 
-            /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's. */
-            if((word & 0xFF) == 0xE0 && (word >> 8)) word &= 0xFF00;
+            /* The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's.
+             * Only a key sent with an E0 prefix: on another, E0h is a character of the code page, as Cyrillic's
+             * or Greek's. */
+            if((word & 0xFF) == 0xE0 && (word >> 8) && (e->key & 0x80) && !(e->flags & DOS64_KEY_EVENT_CHARACTER))
+                word &= 0xFF00;
 
             host_route_key(p, word, (uint8_t)shift_bits(e->shifts));
             routed = true;
