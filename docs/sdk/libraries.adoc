@@ -22,8 +22,12 @@
 
 The SDK includes three libraries that DOS64 did not write: mbedTLS, Zstandard and zlib. Their APIs are theirs, and so
 are their manuals, which this book does not repeat: each section says how to use the library on DOS64, what its port
-leaves out, and where its manual is. Each is linked statically into the program that uses it, and asks nothing of it
-but to keep its licence's notice; their texts are in the SDK's `sysroot/share/licenses`.
+leaves out, and where its manual is.
+
+None of them is linked into a program that does not ask for it by name. Each is linked statically into the program that
+does, and keeps its own licence, given in its section, whose terms are then for the program's developer to follow. The
+three here ask for little more than keeping their notices. The licences' texts are in the SDK's
+`sysroot/share/licenses`.
 
 === mbedTLS
 

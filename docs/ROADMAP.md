@@ -3688,10 +3688,10 @@ patch, or a `dos64.c`, on `libdos64` and ISO C, never a POSIX layer (D109, D111)
 its headers, its CMake package file (so that `find_package()` finds it), its license in `sysroot/share/licenses`, a
 line in the SDK's README, and a test or sample program run in a LEMU scenario; and in the on-target `\DEV` kit.
 
-- [ ] First a decision in the log: which licenses the SDK's libraries may have, as programs built with the SDK may
-      carry any license (permissive ones linked statically; LGPL ones, such as FluidSynth's and Munt's, only as DOS64
-      DLLs a program can be relinked against; no GPL ones), how a library's optional parts are chosen for the SDK's
-      build, and whether each is built once for programs and again, freestanding, for drivers, as mbedTLS is (D148)
+- [x] First a decision in the log: which licenses the SDK's libraries may have, how a library's optional parts are
+      chosen for the SDK's build, and whether each is built again, freestanding, for drivers. Any license that lets
+      DOS64 distribute the library, all as static libraries for programs only; what a program links, and the terms it
+      is then distributed on, are its developer's choice (D532)
 - [ ] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib leaves out, in a DOS64 section of
       `gzlib.c`; and minizip-ng (zlib) for ZIP archives, its file and time functions on DOS64's
 - [ ] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
@@ -3721,7 +3721,7 @@ line in the SDK's README, and a test or sample program run in a LEMU scenario; a
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
 - [ ] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
 - [ ] FluidSynth (LGPL-2.1-or-later) and Munt's libmt32emu (LGPL-2.1-or-later), already submodules for the VDM, as
-      DLLs (by the license decision above): General MIDI from a sound font and the MT-32's sound for programs
+      static libraries like the rest (D532): General MIDI from a sound font and the MT-32's sound for programs
 - [ ] After SDL's backlog task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
       above; and PhysicsFS (zlib), the archives-as-directories games read their data through
 - [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's

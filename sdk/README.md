@@ -18,9 +18,10 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
-The runtime libraries are licensed Apache-2.0 WITH LLVM-exception, mbedTLS Apache-2.0, Zstandard BSD-3-Clause and
-zlib under the zlib license, whose texts are in `sysroot/share/licenses`: programs built with the SDK may carry any
-license.
+The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs built with the SDK may carry any license.
+The third-party libraries are there for the programs that want them, and are linked only when asked for by name. Each
+keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause and
+zlib the zlib license. Their texts are in `sysroot/share/licenses`.
 
 ## Requirements
 

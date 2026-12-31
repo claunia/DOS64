@@ -190,8 +190,9 @@ own, `x86_64-pc-dos64`:
 
 There is no POSIX layer: programs, and the software ported to DOS64, use ISO C and DOS64's own API, as ports to Win32
 or to the classic Macintosh did. The SDK's runtime libraries are licensed Apache-2.0 WITH LLVM-exception, so programs
-built with it may carry any license. [sdk/README.md](sdk/README.md) tells how to build with it, and the SDK Reference
-tells everything else.
+built with it may carry any license. The third-party libraries it includes keep their own, which apply to the programs
+that choose to link them. [sdk/README.md](sdk/README.md) tells how to build with it, and the SDK Reference tells
+everything else.
 
 ## Disclaimer
 

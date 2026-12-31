@@ -78,10 +78,13 @@ Compression:: Zstandard 1.5.7 and zlib 1.3.2.
 
 === Licences
 
-The libraries linked into a program, DOS64's start-up code, libdos64 and LLVM's runtimes, are licensed Apache-2.0
-WITH LLVM-exception, mbedTLS Apache-2.0, Zstandard BSD-3-Clause and zlib under the zlib licence. None of them asks
-anything of the programs built with them: a program may carry any licence, its own included. Their texts are in the
-SDK's `sysroot/share/licenses`.
+The libraries linked into every program, DOS64's start-up code, libdos64 and LLVM's runtimes, are licensed Apache-2.0
+WITH LLVM-exception. They ask nothing of the programs built with them: a program may carry any licence, its own
+included.
+
+The other libraries the SDK includes are linked only into the programs that ask for them, and keep their own licences,
+whose terms such a program follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause and zlib the zlib licence. The
+licences' texts are in the SDK's `sysroot/share/licenses`.
 
 The tools themselves keep their own licences, which bind them and not what they build: LLVM's Apache-2.0 WITH
 LLVM-exception, NASM's BSD-2-Clause, and, on DOS64, GNU make's GPL-3.0-or-later, ninja's Apache-2.0 and CMake's

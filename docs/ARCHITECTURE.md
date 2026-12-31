@@ -15591,3 +15591,30 @@ changed only B and C to Tinos 14 bold. Normal on the already-default A before th
 let New proceed without a prompt, and opening TINOSDEF then EMPTYFONT and choosing File > Save wrote
 ARIMO.TTF 12 in the FONT chunk. The parent Write roadmap item remains unticked for the user's own
 verification.
+
+### D532: The SDK's third-party libraries may have any license DOS64 can distribute them under
+
+2026-12-31. The SDK's own runtime, what every program gets without asking (the start-up code, LLVM libc, libdos64,
+libc++ and the rest of D027's), stays Apache-2.0 WITH LLVM-exception, and asks nothing of the programs built with it.
+The third-party libraries are not part of it: they are ported and put in the sysroot as a convenience, so that a program
+has only to say `-lfreetype`, and nothing links one unless its developer asks for it.
+
+- **Licenses:** a library needs only a license that lets DOS64 distribute it, as the bundled programs do, copyleft
+  ones included. What a program links, and the terms it is then distributed on, are its developer's choice and
+  responsibility. The SDK's part is to say what each library's license is: its text in `sysroot/share/licenses` and
+  in the SDK package's `[Licenses]`, and its name in the SDK Reference. DOS64 distributes the libraries itself, so it
+  keeps their notices and gives their sources, as the packages' `SOURCE.TXT` does.
+- **The runtime never depends on one:** no library of the SDK's own that is linked by default may need a third-party
+  library, or its license would reach programs that never chose it. `libdos64tls`, which needs mbedTLS, is linked by
+  name, as mbedTLS is.
+- **DOS64's own programs** that link a library from the sysroot follow AGENTS.md's rules for what DOS64 links: a
+  license compatible with GPL-3.0-or-later for DOS64's code, and the program's own terms for a bundled one.
+- **Static libraries:** each is built as a static library, LGPL ones too, such as FluidSynth and libmt32emu. Requiring
+  DLLs for these was weighed and left out: it would have the SDK choose for the developer how to meet a license that
+  can also be met with a static library.
+- **Optional parts:** a library is built with its upstream's default features, using those of the SDK's libraries it
+  can (FreeType with zlib, libpng and Brotli), less what DOS64 has nothing for, which its section of the SDK Reference
+  lists. A part whose license is stricter than the library's own is left out, so that the license the SDK gives for a
+  library is true of all of it.
+- **Programs only:** each is built once, for programs. A second, freestanding build, as mbedTLS has for drivers
+  (D148), is made only when a driver of DOS64's needs one.
