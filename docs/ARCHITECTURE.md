@@ -15400,3 +15400,23 @@ again. Both were committed with the program's skeleton, before the Write increme
 D-numbers, and are recorded here as the roadmap item is ticked; no code changes. Verified in the DOS64
 VM: the desktop's Applications group shows Sapphire Paint and Sapphire Write side by side, each with
 its own icon, and double-clicking Sapphire Write's icon starts the program.
+
+### D521: Sapphire Write's User's Guide is a PDF book in the style of the other manuals, staged with its package
+
+2026-12-31. A graphical application of this size does not want a HELP topic of short answers; it wants the
+book the other components have, as Sapphire Paint's guide did (D471). Sapphire Write's guide is therefore
+WRITE.pdf, an AsciiDoc book built with asciidoctor-pdf through the same dos64_add_manual and the same
+theme, with the book's sources next to the program's code in apps/write/ (WRITE.adoc and its eight
+chapters, and the screen captures in apps/write/images/, PNGs of DOS64 running in the VM, taken with
+QMP's screendump and converted from PPM). The book has no HELP topic and no /?: the guide replaces
+them. docs/CMakeLists.txt declares it after PAINT's, with the DESTINATION option staging WRITE.pdf to
+APPS/WRITE, inside the [Paths] root WRITE.PKG already owns, so mkpkg packs the guide into WRITE.PKG
+beside WRITE.APP and PKG installs both. The book carries index terms (indexterm:[...] after each
+section heading, as the other books do) so its Index is real, and its last chapter lists where the
+recreation differs from GEM Write 1.0 — no printers, the copy protection (serial number and disk
+initialization) not recreated, the one-file .SWD documents kept in memory, the live re-wrap that
+leaves Reformat and Auto-Reformat nothing to do, the byte-view symbols mode, the file commands'
+chosen departures, the name-only first run, the rebinds — which is also the record of what the next
+recreation needs written down, and ticks the roadmap's departures item. Verified on the host: the PDF
+builds clean through asciidoctor-pdf with the six captures embedded, is staged to
+stage-live/APPS/WRITE/WRITE.PDF beside WRITE.APP, and is packed into WRITE.PKG.

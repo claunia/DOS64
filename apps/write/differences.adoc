@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's last chapter: where the program differs from GEM Write 1.0,
+// and what the recreation needed written down for the next ones.
+
+[[differences]]
+== Differences from GEM Write 1.0
+indexterm:[GEM Write,differences]
+
+Sapphire Write recreates GEM Write 1.0's interface and reads its files, but it is a clean-room
+recreation, written from watching the original run, not from its code. This chapter lists where
+the two differ, so that nothing surprises you who knows the original.
+
+=== No Printers
+indexterm:[printers]
+
+DOS64 has no printers, so the original's `Print Draft` and `To Output` commands are omitted, and
+with them the printing that the page format's document mode, justification and printing left
+margin were made for. Those three settings are still kept with the document, as the original's
+dialog had them, but nothing applies them. The original's third tutorial part, which taught
+printing, has no counterpart here.
+
+=== The Copy Protection
+indexterm:[copy protection]
+indexterm:[serial number]
+
+GEM Write 1.0 was copy-protected: it asked a serial number and initialized its own disk on the
+first run. Sapphire Write recreates none of it — no serial number, no disk initialization — and
+its `WRITE.INF` holds only your name.
+
+=== The Document Files
+indexterm:[.SWD files]
+indexterm:[.DOC files]
+
+GEM Write spills the document to disk files as you edit and keeps the text in a `.DOC` file with a
+`.FMT` companion carrying the page format. Sapphire Write keeps the whole document in memory —
+DOS64 has much more memory than the original's machine — and saves it as one `.SWD` file: text,
+attributes, ruler, page format and pictures together. GEM Write's `.DOC` and `.FMT` files are read
+on `Open`, converted into the document; they are never written, and GEM Write cannot read our
+`.SWD` documents. There are no spill or `.OUT` files, so the original's `Delete *.OUT files`
+preference and its `Defaults for startup` disk fields are omitted from `Set Preferences...` too.
+
+=== Reformat and Auto-Reformat
+indexterm:[Reformat]
+indexterm:[Auto-Reformat]
+
+The original re-wraps the paragraphs when you ask, with `Reformat` (kbd:[F8]) and the
+Auto-Reformat toggle. Sapphire Write's paragraphs re-wrap live at the current width as you type,
+change the margins or change the type size, so there is nothing to reformat: `Reformat` and the
+toggle are kept for the interface's fidelity and change nothing.
+
+=== The Symbols Mode
+indexterm:[symbols mode]
+
+The original's symbols mode (kbd:[Ctrl+F3]) shows its toggle glyphs. Ours is a byte view of the
+document's UTF-8 payloads in a fixed grid: the attribute markers, the tabs and the picture anchors
+as their byte values, which is what the format actually holds.
+
+=== The File Commands
+indexterm:[Save As]
+indexterm:[alerts]
+
+`Save as...` gives the document the new name, where the original writes a copy and keeps the old
+name. No `Saving file.` confirmation appears before a named document's save, where the original
+shows one every time. The unsaved-changes alerts take *Cancel* as their default button, so
+kbd:[Enter] and kbd:[Esc] keep your document, where the original's Enter takes the destructive
+*OK*; and *Cancel* on the `A file by this name already exists!` alert abandons the whole `Save
+as...`, the selector having closed, where the original's alert sits on top of the still-open
+selector and *Cancel* returns to it.
+
+=== The First Run
+indexterm:[WRITE.INF]
+indexterm:[welcome dialog]
+
+GEM Write alerts `Unable to Find: write.inf` and exits when its `WRITE.INF` is missing, and its
+welcome dialog asks the machine's floppy drives and hard disk besides the name. Sapphire Write
+asks the welcome dialog instead of exiting, so a first run needs no hand-made file, and asks the
+name only: the documents live on the hard disk's `C:\DOCUMENT` whatever the machine's drives are.
+
+=== The Keys
+indexterm:[Short Cuts dialog]
+indexterm:[key bindings]
+
+The menus draw no shortcut markers, so `Short Cuts...` (kbd:[F1]) documents the keys directly
+instead of the original's list of its own. Two keys are rebound: kbd:[Shift+F4] and kbd:[Shift+F5]
+take the original's kbd:[Alt+F4] and kbd:[Alt+F5] — delete rest of line and Move — because Sapphire
+owns kbd:[Alt+F4] for the window's close box. The Replace dialog's stop key is kbd:[Esc], not the
+original's kbd:[F10], which Sapphire keeps for the application menu.
+
+=== The Recreation
+indexterm:[clean-room recreation]
+
+GEM Write's sources are nowhere to be found, so Sapphire Write was recreated clean-room: from
+watching the original run in an MS-DOS 6.22 VM, from the files it saves, and from its
+decompilation read only to learn what it does — its code never translated or copied, as the
+clean-room rule has the MS-DOS sources read. What the next recreation needs written down is this
+chapter and the program's own architecture record: the original's alert texts, its `.FMT`
+companion's layout, its key bindings and its dialog geometry were all learned by observation, and
+are recorded where the next porter will look.

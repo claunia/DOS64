@@ -2885,18 +2885,19 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             credits and its "Licensed to:" name (D502, D503, D507, D508, D509, D516, D517, D518)
       - [x] The file commands through the item selector: New, Open, Save, Save As, Abandon and Quit, with
             UNTITLED.SWD as the default name and .BAK backups as the original keeps them (D519)
-      - [ ] Its own User's Guide, `WRITE.pdf` in `C:\\APPS\\WRITE` beside the program, in the style of the other
-            manuals, and what the recreation needed written down for the next ones; and, dogfooding the format,
-            a tutorial written in SWD itself, with similar contents and the same spirit as GEM Write's included
-            tutorial, shipping beside the program as the original's did
+      - [x] Its own User's Guide, `WRITE.pdf` in `C:\APPS\WRITE` beside the program, in the style of the other
+            manuals (D521), and what the recreation needed written down for the next ones, the differences
+            chapter being that record
+      - [ ] Dogfooding the format: a tutorial written in SWD itself, with similar contents and the same spirit
+            as GEM Write's included tutorial, shipping beside the program as the original's did
       - [x] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
             shortcut in a MAXVIEW group as PAINT's does (D520)
-      - [ ] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
+      - [x] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
             PAINT's were; the original's copy protection (serial number and disk initialization) not recreated;
             documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
             original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
             live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
-            than the original's toggle glyphs (D504)
+            than the original's toggle glyphs (D504), the rest recorded in the guide's differences chapter (D521)
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

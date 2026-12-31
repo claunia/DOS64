@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide, made into WRITE.pdf: the book of Sapphire Write, DOS64's additional
+// word processor, a clean-room recreation of GEM Write 1.0. Its sources live beside the program's, and
+// the PDF goes in \APPS\WRITE with the WRITE package.
+
+= Sapphire Write User's Guide
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+:imagesdir: images
+
+include::about.adoc[]
+
+= Learning Sapphire Write
+
+include::introducing.adoc[]
+
+include::window.adoc[]
+
+include::editing.adoc[]
+
+= Using Sapphire Write
+
+include::documents.adoc[]
+
+include::formatting.adoc[]
+
+include::menus.adoc[]
+
+include::differences.adoc[]
+
+[index]
+== Index
