@@ -3480,7 +3480,18 @@ static void wt_enter(void)
  *  cursor; when the line count changes every line below shifts, and the damage runs to the bottom
  *  of the text area. The line beyond the end also carries the next line's page-break rule, which
  *  lives in this line's slot. A scroll still repairs whole, through ensure_visible. */
-static void mark_edit_damage(sap_handle *h, int old_line, int lines_before)
+/** The height of the text's display lines together: an edit that changes it moves every line below. */
+static long text_height(void)
+{
+    long    total = 0;
+    wt_line ln;
+
+    for(int i = 0; wt_doc_line_at(&doc, i, &ln); i++) total += ln.height;
+
+    return total;
+}
+
+static void mark_edit_damage(sap_handle *h, int old_line, int lines_before, long height_before)
 {
     wt_line ln;
     size_t  p;
@@ -3492,7 +3503,8 @@ static void mark_edit_damage(sap_handle *h, int old_line, int lines_before)
 
     n = wt_doc_line_count(&doc);
 
-    if(n != lines_before)
+    /* Fewer or more lines, or a line taller or shorter, as a large character typed or deleted makes it. */
+    if(n != lines_before || text_height() != height_before)
         hi = doc.top + visible_rows(h); /* every line below shifted: repaint to the bottom */
     else
     {
@@ -3534,9 +3546,10 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
     ensure_layout(h);
 
-    int  old_line     = cursor_line();
-    int  lines_before = wt_doc_line_count(&doc);
-    bool handled      = true;
+    int  old_line      = cursor_line();
+    int  lines_before  = wt_doc_line_count(&doc);
+    long height_before = text_height();
+    bool handled       = true;
     bool typed        = false;
     bool edited       = false;
 
@@ -3720,7 +3733,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     {
         doc_modified = true;
         cursor_moved(h, old_line);
-        mark_edit_damage(h, old_line, lines_before);
+        mark_edit_damage(h, old_line, lines_before, height_before);
     }
     else cursor_moved(h, old_line);
     return true;
