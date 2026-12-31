@@ -2969,7 +2969,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Show contents' own event loop throws away events for MAXVIEW's other windows, which then draw at their old
           places
     - [x] A short drag that ends on the dragged folder's own icon tries to copy the folder into itself
-    - [ ] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
+    - [x] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
     - [ ] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
     - [ ] The Sound effects preference is read by nothing: MAXVIEW never beeps, and the Clock's beeps ignore it
   - [ ] WRITE

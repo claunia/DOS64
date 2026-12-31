@@ -42,7 +42,8 @@ std::map<std::string, std::vector<std::string>> disk = {
     {"C:\\", {"DRDOS", "TYPESET", "VENTURA"}},
     {"C:\\DRDOS", {}},
     {"C:\\TYPESET", {"LEVEL2"}},
-    {"C:\\TYPESET\\LEVEL2", {}},
+    {"C:\\TYPESET\\LEVEL2", {"LEVEL3"}},
+    {"C:\\TYPESET\\LEVEL2\\LEVEL3", {}},
     {"C:\\VENTURA", {}},
 };
 
@@ -79,7 +80,7 @@ TEST(MaxviewTree, FindingAFolderOpensTheWay)
     t.list = List;
     ASSERT_TRUE(tree_load(&t, "C:\\"));
     EXPECT_EQ(tree_find(&t, "C:\\TYPESET\\LEVEL2"), 3);
-    EXPECT_EQ(Shown(t), (std::vector<std::string>{"-C:\\", " DRDOS", " -TYPESET", "  LEVEL2", " VENTURA"}));
+    EXPECT_EQ(Shown(t), (std::vector<std::string>{"-C:\\", " DRDOS", " -TYPESET", "  +LEVEL2", " VENTURA"}));
     tree_free(&t);
 }
 
@@ -96,6 +97,21 @@ TEST(MaxviewTree, AnIndexLookupOpensNothing)
     EXPECT_EQ(tree_index(&t, "C:\\TYPESET\\LEVEL2"), -1);
     EXPECT_EQ(Shown(t), (std::vector<std::string>{"-C:\\", " DRDOS", " +TYPESET", " VENTURA"}));
     EXPECT_EQ(tree_index(&t, "c:\\ventura"), 3);
+    tree_free(&t);
+}
+
+/* Opening every level below an open folder opens those below its open subfolders too. */
+TEST(MaxviewTree, OpeningAllLevelsGoesThroughOpenSubfolders)
+{
+    tree t{};
+
+    t.list = List;
+    ASSERT_TRUE(tree_load(&t, "C:\\"));
+    tree_open(&t, 2, false);  // TYPESET open, LEVEL2 closed below it
+
+    tree_open(&t, 0, true);
+    EXPECT_EQ(Shown(t),
+              (std::vector<std::string>{"-C:\\", " DRDOS", " -TYPESET", "  -LEVEL2", "   LEVEL3", " VENTURA"}));
     tree_free(&t);
 }
 

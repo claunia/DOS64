@@ -157,10 +157,10 @@ void tree_open(tree *t, int index, bool all)
 
     if(t->nodes[index].open)
     {
-        // Already open: with all, its subfolders open too.
+        // Already open: with all, its subfolders open too, all the way down, those already open among them.
         if(all)
             for(int i = index + 1; i < subtree_end(t, index); i++)
-                if(t->nodes[i].depth == t->nodes[index].depth + 1 && !t->nodes[i].open) tree_open(t, i, true);
+                if(t->nodes[i].depth == t->nodes[index].depth + 1) tree_open(t, i, true);
 
         return;
     }
