@@ -3345,7 +3345,12 @@ static bool dispatch_command(sap_handle *h, int command)
             ensure_layout(h);
             wt_doc_line_of(&doc, doc.cursor, &ln);
 
-            lw = wt_doc_col_of(&doc, &ln, ln.end) - wt_doc_col_of(&doc, &ln, ln.start);
+            /* The width from its first text, without the leading spaces the centering replaces. */
+            size_t text = ln.start;
+
+            while(text < ln.end && doc.buf[text] == 0x20) text++;
+
+            lw = wt_doc_col_of(&doc, &ln, ln.end) - wt_doc_col_of(&doc, &ln, text);
             aw = wrap_width(h);
 
             if(lw < aw && space_w > 0) spaces = (size_t)((aw - lw) / 2 / space_w);

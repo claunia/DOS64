@@ -2978,7 +2978,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Up and Page Up cannot move above a picture taller than one line, and Delete Line on it does nothing
     - [x] An edit that lowers the number of display lines leaves the old last lines painted below the text
     - [x] Typing or deleting that changes a line's height does not repaint the lines below it
-    - [ ] Center Line measures the line with its leading spaces, so centring a line again moves it off centre
+    - [x] Center Line measures the line with its leading spaces, so centring a line again moves it off centre
     - [ ] Insert Line and Center Line change the text without clearing or shifting the selection
     - [ ] Replace All never ends when the replacement contains the search term: the search wraps into replaced text
     - [ ] Page > Turn Insert Mode On/Off only changes the menu's text, typing always inserting; the manual and the
