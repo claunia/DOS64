@@ -15444,3 +15444,22 @@ the DOS64 VM: C:\APPS\WRITE lists WRITE.APP, WRITE.PDF and TUTORIAL.SWD, and Fil
 TUTORIAL.SWD renders the tutorial with its centered headings, its styled words and its live
 re-wrap. The Tab key inserts spaces up to the next stop rather than a tab character, so the
 tutorial describes that instead of carrying one.
+
+### D523: Sapphire Write's format gains a per-character size marker, and the model rewrites sizes over ranges
+
+2026-12-31. The first slice of the per-character font sizes (the Write milestone's sub-item,
+confirmed by the user after the test pass): the size becomes a character style like bold, italic
+and underline. The SWD TEXT payloads gain the marker 04 <n> — n the em size in pixels, 0 the
+document's default, the FONT chunk's — beside 01 (attributes), 02 (commands), 03 (pictures) and
+09 (tabs); no marker contains the zero byte that separates paragraphs, and swd.c is untouched,
+the payloads carried verbatim. The size state resets at each paragraph's NUL separator, as the
+attribute state does. doc.c gains wt_size_at, the size governing a byte walked from its
+paragraph's start, and wt_doc_size_set, which rewrites a range to a uniform size mirroring
+wt_attr_rewrite: the interior markers are dropped, only the transitions emit new ones, the size
+governing the first character after the range is restored, and the selection is left fixed over
+the formatted text with the cursor at its end — so setting and clearing a size round-trips
+instead of accumulating markers. Nothing renders the marker yet: the mixed-size line layout with
+baseline alignment, the per-size drawing and the Font menu's Size items applied to the selection
+are the following slices, and the roadmap sub-item stays open. Verified on the host: a native
+test covers the marker's length, wt_size_at across paragraph boundaries and the rewrite's exact
+buffer layouts, the other model tests still pass, and the program builds clean.

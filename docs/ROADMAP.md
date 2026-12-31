@@ -2903,7 +2903,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             for text without one), mixed-size line layout with baseline alignment, and the Font
             menu's Size items applied to the selection, without one setting the document's
             default as today. Confirmed by the user after the test pass; moved here from the known
-            bugs
+            bugs. The size marker and the model land first (D523); the mixed-size layout, the
+            drawing and the menu's application to the selection follow
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help

@@ -141,6 +141,7 @@ extern "C"
     #define WT_MARK_ATTR   0x01u /* 01 <b>: an explicit attribute state */
     #define WT_MARK_COMMAND 0x02u /* 02 <b> [z]: an embedded command */
     #define WT_MARK_PICTURE 0x03u /* 03 <id u16>: a picture anchor */
+    #define WT_MARK_SIZE   0x04u /* 04 <n>: the em size in pixels, 0: the document's default */
     #define WT_MARK_TAB    0x09u /* a tab character */
 
     void wt_doc_init(wt_doc *d);
@@ -307,6 +308,16 @@ extern "C"
 
     /** The marker's attribute number of an attribute bit. */
     unsigned wt_attr_num(unsigned bit);
+
+    /** The em size in pixels governing the byte at off: the size markers before off applied from
+     *  the paragraph's start, where the size is the document's default (returned as 0). */
+    unsigned wt_size_at(const wt_doc *d, size_t off);
+
+    /** Rewrites [start, end) so every character carries the em size @p size in pixels (0: the
+     *  document's default), restoring the size governing the first character after it, as the
+     *  attribute rewrite does for the attribute bits. The selection is left fixed over the
+     *  formatted text, the cursor at its end. */
+    void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size);
 
     /* ----- The selection. Live, it is the range between the anchor and the cursor; fixed, it is
      *  sel_start..sel_end and no longer follows the cursor. */

@@ -187,6 +187,7 @@ size_t wt_marker_len(const uint8_t *p, size_t n)
     switch(b)
     {
         case WT_MARK_ATTR:   return n >= 2 ? 2 : n;
+        case WT_MARK_SIZE:   return n >= 2 ? 2 : n;
         case WT_MARK_PICTURE: return n >= 2 ? 2 : n;
         case WT_MARK_COMMAND:
         {
@@ -1284,6 +1285,48 @@ unsigned wt_attr_state_at(const wt_doc *d, size_t off)
     return state;
 }
 
+/** The em size in pixels governing the byte at off: the size markers before off applied from the
+ *  paragraph's start, where the size is the document's default (returned as 0). */
+unsigned wt_size_at(const wt_doc *d, size_t off)
+{
+    unsigned size = 0;
+    size_t   p = para_start(d, off);
+
+    if(off > d->len) off = d->len;
+
+    while(p < off)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            size = 0; /* the size starts at the default at each paragraph */
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_SIZE && p + 1 < off)
+        {
+            size = d->buf[p + 1];
+            p += 2;
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            p += wt_marker_len(d->buf + p, off - p);
+            continue;
+        }
+
+        {
+            uint32_t cp;
+            p += wt_utf8_decode(d->buf + p, off - p, &cp);
+        }
+    }
+
+    return size;
+}
+
 /** True when the marker at p sets an attribute of the checked bits. */
 static bool is_checked_marker(const wt_doc *d, size_t p, size_t end, unsigned check_mask)
 {
@@ -1538,6 +1581,151 @@ void wt_doc_attr_normal(wt_doc *d)
     if(!wt_doc_selection(d, &s, &e)) return;
 
     wt_attr_rewrite(d, s, e, WT_ATTR_ALL, 0);
+}
+
+/** True when the marker at p is a size marker. */
+static bool is_size_marker(const wt_doc *d, size_t p, size_t end)
+{
+    return p + 1 < end && d->buf[p] == WT_MARK_SIZE;
+}
+
+/** Appends a size marker. */
+static bool wt_append_size(uint8_t **out, size_t *n, size_t *cap, unsigned size)
+{
+    uint8_t m[2] = {WT_MARK_SIZE, (uint8_t)size};
+
+    return wt_append(out, n, cap, m, 2);
+}
+
+/** Rewrites [start, end) so every character carries the em size @p size in pixels (0: the
+ *  document's default), restoring the size governing the first character after it. Interior size
+ *  markers are dropped (redundant under the uniform wanted size) and only the transitions emit
+ *  new ones, so setting and clearing a size round-trips instead of accumulating markers; size
+ *  markers sitting at end are absorbed into the replaced region, their effect reproduced by the
+ *  emitted restore. The selection is left fixed over the formatted text, the cursor at its end,
+ *  as the attribute rewrite leaves them. */
+void wt_doc_size_set(wt_doc *d, size_t start, size_t end, unsigned size)
+{
+    size_t   s = start, e = end;
+    size_t   cap = (e - s) + 16, n = 0, restore = 0;
+    uint8_t *out = malloc(cap);
+    unsigned emitted, target;
+    size_t   p, q;
+
+    if(!out) return;
+
+    if(size > 255) size = 255;
+
+    /* Absorb the size markers sitting at e into the replaced region. */
+    while(is_size_marker(d, e, d->len)) e += 2;
+
+    emitted = wt_size_at(d, s);
+    p       = s;
+
+    while(p < e)
+    {
+        uint8_t b = d->buf[p];
+
+        if(b == 0)
+        {
+            /* The paragraph separator: copied, and the size starts at the default past it. */
+            if(!wt_append(&out, &n, &cap, &b, 1)) { free(out); return; }
+            emitted = 0;
+            p++;
+            continue;
+        }
+
+        if(b == WT_MARK_SIZE && p + 1 < e)
+        {
+            p += 2; /* dropped: redundant under the uniform wanted size */
+            continue;
+        }
+
+        if(b < 0x20)
+        {
+            size_t ml = wt_marker_len(d->buf + p, e - p);
+
+            if(!wt_append(&out, &n, &cap, d->buf + p, ml)) { free(out); return; }
+            p += ml;
+            continue;
+        }
+
+        /* The character: emit the marker that brings its size to the wanted one, then copy it. */
+        {
+            uint32_t cp;
+            size_t   clen = wt_utf8_decode(d->buf + p, e - p, &cp);
+
+            if(emitted != size)
+            {
+                if(!wt_append_size(&out, &n, &cap, size)) { free(out); return; }
+                emitted = size;
+            }
+
+            if(!wt_append(&out, &n, &cap, d->buf + p, clen)) { free(out); return; }
+            p += clen;
+        }
+    }
+
+    /* Restore the size governing the first character after the region, unless it runs to the
+     *  end: the size at e, then the markers up to that character, the default at each paragraph
+     *  crossed. */
+    if(e < d->len)
+    {
+        target = wt_size_at(d, e);
+        q      = e;
+
+        while(q < d->len)
+        {
+            uint8_t b = d->buf[q];
+
+            if(b == 0)
+            {
+                target = 0;
+                q++;
+                continue;
+            }
+
+            if(b == WT_MARK_SIZE && q + 1 < d->len)
+            {
+                target = d->buf[q + 1];
+                q += 2;
+                continue;
+            }
+
+            if(b < 0x20)
+            {
+                q += wt_marker_len(d->buf + q, d->len - q);
+                continue;
+            }
+
+            break; /* the first character after the region */
+        }
+
+        if(emitted != target)
+        {
+            if(!wt_append_size(&out, &n, &cap, target)) { free(out); return; }
+            emitted = target;
+            restore += 2; /* the marker's bytes, kept out of the selection */
+        }
+    }
+
+    /* Splice: replace [s, e) with the replacement. */
+    if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }
+
+    memmove(d->buf + s + n, d->buf + e, d->len - e);
+    memcpy(d->buf + s, out, n);
+    d->len = d->len - (e - s) + n;
+    free(out);
+
+    d->layout_dirty = true;
+
+    /* The selection stays over the formatted text, fixed; the cursor at its end. */
+    d->sel_start  = s;
+    d->sel_end    = s + n - restore;
+    d->sel_fixed  = true;
+    d->sel_anchor = s;
+    d->cursor     = d->sel_end;
+    wt_normalize(d);
 }
 
 /* ----- The selection. ----- */
