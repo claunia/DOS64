@@ -7,10 +7,10 @@ libarchive on DOS64: DOS64 sections beside the Unix and Windows ones, calling DO
 and ISO 9660 archives keep in temporary files, the files an mtree specification names, data written to a handle, times
 taken from a file, archives read from a FILE, and random bytes, from RANDOM$. DOS64's own sources are not in this patch
 but in files, archive_*_dos64.c, which take the place of those for POSIX. DOS64 has no struct stat, so what takes one or
-gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names are UTF-8. Modes are libarchive's
-own octal ones. The xar writer, which needs an XML library, is as it was. The library is
-static, so its pkg-config file names what it needs without being asked for static libraries. No manual pages are
-installed, as DOS64 has no man.
+gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names are UTF-8. Dates in UTC are
+converted without mktime(), which cannot. Modes are libarchive's own octal ones. The xar writer, which needs an XML
+library, is as it was. The library is static, so its pkg-config file names what it needs without being asked for static
+libraries. No manual pages are installed, as DOS64 has no man.
 
 Two faults of the ISO 9660 writer are mended, on every system, both with its zisofs option, which compresses files: it
 left the end of a block out when the block's input ended just as its output buffer was full, and it lost what its buffer
@@ -551,6 +551,19 @@ kept of a file longer than the buffer when it went back to write the file's head
  
  	if (uu->name != NULL)
  		archive_entry_set_pathname(entry, uu->name);
+--- a/libarchive/archive_read_support_format_iso9660.c
++++ b/libarchive/archive_read_support_format_iso9660.c
+@@ -3452,7 +3452,9 @@
+ static time_t
+ time_from_tm(struct tm *t)
+ {
+-#if HAVE__MKGMTIME
++#if defined(__DOS64__)
++        return (__la_dos64_timegm(t));
++#elif HAVE__MKGMTIME
+         return _mkgmtime(t);
+ #elif HAVE_TIMEGM
+         /* Use platform timegm() if available. */
 --- a/libarchive/archive_read_support_format_mtree.c
 +++ b/libarchive/archive_read_support_format_mtree.c
 @@ -258,7 +258,11 @@
@@ -718,6 +731,32 @@ kept of a file longer than the buffer when it went back to write the file's head
      break;
  
    case OS_UNIX:
+--- a/libarchive/archive_read_support_format_warc.c
++++ b/libarchive/archive_read_support_format_warc.c
+@@ -514,7 +514,9 @@
+ static time_t
+ time_from_tm(struct tm *t)
+ {
+-#if HAVE__MKGMTIME
++#if defined(__DOS64__)
++        return (__la_dos64_timegm(t));
++#elif HAVE__MKGMTIME
+         return _mkgmtime(t);
+ #elif HAVE_TIMEGM
+         /* Use platform timegm() if available. */
+--- a/libarchive/archive_read_support_format_xar.c
++++ b/libarchive/archive_read_support_format_xar.c
+@@ -1146,7 +1146,9 @@
+ static time_t
+ time_from_tm(struct tm *t)
+ {
+-#if HAVE__MKGMTIME
++#if defined(__DOS64__)
++        return (__la_dos64_timegm(t));
++#elif HAVE__MKGMTIME
+         return _mkgmtime(t);
+ #elif HAVE_TIMEGM
+         /* Use platform timegm() if available. */
 --- a/libarchive/archive_string.c
 +++ b/libarchive/archive_string.c
 @@ -458,7 +458,7 @@

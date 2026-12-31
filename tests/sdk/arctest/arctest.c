@@ -426,6 +426,58 @@ static void check_hole(void)
     dos64_close(handle);
 }
 
+/** Dates that archives have in UTC: in the hour that summer time skipped in Europe in 2026, and after 2038. */
+static void check_dates(void)
+{
+    static const struct
+    {
+        const char *name;
+        int         format;
+    } formats[] = {
+        {"ISO 9660", ARCHIVE_FORMAT_ISO9660},
+        {    "WARC",    ARCHIVE_FORMAT_WARC},
+    };
+
+    static const time_t dates[] = {1774751400, 2225859720};
+
+    for(size_t i = 0; i < sizeof(formats) / sizeof(formats[0]); i++)
+        for(size_t j = 0; j < sizeof(dates) / sizeof(dates[0]); j++)
+        {
+            struct archive       *archive = archive_write_new();
+            struct archive_entry *entry   = archive_entry_new();
+            size_t                used    = 0;
+            int                   found   = 0;
+
+            archive_write_set_format(archive, formats[i].format);
+            archive_entry_set_pathname(entry, "DATED");
+            archive_entry_set_filetype(entry, AE_IFREG);
+            archive_entry_set_perm(entry, 0644);
+            archive_entry_set_size(entry, 10);
+            archive_entry_set_mtime(entry, dates[j], 0);
+            check(archive_write_open_memory(archive, memory, sizeof(memory), &used) == ARCHIVE_OK &&
+                      archive_write_header(archive, entry) == ARCHIVE_OK &&
+                      archive_write_data(archive, data, 10) == 10 && archive_write_close(archive) == ARCHIVE_OK,
+                  "writing a date", formats[i].name);
+            archive_write_free(archive);
+            archive_entry_free(entry);
+
+            archive = reader(NULL);
+            archive_read_open_memory(archive, memory, used);
+
+            while(archive_read_next_header(archive, &entry) == ARCHIVE_OK)
+            {
+                if(!archive_entry_pathname(entry) || strcmp(archive_entry_pathname(entry), "DATED")) continue;
+
+                found = 1;
+                check(archive_entry_mtime(entry) == dates[j], j ? "a date after 2038" : "a date in the hour skipped",
+                      formats[i].name);
+            }
+
+            check(found, "reading a date", formats[i].name);
+            archive_read_free(archive);
+        }
+}
+
 /** An mtree specification names files, whose data is on the disk. */
 static void check_mtree(void)
 {
@@ -604,6 +656,7 @@ int main(int argc, char **argv)
 
     check_ways();
     check_hole();
+    check_dates();
     check_mtree();
     check_match();
     check_errors();

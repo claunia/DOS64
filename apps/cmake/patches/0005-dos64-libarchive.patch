@@ -9,7 +9,8 @@ what the writers of 7z and ISO 9660 archives keep in temporary files, the files 
 written to a handle, times taken from a file, archives read from a FILE, and random bytes, from RANDOM$. DOS64's own
 sources are not in this patch but in sdk/libraries/libarchive, which take the place of those for POSIX. DOS64 has no
 struct stat, so what takes one or gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names
-are UTF-8. Modes are libarchive's own octal ones. The xar writer, which needs an XML library, is as it was.
+are UTF-8. Dates in UTC are converted without mktime(), which cannot. Modes are libarchive's own octal ones. The xar
+writer, which needs an XML library, is as it was.
 
 --- a/Utilities/cmlibarchive/CMakeLists.txt
 +++ b/Utilities/cmlibarchive/CMakeLists.txt
@@ -508,6 +509,19 @@ are UTF-8. Modes are libarchive's own octal ones. The xar writer, which needs an
  
  	if (uu->name != NULL)
  		archive_entry_set_pathname(entry, uu->name);
+--- a/Utilities/cmlibarchive/libarchive/archive_read_support_format_iso9660.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_support_format_iso9660.c
+@@ -3419,7 +3419,9 @@
+ static time_t
+ time_from_tm(struct tm *t)
+ {
+-#if HAVE__MKGMTIME
++#if defined(__DOS64__)
++        return (__la_dos64_timegm(t));
++#elif HAVE__MKGMTIME
+         return _mkgmtime(t);
+ #elif HAVE_TIMEGM
+         /* Use platform timegm() if available. */
 --- a/Utilities/cmlibarchive/libarchive/archive_read_support_format_mtree.c
 +++ b/Utilities/cmlibarchive/libarchive/archive_read_support_format_mtree.c
 @@ -249,7 +249,11 @@
@@ -675,6 +689,19 @@ are UTF-8. Modes are libarchive's own octal ones. The xar writer, which needs an
      break;
  
    case OS_UNIX:
+--- a/Utilities/cmlibarchive/libarchive/archive_read_support_format_warc.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_support_format_warc.c
+@@ -546,7 +546,9 @@
+ static time_t
+ time_from_tm(struct tm *t)
+ {
+-#if HAVE__MKGMTIME
++#if defined(__DOS64__)
++        return (__la_dos64_timegm(t));
++#elif HAVE__MKGMTIME
+         return _mkgmtime(t);
+ #elif HAVE_TIMEGM
+         /* Use platform timegm() if available. */
 --- a/Utilities/cmlibarchive/libarchive/archive_string.c
 +++ b/Utilities/cmlibarchive/libarchive/archive_string.c
 @@ -450,7 +450,7 @@

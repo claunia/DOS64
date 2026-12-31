@@ -60,6 +60,9 @@ typedef int64_t	dev_t;
 /* Converts between DOS's local times and time_t. */
 time_t	 __la_dos64_time(const dos64_time *time);
 void	 __la_dos64_to_time(time_t t, dos64_time *time);
+/* The time_t of a date and time in UTC, whose fields are in their ranges.
+ * mktime() cannot tell: in the hour that summer time skips it gives another. */
+time_t	 __la_dos64_timegm(const struct tm *tm);
 
 /* Sets errno from a DOS64 error code and gives -1. */
 int	 __la_dos64_error(int64_t result);

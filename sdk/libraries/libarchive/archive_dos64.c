@@ -87,6 +87,23 @@ __la_dos64_time(const dos64_time *time)
 	return (mktime(&tm));
 }
 
+time_t
+__la_dos64_timegm(const struct tm *tm)
+{
+	static const int before[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243,
+	    273, 304, 334 };
+	int64_t year = (int64_t)tm->tm_year + 1900, days;
+
+	/* The leap days before this year, and this year's once it passed. */
+	if (tm->tm_mon < 2)
+		year--;
+	days = year / 4 - year / 100 + year / 400 - 477;
+	days += ((int64_t)tm->tm_year - 70) * 365 + before[tm->tm_mon] +
+	    tm->tm_mday - 1;
+	return ((time_t)(days * 86400 + tm->tm_hour * 3600 + tm->tm_min * 60 +
+	    tm->tm_sec));
+}
+
 void
 __la_dos64_to_time(time_t t, dos64_time *time)
 {

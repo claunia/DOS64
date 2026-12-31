@@ -138,6 +138,9 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
 printf '%s\r\n' '.BP BZ2_bzopen' 'G' '.K' 'Q' >"$state/$name-debug.txt"
 mmd -i "$boot@@1M" ::/BZ 2>/dev/null
 mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
+# A zone with summer time, which the dates of archives must not depend on.
+printf 'TZ=Europe/Madrid\r\n' >"$state/$name-config.sys"
+mcopy -o -i "$boot@@1M" "$state/$name-config.sys" ::/CONFIG.SYS
 mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/zngtest/zngtest.c" ::/BZ/zngtest.c
@@ -361,5 +364,5 @@ if [ "$failures" -ne 0 ]; then
 fi
 
 rm -f "$boot" "$vars" "$state/$name-with.img" "$state/$name-without.img" "$state/$name-autoexec.bat" \
-    "$state/$name-cmake.txt" "$state/$name-debug.txt"
+    "$state/$name-cmake.txt" "$state/$name-debug.txt" "$state/$name-config.sys"
 echo "PASS"
