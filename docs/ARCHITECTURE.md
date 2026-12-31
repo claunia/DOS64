@@ -4225,7 +4225,7 @@ Left and Right go through the hour, minute, am/pm, day, month and year and a pla
 step the one highlighted, digits are typed into it (two make a value when they can, as 1 and 2 make 12; a first digit
 that is no value alone waits for the second), am/pm and the month only step, and a date or time that does not exist is
 refused with a beep, when the preferences have sound. A change sets DOS64's date and time at once. Enter, or a click on
-the mode box, gives the alarm's time, from 12.00 am, and Space, or a click on the note, turns the alarm on or off.
+the mode box, gives the alarm's time, from 12.00 am while no alarm is on and the one set while it is, and Space, or a click on the note, turns the alarm on or off.
 MAXVIEW looks at the time whenever it waits, redrawing the Clock when the minute changes and sounding the alarm, a
 second's tone, once in its minute, whether the Clock shows or not, until MAXVIEW ends, as ViewMAX's did. Its arithmetic,
 in clockface.c, is apart from DOS64's calls and unit tested.

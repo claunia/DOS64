@@ -272,6 +272,13 @@ static void draw_clock(void)
 
 /* ----- Event handling. */
 
+/** Going to the alarm's view: a new alarm is set from 12.00 am (D234), but one that is on shows its own time, which
+ *  stays what it rings at. */
+static void alarm_view_start(void)
+{
+    if(alarm_mode && !alarm_on) alarm_time.hour = alarm_time.minute = 0;
+}
+
 static void set_field(int f)
 {
     field = f;
@@ -429,7 +436,7 @@ int app_main(const sap_host_api *api)
                 {
                     alarm_mode = !alarm_mode;
                     typed      = -1;
-                    if(alarm_mode) alarm_time.hour = alarm_time.minute = 0;
+                    alarm_view_start();
                     draw_clock();
                 }
                 else if(e.key == KEY_SPACE)
@@ -459,7 +466,7 @@ int app_main(const sap_host_api *api)
                         {
                             alarm_mode = !alarm_mode;
                             typed      = -1;
-                            if(alarm_mode) alarm_time.hour = alarm_time.minute = 0;
+                            alarm_view_start();
                             draw_clock();
                         }
                         /* Note box: toggle alarm. */

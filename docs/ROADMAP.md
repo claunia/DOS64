@@ -3016,7 +3016,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Alt+C reaches the pages' Change and Check / clear buttons, never Cancel, and digit mnemonics cannot be typed
     - [x] The Clock's alarm rings only once: the minute it rang is never cleared, so it is silent the next day
     - [x] Clicking a field of the Clock does nothing, though the guide says a click selects it
-    - [ ] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
+    - [x] Switching the Clock to its alarm resets the alarm's time to 12:00 am while the alarm stays on
   - [ ] Manuals
     - [ ] The Developer's Guide prints a decision number in its Menus chapter
     - [ ] The resource format chapter counts text offsets from the resource's start; they count from after its 16-byte
