@@ -186,14 +186,26 @@ size_t wt_marker_len(const uint8_t *p, size_t n)
 
     switch(b)
     {
-        case WT_MARK_ATTR:   return n >= 2 ? 2 : n;
-        case WT_MARK_SIZE:   return n >= 2 ? 2 : n;
-        case WT_MARK_PICTURE: return n >= 2 ? 2 : n;
+        case WT_MARK_ATTR:
+        case WT_MARK_SIZE:
+        case WT_MARK_PICTURE:
+            /* A zero parameter is not a marker byte: it is the paragraph separator. Valid sizes
+             * use WT_SIZE_DEFAULT, attribute numbers and picture ids are nonzero. */
+            return n >= 2 && p[1] != 0 ? 2 : 1;
         case WT_MARK_FONT:
+        {
+            size_t i;
+
             if(n < 2) return n;
             if(p[1] == WT_FONT_DEFAULT) return 2;
             if(!p[1]) return 1; /* a corrupt empty name: the NUL ends the paragraph anyway */
+
+            /* A truncated name ends at the paragraph's NUL, never in the following paragraph. */
+            for(i = 2; i < n && i < (size_t)p[1] + 2; i++)
+                if(!p[i]) return i;
+
             return n >= (size_t)p[1] + 2 ? (size_t)p[1] + 2 : n;
+        }
         case WT_MARK_COMMAND:
         {
             /* 02 <cmd> [z]: the command byte, then the text for the header, footer and comment. */
@@ -2101,21 +2113,19 @@ static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const 
 
     if(e < d->len)
     {
-        size_t before;
-
         target = style_at(d, e);
         q      = e;
 
+        /* Restore only for a following character in the same paragraph. At a paragraph end the
+         * separator and the following paragraph's own markers already preserve its style; carrying
+         * that style back before the separator both is redundant and makes repeated Normal edit the
+         * bytes again. */
         while(q < d->len)
         {
             uint8_t b = d->buf[q];
+            size_t  before;
 
-            if(b == 0)
-            {
-                target = (wt_style_state){0, 0, NULL, 0};
-                q++;
-                continue;
-            }
+            if(b == 0) break;
 
             if(b < 0x20)
             {
@@ -2123,12 +2133,11 @@ static void style_rewrite(wt_doc *d, size_t s, size_t e, unsigned fields, const 
                 continue;
             }
 
+            before = n;
+            if(!style_transition(&out, &n, &cap, fields, &emitted, &target)) { free(out); return; }
+            restore = n - before;
             break;
         }
-
-        before = n;
-        if(!style_transition(&out, &n, &cap, fields, &emitted, &target)) { free(out); return; }
-        restore = n - before;
     }
 
     if(!wt_doc_reserve(d, d->len - (e - s) + n)) { free(out); return; }

@@ -15516,13 +15516,16 @@ The FONT chunk remains the default for unmarked text rather than a command targe
 
 A single internal style rewrite now tracks attributes, size and typeface together, normalizes both
 range endpoints to cluster boundaries, drops only the checked fields' interior markers and restores
-the complete style governing the first following character. wt_doc_font_set() applies a family to a
-range and wt_doc_style_normal() resets all three fields in that one pass, avoiding chained rewrites
-whose offsets and restores could disagree. wt_doc_insert_styled() emits transitions to the requested
-caret style, the typed bytes, and a restoration of the following text's original style; the cursor
-stays before that restoration with the requested style active for the next character. Raw Enter,
-paste, picture and Move/Copy insertion stay unstyled. Find now maps marker bytes out of its search
-space, so a font's name cannot be found as document text.
+the complete style governing the first following character in the same paragraph. At a paragraph end
+the separator and the following paragraph's own markers preserve that style, so Normal repeated over
+the fixed selection is idempotent; fixed-size style markers also stop at the separator instead of
+consuming it as a parameter. wt_doc_font_set() applies a family to a range and wt_doc_style_normal()
+resets all three fields in that one pass, avoiding chained rewrites whose offsets and restores could
+disagree. wt_doc_insert_styled() emits transitions to the requested caret style, the typed bytes, and
+a restoration of the following text's original style; the cursor stays before that restoration with
+the requested style active for the next character. Raw Enter, paste, picture and Move/Copy insertion
+stay unstyled. Find now maps marker bytes out of its search space, so a font's name cannot be found as
+document text.
 
 Native tests cover named/default ranges, idempotence, paragraph resets, unified Normal with outer
 style preserved, invalid names, contiguous styled typing and Normal at the caret, following-text
