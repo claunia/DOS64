@@ -96,11 +96,6 @@ static bool build_menu_tree(sap_handle *h)
     menu_root->w = SCREEN_WIDTH;
     menu_root->h = 18;
 
-    /* "Show as icons" is not there yet, as it was when the tree was hand-built. */
-    sap_object *icons = menu_item(2, CMD_ICONS);
-
-    if(icons) icons->state = SAP_OBJ_STATE_DISABLED;
-
     /* The application-name menu goes to the right end of the bar, separated from the other titles (D415). */
     for(sap_object *t = menu_root->child; t; t = t->next)
     {
