@@ -410,9 +410,9 @@ typedef struct
     int      size_idx;        /* index into pt_sizes[] */
     unsigned effects;         /* SAP_TEXT_* bits */
     int      justify;         /* 0 left, 1 center, 2 right */
-    /* The undo snapshot: the picture's pixels before the last operation. */
+    /* The undo snapshot: the picture's pixels before the last operation, with its size and its rung. */
     uint8_t *undo;
-    int      undo_w, undo_h;
+    int      undo_w, undo_h, undo_mode;
 } pt_doc;
 
 static pt_doc docs[PT_MAX_DOCS];
@@ -1726,16 +1726,40 @@ static void snapshot_undo(pt_doc *d)
 
     memcpy(copy, d->img.pixels, bytes);
     free(d->undo);
-    d->undo    = copy;
-    d->undo_w  = d->img.width;
-    d->undo_h  = d->img.height;
+    d->undo      = copy;
+    d->undo_w    = d->img.width;
+    d->undo_h    = d->img.height;
+    d->undo_mode = d->size_mode;
 }
 
 /* Puts the snapshot back, keeping it so a second Undo redoes the operation. */
-static void apply_undo(pt_doc *d)
+static void apply_undo(sap_handle *h, pt_doc *d)
 {
     if(!d->undo || !d->img.pixels) return;
-    if(d->undo_w != d->img.width || d->undo_h != d->img.height) return;
+
+    /* A snapshot of another size, as Size Picture leaves: the pictures swap whole, sizes and rungs with them. */
+    if(d->undo_w != d->img.width || d->undo_h != d->img.height)
+    {
+        uint8_t *pixels = d->img.pixels;
+        int      w = d->img.width, hgt = d->img.height, mode = d->size_mode;
+
+        d->img.pixels = d->undo;
+        d->img.width  = d->undo_w;
+        d->img.height = d->undo_h;
+        d->size_mode  = d->undo_mode;
+        d->undo       = pixels;
+        d->undo_w     = w;
+        d->undo_h     = hgt;
+        d->undo_mode  = mode;
+
+        d->scroll_x      = 0;
+        d->scroll_y      = 0;
+        d->has_selection = false;
+        d->dirty         = true;
+        d->redraw        = true;
+        doc_sync_scrollbars(h, d);
+        return;
+    }
 
     size_t bytes = (size_t)d->img.width * d->img.height;
     uint8_t *now = malloc(bytes);
@@ -4496,7 +4520,7 @@ int app_main(const sap_host_api *api)
                     case PT_CMD_UNDO:
                     {
                         pt_doc *d = doc_active();
-                        if(d) apply_undo(d);
+                        if(d) apply_undo(h, d);
                         break;
                     }
 
