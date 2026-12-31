@@ -1101,6 +1101,16 @@ static void show_contents(view *v)
         sap_event e;
         sap_event_wait(sh, &e, 1000);
 
+        /* What the host's window manager did to MAXVIEW's other windows meanwhile is theirs: kept as the main
+         * loop keeps it, so they are drawn where they are when the viewer closes. */
+        if(e.window && e.window != win &&
+           (e.kind == SAP_EVENT_MOVED || e.kind == SAP_EVENT_SIZED || e.kind == SAP_EVENT_TOPPED ||
+            e.kind == SAP_EVENT_CLOSED || e.kind == SAP_EVENT_SCROLLED))
+        {
+            view_window_event(v, &e);
+            continue;
+        }
+
         switch(e.kind)
         {
             case SAP_EVENT_KEY:

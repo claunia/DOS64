@@ -2966,7 +2966,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           showing the file
     - [x] A shortcut made by dragging a file onto a group window stores its path unquoted, so a path with spaces cannot
           run
-    - [ ] Show contents' own event loop throws away events for MAXVIEW's other windows, which then draw at their old
+    - [x] Show contents' own event loop throws away events for MAXVIEW's other windows, which then draw at their old
           places
     - [ ] A short drag that ends on the dragged folder's own icon tries to copy the folder into itself
     - [ ] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
