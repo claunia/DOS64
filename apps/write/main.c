@@ -2903,6 +2903,10 @@ static void make_backup(const char *target)
 /** Runs a command; returns false when the program must end. */
 static bool dispatch_command(sap_handle *h, int command)
 {
+    /* Any other command leaves a Move/Copy waiting for its click, as a key does (D512): it may change the text
+     * under the held range's offsets. */
+    if(place_len && command != WT_CMD_MOVE && command != WT_CMD_COPY) place_cancel(h);
+
     switch(command)
     {
         case WT_CMD_QUIT:
