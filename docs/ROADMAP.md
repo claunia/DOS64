@@ -3177,6 +3177,32 @@ into.
       removing the other lines the reader recognizes leaves several values for one setting, and which one wins
       depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
       remove the duplicates they recognize
+- [ ] Sapphire Write's Font menu sizes are em sizes, not pixel heights: Size N loads the font at an
+      N-pixel em (the host's font_load takes the em in pixels, applied with FT_Set_Char_Size at
+      72 DPI), so the visible text is smaller than the number suggests — measured in the VM at the
+      default display scale, Size 16 gives a 12-pixel cap height and a 19-pixel line height, Size 12
+      a 9-pixel cap and a 14-pixel line. What a Size item should mean (em, cap height, line height,
+      points) needs deciding
+- [ ] Sapphire's open pull-down menus are cut by the program's own redraws: the host draws the menu
+      over the shared canvas only on menu events, never after a program's present, so any redraw the
+      program makes while a menu is open paints over it. Seen in Sapphire Write, whose cursor blink
+      timer redraws its line every 500 ms: reproduced with the document's text and cursor printed
+      over the open File menu's items. The host should redraw the open pull-down after a program's
+      present that intersects it, or give programs a menu-open query — none exists in the SDK today,
+      so the program cannot know a menu is open
+- [ ] Sapphire Write repaints the whole window on every keystroke: the editing paths called
+      mark_full(), which fills the entire content with paper and redraws every visible line, so
+      typing blinks the whole page
+- [ ] Sapphire Write's font size applies to the whole document: the Font menu's Size items set the
+      document's one size (recorded document-wide in the roadmap, D498), while bold, italic and
+      underline are per-character styles saved in the SWD file. Per-character sizes would need a
+      format extension (a size attribute marker), mixed-size line layout, and a Font menu applying
+      sizes to the selection
+- [ ] No list of the available fonts anywhere: Sapphire Write hardcodes ARIMO.TTF (the SWD FONT
+      chunk's name is not honored on load either), and Sapphire offers no way to enumerate the
+      TrueType fonts installed in C:\DOS64\SAPPHIRE\FONTS. Direction given: Sapphire itself should
+      have a TrueType font enumerator — an SDK/host API listing the installed fonts — which
+      programs such as Write's Font menu can then offer
 - [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's
