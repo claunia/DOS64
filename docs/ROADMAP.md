@@ -3190,9 +3190,14 @@ into.
       over the open File menu's items. The host should redraw the open pull-down after a program's
       present that intersects it, or give programs a menu-open query — none exists in the SDK today,
       so the program cannot know a menu is open
-- [ ] Sapphire Write repaints the whole window on every keystroke: the editing paths called
+- [x] Sapphire Write repaints the whole window on every keystroke: the editing paths called
       mark_full(), which fills the entire content with paper and redraws every visible line, so
       typing blinks the whole page
+      Fixed: edits now mark only the damaged lines — the paragraph they re-wrap, one line beyond
+      each end, and to the bottom of the text area when the line count changes — and the blink
+      timer marks the line below the cursor too, whose page-break rule lives in the cursor
+      line's slot. Verified in the VM: typing, Enter, Backspace joins and line-count changes
+      render without ghosts, and the page-break rule survives blink cycles
 - [ ] Sapphire Write's font size applies to the whole document: the Font menu's Size items set the
       document's one size (recorded document-wide in the roadmap, D498), while bold, italic and
       underline are per-character styles saved in the SWD file. Per-character sizes would need a

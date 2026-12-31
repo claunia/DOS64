@@ -2841,6 +2841,46 @@ static void wt_enter(void)
     wt_doc_insert(&doc, &nul, 1);
 }
 
+/** Marks the lines an edit can have damaged, so a keystroke no longer repaints the whole window:
+ *  from the line the cursor was on before the edit through the end of the paragraph it stands in
+ *  after it, one line beyond each end. An edit re-wraps its paragraph live, and a delete at a
+ *  paragraph's end pulls the next one up into it, so the range follows the paragraph, not the
+ *  cursor; when the line count changes every line below shifts, and the damage runs to the bottom
+ *  of the text area. The line beyond the end also carries the next line's page-break rule, which
+ *  lives in this line's slot. A scroll still repairs whole, through ensure_visible. */
+static void mark_edit_damage(sap_handle *h, int old_line, int lines_before)
+{
+    wt_line ln;
+    size_t  p;
+    int     lo = old_line, hi, n;
+
+    ensure_layout(h);
+
+    if(cursor_line() < lo) lo = cursor_line();
+
+    n = wt_doc_line_count(&doc);
+
+    if(n != lines_before)
+        hi = doc.top + visible_rows(h); /* every line below shifted: repaint to the bottom */
+    else
+    {
+        p = doc.cursor;
+
+        while(p < doc.len && doc.buf[p] != 0) p++;
+
+        hi = wt_doc_line_of(&doc, p, &ln);
+
+        if(hi < lo) hi = lo;
+        hi++;
+    }
+
+    if(lo > 0) lo--;
+
+    for(int i = lo; i <= hi; i++) mark_line(i);
+
+    pg_dirty = true;
+}
+
 /** Handles a key; returns false when the program must end. Typing keys insert their byte, the
  *  navigation keys move the cursor over the cells, and the original's shortcut keys choose their
  *  commands. */
@@ -2862,10 +2902,11 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
     ensure_layout(h);
 
-    int  old_line = cursor_line();
-    bool handled  = true;
-    bool typed    = false;
-    bool edited   = false;
+    int  old_line     = cursor_line();
+    int  lines_before = wt_doc_line_count(&doc);
+    bool handled      = true;
+    bool typed        = false;
+    bool edited       = false;
 
     switch(e->key)
     {
@@ -2880,7 +2921,6 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
             wt_doc_delete_word(&doc);
             edited = true;
-            mark_full();
             sync_scrollbar(h);
             break;
 
@@ -2895,7 +2935,6 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
             wt_doc_delete_rest_of_line(&doc);
             edited = true;
-            mark_full();
             sync_scrollbar(h);
             break;
 
@@ -3001,7 +3040,6 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             else wt_doc_delete(&doc);
 
             edited = true;
-            mark_full(); /* an edit can re-wrap its whole paragraph */
             break;
 
         default:
@@ -3032,14 +3070,16 @@ static bool handle_key(sap_handle *h, const sap_event *e)
 
     if(!handled) return true;
 
-    /* A typed character can re-wrap its whole paragraph: the layout re-wraps live, so the text is
-     * repaired whole. Auto-Reformat and F8 are recorded departures — the logical paragraphs never
+    /* An edit re-wraps its paragraph live, so the damage follows the paragraph, not the whole
+     * window. Auto-Reformat and F8 are recorded departures — the logical paragraphs never
      * pre-wrap (D494). */
-    if(typed || edited) doc_modified = true;
-
-    if(typed) mark_full();
-
-    cursor_moved(h, old_line);
+    if(typed || edited)
+    {
+        doc_modified = true;
+        cursor_moved(h, old_line);
+        mark_edit_damage(h, old_line, lines_before);
+    }
+    else cursor_moved(h, old_line);
     return true;
 }
 
@@ -3110,8 +3150,12 @@ int app_main(const sap_host_api *api)
             case SAP_EVENT_TIMER:
                 if(e.timer_id == WT_TIMER_BLINK)
                 {
+                    int cl;
+
                     cursor_on = !cursor_on;
-                    mark_line(cursor_line());
+                    cl        = cursor_line();
+                    mark_line(cl);
+                    mark_line(cl + 1); /* the line below's page-break rule lives in this slot */
                 }
                 break;
 
