@@ -185,7 +185,7 @@ step()
 # A check passes when <pattern> is found in the output of <step>.
 check()
 {
-    if step "$2" | grep -Eq "$3"; then
+    if step "$2" | grep -E "$3" >/dev/null; then
         echo "PASS: $1"
     else
         echo "FAIL: $1"
@@ -196,7 +196,7 @@ check()
 # A check passes when <pattern> is not found in the output of <step>.
 none()
 {
-    if step "$2" | grep -Eq "$3"; then
+    if step "$2" | grep -E "$3" >/dev/null; then
         echo "FAIL: $1"
         failed=$((failed + 1))
     else

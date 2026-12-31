@@ -104,11 +104,11 @@ vmrun -T "$type" start "$vmx" nogui
 
 # DOS64 switches itself off when AUTOEXEC.BAT runs.
 for _ in $(seq 1 90); do
-    vmrun -T "$type" list | grep -qF "$vmx" || break
+    vmrun -T "$type" list | grep -F "$vmx" >/dev/null || break
     sleep 2
 done
 
-if vmrun -T "$type" list | grep -qF "$vmx"; then
+if vmrun -T "$type" list | grep -F "$vmx" >/dev/null; then
     vmrun -T "$type" stop "$vmx" hard || true
     echo "uhci-vmware.sh: the machine did not switch itself off in 3 minutes; see $dir" >&2
     exit 1

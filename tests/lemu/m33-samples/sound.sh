@@ -146,7 +146,7 @@ vm=$!
 wait_for()
 {
     while kill -0 "$vm" 2>/dev/null; do
-        tr -d '\r' 2>/dev/null <"$log" | grep -Eq "$1" && return 0
+        tr -d '\r' 2>/dev/null <"$log" | grep -E "$1" >/dev/null && return 0
         sleep 1
     done
 

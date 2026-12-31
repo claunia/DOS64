@@ -102,7 +102,7 @@ wait "$pid" 2> /dev/null || true
 check() {
     local file="$1" what="$2" text="$3"
 
-    if mtype -i "$disk@@1M" "::/$file" 2> /dev/null | tr -d '\r' | grep -qF -- "$text"; then
+    if mtype -i "$disk@@1M" "::/$file" 2> /dev/null | tr -d '\r' | grep -F -- "$text" >/dev/null; then
         echo "PASS $what"
     else
         echo "FAIL $what: $file has no \"$text\""

@@ -70,7 +70,8 @@ ninja_all="$(sed -e ':a' -e '/\$$/N; s/\$\n//; ta' "$samples/build.ninja" | sed 
 missing=0
 for dir in "$samples"/*/; do
     name="$(basename "$dir")"
-    printf '%s\n' "${outputs[@]}" | grep -q "^$name/" || { echo "  $name has no output in the MAKEFILE"; missing=1; }
+    printf '%s\n' "${outputs[@]}" |
+        grep "^$name/" >/dev/null || { echo "  $name has no output in the MAKEFILE"; missing=1; }
     grep -q "\b$name/" <<<"$ninja_all" || { echo "  $name has no output in build.ninja's all"; missing=1; }
 done
 check "$missing" "every sample is in the MAKEFILE and in build.ninja (${#outputs[@]} outputs)"
@@ -122,15 +123,15 @@ grep -q '^MAKE-EXIT 0' <<<"$text"
 check $? "MAKE builds every sample"
 [ "$(grep -c '^MADE ' <<<"$text")" = "${#outputs[@]}" ]
 check $? "MAKE made all ${#outputs[@]} outputs ($(grep -c '^MADE ' <<<"$text"))"
-section 'make again' | grep -qiE 'up to date|nothing to be done'
+section 'make again' | grep -iE 'up to date|nothing to be done' >/dev/null
 check $? "MAKE finds nothing to do the second time"
-! section 'make again' | grep -qE '(clang|lld-link|nasm) '
+! section 'make again' | grep -E '(clang|lld-link|nasm) ' >/dev/null
 check $? "MAKE runs no tool the second time"
 grep -q '^NINJA-EXIT 0' <<<"$text"
 check $? "NINJA builds every sample"
 [ "$(grep -c '^NINJAED ' <<<"$text")" = "${#outputs[@]}" ]
 check $? "NINJA made all ${#outputs[@]} outputs ($(grep -c '^NINJAED ' <<<"$text"))"
-section 'ninja again' | grep -q 'no work to do'
+section 'ninja again' | grep 'no work to do' >/dev/null
 check $? "NINJA has no work to do the second time"
 ! grep -qiE '(warning|error):' <<<"$text"
 check $? "no warning and no error"

@@ -145,7 +145,7 @@ fail()
 wait_log()
 {
     for _ in $(seq 1 $(($2 * 2))); do
-        tr -d '\r' 2>/dev/null <"$log" | grep -Eq "$1" && return 0
+        tr -d '\r' 2>/dev/null <"$log" | grep -E "$1" >/dev/null && return 0
         kill -0 "$vm" 2>/dev/null || return 1
         sleep 0.5
     done

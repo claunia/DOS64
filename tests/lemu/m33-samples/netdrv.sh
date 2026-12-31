@@ -179,22 +179,23 @@ fail() {
 
 # What lies between two markers of the log.
 section() { sed -n "/$1/,/$2/p" "$log"; }
-expect() { section "$1" "$2" | grep -aq -- "$3" || fail "$4"; }
+expect() { section "$1" "$2" | grep -a -- "$3" >/dev/null || fail "$4"; }
 
 programs=(resolve ping tcpecho udpecho httpget chat netuse sniffer tsrclock snap service caller timer)
 [ -n "${SKIP_BUILD:-}" ] && programs=()
 for program in "${programs[@]}"; do
-    section M33NET-MAKE M33NET-MAKE-AGAIN | grep -aq "o [a-z]*/$program.exe" || fail "MAKE did not build $program"
+    section M33NET-MAKE M33NET-MAKE-AGAIN |
+        grep -a "o [a-z]*/$program.exe" >/dev/null || fail "MAKE did not build $program"
 done
 if [ -z "${SKIP_BUILD:-}" ]; then
     expect M33NET-MAKE M33NET-MAKE-AGAIN "-o chardev/timer.sys" "MAKE did not link TIMER.SYS"
     expect M33NET-MAKE M33NET-MAKE-AGAIN "-o ramdisk/ramdisk.sys" "MAKE did not link RAMDISK.SYS"
-    section M33NET-MAKE M33NET-MAKE-AGAIN | grep -aqi "error" && fail "MAKE reported an error"
+    section M33NET-MAKE M33NET-MAKE-AGAIN | grep -ai "error" >/dev/null && fail "MAKE reported an error"
     [ "$(section M33NET-MAKE-AGAIN M33NET-NINJA | grep -ac "Nothing to be done\|is up to date")" -ge 15 ] ||
         fail "a second MAKE built again"
     [ "$(section 'M33NET-NINJA[^-]*$' M33NET-NINJA-AGAIN | grep -ac "LINK ")" -eq 15 ] ||
         fail "NINJA did not link all 15"
-    section 'M33NET-NINJA[^-]*$' M33NET-NINJA-AGAIN | grep -aq "FAILED" && fail "NINJA failed"
+    section 'M33NET-NINJA[^-]*$' M33NET-NINJA-AGAIN | grep -a "FAILED" >/dev/null && fail "NINJA failed"
     [ "$(section M33NET-NINJA-AGAIN M33NET-BUILT | grep -ac "no work to do")" -eq 4 ] ||
         fail "a second NINJA built again"
 fi
@@ -231,7 +232,7 @@ grep -q "Chat SAY ALICE: hi bob" "$results" || fail "CHAT's line did not come"
 grep -q "Chat BYE ALICE" "$results" || fail "CHAT did not say goodbye"
 expect M33NET-TSRCLOCK M33NET-SNAP-KEY "TSRCLOCK loaded" "TSRCLOCK did not load"
 expect M33NET-TSRCLOCK M33NET-SNAP-KEY "SNAP loaded" "SNAP did not load"
-section M33NET-SNAPPED M33NET-SNAP-END | head -3 | grep -aqE "[0-2][0-9]:[0-5][0-9]:[0-5][0-9] *.?$" ||
+section M33NET-SNAPPED M33NET-SNAP-END | head -3 | grep -aE "[0-2][0-9]:[0-5][0-9]:[0-5][0-9] *.?$" >/dev/null ||
     fail "SNAP's file has no TSRCLOCK clock"
 expect M33NET-SNAP-END M33NET-SERVICE "SNAP unloaded" "SNAP did not unload"
 expect M33NET-SNAP-END M33NET-SERVICE "TSRCLOCK unloaded" "TSRCLOCK did not unload"
@@ -241,12 +242,15 @@ expect M33NET-SERVICE M33NET-TIMER " 2. second note" "CALLER's notes"
 expect M33NET-SERVICE M33NET-TIMER "SERVICE unloaded" "CALLER /U"
 expect M33NET-SERVICE M33NET-TIMER "not loaded: run SERVICE" "SERVICE stayed loaded"
 expect M33NET-TIMER M33NET-RAMDISK "TIMER.SYS: the TIMER\$ device" "TIMER.SYS did not load"
-section M33NET-TIMER M33NET-RAMDISK | grep -aqE "took 2[5-9][0-9]{4} microseconds by TIMER" || fail "TIMER's wait"
+section M33NET-TIMER M33NET-RAMDISK |
+    grep -aE "took 2[5-9][0-9]{4} microseconds by TIMER" >/dev/null || fail "TIMER's wait"
 expect M33NET-TIMER M33NET-RAMDISK "TIMER\$ set to 5000000, now reads 5000" "TIMER's setting"
-section M33NET-TIMER M33NET-RAMDISK | grep -aqE "running; its counter runs at [1-9][0-9]* MHz, a count every" ||
+section M33NET-TIMER M33NET-RAMDISK |
+    grep -aE "running; its counter runs at [1-9][0-9]* MHz, a count every" >/dev/null ||
     fail "TIMER's status"
 expect M33NET-TIMER M33NET-RAMDISK " ns; 1 reader" "TIMER's readers"
-section M33NET-TIMER M33NET-RAMDISK | grep -aqE "Stopped for 100 ms, TIMER.* went from ([0-9]+) to \1 microseconds" ||
+section M33NET-TIMER M33NET-RAMDISK |
+    grep -aE "Stopped for 100 ms, TIMER.* went from ([0-9]+) to \1 microseconds" >/dev/null ||
     fail "TIMER's stop"
 expect M33NET-TIMER M33NET-RAMDISK "microseconds, stopped;" "TIMER /STOP"
 grep -aq "RAMDISK.SYS: drive D:, 4096 KB of memory, FAT16" "$log" || fail "RAMDISK.SYS from CONFIG.SYS"

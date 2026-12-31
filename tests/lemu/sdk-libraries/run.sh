@@ -171,7 +171,8 @@ part() { tr -d '\r' <"$log" | sed -n "/^$1/,/^$2/p"; }
 
 check() # <what> <first mark> <last mark> <pattern>
 {
-    if part "$2" "$3" | grep -Eq "$4"; then
+    # Not grep -q, which ends at the first match: what writes to it then fails, and with pipefail so does the check.
+    if part "$2" "$3" | grep -E "$4" >/dev/null; then
         echo "ok   $1"
     else
         echo "FAIL $1"

@@ -120,7 +120,7 @@ trap 'kill "$vm" 2>/dev/null' EXIT
 seen=0
 wait_for() {
     while kill -0 "$vm" 2>/dev/null; do
-        if tail -c +$((seen + 1)) "$log" 2>/dev/null | grep -aq -- "$1"; then
+        if tail -c +$((seen + 1)) "$log" 2>/dev/null | grep -a -- "$1" >/dev/null; then
             seen=$(grep -abo -- "$1" "$log" | tail -1 | cut -d: -f1)
             return 0
         fi
@@ -134,7 +134,7 @@ monitor() { printf '%s\n' "$1" | socat - "UNIX-CONNECT:$monitor" >/dev/null 2>&1
 press_until() {
     for _ in 1 2 3 4 5; do
         key "$1" 8
-        tail -c +$((seen + 1)) "$log" | grep -aq -- "$2" && return 0
+        tail -c +$((seen + 1)) "$log" | grep -a -- "$2" >/dev/null && return 0
     done
     return 1
 }
