@@ -5127,6 +5127,10 @@ static int file_selector(host_program *p, const char *title, const char *dir, co
     char current[512];
     selector_normalize((dir && *dir) ? dir : "C:\\", current, sizeof(current));
 
+    /* What the list shows: the program's pattern, until the user types one of their own. */
+    char filter[SELECTOR_NAME_MAX];
+    snprintf(filter, sizeof(filter), "%s", pattern ? pattern : "");
+
     int result = 0;
     int lh     = p->default_font.height > 0 ? p->default_font.height : 16;
 
@@ -5151,7 +5155,7 @@ static int file_selector(host_program *p, const char *title, const char *dir, co
             entries[0].is_dir = true;
         }
 
-        count += selector_scan(current, pattern, entries + first, SELECTOR_MAX_ENTRIES - first);
+        count += selector_scan(current, filter, entries + first, SELECTOR_MAX_ENTRIES - first);
         selector_sort(entries + first, count - first);
 
         /* The list's text: the names, separated by newlines, with none after the last. */
@@ -5265,6 +5269,27 @@ static int file_selector(host_program *p, const char *title, const char *dir, co
                 if(selector_path_is_root(full))
                 {
                     selector_normalize(full, current, sizeof(current));
+                    continue;
+                }
+
+                /* A pattern chooses what the list shows, in its directory; it is never a name to return. */
+                char filter_dir[512], typed_filter[SELECTOR_NAME_MAX];
+
+                if(selector_split_filter(full, filter_dir, sizeof(filter_dir), typed_filter, sizeof(typed_filter)))
+                {
+                    if(selector_directory_exists(filter_dir))
+                    {
+                        selector_normalize(filter_dir, current, sizeof(current));
+                        memcpy(filter, typed_filter, sizeof(filter));
+                    }
+                    else
+                        host_dialog_alert(p, SAP_ICON_NOTE, "No such directory.", "&OK", 0);
+                    continue;
+                }
+
+                if(strpbrk(full, "*?"))
+                {
+                    host_dialog_alert(p, SAP_ICON_NOTE, "No such file or directory.", "&OK", 0);
                     continue;
                 }
 

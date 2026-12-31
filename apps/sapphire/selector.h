@@ -86,6 +86,13 @@ bool selector_path_is_root(const char *path);
  */
 bool selector_names_new_file(const char *path);
 
+/**
+ * Whether @p path ends in a wildcard pattern, as the user types one to choose what the list shows: its last part
+ * holds '*' or '?' and the rest none. The directory goes into @p dir, the root's keeping its backslash, and the
+ * pattern into @p pattern.
+ */
+bool selector_split_filter(const char *path, char *dir, size_t dir_size, char *pattern, size_t pattern_size);
+
 /** Sorts @p entries: directories first, then by name without case. */
 void selector_sort(selector_entry *entries, int count);
 

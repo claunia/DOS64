@@ -187,6 +187,34 @@ bool selector_names_new_file(const char *path)
     return !strpbrk(name, "*?");
 }
 
+bool selector_split_filter(const char *path, char *dir, size_t dir_size, char *pattern, size_t pattern_size)
+{
+    if(!path || !dir || !dir_size || !pattern || !pattern_size) return false;
+
+    const char *slash = strrchr(path, '\\');
+
+    if(!slash) return false;
+
+    const char *name = slash + 1;
+
+    if(!strpbrk(name, "*?")) return false;
+
+    size_t dir_len = (size_t)(slash - path);
+
+    /* The root keeps its backslash: "\\*.TXT" and "C:\\*.TXT" are in "\\" and "C:\\". */
+    if(dir_len == 0 || (dir_len == 2 && path[1] == ':')) dir_len++;
+
+    if(dir_len >= dir_size || strlen(name) >= pattern_size) return false;
+
+    memcpy(dir, path, dir_len);
+    dir[dir_len] = 0;
+
+    if(strpbrk(dir, "*?")) return false;
+
+    strcpy(pattern, name);
+    return true;
+}
+
 void selector_sort(selector_entry *entries, int count)
 {
     if(!entries || count < 2) return;

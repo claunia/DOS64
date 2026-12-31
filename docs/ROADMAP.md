@@ -2926,7 +2926,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Dragging another program's window while a released one still wobbles drops the first one's picture without
           redrawing it, so it vanishes until something repaints it; the release test takes another program's picture for
           its own
-    - [ ] The file selector takes a typed wildcard path that matches something for a chosen name and returns it
+    - [x] The file selector takes a typed wildcard path that matches something for a chosen name and returns it
     - [ ] An alert's wrapped line longer than 127 bytes is cut silently, its tail lost
     - [ ] Alerts and `sap_text_wrap_next()` break a line one word early when the fitting text ends exactly at a space
     - [ ] The automatic scale without EDID rounds each axis up and takes the larger, giving fewer than 640x400 Sapphire

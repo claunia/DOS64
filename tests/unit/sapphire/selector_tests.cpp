@@ -165,6 +165,33 @@ TEST(SelectorPath, ANewFilesNameIsANameWithoutWildcards)
     EXPECT_TRUE(selector_names_new_file("C:\\N*\\NEW.TXT"));
 }
 
+/* A typed pattern chooses what the list shows: its directory and its pattern, never a name to return. */
+TEST(SelectorPath, AFilterIsSplitIntoItsDirectoryAndPattern)
+{
+    char dir[64], pattern[16];
+
+    EXPECT_TRUE(selector_split_filter("C:\\DOCS\\*.TXT", dir, sizeof(dir), pattern, sizeof(pattern)));
+    EXPECT_STREQ(dir, "C:\\DOCS");
+    EXPECT_STREQ(pattern, "*.TXT");
+
+    EXPECT_TRUE(selector_split_filter("C:\\A?.DOC", dir, sizeof(dir), pattern, sizeof(pattern)));
+    EXPECT_STREQ(dir, "C:\\");
+    EXPECT_STREQ(pattern, "A?.DOC");
+
+    EXPECT_TRUE(selector_split_filter("\\*.*", dir, sizeof(dir), pattern, sizeof(pattern)));
+    EXPECT_STREQ(dir, "\\");
+    EXPECT_STREQ(pattern, "*.*");
+}
+
+TEST(SelectorPath, ANameOrAWildDirectoryIsNoFilter)
+{
+    char dir[64], pattern[16];
+
+    EXPECT_FALSE(selector_split_filter("C:\\DOCS\\README.TXT", dir, sizeof(dir), pattern, sizeof(pattern)));
+    EXPECT_FALSE(selector_split_filter("C:\\D*\\*.TXT", dir, sizeof(dir), pattern, sizeof(pattern)));
+    EXPECT_FALSE(selector_split_filter("*.TXT", dir, sizeof(dir), pattern, sizeof(pattern)));
+}
+
 TEST(SelectorSort, DirectoriesFirstThenByName)
 {
     selector_entry entries[5];
