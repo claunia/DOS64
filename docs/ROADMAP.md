@@ -2957,7 +2957,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           have, so it fails on real files such as `DESKTOP.RSC`
   - [ ] MAXVIEW
     - [x] View > Show as icons is disabled at start-up and never enabled again, so a window shown as text cannot go back
-    - [ ] Exit with a failed save of the preferences is inverted: Cancel ends MAXVIEW and Exit keeps it running
+    - [x] Exit with a failed save of the preferences is inverted: Cancel ends MAXVIEW and Exit keeps it running
     - [ ] A tree folder that is an ancestor of the folder shown cannot be collapsed: `tree_find()` opens it again
     - [ ] Expanding a tree folder with + leaves the selection bar on another folder
     - [ ] The scroll position is neither reset nor clamped when a window's contents are read again, leaving the pane

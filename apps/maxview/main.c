@@ -430,9 +430,10 @@ static bool dispatch_command(ui *u, int command)
     switch(command)
     {
         case CMD_EXIT:
+            /* The result is whether MAXVIEW keeps running: it ends only on Exit, the alert's second button. */
             if(desktop.prefs.save_on_exit && !save_settings(u))
                 return sap_dialog_alert(the_sap, SAP_ICON_STOP, MV_STR(MV_STR_CANNOT_SAVE_PREFS),
-                                MV_STR(MV_STR_BTN_CANCEL_EXIT), 1) != 0;
+                                        MV_STR(MV_STR_BTN_CANCEL_EXIT), 1) != 1;
             return false;
 
         case CMD_SAVE:
