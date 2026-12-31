@@ -15771,3 +15771,22 @@ beside its Unix and Windows ones, which call DOS64's API.
 - **No `struct stat`**: `archive_entry_stat()` and `archive_entry_copy_stat()` are left out, and
   `archive_read_disk_entry_from_file()` takes NULL for it, and asks DOS64.
 - **ISO 9660's dates have their time zone**, which DOS64 did not have when D127 was written.
+
+### D542: libarchive is in the SDK with the libraries it can use, but LZO and XML
+
+2026-12-31. libarchive 3.8.12 is the package `LIBARCHIVE`, another of the SDK's optional libraries (D533), with DOS64's
+sources of D541. CMake's own copy, 3.8.9 inside `CMAKE.EXE`, stays: a program of the SDK does not need an optional
+package.
+
+- **Built with** zlib and Zstandard, which the SDK has, and `LIBBZ2`, `LIBLZMA` and `LIBLZ4`, which the package needs.
+  mbedTLS gives ZIP's encryption, and the checksums of mtree, as it does in minizip-ng (D536).
+- **LZO is left out**: its license, the GPL, would reach every program that links libarchive (D532), for lzop's files
+  alone. **xar is left out** until the SDK has an XML library.
+- **A CMake package** is DOS64's addition: `find_package(LibArchive CONFIG)` gives `LibArchive::LibArchive` with the
+  libraries it needs. The module CMake brings for `find_package(LibArchive)` gives a target of the same name with
+  libarchive alone, which is right only for a shared library.
+- **Two faults mended** in the ISO 9660 writer, which are libarchive's on every system: with `zisofs`, it wrote files
+  that nothing could read. A compressed block's end was lost when the output buffer was full just as its input ended,
+  and the end of a file longer than the buffer was, when the writer went back for the file's header. CMake's copy, which
+  makes no such archives, is left as it is.
+- **Its programs are not built**, bsdtar and the others, nor its manual pages, which are for `man`, installed.

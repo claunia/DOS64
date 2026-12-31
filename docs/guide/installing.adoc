@@ -296,6 +296,9 @@ liblzo2::
 LZO's library, for LZO data, in `\DEV`. Its licence is the GPL.
 Brotli::
 Brotli's libraries, for the compression the web uses, in `\DEV`.
+libarchive::
+A library that reads and writes archives of many formats, such as tar, ZIP and 7z, in `\DEV`. It needs libbz2,
+liblzma and liblz4.
 minizip-ng::
 Another, which reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
 DOS64 manuals::

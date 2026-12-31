@@ -1,0 +1,1173 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 2-clause BSD license, as libarchive is; see COPYING.
+
+libarchive on DOS64: DOS64 sections beside the Unix and Windows ones, calling DOS64's API, for what the writers of 7z
+and ISO 9660 archives keep in temporary files, the files an mtree specification names, data written to a handle, times
+taken from a file, archives read from a FILE, and random bytes, from RANDOM$. DOS64's own sources are not in this patch
+but in files, archive_*_dos64.c, which take the place of those for POSIX. DOS64 has no struct stat, so what takes one or
+gives one is left out, and archive_read_disk_entry_from_file() is given NULL. Names are UTF-8. Modes are libarchive's
+own octal ones. The xar writer, which needs an XML library, is as it was. The library is
+static, so its pkg-config file names what it needs without being asked for static libraries. No manual pages are
+installed, as DOS64 has no man.
+
+Two faults of the ISO 9660 writer are mended, on every system, both with its zisofs option, which compresses files: it
+left the end of a block out when the block's input ended just as its output buffer was full, and it lost what its buffer
+kept of a file longer than the buffer when it went back to write the file's header. The file could not be read then.
+
+--- a/build/pkgconfig/libarchive.pc.in
++++ b/build/pkgconfig/libarchive.pc.in
+@@ -6,8 +6,6 @@
+ Name: libarchive
+ Description: library that can create and read several streaming archive formats
+ Version: @VERSION@
+-Cflags: -I${includedir}
+-Cflags.private: -DLIBARCHIVE_STATIC
+-Libs: -L${libdir} -larchive
+-Libs.private: @LIBS@
++Cflags: -I${includedir} -DLIBARCHIVE_STATIC
++Libs: -L${libdir} -larchive@LIBS@
+ Requires.private: @LIBSREQUIRED@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -420,7 +420,7 @@
+ # Generate installation rules for man pages.
+ #
+ MACRO (INSTALL_MAN __mans)
+-  IF(ENABLE_INSTALL)
++  IF(ENABLE_INSTALL AND NOT DOS64) # Which has no man.
+     FOREACH (_man ${ARGV})
+       STRING(REGEX REPLACE "^.+[.]([1-9])" "\\1" _mansect ${_man})
+       INSTALL(FILES ${_man} DESTINATION "share/man/man${_mansect}")
+@@ -991,7 +991,7 @@
+         # Probe the local implementation for whether this
+ 	# crypto implementation is available on this platform.
+ 	SET(TRY_CRYPTO_REQUIRED_INCLUDES
+-	  "-DINCLUDE_DIRECTORIES:STRING=${CMAKE_BINARY_DIR};${CMAKE_CURRENT_SOURCE_DIR}/libarchive;${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp")
++	  "-DINCLUDE_DIRECTORIES:STRING=${CMAKE_BINARY_DIR};${CMAKE_CURRENT_SOURCE_DIR}/libarchive;${LIBARCHIVE_DOS64};${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp")
+ 	SET(TRY_CRYPTO_REQUIRED_LIBS)
+ 	IF ("${IMPLEMENTATION}" MATCHES "^OPENSSL$" AND OPENSSL_FOUND)
+ 	    SET(TRY_CRYPTO_REQUIRED_INCLUDES
+@@ -1763,6 +1763,10 @@
+ CHECK_TYPE_SIZE(uint64_t UINT64_T)
+ CHECK_TYPE_SIZE(uintmax_t UINTMAX_T)
+ 
++# DOS64 has no sys/types.h: its C library declares these types in stdio.h and signal.h, those ISO C and itself use.
++IF(DOS64)
++  SET(CMAKE_EXTRA_INCLUDE_FILES stdio.h signal.h)
++ENDIF()
+ CHECK_TYPE_SIZE(dev_t       DEV_T)
+ IF(NOT HAVE_DEV_T)
+   IF(MSVC)
+@@ -1799,7 +1803,7 @@
+ #
+ CHECK_TYPE_SIZE(off_t       OFF_T)
+ IF(NOT HAVE_OFF_T)
+-  SET(off_t "__int64")
++  SET(off_t "long long")
+ ENDIF(NOT HAVE_OFF_T)
+ #
+ CHECK_TYPE_SIZE(size_t      SIZE_T)
+@@ -1831,7 +1835,7 @@
+ #
+ CHECK_TYPE_SIZE(pid_t       PID_T)
+ IF(NOT HAVE_PID_T)
+-  IF(WIN32)
++  IF(WIN32 OR DOS64)
+     SET(pid_t "int")
+   ELSE(WIN32)
+     MESSAGE(FATAL_ERROR "pid_t doesn't exist on this platform?")
+@@ -1856,6 +1860,7 @@
+   ENDIF()
+ ENDIF(NOT HAVE_UINTPTR_T)
+ #
++SET(CMAKE_EXTRA_INCLUDE_FILES)
+ CHECK_TYPE_SIZE(wchar_t     SIZEOF_WCHAR_T)
+ IF(HAVE_SIZEOF_WCHAR_T)
+   SET(HAVE_WCHAR_T 1)
+--- a/libarchive/archive_check_magic.c
++++ b/libarchive/archive_check_magic.c
+@@ -54,7 +54,11 @@
+ 	ssize_t written;
+ 
+ 	while (s > 0) {
++#if defined(__DOS64__)
++		written = __la_dos64_result(dos64_write(DOS64_STDERR, m, s));
++#else
+ 		written = write(2, m, s);
++#endif
+ 		if (written == 0)
+ 			return;
+ 		if (written < 0)
+--- a/libarchive/archive_entry.h
++++ b/libarchive/archive_entry.h
+@@ -38,7 +38,12 @@
+  * use predefined compiler and/or platform macros.
+  */
+ 
++#if defined(__DOS64__)
++/* DOS64 has no struct stat. */
++struct stat;
++#else
+ #include <sys/types.h>
++#endif
+ #include <stddef.h>  /* for wchar_t */
+ #include <stdint.h>  /* for C99 int64_t, etc. */
+ #if ARCHIVE_VERSION_NUMBER < 4000000
+@@ -56,7 +61,10 @@
+ #define __LA_INT64_T la_int64_t
+ # endif
+ #define __LA_INT64_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__) /* DOS64 has no POSIX headers. */
++typedef long long la_int64_t;
++typedef unsigned long long la_uint64_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ typedef __int64 la_int64_t;
+ typedef unsigned __int64 la_uint64_t;
+ # else
+@@ -78,7 +86,9 @@
+ #define __LA_SSIZE_T la_ssize_t
+ # endif
+ #define __LA_SSIZE_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__)
++typedef long long la_ssize_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ #  if defined(_SSIZE_T_DEFINED) || defined(_SSIZE_T_)
+ typedef ssize_t la_ssize_t;
+ #  elif defined(_WIN64)
+@@ -96,6 +106,8 @@
+ #if ARCHIVE_VERSION_NUMBER >= 3999000
+ /* Switch to plain 'int' for libarchive 4.0.  It's less broken than 'mode_t' */
+ # define	__LA_MODE_T	int
++#elif defined(__DOS64__)
++# define	__LA_MODE_T	int
+ #elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__BORLANDC__) && !defined(__WATCOMC__)
+ # define	__LA_MODE_T	unsigned short
+ #else
+@@ -110,7 +122,7 @@
+ #define __LA_TIME_T la_int64_t
+ #endif
+ 
+-#if ARCHIVE_VERSION_NUMBER < 4000000
++#if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(__DOS64__)
+ /* Use the platform types for dev_t */
+ #define __LA_DEV_T dev_t
+ #else
+@@ -424,8 +436,10 @@
+  * that archive_entry_stat is magically defined to
+  * archive_entry_stat32 or archive_entry_stat64 as appropriate.
+  */
++#if !defined(__DOS64__) /* DOS64 has no struct stat. */
+ __LA_DECL const struct stat	*archive_entry_stat(struct archive_entry *);
+ __LA_DECL void	archive_entry_copy_stat(struct archive_entry *, const struct stat *);
++#endif
+ 
+ /*
+  * Storage for Mac OS-specific AppleDouble metadata information.
+--- a/libarchive/archive_entry_strmode.c
++++ b/libarchive/archive_entry_strmode.c
+@@ -56,11 +56,11 @@
+ 	for (i = 0, mask = 0400; i < 9; i++, mask >>= 1)
+ 		bp[i + 1] = (mode & mask) ? "rwx"[i % 3] : '-';
+ 
+-	if (mode & S_ISUID)
++	if (mode & 04000)
+ 		bp[3] = (mode & 0100) ? 's' : 'S';
+-	if (mode & S_ISGID)
++	if (mode & 02000)
+ 		bp[6] = (mode & 0010) ? 's' : 'S';
+-	if (mode & S_ISVTX)
++	if (mode & 01000)
+ 		bp[9] = (mode & 0001) ? 't' : 'T';
+ 	bp[10] = (archive_entry_acl_types(entry) != 0) ? '+' : ' ';
+ 	bp[11] = '\0';
+--- a/libarchive/archive.h
++++ b/libarchive/archive.h
+@@ -36,7 +36,12 @@
+ /* Note: Compiler will complain if this does not match archive_entry.h! */
+ #define	ARCHIVE_VERSION_NUMBER 3008012
+ 
++#if defined(__DOS64__)
++/* DOS64 has no struct stat: the functions that take one are given NULL. */
++struct stat;
++#else
+ #include <sys/stat.h>
++#endif
+ #include <stddef.h>  /* for wchar_t */
+ #include <stdio.h> /* For FILE * */
+ #if ARCHIVE_VERSION_NUMBER < 4000000
+@@ -64,7 +69,10 @@
+ #define __LA_INT64_T la_int64_t
+ # endif
+ #define __LA_INT64_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__) /* DOS64 has no POSIX headers. */
++typedef long long la_int64_t;
++typedef unsigned long long la_uint64_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ typedef __int64 la_int64_t;
+ typedef unsigned __int64 la_uint64_t;
+ # else
+@@ -86,7 +94,9 @@
+ #define __LA_SSIZE_T la_ssize_t
+ # endif
+ #define __LA_SSIZE_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__)
++typedef long long la_ssize_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ #  if defined(_SSIZE_T_DEFINED) || defined(_SSIZE_T_)
+ typedef ssize_t la_ssize_t;
+ #  elif defined(_WIN64)
+@@ -108,7 +118,7 @@
+ #define __LA_TIME_T la_int64_t
+ #endif
+ 
+-#if ARCHIVE_VERSION_NUMBER < 4000000
++#if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(__DOS64__)
+ /* Use the platform types for dev_t */
+ #define __LA_DEV_T dev_t
+ #else
+--- a/libarchive/archive_match.c
++++ b/libarchive/archive_match.c
+@@ -1226,6 +1226,30 @@
+ 
+ #else /* _WIN32 && !__CYGWIN__ */
+ 
++#if defined(__DOS64__)
++static int
++set_timefilter_pathname_mbs(struct archive_match *a, int timetype,
++    const char *path)
++{
++	dos64_file_info info;
++	time_t mtime;
++
++	if (path == NULL || *path == '\0') {
++		archive_set_error(&(a->archive), EINVAL, "pathname is empty");
++		return (ARCHIVE_FAILED);
++	}
++	if (__la_dos64_result(dos64_get_info(path, &info)) < 0) {
++		archive_set_error(&(a->archive), errno, "Can't read '%s'",
++		    path);
++		return (ARCHIVE_FAILED);
++	}
++	/* As archive_read_disk gives them: DOS has no time of change. */
++	mtime = __la_dos64_time(&info.modified);
++	return (set_timefilter(a, timetype,
++	    mtime, info.modified.hundredths * 10000000L,
++	    mtime, info.modified.hundredths * 10000000L));
++}
++#else
+ static int
+ set_timefilter_stat(struct archive_match *a, int timetype, struct stat *st)
+ {
+@@ -1262,6 +1286,7 @@
+ 	}
+ 	return (set_timefilter_stat(a, timetype, &st));
+ }
++#endif /* !__DOS64__ */
+ 
+ static int
+ set_timefilter_pathname_wcs(struct archive_match *a, int timetype,
+--- a/libarchive/archive_platform.h
++++ b/libarchive/archive_platform.h
+@@ -79,6 +79,9 @@
+  * This only matters when libarchive is built with /Gr, /Gz or /Gv
+  * (which change the default calling convention.) */
+ #define __LA_LIBC_CC __cdecl
++#elif defined(__DOS64__)
++#include "archive_dos64.h"
++#define __LA_LIBC_CC
+ #else
+ #define la_stat(path,stref)		stat(path,stref)
+ #define __LA_LIBC_CC
+--- a/libarchive/archive_random.c
++++ b/libarchive/archive_random.c
+@@ -29,7 +29,8 @@
+ #include <stdlib.h>
+ #endif
+ 
+-#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
++#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__)) \
++    && !defined(__DOS64__)
+ 
+ #ifdef HAVE_FCNTL
+ #include <fcntl.h>
+@@ -95,6 +96,17 @@
+ 	}
+ 
+ 	return ARCHIVE_OK;
++#elif defined(__DOS64__)
++	/* RANDOM$ is DOS64's device of random bytes. */
++	int64_t handle = dos64_open("RANDOM$",
++	    DOS64_OPEN_READ | DOS64_OPEN_NO_INHERIT, 0);
++	int64_t got;
++
++	if (handle < 0)
++		return ARCHIVE_FAILED;
++	got = dos64_read(handle, buf, nbytes);
++	dos64_close(handle);
++	return got == (int64_t)nbytes ? ARCHIVE_OK : ARCHIVE_FAILED;
+ #elif !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
+ 	la_arc4random_buf(buf, nbytes);
+ 	return ARCHIVE_OK;
+@@ -104,7 +116,8 @@
+ #endif
+ }
+ 
+-#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
++#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__)) \
++    && !defined(__DOS64__)
+ 
+ /*	$OpenBSD: arc4random.c,v 1.24 2013/06/11 16:59:50 deraadt Exp $	*/
+ /*
+--- a/libarchive/archive_read_data_into_fd.c
++++ b/libarchive/archive_read_data_into_fd.c
+@@ -56,6 +56,7 @@
+ 	size_t to_write;
+ 	ssize_t bytes_written;
+ 
++#if !defined(__DOS64__) /* DOS files have no holes. */
+ 	if (can_lseek) {
+ 		actual_offset = lseek(fd,
+ 		    target_offset - actual_offset, SEEK_CUR);
+@@ -67,6 +68,7 @@
+ 		}
+ 		return (ARCHIVE_OK);
+ 	}
++#endif
+ 	if (*nulls == NULL) {
+ 		*nulls = calloc(1, nulls_size);
+ 		if (*nulls == NULL) {
+@@ -79,7 +81,12 @@
+ 		to_write = nulls_size;
+ 		if (target_offset < actual_offset + (int64_t)nulls_size)
+ 			to_write = (size_t)(target_offset - actual_offset);
++#if defined(__DOS64__)
++		bytes_written = __la_dos64_written(dos64_write(fd, *nulls,
++		    to_write), to_write);
++#else
+ 		bytes_written = write(fd, *nulls, to_write);
++#endif
+ 		if (bytes_written < 0) {
+ 			archive_set_error(a, errno, "Write error");
+ 			return (ARCHIVE_FATAL);
+@@ -89,6 +96,7 @@
+ 	return (ARCHIVE_OK);
+ }
+ 
++#if !defined(__DOS64__) /* DOS files have no holes. */
+ static int
+ lseek_available(int fd)
+ {
+@@ -109,6 +117,7 @@
+ 
+ 	return (ret);
+ }
++#endif
+ 
+ int
+ archive_read_data_into_fd(struct archive *a, int fd)
+@@ -129,12 +138,17 @@
+ 
+ 	declared_size = ((struct archive_read *)a)->entry_bytes_declared;
+ 
++#if defined(__DOS64__)
++	(void)fd_offset; /* UNUSED */
++	can_lseek = 0;
++#else
+ 	can_lseek = lseek_available(fd);
+ 	if (can_lseek) {
+ 		fd_offset = lseek(fd, 0, SEEK_CUR);
+ 		if (fd_offset == -1)
+ 			can_lseek = 0;
+ 	}
++#endif
+ 
+ 	while ((r = archive_read_data_block(a, &buff, &size, &target_offset)) ==
+ 	    ARCHIVE_OK) {
+@@ -168,7 +182,12 @@
+ 			bytes_to_write = size;
+ 			if (bytes_to_write > MAX_WRITE)
+ 				bytes_to_write = MAX_WRITE;
++#if defined(__DOS64__)
++			bytes_written = __la_dos64_written(dos64_write(fd, p,
++			    bytes_to_write), bytes_to_write);
++#else
+ 			bytes_written = write(fd, p, bytes_to_write);
++#endif
+ 			if (bytes_written < 0) {
+ 				archive_set_error(a, errno, "Write error");
+ 				r = ARCHIVE_FATAL;
+@@ -216,6 +235,7 @@
+ 	if (r != ARCHIVE_EOF)
+ 		return (r);
+ 	r = ARCHIVE_OK;
++#if !defined(__DOS64__) /* DOS files have no holes. */
+ 	if (can_lseek) {
+ 		int64_t offset = lseek(fd, 0, SEEK_CUR);
+ 		if (offset - fd_offset != actual_offset) {
+@@ -225,5 +245,6 @@
+ 			r = ARCHIVE_FATAL;
+ 		}
+ 	}
++#endif
+ 	return (r);
+ }
+--- a/libarchive/archive_read_disk_entry_from_file.c
++++ b/libarchive/archive_read_disk_entry_from_file.c
+@@ -28,7 +28,7 @@
+ #include "archive_platform.h"
+ 
+ /* This is the tree-walking code for POSIX systems. */
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #ifdef HAVE_SYS_TYPES_H
+ #include <sys/types.h>
+--- a/libarchive/archive_read_disk_posix.c
++++ b/libarchive/archive_read_disk_posix.c
+@@ -26,7 +26,7 @@
+  */
+ 
+ /* This is the tree-walking code for POSIX systems. */
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #include "archive_platform.h"
+ 
+--- a/libarchive/archive_read_disk_set_standard_lookup.c
++++ b/libarchive/archive_read_disk_set_standard_lookup.c
+@@ -54,6 +54,14 @@
+ 	archive_set_error(a, -1, "Standard lookups not available on this platform");
+ 	return (ARCHIVE_FATAL);
+ }
++#elif defined(__DOS64__)
++int
++archive_read_disk_set_standard_lookup(struct archive *a)
++{
++	/* DOS64 has no users or groups, so no names to look up. */
++	(void)a; /* UNUSED */
++	return (ARCHIVE_OK);
++}
+ #else /* ! (_WIN32 && !__CYGWIN__) */
+ #define	name_cache_size 127
+ 
+--- a/libarchive/archive_read_open_file.c
++++ b/libarchive/archive_read_open_file.c
+@@ -66,7 +66,11 @@
+ int
+ archive_read_open_FILE(struct archive *a, FILE *f)
+ {
++#if defined(__DOS64__)
++	dos64_file_info info;
++#else
+ 	la_seek_stat_t st;
++#endif
+ 	struct read_FILE_data *mine;
+ 	size_t block_size = 128 * 1024;
+ 	void *b;
+@@ -90,12 +94,21 @@
+ 	 * streams that don't support fileno()).  As a result, fileno()
+ 	 * should be used cautiously.)
+ 	 */
++#if defined(__DOS64__)
++	if (dos64_handle_info(dos64_fileno(mine->f), &info) >= 0 &&
++	    __la_dos64_is_file(&info)) {
++		mine->can_skip = 1;
++		mine->size = (int64_t)info.size;
++	}
++	dos64_set_binary(mine->f, 1);
++#else
+ 	if (la_seek_fstat(fileno(mine->f), &st) == 0 && S_ISREG(st.st_mode)) {
+ 		archive_read_extract_set_skip_file(a, st.st_dev, st.st_ino);
+ 		/* Enable the seek optimization only for regular files. */
+ 		mine->can_skip = 1;
+ 		mine->size = st.st_size;
+ 	}
++#endif
+ 
+ #if defined(__CYGWIN__) || defined(_WIN32)
+ 	setmode(fileno(mine->f), O_BINARY);
+@@ -132,7 +145,7 @@
+ FILE_skip(struct archive *a, void *client_data, int64_t request)
+ {
+ 	struct read_FILE_data *mine = (struct read_FILE_data *)client_data;
+-#if HAVE__FSEEKI64
++#if HAVE__FSEEKI64 || defined(__DOS64__)
+ 	int64_t skip = request;
+ #elif HAVE_FSEEKO
+ 	off_t skip = (off_t)request;
+@@ -164,6 +177,8 @@
+ #ifdef __ANDROID__
+         /* fileno() isn't safe on all platforms ... see above. */
+ 	old_offset = lseek(fileno(mine->f), 0, SEEK_CUR);
++#elif defined(__DOS64__)
++	old_offset = dos64_ftell64(mine->f);
+ #elif HAVE__FSEEKI64
+ 	old_offset = _ftelli64(mine->f);
+ #elif HAVE_FSEEKO
+@@ -176,6 +191,9 @@
+ 		    skip <= mine->size - old_offset) {
+ #ifdef __ANDROID__
+ 			new_offset = lseek(fileno(mine->f), skip, SEEK_CUR);
++#elif defined(__DOS64__)
++			if (dos64_fseek64(mine->f, skip, SEEK_CUR) == 0)
++				new_offset = dos64_ftell64(mine->f);
+ #elif HAVE__FSEEKI64
+ 			if (_fseeki64(mine->f, skip, SEEK_CUR) == 0)
+ 				new_offset = _ftelli64(mine->f);
+@@ -202,7 +220,7 @@
+ FILE_seek(struct archive *a, void *client_data, int64_t request, int whence)
+ {
+ 	struct read_FILE_data *mine = (struct read_FILE_data *)client_data;
+-#if HAVE__FSEEKI64
++#if HAVE__FSEEKI64 || defined(__DOS64__)
+ 	int64_t seek = request;
+ #elif HAVE_FSEEKO
+ 	off_t seek = (off_t)request;
+@@ -229,6 +247,10 @@
+ 	if (ret >= 0) {
+ 		return ret;
+ 	}
++#elif defined(__DOS64__)
++	if (dos64_fseek64(mine->f, seek, whence) == 0) {
++		return dos64_ftell64(mine->f);
++	}
+ #elif HAVE__FSEEKI64
+ 	if (_fseeki64(mine->f, seek, whence) == 0) {
+ 		return _ftelli64(mine->f);
+--- a/libarchive/archive_read_support_filter_uu.c
++++ b/libarchive/archive_read_support_filter_uu.c
+@@ -491,7 +491,7 @@
+ 	struct uu *uu = f->data;
+ 
+ 	if (uu->mode_set != 0)
+-		archive_entry_set_mode(entry, S_IFREG | uu->mode);
++		archive_entry_set_mode(entry, AE_IFREG | uu->mode);
+ 
+ 	if (uu->name != NULL)
+ 		archive_entry_set_pathname(entry, uu->name);
+--- a/libarchive/archive_read_support_format_mtree.c
++++ b/libarchive/archive_read_support_format_mtree.c
+@@ -258,7 +258,11 @@
+ 
+ 	/* Close any dangling file descriptor before freeing */
+     if (mtree->fd >= 0) {
++#if defined(__DOS64__)
++        dos64_close(mtree->fd);
++#else
+         close(mtree->fd);
++#endif
+         mtree->fd = -1;
+     }
+ 	p = mtree->entries;
+@@ -1079,7 +1083,11 @@
+ 	int r, use_next;
+ 
+ 	if (mtree->fd >= 0) {
++#if defined(__DOS64__)
++		dos64_close(mtree->fd);
++#else
+ 		close(mtree->fd);
++#endif
+ 		mtree->fd = -1;
+ 	}
+ 
+@@ -1130,7 +1138,11 @@
+     struct mtree *mtree, struct mtree_entry *mentry, int *use_next)
+ {
+ 	const char *path;
++#if defined(__DOS64__)
++	dos64_file_info info;
++#else
+ 	la_seek_stat_t st_storage, *st;
++#endif
+ 	struct mtree_entry *mp;
+ 	struct archive_entry *sparse_entry;
+ 	int r = ARCHIVE_OK, r1, parsed_kws;
+@@ -1202,6 +1214,80 @@
+ 		else
+ 			path = archive_entry_pathname(entry);
+ 
++#if defined(__DOS64__)
++		int found = 0;
++
++		/* Directories are not opened: they have no contents. */
++		if (archive_entry_filetype(entry) == AE_IFREG) {
++			mtree->fd = (int)__la_dos64_result(dos64_open(path,
++			    DOS64_OPEN_READ | DOS64_OPEN_NO_INHERIT, 0));
++			if (mtree->fd >= 0)
++				found = 1;
++		}
++		if (__la_dos64_result(found ?
++		    dos64_handle_info(mtree->fd, &info) :
++		    dos64_get_info(path, &info)) >= 0)
++			found = 1;
++		else {
++			if (found || errno != ENOENT ||
++			    archive_strlen(&mtree->contents_name) > 0) {
++				archive_set_error(&a->archive, errno,
++				    "Can't open %s", path);
++				r = ARCHIVE_WARN;
++			}
++			found = 0;
++			if (mtree->fd >= 0)
++				dos64_close(mtree->fd);
++			mtree->fd = -1;
++		}
++
++		/* DOS has files and directories. */
++		if (found && archive_entry_filetype(entry) !=
++		    ((info.attributes & DOS64_ATTR_DIRECTORY) != 0 ?
++		    AE_IFDIR : AE_IFREG)) {
++			if (mtree->fd >= 0)
++				dos64_close(mtree->fd);
++			mtree->fd = -1;
++			if (parsed_kws & MTREE_HAS_OPTIONAL) {
++				/* It's not an error for an optional
++				 * entry to not match disk. */
++				*use_next = 1;
++			} else if (r == ARCHIVE_OK) {
++				archive_set_error(&a->archive,
++				    ARCHIVE_ERRNO_MISC,
++				    "mtree specification has different"
++				    " type for %s",
++				    archive_entry_pathname(entry));
++				r = ARCHIVE_WARN;
++			}
++			return (r);
++		}
++
++		/* What the specification does not say, from the disk. */
++		if (found) {
++			const int all = (parsed_kws & MTREE_HAS_NOCHANGE) != 0;
++
++			if (all || (parsed_kws &
++			    (MTREE_HAS_GID | MTREE_HAS_GNAME)) == 0)
++				archive_entry_set_gid(entry, 0);
++			if (all || (parsed_kws &
++			    (MTREE_HAS_UID | MTREE_HAS_UNAME)) == 0)
++				archive_entry_set_uid(entry, 0);
++			if (all || (parsed_kws & MTREE_HAS_MTIME) == 0)
++				archive_entry_set_mtime(entry,
++				    __la_dos64_time(&info.modified),
++				    info.modified.hundredths * 10000000L);
++			if (all || (parsed_kws & MTREE_HAS_NLINK) == 0)
++				archive_entry_set_nlink(entry, 1);
++			if (all || (parsed_kws & MTREE_HAS_PERM) == 0)
++				archive_entry_set_perm(entry,
++				    ((info.attributes & DOS64_ATTR_DIRECTORY) ?
++				    0755 : 0644) & ((info.attributes &
++				    DOS64_ATTR_READ_ONLY) ? ~0222 : ~0));
++			if (all || (parsed_kws & MTREE_HAS_SIZE) == 0)
++				archive_entry_set_size(entry,
++				    (int64_t)info.size);
++#else
+ 		if (archive_entry_filetype(entry) == AE_IFREG ||
+ 				archive_entry_filetype(entry) == AE_IFDIR) {
+ 			mtree->fd = open(path, O_RDONLY | O_BINARY | O_CLOEXEC);
+@@ -1349,6 +1435,7 @@
+ 			archive_entry_set_ino(entry, st->st_ino);
+ 			archive_entry_set_dev(entry, st->st_dev);
+ 
++#endif
+ 			archive_entry_linkify(mtree->resolver, &entry,
+ 				&sparse_entry);
+ 		} else if (parsed_kws & MTREE_HAS_OPTIONAL) {
+@@ -1863,7 +1950,12 @@
+ 		bytes_to_read = (size_t)(mtree->cur_size - mtree->offset);
+ 	else
+ 		bytes_to_read = mtree->buffsize;
++#if defined(__DOS64__)
++	bytes_read = (ssize_t)__la_dos64_result(dos64_read(mtree->fd,
++	    mtree->buff, bytes_to_read));
++#else
+ 	bytes_read = read(mtree->fd, mtree->buff, bytes_to_read);
++#endif
+ 	if (bytes_read < 0) {
+ 		archive_set_error(&a->archive, errno, "Can't read");
+ 		return (ARCHIVE_WARN);
+@@ -1884,7 +1976,11 @@
+ 	struct mtree *mtree = a->format->data;
+ 
+ 	if (mtree->fd >= 0) {
++#if defined(__DOS64__)
++		dos64_close(mtree->fd);
++#else
+ 		close(mtree->fd);
++#endif
+ 		mtree->fd = -1;
+ 	}
+ 	return (ARCHIVE_OK);
+--- a/libarchive/archive_read_support_format_rar.c
++++ b/libarchive/archive_read_support_format_rar.c
+@@ -1795,10 +1795,10 @@
+   case OS_WIN32:
+     rar->mode = (__LA_MODE_T)archive_le32dec(file_header.file_attr);
+     if (rar->mode & FILE_ATTRIBUTE_DIRECTORY)
+-      rar->mode = AE_IFDIR | S_IXUSR | S_IXGRP | S_IXOTH;
++      rar->mode = AE_IFDIR | 0111;
+     else
+       rar->mode = AE_IFREG;
+-    rar->mode |= S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
++    rar->mode |= 0644;
+     break;
+ 
+   case OS_UNIX:
+--- a/libarchive/archive_string.c
++++ b/libarchive/archive_string.c
+@@ -458,7 +458,7 @@
+ 	return locale_charset();
+ #elif HAVE_NL_LANGINFO
+ 	return nl_langinfo(CODESET);
+-#elif defined(__BIONIC__)
++#elif defined(__BIONIC__) || defined(__DOS64__) /* DOS64 names are UTF-8. */
+ 	return "UTF-8";
+ #else
+ 	return "";
+--- a/libarchive/archive_util.c
++++ b/libarchive/archive_util.c
+@@ -193,12 +193,19 @@
+ 	static const char msg1[] = "Fatal Internal Error in libarchive: ";
+ 	size_t s;
+ 
++#if defined(__DOS64__)
++	(void)s; /* UNUSED */
++	dos64_write(DOS64_STDERR, msg1, strlen(msg1));
++	dos64_write(DOS64_STDERR, msg, strlen(msg));
++	dos64_write(DOS64_STDERR, "\n", 1);
++#else
+ 	s = write(2, msg1, strlen(msg1));
+ 	(void)s; /* UNUSED */
+ 	s = write(2, msg, strlen(msg));
+ 	(void)s; /* UNUSED */
+ 	s = write(2, "\n", 1);
+ 	(void)s; /* UNUSED */
++#endif
+ 	exit(retvalue);
+ }
+ 
+@@ -404,7 +411,7 @@
+ 	return __archive_mktempx(NULL, template);
+ }
+ 
+-#else
++#elif !defined(__DOS64__) /* DOS64 has its own, in archive_dos64.c. */
+ 
+ static int
+ __archive_issetugid(void)
+@@ -608,7 +615,7 @@
+ void
+ __archive_ensure_cloexec_flag(int fd)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	(void)fd; /* UNUSED */
+ #else
+ 	int flags;
+--- a/libarchive/archive_write_disk_posix.c
++++ b/libarchive/archive_write_disk_posix.c
+@@ -27,7 +27,7 @@
+ 
+ #include "archive_platform.h"
+ 
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #include "archive_umask_private.h"
+ 
+--- a/libarchive/archive_write_disk_set_standard_lookup.c
++++ b/libarchive/archive_write_disk_set_standard_lookup.c
+@@ -156,7 +156,7 @@
+ 			gid = result->gr_gid;
+ 	}
+ #  endif /* HAVE_GETGRNAM_R */
+-#elif defined(_WIN32) && !defined(__CYGWIN__)
++#elif (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	/* TODO: do a gname->gid lookup for Windows. */
+ #elif defined(__wasi__)
+ 	/* WASI has no way to perform GID lookups, so just pass through */
+@@ -228,7 +228,7 @@
+ 			uid = result->pw_uid;
+ 	}
+ #endif	/* HAVE_GETPWNAM_R */
+-#elif defined(_WIN32) && !defined(__CYGWIN__)
++#elif (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	/* TODO: do a uname->uid lookup for Windows. */
+ #elif defined(__wasi__)
+ 	/* WASI has no way to perform GID lookups, so just pass through */
+--- a/libarchive/archive_write_set_format_7zip.c
++++ b/libarchive/archive_write_set_format_7zip.c
+@@ -204,6 +204,9 @@
+ 
+ struct _7zip {
+ 	int			 temp_fd;
++#if defined(__DOS64__)
++	char			*temp_path;	/* Deleted when it is closed. */
++#endif
+ 	uint64_t		 temp_offset;
+ 
+ 	struct file		*cur_file;
+@@ -668,7 +671,11 @@
+ 	 */
+ 	if (zip->temp_fd == -1) {
+ 		zip->temp_offset = 0;
++#if defined(__DOS64__)
++		zip->temp_fd = __la_dos64_open_temp(&zip->temp_path);
++#else
+ 		zip->temp_fd = __archive_mktemp(NULL);
++#endif
+ 		if (zip->temp_fd < 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Couldn't create temporary file");
+@@ -678,7 +685,11 @@
+ 
+ 	p = (const unsigned char *)buff;
+ 	while (s) {
++#if defined(__DOS64__)
++		ws = __la_dos64_written(dos64_write(zip->temp_fd, p, s), s);
++#else
+ 		ws = write(zip->temp_fd, p, s);
++#endif
+ 		if (ws < 0) {
+ 			archive_set_error(&(a->archive), errno,
+ 			    "write function failed");
+@@ -800,8 +811,13 @@
+ 	struct _7zip *zip = a->format_data;
+ 	int r;
+ 
++#if defined(__DOS64__)
++	if (zip->temp_offset > 0 && __la_dos64_result(dos64_seek(zip->temp_fd,
++	    (int64_t)offset, DOS64_SEEK_SET)) < 0) {
++#else
+ 	if (zip->temp_offset > 0 &&
+ 	    lseek(zip->temp_fd, offset, SEEK_SET) < 0) {
++#endif
+ 		archive_set_error(&(a->archive), errno, "lseek failed");
+ 		return (ARCHIVE_FATAL);
+ 	}
+@@ -815,7 +831,12 @@
+ 		else
+ 			rsize = (size_t)length;
+ 		wb = zip->wbuff + (sizeof(zip->wbuff) - zip->wbuff_remaining);
++#if defined(__DOS64__)
++		rs = (ssize_t)__la_dos64_result(dos64_read(zip->temp_fd, wb,
++		    rsize));
++#else
+ 		rs = read(zip->temp_fd, wb, rsize);
++#endif
+ 		if (rs < 0) {
+ 			archive_set_error(&(a->archive), errno,
+ 			    "Can't read temporary file(%jd)",
+@@ -1581,8 +1602,12 @@
+ 	struct _7zip *zip = a->format_data;
+ 
+ 	/* Close the temporary file. */
++#if defined(__DOS64__)
++	__la_dos64_close_temp(zip->temp_fd, zip->temp_path);
++#else
+ 	if (zip->temp_fd >= 0)
+ 		close(zip->temp_fd);
++#endif
+ 
+ 	file_free_register(zip);
+ 	compression_end(&(a->archive), &(zip->stream));
+--- a/libarchive/archive_write_set_format_iso9660.c
++++ b/libarchive/archive_write_set_format_iso9660.c
+@@ -58,7 +58,8 @@
+ #include "archive_rb.h"
+ #include "archive_write_private.h"
+ 
+-#if defined(_WIN32) && !defined(__CYGWIN__) || defined(__wasi__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__wasi__) || \
++    defined(__DOS64__) /* Which has no users. */
+ #define getuid()			0
+ #define getgid()			0
+ #endif
+@@ -684,6 +685,9 @@
+ 	/* A file stream of a temporary file, which file contents
+ 	 * save to until ISO image can be created. */
+ 	int			 temp_fd;
++#if defined(__DOS64__)
++	char			*temp_path;	/* Deleted when it is closed. */
++#endif
+ 
+ 	struct isofile		*cur_file;
+ 	struct isoent		*cur_dirent;
+@@ -1622,7 +1626,11 @@
+ 	 * Prepare to save the contents of the file.
+ 	 */
+ 	if (iso9660->temp_fd < 0) {
++#if defined(__DOS64__)
++		iso9660->temp_fd = __la_dos64_open_temp(&iso9660->temp_path);
++#else
+ 		iso9660->temp_fd = __archive_mktemp(NULL);
++#endif
+ 		if (iso9660->temp_fd < 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Couldn't create temporary file");
+@@ -1650,7 +1658,12 @@
+ 
+ 	b = (const unsigned char *)buff;
+ 	while (s) {
++#if defined(__DOS64__)
++		written = __la_dos64_written(dos64_write(iso9660->temp_fd, b, s),
++		    s);
++#else
+ 		written = write(iso9660->temp_fd, b, s);
++#endif
+ 		if (written < 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Can't write to temporary file");
+@@ -2120,8 +2133,12 @@
+ 	int i, ret;
+ 
+ 	/* Close the temporary file. */
++#if defined(__DOS64__)
++	__la_dos64_close_temp(iso9660->temp_fd, iso9660->temp_path);
++#else
+ 	if (iso9660->temp_fd >= 0)
+ 		close(iso9660->temp_fd);
++#endif
+ 
+ 	/* Free some stuff for zisofs operations. */
+ 	ret = zisofs_free(a);
+@@ -2495,7 +2512,7 @@
+ 	}
+ }
+ 
+-#if defined(HAVE_STRUCT_TM_TM_GMTOFF)
++#if defined(HAVE_STRUCT_TM_TM_GMTOFF) || defined(__DOS64__)
+ #define get_gmoffset(tm)	((tm)->tm_gmtoff)
+ #elif defined(HAVE_STRUCT_TM___TM_GMTOFF)
+ #define get_gmoffset(tm)	((tm)->__tm_gmtoff)
+@@ -3635,7 +3652,10 @@
+ 	int r;
+ 
+ 	wsize = sizeof(iso9660->wbuff) - iso9660->wbuff_remaining;
+-	nw = wsize % LOGICAL_BLOCK_SIZE;
++	/* The temporary file gets all there is: wb_set_offset() may go
++	 * elsewhere next, and what stays in the buffer would be lost. */
++	nw = iso9660->wbuff_type == WB_TO_STREAM?
++	    wsize % LOGICAL_BLOCK_SIZE: 0;
+ 	if (iso9660->wbuff_type == WB_TO_STREAM)
+ 		r = __archive_write_output(a, iso9660->wbuff, wsize - nw);
+ 	else
+@@ -3685,6 +3705,9 @@
+ 		return (ARCHIVE_FATAL);
+ 	}
+ 
++	/* wb_write_to_temp() may have written without the buffer. */
++	if (iso9660->wbuff_offset > iso9660->wbuff_written)
++		iso9660->wbuff_written = iso9660->wbuff_offset;
+ 	used = sizeof(iso9660->wbuff) - iso9660->wbuff_remaining;
+ 	if (iso9660->wbuff_offset + used > iso9660->wbuff_tail)
+ 		iso9660->wbuff_tail = iso9660->wbuff_offset + used;
+@@ -3692,8 +3715,14 @@
+ 		if (used > 0 &&
+ 		    write_to_temp(a, iso9660->wbuff, (size_t)used) != ARCHIVE_OK)
+ 			return (ARCHIVE_FATAL);
++		if (iso9660->wbuff_offset + used > iso9660->wbuff_written)
++			iso9660->wbuff_written = iso9660->wbuff_offset + used;
+ 		iso9660->wbuff_offset = iso9660->wbuff_written;
++#if defined(__DOS64__)
++		dos64_seek(iso9660->temp_fd, iso9660->wbuff_offset, DOS64_SEEK_SET);
++#else
+ 		lseek(iso9660->temp_fd, iso9660->wbuff_offset, SEEK_SET);
++#endif
+ 		iso9660->wbuff_remaining = sizeof(iso9660->wbuff);
+ 		used = 0;
+ 	}
+@@ -3705,7 +3734,11 @@
+ 			if (wb_write_out(a) != ARCHIVE_OK)
+ 				return (ARCHIVE_FATAL);
+ 		}
++#if defined(__DOS64__)
++		dos64_seek(iso9660->temp_fd, off, DOS64_SEEK_SET);
++#else
+ 		lseek(iso9660->temp_fd, off, SEEK_SET);
++#endif
+ 		iso9660->wbuff_offset = off;
+ 		iso9660->wbuff_remaining = sizeof(iso9660->wbuff);
+ 	} else if (off <= iso9660->wbuff_tail) {
+@@ -4488,7 +4521,11 @@
+ 	struct iso9660 *iso9660 = a->format_data;
+ 	int r;
+ 
++#if defined(__DOS64__)
++	dos64_seek(iso9660->temp_fd, offset, DOS64_SEEK_SET);
++#else
+ 	lseek(iso9660->temp_fd, offset, SEEK_SET);
++#endif
+ 
+ 	while (size) {
+ 		size_t rsize;
+@@ -4499,7 +4536,12 @@
+ 		rsize = wb_remaining(a);
+ 		if (rsize > (size_t)size)
+ 			rsize = (size_t)size;
++#if defined(__DOS64__)
++		rs = (ssize_t)__la_dos64_result(dos64_read(iso9660->temp_fd,
++		    wb, rsize));
++#else
+ 		rs = read(iso9660->temp_fd, wb, rsize);
++#endif
+ 		if (rs <= 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Can't read temporary file(%jd)", (intmax_t)rs);
+@@ -7386,8 +7428,13 @@
+ 	unsigned char buff[4096];
+ 
+ 	np = iso9660->el_torito.boot;
++#if defined(__DOS64__)
++	dos64_seek(iso9660->temp_fd,
++	    np->file->content.offset_of_temp + 64, DOS64_SEEK_SET);
++#else
+ 	lseek(iso9660->temp_fd,
+ 	    np->file->content.offset_of_temp + 64, SEEK_SET);
++#endif
+ 	size = archive_entry_size(np->file->entry) - 64;
+ 	if (size <= 0) {
+ 		archive_set_error(&a->archive, errno,
+@@ -7404,7 +7451,12 @@
+ 		else
+ 			rsize = (size_t)size;
+ 
++#if defined(__DOS64__)
++		rs = (ssize_t)__la_dos64_result(dos64_read(iso9660->temp_fd,
++		    buff, rsize));
++#else
+ 		rs = read(iso9660->temp_fd, buff, rsize);
++#endif
+ 		if (rs <= 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Can't read temporary file(%jd)",
+@@ -7430,8 +7482,13 @@
+ 	memset(buff+16, 0, 40);
+ 
+ 	/* Overwrite the boot file. */
++#if defined(__DOS64__)
++	dos64_seek(iso9660->temp_fd,
++	    np->file->content.offset_of_temp + 8, DOS64_SEEK_SET);
++#else
+ 	lseek(iso9660->temp_fd,
+ 	    np->file->content.offset_of_temp + 8, SEEK_SET);
++#endif
+ 	return (write_to_temp(a, buff, 56));
+ }
+ 
+@@ -7669,7 +7726,7 @@
+ 	const unsigned char *b;
+ 	z_stream *zstrm;
+ 	size_t avail, csize;
+-	int flush, r;
++	int flush, more, r;
+ 
+ 	zstrm = &(iso9660->zisofs.stream);
+ 	zstrm->next_out = wb_buffptr(a);
+@@ -7731,7 +7788,8 @@
+ 		/*
+ 		 * Compress file data.
+ 		 */
+-		while (zstrm->avail_in > 0) {
++		more = zstrm->avail_in > 0;
++		while (more) {
+ 			csize = zstrm->total_out;
+ 			r = deflate(zstrm, flush);
+ 			switch (r) {
+@@ -7744,6 +7802,11 @@
+ 				iso9660->cur_file->cur_content->size += csize;
+ 				zstrm->next_out = wb_buffptr(a);
+ 				zstrm->avail_out = (uInt)wb_remaining(a);
++				/* A block's stream ends only when deflate()
++				 * says so: the room for it may have ended
++				 * just after its input did. */
++				more = zstrm->avail_in > 0 ||
++				    (flush == Z_FINISH && r != Z_STREAM_END);
+ 				break;
+ 			default:
+ 				archive_set_error(&a->archive,
+@@ -8130,15 +8193,28 @@
+ 		ssize_t rs;
+ 
+ 		/* Get the current file pointer. */
++#if defined(__DOS64__)
++		write_offset = dos64_seek(fd, 0, DOS64_SEEK_CURRENT);
++#else
+ 		write_offset = lseek(fd, 0, SEEK_CUR);
++#endif
+ 
+ 		/* Change the file pointer to read. */
++#if defined(__DOS64__)
++		dos64_seek(fd, read_offset, DOS64_SEEK_SET);
++#else
+ 		lseek(fd, read_offset, SEEK_SET);
++#endif
+ 
+ 		rsize = rbuff_size;
+ 		if (rsize > remaining)
+ 			rsize = remaining;
++#if defined(__DOS64__)
++		rs = (ssize_t)__la_dos64_result(dos64_read(iso9660->temp_fd,
++		    rbuff, rsize));
++#else
+ 		rs = read(iso9660->temp_fd, rbuff, rsize);
++#endif
+ 		if (rs <= 0) {
+ 			archive_set_error(&a->archive, errno,
+ 			    "Can't read temporary file(%jd)", (intmax_t)rs);
+@@ -8149,7 +8225,11 @@
+ 		read_offset += rs;
+ 
+ 		/* Put the file pointer back to write. */
++#if defined(__DOS64__)
++		dos64_seek(fd, write_offset, DOS64_SEEK_SET);
++#else
+ 		lseek(fd, write_offset, SEEK_SET);
++#endif
+ 
+ 		r = zisofs_extract(a, &zext, rbuff, rs);
+ 		if (r < 0) {
+--- a/libarchive/archive_write_set_format_pax.c
++++ b/libarchive/archive_write_set_format_pax.c
+@@ -1564,15 +1564,7 @@
+ 		archive_entry_set_gid(pax_attr_entry, gid);
+ 		/* Copy mode over (but not setuid/setgid bits) */
+ 		mode = archive_entry_mode(entry_main);
+-#ifdef S_ISUID
+-		mode &= ~S_ISUID;
+-#endif
+-#ifdef S_ISGID
+-		mode &= ~S_ISGID;
+-#endif
+-#ifdef S_ISVTX
+-		mode &= ~S_ISVTX;
+-#endif
++		mode &= ~07000;
+ 		archive_entry_set_mode(pax_attr_entry, mode);
+ 
+ 		/* Copy uname/gname. */
+--- a/libarchive/CMakeLists.txt
++++ b/libarchive/CMakeLists.txt
+@@ -224,6 +224,17 @@
+   tar.5
+ )
+ 
++IF(DOS64)
++  # DOS64's own sources, on its API, in place of those for POSIX.
++  LIST(APPEND libarchive_SOURCES "${LIBARCHIVE_DOS64}/archive_dos64.c" "${LIBARCHIVE_DOS64}/archive_dos64.h"
++    "${LIBARCHIVE_DOS64}/archive_open_dos64.c" "${LIBARCHIVE_DOS64}/archive_program_dos64.c"
++    "${LIBARCHIVE_DOS64}/archive_read_disk_dos64.c" "${LIBARCHIVE_DOS64}/archive_write_disk_dos64.c")
++  LIST(REMOVE_ITEM libarchive_SOURCES archive_entry_copy_stat.c archive_entry_stat.c filter_fork_posix.c
++    archive_read_support_filter_program.c archive_write_add_filter_program.c archive_read_open_fd.c
++    archive_read_open_filename.c archive_write_open_fd.c archive_write_open_filename.c archive_umask.c
++    archive_umask_private.h)
++  INCLUDE_DIRECTORIES("${CMAKE_CURRENT_SOURCE_DIR}" "${LIBARCHIVE_DOS64}")
++ENDIF(DOS64)
+ IF(WIN32 AND NOT CYGWIN)
+   LIST(APPEND libarchive_SOURCES archive_entry_copy_bhfi.c)
+   LIST(APPEND libarchive_SOURCES archive_read_disk_windows.c)

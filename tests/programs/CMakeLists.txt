@@ -159,6 +159,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(brtest "${PROJECT_SOURCE_DIR}/tests/sdk/brtest" BRTEST.EXE LIBRARIES BROTLI)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/brtest/BRTEST.EXE" DESTINATION TESTS/BRTEST.EXE
                      DEPENDS sdk-program-brtest)
+    dos64_add_sdk_program(arctest "${PROJECT_SOURCE_DIR}/tests/sdk/arctest" ARCTEST.EXE LIBRARIES LIBARCHIVE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/arctest/ARCTEST.EXE" DESTINATION TESTS/ARCTEST.EXE
+                     DEPENDS sdk-program-arctest)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

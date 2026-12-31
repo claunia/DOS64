@@ -20,7 +20,8 @@
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
-# LIBLZ4, LIBLZO, BROTLI and MINIZIP, which needs LIBBZ2, used by programs built the same ways.
+# LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs built the same ways. CMake's own
+# libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar" and CPack.
 #
 # Usage: tests/lemu/sdk-libraries/run.sh
 #
@@ -72,14 +73,17 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'target_link_libraries(l4 lz4::lz4)' \
     'find_package(lzo2 REQUIRED)' 'add_executable(lo lzotest.c)' \
     'target_link_libraries(lo lzo2::lzo2)' 'find_package(brotli REQUIRED)' 'add_executable(br brtest.c)' \
-    'target_link_libraries(br brotli::brotlienc brotli::brotlidec)' >"$state/$name-cmake.txt"
+    'target_link_libraries(br brotli::brotlienc brotli::brotlidec)' \
+    'find_package(LibArchive CONFIG REQUIRED)' 'add_executable(ar arctest.c)' \
+    'target_link_libraries(ar LibArchive::LibArchive)' 'install(FILES arctest.c DESTINATION src)' \
+    'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
     'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
     'C:\TESTS\MZTEST KEEP > AUX' 'C:\TESTS\LZMATEST KEEP > AUX' 'C:\TESTS\LZ4TEST KEEP > AUX' \
-    'C:\TESTS\LZOTEST > AUX' 'C:\TESTS\BRTEST KEEP > AUX' \
+    'C:\TESTS\LZOTEST > AUX' 'C:\TESTS\BRTEST KEEP > AUX' 'C:\TESTS\ARCTEST > AUX' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI MINIZIP > AUX' \
+    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -87,14 +91,23 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX' \
     'CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX' \
     'CLANG -o BR.EXE BRTEST.C -lbrotlienc -lbrotlidec -lbrotlicommon >& AUX' 'BR KEEP > AUX' \
+    'CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto >& AUX' 'AR > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
+    'B\AR KEEP > AUX' \
+    'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
+    'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
+    'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
+    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO CMake extracts the same > AUX' \
+    'CMAKE -E tar xf ..\CM.7Z >& AUX' \
+    'CMAKE -E compare_files SRC\DATA.BIN ..\ARCTEST.DIR\SRC\DATA.BIN && ECHO and from 7z > AUX' \
+    'CD ..\B' 'CPACK >& AUX' 'DIR /B bz-* > AUX' 'CD ..' \
     'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX' \
     'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX' \
     'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX' \
     'PKG REMOVE LIBBZ2 /Y >& AUX' 'IF EXIST C:\DEV\LIB\LIBBZ2.A ECHO minizip-ng keeps it > AUX' \
-    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE MINIZIP LIBBZ2 /Y >& AUX' \
+    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE MINIZIP LIBARCHIVE LIBBZ2 /Y >& AUX' \
     'IF NOT EXIST C:\DEV\INCLUDE\BZLIB.H IF NOT EXIST C:\DEV\LIB\LIBBZ2.A ECHO its files are gone > AUX' \
     'IF NOT EXIST C:\DEV\LIB\DEBUG\LIBBZ2.A ECHO its debug package is gone > AUX' \
     'PKG VERIFY SDK > AUX' 'CLANG -o HELLO.EXE C:\DEV\SAMPLES\HELLO\HELLO.C >& AUX' 'HELLO > AUX' \
@@ -115,6 +128,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzmatest/lzmatest.c" ::/BZ/lzmatest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/lz4test/lz4test.c" ::/BZ/lz4test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzotest/lzotest.c" ::/BZ/lzotest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/brtest/brtest.c" ::/BZ/brtest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
@@ -148,12 +162,14 @@ check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
 check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
 check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
 check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
+check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
 check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
 check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
 check "and liblz4's" LIB-LIST LIB-CLANG '^ *LIBLZ4 '
 check "and liblzo2's" LIB-LIST LIB-CLANG '^ *LIBLZO '
 check "and Brotli's" LIB-LIST LIB-CLANG '^ *BROTLI '
+check "and libarchive's" LIB-LIST LIB-CLANG '^ *LIBARCHIVE '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -164,14 +180,20 @@ check "and liblzma" LIB-CLANG LIB-CMAKE '^lzmatest: ok'
 check "and liblz4" LIB-CLANG LIB-CMAKE '^lz4test: ok'
 check "and liblzo2" LIB-CLANG LIB-CMAKE '^lzotest: ok'
 check "and Brotli" LIB-CLANG LIB-CMAKE '^brtest: ok'
+check "and libarchive" LIB-CLANG LIB-CMAKE '^arctest: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
-check "CMake finds it" LIB-CMAKE LIB-DEBUG '^bz2test: ok'
-check "and zlib-ng" LIB-CMAKE LIB-DEBUG '^zngtest: ok'
-check "and liblzma" LIB-CMAKE LIB-DEBUG '^lzmatest: ok'
-check "and liblz4" LIB-CMAKE LIB-DEBUG '^lz4test: ok'
-check "and liblzo2" LIB-CMAKE LIB-DEBUG '^lzotest: ok'
-check "and Brotli" LIB-CMAKE LIB-DEBUG '^brtest: ok'
-check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-DEBUG '^mztest: ok'
+check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
+check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
+check "and liblzma" LIB-CMAKE LIB-TAR '^lzmatest: ok'
+check "and liblz4" LIB-CMAKE LIB-TAR '^lz4test: ok'
+check "and liblzo2" LIB-CMAKE LIB-TAR '^lzotest: ok'
+check "and Brotli" LIB-CMAKE LIB-TAR '^brtest: ok'
+check "and libarchive" LIB-CMAKE LIB-TAR '^arctest: ok'
+check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
+check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
+check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
+check "and a 7z one" LIB-TAR LIB-DEBUG '^and from 7z'
+check "CPack makes its packages" LIB-TAR LIB-DEBUG '^bz-0\.1\.1-DOS64\.tar\.zst'
 check "DEBUG stops in the library, at its source's line" LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
 check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
 check "and it while minizip-ng is" LIB-NEEDED LIB-REMOVE '^minizip-ng keeps it'
@@ -216,6 +238,7 @@ expect "and liblzma" has with DEV/LIB/liblzma.a
 expect "and liblz4" has with DEV/LIB/liblz4.a
 expect "and liblzo2" has with DEV/LIB/liblzo2.a
 expect "and Brotli" has with DEV/LIB/libbrotlienc.a
+expect "and libarchive" has with DEV/LIB/libarchive.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
 expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
@@ -254,6 +277,35 @@ if command -v brotli >/dev/null; then
     mcopy -n -Q -i "$boot@@1M" ::/BZ/BRTEST.BR "$state/$name.br"
     expect "brotli reads BRTEST.BR" brotli -t "$state/$name.br"
     rm -f "$state/$name.br"
+fi
+
+# What libarchive wrote, the SDK's and CMake's, read by the host's 7-Zip and, for the formats it lacks, bsdtar. The text
+# of an mtree specification names the files beside it.
+if command -v 7z >/dev/null; then
+    rm -rf "$state/$name-archives"
+    mkdir "$state/$name-archives"
+    mcopy -s -n -Q -i "$boot@@1M" ::/BZ/ARCTEST.DIR ::/BZ/CM.ZIP ::/BZ/CM.7Z ::/BZ/CM.TXZ \
+        "$state/$name-archives" || true
+
+    for file in ARCTEST.DIR/{SRC.TGZ,SRC.TBZ,SRC.TXZ,SRC.TZ,SRC.ZIP,AES.ZIP,OLD.ZIP,LZMA2.7Z,BZIP2.7Z,SRC.ISO} \
+        CM.{ZIP,7Z,TXZ}; do
+        expect "7-Zip reads $file" 7z t "-pDOS64 rules" "$state/$name-archives/$file" -bso0 -bse0
+    done
+
+    if command -v bsdtar >/dev/null; then
+        for file in "$state/$name-archives"/ARCTEST.DIR/SRC.{TGZ,TBZ,TXZ,TL4,TZS,TLZ,TZ,CPZ,ZIP,ISO}; do
+            rm -rf "$state/$name-out"
+            mkdir "$state/$name-out"
+            expect "bsdtar extracts ${file##*/}" bsdtar -xf "$file" -C "$state/$name-out"
+            expect "the same files" diff -r "$state/$name-archives/ARCTEST.DIR/SRC" "$state/$name-out/SRC"
+            chmod -R u+w "$state/$name-out"
+        done
+
+        rm -rf "$state/$name-out"
+    fi
+
+    chmod -R u+w "$state/$name-archives"
+    rm -rf "$state/$name-archives"
 fi
 
 if [ "$failures" -ne 0 ]; then

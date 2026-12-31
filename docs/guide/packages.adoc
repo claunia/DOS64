@@ -73,6 +73,11 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 |`\DEV`
 |Brotli's libraries, others of the SDK's, for programs that use the web's `br` compression.
 
+|LIBARCHIVE
+|`\DEV`
+|libarchive, the SDK's library that reads and writes tar, ZIP, 7z, ISO 9660 and other archives. It needs LIBBZ2, LIBLZMA
+and LIBLZ4.
+
 |MINIZIP
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.

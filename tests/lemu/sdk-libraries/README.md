@@ -2,7 +2,7 @@
 
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
-ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI and MINIZIP:
+ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE and MINIZIP:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -25,18 +25,26 @@ What it expects:
    `\TESTS\BRTEST` says `brtest: ok`: Brotli's data of every quality comes back the same, whole, in pieces, with a large
    window and with a dictionary, a file of Brotli's own tests expands, what is not Brotli's is refused, and
    running out of memory is an error. The host's brotli, when it is there, reads its file too.
+   `\TESTS\ARCTEST` says `arctest: ok`: libarchive archives a directory as tar, cpio, ZIP, 7z and ISO 9660, with every
+   compression it has, encrypted and not, by name, by handle, as a `FILE`, in memory and in parts, and extracts it with
+   its names, data, dates and attributes; an mtree specification reads its files from the disk, a hole is zeros, what is
+   damaged, not there or has another password is refused, and no temporary file stays. The host's 7-Zip and bsdtar, when
+   they are there, read the archives too.
 2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds them
    as installed.
 3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
    Both build ZNGTEST too, with `-lz-ng -lz` and `find_package(zlib-ng)`, and MZTEST, with `-lminizip` and the libraries
    it needs, and `find_package(minizip)`, which finds them, LZMATEST, with `-llzma` and `find_package(LibLZMA)`,
-   LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`, and
-   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`.
+   LZ4TEST, with `-llz4` and `find_package(lz4)`, LZOTEST, with `-llzo2` and `find_package(lzo2)`,
+   BRTEST, with `-lbrotlienc -lbrotlidec -lbrotlicommon` and `find_package(brotli)`, and ARCTEST, with `-larchive` and
+   the libraries it needs, and `find_package(LibArchive CONFIG)`.
+   CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
+   ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
    `bzlib.c`.
 5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it, and so is `PKG REMOVE LIBBZ2`, as MINIZIP needs it.
-   `PKG REMOVE MINIZIP LIBBZ2` removes both, with LIBBZ2's debug package; the SDK is still as installed and builds
-   HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it back.
+   `PKG REMOVE MINIZIP LIBARCHIVE LIBBZ2` removes the three, with LIBBZ2's debug package; the SDK is still as
+   installed and builds HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it back.
 6. `SETUP /DISK:2` installs the SDK and the libraries, and `SETUP /DISK:3 /WITHOUT:SDK` neither.
 
 A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is.
