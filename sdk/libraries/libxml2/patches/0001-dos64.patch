@@ -1,0 +1,717 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the files it changes, libxml2's.
+
+libxml2 on DOS64: DOS64 sections beside the Unix and Windows ones, calling DOS64's API. A file descriptor is one of
+DOS64's handles; names are paths with drives and either slash, as on Windows, and file:///C:/NAME is C:/NAME. Threads
+are C11's. The seed of the hash tables comes from RANDOM$, DOS64's device of random bytes, or else from the time. There
+is no catalog but those XML_CATALOG_FILES names. No xml2-config, a shell script, is installed.
+
+--- a/catalog.c
++++ b/catalog.c
+@@ -20,13 +20,17 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#include <fcntl.h>
+-#include <sys/stat.h>
+-
+-#ifdef _WIN32
+-  #include <io.h>
++#ifdef __DOS64__
++  #include <dos64.h>
+ #else
+-  #include <unistd.h>
++  #include <fcntl.h>
++  #include <sys/stat.h>
++
++  #ifdef _WIN32
++    #include <io.h>
++  #else
++    #include <unistd.h>
++  #endif
+ #endif
+ 
+ #include <libxml/xmlmemory.h>
+@@ -46,7 +50,7 @@
+ #define MAX_DELEGATE	50
+ #define MAX_CATAL_DEPTH	50
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ # define PATH_SEPARATOR ';'
+ #else
+ # define PATH_SEPARATOR ':'
+@@ -54,6 +58,10 @@
+ 
+ #define XML_URN_PUBID "urn:publicid:"
+ #define XML_CATAL_BREAK ((xmlChar *) -1)
++#if defined(__DOS64__) && !defined(XML_XML_DEFAULT_CATALOG)
++/* DOS64 has no catalog of its own: XML_CATALOG_FILES names the user's. */
++#define XML_XML_DEFAULT_CATALOG ""
++#endif
+ #ifndef XML_XML_DEFAULT_CATALOG
+ #define XML_XML_DEFAULT_CATALOG "file://" XML_SYSCONFDIR "/xml/catalog"
+ #endif
+@@ -1005,16 +1013,51 @@
+ static xmlChar *
+ xmlLoadFileContent(const char *filename)
+ {
++#ifdef __DOS64__
++    int64_t handle;
++    int64_t size;
++    int64_t len = 0;
++#else
+     int fd;
+     int len;
+     long size;
+ 
+     struct stat info;
++#endif
+     xmlChar *content;
+ 
+     if (filename == NULL)
+         return (NULL);
+ 
++#ifdef __DOS64__
++    handle = dos64_open(filename, DOS64_OPEN_READ, 0);
++    if (handle < 0)
++        return (NULL);
++    size = dos64_seek(handle, 0, DOS64_SEEK_END);
++    if ((size < 0) || (size > XML_MAX_HUGE_LENGTH) ||
++        (dos64_seek(handle, 0, DOS64_SEEK_SET) < 0)) {
++        dos64_close(handle);
++        return (NULL);
++    }
++    content = xmlMalloc(size + 10);
++    if (content == NULL) {
++        xmlCatalogErrMemory();
++        dos64_close(handle);
++        return (NULL);
++    }
++    while (len < size) {
++        int64_t got = dos64_read(handle, content + len, size - len);
++
++        if (got < 0) {
++            len = got;
++            break;
++        }
++        if (got == 0)
++            break;
++        len += got;
++    }
++    dos64_close(handle);
++#else
+     if (stat(filename, &info) < 0)
+         return (NULL);
+ 
+@@ -1032,6 +1075,7 @@
+     }
+     len = read(fd, content, size);
+     close(fd);
++#endif
+     if (len < 0) {
+         xmlFree(content);
+         return (NULL);
+@@ -3321,7 +3365,7 @@
+     const char *cur;
+     const char *paths;
+     xmlChar *path;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+     int i, iLen;
+ #endif
+ 
+@@ -3337,7 +3381,7 @@
+ 		cur++;
+ 	    path = xmlStrndup((const xmlChar *)paths, cur - paths);
+ 	    if (path != NULL) {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+         iLen = strlen((const char*)path);
+         for(i = 0; i < iLen; i++) {
+             if(path[i] == '\\') {
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,7 +116,7 @@
+     find_package(ICU REQUIRED COMPONENTS uc)
+ endif()
+ 
+-if(LIBXML2_WITH_THREADS)
++if(LIBXML2_WITH_THREADS AND NOT DOS64) # Whose C library has C11's.
+     find_package(Threads REQUIRED)
+     set(THREAD_LIBS ${CMAKE_THREAD_LIBS_INIT})
+     list(APPEND CMAKE_REQUIRED_LIBRARIES Threads::Threads)
+@@ -386,7 +386,7 @@
+     endif()
+ endif()
+ 
+-if(LIBXML2_WITH_THREADS)
++if(LIBXML2_WITH_THREADS AND NOT DOS64)
+     target_link_libraries(LibXml2 PRIVATE Threads::Threads)
+ endif()
+ 
+@@ -798,7 +798,9 @@
+     set(prefix "\$(cd \"\$(dirname \"\$0\")\"; pwd -P)/..")
+ endif()
+ configure_file(xml2-config.in xml2-config @ONLY)
+-install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/xml2-config DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT development)
++if(NOT DOS64) # It is a shell script.
++    install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/xml2-config DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT development)
++endif()
+ 
+ set(XML_INCLUDEDIR "-I${CMAKE_INSTALL_FULL_INCLUDEDIR}/libxml2")
+ set(XML_LIBDIR "-L${CMAKE_INSTALL_FULL_LIBDIR}")
+--- a/dict.c
++++ b/dict.c
+@@ -904,6 +904,9 @@
+   #include <windows.h>
+   #include <bcrypt.h>
+ #else
++  #if defined(__DOS64__)
++    #include <dos64.h>
++  #endif
+   #if HAVE_DECL_GETENTROPY
+     /* POSIX 2024 */
+     #include <unistd.h>
+@@ -946,6 +949,20 @@
+ #else
+         int var;
+ 
++#if defined(__DOS64__)
++        /* RANDOM$ is DOS64's device of random bytes. */
++        int64_t handle = dos64_open("RANDOM$", DOS64_OPEN_READ, 0);
++
++        if (handle >= 0) {
++            int64_t got = dos64_read(handle, globalRngState,
++                                     sizeof(globalRngState));
++
++            dos64_close(handle);
++            if (got == (int64_t) sizeof(globalRngState))
++                return;
++        }
++#endif
++
+ #if HAVE_DECL_GETENTROPY
+         while (1) {
+             if (getentropy(globalRngState, sizeof(globalRngState)) == 0)
+--- a/globals.c
++++ b/globals.c
+@@ -115,6 +115,11 @@
+ static DWORD globalkey = TLS_OUT_OF_INDEXES;
+ #endif
+ 
++#elif defined HAVE_C11_THREADS
++
++/* As on POSIX, its destructor frees a thread's state when the thread ends. */
++static tss_t globalkey;
++
+ #endif /* HAVE_WIN32_THREADS */
+ 
+ static void
+@@ -364,6 +369,8 @@
+     if (globalkey == TLS_OUT_OF_INDEXES)
+         globalkey = TlsAlloc();
+ #endif
++#elif defined(HAVE_C11_THREADS)
++    tss_create(&globalkey, xmlFreeGlobalState);
+ #else /* no thread support */
+     xmlInitGlobalState(&globalState);
+ #endif
+@@ -397,6 +404,11 @@
+     if (gs != NULL)
+         xmlFreeGlobalState(gs);
+     pthread_key_delete(globalkey);
++#elif defined(HAVE_C11_THREADS)
++    xmlGlobalState *gs = tss_get(globalkey);
++    if (gs != NULL)
++        xmlFreeGlobalState(gs);
++    tss_delete(globalkey);
+ #elif defined(HAVE_WIN32_THREADS)
+ #if defined(USE_WAIT_DTOR) && !defined(USE_TLS)
+     if (globalkey != TLS_OUT_OF_INDEXES) {
+@@ -541,6 +553,10 @@
+     gs = (xmlGlobalState *) TlsGetValue(globalkey);
+     if (gs == NULL)
+         gs = xmlNewGlobalState(allowFailure);
++#elif defined(HAVE_C11_THREADS)
++    gs = (xmlGlobalState *) tss_get(globalkey);
++    if (gs == NULL)
++        gs = xmlNewGlobalState(allowFailure);
+ #else
+     gs = NULL;
+ #endif
+@@ -614,6 +630,8 @@
+ 
+ #ifdef HAVE_POSIX_THREADS
+     pthread_setspecific(globalkey, gs);
++#elif defined HAVE_C11_THREADS
++    tss_set(globalkey, gs);
+ #elif defined HAVE_WIN32_THREADS
+ #ifndef USE_TLS
+     TlsSetValue(globalkey, gs);
+--- a/include/private/threads.h
++++ b/include/private/threads.h
+@@ -19,6 +19,9 @@
+     #endif
+     #include <windows.h>
+     #define HAVE_WIN32_THREADS
++  #elif defined(__DOS64__)
++    #include <threads.h>
++    #define HAVE_C11_THREADS
+   #else
+     #include <pthread.h>
+     #define HAVE_POSIX_THREADS
+@@ -33,6 +36,8 @@
+     pthread_mutex_t lock;
+ #elif defined HAVE_WIN32_THREADS
+     CRITICAL_SECTION cs;
++#elif defined HAVE_C11_THREADS
++    mtx_t mtx;
+ #else
+     int empty;
+ #endif
+@@ -50,6 +55,8 @@
+     pthread_cond_t cv;
+ #elif defined HAVE_WIN32_THREADS
+     CRITICAL_SECTION cs;
++#elif defined HAVE_C11_THREADS
++    mtx_t mtx;
+ #else
+     int empty;
+ #endif
+--- a/libxml2-config.cmake.cmake.in
++++ b/libxml2-config.cmake.cmake.in
+@@ -110,7 +110,7 @@
+         endif()
+     endif()
+ 
+-    if(LIBXML2_WITH_THREADS)
++    if(LIBXML2_WITH_THREADS AND NOT DOS64)
+         find_dependency(Threads)
+         list(APPEND LIBXML2_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+         if(NOT Threads_FOUND)
+--- a/threads.c
++++ b/threads.c
+@@ -59,6 +59,8 @@
+     pthread_mutex_init(&mutex->lock, NULL);
+ #elif defined HAVE_WIN32_THREADS
+     InitializeCriticalSection(&mutex->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_init(&mutex->mtx, mtx_plain);
+ #else
+     (void) mutex;
+ #endif
+@@ -94,6 +96,8 @@
+     pthread_mutex_destroy(&mutex->lock);
+ #elif defined HAVE_WIN32_THREADS
+     DeleteCriticalSection(&mutex->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_destroy(&mutex->mtx);
+ #else
+     (void) mutex;
+ #endif
+@@ -132,6 +136,8 @@
+     pthread_mutex_lock(&tok->lock);
+ #elif defined HAVE_WIN32_THREADS
+     EnterCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_lock(&tok->mtx);
+ #endif
+ 
+ }
+@@ -150,6 +156,8 @@
+     pthread_mutex_unlock(&tok->lock);
+ #elif defined HAVE_WIN32_THREADS
+     LeaveCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_unlock(&tok->mtx);
+ #endif
+ }
+ 
+@@ -169,6 +177,8 @@
+     pthread_cond_init(&tok->cv, NULL);
+ #elif defined HAVE_WIN32_THREADS
+     InitializeCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_init(&tok->mtx, mtx_plain | mtx_recursive);
+ #endif
+ }
+ 
+@@ -206,6 +216,8 @@
+     pthread_cond_destroy(&tok->cv);
+ #elif defined HAVE_WIN32_THREADS
+     DeleteCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_destroy(&tok->mtx);
+ #endif
+ }
+ 
+@@ -253,6 +265,8 @@
+     pthread_mutex_unlock(&tok->lock);
+ #elif defined HAVE_WIN32_THREADS
+     EnterCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_lock(&tok->mtx);
+ #endif
+ }
+ 
+@@ -277,6 +291,8 @@
+     pthread_mutex_unlock(&tok->lock);
+ #elif defined HAVE_WIN32_THREADS
+     LeaveCriticalSection(&tok->cs);
++#elif defined HAVE_C11_THREADS
++    mtx_unlock(&tok->mtx);
+ #endif
+ }
+ 
+@@ -348,6 +364,8 @@
+ static pthread_once_t onceControl = PTHREAD_ONCE_INIT;
+ #elif defined HAVE_WIN32_THREADS
+ static INIT_ONCE onceControl = INIT_ONCE_STATIC_INIT;
++#elif defined HAVE_C11_THREADS
++static once_flag onceControl = ONCE_FLAG_INIT;
+ #else
+ static int onceControl = 0;
+ #endif
+@@ -406,6 +424,8 @@
+     pthread_once(&onceControl, xmlInitParserInternal);
+ #elif defined(HAVE_WIN32_THREADS)
+     InitOnceExecuteOnce(&onceControl, xmlInitParserWinWrapper, NULL, NULL);
++#elif defined(HAVE_C11_THREADS)
++    call_once(&onceControl, xmlInitParserInternal);
+ #else
+     if (onceControl == 0) {
+         xmlInitParserInternal();
+@@ -496,6 +516,11 @@
+         INIT_ONCE tmp = INIT_ONCE_STATIC_INIT;
+         memcpy(&onceControl, &tmp, sizeof(tmp));
+     }
++#elif defined(HAVE_C11_THREADS)
++    {
++        once_flag tmp = ONCE_FLAG_INIT;
++        memcpy(&onceControl, &tmp, sizeof(tmp));
++    }
+ #else
+     onceControl = 0;
+ #endif
+--- a/uri.c
++++ b/uri.c
+@@ -229,7 +229,7 @@
+ 	return(1);
+     cur++;
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     /*
+      * Don't treat Windows drive letters as scheme.
+      */
+@@ -580,7 +580,7 @@
+     }
+     NEXT(cur);
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     /*
+      * Allow Windows drive letters.
+      */
+@@ -1437,7 +1437,7 @@
+     if (c == '/')
+         return(1);
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     if (isFile && (c == '\\'))
+         return(1);
+ #endif
+@@ -1477,7 +1477,7 @@
+          * Collapse multiple separators first.
+          */
+         while (xmlIsPathSeparator(*cur, isFile)) {
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+             /* Allow two separators at start of path */
+             if ((isFile) && (out == path + 1))
+                 *out++ = '/';
+@@ -1840,7 +1840,7 @@
+     if (xmlIsPathSeparator(c, 1))
+         return(1);
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     if ((((c >= 'A') && (c <= 'Z')) ||
+          ((c >= 'a') && (c <= 'z'))) &&
+         (path[1] == ':'))
+@@ -2024,7 +2024,7 @@
+         return(xmlResolvePath(URI, base, valPtr));
+     }
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     /*
+      * Resolve paths with a Windows drive letter as filesystem path
+      * even if base has a scheme.
+@@ -2370,12 +2370,12 @@
+         path = buf;
+ 
+         if (xmlIsAbsolutePath(BAD_CAST buf)) {
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+             const char *server = NULL;
+             int isFileScheme = 0;
+ #endif
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+             if (strncmp(buf, "//?/UNC/", 8) == 0) {
+                 server = buf + 8;
+                 isFileScheme = 1;
+@@ -2444,7 +2444,7 @@
+         xmlNormalizePath(uri->path, /* isFile */ 0);
+     }
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     if ((uri->path[0] == '/') &&
+         (((uri->path[1] >= 'A') && (uri->path[1] <= 'Z')) ||
+          ((uri->path[1] >= 'a') && (uri->path[1] <= 'z'))) &&
+--- a/xmlIO.c
++++ b/xmlIO.c
+@@ -13,10 +13,15 @@
+ #include <stdlib.h>
+ #include <errno.h>
+ 
+-#include <fcntl.h>
+-#include <sys/stat.h>
++#if defined(__DOS64__)
++  #include <dos64.h>
++#else
++  #include <fcntl.h>
++  #include <sys/stat.h>
++#endif
+ 
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++#elif defined(_WIN32)
+   #define WIN32_LEAN_AND_MEAN
+   #include <windows.h>
+   #include <io.h>
+@@ -634,7 +639,9 @@
+ int
+ xmlCheckFilename(const char *path)
+ {
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++    dos64_file_info info;
++#elif defined(_WIN32)
+     struct _stat stat_buffer;
+ #else
+     struct stat stat_buffer;
+@@ -644,7 +651,9 @@
+     if (path == NULL)
+ 	return(0);
+ 
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++    res = dos64_get_info(path, &info) < 0 ? -1 : 0;
++#elif defined(_WIN32)
+     {
+         wchar_t *wpath;
+ 
+@@ -669,7 +678,10 @@
+     if (res < 0)
+         return 0;
+ 
+-#ifdef S_ISDIR
++#if defined(__DOS64__)
++    if (info.attributes & DOS64_ATTR_DIRECTORY)
++        return 2;
++#elif defined(S_ISDIR)
+     if (S_ISDIR(stat_buffer.st_mode))
+         return 2;
+ #endif
+@@ -698,6 +710,12 @@
+ #ifdef _WIN32
+     /* Ignore slash like in file:///C:/file.txt */
+     escaped += 1;
++#elif defined(__DOS64__)
++    /* The same, but file:///DIR/FILE.TXT is in the current drive. */
++    if ((((escaped[1] >= 'A') && (escaped[1] <= 'Z')) ||
++         ((escaped[1] >= 'a') && (escaped[1] <= 'z'))) &&
++        (escaped[2] == ':'))
++        escaped += 1;
+ #endif
+ 
+     unescaped = xmlURIUnescapeString(escaped, 0, NULL);
+@@ -712,6 +730,38 @@
+     int fd;
+ } xmlFdIOCtxt;
+ 
++/* On DOS64 a file descriptor is a handle, which has few bits. */
++
++static int
++xmlDupFd(int fd) {
++#if defined(__DOS64__)
++    int64_t copy = dos64_duplicate(fd);
++
++    if (copy < 0) {
++        errno = dos64_to_errno(copy);
++        return(-1);
++    }
++    return(copy);
++#else
++    return(dup(fd));
++#endif
++}
++
++static int
++xmlCloseFd(int fd) {
++#if defined(__DOS64__)
++    int64_t res = dos64_close(fd);
++
++    if (res < 0) {
++        errno = dos64_to_errno(res);
++        return(-1);
++    }
++    return(0);
++#else
++    return(close(fd));
++#endif
++}
++
+ /**
+  * @param filename  the URI for matching
+  * @param write  whether the fd is opened for writing
+@@ -735,7 +785,23 @@
+     if (fromUri != NULL)
+         filename = fromUri;
+ 
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++    {
++        int64_t handle;
++
++        if (write)
++            flags = DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE;
++        else
++            flags = DOS64_OPEN_READ;
++        handle = dos64_open(filename, flags, 0);
++        if (handle < 0) {
++            errno = dos64_to_errno(handle);
++            fd = -1;
++        } else {
++            fd = handle;
++        }
++    }
++#elif defined(_WIN32)
+     {
+         wchar_t *wpath;
+ 
+@@ -794,7 +860,15 @@
+     int bytes;
+ 
+     while (len > 0) {
++#if defined(__DOS64__)
++        int64_t got = dos64_read(fd, buffer, len);
++
++        if (got < 0)
++            errno = dos64_to_errno(got);
++        bytes = got < 0 ? -1 : got;
++#else
+         bytes = read(fd, buffer, len);
++#endif
+         if (bytes < 0) {
+             /*
+              * If we already got some bytes, return them without
+@@ -831,7 +905,16 @@
+     int bytes;
+ 
+     while (len > 0) {
++#if defined(__DOS64__)
++        int64_t done = dos64_write(fd, buffer, len);
++
++        /* Nothing written is a full disk, as DOS tells it. */
++        if (done <= 0)
++            errno = done < 0 ? dos64_to_errno(done) : ENOSPC;
++        bytes = done <= 0 ? -1 : done;
++#else
+ 	bytes = write(fd, buffer, len);
++#endif
+ 	if (bytes < 0)
+             return(-xmlIOErr(errno));
+         ret += bytes;
+@@ -861,7 +944,7 @@
+     int fd = fdctxt->fd;
+     int ret;
+ 
+-    ret = close(fd);
++    ret = xmlCloseFd(fd);
+ 
+     xmlFree(fdctxt);
+ 
+@@ -1227,13 +1310,13 @@
+     }
+ #endif /* LIBXML_ZLIB_ENABLED */
+ 
+-    copy = dup(fd);
++    copy = xmlDupFd(fd);
+     if (copy == -1)
+         return(xmlIOErr(errno));
+ 
+     fdctxt = xmlMalloc(sizeof(*fdctxt));
+     if (fdctxt == NULL) {
+-        close(copy);
++        xmlCloseFd(copy);
+         return(XML_ERR_NO_MEMORY);
+     }
+     fdctxt->fd = copy;
+@@ -1261,7 +1344,7 @@
+     (void) compression;
+ 
+     if (!strcmp(filename, "-")) {
+-        fd = dup(STDOUT_FILENO);
++        fd = xmlDupFd(STDOUT_FILENO);
+ 
+         if (fd < 0)
+             return(xmlIOErr(errno));
+@@ -1296,7 +1379,7 @@
+ 
+     fdctxt = xmlMalloc(sizeof(*fdctxt));
+     if (fdctxt == NULL) {
+-        close(fd);
++        xmlCloseFd(fd);
+         return(XML_ERR_NO_MEMORY);
+     }
+     fdctxt->fd = fd;
+@@ -1527,7 +1610,7 @@
+ 
+             if (ret == XML_ERR_OK) {
+                 ret = xmlInputFromFd(buf, fd, flags);
+-                close(fd);
++                xmlCloseFd(fd);
+                 break;
+             } else if (ret != XML_IO_ENOENT) {
+                 break;
+@@ -2716,7 +2799,7 @@
+ 
+     if (filename == NULL) return(NULL);
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+ #   define IS_XMLPGD_SEP(ch) ((ch=='/')||(ch=='\\'))
+ #else
+ #   define IS_XMLPGD_SEP(ch) (ch=='/')
+--- a/xpath.c
++++ b/xpath.c
+@@ -110,8 +110,8 @@
+  */
+ #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+ #define XPATH_MAX_RECURSION_DEPTH 500
+-#elif defined(_WIN32)
+-/* Windows typically limits stack size to 1MB. */
++#elif defined(_WIN32) || defined(__DOS64__)
++/* Windows typically limits stack size to 1MB, and so does DOS64. */
+ #define XPATH_MAX_RECURSION_DEPTH 1000
+ #else
+ #define XPATH_MAX_RECURSION_DEPTH 5000

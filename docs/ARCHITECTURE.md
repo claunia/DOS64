@@ -15822,3 +15822,21 @@ but for the salt of its hash tables, without which a document could be made to b
 - **CMake's own copy** (D125), inside `CMAKE.EXE`, stays: a program of the SDK does not need an optional package.
 - **Its own tests are run**, `EXPSUITE.EXE`, built from the same sources and patch.
 - **Neither its program**, `xmlwf`, nor its documents are in the package.
+
+### D545: libxml2 is in the SDK, with DOS64's names and C11's threads
+
+2026-12-31. libxml2 2.15.4's library is the package `LIBXML2`, another of the SDK's optional libraries (D533), for the
+programs that want a document as a tree, XPath, schemas or HTML. Expat (D544) stays for those that only read one.
+
+- **Its files are DOS64's:** a file descriptor of its API is a handle, opened with `dos64_open()`.
+- **Names are treated as on Windows**, whose code for drives, backslashes and `file:///C:/NAME` DOS64 shares.
+  `file:///DIR/NAME`, with no drive, is a path in the current one, which on Windows it is not.
+- **Threads are C11's** (D113). Each has its own last error and settings, as on POSIX, freed when it ends.
+- **No network and no modules:** the HTTP client is left out, FTP is gone from this version, and nothing is loaded while
+  a program runs.
+- **No iconv**, which DOS64 does not have. libxml2 itself knows Unicode's encodings, ISO 8859's, windows-1252 and ASCII;
+  a program gives it others, code pages among them, with a function.
+- **No zlib:** reading compressed documents is off by default in libxml2 and would add a library to every link.
+- **No catalog by default:** only those that `XML_CATALOG_FILES` names, as DOS64 has no place for the system's.
+- **The seed** of its hash tables comes from `RANDOM$`.
+- **Its own tests are run** on its documents, which the scenario puts on the disk, as they are too many for `TESTS`.

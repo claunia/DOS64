@@ -26,8 +26,8 @@ set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 set(BUILD_SHARED_LIBS OFF)
 set(LIBARCHIVE_DOS64 "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# LZO is under the GPL, which would become that of every program that links libarchive. No XML library is in the SDK
-# yet, so xar archives are left out. mbedTLS gives the encryption of ZIP and the checksums of mtree and 7z.
+# LZO is under the GPL, which would become that of every program that links libarchive. It is built with no XML
+# library yet, so xar archives are left out. mbedTLS gives the encryption of ZIP and the checksums of mtree and 7z.
 set(ENABLE_ZLIB ON)
 set(ENABLE_BZip2 ON)
 set(ENABLE_LZMA ON)

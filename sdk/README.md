@@ -20,16 +20,17 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |                               | `<lz4.h>`), LZO's (`liblzo2`, `lzo/*.h`), Brotli's (`libbrotlienc`,
 |                               | `libbrotlidec`, `libbrotlicommon`, `brotli/*.h`), libarchive (`libarchive`,
 |                               | `<archive.h>`), PCRE2 (`libpcre2-8`, `libpcre2-32`, `<pcre2.h>`), Expat (`libexpat`,
-|                               | `<expat.h>`) and minizip-ng (`libminizip`, `minizip/*.h`)
+|                               | `<expat.h>`), libxml2 (`libxml2`, `libxml2/libxml/*.h`) and minizip-ng
+|                               | (`libminizip`, `minizip/*.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
 The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs built with the SDK may carry any license.
 The third-party libraries are there for the programs that want them, and are linked only when asked for by name. Each
-keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause,
-zlib, zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 and libarchive BSD-2-Clause, PCRE2
-BSD-3-Clause, Brotli and Expat MIT, libbz2 bzip2's and liblzo2 the GPL, version 2 or later, which then covers the programs
-that link it. Their texts are in `sysroot/share/licenses`.
+keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause, zlib,
+zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 and libarchive BSD-2-Clause, PCRE2 BSD-3-Clause, Brotli,
+Expat and libxml2 MIT, libbz2 bzip2's and liblzo2 the GPL, version 2 or later, which then covers the programs that
+link it. Their texts are in `sysroot/share/licenses`.
 
 ## Requirements
 
@@ -112,6 +113,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   PCRE2 10.50, for regular expressions, with its just-in-time compiler and without `regcomp()`, in `PCRE2` (D543):
   link `pcre2-8` or `pcre2-32`.
   Expat 2.11.0, for XML, in `EXPAT` (D544): link `expat`.
+  libxml2 2.15.4, for XML and HTML, in `LIBXML2` (D545): link `xml2`, with `include/libxml2` in the include path.
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link
   `minizip bz2 lzma zstd mbedcrypto z`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.

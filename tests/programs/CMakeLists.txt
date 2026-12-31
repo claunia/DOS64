@@ -173,6 +173,20 @@ if(DOS64_BUILD_SDK)
                      DEPENDS sdk-program-exptest)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/exptest/EXPSUITE.EXE" DESTINATION TESTS/EXPSUITE.EXE
                      DEPENDS sdk-program-exptest)
+    dos64_add_sdk_program(xml2test "${PROJECT_SOURCE_DIR}/tests/sdk/xml2test" XML2TEST.EXE LIBRARIES LIBXML2)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/xml2test/XML2TEST.EXE" DESTINATION TESTS/XML2TEST.EXE
+                     DEPENDS sdk-program-xml2test)
+
+    # libxml2's own tests.
+    set(xml2_suite XML2RUN XML2PARS XML2CAT XML2API XML2CHAR XML2DICT)
+    list(TRANSFORM xml2_suite APPEND .EXE)
+    dos64_add_sdk_program(xml2suite "${PROJECT_SOURCE_DIR}/tests/sdk/xml2suite" ${xml2_suite})
+
+    foreach(test IN LISTS xml2_suite)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/xml2suite/${test}" DESTINATION TESTS/${test}
+                         DEPENDS sdk-program-xml2suite)
+    endforeach()
+
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

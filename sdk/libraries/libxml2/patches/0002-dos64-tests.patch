@@ -1,0 +1,416 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the files it changes, libxml2's.
+
+libxml2's own tests on DOS64, which are not in the library: runtest finds its files with DOS64's API, reads them with
+ISO C's and starts C11's threads, and testparser tries drives and backslashes too.
+
+--- a/runtest.c
++++ b/runtest.c
+@@ -19,10 +19,15 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#include <fcntl.h>
+-#include <sys/stat.h>
++#ifdef __DOS64__
++  #include <dos64.h>
++#else
++  #include <fcntl.h>
++  #include <sys/stat.h>
++#endif
+ 
+-#ifdef _WIN32
++#if defined(__DOS64__)
++#elif defined(_WIN32)
+   #include <io.h>
+ #else
+   #include <unistd.h>
+@@ -217,6 +222,64 @@
+     xmlFree(pglob->gl_pathv);
+ }
+ 
++#elif defined(__DOS64__)
++
++#define GLOB_DOOFFS 0
++
++typedef struct {
++      size_t gl_pathc;    /* Count of paths matched so far  */
++      char **gl_pathv;    /* List of matched pathnames.  */
++      size_t gl_offs;     /* Slots to reserve in 'gl_pathv'.  */
++} glob_t;
++
++static int
++globCompare(const void *a, const void *b) {
++    return(strcmp(*(char *const *) a, *(char *const *) b));
++}
++
++static int
++glob(const char *pattern, int flags ATTRIBUTE_UNUSED,
++     int errfunc(const char *epath, int eerrno) ATTRIBUTE_UNUSED,
++     glob_t *pglob) {
++    dos64_find_data data;
++    const char *slash = strrchr(pattern, '/');
++    int directory = slash == NULL ? 0 : slash + 1 - pattern;
++    int64_t search;
++
++    pglob->gl_pathc = 0;
++    pglob->gl_pathv = NULL;
++
++    search = dos64_find_first(pattern, 0, &data);
++    if (search < 0)
++        return(-1);
++
++    do {
++        size_t size = directory + strlen(data.name) + 1;
++        char **paths = xmlRealloc(pglob->gl_pathv,
++                                  (pglob->gl_pathc + 1) * sizeof(char *));
++        char *path = xmlMalloc(size);
++
++        if ((paths == NULL) || (path == NULL))
++            abort();
++        snprintf(path, size, "%.*s%s", directory, pattern, data.name);
++        pglob->gl_pathv = paths;
++        pglob->gl_pathv[pglob->gl_pathc++] = path;
++    } while (dos64_find_next(search, &data) >= 0);
++
++    dos64_find_close(search);
++    qsort(pglob->gl_pathv, pglob->gl_pathc, sizeof(char *), globCompare);
++    return(0);
++}
++
++static void
++globfree(glob_t *pglob) {
++    size_t i;
++
++    for (i = 0; i < pglob->gl_pathc; i++)
++        xmlFree(pglob->gl_pathv[i]);
++    xmlFree(pglob->gl_pathv);
++}
++
+ #elif HAVE_DECL_GLOB
+ 
+ #include <glob.h>
+@@ -316,7 +379,7 @@
+      */
+ #ifdef _WIN32
+     putenv("XML_CATALOG_FILES=");
+-#else
++#elif !defined(__DOS64__) /* Where there is none by default. */
+     setenv("XML_CATALOG_FILES", "", 1);
+ #endif
+     xmlInitializeCatalog();
+@@ -374,6 +437,69 @@
+     return(xmlMemStrdup(res));
+ }
+ 
++#if defined(__DOS64__)
++
++/* With ISO C's files; results are not updated here. */
++
++static int checkTestFile(const char *filename) {
++    int64_t attributes = dos64_get_attributes(filename);
++
++    return((attributes >= 0) && !(attributes & DOS64_ATTR_DIRECTORY));
++}
++
++static int loadMem(const char *filename, const char **mem, int *size) {
++    FILE *file = fopen(filename, "rb");
++    char *base;
++    long length;
++
++    if (file == NULL)
++        return(-1);
++    fseek(file, 0, SEEK_END);
++    length = ftell(file);
++    rewind(file);
++    base = xmlMalloc(length + 1);
++    if (base == NULL) {
++        fclose(file);
++        return(-1);
++    }
++    *size = fread(base, 1, length, file);
++    fclose(file);
++    base[*size] = 0;
++    *mem = base;
++    return(0);
++}
++
++static int compareFileMem(const char *filename, const char *mem, int size) {
++    const char *expected;
++    int length, res;
++
++    if (loadMem(filename, &expected, &length) < 0) {
++        if (size == 0)
++            return(0);
++        fprintf(stderr, "failed to read %s\n", filename);
++        return(-1);
++    }
++    res = (length != size) || (memcmp(expected, mem, size) != 0);
++    if (res)
++        fprintf(stderr, "file %s is %d bytes, result is %d bytes\n",
++                filename, length, size);
++    xmlFree((char *) expected);
++    return(res);
++}
++
++static int compareFiles(const char *r1 /* temp */, const char *r2 /* result */) {
++    const char *mem;
++    int size, res;
++
++    if (loadMem(r1, &mem, &size) < 0)
++        return(-1);
++    res = compareFileMem(r2, mem, size);
++    xmlFree((char *) mem);
++    return(res);
++}
++
++#else /* __DOS64__ */
++
+ static int checkTestFile(const char *filename) {
+     struct stat buf;
+ 
+@@ -544,6 +670,8 @@
+     return(0);
+ }
+ 
++#endif /* __DOS64__ */
++
+ static int unloadMem(const char *mem) {
+     xmlFree((char *)mem);
+     return(0);
+@@ -1563,7 +1691,7 @@
+ 
+ done:
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+ 
+@@ -1787,7 +1915,7 @@
+     }
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+ 
+@@ -1861,7 +1989,7 @@
+     xmlFreeDoc(doc);
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+ 
+@@ -2471,7 +2599,7 @@
+     xmlFreeDoc(doc);
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+     return(res);
+@@ -2650,7 +2778,11 @@
+     int size, res = 0, fd;
+ 
+     nb_tests++;
++#ifdef __DOS64__
++    fd = dos64_open(filename, DOS64_OPEN_READ, 0);
++#else
+     fd = open(filename, RD_FLAGS);
++#endif
+ #ifdef LIBXML_HTML_ENABLED
+     if (options & XML_PARSE_HTML) {
+         ctxt = htmlNewParserCtxt();
+@@ -2665,7 +2797,11 @@
+ 	doc = xmlCtxtReadFd(ctxt, fd, filename, NULL, options);
+         xmlFreeParserCtxt(ctxt);
+     }
++#ifdef __DOS64__
++    dos64_close(fd);
++#else
+     close(fd);
++#endif
+     if (result) {
+ 	if (doc == NULL) {
+ 	    base = "";
+@@ -2771,7 +2907,7 @@
+ 	                     rng);
+ 	    fclose(t);
+             if (temp != NULL) {
+-                unlink(temp);
++                remove(temp);
+                 xmlFree(temp);
+             }
+ 	    return(0);
+@@ -2798,7 +2934,7 @@
+         fclose(t);
+ 	ret = compareFiles(temp, result);
+         if (temp != NULL) {
+-            unlink(temp);
++            remove(temp);
+             xmlFree(temp);
+         }
+ 	if (ret) {
+@@ -2945,7 +3081,7 @@
+     xmlFreeDoc(doc);
+ 
+     ret = xmlReaderForFdTest(tmp, NULL, NULL, 0);
+-    unlink(tmp);
++    remove(tmp);
+ 
+     return(ret);
+ }
+@@ -3187,7 +3323,7 @@
+     }
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+     return(ret);
+@@ -3363,7 +3499,7 @@
+     }
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+     xmlFreeDoc(xpathDocument);
+@@ -3451,7 +3587,7 @@
+ 	fprintf(stderr, "failed to open input file %s\n", filename);
+ 	fclose(o);
+         if (temp != NULL) {
+-            unlink(temp);
++            remove(temp);
+             xmlFree(temp);
+         }
+ 	return(-1);
+@@ -3497,7 +3633,7 @@
+     }
+ 
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+     return(res);
+@@ -4527,7 +4663,7 @@
+ 	ret = 1;
+     }
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+     return(ret);
+@@ -4972,6 +5108,54 @@
+     return (res);
+ }
+ 
++#elif defined(__DOS64__)
++#include <threads.h>
++
++static int
++c11_thread_specific_data(void *private_data)
++{
++    thread_specific_data(private_data);
++    return(0);
++}
++
++static int
++testThread(void)
++{
++    thrd_t tid[MAX_ARGC];
++    unsigned int i, repeat;
++    int res = 0;
++
++    xmlInitParser();
++
++    for (repeat = 0; repeat < 500; repeat++) {
++        xmlLoadCatalog(catalog);
++        nb_tests++;
++
++        for (i = 0; i < num_threads; i++) {
++            if (thrd_create(&tid[i], c11_thread_specific_data,
++                            &threadParams[i]) != thrd_success) {
++                fprintf(stderr, "thrd_create failed\n");
++                return (1);
++            }
++        }
++        for (i = 0; i < num_threads; i++) {
++            if (thrd_join(tid[i], NULL) != thrd_success) {
++                fprintf(stderr, "thrd_join failed\n");
++                return (1);
++            }
++        }
++
++        xmlCatalogCleanup();
++        for (i = 0; i < num_threads; i++)
++            if (threadParams[i].okay == 0) {
++                fprintf(stderr, "Thread %d handling %s failed\n",
++                        i, threadParams[i].filename);
++                res = 1;
++            }
++    }
++    return (res);
++}
++
+ #else
+ #include <pthread.h>
+ 
+@@ -5131,7 +5315,7 @@
+         res = 1;
+     }
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+ 
+@@ -5376,7 +5560,7 @@
+         res = 1;
+     }
+     if (temp != NULL) {
+-        unlink(temp);
++        remove(temp);
+         xmlFree(temp);
+     }
+ 
+--- a/testparser.c
++++ b/testparser.c
+@@ -1431,7 +1431,7 @@
+             "/b2/c2",
+             "with%20space/x%20x/y%20y"
+         }
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+         , {
+             "\\a\\b1\\c1",
+             "\\a\\b2\\c2",
+@@ -1498,7 +1498,7 @@
+     return err;
+ }
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+ static int
+ testWindowsUri(void) {
+     const char *url = "c:/a%20b/file.txt";
+@@ -1853,7 +1853,7 @@
+     err |= testWriterClose();
+ #endif
+     err |= testBuildRelativeUri();
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__)
+     err |= testWindowsUri();
+ #endif
+ #if defined(LIBXML_ICONV_ENABLED) || defined(LIBXML_ICU_ENABLED)

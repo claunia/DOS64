@@ -247,6 +247,26 @@ knows UTF-8, UTF-16, ISO 8859-1 and US-ASCII; for others, code pages among them,
 in `64`, such as `XML_GetCurrentByteIndex64`. Entities that make a small document grow without end are refused, by
 default. The library opens no file: the program reads it, and those it names.
 
+=== libxml2
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBXML2
+Version:: 2.15.4
+Licence:: MIT
+Headers:: `<libxml/parser.h>`, `<libxml/tree.h>`, `<libxml/xpath.h>` and the others of `\DEV\INCLUDE\LIBXML2\LIBXML`
+Linking:: `-IC:\DEV\INCLUDE\LIBXML2 -lxml2`; in CMake, `find_package(LibXml2)` and its `LibXml2::LibXml2` target; or
+pkg-config's `libxml-2.0`.
+Manual:: https://gnome.pages.gitlab.gnome.org/libxml2/html/
+On DOS64:: It reads XML and HTML into a tree, or piece by piece, and writes them; it has XPath, XInclude, DTDs, XML
+Schema, RELAX NG and catalogs. Text is UTF-8 in memory. +
+Documents are named by paths, with a drive and either slash, or by URLs such as `file:///C:/DOCS/A.XML`; names inside a
+document are found from the document's directory. The functions that take a file descriptor, such as `xmlReadFd`, take a
+handle from `dos64_open`. Nothing is read from the network. +
+It knows UTF-8, UTF-16, the ISO 8859 encodings, windows-1252 and US-ASCII. For others, code pages among them, a program
+gives a function with `xmlCtxtSetCharEncConvImpl`. +
+Each thread has its own last error and default settings. The catalogs read are those that the environment variable
+`XML_CATALOG_FILES` names, with spaces between them, or that the program loads.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]

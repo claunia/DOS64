@@ -86,6 +86,10 @@ and LIBLZ4.
 |`\DEV`
 |Expat's library, another of the SDK's, for programs that read XML.
 
+|LIBXML2
+|`\DEV`
+|libxml2's library, another of the SDK's, for programs that read and write XML and HTML.
+
 |MINIZIP
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.

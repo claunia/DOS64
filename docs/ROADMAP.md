@@ -3714,7 +3714,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] PCRE2 (BSD-3-Clause), 8-bit and 32-bit, with its just-in-time compiler on the executable memory DOS64 gives: the
       regular expressions ports need, as DOS64 has no `regcomp()` (D543)
 - [x] Expat (MIT), the small XML parser that reads a document as it comes (D544)
-- [ ] libxml2 (MIT), without its HTTP and FTP clients and with its I/O on DOS64's files
+- [x] libxml2 (MIT), without its HTTP and FTP clients and with its I/O on DOS64's files (D545)
 - [ ] libarchive built with Expat or libxml2 for xar archives, whose writer's temporary file then goes on DOS64's API
 - [ ] cJSON (MIT) for JSON, and inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings
 - [ ] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,

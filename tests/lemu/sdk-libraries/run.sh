@@ -20,7 +20,8 @@
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
-# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs built the same ways.
+# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, LIBXML2, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by programs built the
+# same ways. libxml2's own tests are run on its documents.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
@@ -57,6 +58,8 @@ cp "${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}" "$vars"
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" --size 2048 >/dev/null || exit 1
 mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/stage-repository" ::/PACKAGES || exit 1
 mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/packages-debug" ::/DBGPKG || exit 1
+mmd -i "$boot@@1M" ::/XML2
+mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libxml2/test" "$root/third_party/libxml2/result" ::/XML2 || exit 1
 
 for disk in with without; do
     rm -f "$state/$name-$disk.img"
@@ -80,6 +83,8 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'find_package(PCRE2 CONFIG REQUIRED)' 'add_executable(pc pcretest.c)' \
     'target_link_libraries(pc PCRE2::8BIT PCRE2::32BIT)' \
     'find_package(expat CONFIG REQUIRED)' 'add_executable(ex exptest.c)' 'target_link_libraries(ex expat::expat)' \
+    'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
+    'target_link_libraries(xm LibXml2::LibXml2)' \
     'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
     'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
@@ -87,9 +92,13 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'C:\TESTS\LZOTEST > AUX' 'C:\TESTS\BRTEST KEEP > AUX' 'C:\TESTS\ARCTEST > AUX' \
     'C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX' \
     'SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG=' 'C:\TESTS\EXPSUITE >& AUX' \
+    'C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX' \
+    'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX' \
+    'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX' \
+    'C:\TESTS\XML2DICT >& AUX && ECHO xml2dict passed > AUX' 'CD C:\BZ' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 EXPAT MINIZIP > AUX' \
+    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 EXPAT LIBXML2 MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -100,10 +109,11 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto >& AUX' 'AR > AUX' \
     'CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX' \
     'CLANG -o EX.EXE EXPTEST.C -lexpat >& AUX' 'EX > AUX' \
+    'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
     'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
@@ -139,6 +149,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/brtest/brtest.c" ::/BZ/brtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/exptest/exptest.c" ::/BZ/exptest.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
@@ -180,6 +191,13 @@ check "and wrong UTF-32" LIB-HOST LIB-LIST '^All invalid UTF32 JIT regression te
 check "and Expat's" LIB-HOST LIB-LIST '^exptest: ok'
 check "whose salt is DOS64's random numbers" LIB-HOST LIB-LIST '^expat: Entropy: RANDOM\$'
 check "Expat's own tests" LIB-HOST LIB-LIST '^100%: Checks: [0-9]+, Failed: 0'
+check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
+check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
+
+for test in pars cat api char dict; do
+    check "and its $test ones" LIB-HOST LIB-LIST "^xml2$test passed"
+done
+
 check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
 check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
@@ -189,6 +207,7 @@ check "and Brotli's" LIB-LIST LIB-CLANG '^ *BROTLI '
 check "and libarchive's" LIB-LIST LIB-CLANG '^ *LIBARCHIVE '
 check "and PCRE2's" LIB-LIST LIB-CLANG '^ *PCRE2 '
 check "and Expat's" LIB-LIST LIB-CLANG '^ *EXPAT '
+check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -202,6 +221,7 @@ check "and Brotli" LIB-CLANG LIB-CMAKE '^brtest: ok'
 check "and libarchive" LIB-CLANG LIB-CMAKE '^arctest: ok'
 check "and PCRE2" LIB-CLANG LIB-CMAKE '^pcretest: ok'
 check "and Expat" LIB-CLANG LIB-CMAKE '^exptest: ok'
+check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -212,6 +232,7 @@ check "and Brotli" LIB-CMAKE LIB-TAR '^brtest: ok'
 check "and libarchive" LIB-CMAKE LIB-TAR '^arctest: ok'
 check "and PCRE2" LIB-CMAKE LIB-TAR '^pcretest: ok'
 check "and Expat" LIB-CMAKE LIB-TAR '^exptest: ok'
+check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -264,6 +285,7 @@ expect "and Brotli" has with DEV/LIB/libbrotlienc.a
 expect "and libarchive" has with DEV/LIB/libarchive.a
 expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
 expect "and Expat" has with DEV/LIB/libexpat.a
+expect "and libxml2" has with DEV/LIB/libxml2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
 expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE

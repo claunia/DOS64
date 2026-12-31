@@ -303,6 +303,8 @@ PCRE2::
 PCRE2's libraries, for regular expressions, in `\DEV`.
 Expat::
 Expat's library, which reads XML, in `\DEV`.
+libxml2::
+libxml2's library, which reads and writes XML and HTML, in `\DEV`.
 minizip-ng::
 A library that reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
 DOS64 manuals::
