@@ -2620,8 +2620,28 @@ const char *view_other_folder(view *v)
 
 void view_go_to(view *v, const char *folder, const char *name)
 {
+    /* A group window shows no folder: the topmost folder window shows it instead, or a new one. */
+    if(v->nwin && v->win[v->active].group >= 0)
+    {
+        int folder_window = -1;
+
+        for(int k = v->nwin - 1; k >= 0 && folder_window < 0; k--)
+            if(v->win[v->zorder[k]].group < 0) folder_window = v->zorder[k];
+
+        if(folder_window >= 0)
+        {
+            mark(v, v->active);
+            mark(v, folder_window);
+            v->active = folder_window;
+            panes_zorder_top(v->zorder, v->nwin, folder_window);
+            if(v->win[folder_window].sw) sap_window_top(v->u->g->h, v->win[folder_window].sw);
+        }
+        else
+            window_new(v, true);
+    }
+
     if(!v->nwin) window_new(v, true);
-    if(!v->nwin) return;
+    if(!v->nwin || v->win[v->active].group >= 0) return;
 
     view_window *w = &v->win[v->active];
 

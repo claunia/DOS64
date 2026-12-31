@@ -2962,7 +2962,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Expanding a tree folder with + leaves the selection bar on another folder
     - [x] The scroll position is neither reset nor clamped when a window's contents are read again, leaving the pane
           blank
-    - [ ] With a group window active, File > Open does nothing with the file chosen, and Find's Go To closes without
+    - [x] With a group window active, File > Open does nothing with the file chosen, and Find's Go To closes without
           showing the file
     - [ ] A shortcut made by dragging a file onto a group window stores its path unquoted, so a path with spaces cannot
           run
