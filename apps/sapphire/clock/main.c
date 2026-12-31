@@ -368,11 +368,15 @@ int app_main(const sap_host_api *api)
             if(!alarm_mode) draw_clock();
         }
 
+        /* Once in its minute: the guard is cleared when the minute is past, so the alarm rings again the next day,
+         * or when the clock is set back before it. */
         if(alarm_on && t.hour == alarm_time.hour && t.minute == alarm_time.minute && rang_minute != minute)
         {
             rang_minute = minute;
             dos64_beep(880, 1000);
         }
+        else if(rang_minute != minute)
+            rang_minute = -1;
 
         switch(e.kind)
         {
