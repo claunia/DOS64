@@ -4976,7 +4976,17 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
 
     /* Per call, not shared: two coroutines can be in alerts at once (D253). */
     sap_object root, lines_obj[ALERT_MAX_LINES], btns[MAX_BUTTONS];
-    char       line_text[ALERT_MAX_LINES][128];
+
+    /* The lines' texts, each whole with room for "..." and its terminator: a line is as long as the width lets it. */
+    size_t text_bytes = 0;
+
+    for(int line = 0; line < count; line++) text_bytes += wrapped[line].len + 4;
+
+    char *line_buffer = malloc(text_bytes ? text_bytes : 1);
+
+    if(!line_buffer) return -1;
+
+    char *line_text = line_buffer;
 
     memset(&root, 0, sizeof(root));
     root.kind = SAP_OBJ_BOX;
@@ -4989,17 +4999,11 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     {
         size_t len = wrapped[line].len;
 
-        if(len >= sizeof(line_text[0])) len = sizeof(line_text[0]) - 1;
-
-        memcpy(line_text[line], text + wrapped[line].off, len);
-        line_text[line][len] = 0;
+        memcpy(line_text, text + wrapped[line].off, len);
+        line_text[len] = 0;
 
         /* A cut line draws "..." after its text. */
-        if(wrapped[line].more && len + 3 < sizeof(line_text[0]))
-        {
-            memcpy(line_text[line] + len, "...", 3);
-            line_text[line][len + 3] = 0;
-        }
+        if(wrapped[line].more) memcpy(line_text + len, "...", 4);
 
         memset(&lines_obj[line], 0, sizeof(lines_obj[line]));
         lines_obj[line].kind = SAP_OBJ_TEXT;
@@ -5009,7 +5013,8 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
         /* D433: set the wrap/clip width, else the D420 text drawing clips
            the line to a zero-width rectangle and no alert ever draws text. */
         lines_obj[line].w    = width - 16 - text_x;
-        lines_obj[line].text = line_text[line];
+        lines_obj[line].text = line_text;
+        line_text += len + 4;
 
         lines_obj[line].next = NULL;
         if(prev) prev->next = &lines_obj[line]; else root.child = &lines_obj[line];
@@ -5062,6 +5067,7 @@ int host_dialog_alert(host_program *p, int icon, const char *text, const char *b
     p->dialog_decor     = NULL;
     p->dialog_decor_ctx = NULL;
 
+    free(line_buffer);
     return result;
 }
 
