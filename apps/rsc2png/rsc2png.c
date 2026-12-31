@@ -20,10 +20,11 @@
  * @file rsc2png.c
  * @brief Converts GEM .RSC file icons to PNG with alpha (D344).
  *
- * GEM's icons were one colour on a mask: an IBITMAP holds a mask plane (which
- * pixels are drawn) and an image plane (which of those take the foreground).
- * This tool extracts them and writes PNGs where the mask becomes the alpha
- * channel, so Sapphire can show them in colour with alpha.
+ * GEM's icons were one colour on a mask: each ICONBLK of a resource file names
+ * a mask plane (which pixels are drawn) and a data plane (which of those take
+ * the foreground). This tool follows the file's header to its ICONBLKs and
+ * writes PNGs where the mask becomes the alpha channel, so Sapphire can show
+ * them in colour with alpha.
  *
  * Builds with the DOS64 SDK and runs on DOS64 itself:
  *
@@ -40,154 +41,91 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-/* ----- GEM .RSC structures (little-endian, packed). */
+/* ----- GEM .RSC structures, as PC GEM wrote them: little-endian words and longs. */
 
-#pragma pack(push, 1)
+#define RSH_ICONBLK 6  /* The header's word: the offset of the ICONBLK array. */
+#define RSH_NIB     26 /* The header's word: the number of ICONBLKs. */
+#define RSH_SIZE    36 /* The header: 18 words. */
 
-typedef struct
-{
-    uint16_t version;
-    uint16_t object_offset;
-    uint16_t num_objects;
-    uint16_t tedinfo_offset;
-    uint16_t num_tedinfos;
-    uint16_t iconblk_offset;
-    uint16_t num_iconblks;
-    uint16_t bitblk_offset;
-    uint16_t num_bitblks;
-    uint16_t string_offset;
-    uint16_t num_strings;
-    uint16_t string_size;
-    uint16_t free_string_offset;
-    uint16_t num_free_strings;
-} rsc_header_t;
+#define ICONBLK_SIZE 34
+#define IB_PMASK     0  /* The offset of the mask plane, a long. */
+#define IB_PDATA     4  /* The offset of the data plane, a long. */
+#define IB_WICON     22 /* The icon's width in pixels, a word. */
+#define IB_HICON     24 /* Its height. */
 
-/* An IBITMAP header, followed by mask rows then image rows. */
-typedef struct
-{
-    int16_t width;   /* In pixels, a multiple of 16. */
-    int16_t height;
-    int16_t planes;  /* Always 1 for monochrome icons. */
-} ibitmap_header_t;
+static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
-#pragma pack(pop)
+static uint32_t get32(const uint8_t *p)
+{ return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* ----- IBITMAP extraction. */
+/* ----- The icons. */
 
 typedef struct
 {
     int      width, height;
-    int      row_bytes;
-    uint8_t *mask;   /* row_bytes * height bytes. */
-    uint8_t *image;  /* row_bytes * height bytes. */
+    uint8_t *rgba; /* width * height pixels of four bytes. */
 } gem_icon_t;
 
-/**
- * Scans the .RSC data for plausible IBITMAP headers and extracts them.
- * An IBITMAP starts with width (multiple of 16, 8-128), height (1-128),
- * planes=1, followed by mask rows then image rows.
- */
-static int extract_icons(const uint8_t *data, size_t size, gem_icon_t *icons, int max_icons)
+/** The bit at (@p x, @p y) of a plane at @p offset, @p stride bytes a row of 16-bit words, each word's leftmost
+ *  pixel in its top bit. */
+static int plane_bit(const uint8_t *data, uint32_t offset, uint32_t stride, int x, int y)
 {
+    uint16_t word = get16(data + offset + (size_t)y * stride + (size_t)(x / 16) * 2);
+
+    return (word >> (15 - (x & 15))) & 1;
+}
+
+/**
+ * Takes the icons of the .RSC file's ICONBLKs, each its mask and data planes, as RGBA:
+ * mask bit 0: transparent; mask bit 1, data bit 1: foreground (black); mask bit 1, data bit 0: background (white).
+ * Returns the number of icons in @p icons, which the caller frees, or -1 when the file is no resource file.
+ */
+static int extract_icons(const uint8_t *data, size_t size, gem_icon_t **icons)
+{
+    *icons = NULL;
+
+    if(size < RSH_SIZE) return -1;
+
+    uint32_t iconblk = get16(data + RSH_ICONBLK);
+    int      nib     = get16(data + RSH_NIB);
+
+    if(nib == 0) return 0;
+    if((uint64_t)iconblk + (uint64_t)nib * ICONBLK_SIZE > size) return -1;
+
+    *icons = calloc((size_t)nib, sizeof(gem_icon_t));
+    if(!*icons) return -1;
+
     int count = 0;
-    size_t offset = 0;
 
-    while(offset + sizeof(ibitmap_header_t) < size && count < max_icons)
+    for(int i = 0; i < nib; i++)
     {
-        ibitmap_header_t hdr;
-        memcpy(&hdr, data + offset, sizeof(hdr));
+        const uint8_t *ib    = data + iconblk + (size_t)i * ICONBLK_SIZE;
+        uint32_t       pmask = get32(ib + IB_PMASK), pdata = get32(ib + IB_PDATA);
+        int            w = get16(ib + IB_WICON), h = get16(ib + IB_HICON);
+        uint32_t       stride = (uint32_t)((w + 15) / 16) * 2;
 
-        int w = hdr.width, h = hdr.height, p = hdr.planes;
+        if(w <= 0 || h <= 0 || (uint64_t)pmask + (uint64_t)stride * (uint32_t)h > size ||
+           (uint64_t)pdata + (uint64_t)stride * (uint32_t)h > size)
+            continue;
 
-        if(w > 0 && w <= 128 && w % 16 == 0 && h > 0 && h <= 128 && p == 1)
-        {
-            int row_bytes = (w + 15) / 16 * 2;
-            size_t plane_size = (size_t)row_bytes * h;
-            size_t total = sizeof(hdr) + plane_size * 2;
+        uint8_t *rgba = malloc((size_t)w * h * 4);
+        if(!rgba) break;
 
-            if(offset + total <= size)
+        for(int y = 0; y < h; y++)
+            for(int x = 0; x < w; x++)
             {
-                gem_icon_t *icon = &icons[count];
-                icon->width = w;
-                icon->height = h;
-                icon->row_bytes = row_bytes;
-                icon->mask = malloc(plane_size);
-                icon->image = malloc(plane_size);
+                uint8_t *px   = rgba + ((size_t)y * w + x) * 4;
+                int      mask = plane_bit(data, pmask, stride, x, y);
+                int      ink  = plane_bit(data, pdata, stride, x, y);
 
-                if(!icon->mask || !icon->image)
-                {
-                    free(icon->mask);
-                    free(icon->image);
-                    break;
-                }
-
-                memcpy(icon->mask, data + offset + sizeof(hdr), plane_size);
-                memcpy(icon->image, data + offset + sizeof(hdr) + plane_size, plane_size);
-
-                count++;
-                offset += total;
-                continue;
+                px[0] = px[1] = px[2] = (mask && !ink) ? 255 : 0;
+                px[3]                 = mask ? 255 : 0;
             }
-        }
 
-        offset += 2;
+        (*icons)[count++] = (gem_icon_t){w, h, rgba};
     }
 
     return count;
-}
-
-/* ----- IBITMAP to RGBA conversion. */
-
-/**
- * Converts a GEM IBITMAP (mask + image planes) to RGBA pixels.
- * mask bit = 0: transparent (alpha = 0)
- * mask bit = 1, image bit = 0: background (white)
- * mask bit = 1, image bit = 1: foreground (black)
- */
-static uint8_t *ibitmap_to_rgba(const gem_icon_t *icon)
-{
-    size_t npixels = (size_t)icon->width * icon->height;
-    uint8_t *rgba = malloc(npixels * 4);
-
-    if(!rgba) return NULL;
-
-    for(int y = 0; y < icon->height; y++)
-    {
-        for(int x = 0; x < icon->width; x++)
-        {
-            int byte_idx = y * icon->row_bytes + x / 8;
-            int bit = 7 - (x % 8);
-
-            int mask_bit = (icon->mask[byte_idx] >> bit) & 1;
-            int image_bit = (icon->image[byte_idx] >> bit) & 1;
-
-            size_t idx = ((size_t)y * icon->width + x) * 4;
-
-            if(mask_bit == 0)
-            {
-                rgba[idx + 0] = 0;
-                rgba[idx + 1] = 0;
-                rgba[idx + 2] = 0;
-                rgba[idx + 3] = 0;  /* Transparent. */
-            }
-            else if(image_bit == 1)
-            {
-                rgba[idx + 0] = 0;
-                rgba[idx + 1] = 0;
-                rgba[idx + 2] = 0;
-                rgba[idx + 3] = 255;  /* Foreground: black. */
-            }
-            else
-            {
-                rgba[idx + 0] = 255;
-                rgba[idx + 1] = 255;
-                rgba[idx + 2] = 255;
-                rgba[idx + 3] = 255;  /* Background: white. */
-            }
-        }
-    }
-
-    return rgba;
 }
 
 /* ----- Main. */
@@ -251,15 +189,20 @@ int main(int argc, char **argv)
     fclose(f);
 
     /* Extracts the icons. */
-    gem_icon_t icons[32];
-    memset(icons, 0, sizeof(icons));
-
-    int count = extract_icons(data, (size_t)size, icons, 32);
+    gem_icon_t *icons = NULL;
+    int         count = extract_icons(data, (size_t)size, &icons);
     free(data);
+
+    if(count < 0)
+    {
+        fprintf(stderr, "rsc2png: %s is not a GEM resource file\n", input_path);
+        return 1;
+    }
 
     if(count == 0)
     {
         fprintf(stderr, "rsc2png: no icons found in %s\n", input_path);
+        free(icons);
         return 1;
     }
 
@@ -268,23 +211,17 @@ int main(int argc, char **argv)
     /* Converts each to PNG. */
     for(int i = 0; i < count; i++)
     {
-        uint8_t *rgba = ibitmap_to_rgba(&icons[i]);
-        if(!rgba) continue;
-
         char out_path[512];
-        snprintf(out_path, sizeof(out_path), "%s\\ICON_%d_%dx%d.PNG",
-                 output_dir, i, icons[i].width, icons[i].height);
+        snprintf(out_path, sizeof(out_path), "%s\\ICON_%d_%dx%d.PNG", output_dir, i, icons[i].width, icons[i].height);
 
-        if(stbi_write_png(out_path, icons[i].width, icons[i].height, 4, rgba,
-                          icons[i].width * 4))
+        if(stbi_write_png(out_path, icons[i].width, icons[i].height, 4, icons[i].rgba, icons[i].width * 4))
             printf("  %s\n", out_path);
         else
             fprintf(stderr, "  failed: %s\n", out_path);
 
-        free(rgba);
-        free(icons[i].mask);
-        free(icons[i].image);
+        free(icons[i].rgba);
     }
 
+    free(icons);
     return 0;
 }

@@ -2953,7 +2953,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
   - [ ] Tools
     - [x] SRSC writes width and height 0 in every icon entry, so the exact-size PNG is never chosen
     - [x] SRSC reports line numbers too low after the first BEGIN ... END block: the block parsers count in a copy
-    - [ ] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
+    - [x] RSC2PNG does not follow the `RSHDR` to the `ICONBLK` table; it scans for a header GEM's `.RSC` files do not
           have, so it fails on real files such as `DESKTOP.RSC`
   - [ ] MAXVIEW
     - [ ] View > Show as icons is disabled at start-up and never enabled again, so a window shown as text cannot go back
