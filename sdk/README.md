@@ -17,15 +17,16 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 |                               | (`libzstd`) and zlib (`libz`)
 |                               | The optional libraries: bzip2's (`libbz2`, `<bzlib.h>`), zlib-ng (`libz-ng`,
 |                               | `<zlib-ng.h>`), XZ Utils' (`liblzma`, `<lzma.h>`), LZ4's (`liblz4`,
-|                               | `<lz4.h>`) and minizip-ng (`libminizip`, `minizip/*.h`)
+|                               | `<lz4.h>`), LZO's (`liblzo2`, `lzo/*.h`) and minizip-ng (`libminizip`,
+|                               | `minizip/*.h`)
 | `samples`                     | `hello` (C), `hellocpp` (C++), `helloasm` (x86-64 assembly), `driver` and some twenty
 |                               | more samples of DOS64's API, each in its directory; `README.TXT` lists them
 
 The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs built with the SDK may carry any license.
 The third-party libraries are there for the programs that want them, and are linked only when asked for by name. Each
 keeps its own license, whose terms a program that links it follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause,
-zlib, zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 BSD-2-Clause and libbz2 bzip2's. Their
-texts are in `sysroot/share/licenses`.
+zlib, zlib-ng and minizip-ng the zlib license, liblzma 0BSD, liblz4 BSD-2-Clause, libbz2 bzip2's and liblzo2
+the GPL, version 2 or later, which then covers the programs that link it. Their texts are in `sysroot/share/licenses`.
 
 ## Requirements
 
@@ -101,6 +102,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   needs none of them (D533); this archive has them all. libbz2 1.0.8, in `LIBBZ2`: link `bz2`. zlib-ng
   2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`. liblzma 5.8.5, without
   threads, in `LIBLZMA` (D537): link `lzma`. liblz4 1.12.0, without threads, in `LIBLZ4` (D538): link `lz4`.
+  liblzo2 2.10, GPL, in `LIBLZO` (D539): link `lzo2`.
   minizip-ng 4.2.2, for ZIP archives, in `MINIZIP`, which needs `LIBBZ2` and `LIBLZMA` (D536): link
   `minizip bz2 lzma zstd mbedcrypto z`.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.

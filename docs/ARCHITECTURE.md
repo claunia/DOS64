@@ -15718,3 +15718,17 @@ has 32 bits, so that they read files of any size.
   gets the same frames, compressed by its own thread, as the library does wherever it is built without them.
 - **The program is not built**: it is GPL-2.0-or-later, and only `lib/`, BSD-2-Clause, is in the package. DOS64's patch
   keeps LZ4's build from installing the program's manual page.
+
+### D539: LZO's library is in the SDK, under the GPL
+
+2026-12-31. LZO 2.10's library, `liblzo2`, is the package `LIBLZO`, another of the SDK's optional libraries (D533). It
+is the first whose license, GPL-2.0-or-later, reaches the programs that link it: D532 allows it, nothing of the SDK's
+links it, and the SDK Reference, the package's description and its `[Licenses]` say so.
+
+- **Imported, not a submodule**: its author publishes releases and no repository. The library, its headers and its
+  documentation are in `third_party/lzo`, unmodified. miniLZO stays in `third_party/minilzo` for BTRFS.IFS, which needs
+  only LZO1X, in one file.
+- **Built by DOS64's own CMake file**: LZO's builds and installs its examples too, and asks for POSIX's headers and
+  functions. A `config.h` says what the C library has, without which LZO takes DOS64 for a Unix.
+- **A CMake package**, `lzo2`, is DOS64's addition, as LZO has none and the SDK's libraries are all found with
+  `find_package()`.

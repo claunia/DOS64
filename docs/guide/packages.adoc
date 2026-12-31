@@ -65,6 +65,10 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 |`\DEV`
 |LZ4's library, another of the SDK's, for programs that compress and expand very fast.
 
+|LIBLZO
+|`\DEV`
+|LZO's library, another of the SDK's, for programs that use LZO data. Its licence is the GPL.
+
 |MINIZIP
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.

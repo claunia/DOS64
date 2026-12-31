@@ -3706,6 +3706,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data; minizip-ng built with it
       for its LZMA and XZ methods (D537)
 - [x] LZ4 (BSD-2-Clause), the fast compressor, without its worker threads (D538)
+- [x] LZO (GPL-2.0-or-later), all its algorithms, for the data that uses them (D539)
 - [ ] Brotli (MIT), the compressor HTTP and WOFF2 fonts use
 - [ ] libarchive (BSD-2-Clause) in the sysroot, after its backlog task takes CMake's copy off its POSIX layer, built
       with zlib, bzip2, liblzma, LZ4 and Zstandard: tar, cpio, ZIP, 7z, ISO 9660 and the rest for any program

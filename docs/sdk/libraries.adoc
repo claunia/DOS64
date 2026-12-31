@@ -156,6 +156,22 @@ On DOS64:: The whole library is there. It is built without worker threads, so th
 is ignored and the frame is compressed by the thread that asks. The functions of `<lz4file.h>` work on ISO C streams,
 which must be opened in binary mode, with `b`, and read files of any size out of order.
 
+=== liblzo2
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBLZO
+Version:: 2.10
+Licence:: GPL-2.0-or-later. A program linked with it can be distributed only on the GPL's terms, unless its developer
+has another licence from LZO's author, who sells them.
+Headers:: `<lzo/lzo1x.h>`, for LZO1X, the algorithm to choose when nothing asks for another; one for each of the
+others, from `<lzo/lzo1.h>` to `<lzo/lzo2a.h>`; and `<lzo/lzoconf.h>`, for what they share.
+Linking:: `-llzo2`; in CMake, `find_package(lzo2)` and its `lzo2::lzo2` target, which are the SDK's, as LZO has none; or
+pkg-config's `lzo2`.
+Manual:: https://www.oberhumer.com/opensource/lzo/
+On DOS64:: Every algorithm is there, with its C code: LZO has assembly only for 32-bit programs. `lzo_uint`, the type of
+sizes, has 64 bits, though `long` has 32. The library works on memory alone, and has no format for files. For data from
+outside the program use the decompressors whose names end in `_safe`, which check it; the others do not.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]

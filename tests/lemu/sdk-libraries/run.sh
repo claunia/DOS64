@@ -20,7 +20,7 @@
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
-# LIBLZ4 and MINIZIP, which needs LIBBZ2, used by programs built the same ways.
+# LIBLZ4, LIBLZO and MINIZIP, which needs LIBBZ2, used by programs built the same ways.
 #
 # Usage: tests/lemu/sdk-libraries/run.sh
 #
@@ -69,21 +69,25 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_pac
     'find_package(LibLZMA REQUIRED)' 'add_executable(lz lzmatest.c)' \
     'target_link_libraries(lz LibLZMA::LibLZMA)' \
     'find_package(lz4 REQUIRED)' 'add_executable(l4 lz4test.c)' \
-    'target_link_libraries(l4 lz4::lz4)' >"$state/$name-cmake.txt"
+    'target_link_libraries(l4 lz4::lz4)' \
+    'find_package(lzo2 REQUIRED)' 'add_executable(lo lzotest.c)' \
+    'target_link_libraries(lo lzo2::lzo2)' >"$state/$name-cmake.txt"
 printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
     'ECHO LIB-HOST > AUX' 'C:\TESTS\ZTEST > AUX' 'C:\TESTS\BZ2TEST > AUX' 'C:\TESTS\ZNGTEST > AUX' \
     'C:\TESTS\MZTEST KEEP > AUX' 'C:\TESTS\LZMATEST KEEP > AUX' 'C:\TESTS\LZ4TEST KEEP > AUX' \
+    'C:\TESTS\LZOTEST > AUX' \
     'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
-    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 MINIZIP > AUX' \
+    'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO MINIZIP > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
     'CD MZ' '..\MZ > AUX' 'CD ..' 'CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX' \
     'CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX' \
+    'CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
-    'B\L4 KEEP > AUX' \
+    'B\L4 KEEP > AUX' 'B\LO > AUX' \
     'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX' \
     'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX' \
     'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX' \
@@ -107,6 +111,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/zngtest/zngtest.c" ::/BZ/zngtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/mztest/mztest.c" ::/BZ/mztest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzmatest/lzmatest.c" ::/BZ/lzmatest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/lz4test/lz4test.c" ::/BZ/lz4test.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzotest/lzotest.c" ::/BZ/lzotest.c
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
@@ -138,10 +143,12 @@ check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
 check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
 check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
 check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
+check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
 check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 check "zlib-ng's package is installed" LIB-LIST LIB-CLANG '^ *ZLIB-NG '
 check "and liblzma's" LIB-LIST LIB-CLANG '^ *LIBLZMA '
 check "and liblz4's" LIB-LIST LIB-CLANG '^ *LIBLZ4 '
+check "and liblzo2's" LIB-LIST LIB-CLANG '^ *LIBLZO '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -150,11 +157,13 @@ check "clang links it" LIB-CLANG LIB-CMAKE '^bz2test: ok'
 check "and zlib-ng" LIB-CLANG LIB-CMAKE '^zngtest: ok'
 check "and liblzma" LIB-CLANG LIB-CMAKE '^lzmatest: ok'
 check "and liblz4" LIB-CLANG LIB-CMAKE '^lz4test: ok'
+check "and liblzo2" LIB-CLANG LIB-CMAKE '^lzotest: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-DEBUG '^bz2test: ok'
 check "and zlib-ng" LIB-CMAKE LIB-DEBUG '^zngtest: ok'
 check "and liblzma" LIB-CMAKE LIB-DEBUG '^lzmatest: ok'
 check "and liblz4" LIB-CMAKE LIB-DEBUG '^lz4test: ok'
+check "and liblzo2" LIB-CMAKE LIB-DEBUG '^lzotest: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-DEBUG '^mztest: ok'
 check "DEBUG stops in the library, at its source's line" LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
 check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
@@ -198,6 +207,7 @@ expect "and the library" has with DEV/LIB/libbz2.a
 expect "and zlib-ng" has with DEV/LIB/libz-ng.a
 expect "and liblzma" has with DEV/LIB/liblzma.a
 expect "and liblz4" has with DEV/LIB/liblz4.a
+expect "and liblzo2" has with DEV/LIB/liblzo2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
 expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
