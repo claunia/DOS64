@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's preface: what the book covers, how it is organized, and its conventions.
+
+[preface]
+== About This Book
+
+This book tells how to use Sapphire Write, the word processor of DOS64's graphical environment, Sapphire.
+It is a book of tasks: each section says what a task is for, then takes you through it in numbered steps,
+with the screens you see on the way.
+
+Sapphire Write recreates GEM Write 1.0, the word processor of the GEM desktop: its menus, its ruler, its
+page format and its document files. If you have used GEM Write, or another word processor of its time,
+much of what you see will be familiar. The last chapter lists where Sapphire Write differs from the
+original.
+
+=== How This Book Is Organized
+
+The book has two parts and an index.
+
+Part 1, Learning Sapphire Write, tells what the program is, how to install and start it, and teaches its
+window and its editing commands.
+
+Part 2, Using Sapphire Write, describes the document files, the ruler and the page format, every menu, and
+the ways the program differs from GEM Write 1.0.
+
+=== Conventions
+
+Names that you type or that the program shows, as menu commands, files and keys, are written in Courier
+with backticks: `Save as...`, `C:\APPS\WRITE\WRITE.APP`. A key is written as kbd:[Esc]. Words given
+emphasis are in italics, with _underscores_; *bold* is kept for labels.
+
+The screens are pictures of DOS64 running, taken on the program itself.

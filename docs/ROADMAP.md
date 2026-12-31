@@ -2809,26 +2809,105 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The text tool editing within already typed text, not append-only at the caret (D493)
       - [x] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight, DOS64 having
             much more memory than the original's machine; the departure recorded in the User's Guide (D492)
-- [ ] A font enumerator: `sap_font_enumerate()` lists the TrueType and OpenType fonts in Sapphire's FONTS directory,
+- [x] A font enumerator: `sap_font_enumerate()` lists the TrueType and OpenType fonts in Sapphire's FONTS directory,
       each with the family, style and file name the font gives itself, so a program offers the fonts that are
       installed (D525)
       - [x] The family and style read from a font's `name` table, host unit tested (D525)
       - [x] The host's enumerator and the SDK's binding, the marshaling and the description unit tested, and the
             SDK reference entry (D525)
-      - [ ] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
-- [ ] Pull-down menus under the host (D527, D528): a program's flush redraws an open pull-down over what it drew,
+      - [x] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
+            (WRITE's Font dialog lists them and applies a chosen one, D526)
+- [x] Pull-down menus under the host (D527, D528): a program's flush redraws an open pull-down over what it drew,
       and the program is told of a pull-down before it is drawn, so its items can be brought up to date first
       - [x] The pull-down redrawn after an intersecting flush, from every program's open menu (D527)
       - [x] SAP_EVENT_MENU_OPEN, sent before the pull-down is drawn, which the host draws at the next wait (D528)
-      - [ ] Verified in the DOS64 VM: Write's repaints leave an open menu intact, and a program's ticks show when its
+      - [x] Verified in the DOS64 VM: Write's repaints leave an open menu intact, and a program's ticks show when its
             menu opens
 - [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
       6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS
-      sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, full
-      compatibility with its binaries and the same editing algorithms as observed; its own User's Guide, as an
+      sources read (AGENTS.md), its code never translated or copied; the interface as similar as possible, reading
+      GEM Write's documents byte-compatible while its own saved format may be better, and the same editing
+      algorithms as observed; its own User's Guide, as an
       additional application in `C:\\APPS\\WRITE` with its own package (D247), and what the recreation needed
-      written down for the next ones
+      written down for the next ones. The original observed is GEM Write 1.0 (8/12/85, Lifetree Software for
+      Digital Research), which holds one document window at a time:
+      - [x] The interface: the menu bar as GEM Write 1.0 shows it — File, Edit, Search, Font, Page and
+            Options with their items, GEM Write's Desk menu (its info item and the desk accessories) being
+            Sapphire's right-aligned application menu (D418, D495) — the original's keyboard shortcuts (its
+            Alt, Shift and Ctrl codes) and the items it greys out greyed out — and the document window with
+            its full-path title, vertical scrollbar and "Page N Line M" status bar
+      - [x] The document and its .DOC files: reading GEM Write's .DOC files byte-compatible — plain ASCII
+            pre-wrapped at the display width, CR-LF line ends, the 0x14 paragraph-end symbol before each
+            paragraph's last CR-LF, the 0x00 blank character, and 0x1A padding to a multiple of 128 bytes —
+            typing, Enter inserting the paragraph-end symbol, and the cursor moving over the text without landing
+            on the attribute symbols, as the original's does
+      - [x] The text attributes: bold, italic and underline as the original's inline toggle symbols (0x12, 0x1D
+            and 0x1F) applied to a selection, dragged or marked with F5 and F6, from the Font menu or Shift+F7,
+            Shift+F10 and Shift+F9, rendered in the document, and Ctrl+F3 showing the symbols themselves as the
+            original's marker glyphs
+      - [x] The type: Sapphire's TrueType proportional fonts at variable sizes for the document text, where the
+            original is monospaced only, the display width measured per character as the original's own
+            proportional width table does — set in ARIMO.TTF at the Font menu's Size items, document-wide (D498)
+      - [x] Word wrap and reformat: the display lines pre-wrapped at the margins, Auto-Reformat on and off, F8
+            reformatting the paragraph, and the wrap point chosen at the last space before the right margin, as
+            the original's REFORM module does — at the text area's width (D499)
+      - [x] The ruler: shown above the text with the Page menu's Show Ruler and Hide Ruler, graduated in tenths
+            of an inch with a tick at every column, its ">" and "<" margin symbols dragged on the ruler line to
+            set the margins, diamond tab symbols placed and removed by clicking the ruler, and Shift+Tab setting
+            a temporary left margin at the cursor, as the original's does — at 100 DPI in pixels, margins and
+            stops in memory only until the .FMT increment (D500)
+      - [x] The .FMT format files: reading GEM Write's 384-byte companions holding the margins, tabs and page
+            format — the ruler stored as its ASCII line — with the Set Tabs & Margins dialog, a modeless panel
+            while the ruler stays live behind it, and the Page Format dialog (document mode, pagination,
+            justification, line spacing, page length, text begins and ends on, left margin)
+      - [x] Its own file format for saving (D494): a single file per document instead of the .DOC/.FMT split — logical
+            paragraphs never pre-wrapped, so the text re-wraps at any font, size or margin; explicit inline
+            attribute markers instead of invisible toggle bytes; embedded commands and pictures as structured
+            markers; margins, tabs and page format in font-independent 1/100-inch units inside the same file;
+            UTF-8 text for the TrueType path; chunked, versioned and extensible, GEM Write not needing to read it
+      - [x] Pagination: the "Page N Line M" status line, the page breaks as the original draws them, and the
+            ..page embedded command (D505)
+      - [x] The embedded commands, stored as plain text with ".." in columns 1 and 2 and interpreted at display
+            time as the original does: ..page, ..HEAD, ..FOOT and comment lines (D506)
+      - [x] Search: Find, Replace with its "Replace all?" option and F10 stop, Find Next and Replace Next, Go To
+            page and line, and the original's "Unable to Find" alert (D507, D508, D509)
+      - [x] The editing commands: Insert Line, Center Line, Delete Line, delete word and rest of line, and Move,
+            Copy and Delete of a selection with the original's click-the-destination model (D510, D511, D512)
+      - [x] Insert Text... and Insert Graphics... embedding pictures in the text as the format's picture
+            anchors and IMGS chunk entries (D513, D514, D515): pictures imported from GEM Paint and
+            Sapphire Paint — GEM Paint's .IMG files and its .GEM bitmap wrappers, whose sibling .IMG
+            carries the pixels, and Sapphire Paint's .IMG and .BMP files — so a picture made in either
+            paint program drops into a Write document. Departure from the original recorded in
+            ARCHITECTURE (D514, D515): its vector .GEM pictures (GEM Write's own GEMLOGO.GEM sample
+            among them) are refused, their rendering out of scope
+      - [x] The dialogs: Find, Replace, Go To, Set Tabs & Margins, Page Format, Set Preferences and Short Cuts,
+            the first-run personalization (the name) kept in WRITE.INF, and the about box with the original's
+            credits and its "Licensed to:" name (D502, D503, D507, D508, D509, D516, D517, D518)
+      - [x] The file commands through the item selector: New, Open, Save, Save As, Abandon and Quit, with
+            UNTITLED.SWD as the default name and .BAK backups as the original keeps them (D519)
+      - [x] Its own User's Guide, `WRITE.pdf` in `C:\APPS\WRITE` beside the program, in the style of the other
+            manuals (D521), and what the recreation needed written down for the next ones, the differences
+            chapter being that record
+      - [x] Dogfooding the format: a tutorial written in SWD itself, with similar contents and the same spirit
+            as GEM Write's included tutorial, shipping beside the program as the original's did (D522)
+      - [x] WRITE.APP's own icon, shown by MAXVIEW in its file manager and groups, and the package putting its
+            shortcut in a MAXVIEW group as PAINT's does (D520)
+      - [x] The departures recorded in the User's Guide: no printers, so Print Draft and To Output are omitted as
+            PAINT's were; the original's copy protection (serial number and disk initialization) not recreated;
+            documents kept in memory instead of spilled to disk files, DOS64 having much more memory than the
+            original's machine; F8 and Auto-Reformat with nothing to reformat, the logical paragraphs re-wrapping
+            live at the current width (D504); and Ctrl+F3's symbols mode a byte view of the UTF-8 payloads rather
+            than the original's toggle glyphs (D504), the rest recorded in the guide's differences chapter (D521)
+      - [ ] Per-character typeface, size and attributes: every character carries its own style.
+            With a selection the Font commands format the selected characters; without one they
+            set the caret's style for subsequently typed characters, never the whole document.
+            Normal resets typeface, size and all attributes. The FONT chunk keeps the defaults for
+            unmarked text
+        - [x] The versioned SWD typeface marker, unified style rewrite and styled insertion that
+              restores the following text's style, with native tests (D529)
+        - [x] Mixed-family metrics, wrapping, baseline layout and drawing, native and VM tested (D530)
+        - [x] The Font, Size and attribute selection/caret commands, menu state and document reset (D531)
 - [x] The default color theme moves to a preset of its own named ViewMAX, the current Default kept under that
       name, and a new default theme is created in its place, based on purples and pinks and easy on the eyes
 - [x] Every control panel category has a help topic of its own: the categories that today answer with "No help
@@ -3058,6 +3137,10 @@ into.
       NVIDIA card (01:00.1, codec 10DE00AF) and an AMD one (09:00.1, codec 1002AA01): "has no way to play" and "no
       display connected" for both, though monitors are connected to them (the board's codec at 09:00.6, with nothing
       connected, is the only device DOS64 found); the kernel's log is `docs/bugs/hda-no-display-klog.txt`
+- [x] WRITE's symbols mode (Ctrl+F3) kept the previous view's line breaks when toggled with a clean layout
+      cache: the cache guard compared the width and the line height but never the mode, so the byte grid
+      drew the character view's lines until the next edit; found while adding per-character sizes, whose
+      per-line metrics also depend on the mode, and fixed by comparing the mode in the guard
 - [x] Sapphire's pull-down menus leave ghost pixels when switching titles with the arrow keys, and after closing
 - [x] MAXVIEW's "Name Conflict During Copy" dialog's field overlaps its buttons
 - [x] MAXVIEW's Open Application and Open a File dialogs' field runs on behind their buttons (the field is
@@ -3108,6 +3191,38 @@ into.
       removing the other lines the reader recognizes leaves several values for one setting, and which one wins
       depends on the reader (SAPPHIRE.INI's Scale and LOADER.INI's resolution= take the last); CPANEL's writers
       remove the duplicates they recognize
+- [x] Sapphire Write's Font menu sizes are em sizes, not pixel heights: Size N loads the font at an
+      N-pixel em (the host's font_load takes the em in pixels, applied with FT_Set_Char_Size at
+      72 DPI), so the visible text is smaller than the number suggests — measured in the VM at the
+      default display scale, Size 16 gives a 12-pixel cap height and a 19-pixel line height, Size 12
+      a 9-pixel cap and a 14-pixel line. What a Size item should mean (em, cap height, line height,
+      points) needs deciding
+      Decision: the sizes stay em sizes, and the default size becomes 12, so a new document opens at
+      the size the user expects
+- [ ] Sapphire's open pull-down menus are cut by the program's own redraws: the host draws the menu
+      over the shared canvas only on menu events, never after a program's present, so any redraw the
+      program makes while a menu is open paints over it. Seen in Sapphire Write, whose cursor blink
+      timer redraws its line every 500 ms: reproduced with the document's text and cursor printed
+      over the open File menu's items. The host should redraw the open pull-down after a program's
+      present that intersects it, or give programs a menu-open query — none exists in the SDK today,
+      so the program cannot know a menu is open
+- [x] Sapphire Write repaints the whole window on every keystroke: the editing paths called
+      mark_full(), which fills the entire content with paper and redraws every visible line, so
+      typing blinks the whole page
+      Fixed: edits now mark only the damaged lines — the paragraph they re-wrap, one line beyond
+      each end, and to the bottom of the text area when the line count changes — and the blink
+      timer marks the line below the cursor too, whose page-break rule lives in the cursor
+      line's slot. Verified in the VM: typing, Enter, Backspace joins and line-count changes
+      render without ghosts, and the page-break rule survives blink cycles
+- [x] No list of the available fonts anywhere: Sapphire Write hardcodes ARIMO.TTF (the SWD FONT
+      chunk's name is not honored on load either), and Sapphire offers no way to enumerate the
+      TrueType fonts installed in C:\DOS64\SAPPHIRE\FONTS. Direction given: Sapphire itself should
+      have a TrueType font enumerator — an SDK/host API listing the installed fonts — which
+      programs such as Write's Font menu can then offer. Checked: no such API exists today —
+      the SDK, lib/sapphire and the host offer only per-file font load, free, render and measure,
+      and no outline-font concept; the enumerator remains to be added. Fixed (D526): the
+      enumerator arrived on devel and Write's Font > Font... dialog lists the installed fonts by
+      family and style and honors the FONT chunk's name on load, verified in the VM
 - [x] Sapphire's CRT gets no environment data: LLVM libc's environment manager is never initialized, so getenv()
       page-faults inside a Sapphire program (seen in CPANEL.APP, in
       `__llvm_libc_23_1_8_::internal::EnvironmentManager::get_instance()`); the CRT should receive the program's

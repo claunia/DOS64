@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's documents chapter: the file commands, the .SWD format and the
+// GEM Write import, the backups, and inserting text and graphics.
+
+[[documents]]
+== Documents and Their Files
+indexterm:[documents]
+indexterm:[file commands]
+
+This chapter tells the `File` menu's commands and the document files they work on.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Start a new document |<<documents-new>>
+|Open an existing one |<<documents-open>>
+|Save, and save under a new name |<<documents-saving>>
+|Abandon the changes made since the save |<<documents-abandon>>
+|Keep backups of the previous version |<<documents-backups>>
+|Insert another document's text, or a picture |<<documents-inserting>>
+|===
+
+[[documents-new]]
+=== New
+indexterm:[New command]
+
+`New` (kbd:[Alt+F10]) clears the document and starts an untitled one, named `UNTITLED.SWD`. When
+the current document has unsaved changes, the program asks first: *OK* throws them away and starts
+the new document, *Cancel* — the default, so kbd:[Enter] chooses it — keeps your document as it
+was.
+
+[[documents-open]]
+=== Open
+indexterm:[Open command]
+indexterm:[.DOC files]
+indexterm:[.SWD files]
+
+`Open...` asks the file through the file selector, which starts in the last directory you used and
+lists every file. Two kinds open:
+
+`.SWD`::
+Sapphire Write's own documents. The whole document — text, type attributes, ruler, page format and
+pictures — is one file.
+
+`.DOC`::
+GEM Write's documents, imported: the text and its attributes are read in, with the `.FMT` companion
+file beside them carrying the page format and the ruler. The imported document keeps the `.DOC`
+name until you save it, and saving writes it as `.SWD` — GEM Write's format is read only.
+
+Opening a document when the current one has unsaved changes asks first, as `New` does.
+
+[[documents-saving]]
+=== Save and Save As
+indexterm:[Save command]
+indexterm:[Save As command]
+indexterm:[UNTITLED.SWD]
+
+`Save` (kbd:[F2]) writes the document to its file. An untitled document, or one opened from GEM
+Write's `.DOC`, asks the name first through the save selector, which offers the `.SWD` pattern; a
+document already saved as `.SWD` writes to its own file directly, with no dialog.
+
+`Save as...` always asks the name. The document _takes_ the new name: the title bar, the file and
+the next `Save` all follow it. When the name you give belongs to an existing file, an alert asks
+before destroying it — *Cancel* is the default.
+
+[[documents-abandon]]
+=== Abandon
+indexterm:[Abandon command]
+
+`Abandon` throws away every change made since the last save and brings the saved version back —
+the document as it was when you last saved it. A document never saved returns to an empty untitled
+one. When there are changes to lose, the program asks first, as `New` does; when there are none,
+`Abandon` does nothing.
+
+[[documents-backups]]
+=== Backups: the .BAK Files
+indexterm:[.BAK files]
+indexterm:[Create *.BAK files]
+
+When `Create *.BAK files` is on — it is on by default, and `Set Preferences...` in the `Options`
+menu flips it — saving over an existing file first renames the old file to its `.BAK` name: the
+extension replaced by `.BAK`, a name without one gaining it. `REPORT.SWD`'s previous version
+becomes `REPORT.BAK`, and the next save replaces that backup. The backup keeps the old file's
+content and its time.
+
+[[documents-inserting]]
+=== Inserting Text and Graphics
+indexterm:[Insert Text command]
+indexterm:[Insert Graphics command]
+indexterm:[pictures]
+
+`Insert Text...` (kbd:[Alt+F2]) asks a document file and splices its whole text in at the cursor,
+paragraphs and attributes with it.
+
+`Insert Graphics...` asks a picture file and anchors it in the text at the cursor, as a marker that
+holds the picture's place in the paragraph. The pictures come from the paint programs: Sapphire
+Paint's and GEM Paint's `.IMG` files, Sapphire Paint's `.BMP` files, and GEM Paint's `.GEM` bitmap
+wrappers, whose sibling `.IMG` carries the pixels.
+
+`Turn Graphics Off` in the `Page` menu hides the pictures, leaving their anchors as placeholders,
+so a document with many pictures scrolls and draws quickly; `Turn Graphics On` brings them back.
+The item's text names the state you would switch to.

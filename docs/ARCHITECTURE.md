@@ -14885,3 +14885,709 @@ value, as the others do. The event's documentation is in menus.adoc and structur
 
 Neither change is yet verified in the DOS64 VM: the repaint needs a program's document redrawn under an open menu, and
 the announcement needs a program that updates its items on it.
+
+### D494: Sapphire Write saves its own document format, a single chunked .SWD file
+
+2026-12-29. Sapphire Write saves its own format instead of GEM Write's .DOC/.FMT split, which the
+recreation reads but does not write — the user's call: read compatibility only, GEM Write not needing
+to read our documents. The design, made before any code: one file per document, a chunked stream after
+an 8-byte header (magic "SWD\x1A", version u16 = 1, flags u16), each chunk a 4-byte ASCII tag, a u32
+little-endian length and its payload, unknown tags skipped so later versions extend without breaking
+older readers. The chunks: INFO (title, author, created and modified as DOS datetimes, generator),
+PAGE (the Page Format dialog's fields: document mode, pagination, justification, line spacing, page
+length, text begins and ends on, print left margin), RULR (left and right margins and the tab stops in
+1/100-inch units, font-independent so the ruler maps directly), FONT (default font name and em size in
+pixels), TEXT (the document as logical paragraphs, each a u16 length and its payload, never pre-wrapped
+so the text re-wraps at any font, size or margin through the font's own measuring), and IMGS (embedded
+pictures with format tags). Inside TEXT payloads, inline markers replace GEM Write's invisible toggle
+bytes: 01 <b> sets an attribute explicitly (bit7 on/off, bits 0-6 the attribute: bold, italic,
+underline), 02 <b> an embedded command (page break, header, footer, comment), 03 <id> a picture anchor,
+09 a tab; the payload's end is the paragraph end. Text is UTF-8, native to Sapphire's TrueType path.
+The importer maps GEM Write's files onto it: pre-wrapped lines joined into logical paragraphs at the
+0x14 paragraph-end markers, toggle bytes tracked and emitted as explicit markers, 0x00 as U+00A0
+no-break space, ".." command lines as command markers, .FMT columns converted to 1/100 inch
+((column - 1) * 10) and its ASCII ruler parsed for tabs, CP437 mapped to UTF-8. The roadmap item
+carries the increment plan and references this decision; no code yet.
+
+### D495: Sapphire Write recreates GEM Write 1.0's interface increment by increment, starting with the menu bar and the document window
+
+2026-12-29. Sapphire Write begins in apps/write, after Sapphire Paint's pattern: a Sapphire .APP in
+\\APPS\\WRITE with its own package (D247), every user-visible text in write.srs's STRINGTABLE 1, and the
+menu bar built in code from the string table. The first increment is the interface only, observed from
+GEM Write 1.0 running in the MS-DOS 6.22 VM: the File, Edit, Search, Font, Page and Options titles with
+the original's items, its keyboard shortcuts as the BIOS key words lib/kbd gives (Shift+F1 5400h,
+Ctrl+F1 5E00h, Alt+F1 6800h, so the original's Alt, Shift and Ctrl codes map directly), and the items
+it greys out greyed out (Move, Copy, Delete and the Font menu without a selection, Find Next and
+Replace Next before the first search). GEM Write's Desk menu, which holds its info item and the desk
+accessories, is Sapphire's application menu: the host right-aligns it and puts the accessories inside
+it (D418). The Page menu's toggle items name the opposite of the current state and swap their texts
+when picked, as the original's do. Print Draft and To Output are omitted, DOS64 having no printers, one
+of the departures the roadmap records. The one document window is titled with the document's full path,
+keeps its vertical scroll bar shown even when the text fits (a scroll of one line at least, the host
+hiding the bar only for a scroll of nothing), and draws its "Page N Line M" status line itself as a
+strip at the bottom of the content, not through the host's information line, which sits under the title
+bar. The document, its text and the commands follow in the increments the roadmap item lists.
+
+### D496: Sapphire Write's document is GEM Write's .DOC bytes in memory, and the cursor moves over clusters
+
+2026-12-29. The second increment, apps/write/doc.c: the document is the .DOC file's byte stream held
+byte for byte, as the original's master buffer was verified to be. Reading cuts at the first 0x1A (the
+padding to a multiple of 128 bytes); writing it back comes with the file commands. Display lines are
+the bytes between CR-LF breaks (a lone CR or LF also breaks, defensively); bytes 0x01-0x1F are
+zero-width and take no cell, 0x00 is the blank character and takes one, and everything else is a
+printable cell drawn through a CP437-to-UTF-8 mapping on Sapphire's text path. The cursor rests at
+cluster boundaries — a cluster is a zero-width run plus its cell byte — and at line ends, so it never
+lands on an attribute symbol, as the original's backward-scanning cursor does; Left and Right cross
+line ends, Up and Down keep the cell column clamped to the target line. Enter inserts the 0x14
+paragraph-end symbol with its CR-LF; at a line's end the cursor first steps back over a trailing
+zero-width run, so Enter at a paragraph's end opens a new empty paragraph below instead of doubling
+the marker. Backspace at a line's start joins the lines dropping the previous line's 0x14 with the
+break, and elsewhere deletes the previous cluster; Delete mirrors it forward. These editing semantics
+are this increment's own choice where the observation did not record the original's, to be refined
+when the editing commands increment is observed. File > Open is wired early through the host's file
+selector (pattern *.DOC, starting in C:\\DOCUMENT) so the reading can be tried; the whole file-command
+set comes with its own increment. The display is monospaced over the default font's measured cell, as
+the original's is over its own font's; the proportional TrueType type comes with its own increment.
+The status line's line number follows the cursor.
+
+### D497: Sapphire Write's attributes follow the original's tutorial semantics, and its state resets at each paragraph end
+
+2026-12-29. The third increment. The semantics come from the original's own tutorial file
+(TUTOR3.DOC, read as data): attributes combine (bold then italic leaves both), choosing an attribute
+the selection uniformly has REMOVES it (bold+underlined text, choose Underline, only the underline
+goes), Normal strips every attribute, the Font menu's commands are dim without a selection, and the
+selection survives the command. The attribute state is the toggle bytes' running XOR and RESETS at
+each 0x14 paragraph-end symbol while persisting across bare line breaks — proven from the original's
+own files, which leave headings' attributes unclosed at their paragraph ends (35 of 116 in TUTOR1)
+yet render sanely, which only the reset explains. Applying an attribute rewrites the selection by
+dropping the checked bits' interior toggles and emitting new ones only at the transitions, absorbing
+checked toggles sitting at the selection's end and reproducing their effect in the emitted restores,
+so applying and removing round-trips to the exact original bytes instead of accumulating cancelling
+pairs. The selection: dragged with the mouse, marked with F5 (begin, live) and F6 (fix, including
+the character at the end cursor, as the original's does), begun or ended with Shift+Click, whole
+lines from the far-left column, de-selected by a plain click or Escape — the original's F10 belongs
+to the host's application menu (D418), a recorded departure. Typing de-selects first (the
+observation did not record the original's choice). Rendering uses sap_draw_text_ex's effects (bold,
+italic, underlined) per cell; Ctrl+F3 shows the symbols as marker glyphs on a 1:1 byte grid with
+selection disabled and the original's status note — the bowties (asymmetric on, symmetric off) and
+the down-triangle follow the original's captures, the italic arrow and the pilcrow are
+approximations at this cell size.
+
+### D498: Sapphire Write sets its document text in a TrueType proportional font at a chosen size
+
+2026-12-30. The type increment, a recorded departure from the original, which is monospaced only
+(its own proportional width table and mode flag never surface in its interface). The document text
+renders in ARIMO.TTF from C:\\DOS64\\SAPPHIRE\\FONTS at a document-wide size chosen from the Font
+menu's Size items (10, 12, 14, 16, 20 and 24 pixels, 16 at first, the active one ticked), the size
+not yet persisted — WRITE.INF comes with the dialogs increment. The display width is measured per
+character, each byte's own glyph advance summed, as the original's proportional width table does:
+doc.c takes the advances through a callback and its column functions sum them, the cell-count model
+kept as the fallback the native tests rely on, so the cursor, the selection and the click mapping
+work in pixels. The .DOC display lines stay pre-wrapped as the file holds them — they overflow or
+underfill the window at other sizes until the word-wrap increment re-wraps them. Bold, italic and
+underline keep their synthetic sap_draw_text_ex effects rather than separate faces.
+
+### D499: Sapphire Write wraps at the text area's width, as the original's REFORM module does
+
+2026-12-30. The word-wrap increment, with the wrap semantics verified against GEM Write 1.0 running
+in the MS-DOS VM (text typed, saved, and its bytes read back). The original wraps at its right
+margin — 70 columns in its own tutorials — and Sapphire Write wraps at the text area's width in
+pixels, evaluated at each wrap, since its proportional font at variable sizes gives columns no fixed
+width; the ruler increment will pin explicit margins. Typing at the margin splits the line at the
+last space before the width, the wrap point's space consumed by the break, and hard-breaks at the
+width when no space fits — both confirmed from the original's saved bytes. F8 reformats the
+paragraph at the cursor: lines are joined, each break restored to the space the wrap consumed (which
+makes reformatting idempotent, also confirmed), and re-split greedily; hard-broken words survive
+because the restored space lands at the margin and is re-consumed. The original wraps while typing
+even with Auto-Reformat off, and deletes never re-wrap on their own; what the Auto-Reformat toggle
+changes exactly was not fully observed, so Sapphire Write gives it the natural meaning: on, a typed
+char reformats the whole paragraph; off, typing only splits the current line, with F8 the manual
+reformat either way.
+
+### D500: Sapphire Write's ruler is graduated at 100 DPI, with dragged margins and clicked tab stops
+
+2026-12-30. The ruler increment. The band above the text is graduated in tenths of an inch at 100
+DPI — a tick every 10 pixels, a taller mark every half inch, a digit every inch — so one pixel is
+exactly one 1/100-inch unit, the own format's unit (D494), and the graduation is font-independent
+(the original's ruler is graduated in its 8-pixel screen columns at 80 DPI). The margin marks ">"
+and "<" are dragged on the symbols row to set the left and right margins in pixels; the text
+indents by the left margin and wraps between the margins, and as the original's tutorial documents
+a margin change does not re-wrap by itself — F8 reformats. Tab stops show as diamonds on the
+symbols row, every inch by default as the original's every ten columns, clicked to add (snapped to
+the tenth-inch graduation) or removed (within 8 pixels of a stop); Tab inserts spaces up to the
+next stop, the .DOC format having no tab character; Shift+Tab sets a temporary left margin at the
+cursor, as the original's does. Margins and tab stops live in memory only until the .FMT increment
+stores them.
+stores them per document, as the original's companion files do; until then, opening or creating a
+document resets the whole ruler state to the new-document defaults — the ruler hidden, no margins,
+a tab stop every inch.
+
+### D501: GEM Write's .FMT companion, reverse-engineered and read on Open
+
+2026-12-30. The .FMT increment, first part. GEM Write keeps each document's format in a 384-byte
+companion of the same name, mapped here from the original's own files (WRITE.FMT, the template;
+TUTOR1.FMT, the tutorial's) and from controlled saves in the MS-DOS VM — every Page Format field
+set to a distinct value, each checkbox toggled alone, the ruler's margin marks dragged — diffing
+the companion after each save. The header at 0x00-0x22 carries the page format: 0x01 the page
+length, 0x03 the line spacing 0-based, 0x07 the printing left margin, 0x0E pagination, 0x13 the
+first text line, 0x14 the last, 0x1B justification, 0x1D document mode inverted, 0x22 the 0xFA
+marker; the two bytes at 0x11C are a per-document id nothing in the format depends on. The ruler
+lives at 0x23-0x11B as an ASCII line, one byte per column — column c at offset 0x22 + c, ten
+columns to the inch — '-' an empty cell, '+' a tab stop, '\\' the left margin, '/' the right one
+('*' instead while document mode is off): the screen margins exist nowhere else, which the
+margin-drag experiment proved. A document without a companion falls back to the WRITE.FMT
+template, as the original does with the tutorial's TUTOR2 and TUTOR3. Sapphire Write reads the
+companion on Open (apps/write/fmt.c): the marks become the margins and tab stops — a column is a
+tenth of an inch, the ruler's own graduation, so ten pixels at 100 DPI — and the header's fields
+the document's page format, whose pagination flag the status line already respects, showing the
+line alone with pagination off as the original does. New and companion-less documents start from
+the template's content, its tab pattern included (columns 5, 15, ... 65 and 81, 91, ... 241, the
+stop at column 75 missing as the original's file has it). The Set Tabs & Margins panel and the
+Page Format dialog come with the next parts of the increment.
+
+### D502: Sapphire Write's Set Tabs & Margins panel is a second window of its own
+
+2026-12-30. The .FMT increment, second part. The original's Set Tabs & Margins dialog (F9) is
+modeless — the ruler shows while it is open and stays live behind it, its margin marks dragged and
+its tab stops clicked on the document window — and the SDK has no modeless dialog API
+(sap_dialog_run is modal only), so the panel is a second sap_window of the app's own, drawn and
+hit-tested in main.c: the original's two instruction lines and its OK and Cancel buttons, the
+project's right-aligned 72x22 pair with a focus frame under the pointer. The host draws on one
+screen surface clipped to each window's content area, so the document's own redraws (the cursor's
+blink among them) paint over the panel where they overlap: the panel is redrawn after every
+document draw and on the host's redraw events, and re-tops itself when the document window is
+raised. The frame opens below the ruler band — the band's bottom is the text area's top — so the
+whole band stays clickable, and closing the panel (OK, Cancel, Escape, Enter or the frame's close
+box) gives the ruler its earlier visibility back, as the original's dialog did. Both buttons close
+the panel: the edits are made live on the ruler, as the original's tutorial documents, so there is
+nothing to confirm or revert.
+
+### D503: Sapphire Write's Page Format dialog edits the .FMT page format
+
+2026-12-30. The .FMT increment, third part. GEM Write's Page Format dialog (Ctrl+F1, Page >
+Format...) offers document mode, pagination and justification as On/Off radio pairs, the line
+spacing as 1/2/3, and the page length, the first and last text lines and the printing left margin
+as fields — the same fields the .FMT header carries (D501) — so it is a DIALOG resource
+(write.srs's DIALOG 100) run with the SDK's modal sap_dialog_run, after PAINT's New Picture
+dialog: the objects static, the fields collected positionally in resource order and attached to
+sap_fields whose maximum length comes from the resource, the radios found by their values (101-109)
+and prefilled by setting SAP_OBJ_STATE_CHECKED, which the host's radio groups keep exclusive. OK
+reads the fields back — each must hold a number from 0 to 255, a byte in the .FMT header; anything
+else is reported with an alert and asked again, the dialog rebuilt on every pass — and applies them
+to the document's page format, whose pagination flag the status line shows at once, the line alone
+with pagination off as the original does. Cancel and Escape leave the format untouched. The values
+live in memory only until the own-format increment saves them inside the document file (D494).
+
+### D504: Sapphire Write's document is the .SWD format natively in memory
+
+2026-12-30. The own-format increment, redirected mid-way: the first implementation kept GEM
+Write's .DOC bytes in memory with a converter around them, and the user redirected it — the .SWD
+model (D494) is the in-memory document, and .DOC/.FMT are import only, converted into the model at
+Open. The document is one buffer of NUL-separated paragraph payloads, each byte-identical to its
+.SWD TEXT entry: UTF-8 text with inline markers — 01 <b> setting an attribute explicitly (bit7
+on/off, bits 0-6 the attribute: bold, italic, underline) instead of the invisible toggle bytes,
+09 a tab character, 02 an embedded command and 03 a picture anchor (both defined, written by their
+own increments). Saving serializes the model as it is and loading reads it in as it is, no
+conversion in either direction; the importer (import.c) does the only conversion, at Open: the
+pre-wrapped display lines joined into logical paragraphs at the 0x14 paragraph-end markers (each
+interior break restored to the space the wrap consumed, as the original's REFORM module joins),
+the toggle bytes tracked and emitted as explicit markers with the state starting at zero at each
+paragraph, the blank character 0x00 as U+00A0 no-break space, CP437 mapped to UTF-8, and the ".."
+command lines kept as plain text, as the roadmap has them stored. The display lines are computed
+by the layout at the current width (doc.c's wt_doc_layout), wrapping at the last space before it
+with the wrap point's space consumed by the break, as the original's REFORM module splits, and
+re-wrapping live at any font, size or margin — the document's bytes never change on a wrap, which
+is the point of storing logical paragraphs. The cursor rests at cluster boundaries (a marker run
+plus its UTF-8 character) and at the NUL paragraph separators; Enter inserts a NUL to split a
+paragraph, Backspace at a paragraph's start drops it to join. The attribute commands rewrite the
+selection's markers — the checked bits' interior markers dropped, only the transitions emitted,
+the state governing the first character after the selection restored — so applying and removing an
+attribute round-trips instead of accumulating marker pairs. The INFO datetimes come from the clock
+through libdos64's dos64_get_time, packed as DOS datetimes, the creation one preserved across
+saves. Recorded departures: F8 and Auto-Reformat have nothing to reformat, the logical paragraphs
+re-wrapping live (the items stay for the interface's fidelity), and Ctrl+F3's symbols mode is a
+byte view of the UTF-8 payloads — the markers as glyphs, the high bytes as blocks — rather than
+the .DOC toggle glyphs. Verified natively (the three tutorials imported, saved and reloaded with
+the buffer byte-identical and the attribute states agreeing; editing, attribute and info
+round-trips; a paragraph past 64KB refused) and in the DOS64 VM (typing with live wrap, Enter and
+Backspace splitting and joining paragraphs, TUTOR1.DOC imported with its bold heading rendering,
+saved as TUTOR1.SWD and reloaded identically, the Page Format dialog showing the .FMT companion's
+values persisted through the .SWD, Bold applied to a keyboard selection, the F9 panel and the
+ruler with the imported tab stops).
+
+### D505: Sapphire Write paginates as the original does — the Page N Line M status line, the page break rules, ..page
+
+2026-12-30. The pagination increment, with the original's rules observed in the MS-DOS VM running GEM Write and
+confirmed by its own tutorial (TUTOR3.DOC, which documents the Format dialog, pagination and ..page). The status
+line, pixel-measured from the original's screenshots: "Page " plus the page number left-aligned in a five-character
+field plus "Line " plus the line within the page — "Page 3    Line 2" — and with pagination off the ten-character
+page field goes blank and the line is counted from the document's start, keeping its column. A page holds
+ceil((ends on - begins on + 1) / line spacing) display lines — 55 at the defaults (begins 6, ends 60, spacing 1),
+28 at spacing 2, both keyboard-walked in the original — and the line spacing multiplies the display pitch, double
+spacing at 2 in both document modes. The break is drawn as a one-pixel hairline across the whole text width
+immediately below the previous line's glyphs, the gap before the new page's first line grown to a line height plus
+eight pixels when the line spacing leaves no room (at spacing 2 the rule fits in the blank row and adds nothing).
+A paragraph starting with ".." in columns 1 and 2 is a command line: displayed as the text it is but not counted in
+the page length, as the tutorial states, and "..page" forces the next line onto a new page with the rule drawn
+directly below it. The cache lives in the document next to the layout's (doc.c's wt_doc_paginate, rebuilt whenever
+the layout or the page format changes); main.c draws the variable line slots, the rules and the status from it and
+maps the mouse through it. Not implemented, observed in the original: the status while the cursor rests on a ".."
+line showed the page's capacity rather than the row; Document mode showed no screen effect in the observations; the
+pagination-off count includes the ".." lines. Verified natively (capacity, breaks and y offsets at spacing 1 and 2,
+pagination off, a ".." comment not counted, the empty document) and in the DOS64 VM (TUTOR1.DOC crossed to Page 2
+Line 6 after 61 lines at capacity 55 with the rule drawn; a typed ..page drew the rule below it and put the next
+line on Page 2 Line 2; pagination off removed the rule and showed the indented "Line 5"; spacing 2 double-spaced
+the display with the rule in the blank row). The mouse's click-to-line mapping through the variable slots is not
+verified in the VM — its mouse is unreliable — only reviewed.
+
+### D506: Sapphire Write's embedded commands as the original interprets them at display time — the command lines, the case-insensitive ..page, the status line on them, and their exemption from wrapping
+
+2026-12-30. The embedded-commands increment, with the original's behavior observed in the MS-DOS VM running GEM Write and confirmed by its own tutorial (TUTOR3.DOC, whose embedded-commands section calls them commands to the printer). A paragraph beginning with ".." in columns 1 and 2 is a command line: kept as the plain text it is, displayed literally, never word-wrapped — a long one stays on a single row clipped at the text area's edge, where a normal paragraph wraps — and not counted, neither in the page length nor in the status line's line number, which counts only the page's other display rows (D505 had counted every row; doc.c's is_command_para and the layout's exemption, wt_doc_paginate's counted positions). The "..page" command is the command line whose next four characters are "page" case-insensitively and as a prefix — "..PAGE" and "..Page" command the break, "..pages" still does, "..p" and ".. page" do not (doc.c's pagecmd_at) — forcing the following line onto a new page with the rule drawn directly below the command. The status line on a command line shows the page alone with the line field blank, and on a "..page" command the page the command ends with the page's capacity as the line number, "Page 1   Line 55" at the defaults, both observed in the original and replicated (main.c's draw_status prints the new "Page %d" string, WT_STR_STATUS_PAGE, when the pagination cache's line number is 0, and the cache stores the capacity on a ..page command). With pagination off nothing changes: the absolute count includes the command lines, as D505 recorded. ..HEAD and ..FOOT have no display-time effect beyond being command lines — the tutorial defers their syntax to the User's Guide's section 5, which the install disk does not carry, and their rendering (headers and footers on every printed page, the page number included automatically) belongs to a future printing increment, the original interpreting them in Print Draft and the OUTPUT program, not on screen. Verified natively (the case variants, the prefix match, the counted positions skipping command lines, the capacity on a ..page command, the blank on the other command lines, the wrap exemption at a narrow width) and in the DOS64 VM (a typed "..PAGE" drew the rule below it; the status walked "Page 1 Line 1" on the first line, "Page 1 Line 55" on the "..PAGE" line, "Page 2 Line 1" after the break, "Page 2" alone on a "..note" line and "Page 2 Line 2" on the line after it; a 200-character command line stayed on one clipped row while a 200-character normal line wrapped).
+
+### D507: Sapphire Write's Find and Find Next as the original behaves — the inclusive dialog search, the exclusive Find Next, the wrap, the selection and the "Text not found." alert
+
+2026-12-30. The first part of the search increment, with the original's behavior observed in the MS-DOS VM running GEM Write. The Find dialog (Search > Find..., write.srs's DIALOG 101) holds the term field — empty on each open, as the original's is — with OK and Cancel, Enter taking OK; the search runs forward from the cursor, case-sensitively, wrapping at the document's end and stopping after the whole circle, and the dialog's search is inclusive of the cursor while Find Next (F7) is exclusive, so a match beginning exactly at the cursor is found once by the dialog and then skipped by Find Next, both proven in the original (doc.c's wt_doc_find takes the inclusive flag; the term is the field's ASCII bytes, which are the UTF-8 the document holds for them, and a match never spans a paragraph's NUL separator). A found match is left as the original leaves it: the text selected — doc.c's new wt_doc_sel_set fixes the selection over the match with the cursor at its start, snapped to a cluster boundary — and the view scrolled to it (main.c's do_find, through the existing cursor_moved). No match in the whole circle answers with the original's "Text not found." alert (WT_STR_NOT_FOUND, shown with the host's note icon; the original's own alert carries none). Find Next stays greyed until a term exists (main.c's sync_menu_states), and F7 with no term remembered opens the Find dialog instead, as the original does; the term is remembered from the dialog's OK whether the search found anything or not. Verified natively (the inclusive and exclusive starts, the wrap from the last match and from the document's end, case-sensitivity, no match across a paragraph's NUL, the empty document, the fixed selection with the cursor at the match's start) and in the DOS64 VM (F7 with no term opened the dialog; "foo" and Enter found the first match from the document's end through the wrap, the match drawn inverted with the status on its line; F7 walked the matches skipping the at-cursor one and wrapped back to the first; with no match left the alert appeared). Assumptions recorded: OK with an empty field closes the dialog without searching; a full-circle exclusive search re-finds a match standing exactly at the cursor when it is the only one; search is inert while the attribute symbols show, selection being disabled there.
+
+### D508: Sapphire Write's Replace dialog, Replace Next and Replace All as the original behaves — the find-only OK, the whole-document replace all and its stop key
+
+2026-12-30. The second part of the search increment, with the original's behavior observed in the MS-DOS VM running GEM Write. The Replace dialog (Search > Replace..., write.srs's DIALOG 102) holds the Find and Replace with fields — both empty on each open, as the original's are — the Replace all? Yes/No buttons with No chosen, the stop hint, and OK and Cancel; the original's Enter does not choose this dialog's OK, so ours carries no DEFAULT flag either and Tab reaches it (the host's focus cycle walks every selectable control in resource order, radios included, and Space checks a focused radio). OK with No finds and selects the next match only, inclusive of the cursor, the document unchanged; OK with Yes replaces every match in the whole document — the original replaced the matches before the cursor too, proven with the cursor at the document's end — each match replaced and the search continued past the replacement until none remains anywhere, the dialog closing with no final alert (main.c's do_replace_all over doc.c's new wt_doc_replace, which swaps a byte range for the replacement and leaves the cursor past it). Replace Next (Alt+F7) replaces the next match from the cursor, inclusive of it — the original replaced the match standing exactly at the cursor — leaving the cursor past the replacement, and answers with the "Text not found." alert when none remains; it stays greyed until a pair exists (main.c's sync_menu_states), and Alt+F7 with no pair remembered opens the Replace dialog, symmetric with the observed F7 behavior — the original's key while the item is greyed was not observed, an assumption recorded. The original's stop key is F10, which our host keeps for the application menu (D418), so Escape stops a Replace All here and the dialog's hint reads "( Press Esc to stop )" instead of the original's "( Press F10 to stop )" — a recorded departure; the queue is pumped between steps so the key arrives mid-loop, anything else waiting for the loop to end as in the original's modal loop, and a replacement containing the term would otherwise go on for ever. The pair is remembered from the dialog's OK, which also remembers the Find term for Find Next — the original's sharing of the term between Find and Replace was not observed, an assumption recorded. Verified natively (the range replace shorter, longer and empty, the paragraph separators intact, the replace-all loop from a mid-document cursor and from the document's end replacing every match and terminating) and in the DOS64 VM (Alt+F7 with no pair opened the dialog with both fields empty and No chosen; OK with No selected the first match through the wrap, the document unchanged; Alt+F7 replaced the at-cursor match and walked the rest one by one, then answered with the alert; OK with Yes replaced all three matches including the two before the cursor, the dialog closing with no alert). The Escape stop itself was not timed in either VM — the loop finishes too fast with a handful of matches — and remains verified by code review only.
+
+### D509: Sapphire Write's Go To dialog as the original behaves — one field enabled per pagination mode, the page jump and the absolute line jump
+
+2026-12-30. The last part of the search increment, with the original's behavior observed in the MS-DOS VM running GEM Write, completing the roadmap's search item. The Go To dialog (Search > Go To..., Ctrl+F7, write.srs's DIALOG 103) holds the Go To Page and Go To Line fields — both empty on each open, as the original's are — with OK and Cancel, Enter taking OK as the original's does. Exactly one field is enabled, matching the pagination mode as the original greys the other: the Page field when pagination is on, the Line field when it is off; main.c's ask_goto marks the other field and its label DISABLED before running the dialog, which also keeps the field out of the host's focus cycle, so the enabled one takes the initial focus; the host draws the disabled label and field greyed (dimmed, dotted), matching the original's greyed row, as seen in the DOS64 VM. Go To Page lands on the first counted line of the chosen page — the original's status showed "Page N Line 1" there, proven for pages 2 and 3 across ..page breaks — or the last page's when the number is past the end (main.c's do_goto over the pagination cache's pg_page/pg_line, a page opening with command lines starting at its first counted row); Go To Line, with pagination off, lands on the absolute display line, counting every row including the command lines as the status line does, clamped to the last. The cursor lands at the line's start through wt_doc_click, any selection cleared, and the view scrolls to it. Assumptions recorded: a number past the end clamps instead of alerting (the original's behavior there was not observed), a field holding no number closes the dialog without jumping, and Go To is allowed while the attribute symbols show (it moves the cursor and selects nothing). Verified in the DOS64 VM (Ctrl+F7 opened the dialog with the Page field focused and the Line field disabled; "2" and Enter landed on page 2's first line with the status "Page 2 Line 1", "3" on page 3's, and a number past the end clamped to the last page; with pagination turned off in the Page Format dialog, the Line field took the focus and "4" landed on the absolute fourth display row with the pagination-off status "Line 4").
+
+### D510: Sapphire Write's Insert Line and Center Line, mapped onto the logical-paragraph model
+
+2026-12-30. The first part of the roadmap's editing-commands item, with the original's behavior observed in the MS-DOS VM running GEM Write at the byte level (documents saved and read back) and in its own tutorials TUTOR1-3.DOC, which are the manual. Insert Line (Edit menu, Alt+F3) inserts a blank line at the cursor's line — proven at the byte level: an empty display line joined to the following line's paragraph by a bare CR-LF, the cursor moving onto it at its column. Center Line (Alt+F9) strips the line's leading spaces and puts in literal ones centering it between the margins — proven counts with the default margins: 34 spaces for a 1-2 character line, 33 for 3-4, 29 for 11, fitting S = floor((W - len)/2) + L with W/2 + L = 35 — and steps the cursor down one line; re-centering recomputes from scratch rather than adding. The model mapping, since Sapphire Write's paragraphs are logical and never pre-wrapped (D494) and hold no hard display breaks: the blank line is a new empty paragraph (doc.c's wt_doc_insert_line — one NUL at the line's start on the paragraph's first line, two mid-paragraph), and centering (wt_doc_center_line) strips and inserts literal spaces in the text, the caller counting them from the line's measured width against the wrap width in the space's own advance. Departures recorded: the cursor lands at the blank line's start instead of keeping its column on the still-empty line (a byte-offset cursor cannot rest past a line's end), and centering a wrapped non-first display line re-flows its spaces at the next layout where the original's stored display lines keep still. Verified natively (test_line) and building; the DOS64 VM verification comes with the item's last part.
+
+### D511: Sapphire Write's Delete Line, delete word and delete rest of line
+
+2026-12-30. The second part of the editing-commands item, observed in the MS-DOS VM at the byte level as D510 was. Delete Line (Edit menu, Ctrl+F4) removes the cursor's whole display line with its break — proven: a mid-paragraph line goes with its CR-LF, a paragraph-final line with its paragraph mark and CR-LF (the paragraphs merging over the remaining hard break), the only line with the whole paragraph; the cursor stays on the line number. Delete word (F4, in the original's Short Cuts list) deletes from the cursor through the end of the current word — the next one on a space — plus one trailing space, proven at four cursor positions on "aaa bbb ccc" (col 0 -> "bbb ccc", col 4 -> "aaa ccc", col 5 -> "aaa bccc", col 3 -> "aaaccc"). Delete rest of line (Alt+F4) deletes from the cursor through the line's end, the paragraph mark included on a paragraph-final line, the CR-LF kept; at the line's start the whole line goes with its break. The model mapping (doc.c's wt_doc_delete_line, wt_doc_delete_word, wt_doc_delete_rest_of_line): a mid-paragraph display line goes with the wrap space after it, a paragraph-final line with the wrap space before it, the only line with the whole paragraph; delete word scans bytes (UTF-8 continuations and markers never read as a space or a NUL) and never crosses the paragraph end; delete rest of line removes [cursor, line end) and at the line's start is Delete Line. Departure recorded: where the original merges paragraphs over a hard break this model does not have (a deleted paragraph mark), the paragraphs stay separate — the visual match, since merging would re-flow the joined text at the next layout. F4 and Shift+F4 are handled as raw keys in main.c (they are not menu items; Shift+F4 replaces the original's Alt+F4, which cannot reach the application — see D512), clearing any selection first as the typing keys do. Verified natively (test_del) and building; the DOS64 VM verification comes with the item's last part.
+
+### D512: Sapphire Write's Move, Copy and Delete of a selection, with the original's click-the-destination model
+
+2026-12-30. The last part of the roadmap's editing-commands item, with the original's behavior observed in its tutorial TUTOR2.DOC, which is the manual. Move (Edit menu, Alt+F5) and Copy (Alt+F6) hold the selected bytes and turn the pointer into an I-beam — the tutorial's "the pointer turns into an I-beam", moved to the destination and clicked ("Press the mouse button, make any final adjustment of position that you want, and then release the button") — Move also removing the selection from its original place; Delete (Alt+F8) removes the selected block at once, no destination click. The implementation (main.c): the held bytes live in place_bytes/place_len with the source range in place_src_start/place_src_end; the pointer is the application's own I-beam through sap_pointer_custom (the standardized shapes have no I-beam), the status line carrying the hint "Move: click the destination" / "Copy: click the destination" where the original's pointer alone says it; a plain click in the text moves the cursor to the clicked cell (wt_doc_click) and places the bytes there (place_at_cursor) — for a Move the source range goes first and the target adjusts past it, a target inside the source clamping to its start, an assumption the original's behavior there unobserved; Escape leaves the placing state cancelling only, any other key cancelling and then answering as usual; Delete removes the selection at once. Recorded departure: the host's window controls (D402) intercept Alt+F4 and Alt+F5 before the application sees them (host.c, the window manager's), so Move answers only from the Edit menu and D511's delete rest of line (Alt+F4), which has no menu item in the original, has no key while the conflict stands. Verified in the DOS64 VM: Copy (Alt+F6) placed the held bytes at the click ("ggg" -> "gggeee"), Move through the Edit menu moved them with the source removed and the cursor after the inserted bytes ("ggg" from line 2 to the end of line 1), Delete (Alt+F8) removed the block at once, Escape cancelled cleanly with the arrow back, the I-beam and the hint shown while pending; D510's and D511's keys (Alt+F3, Alt+F9, Ctrl+F4, F4) were verified in the same VM earlier.
+2026-12-30. The last part of the roadmap's editing-commands item, with the original's behavior observed in its tutorial TUTOR2.DOC, which is the manual. Move (Edit menu, Shift+F5; the original's Alt+F5) and Copy (Alt+F6) hold the selected bytes and turn the pointer into an I-beam — the tutorial's "the pointer turns into an I-beam", moved to the destination and clicked ("Press the mouse button, make any final adjustment of position that you want, and then release the button") — Move also removing the selection from its original place; Delete (Alt+F8) removes the selected block at once, no destination click. The implementation (main.c): the held bytes live in place_bytes/place_len with the source range in place_src_start/place_src_end; the pointer is the application's own I-beam through sap_pointer_custom (the standardized shapes have no I-beam), the status line carrying the hint "Move: click the destination" / "Copy: click the destination" where the original's pointer alone says it; a plain click in the text moves the cursor to the clicked cell (wt_doc_click) and places the bytes there (place_at_cursor) — for a Move the source range goes first and the target adjusts past it, a target inside the source clamping to its start, an assumption the original's behavior there unobserved; Escape leaves the placing state cancelling only, any other key cancelling and then answering as usual; Delete removes the selection at once. Recorded departure: the host's window controls (D402) intercept Alt+F4 and Alt+F5 before the application sees them (host.c, the window manager's), and DOS64's key words give Alt precedence over Ctrl (lib/kbd's function_key), so neither the original's keys nor a Ctrl+Alt variant can reach the application; D511's delete rest of line and Move are rebound to Shift+F4 and Shift+F5, which the host does not intercept, Move remaining on the Edit menu as well. Verified in the DOS64 VM: Copy (Alt+F6) placed the held bytes at the click ("ggg" -> "gggeee"), Move through the Edit menu moved them with the source removed and the cursor after the inserted bytes ("ggg" from line 2 to the end of line 1), Delete (Alt+F8) removed the block at once, Escape cancelled cleanly with the arrow back, the I-beam and the hint shown while pending; D510's and D511's keys (Alt+F3, Alt+F9, Ctrl+F4, F4) were verified in the same VM earlier.
+2026-12-30. The last part of the roadmap's editing-commands item, with the original's behavior observed in its tutorial TUTOR2.DOC, which is the manual. Move (Edit menu, Shift+F5; the original's Alt+F5) and Copy (Alt+F6) hold the selected bytes and turn the pointer into an I-beam — the tutorial's "the pointer turns into an I-beam", moved to the destination and clicked ("Press the mouse button, make any final adjustment of position that you want, and then release the button") — Move also removing the selection from its original place; Delete (Alt+F8) removes the selected block at once, no destination click. The implementation (main.c): the held bytes live in place_bytes/place_len with the source range in place_src_start/place_src_end; the pointer is the application's own I-beam through sap_pointer_custom (the standardized shapes have no I-beam), the status line carrying the hint "Move: click the destination" / "Copy: click the destination" where the original's pointer alone says it; a plain click in the text moves the cursor to the clicked cell (wt_doc_click) and places the bytes there (place_at_cursor) — for a Move the source range goes first and the target adjusts past it, a target inside the source clamping to its start, an assumption the original's behavior there unobserved; Escape leaves the placing state cancelling only, any other key cancelling and then answering as usual; Delete removes the selection at once. Recorded departure: the host's window controls (D402) intercept Alt+F4 and Alt+F5 before the application sees them (host.c, the window manager's), and DOS64's key words give Alt precedence over Ctrl (lib/kbd's function_key), so neither the original's keys nor a Ctrl+Alt variant can reach the application; D511's delete rest of line and Move are rebound to Shift+F4 and Shift+F5, which the host does not intercept, Move remaining on the Edit menu as well. Verified in the DOS64 VM: Copy (Alt+F6) placed the held bytes at the click ("ggg" -> "gggeee"), Move through the Edit menu moved them with the source removed and the cursor after the inserted bytes ("ggg" from line 2 to the end of line 1), Delete (Alt+F8) removed the block at once, Escape cancelled cleanly with the arrow back, the I-beam and the hint shown while pending; D510's and D511's keys (Alt+F3, Alt+F9, Ctrl+F4, F4) were verified in the same VM earlier.
+
+### D513: Sapphire Write's Insert Text... splices a whole document at the cursor
+
+2026-12-30. The first half of the roadmap's Insert Text.../Insert Graphics... item. Insert Text...
+(File menu, Alt+F2) opens the host's file selector — every file listed so our .SWD documents show
+next to GEM Write's .DOC ones, the magic deciding the reader as Open does — and splices the chosen
+document's text into the current one at the cursor, as the original's inserts a whole document at
+the cursor (its tutorial). Only the text comes across, as the original's takes only the .DOC bytes:
+the .SWD reader's TEXT payloads or the .DOC importer's conversion, loaded into a temporary document
+whose info chunks are dropped. The splice (doc.c's wt_doc_insert_doc) maps the original's byte
+splice onto the paragraph model: the original splices the file's bytes at the cursor and its files
+end with their last paragraph's mark (verified: the tutorial .DOCs end 14h 0Dh 0Ah), so the inserted
+bytes count as whole paragraphs — at a paragraph's end they follow it whole, elsewhere they go at
+the cursor with a paragraph break after them, the split paragraph's tail starting its own paragraph
+past the inserted whole; mid-paragraph the head joins the inserted first paragraph, as the byte
+splice does. An empty document inserts nothing; into an empty document the bytes go verbatim. The
+cursor is left past the inserted bytes (the original's resting place unobserved). Verified natively
+(test_insert: mid-paragraph, paragraph start, paragraph end on the NUL, buffer end, document start,
+empty document, empty insertion, markers carried verbatim) and in the DOS64 VM (INS.DOC mid-paragraph:
+"hello world" at column 5 became "helloINSERTED one", "INSERTED two", " world", "second line"; at a
+paragraph end the inserted paragraphs followed whole; INS.SWD inserted through the .SWD reader).
+
+### D514: Sapphire Write's embedded pictures — the anchor marker, the picture store, the IMGS chunk, and the graphics-off placeholder
+
+2026-12-30. The rendering half of the roadmap's Insert Text.../Insert Graphics... item, with the
+original's behavior observed in the MS-DOS VM at the byte level: Insert Graphics... stores a
+`..GEM,<N>,<full path>` text line plus N placeholder paragraphs of `. ` text, N being the
+picture's height in display lines, and references the EXTERNAL file — its tutorial states the
+line "tells GEM Write where to look for it". Sapphire Write deliberately departs: the pixels are
+EMBEDDED in the .SWD (the IMGS chunk) and the text carries a 03 <id> anchor marker instead of
+stored reference text. The marker's id is a single byte, 1 to 255: a wider id would put a zero
+byte — the paragraph separator — inside the marker and split the paragraph (caught by the native
+test). The model (doc.c): the picture store (id, dimensions, source name and path, 1-bit rows —
+GEM Write's world is monochrome and Sapphire's bitmap drawing is 1-bit, so colour sources flatten
+to ink and paper at import), wt_doc_insert_picture splicing the anchor as its own paragraph at
+the cursor (before the paragraph at its start, after it at its end, between head and tail
+mid-paragraph), and the layout expanding an anchor to ceil(h/line_h) display lines — the original
+reserves whole lines for a picture too — with the continuation lines flagged so a damage anywhere
+in the group repaints the picture whole; the line height joins the layout's cache key. main.c
+draws the picture through sap_draw_bitmap_upload/draw (mask NULL: every pixel drawn, set bits
+ink, clear bits paper) at the text's left margin, cached by the document's picture generation;
+with graphics off (the Page menu's toggle, wired since the interface increment and now
+repainting) it draws the original's placeholder: a dither over the anchor's slots with the note
+"..GEM,<N>,<source>" on a paper strip, generated from the picture's record. The IMGS chunk
+(swd.c) saves and loads the store; loading parses it into a temporary document and moves it over
+after the text replaces the old one, since replacing the document drops its pictures. Known
+limitation recorded: Insert Text... of a document with pictures brings their anchors without the
+pictures (the ids dangle and render as single empty lines) — the id remap comes with a later
+increment if wanted. Verified natively (test_pic: the store, the layout expansion and
+continuation flags, mid-paragraph breaks, the splice cases, the line-height cache key, the .SWD
+round trip) and in the DOS64 VM (PIC.SWD with a python-built 32x48 picture: rendered between its
+paragraphs, the graphics-off dither with the note, the toggle back, F2 save and reopen
+persisting the picture).
+
+### D515: Sapphire Write's Insert Graphics... — the file selector and the .IMG, .BMP and .GEM wrapper importers
+
+2026-12-30. The command half of the roadmap's Insert Text.../Insert Graphics... item, which the
+D514 rendering half left unwired. File > Insert Graphics... opens the host's file selector under
+the new "Insert Graphics" title (string id 71) listing every file; the extension decides the
+reader, case-insensitively. The codecs are PAINT's apps/paint/img.c compiled into WRITE.APP — pure
+logic, no Sapphire calls — and the new picimport.c, also pure logic, reaches img.h by a relative
+include so PAINT's own headers (strings.h among them) stay off WRITE's include path. A .IMG decodes
+through pt_img_decode (mono or four-plane), a .BMP through pt_bmp_decode, and a .GEM parses as GEM
+Paint's bitmap wrapper: exactly one drawing record, the bitmap-image escape (command 5, subcommand
+23), whose integers name the accompanying .IMG one character per word; the sibling is resolved in
+the wrapper's own directory and decoded, so a picture saved by GEM Paint drops in as the pair its
+own save wrote. A vector .GEM — another command or subcommand, GEM Write's own tutorial
+GEMLOGO.GEM among them — is refused with the cannot-open alert: vector rendering is out of scope,
+as recorded in D514. Every source flattens to the store's 1-bit rows at import: a mono picture's
+ink is its non-white pixels, a colour one's the pixels whose ink luminance (the sixteen GEM VDI
+inks as RGB, PAINT's measured table repeated as data) falls below the middle. On success the
+selection clears as Insert Text... does, the picture joins the store under the next free id with
+the picked file's path as its source (a wrapper's source is the .GEM, so the graphics-off note
+reads "..GEM,<N>,C:\...\TIGER.GEM" as the original's line does), and wt_doc_insert_picture
+splices the anchor at the cursor. Verified natively (test_picimport: mono and colour .IMG through
+PAINT's own encoder, a .BMP round trip, a built wrapper resolving its sibling, and a vector .GEM,
+an unknown extension, a missing file, a truncated .IMG and a wrapper with a missing sibling all
+refused; plus the real GEM Paint 2.01 sample pictures from the original's distribution disk —
+DANCER, HOUSE, TIGER and SHORTCUT in .IMG and their .GEM wrappers — all loading) and in the DOS64
+VM (TIGER.GEM inserted and rendering the tiger, TIGER.BMP inserted as a second picture under its
+own id, the graphics-off dither with the ..GEM,08,C:\DOCUMENT\TIGER.GEM note, F2 save, New and
+Open reloading the picture from the IMGS chunk, and INS.DOC refused with the alert leaving the
+document untouched).
+
+### D516: Sapphire Write's Set Preferences dialog — the graphics, auto-reformat and .BAK toggles
+
+2026-12-30. Options > Set Preferences... (the menu item existed, its command unanswered until now)
+opens write.srs's DIALOG 104, "Set Preferences". GEM Write's own dialog, watched in the MS-DOS VM,
+offers four On/Off pairs — Turn Graphics, Turn Auto-Reformat, Create *.BAK files, Delete *.OUT
+files, the selected one inverted — plus a "Defaults for startup" pair of one-character disk fields
+and OK/Cancel. Ours keeps the three pairs that mean something in this program as radio pairs (ids
+110-115, the first of each pair RADIO_GROUP so the host enforces exclusivity) and omits the .OUT
+pair and the disk fields as recorded departures: a document lives in memory as one .SWD file, so
+no spill or .OUT files exist, and the file selectors already remember the last directory.
+ask_preferences prefills the radios from graphics_on, autoreformat_on and the new bak_on static
+(true at start, stored here until the file commands' .BAK writer honors it), runs the dialog, and
+on OK applies the toggles: a changed graphics or auto-reformat flag goes through
+sync_toggle_texts() so the Page menu's own toggle texts follow, and mark_full() repaints so the
+pictures draw or the D514 placeholder does; Cancel returns without touching anything. Verified in
+the DOS64 VM: the dialog opens from the Options menu with correct prefills, Tab moves focus, Space
+selects a radio with group exclusivity, Enter takes the default OK — Graphics Off replaced the
+picture with the dither placeholder and its note line, reopening showed Off prefilled, selecting
+On and pressing Cancel left the placeholder untouched, and OK with On brought the picture back.
+
+### D517: Sapphire Write's Short Cuts dialog — the key bindings listed, two columns
+
+2026-12-30. Options > Short Cuts... and F1 (the menu item and key existed, the command unanswered
+until now) open write.srs's DIALOG 105, "Short Cuts". GEM Write's own dialog, watched in the MS-DOS
+VM, is a list of its key commands with OK only, prefaced by its menu marker codes; ours lists this
+program's bindings the same way but documents the keys directly, because our menus draw no shortcut
+markers — the host never draws a menu item's key as text — so there are no marker codes to explain
+(recorded departure). Each row is a key TEXT and an action TEXT at fixed x positions rather than one
+padded string, so the columns align whatever the proportional font does; the right column sits at
+x=270/348 after the first build showed the longest left labels nearly touching it. The list covers
+all 24 bindings main.c answers — the twenty menu commands (Alt+F10 New through F8 Reformat) and the
+direct editing keys F4, Shift+F4, F5/F6 and Esc — with the rebinds named as they are: Shift+F4
+delete rest of line and Shift+F5 Move, the original's Alt+F4/Alt+F5 being the host's own (D402).
+The standard cursor and editing keys (arrows, Home, End, Page Up/Down, Tab, Backspace, Delete,
+Enter) are not listed, as the original's listed only its non-standard ones. ask_shortcuts builds
+the tree into cut_objects[64] (fifty objects) and runs it; OK alone closes it. Verified in the DOS64
+VM: F1 and the Options menu both open the dialog, the columns render aligned and separated,
+"Tabs && Margins..." draws its literal & through sap_label, and Enter takes the default OK.
+
+### D518: Sapphire Write's first-run personalization — WRITE.INF, the welcome dialog and the about box's "Licensed to:"
+
+2026-12-30. The roadmap's dialogs item closes with the personalization GEM Write keeps in its
+binary WRITE.INF beside the program: the user's name and the machine's drives. Ours is our own text
+format, read and written by the new pure-logic inf.c (no Sapphire calls, natively tested by
+test_inf: round trip, missing file, foreign header, absent keys defaulting, unknown keys ignored,
+CRLF stripped, drives clamped, the name truncated to 25 and kept on one line): a header line
+SAPPHIRE WRITE INF 1, then Name=, Floppy= and HardDisk= keys. The path is derived from the
+program's own hardcoded C:\APPS\WRITE\WRITE.APP with its last component replaced, as MAXVIEW
+finds its INI (D402), giving C:\APPS\WRITE\WRITE.INF. At start-up, after the document window
+opens, a missing file or an empty name asks the welcome dialog (write.srs's DIALOG 106) — where GEM
+Write alerts "Unable to Find: write.inf" and exits on a missing INF, ours asks instead, so a first
+run needs no hand-made file (recorded departure). The dialog asks what the original's welcome
+dialog asks, watched in the MS-DOS VM: the name in a 25-character field as the original's, "My
+system has" with the floppy drives (None/1/2 radios) and the hard disk (Yes/No radios), OK only;
+the defaults are one floppy and hard disk yes. OK saves WRITE.INF (a failure alerts the new string
+id 72); cancelling saves nothing, so the next start asks again. The drives' answer chooses the file
+selectors' first directory: the hard disk's C:\DOCUMENT stays, and a machine with no hard disk but
+a floppy starts at A:\ — the floppy branch could not be exercised in the test VM, which has no
+floppy drive. The about box (the WRITE menu's Write Info...) is now show_about, composing the
+split string ids: id 45 keeps our heading, the "Licensed to: <name>" line follows when a name was
+given, and the new id 73 carries the original's credits as its about box lists them, the
+Documentation by line (Lynne Weatherman, Robert Baker) added to the program credits. Verified in
+the DOS64 VM across two boots of one image: the first boot, with no WRITE.INF, showed the welcome
+dialog with the defaults prefilled and the name field focused; typing a name, moving the floppy
+radio to 2 with Tab and Space and taking OK saved the file without the failure alert, and the
+about box showed "Licensed to: Natalia"; the second boot asked nothing and the about box still
+showed the name, read back from the disk, and File > Open started at C:\DOCUMENT.
+binary WRITE.INF beside the program: the user's name. Ours is our own text format, read and
+written by the new pure-logic inf.c (no Sapphire calls, natively tested by test_inf: round trip,
+missing file, foreign header, absent key defaulting, unknown keys ignored, CRLF stripped, the name
+truncated to 25 and kept on one line): a header line SAPPHIRE WRITE INF 1 and the Name= key. The
+path is derived from the program's own hardcoded C:\APPS\WRITE\WRITE.APP with its last
+component replaced, as MAXVIEW finds its INI (D402), giving C:\APPS\WRITE\WRITE.INF. At
+start-up, after the document window opens, a missing file or an empty name asks the welcome dialog
+(write.srs's DIALOG 106) — where GEM Write alerts "Unable to Find: write.inf" and exits on a
+missing INF, ours asks instead, so a first run needs no hand-made file (recorded departure). The
+dialog asks the name in a 25-character field as the original's welcome dialog does, with OK only;
+the original also asks the machine's floppy drives and hard disk, which this program does not
+need — its documents live on the hard disk's C:\DOCUMENT whatever the machine's drives — so ours asks
+the name only (a revision of the first D518 build, which asked the drives). OK saves WRITE.INF (a
+failure alerts the new string id 72); cancelling saves nothing, so the next start asks again. The
+about box (the WRITE menu's Write Info...) is show_about, composing the split string ids: id 45
+keeps our heading, the "Licensed to: <name>" line follows when a name was given, and the new id 73
+carries the original's credits as its about box lists them, the Documentation by line (Lynne
+Weatherman, Robert Baker) added to the program credits. Verified in the DOS64 VM across two boots
+of one image: the first boot, with no WRITE.INF, showed the welcome dialog with the name field
+focused; typing a name and taking OK saved the file without the failure alert, and the about box
+showed "Licensed to: Natalia"; the second boot asked nothing and the about box still showed the
+name, read back from the disk, and File > Open started at C:\DOCUMENT.
+
+### D519: Sapphire Write's file commands — New, Open, Save, Save As, Abandon and Quit, with .BAK backups
+
+2026-12-31. The File menu's commands are complete (the new string ids 74-77 in write.srs's STRINGTABLE and
+strings.h). A static doc_modified flag tracks whether the document differs from its last saved
+version: set by every editing command (typing, Backspace/Delete/Enter, delete word and rest of
+line, margin drags and tab-stop changes, Move/Copy/Delete of a selection, Insert Line, Delete Line
+and Center Line on success, the attribute commands, which no-op without a selection, Insert Text...
+and Insert Graphics... on success, Page Format's OK, the six size commands, Replace Next and Replace
+All) and cleared by New, Open, Save, Save As and Abandon; cursor moves, selection changes and the
+view toggles leave it alone, and F8 Reformat stays the recorded no-op (D504). New, Open, Abandon
+and Quit, and the window's close box, ask first when the flag is set, through confirm_lose_changes:
+sap_dialog_alert with the new "&OK|&Cancel" string (id 77) and Cancel as the default button, so
+Enter and Escape keep the document — a departure from the original, whose alerts take the
+destructive OK on Enter, chosen so a stray Enter never discards work (the host's alerts reach only
+the default button from the keyboard, so the non-default OK needs a mouse click). The close box
+only queues SAP_EVENT_CLOSED, which the program vets the same way before returning false from
+app_main. Save (F2) writes our own format (D494): an untitled document, or one opened from GEM
+Write's .DOC, asks the .SWD name through the save selector (the *.SWD pattern), while a named .SWD
+document writes directly. When Set Preferences' Create *.BAK files is on (bak_on, default on,
+D516), make_backup renames an existing target to its .BAK first — the extension replaced by .BAK, a
+name without one gaining it, a previous .BAK deleted because DOS's rename refuses an existing
+target — as the original does, verified in the MS-DOS VM, where the .BAK keeps the old file's
+content and time; the original's .FMT companion gets no backup, and ours needs none, the document
+being one file. Save As always asks the name through the selector, and a name that already exists
+raises the original's "A file by this name already exists!" alert (id 76) before the write. Three
+departures from the original, the first two chosen: Save As adopts the new name (title, directory
+and modified flag updated) where the original writes a copy and keeps the old name; no "Saving
+file." confirmation appears before a named document's save, where the original shows one every
+time; and Cancel on the exists alert abandons the whole Save As, the selector having already
+closed, where the original's alert sits on top of the still-open selector and Cancel returns to
+it. Abandon reverts the document to its last saved version — a .SWD reloaded with wt_swd_load and
+apply_swd_info, an imported .DOC re-imported — and a document never saved returns to an empty
+untitled one (wt_doc_clear, the format reset), as the original does, verified in the MS-DOS VM.
+Quit asks with its own alert (id 75) and ends the program. Verified in the DOS64 VM: New with
+unsaved changes alerted, Enter kept the document and a mouse click on OK cleared it; Save on the
+untitled document saved C:\DOCUMENT\TEST1.SWD and the title followed, and a following New asked
+nothing; Open loaded it back; F2 on the named document wrote directly and the Open selector listed
+TEST1.BAK next to it; Abandon reverted typed-away text to the saved content, and on a never-saved
+document cleared to an empty UNTITLED.SWD; Save As to a new name adopted it, and to an existing one
+alerted, Enter cancelling and a click on OK overwriting and adopting the name; Quit and Alt+F4 both
+alerted, Enter keeping the program running and a click on OK exiting to the MAXVIEW desktop.
+
+### D520: Sapphire Write's own icon, package and Applications group shortcut
+
+2026-12-31. WRITE.APP carries an .icon section (D344) so MAXVIEW shows the program's own icon in its
+file manager and groups instead of the generic program icon, as PAINT's does (D483): apps/icons/write.svg,
+a 32x32 SVG in the style of the other DOS64 icons — a written page with text lines and a fountain pen
+with a gold nib writing on it. write.srs declares it as ICON 1 (SRSC puts ICON statements in the .icon
+section, linked into the .APP through the resources COFF object), and apps/write/CMakeLists.txt depends
+on the SVG. The WRITE package (packages/WRITE.INI, D247) stages APPS\WRITE and declares the program's
+shortcut in MAXVIEW's Applications group through the [Groups] mechanism (D470):
+Shortcut=Applications|Sapphire Write|C:\APPS\WRITE\WRITE.APP, so installing the package appends it to
+the group, creating Applications when no MAXVIEW.INI has it yet, and removing the package takes it out
+again. Both were committed with the program's skeleton, before the Write increments took their own
+D-numbers, and are recorded here as the roadmap item is ticked; no code changes. Verified in the DOS64
+VM: the desktop's Applications group shows Sapphire Paint and Sapphire Write side by side, each with
+its own icon, and double-clicking Sapphire Write's icon starts the program.
+
+### D521: Sapphire Write's User's Guide is a PDF book in the style of the other manuals, staged with its package
+
+2026-12-31. A graphical application of this size does not want a HELP topic of short answers; it wants the
+book the other components have, as Sapphire Paint's guide did (D471). Sapphire Write's guide is therefore
+WRITE.pdf, an AsciiDoc book built with asciidoctor-pdf through the same dos64_add_manual and the same
+theme, with the book's sources next to the program's code in apps/write/ (WRITE.adoc and its eight
+chapters, and the screen captures in apps/write/images/, PNGs of DOS64 running in the VM, taken with
+QMP's screendump and converted from PPM). The book has no HELP topic and no /?: the guide replaces
+them. docs/CMakeLists.txt declares it after PAINT's, with the DESTINATION option staging WRITE.pdf to
+APPS/WRITE, inside the [Paths] root WRITE.PKG already owns, so mkpkg packs the guide into WRITE.PKG
+beside WRITE.APP and PKG installs both. The book carries index terms (indexterm:[...] after each
+section heading, as the other books do) so its Index is real, and its last chapter lists where the
+recreation differs from GEM Write 1.0 — no printers, the copy protection (serial number and disk
+initialization) not recreated, the one-file .SWD documents kept in memory, the live re-wrap that
+leaves Reformat and Auto-Reformat nothing to do, the byte-view symbols mode, the file commands'
+chosen departures, the name-only first run, the rebinds — which is also the record of what the next
+recreation needs written down, and ticks the roadmap's departures item. Verified on the host: the PDF
+builds clean through asciidoctor-pdf with the six captures embedded, is staged to
+stage-live/APPS/WRITE/WRITE.PDF beside WRITE.APP, and is packed into WRITE.PKG.
+
+### D522: Sapphire Write ships a tutorial written in its own .SWD format
+
+2026-12-31. GEM Write shipped three tutorial documents beside itself; Sapphire Write ships one,
+TUTORIAL.SWD in \APPS\WRITE, dogfooding the format: the tutorial is a real .SWD document, opened
+with File > Open like any other. Its text — welcoming, second person, asking the reader to try
+each thing on the document itself, in the spirit of the original's — covers moving around, typing
+in both modes, deleting, the line commands, selections and their Move, Copy and Delete, the type
+styles (demonstrated live: the tutorial's own words carry bold, italic and underline markers) and
+sizes, the ruler and its tab stops, the page format, searching, the symbols mode, saving and
+opening (including the .DOC import), inserting text and graphics, and leaving; the original's
+printing part has no counterpart, DOS64 having no printers. The document carries the WRITE.FMT
+template's own defaults — the page format, the margins and the 24 tab stops — mapped to the
+ruler's units as main.c's apply_format maps them, and a fixed DOS datetime so the build is
+reproducible. It is generated on the host by apps/write/tutorgen.c, which builds the model's
+buffer (the logical paragraphs joined by NUL separators, the attribute markers inline, each
+paragraph never pre-wrapped) and writes it with the program's own wt_swd_save, then reads it back
+with wt_swd_load and checks the round trip; the generator and the generated file are committed
+beside the program's sources, and apps/CMakeLists.txt stages the file to APPS/WRITE inside
+WRITE.PKG's [Paths] root, so the package installs it beside WRITE.APP and WRITE.PDF. Verified in
+the DOS64 VM: C:\APPS\WRITE lists WRITE.APP, WRITE.PDF and TUTORIAL.SWD, and File > Open on
+TUTORIAL.SWD renders the tutorial with its centered headings, its styled words and its live
+re-wrap. The Tab key inserts spaces up to the next stop rather than a tab character, so the
+tutorial describes that instead of carrying one.
+
+### D523: Sapphire Write's format gains a per-character size marker, and the model rewrites sizes over ranges
+
+2026-12-31. The first slice of the per-character font sizes (the Write milestone's sub-item,
+confirmed by the user after the test pass): the size becomes a character style like bold, italic
+and underline. The SWD TEXT payloads gain the marker 04 <n> — n the em size in pixels, 0 the
+document's default, the FONT chunk's — beside 01 (attributes), 02 (commands), 03 (pictures) and
+09 (tabs); no marker contains the zero byte that separates paragraphs, and swd.c is untouched,
+the payloads carried verbatim. The size state resets at each paragraph's NUL separator, as the
+attribute state does. doc.c gains wt_size_at, the size governing a byte walked from its
+paragraph's start, and wt_doc_size_set, which rewrites a range to a uniform size mirroring
+wt_attr_rewrite: the interior markers are dropped, only the transitions emit new ones, the size
+governing the first character after the range is restored, and the selection is left fixed over
+the formatted text with the cursor at its end — so setting and clearing a size round-trips
+instead of accumulating markers. Nothing renders the marker yet: the mixed-size line layout with
+baseline alignment, the per-size drawing and the Font menu's Size items applied to the selection
+are the following slices, and the roadmap sub-item stays open. Verified on the host: a native
+test covers the marker's length, wt_size_at across paragraph boundaries and the rewrite's exact
+buffer layouts, the other model tests still pass, and the program builds clean.
+
+### D524: Sapphire Write sets per-character type sizes, with mixed-size lines on shared baselines
+
+2026-12-31. The rest of the per-character size feature (the Write milestone's sub-item; the marker
+and the model were D523). The layout measures every character at its own em size — the advance
+callback now carries the size governing the character — and each display line takes the maxima of
+its spans' vertical metrics: its height, its baseline (the largest ascent) and its lowest ink,
+queried through a new size-metrics callback the app answers from a per-size font cache (the
+document's own font for the default size, a cached load for any other size a document carries,
+round-robin eviction past sixteen). The pagination's slot is per line now — the line's height
+times the line spacing, kept in a new pg_h array beside pg_y — so mixed-size pages stack
+correctly, and the drawing baseline-aligns every span (each drawn at the line's baseline minus its
+own ascent), sizes the selection's invert to the line and the cursor bar to the cursor's size, and
+draws the page-break rule below the previous line's own ink. The Font menu's Size items apply to
+the selection as a character style, like the attributes (wt_doc_size_set), and set the document's
+default without one, as today; the menu ticks the selection's size when it is uniform and the
+document's default otherwise. Corrected on the way, before any file was written with it: the size
+marker's parameter for the document's default is 255 (WT_SIZE_DEFAULT), not 0 — a 04 00 pair
+contains the zero byte that separates paragraphs and split every paragraph it touched in the
+layout — so no marker contains a zero byte, as the format always required. The tutorial
+demonstrates a larger word on a shared baseline, and the User's Guide records the behavior and the
+departure from the original's document-wide sizes. Verified on the host (native tests: per-line
+heights and baselines, mixed-size wrapping, per-line pagination slots across a page break, the
+sentinel encoding, the save/load round trip) and in the DOS64 VM.
+
+### D526: Sapphire Write chooses its typeface from the installed fonts, and the .SWD file carries the name
+
+2026-12-31. The font enumerator's consuming program, closing its roadmap item's open verification
+sub-item. Write's Font menu gains Font..., a dialog (write.srs's DIALOG 107) whose list
+sap_font_enumerate() fills — each line the family and style the font names itself, the current
+typeface's line chosen — and whose OK sets the document's typeface to the chosen line's file. The
+typeface is document state now, not a constant: doc_font_name, saved in the FONT chunk and honored
+on load, with the per-size font cache cleared and refilled from the new family when it changes; a
+name that does not load leaves the host's default font drawing and stays in the file, and an empty
+name is the default ARIMO.TTF. GEM Write offered no typeface choice; the departure is recorded in
+the User's Guide. Verified in the DOS64 VM: the dialog lists the nine installed TrueType fonts
+(the .SBF bitmap fonts excluded), picking Tinos renders the text in it, and a file reopened after
+switching back to Arimo comes back in Tinos from its FONT chunk.
+
+### D529: Sapphire Write's model carries per-character typefaces and complete caret styles
+
+2026-12-31. The user's correction to D524 and D526: typeface, size and attributes are character
+styles, never document-wide commands. Without a selection the commands will set the style of
+characters typed afterward at the caret; Normal will reset all three fields. This increment is the
+model and format only, with rendering and the command paths itemized separately in the roadmap.
+TEXT gains marker 05: 05 FF selects the FONT chunk's default typeface, and 05 <length> <bytes> names
+a printable-ASCII font file inline, bounded at 254 bytes and never containing NUL or another
+control. Unmarked documents still save as SWD version 1; a document carrying a typeface marker saves
+as version 2, and the reader accepts both, validating every TEXT paragraph on load and save. Version
+detection parses the markers, so a size parameter or picture id of 05 cannot cause a false upgrade;
+version-1 files carrying typeface markers and malformed markers in either version are rejected. The
+FONT chunk remains the default for unmarked text rather than a command target.
+
+A single internal style rewrite now tracks attributes, size and typeface together, normalizes both
+range endpoints to cluster boundaries, drops only the checked fields' interior markers and restores
+the complete style governing the first following character in the same paragraph. At a paragraph end
+the separator and the following paragraph's own markers preserve that style, so Normal repeated over
+the fixed selection is idempotent; fixed-size style markers also stop at the separator instead of
+consuming it as a parameter. wt_doc_font_set() applies a family to a range and wt_doc_style_normal()
+resets all three fields in that one pass, avoiding chained rewrites whose offsets and restores could
+disagree. wt_doc_insert_styled() emits transitions to the requested caret style, the typed bytes, and
+a restoration of the following text's original style; the cursor stays before that restoration with
+the requested style active for the next character. Raw Enter, paste, picture and Move/Copy insertion
+stay unstyled. Find now maps marker bytes out of its search space, so a font's name cannot be found as
+document text.
+
+Native tests cover named/default ranges, idempotence, paragraph resets, unified Normal with outer
+style preserved, invalid names, contiguous styled typing and Normal at the caret, following-text
+restoration, cursor walks across variable-length clusters, marker-aware Find, truncated markers,
+SWD v1/v2 round trips and malformed-file rejection. Independent review reproductions also prove that
+a truncated marker cannot delete a paragraph separator, repeated Normal leaves the bytes unchanged,
+and size/picture parameters of 05 still save as version 1. All fourteen established and new native
+tests pass, and sdk-program-write builds. Mixed-family metrics and drawing, and the selection/caret
+command paths, remain separate pending items.
+
+### D530: Sapphire Write lays out and draws mixed typefaces per character
+
+2026-12-31. The rendering half of D529's per-character style model. Optional style-aware advance
+and vertical-metrics callbacks sit beside the size-only ones, which remain the fallback for existing
+callers. Line metrics, paragraph wrapping, display columns and mouse offset hit-testing all track
+the current family and size through the same 05 markers, so measurement and drawing cannot disagree
+about a span. Main's font cache is keyed by (file name, em size), case-insensitively; only the
+document's default family at its default size aliases doc_font, and every other pair loads and
+measures independently with round-robin eviction. Drawing resolves each character's family and size
+for its glyph and advance, baseline-aligns it with the line's maxima, and sizes the cursor from the
+style at its position. Symbols mode keeps its uniform byte grid.
+
+Native tests use distinct fake family metrics to prove mixed-family line height, baseline, ink
+bottom, advances, wrapping and column/offset round-trips, plus a combined family-and-size span; all
+fourteen native tests and sdk-program-write pass. A DOS64 VM opened a version-2 FONTMIX.SWD carrying
+Tinos and Arimo adjacent on one line: the Tinos A drew with serifs and the Arimo B without, on the
+same baseline, with no marker payload visible, and twenty Right keys crossed every variable-length
+cluster without a fault. The selection/caret command paths remain the separate pending item.
+
+### D531: Sapphire Write formats the selection or the caret, one character at a time
+
+2026-12-31. `Font...`, the size commands, Bold, Italic and Underline format only the selected
+characters when a selection exists. Without one they stay enabled and set the caret's pending style
+for subsequent ordinary typing and Tab, changing no existing bytes and not marking the document
+modified until typing. Normal resets typeface, size and every attribute to the document defaults in
+either mode. Moving the caret adopts the style at its new position; contiguous typing keeps the
+pending style, and mid-paragraph insertion restores the following text's style. Enter, Insert Text,
+pictures, Move/Copy, Replace and symbols-mode byte editing remain raw insertion paths.
+
+The FONT chunk remains the default for unmarked text, not a target of the Font menu. New and
+imported documents reset to ARIMO.TTF at 12 pixels, a missing FONT chunk defaults to the same size,
+and an empty family takes the ARIMO fallback instead of leaking the previous document's family.
+Open, New and Abandon drop pending caret state; Abandon does so even when only the caret changed.
+The cursor metrics, size ticks and Font dialog preselection use the same caret style or a uniform
+selection family, with no family preselected for a mixed selection.
+
+`wt_doc.edit_gen` advances on every actual text mutation, including same-length rewrites, so the
+caret cache cannot retain a stale style when buffer, length and cursor stay unchanged. Selection
+commands and Replace Next/All set `doc_modified` only when that generation advances. The attribute,
+size and unified rewrites compare their replacement bytes, recognize fields already restored by
+following markers, and put a needed absorbed marker run back unchanged instead of reordering it.
+Restoration is emitted only for a following character in the same paragraph. A semantic no-op thus
+stays byte-identical, while real formatting changes keep their following text's complete style.
+
+Fifteen focused native tests pass, including same-length Size 12 to 14, byte-identical Replace and
+Normal, default A before styled B, and same-size B before size-20 C; three independent review passes
+found no remaining defect in the final restoration paths. `sdk-program-write` and `manual_write`
+build. The final VM proof saved STALE3 with both A and B at size 14, CARET3 with A and B in Tinos 20
+with all three attributes and X at the defaults, and reopened it with the same rendering; SELECT3
+changed only B and C to Tinos 14 bold. Normal on the already-default A before those styled characters
+let New proceed without a prompt, and opening TINOSDEF then EMPTYFONT and choosing File > Save wrote
+ARIMO.TTF 12 in the FONT chunk. The parent Write roadmap item remains unticked for the user's own
+verification.

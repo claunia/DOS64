@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's editing chapter: deleting, the line commands, selections and
+// their Move, Copy and Delete, the type attributes and sizes, searching, and the symbols mode.
+
+[[editing]]
+== Editing Text
+indexterm:[editing]
+
+This chapter tells the editing commands: deleting text, the line commands, selections and what they
+carry, the type attributes and sizes, and searching.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Delete characters and words |<<editing-deleting>>
+|Insert, center and delete whole lines |<<editing-lines>>
+|Mark a selection and move, copy or delete it |<<editing-selection>>
+|Change the type's style and size |<<editing-type>>
+|Find and replace text, and go to a page or line |<<editing-search>>
+|See the document's embedded characters |<<editing-symbols>>
+|===
+
+[[editing-deleting]]
+=== Deleting Text
+indexterm:[deleting]
+indexterm:[Delete key]
+indexterm:[Backspace key]
+
+[cols="1,2",options="header"]
+|===
+|To |Press
+
+|Delete the character before the cursor |kbd:[Backspace]
+|Delete the character under the cursor |kbd:[Del]
+|Delete the word under the cursor |kbd:[F4]
+|Delete from the cursor to the line's end |kbd:[Shift+F4]
+|===
+
+[[editing-lines]]
+=== The Line Commands
+indexterm:[Insert Line]
+indexterm:[Center Line]
+indexterm:[Delete Line]
+
+The `Edit` menu's first three commands work on whole lines:
+
+`Insert Line` (kbd:[Alt+F3])::
+Opens a new, empty line at the cursor, pushing the rest of the paragraph down.
+
+`Center Line` (kbd:[Alt+F9])::
+Centers the cursor's line between the margins, padding it with spaces.
+
+`Delete Line` (kbd:[Ctrl+F4])::
+Removes the cursor's whole line.
+
+[[editing-selection]]
+=== Selections: Move, Copy and Delete
+indexterm:[selection]
+indexterm:[Move command]
+indexterm:[Copy command]
+indexterm:[Delete command]
+
+A _selection_ is a stretch of text you mark, and the `Edit` menu's `Move`, `Copy` and `Delete` act
+on it. They are greyed until there is one.
+
+. Press kbd:[F5] at the selection's first character to mark its beginning.
+. Move the cursor to the last character and press kbd:[F6] to mark its end. The selected text
+  shows inverted.
+. Choose the command:
+  `Move` (kbd:[Shift+F5]) to carry the text to a new place, `Copy` (kbd:[Alt+F6]) to leave the
+  original and place a duplicate, or `Delete` (kbd:[Alt+F8]) to remove it.
+. For `Move` and `Copy`, click the spot where the text should go. The status line hints
+  `Move: click the destination` or `Copy: click the destination` while you do.
+
+kbd:[Esc] clears the selection without changing anything. The type commands of the next section act
+on the selection, or on subsequent typing when there is none.
+
+[[editing-type]]
+=== The Type's Style and Size
+indexterm:[type attributes]
+indexterm:[Bold]
+indexterm:[Italic]
+indexterm:[Underline]
+indexterm:[type size]
+indexterm:[typeface]
+
+The `Font` menu chooses each character's typeface, size and attributes. With a selection, `Font...`,
+the size commands — `Size 10`, `Size 12`, `Size 14`, `Size 16`, `Size 20` and `Size 24`, in pixels —
+and the attribute commands format only the selected characters. Without a selection, the same
+commands choose the style for the characters you type next at the caret; they change no existing
+text and do not mark the document modified until you type.
+
+`Font...` opens the Font dialog, which lists the TrueType and OpenType fonts installed in
+Sapphire's `\DOS64\SAPPHIRE\FONTS` directory by their family and style — Arimo and Tinos in
+their regular, bold, italic and bold italic faces. It preselects the caret's family or a uniform
+selection's family, and none when the selection mixes families. Choosing a line and OK applies that
+family to the selection or to subsequent typing. The text re-wraps at once when a selection changes.
+
+`Bold` (kbd:[Shift+F7]), `Italic` (kbd:[Shift+F10]) and `Underline` (kbd:[Shift+F9]) toggle their
+attribute on the selection or on subsequent caret typing: picking `Bold` when the current style is
+already bold turns it off. `Normal` restores the document's default typeface, size and all three
+attributes, both on a selection and on subsequent caret typing.
+
+Consecutive typed characters keep the caret's chosen style, and typing in the middle of a paragraph
+does not change the style of the text that follows it. Moving the caret adopts the style at its new
+position instead. The size menu ticks a uniform selection's size or the caret's pending size. Lines
+grow to hold their tallest characters, with every span sitting on the same baseline. kbd:[Enter]
+remains a plain paragraph separator; kbd:[Tab] inserts spaces in the caret's pending style.
+
+[[editing-search]]
+=== Searching
+indexterm:[Find command]
+indexterm:[Replace command]
+indexterm:[Go To command]
+
+The `Search` menu holds the search commands:
+
+`Find...`::
+Asks the text to find and jumps the cursor to its next occurrence past the cursor. The term field
+is empty each time the dialog opens. `Find Next` (kbd:[F7]) repeats the last search without the
+dialog; it is greyed until a search has been made. When the text is not found, an alert says so.
+
+`Replace...`::
+Asks the text to find and the text to replace it with, and a `Replace all?` choice — `No` chosen
+by default, so each occurrence is confirmed; `Yes` replaces every occurrence in one pass. kbd:[Esc]
+stops a replace in progress. `Replace Next` (kbd:[Alt+F7]) repeats the last replace.
+
+`Go To...` (kbd:[Ctrl+F7])::
+Jumps the cursor to a page or a line. Exactly one field is enabled, matching the pagination mode:
+the page field while pagination is on, the line field while it is off.
+
+[[editing-symbols]]
+=== The Symbols Mode
+indexterm:[symbols mode]
+indexterm:[embedded characters]
+
+`Ctrl+F3` switches the _symbols mode_, which shows the document's embedded characters — the
+attribute markers, the tabs and the picture anchors — as visible symbols in a fixed grid, where the
+proportional type hides them. The status line shows the note `* Embedded characters showing & text
+selection disabled`: while the symbols show, selections, the search commands and the Font menu's
+style commands are off, and typing edits the raw bytes. Press kbd:[Ctrl+F3] again to return to the
+normal view.
+
+The symbols mode is a byte view of the document's UTF-8 payloads, not the original's toggle glyphs;
+see <<differences>>.

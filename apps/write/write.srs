@@ -1,0 +1,320 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; write.srs: WRITE.APP's resources. Every user-visible text is in STRINGTABLE 1 or in the DIALOG
+; resource below; strings.h names each string id and strings.c loads the table once at start-up.
+; Each STRINGTABLE entry's trailing comment names its WT_STR_* constant. The menu bar itself is
+; built in code from these strings (main.c's menu tables), as PAINT's and CPANEL's are. GEM Write
+; 1.0's own menu texts are reproduced here as observed
+; in the MS-DOS VM; its Print Draft and To Output items are omitted (no printers, among the departures
+; the roadmap records for the recreation).
+
+LANGUAGE 0x0409
+
+; WRITE.APP's own icon: the .icon section MAXVIEW shows for the program in its file manager and
+; groups — a written page with a fountain pen, in the style of the other DOS64 icons under apps/icons/.
+ICON 1 "../icons/write.svg"
+
+STRINGTABLE 1
+BEGIN
+1 "WRITE" ; WT_STR_MENU_APP
+2 "C:\\DOCUMENT\\UNTITLED.SWD" ; WT_STR_UNTITLED_TITLE
+3 "&File" ; WT_STR_MENU_FILE
+4 "&New" ; WT_STR_MENU_NEW
+5 "&Open..." ; WT_STR_MENU_OPEN
+6 "&Insert Text..." ; WT_STR_MENU_INSERT_TEXT
+7 "Insert &Graphics..." ; WT_STR_MENU_INSERT_GRAPHICS
+8 "&Save" ; WT_STR_MENU_SAVE
+9 "Save &as..." ; WT_STR_MENU_SAVE_AS
+10 "&Abandon" ; WT_STR_MENU_ABANDON
+11 "&Quit" ; WT_STR_MENU_QUIT
+12 "&Edit" ; WT_STR_MENU_EDIT
+13 "&Insert Line" ; WT_STR_MENU_INSERT_LINE
+14 "&Center Line" ; WT_STR_MENU_CENTER_LINE
+15 "&Delete Line" ; WT_STR_MENU_DELETE_LINE
+16 "&Move" ; WT_STR_MENU_MOVE
+17 "C&opy" ; WT_STR_MENU_COPY
+18 "D&elete" ; WT_STR_MENU_DELETE
+19 "&Search" ; WT_STR_MENU_SEARCH
+20 "&Find..." ; WT_STR_MENU_FIND
+21 "&Replace..." ; WT_STR_MENU_REPLACE
+22 "Find &Next" ; WT_STR_MENU_FIND_NEXT
+23 "Replace Ne&xt" ; WT_STR_MENU_REPLACE_NEXT
+24 "&Go To..." ; WT_STR_MENU_GOTO
+25 "F&ont" ; WT_STR_MENU_FONT
+26 "&Normal" ; WT_STR_MENU_NORMAL
+27 "&Bold" ; WT_STR_MENU_BOLD
+28 "&Italic" ; WT_STR_MENU_ITALIC
+29 "&Underline" ; WT_STR_MENU_UNDERLINE
+30 "&Page" ; WT_STR_MENU_PAGE
+31 "Turn &Graphics Off " ; WT_STR_MENU_GRAPHICS_OFF
+32 "Turn Graphics &On " ; WT_STR_MENU_GRAPHICS_ON
+33 "Turn &Auto-Reformat On " ; WT_STR_MENU_AUTOREFORMAT_ON
+34 "Turn Auto-Reformat &Off " ; WT_STR_MENU_AUTOREFORMAT_OFF
+35 "Turn &Insert Mode On " ; WT_STR_MENU_INSERT_MODE_ON
+36 "Turn Insert Mode &Off " ; WT_STR_MENU_INSERT_MODE_OFF
+37 "&Show Ruler " ; WT_STR_MENU_SHOW_RULER
+38 "&Hide Ruler " ; WT_STR_MENU_HIDE_RULER
+39 "Set &Tabs && Margins..." ; WT_STR_MENU_TABS_MARGINS
+40 "F&ormat..." ; WT_STR_MENU_FORMAT
+41 "Op&tions" ; WT_STR_MENU_OPTIONS
+42 "&Short Cuts..." ; WT_STR_MENU_SHORTCUTS
+43 "Set &Preferences..." ; WT_STR_MENU_PREFERENCES
+44 "Write &Info..." ; WT_STR_MENU_WRITE_INFO
+45 "Sapphire Write\nVersion 0.1\nA clean-room recreation of GEM Write\nCopyright (c) Natalia Portillo\n" ; WT_STR_ABOUT
+46 "Page %-5dLine %d" ; WT_STR_STATUS
+47 "&OK" ; WT_STR_BTN_OK
+48 "Open" ; WT_STR_OPEN_TITLE
+49 "Cannot open the file." ; WT_STR_CANNOT_OPEN
+50 "* Embedded characters showing & text selection disabled" ; WT_STR_SYMBOLS_NOTE
+51 "Size 10" ; WT_STR_MENU_SIZE_10
+52 "Size 12" ; WT_STR_MENU_SIZE_12
+53 "Size 14" ; WT_STR_MENU_SIZE_14
+54 "Size 16" ; WT_STR_MENU_SIZE_16
+55 "Size 20" ; WT_STR_MENU_SIZE_20
+56 "Size 24" ; WT_STR_MENU_SIZE_24
+57 "Line %d" ; WT_STR_STATUS_LINE
+58 "Tabs & Margins" ; WT_STR_TABS_TITLE
+59 "Click in column to set or clear a tab." ; WT_STR_TABS_HINT1
+60 "Drag > or < to set Left or Right margin." ; WT_STR_TABS_HINT2
+61 "&Cancel" ; WT_STR_BTN_CANCEL
+62 "Enter a number from 0 to 255." ; WT_STR_BAD_NUMBER
+63 "Save as" ; WT_STR_SAVE_TITLE
+64 "Cannot save the file." ; WT_STR_CANNOT_SAVE
+65 "Page %d" ; WT_STR_STATUS_PAGE
+66 "Text not found." ; WT_STR_NOT_FOUND
+67 "Move: click the destination" ; WT_STR_PLACE_MOVE
+68 "Copy: click the destination" ; WT_STR_PLACE_COPY
+69 "Insert Text" ; WT_STR_INSERT_TITLE
+70 "..GEM,%02d,%s" ; WT_STR_PIC_NOTE
+71 "Insert Graphics" ; WT_STR_PIC_TITLE
+72 "Cannot write WRITE.INF." ; WT_STR_INF_SAVE_FAIL
+73 "--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nDocumentation by: Lynne Weatherman, Robert Baker\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT_CREDITS
+74 "You have not saved the file you were editing.\nChanges made will be lost if you open or start a new file." ; WT_STR_UNSAVED
+75 "You are about to leave Sapphire Write\nwithout saving your file." ; WT_STR_UNSAVED_QUIT
+76 "A file by this name already exists!\nIf you proceed, the other file will be destroyed." ; WT_STR_EXISTS
+77 "&OK|&Cancel" ; WT_STR_BTN_OK_CANCEL
+78 "&Font..." ; WT_STR_MENU_FONT_PICK
+79 "No TrueType or OpenType fonts are installed in \\DOS64\\SAPPHIRE\\FONTS." ; WT_STR_FONT_NONE
+END
+
+; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,
+; pagination and justification as On/Off pairs, the line spacing as 1/2/3, and the page length, the
+; first and last text lines and the printing left margin as fields; main.c prefills them from the
+; document's page format (D501) and reads them back on OK (D503). The radio values 101-109 are the
+; ids main.c finds them by. The children keep the host's dialog limits (D479): they end at
+; SAP_DIALOG_RIGHT(460) = 441 and SAP_DIALOG_BOTTOM(260) = 245, so the OK button ends at 441 and the
+; button row at 244.
+DIALOG 100
+BEGIN
+    BOX 0,0,460,260,"Page Format"
+    TEXT 16,12,0,16,"Document mode:"
+    RADIO 180,12,60,16,"On",101,SELECTABLE|RADIO_GROUP
+    RADIO 250,12,60,16,"Off",102,SELECTABLE
+    TEXT 16,38,0,16,"Pagination:"
+    RADIO 180,38,60,16,"On",103,SELECTABLE|RADIO_GROUP
+    RADIO 250,38,60,16,"Off",104,SELECTABLE
+    TEXT 16,64,0,16,"Justification:"
+    RADIO 180,64,60,16,"On",105,SELECTABLE|RADIO_GROUP
+    RADIO 250,64,60,16,"Off",106,SELECTABLE
+    TEXT 16,90,0,16,"Line spacing:"
+    RADIO 180,90,40,16,"1",107,SELECTABLE|RADIO_GROUP
+    RADIO 230,90,40,16,"2",108,SELECTABLE
+    RADIO 280,90,40,16,"3",109,SELECTABLE
+    TEXT 16,116,0,16,"Page length:"
+    FIELD 180,112,80,20,3,SELECTABLE
+    TEXT 270,116,0,16,"lines"
+    TEXT 16,142,0,16,"Text begins on:"
+    FIELD 180,138,80,20,3,SELECTABLE
+    TEXT 16,168,0,16,"ends on:"
+    FIELD 180,164,80,20,3,SELECTABLE
+    TEXT 16,194,0,16,"Left margin:"
+    FIELD 180,190,80,20,3,SELECTABLE
+    TEXT 270,194,0,16,"characters"
+    BUTTON 289,222,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,222,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Find dialog (Search > Find..., D507): the term field, empty on each open as the original's
+; is, with OK and Cancel; Enter takes OK. The original's dialog carries no title. The children keep
+; the host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(120) = 105, so the field ends at 440 and the button row at 102.
+DIALOG 101
+BEGIN
+    BOX 0,0,460,120,""
+    TEXT 16,16,0,16,"Find:"
+    FIELD 80,12,360,20,79,SELECTABLE
+    BUTTON 289,80,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,80,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Replace dialog (Search > Replace..., D508): the Find and Replace with fields, both empty on
+; each open as the original's are, the Replace all? Yes/No buttons with No chosen, the stop hint
+; and OK and Cancel. The original's Enter does not choose OK in this dialog, so our OK carries no
+; DEFAULT flag either — Tab reaches it. The stop hint names Escape, not the original's F10, which
+; our host keeps for the application menu (D418). The children keep the host's dialog limits
+; (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and SAP_DIALOG_BOTTOM(190) = 175, so the fields
+; end at 440 and the button row at 174. The radio values 201-202 are the ids main.c finds them by.
+DIALOG 102
+BEGIN
+    BOX 0,0,460,190,""
+    TEXT 16,16,0,16,"Find:"
+    FIELD 120,12,320,20,79,SELECTABLE
+    TEXT 16,42,0,16,"Replace with:"
+    FIELD 120,38,320,20,79,SELECTABLE
+    TEXT 16,68,0,16,"Replace all?"
+    RADIO 120,64,60,16,"Yes",201,SELECTABLE|RADIO_GROUP
+    RADIO 190,64,60,16,"No",202,SELECTABLE
+    TEXT 262,68,0,16,"( Press Esc to stop )"
+    BUTTON 289,152,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,152,72,22,"&OK",1,SELECTABLE|EXIT
+END
+
+; The Go To dialog (Search > Go To..., Ctrl+F7, D509): the Go To Page and Go To Line fields, both
+; empty on each open as the original's are, with OK and Cancel — Enter takes OK, as the original's
+; does. Exactly one field is enabled, matching the pagination mode as the original greys the
+; other: main.c disables the other field and its label before running the dialog, which also keeps
+; it out of the focus cycle, so the enabled field takes the initial focus. The children keep the
+; host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(150) = 135, so the fields end at 440 and the button row at 134.
+DIALOG 103
+BEGIN
+    BOX 0,0,460,150,""
+    TEXT 16,16,0,16,"Go To Page:"
+    FIELD 130,12,310,20,4,SELECTABLE
+    TEXT 16,42,0,16,"Go To Line:"
+    FIELD 130,38,310,20,4,SELECTABLE
+    BUTTON 289,112,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,112,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Set Preferences dialog (Options > Set Preferences..., D516). GEM Write's own dialog offers
+; Turn Graphics, Turn Auto-Reformat, Create *.BAK files and Delete *.OUT files as On/Off pairs plus
+; a "Defaults for startup" pair of disk fields; ours offers the three pairs that mean something in
+; this program — the graphics and auto-reformat toggles the Page menu also flips, and the .BAK flag
+; the file commands honor — and omits the .OUT pair and the disk fields: a document lives in memory
+; as one .SWD file, so no spill or .OUT files exist, and the selectors already remember the last
+; directory (departures recorded in ARCHITECTURE D516). The radio values 110-115 are the ids main.c
+; finds them by; the children keep the host's dialog limits (D479).
+DIALOG 104
+BEGIN
+    BOX 0,0,460,200,"Set Preferences"
+    TEXT 16,16,0,16,"Turn Graphics:"
+    RADIO 180,16,60,16,"On",110,SELECTABLE|RADIO_GROUP
+    RADIO 250,16,60,16,"Off",111,SELECTABLE
+    TEXT 16,42,0,16,"Turn Auto-Reformat:"
+    RADIO 180,42,60,16,"On",112,SELECTABLE|RADIO_GROUP
+    RADIO 250,42,60,16,"Off",113,SELECTABLE
+    TEXT 16,68,0,16,"Create *.BAK files:"
+    RADIO 180,68,60,16,"On",114,SELECTABLE|RADIO_GROUP
+    RADIO 250,68,60,16,"Off",115,SELECTABLE
+    BUTTON 289,160,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,160,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Short Cuts dialog (Options > Short Cuts..., F1, D517). GEM Write's own dialog is a list of
+; its key commands with OK only; ours lists this program's bindings the same way, two columns of
+; key and action labels (a key TEXT and an action TEXT per row, so the columns align whatever the
+; proportional font does) — our menus draw no shortcut markers, so the dialog documents the keys
+; directly (departure recorded in ARCHITECTURE D517). Shift+F4 and Shift+F5 are the rebinds of the
+; original's Alt+F4 and Alt+F5, which the host owns (D402). The standard cursor and editing keys
+; (arrows, Home, End, Page Up/Down, Tab, Backspace, Delete, Enter) are not listed, as the
+; original's listed only its own non-standard ones. && renders as a literal & (sap_label).
+DIALOG 105
+BEGIN
+    BOX 0,0,460,260,"Short Cuts"
+    TEXT 16,16,0,16,"Alt+F2"
+    TEXT 95,16,0,16,"Insert Text..."
+    TEXT 16,32,0,16,"F9"
+    TEXT 95,32,0,16,"Tabs && Margins..."
+    TEXT 16,48,0,16,"Ctrl+F3"
+    TEXT 95,48,0,16,"Symbols on/off"
+    TEXT 16,64,0,16,"Shift+F4"
+    TEXT 95,64,0,16,"Delete rest of line"
+    TEXT 16,80,0,16,"F5/F6"
+    TEXT 95,80,0,16,"Begin/end selection"
+    TEXT 16,96,0,16,"Esc"
+    TEXT 95,96,0,16,"Clear selection"
+    TEXT 16,112,0,16,"Shift+F5"
+    TEXT 95,112,0,16,"Move selection"
+    TEXT 16,128,0,16,"Alt+F6"
+    TEXT 95,128,0,16,"Copy selection"
+    TEXT 16,144,0,16,"Alt+F8"
+    TEXT 95,144,0,16,"Delete selection"
+    TEXT 16,160,0,16,"Alt+F7"
+    TEXT 95,160,0,16,"Replace Next"
+    TEXT 16,176,0,16,"Alt+F3"
+    TEXT 95,176,0,16,"Insert Line"
+    TEXT 16,192,0,16,"Alt+F9"
+    TEXT 95,192,0,16,"Center Line"
+    TEXT 270,16,0,16,"F1"
+    TEXT 348,16,0,16,"This list"
+    TEXT 270,32,0,16,"F2"
+    TEXT 348,32,0,16,"Save"
+    TEXT 270,48,0,16,"Alt+F10"
+    TEXT 348,48,0,16,"New"
+    TEXT 270,64,0,16,"Ctrl+F1"
+    TEXT 348,64,0,16,"Format..."
+    TEXT 270,80,0,16,"F8"
+    TEXT 348,80,0,16,"Reformat"
+    TEXT 270,96,0,16,"F4"
+    TEXT 348,96,0,16,"Delete word"
+    TEXT 270,112,0,16,"Ctrl+F4"
+    TEXT 348,112,0,16,"Delete Line"
+    TEXT 270,128,0,16,"F7"
+    TEXT 348,128,0,16,"Find Next"
+    TEXT 270,144,0,16,"Ctrl+F7"
+    TEXT 348,144,0,16,"Go To..."
+    TEXT 270,160,0,16,"Shift+F7"
+    TEXT 348,160,0,16,"Bold"
+    TEXT 270,176,0,16,"Shift+F9"
+    TEXT 348,176,0,16,"Underline"
+    TEXT 270,192,0,16,"Shift+F10"
+    TEXT 348,192,0,16,"Italic"
+    BUTTON 369,216,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The first-run personalization dialog (D518), shown at start-up when WRITE.INF is missing or its
+; name is empty — where GEM Write alerts and exits on a missing WRITE.INF, ours asks instead, so a
+; first run needs no hand-made file (departure recorded in ARCHITECTURE D518). GEM Write's own
+; welcome dialog also asks the floppy drives and the hard disk; ours asks the name only, in a
+; 25-character field as the original's, with OK only — the drives would choose the file selectors'
+; first directory, and the hard disk's C:\DOCUMENT is right for every machine this program runs
+; on. The field's label "Name" is not drawn; main.c patches the field in by collecting it.
+DIALOG 106
+BEGIN
+    BOX 0,0,460,150,"Welcome to Sapphire Write!"
+    TEXT 16,16,0,16,"Please enter the following so that Sapphire"
+    TEXT 16,32,0,16,"Write can be personalized for your use:"
+    TEXT 16,60,0,16,"My name is:"
+    FIELD 120,56,300,20,25,"Name",SELECTABLE|EDITABLE
+    BUTTON 369,110,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END
+
+; The Font dialog (Font > Font..., D526): the installed TrueType and OpenType fonts, listed by
+; sap_font_enumerate() as their family and style, with Cancel and OK; Enter takes OK. The list's
+; lines and its sap_list are patched in by main.c, as the script's own comments describe. The
+; children keep the host's dialog limits (D479): they end at SAP_DIALOG_RIGHT(460) = 441 and
+; SAP_DIALOG_BOTTOM(260) = 245, so the list ends at 440 and the button row at 244.
+DIALOG 107
+BEGIN
+    BOX 0,0,460,260,"Font"
+    LIST 16,16,424,190,SELECTABLE
+    BUTTON 289,222,72,22,"&Cancel",0,SELECTABLE|EXIT
+    BUTTON 369,222,72,22,"&OK",1,SELECTABLE|DEFAULT|EXIT
+END

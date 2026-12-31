@@ -25,7 +25,8 @@
 # the DOS64 Sapphire Developer's Guide and Reference, on writing Sapphire programs, with the reference of the bindings.
 # All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package. PAINT.pdf is the Sapphire Paint User's Guide, the book
 # of the additional paint program: its sources live beside the program's in apps/paint, and it goes in \APPS\PAINT
-# with the PAINT package, not in the base system's.
+# with the PAINT package, not in the base system's. WRITE.pdf is the Sapphire Write User's Guide, the additional
+# word processor's book, staged to \APPS\WRITE with the WRITE package the same way.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -81,5 +82,11 @@ file(GLOB paint_chapters CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/apps/paint/*.a
      "${PROJECT_SOURCE_DIR}/apps/paint/images/*.png")
 dos64_add_manual(paint SOURCE "${PROJECT_SOURCE_DIR}/apps/paint/PAINT.adoc" OUTPUT PAINT.pdf PACKAGE
                  DESTINATION APPS/PAINT DEPENDS ${paint_chapters})
+
+# Sapphire Write's book, whose sources live beside the program's (D521).
+file(GLOB write_chapters CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/apps/write/*.adoc"
+     "${PROJECT_SOURCE_DIR}/apps/write/images/*.png")
+dos64_add_manual(write SOURCE "${PROJECT_SOURCE_DIR}/apps/write/WRITE.adoc" OUTPUT WRITE.pdf PACKAGE
+                 DESTINATION APPS/WRITE DEPENDS ${write_chapters})
 
 dos64_add_manuals_target()

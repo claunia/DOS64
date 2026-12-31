@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's formatting chapter: the ruler, its margins and tab stops, the
+// Tabs & Margins panel, the Page Format dialog, and the Options menu's dialogs.
+
+[[formatting]]
+== The Ruler and the Page Format
+indexterm:[ruler]
+indexterm:[page format]
+
+This chapter tells the formatting controls: the ruler with its margins and tab stops, the Page
+Format dialog, and the `Options` menu's dialogs.
+
+[[formatting-ruler]]
+=== The Ruler
+indexterm:[ruler,margins]
+indexterm:[tab stops]
+indexterm:[Tabs & Margins panel]
+
+`Show Ruler` in the `Page` menu brings the ruler up above the text area; `Hide Ruler` takes it
+down. The ruler is graduated in the document's own units and carries three kinds of marks:
+
+The left and right margins::
+Drag the `>` and `<` marks to set where the text starts and ends. The paragraphs re-wrap at the new
+width at once.
+
+The tab stops::
+Click in a column to set a tab stop there; click the stop again to clear it. kbd:[Tab] in the text
+jumps to the next stop.
+
+`Set Tabs & Margins...` (kbd:[F9]) opens a small panel carrying the hints `Click in column to set
+or clear a tab.` and `Drag > or < to set Left or Right margin.` The ruler shows while the panel is
+open and stays live behind it: you drag the margin marks and click the tab stops on the document
+window's own ruler, and the paragraphs re-wrap as you go. Both of the panel's buttons close it —
+the edits are made live, so there is nothing to confirm or revert — and closing it gives the ruler
+its earlier visibility back.
+
+.The Tabs & Margins panel
+image::tabs-margins.png[]
+
+The margins and the tab stops are kept in the document's file, in 1/100-inch units, so they survive
+the save and the load whatever the type size is.
+
+[[formatting-page]]
+=== The Page Format Dialog
+indexterm:[Page Format dialog]
+indexterm:[pagination]
+indexterm:[line spacing]
+
+`Format...` in the `Page` menu (kbd:[Ctrl+F1]) opens the page format dialog:
+
+.The Page Format dialog
+image::page-format.png[]
+
+Document mode, Pagination and Justification::
+On/Off pairs, kept with the document as GEM Write's dialog had them. Pagination is the one that
+shows: while it is on, the status line counts `Page N Line M` and `Go To...` offers the page
+field; while it is off, the line counts from the document's start.
+
+Line spacing::
+1, 2 or 3 — the space between the display lines.
+
+Page length, Text begins on, ends on::
+The page's length in lines and the first and last text lines on it, which set where the pages
+break while pagination is on.
+
+Left margin::
+The printing left margin in characters, kept with the document.
+
+`OK` applies the format and marks the document modified; `Cancel` leaves it as it was.
+
+[[formatting-options]]
+=== The Options Menu's Dialogs
+indexterm:[Set Preferences dialog]
+indexterm:[Short Cuts dialog]
+
+`Set Preferences...` opens the program's preferences:
+
+.Set Preferences
+image::preferences.png[]
+
+Turn Graphics::
+The same toggle as the `Page` menu's `Turn Graphics Off`/`On`: pictures shown or hidden.
+
+Turn Auto-Reformat::
+Kept as the original's dialog had it. The paragraphs re-wrap live at the current width whatever
+this says, so there is nothing for it to reformat; see <<differences>>.
+
+Create *.BAK files::
+Whether saving over an existing file keeps the previous version as a `.BAK`; see
+<<documents-backups>>.
+
+`Short Cuts...` (kbd:[F1]) lists every key command the program takes, in two columns, with *OK*
+only:
+
+.The Short Cuts dialog
+image::shortcuts.png[]
+
+`Write Info...` in the `WRITE` menu at the menu bar's right end shows the about box: the program's
+name and version, its copyright, the original's credits, and the name from your `WRITE.INF` as
+*Licensed to: <name>*.

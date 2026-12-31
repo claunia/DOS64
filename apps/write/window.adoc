@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's window chapter: the document window, its parts, and moving
+// around the text.
+
+[[window]]
+== The Document Window
+indexterm:[document window]
+
+Sapphire Write holds one document at a time, in one window. The window's title bar carries the
+document's full path — `C:\DOCUMENT\UNTITLED.SWD` for a new document — and its close box leaves the
+program, asking first when there are unsaved changes.
+
+The window has four parts:
+
+The text area::
+Where your text appears, with each character's own typeface, size and attributes, wrapped at the
+current width. The cursor — a vertical bar — marks where the next character goes and follows the
+pending style's size and baseline.
+
+The ruler::
+A graduated strip above the text area, hidden until you ask for it (`Show Ruler`, `Page` menu). It
+carries the left and right margins, which you drag, and the tab stops, which you click; see
+<<formatting-ruler>>.
+
+The scroll bar::
+On the right edge, always shown. Drag its slider to move through the document, or click its arrows
+to move a line at a time.
+
+The status line::
+At the bottom, it tells where the cursor is: `Page 1   Line 1` while pagination is on, `Line 1`
+counting from the document's start while it is off. While you move or copy a selection it shows the
+hint instead — `Move: click the destination` — and in symbols mode it shows the symbols note; see
+<<editing-symbols>>.
+
+[[window-moving]]
+=== Moving Around
+indexterm:[cursor,moving]
+indexterm:[scroll bar]
+
+[cols="1,2",options="header"]
+|===
+|To |Press or do
+
+|Move one character |kbd:[Left] and kbd:[Right]
+|Move one line |kbd:[Up] and kbd:[Down]
+|Move to the line's start or end |kbd:[Home] and kbd:[End]
+|Move one screenful |kbd:[PgUp] and kbd:[PgDn]
+|Move to a clicked spot |Click the text area
+|Move through the whole document |Drag the scroll bar's slider
+|===
+
+The cursor moves; the text does not change, and moving it never marks the document as modified.
+
+[[window-typing]]
+=== Typing Text
+indexterm:[typing]
+indexterm:[overwrite mode]
+indexterm:[insert mode]
+
+Type on the keyboard and the characters appear at the cursor in its current style. The Font menu's
+commands choose that style for subsequent typing when no text is selected; moving the cursor adopts
+the style at its new position. kbd:[Enter] ends the paragraph and starts a new one; kbd:[Tab] moves
+to the next tab stop with spaces in the pending style. See <<editing-type>>.
+
+By default the program is in _overwrite mode_: each character you type replaces the one under the
+cursor, as a typewriter does. `Turn Insert Mode On` in the `Page` menu switches to _insert mode_,
+where typed characters push the existing text along instead; the menu item names the state you
+would switch _to_, and changes its text when picked.
+
+Paragraphs re-wrap live at the current width as you type, so a paragraph always fills the lines
+between the margins without your pressing anything.

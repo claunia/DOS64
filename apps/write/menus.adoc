@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's menu reference: every menu and every command, with its key.
+
+[[menus]]
+== The Menus
+indexterm:[menus]
+
+The menu bar carries six pull-down menus and the `WRITE` application menu at its right end. This
+chapter lists every command, with the key that takes it without the menu. The underlined letter of
+each title and command works with kbd:[Alt]: kbd:[Alt+F] opens the `File` menu, and the command's
+own letter picks it.
+
+[[menus-file]]
+=== The File Menu
+indexterm:[File menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`New` |kbd:[Alt+F10] |Starts an untitled document, asking first when there are unsaved changes
+|`Open...` | |Asks a `.SWD` or GEM Write `.DOC` file and opens it
+|`Insert Text...` |kbd:[Alt+F2] |Splices another document's text in at the cursor
+|`Insert Graphics...` | |Anchors a picture in the text at the cursor
+|`Save` |kbd:[F2] |Writes the document to its file, asking the name when it has none
+|`Save as...` | |Asks a name and saves under it, the document taking the new name
+|`Abandon` | |Brings the last saved version back, throwing the changes away
+|`Quit` | |Leaves the program, asking first when there are unsaved changes
+|===
+
+[[menus-edit]]
+=== The Edit Menu
+indexterm:[Edit menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`Insert Line` |kbd:[Alt+F3] |Opens an empty line at the cursor
+|`Center Line` |kbd:[Alt+F9] |Centers the cursor's line between the margins
+|`Delete Line` |kbd:[Ctrl+F4] |Removes the cursor's whole line
+|`Move` |kbd:[Shift+F5] |Carries the selection to a clicked destination
+|`Copy` |kbd:[Alt+F6] |Duplicates the selection to a clicked destination
+|`Delete` |kbd:[Alt+F8] |Removes the selection
+|===
+
+`Move`, `Copy` and `Delete` are greyed while there is no selection.
+
+[[menus-search]]
+=== The Search Menu
+indexterm:[Search menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`Find...` | |Asks the text to find and jumps to its next occurrence
+|`Replace...` | |Asks the texts to find and to replace with, and replaces
+|`Find Next` |kbd:[F7] |Repeats the last find
+|`Replace Next` |kbd:[Alt+F7] |Repeats the last replace
+|`Go To...` |kbd:[Ctrl+F7] |Jumps to a page or a line
+|===
+
+`Find Next` and `Replace Next` are greyed until a search has been made.
+
+[[menus-font]]
+=== The Font Menu
+indexterm:[Font menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`Font...` | |Chooses the typeface for the selected characters or for characters typed next at the caret
+|`Size 10` … `Size 24` | |Sets the type size, in pixels, on the selection or on subsequent caret typing
+|`Normal` | |Restores the document's default typeface, size and attributes on the selection or at the caret
+|`Bold` |kbd:[Shift+F7] |Toggles bold on the selection or on subsequent caret typing
+|`Italic` |kbd:[Shift+F10] |Toggles italic on the selection or on subsequent caret typing
+|`Underline` |kbd:[Shift+F9] |Toggles underline on the selection or on subsequent caret typing
+|===
+
+The commands stay enabled without a selection. A caret choice changes no existing text and does not
+mark the document modified until you type. The size commands tick the selection's size when it is
+uniform, and the caret's pending size otherwise. The Font dialog preselects the caret's family or a
+uniform selection's family, and none when the selection mixes families.
+
+[[menus-page]]
+=== The Page Menu
+indexterm:[Page menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`Turn Graphics Off` / `Turn Graphics On` | |Hides or shows the pictures, leaving their anchors
+|`Turn Auto-Reformat On` / `Turn Auto-Reformat Off` | |Flips the auto-reformat flag; the paragraphs
+re-wrap live either way
+|`Turn Insert Mode On` / `Turn Insert Mode Off` | |Switches between insert and overwrite typing
+|`Show Ruler` / `Hide Ruler` | |Brings the ruler up or takes it down
+|`Set Tabs & Margins...` |kbd:[F9] |Opens the tabs and margins panel
+|`Format...` |kbd:[Ctrl+F1] |Opens the page format dialog
+|===
+
+The first four items name the state you would switch _to_, and their texts swap when picked.
+
+[[menus-options]]
+=== The Options Menu
+indexterm:[Options menu]
+
+[cols="1,1,2",options="header"]
+|===
+|Command |Key |What it does
+
+|`Short Cuts...` |kbd:[F1] |Lists every key command
+|`Set Preferences...` | |Opens the graphics, auto-reformat and `.BAK` preferences
+|===
+
+[[menus-app]]
+=== The WRITE Menu
+indexterm:[WRITE menu]
+indexterm:[Write Info command]
+indexterm:[about box]
+
+The `WRITE` menu sits at the menu bar's right end, as Sapphire's application menu, and holds
+`Write Info...`, the about box with the program's version, its copyright, the original's credits
+and your `WRITE.INF` name as *Licensed to: <name>*. The desk accessories — `CALC.ACC`,
+`CLIPDEMO.ACC` and `CLOCK.ACC` — live inside this menu too, as Sapphire puts them in every
+application's menu.

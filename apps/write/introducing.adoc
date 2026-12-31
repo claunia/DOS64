@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The Sapphire Write User's Guide's first chapter: what the program is, installing it, starting it,
+// the first-run personalization and leaving it.
+
+[[introducing]]
+== Introducing Sapphire Write
+
+((Sapphire Write)) is a word processor for Sapphire, the graphical environment of DOS64. You type text
+into a document window, format it with the ruler and the page format, and keep the documents in files
+of the program's own `.SWD` format, which GEM Write's `.DOC` documents can be opened into.
+
+Sapphire Write is an _additional program_: it does not come with the base system. You install it from
+its own package, `WRITE.PKG`, and it lives in its own directory, `C:\APPS\WRITE`, with this book beside
+it.
+
+This chapter tells how to install the program, how to start it and how to leave it.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+
+|Install Sapphire Write |<<introducing-installing>>
+|Start Sapphire Write |<<introducing-starting>>
+|Answer the first-run welcome |<<introducing-welcome>>
+|Start it from the command prompt |<<introducing-prompt>>
+|Leave Sapphire Write |<<introducing-leaving>>
+|===
+
+[[introducing-installing]]
+=== Installing Sapphire Write
+indexterm:[Sapphire Write,installing]
+indexterm:[WRITE.PKG]
+indexterm:[packages,optional]
+
+Sapphire Write comes in the package `WRITE.PKG`, which DOS64's SETUP offers among the optional
+packages, chosen to install by default. Installing it puts three files in `C:\APPS\WRITE`:
+
+`WRITE.APP`::
+The program itself, a Sapphire program that SAPPHIRE loads.
+
+`WRITE.PDF`::
+This book.
+
+`TUTORIAL.SWD`::
+A tutorial document, written in the program's own format. Open it with `File > Open` and read it
+in the program itself, trying each thing it asks on the document.
+
+The install also puts a shortcut called `Sapphire Write` in the *Applications* group of MAXVIEW, the
+desktop, so you can start the program from there. Removing the package takes the shortcut out again.
+
+[[introducing-starting]]
+=== Starting Sapphire Write
+indexterm:[Sapphire Write,starting]
+
+Start Sapphire Write from the desktop:
+
+. Open the *Applications* group in MAXVIEW, if it is not open already.
+. Double-click the `Sapphire Write` icon.
+
+Sapphire Write opens with a new, untitled document, named `UNTITLED.SWD`, in a window of its own.
+
+.Sapphire Write, with a document open and the ruler showing
+image::window.png[]
+
+[[introducing-welcome]]
+=== The First-Run Welcome
+indexterm:[welcome dialog]
+indexterm:[WRITE.INF]
+indexterm:[personalization]
+
+The first time the program runs, before the document window appears, a welcome dialog asks your
+name:
+
+.Welcome to Sapphire Write
+image::welcome.png[]
+
+. Type your name in the field and press kbd:[Enter], or click *OK*.
+
+The name is kept in `WRITE.INF`, in the program's own directory, and the about box greets you with
+it — *Licensed to: <name>* — on every later run. The dialog asks nothing else: your documents live
+on the hard disk's `C:\DOCUMENT` whatever the machine's drives are. Pressing kbd:[Esc] instead
+leaves no file, and the next start asks again.
+
+[[introducing-prompt]]
+=== Starting Sapphire Write from the Command Prompt
+indexterm:[Sapphire Write,command prompt]
+indexterm:[SAPPHIRE command]
+
+At the DOS64 prompt, with Sapphire already running or not, type:
+
+----
+C:\>SAPPHIRE C:\APPS\WRITE\WRITE.APP
+----
+
+SAPPHIRE loads the program either way. If Sapphire is not running yet, it starts first and then
+opens Sapphire Write on the desktop.
+
+[[introducing-leaving]]
+=== Leaving Sapphire Write
+indexterm:[Sapphire Write,leaving]
+indexterm:[Quit command]
+
+To leave the program, choose `Quit` from the `File` menu, or click the window's close box. When the
+document has unsaved changes, the program asks first, with *OK* and *Cancel* — *Cancel* is the
+default, so kbd:[Enter] keeps you in the program. Answer *OK* to leave without saving, and your
+changes are lost.
+
+Before you leave, `Save` (`File` menu, kbd:[F2]) writes the document to its file; see
+<<documents-saving>>.
