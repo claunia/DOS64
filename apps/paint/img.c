@@ -30,9 +30,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The picture's bounds, generously above anything GEM Paint 2.01 era pictures reach. */
-#define PT_IMG_MAX_SIDE  4096
-#define PT_IMG_MAX_PIXELS (4 * 1024 * 1024)
+/* The picture's bounds: what New Picture makes, 65535 pixels a side, the most the .IMG header's 16-bit dimension
+ * words hold, so every picture Paint makes can be saved and read back; memory is the only other bound. */
+#define PT_IMG_MAX_SIDE  65535
+#define PT_IMG_MAX_PIXELS ((size_t)PT_IMG_MAX_SIDE * PT_IMG_MAX_SIDE)
 
 /** A cursor over the file's bytes. */
 typedef struct
@@ -532,7 +533,10 @@ int pt_bmp_encode(const pt_image *img, uint8_t **out, size_t *out_size, const pt
     size_t stride    = (row_bytes + 3) & ~(size_t)3;
     size_t data_size = stride * (size_t)img->height;
     size_t total     = 14 + 40 + data_size;
-    uint8_t *buf     = calloc(1, total); /* calloc zeroes each row's padding */
+
+    if(total > UINT32_MAX) return -1; /* the file's size is a 32-bit field */
+
+    uint8_t *buf = calloc(1, total); /* calloc zeroes each row's padding */
 
     if(!buf) return -1;
 

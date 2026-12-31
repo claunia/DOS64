@@ -658,3 +658,31 @@ TEST(BmpDecode, RejectsBadFiles)
 }
 
 } // namespace
+
+/* A picture wider than 4096 pixels, as New Picture makes one, is saved and read back. */
+TEST(ImgEncode, AWidePictureRoundTrips)
+{
+    pt_image img = {};
+
+    img.width  = 5000;
+    img.height = 2;
+    img.planes = 4;
+    img.pixels = (uint8_t *)calloc((size_t)img.width * img.height, 1);
+    ASSERT_NE(img.pixels, nullptr);
+    img.pixels[4999] = 15;
+
+    uint8_t *data = nullptr;
+    size_t   size = 0;
+
+    ASSERT_EQ(pt_img_encode(&img, &data, &size), 0);
+
+    pt_image back = {};
+
+    ASSERT_EQ(pt_img_decode(data, size, &back), 0);
+    EXPECT_EQ(back.width, 5000);
+    EXPECT_EQ(back.pixels[4999], 15);
+
+    free(data);
+    pt_img_free(&back);
+    free(img.pixels);
+}
