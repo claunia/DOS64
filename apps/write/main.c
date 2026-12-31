@@ -1499,6 +1499,20 @@ static void draw_doc(sap_handle *h)
         if(lo <= hi && hi >= doc.top && lo < doc.top + rows)
             for(int i = lo; i <= hi; i++) draw_text_line(h, i, theme);
 
+        /* A damage that reaches the text's end clears what is below it: lines an edit took away, as a joined
+         * paragraph or an unwrapped line, are not drawn over by any other. */
+        int n = wt_doc_line_count(&doc);
+
+        if(doc.pg_y && dirty_hi >= n - 1)
+        {
+            int end_y = n > 0 ? area.y + doc.pg_y[n] - doc.pg_y[pg_top()] : area.y;
+
+            if(end_y < y) end_y = y;
+            if(end_y < area.y + area.h)
+                sap_draw_fill(h, the_screen, (sap_rect){area.x - 4, end_y, area.w + 8, area.y + area.h - end_y},
+                              theme->paper);
+        }
+
         draw_status(h, theme);
         sap_draw_flush(h, dmg);
         sap_draw_unclip(h, the_screen);
