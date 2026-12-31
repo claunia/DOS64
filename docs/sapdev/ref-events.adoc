@@ -106,7 +106,8 @@ void sap_send_message(sap_handle *h, sap_window *target, const void *data,
 Description::
 The `sap_send_message` function sends the `size` bytes at `data` to the program that owns the window `target`. That
 program gets `SAP_EVENT_MESSAGE`, with the bytes in the event's `data` and their count in `data_size`, when it next
-waits for an event. What the bytes mean is agreed between the two programs.
+waits for an event. The bytes stay there until that program waits for an event again. What the bytes mean is agreed
+between the two programs.
 
 See Also::
 `sap_event_wait`

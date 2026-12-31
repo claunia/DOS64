@@ -122,14 +122,15 @@ struct host_program
     /* Draw target (D402): when set, drawing is clipped to this window's content area. */
     sap_window  *draw_window;
 
-    /* Inter-program message queue (D402): messages waiting for delivery. */
+    /* Inter-program message queue (D402): messages sent to the program's windows, waiting for delivery; those
+     * delivered, waiting in its event queue; and the one its last event carries, kept until it waits again. */
     struct host_message
     {
         sap_window *target;
         void       *data;
         int         size;
         struct host_message *next;
-    } *messages;
+    } *messages, *delivered, *message_held;
 
     /* Timers (D404): the program's active timers, each firing SAP_EVENT_TIMER. */
     struct host_timer
@@ -479,6 +480,18 @@ host_program *host_program_new(void *screen_pixels, int width, int height, int p
     return p;
 }
 
+/** Frees the messages of the list at @p list, and empties it. */
+static void messages_free(struct host_message **list)
+{
+    while(*list)
+    {
+        struct host_message *dead = *list;
+        *list                     = dead->next;
+        free(dead->data);
+        free(dead);
+    }
+}
+
 void host_program_free(host_program *p)
 {
     if(!p) return;
@@ -521,13 +534,9 @@ void host_program_free(host_program *p)
         free(dead);
     }
 
-    while(p->messages)
-    {
-        struct host_message *dead = p->messages;
-        p->messages = dead->next;
-        free(dead->data);
-        free(dead);
-    }
+    messages_free(&p->messages);
+    messages_free(&p->delivered);
+    messages_free(&p->message_held);
 
     while(p->timers)
     {
@@ -4280,10 +4289,15 @@ static int dialog_run(host_program *p, sap_object *tree)
 /* ----- Events. */
 
 void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
-                     uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
-                     unsigned milliseconds)
+                     uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id, void **data,
+                     int *data_size, unsigned milliseconds)
 {
-    *kind = SAP_EVENT_NONE;
+    *kind      = SAP_EVENT_NONE;
+    *data      = NULL;
+    *data_size = 0;
+
+    /* The data of the message the last event carried lasts until the program waits again (D402). */
+    messages_free(&p->message_held);
 
     int64_t deadline = dos64_ticks() + milliseconds;
 
@@ -4430,6 +4444,23 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
             *rh        = e.rect.h;
             *command   = e.command;
             *timer_id  = e.timer_id;
+
+            /* A message's data is the host's until the program's next wait. */
+            if(e.kind == SAP_EVENT_MESSAGE)
+            {
+                for(struct host_message **link = &p->delivered; *link; link = &(*link)->next)
+                {
+                    if((*link)->data != e.data) continue;
+
+                    p->message_held       = *link;
+                    *link                 = p->message_held->next;
+                    p->message_held->next = NULL;
+                    *data                 = e.data;
+                    *data_size            = e.data_size;
+                    break;
+                }
+            }
+
             return;
         }
 
@@ -4738,7 +4769,13 @@ void host_draw_clear_window(host_program *p)
 
 void host_send_message(host_program *p, void *target, const void *data, int size)
 {
+    (void)p;
+
     if(!target || !data || size <= 0) return;
+
+    host_program *owner = (host_program *)sap_window_owner((sap_window *)target);
+
+    if(!owner) return;
 
     struct host_message *m = calloc(1, sizeof(struct host_message));
 
@@ -4755,21 +4792,21 @@ void host_send_message(host_program *p, void *target, const void *data, int size
     memcpy(m->data, data, (size_t)size);
     m->target = (sap_window *)target;
     m->size = size;
-    m->next = p->messages;
-    p->messages = m;
+
+    /* The message waits on the program that owns the window, in the order the messages were sent. */
+    struct host_message **link = &owner->messages;
+    while(*link) link = &(*link)->next;
+    *link = m;
 }
 
-/** Delivers queued messages whose target is the current program's window (D402). */
+/** Delivers the messages sent to the current program's windows into its event queue (D402); their data stays
+ *  the host's, in the delivered list, until the event that carries it is taken. */
 static void deliver_messages(host_program *p)
 {
-    struct host_message **link = &p->messages;
-
-    while(*link)
+    while(p->messages)
     {
-        struct host_message *m = *link;
+        struct host_message *m = p->messages;
 
-        /* Delivers messages addressed to any of the program's windows;
-         * in the single-program model, that is every window. */
         sap_event e = {0};
         e.kind = SAP_EVENT_MESSAGE;
         e.window = m->target;
@@ -4777,9 +4814,9 @@ static void deliver_messages(host_program *p)
         e.data_size = m->size;
         sap_event_queue_push(p->program_events, &e);
 
-        *link = m->next;
-        free(m->data);
-        free(m);
+        p->messages  = m->next;
+        m->next      = p->delivered;
+        p->delivered = m;
     }
 }
 

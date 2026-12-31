@@ -282,13 +282,13 @@ static void api_font_free(void *ctx, sap_font *f)
 
 static void api_event_wait(void *ctx, sap_event *e, unsigned milliseconds)
 {
-    int      kind, x, y, rx, ry, rw, rh, command, timer_id;
-    void    *window;
+    int      kind, x, y, rx, ry, rw, rh, command, timer_id, data_size;
+    void    *window, *data;
     uint8_t  buttons, modifiers;
     uint16_t key;
 
     host_event_wait((host_program *)ctx, &kind, &window, &x, &y, &buttons, &key, &modifiers, &rx, &ry, &rw, &rh,
-                    &command, &timer_id, milliseconds);
+                    &command, &timer_id, &data, &data_size, milliseconds);
 
     e->kind      = (sap_event_kind)kind;
     e->window    = (sap_window *)window;
@@ -300,8 +300,8 @@ static void api_event_wait(void *ctx, sap_event *e, unsigned milliseconds)
     e->rect      = (sap_rect){rx, ry, rw, rh};
     e->command   = command;
     e->timer_id  = timer_id;
-    e->data      = NULL;
-    e->data_size = 0;
+    e->data      = data;
+    e->data_size = data_size;
 }
 
 static void api_event_timer(void *ctx, int timer_id, unsigned milliseconds)

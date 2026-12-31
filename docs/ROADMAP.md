@@ -2918,7 +2918,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Choosing the first radio button of any group but a parent's first clears the previous group and leaves the
           chosen group's other buttons checked: `clear_radio_group()` never tests the chosen button itself for the
           group's flag (WRITE's Page Format dialog)
-    - [ ] `sap_send_message()` never reaches the target: the message is queued on the sender and delivered back to it,
+    - [x] `sap_send_message()` never reaches the target: the message is queued on the sender and delivered back to it,
           its data freed at once, and `SAP_EVENT_MESSAGE` always arrives with no data
     - [ ] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
           (MAXVIEW's greyed Remove answers Alt+R; the Control Panel's open tab answers its letter)

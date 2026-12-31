@@ -80,6 +80,8 @@ struct
     int      rx, ry, rw, rh;
     int      command;
     int      timer_id;
+    void    *data;
+    int      data_size;
 } g_event;
 
 void record(const char *name, const void *ctx)
@@ -378,8 +380,8 @@ void host_font_free(host_program *p, void *f)
 }
 
 void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
-                     uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
-                     unsigned milliseconds)
+                     uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id, void **data,
+                     int *data_size, unsigned milliseconds)
 {
     record("host_event_wait", p);
     g_call.ints = {(int64_t)milliseconds};
@@ -396,6 +398,8 @@ void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, 
     *rh        = g_event.rh;
     *command   = g_event.command;
     *timer_id  = g_event.timer_id;
+    *data       = g_event.data;
+    *data_size  = g_event.data_size;
 }
 
 void host_event_timer(host_program *p, int timer_id, unsigned milliseconds)
@@ -998,6 +1002,24 @@ TEST_F(HostApiTest, EventWaitUnpacksThePrimitiveOutParameters)
     EXPECT_EQ(e.timer_id, 88);
     EXPECT_EQ(e.data, nullptr);
     EXPECT_EQ(e.data_size, 0);
+}
+
+/* A message's event carries the data the host keeps for it (D402). */
+TEST_F(HostApiTest, EventWaitPassesAMessagesData)
+{
+    char text[] = "ping";
+
+    g_event.kind      = SAP_EVENT_MESSAGE;
+    g_event.window    = (void *)0x1234;
+    g_event.data      = text;
+    g_event.data_size = 5;
+
+    sap_event e;
+    api.event_wait(api.ctx, &e, 0);
+
+    EXPECT_EQ(e.kind, SAP_EVENT_MESSAGE);
+    EXPECT_EQ(e.data, (void *)text);
+    EXPECT_EQ(e.data_size, 5);
 }
 
 TEST_F(HostApiTest, EventTimerPassesIdAndMilliseconds)

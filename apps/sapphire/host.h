@@ -275,7 +275,7 @@ extern "C"
 
     void host_event_wait(host_program *p, int *kind, void **window, int *x, int *y, uint8_t *buttons, uint16_t *key,
                          uint8_t *modifiers, int *rx, int *ry, int *rw, int *rh, int *command, int *timer_id,
-                         unsigned milliseconds);
+                         void **data, int *data_size, unsigned milliseconds);
     void host_event_timer(host_program *p, int timer_id, unsigned milliseconds);
 
     /* ----- Windows. */
