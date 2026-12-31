@@ -144,6 +144,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(bz2test "${PROJECT_SOURCE_DIR}/tests/sdk/bz2test" BZ2TEST.EXE LIBRARIES LIBBZ2)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/bz2test/BZ2TEST.EXE" DESTINATION TESTS/BZ2TEST.EXE
                      DEPENDS sdk-program-bz2test)
+    dos64_add_sdk_program(zngtest "${PROJECT_SOURCE_DIR}/tests/sdk/zngtest" ZNGTEST.EXE LIBRARIES ZLIB-NG)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/zngtest/ZNGTEST.EXE" DESTINATION TESTS/ZNGTEST.EXE
+                     DEPENDS sdk-program-zngtest)
 
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE

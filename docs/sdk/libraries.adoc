@@ -111,3 +111,20 @@ Linking:: `-lbz2`; in CMake, `find_package(BZip2)` and its `BZip2::BZip2` target
 Manual:: https://sourceware.org/bzip2/manual/manual.html
 On DOS64:: The whole library is there. `BZ2_bzdopen` takes a handle that `dos64_open` gave, and closing its stream
 closes the handle. `BZ2_bzopen` without a name reads standard input or writes standard output, which it makes binary.
+
+=== zlib-ng
+
+[horizontal.entry,labelwidth=18]
+Package:: ZLIB-NG
+Version:: 2.3.3
+Licence:: the zlib licence
+Headers:: `<zlib-ng.h>`.
+Linking:: `-lz-ng`; in CMake, `find_package(zlib-ng)` and its `zlib-ng::zlib` target.
+Manual:: The header's comments, and https://github.com/zlib-ng/zlib-ng/blob/develop/PORTING.md for programs written for
+zlib.
+On DOS64:: It compresses and expands zlib's formats faster than zlib, with the vector instructions, up to AVX-512, that
+it finds in the processor when the program runs. It has its own API: its functions are zlib's with `zng_` before their
+names, as `zng_deflate`, and sizes are `size_t` in some. It does not replace the SDK's zlib, and a program can link
+both, but not include both headers in the same source file. The gz functions, `zng_gzopen` and the others, are there:
+`zng_gzdopen` takes a handle that `dos64_open` gave, and closing its file closes the handle; offsets have 64 bits; `x`
+in the mode refuses a file that exists, and `e` keeps the handle from the programs that the program runs.

@@ -286,6 +286,8 @@ libbz2::
 indexterm:[SDK,libraries]
 bzip2's library, one of the SDK's optional libraries, each a component of its own, in `\DEV`, for the programs that you
 build with the SDK. The SDK works without them.
+zlib-ng::
+Another of the SDK's optional libraries, a faster zlib with an API of its own, in `\DEV`.
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,

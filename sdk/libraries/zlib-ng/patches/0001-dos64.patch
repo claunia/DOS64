@@ -1,0 +1,140 @@
+SPDX-License-Identifier: Zlib
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of zlib-ng's own license, as the library it changes: see its LICENSE.md.
+
+zlib-ng on DOS64, beside its Unix and Windows code: the gz functions open, read, write, move in and close files with
+DOS64's calls, by its handles, their errors given in errno as those functions document, and zlib-ng.h always declares
+them; z_off_t has 64 bits, where long has 32; and the headers of gzip files say that they were made on DOS.
+
+--- a/gzguts.h
++++ b/gzguts.h
+@@ -25,7 +25,9 @@
+ #include <string.h>
+ #include <stdlib.h>
+ #include <limits.h>
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #if defined(ZLIB_COMPAT)
+ #  include "zlib.h"
+@@ -73,6 +75,23 @@
+ #  define zstrerror() "stdio error (consult errno)"
+ #endif
+ 
++/* DOS64's handles, whose calls return a negative error, given here as -1 and errno. */
++#ifdef __DOS64__
++#  include <dos64.h>
++
++static inline int64_t gz_dos64_result(int64_t result) {
++    if (result >= 0)
++        return result;
++    errno = dos64_to_errno(result);
++    return -1;
++}
++
++#  define open(path, flags, attributes) (int)gz_dos64_result(dos64_open(path, flags, attributes))
++#  define read(handle, buf, len)        gz_dos64_result(dos64_read(handle, buf, len))
++#  define write(handle, buf, len)       gz_dos64_result(dos64_write(handle, buf, len))
++#  define close(handle)                 (int)gz_dos64_result(dos64_close(handle))
++#endif
++
+ /* default memLevel */
+ #if MAX_MEM_LEVEL >= 8
+ #  define DEF_MEM_LEVEL 8
+--- a/gzlib.c
++++ b/gzlib.c
+@@ -10,6 +10,15 @@
+ 
+ #if defined(_WIN32)
+ #  define LSEEK _lseeki64
++#elif defined(__DOS64__)
++#  define LSEEK(handle, offset, whence) gz_dos64_result(dos64_seek(handle, offset, whence))
++#  define O_RDONLY  DOS64_OPEN_READ
++#  define O_WRONLY  DOS64_OPEN_WRITE
++#  define O_CREAT   DOS64_OPEN_CREATE
++#  define O_TRUNC   DOS64_OPEN_TRUNCATE
++#  define O_APPEND  DOS64_OPEN_APPEND
++#  define O_EXCL    DOS64_OPEN_EXCLUSIVE
++#  define O_CLOEXEC DOS64_OPEN_NO_INHERIT
+ #else
+ #if defined(_LARGEFILE64_SOURCE) && _LFS64_LARGEFILE-0
+ #  define LSEEK lseek64
+@@ -248,7 +257,11 @@
+ #elif __CYGWIN__
+         fd == -2 ? open(state->path, oflag, 0666) :
+ #endif
++#ifdef __DOS64__
++        open((const char *)path, oflag, 0));    /* no attributes */
++#else
+         open((const char *)path, oflag, 0666));
++#endif
+     if (state->fd == -1) {
+         free(state->path);
+         gz_state_free(state);
+--- a/zbuild.h
++++ b/zbuild.h
+@@ -57,7 +57,10 @@
+ #endif
+ 
+ /* This has to be first include that defines any types */
+-#if defined(_MSC_VER)
++#if defined(__DOS64__)
++#  include <stddef.h>
++    typedef ptrdiff_t ssize_t;
++#elif defined(_MSC_VER)
+ #  if defined(_WIN64)
+     typedef __int64 ssize_t;
+ #  else
+--- a/zconf-ng.h.in
++++ b/zconf-ng.h.in
+@@ -94,6 +94,11 @@
+ /* Conditional exports */
+ #define ZNG_CONDEXPORT Z_EXPORT
+ 
++/* DOS64's library always has the gz functions. */
++#if defined(__DOS64__) && !defined(WITH_GZFILEOP)
++#  define WITH_GZFILEOP
++#endif
++
+ /* Fallback for something that includes us. */
+ typedef unsigned char Byte;
+ typedef Byte Bytef;
+@@ -118,7 +123,9 @@
+ typedef PTRDIFF_TYPE ptrdiff_t;
+ #endif
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>      /* for off_t */
++#endif
+ 
+ #include <stddef.h>         /* for wchar_t and NULL */
+ 
+@@ -158,7 +165,11 @@
+ #endif
+ 
+ #ifndef z_off_t
+-#  define z_off_t long
++#  ifdef __DOS64__
++#    define z_off_t long long     /* long has 32 bits */
++#  else
++#    define z_off_t long
++#  endif
+ #endif
+ 
+ #if !defined(_WIN32) && defined(Z_LARGE64)
+--- a/zutil.h
++++ b/zutil.h
+@@ -119,6 +119,10 @@
+ #  define OS_CODE 19
+ #endif
+ 
++#ifdef __DOS64__
++#  define OS_CODE  0  /* DOS */
++#endif
++
+         /* common defaults */
+ 
+ #ifndef OS_CODE

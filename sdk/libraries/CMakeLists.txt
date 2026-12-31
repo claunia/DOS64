@@ -118,6 +118,10 @@ endfunction()
 dos64_add_sdk_library(LIBBZ2 "${CMAKE_CURRENT_SOURCE_DIR}/libbz2"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/bzip2/LICENSE")
 
+# zlib-ng, a faster zlib, with its own API, beside the SDK's zlib.
+dos64_add_sdk_library(ZLIB-NG "${CMAKE_CURRENT_SOURCE_DIR}/zlib-ng"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/zlib-ng/LICENSE.md")
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)

@@ -15653,3 +15653,17 @@ DOS64's own programs are built with them. SETUP installs the libraries unless th
 - **Patches** to a library carry the library's license and not the GPL, so that D532's promise holds for DOS64's
   changes too.
 - **The host's SDK archive** has them all in its sysroot, as it is one file.
+
+### D534: zlib-ng is in the SDK with its own API, beside zlib
+
+2026-12-31. zlib-ng 2.3.3 is the package `ZLIB-NG`, the second of the SDK's optional libraries (D533): zlib's formats,
+faster, with vector code up to AVX-512, which it chooses by what the processor has when the program runs, and which
+DOS64's programs may use (D018).
+
+- **Its own API**, `<zlib-ng.h>` and `libz-ng.a`, whose names begin with `zng_`, and not its zlib-compatible build: that
+  one's `zlib.h` and `libz.a` are the SDK's zlib's, which `SDK.PKG` holds, and an optional package may not replace what
+  the SDK has. A program can link both. zlib itself stays: DOS64's drivers and package manager are built with it.
+- **Its `gz` functions are there**, on DOS64's handles, with 64-bit offsets, as `long` has 32 bits; `zlib-ng.h` declares
+  them on DOS64 without `WITH_GZFILEOP`, which it asks for elsewhere. The headers they write name DOS as the system,
+  as GZIP.EXE's do.
+- **DOSBox Staging's** screenshots and video capture, which want zlib-ng (D085), are still the backlog's.
