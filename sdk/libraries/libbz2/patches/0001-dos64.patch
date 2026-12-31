@@ -1,0 +1,31 @@
+SPDX-License-Identifier: bzip2-1.0.6
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of bzip2's own license, as the library it changes: see its LICENSE.
+
+libbz2 on DOS64: BZ2_bzdopen() opens its stream on a DOS64 handle with dos64_fdopen(), and BZ2_bzopen() without a name
+makes standard input or output binary with dos64_set_binary(), as it does on Windows.
+
+--- a/bzlib.c
++++ b/bzlib.c
+@@ -30,6 +30,11 @@
+ 
+ #include "bzlib_private.h"
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#define fdopen dos64_fdopen
++#endif
++
+ 
+ /*---------------------------------------------------*/
+ /*--- Compression stuff                           ---*/
+@@ -1376,6 +1381,8 @@
+ #   include <fcntl.h>
+ #   include <io.h>
+ #   define SET_BINARY_MODE(file) setmode(fileno(file),O_BINARY)
++#elif defined(__DOS64__)
++#   define SET_BINARY_MODE(file) dos64_set_binary(file, 1)
+ #else
+ #   define SET_BINARY_MODE(file)
+ #endif

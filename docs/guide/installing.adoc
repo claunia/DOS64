@@ -282,6 +282,10 @@ DOS64 SDK::
 indexterm:[SDK,installing]
 The programming tools: the clang compiler and its libraries, make, NASM, ninja and CMake, in `\DEV`, with sample
 programs, for building programs on DOS64 itself. The chapter on programming with the SDK tells how to use them.
+libbz2::
+indexterm:[SDK,libraries]
+bzip2's library, one of the SDK's optional libraries, each a component of its own, in `\DEV`, for the programs that you
+build with the SDK. The SDK works without them.
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,

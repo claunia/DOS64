@@ -3684,17 +3684,21 @@ Wanted someday, not scheduled in any milestone.
 Third-party libraries the SDK could bundle, beside the mbedTLS, zlib and Zstandard it has (D146, D213), so that
 programs and ports find them already built for DOS64, not scheduled in any milestone. Each is a submodule in
 `third_party/` with its pinned version documented, really ported to DOS64 as it is to Windows: a DOS64 section in its
-patch, or a `dos64.c`, on `libdos64` and ISO C, never a POSIX layer (D109, D111). Each goes in the SDK's sysroot with
-its headers, its CMake package file (so that `find_package()` finds it), its license in `sysroot/share/licenses`, a
-line in the SDK's README, and a test or sample program run in a LEMU scenario; and in the on-target `\DEV` kit.
+patch, or a `dos64.c`, on `libdos64` and ISO C, never a POSIX layer (D109, D111). Each is optional, in a package of its
+own that puts it in `\DEV`, added with `dos64_add_sdk_library()` in `sdk/libraries/` (D533), with its headers, its
+CMake package file (so that `find_package()` finds it), its license, a section in the SDK Reference, a line in the
+SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/sdk-libraries`).
 
 - [x] First a decision in the log: which licenses the SDK's libraries may have, how a library's optional parts are
       chosen for the SDK's build, and whether each is built again, freestanding, for drivers. Any license that lets
       DOS64 distribute the library, all as static libraries for programs only; what a program links, and the terms it
       is then distributed on, are its developer's choice (D532)
+- [x] Each library in an optional package of its own, chosen by SETUP unless it is left out: the build installs it
+      apart, puts it in the sysroot and `\DEV`, and gives its package the files it installed; and its archive with
+      debugging information in its debug package, as `LIBBZ2-DBG` (D533)
 - [ ] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib leaves out, in a DOS64 section of
       `gzlib.c`; and minizip-ng (zlib) for ZIP archives, its file and time functions on DOS64's
-- [ ] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
+- [x] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
 - [ ] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data
 - [ ] LZ4 (BSD-2-Clause) and Brotli (MIT), the fast compressor and the one HTTP and WOFF2 fonts use
 - [ ] libarchive (BSD-2-Clause) in the sysroot, after its backlog task takes CMake's copy off its POSIX layer, built

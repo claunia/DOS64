@@ -15602,7 +15602,7 @@ has only to say `-lfreetype`, and nothing links one unless its developer asks fo
 - **Licenses:** a library needs only a license that lets DOS64 distribute it, as the bundled programs do, copyleft
   ones included. What a program links, and the terms it is then distributed on, are its developer's choice and
   responsibility. The SDK's part is to say what each library's license is: its text in `sysroot/share/licenses` and
-  in the SDK package's `[Licenses]`, and its name in the SDK Reference. DOS64 distributes the libraries itself, so it
+  in its package's `[Licenses]` (D533), and its name in the SDK Reference. DOS64 distributes the libraries itself, so it
   keeps their notices and gives their sources, as the packages' `SOURCE.TXT` does.
 - **The runtime never depends on one:** no library of the SDK's own that is linked by default may need a third-party
   library, or its license would reach programs that never chose it. `libdos64tls`, which needs mbedTLS, is linked by
@@ -15618,3 +15618,38 @@ has only to say `-lfreetype`, and nothing links one unless its developer asks fo
   library is true of all of it.
 - **Programs only:** each is built once, for programs. A second, freestanding build, as mbedTLS has for drivers
   (D148), is made only when a driver of DOS64's needs one.
+
+### D533: Each optional library of the SDK is a package of its own, holding the files its build lists
+
+2026-12-31. The libraries added to the SDK from now on are optional: each is a package of its own, `LIBBZ2.PKG` the
+first, which puts its headers and static library in `\DEV\INCLUDE` and `\DEV\LIB`, where clang finds them with no
+settings, beside the SDK's. A library's package depends on `SDK`, and on those of the libraries it is built with; the
+SDK's depends on none of them, and works with any or without all. mbedTLS, zlib and Zstandard stay in the SDK, as
+DOS64's own programs are built with them. SETUP installs the libraries unless they are left out.
+
+- **Whose files:** headers and libraries of all share two directories, so a package's `[Paths]` would name each file,
+  and one forgotten would pass, without a word, to `SDK.PKG`, which holds the rest of `\DEV`. So a library's
+  definition has no `[Paths]`: its own build installs it in a directory of its own, `InstallSdkLibrary.cmake` copies
+  that to the sysroot and writes the list of its files, `NAME.LST`, and `mkpkg --lists` gives the package those. A
+  directory of its own for each library in `\DEV` was weighed and left out, as each would need its `-I` and `-L`.
+- **Debug packages:** a static library's debugging information has to be in the archive, for the linker to put it in
+  the program, so D379's split files do not serve it. Each library is built with `-g`; the sysroot, `\DEV\LIB` and the
+  package get its archive with that taken out by `llvm-objcopy --strip-debug`, and `NAME-DBG`, in the repository of
+  debug packages, the archive as it was built, the same code, in `\DEV\LIB\DEBUG`: a program linked with
+  `-LC:\DEV\LIB\DEBUG` takes that one. `mkpkg --debug-files` adds it to the package. A library found through a CMake
+  package file of its own is linked by its path in `\DEV\LIB`, which `-L` does not change.
+- **What fails the build:** a library without its package's definition, whose definition does not depend on the SDK
+  and on the libraries it is built with, or which `SETUP.INI` does not choose; one that installs anything outside
+  `include` and `lib`, or a file the SDK or another library has, whatever its case; one whose CMake or pkg-config
+  files name the building machine's directories; a list missing, empty, or naming a file not staged.
+- **Adding one** is `dos64_add_sdk_library()` in `sdk/libraries/CMakeLists.txt`, its definition in `packages/`, its
+  line in `SETUP.INI`, and its test program, which `dos64_add_sdk_program()` links with it by `LIBRARIES`.
+- **SETUP:** leaving a component out leaves out those that need it. Before, one chosen that needed it chose it again,
+  so that the SDK could not have been left out without leaving out each library first. It offers 128 packages, not 32,
+  the most there were before it left the rest out silently.
+- **Finding them:** CMake's `find_package()` had no prefix to search for DOS64's target, so that not even mbedTLS was
+  found; the platform module gives it the sysroot, or `\DEV` on DOS64. The pkg-config files find their library from
+  where they are.
+- **Patches** to a library carry the library's license and not the GPL, so that D532's promise holds for DOS64's
+  changes too.
+- **The host's SDK archive** has them all in its sysroot, as it is one file.

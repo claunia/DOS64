@@ -42,6 +42,8 @@ It goes in `\DEV` on the drive DOS64 is installed on, with its samples, built an
 `\DEV\SAMPLES`. It depends on the DOS64
 package, and takes some 320 MB.
 
+The optional libraries, each a package of its own, go in `\DEV` too: <<optional-libraries>> lists them.
+
 This book, and the references of the C and C{pp} libraries, of the DDK and of the text-mode user interface library, come
 as PDF files in the DOCS package, which SETUP installs in `\DOS64\DOCS` unless it is left out, and PKG installs later
 with `PKG INSTALL DOCS`.

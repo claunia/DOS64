@@ -64,6 +64,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   SDK            clang and its libraries, in \DEV, with the samples and
                  their sources in \DEV\SAMPLES, for building programs on
                  DOS64 itself.
+  LIBBZ2         bzip2's library for the SDK, in \DEV. The SDK's libraries
+                 are optional: the SDK does not need them.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.
   TESTS          DOS64's test programs, in \TESTS, left out unless asked.
 

@@ -1,0 +1,25 @@
+# The SDK's optional libraries
+
+Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
+the SDK. `run.sh` checks the packages and SETUP with the first of them, LIBBZ2, by itself:
+
+    tests/lemu/sdk-libraries/run.sh
+
+It boots a FAT disk with every package installed, `\PACKAGES` and the debug packages' repository, and two blank disks.
+What it expects:
+
+1. `\TESTS\BZ2TEST`, built on the host, says `bz2test: ok`: data compressed in memory, through a file and through a
+   DOS64 handle comes back the same.
+2. `PKG LIST` has LIBBZ2; `PKG OWNER` gives it `BZLIB.H` and `LIBBZ2.A`, and `LIBZ.A` to SDK; `PKG VERIFY` finds both
+   packages as installed.
+3. `CLANG -o BZ.EXE BZ2TEST.C -lbz2` builds the test on DOS64, and so does CMake, with `find_package(BZip2)`.
+4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
+   `bzlib.c`.
+5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it. `PKG REMOVE LIBBZ2` removes it with its debug package; the SDK is
+   still as installed and builds HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it
+   back.
+6. `SETUP /DISK:2` installs the SDK and the library, and `SETUP /DISK:3 /WITHOUT:SDK` neither.
+
+A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is.
+
+Last run on 2026-12-31, in LEMU's QEMU with KVM: as written.

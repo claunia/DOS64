@@ -48,6 +48,11 @@ programs. It is always installed. It can be upgraded, but never removed.
 for building programs on DOS64, and its sample programs in `\DEV\SAMPLES`. The chapter "Programming with the SDK"
 tells about it.
 
+|LIBBZ2
+|`\DEV`
+|bzip2's library, for the programs you build with the SDK. It is the first of the SDK's libraries, which PKG lists in
+the group "SDK libraries". The SDK does not need them: install only those that your programs use.
+
 |DOCS
 |`\DOS64\DOCS`
 |DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's, the guide to
@@ -63,7 +68,8 @@ programs running in the VDM.
 |The programs and scripts DOS64's developers use to test it. You do not need them to use DOS64.
 |===
 
-The SDK, DOCS, DEMOS and TESTS packages need the DOS64 package, which is always there.
+The SDK, DOCS, DEMOS and TESTS packages need the DOS64 package, which is always there. The SDK's libraries need the
+SDK package: PKG installs it with them, and does not remove it while any of them is installed.
 
 ==== Where packages put their files
 
@@ -321,9 +327,10 @@ indexterm:[PKG,debug packages]
 indexterm:[debug packages]
 DOS64's programs, drivers and libraries come without the information a debugger needs to show their source. Each of
 DOS64's packages that holds them has a ((debug package)) that holds it, named after the package with `-DBG` added,
-such as `DOS64-DBG`, which puts its files in `\DOS64\SYMBOLS`, where DEBUG looks for them. You need them only to
-debug DOS64's own programs. They come from a repository of their own, apart from the other packages, which PKG never
-lists with them.
+such as `DOS64-DBG`, which puts its files in `\DOS64\SYMBOLS`, where DEBUG looks for them. The debug package of a
+library of the SDK, such as `LIBBZ2-DBG`, puts the library with that information in `\DEV\LIB\DEBUG`, to link your
+programs with. You need them only to debug DOS64's own programs, or to follow your own into such a library. They come
+from a repository of their own, apart from the other packages, which PKG never lists with them.
 
 To install the debug package of an installed package:
 

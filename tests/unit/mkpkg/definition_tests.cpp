@@ -184,7 +184,7 @@ TEST(MkpkgDefinition, Owners)
 TEST(MkpkgDefinition, RepositoryDefinitions)
 {
     // DOS64's own definitions read, and the licenses they name are in the repository.
-    for(const char *name : {"DOS64", "DEMOS", "SDK", "TESTS"})
+    for(const char *name : {"DOS64", "DEMOS", "SDK", "TESTS", "LIBBZ2"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
+# with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
+# DEBUG, and SETUP installing it, or leaving it out with the SDK.
+#
+# Usage: tests/lemu/sdk-libraries/run.sh
+#
+# Boots a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh, with every package installed and the repository in
+# \PACKAGES, beside two blank disks that SETUP installs on. AUTOEXEC.BAT does it all, its output sent to COM1, and
+# switches off. Then the host checks the log and, with mtools, what SETUP put on the two disks. Prints PASS or FAIL and
+# returns 0 or 1. After a pass the disks in build/<preset>/lemu are deleted; the log, sdk-libraries.log, stays.
+#
+# Environment: PRESET (default uefi-debug); QEMU, LEMU's qemu-system-x86_64 (default
+# ~/Development/lemu/build-x86_64/qemu-system-x86_64); ACCEL (default -accel kvm -cpu host when /dev/kvm can be opened,
+# else -accel tcg); TIMEOUT in seconds (default 7200).
+
+set -uo pipefail
+
+root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+preset="${PRESET:-uefi-debug}"
+qemu="${QEMU:-$HOME/Development/lemu/build-x86_64/qemu-system-x86_64}"
+state="$root/build/$preset/lemu"
+name="sdk-libraries"
+boot="$state/$name.img"
+vars="$state/$name-vars.fd"
+log="$state/$name.log"
+
+if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+    accel="${ACCEL:--accel kvm -cpu host}"
+else
+    accel="${ACCEL:--accel tcg}"
+fi
+
+mkdir -p "$state"
+cp "${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}" "$vars"
+PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" --size 2048 >/dev/null || exit 1
+mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/stage-repository" ::/PACKAGES || exit 1
+mcopy -s -o -Q -i "$boot@@1M" "$root/build/$preset/packages-debug" ::/DBGPKG || exit 1
+
+for disk in with without; do
+    rm -f "$state/$name-$disk.img"
+    truncate -s 2G "$state/$name-$disk.img"
+done
+
+printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C)' 'find_package(BZip2 REQUIRED)' \
+    'add_executable(bz bz2test.c)' 'target_link_libraries(bz BZip2::BZip2)' >"$state/$name-cmake.txt"
+printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD C:\BZ' \
+    'ECHO LIB-HOST > AUX' 'C:\TESTS\BZ2TEST > AUX' \
+    'ECHO LIB-LIST > AUX' 'PKG LIST > AUX' \
+    'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' 'PKG VERIFY SDK LIBBZ2 > AUX' \
+    'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
+    'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' \
+    'ECHO LIB-DEBUG > AUX' 'PKG REPO ADD /DEBUG LIBS C:\DBGPKG >& AUX' 'PKG INSTALL /DEBUG LIBBZ2 /Y >& AUX' \
+    'CLANG -g -o BZG.EXE BZ2TEST.C -LC:\DEV\LIB\DEBUG -lbz2 >& AUX' 'DEBUG BZG.EXE < BZG.DBS > AUX' 'ECHO. > AUX' \
+    'ECHO LIB-NEEDED > AUX' 'PKG REMOVE SDK /Y >& AUX' \
+    'ECHO LIB-REMOVE > AUX' 'PKG REMOVE LIBBZ2 /Y >& AUX' \
+    'IF NOT EXIST C:\DEV\INCLUDE\BZLIB.H IF NOT EXIST C:\DEV\LIB\LIBBZ2.A ECHO its files are gone > AUX' \
+    'IF NOT EXIST C:\DEV\LIB\DEBUG\LIBBZ2.A ECHO its debug package is gone > AUX' \
+    'PKG VERIFY SDK > AUX' 'CLANG -o HELLO.EXE C:\DEV\SAMPLES\HELLO\HELLO.C >& AUX' 'HELLO > AUX' \
+    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'IF NOT EXIST BZ.EXE ECHO no library, no program > AUX' \
+    'ECHO LIB-INSTALL > AUX' 'PKG INSTALL LIBBZ2 /Y >& AUX' \
+    'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' \
+    'ECHO LIB-SETUP-WITH > AUX' 'SETUP /DISK:2 /NOBOOT /Y >& AUX' \
+    'ECHO LIB-SETUP-WITHOUT > AUX' 'SETUP /DISK:3 /NOBOOT /WITHOUT:SDK /Y >& AUX' \
+    'ECHO LIB-END > AUX' 'REBOOT /P' >"$state/$name-autoexec.bat"
+printf '%s\r\n' '.BP BZ2_bzopen' 'G' '.K' 'Q' >"$state/$name-debug.txt"
+mmd -i "$boot@@1M" ::/BZ 2>/dev/null
+mcopy -o -i "$boot@@1M" "$state/$name-autoexec.bat" ::/AUTOEXEC.BAT
+mcopy -o -i "$boot@@1M" "$state/$name-cmake.txt" ::/BZ/CMakeLists.txt
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/bz2test/bz2test.c" ::/BZ/bz2test.c
+mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
+rm -f "$log"
+
+# shellcheck disable=SC2086
+timeout "${TIMEOUT:-7200}" "$qemu" -name "dos64-$name" -machine q35 $accel -m 2048 -display none \
+    -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}" \
+    -drive "if=pflash,format=raw,file=$vars" -serial "file:$log" -device ahci,id=ahci \
+    -drive "if=none,id=boot,format=raw,file=$boot" -device ide-hd,drive=boot,bus=ahci.0,bootindex=0 \
+    -drive "if=none,id=with,format=raw,file=$state/$name-with.img" -device ide-hd,drive=with,bus=ahci.1 \
+    -drive "if=none,id=without,format=raw,file=$state/$name-without.img" -device ide-hd,drive=without,bus=ahci.2
+
+failures=0
+
+# The log between two marks.
+part() { tr -d '\r' <"$log" | sed -n "/^$1/,/^$2/p"; }
+
+check() # <what> <first mark> <last mark> <pattern>
+{
+    if part "$2" "$3" | grep -Eq "$4"; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1"
+        failures=$((failures + 1))
+    fi
+}
+
+check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
+check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
+check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
+check "zlib is the SDK's" LIB-LIST LIB-CLANG 'LIBZ\.A.*SDK|SDK.*LIBZ\.A'
+check "clang links it" LIB-CLANG LIB-CMAKE '^bz2test: ok'
+check "CMake finds it" LIB-CMAKE LIB-DEBUG '^bz2test: ok'
+check "DEBUG stops in the library, at its source's line" LIB-DEBUG LIB-NEEDED 'BZ2_bzopen.*bzlib\.c:[0-9]+'
+check "the SDK stays while it is there" LIB-NEEDED LIB-REMOVE 'LIBBZ2'
+check "removed, its files are gone" LIB-REMOVE LIB-INSTALL '^its files are gone'
+check "and its debug package's" LIB-REMOVE LIB-INSTALL '^its debug package is gone'
+check "the SDK works without it" LIB-REMOVE LIB-INSTALL '^Hello from DOS64!'
+check "nothing links it then" LIB-REMOVE LIB-INSTALL '^no library, no program'
+check "installed again, clang links it" LIB-INSTALL LIB-SETUP-WITH '^bz2test: ok'
+
+# What SETUP installed: the first partition of each disk is where its files are, or the one after the EFI System's.
+has() # <disk> <file>
+{
+    local start
+
+    for start in $(sfdisk -d "$state/$name-$1.img" 2>/dev/null | sed -n 's/.*start= *\([0-9]*\),.*/\1/p'); do
+        mdir -b -i "$state/$name-$1.img@@$((start * 512))" "::/$2" >/dev/null 2>&1 && return 0
+    done
+
+    return 1
+}
+
+expect() # <what> <command...>
+{
+    local what="$1"
+
+    shift
+
+    if "$@"; then
+        echo "ok   $what"
+    else
+        echo "FAIL $what"
+        failures=$((failures + 1))
+    fi
+}
+
+lacks() { ! has "$@"; }
+
+expect "SETUP installs the SDK" has with DEV/BIN/CLANG.EXE
+expect "and the library" has with DEV/LIB/libbz2.a
+expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
+expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
+expect "nor the library" lacks without DEV/LIB/libbz2.a
+
+if [ "$failures" -ne 0 ]; then
+    echo "FAIL: $failures checks; see $log"
+    exit 1
+fi
+
+rm -f "$boot" "$vars" "$state/$name-with.img" "$state/$name-without.img" "$state/$name-autoexec.bat" \
+    "$state/$name-cmake.txt" "$state/$name-debug.txt"
+echo "PASS"

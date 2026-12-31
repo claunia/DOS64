@@ -97,16 +97,17 @@ the same version, the one of the repository listed first.
 Debug packages hold the debugging information of a package's programs,
 drivers and libraries, which DOS64's own files come without, for DEBUG to
 show their source: NAME-DBG is NAME's, needs NAME in exactly its version, and
-puts its files in \DOS64\SYMBOLS. They come from repositories of their own,
-which REPO ADD /DEBUG adds to [Debug repositories] in PKG.INI and REPO LIST
-marks as of debug packages; DOS64's is https://claunia.com/dos64/debug. Their
-packages are never offered with the others: LIST /AVAILABLE never lists
-them, and SEARCH, INFO and PKG's screens show them only once installed.
-INSTALL /DEBUG NAME installs the debug package of the installed package
-NAME, the one of NAME's version. UPGRADE upgrades the debug packages
-installed with their packages, or removes those no repository has for the
-new versions, as they no longer match; REMOVE removes a package's debug
-package with it.
+puts its files in \DOS64\SYMBOLS; a library's of the SDK, as LIBBZ2-DBG, puts
+the library with it in \DEV\LIB\DEBUG, to link programs with. They come from
+repositories of their own, which REPO ADD /DEBUG adds to [Debug repositories]
+in PKG.INI and REPO LIST marks as of debug packages; DOS64's is
+https://claunia.com/dos64/debug. Their packages are never offered with the
+others: LIST /AVAILABLE never lists them, and SEARCH, INFO and PKG's screens
+show them only once installed. INSTALL /DEBUG NAME installs the debug package
+of the installed package NAME, the one of NAME's version. UPGRADE upgrades
+the debug packages installed with their packages, or removes those no
+repository has for the new versions, as they no longer match; REMOVE removes
+a package's debug package with it.
 
 Exit codes: 0 done, 1 an error, 2 an invalid switch or command, 3 not done
 as you answered N.

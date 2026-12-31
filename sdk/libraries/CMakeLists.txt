@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# The SDK's optional libraries (D533): third-party ones ported to DOS64, each in a package of its own, which puts it in
+# \DEV beside the SDK. Nothing of the SDK, nor any program that does not name them, links them.
+#
+# To add one: its project in a directory here, or its own CMake build when that serves; its definition,
+# packages/NAME.INI, without [Paths], in the group "SDK libraries", depending on SDK and on the packages of the
+# libraries it links; NAME=Chosen in apps/setup/SETUP.INI, as SETUP installs them unless they are left out; a
+# dos64_add_sdk_library() below, after those; and a test program in tests/sdk.
+
+include("${PROJECT_SOURCE_DIR}/sdk/cmake/SdkLibraryLists.cmake")
+
+set(library_lists "${DOS64_SDK_DIR}/library-lists")
+set(library_debug "${DOS64_SDK_DIR}/library-debug")
+find_program(DOS64_LLVM_OBJCOPY NAMES llvm-objcopy REQUIRED)
+
+# Builds an optional library of the SDK with the SDK, installs it in the sysroot, and lists its files for its package.
+#
+# The project in <directory> installs its headers in include, and its static library, CMake package and pkg-config file
+# in lib, and nothing else. LICENSES are its license texts, CMAKE_ARGS configure it further, and LIBRARIES are the
+# optional libraries it is built with, by name, which its package must depend on.
+#
+# It is built optimized and with debugging information, which its debug package, NAME-DBG, has: its archives as they
+# were built go in \DEV\LIB\DEBUG, and those of the sysroot and of NAME have the same code without it.
+#
+#   dos64_add_sdk_library(<NAME> <directory> LICENSES <file>... [CMAKE_ARGS <argument>...] [LIBRARIES <NAME>...])
+function(dos64_add_sdk_library name directory)
+    cmake_parse_arguments(PARSE_ARGV 2 library "" "" "LICENSES;CMAKE_ARGS;LIBRARIES")
+
+    if(library_UNPARSED_ARGUMENTS OR NOT library_LICENSES)
+        message(FATAL_ERROR "dos64_add_sdk_library(${name}) needs LICENSES, and takes no ${library_UNPARSED_ARGUMENTS}")
+    endif()
+
+    # Its package's definition, which must depend on the SDK and on the libraries it is built with.
+    set(definition "${PROJECT_SOURCE_DIR}/packages/${name}.INI")
+
+    if(NOT EXISTS "${definition}")
+        message(FATAL_ERROR "The SDK's library ${name} has no package: ${definition} is not there")
+    endif()
+
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${definition}")
+    file(STRINGS "${definition}" depends REGEX "^Depends=")
+    string(REGEX REPLACE "^Depends=" "" depends "${depends}")
+    string(REGEX REPLACE "[ ,]+" ";" depends "${depends}")
+    set(depend_targets "")
+
+    foreach(needed SDK ${library_LIBRARIES})
+        if(NOT needed IN_LIST depends)
+            message(FATAL_ERROR "${definition}: ${name} needs ${needed}, which Depends= does not name")
+        endif()
+
+        if(NOT needed STREQUAL "SDK")
+            string(TOLOWER "${needed}" lower)
+
+            if(NOT TARGET sdk-library-${lower})
+                message(FATAL_ERROR "${name} needs ${needed}, which is not a library of the SDK added before it")
+            endif()
+
+            list(APPEND depend_targets sdk-library-${lower})
+        endif()
+    endforeach()
+
+    # SETUP installs the libraries unless the user leaves them out.
+    set(choices "${PROJECT_SOURCE_DIR}/apps/setup/SETUP.INI")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${choices}")
+    file(STRINGS "${choices}" chosen REGEX "^${name}=Chosen$")
+
+    if(NOT chosen)
+        message(FATAL_ERROR "${choices} does not have ${name}=Chosen, as it has every library of the SDK")
+    endif()
+
+    string(TOLOWER "${name}" lower)
+    set(root "${DOS64_SDK_DIR}/libraries/${lower}/root")
+    set(stamp "${library_lists}/${name}.stamp")
+    list(JOIN library_LICENSES "|" licenses)
+
+    # Its sources' paths are relative to the source tree, as those of DOS64's own programs.
+    set(build "${DOS64_SDK_DIR}/libraries/${lower}/build")
+    set(debug "")
+
+    foreach(lang C CXX ASM)
+        list(APPEND debug "-DCMAKE_${lang}_FLAGS_RELEASE=-O3 -DNDEBUG -g -ffile-prefix-map=${PROJECT_SOURCE_DIR}/=/")
+    endforeach()
+
+    # Built as a user of the SDK builds a library, with what it checks for tried against the whole SDK.
+    ExternalProject_Add(sdk-library-${lower}
+        SOURCE_DIR "${directory}"
+        BINARY_DIR "${build}"
+        DOWNLOAD_COMMAND ""
+        LIST_SEPARATOR |
+        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${sdk_ccache}
+                   "-DCMAKE_INSTALL_PREFIX=${root}" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release
+                   -DBUILD_SHARED_LIBS=OFF ${debug} ${library_CMAKE_ARGS}
+        INSTALL_COMMAND "${CMAKE_COMMAND}" -E rm -rf "${root}"
+                COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
+                COMMAND "${CMAKE_COMMAND}" "-DNAME=${name}" "-DROOT=${root}" "-DSYSROOT=${DOS64_SYSROOT}"
+                        "-DLISTS=${library_lists}" "-DDEBUG=${library_debug}/${name}"
+                        "-DOBJCOPY=${DOS64_LLVM_OBJCOPY}" "-DSTAMP=${stamp}" "-DLICENSES=${licenses}"
+                        -P "${PROJECT_SOURCE_DIR}/sdk/cmake/InstallSdkLibrary.cmake"
+        BUILD_ALWAYS ON
+        INSTALL_BYPRODUCTS "${library_lists}/${name}.LST" "${stamp}"
+        DEPENDS sdk ${depend_targets})
+
+    set_property(GLOBAL APPEND PROPERTY DOS64_SDK_LIBRARY_NAMES ${name})
+    set_property(GLOBAL APPEND PROPERTY DOS64_SDK_LIBRARY_TARGETS sdk-library-${lower})
+    set_property(GLOBAL APPEND PROPERTY DOS64_SDK_LIBRARY_LISTS "${library_lists}/${name}.LST")
+    set_property(GLOBAL APPEND PROPERTY DOS64_SDK_LIBRARY_STAMPS "${stamp}")
+endfunction()
+
+# libbz2, bzip2's library, from the release that BZIP2.EXE is built from.
+dos64_add_sdk_library(LIBBZ2 "${CMAKE_CURRENT_SOURCE_DIR}/libbz2"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/bzip2/LICENSE")
+
+# A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
+# SDK's.
+get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)
+file(GLOB lists "${library_lists}/*.LST")
+
+foreach(list_file IN LISTS lists)
+    get_filename_component(name "${list_file}" NAME_WE)
+
+    if(NOT name IN_LIST names)
+        sdk_library_files("${list_file}" files)
+        list(TRANSFORM files PREPEND "${DOS64_SYSROOT}/")
+        string(TOLOWER "${name}" lower)
+        file(REMOVE_RECURSE ${files} "${DOS64_SYSROOT}/share/licenses/${lower}" "${list_file}"
+             "${library_lists}/${name}.stamp" "${library_debug}/${name}")
+    endif()
+endforeach()
+
+add_custom_target(sdk-libraries)
+get_property(targets GLOBAL PROPERTY DOS64_SDK_LIBRARY_TARGETS)
+add_dependencies(sdk-libraries ${targets})

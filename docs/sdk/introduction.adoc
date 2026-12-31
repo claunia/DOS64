@@ -83,8 +83,8 @@ WITH LLVM-exception. They ask nothing of the programs built with them: a program
 included.
 
 The other libraries the SDK includes are linked only into the programs that ask for them, and keep their own licences,
-whose terms such a program follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause and zlib the zlib licence. The
-licences' texts are in the SDK's `sysroot/share/licenses`.
+whose terms such a program follows: mbedTLS Apache-2.0, Zstandard BSD-3-Clause and zlib the zlib licence, and the
+optional ones those that <<optional-libraries>> gives. The licences' texts are in the SDK's `sysroot/share/licenses`.
 
 The tools themselves keep their own licences, which bind them and not what they build: LLVM's Apache-2.0 WITH
 LLVM-exception, NASM's BSD-2-Clause, and, on DOS64, GNU make's GPL-3.0-or-later, ninja's Apache-2.0 and CMake's

@@ -20,14 +20,15 @@
 
 == Other Libraries
 
-The SDK includes three libraries that DOS64 did not write: mbedTLS, Zstandard and zlib. Their APIs are theirs, and so
-are their manuals, which this book does not repeat: each section says how to use the library on DOS64, what its port
+The SDK includes three libraries that DOS64 did not write, mbedTLS, Zstandard and zlib, and others come beside it,
+each in a package of its own: <<optional-libraries>> tells how to install them. Their APIs are theirs, and so are
+their manuals, which this book does not repeat: each section says how to use the library on DOS64, what its port
 leaves out, and where its manual is.
 
 None of them is linked into a program that does not ask for it by name. Each is linked statically into the program that
 does, and keeps its own licence, given in its section, whose terms are then for the program's developer to follow. The
-three here ask for little more than keeping their notices. The licences' texts are in the SDK's
-`sysroot/share/licenses`.
+ones here ask for little more than keeping their notices. The licences' texts are in the SDK's
+`sysroot/share/licenses`, and, on DOS64, in the directory of each package in `\DOS64\LICENSES`.
 
 === mbedTLS
 
@@ -70,3 +71,43 @@ On DOS64:: The port leaves out the gz* functions, `gzopen` and the others, which
 `<zlib.h>` still declares them, but they are not in the library. A program reads and writes the file itself, with
 `dos64_read` and `dos64_write`, and compresses and expands it with `deflate` and `inflate`, a gzip file's header being
 asked for with `deflateInit2` and `inflateInit2`, as zlib's manual says.
+
+[[optional-libraries]]
+=== Optional Libraries
+
+indexterm:[optional libraries]
+On DOS64 each of the libraries below is a package, which puts its headers in `\DEV\INCLUDE` and the library in
+`\DEV\LIB`, where the compiler and the linker find them with no other setting. The SDK needs none of them: a library's
+package needs the SDK's, and any can be left out, or removed, without the others noticing, but those built with it.
+SETUP installs them with the SDK unless they are left out, and PKG installs and removes them later:
+
+----
+PKG INSTALL LIBBZ2
+----
+
+indexterm:[debug packages,of libraries]
+They have no debugging information. To follow a program into a library with DEBUG, install the library's debug package
+from DOS64's repository of debug packages, as `LIBBZ2-DBG` for `LIBBZ2`. It puts the same library, with its debugging
+information, in `\DEV\LIB\DEBUG`, and the program is linked with that one:
+
+----
+PKG INSTALL /DEBUG LIBBZ2
+CLANG -g -o SHAPES.EXE SHAPES.C -LC:\DEV\LIB\DEBUG -lbz2
+----
+
+DEBUG then shows the library's functions and lines, and their text when the library's sources are beside the program or
+in the current directory.
+
+In PKG's list they are the group "SDK libraries". The SDK for another computer has them all in its `sysroot`.
+
+=== libbz2
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBBZ2
+Version:: 1.0.8
+Licence:: bzip2-1.0.6, a BSD licence of bzip2's own
+Headers:: `<bzlib.h>`.
+Linking:: `-lbz2`; in CMake, `find_package(BZip2)` and its `BZip2::BZip2` target.
+Manual:: https://sourceware.org/bzip2/manual/manual.html
+On DOS64:: The whole library is there. `BZ2_bzdopen` takes a handle that `dos64_open` gave, and closing its stream
+closes the handle. `BZ2_bzopen` without a name reads standard input or writes standard output, which it makes binary.

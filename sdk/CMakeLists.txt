@@ -447,16 +447,30 @@ set(DOS64_SDK_LIBRARIES
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
 # project in <directory> makes <output> and any further outputs, paths relative to its build directory. CMAKE_ARGS
-# configures it further, and TARGETS builds only those of its targets.
+# configures it further, and TARGETS builds only those of its targets. LIBRARIES names the optional libraries it links
+# (sdk/libraries), as LIBBZ2.
 #
 # It is built optimized and with debugging information, which dos64_stage_file() splits from the file staged into the
 # symbol tree (D379). NO_DEBUG builds it without, for the programs staged in other ways, which do not split it.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...] [DEPENDS <target>...])
+#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...] [DEPENDS <target>...]
+#                         [LIBRARIES <NAME>...])
 function(dos64_add_sdk_program name directory output)
-    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS;DEPENDS")
+    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS;DEPENDS;LIBRARIES")
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
     set(outputs "")
+    set(library_stamps "")
+
+    foreach(library IN LISTS program_LIBRARIES)
+        string(TOLOWER "${library}" lower)
+
+        if(NOT TARGET sdk-library-${lower})
+            message(FATAL_ERROR "${name} links ${library}, which is not one of the SDK's optional libraries")
+        endif()
+
+        list(APPEND program_DEPENDS sdk-library-${lower})
+        list(APPEND library_stamps "${DOS64_SDK_DIR}/library-lists/${library}.stamp")
+    endforeach()
 
     foreach(file IN ITEMS ${output} ${program_UNPARSED_ARGUMENTS})
         list(APPEND outputs "${binary}/${file}")
@@ -493,7 +507,7 @@ function(dos64_add_sdk_program name directory output)
     # its build then links again.
     ExternalProject_Add_Step(sdk-program-${name} relink
         COMMAND "${CMAKE_COMMAND}" -E rm -f ${outputs}
-        DEPENDS ${DOS64_SDK_LIBRARIES}
+        DEPENDS ${DOS64_SDK_LIBRARIES} ${library_stamps}
         DEPENDEES configure
         DEPENDERS build)
 
@@ -534,6 +548,12 @@ function(dos64_add_sdk_program name directory output)
 
     set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-program-${name})
 endfunction()
+
+# The optional libraries, each in a package of its own (D533).
+add_subdirectory(libraries)
+get_property(library_targets GLOBAL PROPERTY DOS64_SDK_LIBRARY_TARGETS)
+get_property(library_lists GLOBAL PROPERTY DOS64_SDK_LIBRARY_LISTS)
+get_property(library_stamps GLOBAL PROPERTY DOS64_SDK_LIBRARY_STAMPS)
 
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
 # own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64. NASM's
@@ -637,7 +657,8 @@ add_custom_command(OUTPUT "${archive}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/samples" "${package}/samples"
     COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" dos64-sdk
     WORKING_DIRECTORY "${DOS64_SDK_DIR}/package"
-    DEPENDS sdk sdk-host-nasm ${DOS64_SDK_LIBRARIES} "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${DOS64_SDK_TOOLCHAIN}"
+    DEPENDS sdk sdk-host-nasm ${DOS64_SDK_LIBRARIES} ${library_targets} ${library_stamps}
+            "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${DOS64_SDK_TOOLCHAIN}"
     COMMENT "Packaging the DOS64 SDK"
     VERBATIM)
 
@@ -767,9 +788,13 @@ if(DOS64_BUILD_LLVM)
             BYPRODUCTS "${dev_stamp}"
             COMMENT "Staging DEV"
             VERBATIM)
-        add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
+        add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-libraries sdk-program-make sdk-program-nasm
                          sdk-program-ninja sdk-program-cmake sdk-program-srsc)
         dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}")
+
+        # Which files of \DEV are each optional library's, for its package, and those of its debug package.
+        dos64_package_lists(DIRECTORY "${DOS64_SDK_DIR}/library-lists" DEBUG "${DOS64_SDK_DIR}/library-debug"
+                            FILES ${library_lists} ${library_stamps} TARGETS sdk-libraries)
         set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-stage-dev)
     endif()
 endif()
