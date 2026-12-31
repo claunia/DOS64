@@ -305,6 +305,42 @@ TEST(CpanelSettings, TextWritePreservesOtherLinesAndBacksUpTheOriginal)
     cp_settings_text_close(&file);
 }
 
+/* A line added after Sapphire's, when that was the last, goes before it: Sapphire runs until it is left. */
+TEST(CpanelSettings, ALineAddedAfterSapphireGoesBeforeIt)
+{
+    cp_text_file      file = {};
+    const std::string text = "@ECHO OFF\r\nPATH C:\\DOS64\r\nSAPPHIRE\r\n";
+
+    ASSERT_TRUE(config_text_read(&file.original, text.data(), text.size()));
+    ASSERT_TRUE(config_text_read(&file.text, text.data(), text.size()));
+    ASSERT_TRUE(config_set_command(&file.text, "NTP", "NTP /Q"));
+
+    cp_settings_keep_sapphire_last(&file);
+
+    ASSERT_EQ(file.text.count, 4u);
+    EXPECT_STREQ(file.text.lines[2], "NTP /Q");
+    EXPECT_STREQ(file.text.lines[3], "SAPPHIRE");
+
+    cp_settings_text_close(&file);
+}
+
+/* A line the user keeps after Sapphire's, to run once it is left, stays there. */
+TEST(CpanelSettings, ALineTheUserKeepsAfterSapphireStays)
+{
+    cp_text_file      file = {};
+    const std::string text = "SAPPHIRE\r\nECHO Bye\r\n";
+
+    ASSERT_TRUE(config_text_read(&file.original, text.data(), text.size()));
+    ASSERT_TRUE(config_text_read(&file.text, text.data(), text.size()));
+    ASSERT_TRUE(config_set_command(&file.text, "NTP", "NTP /Q"));
+
+    cp_settings_keep_sapphire_last(&file);
+
+    EXPECT_STREQ(file.text.lines[0], "SAPPHIRE");
+
+    cp_settings_text_close(&file);
+}
+
 TEST(CpanelSettings, AutoexecWriteNormalizesEchoOff)
 {
     TempIni      ini;

@@ -78,6 +78,10 @@ extern "C"
     bool cp_settings_text_changed(const cp_text_file *file);
 
     /** Writes a changed file, keeping the old one as its backup; an unchanged file is not touched. */
+    /** Keeps AUTOEXEC.BAT's line that starts Sapphire last when it was last as read: the lines the categories
+     *  added after it go before it, as they would otherwise run only once Sapphire is left. */
+    void cp_settings_keep_sapphire_last(cp_text_file *file);
+
     bool cp_settings_text_write(cp_text_file *file);
 
     /** Makes a changed AUTOEXEC.BAT start with @ECHO OFF, as CONFIGURE does. */

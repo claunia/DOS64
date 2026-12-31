@@ -3005,7 +3005,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] The manual's Width Slider section says it sizes only the line and the pencil; it sizes the brush, the eraser
           and the airbrush too
   - [ ] Control Panel and accessories
-    - [ ] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
+    - [x] Categories other than Start-up add their AUTOEXEC.BAT lines after the SAPPHIRE line, so they never run
     - [ ] Time: changing one field writes all six, setting the clock back to when the dialog opened
     - [ ] Regional: the Keyboard tab selects the country's usual layout when none is set, so OK adds a KEYB line
     - [ ] Regional: `LH KEYB SP` or an indented KEYB line reads the layout as KEYB

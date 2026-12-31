@@ -484,8 +484,43 @@ bool cp_settings_text_open(cp_text_file *file, const char *path, const char *bac
 
 bool cp_settings_text_changed(const cp_text_file *file) { return !config_text_equal(&file->original, &file->text); }
 
+/** The line that starts Sapphire in @p text, SAPPHIRE or MAXVIEW, or -1. */
+static long sapphire_line(const config_text *text)
+{
+    long line = config_find_command(text, "SAPPHIRE");
+
+    return line >= 0 ? line : config_find_command(text, "MAXVIEW");
+}
+
+void cp_settings_keep_sapphire_last(cp_text_file *file)
+{
+    long was = sapphire_line(&file->original);
+    long now = sapphire_line(&file->text);
+
+    /* Sapphire does not return until it is left: a line added after it would wait for that. */
+    if(was < 0 || (size_t)was + 1 != file->original.count || now < 0 || (size_t)now + 1 == file->text.count) return;
+
+    char kept[512];
+
+    snprintf(kept, sizeof(kept), "%s", file->text.lines[now]);
+    config_text_remove(&file->text, (size_t)now, (size_t)now + 1);
+    config_text_append(&file->text, kept);
+}
+
 bool cp_settings_text_write(cp_text_file *file)
 {
+    /* In AUTOEXEC.BAT, a line a category adds goes before Sapphire's when that was the last. */
+    const char *name = strrchr(file->path, '\\');
+
+    name = name ? name + 1 : file->path;
+
+    bool autoexec = true;
+
+    for(const char *a = name, *b = "AUTOEXEC.BAT"; autoexec && (*a || *b); a++, b++)
+        autoexec = toupper((unsigned char)*a) == *b;
+
+    if(autoexec) cp_settings_keep_sapphire_last(file);
+
     if(!cp_settings_text_changed(file)) return true;
 
     size_t length = 0;
