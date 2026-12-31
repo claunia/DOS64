@@ -15707,3 +15707,14 @@ library is built, which is 0BSD; XZ Utils' programs are not.
 - **minizip-ng is built with it** for ZIP's LZMA and XZ methods, which D536 left waiting, so that `MINIZIP` needs
   `LIBLZMA` too. PPMd is still left out: minizip-ng fetches 7-Zip's sources for it.
 - **CMake's own copy** (D127), inside `CMAKE.EXE`, stays: a program of the SDK does not need an optional package.
+
+### D538: LZ4's library is in the SDK as it is
+
+2026-12-31. LZ4 1.12.0's library is the package `LIBLZ4`, another of the SDK's optional libraries (D533). Its sources
+need only ISO C, and none is changed; its file functions work on `FILE *`, and seek in steps that fit in `long`, which
+has 32 bits, so that they read files of any size.
+
+- **No worker threads**, new in it, for the reason of D537: they are POSIX's or Windows's. A program that asks for them
+  gets the same frames, compressed by its own thread, as the library does wherever it is built without them.
+- **The program is not built**: it is GPL-2.0-or-later, and only `lib/`, BSD-2-Clause, is in the package. DOS64's patch
+  keeps LZ4's build from installing the program's manual page.

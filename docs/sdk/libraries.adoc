@@ -143,6 +143,19 @@ built without threads: `lzma_stream_encoder_mt`, `lzma_stream_decoder_mt` and `l
 declares, are not in the library. `lzma_physmem` gives the memory that DOS64 manages. The library works on memory only:
 a program reads and writes the files itself.
 
+=== liblz4
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBLZ4
+Version:: 1.12.0
+Licence:: BSD-2-Clause
+Headers:: `<lz4.h>`, `<lz4hc.h>`, `<lz4frame.h>` and `<lz4file.h>`.
+Linking:: `-llz4`; in CMake, `find_package(lz4)` and its `lz4::lz4` target, or pkg-config's `liblz4`.
+Manual:: The headers' comments, and https://github.com/lz4/lz4/tree/dev/doc for the formats.
+On DOS64:: The whole library is there. It is built without worker threads, so that `nbWorkers` in a frame's preferences
+is ignored and the frame is compressed by the thread that asks. The functions of `<lz4file.h>` work on ISO C streams,
+which must be opened in binary mode, with `b`, and read files of any size out of order.
+
 === minizip-ng
 
 [horizontal.entry,labelwidth=18]

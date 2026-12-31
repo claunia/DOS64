@@ -126,6 +126,10 @@ dos64_add_sdk_library(ZLIB-NG "${CMAKE_CURRENT_SOURCE_DIR}/zlib-ng"
 dos64_add_sdk_library(LIBLZMA "${CMAKE_CURRENT_SOURCE_DIR}/liblzma"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/xz/COPYING.0BSD")
 
+# liblz4, LZ4's library.
+dos64_add_sdk_library(LIBLZ4 "${CMAKE_CURRENT_SOURCE_DIR}/liblz4"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/lz4/lib/LICENSE")
+
 # minizip-ng, for ZIP archives, on the SDK's zlib, Zstandard and mbedTLS, and on libbz2 and liblzma.
 dos64_add_sdk_library(MINIZIP "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/minizip-ng/LICENSE" LIBRARIES LIBBZ2 LIBLZMA)

@@ -150,6 +150,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(lzmatest "${PROJECT_SOURCE_DIR}/tests/sdk/lzmatest" LZMATEST.EXE LIBRARIES LIBLZMA)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/lzmatest/LZMATEST.EXE" DESTINATION TESTS/LZMATEST.EXE
                      DEPENDS sdk-program-lzmatest)
+    dos64_add_sdk_program(lz4test "${PROJECT_SOURCE_DIR}/tests/sdk/lz4test" LZ4TEST.EXE LIBRARIES LIBLZ4)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/lz4test/LZ4TEST.EXE" DESTINATION TESTS/LZ4TEST.EXE
+                     DEPENDS sdk-program-lz4test)
     dos64_add_sdk_program(mztest "${PROJECT_SOURCE_DIR}/tests/sdk/mztest" MZTEST.EXE LIBRARIES MINIZIP)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mztest/MZTEST.EXE" DESTINATION TESTS/MZTEST.EXE
                      DEPENDS sdk-program-mztest)

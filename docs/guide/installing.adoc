@@ -290,6 +290,8 @@ zlib-ng::
 Another of the SDK's optional libraries, a faster zlib with an API of its own, in `\DEV`.
 liblzma::
 XZ Utils' library, for `.xz` and `.lzma` data, in `\DEV`.
+liblz4::
+LZ4's library, which compresses and expands very fast, in `\DEV`.
 minizip-ng::
 Another, which reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
 DOS64 manuals::

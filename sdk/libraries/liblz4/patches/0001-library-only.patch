@@ -1,0 +1,22 @@
+SPDX-License-Identifier: CC0-1.0
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the terms of the file it changes, LZ4's CMakeLists.txt, which its authors put in the public domain.
+
+A build of LZ4's library alone does not install the program's manual page, which is only in the program's sources.
+
+--- a/build/cmake/CMakeLists.txt
++++ b/build/cmake/CMakeLists.txt
+@@ -366,8 +366,10 @@
+     "${LZ4_LIB_SOURCE_DIR}/lz4frame.h"
+     "${LZ4_LIB_SOURCE_DIR}/lz4file.h"
+     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+-  install(FILES "${LZ4_PROG_SOURCE_DIR}/lz4.1"
+-    DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
++  if(LZ4_BUILD_CLI)
++    install(FILES "${LZ4_PROG_SOURCE_DIR}/lz4.1"
++      DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
++  endif()
+   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/liblz4.pc"
+     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+ 

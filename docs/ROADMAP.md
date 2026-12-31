@@ -3705,7 +3705,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       its `gz` functions on DOS64's files (D534)
 - [x] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data; minizip-ng built with it
       for its LZMA and XZ methods (D537)
-- [ ] LZ4 (BSD-2-Clause) and Brotli (MIT), the fast compressor and the one HTTP and WOFF2 fonts use
+- [x] LZ4 (BSD-2-Clause), the fast compressor, without its worker threads (D538)
+- [ ] Brotli (MIT), the compressor HTTP and WOFF2 fonts use
 - [ ] libarchive (BSD-2-Clause) in the sysroot, after its backlog task takes CMake's copy off its POSIX layer, built
       with zlib, bzip2, liblzma, LZ4 and Zstandard: tar, cpio, ZIP, 7z, ISO 9660 and the rest for any program
 - [ ] PCRE2 (BSD-3-Clause), 8-bit and 32-bit, without its JIT at first: the regular expressions ports need, as DOS64

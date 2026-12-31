@@ -61,6 +61,10 @@ the group "SDK libraries". The SDK does not need them: install only those that y
 |`\DEV`
 |XZ Utils' library, another of the SDK's, for programs that use `.xz` and `.lzma` data.
 
+|LIBLZ4
+|`\DEV`
+|LZ4's library, another of the SDK's, for programs that compress and expand very fast.
+
 |MINIZIP
 |`\DEV`
 |minizip-ng, the SDK's library that reads and writes ZIP archives. It needs LIBBZ2 and LIBLZMA.
