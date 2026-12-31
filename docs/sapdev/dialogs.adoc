@@ -78,7 +78,8 @@ Every control is a `sap_object`:
 |`x`, `y`, `w`, `h` |Its place within its parent, and its size, in Sapphire's pixels.
 |`text` |Its label, in UTF-8. An `&` comes before the underlined letter.
 |`value` |What the kind needs: a command, or a pointer to the object's own data.
-|`key`, `modifiers` |A key that chooses it, if any.
+|`key`, `modifiers` |A key that chooses it, if any: a menu item while it is enabled, or a button, check box or
+radio button of a dialog, as Alt with its underlined letter does.
 |===
 
 The first object of a dialog is its root, a box. Its `w` and `h` are the room the controls are laid out in, its

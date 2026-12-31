@@ -108,6 +108,11 @@ case SAP_EVENT_MENU:
 
 Name the commands in the program, with an `enum` whose values are those of the script.
 
+An item can have a key of its own that chooses it without the menu, as kbd:[Esc] chooses Undo in Sapphire Paint:
+set the item's `key` to the key, as `SAP_EVENT_KEY` gives it, in the tree behind the bar. While the item is enabled
+the key gives `SAP_EVENT_MENU` with its command instead of `SAP_EVENT_KEY`; while it is grey the key comes as
+itself.
+
 === The Tree Behind the Bar
 
 A menu bar is a tree of `sap_object`, the structure of every control in Sapphire, which <<dialogs>> describes. The

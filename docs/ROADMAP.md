@@ -2948,6 +2948,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           information line
     - [x] The square where a window's two scroll bars meet is never painted
     - [x] `FOCUS_FIRST` is never read: a dialog always starts on its first selectable control
+    - [x] The host ignores the `key` of menu items and dialog controls, though the Developer's Guide says it
+          chooses them, so PAINT's Escape for Undo did nothing
     - [x] `sap_draw_pattern_round_box()` fills one row out of step with `sap_draw_round_box_outline()`, spilling outside
           it at the corners
   - [x] Tools

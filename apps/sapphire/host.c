@@ -2257,6 +2257,25 @@ static bool menu_event(host_program *p, const sap_event *e)
                 }
             }
 
+            /* A key a menu item has, as Escape is PAINT's Undo, chooses that item while it is enabled, as
+             * choosing it from its pull-down would: the key the object's key member names. */
+            if(want < 0 && !letter)
+            {
+                for(int i = 0; i < bar_count; i++)
+                {
+                    sap_object *pulldown = sap_menu_bar_pulldown(tree, i);
+
+                    for(sap_object *item = pulldown ? pulldown->child : NULL; item; item = item->next)
+                        if(item->key && item->key == e->key && item->text &&
+                           !(item->flags & (SAP_OBJ_FLAG_SEPARATOR | SAP_OBJ_FLAG_HIDDEN)) &&
+                           !(item->state & SAP_OBJ_STATE_DISABLED))
+                        {
+                            queue_menu_event(p, (int)item->value, e->x, e->y);
+                            return true;
+                        }
+                }
+            }
+
             if(want < 0) return false;
 
             p->open_menu     = want;
@@ -3479,6 +3498,23 @@ static sap_object *dialog_mnemonic(sap_object *tree, char letter)
     return NULL;
 }
 
+/** The enabled, shown button, check box or radio button whose key member is @p key, depth-first. */
+static sap_object *dialog_key_object(sap_object *tree, uint16_t key)
+{
+    for(sap_object *c = tree->child; c; c = c->next)
+    {
+        if(c->flags & SAP_OBJ_FLAG_HIDDEN) continue;
+        if(c->key && c->key == key &&
+           (c->kind == SAP_OBJ_BUTTON || c->kind == SAP_OBJ_CHECK || c->kind == SAP_OBJ_RADIO) && dialog_can_choose(c))
+            return c;
+
+        sap_object *found = dialog_key_object(c, key);
+        if(found) return found;
+    }
+
+    return NULL;
+}
+
 /** The enabled, shown button marked as the dialog's help with SAP_OBJ_FLAG_HELP, depth-first (D433). */
 static sap_object *dialog_help_button(sap_object *tree)
 {
@@ -4132,13 +4168,16 @@ static int dialog_run(host_program *p, sap_object *tree)
 
                     if(result == -2) dialog_draw(p, tree);
                 }
-                else if(sap_alt_letter(e.key, e.modifiers) || e.key == 0x3B00)  /* Alt+letter, F1 */
+                else if(dialog_key_object(tree, e.key) || sap_alt_letter(e.key, e.modifiers) ||
+                        e.key == 0x3B00)  /* a control's key, Alt+letter, F1 */
                 {
-                    /* An Alt+letter works the control with that underlined letter; F1 works the button
-                     * marked as the dialog's help (D433), or the one underlined H (D418). */
-                    char letter = sap_alt_letter(e.key, e.modifiers);
+                    /* A control's own key works it; an Alt+letter works the control with that underlined
+                     * letter; F1 works the button marked as the dialog's help (D433), or the one underlined H
+                     * (D418). */
+                    char        letter = sap_alt_letter(e.key, e.modifiers);
+                    sap_object *target = dialog_key_object(tree, e.key);
 
-                    sap_object *target = letter ? dialog_mnemonic(tree, letter) : dialog_help_button(tree);
+                    if(!target) target = letter ? dialog_mnemonic(tree, letter) : dialog_help_button(tree);
 
                     if(!target && !letter) target = dialog_mnemonic(tree, 'H');
 
