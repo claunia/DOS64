@@ -334,6 +334,8 @@ static bool no_content(const view *v, const view_window *w)
     return c.w <= 0 || c.h <= 0;
 }
 
+static void fit_scroll(view *v, int i);
+
 /** Gives the host's window of @p i what its panes show: the title, the information line and the scroll
  *  bars of the focused pane. The host repaints only what changed (D253). */
 static void sync_window(view *v, int i)
@@ -341,6 +343,9 @@ static void sync_window(view *v, int i)
     view_window *w = &v->win[i];
 
     if(!w->sw || no_content(v, w)) return;
+
+    /* What it shows may have been read again, fewer files or a tree closed: nothing is left scrolled past its end. */
+    fit_scroll(v, i);
 
     sap_handle *h = v->u->g->h;
     char        title[VIEW_PATH + 32], info[128];
@@ -1208,8 +1213,8 @@ static void window_remove(view *v, int i)
     }
 }
 
-/** Brings what window @p i shows back into view after its panes changed size, so that none is left scrolled past its
- *  end. */
+/** Brings what window @p i shows back into view after its panes changed size or its contents were read again, so
+ *  that none is left scrolled past its end. */
 static void fit_scroll(view *v, int i)
 {
     view_window *w = &v->win[i];
@@ -1226,6 +1231,11 @@ static void fit_scroll(view *v, int i)
     if(w->c.top < 0) w->c.top = 0;
 
     if(!w->split) return;
+
+    last = w->tree.count - tree.h / LINE;
+
+    if(w->tree_top > last) w->tree_top = last;
+    if(w->tree_top < 0) w->tree_top = 0;
 
     last = tree_width(w) - tree.w / 8;
 
@@ -2164,6 +2174,8 @@ static void wildcards(view *v, view_window *w)
 
     fs_field_name(field.length ? field.text : "*.*", shown, w->c.wildcard, typed, sizeof(typed));
     snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", typed);
+    w->c.focus = 0;
+    w->c.top   = 0;
     load_contents(&w->c);
 }
 

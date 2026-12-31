@@ -2960,7 +2960,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] Exit with a failed save of the preferences is inverted: Cancel ends MAXVIEW and Exit keeps it running
     - [x] A tree folder that is an ancestor of the folder shown cannot be collapsed: `tree_find()` opens it again
     - [x] Expanding a tree folder with + leaves the selection bar on another folder
-    - [ ] The scroll position is neither reset nor clamped when a window's contents are read again, leaving the pane
+    - [x] The scroll position is neither reset nor clamped when a window's contents are read again, leaving the pane
           blank
     - [ ] With a group window active, File > Open does nothing with the file chosen, and Find's Go To closes without
           showing the file
