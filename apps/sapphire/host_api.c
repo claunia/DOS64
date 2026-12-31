@@ -537,6 +537,33 @@ static sap_font *api_font_load(void *ctx, const char *path, int size)
     return (sap_font *)host_font_load((host_program *)ctx, path, size);
 }
 
+/* The host's record of a font is the SDK's, byte for byte, as the program reads it (D525). */
+_Static_assert(sizeof(sap_font_info) == sizeof(host_font_info), "font records must match the SDK's sap_font_info");
+_Static_assert(SAP_FONT_NAME_SIZE == HOST_FONT_NAME_SIZE, "font name sizes must match the SDK's");
+_Static_assert(SAP_FONT_FILE_SIZE == HOST_FONT_FILE_SIZE, "font file sizes must match the SDK's");
+
+/** The most fonts copied to a program in one call; the count still says how many there are. */
+#define ENUMERATE_MAX 256
+
+static int api_font_enumerate(void *ctx, sap_font_info *out, int max)
+{
+    if(!out || max <= 0) return host_font_enumerate((host_program *)ctx, NULL, 0);
+
+    int             room = max < ENUMERATE_MAX ? max : ENUMERATE_MAX;
+    host_font_info *list = calloc((size_t)room, sizeof(*list));
+
+    if(!list) return -1;
+
+    int count = host_font_enumerate((host_program *)ctx, list, room);
+    int copy  = count < room ? count : room;
+
+    for(int i = 0; i < copy; i++) memcpy(&out[i], &list[i], sizeof(*list));
+
+    free(list);
+
+    return count;
+}
+
 static int api_font_render(void *ctx, sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
                            uint8_t *coverage, int width, int height)
 {
@@ -641,6 +668,7 @@ void host_api_init(sap_host_api *api, void *ctx)
     api->font_load        = api_font_load;
     api->font_render      = api_font_render;
     api->draw_line_styled = api_draw_line_styled;
+    api->font_enumerate   = api_font_enumerate;
 
     api->draw_save       = api_draw_save;
     api->draw_restore    = api_draw_restore;

@@ -196,6 +196,64 @@ Systems::
 DOS64
 
 [.function]
+=== sap_font_enumerate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <sapphire/sapphire.h>
+int sap_font_enumerate(sap_handle *h, sap_font_info *out, int max);
+----
+
+Description::
++
+--
+The `sap_font_enumerate` function tells the program which TrueType and OpenType fonts are installed: the ones in
+the `FONTS` directory beside the host, which `sap_font_load` finds by a file name alone. Each is a `sap_font_info`:
+
+* `family`, the family's name as the font gives it, such as `Arimo`.
+* `style`, the style's name, such as `Regular` or `Bold Italic`. A font that names none is `Regular`.
+* `file`, the file's name, which `sap_font_load` takes as a file name alone to load the font.
+
+A font is listed when its file is a TrueType or OpenType font the renderer accepts, and its name ends in `.TTF` or
+`.OTF`. A font that names no family is listed under its file's name without the extension. Sapphire's bitmap fonts,
+`.SBF`, are not listed.
+
+The fonts are written to `out` in the order the directory lists them, up to `max` of them. The function returns how
+many fonts there are, which may be more than `max`; with `out` as `NULL` and `max` 0, it only counts them. The host
+writes at most 256 in one call, so a program with more fonts than that gets the count but not all of them.
+--
+
+Returns::
+The number of fonts installed, or `-1` when there is no memory or the host does not list fonts.
+
+Example::
++
+[source,c]
+----
+int count = sap_font_enumerate(sap, NULL, 0);
+
+if(count > 0)
+{
+    sap_font_info *fonts = malloc(sizeof(*fonts) * (size_t)count);
+
+    if(fonts && sap_font_enumerate(sap, fonts, count) == count)
+        for(int i = 0; i < count; i++)
+            choose_list_entry(fonts[i].family, fonts[i].style, fonts[i].file);
+
+    free(fonts);
+}
+----
+
+See Also::
+`sap_font_load`, `sap_draw_text_ex`
+
+Systems::
+DOS64
+
+[.function]
 === sap_font_render
 
 [horizontal.entry,labelwidth=18]

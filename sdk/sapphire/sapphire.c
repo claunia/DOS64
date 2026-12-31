@@ -660,6 +660,12 @@ sap_font *sap_font_load(sap_handle *h, const char *path, int size)
     return h->api->font_load(h->api->ctx, path, size);
 }
 
+int sap_font_enumerate(sap_handle *h, sap_font_info *out, int max)
+{
+    if(!h || !h->api->font_enumerate) return -1;
+    return h->api->font_enumerate(h->api->ctx, out, max);
+}
+
 bool sap_font_render(sap_handle *h, sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
                      uint8_t *coverage, int width, int height)
 {

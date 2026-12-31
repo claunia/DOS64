@@ -347,3 +347,76 @@ bool host_font_names(const uint8_t *data, size_t size, char *family, size_t fami
 
     return false;
 }
+
+/** Reads the whole of the file @p path into memory from malloc(), its size in @p size. Returns NULL when it
+ *  cannot be read, is empty, or is larger than @p most. */
+uint8_t *host_font_read(const char *path, size_t most, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+
+    if(!f) return NULL;
+
+    uint8_t *data   = NULL;
+    long     length = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+
+    if(length > 0 && (size_t)length <= most && fseek(f, 0, SEEK_SET) == 0) data = malloc((size_t)length);
+
+    if(data && fread(data, 1, (size_t)length, f) != (size_t)length)
+    {
+        free(data);
+        data = NULL;
+    }
+
+    fclose(f);
+
+    if(data) *size = (size_t)length;
+
+    return data;
+}
+
+/* The fonts Sapphire lists (D525): the files of its FONTS directory that are TrueType or OpenType fonts the renderer
+ * accepts, each described by its names. */
+
+static bool has_suffix_ci(const char *name, const char *suffix)
+{
+    size_t length = strlen(name), count = strlen(suffix);
+
+    if(length < count) return false;
+
+    for(size_t i = 0; i < count; i++)
+    {
+        char a = name[length - count + i], b = suffix[i];
+
+        if(a >= 'a' && a <= 'z') a = (char)(a - 'a' + 'A');
+        if(b >= 'a' && b <= 'z') b = (char)(b - 'a' + 'A');
+        if(a != b) return false;
+    }
+
+    return true;
+}
+
+bool host_font_is_file(const char *name)
+{
+    return name && (has_suffix_ci(name, ".TTF") || has_suffix_ci(name, ".OTF"));
+}
+
+bool host_font_describe(const uint8_t *data, size_t size, const char *file, host_font_info *out)
+{
+    if(!data || !file || !out || !sap_ttf_check(data, size)) return false;
+
+    snprintf(out->file, sizeof(out->file), "%s", file);
+
+    if(!host_font_names(data, size, out->family, sizeof(out->family), out->style, sizeof(out->style)))
+    {
+        /* A font that names no family is listed under its file's name, without the extension. */
+        snprintf(out->family, sizeof(out->family), "%s", file);
+
+        char *dot = strrchr(out->family, '.');
+
+        if(dot) *dot = 0;
+    }
+
+    if(!out->style[0]) snprintf(out->style, sizeof(out->style), "Regular");
+
+    return true;
+}

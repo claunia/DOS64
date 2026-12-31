@@ -212,6 +212,13 @@ extern "C"
      *  functions, or NULL when the file cannot be read or is no font. */
     sap_font *sap_font_load(sap_handle *h, const char *path, int size);
 
+    /** Lists the TrueType and OpenType fonts installed in Sapphire's FONTS directory (D525), the ones a bare file
+     *  name of sap_font_load() finds: up to @p max of them into @p out, in the order the directory lists them, and
+     *  returns how many there are, which may be more than @p max. @p out may be NULL with @p max 0, to count them.
+     *  Each font's family and style are the names the font gives itself. Returns -1 without memory, or when the
+     *  host does not list fonts. */
+    int sap_font_enumerate(sap_handle *h, sap_font_info *out, int max);
+
     /** Frees a font sap_font_upload() or sap_font_load() gave. */
     void sap_font_free(sap_handle *h, sap_font *f);
 

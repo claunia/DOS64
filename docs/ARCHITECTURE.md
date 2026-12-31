@@ -14837,3 +14837,23 @@ and the view recomputation use the same percent. The text session gains a caret 
 there, Backspace and Delete remove beside it, Enter splits the line, and the arrow keys move the caret
 within the typed text, Up and Down keeping the column. The 16x16 click was verified in the DOS64 VM;
 the rest build clean and pass the unit tests, with tools.adoc updated and the roadmap items ticked.
+
+### D525: sap_font_enumerate() lists the TrueType and OpenType fonts that are installed
+
+2026-12-31. A program that offers a choice of fonts needs to know which ones are installed, not guess file names.
+sap_font_enumerate() lists the TrueType and OpenType fonts in Sapphire's FONTS directory, the ones a bare file name
+given to sap_font_load() finds, and no others: the list is the directory's, not the whole system's, because it is the
+only place Sapphire loads fonts from (D444). A file is listed when its name ends in .TTF or .OTF and sap_ttf_check()
+accepts it, the same check the renderer applies, so a font listed is one that can be drawn. Each is named by its
+family and style, read from the font's own 'name' table (typographic names first, Windows' US English first), and
+its file name, which sap_font_load() takes back. A font that names no family is listed under its file's name without
+the extension; one without a style is "Regular". Bitmap fonts (.SBF) are left out, since a program that wants them
+knows their names.
+
+The record, sap_font_info, is part of the program's binary interface (D403): it is the SDK's, copied field for field
+by the host. The host lists at most 256 fonts in one call and returns the full count, so a program that counts first
+(out NULL, max 0) and then asks for that many gets them all in practice. The order is the directory's own. The
+scan needs dos64_find_* and so lives in fonts_scan.c, outside the host unit tests, as selector_scan.c does; the
+name reading, the filter and the description are unit tested in fonts.c, and the marshaling in host_api_tests.
+
+The file reader moved from host.c into fonts.c so the scan and the font loader share it.

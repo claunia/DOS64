@@ -554,6 +554,10 @@ extern "C"
         /** A line in a sap_line_style, @p width pixels wide. */
         void (*draw_line_styled)(void *ctx, int x0, int y0, int x1, int y1, sap_colour colour, int style,
                                  int width);
+
+        /** Lists the TrueType and OpenType fonts installed in Sapphire's FONTS directory (D525): up to @p max into
+         *  @p out, and the number there are. Returns -1 without memory. */
+        int (*font_enumerate)(void *ctx, sap_font_info *out, int max);
     } sap_host_api;
 
     /** Connects to the host through the function table @p api, which the host passed to the program's entry point.

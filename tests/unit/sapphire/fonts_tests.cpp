@@ -319,3 +319,61 @@ TEST(HostFontNames, AFileWithoutANameTableIsNamedByNothing)
 
     EXPECT_FALSE(host_font_names(nullptr, 0, family, sizeof(family), style, sizeof(style)));
 }
+TEST(HostFontFiles, OnlyTrueTypeAndOpenTypeFilesAreFonts)
+{
+    EXPECT_TRUE(host_font_is_file("ARIMO.TTF"));
+    EXPECT_TRUE(host_font_is_file("Arimo-Regular.ttf"));
+    EXPECT_TRUE(host_font_is_file("SOME.OtF"));
+    EXPECT_FALSE(host_font_is_file("SWISS10.SBF"));
+    EXPECT_FALSE(host_font_is_file("README.TXT"));
+    EXPECT_FALSE(host_font_is_file("TTF"));
+    EXPECT_FALSE(host_font_is_file("ARIMO.TTF.BAK"));
+    EXPECT_FALSE(host_font_is_file(nullptr));
+}
+
+TEST(HostFontFiles, AFontIsDescribedByTheNamesItGivesItself)
+{
+    std::vector<uint8_t> file = read_font("Arimo-BoldItalic.ttf");
+    ASSERT_FALSE(file.empty());
+
+    host_font_info info = {};
+    ASSERT_TRUE(host_font_describe(file.data(), file.size(), "ARIMOBI.TTF", &info));
+    EXPECT_STREQ(info.family, "Arimo");
+    EXPECT_STREQ(info.style, "Bold Italic");
+    EXPECT_STREQ(info.file, "ARIMOBI.TTF");
+}
+
+TEST(HostFontFiles, AFontNamingNoFamilyIsListedByItsFileName)
+{
+    std::vector<uint8_t> file = read_font("Arimo-Regular.ttf");
+    ASSERT_FALSE(file.empty());
+
+    /* Renames the 'name' table's tag, so the font has no names; its glyphs are as they were. */
+    uint16_t tables = (uint16_t)(file[4] << 8 | file[5]);
+
+    for(uint16_t i = 0; i < tables; i++)
+    {
+        uint8_t *entry = file.data() + 12 + 16 * i;
+
+        if(std::memcmp(entry, "name", 4) == 0) std::memcpy(entry, "nAMe", 4);
+    }
+
+    host_font_info info = {};
+    ASSERT_TRUE(host_font_describe(file.data(), file.size(), "ARIMO-Regular.TTF", &info));
+    EXPECT_STREQ(info.family, "ARIMO-Regular");
+    EXPECT_STREQ(info.style, "Regular");
+}
+
+TEST(HostFontFiles, BytesThatAreNoFontAreNotDescribed)
+{
+    host_font_info info = {};
+
+    std::vector<uint8_t> noise(256, 0x33);
+    EXPECT_FALSE(host_font_describe(noise.data(), noise.size(), "NOISE.TTF", &info));
+
+    std::vector<uint8_t> file = read_font("Arimo-Regular.ttf");
+    ASSERT_FALSE(file.empty());
+    EXPECT_FALSE(host_font_describe(file.data(), 100, "CUT.TTF", &info));
+    EXPECT_FALSE(host_font_describe(nullptr, 0, "NONE.TTF", &info));
+    EXPECT_STREQ(info.family, "");
+}

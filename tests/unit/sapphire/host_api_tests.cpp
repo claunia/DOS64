@@ -27,6 +27,7 @@
  */
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include <vector>
@@ -634,6 +635,17 @@ void *host_font_load(host_program *p, const char *path, int em)
     g_call.ptrs = {path};
     g_call.ints = {em};
     return g_return_pointer;
+}
+
+int host_font_enumerate(host_program *p, host_font_info *out, int max)
+{
+    record("host_font_enumerate", p);
+    g_call.ints = {max};
+
+    /* The fonts are named Font0, Font1 and so on; there are g_return_int of them. */
+    for(int i = 0; out && i < max && i < g_return_int; i++) snprintf(out[i].family, HOST_FONT_NAME_SIZE, "Font%d", i);
+
+    return g_return_int;
 }
 
 bool host_font_render(host_program *p, void *font, const char *text, size_t length, const void *attr,
@@ -1466,6 +1478,28 @@ TEST_F(HostApiTest, FileSelectorPassesTitleDirPatternAndBufferThrough)
     EXPECT_STREQ(static_cast<const char *>(g_call.ptrs[2]), "*.APP");
     EXPECT_EQ(g_call.ptrs[3], (void *)path);
     EXPECT_EQ(g_call.ints, (std::vector<int64_t>{(int64_t)sizeof(path)}));
+}
+
+TEST_F(HostApiTest, FontsOfTheFontsDirectoryAreListedUpToTheRoomGiven)
+{
+    ASSERT_NE(api.font_enumerate, nullptr);
+
+    /* Counting: no buffer, the host asked for none. */
+    g_return_int = 3;
+    EXPECT_EQ(api.font_enumerate(api.ctx, nullptr, 0), 3);
+    EXPECT_EQ(g_call.name, "host_font_enumerate");
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{0}));
+
+    /* Listing into room for two of three: two copied, and the count still says three. */
+    sap_font_info fonts[2] = {};
+    EXPECT_EQ(api.font_enumerate(api.ctx, fonts, 2), 3);
+    EXPECT_EQ(g_call.ints, (std::vector<int64_t>{2}));
+    EXPECT_STREQ(fonts[0].family, "Font0");
+    EXPECT_STREQ(fonts[1].family, "Font1");
+
+    /* A host with none. */
+    g_return_int = 0;
+    EXPECT_EQ(api.font_enumerate(api.ctx, fonts, 2), 0);
 }
 
 TEST_F(HostApiTest, FontFilesTextInABufferAndStyledLines)

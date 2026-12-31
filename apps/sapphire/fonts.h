@@ -30,6 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "host.h"
 #include "sap_draw.h"
 #include "sap_font.h"
 #include "sap_ttf.h"
@@ -84,25 +85,25 @@ extern "C"
     bool host_text_render(const sap_font *font, const char *text, size_t length, const sap_text_attr *attr,
                           uint8_t *coverage, int width, int height);
 
-    /** The sizes of a font's family and style names, and of its file name, with their terminating zeros: the
-     *  sizes of sap_font_info's (D525). */
-    #define HOST_FONT_NAME_SIZE 64
-    #define HOST_FONT_FILE_SIZE 256
-
-    /** A TrueType or OpenType font installed in Sapphire's FONTS directory (D525), laid out as sap_font_info. */
-    typedef struct
-    {
-        char family[HOST_FONT_NAME_SIZE]; ///< The family's name, e.g. "Arimo".
-        char style[HOST_FONT_NAME_SIZE];  ///< The style's name, e.g. "Bold Italic".
-        char file[HOST_FONT_FILE_SIZE];   ///< The file's name, as sap_font_load() takes it as a bare name.
-    } host_font_info;
-
     /** Reads the family and the style a TrueType or OpenType font of @p size bytes gives itself, from its 'name'
      *  table (D525), into @p family and @p style as UTF-8, zero-terminated and cut to their sizes: the typographic
      *  names where the font has them, else the family and subfamily. The style is "Regular" when it has none.
      *  Returns false, with the family empty, when the font names no family or its table cannot be read. */
     bool host_font_names(const uint8_t *data, size_t size, char *family, size_t family_size, char *style,
                          size_t style_size);
+
+    /** Reads the whole of the file @p path into memory from malloc(), its size in @p size. Returns NULL when it
+     *  cannot be read, is empty, or is larger than @p most. */
+    uint8_t *host_font_read(const char *path, size_t most, size_t *size);
+
+    /** Whether the file name @p name is a font's: its extension is .TTF or .OTF, in either case. */
+    bool host_font_is_file(const char *name);
+
+    /** Describes the font file @p file, of @p data and @p size bytes, in @p out (D525): its family and style from
+     *  host_font_names(), the family being the file's name without its extension when the font names none, the
+     *  style "Regular" when it has none. Returns false, with @p out untouched, when the bytes are not a font the
+     *  renderer accepts (sap_ttf_check()). */
+    bool host_font_describe(const uint8_t *data, size_t size, const char *file, host_font_info *out);
 
 #ifdef __cplusplus
 }

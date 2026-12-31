@@ -1863,30 +1863,9 @@ void *host_font_upload(host_program *p, int height, const uint8_t *glyphs)
     return keep_font(p, host_font_cells(height, glyphs));
 }
 
-/** Reads the whole of the file @p path into memory from malloc(), its size in @p size. Returns NULL when it
- *  cannot be read, is empty, or is larger than @p most. */
-static uint8_t *read_whole_file(const char *path, size_t most, size_t *size)
+int host_font_enumerate(host_program *p, host_font_info *out, int max)
 {
-    FILE *f = fopen(path, "rb");
-
-    if(!f) return NULL;
-
-    uint8_t *data   = NULL;
-    long     length = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
-
-    if(length > 0 && (size_t)length <= most && fseek(f, 0, SEEK_SET) == 0) data = malloc((size_t)length);
-
-    if(data && fread(data, 1, (size_t)length, f) != (size_t)length)
-    {
-        free(data);
-        data = NULL;
-    }
-
-    fclose(f);
-
-    if(data) *size = (size_t)length;
-
-    return data;
+    return p ? host_fonts_scan(p->sapphire_dir, out, max) : 0;
 }
 
 void *host_font_load(host_program *p, const char *path, int em)
@@ -1896,7 +1875,7 @@ void *host_font_load(host_program *p, const char *path, int em)
     if(!p || !host_font_path(p->sapphire_dir, path, full, sizeof(full))) return NULL;
 
     size_t   size = 0;
-    uint8_t *data = read_whole_file(full, HOST_FONT_FILE_MAX, &size);
+    uint8_t *data = host_font_read(full, HOST_FONT_FILE_MAX, &size);
 
     if(!data) return NULL;
 

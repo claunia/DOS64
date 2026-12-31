@@ -241,6 +241,29 @@ extern "C"
     /** Frees a font host_font_upload() or host_font_load() gave. */
     void host_font_free(host_program *p, void *f);
 
+    /** The sizes of a font's family and style names, and of its file name, with their terminating zeros: the
+     *  sizes of sap_font_info's (D525). */
+    #define HOST_FONT_NAME_SIZE 64
+    #define HOST_FONT_FILE_SIZE 256
+
+    /** A TrueType or OpenType font installed in Sapphire's FONTS directory (D525), laid out as sap_font_info. */
+    typedef struct host_font_info
+    {
+        char family[HOST_FONT_NAME_SIZE]; ///< The family's name, e.g. "Arimo".
+        char style[HOST_FONT_NAME_SIZE];  ///< The style's name, e.g. "Bold Italic".
+        char file[HOST_FONT_FILE_SIZE];   ///< The file's name, as sap_font_load() takes it as a bare name.
+    } host_font_info;
+
+    /** Lists the TrueType and OpenType fonts in the Sapphire directory's FONTS (D525) as host_fonts_scan() does,
+     *  for the program's Sapphire directory. */
+    int host_font_enumerate(host_program *p, host_font_info *out, int max);
+
+    /** Lists the TrueType and OpenType fonts in Sapphire's FONTS directory under @p sapphire_dir (D525), in the
+     *  order the directory lists them, into @p out up to @p max. Returns how many there are, whether they fit in
+     *  @p out or not; @p out may be NULL with @p max 0, to count them. Implemented in fonts_scan.c, which needs
+     *  dos64_find_*. */
+    int host_fonts_scan(const char *sapphire_dir, host_font_info *out, int max);
+
     /** Rasterizes a text into the program's buffer (D463): @p width by @p height bytes, a byte a Sapphire
      *  pixel, 0 for no ink to 255 for all ink, the text's top left at the buffer's. The font is any handle the
      *  text calls take, NULL the default; the attr is the program's sap_text_attr, or NULL. Returns false

@@ -2809,6 +2809,13 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The text tool editing within already typed text, not append-only at the caret (D493)
       - [x] The number of document windows settled: GEM Paint 2.01 holds two, Sapphire Paint eight, DOS64 having
             much more memory than the original's machine; the departure recorded in the User's Guide (D492)
+- [ ] A font enumerator: `sap_font_enumerate()` lists the TrueType and OpenType fonts in Sapphire's FONTS directory,
+      each with the family, style and file name the font gives itself, so a program offers the fonts that are
+      installed (D525)
+      - [x] The family and style read from a font's `name` table, host unit tested (D525)
+      - [x] The host's enumerator and the SDK's binding, the marshaling and the description unit tested, and the
+            SDK reference entry (D525)
+      - [ ] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
 - [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
       6.22 VM and from its decompilation read only to learn what it does, as the clean room rule has the MS-DOS
