@@ -32,7 +32,8 @@ level.
 Up to 32 windows are open at once; File's New Window, or Ctrl+N, opens
 one showing what the active window shows, cascaded on top of it. A
 double-click or Enter on a folder or drive opens it in the same window.
-Tab goes from window to window, accessories too.
+Tab goes from window to window of MAXVIEW's, and between a window's tree
+and its contents.
 The line between a window's tree and its contents can be dragged with the
 mouse to give either more room: the pointer turns into two joined arrows
 over it. Save preferences keeps each window's.
