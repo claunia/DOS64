@@ -1517,6 +1517,9 @@ static bool tree_key(view *v, view_window *w, const event *e)
     if(c == '+' || e->key == KEY_PLUS || (alt && (e->key >> 8) == 0x0D))
     {
         tree_open(&w->tree, w->tree_focus, alt);
+
+        /* The folders shown below the opened one move down: the bar follows the folder shown on the right. */
+        if(w->tree_bar > w->tree_focus) w->tree_bar = tree_index(&w->tree, w->c.path);
         return true;
     }
 
