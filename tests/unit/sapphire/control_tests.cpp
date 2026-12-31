@@ -164,6 +164,15 @@ TEST(SapphireAltLetter, MapsScanCodes)
     EXPECT_EQ(sap_alt_letter(0x2C00, SAP_MOD_ALT), 'Z');
 }
 
+/* Alt with a digit gives the digit, for a label that underlines one. */
+TEST(SapphireAltLetter, MapsTheDigitRow)
+{
+    EXPECT_EQ(sap_alt_letter(0x7800, SAP_MOD_ALT), '1');  /* Alt+1, as the BIOS gives it */
+    EXPECT_EQ(sap_alt_letter(0x8100, SAP_MOD_ALT), '0');
+    EXPECT_EQ(sap_alt_letter(0x0534, SAP_MOD_ALT), '4');  /* the 4 key with Alt held */
+    EXPECT_EQ(sap_alt_letter(0x0534, 0), 0);              /* the 4 key alone types */
+}
+
 TEST(SapphireAltLetter, NoAltNoLetter)
 {
     /* A key with an ASCII value and no Alt held is not an Alt+letter. */

@@ -110,7 +110,7 @@ extern "C"
     /** Pixels @p label takes across in @p font. */
     int sap_label_width(const sap_font *font, const char *label);
 
-    /** The letter Alt with a key gives, in upper case, or 0. */
+    /** The letter Alt with a key gives, in upper case, or the digit, or 0. */
     char sap_alt_letter(uint16_t key, unsigned shift);
 
     /* ----- Tree walking (host-side): draw, hit-test, measure. */

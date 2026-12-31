@@ -110,6 +110,13 @@ char sap_alt_letter(uint16_t key, unsigned shift)
 
     if(scan >= 0x10 && scan < 0x10 + sizeof(alt_letters) - 1) return alt_letters[scan - 0x10];
 
+    /* The digit row: 1 to 9 and 0, as the keys give them (02h to 0Bh) or as the BIOS gives them with Alt (78h to
+     * 81h), for the labels that underline a digit. */
+    static const char digits[] = "1234567890";
+
+    if(scan >= 0x02 && scan <= 0x0B) return digits[scan - 0x02];
+    if(scan >= 0x78 && scan <= 0x81) return digits[scan - 0x78];
+
     return 0;
 }
 
