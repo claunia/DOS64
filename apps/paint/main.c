@@ -389,6 +389,7 @@ typedef struct
      * selection's origin at the press — with under_buf keeping what the block covers, and the
      * release drops it there. The vacated area shows the paper white. */
     bool     move_drag;
+    bool     move_snapped;    /* the lifted block has moved, and the undo snapshot was taken before it did */
     uint8_t *move_buf, *under_buf;
     int      move_w, move_h;
     int      move_x, move_y;
@@ -2230,7 +2231,8 @@ static void tool_press(sap_handle *h, pt_doc *d, int x, int y)
 
                 if(block && under)
                 {
-                    snapshot_undo(d);
+                    /* The undo snapshot waits for the block's first move: a click alone changes nothing. */
+                    d->move_snapped = false;
 
                     for(int yy = 0; yy < hgt; yy++)
                         memcpy(block + (size_t)yy * w,
@@ -2432,6 +2434,12 @@ static void tool_drag(sap_handle *h, pt_doc *d, int x, int y)
                 {
                     int W = d->img.width;
 
+                    if(!d->move_snapped)
+                    {
+                        snapshot_undo(d);
+                        d->move_snapped = true;
+                    }
+
                     /* Three separate phases: restoring the old place first leaves the picture
                      * block-free everywhere, so saving the new place then captures its true
                      * content even when the two overlap (D493). */
@@ -2555,7 +2563,7 @@ static void tool_release(sap_handle *h, pt_doc *d, int x, int y)
                 d->move_buf = NULL;
                 free(d->under_buf);
                 d->under_buf = NULL;
-                d->dirty     = true;
+                if(d->move_snapped) d->dirty = true;
                 break;
             }
 
