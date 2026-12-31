@@ -2938,7 +2938,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           sweep collapses to nothing
     - [x] `sap_draw_flood_fill()` stops part-way through regions larger than about half the surface: its stack of w*h
           entries takes two pushes per pixel and drops what does not fit
-    - [ ] GPOS class kerning (PairPos format 2) ignores the subtable's Coverage and sums every pair subtable of a lookup
+    - [x] GPOS class kerning (PairPos format 2) ignores the subtable's Coverage and sums every pair subtable of a lookup
     - [ ] The font check refuses valid fonts whose simple glyphs carry the OVERLAP_SIMPLE flag
     - [ ] TrueType collections never pass the font check: table offsets, already absolute, get the member's offset added
     - [ ] Synthetic italic of outline fonts shears each glyph by its own bitmap's height, not the line's, so glyphs

@@ -39,8 +39,9 @@ extern "C"
     /** Frees the parsed kerning; NULL is safe. */
     void sap_gpos_free(sap_gpos *gpos);
 
-    /** The x advance adjustment in font units after glyph @p first when @p second follows it, summed
-     *  over all kerning sources; 0 when there is none. */
+    /** The x advance adjustment in font units after glyph @p first when @p second follows it: in each kerning
+     *  lookup the first subtable that matches the pair applies, and the lookups' adjustments add up; 0 when there
+     *  is none. */
     int sap_gpos_kern(const sap_gpos *gpos, uint16_t first, uint16_t second);
 
 #ifdef __cplusplus

@@ -1029,10 +1029,11 @@ static std::vector<uint8_t> build_gpos_format1()
 }
 
 /** Builds a minimal GPOS table whose 'kern' feature has one PairPos format 2 subtable: glyphs 1
- *  and 2 are class 1 on both sides, and the class pair (1,1) adjusts the advance by -80. */
-static std::vector<uint8_t> build_gpos_format2()
+ *  and 2 are class 1 on both sides, and the class pair (1,1) adjusts the advance by -80; the subtable
+ *  covers the first glyphs @p covered. */
+static std::vector<uint8_t> build_gpos_format2(std::vector<uint16_t> covered = {1, 2})
 {
-    std::vector<uint8_t> d(96, 0);
+    std::vector<uint8_t> d(96 + 4 + 2 * covered.size(), 0);
     uint8_t             *p = d.data();
 
     put16be(p + 0, 1);
@@ -1055,6 +1056,7 @@ static std::vector<uint8_t> build_gpos_format2()
     put16be(p + 36, 8);
 
     put16be(p + 38, 2);  /* posFormat 2 */
+    put16be(p + 40, 58); /* the coverage at 38 + 58 = 96 */
     put16be(p + 42, 4);  /* valueFormat1: xAdvance */
     put16be(p + 46, 38); /* classDef1 at 38 + 38 = 76 */
     put16be(p + 48, 48); /* classDef2 at 38 + 48 = 86 */
@@ -1075,6 +1077,74 @@ static std::vector<uint8_t> build_gpos_format2()
     put16be(p + 90, 1);  /* range first */
     put16be(p + 92, 2);  /* range last */
     put16be(p + 94, 1);  /* range class */
+
+    put16be(p + 96, 1);  /* coverage format 1 */
+    put16be(p + 98, (uint16_t)covered.size());
+    for(size_t i = 0; i < covered.size(); i++) put16be(p + 100 + 2 * i, covered[i]);
+
+    return d;
+}
+
+/** Builds a GPOS table whose 'kern' lookup has two subtables: a PairPos format 1 one, where the pair (1,2) adjusts
+ *  the advance by -100, and after it a format 2 one covering glyphs 1 and 2, both class 1 on both sides, where the
+ *  class pair (1,1) adjusts it by -80. */
+static std::vector<uint8_t> build_gpos_two_subtables()
+{
+    std::vector<uint8_t> d(116, 0);
+    uint8_t             *p = d.data();
+
+    put16be(p + 0, 1);
+    put16be(p + 4, 10);
+    put16be(p + 6, 12);
+    put16be(p + 8, 26);
+
+    put16be(p + 12, 1);
+    memcpy(p + 14, "kern", 4);
+    put16be(p + 18, 8);
+    put16be(p + 22, 1);
+    put16be(p + 24, 0);
+
+    put16be(p + 26, 1);
+    put16be(p + 28, 4);  /* the lookup at 30 */
+    put16be(p + 30, 2);
+    put16be(p + 34, 2);  /* subTableCount */
+    put16be(p + 36, 10); /* format 1 at 40 */
+    put16be(p + 38, 34); /* format 2 at 64 */
+
+    put16be(p + 40, 1);
+    put16be(p + 42, 18); /* the coverage at 58 */
+    put16be(p + 44, 4);
+    put16be(p + 48, 1);
+    put16be(p + 50, 12); /* the pair set at 52 */
+    put16be(p + 52, 1);
+    put16be(p + 54, 2);
+    put16be(p + 56, (uint16_t)-100);
+    put16be(p + 58, 1);
+    put16be(p + 60, 1);
+    put16be(p + 62, 1);  /* covers glyph 1 */
+
+    put16be(p + 64, 2);
+    put16be(p + 66, 44); /* the coverage at 108 */
+    put16be(p + 68, 4);
+    put16be(p + 72, 24); /* classDef1 at 88 */
+    put16be(p + 74, 34); /* classDef2 at 98 */
+    put16be(p + 76, 2);
+    put16be(p + 78, 2);
+    put16be(p + 86, (uint16_t)-80);
+
+    for(int cd = 88; cd <= 98; cd += 10)
+    {
+        put16be(p + cd, 2);
+        put16be(p + cd + 2, 1);
+        put16be(p + cd + 4, 1);
+        put16be(p + cd + 6, 2);
+        put16be(p + cd + 8, 1);
+    }
+
+    put16be(p + 108, 1);
+    put16be(p + 110, 2);
+    put16be(p + 112, 1);
+    put16be(p + 114, 2);
 
     return d;
 }
@@ -1102,6 +1172,33 @@ TEST(SapphireGpos, ParsesFormat2Classes)
     EXPECT_EQ(sap_gpos_kern(g, 1, 2), -80);
     EXPECT_EQ(sap_gpos_kern(g, 2, 1), -80);
     EXPECT_EQ(sap_gpos_kern(g, 5, 5), 0);  /* glyph 5 is in no class: class 0, which does not kern */
+
+    sap_gpos_free(g);
+}
+
+/* A class subtable kerns only the first glyphs its coverage holds, though the others are in class 0. */
+TEST(SapphireGpos, ClassKerningKeepsToItsCoverage)
+{
+    std::vector<uint8_t> d = build_gpos_format2({1});
+    sap_gpos            *g = sap_gpos_parse(d.data(), d.size());
+    ASSERT_NE(g, nullptr);
+
+    EXPECT_EQ(sap_gpos_kern(g, 1, 2), -80);
+    EXPECT_EQ(sap_gpos_kern(g, 2, 1), 0);
+
+    sap_gpos_free(g);
+}
+
+/* A lookup stops at the first subtable that matches: a pair of its own, or a first glyph its classes cover. */
+TEST(SapphireGpos, ALookupAppliesItsFirstMatchingSubtableOnly)
+{
+    std::vector<uint8_t> d = build_gpos_two_subtables();
+    sap_gpos            *g = sap_gpos_parse(d.data(), d.size());
+    ASSERT_NE(g, nullptr);
+
+    EXPECT_EQ(sap_gpos_kern(g, 1, 2), -100); /* The pair: the classes after it do not add. */
+    EXPECT_EQ(sap_gpos_kern(g, 1, 1), -80);  /* Glyph 1 is covered, but not the pair: on to the classes. */
+    EXPECT_EQ(sap_gpos_kern(g, 2, 1), -80);
 
     sap_gpos_free(g);
 }
