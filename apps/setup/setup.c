@@ -1138,7 +1138,7 @@ int main(int argc, char **argv)
                 return SETUP_SYNTAX;
             }
 
-            c->chosen = with[i];
+            install_choose(set, c, with[i]);
         }
 
     install_close(set);

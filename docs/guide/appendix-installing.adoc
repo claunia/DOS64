@@ -144,7 +144,8 @@ or FAT16, and a partition that keeps its files keeps its own.
 `/WITH:DOCS,DEMOS`. The components are named as their packages are: DEMOS, SDK, DOCS and TESTS.
 
 |`/WITHOUT:` _c_
-|Leaves component _c_ out, or each component _c_ lists, as in `/WITHOUT:SDK`.
+|Leaves component _c_ out, or each component _c_ lists, as in `/WITHOUT:SDK`. The components that need
+one left out are left out too: `/WITHOUT:SDK` leaves out the SDK's libraries.
 
 |`/NOBOOT`
 |Makes no boot entry in the firmware for DOS64.

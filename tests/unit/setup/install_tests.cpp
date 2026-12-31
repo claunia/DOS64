@@ -480,6 +480,66 @@ TEST(SetupInstall, Packages)
     EXPECT_TRUE(dos64->chosen);
 }
 
+TEST(SetupInstall, Choosing)
+{
+    // A library of the SDK, and another built with it, as the repository has them.
+    pkg_dependency  on_dos64{}, on_sdk{}, on_library[2] = {};
+    pkg_index_entry entries[5] = {};
+    install_set     set{};
+    const char     *names[] = {"DOS64", "SDK", "LIBPNG", "FREETYPE", "DEMOS"};
+
+    std::strcpy(on_dos64.name, "DOS64");
+    std::strcpy(on_sdk.name, "SDK");
+    std::strcpy(on_library[0].name, "SDK");
+    std::strcpy(on_library[1].name, "LIBPNG");
+
+    pkg_dependency *depends[] = {nullptr, &on_dos64, &on_sdk, on_library, &on_dos64};
+
+    for(int i = 0; i < 5; i++)
+    {
+        std::strcpy(entries[i].name, names[i]);
+        entries[i].depends      = depends[i];
+        entries[i].depend_count = i == 0 ? 0 : i == 3 ? 2 : 1;
+        set.components[i].entry = &entries[i];
+    }
+
+    set.count = 5;
+    install_choices(&set, "[Packages]\nSDK=Chosen\nLIBPNG=Chosen\nFREETYPE=Chosen\nDEMOS=Chosen\n");
+    set.components[0].required = true;
+    install_close(&set);
+
+    auto chosen = [&]
+    {
+        std::string all;
+
+        for(int i = 0; i < set.count; i++)
+            if(set.components[i].chosen) all += std::string(all.empty() ? "" : " ") + set.components[i].entry->name;
+
+        return all;
+    };
+
+    EXPECT_EQ(chosen(), "DOS64 SDK LIBPNG FREETYPE DEMOS");
+
+    // The SDK left out takes its libraries with it, and only them.
+    install_choose(&set, &set.components[1], false);
+    EXPECT_EQ(chosen(), "DOS64 DEMOS");
+
+    // A library chosen brings what it needs, and one left out takes what is built with it.
+    install_choose(&set, &set.components[3], true);
+    EXPECT_EQ(chosen(), "DOS64 SDK LIBPNG FREETYPE DEMOS");
+    install_choose(&set, &set.components[2], false);
+    EXPECT_EQ(chosen(), "DOS64 SDK DEMOS");
+
+    // DOS64 stays, with what needs it.
+    install_choose(&set, &set.components[0], false);
+    EXPECT_EQ(chosen(), "DOS64 SDK DEMOS");
+
+    // What a required package needs stays too.
+    set.components[2].required = true;
+    install_choose(&set, &set.components[1], false);
+    EXPECT_EQ(chosen(), "DOS64 SDK LIBPNG DEMOS");
+}
+
 TEST(SetupInstall, Choices)
 {
     {

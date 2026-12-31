@@ -73,7 +73,7 @@ extern "C"
 #define INSTALL_CONFIG          "CONFIG.SYS"
 
 /// The most packages SETUP offers.
-#define INSTALL_MAX_COMPONENTS 32
+#define INSTALL_MAX_COMPONENTS 128
 
     /** A file or directory of the source. */
     typedef struct
@@ -169,6 +169,12 @@ extern "C"
 
     /** Chooses the packages that the chosen ones need, as they are installed with them, and DOS64 itself. */
     void install_close(install_set *set);
+
+    /**
+     * Chooses @p component, with the packages it needs, or leaves it out, with those that need it, as the SDK's
+     * libraries do the SDK. A required one, and what it needs, stays chosen.
+     */
+    void install_choose(install_set *set, install_component *component, bool chosen);
 
     /** The bytes the chosen components take on a volume with clusters of @p cluster_size bytes. */
     uint64_t install_needed(const install_set *set, uint32_t cluster_size);

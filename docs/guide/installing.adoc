@@ -292,8 +292,9 @@ The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, a
 them.
 
 SETUP chooses at first every component but the test programs, as the file `SETUP.INI` in the `\PACKAGES` directory of
-the DVD or the USB stick says. A component that another one needs is installed with it. Before it installs them, SETUP
-checks every package against the signatures of DOS64's keys, so that a damaged or changed package is never installed.
+the DVD or the USB stick says. A component that another one needs is installed with it, and when you leave out one that
+others need, as the SDK's libraries need the SDK, they are left out too. Before it installs them, SETUP checks every
+package against the signatures of DOS64's keys, so that a damaged or changed package is never installed.
 
 Notes:
 

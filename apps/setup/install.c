@@ -487,6 +487,31 @@ void install_close(install_set *set)
     }
 }
 
+void install_choose(install_set *set, install_component *component, bool chosen)
+{
+    component->chosen = chosen;
+
+    // What needs a package left out goes with it, or install_close() would choose it again.
+    for(bool more = !chosen; more;)
+    {
+        more = false;
+
+        for(int i = 0; i < set->count; i++)
+        {
+            install_component *c = &set->components[i];
+
+            for(uint32_t d = 0; c->chosen && !c->required && d < c->entry->depend_count; d++)
+            {
+                const install_component *needed = install_find(set, c->entry->depends[d].name);
+
+                if(needed && !needed->chosen && !needed->required) c->chosen = false, more = true;
+            }
+        }
+    }
+
+    install_close(set);
+}
+
 // ----- The room
 
 static int cluster_index(uint32_t cluster_size)

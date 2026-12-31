@@ -602,7 +602,7 @@ static int choose_components(ui *u)
 {
     setup_state *s   = u->s;
     install_set *set = &s->packages;
-    char         texts[INSTALL_MAX_COMPONENTS + 1][96];
+    static char  texts[INSTALL_MAX_COMPONENTS + 1][96];
     const char  *items[INSTALL_MAX_COMPONENTS + 1];
     bool         enabled[INSTALL_MAX_COMPONENTS + 1];
     int          selected = 0;
@@ -624,16 +624,16 @@ static int choose_components(ui *u)
 
         int chosen = pick(u, "Choose the components",
                           "Press ENTER on a component to install it or leave it out, and on the last line when the "
-                          "list is correct. A component that one chosen needs is installed with it. The SDK is clang "
-                          "with its libraries in \\DEV, for building programs on DOS64 itself.",
+                          "list is correct. A component that one chosen needs is installed with it, and one that needs "
+                          "a component left out is left out too. The SDK is clang with its libraries in \\DEV, for "
+                          "building programs on DOS64 itself.",
                           items, enabled, set->count + 1, selected);
 
         if(chosen == CHOSE_EXIT) return CHOSE_EXIT;
 
         if(chosen < 0 || chosen == set->count) return 0;
 
-        set->components[chosen].chosen = !set->components[chosen].chosen;
-        install_close(set);
+        install_choose(set, &set->components[chosen], !set->components[chosen].chosen);
         selected = chosen;
     }
 }
