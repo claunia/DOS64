@@ -4031,7 +4031,9 @@ int app_main(const sap_host_api *api)
                 }
                 else if(!down && mouse_down)
                 {
-                    if(drag_sel && doc.cursor != drag_anchor) wt_doc_sel_fix(&doc);
+                    /* A drag that came back to where it started is a click: wt_doc_sel_fix() clears the anchor of
+                     * an empty range, so no selection waits for the next key. */
+                    if(drag_sel) wt_doc_sel_fix(&doc);
 
                     drag_sel   = false;
                     drag_lines = false;
