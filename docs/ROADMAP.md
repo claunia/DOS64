@@ -2817,11 +2817,11 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
             SDK reference entry (D525)
       - [x] Verified in the DOS64 VM: a program listing the fonts of `\DOS64\SAPPHIRE\FONTS` with their names
             (WRITE's Font dialog lists them and applies a chosen one, D526)
-- [ ] Pull-down menus under the host (D527, D528): a program's flush redraws an open pull-down over what it drew,
+- [x] Pull-down menus under the host (D527, D528): a program's flush redraws an open pull-down over what it drew,
       and the program is told of a pull-down before it is drawn, so its items can be brought up to date first
       - [x] The pull-down redrawn after an intersecting flush, from every program's open menu (D527)
       - [x] SAP_EVENT_MENU_OPEN, sent before the pull-down is drawn, which the host draws at the next wait (D528)
-      - [ ] Verified in the DOS64 VM: Write's repaints leave an open menu intact, and a program's ticks show when its
+      - [x] Verified in the DOS64 VM: Write's repaints leave an open menu intact, and a program's ticks show when its
             menu opens
 - [ ] Sapphire Write, a clean-room recreation of GEM Write, the same way Sapphire Paint recreates GEM Paint 2.01:
       GEM Write's sources are nowhere to be found, so it is recreated from watching the original run in the MS-DOS
