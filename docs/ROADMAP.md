@@ -2920,7 +2920,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           group's flag (WRITE's Page Format dialog)
     - [x] `sap_send_message()` never reaches the target: the message is queued on the sender and delivered back to it,
           its data freed at once, and `SAP_EVENT_MESSAGE` always arrives with no data
-    - [ ] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
+    - [x] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
           (MAXVIEW's greyed Remove answers Alt+R; the Control Panel's open tab answers its letter)
     - [ ] Up in a pull-down opened with nothing highlighted lands on the item before the last instead of the last
     - [ ] Dragging another program's window while a released one still wobbles drops the first one's picture without

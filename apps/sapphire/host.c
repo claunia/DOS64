@@ -3406,11 +3406,19 @@ static void collect_focusable(sap_object *obj, sap_object **out, int *count, int
     }
 }
 
+/** Whether @p obj can be chosen from the keyboard: neither hidden nor disabled. A hidden object's children are
+ *  hidden too, so the searches below do not go into it. */
+static bool dialog_can_choose(const sap_object *obj)
+{
+    return !(obj->state & SAP_OBJ_STATE_DISABLED) && !(obj->flags & SAP_OBJ_FLAG_HIDDEN);
+}
+
 static sap_object *find_default_button(sap_object *obj)
 {
     for(sap_object *c = obj->child; c; c = c->next)
     {
-        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_DEFAULT))
+        if(c->flags & SAP_OBJ_FLAG_HIDDEN) continue;
+        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_DEFAULT) && dialog_can_choose(c))
             return c;
         sap_object *found = find_default_button(c);
         if(found) return found;
@@ -3449,13 +3457,15 @@ static sap_object *find_parent(sap_object *root, sap_object *obj)
     return NULL;
 }
 
-/** The button, check box or radio button whose label's underlined letter is @p letter, depth-first. */
+/** The enabled, shown button, check box or radio button whose label's underlined letter is @p letter,
+ *  depth-first. */
 static sap_object *dialog_mnemonic(sap_object *tree, char letter)
 {
     for(sap_object *c = tree->child; c; c = c->next)
     {
+        if(c->flags & SAP_OBJ_FLAG_HIDDEN) continue;
         if(c->text && (c->kind == SAP_OBJ_BUTTON || c->kind == SAP_OBJ_CHECK || c->kind == SAP_OBJ_RADIO) &&
-           sap_mnemonic(c->text) == letter)
+           dialog_can_choose(c) && sap_mnemonic(c->text) == letter)
             return c;
 
         sap_object *found = dialog_mnemonic(c, letter);
@@ -3465,12 +3475,13 @@ static sap_object *dialog_mnemonic(sap_object *tree, char letter)
     return NULL;
 }
 
-/** The button marked as the dialog's help with SAP_OBJ_FLAG_HELP, depth-first (D433). */
+/** The enabled, shown button marked as the dialog's help with SAP_OBJ_FLAG_HELP, depth-first (D433). */
 static sap_object *dialog_help_button(sap_object *tree)
 {
     for(sap_object *c = tree->child; c; c = c->next)
     {
-        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_HELP))
+        if(c->flags & SAP_OBJ_FLAG_HIDDEN) continue;
+        if(c->kind == SAP_OBJ_BUTTON && (c->flags & SAP_OBJ_FLAG_HELP) && dialog_can_choose(c))
             return c;
 
         sap_object *found = dialog_help_button(c);
