@@ -37,6 +37,7 @@ typedef struct
     char custom[64];
 
     int      resolution_selected;
+    int      resolution_was;     ///< The resolution chosen when the dialog opened: OK writes LOADER.INI only on a change.
     int      resolution_count;
     char     resolution_names[1024];                            ///< The list's lines, separated by newlines.
     char     resolution_values[CP_DISPLAY_RESOLUTION_CAP][32];  ///< Index 0 is empty: remove resolution=.

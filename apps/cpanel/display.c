@@ -77,7 +77,8 @@ static void open_resolution(sap_handle *h)
 {
     (void)h;
 
-    display_state.resolution_count = 1;
+    display_state.resolution_count    = 1;
+    display_state.resolution_selected = 0; /* Keep, until LOADER.INI names a size */
     snprintf(display_state.resolution_names, sizeof(display_state.resolution_names), "%s",
              CP_STR(CP_STR_DISPLAY_RESOLUTION_KEEP));
 
@@ -125,6 +126,7 @@ static void open_resolution(sap_handle *h)
 
     free(data);
 
+    display_state.resolution_was           = display_state.resolution_selected;
     display_state.resolution_list.selected = display_state.resolution_selected;
     display_state.resolution_list.top =
         display_state.resolution_selected > 5 ? display_state.resolution_selected - 5 : 0;
@@ -243,6 +245,9 @@ void cp_display_sync(sap_handle *h, const cpanel_category *cat, int tab, const s
 
 static bool save_resolution(void)
 {
+    /* Nothing chosen differently: LOADER.INI and its backup stay as they are. */
+    if(display_state.resolution_selected == display_state.resolution_was) return true;
+
     size_t   old_size = 0;
     uint8_t *old      = efiboot_read_file(CP_LOADER_INI, &old_size);
 
@@ -274,7 +279,7 @@ int cp_display_apply(sap_handle *h, const cpanel_category *cat)
 {
     (void)cat;
 
-    if(!cp_settings_scale_write(CP_SAPPHIRE_INI, display_state.scale))
+    if(display_state.scale != display_state.current && !cp_settings_scale_write(CP_SAPPHIRE_INI, display_state.scale))
     {
         sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_DISPLAY_SAVE_FAILED), CP_STR(CP_STR_BTN_OK), 0);
         return 1;
@@ -285,6 +290,9 @@ int cp_display_apply(sap_handle *h, const cpanel_category *cat)
         sap_dialog_alert(h, SAP_ICON_STOP, CP_STR(CP_STR_DISPLAY_RESOLUTION_SAVE_FAILED), CP_STR(CP_STR_BTN_OK), 0);
         return 1;
     }
+
+    /* What OK wrote is what a second OK compares with. */
+    display_state.resolution_was = display_state.resolution_selected;
 
     return 0;
 }
