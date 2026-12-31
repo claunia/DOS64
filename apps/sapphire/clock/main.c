@@ -150,6 +150,50 @@ static bool content_area(sap_rect *content)
     return true;
 }
 
+/** Where field @p f of the time line @p time_r or the date line @p date is drawn, its text centred in its line. */
+static sap_rect field_rect(int f, sap_rect time_r, sap_rect date, const char *time_str, const char *date_str,
+                           int at[FACE_FIELDS][2])
+{
+    sap_rect    line = f <= FACE_AMPM ? time_r : date;
+    const char *str  = f <= FACE_AMPM ? time_str : date_str;
+    int         str_w = 0, col_w = 0;
+
+    sap_draw_text_measure(the_sap, NULL, str, strlen(str), &str_w, NULL);
+    sap_draw_text_measure(the_sap, NULL, str, 1, &col_w, NULL);
+
+    int fx = line.x + (line.w - str_w) / 2;
+
+    return (sap_rect){fx + at[f][0] * col_w, line.y + (line.h - line_h) / 2, at[f][1] * col_w, line_h};
+}
+
+/** The field of the time or the date drawn at (@p x, @p y), or FACE_NONE. */
+static int field_at(int x, int y)
+{
+    char      time_str[16], date_str[16];
+    int       at[FACE_FIELDS][2];
+    face_time ft = shown_time();
+    sap_rect  content;
+
+    if(!content_area(&content)) return FACE_NONE;
+
+    face_text(&ft, time_str, date_str, at);
+
+    int      content_y = origin_y + 8, content_h = CLOCK_H - 18;
+    sap_rect time_r    = {origin_x + 8 + MODE_W + 4, content_y, CLOCK_W - 16 - MODE_W - NOTE_W - 8, 20};
+    sap_rect date      = {origin_x + 8, content_y + 26, CLOCK_W - 16, content_h - 30};
+
+    for(int f = 0; f < FACE_FIELDS; f++)
+    {
+        sap_rect r    = field_rect(f, time_r, date, time_str, date_str, at);
+        sap_rect line = f <= FACE_AMPM ? time_r : date;
+
+        /* The whole line's height takes the click, not only the text's. */
+        if(x >= r.x && x < r.x + r.w && y >= line.y && y < line.y + line.h) return f;
+    }
+
+    return FACE_NONE;
+}
+
 static void draw_clock(void)
 {
     sap_handle      *h     = the_sap;
@@ -220,19 +264,7 @@ static void draw_clock(void)
                   theme->text, theme->paper);
 
     /* The field highlight. */
-    if(field != FACE_NONE)
-    {
-        sap_rect line = field <= FACE_AMPM ? time_r : date;
-        const char *str = field <= FACE_AMPM ? time_str : date_str;
-        int      n    = (int)strlen(str);
-        int      str_w = 0, col_w = 0;
-        sap_draw_text_measure(h, NULL, str, (size_t)n, &str_w, NULL);
-        sap_draw_text_measure(h, NULL, str, 1, &col_w, NULL);
-        int      fx   = line.x + (line.w - str_w) / 2;
-
-        sap_rect fr = {fx + at[field][0] * col_w, line.y + (line.h - line_h) / 2, at[field][1] * col_w, line_h};
-        sap_draw_invert(h, s, fr);
-    }
+    if(field != FACE_NONE) sap_draw_invert(h, s, field_rect(field, time_r, date, time_str, date_str, at));
 
     sap_draw_flush(h, content);
     sap_draw_clear_window(h);
@@ -436,6 +468,13 @@ int app_main(const sap_host_api *api)
                         {
                             alarm_on = !alarm_on;
                             draw_clock();
+                        }
+                        /* A field of the time or the date: it is selected, as Left and Right select it. */
+                        else
+                        {
+                            int f = field_at(e.x, e.y);
+
+                            if(f != FACE_NONE) set_field(f);
                         }
                     }
                 }
