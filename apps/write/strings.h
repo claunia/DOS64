@@ -112,6 +112,10 @@ extern "C"
         WT_STR_PIC_TITLE = 71,
         WT_STR_INF_SAVE_FAIL = 72,
         WT_STR_ABOUT_CREDITS = 73,
+        WT_STR_UNSAVED = 74,
+        WT_STR_UNSAVED_QUIT = 75,
+        WT_STR_EXISTS = 76,
+        WT_STR_BTN_OK_CANCEL = 77,
         WT_STR_COUNT
     };
 

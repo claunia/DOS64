@@ -436,6 +436,7 @@ static int  status_adv   = 8;
 /* The .SWD INFO creation datetime of the loaded document, kept so a save preserves it; 0 when
  * the document was never saved. */
 static uint32_t doc_created;
+static bool     doc_modified; /* unsaved changes since the last save (D519) */
 
 /* The search (D507): the term the last Find remembered, for Find Next; the Find dialog's field and
  * object pool; and the menu item Find Next greys until a term exists. */
@@ -1026,6 +1027,7 @@ static void place_at_cursor(sap_handle *h)
 
     doc.cursor = target;
     wt_doc_insert(&doc, place_bytes, place_len);
+    doc_modified = true;
 
     free(place_bytes);
     place_bytes = NULL;
@@ -2025,6 +2027,7 @@ static void do_replace_next(sap_handle *h)
     }
 
     wt_doc_replace(&doc, start, end, (const uint8_t *)repl_term, repl_term_len);
+    doc_modified = true;
     wt_doc_sel_clear(&doc);
     cursor_moved(h, old_line);
     mark_full(); /* an edit can re-wrap its whole paragraph */
@@ -2054,6 +2057,7 @@ static void do_replace_all(sap_handle *h)
             break;
 
         wt_doc_replace(&doc, start, end, (const uint8_t *)repl_term, repl_term_len);
+        doc_modified = true;
         pos = start + repl_term_len;
 
         sap_event_wait(h, &e, 0);
@@ -2248,19 +2252,57 @@ static void apply_swd_info(sap_handle *h, const wt_swd_info *info)
         set_doc_size(h, info->font_size);
 }
 
+/** Asks before unsaved changes are lost (D519); returns 1 when there is nothing to lose or the
+ *  user accepts losing them. Cancel is the default button, so Enter and Escape keep the document
+ *  — a departure from the original, whose Enter takes the destructive OK. */
+static bool confirm_lose_changes(sap_handle *h, int string)
+{
+    if(!doc_modified) return 1;
+
+    return sap_dialog_alert(h, SAP_ICON_READ, WT_STR(string), WT_STR(WT_STR_BTN_OK_CANCEL), 1) == 0;
+}
+
+/** Renames an existing save target to its .BAK before the write overwrites it, when Create *.BAK
+ *  files is on, as GEM Write does (D519), verified in the MS-DOS VM: the old file keeps its time
+ *  as the .BAK, a previous .BAK is replaced, and a name without an extension gains one. */
+static void make_backup(const char *target)
+{
+    char  bak[128];
+    char *slash, *dot;
+
+    if(!bak_on) return;
+    if(dos64_get_attributes(target) < 0) return; /* nothing existing to back up */
+
+    snprintf(bak, sizeof(bak), "%s", target);
+
+    slash = strrchr(bak, '\\');
+    dot   = strrchr(bak, '.');
+
+    if(dot && (!slash || dot > slash)) *dot = 0; /* the extension is replaced by .BAK */
+
+    snprintf(bak + strlen(bak), sizeof(bak) - strlen(bak), ".BAK");
+
+    dos64_delete(bak); /* DOS's rename refuses an existing target */
+    dos64_rename(target, bak);
+}
+
 /** Runs a command; returns false when the program must end. */
 static bool dispatch_command(sap_handle *h, int command)
 {
     switch(command)
     {
-        case WT_CMD_QUIT: return false;
+        case WT_CMD_QUIT:
+            if(!confirm_lose_changes(h, WT_STR_UNSAVED_QUIT)) break;
+            return false;
 
         case WT_CMD_INFO: show_about(h); break;
 
         case WT_CMD_NEW:
+            if(!confirm_lose_changes(h, WT_STR_UNSAVED)) break;
             if(tabs_win) tabs_panel_close(h);
             wt_doc_clear(&doc);
-            doc_created = 0;
+            doc_created  = 0;
+            doc_modified = false;
             load_format(NULL);
             sap_window_set_title(h, doc_win, WT_STR(WT_STR_UNTITLED_TITLE));
             mark_full();
@@ -2272,10 +2314,10 @@ static bool dispatch_command(sap_handle *h, int command)
             char path[128];
             bool swd;
 
-            /* Wired early so the reading can be tried; the whole file-command set, with Save As,
-             * Abandon and the .BAK backups, comes with its own increment. The pattern lists every
-             * file so our own .SWD documents show next to GEM Write's .DOC ones; the magic decides
-             * the reader. */
+            if(!confirm_lose_changes(h, WT_STR_UNSAVED)) break;
+
+            /* The pattern lists every file so our own .SWD documents show next to GEM Write's
+             * .DOC ones; the magic decides the reader. */
             if(!sap_file_selector(h, WT_STR(WT_STR_OPEN_TITLE), last_dir, "*.*", path, sizeof(path))) break;
 
             swd = is_swd_file(path);
@@ -2300,6 +2342,7 @@ static bool dispatch_command(sap_handle *h, int command)
             else load_format(path);
 
             note_dir(path);
+            doc_modified = false;
             if(tabs_win) tabs_panel_close(h);
             sap_window_set_title(h, doc_win, doc.path);
             mark_full();
@@ -2347,6 +2390,8 @@ static bool dispatch_command(sap_handle *h, int command)
 
             if(!wt_doc_insert_doc(&doc, tmp.buf, tmp.len))
                 sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+            else
+                doc_modified = true;
 
             wt_doc_free(&tmp);
             mark_full();
@@ -2387,6 +2432,8 @@ static bool dispatch_command(sap_handle *h, int command)
             if(wt_doc_picture_add(&doc, id, img.width, img.height, img.name, path, img.rows) != 0 ||
                !wt_doc_insert_picture(&doc, id))
                 sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+            else
+                doc_modified = true;
 
             wt_pic_free(&img);
             mark_full();
@@ -2401,8 +2448,8 @@ static bool dispatch_command(sap_handle *h, int command)
             wt_swd_info info;
 
             /* Save writes our own format (D494): a document opened from GEM Write's .DOC asks for
-             * the .SWD name, as an untitled one does; the whole file-command set, with Save As and
-             * the .BAK backups, comes with its own increment. */
+             * the .SWD name, as an untitled one does. An existing target first becomes its .BAK
+             * when Create *.BAK files is on (D519). */
             if(!target[0] || !ends_with_swd(target))
             {
                 if(!sap_file_selector_save(h, WT_STR(WT_STR_SAVE_TITLE), last_dir, "*.SWD", path, sizeof(path)))
@@ -2410,6 +2457,8 @@ static bool dispatch_command(sap_handle *h, int command)
 
                 target = path;
             }
+
+            make_backup(target);
 
             fill_swd_info(&info);
 
@@ -2421,7 +2470,88 @@ static bool dispatch_command(sap_handle *h, int command)
 
             snprintf(doc.path, sizeof(doc.path), "%s", target);
             note_dir(target);
+            doc_modified = false;
             sap_window_set_title(h, doc_win, doc.path);
+            break;
+        }
+
+        case WT_CMD_SAVE_AS:
+        {
+            char        path[128];
+            wt_swd_info info;
+
+            /* Save As always asks the name through the selector, and a name that already exists
+             * asks first, as the original's alert has it (D519). Unlike the original, which
+             * writes a copy and keeps the old name, ours adopts the new one (recorded departure,
+             * chosen for the modern expectation). */
+            if(!sap_file_selector_save(h, WT_STR(WT_STR_SAVE_TITLE), last_dir, "*.SWD", path, sizeof(path)))
+                break;
+
+            if(dos64_get_attributes(path) >= 0 &&
+               sap_dialog_alert(h, SAP_ICON_READ, WT_STR(WT_STR_EXISTS), WT_STR(WT_STR_BTN_OK_CANCEL), 1) != 0)
+                break;
+
+            make_backup(path);
+
+            fill_swd_info(&info);
+
+            if(!wt_swd_save(path, &doc, &info))
+            {
+                sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_SAVE), WT_STR(WT_STR_BTN_OK), 0);
+                break;
+            }
+
+            snprintf(doc.path, sizeof(doc.path), "%s", path);
+            note_dir(path);
+            doc_modified = false;
+            sap_window_set_title(h, doc_win, doc.path);
+            break;
+        }
+
+        case WT_CMD_ABANDON:
+        {
+            /* Abandon reverts the document to its last saved version, as the original's does
+             * (D519), verified in the MS-DOS VM: the changes made since the save are lost and the
+             * saved content returns. A document never saved returns to an empty untitled one. */
+            wt_swd_info info;
+
+            if(!doc_modified) break;
+
+            if(!confirm_lose_changes(h, WT_STR_UNSAVED)) break;
+
+            if(tabs_win) tabs_panel_close(h);
+
+            if(doc.path[0] && is_swd_file(doc.path))
+            {
+                if(!wt_swd_load(doc.path, &doc, &info))
+                {
+                    sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+                    break;
+                }
+
+                apply_swd_info(h, &info);
+            }
+            else if(doc.path[0])
+            {
+                if(!wt_import_doc(&doc, doc.path))
+                {
+                    sap_dialog_alert(h, SAP_ICON_STOP, WT_STR(WT_STR_CANNOT_OPEN), WT_STR(WT_STR_BTN_OK), 0);
+                    break;
+                }
+
+                load_format(doc.path);
+            }
+            else
+            {
+                wt_doc_clear(&doc);
+                doc_created = 0;
+                load_format(NULL);
+            }
+
+            doc_modified = false;
+            sap_window_set_title(h, doc_win, doc.path[0] ? doc.path : WT_STR(WT_STR_UNTITLED_TITLE));
+            mark_full();
+            sync_scrollbar(h);
             break;
         }
 
@@ -2451,7 +2581,11 @@ static bool dispatch_command(sap_handle *h, int command)
         case WT_CMD_TABS_MARGINS: tabs_panel_open(h); break;
 
         case WT_CMD_FORMAT:
-            if(ask_page_format(h, &page_format)) mark_full();
+            if(ask_page_format(h, &page_format))
+            {
+                doc_modified = true;
+                mark_full();
+            }
             break;
 
         case WT_CMD_PREFERENCES:
@@ -2463,40 +2597,37 @@ static bool dispatch_command(sap_handle *h, int command)
             break;
 
         case WT_CMD_NORMAL:
-            wt_doc_attr_normal(&doc);
-            mark_full();
-            sync_scrollbar(h);
-            break;
-
         case WT_CMD_BOLD:
-            wt_doc_attr_toggle(&doc, WT_ATTR_BOLD);
-            mark_full();
-            sync_scrollbar(h);
-            break;
-
         case WT_CMD_ITALIC:
-            wt_doc_attr_toggle(&doc, WT_ATTR_ITALIC);
-            mark_full();
-            sync_scrollbar(h);
-            break;
-
         case WT_CMD_UNDERLINE:
-            wt_doc_attr_toggle(&doc, WT_ATTR_UNDERLINE);
+        {
+            size_t s, e;
+
+            /* The attribute commands change the text only within a selection; without one they
+             * are no-ops and leave the document unmodified (D519). */
+            if(wt_doc_selection(&doc, &s, &e)) doc_modified = true;
+
+            if(command == WT_CMD_NORMAL) wt_doc_attr_normal(&doc);
+            else if(command == WT_CMD_BOLD) wt_doc_attr_toggle(&doc, WT_ATTR_BOLD);
+            else if(command == WT_CMD_ITALIC) wt_doc_attr_toggle(&doc, WT_ATTR_ITALIC);
+            else wt_doc_attr_toggle(&doc, WT_ATTR_UNDERLINE);
+
             mark_full();
             sync_scrollbar(h);
             break;
+        }
 
         case WT_CMD_REFORMAT:
             /* A recorded departure: the logical paragraphs re-wrap live at the current width, so
              *  there is nothing to reformat (D494). The item stays for the interface's fidelity. */
             break;
 
-        case WT_CMD_SIZE_10: set_doc_size(h, 10); break;
-        case WT_CMD_SIZE_12: set_doc_size(h, 12); break;
-        case WT_CMD_SIZE_14: set_doc_size(h, 14); break;
-        case WT_CMD_SIZE_16: set_doc_size(h, 16); break;
-        case WT_CMD_SIZE_20: set_doc_size(h, 20); break;
-        case WT_CMD_SIZE_24: set_doc_size(h, 24); break;
+        case WT_CMD_SIZE_10: set_doc_size(h, 10); doc_modified = true; break;
+        case WT_CMD_SIZE_12: set_doc_size(h, 12); doc_modified = true; break;
+        case WT_CMD_SIZE_14: set_doc_size(h, 14); doc_modified = true; break;
+        case WT_CMD_SIZE_16: set_doc_size(h, 16); doc_modified = true; break;
+        case WT_CMD_SIZE_20: set_doc_size(h, 20); doc_modified = true; break;
+        case WT_CMD_SIZE_24: set_doc_size(h, 24); doc_modified = true; break;
 
         case WT_CMD_SYMBOLS:
             doc.symbols = !doc.symbols;
@@ -2569,6 +2700,7 @@ static bool dispatch_command(sap_handle *h, int command)
             }
 
             wt_doc_delete_line(&doc);
+            doc_modified = true;
             mark_full();
             sync_scrollbar(h);
             break;
@@ -2578,6 +2710,7 @@ static bool dispatch_command(sap_handle *h, int command)
 
             if(wt_doc_insert_line(&doc))
             {
+                doc_modified = true;
                 mark_full();
                 sync_scrollbar(h);
             }
@@ -2602,6 +2735,7 @@ static bool dispatch_command(sap_handle *h, int command)
 
             if(wt_doc_center_line(&doc, spaces))
             {
+                doc_modified = true;
                 ensure_layout(h);
                 wt_doc_down(&doc); /* the original's cursor steps down after centering */
                 mark_full();
@@ -2619,6 +2753,7 @@ static bool dispatch_command(sap_handle *h, int command)
             if(doc.symbols || !wt_doc_selection(&doc, &s, &e)) break;
 
             wt_doc_replace(&doc, s, e, (const uint8_t *)"", 0);
+            doc_modified = true;
             wt_doc_sel_clear(&doc);
             mark_full();
             sync_scrollbar(h);
@@ -2730,6 +2865,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     int  old_line = cursor_line();
     bool handled  = true;
     bool typed    = false;
+    bool edited   = false;
 
     switch(e->key)
     {
@@ -2743,6 +2879,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             }
 
             wt_doc_delete_word(&doc);
+            edited = true;
             mark_full();
             sync_scrollbar(h);
             break;
@@ -2757,6 +2894,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             }
 
             wt_doc_delete_rest_of_line(&doc);
+            edited = true;
             mark_full();
             sync_scrollbar(h);
             break;
@@ -2845,6 +2983,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             if(x < 0) x = 0;
 
             left_margin = x;
+            edited      = true;
             mark_full();
             break;
         }
@@ -2861,6 +3000,7 @@ static bool handle_key(sap_handle *h, const sap_event *e)
             else if(e->key == 0x1C0D || e->key == 0xE00D) wt_enter();
             else wt_doc_delete(&doc);
 
+            edited = true;
             mark_full(); /* an edit can re-wrap its whole paragraph */
             break;
 
@@ -2895,6 +3035,8 @@ static bool handle_key(sap_handle *h, const sap_event *e)
     /* A typed character can re-wrap its whole paragraph: the layout re-wraps live, so the text is
      * repaired whole. Auto-Reformat and F8 are recorded departures — the logical paragraphs never
      * pre-wrap (D494). */
+    if(typed || edited) doc_modified = true;
+
     if(typed) mark_full();
 
     cursor_moved(h, old_line);
@@ -3033,6 +3175,7 @@ int app_main(const sap_host_api *api)
                             memmove(&tab_stops[nearest], &tab_stops[nearest + 1],
                                     (tab_count - nearest - 1) * sizeof(tab_stops[0]));
                             tab_count--;
+                            doc_modified = true;
                         }
                         else if(tab_count < WT_MAX_TAB_STOPS)
                         {
@@ -3049,6 +3192,7 @@ int app_main(const sap_host_api *api)
                                         (tab_count - i) * sizeof(tab_stops[0]));
                                 tab_stops[i] = stop;
                                 tab_count++;
+                                doc_modified = true;
                             }
                         }
 
@@ -3075,6 +3219,7 @@ int app_main(const sap_host_api *api)
                         right_margin = x;
                     }
 
+                    doc_modified = true;
                     mark_full();
                 }
                 else if(drag_margin)
@@ -3213,8 +3358,12 @@ int app_main(const sap_host_api *api)
                 break;
 
             case SAP_EVENT_CLOSED:
-                /* The one document window closing ends the program, as GEM Write's quitting does. */
-                if(e.window == doc_win) running = false;
+                /* The one document window closing ends the program, as GEM Write's quitting does,
+                 * but the unsaved changes are confirmed first (D519); Cancel keeps the window. */
+                if(e.window == doc_win)
+                {
+                    if(confirm_lose_changes(h, WT_STR_UNSAVED_QUIT)) running = false;
+                }
                 else if(e.window == tabs_win) tabs_panel_close(h);
                 break;
 

@@ -2883,8 +2883,8 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
       - [x] The dialogs: Find, Replace, Go To, Set Tabs & Margins, Page Format, Set Preferences and Short Cuts,
             the first-run personalization (the name) kept in WRITE.INF, and the about box with the original's
             credits and its "Licensed to:" name (D502, D503, D507, D508, D509, D516, D517, D518)
-      - [ ] The file commands through the item selector: New, Open, Save, Save As, Abandon and Quit, with
-            UNTITLED.SWD as the default name and .BAK backups as the original keeps them
+      - [x] The file commands through the item selector: New, Open, Save, Save As, Abandon and Quit, with
+            UNTITLED.SWD as the default name and .BAK backups as the original keeps them (D519)
       - [ ] Its own User's Guide, `WRITE.pdf` in `C:\\APPS\\WRITE` beside the program, in the style of the other
             manuals, and what the recreation needed written down for the next ones; and, dogfooding the format,
             a tutorial written in SWD itself, with similar contents and the same spirit as GEM Write's included

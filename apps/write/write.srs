@@ -105,6 +105,10 @@ BEGIN
 71 "Insert Graphics" ; WT_STR_PIC_TITLE
 72 "Cannot write WRITE.INF." ; WT_STR_INF_SAVE_FAIL
 73 "--------------------------------------------\nGEM Write by Camilo Wilson, Fred Langhorst,\nEdward D. Boddie and McClellan Platt-Rayfield\nDocumentation by: Lynne Weatherman, Robert Baker\nLifetree Software for Digital Research, 1985" ; WT_STR_ABOUT_CREDITS
+74 "You have not saved the file you were editing.\nChanges made will be lost if you open or start a new file." ; WT_STR_UNSAVED
+75 "You are about to leave Sapphire Write\nwithout saving your file." ; WT_STR_UNSAVED_QUIT
+76 "A file by this name already exists!\nIf you proceed, the other file will be destroyed." ; WT_STR_EXISTS
+77 "&OK|&Cancel" ; WT_STR_BTN_OK_CANCEL
 END
 
 ; The Page Format dialog (Page > Format..., Ctrl+F1). GEM Write's own dialog offers document mode,

@@ -15342,3 +15342,45 @@ of one image: the first boot, with no WRITE.INF, showed the welcome dialog with 
 focused; typing a name and taking OK saved the file without the failure alert, and the about box
 showed "Licensed to: Natalia"; the second boot asked nothing and the about box still showed the
 name, read back from the disk, and File > Open started at C:\DOCUMENT.
+
+### D519: Sapphire Write's file commands — New, Open, Save, Save As, Abandon and Quit, with .BAK backups
+
+The File menu's commands are complete (the new string ids 74-77 in write.srs's STRINGTABLE and
+strings.h). A static doc_modified flag tracks whether the document differs from its last saved
+version: set by every editing command (typing, Backspace/Delete/Enter, delete word and rest of
+line, margin drags and tab-stop changes, Move/Copy/Delete of a selection, Insert Line, Delete Line
+and Center Line on success, the attribute commands, which no-op without a selection, Insert Text...
+and Insert Graphics... on success, Page Format's OK, the six size commands, Replace Next and Replace
+All) and cleared by New, Open, Save, Save As and Abandon; cursor moves, selection changes and the
+view toggles leave it alone, and F8 Reformat stays the recorded no-op (D504). New, Open, Abandon
+and Quit, and the window's close box, ask first when the flag is set, through confirm_lose_changes:
+sap_dialog_alert with the new "&OK|&Cancel" string (id 77) and Cancel as the default button, so
+Enter and Escape keep the document — a departure from the original, whose alerts take the
+destructive OK on Enter, chosen so a stray Enter never discards work (the host's alerts reach only
+the default button from the keyboard, so the non-default OK needs a mouse click). The close box
+only queues SAP_EVENT_CLOSED, which the program vets the same way before returning false from
+app_main. Save (F2) writes our own format (D494): an untitled document, or one opened from GEM
+Write's .DOC, asks the .SWD name through the save selector (the *.SWD pattern), while a named .SWD
+document writes directly. When Set Preferences' Create *.BAK files is on (bak_on, default on,
+D516), make_backup renames an existing target to its .BAK first — the extension replaced by .BAK, a
+name without one gaining it, a previous .BAK deleted because DOS's rename refuses an existing
+target — as the original does, verified in the MS-DOS VM, where the .BAK keeps the old file's
+content and time; the original's .FMT companion gets no backup, and ours needs none, the document
+being one file. Save As always asks the name through the selector, and a name that already exists
+raises the original's "A file by this name already exists!" alert (id 76) before the write. Three
+departures from the original, the first two chosen: Save As adopts the new name (title, directory
+and modified flag updated) where the original writes a copy and keeps the old name; no "Saving
+file." confirmation appears before a named document's save, where the original shows one every
+time; and Cancel on the exists alert abandons the whole Save As, the selector having already
+closed, where the original's alert sits on top of the still-open selector and Cancel returns to
+it. Abandon reverts the document to its last saved version — a .SWD reloaded with wt_swd_load and
+apply_swd_info, an imported .DOC re-imported — and a document never saved returns to an empty
+untitled one (wt_doc_clear, the format reset), as the original does, verified in the MS-DOS VM.
+Quit asks with its own alert (id 75) and ends the program. Verified in the DOS64 VM: New with
+unsaved changes alerted, Enter kept the document and a mouse click on OK cleared it; Save on the
+untitled document saved C:\DOCUMENT\TEST1.SWD and the title followed, and a following New asked
+nothing; Open loaded it back; F2 on the named document wrote directly and the Open selector listed
+TEST1.BAK next to it; Abandon reverted typed-away text to the saved content, and on a never-saved
+document cleared to an empty UNTITLED.SWD; Save As to a new name adopted it, and to an existing one
+alerted, Enter cancelling and a click on OK overwriting and adopting the name; Quit and Alt+F4 both
+alerted, Enter keeping the program running and a click on OK exiting to the MAXVIEW desktop.
