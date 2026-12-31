@@ -56,9 +56,18 @@ extern "C"
         uint32_t       license_count;
     } mkpkg_definition;
 
-    /** Reads a definition, giving the package @p version; false with what is wrong in @p error. */
+    /**
+     * Reads a definition, giving the package @p version; false with what is wrong in @p error. One without [Paths] has
+     * no paths, until mkpkg_definition_add_paths() gives it the build's.
+     */
     bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definition *definition, char *error,
                                 size_t error_size);
+
+    /**
+     * Adds the paths of @p text, one a line, to those of the definition's [Paths]: the files of a package that only the
+     * build knows. False with what is wrong in @p error.
+     */
+    bool mkpkg_definition_add_paths(mkpkg_definition *definition, const char *text, char *error, size_t error_size);
 
     void mkpkg_definition_free(mkpkg_definition *definition);
 

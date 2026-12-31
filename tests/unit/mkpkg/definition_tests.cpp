@@ -115,7 +115,6 @@ TEST(MkpkgDefinition, Errors)
 
     cases.push_back({"[Package]\nName=A\nVersion=2\n[Paths]\nA\n[Licenses]\nA = MIT : LICENSE\n",
                      "line 3: the version is the build's, and a definition does not give it"});
-    cases.push_back({"[Package]\nName=A\n[Licenses]\nA = MIT : LICENSE\n", "line 4: the package has no [Paths]"});
     cases.push_back({"[Package]\nName=A\n[Paths]\nA\n", "line 4: the package has no [Licenses]"});
     cases.push_back({"[Package]\nName=A\n[Paths]\nA\n[Licenses]\nA = MIT\n",
                      "line 6: a license is not \"component = SPDX identifier : file\""});
@@ -132,6 +131,29 @@ TEST(MkpkgDefinition, Errors)
         EXPECT_STREQ(error, c.error) << c.text;
         mkpkg_definition_free(&d);
     }
+}
+
+TEST(MkpkgDefinition, ListedPaths)
+{
+    // A library in the SDK's own directory: its files are the build's list, and the rest stays the SDK's.
+    Definitions d{"[Package]\nName=SDK\n[Paths]\nDEV\n[Licenses]\nA = MIT : LICENSE\n",
+                  "[Package]\nName=LIBBZ2\nDepends=SDK\n[Licenses]\nA = MIT : LICENSE\n"};
+    char        error[256];
+
+    EXPECT_EQ(d.list[1].path_count, 0u);
+    EXPECT_EQ(d.owner("DEV\\INCLUDE\\bzlib.h"), 0);
+
+    ASSERT_TRUE(mkpkg_definition_add_paths(&d.list[1], "DEV\\INCLUDE\\bzlib.h\r\n\nDEV/LIB/libbz2.a\n", error,
+                                           sizeof(error)));
+    EXPECT_EQ(d.list[1].path_count, 2u);
+    EXPECT_EQ(d.owner("DEV\\INCLUDE\\bzlib.h"), 1);
+    EXPECT_EQ(d.owner("DEV\\LIB\\libbz2.a"), 1);
+    EXPECT_EQ(d.owner("DEV\\LIB\\libz.a"), 0);
+
+    std::string longest(PKG_PATH_MAX, 'A');
+
+    EXPECT_FALSE(mkpkg_definition_add_paths(&d.list[1], ("B\n" + longest).c_str(), error, sizeof(error)));
+    EXPECT_STREQ(error, "line 2: a path is too long");
 }
 
 TEST(MkpkgDefinition, Owners)

@@ -60,6 +60,21 @@ static void normalise(char *path)
     while(n && path[n - 1] == '\\') path[--n] = '\0';
 }
 
+/** Adds the path of @p n characters at @p p to the definition's; false when it is too long. */
+static bool add_path(mkpkg_definition *d, const char *p, size_t n)
+{
+    char(*bigger)[PKG_PATH_MAX] = realloc(d->paths, (d->path_count + 1) * sizeof(*d->paths));
+
+    if(!bigger) return false;
+
+    d->paths = bigger;
+
+    if(!trimmed(bigger[d->path_count], PKG_PATH_MAX, p, n)) return false;
+
+    normalise(d->paths[d->path_count++]);
+    return true;
+}
+
 bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definition *d, char *error, size_t size)
 {
     enum
@@ -137,17 +152,11 @@ bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definit
         }
         else if(in == PATHS)
         {
-            char (*bigger)[PKG_PATH_MAX] = realloc(d->paths, (d->path_count + 1) * sizeof(*d->paths));
-
-            if(!bigger || !trimmed(bigger[d->path_count], PKG_PATH_MAX, p, n))
+            if(!add_path(d, p, n))
             {
-                d->paths = bigger ? bigger : d->paths;
                 free(manifest);
                 return fail(error, size, line, "a path is too long");
             }
-
-            d->paths = bigger;
-            normalise(d->paths[d->path_count++]);
         }
         else if(in == LICENSES)
         {
@@ -195,9 +204,29 @@ bool mkpkg_definition_parse(const char *text, const char *version, mkpkg_definit
 
     if(!ok) return fail(error, size, 0, inner);
 
-    if(!d->path_count) return fail(error, size, line, "the package has no [Paths]");
-
     if(!d->license_count) return fail(error, size, line, "the package has no [Licenses]");
+
+    return true;
+}
+
+bool mkpkg_definition_add_paths(mkpkg_definition *d, const char *text, char *error, size_t size)
+{
+    unsigned line = 0;
+
+    for(const char *at = text; *at;)
+    {
+        size_t n = strcspn(at, "\r\n");
+
+        line++;
+
+        if(n && !add_path(d, at, n)) return fail(error, size, line, "a path is too long");
+
+        at += n;
+
+        if(*at == '\r') at++;
+
+        if(*at == '\n') at++;
+    }
 
     return true;
 }

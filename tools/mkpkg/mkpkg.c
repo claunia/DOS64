@@ -23,6 +23,7 @@
  * Usage:
  *   mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version> --output <dir>
  *               [--sources <file>] [--url <url>] [--level <1-22>] [--symbols <dir> --debug-output <dir>]
+ *               [--lists <dir>] [--debug-files <dir>]
  *   mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir> [--name <file name>]
  *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
  *   mkpkg key --private <file> --public <file>
@@ -35,9 +36,15 @@
  * the source is: --url, and the commits of the repository and its submodules that --sources lists, a line each, the
  * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
  *
+ * A definition without [Paths] is of files that only the build knows, as a library's of the SDK (D533): NAME.LST in
+ * --lists has them, a path a line, and there must be one. Every file it lists must be staged. Without --lists, the
+ * build has not made them, and those packages are not made.
+ *
  * With --symbols, the symbol tree split writes, build also makes NAME-DBG.PKG in --debug-output for each package
  * whose images have their debug files there (D379): those files at their paths in \DOS64\SYMBOLS, the package
- * depending on NAME at exactly its version. The debug packages are a repository of their own, indexed apart.
+ * depending on NAME at exactly its version. The files of --debug-files' directory NAME, laid out as the drive's root,
+ * go in NAME-DBG too: a library's archives with their debugging information (D533). The debug packages are a repository
+ * of their own, indexed apart.
  *
  * split stages one file: a PE32+ image with DWARF sections and a CodeView entry is split by llvm-objcopy into
  * --output, without its debugging information, and its debug file in the symbol tree --symbols, at <name>\<GUID><age>\
@@ -85,13 +92,14 @@
 #include "install.h"
 #include "symbols.h"
 
-#define MAX_DEFINITIONS 64
+#define MAX_DEFINITIONS 256
 
 typedef struct
 {
     char  relative[PKG_PATH_MAX];  ///< With backslashes, as in the package.
     char *host;                    ///< Its path on the host.
     int   owner;
+    bool  debug;  ///< Of its owner's debug package, and not staged.
 } staged;
 
 static staged   *files;
@@ -155,6 +163,9 @@ static void walk(const char *host, const char *relative)
     {
         if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
 
+        // The Finder's, which a Mac leaves in each folder it shows, are never DOS64's.
+        if(!strcmp(e->d_name, ".DS_Store")) continue;
+
         names          = realloc(names, (count + 1) * sizeof(char *));
         names[count++] = strdup(e->d_name);
     }
@@ -163,9 +174,6 @@ static void walk(const char *host, const char *relative)
     qsort(names, count, sizeof(char *), by_name);
 
     for(size_t i = 0; i < count; i++)
-        // The Finder's, which a Mac leaves in each folder it shows, are never DOS64's.
-        if(!strcmp(e->d_name, ".DS_Store")) continue;
-
     {
         char       *path;
         char        inner[PKG_PATH_MAX];
@@ -196,6 +204,7 @@ static void walk(const char *host, const char *relative)
             snprintf(f->relative, sizeof(f->relative), "%s", inner);
             f->host  = path;
             f->owner = -1;
+            f->debug = false;
         }
 
         free(names[i]);
@@ -478,18 +487,18 @@ static const char *base_name(const char *path)
 
 /**
  * Makes NAME-DBG.PKG in @p output of the debug files in the symbol tree @p symbols of the @p count images of @p d's
- * package, or removes an old one when they have none there.
+ * package, and of the files of its own, or removes an old one when there are none.
  */
-static void build_debug_package(const mkpkg_definition *d, staged *const *list, size_t count, const char *symbols,
-                                const char *source_root, const sources *s, const char *url, const char *output,
-                                int level)
+static void build_debug_package(const mkpkg_definition *d, int owner, staged *const *list, size_t count,
+                                const char *symbols, const char *source_root, const sources *s, const char *url,
+                                const char *output, int level)
 {
     mkpkg_definition debug = *d;
 
     if(!mkpkg_debug_manifest(&d->manifest, &debug.manifest)) die("%s: no debug package name fits", d->manifest.name);
 
-    staged  *debug_files = calloc(count ? count : 1, sizeof(staged));
-    staged **debug_list  = calloc(count ? count : 1, sizeof(staged *));
+    staged  *debug_files = calloc(count + file_count + 1, sizeof(staged));
+    staged **debug_list  = calloc(count + file_count + 1, sizeof(staged *));
     size_t   debug_count = 0;
 
     if(!debug_files || !debug_list) die("not enough memory");
@@ -534,6 +543,11 @@ static void build_debug_package(const mkpkg_definition *d, staged *const *list, 
         debug_count++;
     }
 
+    size_t split = debug_count;
+
+    for(size_t i = 0; i < file_count; i++)
+        if(files[i].debug && files[i].owner == owner) debug_list[debug_count++] = &files[i];
+
     if(debug_count)
         build_package(&debug, debug_list, debug_count, source_root, s, url, output, level);
     else
@@ -545,7 +559,7 @@ static void build_debug_package(const mkpkg_definition *d, staged *const *list, 
         printf("mkpkg: %s has no debug files, and %s is not made\n", d->manifest.name, debug.manifest.name);
     }
 
-    for(size_t i = 0; i < debug_count; i++) free(debug_files[i].host);
+    for(size_t i = 0; i < split; i++) free(debug_files[i].host);
 
     free(debug_files);
     free(debug_list);
@@ -732,7 +746,8 @@ static void usage(void)
 {
     fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
                     "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
-                    "                   [--symbols <dir> --debug-output <dir>]\n"
+                    "                   [--symbols <dir> --debug-output <dir>] [--lists <dir>]\n"
+                    "                   [--debug-files <dir>]\n"
                     "       mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir>\n"
                     "                   [--name <file name>]\n"
                     "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
@@ -956,7 +971,8 @@ static int install_packages(int argc, char **argv)
 int main(int argc, char **argv)
 {
     const char *root = NULL, *definitions = NULL, *source_root = NULL, *version = NULL, *output = NULL;
-    const char *sources_file = NULL, *url = NULL, *symbols = NULL, *debug_output = NULL;
+    const char *sources_file = NULL, *url = NULL, *symbols = NULL, *debug_output = NULL, *lists = NULL;
+    const char *own_debug = NULL;
     int         level = 9;
 
     if(argc >= 2 && !strcmp(argv[1], "index")) return make_index(argc, argv);
@@ -995,6 +1011,10 @@ int main(int argc, char **argv)
             symbols = v;
         else if(!strcmp(o, "--debug-output"))
             debug_output = v;
+        else if(!strcmp(o, "--lists"))
+            lists = v;
+        else if(!strcmp(o, "--debug-files"))
+            own_debug = v;
         else
             usage();
     }
@@ -1021,8 +1041,12 @@ int main(int argc, char **argv)
     {
         size_t n = strlen(entry->d_name);
 
-        if(n > 4 && !strcasecmp(entry->d_name + n - 4, ".INI") && name_count < MAX_DEFINITIONS)
+        if(n > 4 && !strcasecmp(entry->d_name + n - 4, ".INI"))
+        {
+            if(name_count == MAX_DEFINITIONS) die("there are more than %d definitions", MAX_DEFINITIONS);
+
             names[name_count++] = strdup(entry->d_name);
+        }
     }
 
     closedir(dir);
@@ -1041,6 +1065,41 @@ int main(int argc, char **argv)
         if(!mkpkg_definition_parse(text, version, &defined[count], error, sizeof(error))) die("%s: %s", path, error);
 
         free(text);
+
+        // The files only the build knows are in its list.
+        if(!defined[count].path_count && lists)
+        {
+            char list_path[PKG_PATH_MAX * 2];
+
+            snprintf(list_path, sizeof(list_path), "%s/%s.LST", lists, defined[count].manifest.name);
+
+            char *listed = read_text(list_path);
+
+            if(!listed) die("%s has no [Paths], and the build made no %s", path, list_path);
+
+            if(!mkpkg_definition_add_paths(&defined[count], listed, error, sizeof(error)))
+                die("%s: %s", list_path, error);
+
+            if(!defined[count].path_count) die("%s lists no files", list_path);
+
+            // Each is there, and is this package's: the SDK's package would not miss one that is not.
+            for(uint32_t j = 0; j < defined[count].path_count; j++)
+            {
+                char *host;
+
+                if(asprintf(&host, "%s/%s", root, defined[count].paths[j]) < 0) die("not enough memory");
+
+                for(char *c = host + strlen(root); *c; c++)
+                    if(*c == '\\') *c = '/';
+
+                if(access(host, F_OK) != 0) die("%s lists %s, which is not staged", list_path, host);
+
+                free(host);
+            }
+
+            free(listed);
+        }
+
         free(names[i]);
         count++;
     }
@@ -1063,6 +1122,22 @@ int main(int argc, char **argv)
 
     if(orphans) die("%zu staged files belong to no package: add their paths to a package's [Paths]", orphans);
 
+    // The debug packages' own files, after the staged ones.
+    for(uint32_t i = 0; own_debug && i < count; i++)
+    {
+        size_t      first = file_count;
+        char        directory[PKG_PATH_MAX * 2];
+        struct stat st;
+
+        snprintf(directory, sizeof(directory), "%s/%s", own_debug, defined[i].manifest.name);
+
+        if(stat(directory, &st) != 0) continue;
+
+        walk(directory, "");
+
+        for(size_t j = first; j < file_count; j++) files[j].owner = (int)i, files[j].debug = true;
+    }
+
     sources s;
 
     read_sources(sources_file, &s);
@@ -1076,7 +1151,7 @@ int main(int argc, char **argv)
         size_t owned = 0;
 
         for(size_t j = 0; j < file_count; j++)
-            if(files[j].owner == (int)i) list[owned++] = &files[j];
+            if(files[j].owner == (int)i && !files[j].debug) list[owned++] = &files[j];
 
         // A package the build staged nothing of, as TESTS in a release build, is not made, and an old one goes.
         if(!owned)
@@ -1098,7 +1173,8 @@ int main(int argc, char **argv)
 
         build_package(&defined[i], list, owned, source_root, &s, url, output, level);
 
-        if(symbols) build_debug_package(&defined[i], list, owned, symbols, source_root, &s, url, debug_output, level);
+        if(symbols)
+            build_debug_package(&defined[i], (int)i, list, owned, symbols, source_root, &s, url, debug_output, level);
     }
 
     free(list);
