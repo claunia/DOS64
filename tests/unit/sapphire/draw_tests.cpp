@@ -697,6 +697,45 @@ TEST(SapphireDraw, PieSlice)
     EXPECT_GT(filled, 0);
 }
 
+/* A sweep of the whole circle draws all of it, its left side as well as its right. */
+TEST(SapphireDraw, ArcOfTheWholeCircleDrawsAllOfIt)
+{
+    RgbaSurface t;
+
+    sap_draw_arc(&t.s, {2, 2, 12, 8}, 0, 3600, SAP_WHITE);
+
+    EXPECT_EQ(t.At(14, 6), SAP_WHITE);
+    EXPECT_EQ(t.At(2, 6), SAP_WHITE);
+    EXPECT_EQ(t.At(8, 2), SAP_WHITE);
+    EXPECT_EQ(t.At(8, 10), SAP_WHITE);
+}
+
+/* Each quadrant's slice fills that quadrant only: 90 to 180 degrees is the upper left. */
+TEST(SapphireDraw, PieSliceFillsItsOwnQuadrant)
+{
+    RgbaSurface t;
+    sap_colour  unset = t.At(0, 0);
+
+    sap_draw_pie_slice(&t.s, {2, 2, 12, 8}, 900, 1800, SAP_GREEN);
+
+    EXPECT_EQ(t.At(5, 4), SAP_GREEN);  /* Upper left. */
+    EXPECT_EQ(t.At(11, 4), unset);     /* Upper right. */
+    EXPECT_EQ(t.At(5, 8), unset);      /* Lower left. */
+    EXPECT_EQ(t.At(11, 8), unset);     /* Lower right. */
+}
+
+TEST(SapphireDraw, PieSliceOfTheLowerRightQuadrant)
+{
+    RgbaSurface t;
+    sap_colour  unset = t.At(0, 0);
+
+    sap_draw_pie_slice(&t.s, {2, 2, 12, 8}, 2700, 3600, SAP_GREEN);
+
+    EXPECT_EQ(t.At(11, 8), SAP_GREEN);
+    EXPECT_EQ(t.At(5, 8), unset);
+    EXPECT_EQ(t.At(5, 4), unset);
+}
+
 /* ----- Mouse cursors (D402). */
 
 TEST(SapphireDraw, CursorArrow)

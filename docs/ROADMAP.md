@@ -2934,7 +2934,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
     - [x] A typed character whose code is E0h is taken for a grey key and loses its character, so it cannot be typed
     - [x] `sap_resource_country_langid()` uses codes that are not DOS's `COUNTRY=` codes above 49: 081 asks for Hebrew,
           086 for Greek, 061 for Arabic
-    - [ ] `sap_draw_arc()` and `sap_draw_pie_slice()` compute angles wrongly outside the first quadrant, and a 0 to 3600
+    - [x] `sap_draw_arc()` and `sap_draw_pie_slice()` compute angles wrongly outside the first quadrant, and a 0 to 3600
           sweep collapses to nothing
     - [ ] `sap_draw_flood_fill()` stops part-way through regions larger than about half the surface: its stack of w*h
           entries takes two pushes per pixel and drops what does not fit

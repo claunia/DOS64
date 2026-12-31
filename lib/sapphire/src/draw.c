@@ -1307,34 +1307,53 @@ void sap_draw_flood_fill(sap_surface *s, int x, int y, sap_colour colour)
 
 /* ----- Arcs and pie slices (D402). */
 
-/** The angle of a point from a centre, in tenths of a degree, counterclockwise from 3 o'clock. */
+/** The angle of a point from a centre, in tenths of a degree, 0 to 3599, counterclockwise from 3 o'clock. */
 static int point_angle(int cx, int cy, int x, int y)
 {
-    /* atan2 gives radians, -pi to pi, counterclockwise from 3 o'clock; converts to tenths of a degree, 0 to
-     * 3600. A small integer approximation avoids the floating-point library. */
     int dx = x - cx, dy = cy - y;  /* y is up, not down. */
 
     if(dx == 0 && dy == 0) return 0;
 
-    /* Octant-based approximation: each octant is 450 tenths. */
-    int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-    int octant;
+    /* The angle in the first quadrant, from the smaller side over the larger: atan(t), t from 0 to 1, is close to
+     * 45 t + 15.64 t (1 - t) degrees, which avoids the floating-point library. */
+    int64_t adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    int64_t num = adx < ady ? adx : ady, den = adx < ady ? ady : adx;
+    int     a   = (int)((450 * num) / den + (156 * num * (den - num)) / (den * den));
 
-    if(dx >= 0 && dy >= 0)      octant = ady > adx ? 1 : 0;
-    else if(dx < 0 && dy >= 0)  octant = ady > adx ? 2 : 3;
-    else if(dx < 0 && dy < 0)   octant = ady > adx ? 4 : 5;
-    else                        octant = ady > adx ? 6 : 7;
+    if(ady > adx) a = 900 - a;
 
-    /* Within the octant, interpolates linearly. */
-    int base = octant * 450;
-    int num  = (octant % 2 == 0) ? ady : adx;
-    int den  = (octant % 2 == 0) ? adx : ady;
+    /* Then into the point's quadrant. */
+    if(dx < 0) a = dy >= 0 ? 1800 - a : 1800 + a;
+    else if(dy < 0) a = a ? 3600 - a : 0;
 
-    if(den == 0) return base;
+    return a;
+}
 
-    int frac = num * 450 / den;
+/** The sweep from @p start to @p end, in tenths of a degree counterclockwise: normalized into 0 to 3599, or all of the
+ *  circle when it spans 3600 or more. */
+typedef struct
+{
+    int  start, end;
+    bool full;
+} arc_sweep;
 
-    return (octant % 2 == 0) ? base + frac : base + (450 - frac);
+static arc_sweep arc_sweep_of(int start, int end)
+{
+    arc_sweep sweep = {start, end, end - start >= 3600};
+
+    sweep.start %= 3600;
+    if(sweep.start < 0) sweep.start += 3600;
+    sweep.end %= 3600;
+    if(sweep.end < 0) sweep.end += 3600;
+
+    return sweep;
+}
+
+static bool arc_sweep_has(const arc_sweep *sweep, int angle)
+{
+    if(sweep->full) return true;
+    if(sweep->start <= sweep->end) return angle >= sweep->start && angle <= sweep->end;
+    return angle >= sweep->start || angle <= sweep->end;
 }
 
 void sap_draw_arc(sap_surface *s, sap_rect r, int start_angle, int end_angle, sap_colour colour)
@@ -1344,11 +1363,7 @@ void sap_draw_arc(sap_surface *s, sap_rect r, int start_angle, int end_angle, sa
 
     if(rx <= 0 || ry <= 0) return;
 
-    /* Normalizes the angles to 0..3600. */
-    while(start_angle < 0)    start_angle += 3600;
-    while(start_angle >= 3600) start_angle -= 3600;
-    while(end_angle < 0)      end_angle += 3600;
-    while(end_angle >= 3600)  end_angle -= 3600;
+    arc_sweep sweep = arc_sweep_of(start_angle, end_angle);
 
     for(int y = -ry; y <= ry; y++)
         for(int x = -rx; x <= rx; x++)
@@ -1359,15 +1374,7 @@ void sap_draw_arc(sap_surface *s, sap_rect r, int start_angle, int end_angle, sa
             /* On the ellipse's edge. */
             if(d > r2 + rx * ry || d <= r2 - rx * ry) continue;
 
-            int angle = point_angle(cx, cy, cx + x, cy + y);
-
-            bool in_arc;
-            if(start_angle <= end_angle)
-                in_arc = angle >= start_angle && angle <= end_angle;
-            else
-                in_arc = angle >= start_angle || angle <= end_angle;
-
-            if(in_arc) sap_draw_pixel(s, cx + x, cy + y, colour);
+            if(arc_sweep_has(&sweep, point_angle(cx, cy, cx + x, cy + y))) sap_draw_pixel(s, cx + x, cy + y, colour);
         }
 }
 
@@ -1378,10 +1385,7 @@ void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_ang
 
     if(rx <= 0 || ry <= 0) return;
 
-    while(start_angle < 0)    start_angle += 3600;
-    while(start_angle >= 3600) start_angle -= 3600;
-    while(end_angle < 0)      end_angle += 3600;
-    while(end_angle >= 3600)  end_angle -= 3600;
+    arc_sweep sweep = arc_sweep_of(start_angle, end_angle);
 
     for(int y = -ry; y <= ry; y++)
         for(int x = -rx; x <= rx; x++)
@@ -1391,15 +1395,7 @@ void sap_draw_pie_slice(sap_surface *s, sap_rect r, int start_angle, int end_ang
 
             if(d > r2 + rx * ry) continue;  /* Outside the ellipse. */
 
-            int angle = point_angle(cx, cy, cx + x, cy + y);
-
-            bool in_arc;
-            if(start_angle <= end_angle)
-                in_arc = angle >= start_angle && angle <= end_angle;
-            else
-                in_arc = angle >= start_angle || angle <= end_angle;
-
-            if(in_arc) sap_draw_pixel(s, cx + x, cy + y, colour);
+            if(arc_sweep_has(&sweep, point_angle(cx, cy, cx + x, cy + y))) sap_draw_pixel(s, cx + x, cy + y, colour);
         }
 }
 
