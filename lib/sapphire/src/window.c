@@ -1036,6 +1036,10 @@ void sap_window_draw(sap_surface *s, const sap_window *w, const sap_font *font,
 
         sap_draw_hscrollbar(s, bar, theme, w->h);
     }
+
+    /* The square where the two bars meet, a box of the bars' look. */
+    if(w->vbar && w->hbar)
+        draw_box(s, (sap_rect){r.x + c.x + c.w, r.y + c.y + c.h, SAP_WIN_BOX, SAP_WIN_BOX}, theme, false);
 }
 
 // ----- Event queue (portable: double-click detection, press/release tracking)

@@ -1087,6 +1087,26 @@ TEST(SapphireWindowDraw, DrawsFrameTitleBarAndBoxes)
     sap_window_destroy(w);
 }
 
+/* The square where the two scroll bars meet is painted, not left to show what was under the window. */
+TEST(SapphireWindowDraw, PaintsTheCornerBetweenTheScrollBars)
+{
+    DrawSurface d;
+    sap_colour  unset = {0x55, 0x55, 0x55, 0x55};
+
+    sap_window *w = sap_window_create({0, 0, 64, 48}, "A");
+    ASSERT_NE(w, nullptr);
+    sap_window_set_vscroll(w, {20, 10, 0});
+    sap_window_set_hscroll(w, {20, 10, 0});
+    sap_window_show(w, true);
+
+    sap_window_draw(&d.s, w, &d.tf.font, &d.theme, true);
+
+    sap_rect c = sap_window_content(w);
+    EXPECT_FALSE(d.At(c.x + c.w + SAP_WIN_BOX / 2, c.y + c.h + SAP_WIN_BOX / 2) == unset);
+
+    sap_window_destroy(w);
+}
+
 TEST(SapphireWindowDraw, InactiveTitleAndInfoLine)
 {
     DrawSurface d;
