@@ -177,6 +177,19 @@ TEST_F(RegionalTest, OpenAndUnchangedApplyLeaveBothFilesAlone)
     EXPECT_FALSE(files.exists(files.autoexec_backup));
 }
 
+/* The layout is the word after KEYB's, however the line starts. */
+TEST_F(RegionalTest, TheLayoutIsReadAfterKeybLoadedHighOrIndented)
+{
+    files.write(files.config, "COUNTRY=034,850\r\n");
+    files.write(files.autoexec, "@ECHO OFF\r\nLH KEYB sp,850\r\n");
+    ASSERT_TRUE(files.open());
+    EXPECT_STREQ(regional_state.layout, "SP");
+
+    files.write(files.autoexec, "@ECHO OFF\r\n  @LOADHIGH C:\\DOS64\\KEYB.COM fr\r\n");
+    ASSERT_TRUE(files.open());
+    EXPECT_STREQ(regional_state.layout, "FR");
+}
+
 TEST_F(RegionalTest, CountryChangeResetsCodepageAndApplyPreservesOtherLines)
 {
     const std::string config   = "REM keep\r\nCOUNTRY=001,437, C:\\DOS64\\COUNTRY.SYS\r\nFILES=40\r\n";

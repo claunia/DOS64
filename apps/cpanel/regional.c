@@ -233,10 +233,31 @@ static void read_settings(cp_regional_state *state)
 
     if(keyb >= 0)
     {
-        const char *line = state->autoexec.original.lines[keyb];
-        const char *word = strpbrk(line, " \t");
+        /* The layout is the word after KEYB's, however the line is written: @, LH or LOADHIGH, blanks before it,
+         * or a path to the program. */
+        const char *word = state->autoexec.original.lines[keyb];
 
-        if(word)
+        while(*word)
+        {
+            while(*word == ' ' || *word == '\t' || *word == '@') word++;
+
+            size_t      length = strcspn(word, " \t");
+            const char *name   = word;
+
+            for(size_t i = 0; i < length; i++)
+                if(word[i] == '\\' || word[i] == ':') name = word + i + 1;
+
+            size_t name_length = (size_t)(word + length - name);
+
+            word += length;
+
+            if(name_length >= 4 && toupper((unsigned char)name[0]) == 'K' && toupper((unsigned char)name[1]) == 'E' &&
+               toupper((unsigned char)name[2]) == 'Y' && toupper((unsigned char)name[3]) == 'B' &&
+               (name_length == 4 || name[4] == '.'))
+                break;
+        }
+
+        if(*word)
         {
             while(*word == ' ' || *word == '\t') word++;
 
