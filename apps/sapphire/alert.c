@@ -92,15 +92,18 @@ int alert_wrap(const char *text, alert_measure_fn measure, void *ctx, int max_wi
 
             if(best == 0) best = 1; /* Not even one character fits: emit one, to make progress. */
 
-            /* Prefer the last space within the fitting prefix. */
+            /* Prefer the last space within the fitting prefix, or the one just after it when its words fit whole. */
             size_t brk = best;
 
-            for(size_t i = best; i > 1; i--)
-                if(start[i - 1] == ' ')
-                {
-                    brk = i - 1;
-                    break;
-                }
+            if(start[best] != ' ')
+            {
+                for(size_t i = best; i > 1; i--)
+                    if(start[i - 1] == ' ')
+                    {
+                        brk = i - 1;
+                        break;
+                    }
+            }
 
             size_t len = brk;
 

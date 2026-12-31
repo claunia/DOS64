@@ -1573,6 +1573,16 @@ TEST(SapphireDrawWrap, BreaksAtSpaces)
     EXPECT_EQ(wrap_lines("aaaa aaaa aaaa", &font, 88), (std::vector<std::string>{"aaaa aaaa", "aaaa"}));
 }
 
+/* The words that fit end where the line does, the space after them not fitting: the line keeps the last word. */
+TEST(SapphireDrawWrap, KeepsTheLastWordWhenOnlyTheSpaceAfterItDoesNotFit)
+{
+    std::vector<uint8_t> glyphs;
+    sap_bitmap_font      bitmap;
+    sap_font             font = wrap_font(glyphs, bitmap);
+
+    EXPECT_EQ(wrap_lines("aaaa bbbbb ccc", &font, 80), (std::vector<std::string>{"aaaa bbbbb", "ccc"}));
+}
+
 TEST(SapphireDrawWrap, SplitsAWordWiderThanTheLine)
 {
     std::vector<uint8_t> glyphs;

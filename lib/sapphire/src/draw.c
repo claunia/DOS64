@@ -899,11 +899,18 @@ bool sap_text_wrap_next(const char *text, const sap_font *font, int width, size_
         return true;
     }
 
+    /* The character that did not fit is a space: the words before it fit whole, and the line breaks there. */
+    if(text[i] == ' ') space = i;
+
     if(space != (size_t)-1 && space > start)
     {
-        /* Break at the last space that fits; the next line starts after it. */
+        /* Break at the last space that fits, without the spaces before it; the next line starts after it. */
+        size_t end = space;
+
+        while(end > start && text[end - 1] == ' ') end--;
+
         *off = start;
-        *len = space - start;
+        *len = end - start;
         *pos = space + 1;
     }
     else

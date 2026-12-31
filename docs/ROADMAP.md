@@ -2928,7 +2928,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           its own
     - [x] The file selector takes a typed wildcard path that matches something for a chosen name and returns it
     - [x] An alert's wrapped line longer than 127 bytes is cut silently, its tail lost
-    - [ ] Alerts and `sap_text_wrap_next()` break a line one word early when the fitting text ends exactly at a space
+    - [x] Alerts and `sap_text_wrap_next()` break a line one word early when the fitting text ends exactly at a space
     - [ ] The automatic scale without EDID rounds each axis up and takes the larger, giving fewer than 640x400 Sapphire
           pixels
     - [ ] A typed character whose code is E0h is taken for a grey key and loses its character, so it cannot be typed

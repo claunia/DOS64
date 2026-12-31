@@ -87,6 +87,17 @@ TEST(AlertWrap, ExplicitNewlinesMakeLines)
     EXPECT_EQ(line_text(text, lines[3]), "ccc");
 }
 
+/* The words that fit end just before a space: the line keeps the last of them. */
+TEST(AlertWrap, WordsEndingWhereTheWidthDoesKeepTheirLastWord)
+{
+    alert_line lines[ALERT_MAX_LINES];
+    const char text[] = "aaaa bbbbb ccc"; /* "aaaa bbbbb" is 10 characters, 80 pixels, the maximum */
+
+    ASSERT_EQ(alert_wrap(text, measure8, nullptr, 80, ALERT_MAX_LINES, lines), 2);
+    EXPECT_EQ(line_text(text, lines[0]), "aaaa bbbbb");
+    EXPECT_EQ(line_text(text, lines[1]), "ccc");
+}
+
 TEST(AlertWrap, LongSegmentWrapsAtSpaces)
 {
     alert_line lines[ALERT_MAX_LINES];
