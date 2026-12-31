@@ -39,7 +39,7 @@ BEGIN
 6 "&Close" ; PT_STR_MENU_CLOSE
 7 "&Save" ; PT_STR_MENU_SAVE
 8 "Save &as..." ; PT_STR_MENU_SAVE_AS
-9 "&Abandon" ; PT_STR_MENU_ABANDON
+9 "A&bandon" ; PT_STR_MENU_ABANDON
 10 "&Quit" ; PT_STR_MENU_QUIT
 11 "&Tools" ; PT_STR_MENU_TOOLS
 12 "&Undo" ; PT_STR_MENU_UNDO
@@ -50,7 +50,7 @@ BEGIN
 17 "&Size Picture..." ; PT_STR_MENU_SIZE_PICTURE
 18 "Se&lection" ; PT_STR_MENU_SELECTION
 19 "&Clear" ; PT_STR_MENU_CLEAR
-20 "&Complement" ; PT_STR_MENU_COMPLEMENT
+20 "C&omplement" ; PT_STR_MENU_COMPLEMENT
 21 "Flip &Horizontal" ; PT_STR_MENU_FLIP_H
 22 "Flip &Vertical" ; PT_STR_MENU_FLIP_V
 23 "&Patterns" ; PT_STR_MENU_PATTERNS
@@ -59,7 +59,7 @@ BEGIN
 26 "&Edit Pattern..." ; PT_STR_MENU_EDIT_PATTERN
 27 "&Load Patterns..." ; PT_STR_MENU_LOAD_PATTERNS
 28 "Save Pattern&s..." ; PT_STR_MENU_SAVE_PATTERNS
-29 "&Typeface" ; PT_STR_MENU_TYPEFACE
+29 "T&ypeface" ; PT_STR_MENU_TYPEFACE
 30 "&System" ; PT_STR_MENU_SYSTEM
 31 "S&wiss" ; PT_STR_MENU_SWISS
 32 "&Dutch" ; PT_STR_MENU_DUTCH
@@ -73,7 +73,7 @@ BEGIN
 40 "28 point" ; PT_STR_MENU_28PT
 41 "36 point" ; PT_STR_MENU_36PT
 42 "72 point" ; PT_STR_MENU_72PT
-43 "&Typestyle" ; PT_STR_MENU_TYPESTYLE
+43 "Type&style" ; PT_STR_MENU_TYPESTYLE
 44 "&Normal" ; PT_STR_MENU_NORMAL
 45 "&Bold" ; PT_STR_MENU_BOLD
 46 "&Italic" ; PT_STR_MENU_ITALIC
@@ -104,7 +104,7 @@ BEGIN
 71 "Screen" ; PT_STR_SIZE_SCREEN
 72 "&Grid Off" ; PT_STR_MENU_GRID_OFF
 73 "&Transparent Off" ; PT_STR_MENU_TRANSPARENT_OFF
-74 "&Show Patterns" ; PT_STR_MENU_SHOW_PATTERNS
+74 "S&how Patterns" ; PT_STR_MENU_SHOW_PATTERNS
 75 "Enter a width and a height from 1 to 65535 pixels." ; PT_STR_NEW_BAD_SIZE
 76 "Not enough memory for a picture that size." ; PT_STR_NEW_NO_MEMORY
 77 "%u quarter pages used in window %u" ; PT_STR_INFO_QP_USED
