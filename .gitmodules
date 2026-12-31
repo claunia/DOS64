@@ -84,3 +84,7 @@
 	path = third_party/brotli
 	url = https://github.com/google/brotli.git
 	shallow = true
+[submodule "third_party/libarchive"]
+	path = third_party/libarchive
+	url = https://github.com/libarchive/libarchive.git
+	shallow = true
