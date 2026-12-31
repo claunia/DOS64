@@ -1495,7 +1495,12 @@ static void draw_doc(sap_handle *h, pt_doc *d)
 
     draw_left_panel(h, d, content);
     if(!d->patterns_hidden) draw_right_panel(h, d, content, line_h);
+
+    /* The canvas keeps to its place: a live text's line running past the view is not drawn over the panels, as
+     * the partial redraw's clip keeps it too. */
+    sap_draw_clip(h, the_screen, canvas_rect(content, d->patterns_hidden));
     draw_canvas(h, d, content);
+    sap_draw_unclip(h, the_screen);
 
     sap_draw_flush(h, content);
 }
