@@ -22,7 +22,8 @@
  *        VIEWMAX.INI. The colour scheme is not here: the theme is system-wide, kept in SAPPHIRE.INI (D269).
  *
  * [Prefs] has ViewMAX's keys; [Window1], [Window2] and so on its Tree, View, Sort, Path and Wildcards, and
- * MAXVIEW's Full; [Programs] its lines (apps.c). A # starts a comment, as in VIEWMAX.INI.
+ * MAXVIEW's Full; [Programs] its lines (apps.c). A line that starts with # is a comment, as in VIEWMAX.INI; a #
+ * in a value is the value's own.
  */
 
 #include <ctype.h>
@@ -103,14 +104,13 @@ void settings_read(const char *text, size_t length, settings *s)
         line[n] = '\0';
         at      = end + 1;
 
-        // The comment, then the blanks at both ends.
-        char *hash = strchr(line, '#');
-
-        if(hash) *hash = '\0';
-
+        // The blanks at both ends; a line that starts with # is a comment. A # further on is the value's own, as a
+        // shortcut named "Game #1" or a folder C:\C#: the writer keeps values as they are.
         char *p = line;
 
         while(*p == ' ' || *p == '\t') p++;
+
+        if(*p == '#') continue;
 
         size_t len = strlen(p);
 

@@ -223,6 +223,28 @@ TEST(MaxviewSettingsWindows, ReadsGroupSectionsReplacingTheFirstStartOnes)
     EXPECT_STREQ(groups.list[1].shortcut[1].label, "Clock");
 }
 
+/* A # in a value is the value's own: only a line that starts with one is a comment. */
+TEST(MaxviewSettingsWindows, AHashInAValueIsKept)
+{
+    const char ini[] = "# A comment\r\n"
+                       "[Group1]\r\n"
+                       "  # Another\r\n"
+                       "Name=Tools #2\r\n"
+                       "Shortcut1=Game #1|C:\\C#\\RUN.EXE\r\n";
+
+    group_list groups{};
+    settings   s{};
+    s.groups = &groups;
+
+    settings_read(ini, sizeof(ini) - 1, &s);
+
+    ASSERT_EQ(groups.count, 1);
+    EXPECT_STREQ(groups.list[0].name, "Tools #2");
+    ASSERT_EQ(groups.list[0].count, 1);
+    EXPECT_STREQ(groups.list[0].shortcut[0].label, "Game #1");
+    EXPECT_STREQ(groups.list[0].shortcut[0].command, "C:\\C#\\RUN.EXE");
+}
+
 TEST(MaxviewSettingsWindows, NoGroupSectionsKeepsWhatIsThere)
 {
     const char ini[] = "[Prefs]\r\nConfirmDeletes=1\r\n";

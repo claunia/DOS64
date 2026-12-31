@@ -2970,7 +2970,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           places
     - [x] A short drag that ends on the dragged folder's own icon tries to copy the folder into itself
     - [x] Alt++ on an open folder skips subfolders that are already open, leaving their closed levels hidden
-    - [ ] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
+    - [x] MAXVIEW.INI's reader takes a # anywhere as a comment, cutting saved names, commands and paths that contain one
     - [ ] The Sound effects preference is read by nothing: MAXVIEW never beeps, and the Clock's beeps ignore it
   - [ ] WRITE
     - [ ] Delete, Backspace and F4 remove a character's style markers with it, so the rest of the paragraph takes the
