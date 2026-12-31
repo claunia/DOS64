@@ -337,6 +337,13 @@ static void build_menu(sap_handle *h)
     }
 }
 
+/** Whether @p e is Escape: the key, or the menu command the host makes of it while Undo, whose key it is, is
+ *  enabled. The windows Paint runs on its own close on it. */
+static bool is_escape(const sap_event *e)
+{
+    return (e->kind == SAP_EVENT_KEY && e->key == 0x011B) || (e->kind == SAP_EVENT_MENU && e->command == PT_CMD_UNDO);
+}
+
 /* ----- The documents. Each picture lives in its own window with its own panels, as GEM Paint gives
  * every picture window its own tool palette, inks and patterns; the one menu bar is the application's
  * and acts on the active (topped) document. */
@@ -3399,7 +3406,8 @@ static void cmd_edit_pattern(sap_handle *h)
             }
 
             case SAP_EVENT_KEY:
-                if(e.key == 0x011B) running = false; /* Escape: cancel */
+            case SAP_EVENT_MENU:
+                if(is_escape(&e)) running = false; /* Escape: cancel */
                 break;
 
             case SAP_EVENT_REDRAW:
@@ -3552,7 +3560,8 @@ static void cmd_brush_shape(sap_handle *h, pt_doc *d)
             }
 
             case SAP_EVENT_KEY:
-                if(e.key == 0x011B) running = false; /* Escape: keep the old tip */
+            case SAP_EVENT_MENU:
+                if(is_escape(&e)) running = false; /* Escape: keep the old tip */
                 break;
 
             case SAP_EVENT_REDRAW:
@@ -3763,7 +3772,8 @@ static void cmd_view_picture(sap_handle *h, pt_doc *d)
             }
 
             case SAP_EVENT_KEY:
-                if(e.key == 0x011B) running = false; /* Escape closes without moving the view */
+            case SAP_EVENT_MENU:
+                if(is_escape(&e)) running = false; /* Escape closes without moving the view */
                 break;
 
             case SAP_EVENT_REDRAW:
@@ -3940,7 +3950,8 @@ static void cmd_size_picture(sap_handle *h, pt_doc *d)
             }
 
             case SAP_EVENT_KEY:
-                if(e.key == 0x011B) running = false;
+            case SAP_EVENT_MENU:
+                if(is_escape(&e)) running = false;
                 break;
 
             case SAP_EVENT_REDRAW:
@@ -4116,21 +4127,6 @@ int app_main(const sap_host_api *api)
 
         sap_event e;
         sap_event_wait(h, &e, 100);
-
-        /* A key the menus give an item, as Escape is Undo's, chooses that item while it is enabled; a live text
-         * session takes its keys itself. */
-        if(e.kind == SAP_EVENT_KEY && !(doc_active() && doc_active()->text_active))
-            for(int i = 0; i < menu_used; i++)
-            {
-                const sap_object *o = &menu_objects[i];
-
-                if(o->key && o->key == e.key && o->value && !(o->state & SAP_OBJ_STATE_DISABLED))
-                {
-                    e.kind    = SAP_EVENT_MENU;
-                    e.command = (int)o->value;
-                    break;
-                }
-            }
 
         switch(e.kind)
         {
