@@ -2301,7 +2301,9 @@ static bool menu_event(host_program *p, const sap_event *e)
             if(count == 0) return true;
 
             int step = e->key == 0x4800 ? -1 : 1;
-            int from = p->menu_selected;
+
+            /* With nothing highlighted, Down starts at the first item and Up at the last. */
+            int from = p->menu_selected >= 0 ? p->menu_selected : step < 0 ? count : -1;
 
             for(int i = 1; i <= count; i++)
             {

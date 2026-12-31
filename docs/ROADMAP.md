@@ -2922,7 +2922,7 @@ themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the 
           its data freed at once, and `SAP_EVENT_MESSAGE` always arrives with no data
     - [x] A dialog's Alt+letter, Enter's default button and F1's Help button act on disabled and hidden controls
           (MAXVIEW's greyed Remove answers Alt+R; the Control Panel's open tab answers its letter)
-    - [ ] Up in a pull-down opened with nothing highlighted lands on the item before the last instead of the last
+    - [x] Up in a pull-down opened with nothing highlighted lands on the item before the last instead of the last
     - [ ] Dragging another program's window while a released one still wobbles drops the first one's picture without
           redrawing it, so it vanishes until something repaints it; the release test takes another program's picture for
           its own
