@@ -94,6 +94,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |inih's libraries, others of the SDK's, for programs that read INI files.
 
+|PDCURSES
+|`\DEV`
+|PDCurses, another of the SDK's libraries, for programs that draw text-mode screens with curses.
+
 |LIBSQLITE
 |`\DEV`
 |SQLite's library, another of the SDK's, for programs that keep SQL databases.

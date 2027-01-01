@@ -276,6 +276,23 @@ value; it writes none. `INIReader` keeps a whole file and gives values by their 
 A line has 197 characters at most and a section or name 49; longer ones are an error or are cut. A comment starts a line
 with `;` or `#`, or follows a space and `;`.
 
+=== PDCurses
+
+[horizontal.entry,labelwidth=18]
+Package:: PDCURSES
+Version:: 3.9
+Licence:: public domain; its character set tables, from DOS64, Apache-2.0 with LLVM exception
+Headers:: `<curses.h>`, and `<panel.h>`
+Linking:: `-lpdcurses`, or `-lcurses`; in CMake, `find_package(PDCurses CONFIG)` and its `PDCurses::pdcurses` target,
+or `find_package(Curses)`; or pkg-config's `pdcurses`.
+Manual:: https://pdcurses.org/docs/
+On DOS64:: It draws on the screen itself, not through standard output, and reads the keyboard and the mouse, so that a
+program's output can be redirected while it shows its screens. +
+It is wide, with UTF-8 as the programs' text, and `curses.h` defines `PDC_WIDE` and `PDC_FORCE_UTF8` itself. The screen
+shows the characters of its code page; others show the nearest one, or `?`. +
+Ctrl+C ends the program, or calls its handler, as elsewhere; after `raw()` it is a key. The screen has 25, 43 or 50
+rows, which `resize_term` sets. `PDC_RESTORE_SCREEN` in the environment makes `endwin` put back what was on the screen.
+
 === SQLite
 
 [horizontal.entry,labelwidth=18]

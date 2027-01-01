@@ -1,0 +1,12 @@
+DOS64 has no <sys/types.h>, and debug.c takes nothing from it.
+
+--- a/pdcurses/debug.c	2027-01-01 03:41:13.376551844 +0000
++++ b/pdcurses/debug.c	2027-01-01 03:41:13.377253673 +0000
+@@ -36,7 +36,6 @@
+ 
+ #include <stdlib.h>
+ #include <string.h>
+-#include <sys/types.h>
+ #include <time.h>
+ 
+ static bool want_fflush = FALSE;

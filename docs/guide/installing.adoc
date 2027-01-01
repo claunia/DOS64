@@ -307,6 +307,8 @@ cJSON::
 cJSON's libraries, which read and write JSON, in `\DEV`.
 inih::
 inih's libraries, which read INI files, in `\DEV`.
+PDCurses::
+PDCurses, the curses library that programs draw text-mode screens with, in `\DEV`.
 SQLite's library::
 SQLite's library, for SQL databases, in `\DEV`.
 libxml2::

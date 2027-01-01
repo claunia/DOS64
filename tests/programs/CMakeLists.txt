@@ -191,6 +191,10 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cjsontest/CJSONTEST.EXE" DESTINATION TESTS/CJSONTEST.EXE
                      DEPENDS sdk-program-cjsontest)
 
+    dos64_add_sdk_program(cursestest "${PROJECT_SOURCE_DIR}/tests/sdk/cursestest" CURSESTEST.EXE LIBRARIES PDCURSES)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cursestest/CURSESTEST.EXE"
+                     DESTINATION TESTS/CURSESTEST.EXE DEPENDS sdk-program-cursestest)
+
     # cJSON's own tests.
     set(cjson_suite parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value
         print_string print_number print_array print_object print_value misc_tests parse_with_opts compare_tests

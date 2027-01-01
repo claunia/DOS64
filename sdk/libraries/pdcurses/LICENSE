@@ -1,0 +1,11 @@
+PDCurses 3.9, https://pdcurses.org/, and DOS64's platform for it, in dos64, are released to the public domain. From
+PDCurses' README.md:
+
+    The core package is in the public domain, but small portions of PDCurses are subject to copyright under various
+    licenses. Each directory contains a README.md file, with a section titled "Distribution Status" which describes the
+    status of the files in that directory.
+
+The core, the common tables and the DOS platform, from which the library is built and DOS64's platform comes, are in
+the public domain.
+
+This software is provided AS IS with NO WARRANTY whatsoever.

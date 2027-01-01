@@ -15935,3 +15935,17 @@ medium's `AUTOEXEC.BAT` adds the directory of the drive it started from.
 Both are for calling between languages: bindings, and libraries called at run time. Lua's C modules would be DLLs loaded
 while a program runs, which DOS64 does not do: a program's DLLs are loaded when it starts (D026). Both tasks are removed
 from the roadmap.
+
+### D553: PDCurses is in the SDK, with a DOS64 platform of its own
+
+PDCurses 3.9, unmodified but for an include of `<sys/types.h>`, which DOS64 does not have, is built with its panel
+library into `libpdcurses.a`, in the `PDCURSES` package; `libcurses.a` is the same, for ported programs' `-lcurses`.
+The platform, in `sdk/libraries/pdcurses/dos64`, public domain as PDCurses' DOS one is, which it follows:
+
+- The library is wide, with UTF-8, as the text of the SDK's programs is, and the installed `curses.h` says so.
+- The screen shows its code page, so characters are mapped to it with `lib/nls`, built into the library: the code
+  page's own byte, else the nearest one.
+- Cells are written with `dos64_video_write_cells()`, so standard output stays free.
+- Keys are key events (D252), in effect from `initscr()` to `endwin()`, so that the C library and child programs read
+  the keyboard as usual after it. Ctrl+C outside raw mode is typed again for DOS64 to take as a break.
+- The mouse is DOS64's mouse calls.

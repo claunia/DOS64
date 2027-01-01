@@ -150,6 +150,10 @@ dos64_add_sdk_library(CJSON "${CMAKE_CURRENT_SOURCE_DIR}/cjson"
 dos64_add_sdk_library(INIH "${CMAKE_CURRENT_SOURCE_DIR}/inih"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/inih/LICENSE.txt")
 
+# PDCurses, curses for text-mode user interfaces, with lib/nls for the screen's code page.
+dos64_add_sdk_library(PDCURSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses"
+                      LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses/LICENSE")
+
 # SQLite's library.
 dos64_add_sdk_library(LIBSQLITE "${CMAKE_CURRENT_SOURCE_DIR}/libsqlite"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/sqlite/LICENSE.md")

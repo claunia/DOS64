@@ -3722,8 +3722,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
       locking through `dos64_lock()` and the sharing modes (D264), so that a database on a network drive is shared
       safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program (D550)
-- [ ] PDCurses (public domain) with a DOS64 platform of its own beside its DOS, OS/2 and Windows ones, on DOS64's
-      console, key events and mouse: text-mode user interfaces, and the curses programs that are ported
+- [x] PDCurses (public domain) with a DOS64 platform of its own beside its DOS, OS/2 and Windows ones, on DOS64's
+      console, key events and mouse: text-mode user interfaces, and the curses programs that are ported (D553)
 - [ ] libpng (libpng license), libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
       libwebp (BSD-3-Clause); and the stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
