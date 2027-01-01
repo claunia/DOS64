@@ -586,3 +586,17 @@ Manual:: In `\DEV\DOCS\LIBOGG`, and https://xiph.org/ogg/doc/
 On DOS64:: The whole library is there. It packs packets into pages and back and does no decoding: what is in the
 packets, such as Vorbis or Opus sound, needs that format's library. It reads and writes no files itself, so a program
 opens them in binary mode.
+
+=== libvorbis
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBVORBIS, which needs LIBOGG
+Version:: 1.3.7
+Licence:: BSD-3-Clause
+Headers:: `<vorbis/codec.h>`, `<vorbis/vorbisfile.h>` to play files, and `<vorbis/vorbisenc.h>` to set up an encoder.
+Linking:: `-lvorbisfile -lvorbis -logg -lm` to play and `-lvorbisenc -lvorbis -logg -lm` to encode; in CMake,
+`find_package(Vorbis CONFIG)` and its `Vorbis::vorbis`, `Vorbis::vorbisfile` and `Vorbis::vorbisenc` targets; or
+pkg-config's `vorbis`, `vorbisfile` and `vorbisenc`.
+Manual:: In `\DEV\DOCS\LIBVORBIS`, and https://xiph.org/vorbis/doc/
+On DOS64:: The whole library is there. It decodes and encodes sound, but does not play it: a program gives the samples to
+DOS64's audio calls. Open files in binary mode for `ov_open_callbacks`, or let `ov_fopen` do it.

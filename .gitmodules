@@ -168,3 +168,7 @@
 	path = third_party/libogg
 	url = https://github.com/xiph/ogg.git
 	shallow = true
+[submodule "third_party/libvorbis"]
+	path = third_party/libvorbis
+	url = https://github.com/xiph/vorbis.git
+	shallow = true

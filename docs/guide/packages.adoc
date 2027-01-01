@@ -177,6 +177,10 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |`\DEV`
 |libogg, the SDK's library that reads and writes Ogg streams.
 
+|LIBVORBIS
+|`\DEV`
+|libvorbis, the SDK's library that decodes and encodes Vorbis sound. It needs LIBOGG.
+
 |SQLITE
 |`\APPS\BIN`
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not

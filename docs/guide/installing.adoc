@@ -355,6 +355,8 @@ HarfBuzz::
 HarfBuzz, which shapes text of any script into a font's glyphs, for programs, in `\DEV`. It needs FreeType and libpng.
 libogg::
 libogg, which reads and writes Ogg streams, the containers of Vorbis, Opus and FLAC sound, for programs, in `\DEV`.
+libvorbis::
+libvorbis, which decodes and encodes Vorbis sound, for programs, in `\DEV`. It needs libogg.
 SQLite::
 SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
 XZ Utils::

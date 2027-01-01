@@ -1,0 +1,16 @@
+alloca() on DOS64, which has no header that declares it.
+
+--- a/lib/os.h
++++ b/lib/os.h
+@@ -66,6 +66,11 @@
+ #  include <alloca.h>
+ #endif
+ 
++/* DOS64 has no <alloca.h>: the compiler has it built in. */
++#ifdef __DOS64__
++#  define alloca(size) __builtin_alloca(size)
++#endif
++
+ #ifdef USE_MEMORY_H
+ #  include <memory.h>
+ #endif

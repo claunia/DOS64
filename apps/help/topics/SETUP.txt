@@ -104,6 +104,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   HARFBUZZ       HarfBuzz, the SDK's library that shapes text, in \DEV.
                  It needs FREETYPE and LIBPNG.
   LIBOGG         libogg, the SDK's library for Ogg streams, in \DEV.
+  LIBVORBIS      libvorbis, the SDK's library for Vorbis sound, in \DEV.
+                 It needs LIBOGG.
   SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
                  the PATH in AUTOEXEC.BAT.
   XZ             XZ Utils' programs for .xz and .lzma files, XZ, XZDEC,

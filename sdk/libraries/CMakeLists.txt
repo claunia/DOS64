@@ -541,6 +541,26 @@ dos64_add_sdk_library(LIBOGG "${PROJECT_SOURCE_DIR}/third_party/libogg"
                       CMAKE_ARGS -DINSTALL_DOCS=OFF -DINCLUDE_SYS_TYPES_H=0
                       DOCS ${docs_libogg})
 
+# libvorbis, for Vorbis sound, with vorbisfile and vorbisenc, by its own CMake build, which asks for a CMake older than
+# any that is left, on a copy of the release with DOS64's patch.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libvorbis")
+set(DIRECTORIES CMakeLists.txt configure.ac cmake lib include vorbis.pc.in vorbisenc.pc.in vorbisfile.pc.in)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libvorbis/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libvorbis/source")
+file(GLOB vorbis_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${vorbis_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libvorbis
+    README.md CHANGES doc/libvorbis doc/vorbisfile doc/vorbisenc)
+list(TRANSFORM docs_libvorbis PREPEND "${PROJECT_SOURCE_DIR}/third_party/libvorbis/")
+
+dos64_add_sdk_library(LIBVORBIS "${DESTINATION}"
+                      LICENSES "${SOURCE}/COPYING"
+                      LIBRARIES LIBOGG
+                      CMAKE_ARGS -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                      DOCS ${docs_libvorbis})
+
 # A library that is no longer here, as after changing branches, leaves the sysroot, where its files would pass for the
 # SDK's.
 get_property(names GLOBAL PROPERTY DOS64_SDK_LIBRARY_NAMES)
