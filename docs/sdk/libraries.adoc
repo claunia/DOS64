@@ -231,6 +231,9 @@ Licence:: BSD-3-Clause with PCRE2's exception, and BSD-2-Clause for its just-in-
 Headers:: `<pcre2.h>`, after `PCRE2_CODE_UNIT_WIDTH` is defined as 8 or 32
 Linking:: `-lpcre2-8` or `-lpcre2-32`; in CMake, `find_package(PCRE2 CONFIG)` and its `PCRE2::8BIT` and `PCRE2::32BIT`
 targets; or pkg-config's `libpcre2-8` and `libpcre2-32`.
+Programs:: `PCRE2GREP.EXE`, which searches files for lines that match, and `PCRE2TEST.EXE`, which tries patterns, in
+`\DEV\BIN`. `PCRE2GREP`'s file names may have wildcards, and `-r` searches directories. Its lines end in LF or CR and
+LF, unless `-N` says otherwise, and its callouts that run programs are not available.
 Manual:: https://pcre2project.github.io/pcre2/doc/
 On DOS64:: Perl's regular expressions, with Unicode: the 8-bit library takes UTF-8, and the 32-bit one `wchar_t`
 strings as they are. There is no 16-bit library, and no `<pcre2posix.h>` with POSIX's `regcomp` and `regexec`: programs

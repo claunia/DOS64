@@ -115,7 +115,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   libarchive 3.8.12, for archives of many formats, in `LIBARCHIVE`, which needs `LIBBZ2`, `LIBLZMA`, `LIBLZ4`
   and `EXPAT` (D542, D546): link `archive z bz2 lzma lz4 zstd mbedcrypto expat`.
   PCRE2 10.50, for regular expressions, with its just-in-time compiler and without `regcomp()`, in `PCRE2` (D543):
-  link `pcre2-8` or `pcre2-32`.
+  link `pcre2-8` or `pcre2-32`; with its programs, `PCRE2GREP` and `PCRE2TEST` (D566).
   Expat 2.11.0, for XML, in `EXPAT` (D544): link `expat`; with its program, `XMLWF` (D566).
   cJSON 1.7.19, for JSON, with cJSON_Utils, in `CJSON` (D547): link `cjson` and `m`, with `cjson_utils` before them,
   and `include/cjson` in the include path.

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
 # PCRE2 10.50's 8-bit and 32-bit libraries, from third_party/pcre2, built by its own CMake with the just-in-time compiler,
-# without its programs and its wrapper with POSIX's functions.
+# and its programs, pcre2grep and pcre2test. Its wrapper with POSIX's functions is not installed.
 
 cmake_minimum_required(VERSION 3.25)
 project(dos64_pcre2 LANGUAGES C)
@@ -34,6 +34,11 @@ set(PCRE2_BUILD_PCRE2_8 ON)
 set(PCRE2_BUILD_PCRE2_16 OFF)
 set(PCRE2_BUILD_PCRE2_32 ON)
 set(PCRE2_SUPPORT_JIT ON)
-set(PCRE2_BUILD_PCRE2GREP OFF)
-set(PCRE2_BUILD_TESTS OFF)
+# Its programs, pcre2grep and pcre2test, which its build makes with its tests. DOS64 has no fork() for the callouts that
+# run programs, and they read no compressed files.
+set(PCRE2_BUILD_PCRE2GREP ON)
+set(PCRE2_BUILD_TESTS ON)
+set(PCRE2GREP_SUPPORT_CALLOUT_FORK OFF)
+set(PCRE2_SUPPORT_LIBZ OFF)
+set(PCRE2_SUPPORT_LIBBZ2 OFF)
 add_subdirectory("${DESTINATION}" pcre2)

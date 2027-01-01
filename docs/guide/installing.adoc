@@ -301,7 +301,7 @@ libarchive::
 A library that reads and writes archives of many formats, such as tar, ZIP and 7z, in `\DEV`. It needs libbz2,
 liblzma, liblz4 and Expat.
 PCRE2::
-PCRE2's libraries, for regular expressions, in `\DEV`.
+PCRE2's libraries, for regular expressions, and its programs, `PCRE2GREP` and `PCRE2TEST`, in `\DEV`.
 Expat::
 Expat's library, which reads XML, and its program, `XMLWF`, in `\DEV`.
 cJSON::

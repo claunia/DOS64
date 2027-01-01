@@ -49,7 +49,8 @@ What it expects:
    `\TESTS\PCRETEST` says `pcretest: ok`: PCRE2's 8-bit and 32-bit libraries match, replace, convert and refuse as their
    manual says, interpreted and compiled; the compiled code keeps its callers' registers, works on a stack of its own
    and gives its memory back. `\TESTS\PCREJIT`, PCRE2's own test of its compiler, passes its regression tests, and those
-   with invalid UTF-8 and UTF-32.
+   with invalid UTF-8 and UTF-32. `PCRE2GREP` finds lines that end in CR and LF in a directory's files, takes wildcards,
+   names to include and redirected input, and `PCRE2TEST` gives the results of PCRE2's first test.
    `\TESTS\EXPTEST` says `exptest: ok`: Expat reads documents whole and in pieces, their namespaces, entities and
    encodings, stops and goes on, and refuses what is wrong, at its place, and what grows without end; its hash tables'
    salt is from `RANDOM$`. `XMLWF` writes documents' canonical form and refuses one that is not well-formed.

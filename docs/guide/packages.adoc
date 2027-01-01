@@ -84,7 +84,8 @@ LIBLZMA, LIBLZ4 and EXPAT.
 
 |PCRE2
 |`\DEV`
-|PCRE2's libraries, others of the SDK's, for programs that match Perl's regular expressions.
+|PCRE2's libraries, others of the SDK's, for programs that match Perl's regular expressions, and `PCRE2GREP.EXE` and
+`PCRE2TEST.EXE`.
 
 |EXPAT
 |`\DEV`

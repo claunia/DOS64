@@ -3738,7 +3738,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] `brotli`, in `BROTLI`
   - [x] `xmlwf`, in `EXPAT`
   - [x] `xmllint` and `xmlcatalog`, in `LIBXML2`
-  - [ ] `pcre2grep` and `pcre2test`, in `PCRE2`
+  - [x] `pcre2grep` and `pcre2test`, in `PCRE2`
   - [ ] `pngfix` and `png-fix-itxt`, in `LIBPNG`
   - [ ] giflib's utilities, in `GIFLIB`
   - [ ] `cwebp`, `dwebp` and libwebp's others, in `LIBWEBP`

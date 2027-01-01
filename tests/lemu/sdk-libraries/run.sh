@@ -380,7 +380,13 @@ want brotli && host+=('C:\TESTS\BRTEST KEEP > AUX'
 want libarchive && host+=('C:\TESTS\ARCTEST > AUX') &&
     clang+=('CLANG -o AR.EXE ARCTEST.C -larchive -lz -lbz2 -llzma -llz4 -lzstd -lmbedcrypto -lexpat >& AUX'
         'AR > AUX') && built+=('B\AR KEEP > AUX')
-want pcre2 && host+=('C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX') &&
+# PCRE2's programs: a directory searched for a pattern that ends DOS's and UNIX's lines, a wildcard, a name to include,
+# redirected input, and upstream's first test of pcre2test.
+want pcre2 && host+=('C:\DEV\BIN\PCRE2GREP -r "a$" PG >& AUX' 'C:\DEV\BIN\PCRE2GREP -c beta PG\*.TXT >& AUX'
+    'C:\DEV\BIN\PCRE2GREP -r --include=B.TXT two PG >& AUX' 'C:\DEV\BIN\PCRE2GREP -o "al\w+" < PG\A.TXT >& AUX'
+    'C:\DEV\BIN\PCRE2TEST -q PCRE1.IN PCRE1.OUT >& AUX'
+    'FC PCRE1.OUT PCRE1.EXP > NUL && ECHO pcre2test gives its first test results > AUX') &&
+    host+=('C:\TESTS\PCRETEST > AUX' 'C:\TESTS\PCREJIT > AUX') &&
     clang+=('CLANG -o PC.EXE PCRETEST.C -lpcre2-8 -lpcre2-32 >& AUX' 'PC > AUX') && built+=('B\PC > AUX')
 # Expat's program: wildcards, an external entity named beside its document, canonical output and a refused one.
 want expat && host+=('MD XO' 'C:\DEV\BIN\XMLWF -x -d C:\BZ\XO C:\BZ\G?.XML >& AUX'
@@ -545,6 +551,15 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/lzotest/lzotest.c" ::/BZ/lzotest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/brtest/brtest.c" ::/BZ/brtest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/arctest/arctest.c" ::/BZ/arctest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pcretest/pcretest.c" ::/BZ/pcretest.c
+printf 'alpha\r\nbeta\r\n' >"$state/$name-pg-a.txt"
+printf 'beta two\n' >"$state/$name-pg-b.txt"
+printf 'gamma\r\n' >"$state/$name-pg-c.txt"
+mmd -D s -i "$boot@@1M" ::/BZ/PG ::/BZ/PG/SUB
+mcopy -o -i "$boot@@1M" "$state/$name-pg-a.txt" ::/BZ/PG/A.TXT
+mcopy -o -i "$boot@@1M" "$state/$name-pg-c.txt" ::/BZ/PG/C.TXT
+mcopy -o -i "$boot@@1M" "$state/$name-pg-b.txt" ::/BZ/PG/SUB/B.TXT
+mcopy -o -i "$boot@@1M" "$root/third_party/pcre2/testdata/testinput1" ::/BZ/PCRE1.IN
+mcopy -o -i "$boot@@1M" "$root/third_party/pcre2/testdata/testoutput1" ::/BZ/PCRE1.EXP
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/exptest/exptest.c" ::/BZ/exptest.c
 # What XMLWF reads: a document with an external entity, another one, one that is not well-formed, and the canonical form
 # of the first.
@@ -629,6 +644,11 @@ want brotli && check "BROTLI.EXE takes wildcards" LIB-HOST LIB-LIST '^brotli tak
 want brotli && check "and redirected data" LIB-HOST LIB-LIST '^brotli reads and writes redirected data'
 want libarchive && check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
 want pcre2 && check "and PCRE2's" LIB-HOST LIB-LIST '^pcretest: ok'
+want pcre2 && check "PCRE2GREP.EXE searches a directory" LIB-HOST LIB-LIST '^PG\\A\.TXT:alpha'
+want pcre2 && check "counts the matches of a wildcard's files" LIB-HOST LIB-LIST '^PG\\A\.TXT:1'
+want pcre2 && check "searches the files it is told to include" LIB-HOST LIB-LIST '^PG\\SUB\\B\.TXT:beta two'
+want pcre2 && check "and redirected input" LIB-HOST LIB-LIST '^alpha'
+want pcre2 && check "PCRE2TEST.EXE passes PCRE2's first test" LIB-HOST LIB-LIST '^pcre2test gives its first test results'
 want pcre2 && check "PCRE2's own of its compiler" LIB-HOST LIB-LIST '^All JIT regression tests are successfully passed'
 want pcre2 && check "with wrong UTF-8" \
     LIB-HOST LIB-LIST '^All invalid UTF8 JIT regression tests are successfully passed'
@@ -949,6 +969,7 @@ want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a
 want brotli && expect "and BROTLI.EXE" has with DEV/BIN/BROTLI.EXE
 want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a
 want pcre2 && expect "and PCRE2" has with DEV/LIB/libpcre2-8.a
+want pcre2 && expect "and PCRE2GREP.EXE" has with DEV/BIN/PCRE2GREP.EXE
 want expat && expect "and Expat" has with DEV/LIB/libexpat.a
 want expat && expect "and XMLWF.EXE" has with DEV/BIN/XMLWF.EXE
 want cjson && expect "and cJSON" has with DEV/LIB/libcjson.a

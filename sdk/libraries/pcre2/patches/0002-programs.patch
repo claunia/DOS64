@@ -1,0 +1,248 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the files it changes, PCRE2's.
+
+pcre2grep and pcre2test on DOS64. pcre2grep lists directories with DOS64's search calls, reads and writes binary
+streams, takes any line ending, DOS's among them, unless -N says otherwise, and expands the wildcards of its files'
+names, which COMMAND.COM leaves to programs, but not those of its patterns. pcre2test reads and writes text files.
+
+--- a/src/pcre2grep.c
++++ b/src/pcre2grep.c
+@@ -59,8 +59,14 @@
+ #include <stdlib.h>
+ #include <errno.h>
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#include <dos64/stdlib.h>
++#else
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#endif
+ 
+ #if (defined _WIN32 || (defined HAVE_WINDOWS_H && HAVE_WINDOWS_H)) && !defined WIN32 && \
+     !defined(__CYGWIN__)
+@@ -196,7 +202,7 @@
+ handled by using STDOUT_NL as the newline string. We also use a normal double
+ quote for the example, as single quotes aren't usually available. */
+ 
+-#ifdef WIN32
++#if defined WIN32 || defined __DOS64__
+ #define DEFAULT_STDOUT_IS_CRLF
+ #define DEFAULT_STDOUT_NL "\r\n"
+ #define QUOT              "\""
+@@ -222,7 +228,12 @@
+ static const char *dee_option = NULL;
+ static const char *DEE_option = NULL;
+ static const char *locale = NULL;
++#ifdef __DOS64__
++/* DOS's lines end in CR LF, and Unix's, which are common too, in LF. */
++static const char *newline_arg = "anycrlf";
++#else
+ static const char *newline_arg = NULL;
++#endif
+ static const char *group_separator = "--";
+ static const char *om_separator = NULL;
+ static const char *stdin_name = "(standard input)";
+@@ -249,7 +260,7 @@
+ static PCRE2_SIZE max_bufthird = PCRE2GREP_MAX_BUFSIZE;
+ static PCRE2_SIZE bufsize = 3 * PCRE2GREP_BUFSIZE;
+ 
+-#ifdef WIN32
++#if defined WIN32 || defined __DOS64__
+ static int dee_action = dee_SKIP;
+ #else
+ static int dee_action = dee_READ;
+@@ -1008,6 +1019,117 @@
+ <windows.h> to before the INVALID_FILE_ATTRIBUTES definition rather than after.
+ */
+ 
++#elif defined __DOS64__
++
++typedef struct directory_type {
++  int64_t search;
++  BOOL first;
++  dos64_find_data data;
++} directory_type;
++
++#define FILESEP '\\'
++
++static int
++isdirectory(char *filename)
++{
++  dos64_file_info info;
++  if (dos64_get_info(filename, &info) < 0)
++    return 0; /* In the expectation that opening as a file will fail */
++  return (info.attributes & DOS64_ATTR_DIRECTORY) != 0;
++}
++
++static directory_type *
++opendirectory(char *filename)
++{
++  size_t len = strlen(filename);
++  char *pattern = (char *)malloc(len + 3);
++  directory_type *dir = (directory_type *)malloc(sizeof(*dir));
++
++  if ((pattern == NULL) || (dir == NULL))
++  {
++    fprintf(stderr, "pcre2grep: malloc failed\n");
++    pcre2grep_exit(2);
++  }
++
++  /* "C:" and "C:\" take no separator of their own. */
++  memcpy(pattern, filename, len);
++  if (len > 0 && strchr("\\/:", filename[len - 1]) == NULL)
++    pattern[len++] = '\\';
++  memcpy(pattern + len, "*", 2);
++
++  dir->search = dos64_find_first(pattern, DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY, &dir->data);
++  free(pattern);
++
++  if (dir->search < 0 && dir->search != -DOS64_E_NO_MORE_FILES)
++  {
++    errno = dos64_to_errno(dir->search);
++    free(dir);
++    return NULL;
++  }
++
++  dir->first = TRUE;
++  return dir;
++}
++
++static char *
++readdirectory(directory_type *dir)
++{
++  if (dir->search < 0)
++    return NULL;
++
++  for (;;)
++  {
++    if (!dir->first)
++    {
++      if (dos64_find_next(dir->search, &dir->data) < 0)
++        return NULL;
++    }
++    else
++      dir->first = FALSE;
++
++    if (strcmp(dir->data.name, ".") != 0 && strcmp(dir->data.name, "..") != 0)
++      return dir->data.name;
++  }
++}
++
++static void
++closedirectory(directory_type *dir)
++{
++  if (dir->search >= 0)
++    (void)dos64_find_close(dir->search);
++  free(dir);
++}
++
++static int
++isregfile(char *filename)
++{
++  return !isdirectory(filename);
++}
++
++static BOOL
++is_stdout_tty(void)
++{
++  return dos64_is_console(dos64_fileno(stdout));
++}
++
++static BOOL
++is_file_tty(FILE *f)
++{
++  return dos64_is_console(dos64_fileno(f));
++}
++
++static void
++print_match(const void *buf, size_t length)
++{
++  if (length == 0)
++    return;
++  if (do_colour)
++    fprintf(stdout, "%c[%sm", 0x1b, colour_string);
++  FWRITE_IGNORE(buf, 1, length, stdout);
++  if (do_colour)
++    fprintf(stdout, "%c[0m", 0x1b);
++}
++
+ #elif defined WIN32
+ 
+ #ifndef INVALID_FILE_ATTRIBUTES
+@@ -3726,6 +3848,10 @@
+ 
+   lastcomp = strrchr(pathname, FILESEP);
+   lastcomp = (lastcomp == NULL) ? pathname : lastcomp + 1;
++#ifdef __DOS64__
++  for (char *c = lastcomp; *c != 0; c++)
++    if (*c == '/' || *c == ':') lastcomp = c + 1;
++#endif
+ 
+   /* If the file is a directory, skip if not recursing or if explicitly excluded.
+   Otherwise, scan the directory and recurse for each path within it. The scanning
+@@ -4447,6 +4573,11 @@
+   /* In Windows, text streams convert \n to \r\n. Use binary streams so copied
+   input lines are not changed. Output on stdout uses stdout_nl explicitly. */
+ 
++#ifdef __DOS64__
++  dos64_set_binary(stdin, 1);
++  dos64_set_binary(stdout, 1);
++#endif
++
+ #ifdef WIN32
+   _setmode(_fileno(stdin), _O_BINARY);
+   _setmode(_fileno(stdout), _O_BINARY);
+@@ -5218,6 +5349,23 @@
+   that there is only one argument at top level - this suppresses the file name if
+   the argument is not a directory and filenames are not otherwise forced. */
+ 
++#ifdef __DOS64__
++  /* The files' names alone: the pattern, which may have '*' and '?', is behind. */
++  if (i < argc)
++  {
++    char **expanded;
++    int count = dos64_expand_arguments(argc - i + 1, argv + i - 1, "", &expanded);
++    if (count < 0)
++    {
++      fprintf(stderr, "pcre2grep: malloc failed\n");
++      pcre2grep_exit(2);
++    }
++    argv = expanded;
++    argc = count;
++    i = 1;
++  }
++#endif
++
+   only_one_at_top = i == argc - 1 && file_lists == NULL;
+ 
+   for (; i < argc; i++)
+--- a/src/pcre2test.c
++++ b/src/pcre2test.c
+@@ -111,7 +111,14 @@
+ /* Put the test for interactive input into a macro so that it can be changed if
+ required for different environments. */
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#define INTERACTIVE(f) dos64_is_console(dos64_fileno(f))
++#define fileno(f) dos64_fileno(f)
++#else
+ #define INTERACTIVE(f) isatty(fileno(f))
++#endif
+ 
+ 
+ /* ---------------------- System-specific definitions ---------------------- */
+@@ -147,7 +154,7 @@
+ #include <sys/time.h>     /* These two includes are needed */
+ #include <sys/resource.h> /* for setrlimit(). */
+ #endif
+-#if defined NATIVE_ZOS /* z/OS uses non-binary I/O */
++#if defined NATIVE_ZOS || defined __DOS64__ /* Text I/O, of CR LF lines on DOS64. */
+ #define INPUT_MODE         "r"
+ #define OUTPUT_MODE        "w"
+ #define BINARY_INPUT_MODE  "rb"
