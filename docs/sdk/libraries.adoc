@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of DOS64.
-// Copyright (c) 2026 Natalia Portillo.
+// Copyright (c) 2026-2027 Natalia Portillo.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -414,16 +414,17 @@ Its programs read and write files of up to 2 GiB.
 === libheif
 
 [horizontal.entry,labelwidth=18]
-Package:: LIBHEIF, which needs LIBDE265, LIBJPEG and LIBWEBP
+Package:: LIBHEIF, which needs LIBDE265, LIBJPEG, LIBWEBP, LIBDAV1D, LIBAOM and LIBKVAZAAR
 Version:: 1.23.7
 Licence:: LGPL version 3 or later
 Headers:: `<libheif/heif.h>`, and `<libheif/heif_cxx.h>` for {cpp}
-Linking:: `-lheif -lde265 -ljpeg -lsharpyuv -lz`, with `CLANG++`, as it is written in {cpp}; in CMake,
-`find_package(libheif CONFIG REQUIRED)` and its `heif` target. pkg-config has it too.
+Linking:: `-lheif -lde265 -lkvazaar -ldav1d -laom -ljpeg -lsharpyuv -lz`, with `CLANG++`, as it is written in {cpp}; in
+CMake, `find_package(libheif CONFIG REQUIRED)` and its `heif` target. pkg-config has it too.
 Manual:: https://github.com/strukturag/libheif/wiki
-On DOS64:: It reads HEIF images, HEIC ones among them, such as the photographs of iPhones, and reads and writes those
-coded as JPEG or uncompressed. Its codecs are built in, as DOS64 loads no libraries when a program runs. It does not
-write HEIC images, and reads no AVIF ones.
+On DOS64:: It reads and writes HEIF images: HEIC ones, such as the photographs of iPhones, AVIF ones, and those coded
+as JPEG or uncompressed. Its codecs are built in, as DOS64 loads no libraries when a program runs: libde265 and
+kvazaar for HEVC, dav1d and libaom for AV1, and libjpeg-turbo for JPEG. +
+HEVC is covered by patents in some countries.
 
 === libjpeg-turbo
 

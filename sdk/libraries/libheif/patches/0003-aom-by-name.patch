@@ -1,0 +1,18 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes.
+
+libheif on DOS64 links libaom by its library's name, so that its own CMake package needs no other for it.
+
+--- a/cmake/modules/FindAOM.cmake
++++ b/cmake/modules/FindAOM.cmake
+@@ -1,4 +1,7 @@
+-find_package(AOM QUIET CONFIG)
++# DOS64: by its library's name, which a program that links libheif finds without libaom's CMake package.
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
++  find_package(AOM QUIET CONFIG)
++endif()
+ 
+ if(TARGET AOM::aom)
+   if(NOT AOM_FIND_QUIETLY)

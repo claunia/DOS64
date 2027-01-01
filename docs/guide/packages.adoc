@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of DOS64.
-// Copyright (c) 2026 Natalia Portillo.
+// Copyright (c) 2026-2027 Natalia Portillo.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -135,7 +135,7 @@ and `AVIFGAINMAPUTIL.EXE`. It needs `LIBDAV1D`, `LIBAOM`, `LIBWEBP`, `LIBJPEG`, 
 |LIBHEIF
 |`\DEV`
 |libheif, another of the SDK's libraries, for programs that read and write HEIF images, such as
-HEIC ones. It needs LIBDE265, LIBJPEG and LIBWEBP.
+HEIC and AVIF ones. It needs `LIBDE265`, `LIBKVAZAAR`, `LIBDAV1D`, `LIBAOM`, `LIBJPEG` and `LIBWEBP`.
 
 |LIBJPEG
 |`\DEV`

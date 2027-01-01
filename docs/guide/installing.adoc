@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // This file is part of DOS64.
-// Copyright (c) 2026 Natalia Portillo.
+// Copyright (c) 2026-2027 Natalia Portillo.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -335,8 +335,8 @@ libavif, which reads and writes AVIF images, in `\DEV`, with its programs `AVIFE
 `AVIFGAINMAPUTIL.EXE`. It needs dav1d, libaom, libwebp, libjpeg-turbo, libpng and libxml2.
 
 libheif::
-libheif, which reads and writes HEIF images, such as HEIC ones, in `\DEV`. It needs libde265,
-libjpeg-turbo and libwebp.
+libheif, which reads and writes HEIF images, such as HEIC and AVIF ones, in `\DEV`. It needs libde265,
+kvazaar, dav1d, libaom, libjpeg-turbo and libwebp.
 libjpeg-turbo::
 libjpeg-turbo, which reads and writes JPEG images, in `\DEV`, with its programs, such as `CJPEG.EXE` and `DJPEG.EXE`.
 SQLite's library::

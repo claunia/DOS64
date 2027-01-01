@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -415,7 +415,7 @@ want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     built+=('B\\AV > AUX')
 want libheif && host+=('CD C:\\HEIF' 'C:\\TESTS\\HEIFCHEK >& AUX' 'C:\\TESTS\\HEIFSUIT --colour-mode none >& AUX'
     'ECHO heif tests two > AUX' 'C:\\TESTS\\HEIFSUI2 --colour-mode none >& AUX' 'CD C:\\BZ') &&
-    clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
+    clang+=('CALL CLANG++ -o HF.EXE HEIFCHECK.CPP -lheif -lde265 -lkvazaar -ldav1d -laom -ljpeg -lsharpyuv -lz >& AUX' 'CD C:\\HEIF'
         'C:\\BZ\\HF > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\HF > AUX' 'CD C:\\BZ')
 want libsqlite && host+=('C:\TESTS\SQLITETEST >& AUX'

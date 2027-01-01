@@ -20,8 +20,7 @@
 # second, HEIFSUI2.EXE, for the files that cannot be in the first, as each is a program of its own upstream. Their data
 # is in C:\HEIF.
 #
-# Left out are those of the JPEG 2000 encoders, which upstream does not build without them either, and region.cc, which
-# needs an AV1 encoder and, without one, fails the same in a build for the host.
+# Left out are those of the JPEG 2000 encoders, which upstream does not build without them either.
 
 cmake_minimum_required(VERSION 3.25)
 project(heifsuite LANGUAGES CXX)
@@ -38,7 +37,7 @@ set(second "")
 
 foreach(line IN LISTS lines)
     string(REGEX REPLACE "^ *add_libheif_test\\(([A-Za-z0-9_]+)\\).*" "\\1" name "${line}")
-    if(name MATCHES "^(encode_htj2k|encode_jpeg2000|region)$")
+    if(name MATCHES "^(encode_htj2k|encode_jpeg2000)$")
         continue()
     endif()
 

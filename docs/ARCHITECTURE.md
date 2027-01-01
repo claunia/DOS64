@@ -16052,3 +16052,11 @@ one of which reads its options with libargparse, which libavif's build downloads
 in the package `LIBAVIF`, with dav1d and libaom, libsharpyuv, and libjpeg-turbo, libpng and libxml2 for its programs,
 `AVIFENC.EXE`, `AVIFDEC.EXE` and `AVIFGAINMAPUTIL.EXE`. libargparse is a submodule at the commit libavif pins. The
 patch adds a CMake package, which upstream installs only for shared libraries.
+
+### D565: libheif writes HEIC, and reads and writes AVIF
+
+**Context:** libheif was built with libde265 only (D558), so it wrote no HEIC images and read no AVIF ones.
+
+**Decision:** The SDK's libheif also has kvazaar's HEVC encoder, dav1d's AV1 decoder and libaom's AV1 encoder and
+decoder, all built in, and its package depends on theirs. It links libaom by its library's name, as its CMake package
+records what a program needs.

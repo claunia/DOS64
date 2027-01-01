@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
-# Copyright (c) 2026 Natalia Portillo.
+# Copyright (c) 2026-2027 Natalia Portillo.
 #
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
@@ -378,8 +378,8 @@ dos64_add_sdk_library(LIBKVAZAAR "${CMAKE_CURRENT_SOURCE_DIR}/kvazaar"
                       CMAKE_ARGS "-DKVAZAAR_SOURCE=${DESTINATION}"
                       DOCS ${docs_libkvazaar})
 
-# libheif, for HEIF images: HEIC, decoded by libde265, JPEG ones by libjpeg-turbo, and uncompressed ones, with
-# libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
+# libheif, for HEIF images: HEIC, decoded by libde265 and encoded by kvazaar, AVIF, decoded by dav1d and encoded by
+# libaom, JPEG ones by libjpeg-turbo, and uncompressed ones, with libsharpyuv for its colour conversion. DOS64 loads no libraries at run time, so its codecs are built in.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libheif")
 set(DIRECTORIES CMakeLists.txt cmake libheif libheif.pc.in gnome)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libheif/patches")
@@ -396,8 +396,11 @@ set(heif_options -DENABLE_PLUGIN_LOADING=OFF -DWITH_LIBDE265=ON -DWITH_LIBDE265_
 list(APPEND heif_options -DLIBDE265_LIBRARY=de265 -DJPEG_LIBRARY=jpeg -DLIBSHARPYUV_LIBRARY=sharpyuv
      "-DLIBSHARPYUV_INCLUDE_DIR=${DOS64_SYSROOT}/include/webp")
 
-foreach(option X265 X264 KVAZAAR UVG266 VVDEC VVENC OpenH264_DECODER DAV1D AOM_DECODER
-               AOM_ENCODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER FFMPEG_DECODER OPENJPH_ENCODER
+list(APPEND heif_options -DWITH_KVAZAAR=ON -DWITH_KVAZAAR_PLUGIN=OFF -DWITH_DAV1D=ON -DWITH_DAV1D_PLUGIN=OFF
+     -DWITH_AOM_DECODER=ON -DWITH_AOM_DECODER_PLUGIN=OFF -DWITH_AOM_ENCODER=ON -DWITH_AOM_ENCODER_PLUGIN=OFF
+     -DKVAZAAR_LIBRARY=kvazaar -DDAV1D_LIBRARY=dav1d -DAOM_LIBRARY=aom -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON)
+
+foreach(option X265 X264 UVG266 VVDEC VVENC OpenH264_DECODER SvtEnc RAV1E OpenJPEG_ENCODER OpenJPEG_DECODER FFMPEG_DECODER OPENJPH_ENCODER
                EXAMPLES GDK_PIXBUF)
     list(APPEND heif_options -DWITH_${option}=OFF)
 endforeach()
@@ -408,7 +411,7 @@ list(TRANSFORM docs_libheif PREPEND "${PROJECT_SOURCE_DIR}/third_party/libheif/"
 
 dos64_add_sdk_library(LIBHEIF "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
-                      LIBRARIES LIBDE265 LIBJPEG LIBWEBP
+                      LIBRARIES LIBDE265 LIBJPEG LIBWEBP LIBDAV1D LIBAOM LIBKVAZAAR
                       CMAKE_ARGS ${heif_options}
                       DOCS ${docs_libheif})
 

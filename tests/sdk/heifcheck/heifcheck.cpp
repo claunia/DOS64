@@ -19,8 +19,8 @@
 /**
  * @file heifcheck.cpp
  * @brief Checks the SDK's libheif: decodes example.heic, in the current directory, into HEIF.YUV, which the host
- * compares with what a build of the same release for it writes; writes images as JPEG and uncompressed in HEIF files
- * and reads them back; and refuses what is not HEIF. Prints "heifcheck: ok".
+ * compares with what a build of the same release for it writes; writes images as JPEG, uncompressed, HEVC and AV1
+ * in HEIF files and reads them back; and refuses what is not HEIF. Prints "heifcheck: ok".
  */
 
 #include <cstdint>
@@ -139,6 +139,9 @@ int main()
     decode_heic();
     round_trip(heif_compression_JPEG, 4);
     round_trip(heif_compression_uncompressed, 0);
+    // HEIC, encoded by kvazaar, and AVIF, encoded by libaom.
+    round_trip(heif_compression_HEVC, 4);
+    round_trip(heif_compression_AV1, 4);
 
     heif_context *context = heif_context_alloc();
     const char    text[]  = "Not a HEIF file, nor anything like one.";
