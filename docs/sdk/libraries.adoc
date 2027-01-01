@@ -351,6 +351,21 @@ On DOS64:: It decodes AV1 video of 8, 10 and 12 bits with its SSE, AVX2 and AVX-
 processor. It decodes with one thread unless told otherwise, as a program's threads take turns on one processor. +
 `DAV1D.EXE` reads files of up to 2 GiB.
 
+=== libaom
+
+[horizontal.entry,labelwidth=18]
+Package:: LIBAOM
+Version:: 3.15.3
+Licence:: BSD 2-Clause, with the Alliance for Open Media's patent licence
+Headers:: `<aom/aom_encoder.h>`, `<aom/aomcx.h>`, `<aom/aom_decoder.h>` and `<aom/aomdx.h>`
+Linking:: `-laom`; in CMake, `find_package(AOM CONFIG REQUIRED)` and its `AOM::aom` target. pkg-config has it too.
+Programs:: `AOMENC.EXE` and `AOMDEC.EXE`, in `\DEV\BIN`, encode AV1 video from Y4M and raw files, and decode it, to
+and from IVF, WebM and OBU files.
+Manual:: https://aomedia.googlesource.com/aom
+On DOS64:: It encodes and decodes AV1 video of 8, 10 and 12 bits with its SSE and AVX2 code, which it chooses by the
+processor. A program's threads take turns on one processor, so more of them do not make it faster. +
+`AOMENC.EXE` and `AOMDEC.EXE` read and write files of up to 2 GiB.
+
 === libde265
 
 [horizontal.entry,labelwidth=18]

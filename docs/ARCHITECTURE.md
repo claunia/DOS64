@@ -16021,3 +16021,14 @@ What such a system keeps in `/usr/share` goes in `\APPS\SHARE\<NAME>` for a prog
 library. License texts stay where packages put them, `\DOS64\LICENSES\<NAME>`. This applies to what was ported before
 too: each of the SDK's optional libraries lists its documentation, which its package has. None of them has files for
 `\DEV\SHARE` yet; SQLite's amalgamation comes with no documentation.
+
+### D562: libaom is in the SDK, built by its own CMake project
+
+**Context:** libaom is the Alliance for Open Media's AV1 encoder and decoder, which libavif and libheif use to write
+AV1 images. Its CMake build writes its run-time dispatch with Perl, and assembles with NASM.
+
+**Decision:** The SDK builds libaom 3.15.3 with upstream's CMake project, on a copy of the release with DOS64's patch,
+in the package `LIBAOM`, with its programs `AOMENC.EXE` and `AOMDEC.EXE`. The patch has it assembled and called as on
+Windows, gives it ISO C's threads, and takes the POSIX threads and the programs out of its CMake package.
+
+**Consequences:** Building the SDK needs Perl on the host. The programs read and write files of up to 2 GiB.

@@ -1,0 +1,498 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its LICENSE.
+
+libaom on DOS64: it is assembled and called as on Windows, its threads are ISO C's, and its programs take their clock
+from ISO C, and from DOS64 whether they write to the console. <memory.h> and <sys/types.h> are not there, and files are
+sought with fseek(), of up to 2 GiB. Its CMake package does not ask for POSIX threads, nor names the programs, whose
+file names DOS64 writes in upper case.
+
+--- a/aom_dsp/flow_estimation/corner_detect.c
++++ b/aom_dsp/flow_estimation/corner_detect.c
+@@ -11,7 +11,7 @@
+ 
+ #include <stdlib.h>
+ #include <stdio.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <assert.h>
+ 
+--- a/aom_dsp/flow_estimation/corner_detect.h
++++ b/aom_dsp/flow_estimation/corner_detect.h
+@@ -15,7 +15,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
+-#include <memory.h>
++#include <string.h>
+ 
+ #include "aom_dsp/pyramid.h"
+ #include "aom_util/aom_pthread.h"
+--- a/aom_dsp/flow_estimation/corner_match.c
++++ b/aom_dsp/flow_estimation/corner_match.c
+@@ -10,7 +10,7 @@
+  */
+ 
+ #include <stdlib.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ 
+ #include "config/aom_dsp_rtcd.h"
+--- a/aom_dsp/flow_estimation/corner_match.h
++++ b/aom_dsp/flow_estimation/corner_match.h
+@@ -15,7 +15,7 @@
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+-#include <memory.h>
++#include <string.h>
+ 
+ #include "aom_dsp/flow_estimation/corner_detect.h"
+ #include "aom_dsp/flow_estimation/flow_estimation.h"
+--- a/aom_dsp/flow_estimation/ransac.c
++++ b/aom_dsp/flow_estimation/ransac.c
+@@ -9,7 +9,7 @@
+  * PATENTS file, you can obtain it at www.aomedia.org/license/patent.
+  */
+ 
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <time.h>
+ #include <stdio.h>
+--- a/aom_dsp/flow_estimation/ransac.h
++++ b/aom_dsp/flow_estimation/ransac.h
+@@ -15,7 +15,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <math.h>
+-#include <memory.h>
++#include <string.h>
+ #include <stdbool.h>
+ 
+ #include "aom_dsp/flow_estimation/flow_estimation.h"
+--- a/aom_dsp/flow_estimation/x86/corner_match_sse4.c
++++ b/aom_dsp/flow_estimation/x86/corner_match_sse4.c
+@@ -10,7 +10,7 @@
+  */
+ 
+ #include <stdlib.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <assert.h>
+ 
+--- a/aom_ports/aom_once.h
++++ b/aom_ports/aom_once.h
+@@ -60,6 +60,13 @@
+   InitOnceComplete(&aom_init_once, 0, NULL);
+ }
+ 
++#elif CONFIG_MULTITHREAD && defined(__DOS64__)
++#include <threads.h>
++static void aom_once(void (*func)(void)) {
++  static once_flag lock = ONCE_FLAG_INIT;
++  call_once(&lock, func);
++}
++
+ #elif CONFIG_MULTITHREAD && HAVE_PTHREAD_H
+ #include <pthread.h>
+ static void aom_once(void (*func)(void)) {
+--- a/aom_ports/aom_timer.h
++++ b/aom_ports/aom_timer.h
+@@ -28,6 +28,8 @@
+ #undef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
++#elif defined(__DOS64__)
++#include <time.h>
+ #else
+ /*
+  * POSIX specific includes
+@@ -51,6 +53,8 @@
+ struct aom_usec_timer {
+ #if defined(_WIN32)
+   LARGE_INTEGER begin, end;
++#elif defined(__DOS64__)
++  struct timespec begin, end;
+ #else
+   struct timeval begin, end;
+ #endif
+@@ -59,6 +63,8 @@
+ static inline void aom_usec_timer_start(struct aom_usec_timer *t) {
+ #if defined(_WIN32)
+   QueryPerformanceCounter(&t->begin);
++#elif defined(__DOS64__)
++  timespec_get(&t->begin, TIME_UTC);
+ #else
+   gettimeofday(&t->begin, NULL);
+ #endif
+@@ -67,6 +73,8 @@
+ static inline void aom_usec_timer_mark(struct aom_usec_timer *t) {
+ #if defined(_WIN32)
+   QueryPerformanceCounter(&t->end);
++#elif defined(__DOS64__)
++  timespec_get(&t->end, TIME_UTC);
+ #else
+   gettimeofday(&t->end, NULL);
+ #endif
+@@ -80,6 +88,9 @@
+ 
+   QueryPerformanceFrequency(&freq);
+   return diff.QuadPart * 1000000 / freq.QuadPart;
++#elif defined(__DOS64__)
++  return (int64_t)(t->end.tv_sec - t->begin.tv_sec) * 1000000 +
++         (t->end.tv_nsec - t->begin.tv_nsec) / 1000;
+ #else
+   struct timeval diff;
+ 
+--- a/aom_util/aom_pthread.h
++++ b/aom_util/aom_pthread.h
+@@ -164,6 +164,116 @@
+   const int ok = SleepConditionVariableSRW(condition, mutex, INFINITE, 0);
+   return !ok;
+ }
++#elif defined(__DOS64__)
++
++// DOS64's threads are those of ISO C. A new one has a stack of 1 MiB.
++#include <stddef.h>
++#include <stdlib.h>
++#include <threads.h>
++
++typedef thrd_t pthread_t;
++typedef mtx_t pthread_mutex_t;
++typedef cnd_t pthread_cond_t;
++typedef int pthread_attr_t;
++
++#define THREADFN void *
++#define THREAD_EXIT_SUCCESS NULL
++
++struct aom_thread_start {
++  void *(*func)(void *);
++  void *arg;
++};
++
++static inline int aom_thread_run(void *data) {
++  const struct aom_thread_start start = *(struct aom_thread_start *)data;
++  free(data);
++  start.func(start.arg);
++  return 0;
++}
++
++static inline int pthread_attr_init(pthread_attr_t *attr) {
++  (void)attr;
++  return 0;
++}
++
++static inline int pthread_attr_destroy(pthread_attr_t *attr) {
++  (void)attr;
++  return 0;
++}
++
++static inline int pthread_attr_getstacksize(const pthread_attr_t *attr,
++                                            size_t *stacksize) {
++  (void)attr;
++  *stacksize = 1024 * 1024;
++  return 0;
++}
++
++static inline int pthread_attr_setstacksize(pthread_attr_t *attr,
++                                            size_t stacksize) {
++  (void)attr;
++  (void)stacksize;
++  return 0;
++}
++
++static inline int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
++                                 void *(*func)(void *), void *arg) {
++  (void)attr;
++  struct aom_thread_start *start =
++      (struct aom_thread_start *)malloc(sizeof(*start));
++  if (!start) return 1;
++  start->func = func;
++  start->arg = arg;
++  if (thrd_create(thread, aom_thread_run, start) == thrd_success) return 0;
++  free(start);
++  return 1;
++}
++
++static inline int pthread_join(pthread_t thread, void **value_ptr) {
++  (void)value_ptr;
++  return thrd_join(thread, NULL) != thrd_success;
++}
++
++static inline int pthread_mutex_init(pthread_mutex_t *mutex, void *attr) {
++  (void)attr;
++  return mtx_init(mutex, mtx_plain) != thrd_success;
++}
++
++static inline int pthread_mutex_destroy(pthread_mutex_t *mutex) {
++  mtx_destroy(mutex);
++  return 0;
++}
++
++static inline int pthread_mutex_lock(pthread_mutex_t *mutex) {
++  return mtx_lock(mutex) != thrd_success;
++}
++
++static inline int pthread_mutex_unlock(pthread_mutex_t *mutex) {
++  return mtx_unlock(mutex) != thrd_success;
++}
++
++static inline int pthread_cond_init(pthread_cond_t *cond, void *attr) {
++  (void)attr;
++  return cnd_init(cond) != thrd_success;
++}
++
++static inline int pthread_cond_destroy(pthread_cond_t *cond) {
++  cnd_destroy(cond);
++  return 0;
++}
++
++static inline int pthread_cond_wait(pthread_cond_t *cond,
++                                    pthread_mutex_t *mutex) {
++  return cnd_wait(cond, mutex) != thrd_success;
++}
++
++static inline int pthread_cond_signal(pthread_cond_t *cond) {
++  return cnd_signal(cond) != thrd_success;
++}
++
++static inline int pthread_cond_broadcast(pthread_cond_t *cond) {
++  return cnd_broadcast(cond) != thrd_success;
++}
++
+ #else                 // _WIN32
+ #include <pthread.h>  // NOLINT
+ #define THREADFN void *
+--- a/apps/aomdec.c
++++ b/apps/aomdec.c
+@@ -18,6 +18,10 @@
+ 
+ #include "config/aom_config.h"
+ 
++#ifdef __DOS64__
++#include <dos64.h>
++#endif
++
+ #if CONFIG_OS_SUPPORT
+ #if HAVE_UNISTD_H
+ #include <unistd.h>  // NOLINT
+@@ -615,7 +619,12 @@
+   }
+ #if CONFIG_OS_SUPPORT
+   /* Make sure we don't dump to the terminal, unless forced to with -o - */
+-  if (!outfile_pattern && isatty(STDOUT_FILENO) && !do_md5 && !noblit) {
++#ifdef __DOS64__
++  const int to_terminal = dos64_is_console(1);
++#else
++  const int to_terminal = isatty(STDOUT_FILENO);
++#endif
++  if (!outfile_pattern && to_terminal && !do_md5 && !noblit) {
+     fprintf(stderr,
+             "Not dumping raw video to your terminal. Use '-o -' to "
+             "override.\n");
+--- a/av1/common/warped_motion.c
++++ b/av1/common/warped_motion.c
+@@ -11,7 +11,7 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <assert.h>
+ 
+--- a/av1/common/warped_motion.h
++++ b/av1/common/warped_motion.h
+@@ -14,7 +14,7 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <assert.h>
+ 
+--- a/av1/encoder/global_motion.c
++++ b/av1/encoder/global_motion.c
+@@ -12,7 +12,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
+-#include <memory.h>
++#include <string.h>
+ #include <math.h>
+ #include <assert.h>
+ 
+--- a/cmake/aom_configure.cmake
++++ b/cmake/aom_configure.cmake
+@@ -236,7 +236,7 @@
+   require_compiler_flag("-pg" YES)
+ endif()
+ 
+-if(AOM_TARGET_SYSTEM MATCHES "Darwin\|Linux\|Windows\|Android")
++if(AOM_TARGET_SYSTEM MATCHES "Darwin\|Linux\|Windows\|Android\|DOS64")
+   set(CONFIG_OS_SUPPORT 1)
+ endif()
+ 
+--- a/cmake/aom_install.cmake
++++ b/cmake/aom_install.cmake
+@@ -118,6 +118,12 @@
+             DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/aom")
+     install(FILES "${AOM_PKG_CONFIG_FILE}"
+             DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
++    if("${AOM_TARGET_SYSTEM}" STREQUAL "DOS64")
++      install(TARGETS ${AOM_INSTALL_BINS}
++              RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
++      set(AOM_INSTALL_BINS "")
++    endif()
++
+     install(TARGETS ${AOM_INSTALL_LIBS};${AOM_INSTALL_BINS}
+             EXPORT "${AOM_TARGETS_EXPORT_NAME}"
+             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+--- a/cmake/aom_optimization.cmake
++++ b/cmake/aom_optimization.cmake
+@@ -122,7 +122,8 @@
+       set(objformat "macho64")
+     elseif("${AOM_TARGET_SYSTEM}" STREQUAL "MSYS"
+            OR "${AOM_TARGET_SYSTEM}" STREQUAL "CYGWIN"
+-           OR "${AOM_TARGET_SYSTEM}" STREQUAL "Windows")
++           OR "${AOM_TARGET_SYSTEM}" STREQUAL "Windows"
++           OR "${AOM_TARGET_SYSTEM}" STREQUAL "DOS64")
+       set(objformat "win64")
+     else()
+       set(objformat "elf64")
+@@ -263,7 +264,8 @@
+           FATAL_ERROR "Unsupported nasm: macho64 object format not supported.")
+       endif()
+     elseif("${AOM_TARGET_SYSTEM}" STREQUAL "MSYS"
+-           OR "${AOM_TARGET_SYSTEM}" STREQUAL "Windows")
++           OR "${AOM_TARGET_SYSTEM}" STREQUAL "Windows"
++           OR "${AOM_TARGET_SYSTEM}" STREQUAL "DOS64")
+       if(NOT "${nasm_helptext}" MATCHES "win64")
+         message(
+           FATAL_ERROR "Unsupported nasm: win64 object format not supported.")
+--- a/cmake/config.cmake.in
++++ b/cmake/config.cmake.in
+@@ -1,7 +1,7 @@
+ set(@PROJECT_NAME@_VERSION @PROJECT_VERSION@)
+ @PACKAGE_INIT@
+ 
+-if(@CONFIG_MULTITHREAD@)
++if(@CONFIG_MULTITHREAD@ AND NOT "@AOM_TARGET_SYSTEM@" STREQUAL "DOS64")
+   include(CMakeFindDependencyMacro)
+   find_dependency(Threads REQUIRED)
+ endif()
+--- a/common/tools_common.c
++++ b/common/tools_common.c
+@@ -29,6 +29,8 @@
+ #if defined(_WIN32)
+ #include <io.h>
+ #include <fcntl.h>
++#elif defined(__DOS64__)
++#include <dos64/stdio.h>
+ #endif
+ 
+ #define LOG_ERROR(label)               \
+@@ -46,6 +48,8 @@
+   (void)stream;
+ #if defined(_WIN32)
+   _setmode(_fileno(stream), _O_BINARY);
++#elif defined(__DOS64__)
++  dos64_set_binary(stream, 1);
+ #endif
+   return stream;
+ }
+--- a/common/tools_common.h
++++ b/common/tools_common.h
+@@ -36,6 +36,11 @@
+ #define fseeko fseeko64
+ #define ftello ftello64
+ typedef off64_t FileOffset;
++#elif defined(__DOS64__)
++/* DOS64's C library has fseek() and ftell() only, of files up to 2 GiB. */
++#define fseeko fseek
++#define ftello ftell
++typedef long FileOffset; /* NOLINT */
+ #elif CONFIG_OS_SUPPORT &&                                                  \
+     !(defined(__ANDROID__) && __ANDROID_API__ < 24 && !defined(__LP64__) && \
+       defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS == 64)
+@@ -57,7 +62,7 @@
+ #include <io.h> /* NOLINT */
+ #define isatty _isatty
+ #define fileno _fileno
+-#else
++#elif !defined(__DOS64__)
+ #include <unistd.h> /* NOLINT */
+ #endif              /* _MSC_VER */
+ #endif              /* CONFIG_OS_SUPPORT */
+--- a/third_party/libwebm/mkvmuxer/mkvmuxerutil.cc
++++ b/third_party/libwebm/mkvmuxer/mkvmuxerutil.cc
+@@ -630,6 +630,9 @@
+       close(fd);
+     }
+     const int32 nn = temp_num;
++#elif defined(__DOS64__)
++    (void)seed;
++    const int32 nn = rand();
+ #else
+     const int32 nn = rand_r(seed);
+ #endif
+--- a/third_party/libwebm/mkvmuxer/mkvwriter.cc
++++ b/third_party/libwebm/mkvmuxer/mkvwriter.cc
+@@ -8,7 +8,9 @@
+ 
+ #include "mkvmuxer/mkvwriter.h"
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ 
+ #ifdef _MSC_VER
+ #include <share.h>  // for _SH_DENYWR
+@@ -80,7 +82,7 @@
+   return _fseeki64(file_, position, SEEK_SET);
+ #elif defined(_WIN32)
+   return fseeko64(file_, static_cast<off_t>(position), SEEK_SET);
+-#elif !(defined(__ANDROID__) && __ANDROID_API__ < 24 && !defined(__LP64__) && \
++#elif !defined(__DOS64__) && !(defined(__ANDROID__) && __ANDROID_API__ < 24 && !defined(__LP64__) && \
+         defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS == 64)
+   // POSIX.1 has fseeko and ftello. fseeko and ftello are not available before
+   // Android API level 24. See
+--- a/third_party/libwebm/mkvparser/mkvreader.cc
++++ b/third_party/libwebm/mkvparser/mkvreader.cc
+@@ -7,7 +7,9 @@
+ // be found in the AUTHORS file in the root of the source tree.
+ #include "mkvparser/mkvreader.h"
+ 
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ 
+ #include <cassert>
+ 
+@@ -120,7 +122,7 @@
+     return -1;  // error
+ #elif defined(_WIN32)
+   fseeko64(m_file, static_cast<off_t>(offset), SEEK_SET);
+-#elif !(defined(__ANDROID__) && __ANDROID_API__ < 24 && !defined(__LP64__) && \
++#elif !defined(__DOS64__) && !(defined(__ANDROID__) && __ANDROID_API__ < 24 && !defined(__LP64__) && \
+         defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS == 64)
+   // POSIX.1 has fseeko and ftello. fseeko and ftello are not available before
+   // Android API level 24. See
+--- a/third_party/libyuv/include/libyuv/basic_types.h
++++ b/third_party/libyuv/include/libyuv/basic_types.h
+@@ -17,7 +17,9 @@
+ #define INT_TYPES_DEFINED
+ 
+ #if defined(_MSC_VER) && (_MSC_VER < 1600)
++#ifndef __DOS64__
+ #include <sys/types.h>  // for uintptr_t on x86
++#endif
+ typedef unsigned __int64 uint64_t;
+ typedef __int64 int64_t;
+ typedef unsigned int uint32_t;

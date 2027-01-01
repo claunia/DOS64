@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBWEBP, LIBJPEG, LIBDAV1D, LIBAOM, LIBDE265, LIBHEIF, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -54,7 +54,7 @@ vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
     pdcurses libpng giflib libwebp libjpeg
-    libdav1d libde265 libheif libsqlite libxml2 minizip)
+    libdav1d libaom libde265 libheif libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -117,7 +117,7 @@ if want libwebp; then
 fi
 
 # AV1 streams of the host's ffmpeg, of 8 and 10 bits, and the MD5 sums of what its dav1d decodes them to.
-if want libdav1d; then
+if want libdav1d || want libaom; then
     mmd -i "$boot@@1M" ::/AV1
     av1_sums=()
 
@@ -131,6 +131,14 @@ if want libdav1d; then
         mcopy -o -Q -i "$boot@@1M" "$state/$name-s$bits.ivf" "::/AV1/S$bits.IVF" || exit 1
         rm -f "$state/$name-s$bits.ivf"
     done
+fi
+
+# What AOMENC.EXE encodes.
+if want libaom; then
+    ffmpeg -v error -y -f lavfi -i testsrc2=size=176x144:rate=25 -frames:v 10 -pix_fmt yuv420p \
+        "$state/$name-e.y4m" || exit 1
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-e.y4m" ::/AV1/E.Y4M || exit 1
+    rm -f "$state/$name-e.y4m"
 fi
 
 # The samples and test data of libde265 and libheif.
@@ -210,6 +218,8 @@ want libwebp && cmake+=('find_package(WebP CONFIG REQUIRED)' 'add_executable(wp 
     'target_link_libraries(wp WebP::libwebpmux WebP::webpdemux WebP::webp WebP::sharpyuv)')
 want libdav1d && cmake+=('find_package(dav1d CONFIG REQUIRED)' 'add_executable(dv dav1dcheck.c)'
     'target_link_libraries(dv dav1d::dav1d)')
+want libaom && cmake+=('find_package(AOM CONFIG REQUIRED)' 'add_executable(ao aomcheck.c)'
+    'target_link_libraries(ao AOM::aom)')
 want libde265 && cmake+=('find_package(libde265 CONFIG REQUIRED)' 'add_executable(de de265check.cpp)'
     'target_link_libraries(de de265)')
 want libheif && cmake+=('find_package(libheif CONFIG REQUIRED)' 'add_executable(hf heifcheck.cpp)'
@@ -353,6 +363,16 @@ want libdav1d && host+=('CD C:\\AV1' 'C:\\TESTS\\DAV1DCHK >& AUX'
     'C:\\DEV\\BIN\\DAV1D -q --cpumask 0 -i S10.IVF -o C10.MD5 >& AUX' 'CD C:\\BZ') &&
     clang+=('CLANG -o DV.EXE DAV1DCHECK.C -ldav1d >& AUX' 'CD C:\\AV1' 'C:\\BZ\\DV > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\AV1' 'C:\\BZ\\B\\DV > AUX' 'CD C:\\BZ')
+want libaom && host+=('CD C:\\AV1' 'C:\\TESTS\\AOMCHECK >& AUX'
+    'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 --threads=4 -o OUT S8.IVF > A8.MD5'
+    'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT S10.IVF > A10.MD5'
+    'C:\\DEV\\BIN\\AOMDEC --rawvideo -o - S8.IVF > R8.YUV'
+    'C:\\DEV\\BIN\\AOMENC --cpu-used=8 --threads=4 -o E.IVF E.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AOMENC --cpu-used=8 --threads=4 -o F.IVF - < E.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT E.IVF > E.MD5'
+    'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT F.IVF > F.MD5' 'CD C:\\BZ') &&
+    clang+=('CLANG -o AO.EXE AOMCHECK.C -laom -lm >& AUX' 'CD C:\\AV1' 'C:\\BZ\\AO > AUX' 'CD C:\\BZ') &&
+    built+=('CD C:\\AV1' 'C:\\BZ\\B\\AO > AUX' 'CD C:\\BZ')
 want libde265 && host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o DE.EXE DE265CHECK.CPP -lde265 >& AUX' 'CD C:\\HEIF' 'C:\\BZ\\DE > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\DE > AUX' 'CD C:\\BZ')
@@ -448,6 +468,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/aomcheck/aomcheck.c" ::/BZ/aomcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/de265check/de265check.cpp" ::/BZ/de265check.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/heifcheck/heifcheck.cpp" ::/BZ/heifcheck.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
@@ -593,6 +614,7 @@ same_md5() # <what> <file of \AV1> <MD5 sum>
 }
 
 want libdav1d && check "and dav1d's" LIB-HOST LIB-LIST '^dav1dcheck: ok'
+want libaom && check "and libaom's" LIB-HOST LIB-LIST '^aomcheck: ok'
 want libde265 && check "and libde265's" LIB-HOST LIB-LIST '^de265check: ok'
 want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
 want libheif && check "and libheif's" LIB-HOST LIB-LIST '^heifcheck: ok'
@@ -668,6 +690,7 @@ want libpng && check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
 want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
 want libwebp && check "and libwebp's" LIB-LIST LIB-CLANG '^ *LIBWEBP '
 want libdav1d && check "and dav1d's" LIB-LIST LIB-CLANG '^ *LIBDAV1D '
+want libaom && check "and libaom's" LIB-LIST LIB-CLANG '^ *LIBAOM '
 want libde265 && check "and libde265's" LIB-LIST LIB-CLANG '^ *LIBDE265 '
 want libheif && check "and libheif's" LIB-LIST LIB-CLANG '^ *LIBHEIF '
 want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
@@ -695,6 +718,7 @@ want libpng && check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
 want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CLANG LIB-CMAKE '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CLANG LIB-CMAKE '^dav1dcheck: ok'
+want libaom && check "and libaom" LIB-CLANG LIB-CMAKE '^aomcheck: ok'
 want libde265 && check "and libde265" LIB-CLANG LIB-CMAKE '^de265check: ok'
 want libheif && check "and libheif" LIB-CLANG LIB-CMAKE '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
@@ -718,6 +742,7 @@ want libpng && check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngch
 want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifcheck: ok'
 want libwebp && check "and libwebp" LIB-CMAKE LIB-TAR '^webpcheck: ok'
 want libdav1d && check "and dav1d" LIB-CMAKE LIB-TAR '^dav1dcheck: ok'
+want libaom && check "and libaom" LIB-CMAKE LIB-TAR '^aomcheck: ok'
 want libde265 && check "and libde265" LIB-CMAKE LIB-TAR '^de265check: ok'
 want libheif && check "and libheif" LIB-CMAKE LIB-TAR '^heifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
@@ -801,6 +826,22 @@ if want libdav1d; then
     same_md5 "and 10 bits without it" C10.MD5 "${av1_sums[1]}"
 fi
 
+if want libaom; then
+    same_md5 "AOMDEC.EXE decodes 8 bits as the host's dav1d does" A8.MD5 "${av1_sums[0]}"
+    same_md5 "and 10 bits" A10.MD5 "${av1_sums[1]}"
+    mcopy -n -Q -i "$boot@@1M" ::/AV1/R8.YUV "$state/$name-r8.yuv" 2>/dev/null
+    expect "and writes pictures to its redirected output as they are" \
+        [ "$(md5sum "$state/$name-r8.yuv" 2>/dev/null | cut -c1-32)" = "${av1_sums[0]}" ]
+    mcopy -n -Q -i "$boot@@1M" ::/AV1/E.IVF "$state/$name-e.ivf" 2>/dev/null
+    encoded="$(ffmpeg -v error -c:v libdav1d -i "$state/$name-e.ivf" -pix_fmt yuv420p -f md5 - 2>/dev/null |
+        sed 's/^MD5=//')"
+    same_md5 "what AOMENC.EXE encodes decodes the same on the host" E.MD5 "${encoded:-nothing}"
+    same_md5 "and so does what it encodes from its redirected input" F.MD5 "${encoded:-nothing}"
+    rm -f "$state/$name-r8.yuv" "$state/$name-e.ivf"
+fi
+
+want libaom && expect "and libaom" has with DEV/LIB/libaom.a
+want libaom && expect "and AOMENC.EXE" has with DEV/BIN/AOMENC.EXE
 want libdav1d && expect "and dav1d" has with DEV/LIB/libdav1d.a
 want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a

@@ -310,6 +310,37 @@ dos64_add_sdk_library(LIBDAV1D "${CMAKE_CURRENT_SOURCE_DIR}/dav1d"
                       DOCS ${docs_libdav1d})
 add_dependencies(sdk-library-libdav1d sdk-host-nasm)
 
+# libaom, the Alliance for Open Media's AV1 encoder and decoder, and its programs, AOMENC.EXE and AOMDEC.EXE, on a
+# copy of the release with DOS64's patch. Its run-time dispatch is written by the host's Perl.
+set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libaom")
+set(DIRECTORIES CMakeLists.txt CHANGELOG aom aom_dsp aom_mem aom_ports aom_scale aom_util apps av1 cmake common examples stats
+    test third_party)
+set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libaom/patches")
+set(DESTINATION "${DOS64_SDK_DIR}/libraries/libaom/source")
+file(GLOB aom_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${aom_patches})
+include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+
+set(docs_libaom
+    README.md CHANGELOG AUTHORS doc/AlgorithmDescription.md doc/img doc/dev_guide)
+list(TRANSFORM docs_libaom PREPEND "${PROJECT_SOURCE_DIR}/third_party/libaom/")
+
+set(aom_options "-DDOS64_SDK_NASM=${host_nasm}" "-DCMAKE_ASM_NASM_COMPILER=${host_nasm}")
+
+foreach(option DOCS TESTS TESTDATA EXAMPLES TOOLS)
+    list(APPEND aom_options -DENABLE_${option}=0)
+endforeach()
+
+set(aom_licenses LICENSE PATENTS third_party/fastfeat/LICENSE third_party/libwebm/LICENSE.TXT
+    third_party/libwebm/PATENTS.TXT third_party/libyuv/LICENSE third_party/vector/LICENSE third_party/x86inc/LICENSE)
+list(TRANSFORM aom_licenses PREPEND "${PROJECT_SOURCE_DIR}/third_party/libaom/")
+
+dos64_add_sdk_library(LIBAOM "${DESTINATION}"
+                      LICENSES ${aom_licenses}
+                      CMAKE_ARGS ${aom_options}
+                      DOCS ${docs_libaom})
+add_dependencies(sdk-library-libaom sdk-host-nasm)
+
 # libde265, which decodes HEVC, on a copy of the release with DOS64's patch.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libde265")
 set(DIRECTORIES CMakeLists.txt cmake libde265 extra libde265.pc.in)

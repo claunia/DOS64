@@ -188,7 +188,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
         {"DOS64", "DEMOS", "SDK", "TESTS", "LIBBZ2", "ZLIB-NG", "LIBLZMA", "LIBLZ4", "LIBLZO", "BROTLI",
          "LIBARCHIVE", "PCRE2", "EXPAT", "LIBXML2", "CJSON", "INIH", "PDCURSES", "LIBPNG", "GIFLIB", "LIBWEBP",
          "LIBJPEG", "LIBSQLITE", "SQLITE", "MINIZIP",
-         "LIBDE265", "LIBHEIF", "LIBDAV1D"})
+         "LIBDE265", "LIBHEIF", "LIBDAV1D", "LIBAOM"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

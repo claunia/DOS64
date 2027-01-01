@@ -114,6 +114,11 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |dav1d, another of the SDK's libraries, for programs that decode AV1 video, and `DAV1D.EXE`.
 
+|LIBAOM
+|`\DEV`
+|libaom, another of the SDK's libraries, for programs that encode and decode AV1 video, `AOMENC.EXE` and
+`AOMDEC.EXE`.
+
 |LIBDE265
 |`\DEV`
 |libde265, another of the SDK's libraries, for programs that decode HEVC video.

@@ -236,6 +236,10 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/dav1dcheck/DAV1DCHK.EXE" DESTINATION TESTS/DAV1DCHK.EXE
                      DEPENDS sdk-program-dav1dcheck)
 
+    dos64_add_sdk_program(aomcheck "${PROJECT_SOURCE_DIR}/tests/sdk/aomcheck" AOMCHECK.EXE LIBRARIES LIBAOM)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/aomcheck/AOMCHECK.EXE" DESTINATION TESTS/AOMCHECK.EXE
+                     DEPENDS sdk-program-aomcheck)
+
     dos64_add_sdk_program(de265check "${PROJECT_SOURCE_DIR}/tests/sdk/de265check" DE265CHK.EXE LIBRARIES LIBDE265)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/de265check/DE265CHK.EXE" DESTINATION TESTS/DE265CHK.EXE
                      DEPENDS sdk-program-de265check)
