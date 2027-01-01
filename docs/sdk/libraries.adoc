@@ -155,9 +155,12 @@ this one.
 [horizontal.entry,labelwidth=18]
 Package:: LIBLZ4
 Version:: 1.12.0
-Licence:: BSD-2-Clause
+Licence:: BSD-2-Clause; the program `LZ4.EXE` is under the GPL, version 2 or later
 Headers:: `<lz4.h>`, `<lz4hc.h>`, `<lz4frame.h>` and `<lz4file.h>`.
 Linking:: `-llz4`; in CMake, `find_package(lz4)` and its `lz4::lz4` target, or pkg-config's `liblz4`.
+Programs:: `LZ4.EXE`, in `\DEV\BIN`, also as `UNLZ4.EXE`, which expands, and `LZ4CAT.EXE`, which expands to standard
+output. It is built without threads, and `-r` takes every file of a directory and of those below it. Its manual page is
+in `\DEV\DOCS\LIBLZ4`.
 Manual:: The headers' comments, and https://github.com/lz4/lz4/tree/dev/doc for the formats.
 On DOS64:: The whole library is there. It is built without worker threads, so that `nbWorkers` in a frame's preferences
 is ignored and the frame is compressed by the thread that asks. The functions of `<lz4file.h>` work on ISO C streams,

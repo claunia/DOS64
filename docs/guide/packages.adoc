@@ -65,7 +65,8 @@ and `MINIDEFLATE.EXE`.
 
 |LIBLZ4
 |`\DEV`
-|LZ4's library, another of the SDK's, for programs that compress and expand very fast.
+|LZ4's library, another of the SDK's, for programs that compress and expand very fast, and its program, `LZ4.EXE`,
+also as `UNLZ4.EXE` and `LZ4CAT.EXE`.
 
 |LIBLZO
 |`\DEV`

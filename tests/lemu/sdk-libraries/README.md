@@ -32,7 +32,8 @@ What it expects:
    published ones, and damaged data is refused. The host's xz, when it is there, reads its files too. The XZ package's
    `XZ`, `UNXZ`, `XZCAT`, `LZMA`, `XZDEC`, `LZMADEC` and `LZMAINFO` compress, expand and list files and redirected data.
    `\TESTS\LZ4TEST` says `lz4test: ok`: liblz4's blocks, frames and files come back the same, a file is read out of
-   order, and damaged data is refused. The host's lz4, when it is there, reads its file too.
+   order, and damaged data is refused. The host's lz4, when it is there, reads its file too. `LZ4`, `UNLZ4` and `LZ4CAT`
+   compress and expand files, redirected data and a directory's files.
    `\TESTS\LZOTEST` says `lzotest: ok`: liblzo2's algorithms make the same data as LZO's own build does on Linux, it
    comes back the same, and data cut short is refused.
    `\TESTS\BRTEST` says `brtest: ok`: Brotli's data of every quality comes back the same, whole, in pieces, with a large

@@ -292,7 +292,7 @@ Another of the SDK's optional libraries, a faster zlib with an API of its own, i
 liblzma::
 XZ Utils' library, for `.xz` and `.lzma` data, in `\DEV`.
 liblz4::
-LZ4's library, which compresses and expands very fast, in `\DEV`.
+LZ4's library, which compresses and expands very fast, and its program, `LZ4`, in `\DEV`.
 liblzo2::
 LZO's library, for LZO data, in `\DEV`. Its licence is the GPL.
 Brotli::

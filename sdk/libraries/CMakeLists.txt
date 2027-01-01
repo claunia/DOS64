@@ -158,12 +158,13 @@ dos64_add_sdk_library(LIBLZMA "${CMAKE_CURRENT_SOURCE_DIR}/liblzma"
                       DOCS ${docs_liblzma})
 
 set(docs_liblz4
-    README.md NEWS doc)
+    README.md NEWS doc programs/lz4.1)
 list(TRANSFORM docs_liblz4 PREPEND "${PROJECT_SOURCE_DIR}/third_party/lz4/")
 
-# liblz4, LZ4's library.
+# liblz4, LZ4's library, and lz4, its program, which is GPL.
 dos64_add_sdk_library(LIBLZ4 "${CMAKE_CURRENT_SOURCE_DIR}/liblz4"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/lz4/lib/LICENSE"
+                               "${PROJECT_SOURCE_DIR}/third_party/lz4/programs/COPYING"
                       DOCS ${docs_liblz4})
 
 set(docs_liblzo

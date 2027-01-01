@@ -108,7 +108,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **Optional libraries:** each is in a package of its own on DOS64, which puts it in `\DEV` and needs the SDK, which
   needs none of them (D533); this archive has them all. libbz2 1.0.8, in `LIBBZ2`: link `bz2`. zlib-ng
   2.3.3, in `ZLIB-NG`, with its own API, beside zlib: link `z-ng`. liblzma 5.8.5, without
-  threads, in `LIBLZMA` (D537): link `lzma`. liblz4 1.12.0, without threads, in `LIBLZ4` (D538): link `lz4`.
+  threads, in `LIBLZMA` (D537): link `lzma`. liblz4 1.12.0, without threads, in `LIBLZ4` (D538): link `lz4`; its
+  program, `LZ4`, comes with it (D566).
   liblzo2 2.10, GPL, in `LIBLZO` (D539): link `lzo2`. Brotli 1.2.1, in `BROTLI` (D540): link
   `brotlienc brotlicommon` to compress, `brotlidec brotlicommon` to expand.
   libarchive 3.8.12, for archives of many formats, in `LIBARCHIVE`, which needs `LIBBZ2`, `LIBLZMA`, `LIBLZ4`

@@ -3734,7 +3734,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] `bzip2recover`, in `LIBBZ2`
   - [x] zlib-ng's `minigzip` and `minideflate`, in `ZLIB-NG`
   - [x] XZ Utils' `xz`, `xzdec`, `lzmadec` and `lzmainfo`, in a package of their own, `XZ`, in `\APPS\BIN`
-  - [ ] `lz4`, in `LIBLZ4`
+  - [x] `lz4`, in `LIBLZ4`
   - [ ] `brotli`, in `BROTLI`
   - [ ] `xmlwf`, in `EXPAT`
   - [ ] `xmllint` and `xmlcatalog`, in `LIBXML2`

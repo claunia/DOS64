@@ -69,7 +69,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   ZLIB-NG        zlib-ng, a faster zlib with an API of its own, another of
                  the SDK's libraries, and MINIGZIP and MINIDEFLATE, in \DEV.
   LIBLZMA        XZ Utils' library for the SDK, in \DEV.
-  LIBLZ4         LZ4's library for the SDK, in \DEV.
+  LIBLZ4         LZ4's library for the SDK and LZ4, in \DEV.
   LIBLZO         LZO's library for the SDK, in \DEV.
   BROTLI         Brotli's libraries for the SDK, in \DEV.
   LIBARCHIVE     libarchive, the SDK's library for archives of many formats,

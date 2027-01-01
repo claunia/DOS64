@@ -356,7 +356,16 @@ want liblzma && host+=('C:\TESTS\LZMATEST KEEP > AUX'
     'FC /B L.OUT X.BIN > NUL && ECHO lzmadec expands what lzma wrote > AUX'
     'C:\APPS\BIN\LZMAINFO X.lzma >& AUX' 'C:\APPS\BIN\XZ -l X?.BIN.xz Y.xz >& AUX') &&
     clang+=('CLANG -o LZ.EXE LZMATEST.C -llzma >& AUX' 'LZ > AUX') && built+=('B\LZ > AUX')
-want liblz4 && host+=('C:\TESTS\LZ4TEST KEEP > AUX') &&
+# liblz4's program, by its three names: a file, redirected data, wildcards and a directory's files.
+want liblz4 && host+=('C:\TESTS\LZ4TEST KEEP > AUX'
+    'COPY C:\TESTS\LZ4TEST.EXE F.BIN > NUL' 'C:\DEV\BIN\LZ4 -q F.BIN F.BIN.lz4'
+    'C:\DEV\BIN\UNLZ4 -q F.BIN.lz4 F.OUT' 'FC /B F.OUT F.BIN > NUL && ECHO unlz4 expands what lz4 wrote > AUX'
+    'C:\DEV\BIN\LZ4 -c < F.BIN > G.lz4' 'C:\DEV\BIN\LZ4CAT G.lz4 > G.OUT'
+    'FC /B G.OUT F.BIN > NUL && ECHO lz4 reads and writes redirected data > AUX'
+    'MD F' 'MD F\S' 'COPY F.BIN F\A.BIN > NUL' 'COPY F.BIN F\S\B.BIN > NUL' 'C:\DEV\BIN\LZ4 -q -r -m --rm F'
+    'IF NOT EXIST F\A.BIN IF EXIST F\S\B.BIN.lz4 ECHO lz4 takes a directory > AUX'
+    'C:\DEV\BIN\LZ4 -d -q -m F\*.lz4 F\S\*.lz4'
+    'FC /B F\S\B.BIN F.BIN > NUL && ECHO lz4 takes wildcards > AUX') &&
     clang+=('CLANG -o L4.EXE LZ4TEST.C -llz4 >& AUX' 'L4 KEEP > AUX') && built+=('B\L4 KEEP > AUX')
 want liblzo && host+=('C:\TESTS\LZOTEST > AUX') &&
     clang+=('CLANG -o LO.EXE LZOTEST.C -llzo2 >& AUX' 'LO > AUX') && built+=('B\LO > AUX')
@@ -580,6 +589,10 @@ want liblzma && check "LZMA and LZMADEC.EXE" LIB-HOST LIB-LIST '^lzmadec expands
 want liblzma && check "LZMAINFO.EXE" LIB-HOST LIB-LIST 'Uncompressed size:'
 want liblzma && check "XZ lists files its wildcards name" LIB-HOST LIB-LIST '^ *[0-9]+ +[0-9]+ .*totals|Y\.xz'
 want liblz4 && check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
+want liblz4 && check "UNLZ4.EXE expands what LZ4.EXE wrote" LIB-HOST LIB-LIST '^unlz4 expands what lz4 wrote'
+want liblz4 && check "LZ4 on redirected data, LZ4CAT too" LIB-HOST LIB-LIST '^lz4 reads and writes redirected data'
+want liblz4 && check "LZ4 takes a directory" LIB-HOST LIB-LIST '^lz4 takes a directory'
+want liblz4 && check "and wildcards" LIB-HOST LIB-LIST '^lz4 takes wildcards'
 want liblzo && check "and liblzo2's" LIB-HOST LIB-LIST '^lzotest: ok'
 want brotli && check "and Brotli's" LIB-HOST LIB-LIST '^brtest: ok'
 want libarchive && check "and libarchive's" LIB-HOST LIB-LIST '^arctest: ok'
@@ -892,6 +905,7 @@ want zlib-ng && expect "and MINIGZIP.EXE" has with DEV/BIN/MINIGZIP.EXE
 want liblzma && expect "and liblzma" has with DEV/LIB/liblzma.a
 want liblzma && expect "and XZ.EXE" has with APPS/BIN/XZ.EXE
 want liblz4 && expect "and liblz4" has with DEV/LIB/liblz4.a
+want liblz4 && expect "and LZ4.EXE" has with DEV/BIN/LZ4.EXE
 want liblzo && expect "and liblzo2" has with DEV/LIB/liblzo2.a
 want brotli && expect "and Brotli" has with DEV/LIB/libbrotlienc.a
 want libarchive && expect "and libarchive" has with DEV/LIB/libarchive.a

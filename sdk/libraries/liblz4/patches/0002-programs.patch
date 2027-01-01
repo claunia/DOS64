@@ -1,0 +1,383 @@
+SPDX-License-Identifier: GPL-2.0-or-later
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the files it changes, LZ4's programs, which are GPL-2.0-or-later: see programs/COPYING.
+
+lz4 on DOS64: files are sized, dated, given their attributes and listed for -r with DOS64's calls, and two names are
+the same file when DOS64 gives them the same full path. Standard input and output are made binary with
+dos64_set_binary(), the names lz4 tells unlz4 and lz4cat by are read without regard to case, and wildcards, which
+COMMAND.COM leaves to programs, are expanded with dos64_expand_arguments().
+
+--- a/programs/platform.h
++++ b/programs/platform.h
+@@ -107,7 +107,11 @@
+ /*-*********************************************
+ *  Detect if isatty() and fileno() are available
+ *********************************************** */
+-#if (defined(__linux__) && (PLATFORM_POSIX_VERSION >= 1)) || (PLATFORM_POSIX_VERSION >= 200112L) || defined(__DJGPP__)
++#if defined(__DOS64__)
++#  include <dos64.h>
++#  include <dos64/stdio.h>
++#  define IS_CONSOLE(stdStream) dos64_is_console(dos64_fileno(stdStream))
++#elif (defined(__linux__) && (PLATFORM_POSIX_VERSION >= 1)) || (PLATFORM_POSIX_VERSION >= 200112L) || defined(__DJGPP__)
+ #  include <unistd.h>   /* isatty */
+ #  define IS_CONSOLE(stdStream) isatty(fileno(stdStream))
+ #elif defined(MSDOS) || defined(OS2) || defined(__CYGWIN__)
+@@ -130,7 +134,10 @@
+ /******************************
+ *  OS-specific Includes
+ ***************************** */
+-#if defined(MSDOS) || defined(OS2) || defined(WIN32) || defined(_WIN32)
++#if defined(__DOS64__)
++#  define SET_BINARY_MODE(file) dos64_set_binary(file, 1)
++#  define SET_SPARSE_FILE_MODE(file)
++#elif defined(MSDOS) || defined(OS2) || defined(WIN32) || defined(_WIN32)
+ #  include <fcntl.h>   /* _O_BINARY */
+ #  include <io.h>      /* _setmode, _fileno, _get_osfhandle */
+ #  if !defined(__DJGPP__)
+--- a/programs/util.h
++++ b/programs/util.h
+@@ -34,6 +34,11 @@
+ #include <string.h>       /* strlen, strncpy */
+ #include <stdio.h>        /* fprintf, fileno */
+ #include <assert.h>
++#if defined(__DOS64__)
++#  include <dos64.h>
++#  include <dos64/stdio.h>
++#  include <dos64/stdlib.h>
++#else
+ #include <sys/types.h>    /* stat, utime */
+ #include <sys/stat.h>     /* stat */
+ #if defined(_WIN32)
+@@ -47,6 +52,7 @@
+ # else
+ #  include <sys/stat.h>   /* futimens */
+ # endif
++#endif
+ #endif
+ #include <time.h>         /* time */
+ #include <limits.h>       /* INT_MAX */
+@@ -80,7 +86,9 @@
+ /* ************************************************************
+ * Avoid fseek()'s 2GiB barrier with MSVC, MacOS, *BSD, MinGW
+ ***************************************************************/
+-#if defined(_MSC_VER) && (_MSC_VER >= 1400)
++#if defined(__DOS64__)
++#   define UTIL_fseek dos64_fseek64
++#elif defined(_MSC_VER) && (_MSC_VER >= 1400)
+ #   define UTIL_fseek _fseeki64
+ #elif !defined(__64BIT__) && (PLATFORM_POSIX_VERSION >= 200112L) /* No point defining Large file for 64 bit */
+ #  define UTIL_fseek fseeko
+@@ -128,7 +136,13 @@
+ /*-****************************************
+ *  stat() functions
+ ******************************************/
+-#if defined(_MSC_VER)
++#if defined(__DOS64__)
++typedef struct lz4_dos64_stat {
++    int64_t st_size, st_mtime, st_ctime;
++    dos64_file_info info;
++} stat_t;
++#  define UTIL_TYPE_stat lz4_dos64_stat
++#elif defined(_MSC_VER)
+ #  define UTIL_TYPE_stat __stat64
+ #  define UTIL_stat _stat64
+ #  define UTIL_fstat _fstat64
+@@ -149,7 +163,9 @@
+ /*-****************************************
+ *  fileno() function
+ ******************************************/
+-#if defined(_MSC_VER)
++#if defined(__DOS64__)
++#  define UTIL_fileno dos64_fileno
++#elif defined(_MSC_VER)
+ #  define UTIL_fileno _fileno
+ #else
+ #  define UTIL_fileno fileno
+@@ -219,6 +235,123 @@
+ /*-****************************************
+ *  File functions
+ ******************************************/
++#if defined(__DOS64__)
++static int lz4_dos64_failed(int64_t result)
++{
++    if (result >= 0) return 0;
++    errno = dos64_to_errno(result);
++    return 1;
++}
++
++/* A date and time as one number, which a later one makes greater. */
++static int64_t lz4_dos64_time(const dos64_time* t)
++{
++    return ((((((int64_t)t->year * 13 + t->month) * 32 + t->day) * 24 + t->hour) * 60 + t->minute) * 60 + t->second)
++           * 100 + t->hundredths;
++}
++
++static void lz4_dos64_fill(stat_t* statbuf, const dos64_file_info* info)
++{
++    statbuf->info = *info;
++    statbuf->st_size = (int64_t)info->size;
++    statbuf->st_mtime = lz4_dos64_time(&info->modified);
++    statbuf->st_ctime = lz4_dos64_time(&info->created);
++}
++
++/* stat() and fstat()'s part here : 0, or -1 with errno set. */
++UTIL_STATIC int UTIL_stat(const char* name, stat_t* statbuf)
++{
++    dos64_file_info info;
++    if (lz4_dos64_failed(dos64_get_info(name, &info))) return -1;
++    lz4_dos64_fill(statbuf, &info);
++    return 0;
++}
++
++UTIL_STATIC int UTIL_fstat(int fd, stat_t* statbuf)
++{
++    dos64_file_info info;
++    if (dos64_is_console(fd)) return -1;
++    if (lz4_dos64_failed(dos64_handle_info(fd, &info))) return -1;
++    lz4_dos64_fill(statbuf, &info);
++    return 0;
++}
++
++#define UTIL_STAT_MODE_ISREG_AT(statbuf) (!((statbuf).info.attributes & DOS64_ATTR_DIRECTORY))
++
++UTIL_STATIC int UTIL_getFDStat(int fd, stat_t* statbuf)
++{
++    return !UTIL_fstat(fd, statbuf) && UTIL_STAT_MODE_ISREG_AT(*statbuf);
++}
++
++UTIL_STATIC int UTIL_getFileStat(const char* infilename, stat_t* statbuf)
++{
++    return !UTIL_stat(infilename, statbuf) && UTIL_STAT_MODE_ISREG_AT(*statbuf);
++}
++
++UTIL_STATIC int UTIL_isRegFD(int fd)
++{
++    stat_t statbuf;
++    return UTIL_getFDStat(fd, &statbuf);
++}
++
++UTIL_STATIC int UTIL_isRegFile(const char* infilename)
++{
++    stat_t statbuf;
++    return UTIL_getFileStat(infilename, &statbuf);
++}
++
++/* Gives @filename the source's modification time and attributes. */
++UTIL_STATIC int UTIL_setFileStat(const char* filename, const stat_t* statbuf)
++{
++    int res = 0;
++    int64_t handle;
++
++    if (!UTIL_isRegFile(filename))
++        return -1;
++
++    handle = dos64_open(filename, DOS64_OPEN_READ_WRITE, 0);
++    if (handle >= 0) {
++        res += dos64_set_file_times(handle, NULL, &statbuf->info.modified, NULL) < 0;
++        res += dos64_close(handle) < 0;
++    } else {
++        res++;
++    }
++    res += dos64_set_attributes(filename, statbuf->info.attributes) < 0;
++
++    errno = 0;
++    return -res;
++}
++
++UTIL_STATIC int UTIL_isSeekable(FILE* f)
++{
++    (void)f;
++    return 1;
++}
++
++UTIL_STATIC int UTIL_isDirectory(const char* infilename)
++{
++    stat_t statbuf;
++    return !UTIL_stat(infilename, &statbuf) && !UTIL_STAT_MODE_ISREG_AT(statbuf);
++}
++
++UTIL_STATIC int UTIL_isLink(const char* path)
++{
++    (void)path;
++    return 0;
++}
++
++UTIL_STATIC U64 UTIL_getOpenFileSize(FILE* file)
++{
++    stat_t statbuf;
++    return UTIL_getFDStat(dos64_fileno(file), &statbuf) ? (U64)statbuf.st_size : 0;
++}
++
++UTIL_STATIC U64 UTIL_getFileSize(const char* infilename)
++{
++    stat_t statbuf;
++    return UTIL_getFileStat(infilename, &statbuf) ? (U64)statbuf.st_size : 0;
++}
++#else
+ #if defined(_MSC_VER)
+     #define chmod _chmod
+     typedef struct __stat64 stat_t;
+@@ -413,6 +546,9 @@
+     if (r || !UTIL_STAT_MODE_ISREG(statbuf.st_mode)) return 0;   /* No good... */
+     return (U64)statbuf.st_size;
+ }
++
++
++#endif /* __DOS64__ */
+ 
+ 
+ UTIL_STATIC U64 UTIL_getTotalFileSize(const char** fileNamesTable, unsigned nbFiles)
+@@ -503,6 +639,50 @@
+     FindClose(hFile);
+     assert(nbFiles < INT_MAX);
+     return (int)nbFiles;
++}
++
++#elif defined(__DOS64__)
++#  define UTIL_HAS_CREATEFILELIST
++
++UTIL_STATIC int UTIL_prepareFileList(const char* dirName, char** bufStart, size_t* pos, char** bufEnd, int* listingError)
++{
++    size_t const dirLength = strlen(dirName);
++    /* "C:" and "C:\" take no separator of their own. */
++    int const separate = dirLength && !strchr("\\/:", dirName[dirLength-1]);
++    dos64_find_data found;
++    int64_t search, more;
++    int nbFiles = 0;
++    char* path = (char*)malloc(dirLength + sizeof(found.name) + 2);
++
++    if (!path) { free(*bufStart); *bufStart = NULL; return 0; }
++    memcpy(path, dirName, dirLength);
++    if (separate) path[dirLength] = '\\';
++    strcpy(path + dirLength + separate, "*");
++
++    search = dos64_find_first(path, DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY, &found);
++    more = search;
++    while (more >= 0) {
++        if (strcmp(found.name, ".") && strcmp(found.name, "..")) {
++            size_t const length = dirLength + separate + strlen(found.name);
++            strcpy(path + dirLength + separate, found.name);
++            if (found.info.attributes & DOS64_ATTR_DIRECTORY) {
++                nbFiles += UTIL_prepareFileList(path, bufStart, pos, bufEnd, listingError);
++                if (*bufStart == NULL) break;
++            } else {
++                if (!UTIL_appendFileList(bufStart, pos, bufEnd, path, length + 1)) break;
++                nbFiles++;
++            }
++        }
++        more = dos64_find_next(search, &found);
++    }
++
++    if (search >= 0) (void)dos64_find_close(search);
++    if (more < 0 && more != -DOS64_E_NO_MORE_FILES) {
++        fprintf(stderr, "Cannot list directory '%s': %s\n", dirName, strerror(dos64_to_errno(more)));
++        *listingError = 1;
++    }
++    free(path);
++    return *bufStart ? nbFiles : 0;
+ }
+ 
+ #elif defined(__linux__) || (PLATFORM_POSIX_VERSION >= 200112L)  /* opendir, readdir require POSIX.1-2001 */
+--- a/programs/lz4io.c
++++ b/programs/lz4io.c
+@@ -54,8 +54,10 @@
+ #include <stdlib.h>    /* malloc, free */
+ #include <string.h>    /* strerror, strcmp, strlen */
+ #include <time.h>      /* clock_t, for cpu-time */
++#ifndef __DOS64__
+ #include <sys/types.h> /* stat64 */
+ #include <sys/stat.h>  /* stat64 */
++#endif
+ #include "lz4conf.h"   /* compile-time constants */
+ #include "lz4io.h"
+ #include "threadpool.h" /* TPool_* */
+@@ -551,7 +553,12 @@
+  *           opening it for writing would truncate the source before it is read */
+ static int LZ4IO_isSameFile(const UTIL_dir_t* dir, const char* srcFileName, const char* dstFileName)
+ {
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++    char src[1024], dst[1024];
++    (void)dir;
++    return !LZ4IO_isStdin(srcFileName) && dos64_truename(srcFileName, src, sizeof(src)) >= 0
++        && dos64_truename(dstFileName, dst, sizeof(dst)) >= 0 && !dos64_stricmp(src, dst);
++#elif defined(_WIN32)
+     (void)dir;
+     return !LZ4IO_isStdin(srcFileName) && UTIL_sameString(srcFileName, dstFileName);   /* no inode numbers */
+ #else
+@@ -1087,7 +1094,7 @@
+  *           so that --rm would remove another file */
+ static int LZ4IO_srcReplaced(const LZ4IO_srcState_t* s, const UTIL_dir_t* dir, const char* srcFileName)
+ {
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+     /* no inode numbers, and st_dev differs between _stat() and _fstat() :
+      * but an open file can't be renamed nor removed there */
+     (void)s; (void)dir; (void)srcFileName;
+--- a/programs/lz4cli.c
++++ b/programs/lz4cli.c
+@@ -47,6 +47,10 @@
+ #include <stdlib.h>   /* exit, calloc, free */
+ #include <string.h>   /* strcmp, strlen */
+ #include <limits.h>   /* INT_MAX */
++#ifdef __DOS64__
++#include <ctype.h>    /* tolower */
++#include <dos64/stdlib.h> /* dos64_expand_arguments */
++#endif
+ #include "lz4conf.h"  /* compile-time constants */
+ #include "bench.h"    /* BMK_benchFile, BMK_SetNbIterations, BMK_SetBlocksize, BMK_SetPause */
+ #include "lz4io.h"    /* LZ4IO_compressFilename, LZ4IO_decompressFilename, LZ4IO_compressMultipleFilenames */
+@@ -297,8 +301,15 @@
+    */
+ static int exeNameMatch(const char* exeName, const char* test)
+ {
++#ifdef __DOS64__
++    /* DOS64 gives the name as the file system has it, in any case. */
++    for ( ; *test; exeName++, test++)
++        if (tolower((unsigned char)*exeName) != *test) return 0;
++    return *exeName == '\0' || *exeName == '.';
++#else
+     return !strncmp(exeName, test, strlen(test)) &&
+         (exeName[strlen(test)] == '\0' || exeName[strlen(test)] == '.');
++#endif
+ }
+ 
+ /*! readU32FromCharChecked() :
+@@ -521,6 +532,13 @@
+     const char* output_filename= NULL;
+     const char* dictionary_filename = NULL;
+     char* dynNameSpace = NULL;
++#ifdef __DOS64__
++    {   char** expanded;
++        argCount = dos64_expand_arguments(argCount, (char**)argv, "-", &expanded);
++        if (argCount < 0) { fputs("lz4: out of memory\n", stderr); exit(1); }
++        argv = (const char**)expanded;
++    }
++#endif
+     const char** inFileNames = (const char**)calloc((size_t)argCount, sizeof(char*));
+     unsigned ifnIdx=0;
+     LZ4IO_prefs_t* const prefs = LZ4IO_defaultPreferences();
+--- a/programs/lz4io.h
++++ b/programs/lz4io.h
+@@ -42,7 +42,7 @@
+ #define stdinmark  "stdin"
+ #define stdoutmark "stdout"
+ #define NULL_OUTPUT "null"
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ #define nulmark "nul"
+ #else
+ #define nulmark "/dev/null"
+--- a/programs/timefn.c
++++ b/programs/timefn.c
+@@ -79,7 +79,8 @@
+ 
+ 
+ /* POSIX.1-2001 (optional) */
+-#elif defined(CLOCK_MONOTONIC)
++/* DOS64 has no clock_gettime(): timespec_get(), below. */
++#elif defined(CLOCK_MONOTONIC) && !defined(__DOS64__)
+ 
+ #include <stdlib.h>   /* abort */
+ #include <stdio.h>    /* perror */
