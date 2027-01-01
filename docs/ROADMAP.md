@@ -3746,8 +3746,6 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
   - [x] libheif's `heif-enc`, `heif-dec`, `heif-info` and `heif-thumbnailer`, in `LIBHEIF`
   - [x] `minizip`, in `MINIZIP`
   - [x] libarchive's `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip`, in `LIBARCHIVE`
-- [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
-      `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
       need more than Sapphire's hinted outline fonts (D269), FreeType built with zlib, libpng and Brotli
 - [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
