@@ -1,0 +1,120 @@
+SPDX-License-Identifier: IJG
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see its LICENSE.md and README.ijg.
+
+libjpeg-turbo's tools on DOS64: they make standard input and output binary with dos64_set_binary() when an image
+goes through them, as they do on Windows, so that one redirected or piped arrives as it is, and tjbench takes its
+time from ISO C's clock.
+
+--- a/src/cdjpeg.c
++++ b/src/cdjpeg.c
+@@ -20,6 +20,10 @@
+ #include <io.h>                 /* to declare setmode() */
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>      /* to declare dos64_set_binary() */
++#endif
++
+ 
+ /*
+  * Optional progress monitor: display a percent-done figure on stderr.
+@@ -125,6 +129,9 @@
+ {
+   FILE *input_file = stdin;
+ 
++#ifdef __DOS64__
++  dos64_set_binary(stdin, 1);
++#endif
+ #ifdef USE_SETMODE              /* need to hack file mode? */
+   setmode(fileno(stdin), O_BINARY);
+ #endif
+@@ -143,6 +150,9 @@
+ {
+   FILE *output_file = stdout;
+ 
++#ifdef __DOS64__
++  dos64_set_binary(stdout, 1);
++#endif
+ #ifdef USE_SETMODE              /* need to hack file mode? */
+   setmode(fileno(stdout), O_BINARY);
+ #endif
+--- a/src/rdjpgcom.c
++++ b/src/rdjpgcom.c
+@@ -30,6 +30,10 @@
+ #include <io.h>                 /* to declare setmode() */
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>      /* to declare dos64_set_binary() */
++#endif
++
+ #ifdef DONT_USE_B_MODE          /* define mode parameters for fopen() */
+ #define READ_BINARY     "r"
+ #else
+@@ -471,6 +475,9 @@
+     }
+   } else {
+     /* default input file is stdin */
++#ifdef __DOS64__
++    dos64_set_binary(stdin, 1);
++#endif
+ #ifdef USE_SETMODE              /* need to hack file mode? */
+     setmode(fileno(stdin), O_BINARY);
+ #endif
+--- a/src/wrjpgcom.c
++++ b/src/wrjpgcom.c
+@@ -28,6 +28,10 @@
+ #include <io.h>                 /* to declare setmode() */
+ #endif
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>      /* to declare dos64_set_binary() */
++#endif
++
+ #ifdef DONT_USE_B_MODE          /* define mode parameters for fopen() */
+ #define READ_BINARY     "r"
+ #define WRITE_BINARY    "w"
+@@ -483,6 +487,9 @@
+     }
+   } else {
+     /* default input file is stdin */
++#ifdef __DOS64__
++    dos64_set_binary(stdin, 1);
++#endif
+ #ifdef USE_SETMODE              /* need to hack file mode? */
+     setmode(fileno(stdin), O_BINARY);
+ #endif
+@@ -514,6 +521,9 @@
+     usage();
+   }
+   /* default output file is stdout */
++#ifdef __DOS64__
++  dos64_set_binary(stdout, 1);
++#endif
+ #ifdef USE_SETMODE              /* need to hack file mode? */
+   setmode(fileno(stdout), O_BINARY);
+ #endif
+--- a/src/tjutil.c
++++ b/src/tjutil.c
+@@ -53,6 +53,19 @@
+   }
+ }
+ 
++#elif defined(__DOS64__)
++
++#include <time.h>
++#include "tjutil.h"
++
++double getTime(void)
++{
++  struct timespec ts;
++
++  if (timespec_get(&ts, TIME_UTC) != TIME_UTC) return 0.0;
++  return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.;
++}
++
+ #else
+ 
+ #include <stdlib.h>

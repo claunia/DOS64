@@ -328,7 +328,7 @@ libheif::
 libheif, which reads and writes HEIF images, such as HEIC ones, in `\DEV`. It needs libde265,
 libjpeg-turbo and libwebp.
 libjpeg-turbo::
-libjpeg-turbo, which reads and writes JPEG images, in `\DEV`.
+libjpeg-turbo, which reads and writes JPEG images, in `\DEV`, with its programs, such as `CJPEG.EXE` and `DJPEG.EXE`.
 SQLite's library::
 SQLite's library, for SQL databases, in `\DEV`.
 libxml2::

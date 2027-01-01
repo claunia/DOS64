@@ -125,7 +125,8 @@ HEIC ones. It needs LIBDE265, LIBJPEG and LIBWEBP.
 
 |LIBJPEG
 |`\DEV`
-|libjpeg-turbo, another of the SDK's libraries, for programs that read and write JPEG images.
+|libjpeg-turbo, another of the SDK's libraries, for programs that read and write JPEG images, and its programs, such as
+`CJPEG.EXE` and `DJPEG.EXE`.
 
 |LIBSQLITE
 |`\DEV`

@@ -63,7 +63,7 @@ with open(build + '/CTestTestfile.cmake') as tests:
 
                 command.append(word)
 
-            batch.append('C:\\TESTS\\JPEG\\' + ' '.join(command) + f' >& LOG.TXT || ECHO jpeg failed {name} > AUX')
+            batch.append('C:\\DEV\\BIN\\' + ' '.join(command) + f' >& LOG.TXT || ECHO jpeg failed {name} > AUX')
 
 with open(batch_path, 'w', newline='\r\n') as out:
     out.write('\n'.join(batch) + '\n')

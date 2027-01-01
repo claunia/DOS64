@@ -257,7 +257,8 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegcheck/JPEGCHEK.EXE" DESTINATION TESTS/JPEGCHEK.EXE
                      DEPENDS sdk-program-jpegcheck)
 
-    # libjpeg-turbo's own tools, for its tests of what they write, built as its library is, from the same copy.
+    # libjpeg-turbo's build of its tools with its tests, whose list jpeg-tests.py reads: the tests run the tools that the
+    # library's package has.
     set(jpeg_tools cjpeg djpeg jpegtran)
     set(jpeg_outputs ${jpeg_tools})
     set(jpeg_targets ${jpeg_tools})
@@ -267,12 +268,6 @@ if(DOS64_BUILD_SDK)
                           TARGETS ${jpeg_targets} DEPENDS sdk-library-libjpeg
                           CMAKE_ARGS -DENABLE_SHARED=OFF -DREQUIRE_SIMD=ON -DWITH_SYSTEM_ZLIB=ON
                                      "-DDOS64_SDK_NASM=${DOS64_SDK_DIR}/host-nasm/nasm" -DCMAKE_C_FLAGS=-DNO_PUTENV)
-
-    foreach(tool IN LISTS jpeg_tools)
-        string(TOUPPER "${tool}" name)
-        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegsuite/${tool}-static.exe"
-                         DESTINATION TESTS/JPEG/${name}.EXE DEPENDS sdk-program-jpegsuite)
-    endforeach()
 
     # cJSON's own tests.
     set(cjson_suite parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value

@@ -334,6 +334,16 @@ want libwebp && host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 
     clang+=('CLANG -o WP.EXE WEBPCHECK.C -IC:\\DEV\\INCLUDE\\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm >& AUX' 'WP > AUX') &&
     built+=('B\\WP > AUX')
 want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
+    # Its programs' standard input and output, redirected, are binary.
+    'C:\DEV\BIN\DJPEG -ppm IMAGES\testorig.jpg > P.PPM' 'C:\DEV\BIN\DJPEG -ppm -outfile Q.PPM IMAGES\testorig.jpg'
+    'FC /B P.PPM Q.PPM > NUL && ECHO djpeg writes a redirected image > AUX'
+    'C:\DEV\BIN\CJPEG < Q.PPM > C1.JPG' 'C:\DEV\BIN\CJPEG -outfile C2.JPG Q.PPM'
+    'FC /B C1.JPG C2.JPG > NUL && ECHO cjpeg reads and writes redirected images > AUX'
+    'C:\DEV\BIN\JPEGTRAN < C1.JPG > T1.JPG' 'C:\DEV\BIN\JPEGTRAN -outfile T2.JPG C1.JPG'
+    'FC /B T1.JPG T2.JPG > NUL && ECHO jpegtran does so too > AUX'
+    'C:\DEV\BIN\WRJPGCOM -comment rewritten C1.JPG > W1.JPG' 'C:\DEV\BIN\WRJPGCOM -comment rewritten < C1.JPG > W2.JPG'
+    'FC /B W1.JPG W2.JPG > NUL && C:\DEV\BIN\RDJPGCOM < W2.JPG > AUX'
+    'C:\DEV\BIN\TJBENCH Q.PPM 95 -benchtime 0.01 -warmup 0 -nowrite >& OUT.TXT && ECHO tjbench runs > AUX'
     'CD C:\BZ') &&
     clang+=('CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX') && built+=('B\JP > AUX')
 want libdav1d && host+=('CD C:\\AV1' 'C:\\TESTS\\DAV1DCHK >& AUX'
@@ -594,6 +604,11 @@ want libheif && check "and those of its second program" 'heif tests two' LIB-LIS
 want libjpeg && check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
 if want libjpeg; then
     check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
+    check "DJPEG.EXE writes a redirected image" LIB-HOST LIB-LIST '^djpeg writes a redirected image'
+    check "CJPEG.EXE reads and writes them" LIB-HOST LIB-LIST '^cjpeg reads and writes redirected images'
+    check "and JPEGTRAN.EXE" LIB-HOST LIB-LIST '^jpegtran does so too'
+    check "WRJPGCOM.EXE and RDJPGCOM.EXE" LIB-HOST LIB-LIST '^rewritten'
+    check "TJBENCH.EXE runs" LIB-HOST LIB-LIST '^tjbench runs'
     rm -rf "$state/$name-jpeg"
     mkdir "$state/$name-jpeg"
     mcopy -n -Q -i "$boot@@1M" '::/JPEG/R/*' "$state/$name-jpeg" 2>/dev/null
@@ -791,6 +806,7 @@ want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a
 want libheif && expect "and libheif" has with DEV/LIB/libheif.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
+want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a

@@ -389,6 +389,9 @@ Linking:: `-ljpeg` for the libjpeg API, `-lturbojpeg -lz` for TurboJPEG's, which
 `find_package(JPEG)` and its `JPEG::JPEG` target, or `find_package(ZLIB)` and `find_package(libjpeg-turbo CONFIG)` and
 their `libjpeg-turbo::jpeg-static` and `libjpeg-turbo::turbojpeg-static`; or pkg-config's `libjpeg` and
 `libturbojpeg`.
+Programs:: In `\DEV\BIN`: `CJPEG.EXE` and `DJPEG.EXE` make JPEG files from images and images from JPEG files,
+`JPEGTRAN.EXE` transforms JPEG files without decoding them, `WRJPGCOM.EXE` and `RDJPGCOM.EXE` write and show their
+comments, and `TJBENCH.EXE` measures TurboJPEG's speed.
 Manual:: https://libjpeg-turbo.org/Documentation/Documentation
 On DOS64:: It is as on 64-bit Windows and Linux, the libjpeg API of version 6b, with its SSE2 and AVX2 code, which
 it chooses by the processor. +

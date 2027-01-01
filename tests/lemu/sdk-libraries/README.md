@@ -69,8 +69,10 @@ What it expects:
    `\TESTS\HEIFSUI2`, libheif's own tests as two programs, without those of the codecs it does not have, have none that
    failed.
    `\TESTS\JPEGCHEK` says `jpegcheck: ok`: libjpeg-turbo's two APIs write images and read them back, in memory and in a
-   file, and refuse what is not one. Its own tests of `cjpeg`, `djpeg` and `jpegtran`, in `\TESTS\JPEG`, which
-   `jpeg-tests.py` takes from their build, write outputs with upstream's MD5 sums, which the host checks.
+   file, and refuse what is not one. Its own tests of `cjpeg`, `djpeg` and `jpegtran`, which
+   `jpeg-tests.py` takes from their build, run the programs in `\DEV\BIN` and write outputs with upstream's MD5 sums,
+   which the host checks. Those programs, `wrjpgcom` and `rdjpgcom` read and write redirected images as they are, and
+   `tjbench` runs.
    `\TESTS\CJSONTEST` says `cjsontest: ok`: cJSON reads, changes and prints a document, keeps numbers and UTF-8 as they
    were, writes and reads a file, refuses what is wrong at its place, and points into and patches a document. In
    `\CJSON`, with cJSON's test documents, each of its own tests, in `\TESTS\CJSON`, passes.

@@ -175,7 +175,8 @@ dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
 dos64_add_sdk_library(GIFLIB "${CMAKE_CURRENT_SOURCE_DIR}/giflib"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/giflib/COPYING")
 
-# libjpeg-turbo's libraries, the libjpeg API and TurboJPEG's, for JPEG images, its SIMD assembled with the host's NASM.
+# libjpeg-turbo's libraries, the libjpeg API and TurboJPEG's, for JPEG images, and its programs, its SIMD assembled with
+# the host's NASM.
 # Its build refuses to be part of another, and so is used as it is, on a copy of the release with DOS64's patches.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libjpeg-turbo")
 # sharedlib, test and testimages are for its own tools and tests (tests/programs).
@@ -190,8 +191,8 @@ include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
 # NO_PUTENV: the C library has no setenv(), which only TurboJPEG's old flags that force older SIMD would use.
 dos64_add_sdk_library(LIBJPEG "${DESTINATION}"
                       LICENSES "${SOURCE}/LICENSE.md" "${SOURCE}/README.ijg" "${SOURCE}/src/spng/LICENSE"
-                      INSTALL_COMPONENTS include lib
-                      CMAKE_ARGS -DENABLE_SHARED=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DREQUIRE_SIMD=ON
+                      INSTALL_COMPONENTS include lib bin
+                      CMAKE_ARGS -DENABLE_SHARED=OFF -DWITH_TOOLS=ON -DWITH_TESTS=OFF -DREQUIRE_SIMD=ON
                                  -DWITH_SYSTEM_ZLIB=ON "-DDOS64_SDK_NASM=${host_nasm}" -DCMAKE_C_FLAGS=-DNO_PUTENV)
 add_dependencies(sdk-library-libjpeg sdk-host-nasm)
 
