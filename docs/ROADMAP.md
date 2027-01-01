@@ -3754,7 +3754,7 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
       domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
   - [x] libogg, in `LIBOGG`
   - [x] libvorbis, in `LIBVORBIS`
-  - [ ] FLAC: libFLAC and libFLAC++ in `LIBFLAC`, and `flac` and `metaflac` in a package of their own, `FLAC` (D569)
+  - [x] FLAC: libFLAC and libFLAC++ in `LIBFLAC`, and `flac` and `metaflac` in a package of their own, `FLAC` (D569)
   - [ ] Opus and opusfile, in `LIBOPUS` and `OPUSFILE`
   - [ ] dr_libs
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players

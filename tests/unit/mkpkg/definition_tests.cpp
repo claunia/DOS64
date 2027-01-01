@@ -190,7 +190,7 @@ TEST(MkpkgDefinition, RepositoryDefinitions)
          "LIBJPEG", "LIBSQLITE", "SQLITE", "XZ", "MINIZIP",
          "LIBDE265", "LIBHEIF", "LIBDAV1D", "LIBAOM", "LIBKVAZAAR", "LIBAVIF", "FREETYPE", "HARFBUZZ",
          "LIBOGG", "LIBVORBIS",
-         "LIBFLAC"})
+         "LIBFLAC", "FLAC"})
     {
         std::ifstream     in(std::string(DOS64_SOURCE_DIR) + "/packages/" + name + ".INI");
         std::stringstream text;

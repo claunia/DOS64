@@ -36,7 +36,8 @@ What it expects:
    from the start and from the middle, 20 dB or more above the difference. The host's ffmpeg, when it is there, decodes
    the file too.
    `\TESTS\FLACTEST` says `flactest: ok`: libFLAC encodes on four threads into FLAC and Ogg FLAC files, libFLAC++ decodes
-   them bit for bit and seeks in them, and a tag is written.  The host's ffmpeg, when it is there, decodes their files too.
+   them bit for bit and seeks in them, and a tag is written. The FLAC package's `FLAC` and `METAFLAC` expand, encode,
+   test and tag files and redirected data. The host's ffmpeg, when it is there, decodes their files too.
    `MINIZIP` archives a directory and a wildcard's files, with AES too, and extracts what it archived.
    `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and

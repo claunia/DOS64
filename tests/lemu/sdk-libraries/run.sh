@@ -369,7 +369,13 @@ want libogg && host+=('C:\TESTS\OGGTEST > AUX') &&
 want libvorbis && host+=('C:\TESTS\VORBISTEST KEEP > AUX') &&
     clang+=('CLANG -o VO.EXE VORBISTEST.C -lvorbisenc -lvorbisfile -lvorbis -logg -lm >& AUX' 'VO KEEP > AUX') &&
     built+=('B\VO KEEP > AUX')
-want libflac && host+=('C:\TESTS\FLACTEST KEEP > AUX') &&
+# The FLAC package's programs, which come with libFLAC's check: the host's files come back from them bit for bit, tags
+# go in and out, wildcards name files and redirected data passes.
+want libflac && host+=('C:\TESTS\FLACTEST KEEP > AUX'
+    'C:\APPS\BIN\FLAC -s -d -o W.WAV FLAC.FLA' 'C:\APPS\BIN\FLAC -s -j 4 -V -o W2.FLA W.WAV'
+    'C:\APPS\BIN\FLAC -s -t W?.FLA && ECHO flac tests what its wildcards name > AUX'
+    'C:\APPS\BIN\FLAC -s -d -c - < W2.FLA > W2.WAV' 'FC /B W.WAV W2.WAV > NUL && ECHO flac brings the sound back > AUX'
+    'C:\APPS\BIN\METAFLAC --set-tag=ARTIST=DOS64 W2.FLA' 'C:\APPS\BIN\METAFLAC --show-tag=ARTIST W2.FLA > AUX') &&
     clang+=('CALL CLANG++ -o FL.EXE FLACTEST.CPP -lFLAC++ -lFLAC -logg >& AUX' 'FL KEEP > AUX') && built+=('B\FL KEEP > AUX')
 want minizip && host+=('C:\TESTS\MZTEST KEEP > AUX') &&
     clang+=('MD MZ'
@@ -970,6 +976,9 @@ want harfbuzz && check "and HarfBuzz's" LIB-HOST LIB-LIST '^hbtest: ok'
 want libogg && check "and libogg's" LIB-HOST LIB-LIST '^oggtest: ok'
 want libvorbis && check "and libvorbis's" LIB-HOST LIB-LIST '^vorbistest: ok'
 want libflac && check "and libFLAC's" LIB-HOST LIB-LIST '^flactest: ok'
+want libflac && check "FLAC.EXE encodes on threads and tests" LIB-HOST LIB-LIST '^flac tests what its wildcards name'
+want libflac && check "and brings the sound back, redirected" LIB-HOST LIB-LIST '^flac brings the sound back'
+want libflac && check "and METAFLAC.EXE tags it" LIB-HOST LIB-LIST '^ARTIST=DOS64'
 want minizip && check "and minizip-ng's" LIB-HOST LIB-LIST '^mztest: ok'
 want minizip && check "MINIZIP.EXE extracts what it archived" LIB-HOST LIB-LIST '^minizip extracts what it archived'
 want minizip && check "and with AES a wildcard's files" LIB-HOST LIB-LIST '^and with AES'
@@ -1229,6 +1238,7 @@ want harfbuzz && expect "and HarfBuzz" has with DEV/LIB/libharfbuzz.a
 want libogg && expect "and libogg" has with DEV/LIB/libogg.a
 want libvorbis && expect "and libvorbis" has with DEV/LIB/libvorbis.a
 want libflac && expect "and libFLAC" has with DEV/LIB/libFLAC.a
+want libflac && expect "and FLAC.EXE" has with APPS/BIN/FLAC.EXE
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a
 want minizip && expect "and MINIZIP.EXE" has with DEV/BIN/MINIZIP.EXE
 want libsqlite && expect "and SQLite" has with DEV/LIB/libsqlite3.a
@@ -1248,7 +1258,7 @@ if want libvorbis && command -v ffmpeg >/dev/null; then
 fi
 
 if want libflac && command -v ffmpeg >/dev/null; then
-    for file in FLAC.FLA FLAC.OGA; do
+    for file in FLAC.FLA FLAC.OGA W2.FLA; do
         mcopy -n -Q -i "$boot@@1M" "::/BZ/$file" "$state/$name-$file"
         expect "ffmpeg decodes $file" ffmpeg -v error -xerror -i "$state/$name-$file" -f null -
         rm -f "$state/$name-$file"

@@ -361,6 +361,8 @@ libFLAC::
 libFLAC and libFLAC++, which decode and encode FLAC sound, for programs, in `\DEV`. They need libogg.
 SQLite::
 SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
+FLAC::
+`FLAC`, which compresses sound without loss and expands it, and `METAFLAC`, which edits its tags, in `\APPS\BIN`.
 XZ Utils::
 The compressors for `.xz` and `.lzma` files, `XZ`, `XZDEC`, `LZMADEC` and `LZMAINFO`, in `\APPS\BIN`.
 DOS64 manuals::

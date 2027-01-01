@@ -613,4 +613,5 @@ Linking:: `-lFLAC -logg -lm`, with `-lFLAC++` before them from C++; in CMake, `f
 Manual:: In `\DEV\DOCS\LIBFLAC`, with examples, and https://xiph.org/flac/api/
 On DOS64:: The whole of both libraries is there, with Ogg FLAC and encoding on several threads. Open files in binary
 mode for the callbacks that take a `FILE *`, and seek them with `dos64_fseek64` in callbacks of your own, as `long` has
-32 bits. The libraries decode and encode sound, but do not play it.
+32 bits. The libraries decode and encode sound, but do not play it. FLAC's programs, `FLAC.EXE` and `METAFLAC.EXE`, are
+in the `FLAC` package, not in this one.

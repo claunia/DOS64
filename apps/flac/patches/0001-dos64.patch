@@ -1,0 +1,126 @@
+FLAC's programs on DOS64: wildcards, which COMMAND.COM leaves to programs, are expanded with
+dos64_expand_arguments(), the console's width is the video mode's, and redirected data is binary.
+
+--- a/src/flac/main.c
++++ b/src/flac/main.c
+@@ -38,7 +38,7 @@
+ #endif
+ #endif
+ 
+-#if !defined _MSC_VER && !defined __MINGW32__
++#if !defined _MSC_VER && !defined __MINGW32__ && !defined __DOS64__
+ /* unlink is in stdio.h in VC++ */
+ #include <unistd.h> /* for unlink() */
+ #endif
+@@ -321,6 +321,14 @@
+ 	_response(&argc, &argv);
+ 	_wildcard(&argc, &argv);
+ #endif
++#ifdef __DOS64__
++	/* COMMAND.COM leaves wildcards to the programs. */
++	argc = dos64_expand_arguments(argc, argv, "-", &argv);
++	if(argc < 0) {
++		fprintf(stderr, "ERROR: out of memory\n");
++		return 1;
++	}
++#endif
+ #ifdef _WIN32
+ 	if (get_utf8_argv(&argc, &argv) != 0) {
+ 		fprintf(stderr, "ERROR: failed to convert command line parameters to UTF-8\n");
+--- a/src/flac/encode.c
++++ b/src/flac/encode.c
+@@ -28,7 +28,9 @@
+ #include <stdlib.h> /* for malloc */
+ #include <string.h> /* for strcmp(), strerror() */
+ #include <time.h> /* for clock() */
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ #include "FLAC/all.h"
+ #include "share/alloc.h"
+ #include "share/grabbag.h"
+@@ -2913,12 +2915,21 @@
+ FLAC__bool fskip_ahead(FILE *f, FLAC__uint64 offset)
+ {
+ 	static uint8_t dump[8192];
++#ifdef __DOS64__
++	dos64_file_info info;
++#else
+ 	struct flac_stat_s stb;
++#endif
+ 
+ 	if(offset > (FLAC__uint64)FLAC__OFF_T_MAX)
+ 		return false;
+ 
++#ifdef __DOS64__
++	/* A file on a drive, which can be seeked in. */
++	if(!dos64_is_console(dos64_fileno(f)) && dos64_handle_info(dos64_fileno(f), &info) >= 0)
++#else
+ 	if(flac_fstat(fileno(f), &stb) == 0 && (stb.st_mode & S_IFMT) == S_IFREG)
++#endif
+ 	{
+ 		if(fseeko(f, offset, SEEK_CUR) == 0)
+ 			return true;
+--- a/src/flac/utils.c
++++ b/src/flac/utils.c
+@@ -190,7 +190,11 @@
+ int get_console_width(void)
+ {
+ 	int width = 0;
+-#if defined _WIN32
++#ifdef __DOS64__
++	dos64_video_mode mode;
++	if (dos64_video_get_mode(&mode) >= 0)
++		width = mode.columns;
++#elif defined _WIN32
+ 	width = win_get_console_width();
+ #elif defined __EMX__
+ 	int s[2];
+@@ -210,7 +214,7 @@
+ {
+ #ifdef _WIN32
+ 	return strlen_utf8(text);
+-#elif defined(__DJGPP__) /* workaround for DJGPP missing wcswidth() */
++#elif defined(__DJGPP__) || defined(__DOS64__) /* workaround for DJGPP missing wcswidth() */
+ 	return strlen(text);
+ #else
+ 	size_t len;
+--- a/src/metaflac/main.c
++++ b/src/metaflac/main.c
+@@ -41,6 +41,14 @@
+ 	_response(&argc, &argv);
+ 	_wildcard(&argc, &argv);
+ #endif
++#ifdef __DOS64__
++	/* COMMAND.COM leaves wildcards to the programs. */
++	argc = dos64_expand_arguments(argc, argv, "-", &argv);
++	if(argc < 0) {
++		fprintf(stderr, "ERROR: out of memory\n");
++		return 1;
++	}
++#endif
+ #ifdef _WIN32
+ 	if (get_utf8_argv(&argc, &argv) != 0) {
+ 		fputs("ERROR: failed to convert command line parameters to UTF-8\n", stderr);
+--- a/src/metaflac/operations.c
++++ b/src/metaflac/operations.c
+@@ -279,6 +279,9 @@
+ #ifdef _WIN32
+ 	_setmode(fileno(stdin),_O_BINARY);
+ #endif
++#ifdef __DOS64__
++	(void)dos64_set_binary(stdin, 1);
++#endif
+ 
+ 	/* Read header from stdin */
+ 	while(fread(header, 1, FLAC__STREAM_METADATA_HEADER_LENGTH, stdin) == FLAC__STREAM_METADATA_HEADER_LENGTH) {
+@@ -856,6 +859,9 @@
+ 	fflush(stdout);
+ 	_setmode(fileno(stdout),_O_BINARY);
+ #endif
++#ifdef __DOS64__
++	(void)dos64_set_binary(stdout, 1);
++#endif
+ 	if(!headerless)
+ 		local_fwrite(block_raw, 1, block->length+FLAC__STREAM_METADATA_HEADER_LENGTH, stdout);
+ 	else if(block->type == FLAC__METADATA_TYPE_APPLICATION && block->length > 3)

@@ -155,6 +155,7 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   libvorbis 1.3.7, for Vorbis sound, in `LIBVORBIS`, which needs `LIBOGG`: link `vorbisfile` or `vorbisenc`, then
   `vorbis ogg m`.
   libFLAC and libFLAC++ 1.5.0, for FLAC sound, in `LIBFLAC`, which needs `LIBOGG`: link `FLAC++`, `FLAC`, `ogg`.
+  FLAC's programs are the `FLAC` package's.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## Programs in assembly

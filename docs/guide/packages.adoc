@@ -190,6 +190,12 @@ HEIC and AVIF ones, with `HEIF-ENC.EXE`, `HEIF-DEC.EXE` and its other programs. 
 |SQLite's shell, `SQLITE3`, which creates, queries and changes SQL databases in files. It is a program of its own, not
 part of DOS64: type `.help` in it for its commands.
 
+|FLAC
+|`\APPS\BIN`
+|`FLAC`, which compresses `.wav`, `.aiff` and raw sound to FLAC without loss and expands it again, and `METAFLAC`, which
+shows and edits FLAC files' tags and other information. Their manuals are in `\APPS\FLAC`; `FLAC --help` lists FLAC's
+options.
+
 |XZ
 |`\APPS\BIN`
 |XZ Utils' programs, which compress and expand `.xz` and `.lzma` files: `XZ`, also as `UNXZ`, `XZCAT`, `LZMA`, `UNLZMA`

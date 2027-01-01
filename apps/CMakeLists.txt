@@ -128,6 +128,20 @@ if(DOS64_BUILD_SDK)
         dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/xz/src/${page}" DESTINATION APPS/XZ/${name})
     endforeach()
 
+    # FLAC's programs, additional ones in \APPS\BIN with their own package (D247, D569). Their manuals are in
+    # \APPS\FLAC.
+    dos64_add_sdk_program(flac "${CMAKE_CURRENT_SOURCE_DIR}/flac" FLAC.EXE METAFLAC.EXE LIBRARIES LIBOGG)
+
+    foreach(name FLAC METAFLAC)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/flac/${name}.EXE" DESTINATION APPS/BIN/${name}.EXE
+                         DEPENDS sdk-program-flac)
+    endforeach()
+
+    foreach(page flac metaflac)
+        string(TOUPPER "${page}" name)
+        dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/flac/man/${page}.md" DESTINATION APPS/FLAC/${name}.MD)
+    endforeach()
+
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
     dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)
 
