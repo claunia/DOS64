@@ -21,7 +21,7 @@
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
 # LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-# LIBPNG, LIBJPEG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBPNG, GIFLIB, LIBJPEG, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
 # LIBBZ2, used by programs built the same ways. libpng's, libjpeg-turbo's, libxml2's, cJSON's and inih's own tests are run on their
 # documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
@@ -53,7 +53,7 @@ boot="$state/$name.img"
 vars="$state/$name-vars.fd"
 log="$state/$name.log"
 libraries=(libbz2 zlib-ng liblzma liblz4 liblzo brotli libarchive pcre2 expat cjson inih
-    pdcurses libpng libjpeg libsqlite libxml2 minizip)
+    pdcurses libpng giflib libjpeg libsqlite libxml2 minizip)
 selected=()
 
 for argument in "$@"; do
@@ -94,6 +94,16 @@ if want libpng; then
     mcopy -s -o -Q -i "$boot@@1M" "$root/third_party/libpng/contrib/pngsuite" \
         "$root/third_party/libpng/contrib/testpngs" \
         "$root/third_party/libpng/pngtest.png" ::/PNG || exit 1
+fi
+
+if want giflib; then
+    rm -rf "$state/$name-gif"
+    mkdir "$state/$name-gif"
+    python3 -I "$root/tests/lemu/sdk-libraries/gif-tests.py" batch "$root/third_party/giflib" "$state/$name-gif" ||
+        exit 1
+    mmd -i "$boot@@1M" ::/GIF
+    mcopy -o -Q -i "$boot@@1M" "$state/$name-gif"/* ::/GIF || exit 1
+    rm -rf "$state/$name-gif"
 fi
 
 if want libjpeg; then
@@ -159,6 +169,8 @@ want inih && cmake+=('find_package(inih CONFIG REQUIRED)' 'add_executable(ini in
     'target_link_libraries(inir inih::INIReader)')
 want pdcurses && cmake+=('find_package(Curses REQUIRED)' 'add_executable(cu cursestest.c)'
     'target_include_directories(cu PRIVATE ${CURSES_INCLUDE_DIRS})' 'target_link_libraries(cu ${CURSES_LIBRARIES})')
+want giflib && cmake+=('find_package(GIF REQUIRED)' 'add_executable(gf gifcheck.c)'
+    'target_link_libraries(gf GIF::GIF)')
 want libpng && cmake+=('find_package(PNG REQUIRED)' 'add_executable(pg pngcheck.c)'
     'target_link_libraries(pg PNG::PNG)')
 want libjpeg && cmake+=('find_package(JPEG REQUIRED)' 'find_package(libjpeg-turbo CONFIG REQUIRED)'
@@ -271,6 +283,9 @@ want pdcurses && host+=('C:\TESTS\CURSESTEST >& AUX') &&
     clang+=('CLANG -o CU.EXE CURSESTEST.C -lpdcurses >& AUX' 'CU > AUX') && built+=('B\CU > AUX')
 want libpng && host+=('C:\TESTS\PNGCHECK >& AUX' "${png_run[@]}" 'CD C:\BZ') &&
     clang+=('CLANG -o PG.EXE PNGCHECK.C -lpng -lz -lm >& AUX' 'PG > AUX') && built+=('B\PG > AUX')
+want giflib && host+=('C:\\TESTS\\GIFCHECK >& AUX' 'CD C:\\GIF' 'CALL GT.BAT' 'ECHO gif tests run > AUX'
+    'CD C:\\BZ') &&
+    clang+=('CLANG -o GF.EXE GIFCHECK.C -lgif >& AUX' 'GF > AUX') && built+=('B\\GF > AUX')
 want libjpeg && host+=('C:\TESTS\JPEGCHEK >& AUX' 'CD C:\JPEG' 'CALL JT.BAT' 'ECHO jpeg tests run > AUX'
     'CD C:\BZ') &&
     clang+=('CLANG -o JP.EXE JPEGCHECK.C -lturbojpeg -ljpeg -lz >& AUX' 'JP > AUX') && built+=('B\JP > AUX')
@@ -358,6 +373,7 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/cursestest/cursestest.c" ::/BZ/cursestest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/pngcheck/pngcheck.c" ::/BZ/pngcheck.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/jpegcheck/jpegcheck.c" ::/BZ/jpegcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
@@ -442,6 +458,27 @@ if want libpng; then
     fi
 fi
 
+want giflib && check "and giflib's" LIB-HOST LIB-LIST '^gifcheck: ok'
+
+if want giflib; then
+    check "giflib's own tests run" LIB-HOST LIB-LIST '^gif tests run'
+    rm -rf "$state/$name-gif"
+    mkdir "$state/$name-gif"
+    mcopy -n -Q -i "$boot@@1M" '::/GIF/R/*' "$state/$name-gif" 2>/dev/null
+    expect_gif() {
+        python3 -I "$root/tests/lemu/sdk-libraries/gif-tests.py" check "$root/third_party/giflib" "$state/$name-gif"
+    }
+
+    if expect_gif; then
+        echo "ok   and write what they should"
+    else
+        echo "FAIL and write what they should"
+        failures=$((failures + 1))
+    fi
+
+    rm -rf "$state/$name-gif"
+fi
+
 want libjpeg && check "and libjpeg-turbo's" LIB-HOST LIB-LIST '^jpegcheck: ok'
 if want libjpeg; then
     check "libjpeg-turbo's own tests of its tools run" LIB-HOST LIB-LIST '^jpeg tests run'
@@ -501,6 +538,7 @@ want inih && check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
 want libxml2 && check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
 want pdcurses && check "and PDCurses'" LIB-LIST LIB-CLANG '^ *PDCURSES '
 want libpng && check "and libpng's" LIB-LIST LIB-CLANG '^ *LIBPNG '
+want giflib && check "and giflib's" LIB-LIST LIB-CLANG '^ *GIFLIB '
 want libjpeg && check "and libjpeg-turbo's" LIB-LIST LIB-CLANG '^ *LIBJPEG '
 want libsqlite && check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
 want libsqlite && check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
@@ -523,6 +561,7 @@ want inih && check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
 want libxml2 && check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
 want pdcurses && check "and PDCurses" LIB-CLANG LIB-CMAKE '^cursestest: ok'
 want libpng && check "and libpng" LIB-CLANG LIB-CMAKE '^pngcheck: ok'
+want giflib && check "and giflib" LIB-CLANG LIB-CMAKE '^gifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CLANG LIB-CMAKE '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 want minizip && check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
@@ -541,6 +580,7 @@ want inih && check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
 want libxml2 && check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
 want pdcurses && check "and PDCurses, as FindCurses finds it" LIB-CMAKE LIB-TAR '^cursestest: ok'
 want libpng && check "and libpng, as FindPNG finds it" LIB-CMAKE LIB-TAR '^pngcheck: ok'
+want giflib && check "and giflib, as FindGIF finds it" LIB-CMAKE LIB-TAR '^gifcheck: ok'
 want libjpeg && check "and libjpeg-turbo" LIB-CMAKE LIB-TAR '^jpegcheck: ok'
 want libsqlite && check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 want minizip && check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
@@ -613,6 +653,7 @@ want cjson && expect "and cJSON" has with DEV/LIB/libcjson.a
 want inih && expect "and inih" has with DEV/LIB/libinih.a
 want pdcurses && expect "and PDCurses" has with DEV/LIB/libpdcurses.a
 want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
+want giflib && expect "and giflib" has with DEV/LIB/libgif.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 want libxml2 && expect "and libxml2" has with DEV/LIB/libxml2.a
 want minizip && expect "and minizip-ng" has with DEV/LIB/libminizip.a

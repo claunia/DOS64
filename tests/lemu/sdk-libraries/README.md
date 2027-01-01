@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, PDCURSES,
-LIBPNG, LIBJPEG, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE package:
+LIBPNG, GIFLIB, LIBJPEG, LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE package:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -51,6 +51,9 @@ What it expects:
    characters and UTF-8, is on the screen in its code page; the cursor, colours, screen sizes and `endwin` work.
    `\TESTS\PNGCHECK` says `pngcheck: ok`: libpng writes images of each kind, in memory and in a file, reads them back
    as they were and refuses damaged ones. In `\PNG`, its own tests, in `\TESTS\PNG`, pass on its images.
+   `\TESTS\GIFCHECK` says `gifcheck: ok`: giflib writes an animation by name and through a DOS64 handle, reads it
+   back as it was and refuses what is not a GIF. Its own tests, which `gif-tests.py` takes from its makefile, run its
+   programs in `\TESTS\GIF` in `\GIF`, and the host compares what they write with upstream's check files.
    `\TESTS\JPEGCHEK` says `jpegcheck: ok`: libjpeg-turbo's two APIs write images and read them back, in memory and in a
    file, and refuse what is not one. Its own tests of `cjpeg`, `djpeg` and `jpegtran`, in `\TESTS\JPEG`, which
    `jpeg-tests.py` takes from their build, write outputs with upstream's MD5 sums, which the host checks.
@@ -80,6 +83,7 @@ What it expects:
    `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and `find_package(PCRE2 CONFIG)`, EXPTEST,
    with `-lexpat` and `find_package(expat CONFIG)`, CURSESTEST, with `-lpdcurses` and `find_package(Curses)`,
    PNGCHECK, with `-lpng -lz -lm` and `find_package(PNG)`,
+   GIFCHECK, with `-lgif` and `find_package(GIF)`,
    JPEGCHECK, with `-lturbojpeg -ljpeg -lz` and `find_package(JPEG)`,
    CJSONTEST, with `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm` and `find_package(cJSON CONFIG)`, INITEST and INIRTEST, with `-linih` and `-lINIReader -linih` and `find_package(inih
    CONFIG)`, SQLITETEST, with `-lsqlite3 -lm` and `find_package(SQLite3 CONFIG)`, and XML2TEST, with

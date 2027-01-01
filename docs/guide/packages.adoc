@@ -102,6 +102,10 @@ LIBLZMA, LIBLZ4 and EXPAT.
 |`\DEV`
 |libpng, another of the SDK's libraries, for programs that read and write PNG images.
 
+|GIFLIB
+|`\DEV`
+|giflib, another of the SDK's libraries, for programs that read and write GIF images.
+
 |LIBJPEG
 |`\DEV`
 |libjpeg-turbo, another of the SDK's libraries, for programs that read and write JPEG images.

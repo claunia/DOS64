@@ -1,0 +1,86 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of giflib's own license, as the programs it changes: see its COPYING.
+
+giflib's programs that its tests use, on DOS64: they go without <fcntl.h>, and gif2rgb makes standard input and
+output binary for the pixels, as it does on Windows.
+
+--- a/gif2rgb.c	2027-01-01 10:40:34.495854756 +0000
++++ b/gif2rgb.c	2027-01-01 10:40:41.016194147 +0000
+@@ -23,13 +23,19 @@
+ // SPDX-File-Copyright-Txt: (C) Copyright 1989 Gershon Elber
+ 
+ #include <ctype.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <limits.h>
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#endif
++
+ #ifdef _WIN32
+ #include <io.h>
+ #endif /* _WIN32 */
+@@ -101,6 +107,9 @@
+ #ifdef _WIN32
+ 		_setmode(0, O_BINARY);
+ #endif /* _WIN32 */
++#ifdef __DOS64__
++		dos64_set_binary(stdin, 1);
++#endif
+ 
+ 		rgbfp[0] = stdin;
+ 	}
+@@ -276,6 +285,9 @@
+ #ifdef _WIN32
+ 		_setmode(1, O_BINARY);
+ #endif /* _WIN32 */
++#ifdef __DOS64__
++		dos64_set_binary(stdout, 1);
++#endif
+ 
+ 		rgbfp[0] = stdout;
+ 	}
+--- a/giffilter.c	2027-01-01 10:40:34.495882413 +0000
++++ b/giffilter.c	2027-01-01 10:40:41.015925677 +0000
+@@ -20,7 +20,9 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-FileCopyrightText: Copyright (C) Eric S. Raymond <esr@thyrsus.com>
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+--- a/gifsponge.c	2027-01-01 10:40:34.495900851 +0000
++++ b/gifsponge.c	2027-01-01 10:40:41.015968979 +0000
+@@ -20,7 +20,9 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-FileCopyrightText: Copyright (C) Eric S. Raymond <esr@thyrsus.com>
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+--- a/giftext.c	2027-01-01 10:40:34.495923899 +0000
++++ b/giftext.c	2027-01-01 10:40:41.016022408 +0000
+@@ -7,7 +7,9 @@
+ // SPDX-File-Copyright-Txt: (C) Copyright 1989 Gershon Elber
+ 
+ #include <ctype.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>

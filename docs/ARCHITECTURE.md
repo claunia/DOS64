@@ -15967,3 +15967,11 @@ its install are taken. The SIMD assembly is built as for Windows, whose calling 
 by the host's NASM. `NO_PUTENV`, upstream's own switch, takes out the one use of `setenv()`, which the C library does
 not have: TurboJPEG's old flags that force older SIMD. Upstream's tests of `cjpeg`, `djpeg` and `jpegtran` run on DOS64,
 and their outputs have the same MD5 sums as everywhere.
+
+### D556: giflib is in the SDK, built by DOS64's own CMake project, on DOS64's handles
+
+giflib 6.1.3's library is in the `GIFLIB` package, with `gif_lib.h`, so that CMake's `FindGIF` finds it. Upstream's
+Makefile is not used, and its programs are not in the package. The C library has no `<fcntl.h>` or `<unistd.h>`, so a
+patch opens files with `dos64_open()` and makes the handles that giflib's calls take streams with `dos64_fdopen()`: they
+are DOS64's. Its own tests run on DOS64, but for those of `giftool` and `gifinto`, which need `getopt()` and
+`mkstemp()`.

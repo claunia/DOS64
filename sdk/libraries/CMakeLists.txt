@@ -170,6 +170,10 @@ dos64_add_sdk_library(PDCURSES "${CMAKE_CURRENT_SOURCE_DIR}/pdcurses"
 dos64_add_sdk_library(LIBPNG "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/libpng/LICENSE")
 
+# giflib, for GIF images.
+dos64_add_sdk_library(GIFLIB "${CMAKE_CURRENT_SOURCE_DIR}/giflib"
+                      LICENSES "${PROJECT_SOURCE_DIR}/third_party/giflib/COPYING")
+
 # libjpeg-turbo's libraries, the libjpeg API and TurboJPEG's, for JPEG images, its SIMD assembled with the host's NASM.
 # Its build refuses to be part of another, and so is used as it is, on a copy of the release with DOS64's patches.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libjpeg-turbo")

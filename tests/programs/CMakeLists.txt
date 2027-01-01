@@ -209,6 +209,20 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-pngsuite)
     endforeach()
 
+    dos64_add_sdk_program(gifcheck "${PROJECT_SOURCE_DIR}/tests/sdk/gifcheck" GIFCHECK.EXE LIBRARIES GIFLIB)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/gifcheck/GIFCHECK.EXE" DESTINATION TESTS/GIFCHECK.EXE
+                     DEPENDS sdk-program-gifcheck)
+
+    # The programs that giflib's tests use.
+    set(gif_suite gif2rgb gifbuild gifclrmp gifecho giffilter giffix gifsponge giftext gifwedge)
+    list(TRANSFORM gif_suite APPEND .EXE)
+    dos64_add_sdk_program(gifsuite "${PROJECT_SOURCE_DIR}/tests/sdk/gifsuite" ${gif_suite})
+
+    foreach(test IN LISTS gif_suite)
+        dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/gifsuite/${test}" DESTINATION TESTS/GIF/${test}
+                         DEPENDS sdk-program-gifsuite)
+    endforeach()
+
     dos64_add_sdk_program(jpegcheck "${PROJECT_SOURCE_DIR}/tests/sdk/jpegcheck" JPEGCHEK.EXE LIBRARIES LIBJPEG)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/jpegcheck/JPEGCHEK.EXE" DESTINATION TESTS/JPEGCHEK.EXE
                      DEPENDS sdk-program-jpegcheck)

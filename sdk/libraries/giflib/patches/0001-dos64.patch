@@ -1,0 +1,141 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of giflib's own license, as the library it changes: see its COPYING.
+
+giflib on DOS64, which has no <fcntl.h> or <unistd.h>: files are opened by name with dos64_open(), and the handles
+that DGifOpenFileHandle() and EGifOpenFileHandle() take are DOS64's, made streams with dos64_fdopen().
+
+--- a/dgif_lib.c	2027-01-01 10:39:56.894200955 +0000
++++ b/dgif_lib.c	2027-01-01 10:39:56.913268412 +0000
+@@ -10,14 +10,21 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-FileCopyrightText: Copyright (C) Eric S. Raymond <esr@thyrsus.com>
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <limits.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#ifdef _WIN32
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#define fdopen dos64_fdopen
++#define close  dos64_close
++#elif defined(_WIN32)
+ #include <io.h>
+ #else
+ #include <unistd.h>
+@@ -57,7 +64,13 @@
+ 	int FileHandle;
+ 	GifFileType *GifFile;
+ 
++#ifdef __DOS64__
++	FileHandle = (int)dos64_open(FileName, DOS64_OPEN_READ, 0);
++
++	if (FileHandle < 0) {
++#else
+ 	if ((FileHandle = open(FileName, O_RDONLY)) == -1) {
++#endif
+ 		if (Error != NULL) {
+ 			*Error = D_GIF_ERR_OPEN_FAILED;
+ 		}
+--- a/egif_lib.c	2027-01-01 10:39:56.894242930 +0000
++++ b/egif_lib.c	2027-01-01 10:39:56.913462222 +0000
+@@ -10,19 +10,28 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-FileCopyrightText: Copyright (C) Eric S. Raymond <esr@thyrsus.com>
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#ifdef _WIN32
++#ifdef __DOS64__
++#include <dos64.h>
++#include <dos64/stdio.h>
++#define fdopen dos64_fdopen
++#define close  dos64_close
++#elif defined(_WIN32)
+ #include <io.h>
+ #else
+ #include <sys/types.h>
+ #include <unistd.h>
+ #endif /* _WIN32 */
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ 
+ #include "gif_lib.h"
+ #include "gif_lib_private.h"
+@@ -63,6 +72,17 @@
+ 	int FileHandle;
+ 	GifFileType *GifFile;
+ 
++#ifdef __DOS64__
++	FileHandle = (int)dos64_open(FileName,
++	                             DOS64_OPEN_WRITE | DOS64_OPEN_CREATE |
++	                                 (TestExistence ? DOS64_OPEN_EXCLUSIVE
++	                                                : DOS64_OPEN_TRUNCATE),
++	                             0);
++
++	if (FileHandle < 0) {
++		FileHandle = -1;
++	}
++#else
+ 	if (TestExistence) {
+ 		FileHandle = open(FileName, O_WRONLY | O_CREAT | O_EXCL,
+ 		                  S_IREAD | S_IWRITE);
+@@ -70,6 +90,7 @@
+ 		FileHandle = open(FileName, O_WRONLY | O_CREAT | O_TRUNC,
+ 		                  S_IREAD | S_IWRITE);
+ 	}
++#endif
+ 
+ 	if (FileHandle == -1) {
+ 		if (Error != NULL) {
+--- a/gif_hash.c	2027-01-01 10:39:56.894269470 +0000
++++ b/gif_hash.c	2027-01-01 10:39:56.912856418 +0000
+@@ -13,7 +13,9 @@
+ // SPDX-License-Identifier: MIT
+ // SPDX-File-Copyright-Txt: (C) Copyright 1989 Gershon Elber
+ 
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+--- a/openbsd-reallocarray.c	2027-01-01 10:39:56.894288746 +0000
++++ b/openbsd-reallocarray.c	2027-01-01 10:39:56.913532482 +0000
+@@ -6,7 +6,9 @@
+ #include <errno.h>
+ #include <stdint.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ 
+ #ifndef SIZE_MAX
+ #define SIZE_MAX UINTPTR_MAX
+--- a/gif_hash.h	2027-01-01 10:41:35.629131919 +0000
++++ b/gif_hash.h	2027-01-01 10:41:35.639550640 +0000
+@@ -9,7 +9,9 @@
+ #define _GIF_HASH_H_
+ 
+ #ifndef _WIN32
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #endif /* _WIN32 */
+ #include <stdint.h>
+ 

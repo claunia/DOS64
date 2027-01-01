@@ -306,6 +306,19 @@ On DOS64:: It reads and writes PNG images, with the simplified API or the classi
 library's files, with its SSE2 filters. +
 The C library has no `tmpfile`, so a program that wants a temporary file gives it a name itself.
 
+=== giflib
+
+[horizontal.entry,labelwidth=18]
+Package:: GIFLIB
+Version:: 6.1.3
+Licence:: MIT
+Headers:: `<gif_lib.h>`
+Linking:: `-lgif`; in CMake, `find_package(GIF REQUIRED)` and its `GIF::GIF` target.
+Manual:: https://giflib.sourceforge.net/gif_lib.html
+On DOS64:: It reads and writes GIF images, animated ones too. The handles that `DGifOpenFileHandle` and
+`EGifOpenFileHandle` take are DOS64's, as `dos64_open` returns them, and closing the image closes them. +
+Its command-line programs are not part of the package.
+
 === libjpeg-turbo
 
 [horizontal.entry,labelwidth=18]
