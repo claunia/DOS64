@@ -141,7 +141,7 @@ or FAT16, and a partition that keeps its files keeps its own.
 
 |`/WITH:` _c_
 |Installs component _c_ too, or each component _c_ lists, separated by commas, as in `/WITH:TESTS` or
-`/WITH:DOCS,DEMOS`. The components are named as their packages are: DEMOS, SDK, DOCS and TESTS, and
+`/WITH:DOCS,DEMOS`. The components are named as their packages are: DEMOS, SDK, SQLITE, DOCS and TESTS, and
 LIBBZ2, ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH, LIBSQLITE,
 LIBXML2 and MINIZIP for the SDK's
 libraries of those names.

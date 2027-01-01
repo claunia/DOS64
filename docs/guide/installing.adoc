@@ -313,6 +313,8 @@ libxml2::
 libxml2's library, which reads and writes XML and HTML, in `\DEV`.
 minizip-ng::
 A library that reads and writes ZIP archives, in `\DEV`. It needs libbz2 and liblzma.
+SQLite::
+SQLite's shell, `SQLITE3`, for SQL databases, in `\APPS\BIN`.
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,

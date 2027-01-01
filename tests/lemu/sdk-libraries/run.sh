@@ -20,8 +20,9 @@
 # The check of the SDK's optional libraries, each in a package of its own: LIBBZ2 used, removed and installed again
 # with PKG, programs built with it on DOS64 by clang and by CMake, its debug package showing its source's lines in
 # DEBUG, and SETUP installing it, or leaving it out with the SDK; and ZLIB-NG, LIBLZMA,
-# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, LIBXML2, LIBARCHIVE and MINIZIP, which need LIBBZ2, used by
-# programs built the same ways. libxml2's, cJSON's and inih's own tests are run on their documents.
+# LIBLZ4, LIBLZO, BROTLI, PCRE2, EXPAT, CJSON, INIH, LIBSQLITE, LIBXML2, LIBARCHIVE and MINIZIP, which need
+# LIBBZ2, used by programs built the same ways. libxml2's, cJSON's and inih's own tests are run on their
+# documents, SQLite's speedtest1 checks its results, and its shell, the SQLITE package's, is used on files.
 # CMake's own libarchive, which has DOS64's sources of the SDK's, makes and extracts archives too, with "cmake -E tar"
 # and CPack.
 #
@@ -102,7 +103,21 @@ printf '%s\r\n' 'cmake_minimum_required(VERSION 3.25)' 'project(bz C CXX)' 'find
     'add_executable(inir inirtest.cpp)' 'target_link_libraries(inir inih::INIReader)' \
     'find_package(libxml2 CONFIG REQUIRED)' 'add_executable(xm xml2test.c)' \
     'target_link_libraries(xm LibXml2::LibXml2)' \
+    'find_package(SQLite3 CONFIG REQUIRED)' 'add_executable(sq sqlitetest.c)' \
+    'target_link_libraries(sq SQLite::SQLite3)' \
     'set(CPACK_GENERATOR "ZIP;TGZ;TXZ;TZST;7Z")' 'include(CPack)' >"$state/$name-cmake.txt"
+# What SQLite's shell does with files: writefile(), readfile(), fsdir() with its modes and times, the timer and .cd.
+printf '%s\r\n' "CREATE TABLE t(a, b);" "INSERT INTO t VALUES(1, 'one'), (2, 'two');" \
+    "SELECT 'shell', sum(a), group_concat(b) FROM t;" \
+    "SELECT 'wrote', writefile('C:\\BZ\\OUT\\SUB\\F.TXT', 'DOS64');" \
+    "SELECT 'read', CAST(readfile('C:\\BZ\\OUT\\SUB\\F.TXT') AS TEXT);" \
+    "SELECT 'found', count(*) FROM fsdir('C:\\BZ\\OUT');" \
+    "SELECT 'mode', lsmode(mode) FROM fsdir('C:\\BZ\\OUT\\SUB\\F.TXT');" \
+    "SELECT 'stamped', writefile('C:\\BZ\\OUT\\T.TXT', 'x', 33188, 1000000000);" \
+    "SELECT 'stamp', mtime FROM fsdir('C:\\BZ\\OUT\\T.TXT');" \
+    '.timer on' "SELECT 'timed';" '.timer off' '.cd C:\\BZ\\OUT\\SUB' \
+    "SELECT 'here', length(readfile('F.TXT'));" >"$state/$name-shell.sql"
+
 # cJSON's own tests, each a program of its own, run where their documents are.
 cjson_suite=(parse_examples parse_number parse_hex4 parse_string parse_array parse_object parse_value print_string
     print_number print_array print_object print_value misc_tests parse_with_opts compare_tests cjson_add readme_examples
@@ -140,6 +155,10 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'SET EXPAT_ENTROPY_DEBUG=1' 'C:\TESTS\EXPTEST >& AUX' 'SET EXPAT_ENTROPY_DEBUG=' 'C:\TESTS\EXPSUITE >& AUX' \
     'C:\TESTS\CJSONTEST >& AUX' 'CD C:\CJSON' "${cjson_run[@]}" 'CD C:\BZ' \
     'C:\TESTS\INITEST >& AUX' 'C:\TESTS\INIRTEST >& AUX' "${inih_run[@]}" 'CD C:\BZ' \
+    'C:\TESTS\SQLITETEST >& AUX' \
+    'C:\TESTS\SPEEDTST --verify --size 5 SPEED.DB >& AUX && ECHO speedtest1 passed > AUX' \
+    'C:\APPS\BIN\SQLITE3 SHELL.DB < SH.SQL >& AUX' 'CD C:\BZ' \
+    'C:\APPS\BIN\SQLITE3 SHELL.DB "SELECT count(*) + 40 AS answer FROM t" >& AUX' \
     'C:\TESTS\XML2TEST >& AUX' 'CD C:\XML2' 'C:\TESTS\XML2RUN >& AUX' \
     'C:\TESTS\XML2PARS >& AUX && ECHO xml2pars passed > AUX' 'C:\TESTS\XML2CAT >& AUX && ECHO xml2cat passed > AUX' \
     'C:\TESTS\XML2API >& AUX && ECHO xml2api passed > AUX' 'C:\TESTS\XML2CHAR >& AUX && ECHO xml2char passed > AUX' \
@@ -148,6 +167,7 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'PKG OWNER C:\DEV\INCLUDE\BZLIB.H C:\DEV\LIB\LIBBZ2.A C:\DEV\LIB\LIBZ.A > AUX' \
     'PKG VERIFY SDK LIBBZ2 ZLIB-NG LIBLZMA LIBLZ4 LIBLZO BROTLI LIBARCHIVE PCRE2 > AUX' \
     'PKG VERIFY EXPAT CJSON INIH LIBXML2 MINIZIP > AUX' \
+    'PKG VERIFY LIBSQLITE SQLITE > AUX' \
     'ECHO LIB-CLANG > AUX' 'CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE' \
     'CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX' 'MD MZ' \
     'CLANG -o MZ.EXE MZTEST.C -IC:\DEV\INCLUDE\MINIZIP -lminizip -lbz2 -llzma -lzstd -lmbedcrypto -lz >& AUX' \
@@ -161,11 +181,12 @@ printf '%s\r\n' '@ECHO OFF' 'PATH C:\DOS64' 'CALL C:\DEV\DEVVARS' 'MD C:\BZ' 'CD
     'CLANG -o CJ.EXE CJSONTEST.C -IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm >& AUX' 'CJ > AUX' \
     'CLANG -o INI.EXE INITEST.C -linih >& AUX' 'INI > AUX' \
     'CALL CLANG++ -o INIR.EXE INIRTEST.CPP -lINIReader -linih >& AUX' 'INIR > AUX' \
+    'CLANG -o SQ.EXE SQLITETEST.C -lsqlite3 -lm >& AUX' 'SQ >& AUX' \
     'CLANG -o XM.EXE XML2TEST.C -IC:\DEV\INCLUDE\LIBXML2 -lxml2 >& AUX' 'XM > AUX' \
     'ECHO LIB-CMAKE > AUX' 'CMAKE -G Ninja -B B >& AUX' 'NINJA -C B >& AUX' 'B\BZ > AUX' 'B\ZNG > AUX' \
     'CD MZ' '..\B\MZ > AUX' 'CD ..' 'B\LZ > AUX' \
     'B\L4 KEEP > AUX' 'B\LO > AUX' 'B\BR KEEP > AUX' \
-    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\XM > AUX' \
+    'B\AR KEEP > AUX' 'B\PC > AUX' 'B\EX > AUX' 'B\CJ > AUX' 'B\INI > AUX' 'B\INIR > AUX' 'B\SQ >& AUX' 'B\XM > AUX' \
     'ECHO LIB-TAR > AUX' 'CMAKE -E tar tf ARCTEST.DIR\SRC.TZS >& AUX' 'CD ARCTEST.DIR' \
     'CMAKE -E tar cf ..\CM.ZIP --format=zip SRC >& AUX' 'CMAKE -E tar cf ..\CM.7Z --format=7zip SRC >& AUX' \
     'CMAKE -E tar cJf ..\CM.TXZ SRC >& AUX' 'CD ..' 'MD CM' 'CD CM' 'CMAKE -E tar xf ..\CM.TXZ >& AUX' \
@@ -208,6 +229,8 @@ mcopy -o -i "$boot@@1M" "$root/tests/sdk/cjsontest/cjsontest.c" ::/BZ/cjsontest.
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/initest.c" ::/BZ/initest.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/initest/inirtest.cpp" ::/BZ/inirtest.cpp
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/xml2test/xml2test.c" ::/BZ/xml2test.c
+mcopy -o -i "$boot@@1M" "$root/tests/sdk/sqlitetest/sqlitetest.c" ::/BZ/sqlitetest.c
+mcopy -o -i "$boot@@1M" "$state/$name-shell.sql" ::/BZ/SH.SQL
 mcopy -o -i "$boot@@1M" "$state/$name-debug.txt" ::/BZ/BZG.DBS
 rm -f "$log"
 
@@ -263,6 +286,17 @@ for test in "${inih_tests[@]}" "${inih_examples[@]%:*}"; do
     check "inih's own $test" LIB-HOST LIB-LIST "^inih $test passed"
 done
 
+check "and SQLite's" LIB-HOST LIB-LIST '^sqlitetest: ok'
+check "SQLite's speedtest1, verifying" LIB-HOST LIB-LIST '^speedtest1 passed'
+check "its shell asks a database" LIB-HOST LIB-LIST '^shell\|3\|one,two'
+check "writes a file, and its directories" LIB-HOST LIB-LIST '^wrote\|5'
+check "reads it back" LIB-HOST LIB-LIST '^read\|DOS64'
+check "lists a directory tree" LIB-HOST LIB-LIST '^found\|3'
+check "with modes" LIB-HOST LIB-LIST '^mode\|-rw-rw-rw-'
+check "gives a file a time, and reads it" LIB-HOST LIB-LIST '^stamp\|1000000000'
+check "times a query" LIB-HOST LIB-LIST '^Run Time: real [0-9.]+'
+check "and changes directory" LIB-HOST LIB-LIST '^here\|5'
+check "its command line takes SQL" LIB-HOST LIB-LIST '^42'
 check "and libxml2's" LIB-HOST LIB-LIST '^xml2test: ok'
 check "libxml2's own regression tests" LIB-HOST LIB-LIST '^Total [0-9]{4} tests, no errors'
 
@@ -282,6 +316,8 @@ check "and Expat's" LIB-LIST LIB-CLANG '^ *EXPAT '
 check "and cJSON's" LIB-LIST LIB-CLANG '^ *CJSON '
 check "and inih's" LIB-LIST LIB-CLANG '^ *INIH '
 check "and libxml2's" LIB-LIST LIB-CLANG '^ *LIBXML2 '
+check "and SQLite's" LIB-LIST LIB-CLANG '^ *LIBSQLITE '
+check "and SQLite's shell" LIB-LIST LIB-CLANG '^ *SQLITE '
 check "and minizip-ng's" LIB-LIST LIB-CLANG '^ *MINIZIP '
 check "the package is installed" LIB-LIST LIB-CLANG '^ *LIBBZ2 '
 check "the header is the library's" LIB-LIST LIB-CLANG 'BZLIB\.H.*LIBBZ2|LIBBZ2.*BZLIB\.H'
@@ -299,6 +335,7 @@ check "and cJSON" LIB-CLANG LIB-CMAKE '^cjsontest: ok'
 check "and inih" LIB-CLANG LIB-CMAKE '^initest: ok'
 check "and INIReader" LIB-CLANG LIB-CMAKE '^inirtest: ok'
 check "and libxml2" LIB-CLANG LIB-CMAKE '^xml2test: ok'
+check "and SQLite" LIB-CLANG LIB-CMAKE '^sqlitetest: ok'
 check "and minizip-ng" LIB-CLANG LIB-CMAKE '^mztest: ok'
 check "CMake finds it" LIB-CMAKE LIB-TAR '^bz2test: ok'
 check "and zlib-ng" LIB-CMAKE LIB-TAR '^zngtest: ok'
@@ -313,6 +350,7 @@ check "and cJSON" LIB-CMAKE LIB-TAR '^cjsontest: ok'
 check "and inih" LIB-CMAKE LIB-TAR '^initest: ok'
 check "and INIReader" LIB-CMAKE LIB-TAR '^inirtest: ok'
 check "and libxml2" LIB-CMAKE LIB-TAR '^xml2test: ok'
+check "and SQLite" LIB-CMAKE LIB-TAR '^sqlitetest: ok'
 check "and minizip-ng, with the libraries it needs" LIB-CMAKE LIB-TAR '^mztest: ok'
 check "CMake lists libarchive's archive" LIB-TAR LIB-DEBUG '^SRC/READONLY\.TXT'
 check "and extracts its own" LIB-TAR LIB-DEBUG '^CMake extracts the same'
@@ -355,6 +393,19 @@ expect() # <what> <command...>
 
 lacks() { ! has "$@"; }
 
+# Whether the disk's AUTOEXEC.BAT adds \APPS\BIN to the PATH.
+appsinpath() # <disk>
+{
+    local start
+
+    for start in $(sfdisk -d "$state/$name-$1.img" 2>/dev/null | sed -n 's/.*start= *\([0-9]*\),.*/\1/p'); do
+        mtype -i "$state/$name-$1.img@@$((start * 512))" ::/AUTOEXEC.BAT 2>/dev/null |
+            grep -F 'C:\APPS\BIN' >/dev/null && return 0
+    done
+
+    return 1
+}
+
 expect "SETUP installs the SDK" has with DEV/BIN/CLANG.EXE
 expect "and the library" has with DEV/LIB/libbz2.a
 expect "and zlib-ng" has with DEV/LIB/libz-ng.a
@@ -369,6 +420,10 @@ expect "and cJSON" has with DEV/LIB/libcjson.a
 expect "and inih" has with DEV/LIB/libinih.a
 expect "and libxml2" has with DEV/LIB/libxml2.a
 expect "and minizip-ng" has with DEV/LIB/libminizip.a
+expect "and SQLite" has with DEV/LIB/libsqlite3.a
+expect "and its shell" has with APPS/BIN/SQLITE3.EXE
+expect "which is there without the SDK" has without APPS/BIN/SQLITE3.EXE
+expect "with \APPS\BIN in the PATH" appsinpath without
 expect "SETUP /WITHOUT:SDK installs DOS64" has without DOS64.SYS
 expect "and not the SDK" lacks without DEV/BIN/CLANG.EXE
 expect "nor the library" lacks without DEV/LIB/libbz2.a
@@ -468,5 +523,6 @@ if [ "$failures" -ne 0 ]; then
 fi
 
 rm -f "$boot" "$vars" "$state/$name-with.img" "$state/$name-without.img" "$state/$name-autoexec.bat" \
-    "$state/$name-cmake.txt" "$state/$name-debug.txt" "$state/$name-config.sys"
+    "$state/$name-cmake.txt" "$state/$name-debug.txt" "$state/$name-config.sys" \
+    "$state/$name-shell.sql"
 echo "PASS"

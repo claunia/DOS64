@@ -3719,9 +3719,9 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libarchive built with Expat for xar archives, whose writer's temporary file is on DOS64's API (D546)
 - [x] cJSON (MIT) for JSON, with its cJSON_Utils (D547)
 - [x] inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings (D548)
-- [ ] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
+- [x] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
       locking through `dos64_lock()` and the sharing modes (D264), so that a database on a network drive is shared
-      safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program
+      safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program (D550)
 - [ ] Lua 5.4 (MIT): the library, `require` loading C modules from DOS64 DLLs, `os` and `io` on ISO C; `LUA.EXE` and
       `LUAC.EXE` as an additional program
 - [ ] libffi (MIT), Win64's calling convention, for interpreters and bindings that call C at run time

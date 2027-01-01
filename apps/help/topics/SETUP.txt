@@ -82,6 +82,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   LIBXML2        libxml2's library for XML and HTML, in \DEV.
   MINIZIP        minizip-ng, the SDK's library for ZIP archives, in \DEV.
                  It needs LIBBZ2 and LIBLZMA.
+  SQLITE         SQLite's shell, SQLITE3, in \APPS\BIN, which is added to
+                 the PATH in AUTOEXEC.BAT.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.
   TESTS          DOS64's test programs, in \TESTS, left out unless asked.
 

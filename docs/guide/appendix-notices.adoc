@@ -107,6 +107,8 @@ License 1.1 |DOS64
 |CMake, with the libraries built into it |4.5.1 |BSD 3-Clause License; its libraries keep their own |SDK
 |The SDK's samples |{revnumber} |GNU GPL 3 or later |SDK
 
+|SQLite's shell |3.55.0 |Public domain |SQLITE
+
 |Turbo C |2.01 |Borland's licence for its antique software |DEMOS
 |Wolfenstein 3D, its shareware episode |1.4 |Apogee's shareware licence |DEMOS
 |DOOM, its shareware episode |1.9 |id Software's shareware terms, given away free of charge |DEMOS

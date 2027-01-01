@@ -1,0 +1,718 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+SQLite's shell on DOS64's API, without POSIX (D111), beside its Unix and Win32 code: consoles told by
+dos64_is_console(), the screen's width from the video mode, Ctrl-C from a handler, the timer from
+dos64_microseconds(), without CPU times, which DOS64 does not keep, files' details, times and searches for readfile(),
+writefile() and fsdir() from libdos64, and .cd changing the drive too. DOS64 runs one program at a time, so there are
+no pipes to other programs.
+
+--- a/shell.c
++++ b/shell.c
+@@ -166,18 +166,42 @@
+ typedef unsigned char u8;
+ #include <ctype.h>
+ #include <stdarg.h>
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ # include <sys/time.h>
+ # include <sys/ioctl.h>
+ #endif
+ 
+-#if !defined(_WIN32) && !defined(WIN32)
++#if !defined(_WIN32) && !defined(WIN32) && !defined(__DOS64__)
+ # include <signal.h>
+ # if !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI)
+ #  include <pwd.h>
+ # endif
+ #endif
+-#if (!defined(_WIN32) && !defined(WIN32)) || defined(__MINGW32__)
++#if defined(__DOS64__)
++/*
++** DOS64, with DOS64's own calls in place of POSIX's.  It runs one program at
++** a time, so a process has no number of its own to report, and no pipes to
++** other programs: SQLITE_OMIT_POPEN.
++*/
++# include <dos64.h>
++# include <dos64/stdio.h>
++# include <dos64/stdlib.h>
++# define GETPID() 0
++# define SQLITE_OMIT_POPEN 1
++# define isatty(h) dos64_is_console(h)
++typedef unsigned mode_t;
++# define S_IFMT     0170000
++# define S_IFDIR    0040000
++# define S_IFREG    0100000
++# define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
++# define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
++# define S_ISLNK(m) 0
++
++/* 1 when the file or directory zName exists. */
++static int dos64Exists(const char *zName){
++  return dos64_get_attributes(zName)>=0;
++}
++#elif (!defined(_WIN32) && !defined(WIN32)) || defined(__MINGW32__)
+ # include <unistd.h>
+ # include <dirent.h>
+ # define GETPID getpid
+@@ -190,8 +214,10 @@
+ #else
+ # define GETPID (int)GetCurrentProcessId
+ #endif
+-#include <sys/types.h>
+-#include <sys/stat.h>
++#if !defined(__DOS64__)
++# include <sys/types.h>
++# include <sys/stat.h>
++#endif
+ 
+ #if HAVE_READLINE
+ # include <readline/readline.h>
+@@ -263,7 +289,7 @@
+ #  endif
+ #  undef pclose
+ #  define pclose _pclose
+-#else
++#elif !defined(__DOS64__)
+  /* Make sure isatty() has a prototype. */
+  extern int isatty(int);
+ 
+@@ -7597,7 +7623,9 @@
+ */
+ 
+ #include <stdio.h>
+-#include <memory.h>
++#if !defined(__DOS64__)
++# include <memory.h>
++#endif
+ #include <string.h>
+ #include <assert.h>
+ #ifndef OMIT_BASE85_CHECKER
+@@ -10684,10 +10712,27 @@
+ #include <string.h>
+ #include <assert.h>
+ 
+-#include <sys/types.h>
+-#include <sys/stat.h>
+-#include <fcntl.h>
+-#if !defined(_WIN32) && !defined(WIN32)
++#if !defined(__DOS64__)
++# include <sys/types.h>
++# include <sys/stat.h>
++# include <fcntl.h>
++#endif
++#if defined(__DOS64__)
++#  include <limits.h>
++#  include <stdlib.h>
++/* What the fileio functions ask of stat().  The mode is made from the DOS
++** attributes, as Unix programs show it, and times are seconds since 1970. */
++struct dos64Stat {
++  mode_t st_mode;
++  sqlite3_int64 st_mtime;
++};
++#  define STRUCT_STAT struct dos64Stat
++#  define mkdir(path,mode) (dos64_mkdir(path)<0 ? dos64Errno() : 0)
++#  define chmod(path,mode) dos64Chmod(path,mode)
++static int dos64Errno(void){
++  return -1;
++}
++#elif !defined(_WIN32) && !defined(WIN32)
+ #  include <unistd.h>
+ #  include <dirent.h>
+ #  include <utime.h>
+@@ -10948,6 +10993,45 @@
+ }
+ #endif /* _WIN32 */
+ 
++#if defined(__DOS64__)
++/* A local time of DOS64's as seconds since 1970, or 0 for an unknown one. */
++static sqlite3_int64 dos64UnixTime(const dos64_time *p){
++  /* The days before each month of a year that begins in March. */
++  static const int aBefore[] = {
++    306, 337, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275
++  };
++  sqlite3_int64 y, days;
++  dos64_zone_time sZone;
++  if( p->year==0 || p->month<1 || p->month>12 ) return 0;
++  y = p->year - (p->month<3);
++  days = y*365 + y/4 - y/100 + y/400 + aBefore[p->month-1] + p->day - 1
++         - 719468;
++  memset(&sZone, 0, sizeof(sZone));
++  sZone.local = days*86400 + p->hour*3600 + p->minute*60 + p->second;
++  if( dos64_convert_time(&sZone, DOS64_CONVERT_FROM_LOCAL)<0 ){
++    return sZone.local;
++  }
++  return sZone.utc;
++}
++
++/* chmod(), of which DOS64 has the read-only attribute. */
++static int dos64Chmod(const char *zPath, mode_t mode){
++  int64_t a = dos64_get_attributes(zPath);
++  if( a<0 ) return -1;
++  a &= DOS64_ATTR_READ_ONLY|DOS64_ATTR_HIDDEN|DOS64_ATTR_SYSTEM
++       |DOS64_ATTR_ARCHIVE;
++  a = (mode & 0222) ? (a & ~DOS64_ATTR_READ_ONLY) : (a|DOS64_ATTR_READ_ONLY);
++  return dos64_set_attributes(zPath, (unsigned)a)<0 ? -1 : 0;
++}
++
++static mode_t dos64Mode(unsigned attributes){
++  mode_t mode = (attributes & DOS64_ATTR_DIRECTORY) ? S_IFDIR|0777
++                                                    : S_IFREG|0666;
++  if( attributes & DOS64_ATTR_READ_ONLY ) mode &= ~(mode_t)0222;
++  return mode;
++}
++#endif /* __DOS64__ */
++
+ /*
+ ** This function is used in place of stat().  On Windows, special handling
+ ** is required in order for the included time to be returned as UTC.  On all
+@@ -10976,6 +11060,15 @@
+   }
+   sqlite3_free(b1);
+   return rc;
++#elif defined(__DOS64__)
++  dos64_file_info info;
++  if( dos64_get_info(zPath, &info)<0 ){
++    errno = ENOENT;
++    return -1;
++  }
++  pStatBuf->st_mode = dos64Mode(info.attributes);
++  pStatBuf->st_mtime = dos64UnixTime(&info.modified);
++  return 0;
+ #else
+   return stat(zPath, pStatBuf);
+ #endif
+@@ -10990,7 +11083,7 @@
+   const char *zPath,
+   STRUCT_STAT *pStatBuf
+ ){
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+   return fileStat(zPath, pStatBuf);
+ #else
+   return lstat(zPath, pStatBuf);
+@@ -11027,8 +11120,19 @@
+       STRUCT_STAT sStat;
+       int rc2;
+ 
++#if defined(__DOS64__)
++      char cSep;
++      for(; i<nCopy && zCopy[i]!='/' && zCopy[i]!='\\'; i++);
++      if( i>=nCopy ) break;
++      cSep = zCopy[i];
++      if( i==2 && zCopy[1]==':' ){
++        i++;
++        continue;
++      }
++#else
+       for(; i<nCopy && zCopy[i]!='/'; i++);
+       if( i>=nCopy ) break;
++#endif
+       zCopy[i] = '\0';
+ 
+       rc2 = fileStat(zCopy, &sStat);
+@@ -11037,7 +11141,11 @@
+       }else{
+         if( !S_ISDIR(sStat.st_mode) ) rc = SQLITE_ERROR;
+       }
++#if defined(__DOS64__)
++      zCopy[i] = cSep;
++#else
+       zCopy[i] = '/';
++#endif
+       i++;
+     }
+ 
+@@ -11059,7 +11167,7 @@
+   sqlite3_int64 mtime             /* MTIME parameter (or -1 to not set time) */
+ ){
+   if( zFile==0 ) return 1;
+-#if !defined(_WIN32) && !defined(WIN32)
++#if !defined(_WIN32) && !defined(WIN32) && !defined(__DOS64__)
+   if( S_ISLNK(mode) ){
+     const char *zTo = (const char*)sqlite3_value_text(pData);
+     if( zTo==0 ) return 1;
+@@ -11075,8 +11183,11 @@
+         ** path and either the permissions already match or can be changed
+         ** to do so using chmod(), it is not an error.  */
+         STRUCT_STAT sStat;
+-        if( errno!=EEXIST
+-         || 0!=fileStat(zFile, &sStat)
++        if(
++#if !defined(__DOS64__)
++            errno!=EEXIST ||
++#endif
++            0!=fileStat(zFile, &sStat)
+          || !S_ISDIR(sStat.st_mode)
+          || ((sStat.st_mode&0777)!=(mode&0777) && 0!=chmod(zFile, mode&0777))
+         ){
+@@ -11137,6 +11248,24 @@
+     }else{
+       return 1;
+     }
++#elif defined(__DOS64__)
++    dos64_zone_time sZone;
++    dos64_time sTime;
++    struct tm sTm;
++    time_t t;
++    memset(&sZone, 0, sizeof(sZone));
++    sZone.utc = mtime;
++    if( dos64_convert_time(&sZone, DOS64_CONVERT_FROM_UTC)<0 ) return 1;
++    t = (time_t)sZone.local;
++    if( gmtime_r(&t, &sTm)==0 ) return 1;
++    sTime.year = (uint16_t)(sTm.tm_year + 1900);
++    sTime.month = (uint8_t)(sTm.tm_mon + 1);
++    sTime.day = (uint8_t)sTm.tm_mday;
++    sTime.hour = (uint8_t)sTm.tm_hour;
++    sTime.minute = (uint8_t)sTm.tm_min;
++    sTime.second = (uint8_t)sTm.tm_sec;
++    sTime.hundredths = 0;
++    if( dos64_set_times(zFile, 0, &sTime, 0)<0 ) return 1;
+ #elif defined(AT_FDCWD) && 0 /* utimensat() is not universally available */
+     /* Recent unix */
+     struct timespec times[2];
+@@ -11260,7 +11389,13 @@
+ typedef struct FsdirLevel FsdirLevel;
+ 
+ struct FsdirLevel {
++#if defined(__DOS64__)
++  int64_t search;            /* From dos64_find_first(), plus 1; 0 for none */
++  int bFound;                /* True while *pFound has an entry not yet read */
++  dos64_find_data *pFound;
++#else
+   DIR *pDir;                 /* From opendir() */
++#endif
+   char *zDir;                /* Name of directory (nul-terminated) */
+ };
+ 
+@@ -11334,6 +11469,52 @@
+   return SQLITE_OK;
+ }
+ 
++#if defined(__DOS64__)
++/* Starts the search of the directory pLvl->zDir.  Returns non-zero when it
++** cannot be read. */
++static int dos64OpenDir(FsdirLevel *pLvl){
++  char *zPattern;
++  int64_t h;
++  size_t n = strlen(pLvl->zDir);
++  int bSep = n>0 && (pLvl->zDir[n-1]=='/' || pLvl->zDir[n-1]=='\\'
++                     || pLvl->zDir[n-1]==':');
++  pLvl->pFound = (dos64_find_data*)sqlite3_malloc64(sizeof(*pLvl->pFound));
++  zPattern = sqlite3_mprintf("%s%s*", pLvl->zDir, bSep ? "" : "\\");
++  if( pLvl->pFound==0 || zPattern==0 ){
++    sqlite3_free(zPattern);
++    return 1;
++  }
++  h = dos64_find_first(zPattern, DOS64_ATTR_DIRECTORY|DOS64_ATTR_HIDDEN
++                       |DOS64_ATTR_SYSTEM, pLvl->pFound);
++  sqlite3_free(zPattern);
++  if( h>=0 ){
++    pLvl->search = h+1;
++    pLvl->bFound = 1;
++    return 0;
++  }
++  /* A root directory with nothing in it has no entry to match. */
++  return h!=-DOS64_E_NO_MORE_FILES && h!=-DOS64_E_FILE_NOT_FOUND;
++}
++
++/* The next name in the directory, or NULL at its end. */
++static const char *dos64ReadDir(FsdirLevel *pLvl){
++  if( pLvl->search==0 ) return 0;
++  if( pLvl->bFound ){
++    pLvl->bFound = 0;
++  }else if( dos64_find_next(pLvl->search-1, pLvl->pFound)<0 ){
++    return 0;
++  }
++  return pLvl->pFound->name;
++}
++
++static void dos64CloseDir(FsdirLevel *pLvl){
++  if( pLvl->search ) dos64_find_close(pLvl->search-1);
++  sqlite3_free(pLvl->pFound);
++  pLvl->search = 0;
++  pLvl->pFound = 0;
++}
++#endif /* __DOS64__ */
++
+ /*
+ ** Reset a cursor back to the state it was in when first returned
+ ** by fsdirOpen().
+@@ -11342,7 +11523,11 @@
+   int i;
+   for(i=0; i<=pCur->iLvl; i++){
+     FsdirLevel *pLvl = &pCur->aLvl[i];
++#if defined(__DOS64__)
++    dos64CloseDir(pLvl);
++#else
+     if( pLvl->pDir ) closedir(pLvl->pDir);
++#endif
+     sqlite3_free(pLvl->zDir);
+   }
+   sqlite3_free(pCur->zPath);
+@@ -11405,8 +11590,12 @@
+     
+     pLvl->zDir = pCur->zPath;
+     pCur->zPath = 0;
++#if defined(__DOS64__)
++    if( dos64OpenDir(pLvl) ){
++#else
+     pLvl->pDir = opendir(pLvl->zDir);
+     if( pLvl->pDir==0 ){
++#endif
+       fsdirSetErrmsg(pCur, "cannot read directory: %s", pLvl->zDir);
+       return SQLITE_ERROR;
+     }
+@@ -11414,14 +11603,19 @@
+ 
+   while( pCur->iLvl>=0 ){
+     FsdirLevel *pLvl = &pCur->aLvl[pCur->iLvl];
++#if defined(__DOS64__)
++    const char *zEntry = dos64ReadDir(pLvl);
++#else
+     struct dirent *pEntry = readdir(pLvl->pDir);
+-    if( pEntry ){
+-      if( pEntry->d_name[0]=='.' ){
+-       if( pEntry->d_name[1]=='.' && pEntry->d_name[2]=='\0' ) continue;
+-       if( pEntry->d_name[1]=='\0' ) continue;
++    const char *zEntry = pEntry ? pEntry->d_name : 0;
++#endif
++    if( zEntry ){
++      if( zEntry[0]=='.' ){
++       if( zEntry[1]=='.' && zEntry[2]=='\0' ) continue;
++       if( zEntry[1]=='\0' ) continue;
+       }
+       sqlite3_free(pCur->zPath);
+-      pCur->zPath = sqlite3_mprintf("%s/%s", pLvl->zDir, pEntry->d_name);
++      pCur->zPath = sqlite3_mprintf("%s/%s", pLvl->zDir, zEntry);
+       if( pCur->zPath==0 ) return SQLITE_NOMEM;
+       if( fileLinkStat(pCur->zPath, &pCur->sStat) ){
+         fsdirSetErrmsg(pCur, "cannot stat file: %s", pCur->zPath);
+@@ -11429,9 +11623,14 @@
+       }
+       return SQLITE_OK;
+     }
++#if defined(__DOS64__)
++    dos64CloseDir(pLvl);
++    sqlite3_free(pLvl->zDir);
++#else
+     closedir(pLvl->pDir);
+     sqlite3_free(pLvl->zDir);
+     pLvl->pDir = 0;
++#endif
+     pLvl->zDir = 0;
+     pCur->iLvl--;
+   }
+@@ -11470,7 +11669,7 @@
+       mode_t m = pCur->sStat.st_mode;
+       if( S_ISDIR(m) ){
+         sqlite3_result_null(ctx);
+-#if !defined(_WIN32) && !defined(WIN32)
++#if !defined(_WIN32) && !defined(WIN32) && !defined(__DOS64__)
+       }else if( S_ISLNK(m) ){
+         char aStatic[64];
+         char *aBuf = aStatic;
+@@ -11775,7 +11974,13 @@
+ ** The caller is responsible for calling sqlite3_free().
+ */
+ static char *portable_realpath(const char *zPath){
+-#if !defined(_WIN32)       /* BEGIN unix */
++#if defined(__DOS64__)
++
++  char zBuf[1024];
++  if( zPath==0 || dos64_truename(zPath, zBuf, sizeof(zBuf))<0 ) return 0;
++  return sqlite3_mprintf("%s", zBuf);
++
++#elif !defined(_WIN32)     /* BEGIN unix */
+ 
+   char *zOut = 0;          /* Result */
+   char *z;                 /* Temporary buffer */
+@@ -26538,6 +26743,8 @@
+     t = (sqlite3_int64)(r*86400000.0);
+   }
+   return t*1000;
++#elif defined(__DOS64__)
++  return dos64_get_utc();
+ #else
+   struct timeval sNow;
+   (void)gettimeofday(&sNow,0);
+@@ -26608,6 +26815,12 @@
+     rv = 0;
+   }
+   return rv;
++#elif defined(__DOS64__)
++  /* Files and devices are read; a device such as CON has no details. */
++  int64_t a = dos64_get_attributes(zFile);
++# define STAT_CHR_SRC(mode) 0
++  if( a>=0 && (a & DOS64_ATTR_DIRECTORY) ) return 0;
++  return sqlite3_fopen(zFile, "rb");
+ #else
+   struct stat x = {0};
+   int rc = stat(zFile, &x);
+@@ -26853,7 +27066,11 @@
+   return z;
+ #else
+   static char zHost[256];
++#if defined(__DOS64__)
++  if( dos64_get_host_name(zHost, sizeof(zHost))<0 ){
++#else
+   if( gethostname(zHost, sizeof(zHost)) ){
++#endif
+     zHost[0] = '?';
+     zHost[1] = 0;
+   }
+@@ -27911,7 +28128,40 @@
+ 
+ 
+ /************************* BEGIN PERFORMANCE TIMER *****************************/
+-#if !defined(_WIN32) && !defined(WIN32) && !defined(__minux)
++#if defined(__DOS64__)
++
++static sqlite3_int64 iBegin;  /* Wall-clock time at start */
++
++static void beginTimer(ShellState *p){
++  if( p->enableTimer || (p->flgProgress & SHELL_PROGRESS_TMOUT)!=0 ){
++    iBegin = dos64_microseconds();
++  }
++}
++
++#ifndef SQLITE_OMIT_PROGRESS_CALLBACK
++/* Return the time since the start of the timer in seconds. */
++static double elapseTime(ShellState *NotUsed){
++  (void)NotUsed;
++  if( iBegin==0 ) return 0.0;
++  return (dos64_microseconds() - iBegin)*0.000001;
++}
++#endif /* SQLITE_OMIT_PROGRESS_CALLBACK */
++
++static void endTimer(ShellState *p){
++  if( p->enableTimer ){
++    p->prevTimer = (dos64_microseconds() - iBegin)*0.000001;
++    cli_printf(p->out, "Run Time: real %.6f\n", p->prevTimer);
++    if( p->enableTimer==1 ) p->enableTimer = 0;
++    iBegin = 0;
++  }
++}
++
++#define BEGIN_TIMER(X) beginTimer(X)
++#define END_TIMER(X)   endTimer(X)
++#define ELAPSE_TIME(X) elapseTime(X)
++#define HAS_TIMER 1
++
++#elif !defined(_WIN32) && !defined(WIN32) && !defined(__minux)
+ #include <sys/time.h>
+ #include <sys/resource.h>
+ /* VxWorks does not support getrusage() as far as we can determine */
+@@ -28765,13 +29015,26 @@
+   cli_exit(1);
+ }
+ 
++#if defined(__DOS64__)
++/* DOS64's Ctrl-C handler: 1 to go on. */
++static int dos64Break(void){
++  interrupt_handler(0);
++  return 1;
++}
++#endif
++
+ /* Try to determine the screen width.  Use the default if unable.
+ */
+ int shellScreenWidth(void){
+   if( stdout_tty_width>0 ){
+     return stdout_tty_width;
+   }else{
+-#if defined(TIOCGSIZE)
++#if defined(__DOS64__)
++    dos64_video_mode mode;
++    if( dos64_is_console(1) && dos64_video_get_mode(&mode)>=0 ){
++      return mode.columns;
++    }
++#elif defined(TIOCGSIZE)
+     struct ttysize ts;
+     if( ioctl(STDIN_FILENO, TIOCGSIZE, &ts)>=0
+      || ioctl(STDOUT_FILENO, TIOCGSIZE, &ts)>=0
+@@ -31215,6 +31478,10 @@
+   struct _stat64 x;
+   if( _stat64(zFile, &x)!=0 ) return -1;
+   return (sqlite3_int64)x.st_size;
++#elif defined(__DOS64__)
++  dos64_file_info info;
++  if( dos64_get_info(zFile, &info)<0 ) return -1;
++  return (sqlite3_int64)info.size;
+ #else
+   struct stat x;
+   if( stat(zFile, &x)!=0 ) return -1;
+@@ -31266,7 +31533,11 @@
+   size_t n;
+   int rc = SHELL_OPEN_UNSPEC;
+   char zBuf[100];
++#if defined(__DOS64__)
++  if( !dos64Exists(zName) ) goto database_type_by_name;
++#else
+   if( access(zName,0)!=0 ) goto database_type_by_name;
++#endif
+   if( isDatabaseFile(zName, openFlags) ){
+     rc = SHELL_OPEN_NORMAL;
+   }
+@@ -31533,7 +31804,11 @@
+ #else
+      && zDbFilename[1]=='/'
+ #endif
++#if defined(__DOS64__)
++     && !dos64Exists(zDbFilename)
++#else
+      && access(zDbFilename,0)!=0
++#endif
+      && (zHOME = getenv("HOME"))!=0 && zHOME[0]!=0
+     ){
+       size_t nHOME = strlen(zHOME);
+@@ -32785,6 +33060,9 @@
+     rc = _wunlink(z);
+     if( rc && _waccess(z,0)!=0 ) rc = 0;
+     sqlite3_free(z);
++#elif defined(__DOS64__)
++    rc = remove(zFilename);
++    if( rc && !dos64Exists(zFilename) ) rc = 0;
+ #else
+     rc = unlink(zFilename);
+     if( rc && access(zFilename, 0)!=0 ) rc = 0;
+@@ -36958,6 +37236,12 @@
+       wchar_t *z = sqlite3_win32_utf8_to_unicode(azArg[1]);
+       rc = !SetCurrentDirectoryW(z);
+       sqlite3_free(z);
++#elif defined(__DOS64__)
++      const char *zDir = azArg[1];
++      rc = dos64_chdir(zDir)<0;
++      if( rc==0 && zDir[0]!=0 && zDir[1]==':' ){
++        dos64_set_drive((zDir[0] & ~0x20) - 'A');
++      }
+ #else
+       rc = chdir(azArg[1]);
+ #endif
+@@ -38306,6 +38590,9 @@
+ #ifdef _WIN32
+           _putenv("SQLITE_PS1=");
+           _putenv("SQLITE_PS2=");
++#elif defined(__DOS64__)
++          dos64_setenv("SQLITE_PS1", 0);
++          dos64_setenv("SQLITE_PS2", 0);
+ #else
+           unsetenv("SQLITE_PS1");
+           unsetenv("SQLITE_PS2");
+@@ -38325,6 +38612,8 @@
+         if( strcmp(z,"-color")==0 ){
+ #ifdef _WIN32
+           _putenv("NO_COLOR=");
++#elif defined(__DOS64__)
++          dos64_setenv("NO_COLOR", 0);
+ #else
+           unsetenv("NO_COLOR");
+ #endif
+@@ -38332,6 +38621,8 @@
+         if( strcmp(z,"-no-color")==0 ){
+ #ifdef _WIN32
+           _putenv("NO_COLOR=1");
++#elif defined(__DOS64__)
++          dos64_setenv("NO_COLOR", "1");
+ #else
+           setenv("NO_COLOR","1",1);
+ #endif
+@@ -40573,7 +40864,8 @@
+   if( home_dir ) return home_dir;
+ 
+ #if !defined(_WIN32) && !defined(WIN32) && !defined(_WIN32_WCE) \
+-     && !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI)
++     && !defined(__RTP__) && !defined(_WRS_KERNEL) && !defined(SQLITE_WASI) \
++     && !defined(__DOS64__)
+   {
+     struct passwd *pwent;
+     uid_t uid = getuid();
+@@ -40599,6 +40891,12 @@
+     home_dir = getenv("HOME");
+   }
+ 
++#if defined(__DOS64__)
++  if (!home_dir) {
++    home_dir = "C:\\";
++  }
++#endif
++
+ #if defined(_WIN32) || defined(WIN32)
+   if (!home_dir) {
+     char *zDrive, *zPath;
+@@ -40671,7 +40969,11 @@
+       : sqlite3_mprintf("%s/%s", zHome, zBaseName);
+   }
+   shell_check_oom(zConfigFile);
++#if defined(__DOS64__)
++  if( !dos64Exists(zConfigFile) ){
++#else
+   if( access(zConfigFile,0)!=0 ){
++#endif
+     sqlite3_free(zConfigFile);
+     zConfigFile = 0;
+   }
+@@ -40859,6 +41161,10 @@
+     (*pNErr)++;
+     return;
+   }
++#ifdef SQLITE_OMIT_POPEN
++  sqlite3_fprintf(stdout, "cannot start subprocess\n");
++  (*pNErr)++;
++#else
+ #ifdef _WIN32
+   /* The command runs as "cmd.exe /c COMMAND".  If COMMAND starts with a
+   ** double-quote and contains more than two of them, then cmd.exe removes
+@@ -40902,6 +41208,7 @@
+   sqlite3_fprintf(stdout, "did not complete\n");
+   fflush(stdout);
+   (*pNErr)++;
++#endif /* SQLITE_OMIT_POPEN */
+ }
+ 
+ #ifdef _WIN32
+@@ -41164,24 +41471,26 @@
+     }else{
+ #if defined(_WIN32) || defined(WIN32)
+       DebugBreak();
+-#elif defined(SIGTRAP)
++#elif defined(SIGTRAP) && !defined(__DOS64__)
+       raise(SIGTRAP);
+ #endif
+     }
+   }
+ #endif
+   /* Register a valid signal handler early, before much else is done. */
+-#ifdef SIGINT
++#if defined(__DOS64__)
++  dos64_set_handler(DOS64_HANDLER_CTRL_C, (void*)dos64Break);
++#elif defined(SIGINT)
+   signal(SIGINT, interrupt_handler);
+ #elif (defined(_WIN32) || defined(WIN32)) && !defined(_WIN32_WCE)
+   if( !SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE) ){
+     eputz("No ^C handler.\n");
+   }
+ #endif
+-#ifdef SIGTERM
++#if defined(SIGTERM) && !defined(__DOS64__)
+   signal(SIGTERM, sigterm_handler);
+ #endif
+-#ifdef SIGHUP
++#if defined(SIGHUP) && !defined(__DOS64__)
+   signal(SIGHUP, sigterm_handler);
+ #endif
+ 
+@@ -41530,7 +41839,11 @@
+   ** files from being created if a user mistypes the database name argument
+   ** to the sqlite command-line tool.
+   */
++#if defined(__DOS64__)
++  if( dos64Exists(data.pAuxDb->zDbFilename) ){
++#else
+   if( access(data.pAuxDb->zDbFilename, 0)==0 ){
++#endif
+     open_db(&data, 0);
+   }
+ 

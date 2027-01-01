@@ -15902,7 +15902,7 @@ among them.
   and CMake writes the rule without checking that it found it. `DOS64.cmake` takes the rule away when it did not, so
   that such projects build; only named modules are refused, until `\DEV` has the scanner.
 
-### D550: SQLite is in the SDK with a VFS of DOS64's own
+### D550: SQLite is in the SDK with a VFS of DOS64's own, and its shell is `SQLITE3.EXE`
 
 SQLite 3.55.0, the amalgamation, is a static library in the optional package `LIBSQLITE` (D533). It is built with
 `SQLITE_OS_OTHER`, and `sdk/libraries/libsqlite/os_dos64.c`, one translation unit with it, is its operating system.
@@ -15918,6 +15918,8 @@ SQLite 3.55.0, the amalgamation, is a static library in the optional package `LI
   it does not know, so a constructor gives them with `sqlite3_config()` before `main()`.
 - **FTS4, FTS5, R-trees, math functions, column metadata and `dbstat`** are enabled. The library has no `asinh()`,
   `acosh()` or `atanh()` for `double`, so the VFS file has them, from `log1p()`.
+- **The shell** is an additional program (D247), `\APPS\BIN\SQLITE3.EXE` in the package `SQLITE`, with a DOS64
+  section in a patch (D111). It has no `.system`, no pipes and no CPU times.
 - **SQLite's `mptest` is not run:** it needs several programs at once. `speedtest1 --verify` and DOS64's own test, which
   runs itself again while it holds each lock, are.
 

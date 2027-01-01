@@ -3,7 +3,7 @@
 Each of the SDK's optional libraries (`sdk/libraries`, D533) is a package of its own, which puts it in `\DEV` beside
 the SDK. `run.sh` checks by itself the packages and SETUP with the first of them, LIBBZ2, and that programs use
 ZLIB-NG, LIBLZMA, LIBLZ4, LIBLZO, BROTLI, LIBARCHIVE, PCRE2, EXPAT, CJSON, INIH,
-LIBXML2 and MINIZIP:
+LIBSQLITE, LIBXML2 and MINIZIP, and SQLite's shell, the SQLITE package:
 
     tests/lemu/sdk-libraries/run.sh
 
@@ -45,6 +45,11 @@ What it expects:
    `\TESTS\INITEST` and `\TESTS\INIRTEST` say `initest: ok` and `inirtest: ok`: inih reads INI files with CR LF,
    and INIReader gives their values by type. In `\INIH`, with inih's tests and examples, each of its own test programs,
    in `\TESTS\INIH`, writes what its baseline has.
+   `\TESTS\SQLITETEST` says `sqlitetest: ok`: SQLite queries, with FTS5, R-trees and math functions, locks its
+   database between two connections, two programs and four threads, rolls back the journal of a program that ended
+   in a transaction, and uses WAL in an exclusive connection. `\TESTS\SPEEDTST`, SQLite's speedtest1, verifies its
+   results. `SQLITE3.EXE`, the shell, runs a script that writes, reads and lists files, with their modes and times,
+   times a query and changes directory, and answers SQL given on its command line.
    `\TESTS\XML2TEST` says `xml2test: ok`: libxml2 reads a document by names with drives, either slash and `file:` URLs,
    with its DTD, entity and XInclude in other files, asks it with XPath, changes and writes it in several encodings, and
    does the same for schemas, HTML, catalogs, streams and threads. In `\XML2`, with libxml2's test documents,
@@ -60,7 +65,8 @@ What it expects:
    `find_package(LibArchive CONFIG)`, PCRETEST, with `-lpcre2-8 -lpcre2-32` and `find_package(PCRE2 CONFIG)`, EXPTEST,
    with `-lexpat` and `find_package(expat CONFIG)`, CJSONTEST, with `-IC:\DEV\INCLUDE\CJSON -lcjson_utils -lcjson -lm`
    and `find_package(cJSON CONFIG)`, INITEST and INIRTEST, with `-linih` and `-lINIReader -linih` and `find_package(inih
-   CONFIG)`, and XML2TEST, with `-IC:\DEV\INCLUDE\LIBXML2 -lxml2` and `find_package(libxml2 CONFIG)`.
+   CONFIG)`, SQLITETEST, with `-lsqlite3 -lm` and `find_package(SQLite3 CONFIG)`, and XML2TEST, with
+   `-IC:\DEV\INCLUDE\LIBXML2 -lxml2` and `find_package(libxml2 CONFIG)`.
    CMake's own libarchive, which has the same DOS64 sources, lists an archive of ARCTEST's with `cmake -E tar`, makes a
    ZIP, a 7z and a `.tar.xz` one, which the host's 7-Zip reads, and extracts the last two; and CPack makes its packages.
 4. `PKG INSTALL /DEBUG LIBBZ2` installs LIBBZ2-DBG. With `-LC:\DEV\LIB\DEBUG`, DEBUG stops at `BZ2_bzopen`, in a line of
@@ -68,7 +74,8 @@ What it expects:
 5. `PKG REMOVE SDK` is refused, as LIBBZ2 needs it, and so is `PKG REMOVE LIBBZ2`, as MINIZIP needs it.
    `PKG REMOVE MINIZIP LIBARCHIVE LIBBZ2` removes the three, with LIBBZ2's debug package; the SDK is still as
    installed and builds HELLO, and a program with `-lbz2` no longer builds. `PKG INSTALL LIBBZ2` brings it back.
-6. `SETUP /DISK:2` installs the SDK and the libraries, and `SETUP /DISK:3 /WITHOUT:SDK` neither.
+6. `SETUP /DISK:2` installs the SDK and the libraries, and `SETUP /DISK:3 /WITHOUT:SDK` neither. Both install
+   SQLite's shell, and add `\APPS\BIN` to the PATH of their `AUTOEXEC.BAT`.
 
 A library added later gets its test program in `tests/sdk/`, staged in `\TESTS` and run here as BZ2TEST is.
 
@@ -76,5 +83,5 @@ zlib-ng chooses its vector code by the processor. This runs it all on one withou
 
     ACCEL='-accel kvm -cpu qemu64' tests/lemu/sdk-libraries/run.sh
 
-Last run on 2026-12-31, in LEMU's QEMU with KVM, with the host's processor, which has AVX2 and not
+Last run on 2027-01-01, in LEMU's QEMU with KVM, with the host's processor, which has AVX2 and not
 AVX-512, and with qemu64: as written.
