@@ -407,7 +407,7 @@ want libkvazaar && host+=('CD C:\\AV1' 'C:\\TESTS\\KVZCHECK >& AUX'
 want libavif && host+=('CD C:\\AV1' 'C:\\TESTS\\AVIFCHCK >& AUX'
     'C:\\DEV\\BIN\\AVIFENC --lossless --jobs 4 I1.PNG I.AVIF >& AUX'
     'C:\\DEV\\BIN\\AVIFDEC --jobs 4 I.AVIF O.PNG >& AUX'
-    'C:\\DEV\\BIN\\AVIFENC --lossless --stdin S.AVIF < E.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AVIFENC -q 100 --stdin S.AVIF < E.Y4M >& AUX'
     'C:\\DEV\\BIN\\AVIFDEC --codec aom S.AVIF S.Y4M >& AUX'
     'C:\\DEV\\BIN\\AVIFGAINMAPUTIL combine I1.PNG I2.PNG G.AVIF >& AUX'
     'C:\\DEV\\BIN\\AVIFGAINMAPUTIL extractgainmap G.AVIF GM.PNG >& AUX' 'CD C:\\BZ') &&
