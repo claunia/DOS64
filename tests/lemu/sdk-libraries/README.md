@@ -73,6 +73,7 @@ What it expects:
    `\TESTS\DAV1DCHK` says `dav1dcheck: ok`: in `\AV1`, dav1d decodes streams of 8 and 10 bits, which the host's
    FFmpeg made, with worker threads. `DAV1D.EXE` decodes them, with its assembly and without, to the MD5 sums of the
    host's decoding.
+   `DEC265` decodes the sample stream to the same planes, from a file and from redirected input.
    `\TESTS\DE265CHK` says `de265check: ok`: in `\HEIF`, libde265 decodes its sample stream with worker threads,
    checking the pictures' hashes, into the frames a build for the host decodes. `\TESTS\HEIFCHEK` says
    `heifcheck: ok`: libheif decodes its example HEIC image, into the same planes as on the host, writes JPEG and

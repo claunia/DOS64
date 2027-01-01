@@ -402,7 +402,9 @@ its `de265` target. pkg-config has it too.
 On DOS64:: It decodes HEVC (H.265) video and the images of HEIC files, with its SSE4.1, AVX2 and AVX-512 code, which it
 chooses by the processor, and with threads. +
 HEVC is covered by patents in some countries. +
-Its encoder and its programs are not part of the package.
+Its encoder is not part of the package.
+Programs:: `DEC265.EXE`, which decodes an HEVC stream, from a file or standard input, and with `-o` writes its pictures
+as planes, in `\DEV\BIN`. It does not show them.
 
 === kvazaar
 

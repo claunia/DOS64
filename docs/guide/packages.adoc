@@ -130,7 +130,7 @@ well-formed.
 
 |LIBDE265
 |`\DEV`
-|libde265, another of the SDK's libraries, for programs that decode HEVC video.
+|libde265, another of the SDK's libraries, for programs that decode HEVC video, and `DEC265.EXE`.
 
 |LIBKVAZAAR
 |`\DEV`

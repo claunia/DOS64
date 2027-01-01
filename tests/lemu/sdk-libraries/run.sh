@@ -458,7 +458,11 @@ want libaom && host+=('CD C:\\AV1' 'C:\\TESTS\\AOMCHECK >& AUX'
     'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT F.IVF > F.MD5' 'CD C:\\BZ') &&
     clang+=('CLANG -o AO.EXE AOMCHECK.C -laom -lm >& AUX' 'CD C:\\AV1' 'C:\\BZ\\AO > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\AV1' 'C:\\BZ\\B\\AO > AUX' 'CD C:\\BZ')
-want libde265 && host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') &&
+# libde265's program: the sample stream to a file, and from redirected input to redirected output.
+want libde265 && host+=('CD C:\HEIF' 'C:\DEV\BIN\DEC265 -t 4 -o DEC265.YUV girlshy.h265 >& AUX'
+    'C:\DEV\BIN\DEC265 -q -o - - < girlshy.h265 > PIPED.YUV'
+    'FC /B PIPED.YUV DEC265.YUV > NUL && ECHO dec265 decodes redirected data > AUX' 'CD C:\BZ') &&
+    host+=('CD C:\\HEIF' 'C:\\TESTS\\DE265CHK >& AUX' 'CD C:\\BZ') &&
     clang+=('CALL CLANG++ -o DE.EXE DE265CHECK.CPP -lde265 >& AUX' 'CD C:\\HEIF' 'C:\\BZ\\DE > AUX' 'CD C:\\BZ') &&
     built+=('CD C:\\HEIF' 'C:\\BZ\\B\\DE > AUX' 'CD C:\\BZ')
 want libkvazaar && host+=('CD C:\\AV1' 'C:\\TESTS\\KVZCHECK >& AUX'
@@ -813,6 +817,8 @@ want libavif && check "and libavif's" LIB-HOST LIB-LIST '^avifcheck: ok'
 want libkvazaar && check "and kvazaar's" LIB-HOST LIB-LIST '^kvzcheck: ok'
 want libde265 && check "and libde265's" LIB-HOST LIB-LIST '^de265check: ok'
 want libde265 && same_planes libde265 DE265.YUV b81538fa33a67278e5263e231e43ca98
+want libde265 && check "DEC265.EXE works on redirected data" LIB-HOST LIB-LIST '^dec265 decodes redirected data'
+want libde265 && same_planes DEC265.EXE DEC265.YUV b81538fa33a67278e5263e231e43ca98
 want libheif && check "and libheif's" LIB-HOST LIB-LIST '^heifcheck: ok'
 want libheif && same_planes libheif HEIF.YUV 72004b2e38cdc1cd82548d4fd2d6d1f3
 # Catch2's summary, which says how many failed, if any did.
@@ -1102,6 +1108,7 @@ want libavif && expect "and AVIFENC.EXE" has with DEV/BIN/AVIFENC.EXE
 want libdav1d && expect "and dav1d" has with DEV/LIB/libdav1d.a
 want libdav1d && expect "and DAV1D.EXE" has with DEV/BIN/DAV1D.EXE
 want libde265 && expect "and libde265" has with DEV/LIB/libde265.a
+want libde265 && expect "and DEC265.EXE" has with DEV/BIN/DEC265.EXE
 want libheif && expect "and libheif" has with DEV/LIB/libheif.a
 want libjpeg && expect "and libjpeg-turbo" has with DEV/LIB/libturbojpeg.a
 want libjpeg && expect "and CJPEG.EXE" has with DEV/BIN/CJPEG.EXE

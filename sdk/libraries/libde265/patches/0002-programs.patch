@@ -1,0 +1,114 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
+Licensed under the terms of the license of what it changes: see dec265's COPYING.
+
+dec265 on DOS64: it reads its options with the getopt() that libde265 brings for systems without one, times its
+decoding with ISO C's clock, and makes standard input and output binary.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -190,7 +190,7 @@
+ else()
+   include_directories ("${PROJECT_SOURCE_DIR}/libde265")
+ endif()
+-if(MSVC)
++if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   include_directories ("${PROJECT_SOURCE_DIR}/extra")
+ endif()
+ 
+--- a/dec265/CMakeLists.txt
++++ b/dec265/CMakeLists.txt
+@@ -9,7 +9,7 @@
+   target_link_libraries (dec265 PRIVATE ${SDL2_LIBRARIES})
+ endif()
+ 
+-if(MSVC)
++if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+   target_sources(dec265 PRIVATE
+     ../extra/getopt.c
+     ../extra/getopt_long.c
+--- a/dec265/dec265.cc
++++ b/dec265/dec265.cc
+@@ -43,7 +43,10 @@
+ #include <malloc.h>
+ #endif
+ 
+-#ifndef _MSC_VER
++#ifdef __DOS64__
++#include <dos64/stdio.h>
++#include <ctime>
++#elif !defined(_MSC_VER)
+ #include <sys/time.h>
+ #include <unistd.h>
+ #endif
+@@ -124,6 +127,9 @@
+   if (fh==NULL) {
+     if (strcmp(output_filename, "-") == 0) {
+       fh = stdout;
++#ifdef __DOS64__
++      dos64_set_binary(stdout, 1);
++#endif
+     } else {
+       fh = fopen(output_filename, "wb");
+     }
+@@ -723,6 +729,9 @@
+   FILE* fh;
+   if (strcmp(argv[optind],"-")==0) {
+     fh = stdin;
++#ifdef __DOS64__
++    dos64_set_binary(stdin, 1);
++#endif
+   }
+   else {
+     fh = fopen(argv[optind], "rb");
+@@ -741,8 +750,13 @@
+ 
+   bool stop=false;
+ 
++#ifdef __DOS64__
++  struct timespec tv_start;
++  timespec_get(&tv_start, TIME_UTC);
++#else
+   struct timeval tv_start;
+   gettimeofday(&tv_start, NULL);
++#endif
+ 
+   int pos=0;
+ 
+@@ -877,15 +891,24 @@
+ 
+   de265_free_decoder(ctx);
+ 
++#ifdef __DOS64__
++  struct timespec tv_end;
++  timespec_get(&tv_end, TIME_UTC);
++#else
+   struct timeval tv_end;
+   gettimeofday(&tv_end, NULL);
++#endif
+ 
+   if (err != DE265_OK) {
+     if (quiet<=1) fprintf(stderr,"decoding error: %s (code=%d)\n", de265_get_error_text(err), err);
+   }
+ 
+   double secs = tv_end.tv_sec-tv_start.tv_sec;
++#ifdef __DOS64__
++  secs += (tv_end.tv_nsec - tv_start.tv_nsec)*0.001*0.001*0.001;
++#else
+   secs += (tv_end.tv_usec - tv_start.tv_usec)*0.001*0.001;
++#endif
+ 
+   if (quiet<=1) fprintf(stderr,"nFrames decoded: %d (%dx%d @ %5.2f fps)\n",framecnt,
+                         width,height,framecnt/secs);
+--- a/extra/getopt_long.c
++++ b/extra/getopt_long.c
+@@ -73,7 +73,7 @@
+  *	Parse argc/argv argument vector.
+  */
+ int
+-getopt_internal(int nargc, char ** nargv, const char *ostr)
++getopt_internal(int nargc, char * const * nargv, const char *ostr)
+ {
+ 	static char *place = EMSG;		/* option letter processing */
+ 	const char *oli;				/* option letter list index */

@@ -327,7 +327,7 @@ libaom::
 libaom, which encodes and decodes AV1 video, in `\DEV`, with its programs `AOMENC.EXE` and `AOMDEC.EXE`.
 
 libde265::
-libde265, which decodes HEVC video, in `\DEV`.
+libde265, which decodes HEVC video, in `\DEV`, with its program `DEC265.EXE`.
 
 kvazaar::
 kvazaar, which encodes HEVC video, in `\DEV`, with its program `KVAZAAR.EXE`.

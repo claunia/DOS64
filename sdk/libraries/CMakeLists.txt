@@ -351,9 +351,10 @@ dos64_add_sdk_library(LIBAOM "${DESTINATION}"
                       DOCS ${docs_libaom})
 add_dependencies(sdk-library-libaom sdk-host-nasm)
 
-# libde265, which decodes HEVC, on a copy of the release with DOS64's patch.
+# libde265, which decodes HEVC, and its program, DEC265.EXE, which shows nothing, as there is no SDL, on a copy of the
+# release with DOS64's patches.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libde265")
-set(DIRECTORIES CMakeLists.txt cmake libde265 extra libde265.pc.in)
+set(DIRECTORIES CMakeLists.txt cmake libde265 dec265 extra libde265.pc.in)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libde265/patches")
 set(DESTINATION "${DOS64_SDK_DIR}/libraries/libde265/source")
 file(GLOB de265_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
@@ -366,7 +367,7 @@ list(TRANSFORM docs_libde265 PREPEND "${PROJECT_SOURCE_DIR}/third_party/libde265
 
 dos64_add_sdk_library(LIBDE265 "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING"
-                      CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=OFF
+                      CMAKE_ARGS -DENABLE_SDL=OFF -DENABLE_DECODER=ON
                       DOCS ${docs_libde265})
 
 # kvazaar's HEVC encoder and its program, KVAZAAR.EXE. DOS64's CMake project in kvazaar builds a copy of the release
