@@ -15929,3 +15929,9 @@ PKG adds `\APPS\BIN` to the PATH when it installs the first additional program (
 without it. Now `install_first_boot()` adds PKG's own line, `PATH %PATH%;C:\APPS\BIN`, to the installed
 `AUTOEXEC.BAT` when a package it installed has files there, so that PKG takes it out with the last of them. The live
 medium's `AUTOEXEC.BAT` adds the directory of the drive it started from.
+
+### D552: Neither Lua nor libffi is among the SDK's libraries
+
+Both are for calling between languages: bindings, and libraries called at run time. Lua's C modules would be DLLs loaded
+while a program runs, which DOS64 does not do: a program's DLLs are loaded when it starts (D026). Both tasks are removed
+from the roadmap.

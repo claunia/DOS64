@@ -3722,9 +3722,6 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
       locking through `dos64_lock()` and the sharing modes (D264), so that a database on a network drive is shared
       safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program (D550)
-- [ ] Lua 5.4 (MIT): the library, `require` loading C modules from DOS64 DLLs, `os` and `io` on ISO C; `LUA.EXE` and
-      `LUAC.EXE` as an additional program
-- [ ] libffi (MIT), Win64's calling convention, for interpreters and bindings that call C at run time
 - [ ] PDCurses (public domain) with a DOS64 platform of its own beside its DOS, OS/2 and Windows ones, on DOS64's
       console, key events and mouse: text-mode user interfaces, and the curses programs that are ported
 - [ ] libpng (libpng license), libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
