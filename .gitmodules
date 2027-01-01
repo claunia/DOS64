@@ -112,3 +112,7 @@
 	path = third_party/pdcurses
 	url = https://github.com/wmcbrine/PDCurses.git
 	shallow = true
+[submodule "third_party/libpng"]
+	path = third_party/libpng
+	url = https://github.com/pnggroup/libpng.git
+	shallow = true
