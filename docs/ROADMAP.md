@@ -3737,8 +3737,8 @@ SDK's README, and a test or sample program run in a LEMU scenario (`tests/lemu/s
 - [x] libavif (BSD-2-Clause), for AVIF images, on dav1d and libaom, with `AVIFENC.EXE` and `AVIFDEC.EXE` (D564)
 - [x] libheif with dav1d, libaom and kvazaar: AVIF, and writing HEIC (D565)
 - [x] libjpeg-turbo's programs: `cjpeg`, `djpeg`, `jpegtran`, `rdjpgcom`, `wrjpgcom` and `tjbench`
-- [ ] The programs of the libraries added before D559: `cwebp`, `dwebp` and libwebp's others, giflib's, `pngfix`, `xmllint`, `xmlwf`, `brotli`, PCRE2's, libheif's, `dec265` and those of the
-      compression libraries
+- [ ] The programs of the libraries added before D559: `cwebp`, `dwebp` and libwebp's others, giflib's, `pngfix`,
+      `xmllint`, `xmlwf`, `brotli`, PCRE2's, libheif's, `dec265` and those of the compression libraries
 - [ ] The stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_vorbis`, for programs that want one header
 - [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
