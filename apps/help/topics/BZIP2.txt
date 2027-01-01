@@ -75,8 +75,9 @@ input.
 BZIP2 is bzip2 1.0.8, by Julian Seward, under its own BSD-style license,
 in \DOS64\LICENSES\DOS64. Its format is the same everywhere, and the
 same as every version's since 0.9.0: files packed by bzip2 on Linux
-expand here, and the other way round. bzip2recover, which saves the
-whole blocks of a damaged file, is not part of DOS64.
+expand here, and the other way round. BZIP2RECOVER, which saves the
+whole blocks of a damaged file, comes with the SDK's library of bzip2, the
+LIBBZ2 package, in \DEV\BIN.
 
 Exit codes: 0 when all went well; 1 for a problem with the environment,
 such as a file not found, a wrong switch or an I/O error; 2 for a

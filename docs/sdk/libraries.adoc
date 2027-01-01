@@ -109,6 +109,8 @@ Version:: 1.0.8
 Licence:: bzip2-1.0.6, a BSD licence of bzip2's own
 Headers:: `<bzlib.h>`.
 Linking:: `-lbz2`; in CMake, `find_package(BZip2)` and its `BZip2::BZip2` target.
+Programs:: `BZIP2RECOVER.EXE`, in `\DEV\BIN`, saves the whole blocks of a damaged `.bz2` file, each to a file of its
+own beside it, as `rec00001` before its name. `BZIP2.EXE` is DOS64's own, in `\DOS64`.
 Manual:: https://sourceware.org/bzip2/manual/manual.html
 On DOS64:: The whole library is there. `BZ2_bzdopen` takes a handle that `dos64_open` gave, and closing its stream
 closes the handle. `BZ2_bzopen` without a name reads standard input or writes standard output, which it makes binary.

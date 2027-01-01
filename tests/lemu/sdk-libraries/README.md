@@ -21,9 +21,11 @@ What it expects:
 
 1. `\TESTS\ZTEST` says `ztest: ok`: the SDK's own Zstandard and zlib work, and zlib's gzip files are written, added to,
    read out of order and refused as its documentation says. `\TESTS\BZ2TEST`, built on the host, says `bz2test: ok`:
-   data compressed in memory, through a file and through a DOS64 handle comes back the same. `\TESTS\ZNGTEST` says
+   data compressed in memory, through a file and through a DOS64 handle comes back the same. `BZIP2RECOVER`, given the
+   full path of a file that `BZIP2` compressed, saves its block to a file that expands to it. `\TESTS\ZNGTEST` says
    `zngtest: ok`: every level of zlib-ng and zlib is read by the other, their checksums are the same, and its gzip files
-   do what zlib's do. `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
+   do what zlib's do.
+   `\TESTS\MZTEST` says `mztest: ok`: minizip-ng archives files with each method, encrypted both ways
    and not, and extracts them with their names, dates and attributes; names in code page 437, the old minizip API and
    published vectors of its cryptography are right. The host's 7-Zip, when it is there, reads the archives too.
    `\TESTS\LZMATEST` says `lzmatest: ok`: liblzma's `.xz` and `.lzma` data comes back the same, its checksums are the

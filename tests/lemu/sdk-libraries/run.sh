@@ -326,7 +326,11 @@ host=()
 clang=()
 built=()
 [ "$full" -eq 1 ] && host+=('C:\TESTS\ZTEST > AUX')
-want libbz2 && host+=('C:\TESTS\BZ2TEST > AUX') &&
+want libbz2 && host+=('C:\TESTS\BZ2TEST > AUX'
+    # A file of one block, which BZIP2RECOVER, given its full path, saves beside it.
+    'COPY BZ2TEST.C R.C > NUL' 'C:\DOS64\BZIP2 R.C' 'C:\DEV\BIN\BZIP2RECOVER C:\BZ\R.C.bz2 >& NUL'
+    'C:\DOS64\BZIP2 -dc rec00001R.C.bz2 > R.OUT'
+    'FC /B R.OUT BZ2TEST.C > NUL && ECHO bzip2recover saves the block > AUX') &&
     clang+=('CLANG -o BZ.EXE BZ2TEST.C -lbz2 >& AUX' 'BZ > AUX' 'DEL BZ.EXE') && built+=('B\BZ > AUX')
 want zlib-ng && host+=('C:\TESTS\ZNGTEST > AUX') &&
     clang+=('CLANG -o ZNG.EXE ZNGTEST.C -lz-ng -lz >& AUX' 'ZNG > AUX') && built+=('B\ZNG > AUX')
@@ -547,6 +551,7 @@ check() # <what> <first mark> <last mark> <pattern>
 
 [ "$full" -eq 1 ] && check "the SDK's own zlib and Zstandard" LIB-HOST LIB-LIST '^ztest: ok'
 want libbz2 && check "a program built on the host" LIB-HOST LIB-LIST '^bz2test: ok'
+want libbz2 && check "BZIP2RECOVER.EXE saves a file's blocks" LIB-HOST LIB-LIST '^bzip2recover saves the block'
 want zlib-ng && check "and zlib-ng's" LIB-HOST LIB-LIST '^zngtest: ok'
 want liblzma && check "and liblzma's" LIB-HOST LIB-LIST '^lzmatest: ok'
 want liblz4 && check "and liblz4's" LIB-HOST LIB-LIST '^lz4test: ok'
@@ -856,6 +861,7 @@ appsinpath() # <disk>
 
 expect "SETUP installs the SDK" has with DEV/BIN/CLANG.EXE
 want libbz2 && expect "and the library" has with DEV/LIB/libbz2.a
+want libbz2 && expect "and BZIP2RECOVER.EXE" has with DEV/BIN/BZIP2RECOVER.EXE
 want zlib-ng && expect "and zlib-ng" has with DEV/LIB/libz-ng.a
 want liblzma && expect "and liblzma" has with DEV/LIB/liblzma.a
 want liblz4 && expect "and liblz4" has with DEV/LIB/liblz4.a

@@ -51,7 +51,8 @@ tells about it.
 |LIBBZ2
 |`\DEV`
 |bzip2's library, for the programs you build with the SDK. It is the first of the SDK's libraries, which PKG lists in
-the group "SDK libraries". The SDK does not need them: install only those that your programs use.
+the group "SDK libraries". The SDK does not need them: install only those that your programs use. It also has
+`BZIP2RECOVER.EXE`, which saves the whole blocks of a damaged `.bz2` file.
 
 |ZLIB-NG
 |`\DEV`

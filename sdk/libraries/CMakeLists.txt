@@ -131,10 +131,10 @@ function(dos64_add_sdk_library name directory)
 endfunction()
 
 set(docs_libbz2
-    README CHANGES manual.xml)
+    README CHANGES manual.xml bzip2.1)
 list(TRANSFORM docs_libbz2 PREPEND "${PROJECT_SOURCE_DIR}/third_party/bzip2/")
 
-# libbz2, bzip2's library, from the release that BZIP2.EXE is built from.
+# libbz2, bzip2's library, from the release that BZIP2.EXE is built from, and bzip2recover.
 dos64_add_sdk_library(LIBBZ2 "${CMAKE_CURRENT_SOURCE_DIR}/libbz2"
                       LICENSES "${PROJECT_SOURCE_DIR}/third_party/bzip2/LICENSE"
                       DOCS ${docs_libbz2})

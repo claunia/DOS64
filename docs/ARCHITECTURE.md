@@ -16060,3 +16060,14 @@ patch adds a CMake package, which upstream installs only for shared libraries.
 **Decision:** The SDK's libheif also has kvazaar's HEVC encoder, dav1d's AV1 decoder and libaom's AV1 encoder and
 decoder, all built in, and its package depends on theirs. It links libaom by its library's name, as its CMake package
 records what a program needs.
+
+### D566: The programs of the SDK's earlier libraries
+
+**Context:** D559 gave a library's package its programs. The libraries added before it had none, but for libjpeg-turbo.
+
+**Decision:** Every program upstream's build can install is ported, into its library's package, in `\DEV\BIN`: test
+tools that are installed on request, such as zlib-ng's `minigzip`, too, but no examples, so that LZO, cJSON, inih and
+PDCurses have none. A name upstream makes a link to a program, such as `unlz4`, is a copy of it, as in D256. Two are
+exceptions. XZ Utils' programs are a package of their own, `XZ`, in `\APPS\BIN`, as SQLite's shell is (D550), as
+`.xz` files are for any user and not only for programmers. `BZIP2.EXE` is already in `\DOS64`, so `LIBBZ2` has only
+`bzip2recover`. minizip-ng's `minigzip` is not installed, as zlib-ng's has the same name.
