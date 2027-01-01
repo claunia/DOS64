@@ -9,11 +9,11 @@ run through libuv; the environment from the PIB; file locks that always succeed,
 signals; gzip compression through deflate(); archives through libarchive (D127); and no downloads or uploads.
 find_program() finds .COM and .EXE programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows'
 does, with COMMAND.COM in place of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one
-command after COMSPEC /C, unquoted. The makefile generator writes MinGW's makefiles, for DOS64's GNU make and
-COMMAND.COM, with CDD; command lines, link scripts and response files are split as Windows splits them. The console
-counts as a colour terminal when ANSI.SYS is loaded. CTest runs tests through libuv, has no job server to join, cannot
-stop a test that runs past its time, as a program runs to its end, and does not submit or upload, which needs the
-network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
+command after COMSPEC /C, unquoted. Lists of paths are separated with ";", as PATH is. The makefile generator writes
+MinGW's makefiles, for DOS64's GNU make and COMMAND.COM, with CDD; command lines, link scripts and response files are
+split as Windows splits them. The console counts as a colour terminal when ANSI.SYS is loaded. CTest runs tests through
+libuv, has no job server to join, cannot stop a test that runs past its time, as a program runs to its end, and does not
+submit or upload, which needs the network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
 --- a/Source/cmake.cxx
 +++ b/Source/cmake.cxx
 @@ -26,7 +26,9 @@
@@ -106,6 +106,17 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
  #else
      // On non-Windows platforms we use the locale's encoding.
      if (char const* charset = nl_langinfo(CODESET)) {
+--- a/Source/cmCMakePathCommand.cxx
++++ b/Source/cmCMakePathCommand.cxx
+@@ -593,7 +593,7 @@
+ bool HandleConvertCommand(std::vector<std::string> const& args,
+                           cmExecutionStatus& status)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   auto const pathSep = ";"_s;
+ #else
+   auto const pathSep = ":"_s;
 --- a/Source/cmcmd.cxx
 +++ b/Source/cmcmd.cxx
 @@ -13,7 +13,9 @@
@@ -260,6 +271,15 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
  #else
      writable = mode & S_IWUSR;
      mode_t newMode = mode | S_IWUSR | S_IWGRP;
+@@ -1663,7 +1669,7 @@
+                     "called with exactly three arguments.");
+     return false;
+   }
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   char pathSep = ';';
+ #else
+   char pathSep = ':';
 @@ -1687,7 +1693,7 @@
    return HandlePathCommand(args, ToNativePath, status);
  }
