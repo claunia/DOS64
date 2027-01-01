@@ -3,8 +3,52 @@ SPDX-License-Identifier: BSD-3-Clause
 This file is part of DOS64. Copyright (c) 2027 Natalia Portillo.
 Licensed under the terms of libwebp's own license, as what it changes: see its COPYING.
 
-dwebp on DOS64: its stopwatch reads ISO C's clock, and it makes standard input and output binary.
+libwebp's tools on DOS64: their stopwatch reads ISO C's clock, they make standard input and output binary, and
+img2webp's frames may be named with wildcards. Their manual pages are not installed.
 
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -854,7 +854,7 @@
+ 
+ foreach(I_MAN RANGE ${MAN_PAGES_RANGE})
+   list(GET EXEC_BUILDS ${I_MAN} EXEC_BUILD)
+-  if(WEBP_BUILD_${EXEC_BUILD})
++  if(WEBP_BUILD_${EXEC_BUILD} AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS64")
+     list(GET MAN_PAGES ${I_MAN} MAN_PAGE)
+     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/man/${MAN_PAGE}
+             DESTINATION ${CMAKE_INSTALL_MANDIR}/man1 COMPONENT doc)
+--- a/examples/img2webp.c
++++ b/examples/img2webp.c
+@@ -18,6 +18,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#if defined(__DOS64__)
++#include <dos64.h>
++#endif
+ 
+ #ifdef HAVE_CONFIG_H
+ #include "webp/config.h"
+@@ -158,6 +161,19 @@
+   int ok;
+ 
+   INIT_WARGV(argc, argv);
++
++#if defined(__DOS64__)
++  // COMMAND.COM leaves wildcards to programs.
++  {
++    char** expanded;
++    const int count =
++        dos64_expand_arguments(argc, (char**)argv, "-", &expanded);
++    if (count >= 0) {
++      argc = count;
++      argv = (const char**)expanded;
++    }
++  }
++#endif
+ 
+   ok = ExUtilInitCommandLineArguments(argc - 1, argv + 1, &cmd_args);
+   if (!ok) FREE_WARGV_AND_RETURN(EXIT_FAILURE);
 --- a/examples/stopwatch.h	2027-01-01 11:08:28.700687897 +0000
 +++ b/examples/stopwatch.h	2027-01-01 11:08:28.700723656 +0000
 @@ -38,6 +38,22 @@

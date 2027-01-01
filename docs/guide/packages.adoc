@@ -116,7 +116,8 @@ well-formed.
 
 |LIBWEBP
 |`\DEV`
-|libwebp, another of the SDK's libraries, for programs that read and write WebP images.
+|libwebp, another of the SDK's libraries, for programs that read and write WebP images, and `CWEBP.EXE`,
+`DWEBP.EXE` and its other tools. It needs `LIBPNG`, `LIBJPEG` and `GIFLIB`.
 
 |LIBDAV1D
 |`\DEV`

@@ -81,7 +81,8 @@ PKG does, and records so that PKG can upgrade and remove them:
   PDCURSES       PDCurses, the SDK's curses library, in \DEV.
   LIBPNG         libpng, the SDK's library for PNG images, and PNGFIX, in \DEV.
   GIFLIB         giflib, the SDK's GIF library and its programs, in \DEV.
-  LIBWEBP        libwebp, the SDK's library for WebP images, in \DEV.
+  LIBWEBP        libwebp, the SDK's WebP library, CWEBP and DWEBP, in \DEV.
+                 It needs LIBPNG, LIBJPEG and GIFLIB.
   LIBDAV1D       dav1d, the SDK's AV1 decoding library, and DAV1D.EXE, in \DEV.
   LIBAOM         libaom, the SDK's AV1 library, AOMENC.EXE and AOMDEC.EXE.
   LIBAVIF        libavif, the SDK's library for AVIF images, and its programs,

@@ -414,7 +414,16 @@ want libpng && host+=('CD C:\PNG' 'C:\DEV\BIN\PNGFIX --out=C:\BZ\FIX.PNG pngtest
 want giflib && host+=('C:\\TESTS\\GIFCHECK >& AUX' 'CD C:\\GIF' 'CALL GT.BAT' 'ECHO gif tests run > AUX'
     'CD C:\\BZ') &&
     clang+=('CLANG -o GF.EXE GIFCHECK.C -lgif >& AUX' 'GF > AUX') && built+=('B\\GF > AUX')
-want libwebp && host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 'ECHO webp tests run > AUX'
+# libwebp's tools: PNG, JPEG and GIF images in, redirected data, frames named with a wildcard, and what they report.
+want libwebp && host+=('CD C:\WT'
+    'C:\DEV\BIN\CWEBP -quiet -lossless -o - -- - < F1.PNG > A.WEBP'
+    'C:\DEV\BIN\DWEBP -quiet -ppm -o - -- - < A.WEBP > A.PPM'
+    'FC /B A.PPM F1.PPM > NUL && ECHO cwebp and dwebp keep every pixel > AUX'
+    'C:\DEV\BIN\CWEBP -quiet J.JPG -o J.WEBP >& AUX' 'C:\DEV\BIN\WEBPINFO J.WEBP >& AUX'
+    'C:\DEV\BIN\IMG2WEBP -lossless -o M.WEBP F?.PNG >& NUL' 'C:\DEV\BIN\WEBPMUX -info M.WEBP >& AUX'
+    'C:\DEV\BIN\GIF2WEBP -quiet G.GIF -o G.WEBP >& AUX' 'C:\DEV\BIN\WEBPMUX -info G.WEBP >& AUX'
+    'CD C:\BZ') &&
+    host+=('C:\\TESTS\\WEBPCHEK >& AUX' 'CD C:\\WEBP' 'CALL WT.BAT' 'ECHO webp tests run > AUX'
     'CD C:\\BZ') &&
     clang+=('CLANG -o WP.EXE WEBPCHECK.C -IC:\\DEV\\INCLUDE\\WEBP -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lm >& AUX'
         'WP > AUX') &&
@@ -596,6 +605,26 @@ mcopy -o -i "$boot@@1M" "$state/$name-itxt.png" ::/BZ/ITXT.PNG
 mcopy -o -i "$boot@@1M" "$state/$name-itxt.bad" ::/BZ/ITXT.BAD
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/gifcheck/gifcheck.c" ::/BZ/gifcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/webpcheck/webpcheck.c" ::/BZ/webpcheck.c
+# What libwebp's tools read: two frames as PNG, the first one's pixels as PPM, a JPEG and an animated GIF.
+python3 -I - "$state/$name-f1.png" "$state/$name-f2.png" "$state/$name-f1.ppm" <<'END'
+import struct, sys, zlib
+def chunk(kind, data):
+    return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+for number, path in enumerate(sys.argv[1:3]):
+    rows = [bytes(v & 0xff for x in range(32) for v in (x * 8, y * 10, number * 200)) for y in range(24)]
+    with open(path, 'wb') as png:
+        png.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 32, 24, 8, 2, 0, 0, 0)) +
+                  chunk(b'IDAT', zlib.compress(b''.join(b'\0' + row for row in rows))) + chunk(b'IEND', b''))
+    if number == 0:
+        with open(sys.argv[3], 'wb') as ppm:
+            ppm.write(b'P6\n32 24\n255\n' + b''.join(rows))
+END
+mmd -D s -i "$boot@@1M" ::/WT
+mcopy -o -i "$boot@@1M" "$state/$name-f1.png" ::/WT/F1.PNG
+mcopy -o -i "$boot@@1M" "$state/$name-f2.png" ::/WT/F2.PNG
+mcopy -o -i "$boot@@1M" "$state/$name-f1.ppm" ::/WT/F1.PPM
+mcopy -o -i "$boot@@1M" "$root/third_party/libjpeg-turbo/testimages/testorig.jpg" ::/WT/J.JPG
+mcopy -o -i "$boot@@1M" "$root/third_party/giflib/pic/fire.gif" ::/WT/G.GIF
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/dav1dcheck/dav1dcheck.c" ::/BZ/dav1dcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/aomcheck/aomcheck.c" ::/BZ/aomcheck.c
 mcopy -o -i "$boot@@1M" "$root/tests/sdk/kvzcheck/kvzcheck.c" ::/BZ/kvzcheck.c
@@ -738,6 +767,10 @@ if want giflib; then
 fi
 
 want libwebp && check "and libwebp's" LIB-HOST LIB-LIST '^webpcheck: ok'
+want libwebp && check "CWEBP.EXE and DWEBP.EXE work on redirected data" LIB-HOST LIB-LIST '^cwebp and dwebp keep every pixel'
+want libwebp && check "WEBPINFO.EXE reads a JPEG's image" LIB-HOST LIB-LIST '^ *Width: *227'
+want libwebp && check "IMG2WEBP.EXE takes frames named with a wildcard" LIB-HOST LIB-LIST '^Number of frames: 2 *.?$'
+want libwebp && check "and GIF2WEBP.EXE an animated GIF" LIB-HOST LIB-LIST '^Features present: animation'
 
 if want libwebp; then
     check "libwebp's tests of decoding run" LIB-HOST LIB-LIST '^webp tests run'
@@ -1000,6 +1033,7 @@ want libpng && expect "and libpng" has with DEV/LIB/libpng16.a
 want libpng && expect "and PNGFIX.EXE" has with DEV/BIN/PNGFIX.EXE
 want giflib && expect "and GIFTOOL.EXE" has with DEV/BIN/GIFTOOL.EXE
 want giflib && expect "and giflib" has with DEV/LIB/libgif.a
+want libwebp && expect "and CWEBP.EXE" has with DEV/BIN/CWEBP.EXE
 want libwebp && expect "and libwebp" has with DEV/LIB/libwebp.a
 if want libdav1d; then
     same_md5 "DAV1D.EXE decodes 8 bits as the host does" S8.MD5 "${av1_sums[0]}"

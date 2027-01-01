@@ -354,8 +354,11 @@ alone, `-lwebpdecoder`. In CMake, `find_package(WebP CONFIG REQUIRED)` and its `
 `<webp/sharpyuv/sharpyuv_csp.h>` needs `include/webp` in the include path as well, which CMake's targets add.
 Manual:: https://developers.google.com/speed/webp/docs/api
 On DOS64:: It reads and writes WebP images, lossy and lossless, and animations, with its SSE2, SSE4.1 and AVX2 code,
-which it chooses by the processor, and with threads. +
-Its command-line programs are not part of the package.
+which it chooses by the processor, and with threads.
+Programs:: `CWEBP.EXE`, which makes WebP images from PNG, JPEG, PPM and PAM ones, `DWEBP.EXE`, which turns them back,
+`GIF2WEBP.EXE`, for GIF animations, `IMG2WEBP.EXE`, which makes an animation of several images, `WEBPINFO.EXE`, which
+describes a file, and `WEBPMUX.EXE`, which adds and takes metadata and frames, in `\DEV\BIN`. `IMG2WEBP`'s file names
+may have wildcards. They neither read nor write TIFF images.
 
 === dav1d
 

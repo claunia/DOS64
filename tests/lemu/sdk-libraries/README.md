@@ -64,6 +64,8 @@ What it expects:
    back as it was and refuses what is not a GIF. Its own tests, which `gif-tests.py` takes from its makefile, run its
    programs in `\GIF`, those of `\TESTS\GIF` and `GIFLIB`'s utilities, and the host compares what they write with upstream's
    check files.
+   `CWEBP` and `DWEBP` keep every pixel of a redirected image, and `IMG2WEBP`, `GIF2WEBP`, `WEBPINFO` and `WEBPMUX`
+   make and describe images from PNG, JPEG and GIF ones.
    `\TESTS\WEBPCHEK` says `webpcheck: ok`: libwebp encodes images, lossy and lossless, with and without threads, and
    decodes them again, writes and reads an animation, converts with sharp YUV and refuses damaged data. In `\WEBP`,
    with libwebp-test-data's images, `\TESTS\WEBP\DWEBP` writes each in five formats, as `webp-tests.py` takes from

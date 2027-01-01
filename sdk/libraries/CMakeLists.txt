@@ -267,8 +267,9 @@ dos64_add_sdk_library(LIBJPEG "${DESTINATION}"
                       DOCS ${docs_libjpeg})
 add_dependencies(sdk-library-libjpeg sdk-host-nasm)
 
-# libwebp's libraries, for WebP images, on a copy of the release with DOS64's patch. Its CMake package goes in lib, as
-# a library of the SDK has only include and lib, and its programs are not built.
+# libwebp's libraries, for WebP images, and its command-line tools, on a copy of the release with DOS64's patches. Its
+# CMake package goes in lib, beside the libraries. The tools read and write PNG, JPEG and GIF images with the SDK's
+# libraries; VWebP, which shows images with OpenGL, and the tools upstream does not install are not built.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/libwebp")
 set(DIRECTORIES CMakeLists.txt configure.ac cmake src sharpyuv examples imageio extras man)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/libwebp/patches")
@@ -279,16 +280,23 @@ include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
 
 set(webp_options -DCMAKE_INSTALL_DATADIR=lib)
 
-foreach(program ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO WEBPMUX EXTRAS)
+foreach(program ANIM_UTILS VWEBP EXTRAS)
     list(APPEND webp_options -DWEBP_BUILD_${program}=OFF)
 endforeach()
 
+# Said though upstream builds them by default, as a build tree that had them off keeps that.
+foreach(program CWEBP DWEBP GIF2WEBP IMG2WEBP WEBPINFO WEBPMUX)
+    list(APPEND webp_options -DWEBP_BUILD_${program}=ON)
+endforeach()
+
 set(docs_libwebp
-    README.md NEWS doc/api.md doc/webp-container-spec.txt doc/webp-lossless-bitstream-spec.txt)
+    README.md NEWS doc/api.md doc/tools.md doc/webp-container-spec.txt doc/webp-lossless-bitstream-spec.txt
+    man/cwebp.1 man/dwebp.1 man/gif2webp.1 man/img2webp.1 man/webpinfo.1 man/webpmux.1)
 list(TRANSFORM docs_libwebp PREPEND "${PROJECT_SOURCE_DIR}/third_party/libwebp/")
 
 dos64_add_sdk_library(LIBWEBP "${DESTINATION}"
                       LICENSES "${SOURCE}/COPYING" "${SOURCE}/PATENTS"
+                      LIBRARIES LIBPNG LIBJPEG GIFLIB
                       CMAKE_ARGS ${webp_options}
                       DOCS ${docs_libwebp})
 

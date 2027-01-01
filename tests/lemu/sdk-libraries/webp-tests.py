@@ -42,7 +42,7 @@ def main():
     if what == "batch":
         lines = ["@ECHO OFF", "MD R"]
         # With threads, which the check program's decoding also does without.
-        lines += [f"C:\\TESTS\\WEBP\\DWEBP -quiet -mt -{kind} -o R\\{number} {image}"
+        lines += [f"C:\\DEV\\BIN\\DWEBP -quiet -mt -{kind} -o R\\{number} {image}"
                   for number, (_, image, kind) in enumerate(tests(data))]
         path.write_bytes("".join(line + "\r\n" for line in lines).encode("ascii"))
         return 0

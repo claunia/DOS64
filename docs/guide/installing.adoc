@@ -317,7 +317,8 @@ giflib::
 giflib, which reads and writes GIF images, and its programs, such as `GIFTEXT` and `GIFTOOL`, in `\DEV`.
 
 libwebp::
-libwebp, which reads and writes WebP images, in `\DEV`.
+libwebp, which reads and writes WebP images, and its programs, such as `CWEBP` and `DWEBP`, in `\DEV`. It needs libpng,
+libjpeg-turbo and giflib.
 
 dav1d::
 dav1d, which decodes AV1 video, in `\DEV`, with its program `DAV1D.EXE`.
