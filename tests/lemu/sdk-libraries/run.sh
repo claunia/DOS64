@@ -391,7 +391,7 @@ want libaom && host+=('CD C:\\AV1' 'C:\\TESTS\\AOMCHECK >& AUX'
     'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT S10.IVF > A10.MD5'
     'C:\\DEV\\BIN\\AOMDEC --rawvideo -o - S8.IVF > R8.YUV'
     'C:\\DEV\\BIN\\AOMENC --cpu-used=8 --threads=4 -o E.IVF E.Y4M >& AUX'
-    'C:\\DEV\\BIN\\AOMENC --cpu-used=8 --threads=4 -o F.IVF - < E.Y4M >& AUX'
+    'C:\\DEV\\BIN\\AOMENC --cpu-used=8 --threads=4 --passes=1 -o F.IVF - < E.Y4M >& AUX'
     'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT E.IVF > E.MD5'
     'C:\\DEV\\BIN\\AOMDEC --rawvideo --md5 -o OUT F.IVF > F.MD5' 'CD C:\\BZ') &&
     clang+=('CLANG -o AO.EXE AOMCHECK.C -laom -lm >& AUX' 'CD C:\\AV1' 'C:\\BZ\\AO > AUX' 'CD C:\\BZ') &&
@@ -883,8 +883,11 @@ if want libaom; then
     encoded="$(ffmpeg -v error -c:v libdav1d -i "$state/$name-e.ivf" -pix_fmt yuv420p -f md5 - 2>/dev/null |
         sed 's/^MD5=//')"
     same_md5 "what AOMENC.EXE encodes decodes the same on the host" E.MD5 "${encoded:-nothing}"
-    same_md5 "and so does what it encodes from its redirected input" F.MD5 "${encoded:-nothing}"
-    rm -f "$state/$name-r8.yuv" "$state/$name-e.ivf"
+    mcopy -n -Q -i "$boot@@1M" ::/AV1/F.IVF "$state/$name-f.ivf" 2>/dev/null
+    redirected="$(ffmpeg -v error -c:v libdav1d -i "$state/$name-f.ivf" -pix_fmt yuv420p -f md5 - 2>/dev/null |
+        sed 's/^MD5=//')"
+    same_md5 "and so does what it encodes from its redirected input" F.MD5 "${redirected:-nothing}"
+    rm -f "$state/$name-r8.yuv" "$state/$name-e.ivf" "$state/$name-f.ivf"
 fi
 
 want libaom && expect "and libaom" has with DEV/LIB/libaom.a
